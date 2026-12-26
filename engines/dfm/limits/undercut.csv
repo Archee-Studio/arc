@@ -1,0 +1,3 @@
+process*,max_undercut_mm2,source,edition,clause,row,access
+injection_moulding,0,Protolabs injection molding design guidelines https://www.protolabs.com/services/injection-molding/plastic-injection-molding/design-guidelines,undated,undercuts,a straight-pull mould reaches no undercut; side actions or pickouts form undercuts,secondary
+die_casting,,NADCA Product Specification Standards for Die Castings,,undercuts and slides,licensed edition not on file,pending

@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule shaft_shoulder_step {
+  for s in shaft
+  check s.hub_d > s.seat_d
+  say "hub seat must be larger than the bearing journal so assembly stops cleanly"
+}
+
+need N1 {
+  must = "shaft retains positive bearing shoulder"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "shaft_shoulder_step"
+}

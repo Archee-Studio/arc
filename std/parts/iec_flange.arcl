@@ -1,0 +1,66 @@
+arc 0.1.0
+
+use std/hole
+
+part motor_flange_size {
+  about = "DIN 42677 B5 (FF) and B14 (FT) mounting flange, pilot spigot, BCD and keyway catalog for metric frames 63 to 100"
+  in frame = "90"
+  in mount = "B5"
+
+  source = "IEC 60072-1 / DIN 42677 matching std/motor.arql MOT-006 (B5) and MOT-007 (B14)"
+  let rows = [
+    { name = "63", shaft_d = 11 mm, shaft_l = 23 mm, key_w = 4 mm, b5_p = 140 mm, b5_m = 115 mm, b5_n = 95 mm, b5_s = 10 mm, b14_p = 90 mm, b14_m = 75 mm, b14_n = 60 mm, b14_s = 5 mm, b14_thread = "M5", plate_t = 10 mm, spigot_h = 3 mm, body_d = 124 mm, body_l = 191 mm, p_rated = 0.18 kW, n_rated = 1380 rpm, rotor_j_gcm2 = 3.2 },
+    { name = "71", shaft_d = 14 mm, shaft_l = 30 mm, key_w = 5 mm, b5_p = 160 mm, b5_m = 130 mm, b5_n = 110 mm, b5_s = 10 mm, b14_p = 105 mm, b14_m = 85 mm, b14_n = 70 mm, b14_s = 6 mm, b14_thread = "M6", plate_t = 10 mm, spigot_h = 3.5 mm, body_d = 140 mm, body_l = 215 mm, p_rated = 0.37 kW, n_rated = 1370 rpm, rotor_j_gcm2 = 8.5 },
+    { name = "80", shaft_d = 19 mm, shaft_l = 40 mm, key_w = 6 mm, b5_p = 200 mm, b5_m = 165 mm, b5_n = 130 mm, b5_s = 12 mm, b14_p = 120 mm, b14_m = 100 mm, b14_n = 80 mm, b14_s = 6 mm, b14_thread = "M6", plate_t = 12 mm, spigot_h = 3.5 mm, body_d = 158 mm, body_l = 238 mm, p_rated = 0.75 kW, n_rated = 1380 rpm, rotor_j_gcm2 = 22 },
+    { name = "90", shaft_d = 24 mm, shaft_l = 50 mm, key_w = 8 mm, b5_p = 200 mm, b5_m = 165 mm, b5_n = 130 mm, b5_s = 12 mm, b14_p = 140 mm, b14_m = 115 mm, b14_n = 95 mm, b14_s = 8 mm, b14_thread = "M8", plate_t = 12 mm, spigot_h = 3.5 mm, body_d = 177 mm, body_l = 280 mm, p_rated = 1.5 kW, n_rated = 1410 rpm, rotor_j_gcm2 = 42 },
+    { name = "100", shaft_d = 28 mm, shaft_l = 60 mm, key_w = 8 mm, b5_p = 250 mm, b5_m = 215 mm, b5_n = 180 mm, b5_s = 15 mm, b14_p = 160 mm, b14_m = 130 mm, b14_n = 110 mm, b14_s = 8 mm, b14_thread = "M8", plate_t = 14 mm, spigot_h = 4 mm, body_d = 197 mm, body_l = 316 mm, p_rated = 3 kW, n_rated = 1415 rpm, rotor_j_gcm2 = 110 },
+  ]
+  let row = pick(rows, "name", frame)
+  name = row.name
+  shaft_d = row.shaft_d
+  shaft_l = row.shaft_l
+  key_w = row.key_w
+  flange_d = if(mount == "B5", row.b5_p, row.b14_p)
+  pcd = if(mount == "B5", row.b5_m, row.b14_m)
+  pilot_d = if(mount == "B5", row.b5_n, row.b14_n)
+  hole_d = if(mount == "B5", row.b5_s, row.b14_s)
+  b14_thread = row.b14_thread
+  plate_t = row.plate_t
+  spigot_h = row.spigot_h
+  body_d = row.body_d
+  body_l = row.body_l
+  p_rated = row.p_rated
+  n_rated = row.n_rated
+  rotor_j_gcm2 = row.rotor_j_gcm2
+  t_rated = row.p_rated / max(row.n_rated, 1 rpm) * 1 rad
+  let signs = { shaft_d = "d", shaft_l = "E", flange_d = "P", pcd = "M", pilot_d = "N", hole_d = "S", p_rated = "P_N", n_rated = "n_N", t_rated = "T_N" }
+  check row.name == frame, "frame must be 63, 71, 80, 90 or 100"
+  check mount == "B5" or mount == "B14", "mount must be B5 or B14"
+}
+
+part iec_flange_motor {
+  about = "IEC 60072-1 B5 (FF) or B14 (FT) flange motor (frames 63..100) with torque, power, speed and rotor inertia checks"
+  in frame = "80"
+  in mount = "B5"
+  in load_torque = 4 Nm
+  in speed = 1200 rpm
+  in max_speed = 3000 rpm
+
+  spec = motor_flange_size { frame = frame, mount = mount }
+  power_req = load_torque * speed / (1 rad)
+  torque_margin = spec.t_rated / max(load_torque, 0.001 Nm)
+  rotor_j_gcm2 = spec.rotor_j_gcm2
+
+  check load_torque > 0 Nm and speed > 0 rpm, "load torque and speed must be positive"
+  check speed <= max_speed, "operating speed exceeds motor max speed"
+  check load_torque <= spec.t_rated, "load torque exceeds rated continuous torque for IEC frame"
+  check power_req <= spec.p_rated, "required power exceeds rated power for IEC frame"
+
+  shaft = cylinder { d = spec.shaft_d, length = spec.shaft_l - spec.spigot_h, start_chamfer = spec.shaft_d / 20 }
+  pilot = cylinder { d = spec.pilot_d @ j6, length = spec.spigot_h }
+  flange = cylinder { d = spec.flange_d, length = spec.plate_t }
+  body = cylinder { d = spec.body_d, length = spec.body_l - spec.plate_t }
+  holes = hole { d = spec.hole_d, depth = spec.plate_t }
+  join shaft, pilot, flange, body
+  join holes in flange.start { across = spec.pcd / 2, count = 4, around = 45 deg }
+}

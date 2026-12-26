@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule hex_across_corners_ratio {
+  for x in hex_corners_ratio
+  where x.s_nom_mm > 0 and x.e_nom_mm > 0 and x.e_min_mm > 0 and (x.thread == "M3" or x.thread == "M4" or x.thread == "M5" or x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24")
+  check abs(x.e_nom_mm - 1.1547005 * x.s_nom_mm) <= 0.02 and x.e_min_mm <= x.e_nom_mm and x.e_min_mm >= if(x.thread == "M3", 6.01, if(x.thread == "M4", 7.66, if(x.thread == "M5", 8.79, if(x.thread == "M6", 11.05, if(x.thread == "M8", 14.38, if(x.thread == "M10", 17.77, if(x.thread == "M12", 20.03, if(x.thread == "M16", 26.75, if(x.thread == "M20", 32.95, 39.55)))))))))
+  say "Hex across-corners ratio (HEX-001): e_nom = (2/sqrt(3))*s and e_min >= ISO 4014/4032 Grade A table; https://www.wermac.org/bolts/dimensions_hex-nuts_across-flats-and-heights_din-iso.html"
+}
+
+rule hex_three_face_projection {
+  for x in hex_three_face
+  where x.e_mm > 0
+  check x.visible_faces == 3 and abs(x.w_total_mm - x.e_mm) <= 0.05 and abs(x.w_left_mm - 0.25 * x.e_mm) <= 0.05 and abs(x.w_center_mm - 0.50 * x.e_mm) <= 0.05 and abs(x.w_right_mm - 0.25 * x.e_mm) <= 0.05
+  say "Three-face hex projection (HEX-002): total e with 0.25e / 0.50e / 0.25e face widths per ISO 128-30; https://mrcet.com/downloads/digital_notes/ME/II%20year/Machine%20Drawing%20Digital%20Notes.pdf"
+}
+
+rule hex_two_face_projection {
+  for x in hex_two_face
+  where x.s_mm > 0
+  check x.visible_faces == 2 and x.angle_offset_deg == 90.0 and abs(x.w_total_mm - x.s_mm) <= 0.05 and abs(x.w_left_mm - 0.50 * x.s_mm) <= 0.05 and abs(x.w_right_mm - 0.50 * x.s_mm) <= 0.05
+  say "Two-face hex projection (HEX-003): 90 deg view shows width s split into two 0.50s faces per ISO 128-30; https://mrcet.com/downloads/digital_notes/ME/II%20year/Machine%20Drawing%20Digital%20Notes.pdf"
+}
+
+rule hex_crown_chamfer_arc {
+  for x in hex_crown_arc
+  where x.d_mm > 0
+  check abs(x.r_center_mm - 1.5 * x.d_mm) <= 0.05 and x.outer_bevel_deg == 30.0 and x.side_arc_tangent
+  say "Hex crown chamfer arc (HEX-004): R_center = 1.5*d with 30 deg bevel and tangent side arcs; https://mrcet.com/downloads/digital_notes/ME/II%20year/Machine%20Drawing%20Digital%20Notes.pdf"
+}
+
+rule hex_iso_head_wrench {
+  for x in hex_head_iso
+  where x.thread == "M3" or x.thread == "M4" or x.thread == "M5" or x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24"
+  check x.k_mm == if(x.thread == "M3", 2.0, if(x.thread == "M4", 2.8, if(x.thread == "M5", 3.5, if(x.thread == "M6", 4.0, if(x.thread == "M8", 5.3, if(x.thread == "M10", 6.4, if(x.thread == "M12", 7.5, if(x.thread == "M16", 10.0, if(x.thread == "M20", 12.5, 15.0))))))))) and x.s_mm == if(x.thread == "M3", 5.5, if(x.thread == "M4", 7.0, if(x.thread == "M5", 8.0, if(x.thread == "M6", 10.0, if(x.thread == "M8", 13.0, if(x.thread == "M10", 16.0, if(x.thread == "M12", 18.0, if(x.thread == "M16", 24.0, if(x.thread == "M20", 30.0, 36.0)))))))))
+  say "ISO 4014/4017 head & wrench (HEX-005): k and s must match ISO (M10=16, M12=18, not legacy DIN 17/19); https://www.fasten.it/en/norms/norm/din_en_iso_4014"
+}
+
+rule hex_bolt_thread_length {
+  for x in hex_bolt_thread
+  where x.d_mm > 0 and x.l_mm > 0
+  check x.b_mm < x.l_mm and abs(x.b_mm - if(x.l_mm <= 125.0, 2.0 * x.d_mm + 6.0, if(x.l_mm <= 200.0, 2.0 * x.d_mm + 12.0, 2.0 * x.d_mm + 25.0))) <= 0.1
+  say "ISO 4014 thread length (HEX-006): b = 2d+6 (L<=125), 2d+12 (<=200), 2d+25 (>200), else use ISO 4017; https://snuevasenergias.com/en/standards/iso-4014"
+}
+
+rule hex_full_thread_coverage {
+  for x in hex_full_thread
+  where x.a_max_mm > 0
+  check x.effective_shank_mm == 0.0 and x.thread_start_mm <= x.a_max_mm and (x.grade == "A" or x.grade == "B")
+  say "ISO 4017 full-thread screw (HEX-007): zero unthreaded shank and thread_start <= a_max under head; https://www.westfieldfasteners.co.uk/Standards/ScrewBolt-HexHd4017-M-THRfull.html"
+}
+
+rule hex_nut_style1_height {
+  for x in hex_nut_iso4032
+  where x.thread == "M3" or x.thread == "M4" or x.thread == "M5" or x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24"
+  check x.m_mm == if(x.thread == "M3", 2.4, if(x.thread == "M4", 3.2, if(x.thread == "M5", 4.7, if(x.thread == "M6", 5.2, if(x.thread == "M8", 6.8, if(x.thread == "M10", 8.4, if(x.thread == "M12", 10.8, if(x.thread == "M16", 14.8, if(x.thread == "M20", 18.0, 21.5)))))))))
+  say "ISO 4032 Style 1 nut height (HEX-008): m_max mismatch with metric standard table (0.80-0.94d); https://www.wermac.org/bolts/dimensions_hex-nuts_across-flats-and-heights_din-iso.html"
+}
+
+rule hex_thin_jam_nut_height {
+  for x in hex_nut_iso4035
+  where x.thread == "M3" or x.thread == "M4" or x.thread == "M5" or x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24"
+  check x.both_faces_chamfered and x.m_mm == if(x.thread == "M3", 1.8, if(x.thread == "M4", 2.2, if(x.thread == "M5", 2.7, if(x.thread == "M6", 3.2, if(x.thread == "M8", 4.0, if(x.thread == "M10", 5.0, if(x.thread == "M12", 6.0, if(x.thread == "M16", 8.0, if(x.thread == "M20", 10.0, 12.0)))))))))
+  say "ISO 4035 thin jam nut (HEX-009): double chamfered with m = 0.50d (M8-M24); https://fullerfasteners.com/tech/iso-4035-specifications-hex-thin-nuts/"
+}
+
+rule fastener_end_shape_iso4753 {
+  for x in fastener_end_iso4753
+  where x.pitch_mm > 0
+  check (x.end_code == "CH" or x.end_code == "FL" or x.end_code == "SD" or x.end_code == "LD" or x.end_code == "CN" or x.end_code == "CP") and x.u_incomplete_mm <= 2.0 * x.pitch_mm and x.point_chamfer_deg == 45.0
+  say "Fastener end shape (HEX-010): valid ISO 4753 code, u <= 2*P, and 45 deg point chamfer; https://cdn.standards.iteh.ai/samples/22907/c157e0c9aee14a60a52b5a325d374993/ISO-4753-1999.pdf"
+}
+
+rule set_screw_point_iso {
+  for x in set_screw_point
+  where x.din == "DIN913" or x.din == "DIN914" or x.din == "DIN915" or x.din == "DIN916"
+  check x.iso == if(x.din == "DIN913", "ISO4026", if(x.din == "DIN914", "ISO4027", if(x.din == "DIN915", "ISO4028", "ISO4029"))) and x.end_code == if(x.din == "DIN913", "FL", if(x.din == "DIN914", "CN", if(x.din == "DIN915", if(x.long_dog, "LD", "SD"), "CP"))) and ((x.alloy_class == "45H" and x.hrc >= 45 and x.hrc <= 53) or x.alloy_class == "21H")
+  say "Socket set screw mapping (HEX-011): DIN 913-916 -> ISO 4026-4029 point profile and 45H (45-53 HRC) or 21H; https://eurolinkfss.com/comparing-hexagon-socket-set-screws-flat-point-cone-point-dog-point-and-cup-point/"
+}
+
+rule jacking_screw_jam_nut_pair {
+  for x in jacking_screw_pair
+  where x.screw_d_mm > 0 and x.screw_pitch_mm > 0
+  check x.screw_std == "ISO4017" and x.nut_std == "ISO4035" and x.full_thread and x.screw_d_mm == x.nut_d_mm and x.screw_pitch_mm == x.nut_pitch_mm
+  say "Jacking screw pairing (HEX-012): pair full-thread ISO 4017 screw with matching ISO 4035 thin jam nut; https://www.westfieldfasteners.co.uk/Standards/ScrewBolt-HexHd4017-M-THRfull.html"
+}
+
+rule washer_din125_din127 {
+  for x in washer_din_spec
+  where (x.std == "DIN125" or x.std == "DIN127") and (x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24")
+  check if(x.std == "DIN127", not x.high_tensile_8_8_plus and x.h_free_mm >= 2.0 * x.s_mm and x.compressed_mm == x.s_mm and (not x.type_a or x.end_angle_deg >= 60.0) and x.s_mm == if(x.thread == "M6", 1.6, if(x.thread == "M8", 2.0, if(x.thread == "M10", 2.2, if(x.thread == "M12", 2.5, if(x.thread == "M16", 3.5, if(x.thread == "M20", 4.0, 5.0)))))), x.d1_mm == if(x.thread == "M6", 6.4, if(x.thread == "M8", 8.4, if(x.thread == "M10", 10.5, if(x.thread == "M12", 13.0, if(x.thread == "M16", 17.0, if(x.thread == "M20", 21.0, 25.0)))))) and x.d2_mm == if(x.thread == "M6", 12.5, if(x.thread == "M8", 16.0, if(x.thread == "M10", 20.0, if(x.thread == "M12", 24.0, if(x.thread == "M16", 30.0, if(x.thread == "M20", 37.0, 44.0)))))) and x.s_mm == if(x.thread == "M6", 1.6, if(x.thread == "M8", 1.6, if(x.thread == "M10", 2.0, if(x.thread == "M12", 2.5, if(x.thread == "M16", 3.0, if(x.thread == "M20", 3.0, 4.0)))))))
+  say "Washer DIN 125/127 (HEX-013): dimension mismatch, DIN 127 h_free < 2s, or used on >= 8.8 preload joint; https://engineeringhardware.com/guide/standard/din-127-spring-lock-washers/"
+}
+
+rule km_locknut_din981 {
+  for x in km_locknut
+  where x.size == "KM0" or x.size == "KM1" or x.size == "KM5" or x.size == "KM10" or x.size == "KM15" or x.size == "KM20"
+  check x.slot_count == 4 and x.has_shaft_keyway and x.new_mb_washer and x.d_mm == if(x.size == "KM0", 18, if(x.size == "KM1", 22, if(x.size == "KM5", 38, if(x.size == "KM10", 70, if(x.size == "KM15", 98, 130))))) and x.h_mm == if(x.size == "KM0", 4, if(x.size == "KM1", 4, if(x.size == "KM5", 7, if(x.size == "KM10", 11, if(x.size == "KM15", 13, 18))))) and x.mb_s_mm == if(x.size == "KM0", 1.0, if(x.size == "KM1", 1.0, if(x.size == "KM5", 1.25, if(x.size == "KM10", 1.25, 1.75))))
+  say "KM locknut & MB washer (HEX-014): 4 slots, shaft keyway, single-use MB washer, and DIN 981/5406 dims; http://www.mercanta.hu/images/an-din-981.pdf"
+}

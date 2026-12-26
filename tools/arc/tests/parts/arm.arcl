@@ -1,0 +1,25 @@
+arc 0.1.0
+
+part arm {
+  in reach = 1000 mm
+  in load = 100 N
+
+  material = "S235"
+  body = block { length = reach, width = 20 mm, height = 50 mm }
+
+  cae = {
+    safety_factor = 1.5,
+    deflection_limit = reach / 300,
+    frame = {
+      nodes = [
+        { id = "wall", x_m = 0 mm, y_m = 0 mm, z_m = 0 mm },
+        { id = "tip", x_m = reach, y_m = 0 mm, z_m = 0 mm },
+      ],
+      materials = [{ id = "steel", E_Pa = 210 GPa, nu = 0.3, yield_Pa = 235 MPa }],
+      sections = [{ id = "bar", profile = { shape = "rect", height_m = body.height, width_m = body.width } }],
+      members = [{ id = "beam", n1 = "wall", n2 = "tip", section = "bar", material = "steel", normal = [0, 1, 0] }],
+      supports = [{ node = "wall", dofs = ["ux", "uy", "uz", "rx", "ry", "rz"] }],
+    },
+    load_case = { id = "hanging", loads = [{ node = "tip", force_N = [0 N, -load, 0 N] }] },
+  }
+}

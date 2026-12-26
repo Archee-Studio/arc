@@ -1,0 +1,135 @@
+arc 0.1.0
+
+use std/hole
+
+part t_slot_size {
+  about = "aluminum 6063-T5 T-slot extrusion profile catalog: 2020, 3030, 4040, 4545, 4080, 8080 with cross-section area, moments of inertia and tap bore"
+  in profile = "4040"
+
+  source = "Bosch Rexroth / Misumi HFS aluminum extrusion catalogs (6063-T5, E=69 GPa, Sy=145 MPa)"
+  let rows = [
+    { name = "2020", width = 20 mm, height = 20 mm, slot_w = 6 mm, lip_t = 1.8 mm, slot_d = 5.5 mm, bore = 5 mm, mass_per_m = 0.45, area_mm2 = 166, i_xx_cm4 = 0.69, i_yy_cm4 = 0.69, corner_r = 1 mm },
+    { name = "3030", width = 30 mm, height = 30 mm, slot_w = 8 mm, lip_t = 2.2 mm, slot_d = 8 mm, bore = 6.8 mm, mass_per_m = 0.88, area_mm2 = 326, i_xx_cm4 = 2.76, i_yy_cm4 = 2.76, corner_r = 1.5 mm },
+    { name = "4040", width = 40 mm, height = 40 mm, slot_w = 8 mm, lip_t = 3 mm, slot_d = 10.5 mm, bore = 6.8 mm, mass_per_m = 1.55, area_mm2 = 574, i_xx_cm4 = 8.98, i_yy_cm4 = 8.98, corner_r = 2 mm },
+    { name = "4545", width = 45 mm, height = 45 mm, slot_w = 10 mm, lip_t = 3.5 mm, slot_d = 12 mm, bore = 10.2 mm, mass_per_m = 1.98, area_mm2 = 734, i_xx_cm4 = 14.1, i_yy_cm4 = 14.1, corner_r = 2 mm },
+    { name = "4080", width = 40 mm, height = 80 mm, slot_w = 8 mm, lip_t = 3 mm, slot_d = 10.5 mm, bore = 6.8 mm, mass_per_m = 2.75, area_mm2 = 1018, i_xx_cm4 = 57.2, i_yy_cm4 = 16.5, corner_r = 2 mm },
+    { name = "8080", width = 80 mm, height = 80 mm, slot_w = 8 mm, lip_t = 3 mm, slot_d = 10.5 mm, bore = 6.8 mm, mass_per_m = 5.4, area_mm2 = 2000, i_xx_cm4 = 114.4, i_yy_cm4 = 114.4, corner_r = 2 mm },
+  ]
+  let row = pick(rows, "name", profile)
+  name = row.name
+  width = row.width
+  height = row.height
+  slot_w = row.slot_w
+  lip_t = row.lip_t
+  slot_d = row.slot_d
+  bore = row.bore
+  mass_per_m = row.mass_per_m
+  area_mm2 = row.area_mm2
+  i_xx_cm4 = row.i_xx_cm4
+  i_yy_cm4 = row.i_yy_cm4
+  corner_r = row.corner_r
+  let signs = { width = "W", height = "H", slot_w = "s", lip_t = "t", slot_d = "h", bore = "d", i_xx_cm4 = "I_xx", i_yy_cm4 = "I_yy" }
+  check row.name == profile, "profile must be 2020, 3030, 4040, 4545, 4080 or 8080"
+}
+
+part t_slot_beam {
+  about = "T-slot aluminum extrusion beam (6063-T5) with simply-supported center-load deflection and bending stress checks"
+  in profile = "4040"
+  in length = 600 mm
+  in load = 400 N
+  in stiffness = 69 GPa
+  in yield_s = 145 MPa
+  in safety = 2.0
+  in max_defl_ratio = 500
+
+  spec = t_slot_size { profile = profile }
+  i_xx = spec.i_xx_cm4 * 10000 mm^4
+  defl = load * length^3 / (48 * stiffness * i_xx)
+  defl_limit = length / max_defl_ratio
+  moment = load * length / 4
+  sigma_bend = moment * (spec.height / 2) / i_xx
+  sigma_allow = yield_s / safety
+  mass_kg = spec.mass_per_m * (length / 1000 mm)
+
+  check length >= 40 mm, "beam length must be at least 40 mm"
+  check load >= 0 N, "load must be non-negative"
+  check defl <= defl_limit, "mid-span deflection exceeds length / max_defl_ratio limit"
+  check sigma_bend <= sigma_allow, "bending stress exceeds allowable yield / safety"
+
+  let hw = spec.width / 2
+  let hh = spec.height / 2
+  let sw = spec.slot_w / 2
+  let r = spec.corner_r
+  body = extrude {
+    length = length
+    outline = [
+      [-hw, -hh, r],
+      [-sw, -hh],
+      [-sw, -hh + spec.lip_t],
+      [sw, -hh + spec.lip_t],
+      [sw, -hh],
+      [hw, -hh, r],
+      [hw, -sw],
+      [hw - spec.lip_t, -sw],
+      [hw - spec.lip_t, sw],
+      [hw, sw],
+      [hw, hh, r],
+      [sw, hh],
+      [sw, hh - spec.lip_t],
+      [-sw, hh - spec.lip_t],
+      [-sw, hh],
+      [-hw, hh, r],
+      [-hw, sw],
+      [-hw + spec.lip_t, sw],
+      [-hw + spec.lip_t, -sw],
+      [-hw, -sw],
+    ]
+  }
+  center_bore = hole { d = spec.bore, depth = length }
+  join center_bore in body.start
+  cut top_slot = extrude {
+    length = length
+    outline = [[-sw * 1.6, hh - spec.slot_d], [sw * 1.6, hh - spec.slot_d], [sw * 1.6, hh - spec.lip_t], [-sw * 1.6, hh - spec.lip_t]]
+  }
+  cut bot_slot = extrude {
+    length = length
+    outline = [[-sw * 1.6, -hh + spec.lip_t], [sw * 1.6, -hh + spec.lip_t], [sw * 1.6, -hh + spec.slot_d], [-sw * 1.6, -hh + spec.slot_d]]
+  }
+  cut right_slot = extrude {
+    length = length
+    outline = [[hw - spec.slot_d, -sw * 1.6], [hw - spec.lip_t, -sw * 1.6], [hw - spec.lip_t, sw * 1.6], [hw - spec.slot_d, sw * 1.6]]
+  }
+  cut left_slot = extrude {
+    length = length
+    outline = [[-hw + spec.lip_t, -sw * 1.6], [-hw + spec.slot_d, -sw * 1.6], [-hw + spec.slot_d, sw * 1.6], [-hw + spec.lip_t, sw * 1.6]]
+  }
+  join top_slot on body
+  join bot_slot on body
+  join right_slot on body
+  join left_slot on body
+}
+
+part tslot_4040 {
+  about = "4040 T-slot aluminum extrusion profile (Ixx=Iyy=8.98 cm^4, 8 mm slot, M8 tap bore)"
+  in length = 600 mm
+  in load = 400 N
+  beam = t_slot_beam { profile = "4040", length = length, load = load }
+}
+
+part t_slot_bracket {
+  about = "90-degree cast gusset for 2020/3030/4040/4545 T-slot aluminum extrusions"
+  in profile = "4040"
+
+  spec = t_slot_size { profile = profile }
+  let arm = spec.width * 0.9
+  let thick = max(4 mm, spec.width * 0.14)
+  let hw = spec.width * 0.45
+  let hole_d = spec.slot_w + 0.5 mm
+  leg_a = block { length = arm, width = hw * 2, height = thick }
+  leg_b = block { length = thick, width = hw * 2, height = arm }
+  hole_a = hole { d = hole_d, depth = thick }
+  hole_b = hole { d = hole_d, depth = thick }
+  join leg_b on leg_a { at = 0 mm, lift = arm / 2 + thick / 2 }
+  join hole_a in leg_a.top { at = arm * 0.6 }
+  join hole_b in leg_b.end { lift = arm * 0.1 }
+}

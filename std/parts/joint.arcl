@@ -1,0 +1,162 @@
+arc 0.1.0
+
+use std/bolt
+use std/key
+use std/material
+
+part bolt_strength {
+  about = "strength of a metric bolt or screw by its size and property class, such as 8.8: stress area, yield, the tightening force (preload) and the tightening torque; friction_torque is 0.2 dry and 0.16 oiled"
+  in size: text
+  in grade = "8.8"
+  in friction_torque = 0.2
+
+  source = "ISO 898-1, stress area and property classes; Shigley's Mechanical Engineering Design, tightening torque with the coefficient K"
+  let signs = { tensile = "sigma_b", yield = "sigma_ch", area = "A_s", preload = "V", torque = "T_x", friction_torque = "K" }
+  let rows = [
+    { name = "4.6", tensile = 400 MPa, yield = 240 MPa },
+    { name = "5.6", tensile = 500 MPa, yield = 300 MPa },
+    { name = "5.8", tensile = 500 MPa, yield = 400 MPa },
+    { name = "6.8", tensile = 600 MPa, yield = 480 MPa },
+    { name = "8.8", tensile = 800 MPa, yield = 640 MPa },
+    { name = "10.9", tensile = 1000 MPa, yield = 900 MPa },
+    { name = "12.9", tensile = 1200 MPa, yield = 1080 MPa },
+  ]
+  let row = pick(rows, "name", grade)
+  thread = thread_size { size = size }
+  tensile = row.tensile
+  yield = row.yield
+  area = pi / 4 * (thread.d - 0.9382 * thread.pitch)^2
+  preload = 0.7 * yield * area
+  torque = friction_torque * thread.d * preload
+}
+
+part bolt_joint {
+  about = "a group of tightened bolts that holds a pull, a side force and a turning moment on a bolt circle by clamping; nothing slips, opens or stretches"
+  in size: text
+  in grade = "8.8"
+  in count: number
+  in pull = 0 N
+  in side = 0 N
+  in moment = 0 Nm
+  in circle = 100 mm
+  in friction = 0.12
+  in scatter = 1.6
+  in share = 0.25
+  in safety = 1.3
+
+  source = "Shigley's Mechanical Engineering Design, preloaded joints; VDI 2230, scatter of a torque wrench"
+  let signs = { count = "z", pull = "F", side = "Q", moment = "M", circle = "D_0", friction = "f", scatter = "alpha_A", share = "chi", safety = "k", clamp = "V_min", pull_each = "F_1", side_each = "Q_1", left = "V_f", stress = "sigma_t" }
+  let notes = { left = "the squeeze left in the joint under load; without it the joint opens or slips" }
+  bolt = bolt_strength { size = size, grade = grade }
+  clamp = bolt.preload / scatter
+  pull_each = pull / count
+  side_each = side / count + 2 * moment / (count * circle)
+  left = clamp - (1 - share) * pull_each
+  stress = (bolt.preload + share * pull_each) / bolt.area
+  check left >= 0 N, "the joint opens; use more or larger bolts"
+  check left * friction >= side_each * safety, "the joint slips; use more or larger bolts, or pins for the side force"
+  check stress * 1.1 <= bolt.yield, "the bolt stretches; use more or larger bolts"
+}
+
+part key_stress {
+  about = "pressure and shear on a parallel key with round ends that carries a torque between shaft and hub; load is steady, light or heavy shocks, hub is steel or iron; yield is that of the weakest of shaft, key and hub"
+  in d: length
+  in length: length
+  in torque: torque
+  in load = "light"
+  in hub = "steel"
+  in yield = if(hub == "iron", 160 MPa, 300 MPa)
+  in shear_limit = 0.2 * yield
+  in keys = 1
+
+  source = "pressure on the side of the key and shear across its width, from the torque; the pressure may reach the yield strength of the weakest part divided by 2 for a steady load, 3 with light and 6 with heavy shocks, our own margins; 300 MPa stands for C45 up to 100 mm thick (EN 10083-2 gives 305), 160 MPa for a GG20 hub, well under its crushing strength"
+  let signs = { d = "d", length = "l_t", torque = "T", keys = "z", working = "l_lv", pressure = "sigma_d", pressure_limit = "[sigma_d]", shear = "tau_c", shear_limit = "[tau_c]" }
+  let notes = { pressure = "the hub presses the side of the key; too hard and the key or slot is crushed", shear = "the torque tries to cut the key along the shaft surface" }
+  sum = key_load { d = d, length = length, torque = torque, load = load, hub = hub, yield = yield, shear_limit = shear_limit, keys = keys }
+  key = sum.key
+  each = sum.each
+  working = sum.working
+  pressure = sum.pressure
+  pressure_limit = sum.pressure_limit
+  shear = sum.shear
+  check d > 0 mm, "a key needs a shaft: give its diameter d"
+  check pressure <= pressure_limit, "the key is crushed; make it longer, the shaft thicker, or use two keys or a spline"
+  check shear <= shear_limit, "the key shears off; make it longer or the shaft thicker"
+}
+
+part key_load {
+  about = "the sum behind key_stress without its verdict, to try one size after another; fits says whether the key holds"
+  in d: length
+  in length: length
+  in torque: torque
+  in load = "light"
+  in hub = "steel"
+  in yield = if(hub == "iron", 160 MPa, 300 MPa)
+  in shear_limit = 0.2 * yield
+  in keys = 1
+  in by = d
+  in rounded = 2
+
+  let margins = [{ name = "steady", by = 2 }, { name = "light", by = 3 }, { name = "heavy", by = 6 }]
+  let margin = pick(margins, "name", load)
+  key = key_size { d = by }
+  each = abs(torque) * if(keys == 2, 0.75, 1)
+  working = length - rounded * key.width / 2
+  check working > 0 mm, "the key is no longer than its width, so nothing carries the torque; make the key and its seat longer"
+  pressure = if(d > 0 mm and working > 0 mm, 2 * each / (d * working * (key.height - key.shaft_depth)), 0 MPa)
+  pressure_limit = yield / margin.by
+  shear = if(d > 0 mm and working > 0 mm, 2 * each / (d * working * key.width), 0 MPa)
+  fits = d > 0 mm and working > 0 mm and pressure <= pressure_limit and shear <= shear_limit
+}
+
+part press_fit {
+  about = "a press fit or shrink fit of steel on steel: the pressure, the torque and push it holds at its smallest interference, and the stress in the hub at its largest; take both from fit_limits"
+  in d: length
+  in bore = 0 mm
+  in hub_d: length
+  in length: length
+  in low: length
+  in high: length
+  in torque = 0 Nm
+  in push = 0 N
+  in friction = 0.12
+  in stiffness = 210 GPa
+  in yield: stress
+  in safety = 1.5
+
+  source = "Shigley's Mechanical Engineering Design, press and shrink fits (Lame)"
+  let signs = { d = "d", bore = "d_1", hub_d = "d_2", length = "l", low = "delta_min", high = "delta_max", torque = "T", push = "F_a", friction = "f", stiffness = "E", yield = "sigma_ch", safety = "k", pressure = "p_min", pressure_high = "p_max", holds = "F_ms", needs = "F", hoop = "sigma_t", stress = "sigma_td" }
+  let notes = { holds = "the friction at the loosest fit; it alone carries the load", hoop = "the tightest fit stretches the hub" }
+  let each = stiffness * (hub_d^2 - d^2) * (d^2 - bore^2) / (2 * d^3 * (hub_d^2 - bore^2))
+  pressure = each * low
+  pressure_high = each * high
+  holds = pi * friction * pressure * d * length
+  needs = sqrt(push^2 + (2 * torque / d)^2)
+  hoop = pressure_high * (hub_d^2 + d^2) / (hub_d^2 - d^2)
+  stress = sqrt(hoop^2 + pressure_high^2 + hoop * pressure_high)
+  check holds >= needs * safety, "the hub slips; use a tighter fit, a longer hub or a key"
+  check stress <= yield, "the hub stretches for good; use a looser fit or a thicker hub"
+}
+
+part weld_stress {
+  about = "strength of a fillet weld by its throat size a and total length under a force in any direction; steel is S235, S275 or S355"
+  in throat: length
+  in length: length
+  in force: force
+  in steel = "S235"
+  in safety = 1.25
+
+  source = "EN 1993-1-8, 4.5.3.3 simplified method and table 4.1"
+  let signs = { throat = "a", length = "l", force = "F", safety = "gamma_M2", stress = "tau", limit = "[tau]" }
+  let rows = [
+    { name = "S235", tensile = 360 MPa, match = 0.8 },
+    { name = "S275", tensile = 430 MPa, match = 0.85 },
+    { name = "S355", tensile = 490 MPa, match = 0.9 },
+  ]
+  base = grade { name = steel }
+  let row = pick(rows, "name", base.bare)
+  stress = force / (throat * length)
+  limit = row.tensile / (sqrt(3) * row.match * safety)
+  check abs(stress) <= limit, "the weld tears; make it longer or thicker, and multiply the load by its own safety factor first"
+  check throat >= 3 mm, "a throat under 3 mm is not allowed to carry load"
+}

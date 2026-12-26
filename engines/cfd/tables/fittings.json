@@ -1,0 +1,52 @@
+{
+  "fittings": [
+    {
+      "id": "elbow_90_standard",
+      "label": "90 degree standard elbow, threaded or welded",
+      "k": 0.57,
+      "citation": "DOE-HDBK-1012/3-92, Fluid Flow, table 1: 90 degree standard elbow, 30 diameters long, at friction factor 0.019 of a rough 2 in pipe"
+    },
+    {
+      "id": "tee_run",
+      "label": "Standard tee, flow through the run",
+      "k": 0.38,
+      "citation": "our own safe value: 20 diameters long at friction factor 0.019 of a rough 2 in pipe; DOE-HDBK-1012/3-92, Fluid Flow, table 1: 10 diameters"
+    },
+    {
+      "id": "tee_branch",
+      "label": "Standard tee, flow through the branch",
+      "k": 1.14,
+      "citation": "DOE-HDBK-1012/3-92, Fluid Flow, table 1: standard tee, flow through branch, 60 diameters long, at friction factor 0.019 of a rough 2 in pipe"
+    },
+    {
+      "id": "gate_valve_open",
+      "label": "Gate valve, fully open",
+      "k": 0.19,
+      "citation": "DOE-HDBK-1012/3-92, Fluid Flow, table 1: gate valve fully open, 10 diameters long, at friction factor 0.019 of a rough 2 in pipe"
+    },
+    {
+      "id": "sudden_expansion_d0_5",
+      "label": "Sudden expansion, diameter ratio d1/d2 = 0.5, K on the upstream velocity",
+      "k": 0.5625,
+      "citation": "Borda-Carnot loss, K = (1 - A1/A2)^2, A1/A2 = 0.25"
+    },
+    {
+      "id": "sudden_contraction_d0_5",
+      "label": "Sudden contraction, diameter ratio d2/d1 = 0.5, K on the downstream velocity",
+      "k": 0.5,
+      "citation": "our own safe value: never more than a sharp-edged entrance from a tank"
+    },
+    {
+      "id": "entrance_sharp",
+      "label": "Pipe entrance, sharp-edged, flush with the tank wall",
+      "k": 0.5,
+      "citation": "usual practice: 0.5 for a square edge, as in our own safe value for a contraction"
+    },
+    {
+      "id": "exit",
+      "label": "Pipe exit into a large volume",
+      "k": 1.0,
+      "citation": "the whole velocity head is lost, Borda-Carnot loss with A1/A2 = 0"
+    }
+  ]
+}

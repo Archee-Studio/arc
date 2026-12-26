@@ -1,0 +1,26 @@
+arc 0.1.0
+
+use std/flange
+
+part pipe {
+  in d = 60.3 mm
+  in wall = 3.6 mm
+
+  material = "P235"
+
+  let bore = d - 2 * wall
+  run = sweep {
+    path = [[0 mm, 0 mm, 0 mm], [400 mm, 0 mm, 0 mm], [400 mm, 0 mm, 300 mm], [400 mm, 250 mm, 300 mm]],
+    d = d,
+    bore = bore,
+    bend = 1.5 * d,
+  }
+}
+
+part cooling {
+  line = pipe {}
+  inlet = flange { d = 165 mm, thickness = 20 mm, bore = line.d, bolt_circle = 125 mm, bolt_d = 18 mm }
+  outlet = flange { d = 165 mm, thickness = 20 mm, bore = line.d, bolt_circle = 125 mm, bolt_d = 18 mm }
+  join inlet on line.run
+  join outlet.ring.end on line.run.end { lift = -20 mm }
+}

@@ -1,0 +1,13 @@
+[project]
+name = "demo"
+
+[standard]
+profile = "ISO"
+
+[[packs]]
+name = "z-local"
+source = "rules/local.arql"
+
+[[packs]]
+name = "a-shop"
+source = "std/shop.arql"

@@ -1,0 +1,11 @@
+arc 0.1.0
+
+part nf {
+  cad = {
+    extends = "ISO"
+    adoption = "IDT"
+    projection = "first"
+    margins = { left = 20 mm, top = 10 mm, right = 10 mm, bottom = 10 mm }
+    style = { comma = true }
+  }
+}

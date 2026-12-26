@@ -1,0 +1,57 @@
+arc 0.1.0
+
+rule enclosure_gasket_compression {
+  for x in enclosure_gasket
+  where x.ip_rating >= 54
+  check x.compression_pct >= 25.0 and x.compression_pct <= 50.0 and x.has_compression_stop
+  say "Enclosure gasket (ENCL-IP65-01): compress 25-50% (35% sweet spot) and add compression stop boss; https://emiseals.com/faq/"
+}
+
+rule pcb_mounting_copper_keepout {
+  for x in pcb_mount_hole
+  where x.has_metal_hardware
+  check x.keepout_dia_top_mm > x.washer_od_mm and x.keepout_dia_bot_mm > x.standoff_od_mm
+  say "PCB mount keep-out (ENCL-PCB-01): clear copper beyond washer OD (top) and standoff OD (bottom) plus margin; https://sollowstech.com/pcb-copper-keepout-mounting-screw-heads/"
+}
+
+rule iec60664_creepage_min {
+  for x in insulation_gap
+  where x.working_vrms > 0
+  check x.creepage_mm >= x.req_creepage_mm * if(x.reinforced, 2.0, 1.0)
+  say "Creepage violation (ENCL-IEC-01): 230V/250V PD2 IIIa needs 2.5 mm (1.0 mm PCB, 5.0 mm reinforced) per IEC 60664-1 Table F.4; https://toolformula.com/learn/cheat-sheets/creepage-clearance-chart"
+}
+
+rule cable_min_bend_radius {
+  for x in cable_route
+  where x.cable_od_mm > 0
+  check (not x.dynamic_flex and x.min_bend_r_mm >= 5.0 * x.cable_od_mm) or (x.dynamic_flex and x.min_bend_r_mm >= 10.0 * x.cable_od_mm)
+  say "Cable bend radius (ENCL-WIRE-01): keep R >= 5*OD static, >= 10*OD dynamic flex; https://files.desouttertools.com/documentation-files/MINIMUM%20BENDING%20RADIUS%20FOR%20POWER%20CABLES_6159923380-01.pdf"
+}
+
+rule heatsink_fin_spacing {
+  for x in heatsink
+  where x.fin_gap_mm > 0
+  check ((x.cooling == "natural" and x.fin_gap_mm >= 6.0 and x.fin_gap_mm <= 12.0) or (x.cooling == "forced" and x.fin_gap_mm >= 1.5 and x.fin_gap_mm <= 3.0)) and x.tip_bypass_gap_mm < 2.0
+  say "Heatsink spacing (ENCL-THERM-01): natural 6-12 mm, forced 1.5-3 mm, eliminate 2-5 mm tip bypass gap; https://www.heatell.com/heat-sink-design/"
+}
+
+rule heatsink_fin_aspect_ratio {
+  for x in heatsink
+  where x.fin_thickness_mm > 0
+  check (x.process == "extruded" and (x.fin_height_mm / x.fin_thickness_mm) <= 8.0) or (x.process == "skived" and (x.fin_height_mm / x.fin_thickness_mm) <= 20.0)
+  say "Heatsink aspect ratio (ENCL-THERM-02): extruded <= 8:1 standard, skived <= 20:1; https://www.heatell.com/heat-sink-design/"
+}
+
+rule differential_thermal_expansion {
+  for x in bimetal_joint
+  where x.delta_t_c > 0 and x.span_len_mm > 0
+  check x.avail_clearance_mm >= x.span_len_mm * abs(x.cte_a_ppm - x.cte_b_ppm) * 1e-6 * x.delta_t_c
+  say "Thermal expansion (ENCL-THERM-03): slot/clearance must absorb dL = L*|dCTE|*dT; https://www.engineeringtoolbox.com/linear-expansion-coefficients-d_95.html"
+}
+
+rule iec60664_altitude_clearance_flag {
+  for x in insulation_gap
+  where x.max_altitude_m > 2000.0
+  check x.altitude_factor_applied
+  say "Altitude clearance (ENCL-IEC-02): > 2000 m requires IEC 60664-1 clearance multiplier; https://toolformula.com/learn/cheat-sheets/creepage-clearance-chart"
+}

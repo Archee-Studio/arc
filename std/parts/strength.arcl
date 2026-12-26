@@ -1,0 +1,253 @@
+arc 0.1.0
+
+part shaft_stress {
+  about = "stress in a round shaft or bar, solid or hollow, under bending moment, torque and axial force together, against its yield strength"
+  in d: length
+  in bore = 0 mm
+  in moment = 0 Nm
+  in torque = 0 Nm
+  in axial = 0 N
+  in yield: stress
+  in safety = 2
+
+  source = "Shigley's Mechanical Engineering Design, distortion energy (von Mises) theory"
+  let signs = { d = "d", bore = "d_0", moment = "M_max", torque = "T_max", axial = "F_a", yield = "sigma_ch", safety = "[s]", bending = "sigma", shear = "tau", stress = "sigma_td" }
+  let notes = { stress = "bending and twist joined into one stress; above the yield strength the shaft stays bent" }
+  bending = 32 * abs(moment) * d / (pi * (d^4 - bore^4)) + 4 * abs(axial) / (pi * (d^2 - bore^2))
+  shear = 16 * torque * d / (pi * (d^4 - bore^4))
+  stress = sqrt(bending^2 + 3 * shear^2)
+  check bore >= 0 mm and d > bore and safety > 0 and yield > 0 MPa, "keep the bore inside the shaft and use positive yield strength and safety factor"
+  check stress * safety <= yield, "the shaft bends or twists for good; make it thicker or of stronger steel"
+}
+
+part shaft_fatigue {
+  about = "fatigue of a round steel shaft that turns under a steady bending moment and torque, at its weakest step, keyway or groove; notch and notch_shear are the stress concentration there"
+  in d: length
+  in moment: torque
+  in torque = 0 Nm
+  in tensile: stress
+  in notch = 2
+  in notch_shear = 1.7
+  in safety = 1.5
+
+  source = "Shigley's Mechanical Engineering Design, DE-Goodman, Marin factors for a machined surface and size"
+  let signs = { d = "d", moment = "M", torque = "T", tensile = "sigma_b", notch = "K_sigma", notch_shear = "K_tau", safety = "[s]", surface = "k_a", size = "k_b", endurance = "sigma_-1", swing = "sigma_a", mean = "sigma_m", factor = "s" }
+  let notes = { factor = "how many times the load could grow before the shaft cracks after many turns", swing = "each turn bends the same fibre once up and once down" }
+  let mm = max(d, 2.79 mm) / 1 mm
+  surface = min(1, 4.51 * (tensile / 1 MPa)^-0.265)
+  size = if(d <= 51 mm, 1.24 * mm^-0.107, 1.51 * mm^-0.157)
+  endurance = min(0.5 * tensile, 700 MPa) * surface * size
+  swing = 32 * notch * abs(moment) / (pi * d^3)
+  mean = sqrt(3) * 16 * notch_shear * abs(torque) / (pi * d^3)
+  used = swing / endurance + mean / tensile
+  factor = 1 / max(used, 0.001)
+  check d > 0 mm and tensile > 0 MPa and notch > 0 and notch_shear > 0 and safety > 0, "use a positive diameter, tensile strength, notch factors and safety factor"
+  check used * safety <= 1, "the shaft cracks after many turns; make it thicker, round the step or lower the notch"
+}
+
+part shaft_twist {
+  about = "how far a round shaft or bar twists under a torque"
+  in d: length
+  in bore = 0 mm
+  in length: length
+  in torque: torque
+  in shear_modulus = 80 GPa
+  in limit: angle
+
+  source = "Shigley's Mechanical Engineering Design, torsion of round bars"
+  let signs = { d = "d", bore = "d_0", length = "l", torque = "T", shear_modulus = "G", twist = "phi", limit = "[phi]" }
+  twist = 32 * torque * length / (pi * (d^4 - bore^4) * shear_modulus) * 180 deg / pi
+  check bore >= 0 mm and d > bore and length > 0 mm and shear_modulus > 0 MPa, "keep the bore inside the shaft and use positive length and shear modulus"
+  check abs(twist) <= limit, "the shaft twists too far; make it thicker or shorter"
+}
+
+part round_section {
+  about = "second moment of area, section modulus and area of a round bar or tube, for a beam or a column"
+  in d: length
+  in bore = 0 mm
+
+  area = pi / 4 * (d^2 - bore^2)
+  inertia = pi / 64 * (d^4 - bore^4)
+  section_modulus = 2 * inertia / d
+}
+
+part box_section {
+  about = "second moment of area, section modulus and area of a flat bar, or of a box tube when wall is given; height is along the load"
+  in width: length
+  in height: length
+  in wall = height / 2
+
+  let hollow_width = max(0 mm, width - 2 * wall)
+  let hollow_height = max(0 mm, height - 2 * wall)
+  area = width * height - hollow_width * hollow_height
+  inertia = (width * height^3 - hollow_width * hollow_height^3) / 12
+  section_modulus = 2 * inertia / height
+}
+
+part beam_load {
+  about = "bending stress and sag (deflection) of a straight beam: force sits in the middle, or at the free end of a cantilever, spread is a load along the length; ends is supported, cantilever or fixed"
+  in ends = "supported"
+  in span: length
+  in force = 0 N
+  in spread = 0 N/mm
+  in inertia = 0 mm^4
+  in section_modulus = 0 mm^3
+  in stiffness = 210 GPa
+  in yield: stress
+  in safety = 1.5
+  in limit = span / 300
+
+  source = "Roark's Formulas for Stress and Strain, straight beams"
+  let signs = { span = "l", force = "F", spread = "q", inertia = "I", section_modulus = "W", stiffness = "E", yield = "sigma_ch", safety = "k", moment = "M", stress = "sigma", sag = "y", limit = "[y]" }
+  let rows = [
+    { ends = "supported", force = 1 / 4, spread = 1 / 8, sag = 1 / 48, sag_spread = 5 / 384 },
+    { ends = "cantilever", force = 1, spread = 1 / 2, sag = 1 / 3, sag_spread = 1 / 8 },
+    { ends = "fixed", force = 1 / 8, spread = 1 / 12, sag = 1 / 192, sag_spread = 1 / 384 },
+  ]
+  let row = pick(rows, "ends", ends)
+  moment = row.force * force * span + row.spread * spread * span^2
+  stress = moment / section_modulus
+  sag = (row.sag * force * span^3 + row.sag_spread * spread * span^4) / (stiffness * inertia)
+  check span > 0 mm and section_modulus > 0 mm^3 and inertia > 0 mm^4 and stiffness > 0 MPa and safety > 0 and yield > 0 MPa, "use a positive span, section properties, stiffness, yield strength and safety factor"
+  check (force >= 0 N and spread >= 0 N/mm) or (force <= 0 N and spread <= 0 N/mm), "opposing beam loads need a separate check along the span"
+  check abs(stress) * safety <= yield, "the beam bends for good; take a higher section or a shorter span"
+  check abs(sag) <= limit, "the beam sags too far; take a higher section or a shorter span"
+}
+
+part column_load {
+  about = "buckling of a long thin part pushed along its length; ends is pinned, fixed, fixed_pinned or fixed_free; take the smaller inertia"
+  in force: force
+  in length: length
+  in area = 0 mm^2
+  in inertia = 0 mm^4
+  in ends = "pinned"
+  in stiffness = 210 GPa
+  in yield: stress
+  in safety = 3
+
+  source = "Shigley's Mechanical Engineering Design, Euler and J. B. Johnson columns"
+  let signs = { force = "F", length = "l", area = "A", inertia = "I", stiffness = "E", yield = "sigma_ch", safety = "k", slenderness = "lambda", limit_slenderness = "lambda_0", euler = "F_E", johnson = "F_J", critical = "F_th" }
+  let notes = { critical = "the push at which the part suddenly bows out sideways" }
+  let rows = [
+    { ends = "pinned", k = 1 },
+    { ends = "fixed", k = 0.65 },
+    { ends = "fixed_pinned", k = 0.8 },
+    { ends = "fixed_free", k = 2.1 },
+  ]
+  let row = pick(rows, "ends", ends)
+  slenderness = row.k * length / sqrt(inertia / area)
+  limit_slenderness = sqrt(2 * pi^2 * stiffness / yield)
+  euler = pi^2 * stiffness * area / slenderness^2
+  johnson = area * yield * (1 - yield * slenderness^2 / (4 * pi^2 * stiffness))
+  critical = if(slenderness >= limit_slenderness, euler, johnson)
+  check force >= 0 N and length > 0 mm and inertia > 0 mm^4 and area > 0 mm^2 and stiffness > 0 MPa and safety > 0 and yield > 0 MPa, "give the compressive load as a magnitude and use positive length, section properties, material strengths and safety factor"
+  check force * safety <= critical, "the column bows out sideways; make it wider, shorter or guide it in the middle"
+}
+
+part plate_load {
+  about = "stress and sag of a flat plate under even pressure, a cover or a tank wall; give d for a round plate, or width and length for a rectangular one that rests on its edges; held = true when the rim of a round plate is clamped"
+  in d = 0 mm
+  in width = 0 mm
+  in length = width
+  in thickness: length
+  in pressure: stress
+  in held = false
+  in stiffness = 210 GPa
+  in yield: stress
+  in safety = 1.5
+  in limit = thickness / 2
+
+  source = "Roark's Formulas for Stress and Strain, flat plates, Poisson's ratio 0.3; true while the sag stays under half the thickness"
+  let signs = { d = "d", width = "b", length = "a", thickness = "s", pressure = "p", stiffness = "E", yield = "sigma_ch", safety = "k", stress = "sigma", sag = "y", limit = "[y]" }
+  let round_plate = d > 0 mm
+  let rows = [
+    { to = 1, stress = 0.2874, sag = 0.0444 },
+    { to = 1.2, stress = 0.3762, sag = 0.0616 },
+    { to = 1.4, stress = 0.453, sag = 0.077 },
+    { to = 1.6, stress = 0.5172, sag = 0.0906 },
+    { to = 1.8, stress = 0.5688, sag = 0.1017 },
+    { to = 2, stress = 0.6102, sag = 0.111 },
+    { to = 3, stress = 0.7134, sag = 0.1335 },
+    { to = 4, stress = 0.741, sag = 0.14 },
+    { to = 5, stress = 0.7476, sag = 0.1417 },
+    { to = 1000000, stress = 0.75, sag = 0.1421 },
+  ]
+  let short = if(round_plate, d, min(width, length))
+  let long = if(round_plate, d, max(width, length))
+  let row = pick(rows, "to", long / short)
+  stress_factor = if(round_plate, if(held, 0.1875, 0.3094), row.stress)
+  sag_factor = if(round_plate, if(held, 0.01066, 0.04348), row.sag)
+  stress = stress_factor * pressure * (short / thickness)^2
+  sag = sag_factor * pressure * short^4 / (stiffness * thickness^3)
+  check thickness > 0 mm and short > 0 mm and stiffness > 0 MPa and safety > 0 and yield > 0 MPa, "use positive plate dimensions, stiffness, yield strength and safety factor"
+  check held == false or round_plate, "clamped edges are only covered for a round plate"
+  check abs(stress) * safety <= yield, "the plate bends for good; make it thicker or add ribs"
+  check abs(sag) <= limit, "the plate sags too far for this method and for a tight seal; make it thicker or add ribs"
+}
+
+part shaft_loads {
+  about = "bearing reactions and bending moments of a shaft on two bearings with up to 4 loads between or outside them (support reactions, moment diagram, two planes); lengths run from the first bearing, the second one is at span; loads is a list of rows such as { n = 1, at = 60 mm, up = 2 kN, side = -5 kN, turn = 80 Nm }, where up and side are the two directions across the shaft and turn is the bending moment of an axial force in the up plane, positive when the axial force points to the first bearing and acts on the up side of the shaft, the force times its distance from the shaft line; leave out what is zero"
+  in span: length
+  in loads: list
+
+  source = "statics of a beam on two supports; the highest moment is at a load or a bearing"
+  let signs = { span = "l", right_up = "R_By", right_side = "R_Bx", left_up = "R_Ay", left_side = "R_Ax", left = "R_A", right = "R_B", moment = "M_max" }
+  let notes = { moment = "the largest bending along the shaft; the weakest place is often a step or keyway near it" }
+  let rows = count(loads)
+  let rest = { up = 0 kN, side = 0 kN, turn = 0 Nm }
+  let a = pick(loads, "n", 1, rest)
+  let b = pick(loads, "n", min(2, rows), rest)
+  let c = pick(loads, "n", min(3, rows), rest)
+  let d = pick(loads, "n", min(4, rows), rest)
+  let two = if(rows >= 2, 1, 0)
+  let three = if(rows >= 3, 1, 0)
+  let four = if(rows >= 4, 1, 0)
+  right_up = -(a.up * a.at + a.turn + two * (b.up * b.at + b.turn) + three * (c.up * c.at + c.turn) + four * (d.up * d.at + d.turn)) / span
+  right_side = -(a.side * a.at + two * b.side * b.at + three * c.side * c.at + four * d.side * d.at) / span
+  left_up = -(a.up + two * b.up + three * c.up + four * d.up) - right_up
+  left_side = -(a.side + two * b.side + three * c.side + four * d.side) - right_side
+  left = sqrt(left_up^2 + left_side^2)
+  right = sqrt(right_up^2 + right_side^2)
+  first = shaft_cut { at = a.at, span = span, loads = loads, left_up = left_up, left_side = left_side, right_up = right_up, right_side = right_side }
+  second = shaft_cut { at = b.at, span = span, loads = loads, left_up = left_up, left_side = left_side, right_up = right_up, right_side = right_side }
+  third = shaft_cut { at = c.at, span = span, loads = loads, left_up = left_up, left_side = left_side, right_up = right_up, right_side = right_side }
+  fourth = shaft_cut { at = d.at, span = span, loads = loads, left_up = left_up, left_side = left_side, right_up = right_up, right_side = right_side }
+  start = shaft_cut { at = 0 mm, span = span, loads = loads, left_up = left_up, left_side = left_side, right_up = right_up, right_side = right_side }
+  end = shaft_cut { at = span, span = span, loads = loads, left_up = left_up, left_side = left_side, right_up = right_up, right_side = right_side }
+  moment = max(first.moment, second.moment, third.moment, fourth.moment, start.moment, end.moment)
+  check span > 0 mm, "put the second bearing after the first"
+  check rows <= 4, "up to 4 loads; add up the ones that act at the same place"
+  check a.n == 1 and b.n == min(2, rows) and c.n == min(3, rows) and d.n == min(4, rows), "number the loads 1, 2, 3 and so on in n"
+}
+
+part shaft_cut {
+  about = "bending moment in a shaft on two bearings at one place along it; shaft_loads uses it"
+  in at: length
+  in span: length
+  in loads: list
+  in left_up: force
+  in left_side: force
+  in right_up: force
+  in right_side: force
+
+  let rows = count(loads)
+  let rest = { up = 0 kN, side = 0 kN, turn = 0 Nm }
+  let a = pick(loads, "n", 1, rest)
+  let b = pick(loads, "n", min(2, rows), rest)
+  let c = pick(loads, "n", min(3, rows), rest)
+  let d = pick(loads, "n", min(4, rows), rest)
+  let a_arm = max(0 mm, at - a.at)
+  let b_arm = if(rows >= 2, 1, 0) * max(0 mm, at - b.at)
+  let c_arm = if(rows >= 3, 1, 0) * max(0 mm, at - c.at)
+  let d_arm = if(rows >= 4, 1, 0) * max(0 mm, at - d.at)
+  let left_arm = max(0 mm, at)
+  let right_arm = max(0 mm, at - span)
+  let a_turn = if(a.at < at, 1, 0) * a.turn
+  let b_turn = if(rows >= 2 and b.at < at, 1, 0) * b.turn
+  let c_turn = if(rows >= 3 and c.at < at, 1, 0) * c.turn
+  let d_turn = if(rows >= 4 and d.at < at, 1, 0) * d.turn
+  let here = if(a.at == at, 1, 0) * a.turn + if(rows >= 2 and b.at == at, 1, 0) * b.turn + if(rows >= 3 and c.at == at, 1, 0) * c.turn + if(rows >= 4 and d.at == at, 1, 0) * d.turn
+  up = left_up * left_arm + right_up * right_arm + a.up * a_arm + b.up * b_arm + c.up * c_arm + d.up * d_arm - a_turn - b_turn - c_turn - d_turn
+  side = left_side * left_arm + right_side * right_arm + a.side * a_arm + b.side * b_arm + c.side * c_arm + d.side * d_arm
+  moment = sqrt(max(abs(up), abs(up - here))^2 + side^2)
+}

@@ -1,0 +1,142 @@
+[
+ {
+  "solution": {
+   "case": "F1",
+   "branches": [
+    {
+     "id": "trunk",
+     "mass_flow_kg_s": 1.66,
+     "velocity_m_s": 0.8469555777440873,
+     "reynolds": 42187.1785281511,
+     "friction_factor": 0.024487027026062022,
+     "regime": "turbulent",
+     "minor_k": 1.14,
+     "pressure_drop_Pa": 2512.1946460607132
+    },
+    {
+     "id": "a",
+     "mass_flow_kg_s": 1.0949905250079612,
+     "velocity_m_s": 1.3639641565271134,
+     "reynolds": 43481.32602140885,
+     "friction_factor": 0.025734650414685097,
+     "regime": "turbulent",
+     "minor_k": 0.0,
+     "pressure_drop_Pa": 5973.8149718984605
+    },
+    {
+     "id": "b",
+     "mass_flow_kg_s": 0.5650094749920387,
+     "velocity_m_s": 1.1531034369223268,
+     "reynolds": 28718.25974889887,
+     "friction_factor": 0.028130515163742396,
+     "regime": "turbulent",
+     "minor_k": 0.0,
+     "pressure_drop_Pa": 5973.814971898459
+    }
+   ],
+   "nodes": [
+    {
+     "id": "in",
+     "pressure_Pa": 8486.009617959171
+    },
+    {
+     "id": "j",
+     "pressure_Pa": 5973.814971898459
+    },
+    {
+     "id": "out",
+     "pressure_Pa": 0.0
+    }
+   ],
+   "iterations": 4,
+   "residual": 3.044937635501936e-16,
+   "mass_balance": 0.0
+  },
+  "heat": null,
+  "checks": {
+   "converged": true,
+   "mass_balance": true,
+   "velocity": true,
+   "pressure_drop": true
+  }
+ },
+ {
+  "solution": {
+   "case": "H1",
+   "branches": [
+    {
+     "id": "duct",
+     "mass_flow_kg_s": 0.01,
+     "velocity_m_s": 1.6802675579803141,
+     "reynolds": 8602.969896859207,
+     "friction_factor": 0.03232634270713025,
+     "regime": "turbulent",
+     "minor_k": 0.0,
+     "pressure_drop_Pa": 0.20261259167115228
+    }
+   ],
+   "nodes": [
+    {
+     "id": "in",
+     "pressure_Pa": 0.20261259167115228
+    },
+    {
+     "id": "out",
+     "pressure_Pa": 0.0
+    }
+   ],
+   "iterations": 2,
+   "residual": 0.0,
+   "mass_balance": 0.0
+  },
+  "heat": {
+   "branches": [
+    {
+     "id": "duct",
+     "heat_W": 40.0,
+     "inlet_temperature_C": 25.0,
+     "outlet_temperature_C": 28.97219463753724,
+     "wall_temperature_C": 90.95304128961602,
+     "nusselt": 26.135455178681987,
+     "h_W_m2K": 8.55936157101835,
+     "correlation": "gnielinski"
+    }
+   ],
+   "sinks": [
+    {
+     "id": "hs1",
+     "heat_W": 30.0,
+     "mass_flow_kg_s": 0.007107108000000001,
+     "channel_velocity_m_s": 2.272727272727273,
+     "channel_reynolds": 93.78835765284447,
+     "nusselt": 6.703762702054662,
+     "h_W_m2K": 21.875182148328605,
+     "fin_efficiency": 0.937269880653826,
+     "surface_efficiency": 0.944001893461708,
+     "resistance_K_W": 0.5905567043782055,
+     "inlet_temperature_C": 25.0,
+     "outlet_temperature_C": 29.200914789014334,
+     "base_temperature_C": 44.81715852585333,
+     "air": "table"
+    }
+   ],
+   "nodes": [
+    {
+     "id": "in",
+     "temperature_C": 25.0
+    },
+    {
+     "id": "out",
+     "temperature_C": 28.97219463753724
+    }
+   ],
+   "energy_balance": 0.0
+  },
+  "checks": {
+   "converged": true,
+   "mass_balance": true,
+   "energy_balance": true,
+   "temperature": false
+  }
+ }
+]

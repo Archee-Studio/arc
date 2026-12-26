@@ -1,0 +1,88 @@
+arc 0.1.0
+
+part truss_frame {
+  in span = 600 mm
+  in height = 400 mm
+  in reach = 350 mm
+  in tube_w = 40 mm
+  in load = 250 N
+
+  material = "S235"
+
+  left_col = block {
+    length = tube_w
+    width = tube_w
+    height = height
+    cad = { marks = [{ weld = "fillet", size = "a5", process = "135", around = true, face = "bottom" }] }
+  }
+  rear_beam = block {
+    length = span - tube_w
+    width = tube_w
+    height = tube_w
+  }
+  right_col = block {
+    length = height - tube_w
+    width = tube_w
+    height = tube_w
+  }
+  left_arm = block {
+    length = reach - tube_w
+    width = tube_w
+    height = tube_w
+  }
+  right_arm = block {
+    length = reach - tube_w
+    width = tube_w
+    height = tube_w
+  }
+  front_beam = block {
+    length = span - tube_w * 2
+    width = tube_w
+    height = tube_w
+  }
+
+  join rear_beam on left_col.back { at = tube_w / 2, across = height / 2 - tube_w / 2 }
+  join right_col on rear_beam.bottom { at = span - tube_w * 1.5, across = 0 mm }
+  join left_arm on left_col.end { at = tube_w / 2, across = height / 2 - tube_w / 2 }
+  join right_arm on rear_beam.front { at = span - tube_w * 1.5, across = 0 mm }
+  join front_beam on left_arm.back { at = reach - tube_w * 1.5, across = 0 mm }
+
+  cae = {
+    safety_factor = 1.5
+    deflection_limit = reach / 250
+    frame = {
+      nodes = [
+        { id = "base_l", x_m = 0 mm, y_m = 0 mm, z_m = 0 mm },
+        { id = "base_r", x_m = 0 mm, y_m = span, z_m = 0 mm },
+        { id = "top_l", x_m = 0 mm, y_m = 0 mm, z_m = height },
+        { id = "top_r", x_m = 0 mm, y_m = span, z_m = height },
+        { id = "tip_l", x_m = reach, y_m = 0 mm, z_m = height },
+        { id = "tip_r", x_m = reach, y_m = span, z_m = height }
+      ]
+      materials = [{ id = "steel", E_Pa = 210 GPa, nu = 0.3, yield_Pa = 235 MPa }]
+      sections = [{ id = "box", profile = { shape = "rect", height_m = tube_w, width_m = tube_w } }]
+      members = [
+        { id = "col_l", n1 = "base_l", n2 = "top_l", section = "box", material = "steel", normal = [1, 0, 0] },
+        { id = "col_r", n1 = "base_r", n2 = "top_r", section = "box", material = "steel", normal = [1, 0, 0] },
+        { id = "rear", n1 = "top_l", n2 = "top_r", section = "box", material = "steel", normal = [0, 0, 1] },
+        { id = "arm_l", n1 = "top_l", n2 = "tip_l", section = "box", material = "steel", normal = [0, 0, 1] },
+        { id = "arm_r", n1 = "top_r", n2 = "tip_r", section = "box", material = "steel", normal = [0, 0, 1] },
+        { id = "front", n1 = "tip_l", n2 = "tip_r", section = "box", material = "steel", normal = [0, 0, 1] }
+      ]
+      supports = [
+        { node = "base_l", dofs = ["ux", "uy", "uz", "rx", "ry", "rz"] },
+        { node = "base_r", dofs = ["ux", "uy", "uz", "rx", "ry", "rz"] }
+      ]
+    }
+    load_case = {
+      id = "gantry"
+      loads = [
+        { node = "tip_l", force_N = [0 N, 0 N, -load] },
+        { node = "tip_r", force_N = [0 N, 0 N, -load] }
+      ]
+    }
+  }
+
+  cad = { views = ["front", "top", "left"] }
+  check span > reach and load > 0 N, "frame envelope must be positive"
+}

@@ -1,0 +1,42 @@
+arc 0.1.0
+
+use std/fit
+
+part fit_choice {
+  about = "which fit a seat gets and why, with its limits: seat is bearing on shaft, bearing in housing (both for a shaft that turns under a load that keeps its direction), wheel on shaft, worm wheel on shaft, coupling on shaft, pulley on shaft, rim on hub, sleeve on shaft, cover in housing or cartridge in housing; load is steady, light or heavy; give hole or shaft to judge a class of your own; a bearing ring has its own tolerance, so for a bearing only the part you make is given"
+  in seat: text
+  in d: length
+  in load = "light"
+  in hole = row.hole
+  in shaft = row.shaft
+  dossier = { chapter = "Fits and lubrication", rank = 3, gaps = ["no sum gives the shape and position tolerances of the seats, such as run-out and roundness"] }
+
+  source = "the usual fits of keyed seats, tighter where the load jolts; NTN, Ball and Roller Bearings, CAT. No. 2203/E, for the seats of a bearing under a common load; ISO 286-2, limits"
+  let signs = { d = "d", hole_low = "EI", hole_high = "ES", shaft_low = "ei", shaft_high = "es", loosest = "S_max", tightest = "S_min" }
+  let ring = "the inner ring turns against the load, so it is tight and cannot creep on the shaft"
+  let rows = [
+    { name = "bearing on shaft", hole = "", shaft = if(d <= 100 mm, "k6", "m6"), why = ring },
+    { name = "bearing in housing", hole = "H7", shaft = "", why = "the outer ring stands still under the load, so it is free to creep round and to slide when the shaft grows warm" },
+    { name = "wheel on shaft", hole = "H7", shaft = if(load == "steady", "js6", if(load == "heavy", "n6", "k6")), why = if(load == "steady", "well centred and easy to take off; the key carries the torque", if(load == "heavy", "shocks must not work it loose; the key carries the torque", "well centred, seldom taken off; the key carries the torque")) },
+    { name = "worm wheel on shaft", hole = "H7", shaft = if(load == "heavy", "n6", "k6"), why = "the wheel must stay centred on the worm; the key carries the torque" },
+    { name = "coupling on shaft", hole = "H7", shaft = if(load == "steady", "js6", "k6"), why = "centred, and still comes off with a puller; the key carries the torque" },
+    { name = "pulley on shaft", hole = "H7", shaft = if(load == "steady", "js6", "k6"), why = "centred, and still comes off with a puller; the key carries the torque" },
+    { name = "rim on hub", hole = "H7", shaft = if(load == "heavy", "s6", "r6"), why = "the rim holds its torque by the press fit" },
+    { name = "sleeve on shaft", hole = "E9", shaft = "k6", why = "the sleeve only keeps a distance and slides over a seat made for the bearing" },
+    { name = "cover in housing", hole = "H7", shaft = "h6", why = "centred by the bearing bore, and goes in by hand" },
+    { name = "cartridge in housing", hole = "H7", shaft = "h6", why = "centred, and slides when the mesh is set with shims" },
+  ]
+  let row = pick(rows, "name", seat)
+  let open = { hole = if(hole == "", "H7", hole), shaft = if(shaft == "", "h6", shaft) }
+  bore = limit_size { class = open.hole, d = d }
+  pin = limit_size { class = open.shaft, d = d }
+  fit = if(hole == "", shaft, if(shaft == "", hole, hole + "/" + shaft))
+  hole_low = if(hole == "", 0 um, bore.low)
+  hole_high = if(hole == "", 0 um, bore.high)
+  shaft_low = if(shaft == "", 0 um, pin.low)
+  shaft_high = if(shaft == "", 0 um, pin.high)
+  loosest = if(hole == "" or shaft == "", 0 um, hole_high - shaft_low)
+  tightest = if(hole == "" or shaft == "", 0 um, hole_low - shaft_high)
+  why = fit + ": " + row.why
+  check load == "steady" or load == "light" or load == "heavy", "load is steady, light or heavy"
+}

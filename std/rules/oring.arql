@@ -1,0 +1,57 @@
+arc 0.1.0
+
+rule oring_static_squeeze {
+  for x in oring_gland
+  where x.application == "static_radial" or x.application == "static_face"
+  check x.squeeze_pct >= 15.0 and x.squeeze_pct <= 32.0 and x.squeeze_mm >= 0.2
+  say "Static O-ring squeeze (ORING-01): keep 15-32% (by AS568 CS) and >= 0.2 mm compression; https://machiningcharts.com/o-ring-groove-dimensions/"
+}
+
+rule oring_dynamic_squeeze {
+  for x in oring_gland
+  where x.application == "dynamic_reciprocating"
+  check x.squeeze_pct >= 8.0 and x.squeeze_pct <= 16.0
+  say "Dynamic O-ring squeeze (ORING-02): keep 8-16% (up to 25% for 0.070 in CS) to avoid friction/wear; https://www.parker.com/content/dam/Parker-com/Literature/O-Ring-Division-Literature/ORD-5700.pdf"
+}
+
+rule oring_gland_fill_ratio {
+  for x in oring_gland
+  where x.groove_area_mm2 > 0
+  check x.fill_pct >= 60.0 and x.fill_pct <= 85.0
+  say "O-ring gland fill (ORING-03): keep 60-85% (75% opt) to allow thermal expansion and swell; https://oringy.sk/en/tools/groove-calculator"
+}
+
+rule oring_install_stretch_max {
+  for x in oring_gland
+  where x.piston_or_male_gland
+  check x.stretch_pct >= 0.0 and x.stretch_pct <= 5.0
+  say "O-ring stretch (ORING-04): keep installed ID stretch <= 5% to prevent CS thinning; https://oringy.sk/en/tools/groove-calculator"
+}
+
+rule oring_extrusion_gap_max {
+  for x in oring_gland
+  where x.pressure_psi > 0 and not x.has_backup_ring
+  check x.extrusion_gap_in <= x.max_gap_in
+  say "O-ring extrusion (ORING-05): clearance exceeds Shore A pressure limit; tighten gap, raise durometer to 90A, or add backup ring; https://theoringstore.com/store/index.php?chapter=6&id=7&main_page=page"
+}
+
+rule oring_surface_ra_max {
+  for x in oring_gland
+  where x.has_finish_spec
+  check ((x.application == "dynamic" and x.face_ra_um <= 0.4) or (x.application == "static_gas" and x.face_ra_um <= 0.4) or (x.application == "static_liquid" and x.face_ra_um <= 0.8)) and x.groove_ra_um <= 1.6
+  say "O-ring finish (ORING-06): face Ra <= 0.4 um (dynamic/gas) or <= 0.8 um (static liquid); groove <= 1.6 um; https://oringy.sk/en/tools/groove-calculator"
+}
+
+rule oring_lead_in_chamfer {
+  for x in oring_mating_edge
+  where x.ring_slides_over
+  check x.chamfer_angle_deg >= 15.0 and x.chamfer_angle_deg <= 20.0 and x.chamfer_ra_um <= 3.2
+  say "O-ring lead-in chamfer (ORING-07): chamfer sliding entry edges 15-20 deg, Ra <= 3.2 um; https://alfa-pl.com/wp-content/uploads/2025/09/Parker-O-Ring-Guide_ODE5712-EN.pdf"
+}
+
+rule oring_groove_corner_and_draft {
+  for x in oring_gland
+  where x.machined_groove
+  check x.wall_draft_deg >= 0.0 and x.wall_draft_deg <= 5.0 and x.edge_break_r_mm >= 0.10
+  say "O-ring groove edge (ORING-08): keep wall draft 0-5 deg and break corners ~0.13 mm (0.005 in) radius; https://www.parker.com/content/dam/Parker-com/Literature/O-Ring-Division-Literature/ORD-5700.pdf"
+}

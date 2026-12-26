@@ -1,0 +1,99 @@
+arc 0.1.0
+
+part locknut_size {
+  about = "sizes of a slotted round nut and its tab washer for a fine thread of diameter d, GOST 11871 and 11872"
+  in d: length
+
+  let rows = [
+    { d = 20 mm, pitch = 1.5 mm, outside = 34 mm, face = 27 mm, length = 8 mm, slot = 5 mm, deep = 2.5 mm, bore = 20.5 mm, tips = 37 mm, ring = 27 mm, tab = 4.8 mm, reach = 17 mm, thick = 1 mm, groove = 5.3 mm, floor = 18 mm },
+    { d = 24 mm, pitch = 1.5 mm, outside = 42 mm, face = 33 mm, length = 10 mm, slot = 5 mm, deep = 2.5 mm, bore = 24.5 mm, tips = 44 mm, ring = 33 mm, tab = 4.8 mm, reach = 20.5 mm, thick = 1 mm, groove = 5.3 mm, floor = 21.5 mm },
+    { d = 27 mm, pitch = 1.5 mm, outside = 45 mm, face = 36 mm, length = 10 mm, slot = 5 mm, deep = 2.5 mm, bore = 27.5 mm, tips = 47 mm, ring = 36 mm, tab = 4.8 mm, reach = 23.5 mm, thick = 1 mm, groove = 5.3 mm, floor = 24.5 mm },
+    { d = 30 mm, pitch = 1.5 mm, outside = 48 mm, face = 39 mm, length = 10 mm, slot = 5 mm, deep = 2.5 mm, bore = 30.5 mm, tips = 50 mm, ring = 39 mm, tab = 4.8 mm, reach = 26.5 mm, thick = 1 mm, groove = 5.3 mm, floor = 27.5 mm },
+    { d = 33 mm, pitch = 1.5 mm, outside = 52 mm, face = 42 mm, length = 10 mm, slot = 6 mm, deep = 3 mm, bore = 33.5 mm, tips = 54 mm, ring = 42 mm, tab = 5.8 mm, reach = 29.5 mm, thick = 1.6 mm, groove = 6.3 mm, floor = 30.5 mm },
+    { d = 36 mm, pitch = 1.5 mm, outside = 55 mm, face = 45 mm, length = 10 mm, slot = 6 mm, deep = 3 mm, bore = 36.5 mm, tips = 58 mm, ring = 45 mm, tab = 5.8 mm, reach = 32.5 mm, thick = 1.6 mm, groove = 6.3 mm, floor = 33.5 mm },
+    { d = 39 mm, pitch = 1.5 mm, outside = 60 mm, face = 48 mm, length = 10 mm, slot = 6 mm, deep = 3 mm, bore = 39.5 mm, tips = 62 mm, ring = 48 mm, tab = 5.8 mm, reach = 35.5 mm, thick = 1.6 mm, groove = 6.3 mm, floor = 36.5 mm },
+    { d = 42 mm, pitch = 1.5 mm, outside = 65 mm, face = 52 mm, length = 10 mm, slot = 6 mm, deep = 3 mm, bore = 42.5 mm, tips = 67 mm, ring = 52 mm, tab = 5.8 mm, reach = 38 mm, thick = 1.6 mm, groove = 6.3 mm, floor = 39 mm },
+    { d = 45 mm, pitch = 1.5 mm, outside = 70 mm, face = 56 mm, length = 10 mm, slot = 6 mm, deep = 3 mm, bore = 45.5 mm, tips = 72 mm, ring = 56 mm, tab = 5.8 mm, reach = 41 mm, thick = 1.6 mm, groove = 6.3 mm, floor = 42 mm },
+    { d = 48 mm, pitch = 1.5 mm, outside = 75 mm, face = 60 mm, length = 12 mm, slot = 8 mm, deep = 4 mm, bore = 48.5 mm, tips = 77 mm, ring = 60 mm, tab = 7.8 mm, reach = 44 mm, thick = 1.6 mm, groove = 8.3 mm, floor = 45 mm },
+    { d = 52 mm, pitch = 1.5 mm, outside = 80 mm, face = 65 mm, length = 12 mm, slot = 8 mm, deep = 4 mm, bore = 52.5 mm, tips = 82 mm, ring = 65 mm, tab = 7.8 mm, reach = 48 mm, thick = 1.6 mm, groove = 8.3 mm, floor = 49 mm },
+    { d = 56 mm, pitch = 2 mm, outside = 85 mm, face = 70 mm, length = 12 mm, slot = 8 mm, deep = 4 mm, bore = 57 mm, tips = 87 mm, ring = 70 mm, tab = 7.8 mm, reach = 51.5 mm, thick = 1.6 mm, groove = 8.3 mm, floor = 52.5 mm },
+    { d = 60 mm, pitch = 2 mm, outside = 90 mm, face = 75 mm, length = 12 mm, slot = 8 mm, deep = 4 mm, bore = 61 mm, tips = 92 mm, ring = 75 mm, tab = 7.8 mm, reach = 55.5 mm, thick = 1.6 mm, groove = 8.3 mm, floor = 56.5 mm },
+    { d = 64 mm, pitch = 2 mm, outside = 95 mm, face = 80 mm, length = 12 mm, slot = 8 mm, deep = 4 mm, bore = 65 mm, tips = 97 mm, ring = 80 mm, tab = 7.8 mm, reach = 59.5 mm, thick = 1.6 mm, groove = 8.3 mm, floor = 59.5 mm },
+    { d = 68 mm, pitch = 2 mm, outside = 100 mm, face = 85 mm, length = 15 mm, slot = 10 mm, deep = 5 mm, bore = 69 mm, tips = 102 mm, ring = 85 mm, tab = 9.5 mm, reach = 63.5 mm, thick = 1.6 mm, groove = 10 mm, floor = 63.5 mm },
+    { d = 72 mm, pitch = 2 mm, outside = 105 mm, face = 90 mm, length = 15 mm, slot = 10 mm, deep = 5 mm, bore = 73 mm, tips = 107 mm, ring = 90 mm, tab = 9.5 mm, reach = 67.5 mm, thick = 1.6 mm, groove = 10 mm, floor = 67.5 mm },
+    { d = 76 mm, pitch = 2 mm, outside = 110 mm, face = 95 mm, length = 15 mm, slot = 10 mm, deep = 5 mm, bore = 77 mm, tips = 112 mm, ring = 95 mm, tab = 9.5 mm, reach = 70.5 mm, thick = 1.6 mm, groove = 10 mm, floor = 70.5 mm },
+    { d = 80 mm, pitch = 2 mm, outside = 115 mm, face = 100 mm, length = 15 mm, slot = 10 mm, deep = 5 mm, bore = 81 mm, tips = 117 mm, ring = 100 mm, tab = 9.5 mm, reach = 74.5 mm, thick = 1.6 mm, groove = 10 mm, floor = 74.5 mm },
+  ]
+  let row = pick(rows, "d", d)
+  check row.d == d, "no slotted nut has this thread; turn the shaft end to a size of the table"
+  pitch = row.pitch
+  outside = row.outside
+  face = row.face
+  length = row.length
+  slot = row.slot
+  deep = row.deep
+  bore = row.bore
+  tips = row.tips
+  ring = row.ring
+  tab = row.tab
+  reach = row.reach
+  thick = row.thick
+  groove = row.groove
+  floor = row.floor
+}
+
+part lock_nut {
+  about = "a slotted round nut (bearing lock nut, shaft nut) with a fine thread; hold it with a tab washer"
+  in d: length
+
+  size = locknut_size { d = d }
+  name = "Lock nut M" + d / 1 mm + "x" + size.pitch / 1 mm
+  code = "M" + d / 1 mm + "x" + size.pitch / 1 mm
+  cad = { whole = true }
+  let rise = (size.outside - size.face) / 2
+  body = revolve {
+    outline = [
+      [0 mm, 0 mm], [size.length, 0 mm], [size.length, size.face / 2],
+      [size.length - rise * tan(30 deg), size.outside / 2], [0 mm, size.outside / 2]
+    ]
+  }
+  bore = cylinder { d = d, length = size.length, cut = true, cad = { thread = { size = "M" + d / 1 mm, pitch = size.pitch } } }
+  join bore on body
+  slots = block { length = size.length, width = size.slot, height = 2 * size.deep, cut = true }
+  join slots on body { lift = size.outside / 2, count = 4 }
+}
+
+part tab_washer {
+  about = "a tab washer (lock washer) for a slotted round nut, drawn flat; its inner tab drops in the groove of the shaft"
+  in d: length
+  in flexible = false
+
+  bends = flexible
+  size = locknut_size { d = d }
+  name = "Tab washer " + d / 1 mm
+  code = "" + d / 1 mm
+  cad = { whole = true }
+  let tip = max(size.reach, size.floor) - d / 2
+  let inner = size.bore / 2 + 1 mm
+  let start = size.ring / 2 - 1 mm
+  let top = sqrt((size.tips / 2)^2 - (size.tab / 2)^2)
+  ring = tube { d = size.ring, bore = size.bore, length = size.thick }
+  tongue = block { length = size.thick, width = size.tab, height = inner - tip }
+  tabs = block { length = size.thick, width = size.tab, height = top - start }
+  join tongue on ring { lift = (inner + tip) / 2 }
+  join tabs on ring { lift = (top + start) / 2, around = [36 deg, 108 deg, 180 deg, 252 deg, 324 deg] }
+}
+
+part tab_groove {
+  about = "the groove in a threaded shaft end for the inner tab of a tab washer; join it in the side where it starts"
+  in d: length
+  in length: length
+
+  size = locknut_size { d = d }
+  let y = size.groove / 2
+  pocket = extrude {
+    outline = [[0 mm, -y], [length, -y], [length, y], [0 mm, y]]
+    length = d - size.floor
+    cut = true
+  }
+}

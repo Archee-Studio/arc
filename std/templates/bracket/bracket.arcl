@@ -1,0 +1,38 @@
+arc 0.1.0
+
+use std/hole
+
+part bracket {
+  in span = 140 mm
+  in height = 110 mm
+  in depth = 90 mm
+  in plate = 8 mm
+  in hole_d = 9 mm
+
+  material = "S235"
+  dfm = { shop = { process = "cnc_milling" } }
+  dossier = { layout = "brief" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 6.3",
+    views = ["front", "top", "left"],
+    marks = [{ face = "base.bottom", datum = "A" }],
+  }
+
+  base = block { length = span, width = depth, height = plate }
+  wall = block { length = span, width = plate, height = height }
+  join wall on base.top { back = 0, left = 0 }
+
+  rib = extrude { length = plate, view = "left", outline = [[0, 0], [50 mm, 0], [0, 50 mm]] }
+  join rib on wall.front, base.top { centred = true }
+
+  foot_holes = hole { d = hole_d, depth = plate }
+  join foot_holes in base.top { left = 20 mm, right = 20 mm, front = 25 mm }
+
+  wall_holes = hole { d = hole_d, depth = plate }
+  join wall_holes in wall.front { left = 20 mm, right = 20 mm, top = 25 mm }
+
+  check plate >= 2 mm, "plate must be thick enough for CNC fixturing"
+  check span - 40 mm > 4 * hole_d, "hole spacing must leave clear wall"
+}

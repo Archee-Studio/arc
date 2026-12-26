@@ -1,0 +1,38 @@
+\usepackage[a4paper,margin=22mm]{geometry}
+\usepackage[fleqn]{amsmath}
+\setlength{\mathindent}{1em}
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setsansfont{texgyreheros}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setmonofont{texgyrecursor}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setmathfont{texgyretermes-math.otf}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{tikz}
+\usepackage{adjustbox}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage[hidelinks]{hyperref}
+\definecolor{alarmred}{HTML}{B3261E}
+\definecolor{faint}{gray}{0.43}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+\setlength{\arrayrulewidth}{0.5pt}
+\arrayrulecolor[gray]{0.59}
+\renewcommand{\arraystretch}{1.25}
+\newif\ifdossierpages
+\newcommand{\alarm}[1]{\textcolor{alarmred}{\textbf{#1}}}
+\newcommand{\dossierhead}[1]{\ifdossierpages\clearpage\fi\section*{#1}\addcontentsline{toc}{section}{#1}}
+\newcommand{\dossierpart}[1]{\section*{#1}\addcontentsline{toc}{section}{#1}}
+\newcommand{\dossierchapter}[2]{\dossierhead{\chapterword{} #1. #2}}
+\newcommand{\dossiersection}[2]{\subsection*{#1 #2}\addcontentsline{toc}{subsection}{#1 #2}}
+\newcommand{\dossiertable}[2]{\par\noindent\textbf{\tableword{} #1.} #2\addcontentsline{lot}{table}{\protect\numberline{#1}#2}\par\nopagebreak}
+\newcommand{\dossierfigure}[2]{\par{\centering\textbf{\figureword{} #1.} #2\par}\addcontentsline{lof}{figure}{\protect\numberline{#1}#2}}
+\newcommand{\dossierstep}[1]{\par\noindent #1\par\nopagebreak}
+\newcommand{\dossierknown}[1]{\par{\small #1}\par}
+\newtcolorbox{dossiercheck}[2]{breakable=false,sharp corners,boxrule=0pt,leftrule=1.2pt,colback=#2,colframe=#1,left=7pt,right=4pt,top=3pt,bottom=3pt}
+\newtcolorbox{dossiergap}{breakable=false,sharp corners,boxrule=0pt,leftrule=1.5pt,colback=white,colframe=black!45,coltext=black!80,left=7pt,right=4pt,top=3pt,bottom=3pt}
+\tikzset{b/.style={line width=0.5mm},t/.style={line width=0.18mm},c/.style={line width=0.13mm,dash pattern=on 4mm off 1mm on 0.6mm off 1mm},h/.style={line width=0.1mm}}

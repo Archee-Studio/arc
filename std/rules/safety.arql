@@ -1,0 +1,64 @@
+arc 0.1.0
+
+rule iso13857_small_opening_sr {
+  for x in guard_opening
+  where x.opening_e_mm <= 12.0
+  check (x.opening_e_mm <= 4.0 and x.hazard_dist_mm >= 2.0) or (x.opening_e_mm > 4.0 and x.opening_e_mm <= 6.0 and ((x.shape == "slot" and x.hazard_dist_mm >= 10.0) or (x.shape != "slot" and x.hazard_dist_mm >= 5.0))) or (x.opening_e_mm > 6.0 and x.opening_e_mm <= 8.0 and ((x.shape == "slot" and x.hazard_dist_mm >= 20.0) or (x.shape == "square" and x.hazard_dist_mm >= 15.0) or (x.shape == "round" and x.hazard_dist_mm >= 5.0))) or (x.opening_e_mm > 8.0 and x.opening_e_mm <= 10.0 and ((x.shape == "slot" and x.hazard_dist_mm >= 80.0) or (x.shape == "square" and x.hazard_dist_mm >= 25.0) or (x.shape == "round" and x.hazard_dist_mm >= 20.0))) or (x.opening_e_mm > 10.0 and x.opening_e_mm <= 12.0 and ((x.shape == "slot" and x.hazard_dist_mm >= 100.0) or (x.shape != "slot" and x.hazard_dist_mm >= 80.0)))
+  say "Guard opening reach (SAFE-13857-01): opening e vs hazard distance violates ISO 13857:2019 Table 4 (e<=12 mm); https://www.troax.com/app/uploads/Brochure-Guide-to-better-safe-guarding_EN_2025.pdf"
+}
+
+rule iso13857_arm_opening_sr {
+  for x in guard_opening
+  where x.opening_e_mm > 12.0 and x.opening_e_mm <= 120.0
+  check (x.opening_e_mm <= 20.0 and x.hazard_dist_mm >= 120.0) or (x.opening_e_mm > 20.0 and x.opening_e_mm <= 30.0 and ((x.shape == "slot" and x.slot_len_mm <= 65.0 and x.hazard_dist_mm >= 200.0) or (x.shape == "slot" and x.slot_len_mm > 65.0 and x.hazard_dist_mm >= 850.0) or (x.shape != "slot" and x.hazard_dist_mm >= 120.0))) or (x.opening_e_mm > 30.0 and x.opening_e_mm <= 40.0 and ((x.shape == "slot" and x.hazard_dist_mm >= 850.0) or (x.shape == "square" and x.hazard_dist_mm >= 200.0) or (x.shape == "round" and x.hazard_dist_mm >= 120.0))) or (x.opening_e_mm > 40.0 and x.opening_e_mm <= 120.0 and x.hazard_dist_mm >= 850.0)
+  say "Guard hand/arm opening (SAFE-13857-02): hazard must be >= 120/200/850 mm back per ISO 13857 Table 4; https://www.troax.com/app/uploads/Brochure-Guide-to-better-safe-guarding_EN_2025.pdf"
+}
+
+rule iso13854_crushing_gap_min {
+  for x in moving_gap
+  where x.crushing_hazard
+  check (x.body_part == "finger" and x.min_gap_mm >= 25.0) or (x.body_part == "toes" and x.min_gap_mm >= 50.0) or (x.body_part == "hand" and x.min_gap_mm >= 100.0) or (x.body_part == "foot" and x.min_gap_mm >= 120.0) or (x.body_part == "arm" and x.min_gap_mm >= 120.0) or (x.body_part == "leg" and x.min_gap_mm >= 180.0) or (x.body_part == "head" and x.min_gap_mm >= 300.0) or (x.body_part == "body" and x.min_gap_mm >= 500.0)
+  say "Crushing gap (SAFE-13854-01): gap below EN ISO 13854 minimum (finger 25, toes 50, hand 100, arm/foot 120, leg 180, head 300, body 500 mm); https://medien.bgetem.de/medienportal/artikel/TUIwNTAtRQ--/@@download/download"
+}
+
+rule iso14120_captive_guard_fasteners {
+  for x in fixed_guard
+  where x.removable_for_service
+  check x.requires_tool and x.captive_fasteners
+  say "Fixed guard (SAFE-14120-01): require tool removal and captive/retained fasteners per ISO 14120 5.19; https://www.troax.com/app/uploads/Brochure-Guide-to-better-safe-guarding_EN_2025.pdf"
+}
+
+rule iso13732_bare_metal_burn {
+  for x in touchable_surface
+  where x.material_group == "bare_metal" and x.unprotected_touch
+  check (x.contact_s <= 1.0 and x.temp_c <= 65.0) or (x.contact_s > 1.0 and x.contact_s <= 2.0 and x.temp_c <= 63.0) or (x.contact_s > 2.0 and x.contact_s <= 4.0 and x.temp_c <= 60.0) or (x.contact_s > 4.0 and x.contact_s <= 10.0 and x.temp_c <= 56.0) or (x.contact_s > 10.0 and x.contact_s <= 60.0 and x.temp_c <= 51.0) or (x.contact_s > 60.0 and x.contact_s <= 600.0 and x.temp_c <= 48.0) or (x.contact_s > 600.0 and x.temp_c <= 43.0)
+  say "Hot metal touch (SAFE-13732-01): bare metal exceeds ISO 13732-1 burn threshold (65C@1s, 63C@2s, 60C@4s, 56C@10s, 51C@1min, 48C@10min, 43C@8h); https://siliconmeetscode.com/iso-13732-1-summary.pdf?v=5f86b400"
+}
+
+rule iso13732_nonmetal_burn {
+  for x in touchable_surface
+  where (x.material_group == "plastic" or x.material_group == "ceramic" or x.material_group == "wood") and x.unprotected_touch
+  check (x.material_group == "plastic" and x.contact_s <= 4.0 and x.temp_c <= 74.0) or (x.material_group == "ceramic" and x.contact_s <= 4.0 and x.temp_c <= 70.0) or (x.material_group == "wood" and x.contact_s <= 4.0 and x.temp_c <= 99.0)
+  say "Hot non-metal touch (SAFE-13732-02): surface exceeds ISO 13732-1 threshold (4s lower: ceramic 70C, plastic 74C, wood 99C); https://siliconmeetscode.com/iso-13732-1-summary.pdf?v=5f86b400"
+}
+
+rule iso13732_child_touch_4s {
+  for x in touchable_surface
+  where x.child_accessible
+  check x.assumed_contact_s >= 4.0
+  say "Child-accessible hot surface (SAFE-13732-03): evaluate burn limit at >= 4 s contact per CENELEC Guide 29; https://boss.cenelec.eu/media/Guides/CLC/29_cenelecguide29.pdf"
+}
+
+rule iso14120_movable_interlock {
+  for x in guard
+  where not x.requires_tool
+  check x.has_interlock
+  say "Movable guard (SAFE-14120-02): tool-free access requires ISO 14119 interlock; https://www.troax.com/app/uploads/Brochure-Guide-to-better-safe-guarding_EN_2025.pdf"
+}
+
+rule iso12100_guard_risk_trace {
+  for x in guard
+  where x.protects_hazard
+  check x.has_hazard_id and x.protects_ejection
+  say "Guard risk trace (SAFE-12100-01): tie guard containment and strength to ISO 12100 Cl. 5 hazard ID; https://www.troax.com/app/uploads/Brochure-Guide-to-better-safe-guarding_EN_2025.pdf"
+}

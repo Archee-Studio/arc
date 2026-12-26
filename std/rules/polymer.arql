@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule plastic_tg6_w_nw_tol {
+  for x in molded_plastic_dim
+  where x.nominal_mm > 1.0 and x.nominal_mm <= 315.0
+  check x.tol_pm_mm == if(x.crosses_parting_line or x.on_moving_core, if(x.nominal_mm <= 3, 0.12, if(x.nominal_mm <= 6, 0.18, if(x.nominal_mm <= 10, 0.22, if(x.nominal_mm <= 18, 0.26, if(x.nominal_mm <= 30, 0.31, if(x.nominal_mm <= 50, 0.37, if(x.nominal_mm <= 80, 0.57, if(x.nominal_mm <= 120, 0.8, if(x.nominal_mm <= 180, 0.93, if(x.nominal_mm <= 250, 1.05, 1.15)))))))))), if(x.nominal_mm <= 3, 0.07, if(x.nominal_mm <= 6, 0.12, if(x.nominal_mm <= 10, 0.18, if(x.nominal_mm <= 18, 0.22, if(x.nominal_mm <= 30, 0.26, if(x.nominal_mm <= 50, 0.31, if(x.nominal_mm <= 80, 0.37, if(x.nominal_mm <= 120, 0.57, if(x.nominal_mm <= 180, 0.8, if(x.nominal_mm <= 250, 0.93, 1.05)))))))))))
+  say "Plastic TG6 W/NW tol (PLY-001): parting-line/moving-core dims require NW band per ISO 20457 / DIN 16742; https://www.okw.com/etc/Documents/en/OKW-Tolerances-en.pdf"
+}
+
+rule plastic_forbid_iso2768 {
+  for x in molded_plastic_part
+  where x.process == "injection_molding" and x.material_class == "polymer"
+  check x.tolerance_standard != "ISO 2768-1"
+  say "Plastic tolerance standard (PLY-002): avoid ISO 2768-1 metal tolerances on molded polymers; specify ISO 20457 TG1-TG9; https://standards.iteh.ai/catalog/standards/iso/e5eac210-bfc1-432a-ba87-a2fddcd46e02/iso-20457-2018"
+}
+
+rule plastic_wall_thickness_band {
+  for x in molded_plastic_wall
+  where x.resin == "ABS" or x.resin == "PC" or x.resin == "PA" or x.resin == "POM" or x.resin == "PP"
+  check x.t_wall_mm >= if(x.resin == "ABS", 1.1, if(x.resin == "PC", 1.0, if(x.resin == "PP", 0.9, 0.8))) and x.t_wall_mm <= if(x.resin == "ABS", 3.6, if(x.resin == "PC" or x.resin == "PP", 3.8, if(x.resin == "PA", 2.9, 3.0)))
+  say "Nominal wall thickness (PLY-003): outside resin band (ABS 1.1-3.6, PC 1.0-3.8, PA 0.8-2.9, POM 0.8-3.0, PP 0.9-3.8 mm); https://www.protolabs.com/services/injection-molding/plastic-injection-molding/design-guidelines/"
+}
+
+rule rubber_iso3302_tolerance {
+  for x in molded_rubber_dim
+  where (x.tol_class == "M1" or x.tol_class == "M2" or x.tol_class == "M3" or x.tol_class == "M4") and (x.dim_type == "F" or x.dim_type == "C") and x.nominal_mm > 0
+  check abs(x.tol_pm_mm - if(x.tol_class == "M1", if(x.nominal_mm <= 4, if(x.dim_type == "F", 0.08, 0.1), if(x.nominal_mm <= 6.3, if(x.dim_type == "F", 0.1, 0.12), if(x.nominal_mm <= 10, if(x.dim_type == "F", 0.1, 0.15), if(x.nominal_mm <= 16, if(x.dim_type == "F", 0.15, 0.2), if(x.nominal_mm <= 25, 0.2, if(x.nominal_mm <= 40, if(x.dim_type == "F", 0.2, 0.25), if(x.nominal_mm <= 63, if(x.dim_type == "F", 0.25, 0.35), if(x.nominal_mm <= 100, if(x.dim_type == "F", 0.35, 0.4), if(x.nominal_mm <= 160, if(x.dim_type == "F", 0.4, 0.5), x.nominal_mm * if(x.dim_type == "F", 0.003, 0.004)))))))))), if(x.tol_class == "M2", if(x.nominal_mm <= 4, if(x.dim_type == "F", 0.1, 0.15), if(x.nominal_mm <= 6.3, if(x.dim_type == "F", 0.15, 0.2), if(x.nominal_mm <= 10, 0.2, if(x.nominal_mm <= 16, if(x.dim_type == "F", 0.2, 0.25), if(x.nominal_mm <= 25, if(x.dim_type == "F", 0.25, 0.35), if(x.nominal_mm <= 40, if(x.dim_type == "F", 0.35, 0.4), if(x.nominal_mm <= 63, if(x.dim_type == "F", 0.4, 0.5), if(x.nominal_mm <= 100, if(x.dim_type == "F", 0.5, 0.7), if(x.nominal_mm <= 160, if(x.dim_type == "F", 0.7, 0.8), x.nominal_mm * if(x.dim_type == "F", 0.005, 0.007)))))))))), if(x.tol_class == "M3", if(x.nominal_mm <= 6.3, if(x.dim_type == "F", 0.25, 0.4), if(x.nominal_mm <= 10, if(x.dim_type == "F", 0.3, 0.5), if(x.nominal_mm <= 16, if(x.dim_type == "F", 0.4, 0.6), if(x.nominal_mm <= 25, if(x.dim_type == "F", 0.5, 0.8), if(x.nominal_mm <= 40, if(x.dim_type == "F", 0.6, 1.0), if(x.nominal_mm <= 63, if(x.dim_type == "F", 0.8, 1.3), if(x.nominal_mm <= 100, if(x.dim_type == "F", 1.0, 1.6), if(x.nominal_mm <= 160, if(x.dim_type == "F", 1.3, 2.0), x.nominal_mm * if(x.dim_type == "F", 0.008, 0.013))))))))), if(x.nominal_mm <= 6.3, 0.5, if(x.nominal_mm <= 10, 0.7, if(x.nominal_mm <= 16, 0.8, if(x.nominal_mm <= 25, 1.0, if(x.nominal_mm <= 40, 1.3, if(x.nominal_mm <= 63, 1.6, if(x.nominal_mm <= 100, 2.0, if(x.nominal_mm <= 160, 2.5, x.nominal_mm * 0.015)))))))))))) <= 0.001
+  say "Molded rubber tol (PLY-004): does not match ISO 3302-1 classes M1-M4 Fixed (F) / Closure (C); https://fecisionsilicone.com/guides/silicone-rubber-tolerance/"
+}
+
+rule oring_requires_iso3601 {
+  for x in elastomer_part
+  where x.part_type == "elastomer_oring"
+  check x.tolerance_standard == "ISO 3601-1 Class B" and x.tolerance_standard != "ISO 3302-1"
+  say "O-ring tolerance std (PLY-005): ISO 3302-1 excludes O-rings; use ISO 3601-1 Class B; https://www.trelleborg.com/vi-vn/seals/products-and-solutions/o-rings/elastomeric-o-ring"
+}
+
+rule elastomer_shore_a_band {
+  for x in elastomer_seal
+  where x.seal_mode == "dynamic" or x.seal_mode == "static"
+  check (x.seal_mode == "dynamic" and x.shore_a >= 70.0 and x.shore_a <= 80.0) or (x.seal_mode == "static" and x.shore_a >= 70.0 and x.shore_a <= 90.0)
+  say "Shore A hardness (PLY-006): dynamic seals 70-80 Shore A, static seals 70-90 Shore A per Parker handbook; https://oringhandbook.com/design-engineering/shore-a-hardness/"
+}
+
+rule snap_fit_allowable_strain {
+  for x in snap_fit_arm
+  where (x.resin == "ABS" or x.resin == "PC" or x.resin == "PA66_cond" or x.resin == "POM" or x.resin == "PP") and (x.duty == "repeated" or x.duty == "one_time")
+  check x.eps_max_pct <= if(x.glass_filled, 1.0, if(x.duty == "repeated", if(x.resin == "ABS", 2.5, if(x.resin == "PC" or x.resin == "POM", 2.0, if(x.resin == "PA66_cond", 3.0, 5.0))), if(x.resin == "ABS", 5.0, if(x.resin == "PC", 4.0, if(x.resin == "PA66_cond" or x.resin == "POM", 6.0, 8.0)))))
+  say "Snap-fit strain (PLY-007): exceeds conservative BASF allowable strain (glass-filled 1.0%, repeated 2.0-5.0%, one-time 4.0-8.0%); https://ptacts.uspto.gov/ptacts/public-informations/petitions/1529702/download-documents?artifactId=qSxQdkHHOkiKbb_VITm1KfLCbqpQf5i5QOUbo1r7be6rIs64Jgwg_UY"
+}
+
+rule snap_fit_taper_fillet {
+  for x in snap_fit_arm
+  where x.h_root_mm > 0 and x.length_mm > 0 and x.q_factor > 0
+  check abs((x.h_tip_mm / x.h_root_mm) - 0.5) <= 0.05 and abs(x.eps_0 - (1.5 * x.h_root_mm * x.y_max_mm / ((x.length_mm^2) * x.q_factor))) <= 0.005 and x.r_root_mm >= 0.5 * x.h_root_mm
+  say "Snap-fit taper/fillet (PLY-008): require h_tip/h_root == 0.5, eps_0 == 1.5*h_root*Y/(L^2*Q), and r_root >= 0.5*h_root; https://ptacts.uspto.gov/ptacts/public-informations/petitions/1529702/download-documents?artifactId=qSxQdkHHOkiKbb_VITm1KfLCbqpQf5i5QOUbo1r7be6rIs64Jgwg_UY"
+}
+
+rule plastic_rib_dfm_ratios {
+  for x in plastic_rib
+  where x.t_wall_mm > 0
+  check x.t_rib_mm >= 0.50 * x.t_wall_mm and x.t_rib_mm <= 0.60 * x.t_wall_mm and x.h_rib_mm <= 3.0 * x.t_wall_mm and x.r_root_mm >= 0.25 * x.t_wall_mm
+  say "Plastic rib DFM (PLY-009): require 0.50-0.60*T width, height <= 3.0*T, and root fillet >= 0.25*T; https://www.rutlandplastics.co.uk/design-guidelines/design-for-mouldability-2/"
+}
+
+rule plastic_boss_dfm_ratios {
+  for x in plastic_boss
+  where x.t_wall_mm > 0 and x.d_screw_mm > 0
+  check x.t_boss_mm >= 0.50 * x.t_wall_mm and x.t_boss_mm <= 0.60 * x.t_wall_mm and x.od_boss_mm >= 2.0 * x.d_screw_mm and x.od_boss_mm <= 2.5 * x.d_screw_mm and x.h_boss_mm <= 3.0 * x.od_boss_mm
+  say "Plastic boss DFM (PLY-010): require 0.50-0.60*T wall, 2.0-2.5*d OD, and height <= 3.0*OD; https://hlhrapid.com/knowledge/bosses-design-guide-injection-moulding/"
+}
+
+rule plastic_draft_angle_min {
+  for x in plastic_draft_face
+  where x.texture_depth_mm >= 0
+  check x.draft_deg >= x.draft_smooth_min_deg + (x.texture_depth_mm / 0.025) * 1.0
+  say "Draft angle min (PLY-011): add >= 1.0 deg per 0.025 mm texture depth above smooth minimum; https://www.plasticmoulds.net/designing-bosses-for-injection-molding-a-complete-guide.html"
+}
+
+rule iso2768_1_machined_linear_tol {
+  for x in machined_linear_dim
+  where x.nominal_mm >= 0.5 and x.nominal_mm <= 4000.0 and (x.tol_class == "f" or x.tol_class == "m" or x.tol_class == "c" or x.tol_class == "v")
+  check x.tol_pm_mm == if(x.tol_class == "f", if(x.nominal_mm <= 6, 0.05, if(x.nominal_mm <= 30, 0.1, if(x.nominal_mm <= 120, 0.15, if(x.nominal_mm <= 400, 0.2, if(x.nominal_mm <= 1000, 0.3, if(x.nominal_mm <= 2000, 0.5, -1)))))), if(x.tol_class == "m", if(x.nominal_mm <= 6, 0.1, if(x.nominal_mm <= 30, 0.2, if(x.nominal_mm <= 120, 0.3, if(x.nominal_mm <= 400, 0.5, if(x.nominal_mm <= 1000, 0.8, if(x.nominal_mm <= 2000, 1.2, 2.0)))))), if(x.tol_class == "c", if(x.nominal_mm <= 3, 0.2, if(x.nominal_mm <= 6, 0.3, if(x.nominal_mm <= 30, 0.5, if(x.nominal_mm <= 120, 0.8, if(x.nominal_mm <= 400, 1.2, if(x.nominal_mm <= 1000, 2.0, if(x.nominal_mm <= 2000, 3.0, 4.0))))))), if(x.nominal_mm <= 3, -1, if(x.nominal_mm <= 6, 0.5, if(x.nominal_mm <= 30, 1.0, if(x.nominal_mm <= 120, 1.5, if(x.nominal_mm <= 400, 2.5, if(x.nominal_mm <= 1000, 4.0, if(x.nominal_mm <= 2000, 6.0, 8.0))))))))))
+  say "Machined ISO 2768-1 tol (PLY-012): deviation does not match ISO 2768-1 Table 1 (f/m/c/v, 0.5-4000 mm); https://vibromera.eu/calculators/general-tolerances-iso2768-1/"
+}
+
+rule compression_spring_index_buckling {
+  for x in compression_spring
+  where x.d_wire_mm > 0 and x.d_mean_mm > 0
+  check (x.d_mean_mm / x.d_wire_mm) >= 4.0 and (x.d_mean_mm / x.d_wire_mm) <= 20.0 and ((x.l0_mm / x.d_mean_mm) <= 4.0 or x.buckling_checked_or_guided)
+  say "Spring index/buckling (PLY-013): EN 13906-1 requires w = D/d in 4..20 and buckling check or guide if L0/D > 4.0; https://blog.federnshop.com/en/spring-end-bearings-and-buckling-limits/"
+}

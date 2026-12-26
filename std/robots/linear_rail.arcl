@@ -1,0 +1,167 @@
+arc 0.1.0
+
+use std/hole
+
+part hiwin_rail_size {
+  about = "catalog dimensions and ISO 14728-1 load ratings for HIWIN linear guideways: MGN12, HGH15, HGH20, HGH25, HGH30 (C is 50 km dynamic rating, C0 static rating)"
+  in size = "HGH25"
+
+  source = "HIWIN Linear Guideway Catalog (HG/MG series)"
+  let rows = [
+    { name = "MGN12", rail_size = "MG12", rail_w = 12 mm, rail_h = 8 mm, pitch = 25 mm, end_e = 10 mm, bolt_d = 3.5 mm, cbore_d = 6 mm, cbore_h = 4.5 mm, car_w = 27 mm, car_h = 13 mm, car_l = 34.7 mm, b = 20 mm, c = 15 mm, tap_d = 3 mm, dyn_c = 2.84 kN, stat_c0 = 3.92 kN, e1_max = 2 mm, e2_max = 2.5 mm, r_max = 0.4 mm, h1 = 0 mm, t_iron = 206, t_cast = 147, t_al = 108 },
+    { name = "HGH15", rail_size = "HG15", rail_w = 15 mm, rail_h = 15 mm, pitch = 60 mm, end_e = 20 mm, bolt_d = 4.5 mm, cbore_d = 7.5 mm, cbore_h = 5.3 mm, car_w = 34 mm, car_h = 28 mm, car_l = 61.4 mm, b = 26 mm, c = 26 mm, tap_d = 4 mm, dyn_c = 11.38 kN, stat_c0 = 16.97 kN, e1_max = 3 mm, e2_max = 4 mm, r_max = 0.5 mm, h1 = 4.3 mm, t_iron = 392, t_cast = 274, t_al = 206 },
+    { name = "HGH20", rail_size = "HG20", rail_w = 20 mm, rail_h = 17.5 mm, pitch = 60 mm, end_e = 20 mm, bolt_d = 6 mm, cbore_d = 9.5 mm, cbore_h = 8.5 mm, car_w = 44 mm, car_h = 30 mm, car_l = 77.5 mm, b = 32 mm, c = 36 mm, tap_d = 5 mm, dyn_c = 17.75 kN, stat_c0 = 27.76 kN, e1_max = 3.5 mm, e2_max = 5 mm, r_max = 0.5 mm, h1 = 4.6 mm, t_iron = 883, t_cast = 588, t_al = 441 },
+    { name = "HGH25", rail_size = "HG25", rail_w = 23 mm, rail_h = 22 mm, pitch = 60 mm, end_e = 20 mm, bolt_d = 7 mm, cbore_d = 11 mm, cbore_h = 9 mm, car_w = 48 mm, car_h = 40 mm, car_l = 84 mm, b = 35 mm, c = 35 mm, tap_d = 6 mm, dyn_c = 26.48 kN, stat_c0 = 36.49 kN, e1_max = 5 mm, e2_max = 5 mm, r_max = 1 mm, h1 = 5.5 mm, t_iron = 1373, t_cast = 921, t_al = 686 },
+    { name = "HGH30", rail_size = "HG30", rail_w = 28 mm, rail_h = 26 mm, pitch = 80 mm, end_e = 20 mm, bolt_d = 9 mm, cbore_d = 14 mm, cbore_h = 12 mm, car_w = 60 mm, car_h = 45 mm, car_l = 97.4 mm, b = 40 mm, c = 40 mm, tap_d = 8 mm, dyn_c = 38.74 kN, stat_c0 = 52.19 kN, e1_max = 5 mm, e2_max = 5 mm, r_max = 1 mm, h1 = 6 mm, t_iron = 3041, t_cast = 2010, t_al = 1470 },
+  ]
+  let row = pick(rows, "name", size)
+  name = row.name
+  rail_size = row.rail_size
+  rail_w = row.rail_w
+  rail_h = row.rail_h
+  pitch = row.pitch
+  end_e = row.end_e
+  bolt_d = row.bolt_d
+  cbore_d = row.cbore_d
+  cbore_h = row.cbore_h
+  car_w = row.car_w
+  car_h = row.car_h
+  car_l = row.car_l
+  b = row.b
+  c = row.c
+  tap_d = row.tap_d
+  dyn_c = row.dyn_c
+  stat_c0 = row.stat_c0
+  c100 = row.dyn_c / 1.26
+  e1_max = row.e1_max
+  e2_max = row.e2_max
+  r_max = row.r_max
+  h1 = row.h1
+  t_iron = row.t_iron
+  t_cast = row.t_cast
+  t_al = row.t_al
+  let signs = { rail_w = "W_R", rail_h = "H_R", pitch = "P", car_w = "W", car_h = "H", car_l = "L", dyn_c = "C", stat_c0 = "C_0" }
+  check row.name == size, "size must be MGN12, HGH15, HGH20, HGH25 or HGH30"
+}
+
+part linear_rail {
+  about = "profiled HIWIN linear guide rail with counterbored mounting bolt pattern and shoulder/torque checks matching std/linear.arql"
+  in size = "HGH25"
+  in length = 400 mm
+  in base_material = "aluminum"
+  in preload = "ZA"
+
+  spec = hiwin_rail_size { size = size }
+  bolt_count = floor((length - 2 * spec.end_e) / spec.pitch, 1) + 1
+  torque_ncm = if(base_material == "iron", spec.t_iron, if(base_material == "casting", spec.t_cast, spec.t_al))
+  c_dyn = spec.dyn_c
+  c0_stat = spec.stat_c0
+
+  check length >= 2 * spec.end_e + spec.pitch, "rail length must fit at least two mounting bolt holes"
+  check base_material == "iron" or base_material == "casting" or base_material == "aluminum", "base_material must be iron, casting or aluminum"
+  check preload == "Z0" or preload == "ZA" or preload == "ZB", "preload must be Z0, ZA or ZB"
+
+  let hw = spec.rail_w / 2
+  let nw = hw * 0.78
+  let z1 = spec.rail_h * 0.35
+  let z2 = spec.rail_h * 0.65
+  bar = extrude {
+    length = length
+    outline = [
+      [-hw, 0 mm],
+      [hw, 0 mm],
+      [hw, z1],
+      [nw, z1 + (spec.rail_h - z2) * 0.25],
+      [nw, z2],
+      [hw, z2 + (spec.rail_h - z2) * 0.25],
+      [hw, spec.rail_h],
+      [-hw, spec.rail_h],
+      [-hw, z2 + (spec.rail_h - z2) * 0.25],
+      [-nw, z2],
+      [-nw, z1 + (spec.rail_h - z2) * 0.25],
+      [-hw, z1],
+    ]
+  }
+  bolt_hole = hole { d = spec.bolt_d, depth = spec.rail_h }
+  cbore = hole { d = spec.cbore_d, depth = spec.cbore_h }
+  join bolt_hole in bar.top { left = [spec.end_e + spec.pitch * i for i in 0..bolt_count], centred = true }
+  join cbore in bar.top { left = [spec.end_e + spec.pitch * i for i in 0..bolt_count], centred = true }
+}
+
+part linear_carriage {
+  about = "HIWIN HGH/MGN linear carriage block with 4-hole mounting pattern, ISO 14728-1 L10 travel life (km) and static safety factor check"
+  in size = "HGH25"
+  in load = 3 kN
+  in static_load = 5 kN
+  in load_factor = 1.2
+  in life_target = 100
+
+  spec = hiwin_rail_size { size = size }
+  p_eq = load * load_factor
+  l10_km = 50 * (spec.dyn_c / max(p_eq, 0.001 kN))^3
+  s0 = spec.stat_c0 / max(static_load, 0.001 kN)
+  clear_h = if(spec.h1 > 0 mm, spec.h1, spec.rail_h * 0.25)
+  inner_h = spec.rail_h + 0.5 mm - clear_h
+
+  check load > 0 kN and static_load > 0 kN, "loads must be positive"
+  check load_factor >= 1.0 and load_factor <= 3.5, "load_factor must be between 1.0 and 3.5"
+  check l10_km >= life_target, "carriage L10 travel life is below target km"
+  check s0 >= 2.0, "static safety factor C0 / P0 must be at least 2.0"
+
+  let cw = spec.car_w / 2
+  let rw = spec.rail_w / 2 + 0.6 mm
+  let body_h = spec.car_h - clear_h
+  block_body = extrude {
+    length = spec.car_l
+    outline = [
+      [-cw, clear_h],
+      [-rw, clear_h],
+      [-rw, clear_h + inner_h],
+      [rw, clear_h + inner_h],
+      [rw, clear_h],
+      [cw, clear_h],
+      [cw, spec.car_h],
+      [-cw, spec.car_h],
+    ]
+  }
+  mount_hole = hole { d = spec.tap_d, depth = min(spec.tap_d * 1.5, body_h * 0.5) }
+  let x0 = (spec.car_l - spec.c) / 2
+  join mount_hole in block_body.top { left = [x0, x0 + spec.c], front = [cw - spec.b / 2, cw + spec.b / 2] }
+}
+
+part linear_guide {
+  about = "assembled HIWIN linear rail and carriage with ISO 14728-1 L10 travel life, static safety and stick-slip anti-binding checks"
+  in size = "HGH25"
+  in length = 400 mm
+  in pos = 160 mm
+  in load = 3 kN
+  in static_load = 5 kN
+  in load_factor = 1.2
+  in life_target = 100
+  in arm = 150 mm
+  in span = 100 mm
+  in mu_static = 0.25
+
+  rail = linear_rail { size = size, length = length }
+  carriage = linear_carriage { size = size, load = load, static_load = static_load, load_factor = load_factor, life_target = life_target }
+  stick_slip_ratio = arm / span
+  stick_slip_limit = 1 / (2 * mu_static)
+
+  check pos >= 0 mm and pos + carriage.spec.car_l <= length, "carriage must stay within the rail length"
+  check stick_slip_ratio <= stick_slip_limit, "arm / span exceeds 1/(2*mu_static) anti-binding limit"
+
+  join carriage on rail.bar.bottom { left = pos, from = rail.bar, centred = true }
+}
+
+part hiwin_hg25_rail {
+  about = "HIWIN HGH25 profiled rail (23 mm wide, 22 mm tall, 60 mm bolt pitch, M6 counterbored)"
+  in length = 400 mm
+  rail = linear_rail { size = "HGH25", length = length }
+}
+
+part hiwin_hgh25ca_carriage {
+  about = "HIWIN HGH25CA standard carriage (48x40x84 mm, C=26.48 kN, C0=36.49 kN, 35x35 mm M6 bolt pattern)"
+  in load = 3 kN
+  in static_load = 5 kN
+  carriage = linear_carriage { size = "HGH25", load = load, static_load = static_load }
+}

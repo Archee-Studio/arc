@@ -1,0 +1,102 @@
+arc 0.1.0
+
+rule weld_aws_d11_min_fillet_leg {
+  for x in weld_fillet
+  check x.leg >= x.t_thin or (x.t_base <= 6 mm and x.leg >= 3 mm) or (x.t_base > 6 mm and x.t_base <= 12 mm and x.leg >= 5 mm) or (x.t_base > 12 mm and x.t_base <= 20 mm and x.leg >= 6 mm) or (x.t_base > 20 mm and x.leg >= 8 mm)
+  say "AWS D1.1 Table 5.8 min fillet leg (DFM-WELD-01): min leg 3/5/6/8 mm for T <=6 / 6-12 / 12-20 / >20 mm; https://law.resource.org/pub/us/cfr/ibr/003/aws.d1.1.2000.pdf"
+}
+
+rule weld_aws_d11_max_edge_fillet {
+  for x in weld_edge_fillet
+  check (x.t_edge < 6 mm and x.leg <= x.t_edge) or (x.t_edge >= 6 mm and x.leg <= x.t_edge - 2 mm)
+  say "AWS D1.1 Clause 2.4.5 max edge fillet (DFM-WELD-02): along plate edges keep leg <= t (t < 6 mm) or <= t - 2 mm (t >= 6 mm); https://law.resource.org/pub/us/cfr/ibr/003/aws.d1.1.2000.pdf"
+}
+
+rule weld_min_length {
+  for x in weld_fillet
+  check x.length >= 4 * x.leg and (not x.intermittent or x.length >= 40 mm)
+  say "AWS D1.1 weld length (DFM-WELD-03): fillet length >= 4x leg and intermittent segments >= 40 mm; https://law.resource.org/pub/us/cfr/ibr/003/aws.d1.1.2000.pdf"
+}
+
+rule weld_dihedral_angle {
+  for x in weld_fillet
+  check x.dihedral_deg >= 60 and x.dihedral_deg <= 120
+  say "EN 1993-1-8 fillet dihedral (DFM-WELD-04): keep fusion face dihedral angle within 60-120 deg for torch access; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule weld_corner_end_return {
+  for x in weld_corner_return
+  check x.end_return >= 2 * x.leg
+  say "AWS D1.1 / EN 1993-1-8 end return (DFM-WELD-04): return fillet welds at corners >= 2x leg length; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule weld_iso2553_throat_ratio {
+  for x in weld_throat
+  check x.throat >= 0.7 * x.leg
+  say "ISO 2553 fillet throat (DFM-WELD-01): effective throat a must meet >= 0.707 * leg z (nominal >= 0.7 * z); https://law.resource.org/pub/us/cfr/ibr/003/aws.d1.1.2000.pdf"
+}
+
+rule weld_stitch_max_gap {
+  for x in weld_stitch
+  check (x.load == "tension" and x.clear_gap <= 16 * x.t_thin and x.clear_gap <= 200 mm) or (x.load != "tension" and x.clear_gap <= 12 * x.t_thin and x.clear_gap <= 200 mm)
+  say "EN 1993-1-8 intermittent stitch spacing (DFM-WELD-05): clear gap <= min(16t, 200 mm) tension or <= min(12t, 200 mm) comp/shear; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule weld_iso5817_toe_and_convexity {
+  for x in weld_profile
+  check (x.level == "B" and ((x.butt and x.toe_deg >= 150) or (not x.butt and x.toe_deg >= 110))) or (x.level == "C" and ((x.butt and x.toe_deg >= 110) or (not x.butt and x.toe_deg >= 100))) or (x.level == "D" and x.toe_deg >= 90)
+  say "ISO 5817:2023 weld toe (DFM-WELD-06): fillet toe >= 110/100/90 deg and butt toe >= 150/110/90 deg for levels B/C/D; https://weldcalc.ssab.com/sisStandards/ISO%205817_Ed_4_2023.pdf"
+}
+
+rule weld_iso5817_fitup_limits {
+  for x in weld_fitup
+  where x.t > 3 mm
+  check (x.level == "B" and x.root_gap <= 2 mm and x.misalignment <= 0.1 * x.t and x.misalignment <= 3 mm) or (x.level == "C" and x.root_gap <= 3 mm and x.misalignment <= 0.15 * x.t and x.misalignment <= 4 mm) or (x.level == "D" and x.root_gap <= 4 mm and x.misalignment <= 0.25 * x.t and x.misalignment <= 5 mm)
+  say "ISO 5817:2023 fit-up (DFM-WELD-07): control fillet root gap <= 2/3/4 mm and plate misalignment <= 0.1/0.15/0.25t (levels B/C/D); https://weldcalc.ssab.com/sisStandards/ISO%205817_Ed_4_2023.pdf"
+}
+
+rule weld_iso9692_groove_prep {
+  for x in weld_butt
+  where x.full_penetration
+  check (x.t <= 4 mm and x.prep == "square") or (x.t > 4 mm and x.t <= 12 mm and x.prep == "single_v" and x.groove_deg >= 40 and x.groove_deg <= 70) or (x.t > 12 mm and (x.prep == "double_v" or x.prep == "single_v" or x.prep == "u_groove"))
+  say "ISO 9692-1 butt prep (DFM-WELD-08): square edge <= 4 mm, single-V 40-70 deg for 4-12 mm, double-V/U > 12 mm; https://orlix.ai/guides/weld-joint-preparation-iso-9692-1/"
+}
+
+rule weld_unequal_plate_taper {
+  for x in weld_butt_transition
+  where x.t_thick > x.t_thin
+  check x.transition_length >= 2.5 * (x.t_thick - x.t_thin)
+  say "AWS D1.1 butt transition (DFM-WELD-09): taper unequal-thickness butt joints at <= 1:2.5 slope; https://law.resource.org/pub/us/cfr/ibr/003/aws.d1.1.2000.pdf"
+}
+
+rule forge_draft_min {
+  for x in forged_face
+  where x.parallel_to_die_motion
+  check (x.alloy == "aluminum" and x.draft_deg >= 3) or (x.alloy == "steel" and ((not x.internal and x.draft_deg >= 5) or (x.internal and x.draft_deg >= 7)))
+  say "EN 10243 / FIA closed-die forging draft (DFM-WELD-10): apply >= 5 deg ext / >= 7 deg int steel (>= 3 deg Al); https://www.noramark.com/resources/processes/forging/"
+}
+
+rule forge_web_thickness_min {
+  for x in forged_web
+  where x.alloy == "steel"
+  check x.thickness >= 3 mm
+  say "EN 10243 closed-die forging web (DFM-WELD-11): keep steel closed-die web thickness >= 3 mm; https://www.noramark.com/resources/processes/forging/"
+}
+
+rule forge_rib_proportions {
+  for x in forged_rib
+  check x.height <= 6 * x.thickness and x.thickness <= x.web_t
+  say "Forging rib proportions (DFM-WELD-12): keep rib H/T <= 6:1 and rib thickness <= web thickness; https://www.engineersedge.com/manufacturing/forging-design.htm"
+}
+
+rule forge_radii_min {
+  for x in forged_corner
+  check (x.alloy == "titanium" and x.fillet_r >= 10 mm and x.corner_r >= 3 mm) or (x.alloy == "stainless" and x.fillet_r >= 5 mm and x.corner_r >= 2.5 mm) or (x.alloy != "titanium" and x.alloy != "stainless" and x.fillet_r >= 6 mm and x.corner_r >= 1.5 mm)
+  say "FIA Table 3-2 forging radii (DFM-WELD-13): min fillet/corner >= 6/1.5 mm steel, 5/2.5 mm SS, 10/3 mm Ti; https://www.forging.org/Common/Uploaded%20files/Design%20Engineering%20Center/Product%20Design%20Guide%20for%20Forging.pdf"
+}
+
+rule forge_stock_and_parting {
+  for x in forged_part
+  check x.machining_stock >= 1.5 mm and x.parting_angle_deg <= 75
+  say "Forging stock & parting (DFM-WELD-14): add >= 1.5 mm stock per machined face and keep parting angle <= 75 deg; https://www.noramark.com/resources/processes/forging/"
+}

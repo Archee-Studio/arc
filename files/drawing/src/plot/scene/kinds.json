@@ -1,0 +1,132 @@
+[
+  {
+    "key": "sheet",
+    "title": "Sheet and title block",
+    "machine": false,
+    "tables": false,
+    "heads": ["frame", "view", "sheet", "title", "border", "titleblock"],
+    "en": [],
+    "vi": [],
+    "ascii_vi": []
+  },
+  {
+    "key": "housing",
+    "title": "Housing and base",
+    "machine": true,
+    "tables": false,
+    "heads": ["housing", "plate", "base", "gasket", "cover", "lid", "casing", "body", "bracket", "flange", "support", "stand"],
+    "en": ["housing", "casing", "body", "base", "cover", "lid", "plate", "gasket", "bracket", "flange"],
+    "vi": ["thân", "vỏ", "nắp", "đế", "tấm", "gioăng"],
+    "ascii_vi": ["than hop", "vo hop", "nap", "gioang"]
+  },
+  {
+    "key": "shafts",
+    "title": "Shafts",
+    "machine": true,
+    "tables": false,
+    "heads": ["shaft", "key", "coupling", "axle", "spindle"],
+    "en": ["shaft", "axle", "spindle", "key", "keyway", "coupling"],
+    "vi": ["trục", "then", "khớp nối"],
+    "ascii_vi": ["truc", "khop noi"]
+  },
+  {
+    "key": "gears",
+    "title": "Gears and drive",
+    "machine": true,
+    "tables": false,
+    "heads": ["gear", "pulley", "belt", "chain", "sprocket", "worm", "rack", "pinion"],
+    "en": ["gear", "pinion", "pulley", "belt", "chain", "sprocket", "worm", "rack"],
+    "vi": ["bánh răng", "bánh đai", "bánh vít", "trục vít", "đai", "xích"],
+    "ascii_vi": ["banh rang", "banh dai", "banh vit", "truc vit", "xich"]
+  },
+  {
+    "key": "bearings",
+    "title": "Bearings and seals",
+    "machine": true,
+    "tables": false,
+    "heads": ["bearing", "seal", "ring", "shim", "cap", "sleeve", "spacer", "bush", "bushing", "circlip"],
+    "en": ["bearing", "seal", "ring", "shim", "cap", "sleeve", "spacer", "bush", "bushing", "circlip"],
+    "vi": ["ổ lăn", "vòng bi", "phớt", "vòng", "ống lót", "chèn", "đệm", "tấm đệm"],
+    "ascii_vi": ["o lan", "vong bi", "phot", "ong lot", "tam dem"]
+  },
+  {
+    "key": "items",
+    "title": "Numbered parts",
+    "machine": true,
+    "tables": false,
+    "heads": ["item"],
+    "en": [],
+    "vi": [],
+    "ascii_vi": []
+  },
+  {
+    "key": "fasteners",
+    "title": "Fasteners and fittings",
+    "machine": true,
+    "tables": false,
+    "heads": ["bolt", "screw", "nut", "washer", "stud", "pin", "plug", "eyebolt", "dowel", "rivet", "fastener"],
+    "en": ["bolt", "screw", "nut", "washer", "stud", "pin", "plug", "eyebolt", "dowel", "rivet"],
+    "vi": ["bu lông", "bulông", "vít", "đai ốc", "ốc", "long đen", "chốt", "đinh tán", "vòng đệm"],
+    "ascii_vi": ["bu long", "bulong", "dai oc", "long den", "dinh tan", "vong dem", "chot"]
+  },
+  {
+    "key": "dimensions",
+    "title": "Dimensions",
+    "machine": false,
+    "tables": false,
+    "heads": ["dim", "dimension", "rough", "tol", "gdt", "datum", "leader"],
+    "en": [],
+    "vi": [],
+    "ascii_vi": []
+  },
+  {
+    "key": "list",
+    "title": "Item numbers and parts list",
+    "machine": false,
+    "tables": true,
+    "heads": ["balloon", "bom", "table", "tbl"],
+    "en": [],
+    "vi": [],
+    "ascii_vi": []
+  },
+  {
+    "key": "notes",
+    "title": "Notes and diagrams",
+    "machine": false,
+    "tables": false,
+    "heads": ["note", "diagram", "text", "label", "legend", "annotation"],
+    "en": [],
+    "vi": [],
+    "ascii_vi": []
+  },
+  {
+    "key": "marks",
+    "title": "Centrelines and sections",
+    "machine": false,
+    "tables": false,
+    "heads": ["axis", "section", "cut", "centerline", "centreline", "center", "centre", "symmetry"],
+    "en": ["centerline", "centreline", "center line", "centre line"],
+    "vi": ["đường tâm"],
+    "ascii_vi": ["duong tam"]
+  },
+  {
+    "key": "lines",
+    "title": "Lines and hatching",
+    "machine": false,
+    "tables": false,
+    "heads": ["line", "hatch"],
+    "en": [],
+    "vi": [],
+    "ascii_vi": []
+  },
+  {
+    "key": "blocks",
+    "title": "Blocks and symbols",
+    "machine": false,
+    "tables": false,
+    "heads": ["block"],
+    "en": [],
+    "vi": [],
+    "ascii_vi": []
+  }
+]

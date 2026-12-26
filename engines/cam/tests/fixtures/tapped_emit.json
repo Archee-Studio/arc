@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {
+      "kind": "drill",
+      "depth": 26.45373864405591,
+      "swept_diameter": 8.5,
+      "pitch": null,
+      "feed": 90.0,
+      "tool_number": 1
+    },
+    {
+      "kind": "chamfer",
+      "depth": 5.250000000000001,
+      "swept_diameter": 10.5,
+      "pitch": null,
+      "feed": 60.0,
+      "tool_number": 2
+    },
+    {
+      "kind": "tap",
+      "depth": 22.5,
+      "swept_diameter": 10.0,
+      "pitch": 1.5,
+      "feed": 300.0,
+      "tool_number": 3
+    }
+  ],
+  "gcode": "G21 G17 G90 G94 G40 G49 G80\nG0 Z46.000000\nT1 M6\nG0 X20.000000 Y20.000000\nG43 H1 Z46.000000\nS800 M3\nG98 G81 Z13.546261 R42.000000 F90.000000\nG80\nG0 Z46.000000\nM5\nT2 M6\nG0 X20.000000 Y20.000000\nG43 H2 Z46.000000\nS450 M3\nG98 G81 Z34.750000 R42.000000 F60.000000\nG80\nG0 Z46.000000\nM5\nT3 M6\nG0 X20.000000 Y20.000000\nG43 H3 Z46.000000\nS200 M3\nM29 S200\nG98 G84 Z17.500000 R42.000000 F300.000000\nG80\nG0 Z46.000000\nM5\nM30\n"
+}

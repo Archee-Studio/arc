@@ -1,0 +1,11 @@
+Write | Not
+cylinder { d, length } | cylinder { bore, h }
+tube { d, bore, length } | hollow_cylinder { ... }
+casing_size, casing_base (no use needed) | a use line for a library part
+cad = { standard, general, roughness } | duplicate cad blocks
+cad.medium = [{ kind = "oil", ... }] | cad.oil = ...
+arc render x.arcl --parts -o out/ | --parts -o out.dxf
+arc verify x.arcl --only fail | arc verify x.arcl | head
+gear / webbed_gear + helix | hand-drawn gear teeth
+join cut in face { left, right } | manual negative offsets
+arc read std --card PART | arc read std/FILE --source --full

@@ -1,0 +1,49 @@
+arc 0.1.0
+
+part geneva {
+  about = "an external Geneva drive with exact crank and wheel radii, slot length, locking crescent radius, dwell/index ratio, and 3D slotted wheel plus drive crank"
+  in slots: number
+  in center_dist: length
+  in pin_d: length
+  in thickness: length
+  in bore: length
+
+  name = "Geneva drive " + slots + " slots"
+  let half = 180 deg / slots
+  crank_r = center_dist * sin(half)
+  wheel_r = sqrt(center_dist^2 - crank_r^2)
+  slot_len = crank_r + wheel_r - center_dist + pin_d
+  slot_w = pin_d + 0.1 mm
+  crescent_r = center_dist - wheel_r
+  index_ratio = (slots - 2) / (2 * slots)
+  dwell_ratio = 1 - index_ratio
+
+  check slots >= 3, "Geneva drive requires at least 3 slots"
+  check slots == round(slots, 1), "Geneva drive slots must be an integer"
+  check center_dist > 0 mm, "center distance must be positive"
+  check pin_d > 0 mm, "pin diameter must be positive"
+  check thickness > 0 mm, "thickness must be positive"
+  check bore > 0 mm, "bore must be positive"
+  check crescent_r > pin_d / 2, "locking crescent radius must exceed half the pin diameter"
+  check 2 * (wheel_r - slot_len) * sin(half) > slot_w, "adjacent slots overlap near the wheel hub"
+  check bore < 2 * (wheel_r - slot_len - 1 mm), "bore leaves insufficient material below the slots"
+
+  let geom_slots = max(round(slots, 1), 3)
+  let geom_wheel_r = max(wheel_r, bore / 2 + 1 mm)
+  let geom_slot_len = max(slot_len, pin_d)
+  wheel = tube { d = 2 * geom_wheel_r, bore = bore, length = thickness }
+  slot_cut = block { length = thickness, width = geom_slot_len + pin_d, height = slot_w, cut = true }
+  join slot_cut on wheel { at = 0 mm, across = geom_wheel_r - geom_slot_len / 2, count = geom_slots }
+
+  let arm_r = max(pin_d * 0.8, 3 mm)
+  driver_arm = extrude {
+    length = thickness
+    outline = [{ at = [center_dist, 0 mm], r = arm_r }, { at = [center_dist - crank_r, 0 mm], r = arm_r }]
+  }
+  driver_pin = cylinder { d = pin_d, length = 2 * thickness }
+  driver_hub = cylinder { d = max(bore, pin_d * 1.5), length = thickness }
+
+  join driver_arm on wheel { at = thickness }
+  join driver_pin on wheel { at = 0 mm, across = center_dist - crank_r, overlap = true }
+  join driver_hub on wheel { at = thickness, across = center_dist, overlap = true }
+}

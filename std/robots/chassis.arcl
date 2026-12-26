@@ -1,0 +1,209 @@
+arc 0.1.0
+
+part diff_drive {
+  about = "a two-wheel differential drive mobile robot chassis with grade torque and tip-over CG stability checks"
+  in wheel_r = 75 mm
+  in b = 360 mm
+  in length = 420 mm
+  in chassis_h = 110 mm
+  in cg_h = 140 mm
+  in m = 25 kg
+  in slope = 12 deg
+  in mu_r = 0.03
+  in wheel_w = 40 mm
+  in motor_torque = 10 Nm
+
+  g = 9.81 m/s^2
+  weight = m * g
+  req_force = weight * (sin(slope) + mu_r * cos(slope))
+  wheel_torque = req_force * wheel_r / 2
+  tip_limit_h = (b / 2) / tan(max(slope, 1 deg))
+  deck_w = b - wheel_w - 16 mm
+
+  check wheel_r > 20 mm and b > wheel_w * 3 and length > wheel_r * 2, "differential drive track and wheel dimensions must clear the chassis"
+  check slope >= 0 deg and slope < 45 deg, "slope angle must be between 0 and 45 deg"
+  check cg_h <= tip_limit_h, "center of gravity is too high; chassis tips over on this slope"
+  check wheel_torque <= motor_torque, "required grade torque per wheel exceeds motor torque rating"
+
+  body = block { length = length, width = deck_w, height = chassis_h, round = 8 mm }
+  wheel_left = cylinder { d = wheel_r * 2, length = wheel_w }
+  wheel_right = cylinder { d = wheel_r * 2, length = wheel_w }
+  join wheel_left on body.front { at = length / 2, lift = -chassis_h * 0.2 }
+  join wheel_right on body.back { at = length / 2, lift = -chassis_h * 0.2 }
+}
+
+part ackermann {
+  about = "an Ackermann steering vehicle chassis computing exact outer steering angle, minimum turning radius and steered wheel envelope"
+  in wheelbase = 500 mm
+  in track = 380 mm
+  in delta_i = 28 deg
+  in wheel_r = 90 mm
+  in wheel_w = 48 mm
+  in body_h = 110 mm
+
+  tan_i = tan(delta_i)
+  delta_o = atan(1 / (1 / tan_i + track / wheelbase))
+  turn_radius = wheelbase / tan_i + track / 2
+  body_w = track - wheel_w * 1.4
+
+  check wheelbase > 100 mm and track > wheel_w * 3, "wheelbase and track must clear the wheels"
+  check wheelbase > track * 0.8, "wheelbase is too short relative to track for stable Ackermann steering"
+  check delta_i > 0 deg and delta_i < 60 deg, "inner steering angle must stay between 0 and 60 deg"
+
+  body = block { length = wheelbase, width = body_w, height = body_h, round = 10 mm }
+  w_fl = cylinder { d = wheel_r * 2, length = wheel_w }
+  w_fr = cylinder { d = wheel_r * 2, length = wheel_w }
+  w_rl = cylinder { d = wheel_r * 2, length = wheel_w }
+  w_rr = cylinder { d = wheel_r * 2, length = wheel_w }
+  join w_fl on body.front { at = wheel_r, lift = -body_h * 0.25 }
+  join w_fr on body.back { at = wheel_r, lift = -body_h * 0.25 }
+  join w_rl on body.front { at = wheelbase - wheel_r, lift = -body_h * 0.25 }
+  join w_rr on body.back { at = wheelbase - wheel_r, lift = -body_h * 0.25 }
+}
+
+part mecanum {
+  about = "a four-wheel omnidirectional mecanum robot chassis with 45 deg rollers computing footprint and diagonal wheel load"
+  in wheel_r = 63.5 mm
+  in wheel_w = 48 mm
+  in lx = 440 mm
+  in ly = 360 mm
+  in body_h = 100 mm
+  in m = 35 kg
+  in wheel_cap = 250 N
+
+  g = 9.81 m/s^2
+  roller_angle = 45 deg
+  diag_load = m * g / 2
+  footprint_l = lx + wheel_r * 2
+  footprint_w = ly + wheel_w
+  body_w = ly - wheel_w - 16 mm
+
+  check lx > wheel_r * 2.4 and ly > wheel_w * 3, "mecanum wheelbase and track must clear the four wheels"
+  check diag_load <= wheel_cap * 2, "diagonal pair load exceeds combined wheel load rating"
+
+  body = block { length = lx, width = body_w, height = body_h, round = 8 mm }
+  w_fl = cylinder { d = wheel_r * 2, length = wheel_w }
+  w_fr = cylinder { d = wheel_r * 2, length = wheel_w }
+  w_rl = cylinder { d = wheel_r * 2, length = wheel_w }
+  w_rr = cylinder { d = wheel_r * 2, length = wheel_w }
+  join w_fl on body.front { at = wheel_r, lift = -body_h * 0.2 }
+  join w_fr on body.back { at = wheel_r, lift = -body_h * 0.2 }
+  join w_rl on body.front { at = lx - wheel_r, lift = -body_h * 0.2 }
+  join w_rr on body.back { at = lx - wheel_r, lift = -body_h * 0.2 }
+}
+
+part swerve_drive {
+  about = "a four-module independent swerve drive chassis verifying steering envelope clearance between adjacent corner modules"
+  in lx = 600 mm
+  in ly = 600 mm
+  in wheel_r = 50.8 mm
+  in steer_r = 95 mm
+  in body_h = 90 mm
+  in mod_h = 120 mm
+
+  diag_span = sqrt(lx^2 + ly^2)
+  clear_x = lx - 2 * steer_r
+  clear_y = ly - 2 * steer_r
+
+  check lx > 2 * steer_r and ly > 2 * steer_r, "adjacent swerve modules collide while steering"
+  check steer_r > wheel_r, "steering module radius must enclose the wheel radius"
+
+  deck = block { length = lx, width = ly, height = body_h, round = 10 mm }
+  m1 = cylinder { d = steer_r * 1.8, length = mod_h }
+  m2 = cylinder { d = steer_r * 1.8, length = mod_h }
+  m3 = cylinder { d = steer_r * 1.8, length = mod_h }
+  m4 = cylinder { d = steer_r * 1.8, length = mod_h }
+  join m1 on deck.bottom { at = steer_r, across = ly / 2 - steer_r }
+  join m2 on deck.bottom { at = steer_r, across = -(ly / 2 - steer_r) }
+  join m3 on deck.bottom { at = lx - steer_r, across = ly / 2 - steer_r }
+  join m4 on deck.bottom { at = lx - steer_r, across = -(ly / 2 - steer_r) }
+}
+
+part tracked_drive {
+  about = "a twin-track skid-steer chassis computing ground bearing pressure, trench gap bridging limit and skid-steer turning moment"
+  in w = 120 mm
+  in lc = 850 mm
+  in track_h = 220 mm
+  in body_w = 500 mm
+  in m = 180 kg
+  in mu_lat = 0.65
+  in max_pressure = 25 kPa
+  in gap_req = 300 mm
+
+  g = 9.81 m/s^2
+  ground_pressure = m * g / (2 * w * lc)
+  max_gap = 0.5 * lc
+  turn_moment = mu_lat * m * g * lc / 4
+
+  check w > 30 mm and lc > 200 mm and body_w > 120 mm, "track dimensions must be positive"
+  check ground_pressure <= max_pressure, "ground bearing pressure exceeds terrain limit; widen or lengthen tracks"
+  check gap_req < max_gap, "required trench gap exceeds half the track contact length"
+
+  body = block { length = lc, width = body_w, height = track_h * 0.75, round = 10 mm }
+  track_l = block { length = lc, width = w, height = track_h, round = min(w, track_h) * 0.35 }
+  track_r = block { length = lc, width = w, height = track_h, round = min(w, track_h) * 0.35 }
+  join track_l on body.front
+  join track_r on body.back
+}
+
+part rocker_bogie {
+  about = "a six-wheel planetary rover rocker-bogie suspension checking obstacle climb limit (<= 1.5*d_wheel) and static tilt stability"
+  in d_wheel = 200 mm
+  in wheel_w = 90 mm
+  in wheelbase = 900 mm
+  in track = 700 mm
+  in cg_h = 360 mm
+  in obstacle_h = 240 mm
+  in max_tilt = 35 deg
+
+  max_obstacle = 1.5 * d_wheel
+  tilt_limit = atan((track / 2) / cg_h)
+  body_l = wheelbase * 0.65
+  body_w = track - wheel_w * 1.6
+  body_h = d_wheel * 0.9
+
+  check d_wheel > 60 mm and wheelbase > d_wheel * 3.2 and track > wheel_w * 3, "rover wheel spacing must prevent wheel collision"
+  check obstacle_h <= max_obstacle, "obstacle height exceeds 1.5x wheel diameter rocker-bogie climb limit"
+  check max_tilt <= tilt_limit, "rover tips laterally at the required tilt angle"
+
+  body = block { length = body_l, width = body_w, height = body_h, round = 10 mm }
+  w_fl = cylinder { d = d_wheel, length = wheel_w }
+  w_ml = cylinder { d = d_wheel, length = wheel_w }
+  w_rl = cylinder { d = d_wheel, length = wheel_w }
+  w_fr = cylinder { d = d_wheel, length = wheel_w }
+  w_mr = cylinder { d = d_wheel, length = wheel_w }
+  w_rr = cylinder { d = d_wheel, length = wheel_w }
+  join w_fl on body.front { at = 0 mm, lift = -body_h * 0.4 }
+  join w_ml on body.front { at = body_l / 2, lift = -body_h * 0.4 }
+  join w_rl on body.front { at = body_l, lift = -body_h * 0.4 }
+  join w_fr on body.back { at = 0 mm, lift = -body_h * 0.4 }
+  join w_mr on body.back { at = body_l / 2, lift = -body_h * 0.4 }
+  join w_rr on body.back { at = body_l, lift = -body_h * 0.4 }
+}
+
+part balancer {
+  about = "a two-wheel inverted pendulum self-balancing robot computing unstable pole frequency sqrt(g/cg_h) and minimum wheel recovery torque"
+  in wheel_r = 65 mm
+  in wheel_w = 32 mm
+  in track = 260 mm
+  in cg_h = 220 mm
+  in m_body = 8 kg
+  in tilt_max = 18 deg
+  in motor_torque = 3.5 Nm
+
+  g = 9.81 m/s^2
+  pole_freq = sqrt(g / cg_h)
+  recover_torque = m_body * g * cg_h * sin(tilt_max) / 2
+  body_w = track - wheel_w - 16 mm
+  body_l = wheel_r * 1.4
+
+  check wheel_r > 15 mm and cg_h > wheel_r and m_body > 0 kg, "balancer CG height must sit above wheel radius"
+  check tilt_max > 0 deg and tilt_max < 45 deg, "maximum recovery tilt must stay below 45 deg"
+  check recover_torque <= motor_torque, "wheel torque cannot recover the pendulum from tilt_max"
+
+  body = block { length = body_l, width = body_w, height = cg_h * 1.5, round = 8 mm }
+  wheel_left = cylinder { d = wheel_r * 2, length = wheel_w }
+  wheel_right = cylinder { d = wheel_r * 2, length = wheel_w }
+  join wheel_left on body.front { at = body_l / 2, lift = -cg_h * 0.5 }
+  join wheel_right on body.back { at = body_l / 2, lift = -cg_h * 0.5 }
+}

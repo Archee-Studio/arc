@@ -1,0 +1,159 @@
+arc 0.1.0
+
+part bolt_group {
+  about = "an eccentric rectangular bolt or rivet group with exact centroid, closed-form polar moment of inertia, direct and torsional shear components, worst-corner resultant shear check, and 3D bracket plate with corner bolts"
+  in nx: number
+  in ny: number
+  in pitch_x: length
+  in pitch_y: length
+  in bolt_d: length
+  in force: force
+  in ecc_x: length
+  in ecc_y = 0 mm
+  in allow_shear = 90 MPa
+
+  name = "Bolt group " + nx + "x" + ny
+  let nx_safe = max(nx, 1)
+  let ny_safe = max(ny, 1)
+  let px_safe = max(pitch_x, 1 mm)
+  let py_safe = max(pitch_y, 1 mm)
+  let d_safe = max(bolt_d, 1 mm)
+  n_bolts = nx_safe * ny_safe
+  centroid_x = 0 mm
+  centroid_y = 0 mm
+  ecc_dist = sqrt(ecc_x^2 + ecc_y^2)
+  rx = 0.5 * (nx_safe - 1) * px_safe
+  ry = 0.5 * (ny_safe - 1) * py_safe
+  r_max = sqrt(rx^2 + ry^2)
+  let j_raw = (n_bolts / 12) * (px_safe^2 * (nx_safe^2 - 1) + py_safe^2 * (ny_safe^2 - 1))
+  j_p = max(j_raw, 1 mm^2)
+  moment = abs(force) * abs(ecc_x)
+  f_primary = abs(force) / n_bolts
+  let f_sec_x = moment * ry / j_p
+  let f_sec_y = moment * rx / j_p
+  f_secondary = moment * r_max / j_p
+  f_max = sqrt((f_primary + f_sec_y)^2 + f_sec_x^2)
+  bolt_area = pi * d_safe^2 / 4
+  tau_max = f_max / bolt_area
+
+  check nx >= 1 and ny >= 1 and nx * ny >= 2, "bolt group needs at least 2 bolts"
+  check pitch_x > 0 mm and pitch_y > 0 mm, "bolt pitches must be positive"
+  check bolt_d > 0 mm and allow_shear > 0 MPa, "bolt diameter and allowable shear must be positive"
+  check force > 0 N, "applied force must be positive"
+  check pitch_x >= 2.5 * bolt_d or nx == 1, "horizontal bolt pitch is below 2.5 diameters"
+  check pitch_y >= 2.5 * bolt_d or ny == 1, "vertical bolt pitch is below 2.5 diameters"
+  check tau_max <= allow_shear, "peak corner bolt shear stress exceeds allowable limit"
+
+  let plate_t = max(d_safe, 10 mm)
+  let plate_w = (nx_safe - 1) * px_safe + 3 * d_safe
+  let plate_h = (ny_safe - 1) * py_safe + 3 * d_safe
+  plate = block { length = plate_t, width = plate_w, height = plate_h }
+  bolt_a = cylinder { d = d_safe * 1.5, length = d_safe * 0.7 }
+  bolt_b = cylinder { d = d_safe * 1.5, length = d_safe * 0.7 }
+  bolt_c = cylinder { d = d_safe * 1.5, length = d_safe * 0.7 }
+  bolt_d_pin = cylinder { d = d_safe * 1.5, length = d_safe * 0.7 }
+
+  join bolt_a on plate.end { at = plate_h / 2 + ry, across = plate_w / 2 + rx }
+  join bolt_b on plate.end { at = plate_h / 2 - ry, across = plate_w / 2 + rx }
+  join bolt_c on plate.end { at = plate_h / 2 + ry, across = plate_w / 2 - rx }
+  join bolt_d_pin on plate.end { at = plate_h / 2 - ry, across = plate_w / 2 - rx }
+}
+
+part weld_group {
+  about = "an eccentric fillet weld group in C-bracket or closed box configuration with exact throat, unit polar moment of inertia, combined primary and torsional shear stress check, and 3D bracket with weld beads"
+  in leg: length
+  in width: length
+  in height: length
+  in force: force
+  in ecc: length
+  in allow_tau = 100 MPa
+  in shape = "C"
+
+  name = "Weld group " + shape + " " + width / 1 mm + "x" + height / 1 mm
+  let b = max(width, 1 mm)
+  let h = max(height, 1 mm)
+  let leg_safe = max(leg, 0.5 mm)
+  let is_box = shape == "box"
+  throat = 0.707 * leg_safe
+  a_u = if(is_box, 2 * (b + h), 2 * b + h)
+  x_bar = if(is_box, b / 2, b^2 / (2 * b + h))
+  let j_box = (b + h)^3 / 6
+  let j_c = (8 * b^3 + 6 * b * h^2 + h^3) / 12 - b^4 / (2 * b + h)
+  j_u = max(if(is_box, j_box, j_c), 1 mm^3)
+  let rx = if(is_box, b / 2, b - x_bar)
+  let ry = h / 2
+  moment = abs(force) * abs(ecc)
+  let f_pri = abs(force) / a_u
+  let f_sec_x = moment * ry / j_u
+  let f_sec_y = moment * rx / j_u
+  f_res = sqrt((f_pri + f_sec_y)^2 + f_sec_x^2)
+  tau_res = f_res / throat
+
+  check shape == "C" or shape == "box", "weld shape must be C or box"
+  check leg > 0 mm and width > 0 mm and height > 0 mm, "weld dimensions must be positive"
+  check force > 0 N and allow_tau > 0 MPa, "force and allowable weld shear must be positive"
+  check tau_res <= allow_tau, "combined fillet weld shear stress exceeds allowable limit"
+
+  let plate_t = max(leg_safe * 1.5, 8 mm)
+  bracket = block { length = plate_t, width = b, height = h }
+  top_bead = block { length = leg_safe, width = b, height = leg_safe }
+  bot_bead = block { length = leg_safe, width = b, height = leg_safe }
+  spine_bead = block { length = leg_safe, width = leg_safe, height = h }
+
+  join top_bead on bracket.end { at = h - leg_safe / 2, across = b / 2 }
+  join bot_bead on bracket.end { at = leg_safe / 2, across = b / 2 }
+  join spine_bead on bracket.end { at = h / 2, across = leg_safe / 2, overlap = true }
+}
+
+part bolted_stiffness {
+  about = "a VDI 2230 and Shigley frustum bolted joint stiffness calculation with load factor, peak bolt load, residual clamp separation guard, bolt yielding guard, and 3D clamped plates with bolt and nut"
+  in bolt_d: length
+  in grip: length
+  in bolt_stiffness = 210 GPa
+  in member_stiffness = 210 GPa
+  in preload: force
+  in ext_load: force
+  in proof_stress = 600 MPa
+
+  name = "Bolted joint M" + bolt_d / 1 mm
+  let d_safe = max(bolt_d, 1 mm)
+  let grip_safe = max(grip, 0.1 * d_safe)
+  let eb_safe = max(bolt_stiffness, 1 GPa)
+  let em_safe = max(member_stiffness, 1 GPa)
+  let t = grip_safe * tan(30 deg)
+  let x = (5 * (t + 0.5 * d_safe)) / (t + 2.5 * d_safe)
+  let u = (x - 1) / (x + 1)
+  let ln_x = 2 * (u + u^3 / 3 + u^5 / 5 + u^7 / 7 + u^9 / 9 + u^11 / 11 + u^13 / 13 + u^15 / 15)
+  a_b = pi * d_safe^2 / 4
+  k_b = a_b * eb_safe / grip_safe
+  k_m = pi * em_safe * d_safe * tan(30 deg) / (2 * max(ln_x, 0.0001))
+  chi = k_b / (k_b + k_m)
+  f_b = preload + chi * ext_load
+  f_m = preload - (1 - chi) * ext_load
+  f_sep = preload / max(1 - chi, 0.0001)
+  sigma_b = f_b / a_b
+
+  check bolt_d > 0 mm and grip > 0 mm, "bolt diameter and grip length must be positive"
+  check bolt_stiffness > 0 GPa and member_stiffness > 0 GPa, "Young moduli must be positive"
+  check preload > 0 N and ext_load >= 0 N, "preload must be positive and external load non-negative"
+  check proof_stress > 0 MPa, "proof stress must be positive"
+  check f_m > 0 N, "bolted joint separates under external load"
+  check sigma_b <= 0.9 * proof_stress, "bolt peak stress exceeds 90 percent of proof strength"
+
+  let plate_t = grip_safe / 2
+  let plate_outside = max(3.5 * d_safe, 20 mm)
+  let hole_d = d_safe * 1.05
+  let head_h = 0.65 * d_safe
+  let nut_h = 0.85 * d_safe
+  let hex_d = 1.6 * d_safe
+  plate_a = tube { d = plate_outside, bore = hole_d, length = plate_t }
+  plate_b = tube { d = plate_outside, bore = hole_d, length = plate_t }
+  head = cylinder { d = hex_d, length = head_h }
+  shank = cylinder { d = d_safe, length = grip_safe }
+  nut_body = cylinder { d = hex_d, length = nut_h }
+
+  join plate_b on plate_a { at = plate_t }
+  join head on plate_a { at = -head_h }
+  join shank on plate_a { at = 0 mm }
+  join nut_body on plate_a { at = grip_safe }
+}

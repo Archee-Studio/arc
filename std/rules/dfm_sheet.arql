@@ -1,0 +1,144 @@
+arc 0.1.0
+
+rule sheet_thickness_in_range {
+  for s in sheet
+  check s.t >= 0.5 mm and s.t <= 6.35 mm
+  say "Protolabs/Hubs sheet metal (DFM-SHEET-01): keep uniform stock thickness within 0.5-6.35 mm; https://www.protolabs.com/services/sheet-metal-fabrication/design-guidelines/"
+}
+
+rule sheet_feature_to_bend {
+  for f in sheet_feature
+  check f.dist_to_bend >= 4 * f.t
+  say "Protolabs sheet metal (DFM-SM-02): keep holes and cutouts >= 4x thickness from a bend; https://www.protolabs.com/services/sheet-metal-fabrication/design-guidelines/"
+}
+
+rule sheet_bend_radius_min {
+  for b in bend
+  check b.radius >= 0.762 mm
+  say "Protolabs sheet metal (DFM-SM-03): keep inside bend radius >= 0.762 mm (0.030 in); https://www.protolabs.com/resources/design-tips/the-basics-of-bend-radii-in-sheet-metal/"
+}
+
+rule sheet_countersink_clearances {
+  for c in sheet_countersink
+  check c.depth <= 0.6 * c.t and c.to_edge >= 4 * c.t and c.to_bend >= 3 * c.t
+  say "Xometry sheet metal (DFM-SHEET-12): countersink <= 0.6t deep, >= 4t to edge, >= 3t to bend; https://www.xometry.com/resources/sheet/understanding-sheet-metal-tolerances/"
+}
+
+rule sheet_laser_hole_min {
+  for h in sheet_hole
+  where h.cut == "laser"
+  check h.d >= 0.5 * h.t
+  say "SendCutSend laser (DFM-SM-06): keep hole or cutout >= 50% of sheet thickness; https://sendcutsend.com/guidelines/bend-deformation/"
+}
+
+rule sheet_waterjet_hole_min {
+  for h in sheet_hole
+  where h.cut == "waterjet"
+  check h.d >= 1.78 mm
+  say "SendCutSend waterjet (DFM-SM-06): keep hole or cutout >= 1.78 mm (0.070 in); https://sendcutsend.com/guidelines/bend-deformation/"
+}
+
+rule sheet_router_hole_min {
+  for h in sheet_hole
+  where h.cut == "router"
+  check h.d >= 3.175 mm
+  say "SendCutSend CNC router (DFM-SM-06): keep hole or cutout >= 3.175 mm (0.125 in); https://sendcutsend.com/guidelines/bend-deformation/"
+}
+
+rule sheet_bend_relief_depth {
+  for r in bend_relief
+  check r.depth >= r.radius + 0.508 mm
+  say "SendCutSend bending (DFM-SM-07): keep bend relief depth >= effective bend radius + 0.508 mm (0.020 in); https://sendcutsend.com/guidelines/bend-deformation/"
+}
+
+rule sheet_bend_radius_by_alloy {
+  for x in alloy_bend
+  check (x.alloy == "mild_steel" and x.radius >= x.t) or (x.alloy == "al_5052" and x.radius >= x.t) or (x.alloy == "ss_304" and x.radius >= 1.5 * x.t) or (x.alloy == "al_6061_t6" and x.radius >= 2 * x.t)
+  say "DIN 6935 sheet bend radius (DFM-SHEET-02): R_in >= 1.0t mild steel/5052 Al, >= 1.5t SS304, >= 2.0t 6061-T6; https://www.ekinsun.com/capabilities/sheet-metal-bend-radius-chart/"
+}
+
+rule sheet_min_flange_length {
+  for x in bent_flange
+  check x.length >= 4 * x.t + x.bend_r
+  say "Sheet min flange (DFM-SHEET-03): keep flange length >= 4t + R for 3-point V-die contact; https://www.protolabs.com/resources/design-for-sheet-metal-fabrication-toolkit/"
+}
+
+rule sheet_hole_to_bend_min {
+  for x in hole_bend
+  check x.dist_to_bend >= 2.5 * x.t + x.bend_r
+  say "Sheet hole-to-bend (DFM-SHEET-04): locate holes >= 2.5t + R from bend line to prevent distortion; https://www.fictiv.com/wp-content/uploads/2024/06/Fictiv-Sheet-Metal-Design-Guide-2024.pdf"
+}
+
+rule sheet_slot_to_bend_min {
+  for x in sheet_slot
+  where not x.cuts_through_bend
+  check x.dist_to_bend >= 4 * x.t + x.bend_r
+  say "Sheet slot-to-bend (DFM-SHEET-05): place slots >= 4t + R from bends or cut through the bend line; https://www.fictiv.com/wp-content/uploads/2024/06/Fictiv-Sheet-Metal-Design-Guide-2024.pdf"
+}
+
+rule sheet_hole_edge_and_pitch {
+  for x in hole_spacing
+  check (x.cut == "laser" and x.to_edge >= 1.5 * x.t and x.to_hole >= 2 * x.t) or (x.cut != "laser" and x.to_edge >= 2 * x.t and x.to_hole >= 6 * x.t)
+  say "Sheet hole spacing (DFM-SHEET-06): keep edge >= 1.5t laser / 2t punched and hole-to-hole >= 2t laser / 6t punched; https://www.fictiv.com/wp-content/uploads/2024/06/Fictiv-Sheet-Metal-Design-Guide-2024.pdf"
+}
+
+rule sheet_punched_hole_min {
+  for x in punched_hole
+  check (x.alloy == "mild_steel" and x.d >= x.t) or (x.alloy == "aluminum" and x.d >= 0.75 * x.t) or (x.alloy == "stainless" and x.d >= 2 * x.t) or (x.alloy == "general" and x.d >= x.t)
+  say "Sheet min punched hole (DFM-SHEET-07): keep hole >= 1.0t steel/general, >= 0.75t Al, >= 2.0t stainless; https://www.fictiv.com/articles/turret-punching-laser-cutting-and-combination-guide"
+}
+
+rule sheet_bend_relief_width_depth {
+  for x in sheet_relief
+  check x.width >= x.t and x.width >= 0.762 mm and x.depth >= x.t + x.radius + 0.5 mm
+  say "Sheet bend relief (DFM-SHEET-08): size relief width >= max(t, 0.762 mm) and depth >= t + R + 0.5 mm; https://sendcutsend.com/blog/guide-to-designing-bend-reliefs/"
+}
+
+rule sheet_corner_flange_gap {
+  for x in bend_corner
+  check x.flange_gap >= 0.4 mm
+  say "Sheet corner gap (DFM-SHEET-09): leave >= 0.4 mm gap between adjacent bent flanges; https://sendcutsend.com/blog/guide-to-designing-bend-reliefs/"
+}
+
+rule sheet_vdie_air_bend_radius {
+  for x in air_bend
+  where x.v_die > 0 mm
+  check x.v_die >= 6 * x.t and x.v_die <= 12 * x.t and x.radius >= 0.14 * x.v_die
+  say "Air-bend V-die rule (DFM-SHEET-10): V = 6t-12t and natural inside radius >= 0.14*V; https://www.sinbo-machining.com/wiki/reference/k-factor-bend-allowance/"
+}
+
+rule sheet_k_factor_bounds {
+  for x in bend_k_factor
+  check x.k_factor >= 0.25 and x.k_factor <= 0.50
+  say "DIN 6935 K-factor (DFM-SHEET-11): keep K-factor in [0.25, 0.50]; https://cadquoter.com/tools/k-factor-table"
+}
+
+rule sheet_countersink_pitch {
+  for x in countersink_pitch
+  check x.to_csk >= 8 * x.t
+  say "Sheet countersink pitch (DFM-SHEET-12): space adjacent countersinks >= 8t apart; https://www.xometry.com/resources/sheet/understanding-sheet-metal-tolerances/"
+}
+
+rule sheet_hem_proportions {
+  for x in sheet_hem
+  check x.return_len >= 4 * x.t and (x.kind == "flat" or x.inside_d >= x.t) and (x.kind != "flat" or (x.t <= 3.175 mm and x.alloy != "aluminum"))
+  say "Sheet hem (DFM-SHEET-13): return >= 4t, open hem ID >= t, avoid flat hems in Al or t > 3.175 mm; https://www.fictiv.com/wp-content/uploads/2024/06/Fictiv-Sheet-Metal-Design-Guide-2024.pdf"
+}
+
+rule sheet_curl_proportions {
+  for x in sheet_curl
+  check x.outside_r >= 2 * x.t and x.to_hole >= x.outside_r + x.t and x.to_bend >= x.outside_r + 6 * x.t
+  say "Sheet curl (DFM-SHEET-14): outer radius >= 2t, holes >= R_curl + t, bends >= R_curl + 6t; https://www.fictiv.com/wp-content/uploads/2024/06/Fictiv-Sheet-Metal-Design-Guide-2024.pdf"
+}
+
+rule sheet_notch_and_tab_limits {
+  for x in sheet_tab_notch
+  check (x.kind == "notch" and x.width >= x.t and x.width >= 1.016 mm and x.length <= 5 * x.width) or (x.kind == "tab" and x.width >= 2 * x.t and x.width >= 3.175 mm and x.length <= 5 * x.width)
+  say "Sheet notch/tab (DFM-SHEET-15): notch >= max(t, 1.016 mm), tab >= max(2t, 3.175 mm), length <= 5x width; https://www.protolabs.com/resources/blog/designing-sheet-metal-notches-and-tabs/"
+}
+
+rule sheet_pem_clearance {
+  for x in sheet_pem
+  check x.to_edge >= 2.5 * x.hole_d and x.outside_bend_radius
+  say "Sheet PEM hardware (DFM-SHEET-16): keep edge distance >= 2.5x hole_d and outside bend radius; https://www.fictiv.com/specifications/sheet-metal"
+}

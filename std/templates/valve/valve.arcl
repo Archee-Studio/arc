@@ -1,0 +1,38 @@
+arc 0.1.0
+
+use std/hole
+use std/seal
+
+part valve {
+  in body_l = 120 mm
+  in body_w = 70 mm
+  in body_h = 60 mm
+  in port_d = 20 mm
+  in seal_d = 24 mm
+
+  material = "316L"
+  dossier = { layout = "compliance" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 1.6",
+    views = ["front", "section_front", "right"],
+    marks = [{ face = "body.bottom", datum = "A" }],
+  }
+
+  body = block { length = body_l, width = body_w, height = body_h }
+  passage = hole { d = port_d, depth = body_l }
+  join passage in body.left { centred = true }
+
+  branch = hole { d = 14 mm, depth = body_h / 2 }
+  join branch in body.top { centred = true }
+
+  gland = o_ring_groove { d = seal_d, section = 3 mm }
+  join gland in body.left { centred = true }
+
+  mounts = hole { d = 9 mm, depth = body_h }
+  join mounts in body.top { left = 18 mm, right = 18 mm, front = 14 mm, back = 14 mm }
+
+  check (body_h - port_d) / 2 >= 8 mm, "wall around pressure bore must resist hoop stress"
+  check body_w - port_d >= 20 mm, "side wall must clear cross port"
+}

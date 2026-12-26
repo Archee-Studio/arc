@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule iso606_b_series_pitch {
+  for x in roller_chain_spec
+  where x.pitch_mm > 0
+  check abs(x.pitch_mm - 9.525) <= 0.001 or abs(x.pitch_mm - 12.7) <= 0.001 or abs(x.pitch_mm - 15.875) <= 0.001 or abs(x.pitch_mm - 19.05) <= 0.001 or abs(x.pitch_mm - 25.4) <= 0.001 or abs(x.pitch_mm - 31.75) <= 0.001
+  say "ISO 606 chain pitch (CHB-001): pitch must match B-series 06B..20B (9.525..31.75 mm); https://www.renold.com/media/228840/renold-brand-chain-tables.pdf"
+}
+
+rule roller_chain_min_pinion_teeth {
+  for x in roller_chain_spec
+  where x.z1 > 0
+  check x.z1 >= if(x.speed_class == "high", 19, if(x.speed_class == "medium", 17, 13))
+  say "Chain min pinion teeth (CHB-002): z1 >= 13 low, >= 17 medium, >= 19 high speed; https://en.tt-net.tsubakimoto.co.jp/tecs/engd/cdc/engd_cdc_tri_sue.asp"
+}
+
+rule roller_chain_max_driven_teeth {
+  for x in roller_chain_spec
+  where x.z2 > 0
+  check x.z2 <= 120
+  say "Chain max driven teeth (CHB-003): z2 <= 120 to prevent pitch jump under wear elongation; https://en.tt-net.tsubakimoto.co.jp/tecs/engd/cdc/engd_cdc_tri_sue.asp"
+}
+
+rule roller_chain_chordal_variation {
+  for x in roller_chain_spec
+  where x.z1 > 0
+  check abs(x.delta_v_ratio - (1.0 - cos(pi / x.z1))) <= 0.0005 and x.delta_v_ratio <= 0.0171
+  say "Chain chordal action (CHB-004): delta_v_ratio = 1 - cos(pi/z1) should stay <= 0.017 (z1 >= 17); https://www.renold.com/media/228840/renold-brand-chain-tables.pdf"
+}
+
+rule roller_chain_center_distance {
+  for x in roller_chain_layout
+  where x.pitch_mm > 0 and x.d_o_large_mm > 0 and x.d_o_small_mm > 0
+  check x.center_mm > ((x.d_o_large_mm + x.d_o_small_mm) / 2.0 + x.radial_clearance_mm) and if(x.steady_load, x.center_mm >= 30.0 * x.pitch_mm and x.center_mm <= 50.0 * x.pitch_mm, x.center_mm <= 20.0 * x.pitch_mm)
+  say "Chain center distance (CHB-005): clear sprocket ODs and keep 30p..50p steady (<=20p pulsating); https://en.tt-net.tsubakimoto.co.jp/tecs/engd/cdc/engd_cdc_tri_sue.asp"
+}
+
+rule roller_chain_wrap_angle {
+  for x in roller_chain_layout
+  where x.center_mm > 0
+  check x.wrap_deg >= if(x.application == "lifting", 90.0, 120.0)
+  say "Chain wrap angle (CHB-006): small sprocket wrap >= 120 deg (lifting >= 90 deg); https://en.tt-net.tsubakimoto.co.jp/tecs/engd/cdc/engd_cdc_tri_sue.asp"
+}
+
+rule roller_chain_max_ratio {
+  for x in roller_chain_spec
+  where x.z1 > 0 and x.z2 > 0
+  check (x.z2 / x.z1) <= if(x.slow_smooth, 10.0, 7.0)
+  say "Chain speed ratio (CHB-007): single-stage z2/z1 <= 7.0 (slow smooth <= 10.0); https://en.tt-net.tsubakimoto.co.jp/tecs/engd/cdc/engd_cdc_tri_sue.asp"
+}
+
+rule roller_chain_sag_allowance {
+  for x in roller_chain_layout
+  where x.center_mm > 0
+  check x.sag_mm >= 0.01 * x.center_mm and x.sag_mm <= 0.02 * x.center_mm
+  say "Chain slack sag (CHB-008): keep slack-span catenary sag within 1%..2% of center distance C; https://tsubaki.eu/assets/downloads/documentation/tsubaki-catm-en-2016.pdf"
+}
+
+rule vbelt_min_datum_diameter {
+  for x in narrow_vbelt_drive
+  where x.section == "SPZ" or x.section == "XPZ" or x.section == "SPA" or x.section == "XPA" or x.section == "SPB" or x.section == "XPB" or x.section == "SPC" or x.section == "XPC"
+  check x.d_small_mm >= if(x.section == "SPZ" or x.section == "XPZ", 63.0, if(x.section == "SPA" or x.section == "XPA", 90.0, if(x.section == "SPB" or x.section == "XPB", 140.0, 224.0)))
+  say "Narrow V-belt pulley dia (CHB-009): d_d min SPZ/XPZ 63, SPA/XPA 90, SPB/XPB 140, SPC/XPC 224 mm (ISO 4184); https://indumor.com/en/guides/v-belt-and-roller-chain-charts.php"
+}
+
+rule vbelt_min_wrap_angle {
+  for x in narrow_vbelt_drive
+  where x.center_mm > 0 and x.d_large_mm >= x.d_small_mm
+  check (180.0 - 60.0 * ((x.d_large_mm - x.d_small_mm) / x.center_mm)) >= 120.0
+  say "V-belt wrap angle (CHB-010): 180 - 60*(D_d - d_d)/C must be >= 120 deg (ISO 4184); https://indumor.com/en/guides/v-belt-and-roller-chain-charts.php"
+}
+
+rule vbelt_speed_flex_balance {
+  for x in narrow_vbelt_drive
+  where x.v_ms > 0
+  check x.v_ms <= if(x.belt_type == "raw_edge", 50.0, 42.0) and x.f_flex_hz <= 100.0 and (x.v_ms <= 30.0 or x.pulley_balance == "G6.3")
+  say "V-belt speed/flex/balance (CHB-011): <=42 m/s wrapped (50 raw-edge), f_flex <=100 Hz, >30 m/s needs G6.3; https://khopnoitruc.com/en/products/cross-morse-puly-taper-bushes-shaft-coupling/v-belt-pulleys-spa-spb-spc-spz-cross-morse-266.html"
+}
+
+rule vbelt_center_adjustment {
+  for x in narrow_vbelt_drive
+  where x.belt_length_mm > 0 and x.center_mm > 0
+  check x.c_min_install_mm <= x.center_mm - 0.015 * x.belt_length_mm and x.c_max_tension_mm >= x.center_mm + 0.02 * x.belt_length_mm
+  say "V-belt center take-up (CHB-012): C_min <= C - 0.015*L and C_max >= C + 0.02*L; https://indumor.com/en/guides/v-belt-and-roller-chain-charts.php"
+}
+
+rule timing_belt_teeth_and_flanges {
+  for x in timing_belt_drive
+  where x.d_small_mm > 0 and x.center_mm > 0
+  check x.teeth_in_mesh >= 6 and if(x.center_mm >= 8.0 * x.d_small_mm, x.flanged_pulleys >= 2, x.flanged_pulleys >= 1)
+  say "Timing belt mesh/flanges (CHB-013): >=6 teeth in mesh; C >= 8*d_small requires both pulleys flanged (ISO 5294); https://www.gates.com/content/dam/documents-library/catalogs/light-power-and-precision-manual.pdf"
+}

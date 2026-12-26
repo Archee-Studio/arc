@@ -1,0 +1,287 @@
+arc 0.1.0
+
+use std/bolt
+
+part screw_size {
+  about = "head sizes of hex socket (ISO 4762 M2 to M48), countersunk and slotted cheese head screws"
+  in size: text
+
+  let rows = [
+    { name = "M2", socket_d = 3.8 mm, key = 1.5 mm, deep = 1 mm, flat_d = 3.8 mm, cheese_d = 3.8 mm, cheese = 1.3 mm, slot = 0.5 mm, grub = 0.9 mm, grub_deep = 1.7 mm },
+    { name = "M2.5", socket_d = 4.5 mm, key = 2 mm, deep = 1.1 mm, flat_d = 4.7 mm, cheese_d = 4.5 mm, cheese = 1.6 mm, slot = 0.6 mm, grub = 1.3 mm, grub_deep = 2 mm },
+    { name = "M3", socket_d = 5.5 mm, key = 2.5 mm, deep = 1.3 mm, flat_d = 5.6 mm, cheese_d = 5.5 mm, cheese = 2 mm, slot = 0.8 mm, grub = 1.5 mm, grub_deep = 2 mm },
+    { name = "M4", socket_d = 7 mm, key = 3 mm, deep = 2 mm, flat_d = 7.5 mm, cheese_d = 7 mm, cheese = 2.6 mm, slot = 1 mm, grub = 2 mm, grub_deep = 2.5 mm },
+    { name = "M5", socket_d = 8.5 mm, key = 4 mm, deep = 2.5 mm, flat_d = 9.2 mm, cheese_d = 8.5 mm, cheese = 3.5 mm, slot = 1.2 mm, grub = 2.5 mm, grub_deep = 2.5 mm },
+    { name = "M6", socket_d = 10 mm, key = 5 mm, deep = 3 mm, flat_d = 11 mm, cheese_d = 10 mm, cheese = 4 mm, slot = 1.6 mm, grub = 3 mm, grub_deep = 3.5 mm },
+    { name = "M8", socket_d = 13 mm, key = 6 mm, deep = 4 mm, flat_d = 14.5 mm, cheese_d = 13 mm, cheese = 5 mm, slot = 2 mm, grub = 4 mm, grub_deep = 5 mm },
+    { name = "M10", socket_d = 16 mm, key = 8 mm, deep = 5 mm, flat_d = 18 mm, cheese_d = 16 mm, cheese = 6 mm, slot = 2.5 mm, grub = 5 mm, grub_deep = 6 mm },
+    { name = "M12", socket_d = 18 mm, key = 10 mm, deep = 6 mm, flat_d = 21.5 mm, cheese_d = 18 mm, cheese = 7 mm, slot = 3 mm, grub = 6 mm, grub_deep = 8 mm },
+    { name = "M16", socket_d = 24 mm, key = 14 mm, deep = 8 mm, flat_d = 29 mm, cheese_d = 24 mm, cheese = 9 mm, slot = 4 mm, grub = 8 mm, grub_deep = 10 mm },
+    { name = "M20", socket_d = 30 mm, key = 17 mm, deep = 10 mm, flat_d = 36 mm, cheese_d = 30 mm, cheese = 11 mm, slot = 5 mm, grub = 10 mm, grub_deep = 12 mm },
+    { name = "M22", socket_d = 33 mm, key = 17 mm, deep = 11 mm, flat_d = 39 mm, cheese_d = 33 mm, cheese = 12 mm, slot = 5 mm, grub = 10 mm, grub_deep = 12 mm },
+    { name = "M24", socket_d = 36 mm, key = 19 mm, deep = 12 mm, flat_d = 39 mm, cheese_d = 36 mm, cheese = 13 mm, slot = 6 mm, grub = 12 mm, grub_deep = 15 mm },
+    { name = "M27", socket_d = 40 mm, key = 19 mm, deep = 13.5 mm, flat_d = 45 mm, cheese_d = 40 mm, cheese = 15 mm, slot = 6 mm, grub = 12 mm, grub_deep = 15 mm },
+    { name = "M30", socket_d = 45 mm, key = 22 mm, deep = 15.5 mm, flat_d = 50 mm, cheese_d = 45 mm, cheese = 16 mm, slot = 7 mm, grub = 14 mm, grub_deep = 18 mm },
+    { name = "M33", socket_d = 50 mm, key = 24 mm, deep = 18 mm, flat_d = 55 mm, cheese_d = 50 mm, cheese = 18 mm, slot = 7 mm, grub = 14 mm, grub_deep = 18 mm },
+    { name = "M36", socket_d = 54 mm, key = 27 mm, deep = 19 mm, flat_d = 60 mm, cheese_d = 54 mm, cheese = 20 mm, slot = 8 mm, grub = 17 mm, grub_deep = 20 mm },
+    { name = "M42", socket_d = 63 mm, key = 32 mm, deep = 24 mm, flat_d = 70 mm, cheese_d = 63 mm, cheese = 23 mm, slot = 8 mm, grub = 19 mm, grub_deep = 24 mm },
+    { name = "M48", socket_d = 72 mm, key = 36 mm, deep = 28 mm, flat_d = 80 mm, cheese_d = 72 mm, cheese = 26 mm, slot = 10 mm, grub = 22 mm, grub_deep = 28 mm },
+  ]
+  let row = pick(rows, "name", size)
+  socket_d = row.socket_d
+  key = row.key
+  deep = row.deep
+  flat_d = row.flat_d
+  cheese_d = row.cheese_d
+  cheese = row.cheese
+  slot = row.slot
+  grub = row.grub
+  grub_deep = row.grub_deep
+}
+
+part hex_recess {
+  about = "a blind hexagon hole for an Allen key; across is the key size"
+  in across: length
+  in depth: length
+
+  let a = across / 2
+  let c = a / cos(30 deg)
+  pocket = extrude {
+    outline = [[c, 0 mm], [c / 2, a], [-c / 2, a], [-c, 0 mm], [-c / 2, -a], [c / 2, -a]]
+    length = depth
+    cut = true
+  }
+}
+
+part cross_recess {
+  about = "a blind cross hole (Phillips) for a screwdriver"
+  in across: length
+  in slot: length
+  in depth: length
+
+  let a = across / 2
+  let h = slot / 2
+  pocket = extrude {
+    outline = [
+      [a, -h], [a, h], [h, h], [h, a], [-h, a], [-h, h],
+      [-a, h], [-a, -h], [-h, -h], [-h, -a], [h, -a], [h, -h]
+    ]
+    length = depth
+    cut = true
+  }
+}
+
+part socket_screw {
+  about = "a cap screw with a hex socket (Allen screw), M2 to M48, ISO 4762; head is its height"
+  in size: text
+  in length: length
+
+  table = thread_size { size = size }
+  sizes = screw_size { size = size }
+  name = "Socket screw " + size + " x " + length / 1 mm
+  code = size + "x" + length / 1 mm
+  head = table.d
+  pitch = table.pitch
+  minor_d = table.minor_d
+  stress_area = pi / 4 * (table.d - 0.9382 * table.pitch)^2
+  thread = min(length, 2 * table.d + 12 mm)
+  cad = { whole = true }
+
+  cap = cylinder { d = sizes.socket_d, length = head, start_chamfer = table.d / 20 }
+  shank = cylinder { d = table.d, length = length, end_chamfer = table.d / 10 }
+  join cap, shank
+  recess = hex_recess { across = sizes.key, depth = sizes.deep }
+  join recess in cap.start
+}
+
+part countersunk_screw {
+  about = "a slotted countersunk (flat head) screw, M2 to M20, DIN 963; length includes the head; join it in a countersink"
+  in size: text
+  in length: length
+
+  table = thread_size { size = size }
+  sizes = screw_size { size = size }
+  name = "Countersunk screw " + size + " x " + length / 1 mm
+  code = size + "x" + length / 1 mm
+  head_d = sizes.flat_d
+  head = (head_d - table.d) / 2
+  pitch = table.pitch
+  minor_d = table.minor_d
+  thread = min(length - head, 2 * table.d + 6 mm)
+  cad = { whole = true }
+
+  cap = cone { d = head_d, d_end = table.d, length = head }
+  shank = cylinder { d = table.d, length = length - head, end_chamfer = table.d / 10 }
+  join cap, shank
+  groove = block { length = head / 2, width = 2 * head_d, height = sizes.slot, cut = true }
+  join groove in cap.start
+}
+
+part countersunk_socket_screw {
+  about = "a countersunk (flat head) screw with a hex socket, M3 to M20, DIN 7991; length includes the head; join it in a countersink"
+  in size: text
+  in length: length
+
+  let rows = [
+    { name = "M3", key = 2 mm, deep = 1.2 mm },
+    { name = "M4", key = 2.5 mm, deep = 1.8 mm },
+    { name = "M5", key = 3 mm, deep = 2.3 mm },
+    { name = "M6", key = 4 mm, deep = 2.5 mm },
+    { name = "M8", key = 5 mm, deep = 3.5 mm },
+    { name = "M10", key = 6 mm, deep = 4.4 mm },
+    { name = "M12", key = 8 mm, deep = 4.6 mm },
+    { name = "M16", key = 10 mm, deep = 5.3 mm },
+    { name = "M20", key = 12 mm, deep = 5.9 mm },
+  ]
+  let row = pick(rows, "name", size)
+  table = thread_size { size = size }
+  name = "Countersunk socket screw " + size + " x " + length / 1 mm
+  code = size + "x" + length / 1 mm
+  head_d = if(table.d > 12 mm, 1.5 * table.d + 6 mm, 2 * table.d)
+  head = (head_d - table.d) / 2
+  pitch = table.pitch
+  minor_d = table.minor_d
+  thread = min(length - head, 2 * table.d + 12 mm)
+  cad = { whole = true }
+
+  cap = cone { d = head_d, d_end = table.d, length = head }
+  shank = cylinder { d = table.d, length = length - head, end_chamfer = table.d / 10 }
+  join cap, shank
+  recess = hex_recess { across = row.key, depth = row.deep }
+  join recess in cap.start
+}
+
+part cheese_screw {
+  about = "a slotted cheese head (cylinder head) screw, M2 to M20, DIN 84; head is its height"
+  in size: text
+  in length: length
+
+  table = thread_size { size = size }
+  sizes = screw_size { size = size }
+  name = "Cheese head screw " + size + " x " + length / 1 mm
+  code = size + "x" + length / 1 mm
+  head = sizes.cheese
+  pitch = table.pitch
+  minor_d = table.minor_d
+  thread = min(length, 2 * table.d + 6 mm)
+  cad = { whole = true }
+
+  cap = cylinder { d = sizes.cheese_d, length = head, start_chamfer = table.d / 20 }
+  shank = cylinder { d = table.d, length = length, end_chamfer = table.d / 10 }
+  join cap, shank
+  groove = block { length = head / 2, width = 2 * sizes.cheese_d, height = sizes.slot, cut = true }
+  join groove in cap.start
+}
+
+part pan_screw {
+  about = "a cross-recessed pan head machine screw, M2 to M10, ISO 7045; head is its height"
+  in size: text
+  in length: length
+
+  let rows = [
+    { name = "M2", dk = 4 mm, k = 1.6 mm },
+    { name = "M2.5", dk = 5 mm, k = 2.1 mm },
+    { name = "M3", dk = 5.6 mm, k = 2.4 mm },
+    { name = "M4", dk = 8 mm, k = 3.1 mm },
+    { name = "M5", dk = 9.5 mm, k = 3.7 mm },
+    { name = "M6", dk = 12 mm, k = 4.6 mm },
+    { name = "M8", dk = 16 mm, k = 6 mm },
+    { name = "M10", dk = 20 mm, k = 7.5 mm },
+  ]
+  let row = pick(rows, "name", size)
+  table = thread_size { size = size }
+  sizes = screw_size { size = size }
+  name = "ISO 7045 - " + size + " x " + length / 1 mm
+  code = "ISO 7045 - " + size + " x " + length / 1 mm
+  head_d = row.dk
+  head = row.k
+  pitch = table.pitch
+  minor_d = table.minor_d
+  thread = min(length, 2 * table.d + 6 mm)
+  cad = { whole = true }
+
+  cap = cylinder { d = head_d, length = head, start_round = head * 0.4 }
+  shank = cylinder { d = table.d, length = length, end_chamfer = table.d / 10 }
+  join cap, shank
+  recess = cross_recess { across = head_d * 0.5, slot = sizes.slot, depth = head * 0.55 }
+  join recess in cap.start
+}
+
+part grub_screw {
+  about = "a headless set screw with a hex socket (grub screw), M2 to M20, ISO 4026"
+  in size: text
+  in length: length
+
+  table = thread_size { size = size }
+  sizes = screw_size { size = size }
+  name = "Grub screw " + size + " x " + length / 1 mm
+  code = size + "x" + length / 1 mm
+  pitch = table.pitch
+  minor_d = table.minor_d
+  cad = { whole = true }
+  check length > sizes.grub_deep, "the socket is deeper than the screw"
+
+  body = cylinder { d = table.d, length = length, start_chamfer = table.d / 10, end_chamfer = table.d / 10 }
+  recess = hex_recess { across = sizes.grub, depth = sizes.grub_deep }
+  join recess in body.start
+}
+
+part tapped_hole {
+  about = "a blind threaded hole with a drill point; thread is the usable depth, depth the drilled depth"
+  in size: text
+  in thread: length
+  in depth = thread + table.d / 2
+
+  table = thread_size { size = size }
+  d = table.d
+  pitch = table.pitch
+  minor_d = table.minor_d
+  check depth > thread, "the tap needs room below the thread"
+
+  let r = minor_d / 2
+  bore = revolve {
+    outline = [[0 mm, 0 mm], [depth + r / tan(60 deg), 0 mm], [depth, r], [thread, r], [thread, d / 2], [0 mm, d / 2]]
+    cut = true
+  }
+}
+
+part tapped_through_hole {
+  about = "a threaded hole (tapped hole) right through a plate"
+  in size: text
+  in depth: length
+
+  table = thread_size { size = size }
+  d = table.d
+  pitch = table.pitch
+  minor_d = table.minor_d
+  bore = cylinder { d = d, length = depth, cut = true }
+}
+
+part socket_screw_rated {
+  about = "ISO 4762 socket head cap screw (M2 to M48) with ISO 898-1 proof-load, preload and tightening torque checks"
+  in size = "M30"
+  in length = 80 mm
+  in grade = "12.9"
+  in axial_load = 0 kN
+  in safety = 1.5
+  in friction_k = 0.16
+
+  source = "ISO 4762 geometry; ISO 898-1 property classes 8.8, 10.9 and 12.9 proof stress and stress area"
+  let grades = [
+    { name = "8.8", proof_lo = 580 MPa, proof_hi = 600 MPa, yield = 640 MPa },
+    { name = "10.9", proof_lo = 830 MPa, proof_hi = 830 MPa, yield = 900 MPa },
+    { name = "12.9", proof_lo = 970 MPa, proof_hi = 970 MPa, yield = 1080 MPa },
+  ]
+  let g = pick(grades, "name", grade)
+  check g.name == grade, "grade must be 8.8, 10.9 or 12.9"
+  screw = socket_screw { size = size, length = length }
+  stress_area = screw.stress_area
+  proof_stress = if(screw.table.d > 16 mm, g.proof_hi, g.proof_lo)
+  proof_load = proof_stress * stress_area
+  preload = 0.7 * g.yield * stress_area
+  tightening_torque = friction_k * screw.table.d * preload
+  let signs = { stress_area = "A_s", proof_stress = "S_p", proof_load = "F_p", preload = "F_i", friction_k = "K", tightening_torque = "M_A" }
+  check axial_load >= 0 kN, "axial_load must be non-negative"
+  check axial_load * safety <= proof_load, "axial load exceeds ISO 898-1 proof load capacity"
+  check length >= screw.table.d, "socket screw length should be at least one nominal diameter"
+}

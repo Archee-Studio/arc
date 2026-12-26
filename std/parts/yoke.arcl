@@ -1,0 +1,49 @@
+arc 0.1.0
+
+part yoke {
+  about = "a Scotch yoke mechanism converting rotation to pure harmonic linear motion, with pin clearance check, peak acceleration, and 3D slotted yoke slider"
+  in crank_r: length
+  in pin_d: length
+  in slot_clearance = 0.05 mm
+  in theta: angle
+  in bar_width: length
+  in thickness: length
+  in omega = 1 rad/s
+
+  name = "Scotch yoke " + crank_r / 1 mm
+  slot_w = pin_d + slot_clearance
+  slot_len = 2 * crank_r + slot_w
+  stroke = 2 * crank_r
+  x = crank_r * cos(theta)
+  let pin_z = crank_r * sin(theta)
+  v_max = crank_r * omega / (1 rad)
+  a_max = crank_r * (omega / (1 rad))^2
+
+  check crank_r > pin_d, "crank radius must exceed drive pin diameter"
+  check pin_d > 0 mm, "pin diameter must be positive"
+  check slot_clearance >= 0 mm, "slot clearance cannot be negative"
+  check bar_width > slot_w, "yoke bar width must exceed slot width"
+  check thickness > 0 mm, "thickness must be positive"
+
+  let wall = max((bar_width - slot_w) / 2, pin_d * 0.5)
+  let outer_w = slot_w + 2 * wall
+  let outer_h = slot_len + 2 * wall
+  let rail_len = crank_r * 1.2
+  let arm_r = max(pin_d * 0.8, 3 mm)
+
+  crank_arm = extrude {
+    length = thickness
+    outline = [{ at = [0 mm, 0 mm], r = arm_r }, { at = [x, pin_z], r = arm_r }]
+  }
+  drive_pin = cylinder { d = pin_d, length = 2 * thickness }
+  yoke_body = block { length = thickness, width = outer_w, height = outer_h }
+  slot_cut = block { length = thickness, width = slot_w, height = slot_len, cut = true }
+  rod_left = cylinder { d = wall * 1.2, length = rail_len }
+  rod_right = cylinder { d = wall * 1.2, length = rail_len }
+
+  join slot_cut on yoke_body
+  join drive_pin on crank_arm { at = 0 mm, across = x, lift = pin_z, overlap = true }
+  join yoke_body on crank_arm { at = thickness, across = x }
+  join rod_left on yoke_body.front { at = thickness / 2, across = outer_h / 2, yaw = 180 deg }
+  join rod_right on yoke_body.back { at = thickness / 2, across = outer_h / 2 }
+}

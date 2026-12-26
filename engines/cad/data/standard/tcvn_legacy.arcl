@@ -1,0 +1,26 @@
+arc 0.1.0
+
+part tcvn_legacy {
+  cad = {
+    extends = "ISO"
+    adoption = "MOD"
+    language = "vi"
+    projection = "first"
+    tooth_mark = "two_line"
+    oil_level = "dashed"
+    defaults = { general = "H14, h14, ±IT14/2", basic_rack = "TCVN 2258-77" }
+    margins = { left = 20 mm, top = 5 mm, right = 5 mm, bottom = 5 mm }
+    style = { comma = true }
+    shafts = { units = { torque = "N*mm" }, first = 30 mm, each = 30 mm }
+    layers = {
+      frame = { width = 0.7 mm }
+      outline = { width = 0.5 mm }
+      hatch = { width = 0.25 mm }
+      thin = { width = 0.25 mm }
+      center = { width = 0.25 mm }
+      hidden = { width = 0.25 mm }
+      dim = { width = 0.25 mm }
+      text = { width = 0.25 mm }
+    }
+  }
+}

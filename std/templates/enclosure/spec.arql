@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule enclosure_wall_min {
+  for e in enclosure
+  check e.wall >= 2 mm
+  say "enclosure wall must resist handling deformation and hold lid bosses"
+}
+
+need N1 {
+  must = "enclosure wall keeps minimum stiffness"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "enclosure_wall_min"
+}

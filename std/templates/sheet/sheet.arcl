@@ -1,0 +1,46 @@
+arc 0.1.0
+
+use std/hole
+
+part sheet {
+  in span = 160 mm
+  in depth = 90 mm
+  in flange_h = 45 mm
+  in thick = 3 mm
+  in bend_r = 3 mm
+  in k_factor = 0.44
+
+  material = "DC01"
+  dossier = { layout = "brief" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 6.3",
+    views = ["front", "top", "left"],
+    marks = [{ face = "profile.bottom", datum = "A" }],
+  }
+
+  profile = extrude {
+    length = span,
+    view = "left",
+    outline = [
+      [0, 0],
+      [depth, 0],
+      [depth, flange_h],
+      [depth - thick, flange_h],
+      [depth - thick, thick, bend_r],
+      [thick, thick, bend_r],
+      [thick, flange_h],
+      [0, flange_h],
+    ],
+  }
+
+  relief = slot { width = 4 mm, length = 12 mm, depth = thick }
+  join relief in profile.bottom { left = 18 mm, right = 18 mm, front = 16 mm }
+
+  mounts = hole { d = 6.6 mm, depth = thick }
+  join mounts in profile.bottom { left = 20 mm, right = 20 mm, back = 22 mm }
+
+  check bend_r >= thick, "inner bend radius must be at least stock thickness"
+  check k_factor > 0.25 and k_factor < 0.6, "K-factor must lie inside sheet bending band"
+}

@@ -1,0 +1,16 @@
+[package]
+name = "arc-mbd"
+description = "Motion, contact and balance of moving parts."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+arc-design.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

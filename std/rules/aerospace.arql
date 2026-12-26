@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule aero_metal_edge_distance {
+  for x in aero_metal_edge
+  where x.d_mm > 0 and x.e_mm >= 0
+  check (x.e_mm / x.d_mm) >= if(x.flush_head, 2.5, 2.0) and (x.e_mm / x.d_mm) <= 4.0
+  say "Metal fastener edge distance (AER-001): require e/D in [2.0, 4.0] ([2.5, 4.0] flush) per MMPDS Ch. 8 / AC 65-15A; https://www.faa.gov/documentlibrary/media/advisory_circular/ac_65-15a.pdf"
+}
+
+rule aero_bearing_reduced_edge {
+  for x in aero_bearing_edge
+  where x.d_mm > 0 and x.e_mm >= 0
+  check (x.e_mm / x.d_mm) >= 1.5 and ((x.e_mm / x.d_mm) >= 2.0 or x.bearing_reduced)
+  say "Bearing-reduced edge distance (AER-002): e/D >= 1.5 floor and reduce allowable below 2.0D per NASA-STD-5020; https://www.nasa.gov/wp-content/uploads/2018/01/nasa-std-5020a_w-chg_1_nasa_fastener_standards.pdf"
+}
+
+rule aero_cfrp_edge_distance {
+  for x in aero_cfrp_edge
+  where x.d_mm > 0 and x.e_mm >= 0
+  check (x.e_mm / x.d_mm) >= 3.0
+  say "CFRP fastener edge distance (AER-003): require e/D >= 3.0 per CMH-17; https://compositematerialshub.com/bolted-joints/"
+}
+
+rule aero_rivet_pitch {
+  for x in aero_rivet_pitch
+  where x.d_mm > 0 and x.pitch_mm >= 0
+  check if(x.pressurized, x.pitch_mm >= 4.0 * x.d_mm and x.pitch_mm <= 6.0 * x.d_mm, x.pitch_mm >= 3.0 * x.d_mm and x.pitch_mm <= 8.0 * x.d_mm)
+  say "Rivet in-row pitch (AER-004): require 4-6D (pressurized) or 3-8D (non-pressurized) per AC 65-15A; https://www.faa.gov/documentlibrary/media/advisory_circular/ac_65-15a.pdf"
+}
+
+rule aero_staggered_rivet_gauge {
+  for x in aero_rivet_gauge
+  where x.d_mm > 0 and x.pitch_mm > 0 and x.gauge_mm >= 0
+  check x.gauge_mm >= max(0.75 * x.pitch_mm, 2.5 * x.d_mm)
+  say "Staggered rivet gauge (AER-005): transverse row spacing below max(0.75*pitch, 2.5*D) per AC 65-15A; https://www.faa.gov/documentlibrary/media/advisory_circular/ac_65-15a.pdf"
+}
+
+rule aero_cfrp_spacing_width {
+  for x in aero_cfrp_spacing
+  where x.d_mm > 0 and x.spacing_mm >= 0 and x.width_mm >= 0
+  check (x.spacing_mm / x.d_mm) >= 4.0 and (x.width_mm / x.d_mm) >= 4.0
+  say "CFRP fastener spacing & width (AER-006): require spacing/D >= 4.0 and width/D >= 4.0 per CMH-17; https://compositematerialshub.com/bolted-joints/"
+}
+
+rule aero_rivet_3t_rule {
+  for x in aero_rivet_sheet
+  where x.d_rivet_mm > 0 and x.t_min_mm > 0
+  check x.d_rivet_mm <= 3.0 * x.t_min_mm
+  say "Rivet 3t rule (AER-007): D_rivet exceeds 3.0*t_min per MIL-HDBK-5 / AC 65-15A; https://www.vansaircraft.com/wp-content/uploads/2019/02/MIL-R-47196A_MI.pdf"
+}
+
+rule aero_countersink_sheet_thickness {
+  for x in aero_countersink_sheet
+  where x.t_top_mm > 0 and x.h_head_mm > 0
+  check x.t_top_mm >= x.h_head_mm + 0.4 or x.use_dimple
+  say "Countersink minimum sheet (AER-008): require t_top >= h_head + 0.4 mm residual land or dimple per MMPDS Ch. 8; https://www.vansaircraft.com/wp-content/uploads/2019/02/MIL-R-47196A_MI.pdf"
+}
+
+rule aero_positive_locking {
+  for x in aero_locking_feature
+  where x.spaceflight_joint
+  check x.has_independent_lock and not x.jam_nut_alone
+  say "Positive locking feature (AER-009): preload-independent lock required and jam nut alone prohibited per NASA-STD-5020A; https://www.nasa.gov/wp-content/uploads/2018/01/nasa-std-5020a_w-chg_1_nasa_fastener_standards.pdf"
+}
+
+rule aero_thread_engagement_protrusion {
+  for x in aero_thread_engage
+  where x.d_mm > 0 and x.engagement_mm >= 0 and (x.substrate == "steel" or x.substrate == "aluminum")
+  check x.protrusion_pitches >= 2.0 and x.engagement_mm >= if(x.substrate == "aluminum", 1.5 * x.d_mm, 1.0 * x.d_mm)
+  say "Thread engagement & protrusion (AER-010): >= 2 pitches protrusion and >= 1.0D steel / 1.5D Al per NASA-STD-5020A; https://www.nasa.gov/wp-content/uploads/2018/01/nasa-std-5020a_w-chg_1_nasa_fastener_standards.pdf"
+}
+
+rule aero_potted_insert_edge {
+  for x in aero_insert_edge
+  where x.d_head_mm > 0 and x.e_mm >= 0
+  check x.e_mm >= 2.0 * x.d_head_mm
+  say "Potted insert edge distance (AER-011): e must be >= 2.0*D_insert_head per Clarendon honeycomb guide; https://www.clarendonsf.com/usercontent/doc/18235/potted%20inserts_v2%2011.25_lr.pdf"
+}
+
+rule aero_potted_insert_clearance {
+  for x in aero_insert_depth
+  where x.core_depth_mm > 0 and x.insert_len_mm > 0
+  check (x.core_depth_mm - x.insert_len_mm) >= 1.0
+  say "Potted insert bottom clearance (AER-012): require core_depth - insert_len >= 1.0 mm (0.040 in); https://www.clarendonsf.com/usercontent/doc/18235/potted%20inserts_v2%2011.25_lr.pdf"
+}
+
+rule aero_galvanic_cfrp_al {
+  for x in aero_galvanic_contact
+  where x.cfrp_al_contact
+  check x.has_gfrp_ply and x.has_faying_sealant
+  say "CFRP-Al galvanic isolation (AER-013): require GFRP isolation ply and inhibitive sealant per MIL-STD-889D; https://corrdesa.com/wp-content/uploads/2024/04/MIL-STD-889D-2021-Release.pdf"
+}
+
+rule aero_wet_install_hybrid {
+  for x in aero_hybrid_fastener
+  where x.pierces_cfrp_al
+  check (x.wet_install or x.insulating_sleeve) and (x.material == "Ti" or x.material == "CRES" or x.material == "Inconel")
+  say "Hybrid CFRP-Al wet install (AER-014): require wet sealant or sleeve and Ti/CRES/Inconel fastener per MIL-STD-889D; https://www.abbottaerospace.com/aa-sb-001/4-materials/4-4-corrosion/4-4-5-galvanic-corrosion/"
+}

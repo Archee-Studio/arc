@@ -1,0 +1,13 @@
+arc 0.1.0
+
+rule drivetrain_min_teeth {
+  for g in gear
+  check g.teeth >= 14
+  say "gear has fewer than 14 teeth"
+}
+
+rule drivetrain_face_width {
+  for g in gear
+  check g.width >= 3 * g.module
+  say "gear face width is narrower than 3 modules"
+}

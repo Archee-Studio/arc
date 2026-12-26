@@ -1,0 +1,32 @@
+arc 0.1.0
+
+rule every_hole_has_a_size {
+  for c in circle
+  where c.hole
+  check c.sized
+  say "this hole has no diameter on the sheet"
+}
+
+rule every_slope_has_an_angle {
+  for s in slope
+  check s.sized
+  say "nothing on the sheet gives the angle of this edge"
+}
+
+rule no_size_is_given_twice {
+  for m in size
+  check not m.twice
+  say "the other sizes already give this one"
+}
+
+rule shape_is_fully_sized {
+  for s in shape
+  check s.loose == 0
+  say "some features can still move; add a size"
+}
+
+rule sheet_is_clean {
+  for f in fault
+  check f.count == 0
+  say "`arc render` names this fault and its fix"
+}

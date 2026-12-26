@@ -1,0 +1,71 @@
+arc 0.1.0
+
+rule agma9005_gear_oil_vg {
+  for x in gear_oil_spec
+  where x.d_mm > 0 and x.n_rpm > 0
+  check x.vi >= 90 and if(((pi * x.d_mm * x.n_rpm) / 60000.0) > 10.0, x.iso_vg == 68 or x.iso_vg == 100, if(((pi * x.d_mm * x.n_rpm) / 60000.0) >= 5.0, x.iso_vg == 100 or x.iso_vg == 150, if(((pi * x.d_mm * x.n_rpm) / 60000.0) >= 2.5, x.iso_vg == 150 or x.iso_vg == 220, if(((pi * x.d_mm * x.n_rpm) / 60000.0) >= 1.0, x.iso_vg == 220 or x.iso_vg == 320 or x.iso_vg == 460 or x.iso_vg == 680, x.iso_vg == 460 or x.iso_vg == 680))))
+  say "Gear oil ISO VG (TRB-001): select ISO VG by pitch-line velocity v_t=pi*d*n/60000 and VI >= 90 (AGMA 9005-E02); https://haorunhua.com/wp-content/uploads/AGMA-9005-E02-2008-%E5%B7%A5%E4%B8%9A%E9%BD%BF%E8%BD%AE%E6%B2%B9.pdf"
+}
+
+rule agma9005_worm_oil_vg {
+  for x in worm_oil_spec
+  where x.agma_grade == "7" or x.agma_grade == "8" or x.agma_grade == "8A"
+  check not x.active_sulfur_ep and if(x.agma_grade == "7", x.iso_vg == 460 and x.cst_40c >= 414.0 and x.cst_40c <= 506.0, if(x.agma_grade == "8", x.iso_vg == 680 and x.cst_40c >= 612.0 and x.cst_40c <= 748.0, x.iso_vg == 1000 and x.cst_40c >= 900.0 and x.cst_40c <= 1100.0))
+  say "Worm gear oil VG (TRB-002): AGMA 7->460, 8->680, 8A->1000 ISO VG without active sulfur EP for bronze; https://wiki.anton-paar.com/vn-en/agma-viscosity-classification/"
+}
+
+rule worm_gear_sliding_ceiling {
+  for x in worm_oil_spec
+  where x.n_worm_rpm > 0
+  check x.v_s_ms <= 10.0 and x.n_worm_rpm <= 2400.0
+  say "Worm sliding ceiling (TRB-003): AGMA 9005 standard splash scope ends at v_s <= 10 m/s and n <= 2400 rpm; https://wormgearmfg.com/blog/worm-gear-lubrication-guide/"
+}
+
+rule gearbox_oil_bath_volume {
+  for x in gearbox_sump
+  where x.p_trans_kw > 0
+  check (x.v_oil_l / x.p_trans_kw) >= 0.35 and (x.v_oil_l / x.p_trans_kw) <= 0.70
+  say "Gearbox oil bath volume (TRB-004): keep sump volume within 0.35..0.70 L/kW (ISO 14179-1); https://www.mdpi.com/2075-4442/10/6/110"
+}
+
+rule splash_to_jet_transition {
+  for x in gear_oil_spec
+  where x.d_mm > 0 and x.n_rpm > 0
+  check if(((pi * x.d_mm * x.n_rpm) / 60000.0) > 15.0, x.lube_mode == "forced_jet", if(((pi * x.d_mm * x.n_rpm) / 60000.0) > 12.0, x.lube_mode == "jet_recommended" or x.lube_mode == "forced_jet", x.lube_mode == "splash" or x.lube_mode == "jet_recommended" or x.lube_mode == "forced_jet"))
+  say "Splash vs jet lube (TRB-006): v_t > 12 m/s recommends jet; v_t > 15 m/s requires forced jet lubrication; https://www.mdpi.com/2075-4442/12/8/283"
+}
+
+rule ehl_film_thickness_ratio {
+  for x in ehl_contact
+  where x.rq1_um > 0 or x.rq2_um > 0
+  check (x.h_min_um / sqrt((x.rq1_um^2) + (x.rq2_um^2))) >= 1.0
+  say "EHL film ratio lambda (TRB-007): h_min / sqrt(Rq1^2 + Rq2^2) < 1.0 causes boundary asperity wear (target 1.5..2.0); https://cdn.standards.iteh.ai/samples/38102/19bd8675eaa845478e827e04e1e6d893/ISO-281-2007.pdf"
+}
+
+rule gear_scuffing_flash_temp {
+  for x in gear_scuffing
+  where x.s_b_min > 0
+  check x.theta_max_c > x.theta_oil_c and ((x.theta_sc_c - x.theta_oil_c) / (x.theta_max_c - x.theta_oil_c)) >= x.s_b_min
+  say "Scuffing flash temp S_B (TRB-009): (theta_sc - theta_oil)/(theta_max - theta_oil) >= S_Bmin (ISO/TS 6336-20); https://cdn.standards.iteh.ai/samples/84148/d19cdf7cebd14a1692f1bc5dd9c67f86/ISO-TS-6336-20-2022.pdf"
+}
+
+rule gear_scuffing_integral_temp {
+  for x in gear_scuffing
+  where x.s_int_min > 0 and x.theta_int_c > 0
+  check (x.theta_p_int_c / x.theta_int_c) >= x.s_int_min
+  say "Scuffing integral temp S_int (TRB-010): theta_Pint / theta_int >= S_int_min (ISO/TS 6336-21); https://standards.iteh.ai/catalog/standards/iso/19f2b31d-b341-4c87-97cd-fa43a4a5d415/iso-ts-6336-21-2022"
+}
+
+rule self_lube_bushing_pv_limit {
+  for x in self_lube_bushing
+  where x.material == "GGB_DU_dry" or x.material == "GGB_DU_oil" or x.material == "GGB_DX_grease" or x.material == "SAE_841"
+  check (x.p_mpa * x.v_ms) <= if(x.material == "GGB_DU_dry", 1.8, if(x.material == "GGB_DU_oil", 5.0, if(x.material == "GGB_DX_grease", 2.8, 1.8))) and x.v_ms <= if(x.material == "GGB_DU_oil", 5.0, if(x.material == "SAE_841", 6.0, 2.5)) and if(x.material == "GGB_DU_dry", x.p_mpa <= 140.0, if(x.material == "SAE_841", x.p_mpa <= 14.0, true))
+  say "Self-lube bushing PV (TRB-011): P*V, V, or P exceeds GGB DU/DX or SAE 841 limit; https://www.a-setti.it/wp-content/uploads/2020/04/DU.pdf"
+}
+
+rule cast_bronze_bushing_pv_hardness {
+  for x in cast_bronze_bushing
+  where x.alloy == "C93200" or x.alloy == "C90700"
+  check (x.p_mpa * x.v_ms) <= if(x.alloy == "C93200", 2.63, 3.5) and x.p_mpa <= if(x.alloy == "C93200", 28.0, 35.0) and x.v_ms <= if(x.alloy == "C93200", 3.8, 1.3) and x.shaft_hardness_hb >= 300.0
+  say "Cast bronze bushing PV (TRB-012): C93200/C90700 PV/P/V limit or shaft hardness < 300 HB; https://cdn.mscdirect.com/global/images/ProductDataSheet/pds_sku_1578164_productbrochure_unclassified.pdf"
+}

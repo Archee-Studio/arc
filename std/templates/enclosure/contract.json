@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "datums": [{ "name": "A", "part": "box" }],
+  "fits": [],
+  "sizes": [
+    { "name": "length", "target_mm": 180.0, "tol_mm": 0.1, "part": "enclosure" },
+    { "name": "width", "target_mm": 120.0, "tol_mm": 0.1, "part": "enclosure" },
+    { "name": "height", "target_mm": 65.0, "tol_mm": 0.1, "part": "enclosure" }
+  ],
+  "power": []
+}

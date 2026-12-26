@@ -1,0 +1,11 @@
+arc 0.1.0
+
+part sleeve {
+  in outside = 56 mm
+  in bore = 40 mm
+  in width = 36 mm
+
+  material = "C45"
+  body = tube { d = outside, bore = fit(bore, "H7"), length = width }
+  check outside > bore, "sleeve wall must be positive"
+}

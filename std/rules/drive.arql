@@ -1,0 +1,69 @@
+arc 0.1.0
+
+rule vbelt_center_distance_band {
+  for x in vbelt_drive
+  where x.dd1_mm > 0 and x.dd2_mm > 0
+  check x.center_a_mm >= 0.7 * (x.dd1_mm + x.dd2_mm) and x.center_a_mm <= 2.0 * (x.dd1_mm + x.dd2_mm)
+  say "V-belt center distance (DRIVE-BELT-01): keep 0.7*(D+d) <= a <= 2.0*(D+d); https://www.rindus.be/data/uploads/documents/Optibelt%2FOptibelt%20V%20Belt%20Drives%20-%20Rindus.pdf"
+}
+
+rule vbelt_speed_and_flex_limit {
+  for x in vbelt_drive
+  where x.belt_type == "classical"
+  check x.belt_speed_ms <= 30.0 and x.flex_rate_hz <= 80.0
+  say "V-belt speed/flex (DRIVE-BELT-02): classical V-belts max 30 m/s and 80 flexes/s; https://www.rindus.be/data/uploads/documents/Optibelt%2FOptibelt%20V%20Belt%20Drives%20-%20Rindus.pdf"
+}
+
+rule vbelt_min_pulley_dia {
+  for x in vbelt_pulley
+  where x.dd_mm > 0
+  check x.dd_mm >= x.min_dd_for_section_mm
+  say "Pulley too small (DRIVE-BELT-03): dd below section minimum (A>=71, B>=112, SPZ>=63, SPA>=90, SPB>=140 mm); https://www.flohr-industrietechnik.de/flohr-wAssets/docs/english-pdf/FLOHR-V-belts-Drive-belts.pdf"
+}
+
+rule chain_teeth_and_ratio {
+  for x in chain_loop
+  where x.z1 > 0 and x.z2 > 0
+  check x.z1 >= 19 and x.z2 <= 120 and (x.z2 / x.z1) <= 7.0
+  say "Chain teeth/ratio (DRIVE-CHAIN-01): use z1 >= 19, z2 <= 120, ratio <= 7:1; https://www.renold.com/upload/renoldswitzerland/roller_chain_designer_guide.pdf"
+}
+
+rule chain_layout_geometry {
+  for x in chain_loop
+  check x.wrap_deg >= 120.0 and x.inclination_deg <= 60.0
+  say "Chain layout (DRIVE-CHAIN-02): wrap >= 120 deg, inclination <= 60 deg; https://en.tt-net.tsubakimoto.co.jp/tecs/engd/cdc/engd_cdc_tri_sue.asp"
+}
+
+rule chain_slack_allowance {
+  for x in chain_loop
+  where x.span_mm > 0
+  check (x.normal_horizontal and x.slack_pct >= 3.0 and x.slack_pct <= 5.0) or (not x.normal_horizontal and x.slack_pct >= 1.5 and x.slack_pct <= 2.5)
+  say "Chain slack (DRIVE-CHAIN-03): set ~4% span sag (~2% vertical/heavy/reversing) and allow 0.05% break-in stretch; https://en.tt-net.tsubakimoto.co.jp/tecs/engd/cdc/engd_cdc_tri_sue.asp"
+}
+
+rule chain_no_offset_link {
+  for x in chain_loop
+  where x.is_power_transmission
+  check floor(x.pitch_count / 2, 1) == x.pitch_count / 2 and not x.uses_offset_link
+  say "Chain offset link (DRIVE-CHAIN-04): use even pitch count; offset links reduce fatigue life; https://www.renoldjeffrey.com/media/2395948/design-guide-for-chain-renold-jeffrey.pdf"
+}
+
+rule iso2725_socket_clearance {
+  for x in hex_fastener
+  where x.accessible_by_socket
+  check x.clearance_dia_mm >= max(x.socket_d1_mm, x.socket_d2_mm) + 1.0
+  say "Socket wrench blocked (DRIVE-TOOL-01): pocket/wall must clear ISO 2725-1 socket max(d1,d2) + 1 mm; https://xonstorage.z8.web.core.windows.net/pdf/2524020_S24_link.pdf"
+}
+
+rule chain_max_driven_teeth {
+  for x in chain_loop
+  where x.z2 > 0
+  check x.z2 <= 120
+  say "Chain large sprocket (DRIVE-CHAIN-05): z2 > 120 risks pitch-jump under stretch; https://www.timken.com/wp-content/uploads/2016/10/Drives-Chain-Product-Catalog.pdf"
+}
+
+rule chain_centre_distance {
+  for x in chain_drive
+  check x.centre >= 30 * x.pitch and x.centre <= 50 * x.pitch
+  say "Chain centre distance (DRIVE-CHAIN-06): keep 30 to 50 pitches; https://en.tt-net.tsubakimoto.co.jp/tecs/engd/cdc/engd_cdc_tri_sue.asp"
+}

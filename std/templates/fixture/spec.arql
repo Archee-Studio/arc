@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule fixture_base_rigid {
+  for f in fixture
+  check f.base_h >= 16 mm
+  say "jig base plate must stay rigid under machining and clamping loads"
+}
+
+need N1 {
+  must = "fixture base plate preserves clamping rigidity"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "fixture_base_rigid"
+}

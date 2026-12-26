@@ -1,0 +1,4 @@
+state*,symbol,meaning,source,edition,clause,row,access
+material_removed,-,required material removal,https://cdn.standards.iteh.ai/samples/61328/9d5cfd44313f43adba7b27ba43e71b92/ISO-13715-2017.pdf,2017,4.2,undercut,public
+material_remaining,+,permitted excess material,https://cdn.standards.iteh.ai/samples/61328/9d5cfd44313f43adba7b27ba43e71b92/ISO-13715-2017.pdf,2017,4.2,passing,public
+either,+/-,either direction with size specified,https://cdn.standards.iteh.ai/samples/61328/9d5cfd44313f43adba7b27ba43e71b92/ISO-13715-2017.pdf,2017,4.2,either direction,public

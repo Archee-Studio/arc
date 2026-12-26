@@ -1,0 +1,5 @@
+*.vsix
+LICENSE
+NOTICE
+grammar.json
+main.js

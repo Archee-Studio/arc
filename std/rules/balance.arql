@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule balance_rigid_rotor_unbalance {
+  for x in rotor_balance
+  where x.mass_kg > 0 and x.n_rpm > 0 and x.g_grade > 0
+  check (x.e_per_mm * (2.0 * pi * x.n_rpm / 60.0)) <= x.g_grade and x.u_per_g_mm <= (9549.0 * x.g_grade * x.mass_kg) / x.n_rpm
+  say "Rigid rotor unbalance (BAL-001): e_per*omega <= G and U_per <= 9549*G*m/n per ISO 21940-11; https://www.fabrico.io/blog/iso-21940-balance-quality-grades/"
+}
+
+rule balance_grade_g16_driveshaft {
+  for x in rotor_balance
+  where x.rotor_class == "cardan_shaft" or x.rotor_class == "drive_shaft" or x.rotor_class == "crusher_part"
+  check x.g_grade <= 16.0
+  say "Balance grade G16 (BAL-002): drive shafts, cardan shafts, and crusher parts require G <= 16.0 per ISO 21940-11; https://balancemaster.com/ISO-balancing-grades.html"
+}
+
+rule balance_grade_g63_industrial {
+  for x in rotor_balance
+  where x.rotor_class == "fan" or x.rotor_class == "pump_impeller" or x.rotor_class == "flywheel" or x.rotor_class == "centrifuge_drum" or x.rotor_class == "normal_motor_rotor"
+  check x.g_grade <= 6.3
+  say "Balance grade G6.3 (BAL-003): fans, pump impellers, flywheels, and normal motor rotors require G <= 6.3 per ISO 21940-11; https://www.fabrico.io/blog/iso-21940-balance-quality-grades/"
+}
+
+rule balance_grade_g25_turbine {
+  for x in rotor_balance
+  where x.rotor_class == "gas_turbine" or x.rotor_class == "steam_turbine" or x.rotor_class == "turbo_compressor" or x.rotor_class == "machine_tool_drive" or x.rotor_class == "medium_large_motor_armature"
+  check x.g_grade <= 2.5
+  say "Balance grade G2.5 (BAL-004): turbines, turbo-compressors, and machine-tool drives require G <= 2.5 per ISO 21940-11; https://balanceandtest.com/resources/iso-21940-balance-grades/"
+}
+
+rule balance_grade_g10_grinder {
+  for x in rotor_balance
+  where x.rotor_class == "grinding_machine_drive" or x.rotor_class == "small_high_speed_armature"
+  check x.g_grade <= 1.0
+  say "Balance grade G1.0 (BAL-005): grinding machine drives and small high-speed armatures require G <= 1.0 per ISO 21940-11; https://balanceandtest.com/resources/iso-21940-balance-grades/"
+}
+
+rule vibration_zone_group2_rigid {
+  for x in machine_vibration
+  where x.machine_group == 2 and x.support == "rigid" and x.power_kw >= 15 and x.power_kw <= 300
+  check (x.zone == "A" and x.v_rms_mm_s <= 1.4) or (x.zone == "B" and x.v_rms_mm_s > 1.4 and x.v_rms_mm_s <= 2.8) or (x.zone == "C" and x.v_rms_mm_s > 2.8 and x.v_rms_mm_s <= 4.5) or (x.zone == "D" and x.v_rms_mm_s > 4.5)
+  say "Vibration Group 2 rigid (BAL-006): ISO 20816-3 zone limits A<=1.4, B<=2.8, C<=4.5, D>4.5 mm/s RMS; https://vibromera.eu/glossary/iso-20816-3/"
+}
+
+rule vibration_zone_group2_flexible {
+  for x in machine_vibration
+  where x.machine_group == 2 and x.support == "flexible" and x.power_kw >= 15 and x.power_kw <= 300
+  check (x.zone == "A" and x.v_rms_mm_s <= 2.3) or (x.zone == "B" and x.v_rms_mm_s > 2.3 and x.v_rms_mm_s <= 4.5) or (x.zone == "C" and x.v_rms_mm_s > 4.5 and x.v_rms_mm_s <= 7.1) or (x.zone == "D" and x.v_rms_mm_s > 7.1)
+  say "Vibration Group 2 flexible (BAL-007): ISO 20816-3 zone limits A<=2.3, B<=4.5, C<=7.1, D>7.1 mm/s RMS; https://vibromera.eu/glossary/iso-20816-3/"
+}
+
+rule vibration_zone_group1 {
+  for x in machine_vibration
+  where x.machine_group == 1 and x.power_kw > 300
+  check (x.support == "rigid" and ((x.zone == "A" and x.v_rms_mm_s <= 2.3) or (x.zone == "B" and x.v_rms_mm_s > 2.3 and x.v_rms_mm_s <= 4.5) or (x.zone == "C" and x.v_rms_mm_s > 4.5 and x.v_rms_mm_s <= 7.1) or (x.zone == "D" and x.v_rms_mm_s > 7.1))) or (x.support == "flexible" and ((x.zone == "A" and x.v_rms_mm_s <= 3.5) or (x.zone == "B" and x.v_rms_mm_s > 3.5 and x.v_rms_mm_s <= 7.1) or (x.zone == "C" and x.v_rms_mm_s > 7.1 and x.v_rms_mm_s <= 11.0) or (x.zone == "D" and x.v_rms_mm_s > 11.0)))
+  say "Vibration Group 1 (BAL-008): ISO 20816-3 >300 kW limits rigid [2.3, 4.5, 7.1], flexible [3.5, 7.1, 11.0] mm/s RMS; https://www.fabrico.io/blog/iso-20816-vibration-severity-zones/"
+}
+
+rule support_foundation_class {
+  for x in machine_foundation
+  where x.f_op_hz > 0
+  check (x.support_class == "rigid" and x.f_n1_support_hz >= 1.25 * x.f_op_hz) or (x.support_class == "flexible" and x.f_n1_support_hz < 1.25 * x.f_op_hz)
+  say "Support class (BAL-009): rigid requires f_n1_support >= 1.25 * f_op per ISO 20816-3; https://www.fabrico.io/blog/iso-20816-vibration-severity-zones/"
+}
+
+rule rotor_critical_speed_margin {
+  for x in rotor_critical_speed
+  where x.omega_cr1 > 0 and x.amplification_factor >= 2.5
+  check (x.api610_pump and (x.omega_op <= 0.80 * x.omega_cr1 or x.omega_op >= 1.20 * x.omega_cr1)) or (not x.api610_pump and (x.omega_op <= 0.70 * x.omega_cr1 or x.omega_op >= 1.30 * x.omega_cr1))
+  say "Critical speed margin (BAL-010): keep omega_op outside +/-30% (API 610 pumps +/-20%) of omega_cr1 when AF >= 2.5; https://blogs.atrilon.com/api-610-pump-rotor-dynamics-5-things-to-verify"
+}
+
+rule gearbox_bulk_oil_temp {
+  for x in gearbox_thermal
+  where x.lubricant == "mineral" or x.lubricant == "synthetic"
+  check x.t_sump_c <= if(x.lubricant == "mineral", 90.0, 110.0)
+  say "Gearbox bulk oil temp (BAL-011): mineral <= 90 C, synthetic <= 110 C per ISO 6336 / AGMA 6013; https://members.motionpower.org/MyAGMA/MyAGMA/Store/Item_Detail.aspx?iProductCode=947-A23&Category=STANDARDS"
+}
+
+rule bearing_housing_temp_limits {
+  for x in bearing_thermal
+  where x.t_bearing_ring_c > 0 and x.t_housing_c > 0
+  check x.t_bearing_ring_c <= 120.0 and x.t_housing_c <= 90.0 and (not x.mineral_lube or x.t_bearing_ring_c <= 95.0)
+  say "Bearing temperature (BAL-012): ring <= 120 C (<= 95 C mineral lube), housing <= 90 C per SKF limits; https://www.skf.com/group/products/rolling-bearings/ball-bearings/deep-groove-ball-bearings/temperature-limits"
+}
+
+rule hot_surface_burn_threshold {
+  for x in hot_surface
+  where x.material == "uncoated_metal" or x.material == "coated_metal" or x.material == "plastic"
+  check if(x.material == "uncoated_metal", if(x.contact_s <= 1.0, x.t_surface_c <= 67.0, if(x.contact_s <= 10.0, x.t_surface_c <= 58.0, if(x.contact_s <= 60.0, x.t_surface_c <= 51.0, x.t_surface_c <= 48.0))), if(x.material == "coated_metal", x.t_surface_c <= 95.0, x.t_surface_c <= 85.0))
+  say "Hot surface burn (BAL-013): uncoated metal 67/58/51/48 C (1s/10s/1min/10min), coated 95 C, plastic 85 C per ISO 13732-1:2006; https://cdn.standards.iteh.ai/samples/43558/98c04ac5d4a849859d8e6e67f7c01782/ISO-13732-1-2006.pdf"
+}

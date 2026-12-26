@@ -1,0 +1,75 @@
+arc 0.1.0
+
+part hertz_cylinder {
+  about = "general Hertz line-contact stress between parallel cylinders or cylinder-on-plane with equivalent modulus, equivalent radius, contact half-width, peak pressure check, and 3D contacting rollers"
+  in load: force
+  in length: length
+  in r1: length
+  in r2: length
+  in stiffness1 = 210 GPa
+  in stiffness2 = 210 GPa
+  in nu1 = 0.3
+  in nu2 = 0.3
+  in allow_hertz: stress
+
+  name = "Hertz contact " + r1 / 1 mm + "/" + r2 / 1 mm
+  let e1_safe = max(stiffness1, 1 GPa)
+  let e2_safe = max(stiffness2, 1 GPa)
+  let l_safe = max(length, 1 mm)
+  let r1_safe = max(r1, 0.5 mm)
+  let inv_r2 = if(r2 == 0 mm, 0 / (1 mm), 1 / r2)
+  let inv_r = max(1 / r1_safe + inv_r2, 0.000001 / (1 mm))
+  e_star = 1 / ((1 - nu1^2) / e1_safe + (1 - nu2^2) / e2_safe)
+  r_star = 1 / inv_r
+  b = sqrt(4 * abs(load) * r_star / (pi * l_safe * e_star))
+  p0 = sqrt(abs(load) * e_star / (pi * l_safe * r_star))
+
+  check load > 0 N and length > 0 mm, "contact load and length must be positive"
+  check r1 > 0 mm and (r2 >= 0 mm or abs(r2) > r1), "radii must define convex contact with positive equivalent curvature"
+  check stiffness1 > 0 GPa and stiffness2 > 0 GPa, "Young moduli must be positive"
+  check nu1 > 0 and nu1 < 0.5 and nu2 > 0 and nu2 < 0.5, "Poisson ratios must be between 0 and 0.5"
+  check allow_hertz > 0 MPa, "allowable Hertz contact stress must be positive"
+  check p0 <= allow_hertz, "peak Hertzian contact stress exceeds allowable limit"
+
+  let geom_r2 = min(max(abs(r2), r1_safe * 0.5), r1_safe * 4)
+  roller_a = cylinder { d = 2 * r1_safe, length = l_safe }
+  roller_b = cylinder { d = 2 * geom_r2, length = l_safe }
+
+  join roller_b on roller_a { at = 0 mm, lift = r1_safe + geom_r2 }
+}
+
+part fatigue_check {
+  about = "Goodman, Soderberg, and Langer yield fatigue safety factors for alternating and mean stress with 3D stepped fatigue test specimen"
+  in sigma_a: stress
+  in sigma_m: stress
+  in se: stress
+  in su: stress
+  in sy: stress
+  in min_sf = 1.5
+
+  name = "Fatigue check"
+  let se_safe = max(se, 1 MPa)
+  let su_safe = max(su, 1 MPa)
+  let sy_safe = max(sy, 1 MPa)
+  let mean_pos = max(sigma_m, 0 MPa)
+  let goodman_used = max(abs(sigma_a) / se_safe + mean_pos / su_safe, 0.000001)
+  let soderberg_used = max(abs(sigma_a) / se_safe + mean_pos / sy_safe, 0.000001)
+  let yield_used = max((abs(sigma_a) + abs(sigma_m)) / sy_safe, 0.000001)
+  sf_goodman = 1 / goodman_used
+  sf_soderberg = 1 / soderberg_used
+  sf_yield = 1 / yield_used
+
+  check se > 0 MPa and su > 0 MPa and sy > 0 MPa, "strength limits must be positive"
+  check su >= sy, "ultimate strength must be at least yield strength"
+  check sigma_a >= 0 MPa, "alternating stress must be non-negative"
+  check min_sf > 0, "minimum safety factor must be positive"
+  check sf_goodman >= min_sf, "Goodman fatigue safety factor is below minimum"
+  check sf_yield >= min_sf, "Langer yield safety factor is below minimum"
+
+  grip_a = cylinder { d = 16 mm, length = 30 mm }
+  gauge = cylinder { d = 8 mm, length = 40 mm }
+  grip_b = cylinder { d = 16 mm, length = 30 mm }
+
+  join gauge on grip_a { at = 30 mm }
+  join grip_b on gauge { at = 40 mm }
+}

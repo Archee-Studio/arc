@@ -1,0 +1,128 @@
+arc 0.1.0
+
+part biped_leg {
+  about = "a humanoid biped leg computing knee crouch holding torque, LIPM natural frequency sqrt(g/z_c) and ZMP foot stability margin"
+  in l1 = 380 mm
+  in l2 = 380 mm
+  in l_foot = 240 mm
+  in foot_w = 100 mm
+  in m = 35 kg
+  in crouch = 25 deg
+  in com_offset = 65 mm
+  in knee_torque_cap = 160 Nm
+
+  g = 9.81 m/s^2
+  z_c = (l1 + l2) * cos(crouch)
+  lipm_freq = sqrt(g / z_c)
+  knee_torque = m * g * l1 * sin(crouch)
+  zmp_margin = l_foot / 2 - abs(com_offset)
+  link_w = max(48 mm, l1 * 0.14)
+
+  check l1 > 100 mm and l2 > 100 mm and l_foot > 80 mm, "biped leg lengths must be positive"
+  check zmp_margin >= 10 mm, "ZMP falls too close to or outside the foot support polygon"
+  check knee_torque <= knee_torque_cap, "crouch holding torque exceeds knee actuator capacity"
+
+  foot = block { length = l_foot, width = foot_w, height = 28 mm, round = 6 mm }
+  shin = block { length = link_w, width = link_w * 0.8, height = l2, round = 8 mm }
+  thigh = block { length = link_w * 1.15, width = link_w, height = l1, round = 8 mm }
+  join shin on foot.top { at = l_foot * 0.35 }
+  join thigh on shin.top { at = -link_w * 0.075 }
+}
+
+part quadruped_leg {
+  about = "a quadruped robot leg (hip/thigh/calf) computing diagonal trot peak vertical ground reaction force and knee torque"
+  in l_hip = 80 mm
+  in l_thigh = 220 mm
+  in l_calf = 220 mm
+  in m = 18 kg
+  in duty = 0.45
+  in knee_cap = 45 Nm
+
+  g = 9.81 m/s^2
+  trot_grf = max(2.5 * m * g / 2, m * g / (2 * duty))
+  peak_knee_t = trot_grf * l_thigh * 0.65
+  link_t = max(28 mm, l_thigh * 0.16)
+
+  check l_hip > 20 mm and l_thigh > 60 mm and l_calf > 60 mm, "quadruped leg segment lengths must be positive"
+  check duty > 0.2 and duty < 0.8, "trot duty factor must be between 0.2 and 0.8"
+  check peak_knee_t <= knee_cap, "trot knee torque exceeds actuator rating"
+
+  hip = block { length = l_hip, width = link_t * 1.4, height = link_t * 1.4, round = 6 mm }
+  thigh = block { length = link_t * 1.2, width = link_t, height = l_thigh, round = 6 mm }
+  calf = block { length = link_t * 0.9, width = link_t * 0.8, height = l_calf, round = 5 mm }
+  join thigh on hip.bottom { at = l_hip - link_t * 1.2 }
+  join calf on thigh.bottom
+}
+
+part hexapod_body {
+  about = "a six-leg hexapod body verifying static tripod stability triangle inscribed radius against center-of-mass offset"
+  in body_r = 140 mm
+  in leg_reach = 210 mm
+  in body_h = 65 mm
+  in m = 6 kg
+  in com_offset = 45 mm
+
+  support_r = (body_r + leg_reach * 0.7) * 0.5
+  stability_margin = support_r - abs(com_offset)
+  leg_l = leg_reach * 0.85
+  leg_d = max(18 mm, body_r * 0.16)
+
+  check body_r > 40 mm and leg_reach > 50 mm and m > 0 kg, "hexapod dimensions and mass must be positive"
+  check support_r > abs(com_offset), "center of mass falls outside the tripod static stability triangle"
+
+  body = cylinder { d = body_r * 2, length = body_h }
+  leg_a = block { length = leg_l, width = leg_d, height = leg_d, round = 3 mm }
+  join leg_a on body { at = body_h / 2, lift = body_r + leg_l / 2 - 4 mm, count = 6 }
+}
+
+part slip_hopper {
+  about = "a spring-loaded inverted pendulum (SLIP) hopper leg verifying spring energy storage against drop height and bounce frequency"
+  in m = 10 kg
+  in k = 4500 N/m
+  in dx = 220 mm
+  in drop_h = 800 mm
+  in leg_d = 45 mm
+
+  g = 9.81 m/s^2
+  spring_energy = 0.5 * k * dx^2
+  drop_energy = m * g * drop_h
+  bounce_freq = sqrt(k / m)
+  upper_l = dx * 1.4
+  lower_l = dx * 1.2
+
+  check m > 0 kg and k > 0 N/m and dx > 20 mm and drop_h > 0 mm, "SLIP hopper mass, spring rate and stroke must be positive"
+  check spring_energy >= drop_energy, "spring bottoms out; increase stiffness k or stroke dx"
+
+  upper = cylinder { d = leg_d, length = upper_l }
+  lower = cylinder { d = leg_d * 0.65, length = lower_l }
+  foot = cylinder { d = leg_d * 1.25, length = 18 mm }
+  join upper, lower, foot
+}
+
+part wheeled_leg {
+  about = "a hybrid wheeled-leg robot limb computing rolling drive torque and step-climb knee torque"
+  in l_thigh = 280 mm
+  in l_shin = 280 mm
+  in wheel_r = 90 mm
+  in wheel_w = 48 mm
+  in m = 22 kg
+  in slope = 10 deg
+  in mu_r = 0.03
+  in wheel_cap = 15 Nm
+  in knee_cap = 90 Nm
+
+  g = 9.81 m/s^2
+  roll_torque = m * g * (sin(slope) + mu_r * cos(slope)) * wheel_r
+  step_knee_t = m * g * l_shin * 0.65
+  link_t = max(36 mm, l_thigh * 0.14)
+
+  check l_thigh > 80 mm and l_shin > 80 mm and wheel_r > 25 mm, "wheeled leg segment lengths must be positive"
+  check roll_torque <= wheel_cap, "hub wheel torque is insufficient for the required grade"
+  check step_knee_t <= knee_cap, "knee torque is insufficient for step climbing"
+
+  thigh = block { length = link_t * 1.1, width = link_t, height = l_thigh, round = 6 mm }
+  shin = block { length = link_t, width = link_t * 0.85, height = l_shin, round = 6 mm }
+  wheel = cylinder { d = wheel_r * 2, length = wheel_w }
+  join shin on thigh.bottom
+  join wheel on shin.front { at = link_t / 2, lift = -l_shin / 2 + wheel_r * 0.3 }
+}

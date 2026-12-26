@@ -1,0 +1,45 @@
+[package]
+name = "arc-geom"
+description = "Exact flat geometry: crossings, distances and boxes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+wasm = ["dep:wasm-bindgen"]
+snapshot = ["dep:rkyv", "dep:thiserror"]
+wire = ["dep:serde"]
+ops = ["dep:serde"]
+dom = []
+coordinator = ["ops", "dep:serde_json", "dep:sha2", "dep:thiserror"]
+
+[dependencies]
+rkyv = { workspace = true, optional = true }
+rstar.workspace = true
+ruzstd.workspace = true
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+robust.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+proptest.workspace = true
+
+[[test]]
+name = "coordinator"
+required-features = ["coordinator"]

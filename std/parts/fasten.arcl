@@ -1,0 +1,139 @@
+arc 0.1.0
+
+use std/bolt
+use std/joint
+use std/screw
+
+part stock_length {
+  about = "the next length a bolt or screw is sold in, 6 to 300 mm, ISO 888"
+  in least: length
+
+  let rows = [
+    { upto = 6 mm }, { upto = 8 mm }, { upto = 10 mm }, { upto = 12 mm }, { upto = 16 mm }, { upto = 20 mm },
+    { upto = 25 mm }, { upto = 30 mm }, { upto = 35 mm }, { upto = 40 mm }, { upto = 45 mm }, { upto = 50 mm },
+    { upto = 55 mm }, { upto = 60 mm }, { upto = 65 mm }, { upto = 70 mm }, { upto = 80 mm }, { upto = 90 mm },
+    { upto = 100 mm }, { upto = 110 mm }, { upto = 120 mm }, { upto = 130 mm }, { upto = 140 mm }, { upto = 150 mm },
+    { upto = 160 mm }, { upto = 180 mm }, { upto = 200 mm }, { upto = 220 mm }, { upto = 240 mm }, { upto = 260 mm },
+    { upto = 280 mm }, { upto = 300 mm },
+  ]
+  let row = pick(rows, "upto", least)
+  length = row.upto
+}
+
+part thread_hold {
+  about = "how deep a screw must go into a tapped hole (thread engagement) so that the screw breaks before the thread strips; into is steel, iron or aluminium"
+  in size: text
+  in grade = "8.8"
+  in into = "steel"
+
+  source = "Shigley's Mechanical Engineering Design, shear of an internal thread; ISO 68-1 profile; tensile strength is the least of S235, GG20 and cast aluminium"
+  let signs = { shear_limit = "[tau]", strips = "l_c", depth = "l_0" }
+  let notes = { depth = "so deep that the screw breaks before the thread in the part strips" }
+  let rows = [
+    { name = "steel", times = 1, tensile = 360 MPa, shear = 0.6 },
+    { name = "iron", times = 1.25, tensile = 200 MPa, shear = 1 },
+    { name = "aluminium", times = 2, tensile = 180 MPa, shear = 0.6 },
+  ]
+  let row = pick(rows, "name", into)
+  screw = bolt_strength { size = size, grade = grade }
+  thread = screw.thread
+  shear_limit = row.shear * row.tensile
+  strips = screw.tensile * screw.area / (0.875 * pi * thread.d * shear_limit)
+  depth = max(row.times * thread.d, strips + thread.pitch)
+}
+
+part screw_plan {
+  about = "every size of a screw joint into a blind tapped hole from the screw size and what it goes into: screw length, thread engagement, tapping and drilling depth, clearance hole and counterbore; lid is the metal under the head before any counterbore, sunk = true hides the head, washer = true adds one; body is the metal there is to drill, when known"
+  in size: text
+  in lid: length
+  in into = "steel"
+  in grade = "8.8"
+  in sunk = false
+  in washer = false
+  in body = 0 mm
+
+  source = "ISO 273 medium holes, ISO 888 lengths, DIN 974-1 counterbores; the drill goes 5 pitches past the thread for the lead of the tap and the chips"
+  let signs = { lid = "s", hole_d = "d_0", head_d = "D", grip = "l_k", length = "l", engaged = "l_0", thread = "l_1", drill = "l_2" }
+  hold = thread_hold { size = size, grade = grade, into = into }
+  table = thread_size { size = size }
+  heads = screw_size { size = size }
+  hole_d = table.hole
+  head_d = heads.socket_d + if(table.d > 16 mm, 3 mm, if(table.d > 6 mm, 2 mm, 1 mm))
+  head_depth = if(sunk, table.d + if(table.d > 6 mm, 0.6 mm, 0.4 mm), 0 mm)
+  grip = lid - head_depth + if(washer, table.thick, 0 mm)
+  stock = stock_length { least = grip + hold.depth }
+  length = stock.length
+  engaged = length - grip
+  thread = ceil(engaged + 2 * table.pitch, 1 mm)
+  drill = ceil(thread + 5 * table.pitch, 1 mm)
+  check lid - head_depth >= table.d / 2, "the counterbore leaves too little metal under the head; use a thicker lid or a smaller screw"
+  check not (sunk and washer), "a sunk socket head takes no washer"
+  check body == 0 mm or body >= drill + table.d / 2, "the drill comes through the body; use a smaller screw, a shorter screw or a boss"
+}
+
+part bolt_plan {
+  about = "the length of a hexagon bolt with a washer and a nut through plates of a total thickness grip, so that the thread fills the nut and two pitches stand out"
+  in size: text
+  in grip: length
+
+  source = "ISO 4014 threads, ISO 4032 nuts, ISO 7089 washers, ISO 888 lengths"
+  let signs = { grip = "l_k", hole_d = "d_0", length = "l", stands_out = "a" }
+  table = thread_size { size = size }
+  hole_d = table.hole
+  stock = stock_length { least = grip + table.thick + table.nut + 2 * table.pitch }
+  length = stock.length
+  stands_out = length - grip - table.thick - table.nut
+}
+
+part bolted {
+  about = "a hexagon bolt with its washer and nut, the length chosen for the plates it goes through; join it in the first plate with lift = head"
+  in size: text
+  in grip: length
+
+  plan = bolt_plan { size = size, grip = grip }
+  head = plan.table.head
+  screw = bolt { size = size, length = plan.length }
+  ring = washer { size = size }
+  lock = nut { size = size }
+  join ring on screw.head { at = head + grip }
+  join lock on screw.head { at = head + grip + plan.table.thick }
+  check screw.length - screw.thread < grip + plan.table.thick, "the nut runs out of thread; use a screw threaded to its head"
+}
+
+part pin_load {
+  about = "a pin through a hub and its shaft (cross pin, shear pin) that carries a torque: shear in the pin and pressure in the shaft and the hub; a shear pin is meant to break first, so size it by slips, the torque at which it shears"
+  in d: length
+  in shaft_d: length
+  in hub_d: length
+  in torque: torque
+  in shear_limit = 80 MPa
+  in pressure_limit = 100 MPa
+  in breaks = 400 MPa
+
+  source = "statics of a pin in double shear; the limits are usual for steel under steady torque, halve them when it reverses"
+  let signs = { d = "d", shaft_d = "d_t", hub_d = "d_m", torque = "T", shear = "tau", shear_limit = "[tau]", shaft_pressure = "p_t", hub_pressure = "p_m", pressure_limit = "[p]", slips = "T_max" }
+  let area = pi / 4 * d^2
+  shear = torque / (shaft_d * area)
+  shaft_pressure = 6 * torque / (d * shaft_d^2)
+  hub_pressure = 4 * torque / (d * (hub_d^2 - shaft_d^2))
+  slips = breaks * shaft_d * area
+  check shear <= shear_limit, "the pin shears; use a thicker pin or a key"
+  check max(shaft_pressure, hub_pressure) <= pressure_limit, "the hole wears oval; use a thicker pin, a longer hub wall or a key"
+  check d <= 0.3 * shaft_d, "the hole weakens the shaft too much; keep the pin under 0.3 of the shaft"
+}
+
+part weld_size {
+  about = "the fillet weld that suits two plates: least and largest throat a, its leg z and the shortest length that counts; thin and thick are the plates it joins"
+  in thin: length
+  in thick = thin
+
+  source = "EN 1993-1-8, 4.5: throat from 3 mm, length from 30 mm and 6 throats; least throat sqrt(thick) - 0.5 mm from its German annex; 0.7 of the thin plate is usual practice"
+  let signs = { thin = "s_1", thick = "s_2", least = "a_min", largest = "a_max", throat = "a", leg = "k", length = "l" }
+  least = max(3 mm, (sqrt(thick / 1 mm) - 0.5) * 1 mm)
+  largest = 0.7 * thin
+  throat = ceil(least, 0.5 mm)
+  leg = throat * sqrt(2)
+  length = max(30 mm, 6 * throat)
+  check thick >= thin, "give the thinner plate as thin"
+  check throat <= largest, "the weld burns through the thin plate; use thicker plate or a butt weld"
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "datums": [],
+  "fits": [],
+  "sizes": [{ "name": "centre", "target_mm": 126.0, "tol_mm": 0.1, "part": "plan" }],
+  "power": [
+    { "name": "input", "power_kw": 3.0 },
+    { "name": "output", "power_kw": 2.91 }
+  ]
+}

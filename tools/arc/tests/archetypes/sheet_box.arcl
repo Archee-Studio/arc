@@ -1,0 +1,82 @@
+arc 0.1.0
+
+part sheet {
+  in t: length
+}
+
+part sheet_feature {
+  in t: length
+  in dist_to_bend: length
+}
+
+part bend {
+  in radius: length
+}
+
+part sheet_countersink {
+  in t: length
+  in depth: length
+  in to_edge: length
+  in to_bend: length
+}
+
+part sheet_hole {
+  in cut: text
+  in d: length
+  in t: length
+}
+
+part bend_relief {
+  in radius: length
+  in depth: length
+}
+
+part sheet_box {
+  in stock = 2 mm
+  in span = 120 mm
+  in depth = 80 mm
+  in wall_h = 40 mm
+  in r_in = 2 mm
+
+  material = "5052"
+
+  shell = extrude {
+    outline = [
+      [0 mm, 0 mm, r_in + stock],
+      [depth, 0 mm, r_in + stock],
+      [depth, wall_h],
+      [depth - stock, wall_h],
+      [depth - stock, stock, r_in],
+      [stock, stock, r_in],
+      [stock, wall_h],
+      [0 mm, wall_h]
+    ]
+    length = span
+  }
+
+  vent_a = cylinder { d = 6 mm, length = stock, cut = true }
+  vent_b = cylinder { d = 6 mm, length = stock, cut = true }
+  cable_port = cylinder { d = 12 mm, length = stock, cut = true }
+  slot_cut = extrude {
+    outline = [[0 mm, -2 mm, 2 mm], [18 mm, -2 mm, 2 mm], [18 mm, 2 mm, 2 mm], [0 mm, 2 mm, 2 mm]]
+    length = stock
+    cut = true
+  }
+
+  join vent_a in shell.side5 { at = 25 mm, across = 25 mm }
+  join vent_b in shell.side5 { at = 95 mm, across = 25 mm }
+  join cable_port in shell.side5 { at = 60 mm, across = 25 mm }
+  join slot_cut in shell.side1 { at = 40 mm, across = 22 mm }
+
+  stock_spec = sheet { t = stock }
+  feature_margin = sheet_feature { t = stock, dist_to_bend = 12 mm }
+  bend_spec = bend { radius = r_in }
+  csk_spec = sheet_countersink { t = stock, depth = 1.0 mm, to_edge = 10 mm, to_bend = 8 mm }
+  laser_spec = sheet_hole { cut = "laser", d = 6 mm, t = stock }
+  waterjet_spec = sheet_hole { cut = "waterjet", d = 4 mm, t = stock }
+  router_spec = sheet_hole { cut = "router", d = 12 mm, t = stock }
+  relief_spec = bend_relief { radius = r_in, depth = 3 mm }
+
+  cad = { views = ["front", "top", "left"] }
+  check stock >= 0.8 mm and r_in >= stock, "sheet bend radius must clear stock thickness"
+}

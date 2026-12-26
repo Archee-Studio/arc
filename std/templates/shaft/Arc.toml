@@ -1,0 +1,8 @@
+[project]
+name = "shaft"
+edition = "0.1.0"
+entry = "shaft.arcl"
+spec = "spec.arql"
+
+[standard]
+profile = "ISO"

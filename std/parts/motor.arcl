@@ -1,0 +1,169 @@
+arc 0.1.0
+
+use std/hole
+
+part motor_size {
+  about = "mounting and shaft-end sizes of an IEC electric motor by frame 56, 63, 71, 80, 90S, 90L, 100L, 112M, 132S, 132M, 160M, 160L, 180M, 180L or 200L, IEC 60072-1; height is from the feet to the shaft, across, along and setback place the foot holes, circle and spigot_d the flange"
+  in frame: text
+
+  source = "ABB General performance motors EN 12-2008, page 7, and Cantoni General purpose motors, pages 19 to 24; from 160M on Siemens SIMOTICS 1LE0 and 1LE1, dimension drawings, in place of Cantoni; body_length, top_height, foot_width and plate are the larger of the two, so take them from the maker of the motor for the final drawing"
+  let signs = { height = "H", across = "A", along = "B", setback = "C", foot_hole = "K", shaft_d = "D", shaft_length = "E", key_width = "F", key_top = "GA", circle = "M", spigot_d = "N", flange_d = "P" }
+  let rows = [
+    { name = "56", height = 56 mm, across = 90 mm, along = 71 mm, setback = 36 mm, foot_hole = 5.8 mm, d = 9 mm, end = 20 mm, key = 3 mm, key_top = 10.2 mm, circle = 100 mm, spigot_d = 80 mm, flange_d = 120 mm, hole = 7 mm, spigot = 3 mm, total = 197 mm, top = 159 mm, foot = 110 mm, foot_thick = 8 mm, plate = 10 mm },
+    { name = "63", height = 63 mm, across = 100 mm, along = 80 mm, setback = 40 mm, foot_hole = 7 mm, d = 11 mm, end = 23 mm, key = 4 mm, key_top = 12.5 mm, circle = 115 mm, spigot_d = 95 mm, flange_d = 140 mm, hole = 10 mm, spigot = 3 mm, total = 214 mm, top = 171 mm, foot = 124 mm, foot_thick = 10 mm, plate = 10 mm },
+    { name = "71", height = 71 mm, across = 112 mm, along = 90 mm, setback = 45 mm, foot_hole = 7 mm, d = 14 mm, end = 30 mm, key = 5 mm, key_top = 16 mm, circle = 130 mm, spigot_d = 110 mm, flange_d = 160 mm, hole = 10 mm, spigot = 3.5 mm, total = 245 mm, top = 182 mm, foot = 142 mm, foot_thick = 9 mm, plate = 10 mm },
+    { name = "80", height = 80 mm, across = 125 mm, along = 100 mm, setback = 50 mm, foot_hole = 10 mm, d = 19 mm, end = 40 mm, key = 6 mm, key_top = 21.5 mm, circle = 165 mm, spigot_d = 130 mm, flange_d = 200 mm, hole = 12 mm, spigot = 3.5 mm, total = 278 mm, top = 199 mm, foot = 160 mm, foot_thick = 10 mm, plate = 12 mm },
+    { name = "90S", height = 90 mm, across = 140 mm, along = 100 mm, setback = 56 mm, foot_hole = 10 mm, d = 24 mm, end = 50 mm, key = 8 mm, key_top = 27 mm, circle = 165 mm, spigot_d = 130 mm, flange_d = 200 mm, hole = 12 mm, spigot = 3.5 mm, total = 305 mm, top = 220 mm, foot = 177 mm, foot_thick = 11 mm, plate = 10 mm },
+    { name = "90L", height = 90 mm, across = 140 mm, along = 125 mm, setback = 56 mm, foot_hole = 10 mm, d = 24 mm, end = 50 mm, key = 8 mm, key_top = 27 mm, circle = 165 mm, spigot_d = 130 mm, flange_d = 200 mm, hole = 12 mm, spigot = 3.5 mm, total = 330 mm, top = 220 mm, foot = 177 mm, foot_thick = 11 mm, plate = 10 mm },
+    { name = "100L", height = 100 mm, across = 160 mm, along = 140 mm, setback = 63 mm, foot_hole = 12 mm, d = 28 mm, end = 60 mm, key = 8 mm, key_top = 31 mm, circle = 215 mm, spigot_d = 180 mm, flange_d = 250 mm, hole = 15 mm, spigot = 4 mm, total = 376 mm, top = 240 mm, foot = 200 mm, foot_thick = 14 mm, plate = 11 mm },
+    { name = "112M", height = 112 mm, across = 190 mm, along = 140 mm, setback = 70 mm, foot_hole = 12 mm, d = 28 mm, end = 60 mm, key = 8 mm, key_top = 31 mm, circle = 215 mm, spigot_d = 180 mm, flange_d = 250 mm, hole = 15 mm, spigot = 4 mm, total = 393 mm, top = 276 mm, foot = 230 mm, foot_thick = 14 mm, plate = 12 mm },
+    { name = "132S", height = 132 mm, across = 216 mm, along = 140 mm, setback = 89 mm, foot_hole = 12 mm, d = 38 mm, end = 80 mm, key = 10 mm, key_top = 41 mm, circle = 265 mm, spigot_d = 230 mm, flange_d = 300 mm, hole = 15 mm, spigot = 4 mm, total = 501 mm, top = 310 mm, foot = 278 mm, foot_thick = 16 mm, plate = 12.5 mm },
+    { name = "132M", height = 132 mm, across = 216 mm, along = 178 mm, setback = 89 mm, foot_hole = 12 mm, d = 38 mm, end = 80 mm, key = 10 mm, key_top = 41 mm, circle = 265 mm, spigot_d = 230 mm, flange_d = 300 mm, hole = 15 mm, spigot = 4 mm, total = 501 mm, top = 310 mm, foot = 278 mm, foot_thick = 16 mm, plate = 12.5 mm },
+    { name = "160M", height = 160 mm, across = 254 mm, along = 210 mm, setback = 108 mm, foot_hole = 15 mm, d = 42 mm, end = 110 mm, key = 12 mm, key_top = 45 mm, circle = 300 mm, spigot_d = 250 mm, flange_d = 350 mm, hole = 19 mm, spigot = 5 mm, total = 614 mm, top = 415 mm, foot = 314 mm, foot_thick = 20 mm, plate = 13 mm },
+    { name = "160L", height = 160 mm, across = 254 mm, along = 254 mm, setback = 108 mm, foot_hole = 15 mm, d = 42 mm, end = 110 mm, key = 12 mm, key_top = 45 mm, circle = 300 mm, spigot_d = 250 mm, flange_d = 350 mm, hole = 19 mm, spigot = 5 mm, total = 681 mm, top = 415 mm, foot = 314 mm, foot_thick = 20 mm, plate = 13 mm },
+    { name = "180M", height = 180 mm, across = 279 mm, along = 241 mm, setback = 121 mm, foot_hole = 15 mm, d = 48 mm, end = 110 mm, key = 14 mm, key_top = 51.5 mm, circle = 300 mm, spigot_d = 250 mm, flange_d = 350 mm, hole = 19 mm, spigot = 5 mm, total = 683 mm, top = 450 mm, foot = 339 mm, foot_thick = 20 mm, plate = 15 mm },
+    { name = "180L", height = 180 mm, across = 279 mm, along = 279 mm, setback = 121 mm, foot_hole = 15 mm, d = 48 mm, end = 110 mm, key = 14 mm, key_top = 51.5 mm, circle = 300 mm, spigot_d = 250 mm, flange_d = 350 mm, hole = 19 mm, spigot = 5 mm, total = 718 mm, top = 450 mm, foot = 339 mm, foot_thick = 20 mm, plate = 15 mm },
+    { name = "200L", height = 200 mm, across = 318 mm, along = 305 mm, setback = 133 mm, foot_hole = 19 mm, d = 55 mm, end = 110 mm, key = 16 mm, key_top = 59 mm, circle = 350 mm, spigot_d = 300 mm, flange_d = 400 mm, hole = 19 mm, spigot = 5 mm, total = 772 mm, top = 500 mm, foot = 378 mm, foot_thick = 25 mm, plate = 17 mm },
+  ]
+  let row = pick(rows, "name", frame)
+  height = row.height
+  across = row.across
+  along = row.along
+  setback = row.setback
+  foot_hole = row.foot_hole
+  shaft_d = row.d
+  shaft_length = row.end
+  key_width = row.key
+  key_top = row.key_top
+  circle = row.circle
+  spigot_d = row.spigot_d
+  flange_d = row.flange_d
+  flange_hole = row.hole
+  spigot = row.spigot
+  body_length = row.total - row.end
+  top_height = row.top
+  foot_width = row.foot
+  foot_thickness = row.foot_thick
+  plate = row.plate
+  body_d = 1.97 * row.height
+}
+
+part frame_row {
+  in power: power
+
+  let rows = [
+    { power = 0.06 kW, two = "", fast = 0 rpm, four = "56", middle = 1340 rpm, six = "", slow = 0 rpm },
+    { power = 0.09 kW, two = "56", fast = 2820 rpm, four = "56", middle = 1370 rpm, six = "63", slow = 870 rpm },
+    { power = 0.12 kW, two = "56", fast = 2800 rpm, four = "63", middle = 1380 rpm, six = "63", slow = 870 rpm },
+    { power = 0.18 kW, two = "63", fast = 2760 rpm, four = "63", middle = 1380 rpm, six = "71", slow = 870 rpm },
+    { power = 0.25 kW, two = "63", fast = 2780 rpm, four = "71", middle = 1375 rpm, six = "71", slow = 860 rpm },
+    { power = 0.37 kW, two = "71", fast = 2780 rpm, four = "71", middle = 1370 rpm, six = "80", slow = 910 rpm },
+    { power = 0.55 kW, two = "71", fast = 2790 rpm, four = "80", middle = 1390 rpm, six = "80", slow = 900 rpm },
+    { power = 0.75 kW, two = "80", fast = 2800 rpm, four = "80", middle = 1380 rpm, six = "90S", slow = 915 rpm },
+    { power = 1.1 kW, two = "80", fast = 2780 rpm, four = "90S", middle = 1405 rpm, six = "90L", slow = 920 rpm },
+    { power = 1.5 kW, two = "90S", fast = 2835 rpm, four = "90L", middle = 1410 rpm, six = "100L", slow = 945 rpm },
+    { power = 2.2 kW, two = "90L", fast = 2855 rpm, four = "100L", middle = 1425 rpm, six = "112M", slow = 950 rpm },
+    { power = 3 kW, two = "100L", fast = 2900 rpm, four = "100L", middle = 1415 rpm, six = "132S", slow = 950 rpm },
+    { power = 4 kW, two = "112M", fast = 2865 rpm, four = "112M", middle = 1430 rpm, six = "132M", slow = 950 rpm },
+    { power = 5.5 kW, two = "132S", fast = 2845 rpm, four = "132S", middle = 1450 rpm, six = "132M", slow = 950 rpm },
+    { power = 7.5 kW, two = "132S", fast = 2860 rpm, four = "132M", middle = 1450 rpm, six = "160M", slow = 965 rpm },
+    { power = 11 kW, two = "160M", fast = 2916 rpm, four = "160M", middle = 1455 rpm, six = "160L", slow = 965 rpm },
+    { power = 15 kW, two = "160M", fast = 2914 rpm, four = "160L", middle = 1460 rpm, six = "180L", slow = 968 rpm },
+    { power = 18.5 kW, two = "160L", fast = 2935 rpm, four = "180M", middle = 1465 rpm, six = "200L", slow = 975 rpm },
+    { power = 22 kW, two = "180M", fast = 2925 rpm, four = "180L", middle = 1463 rpm, six = "200L", slow = 969 rpm },
+    { power = 30 kW, two = "200L", fast = 2948 rpm, four = "200L", middle = 1470 rpm, six = "", slow = 0 rpm },
+  ]
+  row = pick(rows, "power", power)
+}
+
+part motor_rating {
+  about = "picks the IEC frame of a three-phase electric motor from its power in kW, 0.06 to 30 kW, and its poles at 50 Hz: 2 poles near 3000 rpm, 4 near 1500 rpm, 6 near 1000 rpm; gives the speed and torque under full load; feed frame to foot_motor or flange_motor"
+  in power = 0.75 kW
+  in poles = 4
+
+  source = "ABB General performance motors EN 12-2008, pages 4 and 5, and Cantoni General purpose motors, technical data; from 11 kW on, and for 7.5 kW with 6 poles, Siemens SIMOTICS 1LE0 and 1LE1 in place of Cantoni; both give the same frames, speed is the lower of the two; motors of class IE3 may need the next frame"
+  let signs = { power = "P_ct", rated = "P_dc", speed = "n_dc", torque = "T_dc", poles = "2p" }
+  found = frame_row { power = power }
+  let row = found.row
+  rated = row.power
+  frame = if(poles == 2, row.two, if(poles == 4, row.four, row.six))
+  speed = if(poles == 2, row.fast, if(poles == 4, row.middle, row.slow))
+  torque = if(speed > 0 rpm, rated / max(speed, 1 rpm) * 1 rad, 0 Nm)
+  check poles == 2 or poles == 4 or poles == 6, "only 2, 4 and 6 poles are in the table"
+  check frame != "", "no frame up to 200 gives this power with these poles; take 4 poles or another power"
+}
+
+part motor_choice {
+  about = "compares motors of 2, 4 and 6 poles for one drive and says which to take: power is what the load needs at the motor, speed that of the driven machine; low and high bound the whole ratio, the usual ranges of its steps multiplied (V-belt 3 to 5, chain 2 to 5, one gear pair 3 to 5, two pairs 8 to 40, one bevel pair 2 to 4, a worm 10 to 40); of those that fit, 4 poles come first (common and cheap), then 6, then 2; poles judges your own"
+  dossier = { chapter = "Motor and speed ratios", rank = -50 }
+  in power: power
+  in speed: rate
+  in low: number
+  in high: number
+  in poles = first.poles
+
+  source = "the whole ratio is the motor speed over the speed of the machine; frames and speeds as in motor_rating"
+  let signs = { power = "P_ct", speed = "n_lv", low = "u_min", high = "u_max", poles = "2p", ratio_two = "u_2p", ratio_four = "u_4p", ratio_six = "u_6p", ratio = "u_t" }
+  let notes = { ratio = "the whole ratio that belt, gears and worm must share; a faster motor is lighter but needs a larger ratio" }
+  found = frame_row { power = power }
+  let row = found.row
+  ratio_two = row.fast / speed
+  ratio_four = row.middle / speed
+  ratio_six = row.slow / speed
+  let rows = [
+    { ok = if(row.four != "" and ratio_four >= low and ratio_four <= high, 1, 0), poles = 4 },
+    { ok = if(row.six != "" and ratio_six >= low and ratio_six <= high, 1, 0), poles = 6 },
+    { ok = if(row.two != "" and ratio_two >= low and ratio_two <= high, 1, 0), poles = 2 },
+    { ok = 1, poles = 4 },
+  ]
+  let first = pick(rows, "ok", 1)
+  motor = motor_rating { power = power, poles = poles }
+  ratio = motor.speed / speed
+  why = "" + poles + " poles: ratio " + round(ratio, 0.1) + " of the usual " + round(low, 0.1) + " to " + round(high, 0.1) + "; 2 poles would need " + round(ratio_two, 0.1) + ", 4 poles " + round(ratio_four, 0.1) + ", 6 poles " + round(ratio_six, 0.1)
+  check ratio >= low and ratio <= high, "no motor speed brings the ratio into the usual range; add or drop a step"
+}
+
+part foot_motor {
+  about = "an electric motor on feet (induction motor, IM B3), IEC frame 56, 63, 71, 80, 90S, 90L, 100L, 112M, 132S, 132M, 160M, 160L, 180M, 180L or 200L; motor_rating picks the frame from power and speed; body and terminal box are an outline"
+  in frame = "80"
+
+  size = motor_size { frame = frame }
+  name = "Motor IEC " + frame + ", feet"
+  code = "IEC " + frame
+  cad = { whole = true, dims = [{ length = ["feet.top", "shaft"], side = "left", view = "front" }] }
+  let margin = 1.5 * size.foot_hole
+
+  shaft = cylinder { d = size.shaft_d, length = size.shaft_length, start_chamfer = size.shaft_d / 20 }
+  key = block { length = 0.7 * size.shaft_length, width = size.key_width, height = size.key_top - size.shaft_d / 2 }
+  body = cylinder { d = size.body_d, length = size.body_length }
+  box = block { length = size.height, width = size.height, height = size.top_height - size.height }
+  feet = block { length = size.along + 2 * margin, width = size.foot_width, height = size.foot_thickness }
+  holes = hole { d = size.foot_hole, depth = size.foot_thickness }
+  join shaft, body
+  join key on shaft { at = 0.1 * size.shaft_length, lift = key.height / 2 }
+  join box on body { at = size.setback, lift = box.height / 2 }
+  join feet on body { at = size.setback - margin, lift = size.height - size.foot_thickness / 2, around = 180 deg }
+  join holes in feet.top { at = [margin, margin + size.along], across = [-size.across / 2, size.across / 2] }
+}
+
+part flange_motor {
+  about = "an electric motor with a flange (induction motor, IM B5), IEC frame 56, 63, 71, 80, 90S, 90L, 100L, 112M, 132S, 132M, 160M, 160L, 180M, 180L or 200L; plate.start is the mounting face and the spigot goes in the bore of the machine; motor_rating picks the frame from power and speed; body and terminal box are an outline"
+  in frame = "80"
+
+  size = motor_size { frame = frame }
+  name = "Motor IEC " + frame + ", flange"
+  code = "IEC " + frame
+  cad = { whole = true }
+
+  shaft = cylinder { d = size.shaft_d, length = size.shaft_length - size.spigot, start_chamfer = size.shaft_d / 20 }
+  key = block { length = 0.7 * size.shaft_length, width = size.key_width, height = size.key_top - size.shaft_d / 2 }
+  spigot = cylinder { d = fit(size.spigot_d, "j6"), length = size.spigot }
+  plate = cylinder { d = size.flange_d, length = size.plate }
+  body = cylinder { d = size.body_d, length = size.body_length - size.plate }
+  box = block { length = size.height, width = size.height, height = size.top_height - size.height }
+  holes = hole { d = size.flange_hole, depth = size.plate }
+  join shaft, spigot, plate, body
+  join key on shaft { at = 0.1 * size.shaft_length, lift = key.height / 2 }
+  join box on body { at = size.setback - size.plate, lift = box.height / 2 }
+  join holes in plate.start { across = size.circle / 2, count = 4, around = 45 deg }
+}

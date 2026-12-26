@@ -1,0 +1,80 @@
+arc 0.1.0
+
+part disc_clutch {
+  about = "a uniform-wear friction disc clutch with torque capacity, lining contact pressure, geometry ratio checks, and 3D friction disc, pressure plate, and central hub"
+  in outside: length
+  in id: length
+  in faces = 2
+  in friction = 0.3
+  in clamp_force: force
+  in torque: torque
+  in allow_p = 0.3 MPa
+
+  name = "Disc clutch " + outside / 1 mm + "/" + id / 1 mm
+  let outside_safe = max(outside, 2 mm)
+  let id_safe = min(max(id, 1 mm), outside_safe * 0.95)
+  r_m = (outside_safe + id_safe) / 4
+  area = pi * (outside_safe^2 - id_safe^2) / 4
+  p = clamp_force / area
+  t_cap = faces * friction * clamp_force * r_m
+
+  check outside > 0 mm and id > 0 mm, "disc diameters must be positive"
+  check outside > id * 1.2, "outer diameter must exceed 1.2 times inner diameter"
+  check faces >= 1, "clutch must have at least 1 friction face"
+  check friction > 0, "friction coefficient must be positive"
+  check clamp_force > 0 N and torque > 0 Nm, "clamp force and torque must be positive"
+  check t_cap >= torque, "clutch torque capacity is below required torque"
+  check p <= allow_p, "clutch lining contact pressure exceeds allowable limit"
+
+  let disc_t = max(0.05 * outside_safe, 5 mm)
+  let plate_t = max(0.08 * outside_safe, 8 mm)
+  let bore_d = max(id_safe * 0.6, 8 mm)
+  disc = tube { d = outside_safe, bore = id_safe, length = disc_t }
+  pressure_plate = tube { d = outside_safe, bore = id_safe, length = plate_t }
+  hub = tube { d = id_safe, bore = bore_d, length = disc_t + plate_t }
+
+  join pressure_plate on disc { at = disc_t }
+  join hub on disc { at = 0 mm }
+}
+
+part cardan_joint {
+  about = "a Cardan universal joint with exact angular velocity ratio bounds, cross-pin double-shear stress check, 35-degree operating angle limit, and 3D twin yokes with spider cross"
+  in shaft_d: length
+  in yoke_r: length
+  in pin_d: length
+  in angle: angle
+  in torque: torque
+  in allow_shear = 80 MPa
+
+  name = "Cardan joint " + shaft_d / 1 mm
+  let r_safe = max(yoke_r, 1 mm)
+  let p_safe = max(pin_d, 1 mm)
+  let cos_a = max(abs(cos(angle)), 0.001)
+  omega_ratio_min = cos(angle)
+  omega_ratio_max = 1 / cos_a
+  fluctuation = omega_ratio_max - omega_ratio_min
+  let pin_area = pi * p_safe^2 / 4
+  f_pin = abs(torque) / (2 * r_safe)
+  tau_pin = f_pin / pin_area
+
+  check shaft_d > 0 mm and yoke_r > 0 mm and pin_d > 0 mm, "joint dimensions must be positive"
+  check angle >= 0 deg and angle <= 35 deg, "Cardan joint operating angle must not exceed 35 degrees"
+  check torque > 0 Nm and allow_shear > 0 MPa, "torque and allowable shear must be positive"
+  check tau_pin <= allow_shear, "Cardan cross-pin shear stress exceeds allowable limit"
+
+  let s_safe = max(shaft_d, 4 mm)
+  let hub_len = max(s_safe * 1.1, 16 mm)
+  let spider_d = max(p_safe * 1.4, 8 mm)
+  let spider_len = max(r_safe * 2, spider_d + 2 mm)
+  let cross_gap = max(spider_len * 0.55, hub_len * 0.5)
+  left_hub = cylinder { d = s_safe * 1.5, length = hub_len }
+  right_hub = cylinder { d = s_safe * 1.5, length = hub_len }
+  spider_core = cylinder { d = spider_d, length = spider_d }
+  pin_y = block { length = p_safe, width = spider_len, height = p_safe }
+  pin_z = block { length = p_safe, width = p_safe, height = spider_len }
+
+  join spider_core on left_hub { at = hub_len + cross_gap / 2 - spider_d / 2 }
+  join right_hub on left_hub { at = hub_len + cross_gap }
+  join pin_y on spider_core { at = spider_d / 2, overlap = true }
+  join pin_z on spider_core { at = spider_d / 2, overlap = true }
+}

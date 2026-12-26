@@ -1,0 +1,178 @@
+arc 0.1.0
+
+use std/hole
+
+part bldc_motor {
+  about = "a brushless DC motor (outrunner or inrunner) with torque constant kt = 60 / (2*pi*kv) [Nm/A], electromagnetic torque and copper loss; kv is in rpm/V, resistance in ohm, current in A"
+  in outside = 50 mm
+  in height = 28 mm
+  in shaft_d = 6 mm
+  in shaft_len = 18 mm
+  in kv = 400
+  in resistance = 0.08
+  in current = 15
+  in p_cu_max = 45 W
+  in bolts = 4
+
+  kt = 60 / (2 * pi * kv)
+  torque = kt * current * 1 Nm
+  p_cu = current^2 * resistance * 1 W
+  stator_outside = outside * 0.78
+  bolt_circle = outside * 0.56
+  bolt_d = max(2.5 mm, outside * 0.06)
+
+  check outside > shaft_d + 10 mm and height > 6 mm, "BLDC outer diameter and height must clear the shaft"
+  check kv > 0 and resistance > 0 and current >= 0, "kv and resistance must be positive and current non-negative"
+  check p_cu <= p_cu_max, "copper loss exceeds thermal budget; lower current or pick a larger motor"
+
+  base = cylinder { d = outside, length = max(3 mm, height * 0.18) }
+  stator = tube { d = stator_outside, bore = shaft_d, length = height * 0.64 }
+  bell = tube { d = outside, bore = stator_outside, length = height * 0.82 }
+  shaft = cylinder { d = shaft_d, length = shaft_len }
+  holes = hole { d = bolt_d, depth = base.length }
+  join stator on base { at = base.length }
+  join bell on base { at = base.length }
+  join shaft on base { at = base.length }
+  join holes in base.start { across = bolt_circle / 2, count = bolts }
+}
+
+part brushed_dc {
+  about = "a brushed permanent-magnet DC motor characterized by stall torque and no-load speed; computes operating torque, output power and efficiency at the requested speed"
+  in d = 36 mm
+  in length = 57 mm
+  in shaft_d = 6 mm
+  in shaft_len = 18 mm
+  in stall_torque = 0.8 Nm
+  in no_load_speed = 6000 rpm
+  in speed = 3000 rpm
+  in no_load_frac = 0.08
+
+  slip_frac = 1 - speed / no_load_speed
+  torque = stall_torque * slip_frac
+  p_out = torque * speed / (1 rad)
+  p_in_est = stall_torque * (slip_frac + no_load_frac) * no_load_speed / (1 rad)
+  efficiency = if(p_in_est > 0 W, p_out / p_in_est, 0)
+  boss_d = d * 0.36
+  boss_len = max(2 mm, d * 0.1)
+
+  check d > shaft_d + 6 mm and length > 10 mm, "brushed motor body must clear the shaft"
+  check stall_torque > 0 Nm and no_load_speed > 0 rpm, "stall torque and no-load speed must be positive"
+  check speed >= 0 rpm and speed < no_load_speed, "operating speed must stay between 0 and no-load speed"
+
+  body = cylinder { d = d, length = length, start_chamfer = 1 mm, end_chamfer = 1 mm }
+  boss = cylinder { d = boss_d, length = boss_len }
+  shaft = cylinder { d = shaft_d, length = shaft_len }
+  join body, boss, shaft
+}
+
+part nema_flange_size {
+  about = "NEMA ICS 16 square flange, pilot boss, bolt circle, shaft and typical rotor inertia catalog for frames NEMA8, NEMA11, NEMA14, NEMA17, NEMA23, NEMA24, NEMA34 and NEMA42"
+  in frame = "NEMA17"
+
+  let rows = [
+    { name = "NEMA8", side = 20.4 mm, bc = 15.5 mm, hole_d = 2.2 mm, boss_d = 15 mm, boss_h = 1.5 mm, shaft_d = 4 mm, shaft_len = 15 mm, flange_t = 3 mm, rotor_j_gcm2 = 0.2, rated_t = 0.02 Nm, r_th = 18 },
+    { name = "NEMA11", side = 28.2 mm, bc = 23 mm, hole_d = 2.7 mm, boss_d = 22 mm, boss_h = 2 mm, shaft_d = 5 mm, shaft_len = 20 mm, flange_t = 4 mm, rotor_j_gcm2 = 1.2, rated_t = 0.09 Nm, r_th = 12 },
+    { name = "NEMA14", side = 35.2 mm, bc = 26 mm, hole_d = 3.2 mm, boss_d = 22 mm, boss_h = 2 mm, shaft_d = 5 mm, shaft_len = 24 mm, flange_t = 4.5 mm, rotor_j_gcm2 = 2.0, rated_t = 0.2 Nm, r_th = 8.5 },
+    { name = "NEMA17", side = 42.3 mm, bc = 31 mm, hole_d = 3.2 mm, boss_d = 22 mm, boss_h = 2 mm, shaft_d = 5 mm, shaft_len = 24 mm, flange_t = 5 mm, rotor_j_gcm2 = 5.4, rated_t = 0.48 Nm, r_th = 6.5 },
+    { name = "NEMA23", side = 56.4 mm, bc = 47.14 mm, hole_d = 5.2 mm, boss_d = 38.1 mm, boss_h = 1.6 mm, shaft_d = 6.35 mm, shaft_len = 21 mm, flange_t = 5 mm, rotor_j_gcm2 = 28, rated_t = 1.9 Nm, r_th = 4.2 },
+    { name = "NEMA24", side = 60 mm, bc = 47.14 mm, hole_d = 5.2 mm, boss_d = 38.1 mm, boss_h = 1.6 mm, shaft_d = 8 mm, shaft_len = 21 mm, flange_t = 6 mm, rotor_j_gcm2 = 48, rated_t = 3.1 Nm, r_th = 3.6 },
+    { name = "NEMA34", side = 85.8 mm, bc = 69.6 mm, hole_d = 5.5 mm, boss_d = 73 mm, boss_h = 1.6 mm, shaft_d = 14 mm, shaft_len = 37 mm, flange_t = 8 mm, rotor_j_gcm2 = 140, rated_t = 8.5 Nm, r_th = 2.2 },
+    { name = "NEMA42", side = 110 mm, bc = 88.9 mm, hole_d = 8.5 mm, boss_d = 55.5 mm, boss_h = 1.6 mm, shaft_d = 19 mm, shaft_len = 37 mm, flange_t = 10 mm, rotor_j_gcm2 = 550, rated_t = 20 Nm, r_th = 1.4 },
+  ]
+  let row = pick(rows, "name", frame)
+  name = row.name
+  side = row.side
+  bc = row.bc
+  hole_d = row.hole_d
+  boss_d = row.boss_d
+  boss_h = row.boss_h
+  shaft_d = row.shaft_d
+  shaft_len = row.shaft_len
+  flange_t = row.flange_t
+  rotor_j_gcm2 = row.rotor_j_gcm2
+  rated_t = row.rated_t
+  r_th = row.r_th
+  check row.name == frame, "frame must be NEMA8, NEMA11, NEMA14, NEMA17, NEMA23, NEMA24, NEMA34 or NEMA42"
+}
+
+part stepper {
+  about = "a hybrid NEMA stepper motor (8, 11, 14, 17, 23, 24, 34 or 42 frame) with step angle, holding torque, square mounting flange, pilot boss and output shaft"
+  in frame = "NEMA17"
+  in body_len = 48 mm
+  in step_angle = 1.8 deg
+  in holding_torque = 0.48 Nm
+
+  row = nema_flange_size { frame = frame }
+  steps_per_rev = 360 deg / step_angle
+  flange_side = row.side
+  bolt_pitch = row.bc
+  shaft_d = row.shaft_d
+  rotor_j_gcm2 = row.rotor_j_gcm2
+
+  check body_len >= 20 mm, "stepper body length must be at least 20 mm"
+  check step_angle > 0 deg and holding_torque > 0 Nm, "step angle and holding torque must be positive"
+
+  body = block { length = body_len, width = row.side, height = row.side, round = min(3 mm, row.side * 0.08) }
+  boss = cylinder { d = row.boss_d, length = row.boss_h }
+  shaft = cylinder { d = row.shaft_d, length = row.shaft_len }
+  holes = hole { d = row.hole_d, depth = row.flange_t }
+  join body, boss, shaft
+  join holes in body.end { across = [-row.bc / 2, row.bc / 2], at = [-row.bc / 2, row.bc / 2] }
+}
+
+part nema_servo_motor {
+  about = "NEMA 8..42 flange motor with torque/power/speed envelope, rotor inertia Jm and winding thermal rise check"
+  in frame = "NEMA23"
+  in body_len = 76 mm
+  in torque = 1.5 Nm
+  in speed = 600 rpm
+  in p_loss = 18 W
+  in max_temp_rise = 85
+
+  row = nema_flange_size { frame = frame }
+  power = torque * speed / (1 rad)
+  temp_rise = (p_loss / 1 W) * row.r_th
+  torque_margin = row.rated_t / max(torque, 0.001 Nm)
+  rotor_j_gcm2 = row.rotor_j_gcm2
+
+  check body_len >= 20 mm, "motor body length must be at least 20 mm"
+  check torque > 0 Nm and speed > 0 rpm, "torque and speed must be positive"
+  check torque <= row.rated_t, "required torque exceeds catalog continuous rating for frame"
+  check temp_rise <= max_temp_rise, "winding temperature rise exceeds thermal margin"
+
+  body = block { length = body_len, width = row.side, height = row.side, round = min(3 mm, row.side * 0.08) }
+  boss = cylinder { d = row.boss_d, length = row.boss_h }
+  shaft = cylinder { d = row.shaft_d, length = row.shaft_len }
+  holes = hole { d = row.hole_d, depth = row.flange_t }
+  join body, boss, shaft
+  join holes in body.end { across = [-row.bc / 2, row.bc / 2], at = [-row.bc / 2, row.bc / 2] }
+}
+
+part servo_motor {
+  about = "an integrated RC or robot servo motor with gearbox, encoder case, mounting ears, spline hub and horn radius"
+  in case_l = 40 mm
+  in case_w = 20 mm
+  in case_h = 38 mm
+  in horn_r = 25 mm
+  in stall_torque = 2.5 Nm
+  in sweep_angle = 180 deg
+  in load_force = 40 N
+
+  ear_l = 7 mm
+  ear_t = 3 mm
+  hub_d = min(case_w * 0.6, 12 mm)
+  hub_h = 5 mm
+  horn_force = stall_torque / horn_r
+
+  check case_l > 15 mm and case_w > 8 mm and case_h > 15 mm, "servo case dimensions must be realistic"
+  check sweep_angle > 0 deg and sweep_angle <= 360 deg, "sweep angle must be between 0 and 360 deg"
+  check load_force <= horn_force, "tip load exceeds servo stall force at the horn radius"
+
+  case_body = block { length = case_h, width = case_w, height = case_l }
+  ear_top = block { length = ear_t, width = case_w, height = ear_l }
+  ear_bot = block { length = ear_t, width = case_w, height = ear_l }
+  hub = cylinder { d = hub_d, length = hub_h }
+  join ear_top on case_body.top { at = -case_h * 0.25 }
+  join ear_bot on case_body.bottom { at = -case_h * 0.25 }
+  join hub on case_body.top { left = case_h * 0.7, centred = true }
+}

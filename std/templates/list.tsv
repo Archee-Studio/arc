@@ -1,0 +1,10 @@
+bracket	L/gusset mounting bracket with hole pattern, datum A, CNC DFM
+shaft	Stepped rotating shaft with bearing shoulders, keyway, undercut, runout GD&T
+housing	Cast housing, open at the top, with a bore through two walls and spotfaces
+plate	Machined mounting plate with datum holes, counterbores, position GD&T
+valve	Pressure manifold with fluid passage, O-ring groove, section
+enclosure	Electronics enclosure with walls, cavity pocket, cutout, lid fasteners
+fixture	Machining jig with locating pins, clamping pad, datum flatness
+frame	Structural weldment with gussets, bolt plates, thickness checks
+drive	One-stage gear reducer on gear_shaft lines: calc/ for sums, parts/ for wheels
+sheet	Sheet-metal bent channel with bend radii, K-factor, relief slots

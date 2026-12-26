@@ -1,0 +1,17 @@
+[build-system]
+requires = ["maturin>=1.10,<2"]
+build-backend = "maturin"
+
+[project]
+name = "archee"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2", "ezdxf>=1.4"]
+
+[project.optional-dependencies]
+reports = ["typst>=0.15,<0.16"]
+science = ["scipy", "sympy", "polars", "pint", "shapely", "matplotlib"]
+
+[tool.maturin]
+module-name = "archee._native"
+python-source = "."

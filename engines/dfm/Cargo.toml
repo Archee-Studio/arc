@@ -1,0 +1,20 @@
+[package]
+name = "arc-dfm"
+description = "Making: walls, holes, bends and draft against a shop."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+arc-design.workspace = true
+arc-solid.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

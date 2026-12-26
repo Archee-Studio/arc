@@ -1,0 +1,224 @@
+arc 0.1.0
+
+use std/tooth
+
+part drive_step {
+  about = "power, speed and torque on both sides of one step of a drive, a gear, belt, chain or screw; ratio 1 gives the torque of a shaft from its power and speed"
+  dossier = { chapter = "Motor and speed ratios", rank = -50 }
+  in power: power
+  in speed: rate
+  in ratio = 1
+  in efficiency = 1
+
+  source = "torque is power divided by angular speed"
+  let signs = { power = "P_1", speed = "n_1", torque = "T_1", ratio = "u", efficiency = "eta", power_out = "P_2", speed_out = "n_2", torque_out = "T_2" }
+  torque = power / speed * 1 rad
+  speed_out = speed / ratio
+  power_out = power * efficiency
+  torque_out = power_out / speed_out * 1 rad
+}
+
+part gear_force {
+  about = "the forces where two spur or helical gears mesh: along the turn, apart and along the shaft; they load the shafts and bearings"
+  in torque: torque
+  in pitch_d: length
+  in helix = 0 deg
+  in pressure = 20 deg
+
+  source = "Shigley's Mechanical Engineering Design, gear force analysis"
+  let signs = { torque = "T", pitch_d = "d_w", helix = "beta", pressure = "alpha", tangential = "F_t", radial = "F_r", axial = "F_a", total = "F_n" }
+  let notes = { tangential = "the part of the force that turns the wheel", radial = "pushes the two wheels apart and bends the shafts", axial = "pushes along the shaft; a bearing must hold it" }
+  tangential = 2 * torque / pitch_d
+  radial = tangential * tan(pressure) / cos(helix)
+  axial = tangential * abs(tan(helix))
+  total = sqrt(tangential^2 + radial^2 + axial^2)
+}
+
+part gear_strength {
+  about = "contact and bending strength of steel spur or helical gear teeth (pitting and tooth root stress) without profile shift; torque is on the small wheel, hardness is HB of the softer wheel, load_factor covers speed, shocks and uneven contact; speed of the small wheel gives the accuracy grade (none without it, or give grade); torque is the highest one, and turns of the small wheel over its life with the share of load_cycle (power 6.6 for contact_share, 6.2 for root_share) let a short or light life carry more"
+  dossier = { chapter = "Gearing", rank = -30 }
+  in torque: torque
+  in module: length
+  in teeth: number
+  in mate_teeth: number
+  in width: length
+  in helix = 0 deg
+  in speed = 0 rpm
+  in grade = if(speed > 0 rpm, rating.grade, 0)
+  in hardness = 200
+  in load_factor = 1.5
+  in stiffness = 206 GPa
+  in turns = 0
+  in contact_share = 1
+  in root_share = 1
+  in contact_limit = contact_life * (2 * hardness + 70) / 1.1 * 1 MPa
+  in root_limit = root_life * 1.75 * hardness / 1.7 * 1 MPa
+
+  source = "ISO 6336-2, contact, with the pitch point zone factor, and life factors of through-hardened steel from ISO 6336-2 and 6336-3, kept to 1.6 at most; GOST 21354-87, for the strength of tempered steel by hardness (2 HB + 70 for the faces, 1.75 HB for the roots, safety 1.1 and 1.7) and for the tooth form 3.47 + 13.2 / z"
+  let signs = { torque = "T_1", module = "m", teeth = "z_1", mate_teeth = "z_2", width = "b_w", helix = "beta", speed = "n_1", hardness = "HB", load_factor = "K", stiffness = "E", turns = "N", ratio = "u", pitch_d = "d_w1", velocity = "v", contact_ratio = "epsilon_alpha", overlap = "epsilon_beta", zone = "Z_H", sharing = "Z_epsilon", tangential = "F_t", contact_life = "K_HL", root_life = "K_FL", contact = "sigma_H", contact_limit = "[sigma_H]", form = "Y_F", root = "sigma_F", root_limit = "[sigma_F]" }
+  let notes = { contact = "the pressure where two teeth press on each other; too high and the faces pit", root = "the bending stress at the foot of a tooth; too high and the tooth breaks" }
+  contact_life = if(turns > 0, min(1.6, max(1, (50000000 / max(turns * contact_share, 1))^0.0756)), 1)
+  root_life = if(turns > 0, min(1.6, max(1, (3000000 / max(turns * root_share, 1))^0.16)), 1)
+  sum = gear_load { torque = torque, module = module, teeth = teeth, mate_teeth = mate_teeth, width = width, helix = helix, hardness = hardness, load_factor = load_factor, stiffness = stiffness, turns = turns, contact_share = contact_share, root_share = root_share, contact_limit = contact_limit, root_limit = root_limit }
+  ratio = sum.ratio
+  pitch_d = sum.pitch_d
+  velocity = pitch_d / 2 * speed / (1 rad)
+  rating = gear_grade { velocity = velocity, tooth = if(helix == 0 deg, "spur", "helical") }
+  contact_ratio = sum.contact_ratio
+  overlap = sum.overlap
+  zone = sum.zone
+  sharing = sum.sharing
+  tangential = sum.tangential
+  contact = sum.contact
+  form = sum.form
+  root = sum.root
+  check teeth >= 17 and mate_teeth >= 17, "fewer than 17 teeth without profile shift are undercut and this method does not cover them"
+  check contact <= contact_limit, "the tooth faces pit; use harder steel, a larger centre distance or wider wheels"
+  check root <= root_limit, "the teeth break at the root; use a larger module or wider wheels"
+}
+
+part belt_drive {
+  about = "a flat or other friction belt, from the pull one belt may carry by its maker (for a V-belt take v_belt of std/belt): belt speed, length, angle of wrap, the tension it needs and the pull on the shafts; friction is 0.3 for a flat belt and 0.5 in a V groove at the safe side; limit is the pull one belt may take, from its maker"
+  in power: power
+  in speed: rate
+  in d: length
+  in other_d: length
+  in centre: length
+  in friction = 0.5
+  in mass = 0 kg/m
+  in shock = 1.2
+  in belts = 1
+  in limit: force
+
+  source = "Euler belt equation; length and wrap from the geometry of two pulleys; no table of rated belt power is built in"
+  let signs = { power = "P", speed = "n_1", d = "d_1", other_d = "d_2", centre = "a", friction = "f", mass = "q_m", shock = "K_d", belts = "z", velocity = "v", length = "l", wrap = "alpha_1", pull = "F_t", centrifugal = "F_v", tight = "F_1", slack = "F_2", limit = "[F]", shaft_load = "F_r" }
+  let notes = { wrap = "how much of the small pulley the belt holds; less wrap carries less power", shaft_load = "the belt pulls both shafts together with this force; it bends them" }
+  velocity = speed * d / 2 / (1 rad)
+  length = 2 * centre + pi * (d + other_d) / 2 + (other_d - d)^2 / (4 * centre)
+  wrap = 180 deg - 57 deg * abs(other_d - d) / centre
+  pull = abs(power / velocity) * shock
+  grip = 2.718281828^(friction * wrap / (1 rad))
+  centrifugal = mass * belts * velocity^2
+  tight = pull * grip / (grip - 1) + centrifugal
+  slack = tight - pull
+  shaft_load = (tight + slack - 2 * centrifugal) * sin(wrap / 2)
+  check wrap >= 120 deg, "too little of the small pulley is wrapped; move the shafts apart or lower the ratio"
+  check tight <= limit * belts, "the belt is overloaded; use more belts or larger pulleys"
+}
+
+part chain_drive {
+  about = "a roller chain drive: chain speed, pull, safety against breaking and the pull on the shafts; pitch is 12.7 mm to 50.8 mm, strands 1 or 2; shock is 1.2 medium, 1.7 heavy, 2 very heavy"
+  dossier = { chapter = "Chain drive", rank = -40 }
+  in power: power
+  in speed: rate
+  in pitch: length
+  in teeth: number
+  in strands = 1
+  in shock = 1.2
+  in centre = 40 * pitch
+  in sag = 6
+  in safety = 10
+
+  source = "GOST 13568-97, which follows ISO 606, table 2, for breaking load and mass; pull from power and speed, with the weight of the hanging strand and the pull of the turning chain; the safety of 10 is a usual middle, take more for a fast chain"
+  let signs = { power = "P", speed = "n_1", pitch = "p", teeth = "z_1", strands = "k_d", shock = "k", centre = "a", sag = "k_f", breaking = "Q", mass = "q", velocity = "v", pull = "F_t", centrifugal = "F_v", hanging = "F_0", margin = "s", safety = "[s]", shaft_load = "F_r" }
+  let notes = { margin = "how many times the working pull it takes to break the chain", shaft_load = "the chain pulls both shafts together with this force; it bends them" }
+  let rows = [
+    { pitch = 12.7 mm, single = 18.2 kN, single_mass = 0.75 kg/m, double = 31.8 kN, double_mass = 1.4 kg/m },
+    { pitch = 15.875 mm, single = 23 kN, single_mass = 1 kg/m, double = 45.4 kN, double_mass = 1.9 kg/m },
+    { pitch = 19.05 mm, single = 31.8 kN, single_mass = 1.9 kg/m, double = 64 kN, double_mass = 2.9 kg/m },
+    { pitch = 25.4 mm, single = 60 kN, single_mass = 2.6 kg/m, double = 114 kN, double_mass = 5 kg/m },
+    { pitch = 31.75 mm, single = 89 kN, single_mass = 3.8 kg/m, double = 177 kN, double_mass = 7.3 kg/m },
+    { pitch = 38.1 mm, single = 127 kN, single_mass = 5.5 kg/m, double = 254 kN, double_mass = 11 kg/m },
+    { pitch = 44.45 mm, single = 172.4 kN, single_mass = 7.5 kg/m, double = 344.8 kN, double_mass = 14.4 kg/m },
+    { pitch = 50.8 mm, single = 227 kN, single_mass = 9.7 kg/m, double = 453.6 kN, double_mass = 19.1 kg/m },
+  ]
+  let row = pick(rows, "pitch", pitch)
+  check row.pitch == pitch, "no roller chain has this pitch; take one of the table"
+  breaking = if(strands == 2, row.double, row.single)
+  mass = if(strands == 2, row.double_mass, row.single_mass)
+  velocity = teeth * pitch * speed / (1 turn)
+  pull = abs(power / velocity)
+  centrifugal = mass * velocity^2
+  hanging = 9.81 m/s^2 * sag * mass * centre
+  margin = breaking / (shock * pull + hanging + centrifugal)
+  shaft_load = 1.15 * pull
+  check strands == 1 or strands == 2, "only single and double chains are in the table"
+  check margin >= safety, "the chain breaks or wears out early; use a larger pitch or two strands"
+}
+
+part pull_torque {
+  about = "torque, speed and power at the end of a drive from the pull and speed of its belt, chain or rope, the highest pull, not the mean power; travel is how far one turn moves the load: pi times the drum diameter, or teeth times pitch of a chain; efficiency is of the whole drive and gives the motor power"
+  in pull: force
+  in velocity = 0 mps
+  in travel: length
+  in efficiency = 1
+
+  source = "work of one turn: torque times a full turn is pull times travel"
+  let signs = { pull = "F", velocity = "v", travel = "s", efficiency = "eta", torque = "T_lv", speed = "n_lv", power = "P_lv", motor_power = "P_ct" }
+  let notes = { motor_power = "what the motor must give, the losses of the whole drive included" }
+  torque = pull * travel / (2 * pi)
+  speed = velocity / travel * (1 turn)
+  power = pull * velocity
+  motor_power = power / efficiency
+  check velocity > 0 mps, "give the speed of the belt, chain or rope"
+}
+
+part power_table {
+  about = "checks that a table of shafts balances (power, speed and torque of every shaft in a drive); shafts is a list of 2 to 5 rows from the motor to the end such as { n = 1, power = 5.5 kW, speed = 960 rpm, torque = 54.7 Nm, efficiency = 0.96 }, where efficiency is of the step after that shaft"
+  in shafts: list
+  in slack = 0.01
+
+  source = "torque is power divided by angular speed; power after a step is power before it times the efficiency"
+  let signs = {}
+  let rows = count(shafts)
+  let a = pick(shafts, "n", 1)
+  let b = pick(shafts, "n", min(2, rows))
+  let c = pick(shafts, "n", min(3, rows))
+  let d = pick(shafts, "n", min(4, rows))
+  let e = pick(shafts, "n", min(5, rows))
+  let third = min(3, rows) - min(2, rows)
+  let fourth = min(4, rows) - min(3, rows)
+  let fifth = min(5, rows) - min(4, rows)
+  torque_gap = max(abs(a.torque * a.speed / (a.power * (1 rad)) - 1), abs(b.torque * b.speed / (b.power * (1 rad)) - 1), abs(c.torque * c.speed / (c.power * (1 rad)) - 1), abs(d.torque * d.speed / (d.power * (1 rad)) - 1), abs(e.torque * e.speed / (e.power * (1 rad)) - 1))
+  power_gap = max(abs(a.power * a.efficiency / b.power - 1), third * abs(b.power * b.efficiency / c.power - 1), fourth * abs(c.power * c.efficiency / d.power - 1), fifth * abs(d.power * d.efficiency / e.power - 1))
+  check rows >= 2 and rows <= 5, "give 2 to 5 shafts"
+  check a.n == 1 and b.n == min(2, rows) and c.n == min(3, rows) and d.n == min(4, rows) and e.n == min(5, rows), "number the shafts 1, 2, 3 and so on in n"
+  check torque_gap <= slack, "a torque does not fit its power and speed; torque is power divided by angular speed"
+  check power_gap <= slack, "a power does not follow from the shaft before it; multiply by the efficiency, and use the power of the highest load on every shaft"
+}
+
+part gear_peak {
+  about = "gear teeth under a short overload, such as starting or a jam: contact and root are the stresses of gear_strength at its torque, peak the highest torque over that one; yield is of the softer wheel; for steel hardened right through, not for a hard skin"
+  in contact: stress
+  in root: stress
+  in peak = 1.8
+  in yield: stress
+
+  source = "GOST 21354-87, highest contact stress of 2.8 times the yield strength; the root is kept to 0.8 of the yield strength; contact stress grows with the root of the torque, bending with the torque"
+  let signs = { contact = "sigma_H", root = "sigma_F", peak = "K_qt", yield = "sigma_ch", contact_most = "sigma_Hmax", contact_limit = "[sigma_H]_max", root_most = "sigma_Fmax", root_limit = "[sigma_F]_max" }
+  let notes = { contact_most = "a short overload must not dent the faces for good", root_most = "a short overload must not bend a tooth for good" }
+  contact_most = contact * sqrt(peak)
+  contact_limit = 2.8 * yield
+  root_most = root * peak
+  root_limit = 0.8 * yield
+  check peak >= 1, "peak is the highest torque over the one the stresses were worked out for"
+  check contact_most <= contact_limit, "the overload crushes the tooth faces; take a harder steel, a wider gear or a softer start"
+  check root_most <= root_limit, "the overload bends the teeth for good; take a larger module or a softer start"
+}
+
+part load_cycle {
+  about = "one steady load that wears a bearing, gear or worm as much as a cycle of changing loads (equivalent load, duty cycle, load spectrum); steps is a list of up to 8 rows such as { n = 1, load = 5 kN, time = 28 s, speed = 45 rpm }, load a force or a torque; a rest has no load and no speed; leave speed out of every row when it never changes; power is 3 for ball bearings, 10 / 3 for roller bearings, 4 for worm wheel faces, 9 for worm wheel roots, 6.6 for gear faces and 6.2 for gear roots"
+  in steps: list
+  in power = 3
+
+  source = "Palmgren-Miner rule; ISO 281, load powers of bearings; ISO 6336-6, of gears; the powers 4 and 9 of worm wheels belong to the life factors of worm_strength"
+  let signs = { highest = "Q_max", time = "t_ck", speed = "n", share = "K_E", load = "Q_E", peak = "K_qt", power = "m" }
+  let notes = { load = "one steady load that wears the part as much as the whole cycle does" }
+  sum = cycle_sum { steps = steps, power = power }
+  highest = sum.highest
+  time = sum.time
+  speed = sum.speed
+  share = sum.share
+  load = sum.load
+  peak = sum.peak
+}

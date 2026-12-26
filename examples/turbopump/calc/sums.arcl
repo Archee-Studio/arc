@@ -1,0 +1,50 @@
+arc 0.1.0
+
+export part shaft_twist(torque: torque, d: length, bore: length, yield: stress, safety: number) {
+  about = "shear at the skin of a hollow shaft"
+  source = "torsion of a round tube, 16 T D / (pi (D^4 - d^4)); yield in shear is yield / sqrt(3)"
+  shear = 16 * torque * d / (pi * (d^4 - bore^4))
+  limit = yield / 3^0.5 / safety
+  check shear <= limit, "the shaft twists past its strength at start"
+}
+
+export part disc_spin(
+  speed: rate,
+  d: length,
+  bore: length,
+  width: length,
+  density = 7850 kg/m^3,
+  blades: mass,
+  blade_d: length,
+  limit: stress,
+  safety: number,
+) {
+  about = "hoop stress at the bore of a flat wheel that carries its blades"
+  source = "elastic flat ring turning about its axis, with a pull at its rim"
+  in poisson = 0.29 assumed "nickel alloy 718"
+  let outer = d / 2
+  let inner = bore / 2
+  let turning = speed / (1 rad)
+  own = (3 + poisson) / 4 * density * turning^2 * (outer^2 + (1 - poisson) / (3 + poisson) * inner^2)
+  pull = blades * turning^2 * blade_d / 2 / (2 * pi * outer * width)
+  from_blades = 2 * pull * outer^2 / (outer^2 - inner^2)
+  stress = own + from_blades
+  check stress * safety <= limit, "the wheel stretches past its strength at full speed"
+}
+
+export part pin_joint(torque: torque, places: number, circle: length, d: length, limit: stress) {
+  about = "pins that carry the whole torque; friction under the bolts is not counted"
+  source = "shear of a round pin, the load shared evenly"
+  each = torque / (places * circle / 2)
+  shear = each / (pi / 4 * d^2)
+  check shear <= limit, "the pins shear at start"
+}
+
+export part whirl(speed: rate, mass: mass, overhang: length, d: length, bore: length) {
+  about = "the speed at which the wheel would swing on its overhang"
+  source = "a mass on the end of a cantilever, sqrt(3 E I / (m L^3)); bearings taken as rigid"
+  in modulus = 200 GPa assumed "steel"
+  area_moment = pi / 64 * (d^4 - bore^4)
+  swing = (3 * modulus * area_moment / (mass * overhang^3))^0.5 * (1 rad)
+  check swing >= 1.5 * speed, "the wheel swings near its running speed"
+}

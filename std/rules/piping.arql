@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule vessel_shell_hoop {
+  for x in vessel_shell_hoop
+  where x.p_mpa > 0 and x.r_i_mm > 0 and x.s_mpa > 0 and x.e_joint > 0 and x.e_joint <= 1.0 and x.ca_mm >= 0
+  check x.p_mpa <= 0.385 * x.s_mpa * x.e_joint and x.t_mm >= (x.p_mpa * x.r_i_mm) / (x.s_mpa * x.e_joint - 0.6 * x.p_mpa) + x.ca_mm and x.t_mm <= 0.5 * x.r_i_mm
+  say "Cylindrical shell hoop thickness (PIP-001): t_min = P*R_i/(S*E-0.6*P)+CA with t <= 0.5*R_i and P <= 0.385*S*E per ASME VIII UG-27(c)(1); https://semcogroups.com/tools/pressure-vessel-thickness-calculator"
+}
+
+rule vessel_shell_longitudinal {
+  for x in vessel_shell_longitudinal
+  where x.p_mpa > 0 and x.r_i_mm > 0 and x.s_mpa > 0 and x.e_circ > 0 and x.e_circ <= 1.0 and x.ca_mm >= 0
+  check x.p_mpa <= 1.25 * x.s_mpa * x.e_circ and x.t_mm >= (x.p_mpa * x.r_i_mm) / (2.0 * x.s_mpa * x.e_circ + 0.4 * x.p_mpa) + x.ca_mm and x.t_mm <= 0.5 * x.r_i_mm
+  say "Cylindrical shell longitudinal thickness (PIP-002): t_long = P*R_i/(2*S*E+0.4*P)+CA with t <= 0.5*R_i and P <= 1.25*S*E per ASME VIII UG-27(c)(2); https://semcogroups.com/tools/pressure-vessel-thickness-calculator"
+}
+
+rule vessel_head_hemispherical {
+  for x in vessel_head_hemi
+  where x.p_mpa > 0 and x.r_i_mm > 0 and x.s_mpa > 0 and x.e_joint > 0 and x.e_joint <= 1.0 and x.ca_mm >= 0
+  check x.p_mpa <= 0.665 * x.s_mpa * x.e_joint and x.t_mm >= (x.p_mpa * x.r_i_mm) / (2.0 * x.s_mpa * x.e_joint - 0.2 * x.p_mpa) + x.ca_mm and x.t_mm <= 0.356 * x.r_i_mm
+  say "Hemispherical head thickness (PIP-003): t_hemi = P*R_i/(2*S*E-0.2*P)+CA with t <= 0.356*R_i and P <= 0.665*S*E per ASME VIII UG-32(e); https://www.p3engineering.com/Support/Help/ASME_UG32.htm"
+}
+
+rule vessel_head_ellipsoidal {
+  for x in vessel_head_ellip
+  where x.p_mpa > 0 and x.d_i_mm > 0 and x.h_mm > 0 and x.s_mpa > 0 and x.e_joint > 0 and x.e_joint <= 1.0 and x.ca_mm >= 0
+  check 2.0 * x.s_mpa * x.e_joint > 0.2 * x.p_mpa and abs(x.d_i_mm / (2.0 * x.h_mm) - 2.0) <= 0.01 and x.t_mm >= (x.p_mpa * x.d_i_mm) / (2.0 * x.s_mpa * x.e_joint - 0.2 * x.p_mpa) + x.ca_mm
+  say "2:1 ellipsoidal head thickness (PIP-004): require D_i/(2*h) = 2 and t >= P*D_i/(2*S*E-0.2*P)+CA per ASME VIII UG-32(d); https://www.p3engineering.com/Support/Help/ASME_UG32.htm"
+}
+
+rule vessel_head_torispherical {
+  for x in vessel_head_tori
+  where x.p_mpa > 0 and x.l_i_mm > 0 and x.s_mpa > 0 and x.e_joint > 0 and x.e_joint <= 1.0 and x.ca_mm >= 0 and x.t_mm > 0
+  check x.s_mpa * x.e_joint > 0.1 * x.p_mpa and x.t_mm >= (0.885 * x.p_mpa * x.l_i_mm) / (x.s_mpa * x.e_joint - 0.1 * x.p_mpa) + x.ca_mm and x.r_knuckle_mm >= 0.06 * x.l_i_mm and x.r_knuckle_mm >= 3.0 * x.t_mm
+  say "Torispherical head thickness (PIP-005): t >= 0.885*P*L_i/(S*E-0.1*P)+CA and r_knuckle >= max(0.06*L_i, 3*t) per ASME VIII UG-32(e); https://www.p3engineering.com/Support/Help/ASME_UG32.htm"
+}
+
+rule asme_b313_straight_pipe {
+  for x in b313_straight_pipe
+  where x.p_mpa > 0 and x.d_o_mm > 0 and x.s_mpa > 0 and x.e_weld > 0 and x.e_weld <= 1.0 and x.w_factor > 0 and x.w_factor <= 1.0 and x.y_coeff >= 0
+  check (x.p_mpa / (x.s_mpa * x.e_weld * x.w_factor)) <= 0.385 and ((x.p_mpa * x.d_o_mm) / (2.0 * (x.s_mpa * x.e_weld * x.w_factor + x.p_mpa * x.y_coeff))) < (x.d_o_mm / 6.0) and x.t_design_mm >= (x.p_mpa * x.d_o_mm) / (2.0 * (x.s_mpa * x.e_weld * x.w_factor + x.p_mpa * x.y_coeff))
+  say "ASME B31.3 pipe thickness (PIP-006): t = P*D_o/(2*(S*E*W+P*Y)) with t < D_o/6 and P/(S*E*W) <= 0.385; https://pipingtoolset.com/calculators/b313-pipe-wall-thickness/"
+}
+
+rule pipe_wall_mill_tolerance {
+  for x in pipe_mill_wall
+  where x.t_design_mm > 0 and x.c_corr_mm >= 0 and x.c_mech_mm >= 0 and x.mill_tol_pct >= 0 and x.mill_tol_pct < 50.0
+  check x.t_nom_mm >= (x.t_design_mm + x.c_corr_mm + x.c_mech_mm) / (1.0 - x.mill_tol_pct / 100.0)
+  say "Pipe nominal mill tolerance (PIP-007): T_nom >= (t+c_corr+c_mech)/(1-mill_tol) per ASME B31.3 / ASTM A106; https://www.vannella.com/tolerance-mill-tolerance-corrosion-and-piping-stress-analysis/"
+}
+
+rule asme_b313_pipe_bend {
+  for x in b313_pipe_bend
+  where x.p_mpa > 0 and x.d_o_mm > 0 and x.r_bend_mm > 0 and x.s_mpa > 0 and x.e_weld > 0 and x.w_factor > 0 and x.y_coeff >= 0
+  check (x.r_bend_mm / x.d_o_mm) >= 3.0 and x.t_intrados_mm >= (x.p_mpa * x.d_o_mm) / (2.0 * (x.s_mpa * x.e_weld * x.w_factor / ((4.0 * x.r_bend_mm / x.d_o_mm - 1.0) / (4.0 * x.r_bend_mm / x.d_o_mm - 2.0)) + x.p_mpa * x.y_coeff)) and x.t_extrados_mm >= (x.p_mpa * x.d_o_mm) / (2.0 * (x.s_mpa * x.e_weld * x.w_factor / ((4.0 * x.r_bend_mm / x.d_o_mm + 1.0) / (4.0 * x.r_bend_mm / x.d_o_mm + 2.0)) + x.p_mpa * x.y_coeff))
+  say "ASME B31.3 pipe bend thickness (PIP-008): require R/D >= 3.0 and intrados/extrados walls >= bend Lorenz thickness; https://pipingtoolset.com/calculators/pipe-bend-wall-thickness/"
+}
+
+rule pipe_bend_ovality {
+  for x in pipe_bend_ovality
+  where x.d_nom_mm > 0 and x.d_max_mm >= x.d_min_mm and x.d_min_mm > 0 and (x.service == "internal" or x.service == "external")
+  check (100.0 * (x.d_max_mm - x.d_min_mm) / x.d_nom_mm) <= if(x.service == "external", 3.0, 8.0)
+  say "Pipe bend ovality (PIP-009): 100*(D_max-D_min)/D_nom exceeds 8.0% internal or 3.0% external per ASME B31.3 332.2.1; https://planichapa.com/en/guia/pipe-ovality"
+}
+
+rule en13480_straight_pipe {
+  for x in en13480_pipe
+  where x.p_mpa > 0 and x.d_o_mm > 0 and x.d_i_mm > 0 and x.d_o_mm > x.d_i_mm and x.f_mpa > 0 and x.z_factor >= 0.3 and x.z_factor <= 1.0 and x.c1_mm >= 0 and x.c2_mm >= 0
+  check (x.d_o_mm / x.d_i_mm) <= 1.7 and x.e_ord_mm >= (x.p_mpa * x.d_o_mm) / (2.0 * x.f_mpa * x.z_factor + x.p_mpa) + x.c1_mm + x.c2_mm
+  say "EN 13480-3 pipe wall (PIP-010): require D_o/D_i <= 1.7 and e_ord >= p*D_o/(2*f*z+p)+c1+c2; https://pipestra.com/guides/en-13480-3-wall-thickness-calculation-example/"
+}
+
+rule steel_pipe_support_span {
+  for x in pipe_support_span
+  where x.span_m > 0 and x.sag_mm >= 0 and x.bending_mpa >= 0 and (x.dn == 25 or x.dn == 50 or x.dn == 100 or x.dn == 150 or x.dn == 200 or x.dn == 300)
+  check x.sag_mm <= 2.5 and x.bending_mpa <= 15.86 and x.span_m <= if(x.dn == 25, 2.1, if(x.dn == 50, 3.0, if(x.dn == 100, 4.3, if(x.dn == 150, 5.2, if(x.dn == 200, 5.8, 7.0)))))
+  say "Sch 40 pipe support span (PIP-011): exceeds ASME B31.1 Table 121.5 span, 2.5 mm sag, or 15.86 MPa bending limit; https://www.wermac.org/steel/pipesupports_spacing.html"
+}
+
+rule nozzle_weld_separation {
+  for x in nozzle_weld_joint
+  where x.t_min_mm > 0 and x.clear_dist_mm >= 0 and x.weld_throat_mm >= 0
+  check if(x.exempt_unreinforced, x.clear_dist_mm >= 12.7, true) and x.weld_throat_mm >= min(6.0, 0.7 * x.t_min_mm)
+  say "Nozzle-to-weld gap & throat (PIP-012): exempt hole needs >= 12.7 mm to non-RT weld and throat >= min(6.0, 0.7*t_min) per ASME VIII UW-14/UW-16; https://vffa.com.pk/wp-content/uploads/2025/02/asme-section-viii-division-1-summary.pdf"
+}
+
+rule vessel_hydro_test_pressure {
+  for x in vessel_hydro_test
+  where x.mawp_mpa > 0 and x.s_test_mpa > 0 and x.s_design_mpa > 0
+  check x.p_test_mpa >= 1.3 * x.mawp_mpa * (x.s_test_mpa / x.s_design_mpa)
+  say "Vessel hydrotest pressure (PIP-013): P_test >= 1.3*MAWP*(S_test/S_design) per ASME VIII UG-99(b); https://epcland.com/hydrotest-of-pressure-vessels/"
+}
+
+rule piping_hydro_test_pressure {
+  for x in piping_hydro_test
+  where x.p_design_mpa > 0 and x.s_test_mpa > 0 and x.s_design_mpa > 0 and (x.code == "ASME_B31_3" or x.code == "EN_13480_5")
+  check x.p_test_mpa >= if(x.code == "ASME_B31_3", 1.5 * x.p_design_mpa * (x.s_test_mpa / x.s_design_mpa), max(1.43 * x.p_design_mpa, 1.25 * x.p_design_mpa * (x.s_test_mpa / x.s_design_mpa)))
+  say "Piping hydrotest pressure (PIP-014): ASME B31.3 >= 1.5*P*(S_T/S), EN 13480-5 >= max(1.43*PS, 1.25*PS*f_t/f); https://mechitcalc.com/page/test-pressure-calculator"
+}

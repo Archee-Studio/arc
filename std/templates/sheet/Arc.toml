@@ -1,0 +1,8 @@
+[project]
+name = "sheet"
+edition = "0.1.0"
+entry = "sheet.arcl"
+spec = "spec.arql"
+
+[standard]
+profile = "ISO"

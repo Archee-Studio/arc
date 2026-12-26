@@ -1,0 +1,8 @@
+arc 0.1.0
+
+rule wheel_is_midway_between_its_bearings {
+  for s in gear_shaft
+  where s.next == 0 mm
+  check abs(s.span - 2 * s.at_one) <= 1 mm
+  say "the free lengths on both sides of the wheel differ (LM = PQ); move it with `from`, or leave this rule out: an uneven shaft is right when a belt pull, a thrust or the room asks for it"
+}

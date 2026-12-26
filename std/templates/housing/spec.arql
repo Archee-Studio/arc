@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule housing_wall_min {
+  for h in housing
+  check h.wall >= 8 mm
+  say "cast housing wall must be thick enough for clean fill and bore stiffness"
+}
+
+need N1 {
+  must = "housing preserves castable wall thickness"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "housing_wall_min"
+}

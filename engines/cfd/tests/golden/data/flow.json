@@ -1,0 +1,12 @@
+{
+  "fluid": {"name": "water 20 C", "density_kg_m3": 998.2, "viscosity_Pa_s": 0.001002},
+  "nodes": [{"id": "in"}, {"id": "j"}, {"id": "out"}],
+  "branches": [
+    {"id": "trunk", "from_node": "in", "to_node": "j", "length_m": 12, "diameter_m": 0.05, "roughness_m": 0.000045, "fittings": ["elbow_90_standard", "elbow_90_standard"]},
+    {"id": "a", "from_node": "j", "to_node": "out", "length_m": 8, "diameter_m": 0.032, "roughness_m": 0.000045},
+    {"id": "b", "from_node": "j", "to_node": "out", "length_m": 8, "diameter_m": 0.025, "roughness_m": 0.000045}
+  ],
+  "flow_cases": [
+    {"id": "F1", "flows": [{"node": "in", "flow_kg_s": 1.66}], "pressures": [{"node": "out", "pressure_Pa": 0}], "available_head_Pa": 50000, "velocity_limit_m_s": 3}
+  ]
+}

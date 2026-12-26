@@ -1,0 +1,7 @@
+outputs/|bản vẽ xuất|drawings
+spec.arql|kiểm tra ràng buộc|spec
+spec.arq|kiểm tra ràng buộc|spec
+cad.medium|bôi trơn|lubrication
+split_housing|vỏ hộp tách đôi|split housing
+worm_line|đường trục vít|worm line
+gear_shaft|trục bánh răng|gear shaft

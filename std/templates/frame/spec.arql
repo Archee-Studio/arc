@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule frame_section_margin {
+  for f in frame
+  check f.leg_t >= 6 mm
+  say "structural frame leg must carry vertical load without local buckling"
+}
+
+need N1 {
+  must = "frame weldment meets minimum wall thickness"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "frame_section_margin"
+}

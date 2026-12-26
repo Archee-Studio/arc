@@ -1,0 +1,319 @@
+arc 0.1.0
+
+use std/tooth
+
+part worm_size {
+  about = "worm sizes from module, number of starts and diameter factor q"
+  in module: length
+  in starts = 1
+  in q = 10
+
+  pitch_d = module * q
+  tip_d = pitch_d + 2 * module
+  root_d = pitch_d - 2.4 * module
+  pitch = 3.14159265358979 * module
+  lead = starts * pitch
+  lead_angle = atan(starts / q)
+  pressure_angle = 20 deg
+}
+
+part worm {
+  about = "a worm (screw gear) in one piece with its shaft: seat, neck, thread, neck, seat, shaft end"
+  in module: length
+  in starts = 1
+  in q = 10
+  in length: length
+  in seat_d: length
+  in seat = 25 mm
+  in neck_d = seat_d + 4 mm
+  in neck = 10 mm
+  in end_d = seat_d - 5 mm
+  in end = 30 mm
+
+  name = "Worm " + module / 1 mm + " x " + starts
+  size = worm_size { module = module, starts = starts, q = q }
+  check neck_d <= size.root_d, "the neck is thicker than the root of the thread"
+
+  first = cylinder { d = seat_d, length = seat, start_chamfer = 1 mm }
+  before = cylinder { d = neck_d, length = neck }
+  core = cylinder { d = size.root_d, length = length }
+  after = cylinder { d = neck_d, length = neck }
+  last = cylinder { d = seat_d, length = seat }
+  tail = cylinder { d = end_d, length = end, end_chamfer = 1 mm }
+  join first, before, core, after, last, tail
+  thread = tube {
+    d = size.tip_d
+    bore = size.root_d
+    length = length
+    start_chamfer = module
+    end_chamfer = module
+    cad = { hatch = false, circles = [size.pitch_d], slant = size.lead_angle, kind = "worm" }
+  }
+  join thread on core
+}
+
+part worm_wheel {
+  about = "a worm wheel with a throat that wraps the worm; starts and q are those of the worm; shift moves it to a wanted centre distance; web thinner than width leaves a rim, a web and a hub"
+  in module: length
+  in teeth: number
+  in starts = 1
+  in q = 10
+  in shift = 0
+  in width: length
+  in bore: length
+  in bore_fit = "H7"
+  in hub_d = 1.6 * bore
+  in web = width
+  in corner = min(5 mm, (width - web) / 4)
+
+  name = "Worm wheel " + module / 1 mm + " x " + teeth
+  cad = { circles = [pitch_d], throat = centre - pitch_d / 2, kind = "worm wheel" }
+  pressure_angle = 20 deg
+  pitch_d = module * teeth
+  throat_d = pitch_d + 2 * module * (1 + shift)
+  root_d = pitch_d - 2 * module * (1.2 - shift)
+  d = throat_d + 6 * module / (starts + 2)
+  centre = module * (q + teeth + 2 * shift) / 2
+  throat = module * (q / 2 - 1)
+
+  let m = width / 2
+  let out = centre - d / 2
+  let half = sqrt(throat^2 - out^2)
+  let deep = module * (q / 2 + 1.2)
+  let drop = sqrt(deep^2 - m^2)
+  let edge = module / 2
+  let low = root_d / 2 - 2.5 * module
+  let a = m - web / 2
+  let b = m + web / 2
+  check half + edge < m, "the throat takes the whole width; use a wider wheel"
+  check low >= hub_d / 2, "the hub reaches the rim; use a smaller hub_d"
+
+  crown = revolve {
+    cad = { hatch = false }
+    outline = [
+      [0 mm, d / 2 - edge], [edge, d / 2], [m - half, d / 2], [m, centre - throat^2 / out, throat],
+      [m + half, d / 2], [width - edge, d / 2], [width, d / 2 - edge],
+      [width, centre - drop], [m, centre - deep^2 / drop, deep], [0 mm, centre - drop]
+    ]
+  }
+  body = revolve {
+    outline = [
+      [0 mm, centre - drop], [m, centre - deep^2 / drop, deep], [width, centre - drop],
+      [width, low], [b, low, corner], [b, hub_d / 2, corner], [width, hub_d / 2], [width, 0 mm],
+      [0 mm, 0 mm], [0 mm, hub_d / 2], [a, hub_d / 2, corner], [a, low, corner], [0 mm, low]
+    ]
+  }
+  join body on crown
+  eye = hole { d = fit(bore, bore_fit), depth = width }
+  join eye in body.start
+}
+
+part worm_pair {
+  about = "a worm and its worm wheel in mesh, shafts crossed at 90 degrees"
+  in module: length
+  in starts = 1
+  in q = 10
+  in teeth: number
+  in shift = 0
+  in seat_d: length
+  in bore: length
+  in length = (11 + 0.06 * teeth) * module
+  in width = 0.75 * module * (q + 2)
+
+  name = "Worm gear pair " + module / 1 mm
+  ratio = teeth / starts
+  centre = wheel.centre
+  worm = worm { module = module, starts = starts, q = q, length = length, seat_d = seat_d }
+  wheel = worm_wheel { module = module, teeth = teeth, starts = starts, q = q, shift = shift, width = width, bore = bore }
+  join wheel on worm.thread.side {
+    at = length / 2
+    around = 90 deg
+    across = centre
+    lift = -worm.size.tip_d / 2 - width / 2
+    overlap = true
+  }
+}
+
+part worm_mesh {
+  about = "how a worm turns its wheel: sliding speed, lead angle, friction, efficiency, and the torque and power the worm needs; worm is ground (hard and ground), hard (45 HRC or more) or soft (under 350 HB); shift moves the wheel to a wanted centre distance"
+  in torque: torque
+  in speed: rate
+  in module: length
+  in teeth: number
+  in starts = 2
+  in q = 10
+  in shift = 0
+  in rim = "tin"
+  in worm = "ground"
+  in losses = 0.95
+
+  source = "S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, friction angles of table 3.15, by our own fit within 10 percent: the low end of each range for tin bronze on a hard worm, the high end for the rest; above 7 m/s the last value stays; losses counts bearings and stirred oil"
+  let signs = { torque = "T_2", speed = "n_1", module = "m", teeth = "z_2", starts = "z_1", q = "q", shift = "x", ratio = "u", centre = "a_w", worm_d = "d_w1", wheel_d = "d_2", lead_angle = "gamma_w", slip = "v_s", friction = "f", friction_angle = "phi", efficiency = "eta", torque_in = "T_1", power_in = "P_1", loss = "P_m" }
+  let notes = { slip = "the thread slides across the tooth at this speed; it decides friction, heat and bronze", efficiency = "the share of the power that reaches the wheel; the rest heats the oil" }
+  ratio = teeth / starts
+  centre = module * (q + teeth + 2 * shift) / 2
+  worm_d = module * (q + 2 * shift)
+  wheel_d = module * teeth
+  lead_angle = atan(starts / (q + 2 * shift))
+  slip = worm_d / 2 * speed / cos(lead_angle) / (1 rad)
+  rubbing = slip_friction { slip = slip, rim = rim, worm = worm }
+  friction = rubbing.friction
+  friction_angle = atan(friction)
+  efficiency = losses * tan(lead_angle) / tan(lead_angle + friction_angle)
+  torque_in = torque / (ratio * efficiency)
+  power_in = torque_in * speed / (1 rad)
+  loss = power_in * (1 - efficiency)
+  check rim == "tin" or rim == "bronze" or rim == "iron", "rim is tin for a tin bronze, bronze for one without tin, or iron"
+  check worm == "ground" or worm == "hard" or worm == "soft", "worm is ground, hard or soft"
+}
+
+part worm_strength {
+  about = "contact and bending strength of a worm wheel (wear, pitting, broken teeth), with the smallest centre distance and module that would do; torque is on the wheel, speed is the worm's; peak is the starting torque over the running one; contact_share and root_share are the share of load_cycle with power 4 and 9, for a torque that changes; metal of the wheel rim is CuSn10P, CuSn10NiP, CuSn5Zn5Pb5, CuAl9Fe4, CuAl10Fe4Ni4 or GG15, cast in sand, mould or spun"
+  dossier = { chapter = "Gearing", rank = -30 }
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in module: length
+  in teeth: number
+  in starts = 2
+  in q = 10
+  in shift = 0
+  in width = if(starts < 3, 0.75, 0.67) * module * (q + 2)
+  in metal = "CuSn10P mould"
+  in worm = "ground"
+  in peak = 2
+  in contact_share = 1
+  in root_share = 1
+  in reversing = false
+  in must_hold = false
+  in load_factor = plain.load_factor
+  in contact_limit = plain.contact_limit
+  in root_limit = plain.root_limit
+
+  source = "S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, section 3.3.3, tables 3.13, 3.14 and 3.16: strength of the metals, limits by sliding speed, wear factor and tooth form, the last two by our own fit within 2 percent; CuSn10P, CuAl9Fe4 and GG15 stand for its BrO10F1, BrA9Zh3L and SCh15; yield of GG15 is its bending strength; life factors with powers 8 and 9; a short peak may reach 4 times the yield strength on tin bronze, 2 times on bronze without tin"
+  let signs = { torque = "T_2", speed = "n_1", hours = "L_h", module = "m", teeth = "z_2", starts = "z_1", q = "q", shift = "x", width = "b_2", peak = "K_qt", load_factor = "K_H", tip_d = "d_a1", turns = "N", life = "K_HL", root_life = "K_FL", contact = "sigma_H", contact_limit = "[sigma_H]", least_centre = "a_min", least_module = "m_min", form = "Y_F", root = "sigma_F", root_limit = "[sigma_F]", contact_peak = "sigma_Hmax", contact_peak_limit = "[sigma_H]_max", root_peak = "sigma_Fmax", root_peak_limit = "[sigma_F]_max" }
+  let notes = { contact = "the pressure where a thread presses the tooth of the wheel; too high and the softer wheel wears or pits", root = "the bending stress at the foot of a wheel tooth; too high and it breaks" }
+  plain = worm_load { torque = torque, speed = speed, hours = hours, module = module, teeth = teeth, starts = starts, q = q, shift = shift, width = width, metal = metal, worm = worm, peak = peak, contact_share = contact_share, root_share = root_share, reversing = reversing, must_hold = must_hold }
+  sum = worm_load { torque = torque, speed = speed, hours = hours, module = module, teeth = teeth, starts = starts, q = q, shift = shift, width = width, metal = metal, worm = worm, peak = peak, contact_share = contact_share, root_share = root_share, reversing = reversing, must_hold = must_hold, load_factor = load_factor, contact_limit = contact_limit, root_limit = root_limit }
+  let row = sum.row
+  mesh = worm_mesh { torque = torque, speed = speed, module = module, teeth = teeth, starts = starts, q = q, shift = shift, rim = row.rim, worm = worm }
+  tip_d = sum.tip_d
+  turns = sum.turns
+  life = sum.life
+  root_life = sum.root_life
+  contact = sum.contact
+  least_centre = sum.least_centre
+  least_module = sum.least_module
+  form = sum.form
+  root = sum.root
+  contact_peak = sum.contact_peak
+  contact_peak_limit = sum.contact_peak_limit
+  root_peak = sum.root_peak
+  root_peak_limit = sum.root_peak_limit
+  check starts == 1 or starts == 2 or starts == 4, "a worm has 1, 2 or 4 starts"
+  check teeth >= 26 and teeth <= 80, "the wheel needs 26 to 80 teeth; change the starts or the ratio"
+  check abs(shift) <= 0.7, "the shift is too large; change the module or q"
+  check q >= 0.25 * teeth, "the worm is too thin and bends; take a larger q"
+  check width <= if(starts < 3, 0.75, 0.67) * tip_d + 0.1 mm, "the wheel is wider than the worm can reach; make it narrower"
+  check mesh.slip <= row.slip, "the worm slides too fast for this rim; take a tin bronze, a slower motor or a smaller worm"
+  check contact <= contact_limit, "the wheel wears out and pits; take a larger module or a better bronze"
+  check root <= root_limit, "the teeth of the wheel break; take a larger module or a better bronze"
+  check contact_peak <= contact_peak_limit, "the wheel is dented at the start; take a larger module or start it softly"
+  check root_peak <= root_peak_limit, "the teeth break at the start; take a larger module or start it softly"
+  check if(must_hold, mesh.lead_angle, 0 deg) <= mesh.friction_angle, "the load can turn the worm back; take one start and a larger q, or add a brake"
+}
+
+part worm_load {
+  about = "the sum behind worm_strength without its verdict, to try one size after another; fits says whether the wheel holds"
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in module: length
+  in teeth: number
+  in starts = 2
+  in q = 10
+  in shift = 0
+  in width = if(starts < 3, 0.75, 0.67) * module * (q + 2)
+  in metal = "CuSn10P mould"
+  in worm = "ground"
+  in peak = 2
+  in contact_share = 1
+  in root_share = 1
+  in reversing = false
+  in must_hold = false
+  in load_factor = min(1.3, max(1.1, if(mesh.slip < 3 mps, 1 + mesh.slip / (15 mps), 1.2 + (mesh.slip - 3 mps) / (45 mps))))
+  in contact_limit = if(row.rim == "tin", tin_limit, table_limit)
+  in root_limit = if(row.rim == "iron", if(reversing, 0.075, 0.12) * row.yield, root_life * if(reversing, 0.16 * row.tensile, 0.25 * row.tensile + 0.08 * row.yield))
+
+  let metals = [
+    { name = "CuSn10P sand", rim = "tin", tensile = 230 MPa, yield = 140 MPa, slip = 24 mps },
+    { name = "CuSn10P mould", rim = "tin", tensile = 275 MPa, yield = 200 MPa, slip = 24 mps },
+    { name = "CuSn10NiP spun", rim = "tin", tensile = 285 MPa, yield = 165 MPa, slip = 24 mps },
+    { name = "CuSn5Zn5Pb5 mould", rim = "tin", tensile = 200 MPa, yield = 90 MPa, slip = 12 mps },
+    { name = "CuAl9Fe4 sand", rim = "bronze", tensile = 425 MPa, yield = 195 MPa, slip = 5 mps },
+    { name = "CuAl9Fe4 mould", rim = "bronze", tensile = 500 MPa, yield = 230 MPa, slip = 5 mps },
+    { name = "CuAl10Fe4Ni4 mould", rim = "bronze", tensile = 650 MPa, yield = 430 MPa, slip = 5 mps },
+    { name = "GG15 sand", rim = "iron", tensile = 150 MPa, yield = 315 MPa, slip = 2 mps },
+  ]
+  row = pick(metals, "name", metal)
+  mesh = worm_mesh { torque = torque, speed = speed, module = module, teeth = teeth, starts = starts, q = q, shift = shift, rim = row.rim, worm = worm }
+  tip_d = module * (q + 2)
+  turns = speed / mesh.ratio * hours / (1 turn)
+  life = (10000000 / min(max(turns * contact_share, 10000000), 250000000))^(1 / 8)
+  root_life = (1000000 / min(max(turns * root_share, 1000000), 250000000))^(1 / 9)
+  let tin_limit = if(worm == "ground", 0.9, 0.75) * row.tensile * life * allowed.tin
+  allowed = worm_limits { slip = mesh.slip, worm = worm }
+  let table_limit = if(row.rim == "iron", allowed.iron, allowed.bronze)
+
+  contact = 170 / teeth * sqrt(((teeth + q) / mesh.centre)^3 * torque * load_factor / q * 1 MPa)
+  least_centre = (teeth + q) * ((170 / teeth / contact_limit)^2 * torque * load_factor / q * 1 MPa)^(1 / 3)
+  least_module = 2 * least_centre / (q + teeth + 2 * shift)
+  let virtual = min(max(teeth / cos(mesh.lead_angle)^3, 20), 300)
+  shape = worm_form { virtual = virtual }
+  form = shape.form
+  root = 1.4 * torque * form * load_factor / (width * mesh.wheel_d * module * cos(mesh.lead_angle))
+  contact_peak = contact * sqrt(peak)
+  contact_peak_limit = if(row.rim == "tin", 4 * row.yield, if(row.rim == "bronze", 2 * row.yield, 1.5 * contact_limit))
+  root_peak = root * peak
+  root_peak_limit = if(row.rim == "iron", 0.6 * row.tensile, 0.8 * row.yield)
+  fits = teeth >= 26 and teeth <= 80 and abs(shift) <= 0.7 and q >= 0.25 * teeth and width <= if(starts < 3, 0.75, 0.67) * tip_d + 0.1 mm and mesh.slip <= row.slip and contact <= contact_limit and root <= root_limit and contact_peak <= contact_peak_limit and root_peak <= root_peak_limit and if(must_hold, mesh.lead_angle, 0 deg) <= mesh.friction_angle
+}
+
+part worm_force {
+  about = "the forces on a worm and its wheel: around, apart and along each shaft; they load the shafts and bearings; what is around one pushes along the other"
+  in torque: torque
+  in wheel_d: length
+  in lead_angle: angle
+  in friction_angle: angle
+  in pressure = 20 deg
+
+  source = "balance of the forces where thread and tooth touch, friction included; torque is on the wheel"
+  let signs = { torque = "T_2", wheel_d = "d_2", lead_angle = "gamma_w", friction_angle = "phi", pressure = "alpha", wheel_tangential = "F_t2", wheel_axial = "F_a2", worm_tangential = "F_t1", worm_axial = "F_a1", radial = "F_r" }
+  let notes = { worm_axial = "what turns the wheel pushes the worm along its axis; its bearing must hold all of it" }
+  wheel_tangential = 2 * torque / wheel_d
+  wheel_axial = wheel_tangential * tan(lead_angle + friction_angle)
+  worm_tangential = wheel_axial
+  worm_axial = wheel_tangential
+  radial = wheel_tangential * cos(friction_angle) * cos(lead_angle) * tan(pressure) / cos(lead_angle + friction_angle)
+}
+
+part worm_heat {
+  about = "how hot the oil of a worm gearbox gets in steady running, in plain degrees C; loss is the power turned to heat, duty the share of full load over time; cooling is 9 in a closed room to 17 W/m^2/K in moving air; fan is what the ribs under a fan give off, in W/m^2/K"
+  in loss: power
+  in centre: length
+  in area = 23 * centre^2
+  in cooling = 13 W/m^2/K
+  in fan = 0 W/m^2/K
+  in frame = 0.25
+  in duty = 1
+  in room = 25
+  in limit = 80
+
+  source = "S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, section 3.3.4: the heat lost to the oil leaves through the walls, 9 to 17 W/m^2/K, oil up to 80 to 95 C; area is 20 centre^2 and 15 % for ribs, frame is the share that leaves through the base; give fan from the maker of the fan"
+  let signs = { loss = "P_m", centre = "a_w", area = "A", cooling = "K_t", fan = "K_tq", frame = "psi", duty = "beta", room = "t_0", oil = "t_d", limit = "[t_d]", least_area = "A_min" }
+  let notes = { oil = "lost power heats the oil until the walls give off as much; hot oil gets thin and fails" }
+  carried = if(fan > 0 W/m^2/K, 0.7 * cooling * (1 + frame) + 0.3 * fan, cooling * (1 + frame))
+  oil = room + loss * duty / (carried * area) / (1 K)
+  least_area = loss * duty / (carried * (limit - room) * 1 K)
+  check oil <= limit, "the oil gets too hot; give the housing more area or ribs, add a fan, or take more starts to waste less power"
+}

@@ -6,4 +6,4 @@ Engineering runs on tables: threads, fits, bearings, materials. A wrong or borro
 - A row goes in only when we may publish it. A formula from a textbook is fine. A copied table from one is not.
 - A maker's part carries the maker's name and the page the numbers came from.
 - A value nobody can source is left out. Arc then asks for it.
-- Fonts and data with their own licence are listed in `NOTICE`, added with the first of them.
+- Fonts, data and crates of others are listed with their licences in `NOTICE`; `just notice` writes it anew.

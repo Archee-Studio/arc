@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule iso76_hertzian_stress_limit {
+  for x in brg_hertz_stress
+  where x.p0_mpa >= 0 and (x.kind == "ball" or x.kind == "roller" or x.kind == "self_aligning_ball")
+  check x.p0_mpa <= if(x.kind == "ball", 4200.0, if(x.kind == "roller", 4000.0, 4600.0))
+  say "ISO 76 Hertzian stress (BRGP-001): p0 exceeds 4200 ball / 4000 roller / 4600 self-aligning MPa; https://cdn.standards.iteh.ai/samples/38101/8a5eb172f0aa453a800c49fada9b6d2c/SIST-ISO-76-2006.pdf"
+}
+
+rule iso76_plastic_deformation {
+  for x in brg_perm_deformation
+  where x.d_w_mm > 0 and x.delta_perm_mm >= 0
+  check x.delta_perm_mm <= 0.0001 * x.d_w_mm
+  say "ISO 76 plastic indentation (BRGP-002): permanent deformation exceeds 0.0001*D_w; https://cdn.standards.iteh.ai/samples/38101/8a5eb172f0aa453a800c49fada9b6d2c/SIST-ISO-76-2006.pdf"
+}
+
+rule dgbb_ndm_speed_factor {
+  for x in dgbb_speed_factor
+  where x.d_bore_mm > 0 and x.d_outer_mm > x.d_bore_mm and x.n_rpm >= 0 and (x.lube == "grease" or x.lube == "oil_bath" or x.lube == "oil_jet")
+  check (x.n_rpm * 0.5 * (x.d_bore_mm + x.d_outer_mm)) <= if(x.lube == "grease", 450000.0, if(x.lube == "oil_bath", 700000.0, 1200000.0))
+  say "DGBB speed factor n*dm (BRGP-003): exceeds 450k grease / 700k oil bath / 1.2M oil jet mm*rpm; https://www.nsk.com/content/dam/nsk/am/en_us/documents/bearings-americas/TI%20Limiting%20Speed.pdf"
+}
+
+rule trb_ndm_speed_factor {
+  for x in trb_speed_factor
+  where x.d_bore_mm > 0 and x.d_outer_mm > x.d_bore_mm and x.n_rpm >= 0 and (x.lube == "grease" or x.lube == "oil_bath" or x.lube == "oil_jet")
+  check (x.n_rpm * 0.5 * (x.d_bore_mm + x.d_outer_mm)) <= if(x.lube == "grease", 260000.0, if(x.lube == "oil_bath", 400000.0, 600000.0))
+  say "TRB speed factor n*dm (BRGP-004): exceeds 260k grease / 400k oil bath / 600k oil jet mm*rpm; https://www.ahrinternational.com/PDF_catalogues/NTN/limspeed.pdf"
+}
+
+rule crb_ndm_speed_factor {
+  for x in crb_speed_factor
+  where x.d_bore_mm > 0 and x.d_outer_mm > x.d_bore_mm and x.n_rpm >= 0 and (x.lube == "grease" or x.lube == "oil_bath" or x.lube == "oil_jet")
+  check (x.n_rpm * 0.5 * (x.d_bore_mm + x.d_outer_mm)) <= if(x.lube == "grease", 450000.0, if(x.lube == "oil_bath", 700000.0, 1100000.0))
+  say "CRB speed factor n*dm (BRGP-005): exceeds 450k grease / 700k oil bath / 1.1M oil jet mm*rpm; https://www.nsk.com/content/dam/nsk/am/en_us/documents/bearings-americas/TI%20Limiting%20Speed.pdf"
+}
+
+rule acbb_srb_ndm_speed_factor {
+  for x in special_speed_factor
+  where x.d_m_mm > 0 and x.n_rpm >= 0 and (x.mode == "acbb40_grease" or x.mode == "acbb40_oil_bath" or x.mode == "spindle_air_oil" or x.mode == "srb_oil_bath")
+  check (x.n_rpm * x.d_m_mm) <= if(x.mode == "acbb40_grease", 350000.0, if(x.mode == "acbb40_oil_bath", 550000.0, if(x.mode == "spindle_air_oil", 2000000.0, 350000.0)))
+  say "ACBB/SRB speed factor (BRGP-006): n*dm exceeds lube/architecture thermal ceiling; https://www.gmn.de/en/bearings/spindle-bearings/engineering/speed/"
+}
+
+rule helical_gear_bearing_forces {
+  for x in helical_mesh_force
+  where x.d_p_mm > 0 and x.torque_nm >= 0 and x.beta_deg >= 0 and x.beta_deg < 45.0 and x.alpha_n_deg > 0 and x.alpha_n_deg < 45.0
+  check abs(x.f_t_n - (2000.0 * x.torque_nm / x.d_p_mm)) <= max(1.0, 0.01 * x.f_t_n) and abs(x.f_a_n - (x.f_t_n * tan(x.beta_deg * pi / 180.0))) <= max(1.0, 0.01 * x.f_a_n) and abs(x.f_r_n - (x.f_t_n * tan(x.alpha_n_deg * pi / 180.0) / cos(x.beta_deg * pi / 180.0))) <= max(1.0, 0.01 * x.f_r_n)
+  say "Helical mesh forces (BRGP-007): Ft/Fa/Fr mismatch with 2000*T/dp, Ft*tan(beta), Ft*tan(alpha_n)/cos(beta); https://khkgears.net/new/gear_knowledge/gear_technical_reference/gear_forces.html"
+}
+
+rule worm_shaft_thrust_coupling {
+  for x in worm_mesh_force
+  where x.d2_mm > 0 and x.t2_nm >= 0 and x.alpha_n_deg > 0 and x.alpha_n_deg < 45.0
+  check abs(x.f_a1_n - (2000.0 * x.t2_nm / x.d2_mm)) <= max(1.0, 0.01 * x.f_a1_n) and abs(x.f_r1_n - (x.f_a1_n * tan(x.alpha_n_deg * pi / 180.0))) <= max(1.0, 0.01 * x.f_r1_n)
+  say "Worm shaft thrust (BRGP-008): Fa1 must equal wheel Ft2 and Fr1 = Ft2*tan(alpha_n); https://khkgears.net/pdf/2023/worm-gears.pdf"
+}
+
+rule worm_efficiency_self_lock {
+  for x in worm_efficiency
+  where x.gamma_deg > 0 and x.gamma_deg < 60.0 and x.mu > 0 and x.mu < 0.5
+  check abs(x.eta - (tan(x.gamma_deg * pi / 180.0) * (1.0 - x.mu * tan(x.gamma_deg * pi / 180.0)) / (tan(x.gamma_deg * pi / 180.0) + x.mu))) <= 0.01 and (not (tan(x.gamma_deg * pi / 180.0) <= x.mu and x.safety_critical) or x.has_mechanical_brake)
+  say "Worm efficiency & lock (BRGP-009): eta mismatch or safety-critical self-lock lacks brake; https://khkgears.net/pdf/2023/worm-gears.pdf"
+}
+
+rule locating_tension_buckling_guard {
+  for x in shaft_axial_state
+  where x.l_compressed_mm >= 0
+  check not x.high_primary_thrust or x.in_tension or x.buckling_checked
+  say "Axial tension state (BRGP-010): high thrust should put long span in tension or check Euler buckling; https://www.mesys.ch/doc/MESYS_Shaft_Calculation.pdf"
+}
+
+rule bearing_friction_torque_heat {
+  for x in brg_friction_loss
+  where x.mu > 0 and x.p_n >= 0 and x.d_mm > 0 and x.n_rpm >= 0
+  check abs(x.m_nmm - (0.5 * x.mu * x.p_n * x.d_mm)) <= max(0.5, 0.02 * x.m_nmm) and abs(x.q_brg_w - (x.m_nmm * 2.0 * pi * x.n_rpm / 60000.0)) <= max(0.1, 0.02 * x.q_brg_w)
+  say "Bearing friction heat (BRGP-011): M = 0.5*mu*P*d and Q = M*omega/1000 W mismatch; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/operating-temperature-and-speed/bearing-friction-power-loss-and-starting-torque"
+}
+
+rule bearing_friction_coeff_table {
+  for x in brg_mu_screening
+  where x.kind == "crb" or x.kind == "thrust_ball" or x.kind == "dgbb" or x.kind == "trb" or x.kind == "srb" or x.kind == "acbb"
+  check abs(x.mu - if(x.kind == "crb", 0.0011, if(x.kind == "thrust_ball", 0.0013, if(x.kind == "dgbb", 0.0015, if(x.kind == "acbb", 0.002, 0.0018))))) <= 0.0002
+  say "Bearing friction mu (BRGP-012): screening coefficient mismatch for bearing architecture; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/operating-temperature-and-speed/bearing-friction-power-loss-and-starting-torque"
+}
+
+rule iso15312_thermal_speed_baseline {
+  for x in brg_thermal_ref
+  where x.c0_n > 0 and (x.kind == "radial" or x.kind == "thrust")
+  check abs((x.theta_r_c - x.theta_ar_c) - 50.0) <= 0.5 and abs(x.p1r_n - if(x.kind == "radial", 0.05, 0.02) * x.c0_n) <= max(1.0, 0.01 * x.p1r_n)
+  say "ISO 15312 reference (BRGP-013): baseline requires +50 K rise and P1r = 0.05/0.02*C0; https://cdn.standards.iteh.ai/samples/69112/1be64c0964114ecc9adee3488326ef3e/ISO-15312-2018.pdf"
+}
+
+rule cantilevered_pinion_overhang {
+  for x in gear_overhang
+  where x.l_span_mm > 0 and x.l_overhang_mm >= 0 and x.f_mesh_n >= 0
+  check if(x.double_helical, abs(x.f_a_net_n) <= 1.0, abs(x.f_r_near_n - (x.f_mesh_n * (x.l_span_mm + x.l_overhang_mm) / x.l_span_mm)) <= max(1.0, 0.01 * x.f_r_near_n) and (x.l_overhang_mm / x.l_span_mm) <= 0.35)
+  say "Gear overhang reaction (BRGP-014): amplified reaction mismatch, L_oh/L_span > 0.35, or double-helical thrust; https://khkgears.net/new/gear_knowledge/gear_technical_reference/mounting_accuracy_of_gears.html"
+}

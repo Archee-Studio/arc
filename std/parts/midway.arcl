@@ -1,0 +1,11 @@
+arc 0.1.0
+
+part midway {
+  about = "a wheel midway between its two bearings: the free length from the first bearing to the hub equals the one from the hub to the second (LM = PQ), so both bearings share the load of the wheel; first and second are the two free lengths, within is how far they may differ. Where only the joins settle them, write the check itself: check abs(gap(point(near.inner.end), point(wheel.start)) - gap(point(wheel.end), point(far.inner.start))) <= 1 mm. Use it only where the layout is meant to be symmetric: a shaft with two wheels, a wheel outside its bearings, or one moved toward a bearing to share a belt pull or a thrust is right without it"
+  in first: length
+  in second: length
+  in within = 1 mm
+
+  off = abs(first - second)
+  check off <= within, "the wheel is not midway between its bearings: change a spacer or a shoulder on one side until both free lengths are equal, or leave `midway` out if the shaft is not meant to be symmetric"
+}

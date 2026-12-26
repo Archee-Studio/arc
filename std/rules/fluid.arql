@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule hydraulic_cylinder_euler_buckling {
+  for x in hydraulic_cylinder
+  where x.d_rod_mm > 0 and x.l_k_mm > 0 and x.e_mpa > 0 and x.nu_safety > 0
+  check x.nu_safety >= 3.5 and x.f_push_n <= ((pi^2) * x.e_mpa * (pi * (x.d_rod_mm^4) / 64.0)) / (x.nu_safety * (x.l_k_mm^2))
+  say "Cylinder rod buckling (FLD-001): nu >= 3.5 and F_push <= pi^2*E*I/(nu*L_K^2) per ISO 6020-2; https://agirossi.de/wp-content/uploads/2024/08/ISO6020_2_EN.pdf"
+}
+
+rule hydraulic_cylinder_effective_length {
+  for x in hydraulic_cylinder
+  where x.l_extended_mm > 0 and (x.mount_type == "fixed_free" or x.mount_type == "pinned_pinned" or x.mount_type == "fixed_pinned" or x.mount_type == "fixed_fixed")
+  check abs(x.l_k_mm - x.l_extended_mm * if(x.mount_type == "fixed_free", 2.0, if(x.mount_type == "pinned_pinned", 1.0, if(x.mount_type == "fixed_pinned", 0.7, 0.5)))) <= 0.1
+  say "Cylinder effective length (FLD-002): L_K = K*L_ext with K = 2.0/1.0/0.7/0.5 per ISO 6020-2; https://agirossi.de/wp-content/uploads/2024/08/ISO6020_2_EN.pdf"
+}
+
+rule hydraulic_rod_slenderness_regime {
+  for x in hydraulic_cylinder
+  where x.d_rod_mm > 0 and x.l_k_mm > 0 and x.lambda_g > 0
+  check x.buckling_method == if((4.0 * x.l_k_mm / x.d_rod_mm) <= x.lambda_g, "tetmajer", "euler")
+  say "Rod slenderness regime (FLD-003): lambda = 4*L_K/d <= lambda_g requires Tetmajer, not Euler; https://airlinemedia.airlinehyd.com/Literature/Manufacturer_Catalogs/Bosch%20Rexroth/Hydraulic%20Cylinder%20ISO%20Industrial%20Type.pdf"
+}
+
+rule manifold_material_pressure_cap {
+  for x in hydraulic_manifold
+  where x.p_max_bar > 0
+  check (x.material == "Al_6061_T6" and x.p_max_bar <= 210.0) or (x.material == "ductile_iron" and x.p_max_bar <= 350.0) or (x.material == "steel" and x.p_max_bar <= 500.0)
+  say "Manifold material cap (FLD-004): Al 6061-T6 <=210 bar, ductile iron <=350 bar, steel <=500 bar; https://isohydraulic.com/hydraulic-manifold-design-guide/"
+}
+
+rule manifold_min_ligament_thickness {
+  for x in hydraulic_manifold
+  where x.p_max_bar > 0
+  check x.t_ligament_mm >= if(x.p_max_bar <= 210.0, 3.0, 5.0)
+  say "Manifold ligament thickness (FLD-005): >=3.0 mm at <=210 bar, >=5.0 mm above 210 bar; https://adifferhydraulics.com/hydraulic-manifold-block-drawing-checklist/"
+}
+
+rule manifold_lame_wall_thickness {
+  for x in hydraulic_manifold
+  where x.d_bore_mm > 0 and x.sigma_allow_mpa > 0 and x.p_max_bar > 0
+  check x.sigma_allow_mpa > (x.p_max_bar / 10.0) and x.t_wall_mm >= (x.d_bore_mm / 2.0) * (sqrt((x.sigma_allow_mpa + (x.p_max_bar / 10.0)) / (x.sigma_allow_mpa - (x.p_max_bar / 10.0))) - 1.0)
+  say "Manifold Lame wall (FLD-006): t >= a*(sqrt((sigma+P)/(sigma-P)) - 1); https://isohydraulic.com/hydraulic-manifold-design-guide/"
+}
+
+rule hydraulic_line_velocity {
+  for x in hydraulic_line
+  where x.d_mm > 0 and x.q_lmin > 0 and (x.line_role == "suction" or x.line_role == "return" or x.line_role == "pressure")
+  check ((21.22 * x.q_lmin) / (x.d_mm^2)) <= if(x.line_role == "suction", 1.2, if(x.line_role == "return", 3.0, 8.0))
+  say "Hydraulic line velocity (FLD-007): v = 21.22*Q/d^2 <= 1.2 suction, 3.0 return, 8.0 m/s pressure (ISO 4413); https://hos.co.uk/wp-content/uploads/sites/9/2024/05/Parker-Performance-Data.pdf"
+}
+
+rule iso4401_valve_interface {
+  for x in iso4401_valve
+  where x.size == "CETOP_03" or x.size == "CETOP_05" or x.size == "CETOP_07" or x.size == "CETOP_08"
+  check x.port_dia_mm <= if(x.size == "CETOP_03", 7.5, if(x.size == "CETOP_05", 11.2, if(x.size == "CETOP_07", 17.5, 25.0))) and x.q_lmin <= if(x.size == "CETOP_03", 80.0, if(x.size == "CETOP_05", 160.0, if(x.size == "CETOP_07", 300.0, 700.0))) and x.p_bar <= 350.0
+  say "ISO 4401 valve limits (FLD-008): port/flow/pressure exceed CETOP 03/05/07/08 interface rating; https://www.atos.com/tables/english/P005.PDF"
+}
+
+rule iso15552_pneumatic_cylinder {
+  for x in iso15552_cylinder
+  where x.bore_mm > 0
+  check x.port_thread == if(x.bore_mm == 32, "G1/8", if(x.bore_mm == 40 or x.bore_mm == 50, "G1/4", if(x.bore_mm == 63 or x.bore_mm == 80, "G3/8", if(x.bore_mm == 100 or x.bore_mm == 125, "G1/2", if(x.bore_mm == 160 or x.bore_mm == 200, "G3/4", ""))))) and x.rod_thread == if(x.bore_mm == 32, "M10x1.25", if(x.bore_mm == 40, "M12x1.25", if(x.bore_mm == 50 or x.bore_mm == 63, "M16x1.5", if(x.bore_mm == 80 or x.bore_mm == 100, "M20x1.5", if(x.bore_mm == 125, "M27x2", if(x.bore_mm == 160 or x.bore_mm == 200, "M36x2", ""))))))
+  say "ISO 15552 pneumatic cylinder (FLD-009): bore/port/rod threads must match ISO 15552 table; https://www.festo.com/media/catalog/202856_documentation.pdf"
+}
+
+rule hydraulic_tube_min_bend_radius {
+  for x in hydraulic_tube
+  where x.od_mm > 0
+  check x.clr_mm >= 3.0 * x.od_mm
+  say "Tube min bend radius (FLD-010): cold bend CLR must be >= 3.0*OD (ISO 8434 / Parker); http://www.fluidpowersolutions.ca/pdf/Parker%20Tube%20Metric%20Tube.pdf"
+}
+
+rule hydraulic_tube_straight_and_hardness {
+  for x in hydraulic_tube
+  where x.od_mm > 0 and (x.material == "CS" or x.material == "SS")
+  check x.l_straight_mm >= 2.0 * x.od_mm and x.hardness_hrb <= if(x.material == "CS", 72.0, 90.0)
+  say "Tube straight/hardness (FLD-011): straight >= 2.0*OD before bend; CS <=72 HRB, SS <=90 HRB; https://www.swagelok.com/downloads/webcatalogs/en/ms-01-107.pdf"
+}
+
+rule hydraulic_reservoir_volume {
+  for x in hydraulic_reservoir
+  where x.q_lmin > 0
+  check if(x.application == "industrial", x.volume_l >= 3.0 * x.q_lmin and x.volume_l <= 5.0 * x.q_lmin, x.volume_l >= 1.0 * x.q_lmin and x.volume_l <= 2.0 * x.q_lmin)
+  say "Hydraulic reservoir volume (FLD-012): industrial 3..5*Q, mobile 1..2*Q (ISO 4413); https://hos.co.uk/wp-content/uploads/sites/9/2024/05/Parker-Performance-Data.pdf"
+}
+
+rule hydraulic_hose_burst_factor {
+  for x in hydraulic_hose
+  where x.p_work_bar > 0
+  check (x.p_burst_bar / x.p_work_bar) >= 4.0
+  say "Hydraulic hose burst factor (FLD-013): P_burst / P_work must be >= 4.0 (ISO 4413 / ISO 17165); https://www.henghuahose.com/working-pressure-vs-burst-pressure/"
+}

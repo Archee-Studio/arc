@@ -1,0 +1,281 @@
+arc 0.1.0
+
+use std/bearing
+use std/fit
+use std/joint
+use std/life
+use std/roller
+
+part shaft_least {
+  about = "the least diameter of a round steel shaft under bending moment and torque, by fatigue and by the highest load; notch and notch_shear are the stress concentration there: 2.14 and 3 at a key slot, 2.7 and 2.2 at a sharp shoulder, 1.7 and 1.5 at a round one"
+  in moment: torque
+  in torque = 0 Nm
+  in tensile = 600 MPa
+  in yield = 0.55 * tensile
+  in notch = 2.14
+  in notch_shear = 3
+  in safety = 1.5
+  in peak = 1
+
+  source = "Shigley's Mechanical Engineering Design, DE-Goodman with Marin factors, table 7-1 for the notches, distortion energy for the peak"
+  let signs = { moment = "M", torque = "T", tensile = "sigma_b", yield = "sigma_ch", notch = "K_sigma", notch_shear = "K_tau", safety = "[s]", peak = "K_qt", d = "d_min" }
+  let plain = min(0.5 * tensile, 700 MPa) * min(1, 4.51 * (tensile / 1 MPa)^-0.265)
+  let bend = 32 * notch * moment * safety / (pi * plain)
+  let twist = sqrt(3) * 16 * notch_shear * torque * safety / (pi * tensile)
+  let a = (bend / 0.6 + twist)^(1 / 3) / 1 mm
+  let b = (bend / size_factor_a + twist)^(1 / 3) / 1 mm
+  let c = (bend / size_factor_b + twist)^(1 / 3) / 1 mm
+  let size_factor_a = if(a <= 51, 1.24 * max(a, 2.79)^-0.107, 1.51 * a^-0.157)
+  let size_factor_b = if(b <= 51, 1.24 * max(b, 2.79)^-0.107, 1.51 * b^-0.157)
+  let still = (32 * peak * sqrt(moment^2 + 0.75 * torque^2) * safety / (pi * yield))^(1 / 3)
+  d = max(c * 1 mm, still)
+}
+
+part bearing_try {
+  about = "one pair of equal bearings on a shaft tried against its loads, ball or tapered; holds says whether both last, whichever way the shaft is pushed"
+  in size: text
+  in code: number
+  in least: length
+  in first: force
+  in second: force
+  in axial: force
+  in speed: rate
+  in hours: time
+  in shock: number
+  in peak: number
+
+  rating = bearing_rating { size = size }
+  d = code * 5 mm
+  let own = if(rating.y > 0, 0.83 * rating.e, 0)
+  let push = abs(axial)
+  let pair_second = if(second > 0 N, max(own * second, own * first + push), 0 N)
+  let push_first = if(rating.y > 0, max(own * first, own * second + push), push)
+  let push_second = if(rating.y > 0, pair_second, push)
+  one = bearing_wear { size = size, speed = speed, radial = first, axial = push_first, hours = hours, shock = shock, peak = peak }
+  two = bearing_wear { size = size, speed = speed, radial = second, axial = push_second, hours = hours, shock = shock, peak = peak }
+  life = min(one.life, two.life)
+  holds = if(one.fits and two.fits and d >= least, 1, 0)
+}
+
+part bearing_choice {
+  about = "the smallest pair of equal bearings that holds: least is the thinnest seat the shaft allows, first and second the radial load on each, axial the push of the shaft either way; kind is auto, ball or taper; give size to judge one of your own"
+  in least: length
+  in most = 100 mm
+  in first: force
+  in second: force
+  in axial = 0 N
+  in speed: rate
+  in hours: time
+  in shock = 1.3
+  in peak = 1
+  in kind = "auto"
+  in size = "auto"
+  in trial = false
+
+  let n = min(max(ceil(least / 5 mm, 1), 4), 30)
+  let c0 = if(n <= 20, n, min(ceil(n / 2, 1) * 2, 24))
+  let n0 = "62" + if(c0 < 10, "0", "") + c0
+  t0 = bearing_try { size = n0, code = c0, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c1 = if(n <= 18, n, min(ceil(n / 2, 1) * 2, 24))
+  let n1 = "63" + if(c1 < 10, "0", "") + c1
+  t1 = bearing_try { size = n1, code = c1, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c2 = if(n + 1 <= 20, n + 1, min(ceil((n + 1) / 2, 1) * 2, 24))
+  let n2 = "62" + if(c2 < 10, "0", "") + c2
+  t2 = bearing_try { size = n2, code = c2, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c3 = if(n + 1 <= 18, n + 1, min(ceil((n + 1) / 2, 1) * 2, 24))
+  let n3 = "63" + if(c3 < 10, "0", "") + c3
+  t3 = bearing_try { size = n3, code = c3, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c4 = if(n + 2 <= 20, n + 2, min(ceil((n + 2) / 2, 1) * 2, 24))
+  let n4 = "62" + if(c4 < 10, "0", "") + c4
+  t4 = bearing_try { size = n4, code = c4, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c5 = if(n + 2 <= 18, n + 2, min(ceil((n + 2) / 2, 1) * 2, 24))
+  let n5 = "63" + if(c5 < 10, "0", "") + c5
+  t5 = bearing_try { size = n5, code = c5, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c6 = if(n <= 22, n, min(ceil(n / 2, 1) * 2, 30))
+  let n6 = "302" + if(c6 < 10, "0", "") + c6
+  t6 = bearing_try { size = n6, code = c6, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c7 = min(n, 16)
+  let n7 = "323" + if(c7 < 10, "0", "") + c7
+  t7 = bearing_try { size = n7, code = c7, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c8 = if(n + 1 <= 22, n + 1, min(ceil((n + 1) / 2, 1) * 2, 30))
+  let n8 = "302" + if(c8 < 10, "0", "") + c8
+  t8 = bearing_try { size = n8, code = c8, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c9 = min(n + 1, 16)
+  let n9 = "323" + if(c9 < 10, "0", "") + c9
+  t9 = bearing_try { size = n9, code = c9, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c10 = if(n + 4 <= 20, n + 4, min(ceil((n + 4) / 2, 1) * 2, 24))
+  let n10 = "62" + if(c10 < 10, "0", "") + c10
+  t10 = bearing_try { size = n10, code = c10, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c11 = if(n + 4 <= 18, n + 4, min(ceil((n + 4) / 2, 1) * 2, 24))
+  let n11 = "63" + if(c11 < 10, "0", "") + c11
+  t11 = bearing_try { size = n11, code = c11, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c12 = if(n + 6 <= 18, n + 6, min(ceil((n + 6) / 2, 1) * 2, 24))
+  let n12 = "63" + if(c12 < 10, "0", "") + c12
+  t12 = bearing_try { size = n12, code = c12, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c13 = min(n + 3, 16)
+  let n13 = "323" + if(c13 < 10, "0", "") + c13
+  t13 = bearing_try { size = n13, code = c13, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c14 = if(n + 9 <= 18, n + 9, min(ceil((n + 9) / 2, 1) * 2, 24))
+  let n14 = "63" + if(c14 < 10, "0", "") + c14
+  t14 = bearing_try { size = n14, code = c14, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c15 = if(n + 9 <= 20, n + 9, min(ceil((n + 9) / 2, 1) * 2, 24))
+  let n15 = "62" + if(c15 < 10, "0", "") + c15
+  t15 = bearing_try { size = n15, code = c15, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c16 = if(n + 2 <= 22, n + 2, min(ceil((n + 2) / 2, 1) * 2, 30))
+  let n16 = "302" + if(c16 < 10, "0", "") + c16
+  t16 = bearing_try { size = n16, code = c16, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c17 = if(n + 4 <= 22, n + 4, min(ceil((n + 4) / 2, 1) * 2, 30))
+  let n17 = "302" + if(c17 < 10, "0", "") + c17
+  t17 = bearing_try { size = n17, code = c17, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let c18 = if(n + 6 <= 22, n + 6, min(ceil((n + 6) / 2, 1) * 2, 30))
+  let n18 = "302" + if(c18 < 10, "0", "") + c18
+  t18 = bearing_try { size = n18, code = c18, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  let ball = if(kind == "taper", 0, 1)
+  let cone = if(kind == "ball", 0, 1)
+  let rows = [
+    { holds = t0.holds * ball * if(t0.d <= most, 1, 0), name = n0 },
+    { holds = t1.holds * ball * if(t1.d <= most, 1, 0), name = n1 },
+    { holds = t2.holds * ball * if(t2.d <= most, 1, 0), name = n2 },
+    { holds = t3.holds * ball * if(t3.d <= most, 1, 0), name = n3 },
+    { holds = t4.holds * ball * if(t4.d <= most, 1, 0), name = n4 },
+    { holds = t5.holds * ball * if(t5.d <= most, 1, 0), name = n5 },
+    { holds = t6.holds * cone * if(t6.d <= most, 1, 0), name = n6 },
+    { holds = t7.holds * cone * if(t7.d <= most, 1, 0), name = n7 },
+    { holds = t8.holds * cone * if(t8.d <= most, 1, 0), name = n8 },
+    { holds = t9.holds * cone * if(t9.d <= most, 1, 0), name = n9 },
+    { holds = t10.holds * ball * if(t10.d <= most, 1, 0), name = n10 },
+    { holds = t11.holds * ball * if(t11.d <= most, 1, 0), name = n11 },
+    { holds = t12.holds * ball * if(t12.d <= most, 1, 0), name = n12 },
+    { holds = t13.holds * cone * if(t13.d <= most, 1, 0), name = n13 },
+    { holds = t14.holds * ball * if(t14.d <= most, 1, 0), name = n14 },
+    { holds = t15.holds * ball * if(t15.d <= most, 1, 0), name = n15 },
+    { holds = t16.holds * cone * if(t16.d <= most, 1, 0), name = n16 },
+    { holds = t17.holds * cone * if(t17.d <= most, 1, 0), name = n17 },
+    { holds = t18.holds * cone * if(t18.d <= most, 1, 0), name = n18 },
+    { holds = 1, name = if(kind == "taper", if(t9.d >= least and t9.d <= most, n9, if(t8.d <= most, n8, n6)), if(t14.d <= most, n14, n5)) },
+  ]
+  let found = pick(rows, "holds", 1)
+  name = if(size == "auto", found.name, size)
+  rating = bearing_rating { size = name }
+  taper = rating.y > 0
+  ring = bearing_size { size = if(taper, "6208", name) }
+  wedge = taper_bearing_size { size = if(taper, name, "30208") }
+  d = if(taper, wedge.d, ring.d)
+  outside = if(taper, wedge.outside, ring.outside)
+  width = if(taper, wedge.width, ring.width)
+  last = bearing_try { size = name, code = d / 5 mm, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
+  life = last.life
+  holds = last.holds == 1 and d <= most
+  let life_txt = "" + round(life / 1 h, if(life < 100 h, 1, 100)) + " h"
+  why = "bearing " + name + if(holds, " is the first that lasts, from the smallest up: " + life_txt + " of " + round(hours / 1 h, 100) + " h wanted, on a seat of at least " + ceil(least / 1 mm, 1) + " mm", if(d < least, " bore " + round(d / 1 mm, 1) + " mm is smaller than the " + ceil(least / 1 mm, 1) + " mm seat needed (life " + life_txt + ")", if(d > most, " bore " + round(d / 1 mm, 1) + " mm exceeds the " + floor(most / 1 mm, 1) + " mm space limit", if(last.one.still > rating.static or last.two.still > rating.static, " fails static load rating (peak dents raceway)", " is too weak on life: " + life_txt + " of " + round(hours / 1 h, 100) + " h wanted"))))
+  check kind == "auto" or kind == "ball" or kind == "taper", "kind is auto, ball or taper"
+  check trial or d >= least, "the shaft breaks at the seat of this bearing; take one with a larger bore"
+  check trial or d <= most, "the bearing is too large for its place; use a stronger steel, or give the place more room"
+  check trial or life >= hours, "no bearing of the series 62, 63, 302 and 323 near this bore lasts; make the wheels larger so they push less, bring the bearings closer, or put two in a row"
+  check trial or (last.one.still <= rating.static and last.two.still <= rating.static), "the peak dents the raceway; take a larger bearing or a softer start"
+}
+
+part seat_choice {
+  about = "the seat of a hub that holds its torque: one parallel key or two on the diameter from least up, where no key holds a straight spline, and where none does a press fit H7/s6; length is the hub, most the largest seat there is room for; form is auto, key, spline or press; press = false keeps to a fit that comes off by hand; give d or keys to judge your own"
+  in least: length
+  in length: length
+  in torque: torque
+  in most = 1 m
+  in load = "light"
+  in hub = "steel"
+  in step = 5 mm
+  in d = 0 mm
+  in keys = 0
+  in form = "auto"
+  in press = true
+  in spline_limit = 80 MPa assumed "a fixed spline, heat treated, under medium shocks"
+  in trial = false
+
+  source = "keys as in key_stress; splines with three quarters of the teeth carrying, sizes of ISO 14, medium series"
+  let signs = { least = "d_min", length = "l_m", torque = "T", most = "d_max", size = "d", count = "z", spline_limit = "[p]", least_length = "l_min" }
+  let notes = { count = "one key where it holds, two half a turn apart where it does not" }
+  let base = if(d > 0 mm, d, ceil(least, step))
+  run = floor(length - 8 mm, 2 mm)
+  k0 = key_load { d = base, length = run, torque = torque, load = load, hub = hub, keys = 1 }
+  k1 = key_load { d = base + 5 mm, length = run, torque = torque, load = load, hub = hub, keys = 1 }
+  k2 = key_load { d = base + 10 mm, length = run, torque = torque, load = load, hub = hub, keys = 1 }
+  k3 = key_load { d = base, length = run, torque = torque, load = load, hub = hub, keys = 2 }
+  k4 = key_load { d = base + 5 mm, length = run, torque = torque, load = load, hub = hub, keys = 2 }
+  k5 = key_load { d = base + 10 mm, length = run, torque = torque, load = load, hub = hub, keys = 2 }
+  k6 = key_load { d = base + 20 mm, length = run, torque = torque, load = load, hub = hub, keys = 2 }
+  k7 = key_load { d = base + 30 mm, length = run, torque = torque, load = load, hub = hub, keys = 2 }
+  k8 = key_load { d = base + 40 mm, length = run, torque = torque, load = load, hub = hub, keys = 2 }
+  let free = if(d > 0 mm, 0, 1)
+  let rows = [
+    { ok = if(k0.fits and base <= most and (keys == 0 or keys == 1), 1, 0), d = base, keys = 1 },
+    { ok = if(k1.fits and base + 5 mm <= most and (keys == 0 or keys == 1), 1, 0) * free, d = base + 5 mm, keys = 1 },
+    { ok = if(k2.fits and base + 10 mm <= most and (keys == 0 or keys == 1), 1, 0) * free, d = base + 10 mm, keys = 1 },
+    { ok = if(k3.fits and base <= most and (keys == 0 or keys == 2), 1, 0), d = base, keys = 2 },
+    { ok = if(k4.fits and base + 5 mm <= most and (keys == 0 or keys == 2), 1, 0) * free, d = base + 5 mm, keys = 2 },
+    { ok = if(k5.fits and base + 10 mm <= most and (keys == 0 or keys == 2), 1, 0) * free, d = base + 10 mm, keys = 2 },
+    { ok = if(k6.fits and base + 20 mm <= most and (keys == 0 or keys == 2), 1, 0) * free, d = base + 20 mm, keys = 2 },
+    { ok = if(k7.fits and base + 30 mm <= most and (keys == 0 or keys == 2), 1, 0) * free, d = base + 30 mm, keys = 2 },
+    { ok = if(k8.fits and base + 40 mm <= most and (keys == 0 or keys == 2), 1, 0) * free, d = base + 40 mm, keys = 2 },
+    { ok = 1, d = base, keys = 0 },
+  ]
+  let found = pick(rows, "ok", 1)
+  let want = torque / (0.75 * spline_limit * max(length, 1 mm))
+  let splines = [
+    { ok = if(want <= 350 mm^2 and least <= 32 mm and most >= 38 mm, 1, 0), name = "8x32x38", d = 38 mm },
+    { ok = if(want <= 390 mm^2 and least <= 36 mm and most >= 42 mm, 1, 0), name = "8x36x42", d = 42 mm },
+    { ok = if(want <= 450 mm^2 and least <= 42 mm and most >= 48 mm, 1, 0), name = "8x42x48", d = 48 mm },
+    { ok = if(want <= 700 mm^2 and least <= 46 mm and most >= 54 mm, 1, 0), name = "8x46x54", d = 54 mm },
+    { ok = if(want <= 784 mm^2 and least <= 52 mm and most >= 60 mm, 1, 0), name = "8x52x60", d = 60 mm },
+    { ok = if(want <= 968 mm^2 and least <= 56 mm and most >= 65 mm, 1, 0), name = "8x56x65", d = 65 mm },
+    { ok = if(want <= 1206 mm^2 and least <= 62 mm and most >= 72 mm, 1, 0), name = "8x62x72", d = 72 mm },
+    { ok = if(want <= 1732 mm^2 and least <= 72 mm and most >= 82 mm, 1, 0), name = "10x72x82", d = 82 mm },
+    { ok = if(want <= 1958 mm^2 and least <= 82 mm and most >= 92 mm, 1, 0), name = "10x82x92", d = 92 mm },
+    { ok = if(want <= 2182 mm^2 and least <= 92 mm and most >= 102 mm, 1, 0), name = "10x92x102", d = 102 mm },
+    { ok = if(want <= 2408 mm^2 and least <= 102 mm and most >= 112 mm, 1, 0), name = "10x102x112", d = 112 mm },
+    { ok = if(want <= 3555 mm^2 and least <= 112 mm and most >= 125 mm, 1, 0), name = "10x112x125", d = 125 mm },
+    { ok = 1, name = "", d = base },
+  ]
+  let toothed = pick(splines, "ok", 1)
+  p0 = press_try { d = base, length = length, torque = torque }
+  p1 = press_try { d = base + 10 mm, length = length, torque = torque }
+  p2 = press_try { d = base + 20 mm, length = length, torque = torque }
+  let presses = [
+    { ok = if(p0.holds and base <= most, 1, 0), d = base }, { ok = if(p1.holds and base + 10 mm <= most, 1, 0) * free, d = base + 10 mm }, { ok = if(p2.holds and base + 20 mm <= most, 1, 0) * free, d = base + 20 mm },
+    { ok = 1, d = 0 mm },
+  ]
+  let tight = pick(presses, "ok", 1)
+  let keyed = found.keys > 0 and (form == "auto" or form == "key")
+  spline = if(keyed or form == "key" or form == "press", "", toothed.name)
+  splined = spline != ""
+  pressed = not keyed and not splined and press and form != "key" and form != "spline" and tight.d > 0 mm
+  fit = if(pressed, "s6", "k6")
+  size = if(splined, toothed.d, if(pressed, tight.d, found.d))
+  count = if(splined or pressed, 0, if(found.keys > 0, found.keys, if(keys > 0, keys, 2)))
+  proof = key_load { d = size, length = run, torque = torque, load = load, hub = hub, keys = max(count, 1) }
+  let thick = size + if(proof.fits or d > 0 mm, 0 mm, 20 mm)
+  better = key_load { d = thick, length = run, torque = torque, load = load, hub = hub, keys = 2 }
+  least_length = ceil(1.5 * torque / (thick * (better.key.height - better.key.shaft_depth) * better.pressure_limit) + better.key.width + 8 mm, 5 mm)
+  holds = splined or pressed or proof.fits
+  plan = if(splined, "spline " + spline, if(pressed, "press fit H7/s6", if(count == 1, "one key", "two keys")))
+  why = if(splined, "spline " + spline + ", since no key holds this torque in this length", if(pressed, "seat " + size / 1 mm + " mm, hub shrunk on with H7/s6 and no key, since neither two keys nor a spline carries this torque in this length", if(holds, "seat " + size / 1 mm + " mm with " + plan + ": " + round(proof.pressure / 1 MPa, 1) + " of " + round(proof.pressure_limit / 1 MPa, 1) + " MPa on the key", "nothing holds: a hub of " + least_length / 1 mm + " mm with two keys on " + thick / 1 mm + " mm would")))
+  check form == "auto" or form == "key" or form == "spline" or form == "press", "form is auto, key, spline or press"
+  check trial or size >= least, "the shaft breaks under this hub; make the seat thicker"
+  check trial or size <= most, "there is no room for a seat this thick; make the wheel in one piece with the shaft, take a larger wheel, or stronger steel"
+  check trial or holds, "no key, spline or fit allowed here carries this torque in this length; make the hub as long as least_length says, or forge a flange on the shaft"
+}
+
+part press_try {
+  in d: length
+  in length: length
+  in torque: torque
+  in hub_d = 1.6 * d
+  in friction = 0.12
+  in safety = 1.5
+
+  source = "Shigley's Mechanical Engineering Design, press and shrink fits (Lame), steel on steel at the least interference of H7/s6"
+  let signs = { d = "d", length = "l", torque = "T", hub_d = "d_2", friction = "f", safety = "k", pressure = "p", tight = "delta", carries = "F" }
+  tight = fit_limits { d = d, hole = "H7", shaft = "s6" }
+  pressure = 210 GPa * tight.interference_low * (hub_d^2 - d^2) / (2 * d * hub_d^2)
+  carries = pi * friction * pressure * d^2 * length / 2
+  holds = carries >= torque * safety
+}

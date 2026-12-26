@@ -1,0 +1,28 @@
+[package]
+name = "arc-python"
+description = "Arc from Python."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+acadrust.workspace = true
+arc.workspace = true
+arc-drawing.workspace = true
+arc-model.workspace = true
+arc-solid.workspace = true
+pyo3.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+arc-mesh.workspace = true
+
+[lints]
+workspace = true

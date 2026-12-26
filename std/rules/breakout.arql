@@ -1,0 +1,50 @@
+arc 0.1.0
+
+rule breakout_wrong_weight {
+  for b in breakout
+  where b.width_mm > 0
+  check b.width_mm >= 0.15 and b.width_mm <= 0.28
+  say "breakout line uses thin narrow 0.18-0.25 mm weight; TCVN 8-24:2002 / ISO 128-24 01.1.18"
+}
+
+rule breakout_floating_endpoint {
+  for b in breakout
+  check b.end_gap_mm <= 0.10 and b.overshoot_mm <= 0.05
+  say "breakout line endpoints must snap strictly onto the sectioned visible outline with zero overshoot; GOST 2.305-2008 6.12 / ISO 128-40 7"
+}
+
+rule breakout_coincides_with_other_line {
+  for b in breakout
+  check b.coincident_overlap_mm <= 0.50
+  say "breakout line must stay at least 1.0 mm (>4d) off collinear outlines, hidden edges, or centerlines; GOST 2.305-2008 6.12 / TCVN 8-20:2002"
+}
+
+rule breakout_wave_out_of_bounds {
+  for b in breakout
+  check b.amp_paper_mm >= 0.30 and b.amp_paper_mm <= 1.80 and b.max_bend_deg <= 65.0
+  say "breakout wave amplitude must scale to 0.45-1.50 mm on paper with smooth interior bends <= 65 deg; ISO 128-24 01.1.18"
+}
+
+rule half_section_axis_masks_edge {
+  for s in half_section
+  check s.edge_on_axis != 1 or s.wavy_offset_mm >= 1.5
+  say "half-section axis coinciding with a visible edge must shift to a wavy line offset 2-3 mm on paper; GOST 2.305-2008 6.13 / ISO 128-40 6"
+}
+
+rule dim_crosses_part_body {
+  for d in dim_line
+  check d.crosses_body != 1 and d.ext_parallel_to_hatch != 1
+  say "dimension line must not cross solid contour or hatched area and extension lines must not parallel hatching; ISO 129-1:2018 5.3 / TCVN 7583-1:2006"
+}
+
+rule oil_level_outside_cavity {
+  for o in oil_level
+  check o.protrude_mm <= 0.05
+  say "oil level line must clip strictly to inner cavity walls; GOST 2.303-68"
+}
+
+rule helical_slant_count_nonstandard {
+  for h in helical_symbol
+  check h.line_count >= 3 and h.hand_mismatch != 1
+  say "helical and worm symbols emit 3 thin continuous parallel slant lines matching helix hand; ISO 2203:1973 / TCVN 13:2008 / GOST 2.402-68 13"
+}

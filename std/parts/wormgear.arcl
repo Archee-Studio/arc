@@ -1,0 +1,286 @@
+arc 0.1.0
+
+use std/bearing
+use std/choice
+use std/fasten
+use std/key
+use std/layout
+use std/locknut
+use std/lubricate
+use std/material
+use std/ring
+use std/roller
+use std/strength
+use std/support
+use std/worm
+
+part worm_plan {
+  about = "sizes of a worm shaft that crosses above the first shaft of a split_housing, before the housing is known: give place to casing_size as cross, and the whole plan to worm_line; pair is the tapered bearing that stands twice in the cartridge, far the ball bearing that floats; side is the middle of the wheel from the inner back wall"
+  in module: length
+  in teeth: number
+  in starts = 2
+  in q = 10
+  in shift = 0
+  in pair: text
+  in far: text
+  in side: length
+  in apart = 12 mm
+  in over_cap = 0 mm
+
+  cone = taper_bearing_size { size = pair }
+  ball = bearing_size { size = far }
+  size = worm_size { module = module, starts = starts, q = q }
+  clip = circlip_size { d = ball.d }
+  length = ceil(if(starts > 2, 12.5 + 0.09 * teeth, 11 + 0.06 * teeth) * module, 1 mm)
+  centre = module * (q + teeth + 2 * shift) / 2
+  wheel = module * (teeth + 2 + 2 * shift) / 2 + 3 * module / (starts + 2)
+  let locks = [
+    { d = 25 mm, lock = 24 mm }, { d = 30 mm, lock = 27 mm }, { d = 35 mm, lock = 33 mm }, { d = 40 mm, lock = 39 mm },
+    { d = 45 mm, lock = 42 mm }, { d = 50 mm, lock = 48 mm }, { d = 55 mm, lock = 52 mm }, { d = 60 mm, lock = 56 mm },
+    { d = 65 mm, lock = 64 mm }, { d = 70 mm, lock = 68 mm }, { d = 75 mm, lock = 72 mm }, { d = 80 mm, lock = 76 mm }, { d = 85 mm, lock = 80 mm },
+  ]
+  let row = pick(locks, "d", cone.d)
+  lock = row.lock
+  nut = locknut_size { d = lock }
+  let wall = (cone.outside - cone.d) / 2
+  mouth = cone.d + 1.32 * wall - cone.width * tan(14 deg)
+  tabs_touch = mouth < nut.tips + 4 mm
+  ring = if(tabs_touch, 4 mm, 0 mm)
+  ring_why = if(tabs_touch, "the tabs of the lock washer reach the outer ring of this bearing, so a ring holds them clear", "the tabs of the lock washer turn inside the outer ring without touching it")
+  hold = 2 * cone.width + apart + max(nut.length + nut.thick + ring - cone.width + cone.cone, 6 mm) + 3 mm
+  check row.d == cone.d, "no lock nut suits this bearing; use a bore of 25 to 85 mm"
+  over = if(over_cap > 0 mm, max(size.tip_d + 2 mm, cone.outside + 4 mm, over_cap), ceil(max(cone.outside * 1.16 + 8 mm, size.tip_d + 2 mm), 5 mm))
+  wide = ball.width + clip.groove + max(3 mm, ceil(1.5 * (ball.d - clip.groove_d), 1 mm)) + 3 mm
+  space = { over = over, far = ball.outside, tip = size.tip_d / 2 }
+  place = { up = centre, side = side, over = over, far = ball.outside, wide = wide, wheel = wheel, half = length / 2, tip = size.tip_d / 2, hold = hold }
+  check cone.d < size.root_d and ball.d < size.root_d, "the bearing does not pass the root of the worm; use a smaller bearing or a larger q"
+}
+
+part worm_hold {
+  about = "the worm shaft of a split_housing from its loads, before anything is drawn: the tapered pair, the floating ball bearing and the shaft end with its keys that hold, with the reason; torque is on the wheel, speed is the worm's; end_pull is the side load on the end, never nothing: the shaft_load of a belt or chain sum or the side of coupling_choice, taken with and against the worm's own load, whichever is worse. Give pair and far to worm_plan and sized to worm_line, which works the loads out again where the bearings are built; own_pair and own_far judge bearings of your own"
+  in module: length
+  in teeth: number
+  in starts = 2
+  in q = 10
+  in shift = 0
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in share = 1
+  in shock = 1.3
+  in peak = 1
+  in end_pull = 0 N
+  in end_length = 0 mm
+  in own_pair = "auto"
+  in own_far = "auto"
+  in load = "light"
+  in steel = "40Cr"
+  in state = "usual"
+  in tensile = strength.tensile
+  in safety = 1.5
+
+  source = "a shaft on two bearings; the inner bearing of the pair taken to carry all; bending of the worm as a beam of its root diameter, kept to a hundredth of the module"
+  let signs = { module = "m", teeth = "z_2", starts = "z_1", q = "q", shift = "x", torque = "T_2", speed = "n_1", hours = "L_h", peak = "K_qt", tensile = "sigma_b", safety = "[s]", span = "l", bend = "M", thin = "d_f1", least_end = "d_min", end = "d_c" }
+  heat = treatment { name = steel, state = state }
+  strength = steel_strength { name = steel, state = heat.chosen }
+  size = worm_size { module = module, starts = starts, q = q }
+  mesh = worm_mesh { torque = torque, speed = speed, module = module, teeth = teeth, starts = starts, q = q, shift = shift }
+  force = worm_force { torque = torque, wheel_d = mesh.wheel_d, lead_angle = mesh.lead_angle, friction_angle = mesh.friction_angle }
+  let wheel = module * (teeth + 2 + 2 * shift) / 2 + 3 * module / (starts + 2) + 15 mm
+  let low = max(0 mm, mesh.centre - 1.3 * size.root_d)
+  let half = if(starts > 2, 12.5 + 0.09 * teeth, 11 + 0.06 * teeth) * module / 2
+  at = sqrt(wheel^2 - min(low, wheel)^2) + 30 mm
+  span = at + max(sqrt(wheel^2 - min(low, wheel)^2) + 5 mm, half + 15 mm) + 20 mm
+  let before = -(100 mm + end.length / 2)
+  let push = max(sqrt(force.radial^2 + force.worm_tangential^2), 1 N)
+  let pull_up = end_pull * force.radial / push
+  let pull_side = end_pull * force.worm_tangential / push
+  loads = shaft_loads { span = span, loads = [
+    { n = 1, at = at, up = force.radial, side = force.worm_tangential, turn = force.worm_axial * mesh.worm_d / 2 }, { n = 2, at = before, up = -pull_up, side = -pull_side, turn = 0 Nm }] }
+  toward = shaft_loads { span = span, loads = [
+    { n = 1, at = at, up = force.radial, side = force.worm_tangential, turn = force.worm_axial * mesh.worm_d / 2 }, { n = 2, at = before, up = pull_up, side = pull_side, turn = 0 Nm }] }
+  oiling = oil_choice { mesh = "worm", speed = mesh.slip }
+  bend = sqrt(force.radial^2 + force.worm_tangential^2) * at^2 * (span - at)^2 / (3 * 206 GPa * pi * size.root_d^4 / 64 * span)
+  let ends = [{ d = 19 mm, long = 40 mm }, { d = 24 mm, long = 50 mm }, { d = 28 mm, long = 60 mm }, { d = 38 mm, long = 80 mm }, { d = 56 mm, long = 110 mm }, { d = 75 mm, long = 140 mm }, { d = 1 m, long = 170 mm }]
+  thin = shaft_least { moment = 0 Nm, torque = mesh.torque_in, tensile = tensile, safety = safety, peak = peak }
+  let row = pick(ends, "d", thin.d)
+  let long = if(end_length > 0 mm, end_length, row.long)
+  least_end = shaft_least { moment = end_pull * long / 2, torque = mesh.torque_in, tensile = tensile, safety = safety, peak = peak }
+  end = end_of { least = max(least_end.d, 14 mm), length = long, torque = mesh.torque_in, load = load }
+  end_d = end.d
+  keys = end.keys
+  core = shaft_least { moment = max(loads.moment, toward.moment), torque = mesh.torque_in, tensile = tensile, notch = 1.7, notch_shear = 1.5, safety = safety, peak = peak }
+  seat = shaft_least { moment = loads.start.moment, torque = mesh.torque_in, tensile = tensile, notch = 2.7, notch_shear = 2.2, safety = safety, peak = peak }
+  let passes = floor(size.root_d - 0.5 mm, 5 mm)
+  near_one = bearing_choice { least = max(25 mm, seat.d + 4 mm, end_d + 5 mm), most = min(85 mm, passes), first = max(loads.left, toward.left), second = 0 N, axial = force.worm_axial, speed = speed, hours = hours, shock = shock * share, peak = peak, kind = "taper", size = own_pair }
+  far_one = bearing_choice { least = 20 mm, most = passes, first = max(loads.right, toward.right), second = max(loads.right, toward.right), speed = speed, hours = hours, shock = shock * share, peak = peak, kind = "ball", size = own_far }
+  pair = near_one.name
+  far = far_one.name
+  torque_in = mesh.torque_in
+  end_long = long
+  why = "pair: " + near_one.why + "; far: " + far_one.why + "; end: " + end.why
+  sized = {
+    pair = pair, far = far, end_d = end_d, end_long = long, radial = force.radial, side = force.worm_tangential, axial = force.worm_axial, turn = force.worm_axial * mesh.worm_d / 2
+    end_pull = end_pull, torque = mesh.torque_in, speed = speed, hours = hours, shock = shock * share, peak = peak, tensile = tensile, safety = safety, span = span
+    steel = steel, state = heat.chosen
+  }
+  check core.d <= size.root_d, "the worm shaft breaks under the mesh; take a larger q or module"
+  check bend <= 0.01 * module, "the worm bends out of the mesh; take a larger q, a larger module or a narrower wheel"
+}
+
+part end_of {
+  in least: length
+  in length: length
+  in torque: torque
+  in load: text
+
+  seat = seat_choice { least = least, length = length, torque = torque, load = load, step = 1 mm, form = "key" }
+  let seals = [{ d = 15 mm }, { d = 16 mm }, { d = 18 mm }, { d = 20 mm }, { d = 22 mm }, { d = 25 mm }, { d = 28 mm }, { d = 30 mm }, { d = 32 mm }, { d = 35 mm }, { d = 38 mm }, { d = 40 mm }, { d = 42 mm }, { d = 45 mm }, { d = 50 mm }, { d = 55 mm }, { d = 60 mm }, { d = 65 mm }, { d = 70 mm }, { d = 1 m }]
+  let row = pick(seals, "d", seat.size)
+  d = row.d
+  keys = seat.count
+  why = seat.why
+}
+
+part worm_line {
+  about = "a whole worm shaft line in a split_housing: worm, two tapered bearings with a spacer in a cartridge, lock nut and tab washer, cover with seal, shims between cover and cartridge that set the play of the pair, and a ball bearing that floats at the far end, held both ways on the shaft with free room in the bore. The worm may sit anywhere along its axis; the wheel is what gets centred, by moving shims from one cover of its shaft to the other. wheel is the middle of the worm wheel from the inner back wall, the hub_side or next_side of its gear_shaft. Give sized from a worm_hold: the loads are worked out once more on the places the bearings and the end are built at, span, at and arm from the inner cone of the pair, and these sums decide. Join cup.plate on lid.cross_boss with at = -reach"
+  in housing: part
+  in plan: part
+  in wheel: length
+  in sized = {
+    pair = "", far = "", end_d = 0 mm, end_long = 0 mm, radial = 0 N, side = 0 N, axial = 0 N, turn = 0 Nm
+    end_pull = 0 N, torque = 0 Nm, speed = 0 rpm, hours = 0 h, shock = 1.3, peak = 1, tensile = 850 MPa, safety = 1.5, span = 0 mm
+    steel = "40Cr", state = "usual"
+  } assumed "no loads given, so nothing shows that this worm shaft and its bearings hold; give sized from a worm_hold"
+  in end_d = sized.end_d
+  in end_length = sized.end_long
+  in gap = plan.apart
+  in shim = 1 mm
+
+  way = way_in { widest = plan.size.tip_d, bore = t.outside, sleeve = plan.over }
+  size = plan.nut
+  t = plan.cone
+  b = plan.ball
+  let flange = cap_size_of.thick
+  cap_size_of = cap_size { over = plan.over }
+  reach = flange
+  let from = housing.cross_face - reach
+  deep = housing.nose - from - 8 mm
+  inset = deep - 2 * t.width - gap
+  check abs(wheel - plan.side) < 0.01 mm, "the worm does not stand over the middle of its wheel; give worm_plan the side of the wheel"
+  check inset + t.width - t.cone >= size.length + size.thick + plan.ring, "no room for the lock nut; give the first wheel more room, so the wall stands further out"
+  check end_d < plan.lock, "the lock nut does not pass the shaft end; use a thinner end"
+
+  cup = cartridge { d = t.d, outside = t.outside, deep = deep, over = plan.over }
+  let face = deep - t.width - gap - t.cone
+  near = taper_bearing { size = plan.pair }
+  next = taper_bearing { size = plan.pair }
+  between = spacer { bore = t.d, d = sides.shaft_d, length = gap }
+  sides = shoulder_size { d = t.d, outside = t.outside }
+  join near on cup.plate { at = inset, flip = true }
+  join between on cup.plate { at = inset + t.width }
+  join next on cup.plate { at = deep - t.width }
+
+  let middle = housing.first.at - from
+  let post = housing.post_from - from
+  let stop = post + 2 mm
+  let clip = plan.clip
+  shaft = worm_body {
+    material = sized.steel, state = sized.state
+    plan = plan, end_d = end_d, lock_d = plan.lock, neck_d = min(sides.shaft_d, plan.size.root_d)
+    end_length = end_length + cap.cap.thick + shim + face - plan.ring - size.thick - size.length - 3 mm
+    lock_length = size.length + size.thick + 4 mm
+    seat_length = deep - t.width + t.cone - face - 1 mm + plan.ring
+    near_length = middle - plan.length / 2 - deep + t.width - t.cone
+    far_length = stop - middle - plan.length / 2
+    key_length = floor(end_length - 8 mm, 2 mm)
+  }
+  join shaft.seat on cup.plate { at = face + 1 mm - plan.ring }
+  keep = spacer { bore = t.d, d = sides.shaft_d, length = max(plan.ring, 1 mm) }
+  join keep on cup.plate { at = face - plan.ring, count = if(plan.tabs_touch, 1, 0) }
+  key = key { d = end_d, length = shaft.key_length }
+  join key in shaft.end.side { at = 4 mm, lift = key.proud }
+  washer = tab_washer { d = plan.lock }
+  nut = lock_nut { d = plan.lock }
+  join washer on cup.plate { at = face - plan.ring - size.thick }
+  join nut on cup.plate { at = face - plan.ring - size.thick - size.length, flip = true }
+
+  cap = open_end { d = t.d, outside = t.outside, seal_d = end_d, inset = inset, shim = shim, over = plan.over, under = reach, into = housing.into }
+  join cap.cap.plate on cup.plate { at = -cap.cap.thick - shim }
+  far = bearing { size = plan.far }
+  join far on cup.plate { at = stop }
+
+  source = "a shaft on two bearings, the inner cone of the pair taken to carry all, at the places the line is built with; bearings by ISO 281, the end, the seat and the worm by DE-Goodman"
+  let signs = { span = "l", at = "l_1", arm = "l_c", root = "l_r", end_pull = "F_r" }
+  let inner = deep - t.width / 2
+  span = stop + b.width / 2 - inner
+  at = middle - inner
+  arm = inner + end_length / 2 + cap.cap.thick + shim
+  root = shaft.end_length - end_length / 2
+  end_pull = sized.end_pull
+  let speed = max(sized.speed, 1 rpm)
+  let push = max(sqrt(sized.radial^2 + sized.side^2), 1 N)
+  let pull_up = end_pull * sized.radial / push
+  let pull_side = end_pull * sized.side / push
+  loads = shaft_loads { span = span, loads = [
+    { n = 1, at = at, up = sized.radial, side = sized.side, turn = sized.turn }, { n = 2, at = -arm, up = -pull_up, side = -pull_side, turn = 0 Nm }] }
+  toward = shaft_loads { span = span, loads = [
+    { n = 1, at = at, up = sized.radial, side = sized.side, turn = sized.turn }, { n = 2, at = -arm, up = pull_up, side = pull_side, turn = 0 Nm }] }
+  near_life = bearing_choice { least = t.d, most = t.d, first = max(loads.left, toward.left, 1 N), second = 0 N, axial = max(sized.axial, 1 N), speed = speed, hours = sized.hours, shock = sized.shock, peak = sized.peak, kind = "taper", size = plan.pair }
+  far_life = bearing_choice { least = b.d, most = b.d, first = max(loads.right, toward.right, 1 N), second = max(loads.right, toward.right, 1 N), speed = speed, hours = sized.hours, shock = sized.shock, peak = sized.peak, kind = "ball", size = plan.far }
+  worn_seat = shaft_fatigue { d = t.d, moment = max(loads.start.moment, toward.start.moment), torque = sized.torque, tensile = sized.tensile, notch = 2.7, notch_shear = 2.2, safety = sized.safety }
+  worn_core = shaft_fatigue { d = plan.size.root_d, moment = max(loads.moment, toward.moment), torque = sized.torque, tensile = sized.tensile, notch = 1.7, notch_shear = 1.5, safety = sized.safety }
+  worn_end = shaft_fatigue { d = end_d, moment = end_pull * root, torque = sized.torque, tensile = sized.tensile, notch = 2.14, notch_shear = 3, safety = sized.safety }
+  jolt_end = shaft_stress { d = end_d, moment = end_pull * root * sized.peak, torque = sized.torque * sized.peak, yield = 0.55 * sized.tensile, safety = sized.safety }
+  why = "built span " + round(span / 1 mm, 0.1) + " mm, worm at " + round(at / 1 mm, 0.1) + " mm, end pull at " + round(arm / 1 mm, 0.1) + " mm; pair: " + near_life.why + "; far: " + far_life.why + "; fatigue safety at the seat " + round(worn_seat.factor, 0.01) + ", at the worm " + round(worn_core.factor, 0.01) + ", at the end " + round(worn_end.factor, 0.01)
+  check sized.speed > 0 rpm, "no loads given, so nothing shows that this worm shaft and its bearings hold; give sized from a worm_hold"
+  check sized.speed == 0 rpm or (sized.pair == plan.pair and sized.far == plan.far and end_d >= sized.end_d and end_length >= sized.end_long), "this worm shaft is not the one its loads were worked out for; give worm_plan the pair and far of its worm_hold, and the end of the worm_hold"
+  far_clip = circlip { d = b.d }
+  join far_clip on cup.plate { at = stop + b.width }
+
+  let open_mid = cup.length / 2
+  let open_left = open_mid + cap.cap.thick + shim + 6 mm
+  let open_right = stop + plan.wide - open_mid + 4 mm
+  let open_h = max(cap_size_of.flange_d, b.outside + 16 mm, plan.size.tip_d + 12 mm) / 2
+  cad = {
+    open = [{ of = "cup", view = "front", outline = [[-open_left, -open_h], [open_right, -open_h], [open_right, open_h], [-open_left, open_h]] }]
+  }
+}
+
+part worm_body {
+  in plan: part
+  in end_d: length
+  in lock_d: length
+  in neck_d: length
+  in end_length: length
+  in lock_length: length
+  in seat_length: length
+  in near_length: length
+  in far_length: length
+  in key_length: length
+  in material = "40Cr"
+  in state = "usual"
+
+  name = "Worm shaft " + plan.module / 1 mm + " x " + plan.starts
+  heat = treatment { name = material, state = state }
+  cad = { whole = true }
+  size = worm_size { module = plan.module, starts = plan.starts, q = plan.q }
+  pitch = locknut_size { d = lock_d }
+  check near_length > 0 mm and far_length > 0 mm, "the worm runs into its bearings; give the first wheel more room"
+  end = cylinder { d = fit(end_d, "k6"), length = end_length, start_chamfer = 1.5 mm }
+  thread = cylinder { d = lock_d, length = lock_length, start_chamfer = 1 mm, cad = { thread = { size = "M" + lock_d / 1 mm, pitch = pitch.pitch } } }
+  seat = cylinder { d = fit(plan.cone.d, "k6"), length = seat_length }
+  near = cylinder { d = neck_d, length = near_length }
+  core = cylinder { d = size.root_d, length = plan.length }
+  neck = cylinder { d = min(neck_d, 1.3 * plan.ball.d), length = far_length }
+  far = cylinder { d = fit(plan.ball.d, "k6"), length = plan.wide - 3 mm, end_chamfer = 1 mm }
+  join end, thread, seat, near, core, neck, far
+  worm = tube { d = size.tip_d, bore = size.root_d, length = plan.length, start_chamfer = plan.module, end_chamfer = plan.module, cad = { hatch = false, circles = [size.pitch_d], slant = size.lead_angle, kind = "worm" } }
+  join worm on core
+  slot = keyway { d = end_d, length = key_length }
+  join slot in end.side { at = 4 mm }
+  tab = tab_groove { d = lock_d, length = lock_length }
+  join tab in thread.side { at = 0 mm }
+  groove = circlip_groove { d = plan.ball.d }
+  join groove on far { at = plan.ball.width }
+}

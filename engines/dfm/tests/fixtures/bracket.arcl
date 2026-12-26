@@ -1,0 +1,23 @@
+arc 0.1.0
+
+part fold {
+  in radius: length
+  dfm = { process = "bend", radius = radius }
+}
+
+part pocket {
+  in tool: length
+  dfm = { process = "mill", radius = tool }
+}
+
+part bracket {
+  in t = 2 mm
+
+  body = extrude {
+    outline = [[0 mm, 0 mm], [100 mm, 0 mm], [100 mm, 8 mm], [13 mm, 8 mm], [11.087 mm, 8.381 mm], [9.464 mm, 9.464 mm], [8.381 mm, 11.087 mm], [8 mm, 13 mm], [8 mm, 50 mm], [0 mm, 50 mm]]
+    length = t
+  }
+  fold_a = fold { radius = 2 mm }
+  fold_b = fold { radius = 3 mm }
+  cut_a = pocket { tool = 2 mm }
+}

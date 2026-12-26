@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule taper_common_apex {
+  for x in taper_apex
+  where x.tol_mm > 0
+  check abs(x.apex_cup_z_mm - x.apex_cone_z_mm) <= x.tol_mm and abs(x.apex_roller_z_mm - x.apex_cone_z_mm) <= x.tol_mm and x.d_roller_large_mm > x.d_roller_small_mm
+  say "Tapered bearing common apex (TRB-001): cup, cone, and roller cones must intersect on axis per ISO 355; https://www.timken.com/wp-content/uploads/2016/10/Timken-Tapered-Roller-Bearing-Catalog.pdf"
+}
+
+rule taper_contact_angle_series {
+  for x in taper_series
+  where x.alpha_deg > 0
+  check x.alpha_deg >= 10.0 and x.alpha_deg <= 30.0 and (x.series_digit == 2 or x.series_digit == 3 or x.series_digit == 4 or x.series_digit == 5 or x.series_digit == 7)
+  say "ISO 355 contact-angle series (TRB-002): alpha 10-30 deg and series digit in 2/3/4/5/7; https://www.ntnglobal.com/en/products/catalog/pdf/2203E_b07.pdf"
+}
+
+rule taper_cone_guide_rib {
+  for x in taper_cone_rib
+  where x.t_width_mm > 0 and x.c_cup_mm > 0 and x.b_cone_mm > 0
+  check x.rib_large_mm >= max(x.t_width_mm - x.c_cup_mm, 0.20 * x.b_cone_mm) and x.has_small_front_rib
+  say "Cone backface guide rib (TRB-003): large rib >= max(T-C, 0.20*B) with small front retention rib; https://cdn.skfmediahub.skf.com/api/public/0901d196807e2e17/pdf_preview_medium/0901d196807e2e17_pdf_preview_medium.pdf"
+}
+
+rule taper_db_effective_span {
+  for x in taper_db_spread
+  where x.span_mm > 0 and x.a_mm > 0
+  check abs(x.l_eff_mm - (x.span_mm + 2.0 * x.a_mm)) <= 0.05
+  say "DB (O) effective span (TRB-004): L_eff = span + 2*a diverging load lines; https://docs.rs-online.com/651f/0900766b813f03a1.pdf"
+}
+
+rule taper_df_effective_span {
+  for x in taper_df_spread
+  where x.span_mm > 0 and x.a_mm > 0
+  check abs(x.l_eff_mm - (x.span_mm - 2.0 * x.a_mm)) <= 0.05
+  say "DF (X) effective span (TRB-005): L_eff = span - 2*a converging load lines; https://docs.rs-online.com/651f/0900766b813f03a1.pdf"
+}
+
+rule taper_thermal_arrangement {
+  for x in taper_thermal_pair
+  where x.arrangement == "DB" or x.arrangement == "DF"
+  check if(x.t_shaft_c > x.t_housing_c, x.arrangement == "DB", if(x.t_housing_c > x.t_shaft_c, x.arrangement == "DF", true))
+  say "Thermal bearing pairing (TRB-006): hot shaft prefers DB (O), hot housing prefers DF (X); https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/sealing-mounting-and-dismounting/mounting-and-dismounting/mounting/mounting-adjusted-bearing-arrangements"
+}
+
+rule taper_cold_endplay_window {
+  for x in taper_endplay
+  where x.endplay_mm >= 0
+  check x.endplay_mm >= 0.02 and x.endplay_mm <= 0.10
+  say "Cold axial endplay (TRB-007): shim to 0.02-0.10 mm industrial gearbox window per Timken / SKF; https://www.timken.com/resources/setting-techniques-for-tapered-roller-bearings/"
+}
+
+rule taper_seating_rotation {
+  for x in taper_seating
+  where x.revs_cw >= 0 and x.revs_ccw >= 0
+  check x.revs_cw >= 3 and x.revs_ccw >= 3 and x.drag_torque_verified
+  say "Roller seating procedure (TRB-008): rotate >= 3 rev CW and >= 3 rev CCW before endplay gaging; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/sealing-mounting-and-dismounting/mounting-and-dismounting/mounting/mounting-adjusted-bearing-arrangements"
+}
+
+rule taper_peel_shim_step {
+  for x in taper_shim_pack
+  where x.shim_step_mm > 0
+  check (x.shim_step_mm == 0.05 or x.shim_step_mm == 0.10 or x.shim_step_mm == 0.20 or x.shim_step_mm == 0.50) and x.flat_unwrinkled
+  say "Laminated peel shim step (TRB-009): use 0.05/0.10/0.20/0.50 mm flat unwrinkled packs; https://www.lamecogroup.com/pdf/LAMECO_shimming_solutions.pdf"
+}
+
+rule bearing_cartridge_wall {
+  for x in bearing_cartridge_wall
+  where x.t_wall_mm > 0
+  check x.t_wall_mm >= 6.0
+  say "Cartridge barrel wall (TRB-010): cast-iron bearing cartridge wall >= 6.0 mm (6-10 typical); https://www.ntnglobal.com/en/products/catalog/pdf/3901E.pdf"
+}
+
+rule bearing_cartridge_fits {
+  for x in bearing_cartridge_fit
+  where x.entry_chamfer_deg > 0
+  check x.bore_tol == "H7" and (x.spigot_fit == "H7/h7" or x.spigot_fit == "H7/k6") and x.entry_chamfer_deg >= 15.0 and x.entry_chamfer_deg <= 45.0
+  say "Cartridge bore & spigot fits (TRB-011): H7 bore, H7/h7 or H7/k6 spigot, 15-45 deg entry chamfer; https://trupartprecision.com/blog/bearing-housing-machining-h7-press-fit/"
+}
+
+rule cartridge_flange_bolt_pcd {
+  for x in cartridge_flange_pcd
+  where x.d_barrel_od_mm > 0 and x.d_bolt_mm > 0
+  check x.pcd_mm >= x.d_barrel_od_mm + 2.2 * x.d_bolt_mm
+  say "Cartridge flange bolt PCD (TRB-012): PCD >= D_barrel + 2.2*d_bolt for socket clearance; https://www.ntnglobal.com/en/products/catalog/pdf/3901E.pdf"
+}
+
+rule end_cover_flange_thickness {
+  for x in end_cover_flange
+  where x.d_bolt_mm > 0
+  check x.t_flange_mm >= 1.2 * x.d_bolt_mm
+  say "End-cover flange thickness (TRB-013): t_flange >= 1.2*d_bolt to prevent cupping/prying; https://www.ntnglobal.com/en/products/catalog/pdf/3901E.pdf"
+}
+
+rule end_cover_bolt_layout {
+  for x in end_cover_bolts
+  where x.n_bolts > 0
+  check (x.n_bolts == 4 or x.n_bolts == 6) and abs(x.spacing_deg - 360.0 / x.n_bolts) <= 0.1
+  say "End-cover bolt layout (TRB-014): 4 bolts (90 deg) or 6 bolts (60 deg) equally spaced; https://www.ntnglobal.com/en/products/catalog/pdf/3901E.pdf"
+}

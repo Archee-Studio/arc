@@ -1,0 +1,86 @@
+arc 0.1.0
+
+use ./plan
+use std/drive
+use std/worm
+use std/rim
+use std/casing
+use std/shell
+use std/gearbox
+use std/wormgear
+use std/sizing
+use std/gear
+use std/key
+
+part reducer {
+  name = "Worm and gear reducer"
+  about = "a worm stage and a gear stage, the output shaft drives a chain wheel"
+  cad = { views = ["front", "section_front", "left"], language = "vi", standard = "TCVN", roughness = "Ra 6.3", general = "ISO 2768-mK", limits = true, medium = [{ kind = "oil", mode = "bath", of = "box.base.room", high = -size.oil_high, low = -size.oil_low }], shafts = [{ speed = worm_speed, torque = strength.mesh.torque_in }, { speed = mid_speed, torque = mid_torque }, { speed = out_speed, torque = out_torque }], title = { project = "Sample", name = "Worm and gear reducer", number = "WG-00" } }
+
+  p = plan {}
+  module = p.split.worm_module
+  teeth = p.split.teeth
+  starts = p.split.starts
+  q = p.split.q
+  worm_width = p.split.worm_width
+  mid_torque = p.split.mid_torque
+  worm_speed = p.worm_speed
+  mid_speed = p.mid_speed
+  out_speed = p.actual_out_speed
+  out_torque = p.out_torque
+  hours = p.hours
+
+  strength = worm_strength { torque = mid_torque, speed = worm_speed, hours = hours, module = module, teeth = teeth, starts = starts, q = q, width = worm_width, peak = 1.5 assumed "starting load, not in the brief" }
+  heat = worm_heat { loss = strength.mesh.loss, centre = strength.mesh.centre, fan = 29 W/m^2/K assumed "a fan on the motor shaft" }
+  gear_check = gear_strength { torque = mid_torque, module = p.split.module, teeth = p.split.small_teeth, mate_teeth = p.split.large_teeth, width = p.split.width, hardness = 250, turns = mid_speed * hours / (1 turn) }
+
+  worm = worm_hold { module = module, teeth = teeth, starts = starts, q = q, torque = mid_torque, speed = worm_speed, hours = hours, peak = 1.5 }
+  rows = wheel_stack { first = worm_width, second = p.split.width, cross = line_plan.space, wall = 14 mm }
+  line_plan = worm_plan { module = module, teeth = teeth, starts = starts, q = q, pair = worm.pair, far = worm.far, side = rows.side }
+  at_wheel = mesh_load { torque = mid_torque, pitch_d = strength.mesh.wheel_d, toward = 90 deg, driven = true, clockwise = true, around = worm.force.wheel_tangential, apart = worm.force.radial, along = worm.force.wheel_axial }
+  at_pinion = mesh_load { torque = mid_torque, pitch_d = gear_check.pitch_d, driven = false, clockwise = true }
+  at_gear = mesh_load { torque = out_torque, pitch_d = gear_check.pitch_d * p.split.gear_ratio, toward = 180 deg, driven = true, clockwise = false }
+  mid_plan = shaft_plan { inside = rows.inside, from = rows.from, hub = worm_width, one = at_wheel.load, collar = rows.one_gap, next_hub = p.split.width, next = at_pinion.load, torque = mid_torque, speed = mid_speed, hours = hours, load = "steady", module = p.split.module }
+  slow_plan = shaft_plan { inside = rows.inside, from = rows.second_from, hub = p.split.width, one = at_gear.load, torque = out_torque, speed = out_speed, hours = hours, drive = "front", load = "steady", module = p.split.module }
+
+  size = casing_size {
+    first = { at = 0 mm, outside = mid_plan.outside, room = 218 mm }
+    second = { at = p.split.centre, outside = slow_plan.outside, room = 350 mm }
+    beside = { from = rows.second_from, wide = p.split.width }
+    cross = line_plan.place
+    inside = rows.inside
+    wall = 14 mm
+    wide = max(mid_plan.width, slow_plan.width)
+  }
+  box = split_housing { size = size }
+  mid = gear_shaft { housing = size, sized = mid_plan.sized }
+  slow = gear_shaft { housing = size, sized = slow_plan.sized }
+  line = worm_line { housing = size, plan = line_plan, wheel = mid.hub_side, end_d = worm.end_d, end_length = worm.end_long }
+  join mid.shaft.back on box.base.bore_one { at = mid.start }
+  join slow.shaft.back on box.base.bore_two { at = slow.start }
+  join line.cup.plate on box.lid.cross_boss { at = -line.reach }
+
+  crown = built_wheel { module = module, teeth = teeth, starts = starts, q = q, width = worm_width, bore = mid.one_bore, keys = mid.keys, torque = mid_torque }
+  pinion = wheel_gear { module = p.split.module, teeth = p.split.small_teeth, width = p.split.width, bore = mid.next_bore, keys = mid.next_keys }
+  large = wheel_gear { module = p.split.module, teeth = p.split.large_teeth, width = p.split.width, bore = slow.one_bore, keys = slow.keys }
+  join crown on mid.shaft.one { at = -2 mm, overlap = [crown, line.shaft] }
+  join pinion on mid.shaft.two
+  join large on slow.shaft.one { at = -2 mm, overlap = [pinion, large] }
+
+  check abs(out_speed / p.out_speed - 1) < 0.01, "the output speed misses the brief"
+  check strength.contact <= strength.contact_peak_limit, "the wheel pits at the start"
+  check gear_check.contact <= gear_check.contact_limit, "the gear faces pit"
+}
+
+part wheel_gear {
+  in module: length
+  in teeth: number
+  in width: length
+  in bore: length
+  in keys = 1
+  name = "Gear " + module / 1 mm + " x " + teeth
+  material = "40Cr"
+  body = gear { module = module, teeth = teeth, width = width, bore = bore, chamfer = 2 mm }
+  slot = hub_keyway { d = bore, length = width }
+  join slot on body.rim { count = keys }
+}

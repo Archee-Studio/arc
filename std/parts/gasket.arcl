@@ -1,0 +1,52 @@
+arc 0.1.0
+
+use std/hole
+
+part flat_gasket {
+  about = "a flat elastomer gasket with optional rectangular window cutout and bolt-hole pattern"
+  in length: length
+  in width: length
+  in thick = 1.5 mm
+  in inner_length = 0 mm
+  in inner_width = 0 mm
+  in hole_d = 0 mm
+  in hole_left = [0 mm]
+  in hole_front = [0 mm]
+  in material = "NBR"
+  dossier = { why = "the gasket seals a bolted flat cover or housing joint against oil and dust leaks" }
+
+  check thick > 0 mm, "the gasket thickness must be positive"
+  check (inner_length == 0 mm) == (inner_width == 0 mm), "give both inner_length and inner_width for a window cutout"
+  check inner_length < length and inner_width < width, "the window cutout must fit inside the gasket"
+  check hole_d < min(length, width), "the bolt hole must fit inside the gasket"
+
+  let has_window = inner_length > 0 mm and inner_width > 0 mm
+  let has_holes = hole_d > 0 mm
+  name = "Gasket " + length / 1 mm + " x " + width / 1 mm
+  adjusts = true
+  bends = true
+
+  sheet = block { length = length, width = width, height = thick }
+  room = block { length = max(inner_length, 1 mm), width = max(inner_width, 1 mm), height = thick, cut = true }
+  join room in sheet.top { centred = true, pitch = [0 mm, 0 mm], count = [if(has_window, 1, 0), 1] }
+  holes = hole { d = max(hole_d, 1 mm), depth = thick }
+  join holes in sheet.top { left = hole_left, front = hole_front, pitch = [0 mm, 0 mm], count = [if(has_holes, 1, 0), 1] }
+}
+
+part sealing_ring {
+  about = "an annular sealing ring or crush washer for a drain plug or threaded port (DIN 7603)"
+  in d: length
+  in bore = d * 2 / 3
+  in thick = 1.5 mm
+  in material = "copper"
+  dossier = { why = "the ring under the plug or flange head seals the thread against leaks" }
+
+  check d > bore, "the outer diameter must exceed the bore"
+  check bore > 0 mm, "the bore must be positive"
+  check thick > 0 mm, "the thickness must be positive"
+
+  name = "Sealing ring " + bore / 1 mm + " x " + d / 1 mm
+  code = "" + bore / 1 mm + "x" + d / 1 mm + "x" + thick / 1 mm
+  cad = { whole = true }
+  ring = tube { d = d, bore = bore, length = thick }
+}

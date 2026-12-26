@@ -1,0 +1,13 @@
+kind	bearing
+kind	shaft
+kind	gear
+kind	toothed
+kind	worm
+kind	worm wheel
+kind	seal
+name	bearing
+name	shaft
+name	worm
+name	gear
+name	pinion
+name	wheel

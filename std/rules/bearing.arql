@@ -1,0 +1,106 @@
+arc 0.1.0
+
+rule bearing_abutment_fillet_max {
+  for x in bearing_abutment
+  where x.r_s_min_mm > 0
+  check x.r_a_mm <= x.r_s_min_mm and x.r_b_mm <= x.r_s_min_mm
+  say "Bearing abutment fillet (BRG-ABUT-01): shaft r_a and housing r_b must be <= r_s_min per ISO 582:1979; https://cdn.standards.iteh.ai/samples/4678/621a10a1b066442c943a842d5464324b/ISO-582-1979.pdf"
+}
+
+rule bearing_chamfer_envelope {
+  for x in bearing_chamfer
+  where x.r_s_min_mm > 0 and x.dia_mm > 0
+  check x.r_1_mm >= x.r_s_min_mm and x.r_1_mm <= if(x.r_s_min_mm == 0.05, 0.1, if(x.r_s_min_mm == 0.1, 0.2, if(x.r_s_min_mm == 0.15, 0.3, if(x.r_s_min_mm == 0.2, 0.5, if(x.r_s_min_mm == 0.3, if(x.dia_mm <= 40.0, 0.6, 0.8), if(x.r_s_min_mm == 0.6, if(x.dia_mm <= 40.0, 1.0, 1.2), if(x.r_s_min_mm == 1.0, if(x.dia_mm <= 120.0, 1.5, 1.8), if(x.r_s_min_mm == 1.1, if(x.dia_mm <= 120.0, 1.8, 2.5), if(x.r_s_min_mm == 1.5, if(x.dia_mm <= 120.0, 2.3, 3.0), if(x.r_s_min_mm == 2.0, if(x.dia_mm <= 120.0, 2.8, if(x.dia_mm <= 250.0, 3.5, 4.0)), if(x.r_s_min_mm == 2.1, if(x.dia_mm <= 120.0, 3.5, 4.0), if(x.r_s_min_mm == 2.5, if(x.dia_mm <= 120.0, 3.5, if(x.dia_mm <= 250.0, 4.0, 4.5)), if(x.r_s_min_mm == 3.0, if(x.dia_mm <= 120.0, 4.0, if(x.dia_mm <= 250.0, 4.5, 5.0)), if(x.r_s_min_mm == 4.0, if(x.dia_mm <= 120.0, 5.0, if(x.dia_mm <= 250.0, 5.5, 6.0)), if(x.r_s_min_mm == 5.0, if(x.dia_mm <= 120.0, 6.0, if(x.dia_mm <= 250.0, 6.5, 7.0)), if(x.r_s_min_mm == 6.0, if(x.dia_mm <= 120.0, 7.0, if(x.dia_mm <= 250.0, 7.5, 8.0)), if(x.r_s_min_mm == 7.5 and x.dia_mm > 120.0, 9.5, if(x.r_s_min_mm == 9.5 and x.dia_mm > 120.0, 12.0, if(x.r_s_min_mm == 12.0 and x.dia_mm > 120.0, 15.0, if(x.r_s_min_mm == 15.0 and x.dia_mm > 120.0, 19.0, if(x.r_s_min_mm == 19.0 and x.dia_mm > 120.0, 24.0, if(x.r_s_min_mm == 21.0 and x.dia_mm > 120.0, 25.0, -1.0)))))))))))))))))))))) and x.r_2_mm >= x.r_s_min_mm and x.r_2_mm <= if(x.r_s_min_mm == 0.05, 0.2, if(x.r_s_min_mm == 0.1, 0.4, if(x.r_s_min_mm == 0.15, 0.6, if(x.r_s_min_mm == 0.2, 0.8, if(x.r_s_min_mm == 0.3, if(x.dia_mm <= 40.0, 1.0, 1.2), if(x.r_s_min_mm == 0.6, 2.0, if(x.r_s_min_mm == 1.0, if(x.dia_mm <= 120.0, 3.0, 3.5), if(x.r_s_min_mm == 1.1, if(x.dia_mm <= 120.0, 3.0, 4.0), if(x.r_s_min_mm == 1.5, if(x.dia_mm <= 120.0, 4.0, 5.0), if(x.r_s_min_mm == 2.0, if(x.dia_mm <= 120.0, 4.0, if(x.dia_mm <= 250.0, 4.5, 5.0)), if(x.r_s_min_mm == 2.1, if(x.dia_mm <= 120.0, 4.5, 5.0), if(x.r_s_min_mm == 2.5, if(x.dia_mm <= 120.0, 5.0, if(x.dia_mm <= 250.0, 5.5, 6.0)), if(x.r_s_min_mm == 3.0, if(x.dia_mm <= 120.0, 5.5, if(x.dia_mm <= 250.0, 6.0, 6.5)), if(x.r_s_min_mm == 4.0, if(x.dia_mm <= 120.0, 6.5, if(x.dia_mm <= 250.0, 7.5, 8.0)), if(x.r_s_min_mm == 5.0, if(x.dia_mm <= 120.0, 8.0, if(x.dia_mm <= 250.0, 8.0, 9.0)), if(x.r_s_min_mm == 6.0, if(x.dia_mm <= 120.0, 9.0, 10.0), if(x.r_s_min_mm == 7.5 and x.dia_mm > 120.0, 12.0, if(x.r_s_min_mm == 9.5 and x.dia_mm > 120.0, 15.0, if(x.r_s_min_mm == 12.0 and x.dia_mm > 120.0, 19.0, if(x.r_s_min_mm == 15.0 and x.dia_mm > 120.0, 24.0, if(x.r_s_min_mm == 19.0 and x.dia_mm > 120.0, 30.0, if(x.r_s_min_mm == 21.0 and x.dia_mm > 120.0, 38.0, -1.0))))))))))))))))))))))
+  say "Bearing chamfer envelope (BRG-ABUT-02): radial r1 and axial r2 chamfers must stay within ISO 582:1979 Table 1 bounds; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/general-bearing-knowledge/tolerances/chamfer-dimensions"
+}
+
+rule bearing_abutment_shoulder_height {
+  for x in bearing_abutment
+  where x.r_s_min_mm > 0 and x.d_bore_mm > 0
+  check ((x.d_a_mm - x.d_bore_mm) / 2.0) >= 1.5 * x.r_s_min_mm and x.d_a_mm >= x.d_a_min_mm and x.housing_d_a_mm <= x.housing_d_a_max_mm
+  say "Bearing shoulder height (BRG-ABUT-03): require (d_a-d)/2 >= 1.5*r_s_min, d_a >= d_a_min, housing D_a <= D_a_max per ISO 15; https://www.skf.com/vn/products/rolling-bearings/roller-bearings/cylindrical-roller-thrust-bearings/design-considerations"
+}
+
+rule bearing_shoulder_squareness_relief {
+  for x in bearing_abutment
+  where x.r_s_min_mm > 0
+  check x.shoulder_angle_deg == 90.0 and (x.r_shaft_required_mm <= x.r_s_min_mm or x.has_din509_undercut or x.has_chamfered_spacer)
+  say "Bearing shoulder squareness (BRG-ABUT-04): abutment must be 90 deg and use DIN 509 undercut or chamfered spacer when r_shaft_required > r_s_min per ISO 492; https://www.skf.com/vn/products/rolling-bearings/roller-bearings/cylindrical-roller-thrust-bearings/design-considerations"
+}
+
+rule bearing_rotating_inner_ring_fit {
+  for x in bearing_seat_fit
+  where x.load_condition == "rotating_inner_ring"
+  check (x.load_duty == "heavy_shock" and (x.fit_class == "m5" or x.fit_class == "m6")) or (x.load_duty == "normal_heavy" and (x.fit_class == "k5" or x.fit_class == "k6"))
+  say "Rotating inner ring fit (BRG-FIT-01): use k5/k6 (normal-heavy) or m5/m6 (heavy shock), never g6/h6, per ISO 286 / SKF; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/selecting-fits"
+}
+
+rule bearing_stationary_outer_ring_fit {
+  for x in bearing_housing_fit
+  where x.load_condition == "stationary_outer_ring"
+  check (x.arrangement == "non_locating" and x.fit_class == "H7") or (x.arrangement == "locating_normal" and x.fit_class == "J7") or (x.arrangement == "heavy_shock" and (x.fit_class == "J7" or x.fit_class == "K7"))
+  say "Stationary outer ring fit (BRG-FIT-02): use H7 (non-locating), J7 (normal locating), or J7/K7 (heavy shock) per ISO 286 / SKF; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/selecting-fits"
+}
+
+rule bearing_hollow_shaft_fit_stepup {
+  for x in bearing_hollow_seat
+  where x.d_outer_mm > 0 and x.d_inner_mm >= 0
+  check (x.d_inner_mm / x.d_outer_mm) <= 0.5 or x.interference_grade_step_up >= 1
+  say "Hollow shaft seat fit (BRG-FIT-03): step up interference class by >= 1 grade when d_inner/d_outer > 0.5 per SKF / ISO 286; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/tolerances-for-bearing-seats-and-abutments/tolerances-for-seats-on-hollow-shafts"
+}
+
+rule bearing_non_locating_axial_float {
+  for x in bearing_arrangement
+  where x.span_mm > 0
+  check x.locating_count == 1 and x.s_avail_mm >= x.span_mm * 0.000012 * abs(x.delta_t_k) + x.tol_axial_stack_mm
+  say "Bearing axial float (BRG-AXL-01): require exactly 1 locating bearing and S_avail >= L*12e-6*abs(dT) + tol_stack per SKF; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-type-and-arrangement/arrangements-and-their-bearing-types"
+}
+
+rule retaining_ring_ext_din471 {
+  for x in ext_retaining_ring
+  where x.d1_mm > 0
+  check x.d2_tol == "h11" and x.m_tol == "H13" and abs(x.t_mm - (x.d1_mm - x.d2_mm) / 2.0) <= 0.001 and (if(x.d1_mm == 4.0, x.d2_mm == 3.8 and x.m_mm == 0.5, if(x.d1_mm == 6.0, x.d2_mm == 5.7 and x.m_mm == 0.8, if(x.d1_mm == 10.0, x.d2_mm == 9.6 and x.m_mm == 1.1, if(x.d1_mm == 15.0, x.d2_mm == 14.3 and x.m_mm == 1.1, if(x.d1_mm == 20.0, x.d2_mm == 19.0 and x.m_mm == 1.3, if(x.d1_mm == 25.0, x.d2_mm == 23.9 and x.m_mm == 1.3, if(x.d1_mm == 30.0, x.d2_mm == 28.6 and x.m_mm == 1.6, if(x.d1_mm == 35.0, x.d2_mm == 33.0 and x.m_mm == 1.6, if(x.d1_mm == 40.0, x.d2_mm == 37.5 and x.m_mm == 1.85, if(x.d1_mm == 50.0, x.d2_mm == 47.0 and x.m_mm == 2.15, x.d2_mm < x.d1_mm and x.m_mm > 0 and x.t_mm > 0)))))))))))
+  say "DIN 471 external ring (BRG-RING-01): groove d2 h11, m H13, t=(d1-d2)/2 matching DIN 471 table; https://www.bhel.com/sites/default/files/din-471_1981-1510630128.pdf"
+}
+
+rule retaining_ring_int_din472 {
+  for x in int_retaining_ring
+  where x.d1_mm > 0
+  check x.d2_tol == "H11" and x.m_tol == "H13" and abs(x.t_mm - (x.d2_mm - x.d1_mm) / 2.0) <= 0.001 and (if(x.d1_mm == 10.0, x.d2_mm == 10.4 and x.m_mm == 1.1, if(x.d1_mm == 15.0, x.d2_mm == 15.7 and x.m_mm == 1.1, if(x.d1_mm == 20.0, x.d2_mm == 21.0 and x.m_mm == 1.1, if(x.d1_mm == 25.0, x.d2_mm == 26.2 and x.m_mm == 1.3, if(x.d1_mm == 30.0, x.d2_mm == 31.4 and x.m_mm == 1.3, if(x.d1_mm == 35.0, x.d2_mm == 37.0 and x.m_mm == 1.6, if(x.d1_mm == 40.0, x.d2_mm == 42.5 and x.m_mm == 1.85, if(x.d1_mm == 50.0, x.d2_mm == 53.0 and x.m_mm == 2.15, x.d2_mm > x.d1_mm and x.m_mm > 0 and x.t_mm > 0)))))))))
+  say "DIN 472 internal ring (BRG-RING-02): bore groove d2 H11, m H13, t=(d2-d1)/2 matching DIN 472 table (d1=50 -> d2=53.0); http://www.fasteners.eu/standards/DIN/472/"
+}
+
+rule retaining_ring_groove_margin {
+  for x in retaining_ring_groove
+  where x.t_mm > 0 and x.s_mm > 0
+  check x.n_margin_mm >= 3.0 * x.t_mm and x.r_load_side_mm <= 0.1 * x.s_mm
+  say "Retaining ring margin (BRG-RING-03): edge margin n >= 3*t and load-side corner radius <= 0.1*s per DIN 471/472; https://www.mechsolver.com/en/retaining-ring-calculator/din-471-35mm"
+}
+
+rule parallel_key_din6885_dims {
+  for x in parallel_key_seat
+  where x.d_shaft_mm >= 6.0 and x.d_shaft_mm <= 500.0
+  check x.b_mm == if(x.d_shaft_mm <= 8.0, 2.0, if(x.d_shaft_mm <= 10.0, 3.0, if(x.d_shaft_mm <= 12.0, 4.0, if(x.d_shaft_mm <= 17.0, 5.0, if(x.d_shaft_mm <= 22.0, 6.0, if(x.d_shaft_mm <= 30.0, 8.0, if(x.d_shaft_mm <= 38.0, 10.0, if(x.d_shaft_mm <= 44.0, 12.0, if(x.d_shaft_mm <= 50.0, 14.0, if(x.d_shaft_mm <= 58.0, 16.0, if(x.d_shaft_mm <= 65.0, 18.0, if(x.d_shaft_mm <= 75.0, 20.0, if(x.d_shaft_mm <= 85.0, 22.0, if(x.d_shaft_mm <= 95.0, 25.0, if(x.d_shaft_mm <= 110.0, 28.0, if(x.d_shaft_mm <= 130.0, 32.0, if(x.d_shaft_mm <= 150.0, 36.0, if(x.d_shaft_mm <= 170.0, 40.0, if(x.d_shaft_mm <= 200.0, 45.0, if(x.d_shaft_mm <= 230.0, 50.0, if(x.d_shaft_mm <= 260.0, 56.0, if(x.d_shaft_mm <= 290.0, 63.0, if(x.d_shaft_mm <= 330.0, 70.0, if(x.d_shaft_mm <= 380.0, 80.0, if(x.d_shaft_mm <= 440.0, 90.0, 100.0))))))))))))))))))))))))) and x.h_mm == if(x.d_shaft_mm <= 8.0, 2.0, if(x.d_shaft_mm <= 10.0, 3.0, if(x.d_shaft_mm <= 12.0, 4.0, if(x.d_shaft_mm <= 17.0, 5.0, if(x.d_shaft_mm <= 22.0, 6.0, if(x.d_shaft_mm <= 30.0, 7.0, if(x.d_shaft_mm <= 44.0, 8.0, if(x.d_shaft_mm <= 50.0, 9.0, if(x.d_shaft_mm <= 58.0, 10.0, if(x.d_shaft_mm <= 65.0, 11.0, if(x.d_shaft_mm <= 75.0, 12.0, if(x.d_shaft_mm <= 95.0, 14.0, if(x.d_shaft_mm <= 110.0, 16.0, if(x.d_shaft_mm <= 130.0, 18.0, if(x.d_shaft_mm <= 150.0, 20.0, if(x.d_shaft_mm <= 170.0, 22.0, if(x.d_shaft_mm <= 200.0, 25.0, if(x.d_shaft_mm <= 230.0, 28.0, if(x.d_shaft_mm <= 290.0, 32.0, if(x.d_shaft_mm <= 330.0, 36.0, if(x.d_shaft_mm <= 380.0, 40.0, if(x.d_shaft_mm <= 440.0, 45.0, 50.0)))))))))))))))))))))) and x.t1_mm == if(x.d_shaft_mm <= 8.0, 1.2, if(x.d_shaft_mm <= 10.0, 1.8, if(x.d_shaft_mm <= 12.0, 2.5, if(x.d_shaft_mm <= 17.0, 3.0, if(x.d_shaft_mm <= 22.0, 3.5, if(x.d_shaft_mm <= 30.0, 4.0, if(x.d_shaft_mm <= 44.0, 5.0, if(x.d_shaft_mm <= 50.0, 5.5, if(x.d_shaft_mm <= 58.0, 6.0, if(x.d_shaft_mm <= 65.0, 7.0, if(x.d_shaft_mm <= 75.0, 7.5, if(x.d_shaft_mm <= 95.0, 9.0, if(x.d_shaft_mm <= 110.0, 10.0, if(x.d_shaft_mm <= 130.0, 11.0, if(x.d_shaft_mm <= 150.0, 12.0, if(x.d_shaft_mm <= 170.0, 13.0, if(x.d_shaft_mm <= 200.0, 15.0, if(x.d_shaft_mm <= 230.0, 17.0, if(x.d_shaft_mm <= 290.0, 20.0, if(x.d_shaft_mm <= 330.0, 22.0, if(x.d_shaft_mm <= 380.0, 25.0, if(x.d_shaft_mm <= 440.0, 28.0, 31.0)))))))))))))))))))))) and x.t2_mm == if(x.d_shaft_mm <= 8.0, 1.0, if(x.d_shaft_mm <= 10.0, 1.4, if(x.d_shaft_mm <= 12.0, 1.8, if(x.d_shaft_mm <= 17.0, 2.3, if(x.d_shaft_mm <= 22.0, 2.8, if(x.d_shaft_mm <= 44.0, 3.3, if(x.d_shaft_mm <= 50.0, 3.8, if(x.d_shaft_mm <= 58.0, 4.3, if(x.d_shaft_mm <= 65.0, 4.4, if(x.d_shaft_mm <= 75.0, 4.9, if(x.d_shaft_mm <= 95.0, 5.4, if(x.d_shaft_mm <= 110.0, 6.4, if(x.d_shaft_mm <= 130.0, 7.4, if(x.d_shaft_mm <= 150.0, 8.4, if(x.d_shaft_mm <= 170.0, 9.4, if(x.d_shaft_mm <= 200.0, 10.4, if(x.d_shaft_mm <= 230.0, 11.4, if(x.d_shaft_mm <= 290.0, 12.4, if(x.d_shaft_mm <= 330.0, 14.4, if(x.d_shaft_mm <= 380.0, 15.4, if(x.d_shaft_mm <= 440.0, 17.4, 19.5))))))))))))))))))))) and x.r_fillet_mm <= if(x.d_shaft_mm <= 12.0, 0.16, if(x.d_shaft_mm <= 30.0, 0.25, if(x.d_shaft_mm <= 65.0, 0.4, if(x.d_shaft_mm <= 130.0, 0.6, if(x.d_shaft_mm <= 230.0, 1.0, if(x.d_shaft_mm <= 330.0, 1.6, 2.5)))))) and abs(x.shaft_bottom_mm - (x.d_shaft_mm - x.t1_mm)) <= 0.001 and abs(x.hub_bottom_mm - (x.d_shaft_mm + x.t2_mm)) <= 0.001
+  say "DIN 6885-1 keyway (BRG-KEY-01): b, h, t1, t2, r_max, shaft d-t1, hub d+t2 must match ISO 2491 / DIN 6885-1; https://www.fasten.it/en/norms/norm/din_6885-1"
+}
+
+rule parallel_key_clearance_length {
+  for x in parallel_key_design
+  where x.d_shaft_mm > 0 and x.l_hub_mm > 0
+  check (x.t1_mm + x.t2_mm) > x.h_mm and x.key_len_mm >= 1.0 * x.d_shaft_mm and x.key_len_mm <= 1.5 * x.d_shaft_mm and x.key_len_mm < x.l_hub_mm and ((x.slot_type == "blind_end_milled" and x.key_form == "A") or (x.slot_type == "open_disc_milled" and x.key_form == "B")) and x.key_width_tol == "h9" and ((x.hub_fit == "fixed" and (x.slot_tol == "P9" or x.slot_tol == "N9")) or (x.hub_fit == "sliding" and (x.slot_tol == "JS9" or x.slot_tol == "D10")))
+  say "Parallel key fit/length (BRG-KEY-02): require t1+t2 > h, L in [d, 1.5d] < L_hub, Form A blind / B open, h9 key with P9/N9 fixed or JS9/D10 sliding per DIN 6885-1; https://www.krea.tr/marketing/insights/technical/din-6885-key-dimensions/"
+}
+
+rule bearing_locknut_din981 {
+  for x in bearing_locknut
+  where x.bearing_chamfer_od_mm > 0 and x.inner_ring_od_mm > 0
+  check x.shaft_thread_tol == "6g" and x.clamp_d1_mm > x.bearing_chamfer_od_mm and x.clamp_d1_mm <= x.inner_ring_od_mm and x.nut_width_b_mm > 0 and (if(x.km_size == "KM0", x.clamp_d1_mm == 13.5 and x.nut_width_b_mm == 4.0 and x.od_d3_mm == 18.0, if(x.km_size == "KM1", x.clamp_d1_mm == 17.0 and x.nut_width_b_mm == 4.0 and x.od_d3_mm == 22.0, if(x.km_size == "KM2", x.clamp_d1_mm == 21.0 and x.nut_width_b_mm == 5.0 and x.od_d3_mm == 25.0, if(x.km_size == "KM3", x.clamp_d1_mm == 24.0 and x.nut_width_b_mm == 5.0 and x.od_d3_mm == 28.0, if(x.km_size == "KM4", x.clamp_d1_mm == 26.0 and x.nut_width_b_mm == 6.0 and x.od_d3_mm == 32.0, if(x.km_size == "KM5", x.clamp_d1_mm == 32.0 and x.nut_width_b_mm == 7.0 and x.od_d3_mm == 38.0, if(x.km_size == "KM6", x.clamp_d1_mm == 38.0 and x.nut_width_b_mm == 7.0 and x.od_d3_mm == 45.0, if(x.km_size == "KM7", x.clamp_d1_mm == 44.0 and x.nut_width_b_mm == 8.0 and x.od_d3_mm == 52.0, if(x.km_size == "KM8", x.clamp_d1_mm == 50.0 and x.nut_width_b_mm == 9.0 and x.od_d3_mm == 58.0, if(x.km_size == "KM10", x.clamp_d1_mm == 61.0 and x.nut_width_b_mm == 11.0 and x.od_d3_mm == 70.0, if(x.km_size == "KM12", x.clamp_d1_mm == 73.0 and x.nut_width_b_mm == 11.0 and x.od_d3_mm == 80.0, if(x.km_size == "KM16", x.clamp_d1_mm == 95.0 and x.nut_width_b_mm == 15.0 and x.od_d3_mm == 105.0, if(x.km_size == "KM20", x.clamp_d1_mm == 120.0 and x.nut_width_b_mm == 18.0 and x.od_d3_mm == 130.0, if(x.km_size == "KM40", x.clamp_d1_mm == 226.0 and x.nut_width_b_mm == 29.0 and x.od_d3_mm == 250.0, true)))))))))))))))
+  say "DIN 981 locknut (BRG-LOCK-01): require ISO 965-3 6g shaft thread, KM d1/B/d3 match, and d1 clearing bearing chamfer onto flat inner ring; https://www.skf.com/group/products/rolling-bearings/accessories/lock-nuts/keyway/general-product-specifications"
+}
+
+rule involute_spline_din5480 {
+  for x in involute_spline
+  where x.module_mm >= 0.5 and x.module_mm <= 10.0
+  check x.pressure_angle_deg == 30.0 and x.centering == "flank" and ((x.od_hub_mm - x.d_root_hub_mm) / 2.0) >= 1.5 * x.module_mm and (x.module_mm == 0.5 or x.module_mm == 0.75 or x.module_mm == 1.0 or x.module_mm == 1.25 or x.module_mm == 1.5 or x.module_mm == 2.0 or x.module_mm == 2.5 or x.module_mm == 3.0 or x.module_mm == 4.0 or x.module_mm == 5.0 or x.module_mm == 6.0 or x.module_mm == 8.0 or x.module_mm == 10.0) and x.hub_fit == "9H" and (x.shaft_fit == "8f" or x.shaft_fit == "9e")
+  say "DIN 5480 spline (BRG-SPL-01): require 30 deg flank-centered preferred module, hub wall >= 1.5*m, hub 9H, shaft 8f/9e; https://d2t1xqejof9utc.cloudfront.net/files/209189/Spline_DIN_5480.pdf?1604497003"
+}

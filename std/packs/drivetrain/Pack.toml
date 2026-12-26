@@ -1,0 +1,11 @@
+[pack]
+name = "drivetrain"
+version = "0.1.0"
+kind = "kit"
+summary = "Parametric 3D gear-stage reducer sub-assembly and checks"
+tags = ["drivetrain", "reducer", "3d"]
+
+[exports]
+parts = ["parts/reducer_kit.arcl"]
+rules = ["rules/drivetrain.arql"]
+tables = []

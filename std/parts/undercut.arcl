@@ -1,0 +1,47 @@
+arc 0.1.0
+
+part undercut_size {
+  about = "sizes of an undercut beside a shaft shoulder, DIN 509 forms E and F, by shaft diameter: corner radius, depth, width along the shaft and depth into the shoulder face"
+  in d: length
+
+  source = "DIN 509, as tabled in the HEIDENHAIN MANUALplus 620 manual"
+  let signs = { d = "d", radius = "r", depth = "t", width = "f" }
+  let rows = [
+    { to = 1.6 mm, radius = 0.1 mm, depth = 0.1 mm, width = 0.5 mm, face = 0.1 mm },
+    { to = 3 mm, radius = 0.2 mm, depth = 0.1 mm, width = 1 mm, face = 0.1 mm },
+    { to = 10 mm, radius = 0.2 mm, depth = 0.2 mm, width = 2 mm, face = 0.1 mm },
+    { to = 18 mm, radius = 0.6 mm, depth = 0.2 mm, width = 2 mm, face = 0.1 mm },
+    { to = 80 mm, radius = 0.6 mm, depth = 0.3 mm, width = 2.5 mm, face = 0.2 mm },
+    { to = 500 mm, radius = 1 mm, depth = 0.4 mm, width = 4 mm, face = 0.3 mm }
+  ]
+  let row = pick(rows, "to", d)
+  radius = row.radius
+  depth = row.depth
+  width = row.width
+  face = row.face
+}
+
+part undercut {
+  about = "a small groove (relief, runout) beside a shaft shoulder so a ground seat and its mating part reach the shoulder, DIN 509: form E clears the shaft only, form F the shoulder face too; d is the thinner shaft; place it with `join relief.runout on collar.start`, the shoulder face"
+  in d: length
+  in form = "F"
+
+  cad = { dims = false }
+  size = undercut_size { d = d }
+  at_shoulder = true
+  mark = "DIN 509 - " + form + " " + size.radius / 1 mm + " x " + size.depth / 1 mm
+  let face = pick([{ form = "E", face = 0 mm }, { form = "F", face = size.face }], "form", form)
+  let r = size.radius
+  let low = d / 2 - size.depth
+  let out = size.width - size.depth / tan(15 deg)
+
+  runout = revolve {
+    outline = [[0 mm, d / 2], [out, low], [size.width, d / 2]]
+    cut = true
+  }
+  corner = revolve {
+    outline = [[0 mm, low, r], [out + face.face, low], [out + face.face, low + r + 0.1 mm], [face.face, low + r + face.face / tan(8 deg)], [0 mm, low + r]]
+    cut = true
+  }
+  join corner on runout { at = -face.face }
+}

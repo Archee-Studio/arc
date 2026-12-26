@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule ballscrew_critical_speed {
+  for x in ballscrew_speed
+  where x.d1_mm > 0 and x.lb_mm > 0 and (x.mounting == "fixed_fixed" or x.mounting == "fixed_supported" or x.mounting == "supported_supported" or x.mounting == "fixed_free")
+  check x.n_op_rpm <= 0.8 * if(x.mounting == "fixed_fixed", 21.9, if(x.mounting == "fixed_supported", 15.1, if(x.mounting == "supported_supported", 9.7, 3.4))) * (x.d1_mm / (x.lb_mm^2)) * 10000000.0
+  say "Ball screw critical speed (LIN-001): n_op exceeds 0.8*f_c*(d1/lb^2)*1e7 rpm per ISO 3408 / THK; https://www.thk.com/jp/en/products/ball_screw/selection/0007/"
+}
+
+rule ballscrew_buckling_load {
+  for x in ballscrew_buckling
+  where x.d1_mm > 0 and x.la_mm > 0 and x.e_mpa > 0 and (x.mounting == "fixed_fixed" or x.mounting == "fixed_supported" or x.mounting == "supported_supported" or x.mounting == "fixed_free")
+  check x.f_comp_n <= 0.5 * (if(x.mounting == "fixed_fixed", 4.0, if(x.mounting == "fixed_supported", 2.0, if(x.mounting == "supported_supported", 1.0, 0.25))) * (pi^2) * x.e_mpa * (pi * (x.d1_mm^4) / 64.0)) / (x.la_mm^2)
+  say "Ball screw buckling (LIN-002): F_comp exceeds 0.5*m*pi^2*E*I/la^2 per ISO 3408 / THK; https://www.thk.com/jp/en/products/ball_screw/selection/0006/"
+}
+
+rule ballscrew_dn_speed_limit {
+  for x in ballscrew_speed
+  where x.d0_mm > 0 and x.n_op_rpm >= 0 and (x.speed_class == "standard" or x.speed_class == "high_speed")
+  check (x.d0_mm * x.n_op_rpm) <= if(x.speed_class == "high_speed", 100000.0, 70000.0)
+  say "Ball screw dn limit (LIN-003): d0*n exceeds 70000 standard or 100000 high-speed recirculation cap; https://hiwin.com/products/ballscrews/heavy-load-series/"
+}
+
+rule ballscrew_preload_ratio {
+  for x in ballscrew_nut
+  where x.ca_n > 0 and x.f_preload_n >= 0
+  check x.f_preload_n <= 0.10 * x.ca_n
+  say "Ball screw preload (LIN-004): F_preload exceeds 0.10*C_a (recommended 0.03-0.07*C_a); https://www.mitcalc.com/doc/ballscrew/help/en/BallScrew.htm"
+}
+
+rule ballscrew_fatigue_life {
+  for x in ballscrew_life
+  where x.ca_n > 0 and x.fm_n > 0 and x.fw > 0 and x.nm_rpm > 0
+  check x.fw >= 1.0 and x.fw <= 3.0 and abs(x.l10_rev - (((x.ca_n / (x.fm_n * x.fw))^3) * 1000000.0)) <= max(1000.0, 0.01 * (((x.ca_n / (x.fm_n * x.fw))^3) * 1000000.0)) and abs(x.l10_h - (x.l10_rev / (60.0 * x.nm_rpm))) <= max(1.0, 0.01 * ((((x.ca_n / (x.fm_n * x.fw))^3) * 1000000.0) / (60.0 * x.nm_rpm)))
+  say "Ball screw L10 life (LIN-005): L10_rev = (Ca/(Fm*fw))^3*1e6, L10_h = L10_rev/(60*nm), fw in 1.0..3.0 per ISO 3408-5; https://seriesmotionindustry.com/din-69051-iso-3408-ball-screw-guide/"
+}
+
+rule ballscrew_accuracy_grade {
+  for x in ballscrew_grade
+  where x.application == "positioning" or x.application == "transport"
+  check if(x.application == "positioning", x.screw_type == "P" and (x.grade == "IT0" or x.grade == "IT1" or x.grade == "IT3" or x.grade == "IT5" or x.grade == "IT7"), x.screw_type == "T" and x.grade == "IT10")
+  say "Ball screw grade (LIN-006): positioning requires type P IT0/IT1/IT3/IT5/IT7, transport requires type T IT10 per ISO 3408-1/3; https://cdn.standards.iteh.ai/samples/8713/276d1bd868a94932b8dd5f384ff77b32/ISO-3408-1-1991.pdf"
+}
+
+rule rail_mounting_parallelism {
+  for x in linear_rail_mount
+  where (x.rail_size == "HG15" or x.rail_size == "HG20" or x.rail_size == "HG25" or x.rail_size == "HG30" or x.rail_size == "HG35" or x.rail_size == "HG45" or x.rail_size == "HG55" or x.rail_size == "HG65") and (x.preload == "Z0" or x.preload == "ZA" or x.preload == "ZB")
+  check x.parallelism_error_um <= if(x.rail_size == "HG15", if(x.preload == "Z0", 25.0, if(x.preload == "ZA", 18.0, 13.0)), if(x.rail_size == "HG20", if(x.preload == "Z0", 25.0, if(x.preload == "ZA", 20.0, 18.0)), if(x.rail_size == "HG25", if(x.preload == "Z0", 30.0, if(x.preload == "ZA", 22.0, 20.0)), if(x.rail_size == "HG30", if(x.preload == "Z0", 40.0, if(x.preload == "ZA", 30.0, 27.0)), if(x.rail_size == "HG35", if(x.preload == "Z0", 50.0, if(x.preload == "ZA", 35.0, 30.0)), if(x.rail_size == "HG45", if(x.preload == "Z0", 60.0, if(x.preload == "ZA", 40.0, 35.0)), if(x.rail_size == "HG55", if(x.preload == "Z0", 70.0, if(x.preload == "ZA", 50.0, 45.0)), if(x.preload == "Z0", 80.0, if(x.preload == "ZA", 60.0, 55.0)))))))))
+  say "Rail parallelism P (LIN-007): exceeds HIWIN HG Table 2-1-22 limit for rail size and preload class; https://www.dinamica.net/wp-content/uploads/Guias-lineales-de-bolas-Railes-HG-QH.pdf"
+}
+
+rule rail_mounting_height_tolerance {
+  for x in linear_rail_mount
+  where (x.rail_size == "HG15" or x.rail_size == "HG20" or x.rail_size == "HG25" or x.rail_size == "HG30" or x.rail_size == "HG35" or x.rail_size == "HG45" or x.rail_size == "HG55" or x.rail_size == "HG65") and (x.preload == "Z0" or x.preload == "ZA" or x.preload == "ZB")
+  check x.surface_height_error_um <= if(x.rail_size == "HG15", if(x.preload == "Z0", 130.0, if(x.preload == "ZA", 85.0, 35.0)), if(x.rail_size == "HG20", if(x.preload == "Z0", 130.0, if(x.preload == "ZA", 85.0, 50.0)), if(x.rail_size == "HG25", if(x.preload == "Z0", 130.0, if(x.preload == "ZA", 85.0, 70.0)), if(x.rail_size == "HG30", if(x.preload == "Z0", 170.0, if(x.preload == "ZA", 110.0, 90.0)), if(x.rail_size == "HG35", if(x.preload == "Z0", 210.0, if(x.preload == "ZA", 150.0, 120.0)), if(x.rail_size == "HG45", if(x.preload == "Z0", 250.0, if(x.preload == "ZA", 170.0, 140.0)), if(x.rail_size == "HG55", if(x.preload == "Z0", 300.0, if(x.preload == "ZA", 210.0, 170.0)), if(x.preload == "Z0", 350.0, if(x.preload == "ZA", 250.0, 200.0)))))))))
+  say "Rail height error S1 (LIN-008): exceeds HIWIN HG Table 2-1-23 limit for rail size and preload class; https://www.dinamica.net/wp-content/uploads/Guias-lineales-de-bolas-Railes-HG-QH.pdf"
+}
+
+rule rail_shoulder_height_clearance {
+  for x in linear_rail_shoulder
+  where x.rail_size == "HG15" or x.rail_size == "HG20" or x.rail_size == "HG25" or x.rail_size == "HG30" or x.rail_size == "HG35" or x.rail_size == "HG45" or x.rail_size == "HG55" or x.rail_size == "HG65"
+  check x.e1_mm <= if(x.rail_size == "HG15", 3.0, if(x.rail_size == "HG20", 3.5, if(x.rail_size == "HG25" or x.rail_size == "HG30", 5.0, if(x.rail_size == "HG35", 6.0, if(x.rail_size == "HG45", 8.0, 10.0))))) and x.e2_mm <= if(x.rail_size == "HG15", 4.0, if(x.rail_size == "HG20" or x.rail_size == "HG25" or x.rail_size == "HG30", 5.0, if(x.rail_size == "HG35", 6.0, if(x.rail_size == "HG45", 8.0, 10.0)))) and x.e1_mm < if(x.rail_size == "HG15", 4.3, if(x.rail_size == "HG20", 4.6, if(x.rail_size == "HG25", 5.5, if(x.rail_size == "HG30", 6.0, if(x.rail_size == "HG35", 7.5, if(x.rail_size == "HG45", 9.5, if(x.rail_size == "HG55", 13.0, 15.0)))))))
+  say "Rail shoulder E1/E2/H1 (LIN-009): exceeds HIWIN HG Table 2-1-24 shoulder height or underside clearance H1; https://www.dinamica.net/wp-content/uploads/Guias-lineales-de-bolas-Railes-HG-QH.pdf"
+}
+
+rule rail_shoulder_corner_fillet {
+  for x in linear_rail_shoulder
+  where x.rail_size == "HG15" or x.rail_size == "HG20" or x.rail_size == "HG25" or x.rail_size == "HG30" or x.rail_size == "HG35" or x.rail_size == "HG45" or x.rail_size == "HG55" or x.rail_size == "HG65"
+  check x.r1_mm <= if(x.rail_size == "HG15" or x.rail_size == "HG20", 0.5, if(x.rail_size == "HG55" or x.rail_size == "HG65", 1.5, 1.0)) and x.r2_mm <= if(x.rail_size == "HG15" or x.rail_size == "HG20", 0.5, if(x.rail_size == "HG55" or x.rail_size == "HG65", 1.5, 1.0))
+  say "Rail shoulder fillet r1/r2 (LIN-010): exceeds HIWIN HG Table 2-1-24 max corner radius; machine undercut relief groove; https://www.dinamica.net/wp-content/uploads/Guias-lineales-de-bolas-Railes-HG-QH.pdf"
+}
+
+rule rail_bolt_tightening_torque {
+  for x in linear_rail_torque
+  where (x.rail_size == "HG15" or x.rail_size == "HG20" or x.rail_size == "HG25" or x.rail_size == "HG30" or x.rail_size == "HG35" or x.rail_size == "HG45" or x.rail_size == "HG55" or x.rail_size == "HG65") and (x.base_material == "iron" or x.base_material == "casting" or x.base_material == "aluminum")
+  check x.torque_ncm == if(x.rail_size == "HG15", if(x.base_material == "iron", 392.0, if(x.base_material == "casting", 274.0, 206.0)), if(x.rail_size == "HG20", if(x.base_material == "iron", 883.0, if(x.base_material == "casting", 588.0, 441.0)), if(x.rail_size == "HG25", if(x.base_material == "iron", 1373.0, if(x.base_material == "casting", 921.0, 686.0)), if(x.rail_size == "HG30" or x.rail_size == "HG35", if(x.base_material == "iron", 3041.0, if(x.base_material == "casting", 2010.0, 1470.0)), if(x.rail_size == "HG45", if(x.base_material == "iron", 11772.0, if(x.base_material == "casting", 7840.0, 5880.0)), if(x.rail_size == "HG55", if(x.base_material == "iron", 15696.0, if(x.base_material == "casting", 10500.0, 7840.0)), if(x.base_material == "iron", 19620.0, if(x.base_material == "casting", 13100.0, 9800.0))))))))
+  say "Rail bolt torque (LIN-011): torque_ncm does not match HIWIN HG Table 2-1-25 for rail size and base material; https://www.dinamica.net/wp-content/uploads/Guias-lineales-de-bolas-Railes-HG-QH.pdf"
+}
+
+rule linear_guide_stick_slip_ratio {
+  for x in linear_guide_binding
+  where x.w_span_mm > 0 and x.mu_static > 0
+  check (x.l_arm_mm / x.w_span_mm) <= (1.0 / (2.0 * x.mu_static))
+  say "Stick-slip ratio (LIN-012): L_arm/W_span exceeds 1/(2*mu_static) anti-binding limit (2:1 rule at mu=0.25); https://media.pbclinear.com/pdfs/pbc-linear-white-papers/white-paper-demystifying-the-2-1-ratio-and-stick-slip-phenomenon.pdf"
+}
+
+rule linear_guide_fatigue_life {
+  for x in linear_guide_life
+  where (x.guide_type == "ball" or x.guide_type == "roller") and x.p_c_n > 0 and x.c100_n > 0 and x.c50_n > 0
+  check if(x.guide_type == "ball", abs(x.c50_n - 1.26 * x.c100_n) <= 0.01 * (1.26 * x.c100_n) and abs(x.l10_km - 50.0 * ((x.c50_n / x.p_c_n)^3)) <= max(1.0, 0.01 * (50.0 * ((x.c50_n / x.p_c_n)^3))), abs(x.c50_n - 1.23 * x.c100_n) <= 0.01 * (1.23 * x.c100_n) and abs(x.l10_km - 100.0 * ((x.c100_n / x.p_c_n)^(10.0 / 3.0))) <= max(1.0, 0.01 * (100.0 * ((x.c100_n / x.p_c_n)^(10.0 / 3.0)))))
+  say "Linear guide L10 life (LIN-013): mismatch with ISO 14728-1 ball 50 km (C50=1.26*C100, p=3) or roller 100 km (C50=1.23*C100, p=10/3); https://medias.schaeffler.vn/vn/knowledge-center/monorail-guidance-systems/load-carrying-capacity-and-life"
+}

@@ -1,0 +1,16 @@
+arc 0.1.0
+
+part wheel {
+  about = "a spur gear bored and keyed for its seat on a gear_shaft"
+  in module: length
+  in teeth: number
+  in width: length
+  in bore: length
+  in d: length
+
+  name = "Gear " + module / 1 mm + " x " + teeth
+  material = "C45"
+  body = gear { module = module, teeth = teeth, width = width, bore = fit(bore, "H7") }
+  slot = hub_keyway { d = d, length = width }
+  join slot on body.rim
+}

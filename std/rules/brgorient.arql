@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule brg_db_effective_spread {
+  for x in brg_db_arrangement
+  where x.l_backface_mm > 0 and x.a_mm > 0
+  check abs(x.h_o_mm - (x.l_backface_mm + 2.0 * x.a_mm)) <= 0.05 and x.h_o_mm > x.l_backface_mm
+  say "DB (O) load spread (BRGO-001): H_O must equal L + 2*a > L for overturning rigidity; https://www.skf.com/group/products/rolling-bearings/roller-bearings/tapered-roller-bearings/matched-tapered-roller-bearings/loads"
+}
+
+rule brg_df_effective_spread {
+  for x in brg_df_arrangement
+  where x.l_frontface_mm > 0 and x.a_mm > 0
+  check abs(x.h_x_mm - (x.l_frontface_mm - 2.0 * x.a_mm)) <= 0.05 and x.h_x_mm > 0.0
+  say "DF (X) load spread (BRGO-002): H_X must equal L - 2*a > 0 to avoid moment inversion; https://www.skf.com/group/products/rolling-bearings/roller-bearings/tapered-roller-bearings/matched-tapered-roller-bearings/loads"
+}
+
+rule trb_pressure_center_offset {
+  for x in trb_apex_offset
+  where x.alpha_deg >= 10.0 and x.alpha_deg <= 30.0 and x.t_mm > 0 and x.d_outer_mm > x.d_bore_mm and x.d_bore_mm > 0
+  check if(x.has_catalog_a, abs(x.a_mm - x.catalog_a_mm) <= 0.05, abs(x.a_mm - (0.5 * x.t_mm + (x.d_outer_mm + x.d_bore_mm) / (4.0 * tan(x.alpha_deg * pi / 180.0)))) <= max(0.5, 0.05 * x.a_mm))
+  say "TRB pressure center a (BRGO-003): prefer ISO 355 catalog a or geometric cone approximation; https://www.timken.com/wp-content/uploads/2016/10/Timken-Tapered-Roller-Bearing-Catalog.pdf"
+}
+
+rule thermal_axial_expansion_diff {
+  for x in brg_thermal_expansion
+  where x.l_span_mm > 0
+  check abs(x.delta_l_mm - x.l_span_mm * (x.alpha_shaft_per_c * x.dt_shaft_c - x.alpha_housing_per_c * x.dt_housing_c)) <= 0.01
+  say "Differential axial expansion (BRGO-004): delta_L must match L*(alpha_s*dT_s - alpha_h*dT_h); https://www.timken.com/wp-content/uploads/2016/10/Timken-Engineering-Manual_10424.pdf"
+}
+
+rule locating_floating_split_req {
+  for x in brg_span_arrangement
+  where x.l_span_mm > 0 and x.axial_clearance_mm >= 0
+  check (x.l_span_mm <= 300.0 and abs(x.delta_l_mm) <= x.axial_clearance_mm) or x.arrangement == "locating_non_locating"
+  say "Locating+floating split (BRGO-005): span > 300 mm or delta_L > clearance mandates floating bearing; https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/Rolling_bearings_-_17000_1_EN_pdf_preview_medium.pdf"
+}
+
+rule floating_bearing_axial_travel {
+  for x in brg_floating_seat
+  where x.s_float_avail_mm >= 0
+  check x.s_float_avail_mm >= max(2.0 * abs(x.delta_l_mm), 1.0) and (x.bearing_type == "NU" or x.bearing_type == "N" or x.bearing_type == "CARB" or x.housing_fit == "H7" or x.housing_fit == "G7" or x.housing_fit == "h6_slip")
+  say "Floating seat freedom (BRGO-006): travel >= max(2*|delta_L|, 1.0 mm) via NU/N/CARB or slip fit; https://www.rulmentisuedia.ro/admin/media/file/cataloage/Rulmenti/SKF%20NUxxx.pdf"
+}
+
+rule acbb_outer_shoulder_load_path {
+  for x in acbb_thrust_orientation
+  where x.outer_high_shoulder_side == "left" or x.outer_high_shoulder_side == "right"
+  check x.outer_high_shoulder_side == x.opposes_thrust_side and not x.counterbore_carries_thrust
+  say "ACBB thick shoulder (BRGO-007): high outer shoulder must oppose resultant thrust, never counterbore; https://landvelar.is/wp-content/uploads/2021/01/SKF_Angular-contact-ball-bearings.pdf"
+}
+
+rule trb_cone_cup_abutment {
+  for x in trb_abutment_seat
+  where x.r_max_mm > 0
+  check x.cone_large_rib_faces_thrust and x.cup_backface_seated and x.shaft_fillet_r_mm <= x.r_max_mm
+  say "TRB cone-cup seating (BRGO-008): large rib and cup backface must clamp with cleared fillets; https://www.timken.com/wp-content/uploads/2016/10/Timken-Tapered-Roller-Bearing-Catalog.pdf"
+}
+
+rule trb_induced_axial_load {
+  for x in trb_induced_thrust
+  where x.f_r_n > 0 and x.alpha_deg >= 10.0 and x.alpha_deg <= 30.0 and x.y_factor > 0
+  check abs(x.y_factor - (0.4 / tan(x.alpha_deg * pi / 180.0))) <= 0.05 and abs(x.e_factor - (1.5 * tan(x.alpha_deg * pi / 180.0))) <= 0.05 and abs(x.f_ai_n - (0.5 * x.f_r_n / x.y_factor)) <= max(1.0, 0.02 * x.f_ai_n) and x.has_opposing_bearing
+  say "TRB induced thrust (BRGO-009): F_ai = 0.5*Fr/Y requires opposing bearing; https://www.skf.com/group/products/rolling-bearings/roller-bearings/tapered-roller-bearings/single-row-tapered-roller-bearings/loads"
+}
+
+rule acbb_induced_axial_load {
+  for x in acbb_induced_thrust
+  where x.f_r_n > 0 and (x.contact_angle_deg == 25 or x.contact_angle_deg == 40)
+  check abs(x.f_ai_n - (if(x.contact_angle_deg == 40, 1.14, 0.68) * x.f_r_n)) <= max(1.0, 0.02 * x.f_r_n) and x.has_opposing_bearing
+  say "ACBB induced thrust (BRGO-010): F_ai = e*Fr (e=1.14 @40 deg, 0.68 @25 deg) needs opposing bearing; https://www.skf.com/group/products/rolling-bearings/ball-bearings/angular-contact-ball-bearings/single-row-angular-contact-ball-bearings/loads"
+}
+
+rule paired_axial_equilibrium {
+  for x in brg_pair_equilibrium
+  where x.f_ai_a_n >= 0 and x.f_ai_b_n >= 0 and x.k_a_n >= 0
+  check abs(x.f_a_a_n - if(x.f_ai_a_n + x.k_a_n >= x.f_ai_b_n, x.f_ai_a_n, x.f_ai_b_n - x.k_a_n)) <= 1.0 and abs(x.f_a_b_n - if(x.f_ai_a_n + x.k_a_n >= x.f_ai_b_n, x.f_ai_a_n + x.k_a_n, x.f_ai_b_n)) <= 1.0 and x.f_a_a_n >= 0 and x.f_a_b_n >= 0
+  say "Paired axial equilibrium (BRGO-011): clamped F_a violates opposing X/O force balance; https://www.skf.com/group/products/rolling-bearings/roller-bearings/tapered-roller-bearings/matched-tapered-roller-bearings/loads"
+}
+
+rule tandem_dt_load_sharing {
+  for x in brg_tandem_set
+  where x.c_single_n > 0 and x.c0_single_n > 0 and (x.count == 2 or x.count == 3 or x.count == 4)
+  check abs(x.c_set_n - if(x.count == 2, 1.62, if(x.count == 3, 2.16, 2.64)) * x.c_single_n) <= max(1.0, 0.01 * x.c_set_n) and abs(x.c0_set_n - x.count * x.c0_single_n) <= max(1.0, 0.01 * x.c0_set_n) and x.thrust_unidirectional
+  say "Tandem DT load sharing (BRGO-012): C scales 1.62/2.16/2.64, C0 linear, unidirectional thrust only; https://landvelar.is/wp-content/uploads/2021/01/SKF_Angular-contact-ball-bearings.pdf"
+}
+
+rule db_worm_preload_or_endplay {
+  for x in brg_pair_setting
+  where x.max_gear_backlash_mm >= 0
+  check if(x.high_rigidity_required, x.mounted_setting_mm < 0.0, x.mounted_setting_mm >= 0.0 and x.mounted_setting_mm <= x.max_gear_backlash_mm)
+  say "Pair preload vs endplay (BRGO-013): rigid pairs need light preload (<0); otherwise 0..backlash; https://www.timken.com/wp-content/uploads/2016/10/5556_Bearing-Setting-Brochure-1.pdf"
+}
+
+rule matched_pair_clamping {
+  for x in brg_matched_clamp
+  where x.it5_runout_mm > 0
+  check x.faces_matched_ground and x.clamp_preload_faces and x.spacer_parallelism_mm <= x.it5_runout_mm
+  say "Matched pair clamping (BRGO-014): require factory-matched faces and spacer parallelism <= IT5; https://www.skf.com/group/products/rolling-bearings/roller-bearings/tapered-roller-bearings/matched-tapered-roller-bearings/bearing-designations"
+}

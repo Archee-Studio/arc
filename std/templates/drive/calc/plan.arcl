@@ -1,0 +1,37 @@
+arc 0.1.0
+
+use std/drive
+use std/lubricate
+use std/sizing
+
+part plan {
+  about = "one spur pair: every number of the reducer stands here once; replace the inputs with the brief's"
+
+  in power = 3 kW assumed "replace with the brief's power"
+  in speed = 1450 rpm assumed "replace with the brief's speed"
+  in hours = 20000 h assumed "10 years, 2000 h a year, one shift"
+  in module = 3 mm assumed "standard module"
+  in pinion_teeth = 21 assumed "above the undercut limit of 17 teeth"
+  in wheel_teeth = 63 assumed "ratio 3"
+  in face = 40 mm assumed "about 13 module"
+  in end_d = 30 mm assumed "both shaft ends, the bores of the couplings"
+
+  pinion_pitch = module * pinion_teeth
+  wheel_pitch = module * wheel_teeth
+  centre = (pinion_pitch + wheel_pitch) / 2
+  fast = drive_step { power = power, speed = speed }
+  slow = drive_step { power = power * 0.97, speed = speed * pinion_teeth / wheel_teeth }
+
+  joint_in = coupling_choice { torque = fast.torque, d = end_d, speed = speed, machine = "belt conveyor" }
+  joint_out = coupling_choice { torque = slow.torque, d = end_d, speed = slow.speed, machine = "belt conveyor" }
+  rows = wheel_stack { first = face, wall = 8 mm }
+  at_pinion = mesh_load { torque = fast.torque, pitch_d = pinion_pitch, toward = 0 deg, driven = false, clockwise = true }
+  at_wheel = mesh_load { torque = slow.torque, pitch_d = wheel_pitch, toward = 180 deg, driven = true, clockwise = false }
+  input = shaft_plan { inside = rows.inside, from = rows.from, hub = face, one = at_pinion.load, torque = fast.torque, speed = speed, hours = hours, drive = "back", end_d = end_d, end_pull = joint_in.side, load = "steady" }
+  output = shaft_plan { inside = rows.inside, from = rows.from, hub = face, one = at_wheel.load, torque = slow.torque, speed = slow.speed, hours = hours, drive = "front", end_d = end_d, end_pull = joint_out.side, load = "steady" }
+  teeth = gear_strength { torque = fast.torque, module = module, teeth = pinion_teeth, mate_teeth = wheel_teeth, width = face, speed = speed, hardness = 250, load_factor = 1.5, turns = hours * speed / 1 turn }
+  oil = oil_choice { speed = pi * pinion_pitch * speed }
+
+  check wheel_teeth > pinion_teeth, "a reducer slows down: give the wheel more teeth than the pinion"
+  check face >= 8 * module, "the teeth are too narrow for their size"
+}

@@ -1,0 +1,93 @@
+arc 0.1.0
+
+use std/screw
+
+part sight_size {
+  about = "sizes of an oil sight for a window of 32 or 50 mm: glass, its screws and the two holes that let the oil in"
+  in window = 50 mm
+
+  let rows = [
+    { window = 32 mm, outside = 60 mm, circle = 49 mm, high = 12 mm },
+    { window = 50 mm, outside = 80 mm, circle = 69 mm, high = 16 mm },
+  ]
+  let row = pick(rows, "window", window)
+  outside = row.outside
+  circle = row.circle
+  high = row.high
+  ring_d = window + 5 mm
+  ring = 3 mm
+  screw = "M5"
+  length = 10 mm
+  hole = 4 mm
+  reach = window / 2 - 4 mm
+  boss_d = outside + 6 mm
+  boss = 4 mm
+  recess = 3.5 mm
+}
+
+part sight_seat {
+  about = "what an oil sight cuts into its boss: the window recess, a hole above and one below the oil level, four threads; wall is all the iron it goes through"
+  in window = 50 mm
+  in wall: length
+  dossier = { why = "the two small holes join the window with the sump like two vessels, so the oil in it stands as high as inside but does not wave" }
+
+  size = sight_size { window = window }
+  recess = cylinder { d = window, length = size.recess, cut = true }
+  threads = tapped_hole { size = size.screw, thread = size.length - 1 mm, depth = size.length - 0.5 mm }
+  holes = cylinder { d = size.hole, length = wall, cut = true }
+  join holes on recess { across = size.reach, around = [90 deg, 270 deg] }
+  join threads on recess { across = size.circle / 2, around = [0 deg, 90 deg, 180 deg, 270 deg] }
+}
+
+part sight_glass {
+  about = "the domed window of an oil sight in clear plastic, with a recess for its ring and four pockets that sink the screw heads"
+  in window = 50 mm
+  dossier = { why = "the level is read through the glass while the machine runs; the screw heads lie in it, so nothing catches on them" }
+
+  size = sight_size { window = window }
+  name = "Oil sight glass " + window / 1 mm
+  code = "W" + window / 1 mm + "-" + size.outside / 1 mm + "x" + size.high / 1 mm
+  material = "polycarbonate"
+  cad = { opens = size.outside / 2 + 10 mm }
+  let half = size.outside / 2
+  let rim = 0.47 * size.high
+  let rise = size.high - rim
+  let r = (half^2 + rise^2) / (2 * rise)
+  let bend = r * tan(asin(half / r) / 2)
+  let room = window / 2
+  let deep = size.high * 2 / 3
+  dome = revolve {
+    outline = [[size.ring, size.ring_d / 2], [0 mm, size.ring_d / 2], [0 mm, half], [rim, half], [size.high, bend, 0.999 * r], [size.high, 0 mm], [deep, 0 mm], [deep, room, 4 mm], [size.ring, room]]
+  }
+  holes = cylinder { d = 5.5 mm, length = size.high, cut = true }
+  pockets = cylinder { d = 10 mm, length = size.high, cut = true }
+  mouths = block { length = size.high, width = 10 mm, height = 10 mm, cut = true }
+  let four = [0 deg, 90 deg, 180 deg, 270 deg]
+  join holes on dome { across = size.circle / 2, around = four }
+  join pockets on dome { at = size.ring, across = size.circle / 2, around = four }
+  join mouths on dome { at = size.ring, across = size.circle / 2 + 5 mm, around = four }
+}
+
+part sight_ring {
+  about = "the rubber ring between an oil sight glass and its wall"
+  in window = 50 mm
+  dossier = { why = "the screws press the ring between glass and wall, so no oil comes out and the glass does not rest on bare iron" }
+
+  size = sight_size { window = window }
+  name = "Oil sight ring " + window / 1 mm
+  material = "NBR"
+  adjusts = true
+  ring = tube { d = size.ring_d, bore = window, length = size.ring }
+}
+
+part oil_sight {
+  about = "an oil sight (oil level window) to read the level while the machine runs, for work in three shifts where nobody stops it to pull a dipstick: domed glass, ring and four sunk screws; join sight.glass.dome on a boss cut by sight_seat"
+  in window = 50 mm
+
+  size = sight_size { window = window }
+  glass = sight_glass { window = window }
+  ring = sight_ring { window = window }
+  join ring.ring on glass.dome
+  screws = cheese_screw { size = size.screw, length = size.length }
+  join screws.cap on glass.dome { at = size.ring, across = size.circle / 2, around = [0 deg, 90 deg, 180 deg, 270 deg], flip = true }
+}

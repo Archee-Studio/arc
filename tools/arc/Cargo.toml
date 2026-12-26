@@ -1,0 +1,71 @@
+[package]
+name = "arc"
+description = "The arc command."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+coordinator = [
+    "arc-geom/coordinator",
+    "acadrust/serde",
+    "serde_json/float_roundtrip",
+]
+
+[dependencies]
+arc-syntax.workspace = true
+arc-design.workspace = true
+arc-solid.workspace = true
+arc-rules.workspace = true
+arc-cad.workspace = true
+arc-aec.workspace = true
+arc-bim.workspace = true
+arc-bom.workspace = true
+arc-circuit.workspace = true
+arc-dfa.workspace = true
+arc-drawing.workspace = true
+arc-eco.workspace = true
+arc-eda.workspace = true
+arc-mbd.workspace = true
+arc-mcp.workspace = true
+arc-model.workspace = true
+arc-prove.workspace = true
+arc-scan.workspace = true
+arc-simulation.workspace = true
+arc-solve.workspace = true
+arc-lsp.workspace = true
+arc-mesh.workspace = true
+acadrust.workspace = true
+arc-geom = { workspace = true, features = ["snapshot", "wire", "ops", "dom"] }
+brotli.workspace = true
+arc-cae.workspace = true
+arc-cfd.workspace = true
+arc-dfm.workspace = true
+arc-cam.workspace = true
+arc-dossier.workspace = true
+clap.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+blake3.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+num-rational.workspace = true
+mimalloc.workspace = true
+zstd.workspace = true
+
+[dev-dependencies]
+lsp-server.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+zip.workspace = true
+
+[[test]]
+name = "live"
+path = "tests/live/main.rs"
+required-features = ["coordinator"]
+
+[lints]
+workspace = true

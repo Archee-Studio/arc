@@ -1,0 +1,50 @@
+arc 0.1.0
+
+part pull_spring {
+  about = "force, travel and stress of an extension spring (tension spring) with hooks, round wire; d is the mean diameter, initial the pull that first opens the coils, tensile the strength of the wire from its maker"
+  in wire: length
+  in d: length
+  in coils: number
+  in force: force
+  in initial = 0 N
+  in tensile: stress
+  in shear_modulus = 81.5 GPa
+
+  source = "EN 13906-2, cylindrical extension springs, static load; Shigley's Mechanical Engineering Design, hook bending; 0.75 of the wire strength"
+  let signs = { wire = "d", d = "D", coils = "n", force = "F", initial = "F_0", shear_modulus = "G", index = "c", correction = "k", rate = "j", travel = "lambda", stress = "tau", hook_stress = "sigma", limit = "[tau]" }
+  let notes = { hook_stress = "the hook bends where it leaves the coils and breaks there first" }
+  index = d / wire
+  correction = (index + 0.5) / (index - 0.75)
+  rate = shear_modulus * wire^4 / (8 * d^3 * coils)
+  travel = max(0 N, force - initial) / rate
+  stress = correction * 8 * force * d / (pi * wire^3)
+  let bend = (4 * index^2 - index - 1) / (4 * index * (index - 1))
+  hook_stress = force * (16 * bend * d / (pi * wire^3) + 4 / (pi * wire^2))
+  limit = 0.45 * tensile
+  check index >= 4 and index <= 20, "this spring cannot be wound; keep the mean diameter at 4 to 20 times the wire"
+  check stress <= limit, "the coils set; use thicker wire, a smaller diameter or share the load"
+  check hook_stress <= 0.75 * tensile, "the hook breaks; use thicker wire or a smaller hook"
+}
+
+part turn_spring {
+  about = "angle and stress of a helical torsion spring (leg spring) of round wire under a torque that winds it up; d is the mean diameter, rod the mandrel inside it, if any"
+  in wire: length
+  in d: length
+  in coils: number
+  in torque: torque
+  in rod = 0 mm
+  in tensile: stress
+  in stiffness = 206 GPa
+
+  source = "EN 13906-3, cylindrical torsion springs, static load"
+  let signs = { wire = "d", d = "D", coils = "n", torque = "T", stiffness = "E", index = "c", correction = "k", angle = "phi", stress = "sigma", limit = "[sigma]", tight_d = "D_min" }
+  index = d / wire
+  correction = (index + 0.07) / (index - 0.75)
+  angle = 64 * torque * d * coils / (stiffness * wire^4) * (1 rad)
+  stress = correction * 32 * torque / (pi * wire^3)
+  limit = 0.7 * tensile
+  tight_d = d * coils / (coils + angle / (1 turn)) - wire
+  check index >= 4 and index <= 20, "this spring cannot be wound; keep the mean diameter at 4 to 20 times the wire"
+  check stress <= limit, "the spring sets; use thicker wire or share the load"
+  check tight_d > rod, "the spring winds tight on its rod; use a thinner rod or a larger spring"
+}

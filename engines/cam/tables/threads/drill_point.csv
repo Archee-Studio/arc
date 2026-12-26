@@ -1,0 +1,3 @@
+tool*,diameter_mm*,included_angle_deg*,point_height_mm,source,edition,clause,row,access
+Hoffmann 114580 8.5,8.5,118,2.5537,Hoffmann drill data https://assets.hoffmann-group.com/4/0/7/a/407ab961-7234-4fc0-98ee-b018118aaa3b/dsh_en-gb_511317.pdf,2025,Technical description,114580 8.5; cone height calculated,public
+Sutton D153 0850,8.5,120,2.4537,Sutton drill catalogue https://suttontools-2022.s3-ap-southeast-2.amazonaws.com/Brochure%20and%20Catalogue/Catalogues/Sutton%20Tools/499980054_HSS%20Drills_Export.pdf,2022,Drills Stub R40 VA page 17,D153 0850; cone height calculated,public

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "datums": [{ "name": "A", "part": "body" }],
+  "fits": [],
+  "sizes": [
+    { "name": "body_l", "target_mm": 120.0, "tol_mm": 0.1, "part": "valve" },
+    { "name": "port_d", "target_mm": 20.0, "tol_mm": 0.1, "part": "valve" },
+    { "name": "seal_d", "target_mm": 24.0, "tol_mm": 0.1, "part": "valve" }
+  ],
+  "power": []
+}

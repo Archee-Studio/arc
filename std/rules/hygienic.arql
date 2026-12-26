@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule hygienic_product_finish {
+  for x in hygienic_surface
+  where x.product_contact and x.ra_um >= 0
+  check x.ra_um <= 0.8
+  say "Hygienic surface finish (HYG-001): product-contact Ra exceeds 0.8 um (32 uin) per EHEDG Doc 8 / 3-A; https://ifactoryapp.com/industries/food-manufacturing/food-grade-sanitary-design-equipment-3a-standards-validation"
+}
+
+rule asme_bpe_sf1_finish {
+  for x in bpe_sf1_surface
+  where x.product_contact and x.ra_um >= 0
+  check x.ra_um <= 0.51
+  say "ASME BPE SF1 finish (HYG-002): mechanically polished Ra exceeds 0.51 um (20 uin); https://www.sanitaryexchangers.com/Design-and-Fabrication/Sanitary-Standards/ASME-BPE-and-Pharma.html"
+}
+
+rule asme_bpe_sf4_finish {
+  for x in bpe_sf4_surface
+  where x.product_contact and x.ra_um >= 0
+  check x.ra_um <= 0.38 and x.electropolished
+  say "ASME BPE SF4 finish (HYG-003): electropolished Ra exceeds 0.38 um (15 uin) or not electropolished; https://www.sanitaryexchangers.com/Design-and-Fabrication/Sanitary-Standards/ASME-BPE-and-Pharma.html"
+}
+
+rule hygienic_corner_radius_min {
+  for x in hygienic_corner
+  where x.internal_angle_deg > 0 and x.internal_angle_deg <= 180.0 and (x.standard == "EHEDG" or x.standard == "3A")
+  check if(x.internal_angle_deg < 135.0, x.r_fillet_mm >= if(x.standard == "3A", 3.2, 3.0), true)
+  say "Hygienic corner fillet (HYG-004): internal angle < 135 deg requires R >= 3.0 mm (EHEDG) or 3.2 mm (3-A); https://ascfoodsafetytraining.com/what-is-hygienic-design-food-manufacturing/"
+}
+
+rule hygienic_corner_radius_preferred {
+  for x in hygienic_corner_cip
+  where x.standard == "EHEDG" or x.standard == "3A"
+  check x.r_fillet_mm >= if(x.standard == "3A", 6.4, 6.0)
+  say "Preferred CIP corner fillet (HYG-005): R below 6.0 mm (EHEDG) or 6.4 mm (3-A) for high-viscosity CIP; https://ascfoodsafetytraining.com/what-is-hygienic-design-food-manufacturing/"
+}
+
+rule hygienic_dead_leg_max {
+  for x in hygienic_dead_leg
+  where x.d_branch_mm > 0 and x.l_dead_mm >= 0
+  check (x.l_dead_mm / x.d_branch_mm) <= 2.0
+  say "Dead-leg ratio (HYG-006): L_dead/D_branch exceeds 2.0 per ASME BPE / 3-A; https://pipingtoolset.com/guides/bpe-hygienic-piping-design/"
+}
+
+rule hygienic_dead_leg_ehedg {
+  for x in hygienic_dead_leg_strict
+  where x.d_branch_mm > 0 and x.l_dead_mm >= 0
+  check (x.l_dead_mm / x.d_branch_mm) <= 1.5
+  say "EHEDG dead-leg pocket (HYG-007): L_dead/D_branch exceeds 1.5 closed-CIP recommendation; https://www.velecsystems.com/hygienic-deign-for-sustainable-operations/"
+}
+
+rule hygienic_pipe_slope {
+  for x in hygienic_pipe_run
+  where x.standard == "BPE" or x.standard == "3A"
+  check x.slope_pct >= if(x.standard == "3A", 2.0, 1.0) and x.counter_slopes == 0
+  say "Self-draining pipe slope (HYG-008): below 1.0% (BPE) or 2.0% (3-A) or has counter-slopes; https://www.sanitaryexchangers.com/Design-and-Fabrication/Sanitary-Standards/ASME-BPE-and-Pharma.html"
+}
+
+rule hygienic_surface_drain_slope {
+  for x in hygienic_floor_slope
+  where x.drain_slope_deg >= 0
+  check x.drain_slope_deg >= 3.0
+  say "Self-draining surface angle (HYG-009): tank floor or open zone slope below 3.0 deg per EHEDG; https://ascfoodsafetytraining.com/what-is-hygienic-design-food-manufacturing/"
+}
+
+rule hygienic_no_exposed_threads {
+  for x in hygienic_fastener_zone
+  where x.product_contact
+  check x.exposed_threads == 0
+  say "Exposed product-zone threads (HYG-010): zero exposed threads allowed in product contact per EHEDG / 3-A / BPE; https://ascfoodsafetytraining.com/what-is-hygienic-design-food-manufacturing/"
+}
+
+rule hygienic_oring_squeeze {
+  for x in hygienic_oring_seal
+  where x.squeeze_pct >= 0
+  check x.squeeze_pct >= 15.0 and x.squeeze_pct <= 25.0 and x.has_metal_stop
+  say "Hygienic O-ring compression (HYG-011): require 15-25% squeeze with metal-to-metal stop per EHEDG / ISO 14159; https://www.globaloring.com/it/blog/o-ring-groove-design-calculator-engineering-the-right-gland-geometry-the-first-time/"
+}
+
+rule hygienic_flush_gasket {
+  for x in hygienic_gasket_fit
+  where x.recession_mm >= 0 or x.protrusion_mm >= 0
+  check x.recession_mm <= 0.0 and x.protrusion_mm <= 2.0
+  say "Flush elastomer gasket (HYG-012): recession must be <= 0.0 mm and protrusion <= 2.0 mm per EHEDG; https://www.velecsystems.com/hygienic-deign-for-sustainable-operations/"
+}
+
+rule hygienic_full_pen_butt_weld {
+  for x in hygienic_weld_joint
+  where x.product_contact
+  check x.full_penetration_butt and x.lap_welds == 0 and x.intermittent_welds == 0
+  say "Hygienic weld joint (HYG-013): require continuous full-penetration butt weld with zero lap or stitch welds; https://tigweldtechs.com/sanitary-tube-welding-standards/"
+}
+
+rule hygienic_weld_id_finish {
+  for x in hygienic_weld_finish
+  where x.grade == "food" or x.grade == "SF1" or x.grade == "SF4"
+  check x.ra_weld_id_um <= if(x.grade == "SF4", 0.38, if(x.grade == "SF1", 0.51, 0.8))
+  say "Internal weld finish (HYG-014): ID bead Ra exceeds parent grade (0.8 food, 0.51 SF1, 0.38 SF4) per ASME BPE; https://tigweldtechs.com/sanitary-tube-welding-standards/"
+}

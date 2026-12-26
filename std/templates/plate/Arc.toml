@@ -1,0 +1,8 @@
+[project]
+name = "plate"
+edition = "0.1.0"
+entry = "plate.arcl"
+spec = "spec.arql"
+
+[standard]
+profile = "ISO"

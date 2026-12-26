@@ -1,0 +1,44 @@
+arc 0.1.0
+
+part timing_drive {
+  about = "a synchronous timing belt and flanged pulley pair (GT2, HTD 3M/5M); computes exact belt pitch length, wrap angle and teeth in mesh on the small pulley"
+  in pitch = 5 mm
+  in z1 = 20
+  in z2 = 40
+  in c = 180 mm
+  in w = 15 mm
+  in bore1 = 10 mm
+  in bore2 = 14 mm
+  in flange_t = 2 mm
+
+  d1 = z1 * pitch / pi
+  d2 = z2 * pitch / pi
+  small_z = min(z1, z2)
+  big_d = max(d1, d2)
+  small_d = min(d1, d2)
+  ratio = z2 / z1
+  wrap_small = pi * 1 rad - 2 * asin((big_d - small_d) / (2 * c))
+  teeth_in_mesh = floor(small_z * wrap_small / (2 * pi * 1 rad), 1)
+  belt_length = 2 * c + pi * (d1 + d2) / 2 + (big_d - small_d)^2 / (4 * c)
+  flange1_d = d1 + max(4 mm, pitch * 1.2)
+  flange2_d = d2 + max(4 mm, pitch * 1.2)
+
+  check pitch > 0 mm and z1 >= 10 and z2 >= 10 and w > 0 mm, "timing pulleys need positive pitch, width and at least 10 teeth"
+  check c > (d1 + d2) / 2 + max(4 mm, pitch), "center distance is too short; the pulley flanges collide"
+  check teeth_in_mesh >= 6, "fewer than 6 teeth in mesh on the small pulley; increase center distance or teeth"
+  check d1 > bore1 + 4 mm and d2 > bore2 + 4 mm, "bore is too large for the pulley pitch diameter"
+
+  p1_f1 = tube { d = flange1_d, bore = bore1, length = flange_t }
+  p1_core = tube { d = d1, bore = bore1, length = w }
+  p1_f2 = tube { d = flange1_d, bore = bore1, length = flange_t }
+  p2_f1 = tube { d = flange2_d, bore = bore2, length = flange_t }
+  p2_core = tube { d = d2, bore = bore2, length = w }
+  p2_f2 = tube { d = flange2_d, bore = bore2, length = flange_t }
+  frame = block { length = w + 2 * flange_t, width = c + max(flange1_d, flange2_d) * 0.2, height = max(4 mm, pitch) }
+  join p1_core on p1_f1 { at = flange_t }
+  join p1_f2 on p1_core { at = w }
+  join p2_f1 on p1_f1 { across = c }
+  join p2_core on p2_f1 { at = flange_t }
+  join p2_f2 on p2_core { at = w }
+  join frame on p1_f1 { across = c / 2, lift = -(min(d1, d2) / 2 + frame.height / 2) }
+}

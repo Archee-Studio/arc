@@ -1,0 +1,351 @@
+arc 0.1.0
+
+use std/bearing
+use std/bolt
+use std/cover
+use std/gear
+use std/hole
+use std/drive
+use std/joint
+use std/accessory
+use std/key
+use std/life
+use std/pin
+use std/ring
+use std/screw
+use std/seal
+
+part gearbox {
+  in power = 18.5 kW assumed "the request names no motor; this one fits gears of this size"
+  in speed = 980 rpm assumed "a six pole motor on a 50 Hz supply"
+  in module = 5 mm
+  in pinion_teeth = 24
+  in wheel_teeth = 72
+  in width = 80 mm
+  in grip = 100 MPa assumed "key pressure for a steel hub and steady load"
+  in twist = 25 MPa assumed "low on purpose, because bending is not worked out yet"
+
+  name = "Gearbox"
+  cad = { views = ["section_top", "left", "front"], scale = 0.5 }
+  ratio = wheel_teeth / pinion_teeth
+  centre = (fast.wheel.pitch_d + slow.wheel.pitch_d) / 2
+  torque = power / speed
+
+  fast = line {
+    speed = speed, torque = torque, grip = grip, twist = twist,
+    bearing_size = "6208", end_d = 35 mm, end_length = 60 mm, wheel_d = 45 mm, collar_d = 55 mm, neck_d = 48 mm,
+    module = module,
+    teeth = pinion_teeth,
+    mate_teeth = wheel_teeth,
+    width = width,
+    key_length = 63 mm,
+    end_key_length = 50 mm,
+    flange_d = 120 mm, seal_d = 62 mm, seal_width = 8 mm,
+  }
+  slow = line {
+    speed = speed / ratio, torque = torque * ratio, grip = grip, twist = twist,
+    bearing_size = "6215", end_d = 65 mm, end_length = 90 mm, wheel_d = 80 mm, collar_d = 95 mm, neck_d = 86 mm,
+    module = module,
+    teeth = wheel_teeth,
+    mate_teeth = pinion_teeth,
+    width = width,
+    key_length = 63 mm,
+    end_key_length = 70 mm,
+    flange_d = 170 mm, seal_d = 95 mm, seal_width = 10 mm,
+  }
+  join slow.wheel.wheel on fast.wheel.wheel { across = centre, flip = true, overlap = [fast.wheel, slow.wheel] }
+
+  base = base { centre = centre }
+  lid = lid { centre = centre }
+  join base on fast.shaft.seat { at = 12 mm }
+  join lid on fast.shaft.seat { at = 12 mm }
+
+  bolts = bolt { size = "M12", length = 45 mm }
+  washers = washer { size = "M12" }
+  nuts = nut { size = "M12" }
+  pins = dowel { d = 10 mm, length = 30 mm }
+  join bolts in lid.deck.top { at = lid.holes.at, across = lid.holes.across, lift = bolts.table.head }
+  join washers on base.deck.bottom { at = base.holes.at, across = base.holes.under }
+  join nuts on washers.ring.end
+  join pins in lid.deck.top { at = lid.holes.pin_at, across = lid.holes.pin_across }
+
+  window = inspection_cover {}
+  window_screws = socket_screw { size = "M8", length = 14 mm }
+  vent = vent {}
+  join window on lid.walls.side2 { at = 62 mm, across = 110 mm, angle = 90 deg }
+  join window_screws in window.plate.end {
+    at = window.size.places,
+    across = [-window.size.across / 2, window.size.across / 2],
+    lift = window_screws.head,
+  }
+  end_screws = socket_screw { size = "M8", length = 14 mm }
+  join end_screws in window.plate.end { at = [-window.size.ends, window.size.ends], lift = end_screws.head }
+  join vent in window.plate.end { lift = vent.proud }
+  drain = oil_plug { size = "M20x2" }
+  join drain in base.walls.back { at = 62 mm, across = 100 mm, lift = drain.proud }
+
+  let mesh = 2 * fast.torque / fast.wheel_d
+  proof_bearing = bearing_life {
+    size = fast.bearing_size,
+    speed = fast.speed,
+    radial = mesh * tan(20 deg),
+    hours = 5000 h,
+  }
+  proof_key = key_stress { torque = fast.torque, d = fast.wheel_d, length = fast.key_length }
+  proof_gear = gear_strength {
+    torque = fast.torque,
+    module = fast.module,
+    teeth = fast.teeth,
+    mate_teeth = fast.mate_teeth,
+    width = fast.width,
+    speed = fast.speed,
+    hardness = 250,
+    load_factor = 1.5,
+  }
+
+  check centre == 240 mm, "the housing is bored for 240 mm"
+}
+
+part line {
+  about = "everything that turns together on one shaft, with its two bearings, covers and seal"
+  in bearing_size: text
+  in end_d: length
+  in end_length: length
+  in wheel_d: length
+  in collar_d: length
+  in neck_d: length
+  in module: length
+  in teeth: number
+  in mate_teeth: number
+  in width: length
+  in key_length: length
+  in end_key_length: length
+  in flange_d: length
+  in seal_d: length
+  in seal_width: length
+  in speed: rate
+  in torque: torque
+  in grip: stress
+  in twist: stress
+  let play = 0.3 mm assumed "room for the shaft to grow when warm; shims set it"
+
+  let w = near.table.width
+  let inset = 5 mm
+  let space = 17 mm
+  let boss = 40 mm
+  let start = boss + seal_width + 4 mm
+
+  shaft = shaft {
+    end_d = end_d, end_length = end_length, seat_d = near.table.d, seat_length = start + 14 mm,
+    wheel_d = wheel_d,
+    wheel_length = width - 2 mm,
+    collar_d = collar_d,
+    neck_d = neck_d,
+    far_length = w,
+    key_length = key_length,
+    end_key_length = end_key_length,
+  }
+  wheel = keyed_gear { module = module, teeth = teeth, width = width, bore = wheel_d }
+  key = key { d = wheel_d, length = key_length }
+  end_key = key { d = end_d, length = end_key_length, open = "near" }
+  join wheel on shaft.wheel { at = -2 mm }
+  join key in shaft.wheel.side { at = 8 mm, lift = key.size.height - key.size.shaft_depth }
+  join end_key in shaft.end.side { lift = end_key.size.height - end_key.size.shaft_depth }
+
+  near = bearing { size = bearing_size }
+  far = bearing { size = bearing_size }
+  sleeve = spacer { bore = near.table.d, d = wheel_d + 10 mm, length = space }
+  join sleeve on shaft.seat { at = start + 12 mm - space }
+  join near on shaft.seat { at = start + 12 mm - space - w }
+  join far on shaft.far
+
+  open = open_cover {
+    housing_bore = near.table.outside,
+    flange_d = flange_d,
+    bore = seal_d,
+    thickness = seal_width,
+    spigot = boss - inset - w,
+  }
+  shut = cover {
+    housing_bore = near.table.outside,
+    flange_d = flange_d,
+    thickness = 10 mm,
+    spigot = boss - inset - w - play,
+  }
+  seal = seal { d = near.table.d, outside = seal_d, width = seal_width }
+  join open on shaft.seat { at = 4 mm, angle = 45 deg }
+  join seal on shaft.seat { at = 4 mm }
+  join shut on far { at = w + play, flip = true, angle = 45 deg }
+  open_screws = socket_screw { size = "M8", length = 20 mm }
+  shut_screws = socket_screw { size = "M8", length = 25 mm }
+  join open_screws in open.body.plate.start { across = open.body.bolt_circle / 2, count = 4, lift = open_screws.head }
+  join shut_screws in shut.plate.start { across = shut.bolt_circle / 2, count = 4, lift = shut_screws.head }
+
+  check 4 * torque / (wheel_d * key.size.height * (key_length - key.size.width)) <=
+    grip, "the key under the gear is crushed"
+  check 4 * torque / (end_d * end_key.size.height * (end_key_length - end_key.size.width)) <=
+    grip, "the key on the shaft end is crushed"
+  check 16 * torque / (pi * end_d^3) <= twist, "the shaft end twists too hard"
+  check gap(point(near.inner.end), point(sleeve.sleeve.start)) < 0.01 mm, "the sleeve does not reach the bearing"
+  check gap(point(sleeve.sleeve.end), point(wheel.wheel.rim.start)) < 0.01 mm, "the sleeve does not reach the gear"
+  check gap(point(wheel.wheel.rim.end), point(shaft.collar.start)) < 0.01 mm, "the gear does not sit on its collar"
+  check gap(point(shaft.neck.end), point(far.inner.start)) < 0.01 mm, "the far bearing does not sit on its shoulder"
+  check gap(point(open.body.rim.end), point(near.outer.start)) < 0.01 mm, "the open cover does not hold its bearing"
+  check gap(point(shut.rim.end), point(far.outer.end)) <=
+    play + 0.01 mm, "the shut cover leaves the shaft too much play"
+}
+
+part shaft {
+  in end_d: length
+  in end_length: length
+  in seat_d: length
+  in seat_length: length
+  in wheel_d: length
+  in wheel_length: length
+  in collar_d: length
+  in neck_d: length
+  in far_length: length
+  in key_length: length
+  in end_key_length: length
+
+  name = "Shaft"
+  cad = { whole = true }
+  material = "C45"
+
+  end = cylinder { d = end_d @ k6, length = end_length, start_chamfer = 2 mm }
+  seat = cylinder { d = seat_d @ k6, length = seat_length }
+  wheel = cylinder { d = wheel_d @ k6, length = wheel_length }
+  collar = cylinder { d = collar_d, length = 8 mm }
+  neck = cylinder { d = neck_d, length = 9 mm }
+  far = cylinder { d = seat_d @ k6, length = far_length, end_chamfer = 1 mm }
+  join end, seat, wheel, collar, neck, far
+
+  slot = keyway { d = wheel_d, length = key_length }
+  end_slot = keyway { d = end_d, length = end_key_length, open = "near" }
+  join slot in wheel.side { at = 8 mm }
+  join end_slot in end.side
+}
+
+part keyed_gear {
+  in module: length
+  in teeth: number
+  in width: length
+  in bore: length
+
+  name = "Gear"
+  material = "40Cr"
+  pitch_d = wheel.pitch_d
+
+  wheel = gear { module = module, teeth = teeth, width = width, bore = bore, chamfer = 2 mm }
+  slot = hub_keyway { d = bore, length = width }
+  join slot on wheel.rim
+}
+
+part seat {
+  about = "what one bearing line cuts out of the housing: the bore and the screw holes of both covers"
+  in d: length
+  in flange_d: length
+  in length: length
+
+  cut bore = cylinder { d = d @ H7, length = length }
+  screws = tapped_hole { size = "M8", thread = 16 mm }
+  back_screws = tapped_hole { size = "M8", thread = 16 mm }
+  join screws in bore.start { across = (d + flange_d) / 4, around = 45 deg, count = 4 }
+  join back_screws in bore.end { across = (d + flange_d) / 4, around = 45 deg, count = 4 }
+}
+
+part split {
+  about = "where the bolts and pins of the split go, read by both halves so their holes line up"
+  at = [15 mm, 169 mm]
+  across = [-263.5 mm, -71.5 mm, 171.5 mm, 276.5 mm]
+  under = [263.5 mm, 71.5 mm, -171.5 mm, -276.5 mm]
+  pin_at = 92 mm
+  pin_across = [-284 mm, 290 mm]
+
+  bolt_d = size.hole
+  size = thread_size { size = "M12" }
+}
+
+part base {
+  in centre: length
+
+  name = "Housing base"
+  material = "GG20"
+
+  let middle = 178.5 mm
+  fast_boss = cylinder { d = 120 mm, length = 184 mm }
+  slow_boss = cylinder { d = 170 mm, length = 184 mm }
+  walls = block { length = 124 mm, width = 537 mm, height = 242 mm }
+  deck = block { length = 184 mm, width = 607 mm, height = 14 mm }
+  foot = block { length = 184 mm, width = 537 mm, height = 20 mm }
+  join slow_boss on fast_boss { across = centre }
+  join walls on fast_boss { at = 30 mm, across = middle, lift = -121 mm }
+  join deck on fast_boss { across = middle, lift = -7 mm }
+  join foot on fast_boss { across = middle, lift = -232 mm }
+
+  cut inside = block { length = 104 mm, width = 517 mm, height = 232 mm }
+  cut above = block { length = 184 mm, width = 607 mm, height = 100 mm }
+  join inside on fast_boss { at = 40 mm, across = middle, lift = -116 mm }
+  join above on fast_boss { across = middle, lift = 50 mm }
+
+  fast_seat = seat { d = 80 mm, flange_d = 120 mm, length = 184 mm }
+  slow_seat = seat { d = 130 mm, flange_d = 170 mm, length = 184 mm }
+  join fast_seat on fast_boss
+  join slow_seat on slow_boss
+
+  holes = split {}
+  bolt_holes = hole { d = holes.bolt_d, depth = 14 mm }
+  pin_holes = hole { d = 10 mm @ H7, depth = 14 mm }
+  join bolt_holes in deck.top { at = holes.at, across = holes.across }
+  join pin_holes in deck.top { at = holes.pin_at, across = holes.pin_across }
+  feet = hole { d = 18 mm, depth = 20 mm }
+  join feet in foot.top { at = [15 mm, 169 mm], across = [-220 mm, 220 mm] }
+  cut drain = cylinder { d = 20 mm, length = 10 mm, cad = { thread = { size = "M20", pitch = 2 mm } } }
+  join drain in walls.back { at = 62 mm, across = 100 mm }
+}
+
+part lid {
+  in centre: length
+
+  name = "Housing lid"
+  material = "GG20"
+
+  let middle = 178.5 mm
+  fast_boss = cylinder { d = 120 mm, length = 184 mm }
+  slow_boss = cylinder { d = 170 mm, length = 184 mm }
+  walls = extrude { length = 124 mm, outline = [{ at = [0 mm, 0 mm], r = 90 mm }, { at = [centre, 0 mm], r = 207 mm }] }
+  deck = block { length = 184 mm, width = 607 mm, height = 14 mm }
+  join slow_boss on fast_boss { across = centre }
+  join walls on fast_boss { at = 30 mm }
+  join deck on fast_boss { across = middle, lift = 7 mm }
+
+  cut inside = extrude {
+    length = 104 mm,
+    outline = [{ at = [0 mm, 0 mm], r = 80 mm }, { at = [centre, 0 mm], r = 197 mm }],
+  }
+  cut below = block { length = 184 mm, width = 607 mm, height = 210 mm }
+  join inside on fast_boss { at = 40 mm }
+  join below on fast_boss { across = middle, lift = -105 mm }
+
+  fast_seat = seat { d = 80 mm, flange_d = 120 mm, length = 184 mm }
+  slow_seat = seat { d = 130 mm, flange_d = 170 mm, length = 184 mm }
+  join fast_seat on fast_boss
+  join slow_seat on slow_boss
+
+  holes = split {}
+  bolt_holes = hole { d = holes.bolt_d, depth = 14 mm }
+  pin_holes = hole { d = 10 mm @ H7, depth = 14 mm }
+  join bolt_holes in deck.top { at = holes.at, across = holes.across }
+  join pin_holes in deck.top { at = holes.pin_at, across = holes.pin_across }
+  cut opening = block { length = 10 mm, width = 75 mm, height = 100 mm }
+  window_screws = tapped_through_hole { size = "M8", depth = 10 mm }
+  window = inspection_size { opening = 100 mm }
+  join opening in walls.side2 { at = 62 mm, across = 110 mm }
+  join window_screws in walls.side2 {
+    centre = [62 mm, 110 mm],
+    at = [-window.across / 2, window.across / 2],
+    across = window.places,
+  }
+  end_screws = tapped_through_hole { size = "M8", depth = 10 mm }
+  join end_screws in walls.side2 { centre = [62 mm, 110 mm], across = [-window.ends, window.ends] }
+}

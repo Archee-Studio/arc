@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule valve_wall_margin {
+  for v in valve
+  check (v.body_h - v.port_d) / 2 >= 8 mm
+  say "manifold wall around the fluid passage must hold design pressure"
+}
+
+need N1 {
+  must = "valve manifold preserves pressure wall around the port"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "valve_wall_margin"
+}

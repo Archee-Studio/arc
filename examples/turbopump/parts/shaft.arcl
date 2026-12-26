@@ -1,0 +1,32 @@
+arc 0.1.0
+
+use std/hole
+
+export part shaft(
+  d: length,
+  bore: length,
+  length: length,
+  flange_d: length,
+  flange_width: length,
+  circle: length,
+  places: number,
+  pin_d: length,
+  bolt_hole: length,
+) {
+  name = "Turbine shaft"
+  about = "carries the torque of the turbine to the pumps"
+  material = "42CrMo4"
+
+  body = cylinder { d = d, length = length, start_chamfer = 2 mm }
+  flange = cylinder { d = flange_d, length = flange_width, end_chamfer = 2 mm }
+  join flange on body.end { round = 12 mm }
+
+  way = hole { d = bore, depth = length + flange_width }
+  bolts = hole { d = bolt_hole, depth = flange_width }
+  pins = hole { d = pin_d @ H7, depth = flange_width }
+  join way in flange.end
+  join bolts in flange.end { across = circle / 2, count = places }
+  join pins in flange.end { across = circle / 2, count = places, around = 180 deg / places }
+
+  cad = { views = ["section", "left"], general = "ISO 2768-mK", roughness = "Ra 3.2", notes = ["Break sharp edges"] }
+}

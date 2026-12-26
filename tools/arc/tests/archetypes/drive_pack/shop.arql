@@ -1,0 +1,13 @@
+arc 0.1.0
+
+rule sleeve_wall_min {
+  for s in sleeve
+  check (s.outside - s.bore) / 2 >= 5 mm
+  say "keep sleeve wall thick enough for press assembly"
+}
+
+rule drive_span_margin {
+  for d in drive_pack
+  check d.plate_w - d.ring.outside >= 24 mm
+  say "leave mounting margin around the pressed sleeve"
+}

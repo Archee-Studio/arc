@@ -1,0 +1,25 @@
+arc 0.1.0
+
+rule tapped_hole_is_deep_enough {
+  for h in tapped_hole
+  check h.thread >= 0.8 * h.d
+  say "the thread strips before the screw is tight; use about 1 diameter in steel and more in cast iron or aluminium"
+}
+
+rule stud_is_screwed_in_enough {
+  for s in stud
+  check s.into >= 0.8 * s.table.d
+  say "the stud pulls out of its thread; use about 1 diameter in steel and more in cast iron or aluminium"
+}
+
+rule o_ring_is_squeezed {
+  for g in o_ring_groove
+  check g.depth < g.section
+  say "the groove is as deep as the ring is thick, so nothing presses it and it leaks"
+}
+
+rule o_ring_has_room {
+  for g in o_ring_groove
+  check g.depth * g.width >= pi / 4 * g.section^2
+  say "rubber moves but does not shrink; make the groove wider than this"
+}

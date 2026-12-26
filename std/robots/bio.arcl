@@ -1,0 +1,79 @@
+arc 0.1.0
+
+part quadrotor {
+  about = "an X-frame quadrotor UAV checking thrust-to-weight ratio (>= 2.0), propeller tip clearance (>= 0.1*d_prop) and momentum-theory hover power"
+  in l_arm = 240 mm
+  in d_prop = 254 mm
+  in m = 1.8 kg
+  in t_max = 12 N
+  in rho = 1.225 kg/m^3
+
+  g = 9.81 m/s^2
+  weight = m * g
+  twr = 4 * t_max / weight
+  arm_spacing = l_arm * sqrt(2)
+  tip_clearance = arm_spacing - d_prop
+  disk_area = pi * d_prop^2 / 4
+  hover_t = weight / 4
+  hover_power = 4 * sqrt(hover_t^3 / (2 * rho * disk_area))
+  hub_d = max(70 mm, l_arm * 0.38)
+  hub_h = max(24 mm, l_arm * 0.14)
+  arm_w = max(14 mm, l_arm * 0.08)
+
+  check l_arm > 50 mm and d_prop > 40 mm and m > 0 kg, "quadrotor geometry and mass must be positive"
+  check twr >= 2.0, "quadrotor thrust-to-weight ratio must be at least 2.0"
+  check tip_clearance >= 0.1 * d_prop, "propeller tips collide or violate 10 percent clearance margin"
+
+  hub = cylinder { d = hub_d, length = hub_h }
+  arm = block { length = l_arm, width = arm_w, height = arm_w * 0.8 }
+  prop = cylinder { d = d_prop, length = 6 mm }
+  join arm on hub { at = hub_h / 2, lift = hub_d / 2 + l_arm / 2 - 8 mm, count = 4 }
+  join prop on hub { at = hub_h + 4 mm, lift = hub_d / 2 + l_arm - 12 mm, count = 4 }
+}
+
+part snake_robot {
+  about = "a modular articulated snake robot computing cantilever lift torque for raising k forward segments horizontally"
+  in n = 10
+  in seg_len = 85 mm
+  in seg_d = 52 mm
+  in seg_mass = 0.45 kg
+  in lift_k = 4
+  in joint_cap = 6 Nm
+
+  g = 9.81 m/s^2
+  total_len = n * seg_len
+  cantilever_torque = lift_k * (lift_k + 1) / 2 * seg_mass * g * seg_len
+
+  check n >= 3 and lift_k >= 1 and lift_k <= n, "lift segment count must stay within total snake modules"
+  check seg_len > 20 mm and seg_d > 15 mm and seg_mass > 0 kg, "snake module dimensions and mass must be positive"
+  check cantilever_torque <= joint_cap, "cantilever lift torque exceeds snake joint actuator rating"
+
+  s1 = cylinder { d = seg_d, length = seg_len }
+  c1 = cylinder { d = seg_d * 0.78, length = max(8 mm, seg_len * 0.14) }
+  s2 = cylinder { d = seg_d, length = seg_len }
+  c2 = cylinder { d = seg_d * 0.78, length = max(8 mm, seg_len * 0.14) }
+  s3 = cylinder { d = seg_d, length = seg_len }
+  join s1, c1, s2, c2, s3
+}
+
+part robot_fish {
+  about = "a carangiform swimming robot fish checking optimal Strouhal number St = f * a / u in [0.2, 0.4]; f is tail beat frequency in Hz"
+  in body_l = 320 mm
+  in body_w = 65 mm
+  in body_h = 110 mm
+  in span = 120 mm
+  in chord = 55 mm
+  in amp = 65 mm
+  in freq = 2.5
+  in cruise = 0.55 mps
+
+  strouhal = (freq * amp / 1 s) / cruise
+
+  check body_l > 80 mm and span > 20 mm and chord > 15 mm, "robot fish body and fin dimensions must be positive"
+  check cruise > 0 mps and freq > 0 and amp > 0 mm, "swim speed, frequency and amplitude must be positive"
+  check strouhal >= 0.2 and strouhal <= 0.4, "Strouhal number falls outside optimal 0.2 to 0.4 swimming band"
+
+  body = block { length = body_l, width = body_w, height = body_h, round = body_w * 0.4 }
+  tail = block { length = chord, width = 8 mm, height = span, round = 3 mm }
+  join tail on body.end
+}

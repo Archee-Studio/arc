@@ -1,0 +1,20 @@
+arc 0.1.0
+
+part tapped_hole {
+  cam = {
+    form = "blind"
+    operations = [
+      { kind = "drill", diameter = 8.5 mm, depth = 24 mm, point_angle = 120 deg, source = "threads/drill_point#D153 0850; cone height calculated" },
+      { kind = "chamfer", size = 1 mm, angle = 45 deg, source = "machining/edges#undercut" },
+      { kind = "tap", method = "cut", lead = "C", diameter = 10 mm, pitch = 1.5 mm, full_depth = 18 mm, source = "threads/tap_drill#M10 x 1.5" }
+    ]
+  }
+
+  bore = cylinder { d = 8.5 mm, length = 24 mm, cut = true }
+}
+
+part host {
+  body = extrude { outline = [[0 mm, 0 mm], [40 mm, 0 mm], [40 mm, 40 mm], [0 mm, 40 mm]], length = 40 mm }
+  pilot = tapped_hole {}
+  join pilot in body.side3 { at = 20 mm, across = 20 mm }
+}

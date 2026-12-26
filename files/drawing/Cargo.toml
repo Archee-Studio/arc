@@ -1,0 +1,26 @@
+[package]
+name = "arc-drawing"
+description = "DXF, DWG and PDF drawings back into Arc."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+acadrust.workspace = true
+arc-geom = { workspace = true, features = ["snapshot", "wire", "dom"] }
+arc-cad.workspace = true
+arc-design.workspace = true
+arc-mesh.workspace = true
+arc-solid.workspace = true
+arc-syntax.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true
+

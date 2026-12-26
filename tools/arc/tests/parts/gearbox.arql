@@ -1,0 +1,25 @@
+arc 0.1.0
+
+rule speed_is_cut {
+  for g in gearbox
+  check g.ratio == 3
+  say "the machine behind it needs this ratio"
+}
+
+rule shaft_exit_is_sealed {
+  for l in line
+  check l.seal.outside == l.open.bore and l.seal.d == l.near.table.d
+  say "the seal must touch both the shaft and its cover"
+}
+
+rule shaft_stands_on_a_pair {
+  for l in line
+  check l.near.size == l.far.size
+  say "both seats of one shaft are bored in one pass, so both bearings are the same size"
+}
+
+rule wheel_stays_off_the_floor {
+  for g in gearbox
+  check g.base.inside.height - g.slow.wheel.wheel.tip_d / 2 >= 30 mm
+  say "dirt settles on the floor and the wheel must not stir it up"
+}

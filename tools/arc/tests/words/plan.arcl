@@ -1,0 +1,53 @@
+arc 0.1.0
+
+use std/drive
+use std/split
+use std/motor
+
+part plan {
+  name = "Drive plan"
+  about = "chain conveyor driven by a motor through a belt and a worm and gear box"
+
+  in chain_pull = 28.4 kN given "brief, page 2"
+  in chain_speed = 0.32 mps given "brief, page 2"
+  in chain_teeth = 11 given "brief, page 2"
+  in chain_pitch = 125 mm given "brief, page 2"
+  in years = 3 given "brief, page 2"
+  in days = 264 given "brief, page 2"
+  in shifts = 2 given "brief, page 2"
+  in shift_hours = 8 h given "brief, page 2"
+  in full_time = 28 s given "brief, page 2"
+  in light_time = 15 s given "brief, page 2"
+  in light_share = 0.2 given "brief, page 2"
+  in belt_ratio = 2.5 assumed "a V-belt, between 2 and 4"
+  in belt_keeps = 0.95 assumed "a V-belt drive"
+  in worm_keeps = 0.85 assumed "a first guess, replaced by the worm sums"
+  in gear_keeps = 0.97 assumed "a closed gear pair"
+  in pair_keeps = 0.99 assumed "one pair of bearings on each shaft"
+  in motor_poles = 4 assumed "a four pole motor"
+  in motor_slip = 0.02 assumed "rated slip"
+
+  pitch_d = chain_pitch / sin(pi / chain_teeth)
+  out = pull_torque { pull = chain_pull, velocity = chain_speed, travel = pi * pitch_d, efficiency = belt_keeps * worm_keeps * gear_keeps * pair_keeps^3 }
+  out_speed = out.speed
+  out_torque = out.torque
+  out_power = out.power
+  hours = years * days * shifts * shift_hours
+  steady = sqrt((full_time + light_share^2 * light_time) / (full_time + light_time))
+  motor = motor_rating { power = 15 kW, poles = motor_poles }
+  motor_speed = motor.speed
+  ratio_total = motor_speed / out_speed
+  ratio_box = ratio_total / belt_ratio
+  full_power = out.motor_power
+  cycle = load_cycle { steps = [{ n = 1, load = out_torque, time = full_time }, { n = 2, load = light_share * out_torque, time = light_time }] }
+  split = worm_split { ratio = ratio_box, torque = out_torque, speed = motor_speed / belt_ratio, hours = hours, within = 0.02 }
+  worm_torque = split.mid_torque
+  worm_speed = motor_speed / belt_ratio
+  mid_speed = worm_speed / split.worm_ratio
+  mid_power = worm_torque * mid_speed / pair_keeps
+  actual_out_speed = motor_speed / (belt_ratio * split.worm_ratio * split.gear_ratio)
+
+  check motor.rated >= full_power * steady, "the motor runs hot"
+  check motor.rated * 1.8 >= full_power, "the motor stalls at full load"
+  check abs(actual_out_speed / out_speed - 1) < 0.01, "the chain speed misses the brief"
+}

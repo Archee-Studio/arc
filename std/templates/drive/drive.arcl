@@ -1,0 +1,43 @@
+arc 0.1.0
+
+use ./calc/plan
+use ./parts/wheel
+
+part drive {
+  dossier = { layout = "technical" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    views = ["front", "section_top", "left"],
+    sheet = "A1",
+  }
+
+  sums = plan {}
+  size = casing_size {
+    first = { at = 0, outside = sums.input.outside, room = sums.pinion_pitch / 2 + 10 mm },
+    second = { at = sums.centre, outside = sums.output.outside, room = sums.wheel_pitch / 2 + 15 mm },
+    inside = sums.rows.inside, wall = 8 mm,
+  }
+  box = split_housing { size = size }
+  input = gear_shaft { title = "Input shaft", housing = size, sized = sums.input.sized }
+  output = gear_shaft { title = "Output shaft", housing = size, sized = sums.output.sized }
+  join input.shaft.back on box.base.bore_one { at = input.start }
+  join output.shaft.back on box.base.bore_two { at = output.start }
+
+  pinion = wheel {
+    module = sums.module,
+    teeth = sums.pinion_teeth,
+    width = sums.face,
+    bore = input.one_bore,
+    d = input.hub_d,
+  }
+  large = wheel {
+    module = sums.module,
+    teeth = sums.wheel_teeth,
+    width = sums.face,
+    bore = output.one_bore,
+    d = output.hub_d,
+  }
+  join pinion on input.shaft.one { at = -2 mm }
+  join large on output.shaft.one { at = -2 mm, overlap = [pinion, large] }
+}

@@ -1,0 +1,71 @@
+arc 0.1.0
+
+part tackle {
+  about = "a multi-sheave block and tackle hoist with wire or fiber rope sheave-ratio guard, exact mechanical advantage and pull force, and 3D grooved sheaves with cheek plates and axle pin"
+  in rope_d: length
+  in falls: number
+  in load: force
+  in sheave_d: length
+  in efficiency = 0.96
+  in rope_kind = "wire"
+
+  name = "Block and tackle " + falls + " falls"
+  let min_ratio = if(rope_kind == "wire", 18, 8)
+  min_sheave_d = min_ratio * rope_d
+  let eta_den = if(efficiency < 1, 1 - efficiency, 1)
+  ma = if(efficiency < 1, efficiency * (1 - efficiency^falls) / eta_den, falls)
+  pull = load / ma
+
+  let sheave_count = ceil(falls / 2, 1)
+  let sheave_w = 1.6 * rope_d
+  let outer_d = sheave_d + 2 * rope_d
+  let pin_d = max(0.25 * sheave_d, 10 mm)
+  let cheek_t = max(0.2 * rope_d, 3 mm)
+  let gap = max(0.25 * rope_d, 2 mm)
+  let step = sheave_w + gap
+  block_width = sheave_count * sheave_w + (sheave_count - 1) * gap + 2 * cheek_t
+
+  check rope_kind == "wire" or rope_kind == "fiber", "rope kind must be wire or fiber"
+  check rope_d > 0 mm, "rope diameter must be positive"
+  check falls >= 2, "block and tackle requires at least 2 falls"
+  check falls <= 12, "block and tackle supports at most 12 falls"
+  check load > 0 N, "load must be positive"
+  check efficiency > 0 and efficiency <= 1, "efficiency must be between 0 and 1"
+  check sheave_d >= min_sheave_d, "sheave diameter is too small for this rope kind"
+
+  let places = [
+    { n = 1, at = [cheek_t] },
+    { n = 2, at = [cheek_t, cheek_t + step] },
+    { n = 3, at = [cheek_t, cheek_t + step, cheek_t + 2 * step] },
+    { n = 4, at = [cheek_t, cheek_t + step, cheek_t + 2 * step, cheek_t + 3 * step] },
+    { n = 5, at = [cheek_t, cheek_t + step, cheek_t + 2 * step, cheek_t + 3 * step, cheek_t + 4 * step] },
+    { n = 6, at = [cheek_t, cheek_t + step, cheek_t + 2 * step, cheek_t + 3 * step, cheek_t + 4 * step, cheek_t + 5 * step] },
+  ]
+  let place = pick(places, "n", min(sheave_count, 6))
+  let half_w = sheave_w / 2
+  let groove_half = 0.55 * rope_d
+  let root_r = (sheave_d - rope_d) / 2
+  let outer_r = outer_d / 2
+  let bore_r = pin_d / 2
+
+  axle = cylinder { d = pin_d, length = block_width }
+  sheave = revolve {
+    cad = { circles = [sheave_d] }
+    outline = [
+      [0 mm, bore_r],
+      [sheave_w, bore_r],
+      [sheave_w, outer_r],
+      [half_w + groove_half, outer_r],
+      [half_w + 0.15 * rope_d, root_r],
+      [half_w - 0.15 * rope_d, root_r],
+      [half_w - groove_half, outer_r],
+      [0 mm, outer_r],
+    ]
+  }
+  cheek_l = block { length = cheek_t, width = outer_d * 0.9, height = outer_d + pin_d }
+  cheek_r = block { length = cheek_t, width = outer_d * 0.9, height = outer_d + pin_d }
+
+  join sheave on axle { at = place.at, overlap = true }
+  join cheek_l on axle { at = 0 mm, overlap = true }
+  join cheek_r on axle { at = block_width - cheek_t, overlap = true }
+}

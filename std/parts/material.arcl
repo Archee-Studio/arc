@@ -1,0 +1,215 @@
+arc 0.1.0
+
+part grade {
+  about = "the base grade of a material name written with its standard and quality, such as S235JR or EN AW-6082 T6"
+  in name: text
+
+  source = "EN 10027-1 and EN 10025-2 for steel, EN 573-1 and EN 515 for aluminium, EN 1561 for cast iron"
+  let signs = {}
+  let starts = ["EN AW", "AW", "EN 10025", "EN 10083", "EN 10088", "EN ", "DIN ", "AISI ", "SAE ", "ASTM ", "Q/", "Al "]
+  let ends = [
+    "JRG1", "JRG2", "J2G3", "J2G4", "J2WP", "J0WP", "J2W", "J0W", "K2W", "JRC", "J0C", "J2C", "K2C", "JRH", "J0H", "J2H", "K2H",
+    "JR", "J0", "J2", "K2", "NL", "ML", "MC", "NH", "NLH", "QL1", "QL", "+AR", "+QT", "+SH", "+N", "+M", "+C", "+A", "+U", "+Z",
+    "-O", "-H111", "-H112", "-H14", "-H22", "-H24", "-H32", "-H34", "-T3", "-T4", "-T5", "-T6", "-T651", "-T6511", "-T66", "-T73", "-T7351",
+    " O", " H111", " H112", " H14", " H22", " H24", " H32", " H34", " T3", " T4", " T5", " T6", " T651", " T6511", " T66", " T73", " T7351",
+    "-E", "LN", "N", "M", "L", "H", "R", "U", "B", "C", "D",
+  ]
+  bare = bare(name, starts, ends)
+}
+
+part material {
+  about = "density and stiffness of a common material, by name"
+  in name: text
+
+  base = grade { name = name }
+  let rows = [
+    { name = "steel", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "Steel", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "Steel, Mild", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "Mild Steel", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "mild steel", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "S235", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "DC01", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "P235", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "St37-2", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "St52-3", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "S185", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "S420", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "S460", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "S690", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "Q235A", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "Q235B", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "Q235", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "Q345", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "Q355", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "SS400", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "A36", density = 7850 kg/m^3, stiffness = 200 GPa },
+    { name = "1.0038", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "1.0577", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "1.0503", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "1.7225", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "S275", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "S355", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "CT3", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "C35", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "C45", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "C45E", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "40Cr", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "40X", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "41Cr4", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "42CrMo4", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "16MnCr5", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "20CrMnTi", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "65Mn", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "100Cr6", density = 7810 kg/m^3, stiffness = 210 GPa },
+    { name = "C70", density = 7850 kg/m^3, stiffness = 210 GPa },
+    { name = "304", density = 7930 kg/m^3, stiffness = 193 GPa },
+    { name = "316", density = 7980 kg/m^3, stiffness = 193 GPa },
+    { name = "316Ti", density = 7980 kg/m^3, stiffness = 193 GPa },
+    { name = "1.4301", density = 7930 kg/m^3, stiffness = 193 GPa },
+    { name = "1.4404", density = 7980 kg/m^3, stiffness = 193 GPa },
+    { name = "X5CrNi18-10", density = 7930 kg/m^3, stiffness = 193 GPa },
+    { name = "X2CrNiMo17-12-2", density = 7980 kg/m^3, stiffness = 193 GPa },
+    { name = "stainless steel", density = 7930 kg/m^3, stiffness = 193 GPa },
+    { name = "Stainless Steel", density = 7930 kg/m^3, stiffness = 193 GPa },
+    { name = "SS304", density = 7930 kg/m^3, stiffness = 193 GPa },
+    { name = "SUS304", density = 7930 kg/m^3, stiffness = 193 GPa },
+    { name = "cast iron", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "Cast Iron", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "GX15-32", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "GX18-36", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "GX21-40", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "FC200", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "FCD450", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "GG15", density = 7100 kg/m^3, stiffness = 90 GPa },
+    { name = "GG20", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "GG25", density = 7250 kg/m^3, stiffness = 120 GPa },
+    { name = "EN-GJL-200", density = 7200 kg/m^3, stiffness = 110 GPa },
+    { name = "EN-GJL-250", density = 7250 kg/m^3, stiffness = 120 GPa },
+    { name = "GGG40", density = 7100 kg/m^3, stiffness = 169 GPa },
+    { name = "EN-GJS-400-15", density = 7100 kg/m^3, stiffness = 169 GPa },
+    { name = "aluminium", density = 2700 kg/m^3, stiffness = 70 GPa },
+    { name = "Aluminium", density = 2700 kg/m^3, stiffness = 70 GPa },
+    { name = "Aluminum", density = 2700 kg/m^3, stiffness = 70 GPa },
+    { name = "aluminum", density = 2700 kg/m^3, stiffness = 70 GPa },
+    { name = "6061", density = 2700 kg/m^3, stiffness = 69 GPa },
+    { name = "6061-T6", density = 2700 kg/m^3, stiffness = 69 GPa },
+    { name = "6060", density = 2700 kg/m^3, stiffness = 69 GPa },
+    { name = "6063", density = 2700 kg/m^3, stiffness = 69 GPa },
+    { name = "6082", density = 2700 kg/m^3, stiffness = 70 GPa },
+    { name = "5754", density = 2660 kg/m^3, stiffness = 70 GPa },
+    { name = "2024", density = 2780 kg/m^3, stiffness = 73 GPa },
+    { name = "7075", density = 2810 kg/m^3, stiffness = 72 GPa },
+    { name = "7075-T6", density = 2810 kg/m^3, stiffness = 72 GPa },
+    { name = "5083", density = 2660 kg/m^3, stiffness = 70 GPa },
+    { name = "copper", density = 8960 kg/m^3, stiffness = 120 GPa },
+    { name = "Copper", density = 8960 kg/m^3, stiffness = 120 GPa },
+    { name = "brass", density = 8470 kg/m^3, stiffness = 100 GPa },
+    { name = "Brass", density = 8470 kg/m^3, stiffness = 100 GPa },
+    { name = "Brass, Soft Yellow", density = 8470 kg/m^3, stiffness = 100 GPa },
+    { name = "C360", density = 8470 kg/m^3, stiffness = 100 GPa },
+    { name = "CuZn39Pb3", density = 8470 kg/m^3, stiffness = 100 GPa },
+    { name = "bronze", density = 8800 kg/m^3, stiffness = 110 GPa },
+    { name = "Bronze", density = 8800 kg/m^3, stiffness = 110 GPa },
+    { name = "CuSn8", density = 8800 kg/m^3, stiffness = 110 GPa },
+    { name = "CuSn12", density = 8800 kg/m^3, stiffness = 110 GPa },
+    { name = "CuSn10P", density = 8760 kg/m^3, stiffness = 100 GPa },
+    { name = "titanium", density = 4510 kg/m^3, stiffness = 105 GPa },
+    { name = "Ti-6Al-4V", density = 4430 kg/m^3, stiffness = 114 GPa },
+    { name = "POM", density = 1410 kg/m^3, stiffness = 2.8 GPa },
+    { name = "Acetal", density = 1410 kg/m^3, stiffness = 2.8 GPa },
+    { name = "acetal", density = 1410 kg/m^3, stiffness = 2.8 GPa },
+    { name = "Delrin", density = 1410 kg/m^3, stiffness = 2.8 GPa },
+    { name = "delrin", density = 1410 kg/m^3, stiffness = 2.8 GPa },
+    { name = "PA6", density = 1140 kg/m^3, stiffness = 2.7 GPa },
+    { name = "Nylon", density = 1140 kg/m^3, stiffness = 2.7 GPa },
+    { name = "nylon", density = 1140 kg/m^3, stiffness = 2.7 GPa },
+    { name = "ABS", density = 1050 kg/m^3, stiffness = 2.2 GPa },
+    { name = "PLA", density = 1240 kg/m^3, stiffness = 3.5 GPa },
+    { name = "PETG", density = 1270 kg/m^3, stiffness = 2.1 GPa },
+    { name = "PTFE", density = 2200 kg/m^3, stiffness = 0.5 GPa },
+    { name = "PEEK", density = 1320 kg/m^3, stiffness = 3.6 GPa },
+    { name = "polycarbonate", density = 1200 kg/m^3, stiffness = 2.3 GPa },
+    { name = "NBR", density = 1200 kg/m^3, stiffness = 0.01 GPa },
+    { name = "rubber", density = 1200 kg/m^3, stiffness = 0.01 GPa },
+    { name = "Rubber", density = 1200 kg/m^3, stiffness = 0.01 GPa },
+    { name = "felt", density = 300 kg/m^3, stiffness = 0.01 GPa },
+    { name = "concrete", density = 2400 kg/m^3, stiffness = 30 GPa },
+    { name = "glass", density = 2500 kg/m^3, stiffness = 70 GPa },
+    { name = "plywood", density = 650 kg/m^3, stiffness = 9 GPa },
+    { name = "oak", density = 720 kg/m^3, stiffness = 11 GPa },
+    { name = "pine", density = 520 kg/m^3, stiffness = 9 GPa },
+    { name = "PVC", density = 1400 kg/m^3, stiffness = 3 GPa },
+    { name = "copper alloy", density = 8800 kg/m^3, stiffness = 115 GPa },
+  ]
+  let row = pick(rows, "name", base.bare)
+  density = row.density
+  stiffness = row.stiffness
+}
+
+part steel_strength {
+  about = "yield strength, tensile strength and hardness HB of a steel by name, heat treatment and thickness; state is rolled, normalised or tempered; hardness is the least of the range in treatment, most its top; upto is the thickest piece the source covers"
+  in name: text
+  in state = "rolled"
+  in size = 16 mm
+
+  source = table_source("steel.tsv")
+  let signs = { size = "S", yield = "sigma_ch", tensile = "sigma_b", hardness = "HB" }
+  base = grade { name = name }
+  let rows = table("steel.tsv")
+  let row = pick(rows, "name", base.bare + " " + state)
+  treated = treatment { name = name, state = state }
+  upto = if(row.y250 > 0 MPa, 250 mm, if(row.y140 > 0 MPa, 140 mm, 100 mm))
+  let at = min(size, upto)
+  yield = if(at <= 16 mm, row.y16, if(at <= 40 mm, row.y40, if(at <= 63 mm, row.y63, if(at <= 80 mm, row.y80, if(at <= 100 mm, row.y100, if(at <= 140 mm, row.y140, row.y250))))))
+  tensile = if(at <= 16 mm, row.t16, if(at <= 40 mm, row.t40, if(at <= 63 mm, row.t63, if(at <= 80 mm, row.t80, if(at <= 100 mm, row.t100, if(at <= 140 mm, row.t140, row.t250))))))
+  hardness = treated.least
+  most = treated.most
+  check size <= upto, "the table gives this steel only up to a smaller thickness; a thicker piece is weaker, so find its own value"
+}
+
+part treatment {
+  about = "the heat treatment of a material by name, the one a part sheet states and a strength sum takes: state is rolled, normalised, tempered (quenched and tempered) or cast, and usual takes the one the source gives for the grade; least and most are the hardness range in HB, most 0 where the source gives no range; words is the line under heat treatment"
+  in name: text
+  in state = "usual"
+
+  source = "the hardness of the data sheets named in steel_strength; where a sheet gives none, tensile strength divided by 3.4; EN 1561 grey iron and EN 1982 bronze as cast"
+  let signs = { least = "HB_min", most = "HB_max" }
+  base = grade { name = name }
+  let usuals = [
+    { name = "S235", state = "rolled" },
+    { name = "S275", state = "rolled" },
+    { name = "S355", state = "rolled" },
+    { name = "C45", state = "normalised" },
+    { name = "41Cr4", state = "tempered" },
+    { name = "40Cr", state = "tempered" },
+    { name = "42CrMo4", state = "tempered" },
+    { name = "34CrNiMo6", state = "tempered" },
+    { name = "GG15", state = "cast" },
+    { name = "GG20", state = "cast" },
+    { name = "GG25", state = "cast" },
+    { name = "CuSn10P", state = "cast" },
+    { name = "given", state = "" },
+  ]
+  let usual = pick(usuals, "name", if(state == "usual", base.bare, "given"))
+  chosen = if(state == "usual", usual.state, state)
+  let rows = [
+    { name = "S235 rolled", words = "as rolled", least = 105, most = 0 },
+    { name = "S275 rolled", words = "as rolled", least = 120, most = 0 },
+    { name = "S355 rolled", words = "as rolled", least = 138, most = 0 },
+    { name = "C45 normalised", words = "normalised", least = 165, most = 220 },
+    { name = "C45 tempered", words = "quenched and tempered", least = 185, most = 240 },
+    { name = "41Cr4 tempered", words = "quenched and tempered", least = 235, most = 280 },
+    { name = "40Cr tempered", words = "quenched and tempered", least = 235, most = 280 },
+    { name = "42CrMo4 tempered", words = "quenched and tempered", least = 270, most = 320 },
+    { name = "34CrNiMo6 tempered", words = "quenched and tempered", least = 300, most = 350 },
+    { name = "GG15 cast", words = "as cast", least = 0, most = 0 },
+    { name = "GG20 cast", words = "as cast", least = 0, most = 0 },
+    { name = "GG25 cast", words = "as cast", least = 0, most = 0 },
+    { name = "CuSn10P cast", words = "as cast", least = 0, most = 0 },
+  ]
+  let row = pick(rows, "name", base.bare + " " + chosen)
+  least = row.least
+  most = row.most
+  words = row.words + if(most > 0, ", " + least + "÷" + most + " HB", "")
+}

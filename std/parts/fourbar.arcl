@@ -1,0 +1,88 @@
+arc 0.1.0
+
+part fourbar {
+  about = "a planar four-bar linkage with loop closure, Grashof classification, exact transmission angle check, and 3D layered link pose at angle theta"
+  in ground: length
+  in crank: length
+  in coupler: length
+  in rocker: length
+  in theta: angle
+  in width: length
+  in thickness: length
+  in pin_d: length
+
+  name = "Four-bar linkage " + ground / 1 mm + "/" + crank / 1 mm + "/" + coupler / 1 mm + "/" + rocker / 1 mm
+  shortest = min(ground, crank, coupler, rocker)
+  longest = max(ground, crank, coupler, rocker)
+  let total = ground + crank + coupler + rocker
+  sum_others = total - longest
+  sum_other_two = total - shortest - longest
+  is_grashof = shortest + longest <= sum_other_two
+
+  let ax = crank * cos(theta)
+  let az = crank * sin(theta)
+  let dx = ground - ax
+  let dz = -az
+  diag = sqrt(dx^2 + dz^2)
+  let cos_mu = min(max((coupler^2 + rocker^2 - diag^2) / (2 * coupler * rocker), -1), 1)
+  let mu_raw = acos(cos_mu)
+  mu = min(mu_raw, 180 deg - mu_raw)
+  let diag_0 = abs(ground - crank)
+  let cos_mu_0 = min(max((coupler^2 + rocker^2 - diag_0^2) / (2 * coupler * rocker), -1), 1)
+  let mu_0_raw = acos(cos_mu_0)
+  let mu_0 = min(mu_0_raw, 180 deg - mu_0_raw)
+  let diag_180 = ground + crank
+  let cos_mu_180 = min(max((coupler^2 + rocker^2 - diag_180^2) / (2 * coupler * rocker), -1), 1)
+  let mu_180_raw = acos(cos_mu_180)
+  let mu_180 = min(mu_180_raw, 180 deg - mu_180_raw)
+  mu_min = min(mu_0, mu_180)
+
+  let ux = dx / diag
+  let uz = dz / diag
+  let px = -uz
+  let pz = ux
+  let along = (coupler^2 - rocker^2 + diag^2) / (2 * diag)
+  let h = sqrt(max(coupler^2 - along^2, 0 mm^2))
+  bx = ax + along * ux + h * px
+  bz = az + along * uz + h * pz
+
+  check ground > 0 mm and crank > 0 mm and coupler > 0 mm and rocker > 0 mm, "all link lengths must be positive"
+  check width > pin_d, "link width must exceed pin diameter"
+  check thickness > 0 mm, "link thickness must be positive"
+  check pin_d > 0 mm, "pin diameter must be positive"
+  check longest < sum_others, "the links cannot close into a loop"
+  check diag <= coupler + rocker and diag >= abs(coupler - rocker), "the linkage cannot assemble at this crank angle"
+  check mu >= 35 deg and mu_min >= 35 deg, "transmission angle is below 35 degrees"
+
+  let r = width / 2
+  ground_link = extrude {
+    length = thickness
+    outline = [{ at = [0 mm, 0 mm], r = r }, { at = [ground, 0 mm], r = r }]
+  }
+  crank_link = extrude {
+    length = thickness
+    outline = [{ at = [0 mm, 0 mm], r = r }, { at = [ax, az], r = r }]
+  }
+  coupler_link = extrude {
+    length = thickness
+    outline = [{ at = [ax, az], r = r }, { at = [bx, bz], r = r }]
+  }
+  rocker_link = extrude {
+    length = thickness
+    outline = [{ at = [ground, 0 mm], r = r }, { at = [bx, bz], r = r }]
+  }
+
+  pin_o2 = cylinder { d = pin_d, length = 2 * thickness }
+  pin_o4 = cylinder { d = pin_d, length = 4 * thickness }
+  pin_a = cylinder { d = pin_d, length = 2 * thickness }
+  pin_b = cylinder { d = pin_d, length = 2 * thickness }
+
+  join crank_link on ground_link { at = thickness }
+  join coupler_link on ground_link { at = 2 * thickness }
+  join rocker_link on ground_link { at = 3 * thickness }
+
+  join pin_o2 on ground_link { at = 0 mm, overlap = true }
+  join pin_o4 on ground_link { at = 0 mm, across = ground, overlap = true }
+  join pin_a on ground_link { at = thickness, across = ax, lift = az, overlap = true }
+  join pin_b on ground_link { at = 2 * thickness, across = bx, lift = bz, overlap = true }
+}

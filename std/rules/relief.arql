@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule din6885_keyway_fillet {
+  for x in keyway_fillet
+  where x.d_shaft_mm >= 6.0 and x.d_shaft_mm <= 200.0
+  check x.r2_mm >= if(x.d_shaft_mm <= 12.0, 0.16, if(x.d_shaft_mm <= 22.0, 0.25, if(x.d_shaft_mm <= 65.0, 0.40, if(x.d_shaft_mm <= 150.0, 0.60, 1.00)))) and x.r2_mm <= if(x.d_shaft_mm <= 12.0, 0.25, if(x.d_shaft_mm <= 22.0, 0.40, if(x.d_shaft_mm <= 65.0, 0.60, if(x.d_shaft_mm <= 150.0, 0.80, 1.20))))
+  say "DIN 6885-1 keyway fillet r2 (RLF-001): corner radius outside table range for shaft dia; https://www.fasten.it/en/norms/norm/din_6885-1"
+}
+
+rule keyway_fatigue_fillet_target {
+  for x in keyway_fatigue_fillet
+  where x.r2_max_mm > 0
+  check not x.cyclic_torque or (x.r2_mm >= 0.9 * x.r2_max_mm and x.key_chamfer_clears)
+  say "Dynamic keyway fillet (RLF-002): cyclic torque requires r2 >= 0.9*r2_max and chamfer clearance; https://www.mbo-osswald.de/en/shop/parallel-keys-din-6885-form-b-straight-ended-high-sized-version"
+}
+
+rule keyway_sled_runner_kt {
+  for x in keyway_runout_kt
+  where x.kind == "endmill" or x.kind == "sled_runner"
+  check x.kt_bending <= if(x.kind == "endmill", 2.2, 1.7)
+  say "Keyway runout Kt (RLF-003): bending Kt exceeds typical 2.2 endmill / 1.7 sled-runner limit; https://www.neuralconcept.com/post/stress-concentration-mitigating-risk-factors-in-design-engineering"
+}
+
+rule keyway_shoulder_spacing {
+  for x in keyway_shoulder_gap
+  where x.r_fillet_mm > 0
+  check x.axial_gap_mm >= 1.5 * x.r_fillet_mm
+  say "Keyway-shoulder gap (RLF-004): maintain >= 1.5*r_fillet axial separation to avoid Kt superposition; https://www.neuralconcept.com/post/stress-concentration-mitigating-risk-factors-in-design-engineering"
+}
+
+rule gear_hob_runout_clearance {
+  for x in hob_clearance
+  where x.r_hob_mm > x.h_tooth_mm and x.h_tooth_mm > 0 and x.b_face_mm >= 0
+  check x.l_avail_mm >= sqrt((x.r_hob_mm^2) - ((x.r_hob_mm - x.h_tooth_mm)^2)) + x.c_safety_mm + if(x.helical, x.b_face_mm * tan(x.beta_deg * pi / 180.0), 0.0) and x.c_safety_mm >= 2.0
+  say "Gear hob clearance (RLF-005): axial runout below chord + safety (>= 2 mm) + helical overrun; https://www.ashgear.com/wp-content/uploads/2025/11/ash-gear-hobbing-guide.pdf"
+}
+
+rule gear_shaping_relief_groove {
+  for x in shaper_relief
+  where x.module_mm > 0 and x.d_root_mm > 0
+  check x.s_overrun_mm >= 0.5 * x.module_mm and x.s_overrun_mm <= 1.0 * x.module_mm and x.w_groove_mm >= 3.0 and x.d_groove_mm <= x.d_root_mm - 1.5
+  say "Gear shaping relief (RLF-006): overrun 0.5-1.0*m, groove width >= 3 mm, depth >= 1.5 mm below root; https://cotta.com/blog/gear-hobbing-complete-process-guide/"
+}
+
+rule din5480_spline_clearance {
+  for x in spline_dedendum
+  where x.pressure_angle_deg > 0 and (x.process == "hobbing" or x.process == "shaping")
+  check x.pressure_angle_deg == 30.0 and x.dedendum_factor == if(x.process == "hobbing", 0.60, 0.65) and (not x.blind_shoulder or x.has_runout_groove)
+  say "DIN 5480 spline clearance (RLF-007): 30 deg, dedendum 0.60 hob / 0.65 shape, blind runout groove; https://www.kisssoft.cz/file.php?nid=21287&oid=11448756"
+}
+
+rule iso8062_casting_rma {
+  for x in casting_rma
+  where x.l_max_mm > 0 and x.l_max_mm <= 1600.0 and (x.rmag == "E" or x.rmag == "F" or x.rmag == "G" or x.rmag == "H")
+  check x.rma_mm >= if(x.l_max_mm <= 40.0, if(x.rmag == "E", 0.4, if(x.rmag == "F", 0.5, if(x.rmag == "G", 0.5, 0.7))), if(x.l_max_mm <= 63.0, if(x.rmag == "E", 0.4, if(x.rmag == "F", 0.5, if(x.rmag == "G", 0.6, 0.8))), if(x.l_max_mm <= 100.0, if(x.rmag == "E", 0.5, if(x.rmag == "F", 0.6, if(x.rmag == "G", 0.8, 1.0))), if(x.l_max_mm <= 160.0, if(x.rmag == "E", 0.6, if(x.rmag == "F", 0.8, if(x.rmag == "G", 1.0, 1.3))), if(x.l_max_mm <= 250.0, if(x.rmag == "E", 0.7, if(x.rmag == "F", 0.9, if(x.rmag == "G", 1.2, 1.5))), if(x.l_max_mm <= 400.0, if(x.rmag == "E", 0.8, if(x.rmag == "F", 1.1, if(x.rmag == "G", 1.4, 1.8))), if(x.l_max_mm <= 630.0, if(x.rmag == "E", 1.0, if(x.rmag == "F", 1.3, if(x.rmag == "G", 1.7, 2.2))), if(x.l_max_mm <= 1000.0, if(x.rmag == "E", 1.2, if(x.rmag == "F", 1.5, if(x.rmag == "G", 2.0, 2.6))), if(x.rmag == "E", 1.4, if(x.rmag == "F", 1.8, if(x.rmag == "G", 2.4, 3.1)))))))))))
+  say "ISO 8062-3 RMA (RLF-008): machining allowance below table for overall casting envelope; https://www.metalcastingfactory.com/wp-content/uploads/ISO-8062.pdf"
+}
+
+rule casting_raised_pad_height {
+  for x in casting_pad
+  where x.h_finished_mm >= 0 and x.rma_mm > 0
+  check x.pad_above_cast_mm >= if(x.large_green_sand, 3.0, 2.0) and x.cleanup_depth_mm >= 1.5 and x.h_cast_mm >= x.h_finished_mm + x.rma_mm
+  say "Casting machining pad (RLF-009): height >= 2 mm (3 large sand), cleanup >= 1.5 mm, stock >= RMA; https://engineeringproductdesign.com/wp-content/uploads/key-sand-casting-design-considerations.pdf"
+}
+
+rule casting_cope_drag_allowance {
+  for x in casting_cope_pad
+  where x.rma_drag_mm > 0
+  check not x.cope_upward or x.rma_cope_mm >= x.rma_drag_mm + 0.5
+  say "Cope machining allowance (RLF-010): upward cope surfaces need RMA >= drag + 0.5 mm; https://engineeringproductdesign.com/wp-content/uploads/key-sand-casting-design-considerations.pdf"
+}
+
+rule snap_ring_groove_corner {
+  for x in snap_ring_groove
+  where x.s_ring_mm > 0
+  check x.r_groove_corner_mm <= 0.1 * x.s_ring_mm and x.deburred
+  say "DIN 471/472 groove corner (RLF-011): r <= 0.1*s_ring and groove burrs removed; https://www.seeger-orbis.com/products/retaining-rings/seeger-rings-to-din-471-472"
+}
+
+rule snap_ring_backing_shim {
+  for x in snap_ring_chamfer
+  where x.g_max_unsupported_mm >= 0
+  check x.g_mate_chamfer_mm <= x.g_max_unsupported_mm or x.has_din988_shim
+  say "DIN 471/472 backing shim (RLF-012): chamfer exceeding limit requires DIN 988 shim washer; https://www.transhow.info/products/DIN471_external%20circlips_transhow.pdf"
+}
+
+rule iso13715_edge_callout {
+  for x in edge_callout
+  where x.edge_sign == "-" or x.edge_sign == "+"
+  check x.has_numeric_limit and (x.edge_sign != "-" or (not x.burr_allowed and x.limit_mm <= -0.1))
+  say "ISO 13715 edge callout (RLF-013): numeric limit required; minus sign forbids protruding burr; https://cdn.standards.iteh.ai/samples/61328/9d5cfd44313f43adba7b27ba43e71b92/ISO-13715-2017.pdf"
+}
+
+rule leadin_chamfer_and_c_notation {
+  for x in leadin_chamfer
+  where x.chamfer_deg > 0
+  check (not x.soft_or_seal_or_heavy_fit or (x.chamfer_deg >= 15.0 and x.chamfer_deg <= 20.0)) and (not x.steel_press_fit or (x.chamfer_deg >= 15.0 and x.chamfer_deg <= 30.0)) and (not x.uses_c_prefix or x.chamfer_deg == 45.0)
+  say "Lead-in chamfer (RLF-014): 15-20 deg seal/soft, 15-30 deg steel press-fit, C prefix only 45 deg; https://www.skf.com/group/products/industrial-seals/power-transmission-seals/radial-shaft-seals/low-cross-sectional-height/design-associated-components"
+}

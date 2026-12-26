@@ -1,0 +1,27 @@
+[package]
+name = "arc-cad"
+description = "The drawing engine: a design to views, sheets, DXF, PDF and SVG."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+acadrust.workspace = true
+arc-design.workspace = true
+arc-mesh.workspace = true
+arc-solid.workspace = true
+arc-syntax.workspace = true
+pdf-writer.workspace = true
+png.workspace = true
+rayon.workspace = true
+serde.workspace = true
+vello_cpu.workspace = true
+ttf-parser.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

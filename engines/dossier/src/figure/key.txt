@@ -1,0 +1,2 @@
+deep = shaft_depth
+over = hub_depth

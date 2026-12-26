@@ -1,0 +1,125 @@
+arc 0.1.0
+
+use std/drive
+use std/trial
+use std/worm
+
+part worm_split {
+  about = "how to share a ratio between a worm and a gear pair: eight worm ratios from 10 to 50 are tried, each with the smallest worm and gears that hold, and the one with the smallest box wins; torque is on the last shaft, speed is the worm's. Read starts, teeth, q, worm_module, module, small_teeth, large_teeth, the widths and centres, then prove them with worm_strength and gear_strength; within is how far the ratio may miss, 0.03 for 3 percent; give starts_only to keep 1, 2 or 4 starts"
+  in ratio: number
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in peak = 1.5
+  in hardness = 250
+  in broad = 0.3
+  in within = 0.03
+  in metal = "CuSn10P mould"
+  in starts_only = 0
+  in helix = 0 deg
+
+  source = "strength as in worm_strength and gear_strength; a worm of more starts loses less power"
+  let signs = { ratio = "u_h", torque = "T", speed = "n_1", hours = "L_h", peak = "K_qt", hardness = "HB", worm_ratio = "u_1", gear_ratio = "u_2", starts = "z_1", teeth = "z_2", q = "q", worm_module = "m_1", worm_centre = "a_w1", worm_width = "b_2", efficiency = "eta", module = "m_2", small_teeth = "z_3", large_teeth = "z_4", width = "b_w", centre = "a_w2", mid_torque = "T_2", gives = "u_t" }
+  try_0 = worm_gear_try { ratio = ratio, torque = torque, speed = speed, hours = hours, starts = 4, teeth = 40, q = 10, peak = peak, metal = metal, hardness = hardness, broad = broad, within = within, helix = helix }
+  try_1 = worm_gear_try { ratio = ratio, torque = torque, speed = speed, hours = hours, starts = 4, teeth = 50, q = 12.5, peak = peak, metal = metal, hardness = hardness, broad = broad, within = within, helix = helix }
+  try_2 = worm_gear_try { ratio = ratio, torque = torque, speed = speed, hours = hours, starts = 2, teeth = 32, q = 8, peak = peak, metal = metal, hardness = hardness, broad = broad, within = within, helix = helix }
+  try_3 = worm_gear_try { ratio = ratio, torque = torque, speed = speed, hours = hours, starts = 2, teeth = 40, q = 10, peak = peak, metal = metal, hardness = hardness, broad = broad, within = within, helix = helix }
+  try_4 = worm_gear_try { ratio = ratio, torque = torque, speed = speed, hours = hours, starts = 2, teeth = 50, q = 12.5, peak = peak, metal = metal, hardness = hardness, broad = broad, within = within, helix = helix }
+  try_5 = worm_gear_try { ratio = ratio, torque = torque, speed = speed, hours = hours, starts = 1, teeth = 32, q = 8, peak = peak, metal = metal, hardness = hardness, broad = broad, within = within, helix = helix }
+  try_6 = worm_gear_try { ratio = ratio, torque = torque, speed = speed, hours = hours, starts = 1, teeth = 40, q = 10, peak = peak, metal = metal, hardness = hardness, broad = broad, within = within, helix = helix }
+  try_7 = worm_gear_try { ratio = ratio, torque = torque, speed = speed, hours = hours, starts = 1, teeth = 50, q = 12.5, peak = peak, metal = metal, hardness = hardness, broad = broad, within = within, helix = helix }
+  let cost_0 = if(starts_only == 0 or starts_only == 4, try_0.cost, 1000 m^3)
+  let cost_1 = if(starts_only == 0 or starts_only == 4, try_1.cost, 1000 m^3)
+  let cost_2 = if(starts_only == 0 or starts_only == 2, try_2.cost, 1000 m^3)
+  let cost_3 = if(starts_only == 0 or starts_only == 2, try_3.cost, 1000 m^3)
+  let cost_4 = if(starts_only == 0 or starts_only == 2, try_4.cost, 1000 m^3)
+  let cost_5 = if(starts_only == 0 or starts_only == 1, try_5.cost, 1000 m^3)
+  let cost_6 = if(starts_only == 0 or starts_only == 1, try_6.cost, 1000 m^3)
+  let cost_7 = if(starts_only == 0 or starts_only == 1, try_7.cost, 1000 m^3)
+  let least = min(cost_0, cost_1, cost_2, cost_3, cost_4, cost_5, cost_6, cost_7)
+  let rows = [
+    { ok = if(cost_0 <= least, 1, 0), starts = 4, teeth = 40, q = 10, worm_module = try_0.worm.module, worm_width = try_0.worm.width, worm_centre = try_0.worm.centre, efficiency = try_0.worm.efficiency, module = try_0.gear.module, small = try_0.gear.teeth, large = try_0.gear.mate_teeth, width = try_0.gear.width, centre = try_0.gear.centre, mid = try_0.mid_torque, long = try_0.length, high = try_0.height },
+    { ok = if(cost_1 <= least, 1, 0), starts = 4, teeth = 50, q = 12.5, worm_module = try_1.worm.module, worm_width = try_1.worm.width, worm_centre = try_1.worm.centre, efficiency = try_1.worm.efficiency, module = try_1.gear.module, small = try_1.gear.teeth, large = try_1.gear.mate_teeth, width = try_1.gear.width, centre = try_1.gear.centre, mid = try_1.mid_torque, long = try_1.length, high = try_1.height },
+    { ok = if(cost_2 <= least, 1, 0), starts = 2, teeth = 32, q = 8, worm_module = try_2.worm.module, worm_width = try_2.worm.width, worm_centre = try_2.worm.centre, efficiency = try_2.worm.efficiency, module = try_2.gear.module, small = try_2.gear.teeth, large = try_2.gear.mate_teeth, width = try_2.gear.width, centre = try_2.gear.centre, mid = try_2.mid_torque, long = try_2.length, high = try_2.height },
+    { ok = if(cost_3 <= least, 1, 0), starts = 2, teeth = 40, q = 10, worm_module = try_3.worm.module, worm_width = try_3.worm.width, worm_centre = try_3.worm.centre, efficiency = try_3.worm.efficiency, module = try_3.gear.module, small = try_3.gear.teeth, large = try_3.gear.mate_teeth, width = try_3.gear.width, centre = try_3.gear.centre, mid = try_3.mid_torque, long = try_3.length, high = try_3.height },
+    { ok = if(cost_4 <= least, 1, 0), starts = 2, teeth = 50, q = 12.5, worm_module = try_4.worm.module, worm_width = try_4.worm.width, worm_centre = try_4.worm.centre, efficiency = try_4.worm.efficiency, module = try_4.gear.module, small = try_4.gear.teeth, large = try_4.gear.mate_teeth, width = try_4.gear.width, centre = try_4.gear.centre, mid = try_4.mid_torque, long = try_4.length, high = try_4.height },
+    { ok = if(cost_5 <= least, 1, 0), starts = 1, teeth = 32, q = 8, worm_module = try_5.worm.module, worm_width = try_5.worm.width, worm_centre = try_5.worm.centre, efficiency = try_5.worm.efficiency, module = try_5.gear.module, small = try_5.gear.teeth, large = try_5.gear.mate_teeth, width = try_5.gear.width, centre = try_5.gear.centre, mid = try_5.mid_torque, long = try_5.length, high = try_5.height },
+    { ok = if(cost_6 <= least, 1, 0), starts = 1, teeth = 40, q = 10, worm_module = try_6.worm.module, worm_width = try_6.worm.width, worm_centre = try_6.worm.centre, efficiency = try_6.worm.efficiency, module = try_6.gear.module, small = try_6.gear.teeth, large = try_6.gear.mate_teeth, width = try_6.gear.width, centre = try_6.gear.centre, mid = try_6.mid_torque, long = try_6.length, high = try_6.height },
+    { ok = if(cost_7 <= least, 1, 0), starts = 1, teeth = 50, q = 12.5, worm_module = try_7.worm.module, worm_width = try_7.worm.width, worm_centre = try_7.worm.centre, efficiency = try_7.worm.efficiency, module = try_7.gear.module, small = try_7.gear.teeth, large = try_7.gear.mate_teeth, width = try_7.gear.width, centre = try_7.gear.centre, mid = try_7.mid_torque, long = try_7.length, high = try_7.height },
+  ]
+  let row = pick(rows, "ok", 1)
+  starts = row.starts
+  teeth = row.teeth
+  q = row.q
+  worm_module = row.worm_module
+  worm_width = row.worm_width
+  worm_centre = row.worm_centre
+  efficiency = row.efficiency
+  module = row.module
+  small_teeth = row.small
+  large_teeth = row.large
+  width = row.width
+  centre = row.centre
+  mid_torque = row.mid
+  length = row.long
+  height = row.high
+  worm_ratio = teeth / starts
+  gear_ratio = large_teeth / small_teeth
+  gives = worm_ratio * gear_ratio
+  found = least < 999 m^3
+  why = "worm " + worm_ratio + " (starts: " + starts + "), then gears " + round(gear_ratio, 0.01) + ": the smallest box of the worm ratios that hold, about " + round(length / 1 mm, 5) + " x " + round(height / 1 mm, 5) + " mm inside; the worm keeps " + round(100 * efficiency, 1) + " percent of the power"
+  check found, "no worm of module 2 to 20 with a gear pair of 1.8 to 5.6 holds this within the error allowed; add a belt in front, take harder gears, or a better bronze"
+}
+
+part gear_split {
+  about = "how to share a ratio between two gear pairs in line: eight splits are tried, each with the smallest gears that hold, and the one with the smallest box in which the large wheel of the first pair misses the last shaft wins; torque is on the last shaft, speed is the first one's, within is how far the ratio may miss. Read fast_module, fast_small, fast_large, slow_module and the rest, then prove them with gear_strength"
+  in ratio: number
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in hardness = 250
+  in broad = 0.3
+  in within = 0.03
+
+  source = "strength as in gear_strength; the slow pair carries more torque, so it gets the smaller ratio when the box is to be small"
+  let signs = { ratio = "u_h", torque = "T", speed = "n_1", hours = "L_h", hardness = "HB", fast_ratio = "u_1", slow_ratio = "u_2", fast_module = "m_1", fast_small = "z_1", fast_large = "z_2", fast_width = "b_w1", fast_centre = "a_w1", slow_module = "m_2", slow_small = "z_3", slow_large = "z_4", slow_width = "b_w2", slow_centre = "a_w2", mid_torque = "T_2", gives = "u_t" }
+  try_1 = gear_gear_try { ratio = ratio, fast_ratio = 0.8 * sqrt(ratio), torque = torque, speed = speed, hours = hours, hardness = hardness, broad = broad, within = within }
+  try_2 = gear_gear_try { ratio = ratio, fast_ratio = 0.9 * sqrt(ratio), torque = torque, speed = speed, hours = hours, hardness = hardness, broad = broad, within = within }
+  try_3 = gear_gear_try { ratio = ratio, fast_ratio = 1 * sqrt(ratio), torque = torque, speed = speed, hours = hours, hardness = hardness, broad = broad, within = within }
+  try_4 = gear_gear_try { ratio = ratio, fast_ratio = 1.1 * sqrt(ratio), torque = torque, speed = speed, hours = hours, hardness = hardness, broad = broad, within = within }
+  try_5 = gear_gear_try { ratio = ratio, fast_ratio = 1.2 * sqrt(ratio), torque = torque, speed = speed, hours = hours, hardness = hardness, broad = broad, within = within }
+  try_6 = gear_gear_try { ratio = ratio, fast_ratio = 1.3 * sqrt(ratio), torque = torque, speed = speed, hours = hours, hardness = hardness, broad = broad, within = within }
+  try_7 = gear_gear_try { ratio = ratio, fast_ratio = 1.45 * sqrt(ratio), torque = torque, speed = speed, hours = hours, hardness = hardness, broad = broad, within = within }
+  try_8 = gear_gear_try { ratio = ratio, fast_ratio = 1.6 * sqrt(ratio), torque = torque, speed = speed, hours = hours, hardness = hardness, broad = broad, within = within }
+  let least = min(try_1.cost, try_2.cost, try_3.cost, try_4.cost, try_5.cost, try_6.cost, try_7.cost, try_8.cost)
+  let rows = [
+    { ok = if(try_1.cost <= least, 1, 0), fast_module = try_1.fast.module, fast_small = try_1.fast.teeth, fast_large = try_1.fast.mate_teeth, fast_width = try_1.fast.width, fast_centre = try_1.fast.centre, slow_module = try_1.slow.module, slow_small = try_1.slow.teeth, slow_large = try_1.slow.mate_teeth, slow_width = try_1.slow.width, slow_centre = try_1.slow.centre, mid = try_1.mid_torque, long = try_1.length, high = try_1.height },
+    { ok = if(try_2.cost <= least, 1, 0), fast_module = try_2.fast.module, fast_small = try_2.fast.teeth, fast_large = try_2.fast.mate_teeth, fast_width = try_2.fast.width, fast_centre = try_2.fast.centre, slow_module = try_2.slow.module, slow_small = try_2.slow.teeth, slow_large = try_2.slow.mate_teeth, slow_width = try_2.slow.width, slow_centre = try_2.slow.centre, mid = try_2.mid_torque, long = try_2.length, high = try_2.height },
+    { ok = if(try_3.cost <= least, 1, 0), fast_module = try_3.fast.module, fast_small = try_3.fast.teeth, fast_large = try_3.fast.mate_teeth, fast_width = try_3.fast.width, fast_centre = try_3.fast.centre, slow_module = try_3.slow.module, slow_small = try_3.slow.teeth, slow_large = try_3.slow.mate_teeth, slow_width = try_3.slow.width, slow_centre = try_3.slow.centre, mid = try_3.mid_torque, long = try_3.length, high = try_3.height },
+    { ok = if(try_4.cost <= least, 1, 0), fast_module = try_4.fast.module, fast_small = try_4.fast.teeth, fast_large = try_4.fast.mate_teeth, fast_width = try_4.fast.width, fast_centre = try_4.fast.centre, slow_module = try_4.slow.module, slow_small = try_4.slow.teeth, slow_large = try_4.slow.mate_teeth, slow_width = try_4.slow.width, slow_centre = try_4.slow.centre, mid = try_4.mid_torque, long = try_4.length, high = try_4.height },
+    { ok = if(try_5.cost <= least, 1, 0), fast_module = try_5.fast.module, fast_small = try_5.fast.teeth, fast_large = try_5.fast.mate_teeth, fast_width = try_5.fast.width, fast_centre = try_5.fast.centre, slow_module = try_5.slow.module, slow_small = try_5.slow.teeth, slow_large = try_5.slow.mate_teeth, slow_width = try_5.slow.width, slow_centre = try_5.slow.centre, mid = try_5.mid_torque, long = try_5.length, high = try_5.height },
+    { ok = if(try_6.cost <= least, 1, 0), fast_module = try_6.fast.module, fast_small = try_6.fast.teeth, fast_large = try_6.fast.mate_teeth, fast_width = try_6.fast.width, fast_centre = try_6.fast.centre, slow_module = try_6.slow.module, slow_small = try_6.slow.teeth, slow_large = try_6.slow.mate_teeth, slow_width = try_6.slow.width, slow_centre = try_6.slow.centre, mid = try_6.mid_torque, long = try_6.length, high = try_6.height },
+    { ok = if(try_7.cost <= least, 1, 0), fast_module = try_7.fast.module, fast_small = try_7.fast.teeth, fast_large = try_7.fast.mate_teeth, fast_width = try_7.fast.width, fast_centre = try_7.fast.centre, slow_module = try_7.slow.module, slow_small = try_7.slow.teeth, slow_large = try_7.slow.mate_teeth, slow_width = try_7.slow.width, slow_centre = try_7.slow.centre, mid = try_7.mid_torque, long = try_7.length, high = try_7.height },
+    { ok = if(try_8.cost <= least, 1, 0), fast_module = try_8.fast.module, fast_small = try_8.fast.teeth, fast_large = try_8.fast.mate_teeth, fast_width = try_8.fast.width, fast_centre = try_8.fast.centre, slow_module = try_8.slow.module, slow_small = try_8.slow.teeth, slow_large = try_8.slow.mate_teeth, slow_width = try_8.slow.width, slow_centre = try_8.slow.centre, mid = try_8.mid_torque, long = try_8.length, high = try_8.height },
+  ]
+  let row = pick(rows, "ok", 1)
+  fast_module = row.fast_module
+  fast_small = row.fast_small
+  fast_large = row.fast_large
+  fast_width = row.fast_width
+  fast_centre = row.fast_centre
+  slow_module = row.slow_module
+  slow_small = row.slow_small
+  slow_large = row.slow_large
+  slow_width = row.slow_width
+  slow_centre = row.slow_centre
+  mid_torque = row.mid
+  length = row.long
+  height = row.high
+  fast_ratio = fast_large / fast_small
+  slow_ratio = slow_large / slow_small
+  gives = fast_ratio * slow_ratio
+  found = least < 999 m^3
+  why = "first pair " + round(fast_ratio, 0.01) + ", second " + round(slow_ratio, 0.01) + ": the smallest box of eight splits, about " + round(length / 1 mm, 5) + " x " + round(height / 1 mm, 5) + " mm inside, and the large wheel of the first pair misses the last shaft"
+  check found, "no split into two gear pairs of 1.4 to 6.3 holds this within the error allowed; add a belt or a third pair, or take harder gears"
+}

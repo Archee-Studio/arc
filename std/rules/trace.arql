@@ -1,0 +1,13 @@
+arc 0.1.0
+
+rule source_has_title {
+  for s in source
+  check s.title != ""
+  say "name the book, drawing or test this came from"
+}
+
+rule source_has_place {
+  for s in source
+  check s.place != "" or s.link != ""
+  say "add the page or the link"
+}

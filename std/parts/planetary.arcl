@@ -1,0 +1,41 @@
+arc 0.1.0
+
+part planetary_gearbox {
+  about = "a planetary (QDD) gearbox stage with sun, planet gears, ring gear and carrier; computes reduction ratio and reflected rotor inertia j_ref = j_m * ratio^2"
+  in z_s = 12
+  in z_p = 18
+  in z_r = z_s + 2 * z_p
+  in n_p = 3
+  in module = 1.5 mm
+  in width = 16 mm
+  in bore = 8 mm
+  in ring_wall = 6 mm
+  in j_m = 0.0001 kg*m^2
+
+  ratio = 1 + z_r / z_s
+  assembly_sum = (z_s + z_r) / n_p
+  sun_d = module * z_s
+  planet_d = module * z_p
+  ring_pitch_d = module * z_r
+  ring_id = ring_pitch_d + 2 * module
+  ring_od = ring_id + 2 * ring_wall
+  carrier_r = module * (z_s + z_p) / 2
+  planet_sep_lhs = sin(pi / n_p * 1 rad)
+  planet_sep_rhs = (z_p + 2) / (z_s + z_p)
+  j_ref = j_m * ratio^2
+  carrier_t = max(4 mm, width * 0.25)
+
+  check z_r == z_s + 2 * z_p, "concentricity requires z_r = z_s + 2 * z_p"
+  check n_p >= 2, "at least 2 planets are required"
+  check abs(assembly_sum - round(assembly_sum, 1)) < 1e-6, "assembly condition requires (z_s + z_r) / n_p to be an integer"
+  check planet_sep_lhs > planet_sep_rhs, "adjacent planet gears interfere; reduce z_p or planet count"
+  check sun_d > bore + 2 * module, "sun gear bore breaks into the tooth root"
+
+  carrier = tube { d = ring_od, bore = bore, length = carrier_t }
+  sun = tube { d = sun_d, bore = bore, length = width }
+  ring = tube { d = ring_od, bore = ring_id, length = width }
+  planet = cylinder { d = planet_d, length = width }
+  join sun on carrier { at = carrier_t }
+  join ring on carrier { at = carrier_t }
+  join planet on carrier { at = carrier_t, across = carrier_r, count = n_p }
+}

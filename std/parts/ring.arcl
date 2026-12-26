@@ -1,0 +1,217 @@
+arc 0.1.0
+
+part spacer {
+  about = "a plain sleeve that keeps two things apart on a shaft"
+  in bore: length
+  in d: length
+  in length: length
+
+  name = "Spacer " + bore / 1 mm + " x " + d / 1 mm + " x " + length / 1 mm
+  material = "C45"
+  sleeve = tube { d = d, bore = bore, length = length }
+}
+
+part circlip_size {
+  about = "sizes of an outside circlip and its groove for a shaft of 10 to 100 mm, DIN 471"
+  in d: length
+
+  let rows = [
+    { d = 10 mm, width = 1 mm, groove_d = 9.6 mm, groove = 1.1 mm, wall = 1.8 mm },
+    { d = 12 mm, width = 1 mm, groove_d = 11.5 mm, groove = 1.1 mm, wall = 1.8 mm },
+    { d = 15 mm, width = 1 mm, groove_d = 14.3 mm, groove = 1.1 mm, wall = 2.2 mm },
+    { d = 17 mm, width = 1 mm, groove_d = 16.2 mm, groove = 1.1 mm, wall = 2.3 mm },
+    { d = 18 mm, width = 1.2 mm, groove_d = 17 mm, groove = 1.3 mm, wall = 2.4 mm },
+    { d = 20 mm, width = 1.2 mm, groove_d = 19 mm, groove = 1.3 mm, wall = 2.6 mm },
+    { d = 22 mm, width = 1.2 mm, groove_d = 21 mm, groove = 1.3 mm, wall = 2.8 mm },
+    { d = 24 mm, width = 1.2 mm, groove_d = 22.9 mm, groove = 1.3 mm, wall = 3 mm },
+    { d = 25 mm, width = 1.2 mm, groove_d = 23.9 mm, groove = 1.3 mm, wall = 3 mm },
+    { d = 28 mm, width = 1.5 mm, groove_d = 26.6 mm, groove = 1.6 mm, wall = 3.2 mm },
+    { d = 30 mm, width = 1.5 mm, groove_d = 28.6 mm, groove = 1.6 mm, wall = 3.5 mm },
+    { d = 32 mm, width = 1.5 mm, groove_d = 30.3 mm, groove = 1.6 mm, wall = 3.6 mm },
+    { d = 35 mm, width = 1.5 mm, groove_d = 33 mm, groove = 1.6 mm, wall = 3.9 mm },
+    { d = 36 mm, width = 1.75 mm, groove_d = 34 mm, groove = 1.85 mm, wall = 4 mm },
+    { d = 38 mm, width = 1.75 mm, groove_d = 36 mm, groove = 1.85 mm, wall = 4.2 mm },
+    { d = 40 mm, width = 1.75 mm, groove_d = 37.5 mm, groove = 1.85 mm, wall = 4.4 mm },
+    { d = 42 mm, width = 1.75 mm, groove_d = 39.5 mm, groove = 1.85 mm, wall = 4.5 mm },
+    { d = 45 mm, width = 1.75 mm, groove_d = 42.5 mm, groove = 1.85 mm, wall = 4.7 mm },
+    { d = 48 mm, width = 1.75 mm, groove_d = 45.5 mm, groove = 1.85 mm, wall = 5 mm },
+    { d = 50 mm, width = 2 mm, groove_d = 47 mm, groove = 2.15 mm, wall = 5.1 mm },
+    { d = 55 mm, width = 2 mm, groove_d = 52 mm, groove = 2.15 mm, wall = 5.4 mm },
+    { d = 60 mm, width = 2 mm, groove_d = 57 mm, groove = 2.15 mm, wall = 5.8 mm },
+    { d = 65 mm, width = 2.5 mm, groove_d = 62 mm, groove = 2.65 mm, wall = 6.3 mm },
+    { d = 70 mm, width = 2.5 mm, groove_d = 67 mm, groove = 2.65 mm, wall = 6.6 mm },
+    { d = 75 mm, width = 2.5 mm, groove_d = 72 mm, groove = 2.65 mm, wall = 7 mm },
+    { d = 80 mm, width = 2.5 mm, groove_d = 76.5 mm, groove = 2.65 mm, wall = 7.4 mm },
+    { d = 85 mm, width = 3 mm, groove_d = 81.5 mm, groove = 3.15 mm, wall = 7.8 mm },
+    { d = 90 mm, width = 3 mm, groove_d = 86.5 mm, groove = 3.15 mm, wall = 8.2 mm },
+    { d = 95 mm, width = 3 mm, groove_d = 91.5 mm, groove = 3.15 mm, wall = 8.6 mm },
+    { d = 100 mm, width = 3 mm, groove_d = 96.5 mm, groove = 3.15 mm, wall = 9 mm },
+  ]
+  let row = pick(rows, "d", d)
+  check row.d == d, "no ring of this size exists; turn the shaft to a size of the table"
+  width = row.width
+  wall = row.wall
+  groove_d = row.groove_d
+  groove = row.groove
+}
+
+part circlip {
+  about = "an outside circlip for a shaft, drawn closed; join it on the shaft where its groove starts"
+  in d: length
+
+  size = circlip_size { d = d }
+  name = "Circlip " + d / 1 mm
+  code = "" + d / 1 mm
+  cad = { whole = true }
+  bends = true
+  ring = tube { d = size.groove_d + 2 * size.wall, bore = size.groove_d, length = size.width }
+}
+
+part circlip_groove {
+  about = "the groove for an outside circlip; join it on the shaft"
+  in d: length
+
+  size = circlip_size { d = d }
+  pocket = tube { d = d + 2 mm, bore = size.groove_d, length = size.groove, cut = true }
+}
+
+part inside_circlip_size {
+  about = "sizes of an inside circlip and its groove in a bore of 8 to 150 mm, DIN 472"
+  in d: length
+
+  let rows = [
+    { d = 8 mm, width = 0.8 mm, groove_d = 8.4 mm, groove = 0.9 mm, wall = 1.1 mm },
+    { d = 9 mm, width = 0.8 mm, groove_d = 9.4 mm, groove = 0.9 mm, wall = 1.3 mm },
+    { d = 10 mm, width = 1 mm, groove_d = 10.4 mm, groove = 1.1 mm, wall = 1.4 mm },
+    { d = 11 mm, width = 1 mm, groove_d = 11.4 mm, groove = 1.1 mm, wall = 1.5 mm },
+    { d = 12 mm, width = 1 mm, groove_d = 12.5 mm, groove = 1.1 mm, wall = 1.7 mm },
+    { d = 13 mm, width = 1 mm, groove_d = 13.6 mm, groove = 1.1 mm, wall = 1.8 mm },
+    { d = 14 mm, width = 1 mm, groove_d = 14.6 mm, groove = 1.1 mm, wall = 1.9 mm },
+    { d = 15 mm, width = 1 mm, groove_d = 15.7 mm, groove = 1.1 mm, wall = 2 mm },
+    { d = 16 mm, width = 1 mm, groove_d = 16.8 mm, groove = 1.1 mm, wall = 2 mm },
+    { d = 17 mm, width = 1 mm, groove_d = 17.8 mm, groove = 1.1 mm, wall = 2.1 mm },
+    { d = 18 mm, width = 1 mm, groove_d = 19 mm, groove = 1.1 mm, wall = 2.2 mm },
+    { d = 19 mm, width = 1 mm, groove_d = 20 mm, groove = 1.1 mm, wall = 2.2 mm },
+    { d = 20 mm, width = 1 mm, groove_d = 21 mm, groove = 1.1 mm, wall = 2.3 mm },
+    { d = 21 mm, width = 1 mm, groove_d = 22 mm, groove = 1.1 mm, wall = 2.4 mm },
+    { d = 22 mm, width = 1 mm, groove_d = 23 mm, groove = 1.1 mm, wall = 2.5 mm },
+    { d = 24 mm, width = 1.2 mm, groove_d = 25.2 mm, groove = 1.3 mm, wall = 2.6 mm },
+    { d = 25 mm, width = 1.2 mm, groove_d = 26.2 mm, groove = 1.3 mm, wall = 2.7 mm },
+    { d = 26 mm, width = 1.2 mm, groove_d = 27.2 mm, groove = 1.3 mm, wall = 2.8 mm },
+    { d = 28 mm, width = 1.2 mm, groove_d = 29.4 mm, groove = 1.3 mm, wall = 2.9 mm },
+    { d = 30 mm, width = 1.2 mm, groove_d = 31.4 mm, groove = 1.3 mm, wall = 3 mm },
+    { d = 32 mm, width = 1.2 mm, groove_d = 33.7 mm, groove = 1.3 mm, wall = 3.2 mm },
+    { d = 35 mm, width = 1.5 mm, groove_d = 37 mm, groove = 1.6 mm, wall = 3.4 mm },
+    { d = 37 mm, width = 1.5 mm, groove_d = 39 mm, groove = 1.6 mm, wall = 3.7 mm },
+    { d = 40 mm, width = 1.75 mm, groove_d = 42.5 mm, groove = 1.85 mm, wall = 3.9 mm },
+    { d = 42 mm, width = 1.75 mm, groove_d = 44.5 mm, groove = 1.85 mm, wall = 4.1 mm },
+    { d = 47 mm, width = 1.75 mm, groove_d = 49.5 mm, groove = 1.85 mm, wall = 4.4 mm },
+    { d = 50 mm, width = 2 mm, groove_d = 53 mm, groove = 2.15 mm, wall = 4.6 mm },
+    { d = 52 mm, width = 2 mm, groove_d = 55 mm, groove = 2.15 mm, wall = 4.7 mm },
+    { d = 55 mm, width = 2 mm, groove_d = 58 mm, groove = 2.15 mm, wall = 5 mm },
+    { d = 62 mm, width = 2 mm, groove_d = 65 mm, groove = 2.15 mm, wall = 5.5 mm },
+    { d = 68 mm, width = 2.5 mm, groove_d = 71 mm, groove = 2.65 mm, wall = 6.1 mm },
+    { d = 72 mm, width = 2.5 mm, groove_d = 75 mm, groove = 2.65 mm, wall = 6.4 mm },
+    { d = 75 mm, width = 2.5 mm, groove_d = 78 mm, groove = 2.65 mm, wall = 6.6 mm },
+    { d = 80 mm, width = 2.5 mm, groove_d = 83.5 mm, groove = 2.65 mm, wall = 7 mm },
+    { d = 85 mm, width = 3 mm, groove_d = 88.5 mm, groove = 3.15 mm, wall = 7.2 mm },
+    { d = 90 mm, width = 3 mm, groove_d = 93.5 mm, groove = 3.15 mm, wall = 7.6 mm },
+    { d = 95 mm, width = 3 mm, groove_d = 98.5 mm, groove = 3.15 mm, wall = 8.1 mm },
+    { d = 100 mm, width = 3 mm, groove_d = 103.5 mm, groove = 3.15 mm, wall = 8.4 mm },
+    { d = 110 mm, width = 4 mm, groove_d = 114 mm, groove = 4.15 mm, wall = 9 mm },
+    { d = 115 mm, width = 4 mm, groove_d = 119 mm, groove = 4.15 mm, wall = 9.3 mm },
+    { d = 120 mm, width = 4 mm, groove_d = 124 mm, groove = 4.15 mm, wall = 9.7 mm },
+    { d = 125 mm, width = 4 mm, groove_d = 129 mm, groove = 4.15 mm, wall = 10 mm },
+    { d = 130 mm, width = 4 mm, groove_d = 134 mm, groove = 4.15 mm, wall = 10.2 mm },
+    { d = 140 mm, width = 4 mm, groove_d = 144 mm, groove = 4.15 mm, wall = 10.7 mm },
+    { d = 150 mm, width = 4 mm, groove_d = 155 mm, groove = 4.15 mm, wall = 11.2 mm },
+  ]
+  let row = pick(rows, "d", d)
+  check row.d == d, "no ring of this size exists; turn the bore to a size of the table"
+  width = row.width
+  wall = row.wall
+  groove_d = row.groove_d
+  groove = row.groove
+}
+
+part inside_circlip {
+  about = "an inside circlip (snap ring, retaining ring) for a bore, drawn closed; join it on the housing where its groove starts"
+  in d: length
+
+  size = inside_circlip_size { d = d }
+  name = "Inside circlip " + d / 1 mm
+  code = "" + d / 1 mm
+  cad = { whole = true }
+  bends = true
+  ring = tube { d = size.groove_d, bore = size.groove_d - 2 * size.wall, length = size.width }
+}
+
+part inside_circlip_groove {
+  about = "the groove in a bore for an inside circlip; join it on the housing"
+  in d: length
+
+  size = inside_circlip_size { d = d }
+  pocket = tube { d = size.groove_d, bore = d - 2 mm, length = size.groove, cut = true }
+}
+
+part inside_circlip_load {
+  about = "axial thrust load check for a DIN 472 internal circlip groove (8 to 150 mm); housing_yield defaults to 200 MPa (cast iron), safety to 1.2"
+  in d = 12 mm
+  in axial = 500 N
+  in housing_yield = 200 MPa
+  in safety = 1.2
+
+  source = "DIN 472 groove bearing check: F_n = (pi/4) * (d2^2 - d1^2) * sigma_allow / S"
+  size = inside_circlip_size { d = d }
+  bearing_area = pi / 4 * (size.groove_d^2 - d^2)
+  groove_holds = bearing_area * (housing_yield / 2) / safety
+  min_collar = 1.5 * (size.groove_d - d)
+  let signs = { d = "d_1", axial = "F_a", housing_yield = "R_e", safety = "S", bearing_area = "A_n", groove_holds = "F_n" }
+  check axial >= 0 N, "axial thrust load must be non-negative"
+  check axial <= groove_holds, "axial thrust exceeds DIN 472 groove capacity; use a larger bore or a shoulder"
+}
+
+part e_clip_size {
+  about = "sizes of an E-clip retaining ring and its groove for a groove of 1.5 to 24 mm, DIN 6799"
+  in d: length
+
+  let rows = [
+    { d = 1.5 mm, outside = 4.25 mm, width = 0.4 mm, groove = 0.44 mm, opening = 1.3 mm },
+    { d = 2.3 mm, outside = 6.3 mm, width = 0.6 mm, groove = 0.64 mm, opening = 2 mm },
+    { d = 3.2 mm, outside = 7.3 mm, width = 0.6 mm, groove = 0.64 mm, opening = 2.7 mm },
+    { d = 4 mm, outside = 9.3 mm, width = 0.7 mm, groove = 0.74 mm, opening = 3.4 mm },
+    { d = 5 mm, outside = 11.3 mm, width = 0.7 mm, groove = 0.74 mm, opening = 4.2 mm },
+    { d = 6 mm, outside = 12.3 mm, width = 0.7 mm, groove = 0.74 mm, opening = 5.1 mm },
+    { d = 7 mm, outside = 14.3 mm, width = 0.9 mm, groove = 0.94 mm, opening = 6 mm },
+    { d = 8 mm, outside = 16.3 mm, width = 1 mm, groove = 1.05 mm, opening = 6.8 mm },
+    { d = 9 mm, outside = 18.8 mm, width = 1.1 mm, groove = 1.15 mm, opening = 7.6 mm },
+    { d = 10 mm, outside = 20.4 mm, width = 1.2 mm, groove = 1.25 mm, opening = 8.5 mm },
+    { d = 12 mm, outside = 23.4 mm, width = 1.3 mm, groove = 1.35 mm, opening = 10.2 mm },
+    { d = 15 mm, outside = 29.4 mm, width = 1.5 mm, groove = 1.55 mm, opening = 12.8 mm },
+    { d = 19 mm, outside = 37.6 mm, width = 1.75 mm, groove = 1.8 mm, opening = 16.2 mm },
+    { d = 24 mm, outside = 44.6 mm, width = 2 mm, groove = 2.05 mm, opening = 20.4 mm },
+  ]
+  let row = pick(rows, "d", d)
+  check row.d == d, "no ring of this size exists; turn the groove to a size of the table"
+  outside = row.outside
+  width = row.width
+  groove = row.groove
+  opening = row.opening
+}
+
+part e_clip {
+  about = "an E-clip retaining ring (DIN 6799) for a groove of 1.5 to 24 mm; join it on the shaft where its groove starts"
+  in d: length
+
+  size = e_clip_size { d = d }
+  name = "DIN 6799 - " + d / 1 mm
+  code = "DIN 6799 - " + d / 1 mm
+  material = "65Mn"
+  cad = { whole = true }
+  bends = true
+  let r_out = size.outside / 2
+  let half = size.opening / 2
+  ring = tube { d = size.outside, bore = d, length = size.width }
+  slot = extrude { length = size.width, cut = true, outline = [[0 mm, -half], [r_out, -half], [r_out, half], [0 mm, half]] }
+  join slot on ring
+}

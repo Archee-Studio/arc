@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule expanded_uncertainty_factor {
+  for x in uncertainty_budget
+  where x.u_c > 0 and x.k_factor > 0
+  check x.k_factor >= 2.0 and abs(x.u_expanded - x.k_factor * x.u_c) <= max(0.000001, 0.005 * (x.k_factor * x.u_c))
+  say "Expanded uncertainty (MET-001): require k >= 2.0 (~95.45%) and U = k*u_c per ISO 14253-1 / GUM; https://cdn.standards.iteh.ai/samples/70137/73a6d6541a1a40d8af90b5343a1a601a/ISO-14253-1-2017.pdf"
+}
+
+rule iso14253_guard_band_decision {
+  for x in guard_band_verdict
+  where x.usl > x.lsl and x.u_expanded >= 0 and (x.decision == "conforms" or x.decision == "non_conforms" or x.decision == "indeterminate")
+  check if(x.decision == "conforms", x.y_meas >= (x.lsl + x.u_expanded) and x.y_meas <= (x.usl - x.u_expanded), if(x.decision == "non_conforms", x.y_meas < (x.lsl - x.u_expanded) or x.y_meas > (x.usl + x.u_expanded), not (x.y_meas >= (x.lsl + x.u_expanded) and x.y_meas <= (x.usl - x.u_expanded)) and not (x.y_meas < (x.lsl - x.u_expanded) or x.y_meas > (x.usl + x.u_expanded))))
+  say "ISO 14253-1 guard band (MET-002): decision mismatches [LSL+U, USL-U] conforms, outside [LSL-U, USL+U] non_conforms, else indeterminate; https://www.hn-metrology.com/papers/decrules.htm"
+}
+
+rule test_uncertainty_ratio_min {
+  for x in calibration_tur
+  where x.usl > x.lsl and x.u95 > 0
+  check ((x.usl - x.lsl) / (2.0 * x.u95)) >= 4.0
+  say "Calibration TUR (MET-003): (USL-LSL)/(2*U95) below 4.0 minimum (10.0 gold standard) per ANSI/NCSL Z540.3; https://www.nist.gov/publications/guidelines-expressing-measurement-uncertainties-and-41-test-uncertainty-ratio"
+}
+
+rule false_accept_risk_cap {
+  for x in calibration_pfa
+  where x.tur > 0 and x.pfa >= 0
+  check if(x.tur < 4.0 or not x.use_guard_band, x.pfa <= 0.02, true)
+  say "False accept risk (MET-004): when TUR < 4.0 or unguarded, PFA must be <= 0.02 (2.0%) per ANSI/NCSL Z540.3; https://metrologyguide.com/glossary/test-uncertainty-ratio-tur-4-to-1-rule/"
+}
+
+rule gage_rr_study_var_pct {
+  for x in gage_rr_variation
+  where x.pct_grr >= 0
+  check x.pct_grr <= 30.0
+  say "Gage R&R %StudyVar (MET-005): pct_grr exceeds 30.0% unacceptable limit (<10% acceptable, 10-30% conditional) per AIAG MSA; https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/measurement-system-analysis/supporting-topics/gage-r-r-and-wheeler-s-emp-studies/is-my-measurement-system-acceptable/"
+}
+
+rule gage_rr_contribution_pct {
+  for x in gage_rr_variance
+  where x.pct_contrib >= 0
+  check x.pct_contrib <= 9.0
+  say "Gage R&R %Contribution (MET-006): pct_contrib exceeds 9.0% variance limit (<1% acceptable, 1-9% conditional) per AIAG MSA; https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/measurement-system-analysis/supporting-topics/gage-r-r-and-wheeler-s-emp-studies/is-my-measurement-system-acceptable/"
+}
+
+rule gage_rr_ndc_minimum {
+  for x in gage_rr_ndc
+  where x.sigma_part >= 0 and x.sigma_grr > 0
+  check floor(1.41 * (x.sigma_part / x.sigma_grr), 1.0) >= 5.0
+  say "Distinct categories (MET-007): ndc = floor(1.41*sigma_part/sigma_grr) below 5 minimum per AIAG MSA; https://support.minitab.com/en-us/minitab/help-and-how-to/quality-and-process-improvement/measurement-system-analysis/supporting-topics/gage-r-r-and-wheeler-s-emp-studies/using-the-number-of-distinct-categories-in-a-gage-r-r-study/"
+}
+
+rule vda5_system_capability {
+  for x in vda5_system
+  where x.u_ms >= 0 and x.t_tol > 0
+  check ((2.0 * x.u_ms / x.t_tol) * 100.0) <= 15.0
+  say "VDA 5 Q_MS (MET-008): (2*U_MS/T_tol)*100 exceeds 15.0% measuring system cap; https://nqs.com.tr/wp-content/uploads/2022/11/Revised_VDA5_ea-EN-IYI-ACIKLAMA-VDA5-VERSUS-MSA-1.pdf"
+}
+
+rule vda5_process_capability {
+  for x in vda5_process
+  where x.u_mp >= 0 and x.t_tol > 0
+  check ((2.0 * x.u_mp / x.t_tol) * 100.0) <= 30.0
+  say "VDA 5 Q_MP (MET-009): (2*U_MP/T_tol)*100 exceeds 30.0% measurement process cap; https://nqs.com.tr/wp-content/uploads/2022/11/Revised_VDA5_ea-EN-IYI-ACIKLAMA-VDA5-VERSUS-MSA-1.pdf"
+}
+
+rule cmm_iso10360_length_budget {
+  for x in cmm_verification
+  where x.a_um >= 0 and x.l_mm >= 0 and x.k_divisor > 0 and x.tol_um > 0
+  check (x.a_um + x.l_mm / x.k_divisor) <= (0.15 * x.tol_um) and x.test_count == 105
+  say "CMM E0,MPE budget (MET-010): A + L/K exceeds 0.15*tol or test_count != 105 per ISO 10360-2; https://www.renishaw.com/cmmsupport/knowledgebase/en/iso10360--22136"
+}
+
+rule cmm_stylus_clearance {
+  for x in cmm_stylus
+  where x.d_ball_mm > 0 and x.d_hole_min_mm > 0 and x.depth_bore_mm >= 0
+  check x.d_ball_mm < x.d_hole_min_mm and x.ewl_mm > x.depth_bore_mm and x.d_cal_sphere_mm >= (2.0 * x.d_ball_mm)
+  say "CMM stylus clearance (MET-011): require D_ball < D_hole_min, EWL > depth_bore, and D_cal_sphere >= 2.0*D_ball; https://www.renishaw.com/cmmsupport/knowledgebase/en/applications-guide--27698"
+}
+
+rule cmm_arc_sweep_angle {
+  for x in cmm_arc_fit
+  where x.sweep_deg > 0 and x.sweep_deg <= 360
+  check x.sweep_deg >= 90.0 or x.constrained_radius_or_profile
+  say "CMM arc sweep angle (MET-012): unconstrained fit below 90 deg has high uncertainty (fail below 45 deg); constrain radius or use profile; https://www.mdpi.com/2076-3417/15/24/13104"
+}
+
+rule iso1_reference_temperature {
+  for x in iso1_thermal_soak
+  where x.l_mm > 0 and x.alpha_per_c > 0
+  check x.t_c >= 19.0 and x.t_c <= 21.0 and abs(x.delta_l_mm - x.l_mm * x.alpha_per_c * (x.t_c - 20.0)) <= max(0.0005, 0.01 * abs(x.l_mm * x.alpha_per_c * (x.t_c - 20.0)))
+  say "ISO 1 reference temp (MET-013): lab temperature outside 19-21 C or thermal expansion delta_L mismatch vs 20 C; https://www.csl-imt.ch/en/knowledge/reference-temperature-20-degrees/"
+}

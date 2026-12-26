@@ -1,0 +1,42 @@
+arc 0.1.0
+
+use std/key
+
+part spindle {
+  name = "Input shaft"
+  in edge = 1.5 mm
+
+  material = "C45"
+  cad = {
+    limits = true,
+    details = { of = "relief", scale = 5 },
+    projection = "first",
+    marks = [
+      { datum = "A", face = "left.side" },
+      { datum = "B", face = "right.side" },
+      { tolerance = "run-out", value = 0.02 mm, to = "A-B", face = "seat.side" },
+      { tolerance = "perpendicularity", value = 0.03 mm, to = "A", face = "collar.start" },
+      { ra = 0.8, machined = true, face = "left.side" },
+      { ra = 0.8, machined = true, face = "right.side" },
+      { ra = 1.6, machined = true, face = "seat.side" },
+    ],
+    notes = [
+      "General tolerances ISO 2768-mK",
+      "Other surfaces Ra 3.2",
+      "Break sharp edges 0.5 x 45°",
+      "Centre holes ISO 6411-A 4/8.5 at both ends",
+    ],
+  }
+
+  left = cylinder { d = 40 mm k6, length = 42 mm, start_chamfer = edge }
+  seat = cylinder { d = 50 mm k6, length = 70 mm }
+  collar = cylinder { d = 62 mm, length = 10 mm }
+  relief = cylinder { d = 39 mm, length = 3 mm }
+  right = cylinder { d = 40 mm k6, length = 40 mm, end_chamfer = edge }
+  join left, seat, collar, relief, right
+
+  slot = keyway { d = seat.d, length = 50 mm }
+  join slot in seat.side { at = 10 mm, around = 90 deg }
+
+  check seat.d > left.d, "the wheel has to slide past the bearing seat"
+}

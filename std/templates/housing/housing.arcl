@@ -1,0 +1,37 @@
+arc 0.1.0
+
+use std/hole
+
+part housing {
+  in outer_l = 180 mm
+  in outer_w = 120 mm
+  in outer_h = 110 mm
+  in wall = 10 mm
+  in bore_d = 52 mm
+
+  material = "GG20"
+  dossier = { layout = "compliance" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 6.3",
+    views = ["front", "section_front", "left"],
+    marks = [{ face = "flange.bottom", datum = "A" }],
+  }
+
+  body = block { length = outer_l, width = outer_w, height = outer_h }
+  cut cavity = block { length = outer_l - 2 * wall, width = outer_w - 2 * wall, height = outer_h - wall }
+  join cavity in body.top { centred = true }
+
+  flange = block { length = outer_l + 40 mm, width = outer_w + 20 mm, height = 14 mm }
+  join flange on body.bottom { centred = true }
+
+  bore = hole { d = bore_d, depth = outer_l }
+  join bore in body.left { centred = true }
+
+  mounts = spotface { d = 11 mm, depth = 14 mm, face_d = 22 mm, face_depth = 2 mm }
+  join mounts in flange.top { left = 16 mm, right = 16 mm, front = 18 mm, back = 18 mm }
+
+  check wall >= 6 mm, "cast wall must avoid cold shuts"
+  check outer_w - 2 * wall > bore_d, "internal cavity must clear the bearing bore"
+}

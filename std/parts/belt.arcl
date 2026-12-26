@@ -1,0 +1,169 @@
+arc 0.1.0
+
+use std/pulley
+
+part belt_shock {
+  about = "how much more than its steady load a belt must carry: load is steady (fan, belt conveyor, lathe), light (chain conveyor, mill), heavy (screw conveyor, reversing drive, piston pump with one or two cylinders) or blows (crusher, hammer, crane); motor is soft for a common squirrel cage or shunt motor and hard for one with a high starting torque or a slow combustion engine; shifts are 1 to 3 a day"
+  in load = "light"
+  in motor = "soft"
+  in shifts = 1
+
+  source = "GOST 1284.3-96, table 1"
+  let signs = { factor = "K_d" }
+  let rows = [
+    { name = "steady soft", one = 1, two = 1.1, three = 1.4 },
+    { name = "steady hard", one = 1.2, two = 1.4, three = 1.6 },
+    { name = "light soft", one = 1, two = 1.2, three = 1.5 },
+    { name = "light hard", one = 1.3, two = 1.5, three = 1.7 },
+    { name = "heavy soft", one = 1.2, two = 1.3, three = 1.6 },
+    { name = "heavy hard", one = 1.4, two = 1.6, three = 1.9 },
+    { name = "blows soft", one = 1.3, two = 1.5, three = 1.7 },
+    { name = "blows hard", one = 1.5, two = 1.7, three = 2 },
+  ]
+  let row = pick(rows, "name", load + " " + motor)
+  factor = if(shifts <= 1, row.one, if(shifts <= 2, row.two, row.three))
+  check shifts >= 1 and shifts <= 3, "shifts are 1, 2 or 3"
+}
+
+part belt_life {
+  about = "stress in a V-belt and the hours until it cracks; tension is the set tension and pull the working pull, both of one belt; an estimate for choosing between pulleys, since the modulus of belts is 100 to 350 MPa and life goes with the eighth power of the stress"
+  in section: text
+  in d: length
+  in speed: rate
+  in length: length
+  in tension: force
+  in pull: force
+  in stiffness = 100 MPa assumed "the low end of the 100 to 350 MPa of rubber V-belts"
+  in density = 1300 kg/m^3 assumed "mass over area of the belts in GOST 1284.1-89"
+
+  source = "the usual fatigue sum of a rubber V-belt: 9 MPa for ten million cycles, life with the eighth power of the stress, two bends a turn; an estimate, not a rating of a maker"
+  let signs = { d = "d_1", speed = "n_1", length = "l", tension = "F_0", pull = "F_t", stiffness = "E", density = "rho", velocity = "v", set = "sigma_0", working = "sigma_t", spinning = "sigma_v", bending = "sigma_u", stress = "sigma_max", passes = "i", life = "L_h" }
+  let notes = { stress = "the highest pull in the belt, where it runs onto the small pulley; it decides how long the belt lasts", passes = "how often each piece of belt bends in a second; more bends, shorter life" }
+  belt = belt_section { section = section }
+  velocity = speed * d / 2 / (1 rad)
+  set = tension / belt.row.area
+  working = pull / belt.row.area / 2
+  spinning = density * velocity^2
+  bending = 2 * belt.row.over * stiffness / d
+  stress = set + working + spinning + bending
+  passes = velocity / length
+  life = (9 MPa / stress)^8 * 10000000 / (2 * passes)
+}
+
+part belt_travel {
+  about = "how far one shaft of a V-belt drive must move: closer to put the belt on without forcing it, farther to keep it tight as it stretches; give what your slots or rails allow as closer_real and farther_real"
+  in section: text
+  in length: length
+  in closer_real: length
+  in farther_real: length
+
+  source = "ISO 155:2019, table 1, single V-belts: slack-off 2 w_d + 0.009 L, take-up 0.009 L + 0.011 L; datum widths w_d of sections Z, A, B and C are 8.5, 11, 14 and 19 mm"
+  let signs = { length = "L", closer = "i", farther = "s" }
+  let rows = [{ name = "Z", wide = 8.5 mm }, { name = "A", wide = 11 mm }, { name = "B", wide = 14 mm }, { name = "C", wide = 19 mm }]
+  let row = pick(rows, "name", section)
+  closer = 2 * row.wide + 0.009 * length
+  farther = 0.02 * length
+  check closer_real >= closer, "the shafts cannot come close enough to put the belt on; make the slots longer toward the other shaft"
+  check farther_real >= farther, "the shafts cannot move far enough apart to keep the belt tight; make the slots longer away from the other shaft, or add a tensioner"
+}
+
+part v_belt {
+  about = "a whole V-belt drive from its power, speed and ratio: section, both pulleys, belt length, centre distance, wrap, number of belts, tension, pull on the shafts and belt life; power and speed are those of the small pulley, hours how long the drive runs, change the hours between belt changes when a change is planned, the whole hours if not; auto takes the section by torque and the rest by the usual rules, or give section, d, other_d or centre of your own; set is hand for a belt tightened now and then, self for one with a spring or weight; for belt speeds up to 25 m/s, sections Z to C and 6 belts at most; build the pulleys with pulley { section, d, grooves = belts } and give shaft_load to shaft_plan or worm_hold"
+  dossier = { chapter = "Belt drive", rank = -40 }
+  in power: power
+  in speed: rate
+  in ratio: number
+  in hours: time
+  in change = hours
+  in load = "light"
+  in motor = "soft"
+  in shifts = 1
+  in section = "auto"
+  in d = 0 mm
+  in other_d = 0 mm
+  in centre = 0 mm
+  in slip = 0.02
+  in set = "hand"
+
+  source = "GOST 1284.3-96: rated power by our own fit in belt_section, table 1 for shocks, table 18 for the wrap as 1.25 (1 - 5^(-wrap / 180)), table 19 for the length as 1 + k ((l / l_0)^0.1 - 1), within 0.02, and table 20, the middle of each range, for the number of belts, equation 16 for the tension; ratio factor fitted to tables 5 to 8 within 1 percent; S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, table 3.18, for the section by torque; belt life as in belt_life"
+  let signs = { power = "P", speed = "n_1", ratio = "u", hours = "L_h", change = "[L_h]", torque = "T_1", velocity = "v", small = "d_1", large = "d_2", real_ratio = "u_t", length = "l", centre_real = "a", wrap = "alpha_1", wrap_factor = "C_alpha", length_factor = "C_l", ratio_factor = "C_u", share_factor = "C_z", one_belt = "[P_0]", belts = "z", pull = "F_t", spinning = "F_v", tension = "F_0", shaft_load = "F_r", width = "B", slip = "epsilon" }
+  let notes = { wrap = "how much of the small pulley the belt holds; less wrap carries less power", belts = "the number of belts that share the power", tension = "the pull at which the belt is fitted; too little slips, too much wears belt and bearings", shaft_load = "the belt pulls both shafts together with this force; it bends them" }
+  let diameters = [
+    { to = 63 mm, from = 63 mm }, { to = 71 mm, from = 63 mm }, { to = 80 mm, from = 71 mm }, { to = 90 mm, from = 80 mm }, { to = 100 mm, from = 90 mm }, { to = 112 mm, from = 100 mm },
+    { to = 125 mm, from = 112 mm }, { to = 140 mm, from = 125 mm }, { to = 160 mm, from = 140 mm }, { to = 180 mm, from = 160 mm }, { to = 200 mm, from = 180 mm }, { to = 224 mm, from = 200 mm },
+    { to = 250 mm, from = 224 mm }, { to = 280 mm, from = 250 mm }, { to = 315 mm, from = 280 mm }, { to = 355 mm, from = 315 mm }, { to = 400 mm, from = 355 mm }, { to = 450 mm, from = 400 mm },
+    { to = 500 mm, from = 450 mm }, { to = 560 mm, from = 500 mm }, { to = 630 mm, from = 560 mm }, { to = 710 mm, from = 630 mm }, { to = 800 mm, from = 710 mm }, { to = 900 mm, from = 800 mm },
+    { to = 1000 mm, from = 900 mm }, { to = 1120 mm, from = 1000 mm }, { to = 1250 mm, from = 1120 mm }, { to = 1400 mm, from = 1250 mm }, { to = 1600 mm, from = 1400 mm }, { to = 1800 mm, from = 1600 mm },
+    { to = 2000 mm, from = 1800 mm }, { to = 2240 mm, from = 2000 mm }, { to = 2500 mm, from = 2240 mm },
+  ]
+  let lengths = [
+    { to = 400 mm, from = 400 mm }, { to = 450 mm, from = 400 mm }, { to = 500 mm, from = 450 mm }, { to = 560 mm, from = 500 mm }, { to = 630 mm, from = 560 mm }, { to = 710 mm, from = 630 mm },
+    { to = 800 mm, from = 710 mm }, { to = 900 mm, from = 800 mm }, { to = 1000 mm, from = 900 mm }, { to = 1120 mm, from = 1000 mm }, { to = 1250 mm, from = 1120 mm }, { to = 1400 mm, from = 1250 mm },
+    { to = 1600 mm, from = 1400 mm }, { to = 1800 mm, from = 1600 mm }, { to = 2000 mm, from = 1800 mm }, { to = 2240 mm, from = 2000 mm }, { to = 2500 mm, from = 2240 mm }, { to = 2800 mm, from = 2500 mm },
+    { to = 3150 mm, from = 2800 mm }, { to = 3550 mm, from = 3150 mm }, { to = 4000 mm, from = 3550 mm }, { to = 4500 mm, from = 4000 mm }, { to = 5000 mm, from = 4500 mm }, { to = 5600 mm, from = 5000 mm },
+    { to = 6300 mm, from = 5600 mm }, { to = 7100 mm, from = 6300 mm }, { to = 8000 mm, from = 7100 mm }, { to = 9000 mm, from = 8000 mm }, { to = 10000 mm, from = 9000 mm },
+  ]
+
+  torque = power / speed * 1 rad
+  name = if(section != "auto", section, if(torque < 15 Nm, "Z", if(torque < 50 Nm, "A", if(torque < 120 Nm, "B", "C"))))
+  belt = belt_section { section = name }
+  let kind = belt.row
+  let usual = pick(diameters, "to", 1.2 * kind.least)
+  small = if(d > 0 mm, d, usual.to)
+  velocity = speed * small / 2 / (1 rad)
+  wanted_d = ratio * small * (1 - slip)
+  let above = pick(diameters, "to", min(wanted_d, 2500 mm))
+  large = if(other_d > 0 mm, other_d, if(wanted_d - above.from < above.to - wanted_d, above.from, above.to))
+  real_ratio = large / (small * (1 - slip))
+
+  let apart = 1.5 / min(max(ratio, 1), 6)^(1 / 3)
+  centre_least = 0.55 * (small + large) + kind.height
+  centre_most = 2 * (small + large)
+  first_centre = if(centre > 0 mm, centre, max(apart * large, centre_least))
+  first_length = 2 * first_centre + pi * (small + large) / 2 + (large - small)^2 / (4 * first_centre)
+  let run = min(max(first_length, velocity * 0.1 s, kind.shortest), 10000 mm)
+  let over = pick(lengths, "to", run)
+  length = if(run - over.from < over.to - run and over.from >= velocity * 0.1 s, over.from, over.to)
+  let free = length - pi * (small + large) / 2
+  let half = (large - small) / 2
+  centre_real = (free + sqrt(max(free^2 - 8 * half^2, 0 mm^2))) / 4
+  passes = velocity / length
+  wrap = 180 deg - 57 deg * (large - small) / centre_real
+
+  wrap_factor = 1.25 * (1 - 5^(-min(max(wrap, 90 deg), 180 deg) / (180 deg)))
+  length_factor = 1 + kind.stretch * ((length / kind.tried)^0.1 - 1)
+  let much = min(max(real_ratio, 1), 3)
+  ratio_factor = 1 + 0.14 * sqrt(1.5 * (1 - 1 / much))
+  let at_d = min(max(small, kind.least), kind.most) / (1 mm)
+  let at_v = max(min(velocity, 25 mps), 0.1 mps) / (1 mps)
+  one_belt = max(0.001, at_v * (kind.base * at_v^-0.09 - kind.bend / at_d - kind.fast * at_v^2)) * 1 kW
+
+  shock = belt_shock { load = load, motor = motor, shifts = shifts }
+  needed = power * shock.factor / (one_belt * wrap_factor * length_factor * ratio_factor)
+  let counts = [{ carry = 1, belts = 1 }, { carry = 1.65, belts = 2 }, { carry = 2.38, belts = 3 }, { carry = 3.12, belts = 4 }, { carry = 3.85, belts = 5 }, { carry = 4.62, belts = 6 }]
+  let count = pick(counts, "carry", min(needed, 4.62))
+  belts = count.belts
+  share_factor = count.carry / count.belts
+
+  pull = power / velocity
+  spinning = if(set == "self", 0 N, kind.mass * velocity^2)
+  tension = 0.5 * (2.5 - wrap_factor) * pull * shock.factor / (wrap_factor * belts) + spinning
+  shaft_load = 2 * tension * belts * sin(wrap / 2)
+  life = belt_life { section = name, d = small, speed = speed, length = length, tension = tension - spinning, pull = pull / belts }
+  groove = groove_size { section = name, d = small }
+  width = (belts - 1) * groove.pitch + 2 * groove.edge
+  why = "" + belts + " belts " + name + " " + length / 1 mm + ", pulleys " + small / 1 mm + " and " + large / 1 mm + " mm: " + round(needed, 0.01) + " belts needed at full sharing, pull on each shaft " + round(shaft_load / 1 N, 10) + " N, belt life " + round(life.life / 1 h, 10) + " h of " + round(change / 1 h, 10) + " h wanted" + if(change < hours, ", so " + ceil(hours / change, 1) + " sets of belts over " + round(hours / 1 h, 10) + " h", "")
+
+  check torque <= 450 Nm or section != "auto", "this torque needs a section above C; put the belt on a faster shaft, or take narrow or toothed belts from a maker"
+  check set == "hand" or set == "self", "set is hand or self"
+  check small >= kind.least, "this pulley bends the belt too sharply; take a larger d or a smaller section"
+  check velocity <= 25 mps, "the belt runs faster than 25 m/s; take a smaller pulley"
+  check passes * (1 s) <= 10, "the belt bends more than 10 times a second; move the shafts apart"
+  check abs(real_ratio / ratio - 1) <= 0.04, "standard pulleys miss the ratio by more than 4 percent; give another d, or other_d"
+  check centre_real >= centre_least and centre_real <= centre_most, "the shafts stand outside 0.55 to 2 times the sum of the pulleys; give another centre"
+  check length >= kind.shortest and length <= kind.longest, "this section is not made in this length; change centre or section"
+  check wrap >= 120 deg, "too little of the small pulley is wrapped; move the shafts apart or lower the ratio"
+  check needed <= 4.62, "more than 6 belts are needed; take a larger small pulley or the next section"
+  check change > 0 h and change <= hours, "change is the hours between belt changes, above 0 and at most hours"
+  check life.life >= change, "the belts crack before the hours wanted; take a larger small pulley, a longer belt, more belts or the next section, or plan belt changes and give change"
+}

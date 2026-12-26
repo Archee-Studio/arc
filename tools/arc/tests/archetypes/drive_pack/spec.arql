@@ -1,0 +1,28 @@
+arc 0.2.0
+
+need N1 {
+  must = "sleeve wall stays at or above 5 mm"
+  given_by = "source: shop standard"
+  verified_by = "rule"
+  rule = "sleeve_wall_min"
+}
+
+need N2 {
+  must = "plate width keeps margin around the sleeve"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "drive_span_margin"
+}
+
+need N3 {
+  must = "outer envelope fits inside 120 mm fixture jaw"
+  given_by = "assumed"
+  verified_by = "analysis"
+  check = "plate_w <= 120 mm"
+}
+
+need N4 {
+  must = "drive runs quietly after assembly"
+  given_by = "person"
+  verified_by = "test"
+}

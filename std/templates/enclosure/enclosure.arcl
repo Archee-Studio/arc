@@ -1,0 +1,33 @@
+arc 0.1.0
+
+use std/hole
+
+part enclosure {
+  in length = 180 mm
+  in width = 120 mm
+  in height = 65 mm
+  in wall = 8 mm
+
+  material = "Al 6061"
+  dossier = { layout = "compliance" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 3.2",
+    views = ["front", "top", "right"],
+    marks = [{ face = "box.bottom", datum = "A" }],
+  }
+
+  box = block { length = length, width = width, height = height, round = 6 mm, corners = ["upright"] }
+  cut pocket = block { length = length - 2 * wall, width = width - 2 * wall, height = height - wall }
+  join pocket in box.top { centred = true }
+
+  port = slot { width = 16 mm, length = 36 mm, depth = wall }
+  join port in box.front { centred = true }
+
+  lid_holes = hole { d = 3.5 mm, depth = 12 mm }
+  join lid_holes in box.top { left = 4 mm, right = 4 mm, front = 4 mm, back = 4 mm }
+
+  check wall >= 2 mm, "wall must hold thread and resist flexing"
+  check height > wall + 20 mm, "internal cavity must clear electronics height"
+}

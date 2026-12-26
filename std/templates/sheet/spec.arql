@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule sheet_bend_floor {
+  for s in sheet
+  check s.bend_r >= s.thick
+  say "bend radius must be at least stock thickness to prevent cracking"
+}
+
+need N1 {
+  must = "sheet metal bend radius prevents outer-fibre cracking"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "sheet_bend_floor"
+}

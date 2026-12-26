@@ -1,0 +1,13 @@
+{
+  "fluid": {"name": "air 25 C", "density_kg_m3": 1.184, "viscosity_Pa_s": 0.0000185, "conductivity_W_mK": 0.0262, "specific_heat_J_kgK": 1007},
+  "nodes": [{"id": "in"}, {"id": "out"}],
+  "branches": [
+    {"id": "duct", "from_node": "in", "to_node": "out", "length_m": 0.3, "diameter_m": 0.08, "roughness_m": 0.0000015, "heat": {"heat_W": 40}}
+  ],
+  "heat_sinks": [
+    {"id": "hs1", "base_width_m": 0.1, "base_length_m": 0.1, "fin_height_m": 0.03, "fin_thickness_m": 0.001, "fin_count": 12, "conductivity_W_mK": 200, "heat_load_W": 30, "approach_velocity_m_s": 2}
+  ],
+  "flow_cases": [
+    {"id": "H1", "flows": [{"node": "in", "flow_kg_s": 0.01}], "pressures": [{"node": "out", "pressure_Pa": 0}], "inlet_temperature_C": 25, "ambient_temperature_C": 25, "temperature_limit_C": 85}
+  ]
+}

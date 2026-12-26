@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule hub_sleeve_chamfer_ratio {
+  for x in fitg_hub_chamfer
+  where x.r_shaft_max_mm > 0 and x.c_bore_mm >= 0
+  check x.c_bore_mm >= 1.2 * x.r_shaft_max_mm and x.c_bore_mm <= 1.5 * x.r_shaft_max_mm and x.chamfer_angle_deg == 45.0
+  say "Hub/sleeve bore chamfer (FITG-001): 45 deg bore chamfer must sit in 1.2-1.5*r_shaft_max; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/general-bearing-knowledge/tolerances/chamfer-dimensions"
+}
+
+rule heavy_press_leadin_angle {
+  for x in fitg_press_leadin
+  where x.fit_class == "H7/r6" or x.fit_class == "H7/s6" or x.fit_class == "H7/u6"
+  check x.lead_in_angle_deg >= 15.0 and x.lead_in_angle_deg <= 30.0 and x.axial_len_mm >= 0.5 and x.axial_len_mm <= 1.5 and (x.fit_class != "H7/s6" or x.thermal_shrink)
+  say "Heavy press-fit lead-in (FITG-002): 15-30 deg ramp, 0.5-1.5 mm length, thermal shrink recommended for H7/s6; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/tolerances-for-bearing-seats-and-abutments"
+}
+
+rule lip_seal_shaft_leadin {
+  for x in fitg_lip_shaft_chamfer
+  where x.d2_mm > 0 and x.burr_mm >= 0
+  check x.angle_deg >= 15.0 and x.angle_deg <= 30.0 and x.burr_mm == 0.0 and x.c_mm >= max(1.5, if(x.d2_mm <= 30.0, 0.3, 0.5))
+  say "Lip-seal shaft lead-in (FITG-003): burr-free 15-30 deg chamfer with C >= 1.5 mm (SKF h1 min 0.3/0.5); https://www.skf.com/group/products/industrial-seals/power-transmission-seals/radial-shaft-seals/technical-specification"
+}
+
+rule lip_seal_counterface_spec {
+  for x in fitg_lip_counterface
+  where x.ra_um >= 0 and x.rz_um >= 0 and x.hardness_hrc >= 0
+  check x.ra_um >= 0.2 and x.ra_um <= 0.8 and x.rz_um >= 1.0 and x.rz_um <= 5.0 and x.plunge_ground_no_lead and x.hardness_hrc >= 45.0
+  say "Lip-seal counterface (FITG-004): Ra 0.2-0.8 um, Rz 1.0-5.0 um, plunge-ground zero lead, >= 45 HRC; https://www.skf.com/group/products/industrial-seals/power-transmission-seals/radial-shaft-seals/technical-specification"
+}
+
+rule lip_seal_housing_entry {
+  for x in fitg_lip_housing
+  where x.d2_mm > 0 and x.h_bore_mm >= 0 and x.ra_bore_um >= 0
+  check x.bore_angle_deg >= 15.0 and x.bore_angle_deg <= 30.0 and x.h_bore_mm >= if(x.d2_mm <= 30.0, 0.3, 0.01 * x.d2_mm) and x.ra_bore_um >= 1.6 and x.ra_bore_um <= 6.3
+  say "Lip-seal housing bore (FITG-005): 15-30 deg lead-in, h >= 0.3 (or 0.01*d2), Ra 1.6-6.3 um; https://www.skf.com/group/products/industrial-seals/power-transmission-seals/radial-shaft-seals/technical-specification"
+}
+
+rule oring_gland_edge_finish {
+  for x in fitg_oring_gland
+  where x.gland_edge_r_mm >= 0 and x.burr_mm >= 0 and x.ra_base_um >= 0
+  check x.gland_edge_r_mm >= 0.1 and x.gland_edge_r_mm <= 0.4 and x.burr_mm == 0.0 and x.ra_base_um <= if(x.dynamic, 1.6, 3.2)
+  say "O-ring gland edge (FITG-007): edge radius 0.1-0.4 mm, zero burr, base Ra <= 1.6 dynamic / 3.2 static um; https://o-ring.info/en/o-ring/oring-handbook/eriks_sealingelements_technicalhandbook_o-rings_glanddesigninformation.pdf"
+}
+
+rule bearing_fillet_below_rs {
+  for x in fitg_bearing_rs
+  where x.r_s_min_mm > 0 and x.r_a_max_mm >= 0
+  check x.r_a_max_mm <= x.r_s_min_mm
+  say "ISO 582 bearing fillet (FITG-008): shaft/housing fillet r_a_max MUST be <= r_s_min; https://cdn.standards.iteh.ai/samples/20515/114680d9bf8a4ba6a7cfbfa4646b22f9/ISO-582-1995.pdf"
+}
+
+rule bearing_chamfer_bracket_cap {
+  for x in fitg_chamfer_bracket
+  where x.r_s_min_mm >= 0.6 and x.r_shaft_fillet_mm >= 0
+  check x.r_shaft_fillet_mm <= if(x.r_s_min_mm < 1.0, 0.6, if(x.r_s_min_mm < 1.5, 1.0, if(x.r_s_min_mm < 2.0, 1.5, if(x.r_s_min_mm < 3.0, 2.0, 2.5))))
+  say "ISO 582 chamfer brackets (FITG-009): r_shaft_fillet exceeds standard r_a_max ceiling for bearing r_s_min; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/general-bearing-knowledge/tolerances/chamfer-dimensions"
+}
+
+rule bearing_abutment_bounds {
+  for x in fitg_abutment_dia
+  where x.d_a_min_mm > 0 and x.d_big_a_min_mm > 0
+  check x.d_shoulder_mm >= x.d_a_min_mm and x.d_shoulder_mm <= x.d_a_max_mm and x.d_housing_mm >= x.d_big_a_min_mm and x.d_housing_mm <= x.d_big_a_max_mm
+  say "DIN 5418 abutment bounds (FITG-010): shaft shoulder inside [da_min, da_max] and housing inside [Da_min, Da_max]; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/tolerances-for-bearing-seats-and-abutments"
+}
+
+rule din509_undercut_form_pick {
+  for x in fitg_din509_pick
+  where x.undercut_type != ""
+  check x.undercut_type == if(x.cyl_ground_only, "E", if(x.cyl_and_face_ground, "F", "G_or_H"))
+  say "DIN 509 undercut selection (FITG-011): Type E for OD grind only, Type F for OD+face grind, G/H for high fatigue; https://designcalculations.com/din-509-undercut/"
+}
+
+rule ext_thread_end_chamfer {
+  for x in fitg_ext_thread_end
+  where x.pitch_mm > 0 and x.d_minor_mm > 0
+  check x.chamfer_angle_deg == 45.0 and x.chamfer_len_mm >= 1.0 * x.pitch_mm and x.end_dia_mm <= x.d_minor_mm
+  say "ISO 4753 thread chamfer (FITG-012): 45 deg chamfer >= 1.0*P down to or below minor diameter; https://cdn.standards.iteh.ai/samples/55928/38ddde12863b4c2db35dc929fd502a4d/ISO-4753-2011.pdf"
+}
+
+rule tapped_hole_countersink {
+  for x in fitg_tap_countersink
+  where x.d_nom_mm > 0 and x.d_cs_mm >= 0
+  check x.included_angle_deg == 90.0 and x.d_cs_mm >= 1.05 * x.d_nom_mm and x.d_cs_mm <= 1.10 * x.d_nom_mm
+  say "Tapped-hole countersink (FITG-013): 90 deg entry countersink in 1.05-1.10*D_nom clears raised burrs; https://cdn.standards.iteh.ai/samples/55928/38ddde12863b4c2db35dc929fd502a4d/ISO-4753-2011.pdf"
+}
+
+rule sheet_bend_radius_relief {
+  for x in fitg_sheet_bend
+  where x.t_mm > 0 and x.k_mat > 0
+  check x.r_in_mm >= x.k_mat * x.t_mm and x.relief_w_mm >= 1.0 * x.t_mm and x.relief_d_mm >= x.r_in_mm + x.t_mm + 0.5
+  say "Sheet-metal bend relief (FITG-014): R_in >= k*t, relief width >= t, relief depth >= R_in + t + 0.5 mm; https://www.cncprotolabs.com/blog/sheet-metal-bend-radius-chart"
+}

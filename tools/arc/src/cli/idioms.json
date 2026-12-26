@@ -1,0 +1,37 @@
+[
+  {
+    "name": "shaft-stack",
+    "summary": "Stepped shaft with bearing journals, shoulder, and fit annotations",
+    "code": "arc 0.2.0\npart shaft(seat_d = 30 mm, hub_d = 35 mm, hub_w = 40 mm) {\n  material = \"C45\"\n  near = cylinder { d = seat_d @ k6, length = 24 mm, start_chamfer = 1 mm }\n  seat = cylinder { d = hub_d @ k6, length = hub_w }\n  collar = cylinder { d = hub_d + 8 mm, length = 8 mm }\n  far = cylinder { d = seat_d @ k6, length = 20 mm, end_chamfer = 1 mm }\n  join near, seat, collar, far\n  check collar.d > hub_d, \"shoulder locates hub\"\n}\n"
+  },
+  {
+    "name": "bearing-cover",
+    "summary": "Closed end cover with bore lip, flange bolt ring, and sealed wall",
+    "code": "arc 0.2.0\nexport seal wall = 8 mm\npart bearing_cover(bore = 80 mm, flange_d = 120 mm, depth = 18 mm) {\n  material = \"GG20\"\n  plate = cylinder { d = flange_d, length = wall }\n  spigot = cylinder { d = bore @ h8, length = depth }\n  join spigot on plate.end\n  cut recess = cylinder { d = bore - 2 * wall, length = depth }\n  join recess in spigot.end { lift = 0 }\n  bolts = hole { d = 9 mm, depth = wall }\n  join bolts in plate.start { across = (bore + flange_d) / 4, count = 4 }\n  check flange_d > bore + 20 mm, \"flange bolt room\"\n}\n"
+  },
+  {
+    "name": "cast-housing",
+    "summary": "Hollowed cast housing block with draft, wall check, and rib profile",
+    "code": "arc 0.2.0\nexport seal min_wall = 8 mm\npart cast_housing(span = 180 mm, wide = 120 mm, tall = 90 mm) {\n  material = \"GG20\"\n  body = block { length = span, width = wide, height = tall, draft = 2 deg }\n  cut cavity = block {\n    length = span - 2 * min_wall,\n    width = wide - 2 * min_wall,\n    height = tall - min_wall\n  }\n  join cavity in body.top { centred = true, lift = 0 }\n  rib = extrude { length = min_wall, view = \"left\", outline = [[0, 0], [40, 0], [0, 40]] mm }\n  join rib on body.front { centred = true, bottom = 0 }\n  check span ~= 180 mm within 10%, \"envelope\"\n}\n"
+  },
+  {
+    "name": "keyed-hub",
+    "summary": "Hub with H7 bore, keyway cut, and conditional length",
+    "code": "arc 0.2.0\npart keyed_hub(shaft_d = 35 mm, torque_high = 1) {\n  material = \"C45\"\n  let hub_len = if torque_high > 0 { 1.5 * shaft_d } else { 1.2 * shaft_d }\n  body = cylinder { d = 2 * shaft_d, length = hub_len, start_chamfer = 1 mm }\n  cut bore = cylinder { d = shaft_d @ H7, length = hub_len }\n  join bore in body.start { lift = 0 }\n  slot = hub_keyway { d = shaft_d, length = hub_len }\n  join slot on body\n  check body.d > shaft_d + 16 mm, \"radial hub wall\"\n}\n"
+  },
+  {
+    "name": "bolt-pattern",
+    "summary": "Plate with corner through-holes and parametric spacing checks",
+    "code": "arc 0.2.0\npart mount_plate(span = 160 mm, wide = 100 mm, thick = 10 mm, hole_d = 11 mm) {\n  material = \"S235\"\n  body = block { length = span, width = wide, height = thick, round = 8 mm, corners = [\"upright\"] }\n  holes = hole { d = hole_d, depth = thick }\n  join holes in body.top { left = 20 mm, right = 20 mm, front = 18 mm, back = 18 mm }\n  check span > 4 * hole_d, \"pitch room\"\n  check thick within 6..=20 mm, \"plate thickness\"\n}\n"
+  },
+  {
+    "name": "detail-gear",
+    "summary": "Detail gear wheel with H7 bore, keyway, datum, and roughness marks",
+    "code": "arc 0.2.0\npart detail_gear(mod_m = 3 mm, z = 32, face_w = 30 mm, bore_d = 30 mm) {\n  material = \"C45\"\n  rim = gear_wheel { module = mod_m, teeth = z, width = face_w, bore = bore_d @ H7 }\n  slot = hub_keyway { d = bore_d, length = face_w }\n  join slot on rim\n  cad = {\n    views = [\"section\", \"left\"]\n    general = \"ISO 2768-mK\"\n    roughness = \"Ra 6.3\"\n    marks = [{ datum = \"A\", face = \"rim.bore\" }, { ra = 1.6, machined = true, face = \"rim.end\" }]\n  }\n}\n"
+  },
+  {
+    "name": "a0-assembly",
+    "summary": "Top-level assembly sheet with frame, shaft subassembly, and A0 sheet config",
+    "code": "arc 0.2.0\npart frame(span = 300 mm, wide = 200 mm, thick = 16 mm) {\n  material = \"S235\"\n  base = block { length = span, width = wide, height = thick }\n}\npart rotor(d = 60 mm, len = 120 mm) {\n  material = \"C45\"\n  body = cylinder { d = d @ k6, length = len }\n}\npart machine(span = 300 mm) {\n  base = frame { span = span }\n  rotor = rotor {}\n  join rotor on base.base.top { centred = true, lift = 0 }\n  cad = { sheet = \"A0\", general = \"ISO 2768-mK\", views = [\"front\", \"top\", \"left\"] }\n}\n"
+  }
+]

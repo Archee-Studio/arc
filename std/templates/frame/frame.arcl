@@ -1,0 +1,38 @@
+arc 0.1.0
+
+use std/hole
+
+part frame {
+  in span = 400 mm
+  in depth = 240 mm
+  in height = 180 mm
+  in leg_w = 40 mm
+  in leg_t = 10 mm
+
+  material = "S235"
+  dossier = { layout = "compliance" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 6.3",
+    views = ["front", "top", "left"],
+    marks = [{ face = "foot_left.bottom", datum = "A", view = "left" }],
+  }
+
+  beam = block { length = span, width = depth, height = leg_t }
+  foot_left = block { length = leg_w, width = depth, height = height }
+  foot_right = block { length = leg_w, width = depth, height = height }
+  join foot_left on beam.bottom { left = 0, front = 0 }
+  join foot_right on beam.bottom { right = 0, front = 0 }
+
+  gusset_left = extrude { length = leg_t, view = "front", outline = [[0, 0], [0, 60 mm], [60 mm, 60 mm]] }
+  gusset_right = extrude { length = leg_t, view = "front", outline = [[0, 60 mm], [60 mm, 60 mm], [60 mm, 0]] }
+  join gusset_left on foot_left.right, beam.bottom { centred = true }
+  join gusset_right on foot_right.left, beam.bottom { centred = true }
+
+  anchors = hole { d = 13 mm, depth = leg_t }
+  join anchors in beam.top { left = 20 mm, right = 20 mm, front = 35 mm, back = 35 mm }
+
+  check span > 2 * leg_w + 120 mm, "span must leave clearance between gussets"
+  check leg_t >= 6 mm, "structural plate must meet weldment thickness floor"
+}

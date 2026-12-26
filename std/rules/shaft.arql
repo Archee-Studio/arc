@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule shaft_undercut_din509_e {
+  for x in shaft_undercut_e
+  where x.series != ""
+  check x.r_mm >= if(x.series == "1.6-3", 0.2, if(x.series == "3-18_normal", 0.4, if(x.series == "10-18_series2" or x.series == "18-80_series2", 0.6, if(x.series == "18-80_preferred", 0.8, if(x.series == "18-50_alt_load_1" or x.series == "gt80_normal_1", 1.0, if(x.series == "18-50_alt_load_2" or x.series == "gt80_normal_2", 1.2, if(x.series == "50-80_alt_load", 1.6, if(x.series == "80-125_alt_load", 2.5, if(x.series == "gt125_alt_load", 4.0, 9999.0))))))))) - 0.1 and x.r_mm <= if(x.series == "1.6-3", 0.2, if(x.series == "3-18_normal", 0.4, if(x.series == "10-18_series2" or x.series == "18-80_series2", 0.6, if(x.series == "18-80_preferred", 0.8, if(x.series == "18-50_alt_load_1" or x.series == "gt80_normal_1", 1.0, if(x.series == "18-50_alt_load_2" or x.series == "gt80_normal_2", 1.2, if(x.series == "50-80_alt_load", 1.6, if(x.series == "80-125_alt_load", 2.5, if(x.series == "gt125_alt_load", 4.0, -9999.0))))))))) + 0.1 and x.t1_mm >= if(x.series == "1.6-3", 0.1, if(x.series == "3-18_normal" or x.series == "10-18_series2" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 0.2, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "50-80_alt_load", 0.3, if(x.series == "gt80_normal_1" or x.series == "gt80_normal_2" or x.series == "80-125_alt_load", 0.4, if(x.series == "gt125_alt_load", 0.5, 9999.0))))) and x.t1_mm <= if(x.series == "1.6-3", 0.1, if(x.series == "3-18_normal" or x.series == "10-18_series2" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 0.2, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "50-80_alt_load", 0.3, if(x.series == "gt80_normal_1" or x.series == "gt80_normal_2" or x.series == "80-125_alt_load", 0.4, if(x.series == "gt125_alt_load", 0.5, -9999.0))))) + 0.1 and x.f_mm >= if(x.series == "1.6-3", 1.0, if(x.series == "3-18_normal" or x.series == "10-18_series2", 2.0, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 2.5, if(x.series == "50-80_alt_load" or x.series == "gt80_normal_1" or x.series == "gt80_normal_2", 4.0, if(x.series == "80-125_alt_load", 5.0, if(x.series == "gt125_alt_load", 7.0, 9999.0)))))) and x.f_mm <= if(x.series == "1.6-3", 1.0, if(x.series == "3-18_normal" or x.series == "10-18_series2", 2.0, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 2.5, if(x.series == "50-80_alt_load" or x.series == "gt80_normal_1" or x.series == "gt80_normal_2", 4.0, if(x.series == "80-125_alt_load", 5.0, if(x.series == "gt125_alt_load", 7.0, -9999.0)))))) + 0.2
+  say "DIN 509 Form E undercut (SHF-UND-01): r (+/-0.10), t1 (+0.10/0), f (+0.20/0) must match series; https://designcalculations.com/din-509-undercut/"
+}
+
+rule shaft_undercut_din509_f {
+  for x in shaft_undercut_f
+  where x.series != ""
+  check x.r_mm >= if(x.series == "1.6-3", 0.2, if(x.series == "3-18_normal", 0.4, if(x.series == "10-18_series2" or x.series == "18-80_series2", 0.6, if(x.series == "18-80_preferred", 0.8, if(x.series == "18-50_alt_load_1" or x.series == "gt80_normal_1", 1.0, if(x.series == "18-50_alt_load_2" or x.series == "gt80_normal_2", 1.2, if(x.series == "50-80_alt_load", 1.6, if(x.series == "80-125_alt_load", 2.5, if(x.series == "gt125_alt_load", 4.0, 9999.0))))))))) - 0.1 and x.r_mm <= if(x.series == "1.6-3", 0.2, if(x.series == "3-18_normal", 0.4, if(x.series == "10-18_series2" or x.series == "18-80_series2", 0.6, if(x.series == "18-80_preferred", 0.8, if(x.series == "18-50_alt_load_1" or x.series == "gt80_normal_1", 1.0, if(x.series == "18-50_alt_load_2" or x.series == "gt80_normal_2", 1.2, if(x.series == "50-80_alt_load", 1.6, if(x.series == "80-125_alt_load", 2.5, if(x.series == "gt125_alt_load", 4.0, -9999.0))))))))) + 0.1 and x.t1_mm >= if(x.series == "1.6-3", 0.1, if(x.series == "3-18_normal" or x.series == "10-18_series2" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 0.2, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "50-80_alt_load", 0.3, if(x.series == "gt80_normal_1" or x.series == "gt80_normal_2" or x.series == "80-125_alt_load", 0.4, if(x.series == "gt125_alt_load", 0.5, 9999.0))))) and x.t1_mm <= if(x.series == "1.6-3", 0.1, if(x.series == "3-18_normal" or x.series == "10-18_series2" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 0.2, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "50-80_alt_load", 0.3, if(x.series == "gt80_normal_1" or x.series == "gt80_normal_2" or x.series == "80-125_alt_load", 0.4, if(x.series == "gt125_alt_load", 0.5, -9999.0))))) + 0.1 and x.t2_mm >= if(x.series == "1.6-3" or x.series == "3-18_normal" or x.series == "10-18_series2" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 0.1, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "50-80_alt_load", 0.2, if(x.series == "gt80_normal_1" or x.series == "gt80_normal_2" or x.series == "80-125_alt_load" or x.series == "gt125_alt_load", 0.3, 9999.0))) and x.t2_mm <= if(x.series == "1.6-3" or x.series == "3-18_normal" or x.series == "10-18_series2" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 0.1, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "50-80_alt_load", 0.2, if(x.series == "gt80_normal_1" or x.series == "gt80_normal_2" or x.series == "80-125_alt_load" or x.series == "gt125_alt_load", 0.3, -9999.0))) + 0.05 and x.f_mm >= if(x.series == "1.6-3", 1.0, if(x.series == "3-18_normal" or x.series == "10-18_series2", 2.0, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 2.5, if(x.series == "50-80_alt_load" or x.series == "gt80_normal_1" or x.series == "gt80_normal_2", 4.0, if(x.series == "80-125_alt_load", 5.0, if(x.series == "gt125_alt_load", 7.0, 9999.0)))))) and x.f_mm <= if(x.series == "1.6-3", 1.0, if(x.series == "3-18_normal" or x.series == "10-18_series2", 2.0, if(x.series == "18-80_series2" or x.series == "18-80_preferred" or x.series == "18-50_alt_load_1" or x.series == "18-50_alt_load_2", 2.5, if(x.series == "50-80_alt_load" or x.series == "gt80_normal_1" or x.series == "gt80_normal_2", 4.0, if(x.series == "80-125_alt_load", 5.0, if(x.series == "gt125_alt_load", 7.0, -9999.0)))))) + 0.2 and abs(x.g_mm - if(x.series == "1.6-3", 0.9, if(x.series == "3-18_normal", 1.1, if(x.series == "10-18_series2", 1.4, if(x.series == "18-80_series2", 2.1, if(x.series == "18-80_preferred", 2.3, if(x.series == "18-50_alt_load_1", 1.8, if(x.series == "18-50_alt_load_2", 2.0, if(x.series == "50-80_alt_load", 3.1, if(x.series == "gt80_normal_1", 3.2, if(x.series == "gt80_normal_2", 3.4, if(x.series == "80-125_alt_load", 4.8, if(x.series == "gt125_alt_load", 6.4, -9999.0))))))))))))) <= 0.05
+  say "DIN 509 Form F undercut (SHF-UND-02): adds shoulder relief t2 (+0.05/0) and width g matching series; https://www.sinbo-machining.com/wiki/reference/relief-undercut-chamfer/"
+}
+
+rule shaft_fillet_ratio {
+  for x in shaft_step_fillet
+  where x.d_mm > 0
+  check (x.r_mm / x.d_mm) >= 0.05
+  say "Shaft fillet ratio (SHF-STR-01): require r/d >= 0.05 (preferred >= 0.10) to limit bending Kt; https://www.roymech.co.uk/Useful_Tables/Fatigue/Stress_concentration.html"
+}
+
+rule shaft_keyway_fatigue_notch {
+  for x in shaft_keyway_notch
+  where x.k_t >= 1.0 and x.q >= 0.0 and x.q <= 1.0 and x.d_mm > x.t1_mm
+  check abs(x.k_f - (1.0 + x.q * (x.k_t - 1.0))) <= 0.01 and abs(x.d_eff_mm - (x.d_mm - x.t1_mm)) <= 0.001
+  say "Keyway fatigue notch (SHF-STR-02): K_f = 1 + q*(K_t - 1) and d_eff = d - t1 per DIN 743-2; https://standards.globalspec.com/std/9957550/din-743-1"
+}
+
+rule shaft_fatigue_safety_din743 {
+  for x in din743_fatigue
+  where x.s_d >= 0
+  check x.s_d >= if(x.high_reliability, 1.5, 1.2)
+  say "DIN 743-1 shaft fatigue (SHF-FAT-01): S_D >= 1.2 standard or >= 1.5 high reliability; https://www.mesys.ch/doc/DIN743_CalculationBasis.pdf"
+}
+
+rule shaft_slope_ball_bearing {
+  for x in shaft_bearing_slope
+  where x.bearing_type == "ball"
+  check abs(x.theta_rad) <= 0.002
+  say "Ball bearing shaft slope (SHF-DEF-01): abs(theta) <= 0.002 rad (preferred <= 0.001 rad); https://www.bybearings.com/news/Select-Spherical-Roller-Bearings-for-Shaft-Deflection.html"
+}
+
+rule shaft_slope_roller_bearing {
+  for x in shaft_bearing_slope
+  where x.bearing_type == "roller"
+  check abs(x.theta_rad) <= if(x.heavy_duty, 0.0005, 0.001)
+  say "Roller bearing shaft slope (SHF-DEF-02): abs(theta) <= 0.001 rad (heavy-duty <= 0.0005 rad); https://www.bybearings.com/news/Select-Spherical-Roller-Bearings-for-Shaft-Deflection.html"
+}
+
+rule shaft_gear_mesh_deflection {
+  for x in shaft_gear_mesh
+  where x.module_mm > 0
+  check x.y_gear_mm <= 0.01 * x.module_mm and abs(x.theta_gear_rad) < 0.0005
+  say "Gear mesh deflection (SHF-DEF-03): y_gear <= 0.01*m (mm) and abs(theta_gear) < 0.0005 rad per Shigley Table 7-2; https://www.bybearings.com/news/Select-Spherical-Roller-Bearings-for-Shaft-Deflection.html"
+}
+
+rule fillet_weld_throat_ratio {
+  for x in fillet_weld_geom
+  where x.leg_z_mm > 0 and x.dihedral_deg == 90.0
+  check abs(x.throat_a_mm - (0.707 * x.leg_z_mm)) <= 0.02
+  say "Fillet weld throat (WLD-FIL-01): equal-leg 90 deg throat a = 0.707*z per ISO 2553 / AWS D1.1; https://www.roymech.co.uk/weld-calculators/fillet-weld-strength-calculator/"
+}
+
+rule fillet_weld_min_leg_aws {
+  for x in fillet_weld_size
+  where x.t_thick_mm > 0 and x.t_thin_mm > 0
+  check x.leg_z_mm >= min(x.t_thin_mm, if(x.t_thick_mm <= 6.0, if(x.cyclic_loaded, 5.0, 3.0), if(x.t_thick_mm <= 12.0, 5.0, if(x.t_thick_mm <= 20.0, 6.0, 8.0))))
+  say "AWS D1.1 Table 7.7 min fillet leg (WLD-FIL-02): z_min = 3/5/6/8 mm by T (5 mm cyclic T<=6), capped at T_thinner; https://wpswelding.com/blog/minimum-fillet-weld-size-aws-d1-1-table-7-7"
+}
+
+rule fillet_weld_dihedral_access {
+  for x in fillet_weld_joint
+  where x.dihedral_deg > 0
+  check x.dihedral_deg >= 30.0 and x.dihedral_deg <= 100.0 and (x.dihedral_deg >= 60.0 or x.z_loss_deducted) and (x.dihedral_deg >= 80.0 or x.leg_adjusted or x.z_loss_deducted)
+  say "AWS D1.1 dihedral access (WLD-ACC-01): 80-100 deg standard, 60-80 leg-adjusted, 30-60 Z-loss deducted, < 30 not prequalified; https://www.pci.org/Common/Uploaded%20files/PCI/Publications/PCI%20Journal/2023/January-February/22-0020_Pratt_JF23.pdf"
+}
+
+rule fillet_weld_intermittent_return {
+  for x in fillet_weld_stitch
+  where x.leg_z_mm > 0
+  check x.l_seg_mm >= max(4.0 * x.leg_z_mm, 38.0) and x.l_end_return_mm >= if(x.is_framing, 4.0 * x.leg_z_mm, 2.0 * x.leg_z_mm)
+  say "AWS D1.1 intermittent weld (WLD-INT-01): L_seg >= max(4*z, 38 mm) and end return >= 2*z (4*z framing); https://wpswelding.com/blog/minimum-fillet-weld-size-aws-d1-1-table-7-7"
+}
+
+rule fillet_weld_iso5817_limits {
+  for x in fillet_weld_quality
+  where x.throat_a_mm > 0 and (x.level == "B" or x.level == "C" or x.level == "D")
+  check x.undersize_mm <= if(x.level == "B", 0.0, if(x.level == "C", min(1.0, 0.2 + 0.1 * x.throat_a_mm), min(2.0, 0.3 + 0.1 * x.throat_a_mm))) and x.oversize_mm <= if(x.level == "B", min(3.0, 1.0 + 0.15 * x.throat_a_mm), if(x.level == "C", min(4.0, 1.0 + 0.2 * x.throat_a_mm), min(5.0, 1.0 + 0.3 * x.throat_a_mm))) and x.asymmetry_mm <= if(x.level == "B", 0.0, if(x.level == "C", 1.5 + 0.15 * x.throat_a_mm, 2.0 + 0.2 * x.throat_a_mm))
+  say "EN ISO 5817:2023 fillet limits (WLD-ISO-01): 5213 undersize, 5214 oversize, 512 asymmetry for quality levels B/C/D; https://weldcalc.ssab.com/sisStandards/ISO%205817_Ed_4_2023.pdf"
+}

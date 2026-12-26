@@ -1,0 +1,123 @@
+diameter_mm*,pitch_mm*,series,source,edition,clause,row,access
+1.6,0.35,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M1.6 x 0.35,public
+1.8,0.35,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M1.8 x 0.35,public
+2,0.4,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M2 x 0.4,public
+2.2,0.45,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M2.2 x 0.45,public
+2.5,0.45,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M2.5 x 0.45,public
+3,0.5,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M3 x 0.5,public
+4,0.7,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M4 x 0.7,public
+4.5,0.75,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M4.5 x 0.75,public
+6,1,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M6 x 1,public
+7,1,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M7 x 1,public
+8,1.25,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M8 x 1.25,public
+8,1,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M8 x 1,public
+10,1.5,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M10 x 1.5,public
+10,1.25,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M10 x 1.25,public
+12,1.75,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M12 x 1.75,public
+12,1.25,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M12 x 1.25,public
+14,2,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M14 x 2,public
+14,1.5,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M14 x 1.5,public
+16,2,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M16 x 2,public
+16,1.5,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M16 x 1.5,public
+18,2.5,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M18 x 2.5,public
+18,1.5,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M18 x 1.5,public
+20,2.5,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M20 x 2.5,public
+20,1.5,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M20 x 1.5,public
+22,2.5,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M22 x 2.5,public
+22,1.5,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M22 x 1.5,public
+24,3,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M24 x 3,public
+24,2,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M24 x 2,public
+27,3,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M27 x 3,public
+27,2,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M27 x 2,public
+30,2,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M30 x 2,public
+33,2,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M33 x 2,public
+36,4,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M36 x 4,public
+36,3,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M36 x 3,public
+39,4,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M39 x 4,public
+39,3,fine,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M39 x 3,public
+5,0.8,coarse,ISO 261 preview https://cdn.standards.iteh.ai/samples/4165/ec50482690954e82931c52fdce3bc8bb/ISO-261-1998.pdf,1998,"Table 2, page 3",M5 x 0.8,public
+1,.25,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1 x .25,secondary
+1,.2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1 x .2,secondary
+1.1,.25,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1.1 x .25,secondary
+1.1,.2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1.1 x .2,secondary
+1.2,.25,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1.2 x .25,secondary
+1.2,.2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1.2 x .2,secondary
+1.4,.3,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1.4 x .3,secondary
+1.4,.2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1.4 x .2,secondary
+1.6,.2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1.6 x .2,secondary
+1.8,.2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M1.8 x .2,secondary
+2,.25,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M2 x .25,secondary
+2.2,.25,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M2.2 x .25,secondary
+2.5,.35,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M2.5 x .35,secondary
+3,.35,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M3 x .35,secondary
+3.5,.6,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M3.5 x .6,secondary
+3.5,.35,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M3.5 x .35,secondary
+4,.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M4 x .5,secondary
+4.5,.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M4.5 x .5,secondary
+5,.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M5 x .5,secondary
+6,.75,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M6 x .75,secondary
+7,.75,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M7 x .75,secondary
+8,.75,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M8 x .75,secondary
+10,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M10 x 1,secondary
+10,.75,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M10 x .75,secondary
+12,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M12 x 1.5,secondary
+12,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M12 x 1,secondary
+14,1.25,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M14 x 1.25,secondary
+14,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M14 x 1,secondary
+16,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M16 x 1,secondary
+18,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M18 x 2,secondary
+18,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M18 x 1,secondary
+20,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M20 x 2,secondary
+20,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M20 x 1,secondary
+22,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M22 x 2,secondary
+22,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M22 x 1,secondary
+24,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M24 x 1.5,secondary
+24,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M24 x 1,secondary
+27,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M27 x 1.5,secondary
+27,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M27 x 1,secondary
+30,3.5,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M30 x 3.5,secondary
+30,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M30 x 3,secondary
+30,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M30 x 1.5,secondary
+30,1,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M30 x 1,secondary
+33,3.5,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M33 x 3.5,secondary
+33,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M33 x 3,secondary
+33,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M33 x 1.5,secondary
+36,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M36 x 2,secondary
+36,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M36 x 1.5,secondary
+39,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M39 x 2,secondary
+39,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M39 x 1.5,secondary
+42,4.5,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M42 x 4.5,secondary
+42,4,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M42 x 4,secondary
+42,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M42 x 3,secondary
+42,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M42 x 2,secondary
+42,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M42 x 1.5,secondary
+45,4.5,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M45 x 4.5,secondary
+45,4,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M45 x 4,secondary
+45,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M45 x 3,secondary
+45,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M45 x 2,secondary
+45,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M45 x 1.5,secondary
+48,5,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M48 x 5,secondary
+48,4,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M48 x 4,secondary
+48,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M48 x 3,secondary
+48,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M48 x 2,secondary
+48,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M48 x 1.5,secondary
+52,5,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M52 x 5,secondary
+52,4,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M52 x 4,secondary
+52,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M52 x 3,secondary
+52,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M52 x 2,secondary
+52,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M52 x 1.5,secondary
+56,5.5,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M56 x 5.5,secondary
+56,4,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M56 x 4,secondary
+56,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M56 x 3,secondary
+56,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M56 x 2,secondary
+56,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M56 x 1.5,secondary
+60,5.5,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M60 x 5.5,secondary
+60,4,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M60 x 4,secondary
+60,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M60 x 3,secondary
+60,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M60 x 2,secondary
+60,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M60 x 1.5,secondary
+64,6,coarse,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M64 x 6,secondary
+64,4,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M64 x 4,secondary
+64,3,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M64 x 3,secondary
+64,2,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M64 x 2,secondary
+64,1.5,fine,Radii metric thread table https://www.radii.com.mx/en/tools/reference-tables/iso-261-metric-threads,undated,Dimension table,M64 x 1.5,secondary

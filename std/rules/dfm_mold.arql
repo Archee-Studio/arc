@@ -1,0 +1,118 @@
+arc 0.1.0
+
+rule molding_abs_wall_range {
+  for w in wall
+  where w.material == "ABS"
+  check w.thickness >= 1.14 mm and w.thickness <= 3.56 mm
+  say "Protolabs/Fictiv molding (DFM-MOLD-01): keep ABS wall thickness between 1.14 mm and 3.56 mm; https://www.fictiv.com/specifications/injection-molding"
+}
+
+rule molding_nylon_wall_range {
+  for w in wall
+  where w.material == "Nylon" or w.material == "PA"
+  check w.thickness >= 0.76 mm and w.thickness <= 2.92 mm
+  say "Protolabs/Fictiv molding (DFM-MOLD-01): keep Nylon/PA wall thickness between 0.76 mm and 2.92 mm; https://www.fictiv.com/specifications/injection-molding"
+}
+
+rule molding_pc_wall_range {
+  for w in wall
+  where w.material == "PC" or w.material == "PP"
+  check w.thickness >= 1.02 mm and w.thickness <= 3.81 mm
+  say "Protolabs/Fictiv molding (DFM-MOLD-01): keep PC/PP wall thickness between 1.02 mm and 3.81 mm; https://www.fictiv.com/specifications/injection-molding"
+}
+
+rule molding_pom_wall_range {
+  for w in wall
+  where w.material == "POM"
+  check w.thickness >= 0.76 mm and w.thickness <= 3.05 mm
+  say "Fictiv molding (DFM-MOLD-01): keep POM wall thickness between 0.76 mm and 3.05 mm; https://www.fictiv.com/specifications/injection-molding"
+}
+
+rule molding_general_wall_range {
+  for w in wall
+  where w.material == "polymer"
+  check w.thickness >= 1.0 mm and w.thickness <= 4.0 mm
+  say "Injection molding wall (DFM-MOLD-01): keep general molded polymer wall within 1.0-4.0 mm; https://www.fictiv.com/specifications/injection-molding"
+}
+
+rule molding_draft_min {
+  for f in molded_face
+  where f.vertical
+  check f.draft_deg >= 0.5
+  say "Protolabs molding (DFM-MOLD-11): apply >= 0.5 deg draft on vertical faces (2 deg typical); https://www.protolabs.com/resources/design-tips/improving-part-moldability-with-draft/"
+}
+
+rule molding_rib_ratio {
+  for r in rib
+  check r.thickness >= 0.4 * r.wall_t and r.thickness <= 0.6 * r.wall_t
+  say "Xometry molding (DFM-MOLD-03): keep rib thickness at 40-60% of nominal wall to prevent sink; https://www.xometry.com/resources/injection-molding/plastic-ribs-for-injection-molding-design/"
+}
+
+rule molding_boss_wall_ratio {
+  for b in boss
+  check b.wall_t >= 0.4 * b.parent_wall_t and b.wall_t <= 0.6 * b.parent_wall_t
+  say "Protolabs molding (DFM-MOLD-08): keep boss wall at 40-60% of parent wall thickness; https://www.protolabs.com/resources/design-tips/plastic-boss-design-on-molded-parts/"
+}
+
+rule mold_wall_uniformity_and_taper {
+  for x in wall_transition
+  where x.process == "injection_mold"
+  check x.t_thin >= 0.6 * x.t_thick and x.taper_len >= 3 * (x.t_thick - x.t_thin)
+  say "Molded wall transition (DFM-MOLD-02): keep walls uniform and taper transitions >= 3:1; https://www.fictiv.com/specifications/injection-molding"
+}
+
+rule mold_rib_geometry {
+  for x in molded_rib
+  check x.thickness >= 0.4 * x.wall_t and x.thickness <= 0.6 * x.wall_t and x.height <= 3 * x.wall_t and x.spacing >= 2.5 * x.wall_t and x.base_fillet >= 0.25 * x.wall_t and x.base_fillet <= 0.5 * x.wall_t and x.draft_deg >= 0.5
+  say "Molded rib geometry (DFM-MOLD-04/06): thickness 0.4-0.6t, height <= 3t, spacing >= 2.5t, base fillet 0.25-0.5t, draft >= 0.5 deg; https://www.xometry.com/resources/injection-molding/plastic-ribs-for-injection-molding-design/"
+}
+
+rule mold_gusset_thickness {
+  for x in gusset
+  check x.thickness >= 0.5 * x.wall_t and x.thickness <= 0.65 * x.wall_t and x.fillet_r > 0 mm
+  say "Molded gusset (DFM-MOLD-07): size gussets at 50-65% of nominal wall with filleted intersections; https://www.fictiv.com/specifications/injection-molding"
+}
+
+rule mold_boss_od_and_isolation {
+  for x in molded_boss
+  check x.od >= 2 * x.screw_id and x.od <= 2.5 * x.screw_id and x.draft_out_deg >= 0.5 and x.draft_in_deg >= 0.5 and not x.merged_with_outer_wall
+  say "Molded boss OD (DFM-MOLD-08/09): size boss OD within 2.0-2.5x screw ID, draft >= 0.5 deg inside/out, isolate from outer wall; https://www.hubs.com/guides/injection-molding/"
+}
+
+rule mold_corner_radii {
+  for x in molded_corner
+  check x.r_in >= 0.5 * x.wall_t and x.r_out >= x.r_in + x.wall_t
+  say "Molded corner radii (DFM-MOLD-10): keep R_in >= 0.5t and concentric R_out >= R_in + t; https://www.hubs.com/guides/injection-molding/"
+}
+
+rule mold_depth_draft_min {
+  for x in molded_draw_face
+  where x.vertical
+  check x.draft_deg >= 0.5 and x.draft_deg >= x.draw_depth / 25.4 mm
+  say "Molding draw-depth draft (DFM-MOLD-11): apply >= 0.5 deg and >= 1 deg per 25.4 mm draw depth; https://www.protolabs.com/resources/design-tips/improving-part-moldability-with-draft/"
+}
+
+rule mold_textured_and_shutoff_draft {
+  for x in textured_face
+  where x.textured or x.shutoff
+  check (x.shutoff and x.draft_deg >= 3) or (x.textured and x.draft_deg >= 1 + x.texture_depth / 0.025 mm)
+  say "Molding texture/shutoff draft (DFM-MOLD-12): add >= 1 deg per 0.025 mm texture depth over 1 deg base and >= 3 deg on shutoffs; https://www.fictiv.com/articles/draft-angle-injection-molding"
+}
+
+rule thermoform_draw_ratio {
+  for x in thermoform_part
+  check x.areal_draw_ratio <= 3 and x.depth <= x.min_opening_width
+  say "Thermoforming draw ratio (DFM-MOLD-13): keep SA/Footprint <= 3:1 and depth/width <= 1:1; https://multifab.us/manufacturing/assets/uploads/Multifab-Thermoforming-Guidelines-Rev-3-12-18.pdf"
+}
+
+rule thermoform_draft_min {
+  for x in thermoform_face
+  check (x.male_mold and x.draft_deg >= 5) or (not x.male_mold and x.draft_deg >= 3)
+  say "Thermoforming draft (DFM-MOLD-14): apply >= 5 deg on male molds and >= 3 deg on female molds; https://multifab.us/manufacturing/assets/uploads/Multifab-Thermoforming-Guidelines-Rev-3-12-18.pdf"
+}
+
+rule thermoform_corner_radius_min {
+  for x in thermoform_corner
+  check x.radius >= 2 * x.sheet_t
+  say "Thermoforming corner radius (DFM-MOLD-15): keep corner radii >= 2x sheet thickness; https://www.polyvantis.com/files/polyvantis-content/dokumente/LEXAN%E2%84%A2%20SHEET%20%28technical%20guides%29/LEXAN%E2%84%A2%20Sheet%20-%20Processing%2C%20Forming%20and%20Fabricating%20Guide%202025.pdf"
+}

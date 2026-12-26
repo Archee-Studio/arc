@@ -1,0 +1,139 @@
+arc 0.1.0
+
+use std/bolt
+use std/fasten
+use std/screw
+
+part packing_size {
+  about = "the width of a square gland packing for a rod or shaft of diameter d, and the room it needs; use is pump for a turning shaft or plunger, valve for a stem"
+  in d: length
+  in use = "pump"
+  in rings = 4
+
+  source = "packing makers' design rule: width 1.4 sqrt(d) for pumps and 1.2 sqrt(d) for valves, d in mm, then the next width on sale"
+  let signs = { d = "d", section = "s", bore = "D", stack = "h", depth = "H", rings = "z" }
+  let rows = [
+    { upto = 3 mm }, { upto = 4 mm }, { upto = 5 mm }, { upto = 6 mm }, { upto = 8 mm }, { upto = 10 mm },
+    { upto = 12 mm }, { upto = 14 mm }, { upto = 16 mm }, { upto = 18 mm }, { upto = 20 mm }, { upto = 22 mm }, { upto = 25 mm },
+  ]
+  check use == "pump" or use == "valve", "use is pump or valve"
+  let row = pick(rows, "upto", if(use == "valve", 1.2, 1.4) * sqrt(d / 1 mm) * 1 mm)
+  section = row.upto
+  bore = d + 2 * section
+  stack = rings * section
+  enter = section
+  depth = stack + enter
+  travel = 0.3 * stack
+  check rings >= 3 and rings <= 8, "use 3 to 8 rings; the rings at the bottom of a longer stack do no work"
+}
+
+part packing_ring {
+  about = "one ring of square packing cord, cut to length; turn the joints of neighbouring rings a third of a turn apart"
+  in d: length
+  in section: length
+
+  name = "Packing " + section / 1 mm + " x " + section / 1 mm
+  code = "" + section / 1 mm + "x" + section / 1 mm
+  material = "graphite packing"
+  bends = true
+  ring = tube { d = d + 2 * section, bore = d, length = section }
+}
+
+part gland_size {
+  about = "the flange and studs of a packing gland from the bore of its box"
+  in bore: length
+
+  source = "usual proportions: studs clear of the box by half their size, flange 1.3 studs thick"
+  let signs = { bore = "D", count = "z", thick = "h", circle = "D_0", flange_d = "D_f" }
+  let rows = [
+    { upto = 30 mm, stud = "M8", count = 2 },
+    { upto = 60 mm, stud = "M10", count = 2 },
+    { upto = 90 mm, stud = "M12", count = 2 },
+    { upto = 150 mm, stud = "M16", count = 4 },
+  ]
+  let row = pick(rows, "upto", bore)
+  stud = row.stud
+  count = row.count
+  table = thread_size { size = row.stud }
+  thick = ceil(1.3 * table.d, 1 mm)
+  circle = ceil(bore + 2.6 * table.d, 1 mm)
+  flange_d = ceil(circle + 2.5 * table.d, 1 mm)
+}
+
+part gland {
+  about = "the follower that presses the packing: a flange with a nose that enters the box; its end is bevelled to push the packing on the shaft"
+  in d: length
+  in bore: length
+  in nose: length
+
+  name = "Gland " + bore / 1 mm
+  material = "bronze"
+  size = gland_size { bore = bore }
+  let gap = 0.5 mm
+  let low = d / 2 + gap
+  let high = bore / 2 - gap / 2
+  let slope = (high - low) * tan(15 deg)
+  body = revolve {
+    outline = [
+      [0 mm, low], [0 mm, size.flange_d / 2], [size.thick, size.flange_d / 2], [size.thick, high],
+      [size.thick + nose, high], [size.thick + nose - slope, low]
+    ]
+  }
+  holes = cylinder { d = size.table.hole, length = size.thick, cut = true }
+  join holes in body.start { across = size.circle / 2, count = size.count }
+}
+
+part packing_box {
+  about = "what a stuffing box cuts out of a housing: the packing bore, the close running hole behind it and the threaded holes for the studs; start it in the outer face; through is the wall left behind the packing"
+  in d: length
+  in use = "pump"
+  in rings = 4
+  in through = 10 mm
+  in into = "iron"
+
+  size = packing_size { d = d, use = use, rings = rings }
+  flange = gland_size { bore = size.bore }
+  hold = thread_hold { size = flange.stud, into = into }
+  bore = cylinder { d = fit(size.bore, "H9"), length = size.depth, cut = true }
+  opening = cylinder { d = d + 1 mm, length = size.depth + through, cut = true }
+  join opening on bore
+  taps = tapped_hole { size = flange.stud, thread = hold.depth + 2 * hold.thread.pitch, depth = hold.depth + 7 * hold.thread.pitch }
+  join taps in bore.start { across = flange.circle / 2, count = flange.count }
+}
+
+part stuffing_box {
+  about = "a stuffing box (packing gland) that seals a shaft, plunger or valve stem with rings of packing: rings, gland, studs, washers and nuts, for a packing_box with the same d, use and rings; join it on the bore of that box with at = -before"
+  in d: length
+  in use = "pump"
+  in rings = 4
+  in into = "iron"
+
+  size = packing_size { d = d, use = use, rings = rings }
+  press = gland { d = d, bore = size.bore, nose = size.enter + size.travel }
+  cords = packing_ring { d = d, section = size.section }
+  table = press.size.table
+  before = press.size.thick + size.travel
+  hold = thread_hold { size = press.size.stud, into = into }
+  let out = before + table.thick + table.nut + 2 * table.pitch
+  studs = stud { size = press.size.stud, length = ceil(out, 5 mm), into = hold.depth }
+  flats = washer { size = press.size.stud }
+  nuts = nut { size = press.size.stud }
+  check size.travel >= 2 * table.pitch, "the gland has no travel left to press worn packing; use more rings"
+  check press.size.circle - table.d > size.bore + 3 mm, "the studs run into the packing"
+
+  let w = size.section
+  let bottom = before + size.depth
+  let places = [
+    { rings = 3, at = [bottom - w, bottom - 2 * w, bottom - 3 * w] },
+    { rings = 4, at = [bottom - w, bottom - 2 * w, bottom - 3 * w, bottom - 4 * w] },
+    { rings = 5, at = [bottom - w, bottom - 2 * w, bottom - 3 * w, bottom - 4 * w, bottom - 5 * w] },
+    { rings = 6, at = [bottom - w, bottom - 2 * w, bottom - 3 * w, bottom - 4 * w, bottom - 5 * w, bottom - 6 * w] },
+    { rings = 7, at = [bottom - w, bottom - 2 * w, bottom - 3 * w, bottom - 4 * w, bottom - 5 * w, bottom - 6 * w, bottom - 7 * w] },
+    { rings = 8, at = [bottom - w, bottom - 2 * w, bottom - 3 * w, bottom - 4 * w, bottom - 5 * w, bottom - 6 * w, bottom - 7 * w, bottom - 8 * w] },
+  ]
+  let place = pick(places, "rings", rings)
+  join cords on press.body { at = place.at }
+  join studs in press.body.start { across = press.size.circle / 2, count = press.size.count, lift = studs.length - before }
+  join flats in press.body.start { across = press.size.circle / 2, count = press.size.count, lift = table.thick }
+  join nuts in press.body.start { across = press.size.circle / 2, count = press.size.count, lift = table.thick + table.nut }
+}

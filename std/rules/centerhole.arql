@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule din332_form_a_dims {
+  for x in center_hole_a
+  where x.d1_mm == 1.0 or x.d1_mm == 1.6 or x.d1_mm == 2.0 or x.d1_mm == 2.5 or x.d1_mm == 3.15 or x.d1_mm == 4.0 or x.d1_mm == 6.3 or x.d1_mm == 10.0 or x.d1_mm == 12.5 or x.d1_mm == 16.0 or x.d1_mm == 20.0 or x.d1_mm == 25.0
+  check x.cone_angle_deg == 60.0 and x.d2_mm == if(x.d1_mm == 1.0, 2.12, if(x.d1_mm == 1.6, 3.35, if(x.d1_mm == 2.0, 4.25, if(x.d1_mm == 2.5, 5.3, if(x.d1_mm == 3.15, 6.7, if(x.d1_mm == 4.0, 8.5, if(x.d1_mm == 6.3, 13.2, if(x.d1_mm == 10.0, 21.2, if(x.d1_mm == 12.5, 26.5, if(x.d1_mm == 16.0, 33.5, if(x.d1_mm == 20.0, 42.5, 53.0))))))))))) and x.t_min_mm >= if(x.d1_mm == 1.0, 0.9, if(x.d1_mm == 1.6, 1.4, if(x.d1_mm == 2.0, 1.8, if(x.d1_mm == 2.5, 2.2, if(x.d1_mm == 3.15, 2.8, if(x.d1_mm == 4.0, 3.5, if(x.d1_mm == 6.3, 5.5, if(x.d1_mm == 10.0, 8.7, if(x.d1_mm == 12.5, 10.5, if(x.d1_mm == 16.0, 13.5, if(x.d1_mm == 20.0, 17.0, 21.0)))))))))))
+  say "DIN 332-1 Form A (CTR-001): 60 deg angle, d2 and t_min mismatch; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/3/DIN%20332-1-86.pdf"
+}
+
+rule din332_form_b_dims {
+  for x in center_hole_b
+  where x.d1_mm == 1.0 or x.d1_mm == 1.6 or x.d1_mm == 2.0 or x.d1_mm == 2.5 or x.d1_mm == 3.15 or x.d1_mm == 4.0 or x.d1_mm == 6.3 or x.d1_mm == 10.0 or x.d1_mm == 12.5 or x.d1_mm == 16.0 or x.d1_mm == 20.0 or x.d1_mm == 25.0
+  check x.inner_cone_deg == 60.0 and x.protective_cone_deg == 120.0 and x.d2_mm == if(x.d1_mm == 1.0, 2.12, if(x.d1_mm == 1.6, 3.35, if(x.d1_mm == 2.0, 4.25, if(x.d1_mm == 2.5, 5.3, if(x.d1_mm == 3.15, 6.7, if(x.d1_mm == 4.0, 8.5, if(x.d1_mm == 6.3, 13.2, if(x.d1_mm == 10.0, 21.2, if(x.d1_mm == 12.5, 26.5, if(x.d1_mm == 16.0, 33.5, if(x.d1_mm == 20.0, 42.5, 53.0))))))))))) and x.d3_mm == if(x.d1_mm == 1.0, 3.15, if(x.d1_mm == 1.6, 5.0, if(x.d1_mm == 2.0, 6.3, if(x.d1_mm == 2.5, 8.0, if(x.d1_mm == 3.15, 10.0, if(x.d1_mm == 4.0, 12.5, if(x.d1_mm == 6.3, 18.0, if(x.d1_mm == 10.0, 28.0, if(x.d1_mm == 12.5, 35.5, if(x.d1_mm == 16.0, 45.0, if(x.d1_mm == 20.0, 56.0, 71.0))))))))))) and x.t_min_mm >= if(x.d1_mm == 1.0, 0.9, if(x.d1_mm == 1.6, 1.4, if(x.d1_mm == 2.0, 1.8, if(x.d1_mm == 2.5, 2.2, if(x.d1_mm == 3.15, 2.8, if(x.d1_mm == 4.0, 3.5, if(x.d1_mm == 6.3, 5.5, if(x.d1_mm == 10.0, 8.7, if(x.d1_mm == 12.5, 10.5, if(x.d1_mm == 16.0, 13.5, if(x.d1_mm == 20.0, 17.0, 21.0)))))))))))
+  say "DIN 332-1 Form B (CTR-002): 60+120 deg cones, d2/d3/t_min mismatch; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/3/DIN%20332-1-86.pdf"
+}
+
+rule din332_form_r_dims {
+  for x in center_hole_r
+  where x.d1_mm == 4.0 or x.d1_mm == 6.3 or x.d1_mm == 10.0 or x.d1_mm == 16.0
+  check x.d2_mm == if(x.d1_mm == 4.0, 8.5, if(x.d1_mm == 6.3, 13.2, if(x.d1_mm == 10.0, 21.2, 33.5))) and x.t_min_mm >= if(x.d1_mm == 4.0, 7.4, if(x.d1_mm == 6.3, 11.4, if(x.d1_mm == 10.0, 18.3, 29.0))) and x.r_mm == if(x.d1_mm == 4.0, 6.0, if(x.d1_mm == 6.3, 10.0, if(x.d1_mm == 10.0, 16.0, 25.0)))
+  say "DIN 332-1 Form R (CTR-003): curvilinear arc seat d2/t_min/r mismatch; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/3/DIN%20332-1-86.pdf"
+}
+
+rule din332_form_c_dims {
+  for x in center_hole_c
+  where x.d1_mm == 1.0 or x.d1_mm == 1.6 or x.d1_mm == 2.5 or x.d1_mm == 4.0 or x.d1_mm == 6.3 or x.d1_mm == 10.0
+  check x.d2_mm == if(x.d1_mm == 1.0, 2.12, if(x.d1_mm == 1.6, 3.35, if(x.d1_mm == 2.5, 5.3, if(x.d1_mm == 4.0, 8.5, if(x.d1_mm == 6.3, 13.2, 21.2))))) and x.d4_mm == if(x.d1_mm == 1.0, 4.5, if(x.d1_mm == 1.6, 6.3, if(x.d1_mm == 2.5, 9.0, if(x.d1_mm == 4.0, 14.0, if(x.d1_mm == 6.3, 22.4, 35.5))))) and x.d5_mm == if(x.d1_mm == 1.0, 5.0, if(x.d1_mm == 1.6, 7.1, if(x.d1_mm == 2.5, 10.0, if(x.d1_mm == 4.0, 16.0, if(x.d1_mm == 6.3, 25.0, 40.0))))) and x.b_mm == if(x.d1_mm == 1.0, 0.4, if(x.d1_mm == 1.6, 0.7, if(x.d1_mm == 2.5, 0.9, if(x.d1_mm == 4.0, 1.7, if(x.d1_mm == 6.3, 2.3, 3.9))))) and x.t_min_mm >= if(x.d1_mm == 1.0, 1.9, if(x.d1_mm == 1.6, 3.5, if(x.d1_mm == 2.5, 4.6, if(x.d1_mm == 4.0, 7.4, if(x.d1_mm == 6.3, 11.5, 20.0)))))
+  say "DIN 332-1 Form C (CTR-004): counterbored center hole d2/d4/d5/b/t_min mismatch; https://ww3.cad.de/foren/ubb/uploads/irgendwas/Zentrierbohrungen.pdf"
+}
+
+rule din332_pilot_selection {
+  for x in center_hole_select
+  where x.d_end_mm >= 6.0 and x.d_end_mm <= 200.0
+  check x.d1_mm >= if(x.d_end_mm <= 10.0, 1.0, if(x.d_end_mm <= 21.0, 2.0, if(x.d_end_mm <= 38.0, 3.15, if(x.d_end_mm <= 85.0, 5.0, if(x.d_end_mm <= 130.0, 6.3, 8.0))))) and x.d1_mm <= if(x.d_end_mm <= 10.0, 2.0, if(x.d_end_mm <= 21.0, 2.5, if(x.d_end_mm <= 38.0, 4.0, if(x.d_end_mm <= 85.0, 5.0, if(x.d_end_mm <= 130.0, 6.3, 10.0)))))
+  say "DIN 332 pilot selection (CTR-005): d1 out of range for shaft end diameter; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/3/DIN%20332-1-86.pdf"
+}
+
+rule iso6411_retention_symbol {
+  for x in center_hole_symbol
+  where x.symbol_state != ""
+  check (x.symbol_state == "required_remain" or x.symbol_state == "optional_permissible" or x.symbol_state == "must_remove") and x.has_iso6411_callout
+  say "ISO 6411 symbol (CTR-006): state must be remain/optional/remove with ISO 6411 callout; https://cdn.standards.iteh.ai/samples/12753/040d4dafeb9a4b5c998a6523dcccbfd4/ISO-6411-1982.pdf"
+}
+
+rule shaft_end_chamfer_clearance {
+  for x in center_hole_chamfer
+  where x.d_end_mm > 0 and x.c_chamfer_mm >= 0 and x.d_outer_cone_mm > 0
+  check (x.d_end_mm - 2.0 * x.c_chamfer_mm) >= x.d_outer_cone_mm + 2.0
+  say "End chamfer clearance (CTR-007): maintain >= 2.0 mm diametral flat outside center hole; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/3/DIN%20332-1-86.pdf"
+}
+
+rule hardened_shaft_protected_cone {
+  for x in center_hole_protection
+  where x.hardness_hrc >= 0
+  check (x.hardness_hrc < 45.0 and not x.cylindrical_ground) or (x.form == "B" or x.form == "C")
+  say "Protected center cone (CTR-008): hardened >= 45 HRC or ground shafts require Form B or C; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/3/DIN%20332-1-86.pdf"
+}
+
+rule din332_threaded_center_hole {
+  for x in center_hole_threaded
+  where x.d_end_mm >= 7.0 and x.d_end_mm <= 320.0
+  check x.thread_d_mm >= if(x.d_end_mm <= 13.0, 3.0, if(x.d_end_mm <= 21.0, 5.0, if(x.d_end_mm <= 38.0, 8.0, if(x.d_end_mm <= 85.0, 12.0, if(x.d_end_mm <= 130.0, 24.0, if(x.d_end_mm <= 225.0, 30.0, 36.0)))))) and x.thread_d_mm <= if(x.d_end_mm <= 13.0, 4.0, if(x.d_end_mm <= 21.0, 6.0, if(x.d_end_mm <= 38.0, 10.0, if(x.d_end_mm <= 85.0, 20.0, if(x.d_end_mm <= 130.0, 24.0, if(x.d_end_mm <= 225.0, 30.0, 36.0))))))
+  say "DIN 332-2 threaded center hole (CTR-009): thread size out of range for shaft end diameter; https://ww3.cad.de/foren/ubb/uploads/irgendwas/Zentrierbohrungen.pdf"
+}
+
+rule shaft_wrench_flat_length {
+  for x in shaft_wrench_flat
+  where x.sw_mm > 0 and x.jaw_thickness_mm > 0
+  check x.sw_std_iso272 and x.l_flat_mm >= x.jaw_thickness_mm + 2.0 and x.l_flat_mm >= 0.6 * x.sw_mm
+  say "Shaft wrench flat (CTR-010): ISO 272 SW and length >= max(jaw + 2 mm, 0.6*SW); https://uk.misumi-ec.com/pdf/fa/2014/P1_0111-0112_F01_EN.pdf"
+}
+
+rule wrench_flat_exit_clearance {
+  for x in wrench_flat_exit
+  where x.d_endmill_mm > 0
+  check not x.adjacent_to_journal or x.has_din509_undercut or x.axial_clearance_mm >= 0.5 * x.d_endmill_mm
+  say "Wrench flat exit clearance (CTR-011): adjacent journal needs DIN 509 undercut or >= 0.5*d_endmill; https://uk.misumi-ec.com/pdf/fa/2014/P1_0111-0112_F01_EN.pdf"
+}
+
+rule boring_bar_radial_clearance {
+  for x in boring_bar_fit
+  where x.d_bore_mm > 0 and x.d_bar_mm > 0
+  check x.d_bar_mm >= 0.50 * x.d_bore_mm and x.d_bar_mm <= 0.80 * x.d_bore_mm
+  say "Boring bar chip clearance (CTR-012): bar dia must be 50-80% of bore dia; https://onmytoolings.com/understanding-boring-tools-in-precision-machining-a-comprehensive-guide/"
+}
+
+rule boring_bar_overhang_limit {
+  for x in boring_bar_overhang
+  where x.d_bar_mm > 0 and (x.material == "steel" or x.material == "carbide" or x.material == "damped")
+  check (x.l_overhang_mm / x.d_bar_mm) <= if(x.material == "steel", 4.0, if(x.material == "carbide", 7.0, 14.0)) and x.l_clamp_mm >= 4.0 * x.d_bar_mm
+  say "Boring bar overhang (CTR-013): L/D max 4 steel / 7 carbide / 14 damped, clamp >= 4*D; https://cnchome-beyond.com/blogs/articles/anti-vibration-boring-bar-buyers-guide"
+}
+
+rule shoulder_milling_cutter_clearance {
+  for x in milling_wall_access
+  where x.cutter_angle_deg > 0
+  check not x.near_vertical_wall or (x.cutter_angle_deg == 90.0 and x.arbor_clears_wall)
+  say "Shoulder milling clearance (CTR-014): walls require 90 deg entering angle and arbor sweep check; https://www.sandvik.coromant.com/en-gb/knowledge/milling/shoulder-milling"
+}

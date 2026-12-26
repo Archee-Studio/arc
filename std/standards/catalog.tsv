@@ -1,0 +1,246 @@
+ref	body	ics	domain	status	title_en	title_vi
+ISO 5457:1999	ISO	01.100	drafting	active	Technical product documentation - Sizes and layout of drawing sheets	Tài liệu kỹ thuật sản phẩm - Khổ giấy và trình bày tờ vẽ
+ISO 7200:2004	ISO	01.100	drafting	active	Technical product documentation - Data fields in title blocks and document headers	Tài liệu kỹ thuật sản phẩm - Ô dữ liệu trong khung tên và tiêu đề
+ISO 5455:1979	ISO	01.100	drafting	active	Technical drawings - Scales	Bản vẽ kỹ thuật - Tỷ lệ
+ISO 6433:1983	ISO	01.100	drafting	active	Technical drawings - Item references	Bản vẽ kỹ thuật - Chú dẫn phần tử
+ISO 3098-1:2015	ISO	01.100	drafting	active	Technical product documentation - Lettering - Part 1: General requirements	Tài liệu kỹ thuật sản phẩm - Chữ viết - Yêu cầu chung
+ISO 129-1:2018	ISO	01.100	drafting	active	Technical product documentation - Presentation of dimensions and tolerances	Tài liệu kỹ thuật sản phẩm - Biểu diễn kích thước và dung sai
+ISO 128-20:1996	ISO	01.100	lines	active	Technical drawings - General principles of presentation - Part 20: Basic conventions for lines	Bản vẽ kỹ thuật - Quy ước cơ bản về nét vẽ
+ISO 128-24:1999	ISO	01.100	lines	active	Technical drawings - General principles of presentation - Part 24: Lines on mechanical engineering drawings	Bản vẽ kỹ thuật - Nét vẽ trên bản vẽ cơ khí
+ISO 128-30:2001	ISO	01.100	projection	active	Technical drawings - General principles of presentation - Part 30: Basic conventions for views	Bản vẽ kỹ thuật - Quy ước cơ bản về hình chiếu
+ISO 128-40:2001	ISO	01.100	projection	active	Technical drawings - General principles of presentation - Part 40: Basic conventions for cuts and sections	Bản vẽ kỹ thuật - Quy ước cơ bản về mặt cắt và hình cắt
+ISO 128-50:2001	ISO	01.100	projection	active	Technical drawings - General principles of presentation - Part 50: Basic conventions for representing areas on cuts and sections	Bản vẽ kỹ thuật - Quy ước biểu diễn gạch mặt cắt
+ISO 2553:2019	ISO	25.160	welding	active	Welding and allied processes - Symbolic representation on drawings - Welded joints	Hàn và các quá trình liên quan - Ký hiệu mối hàn trên bản vẽ
+ISO 5817:2014	ISO	25.160	welding	active	Welding - Fusion-welded joints in steel, nickel, titanium - Quality levels for imperfections	Hàn - Mối hàn nóng chảy thép, niken, titan - Cấp chất lượng khuyết tật
+ISO 286-1:2010	ISO	17.040	fits	active	Geometrical product specifications (GPS) - ISO code system for tolerances on linear sizes - Part 1: Basis of tolerances, deviations and fits	Hệ thống ISO về dung sai và lắp ghép - Phần 1: Cơ sở của dung sai, sai lệch và lắp ghép
+ISO 286-2:2010	ISO	17.040	fits	active	Geometrical product specifications (GPS) - ISO code system for tolerances on linear sizes - Part 2: Tables of standard tolerance classes	Hệ thống ISO về dung sai và lắp ghép - Phần 2: Bảng cấp dung sai và sai lệch giới hạn
+ISO 2768-1:1989	ISO	17.040	gen_tol	active	General tolerances - Part 1: Tolerances for linear and angular dimensions without individual tolerance indications	Dung sai chung - Phần 1: Dung sai kích thước dài và góc không ghi riêng
+ISO 2768-2:1989	ISO	17.040	gen_tol	active	General tolerances - Part 2: Geometrical tolerances for features without individual tolerance indications	Dung sai chung - Phần 2: Dung sai hình học không ghi riêng
+ISO 1101:2017	ISO	17.040	gdt	active	Geometrical product specifications (GPS) - Geometrical tolerancing - Tolerances of form, orientation, location and run-out	GPS - Dung sai hình học - Hình dạng, hướng, vị trí và độ đảo
+ISO 5459:2011	ISO	17.040	gdt	active	Geometrical product specifications (GPS) - Geometrical tolerancing - Datums and datum systems	GPS - Dung sai hình học - Chuẩn và hệ thống chuẩn
+ISO 8015:2011	ISO	17.040	gdt	active	Geometrical product specifications (GPS) - Fundamentals - Concepts, principles and rules	GPS - Nguyên tắc cơ bản về dung sai
+ISO 1302:2002	ISO	17.040	roughness	active	Geometrical product specifications (GPS) - Indication of surface texture in technical product documentation	GPS - Cách ghi nhám bề mặt trong tài liệu kỹ thuật
+ISO 4287:1997	ISO	17.040	roughness	active	Geometrical product specifications (GPS) - Surface texture: Profile method - Terms, definitions and surface texture parameters	GPS - Nhám bề mặt phương pháp prôfin - Thuật ngữ và thông số
+ISO 12085:1996	ISO	17.040	roughness	active	Geometrical product specifications (GPS) - Surface texture: Profile method - Motif parameters	GPS - Nhám bề mặt phương pháp prôfin - Thông số mẫu profin
+ISO 3:1973	ISO	17.040	drafting	active	Preferred numbers - Series of preferred numbers	Số ưu tiên - Dãy số ưu tiên
+ISO 68-1:1998	ISO	21.040	threads	active	ISO general purpose screw threads - Basic profile - Part 1: Metric screw threads	Ren vít thông dụng ISO - Prôfin gốc - Phần 1: Ren hệ mét
+ISO 261:1998	ISO	21.040	threads	active	ISO general purpose metric screw threads - General plan	Ren hệ mét thông dụng ISO - Bảng đường kính và bước ren
+ISO 262:1998	ISO	21.040	threads	active	ISO general purpose metric screw threads - Selected sizes for screws, bolts and nuts	Ren hệ mét thông dụng ISO - Kích thước chọn lọc cho bu lông, vít, đai ốc
+ISO 965-1:2013	ISO	21.040	threads	active	ISO general purpose metric screw threads - Tolerances - Part 1: Principles and basic data	Ren hệ mét thông dụng ISO - Dung sai - Nguyên tắc và số liệu cơ bản
+ISO 2901:2016	ISO	21.040	threads	active	ISO metric trapezoidal screw threads - Basic and design profiles	Ren hình thang hệ mét ISO - Prôfin gốc và thiết kế
+ISO 228-1:2000	ISO	21.040	threads	active	Pipe threads where pressure-tight joints are not made on the threads - Part 1: Dimensions, tolerances and designation	Ren ống trụ không kín khít - Kích thước, dung sai và ký hiệu
+ISO 4014:2011	ISO	21.060	fasteners	active	Hexagon head bolts - Product grades A and B	Bu lông đầu sáu cạnh ren lửng - Cấp chính xác A và B
+ISO 4017:2014	ISO	21.060	fasteners	active	Fasteners - Hexagon head screws - Product grades A and B	Vít đầu sáu cạnh ren suốt - Cấp chính xác A và B
+ISO 4762:2004	ISO	21.060	fasteners	active	Hexagon socket head cap screws	Vít đầu trụ lục giác chìm
+ISO 4032:2012	ISO	21.060	fasteners	active	Hexagon regular nuts (style 1) - Product grades A and B	Đai ốc sáu cạnh kiểu 1 - Cấp chính xác A và B
+ISO 7089:2000	ISO	21.060	fasteners	active	Plain washers - Normal series - Product grade A	Vòng đệm phẳng dãy thường - Cấp chính xác A
+ISO 898-1:2013	ISO	21.060	fasteners	active	Mechanical properties of fasteners made of carbon steel and alloy steel - Part 1: Bolts, screws and studs	Cơ tính chi tiết kẹp chặt bằng thép cacbon và thép hợp kim - Phần 1: Bu lông, vít, vít cấy
+ISO 2338:1997	ISO	21.060	fasteners	active	Parallel pins, of unhardened steel and austenitic stainless steel	Chốt trụ bằng thép không tôi và thép không gỉ
+ISO 8734:1997	ISO	21.060	fasteners	active	Parallel pins, of hardened steel and martensitic stainless steel (Dowel pins)	Chốt định vị trụ tôi cứng
+ISO 1234:1997	ISO	21.060	fasteners	active	Split pins	Chốt chẻ
+ISO 15:2017	ISO	21.100	bearings	active	Rolling bearings - Radial bearings - Boundary dimensions, general plan	Ổ lăn hướng tâm - Kích thước bao và bảng tổng quát
+ISO 104:2015	ISO	21.100	bearings	active	Rolling bearings - Thrust bearings - Boundary dimensions, general plan	Ổ lăn chặn - Kích thước bao và bảng tổng quát
+ISO 281:2007	ISO	21.100	bearings	active	Rolling bearings - Dynamic load ratings and rating life	Ổ lăn - Tải trọng động định mức và tuổi thọ định mức
+ISO 492:2014	ISO	21.100	bearings	active	Rolling bearings - Radial bearings - Geometrical product specifications (GPS) and tolerance values	Ổ lăn hướng tâm - Cấp chính xác và dung sai
+ISO 355:2007	ISO	21.100	bearings	active	Rolling bearings - Tapered roller bearings - Boundary dimensions and series designations	Ổ đũa côn - Kích thước bao và ký hiệu dãy
+ISO 53:1998	ISO	21.200	gears	active	Cylindrical gears for general and heavy engineering - Standard basic rack tooth profile	Bánh răng trụ - Prôfin răng tiêu chuẩn của thanh răng cơ sở
+ISO 54:1996	ISO	21.200	gears	active	Cylindrical gears for general engineering and for heavy engineering - Modules	Bánh răng trụ - Dãy môđun tiêu chuẩn
+ISO 1328-1:2013	ISO	21.200	gears	active	Cylindrical gears - ISO system of flank tolerance classification - Part 1	Bánh răng trụ - Hệ thống cấp chính xác ăn khớp ISO
+ISO 6336-1:2019	ISO	21.200	gears	active	Calculation of load capacity of spur and helical gears - Part 1: Basic principles	Tính toán khả năng tải bánh răng trụ răng thẳng và nghiêng
+ISO 10825:1995	ISO	21.200	gears	active	Gears - Wear and damage to gear teeth - Terminology	Bánh răng - Thuật ngữ hư hỏng và mòn răng
+ISO 773:1969	ISO	21.120	keys	active	Rectangular or square parallel keys and their corresponding keyways	Then bằng chữ nhật hoặc vuông và rãnh then tương ứng
+ISO 3912:1977	ISO	21.120	keys	active	Woodruff keys and keyways	Then bán nguyệt và rãnh then tương ứng
+ISO 6194-1:2007	ISO	21.140	seals	active	Rotary shaft lip-type seals incorporating elastomeric sealing elements - Part 1: Nominal dimensions and tolerances	Phớt chắn dầu trục quay bằng chất đàn hồi - Kích thước danh nghĩa và dung sai
+ISO 3601-1:2012	ISO	21.140	seals	active	Fluid power systems - O-rings - Part 1: Inside diameters, cross-sections, tolerances and designation codes	Vòng chắn dầu chữ O - Đường kính trong, tiết diện và dung sai
+ISO 14691:2008	ISO	21.120	couplings	active	Petroleum, petrochemical and natural gas industries - Flexible couplings for mechanical power transmission	Khớp nối đàn hồi dùng cho truyền động cơ khí
+ISO 10243:2010	ISO	21.160	springs	active	Tools for pressing - Compression springs with rectangular section - Housing dimensions and colour coding	Lò xo nén tiết diện chữ nhật - Kích thước và mã màu
+ISO 2162-1:1993	ISO	21.160	springs	active	Technical product documentation - Springs - Part 1: Simplified representation	Tài liệu kỹ thuật sản phẩm - Biểu diễn quy ước lò xo
+ISO 6411:1982	ISO	25.020	drafting	active	Technical drawings - Simplified representation of centre holes	Bản vẽ kỹ thuật - Biểu diễn quy ước lỗ tâm
+ISO 866:1975	ISO	25.100	drafting	active	Centre drills for centre holes without protecting chamfers - Type A	Mũi khoan tâm kiểu A không vát mép bảo vệ
+ISO 13715:2017	ISO	25.020	drafting	active	Technical product documentation - Edges of undefined shape - Indication and dimensioning	Tài liệu kỹ thuật - Cạnh không xác định hình dạng - Cách ghi kích thước
+ISO 185:2019	ISO	77.080	materials	active	Grey cast irons - Classification	Gang xám - Phân loại
+ISO 1083:2018	ISO	77.080	materials	active	Spheroidal graphite cast irons - Classification	Gang cầu - Phân loại
+ISO 630-2:2021	ISO	77.140	materials	active	Structural steels - Part 2: Technical delivery conditions for structural steels for general purposes	Thép kết cấu - Điều kiện kỹ thuật cho thép kết cấu thông dụng
+ISO 683-1:2016	ISO	77.140	materials	active	Heat-treatable steels, alloy steels and free-cutting steels - Part 1: Non-alloy steels for quenching and tempering	Thép hóa tốt không hợp kim dùng để tôi và ram
+ISO 683-2:2016	ISO	77.140	materials	active	Heat-treatable steels, alloy steels and free-cutting steels - Part 2: Alloy steels for quenching and tempering	Thép hóa tốt hợp kim dùng để tôi và ram
+ISO 1338:1977	ISO	77.120	materials	active	Cast copper alloys - Composition and mechanical properties	Hợp kim đồng đúc - Thành phần và cơ tính
+ISO 4885:2018	ISO	77.020	heat_treatment	active	Ferrous materials - Heat treatments - Vocabulary	Vật liệu sắt thép - Nhiệt luyện - Thuật ngữ
+TCVN 7285:2003	TCVN	01.100	drafting	active	Technical product documentation - Sizes and layout of drawing sheets	Tài liệu kỹ thuật sản phẩm - Khổ giấy và cách trình bày tờ giấy vẽ
+TCVN 3821:2008	TCVN	01.100	drafting	active	Technical product documentation - Data fields in title blocks and document headers	Tài liệu kỹ thuật sản phẩm - Các ô dữ liệu trong khung tên và tiêu đề
+TCVN 7286:2003	TCVN	01.100	drafting	active	Technical drawings - Scales	Bản vẽ kỹ thuật - Tỷ lệ
+TCVN 7287:2003	TCVN	01.100	drafting	active	Technical drawings - Item references	Bản vẽ kỹ thuật - Chú dẫn phần tử
+TCVN 8-20:2002	TCVN	01.100	lines	active	Technical drawings - General principles of presentation - Part 20: Basic conventions for lines	Bản vẽ kỹ thuật - Quy ước cơ bản về nét vẽ
+TCVN 8-24:2002	TCVN	01.100	lines	active	Technical drawings - General principles of presentation - Part 24: Lines on mechanical engineering drawings	Bản vẽ kỹ thuật - Nét vẽ trên bản vẽ cơ khí
+TCVN 8-30:2003	TCVN	01.100	projection	active	Technical drawings - General principles of presentation - Part 30: Basic conventions for views	Bản vẽ kỹ thuật - Quy ước cơ bản về hình chiếu
+TCVN 8-40:2003	TCVN	01.100	projection	active	Technical drawings - General principles of presentation - Part 40: Basic conventions for cuts and sections	Bản vẽ kỹ thuật - Quy ước cơ bản về mặt cắt và hình cắt
+TCVN 8-50:2005	TCVN	01.100	projection	active	Technical drawings - General principles of presentation - Part 50: Areas on cuts and sections	Bản vẽ kỹ thuật - Quy ước biểu diễn mặt cắt gạch bóng
+TCVN 2244:1999	TCVN	17.040	fits	active	ISO system of limits and fits - Basis of tolerances, deviations and fits	Hệ thống ISO về dung sai và lắp ghép - Cơ sở của dung sai, sai lệch và lắp ghép
+TCVN 2245:1999	TCVN	17.040	fits	active	ISO system of limits and fits - Tables of standard tolerance grades and limit deviations	Hệ thống ISO về dung sai và lắp ghép - Bảng cấp dung sai và sai lệch giới hạn
+TCVN 2263-1:2007	TCVN	17.040	gen_tol	active	General tolerances - Part 1: Tolerances for linear and angular dimensions	Dung sai chung - Phần 1: Kích thước dài và góc không chỉ dẫn dung sai riêng
+TCVN 2263-2:2007	TCVN	17.040	gen_tol	active	General tolerances - Part 2: Geometrical tolerances without individual indications	Dung sai chung - Phần 2: Dung sai hình học không chỉ dẫn riêng
+TCVN 5906:2007	TCVN	17.040	gdt	active	GPS - Geometrical tolerancing - Form, orientation, location and run-out	GPS - Dung sai hình học - Hình dạng, hướng, vị trí và độ đảo
+TCVN 5707:2007	TCVN	17.040	roughness	active	GPS - Indication of surface texture in technical product documentation	GPS - Cách ghi nhám bề mặt trong tài liệu kỹ thuật
+TCVN 5120:2007	TCVN	17.040	roughness	active	GPS - Surface texture: Profile method - Terms, definitions and parameters	GPS - Nhám bề mặt phương pháp prôfin - Thuật ngữ và thông số
+TCVN 2511:2007	TCVN	17.040	roughness	active	GPS - Surface texture: Profile method - Motif parameters	GPS - Nhám bề mặt phương pháp prôfin - Các thông số của mẫu profin
+TCVN 1916:1995	TCVN	21.060	fasteners	active	Bolts, screws, studs and nuts - Technical requirements	Bu lông, vít, vít cấy và đai ốc - Yêu cầu kỹ thuật
+TCVN 10866:2015	TCVN	21.060	fasteners	active	Hexagon head bolts - Product grades A and B	Bu lông đầu sáu cạnh ren lửng - Cấp chính xác A và B
+TCVN 7585:2006	TCVN	21.200	gears	active	Cylindrical gears - Standard basic rack tooth profile	Bánh răng trụ - Prôfin răng tiêu chuẩn của thanh răng cơ sở
+TCVN 1659:2008	TCVN	77.080	materials	active	Metals and alloys - Designation principles (harmonized update)	Kim loại và hợp kim - Nguyên tắc đặt ký hiệu
+TCVN 1659-75	TCVN	77.080	materials	superseded	Metals and alloys - Designation principles (legacy GOST-lineage: GX15-32, GX21-40)	Kim loại và hợp kim - Nguyên tắc đặt ký hiệu (hệ GOST cũ: GX15-32, GX21-40)
+TCVN 1765-75	TCVN	77.140	materials	legacy	Ordinary carbon structural steel - Grades and technical requirements (CT3, CT38, CT42)	Thép cacbon kết cấu thông thường - Mác thép và yêu cầu kỹ thuật (CT3, CT38)
+TCVN 1766-75	TCVN	77.140	materials	legacy	Quality carbon structural steel - Grades and technical requirements (C20, C45)	Thép cacbon kết cấu chất lượng tốt - Mác thép và yêu cầu kỹ thuật (C20, C45)
+TCVN 2258-77	TCVN	21.200	gears	superseded	Cylindrical involute gear drives - Basic rack profile (legacy GOST-lineage)	Truyền động bánh răng trụ thân khai - Prôfin gốc (hệ GOST cũ)
+TCVN 2248-77	TCVN	21.040	threads	legacy	Metric screw threads - Basic dimensions (legacy GOST-lineage)	Ren hệ mét - Kích thước cơ bản (hệ GOST cũ)
+TCVN 4216:1986	TCVN	21.120	keys	legacy	Parallel guide keys fixed to shaft - Dimensions, tolerances and fits	Mối ghép then bằng dẫn hướng cố định vào trục - Kích thước, dung sai và lắp ghép
+TCVN 142-88	TCVN	17.040	drafting	legacy	Preferred numbers and series of preferred numbers (ST SEV 3961)	Số ưu tiên và dãy số ưu tiên (hệ SEV/GOST cũ)
+TCVN 3821:1983	TCVN	01.100	drafting	superseded	Technical drawings - Title block (legacy edition)	Bản vẽ kỹ thuật - Khung tên (ấn bản cũ)
+TCVN 3886:1984	TCVN	17.040	gen_tol	superseded	General geometrical tolerances (legacy edition)	Dung sai hình học chung (ấn bản cũ)
+TCVN 5707:1993	TCVN	17.040	roughness	superseded	Surface roughness indication on technical drawings (legacy edition)	Cách ghi nhám bề mặt trên bản vẽ kỹ thuật (ấn bản cũ)
+TCVN 189:1985	TCVN	21.060	fasteners	legacy	Hexagon bolts - Basic dimensions (legacy edition)	Bu lông sáu cạnh - Kích thước cơ bản (ấn bản cũ)
+DIN EN ISO 5457	DIN	01.100	drafting	active	Technical product documentation - Sizes and layout of drawing sheets	Tài liệu kỹ thuật sản phẩm DIN - Khổ giấy và trình bày
+DIN EN ISO 7200	DIN	01.100	drafting	active	Technical product documentation - Data fields in title blocks	Tài liệu kỹ thuật sản phẩm DIN - Khung tên
+DIN ISO 128-20	DIN	01.100	lines	active	Technical drawings - Basic conventions for lines	Bản vẽ kỹ thuật DIN - Quy ước nét vẽ
+DIN ISO 128-30	DIN	01.100	projection	active	Technical drawings - Basic conventions for views	Bản vẽ kỹ thuật DIN - Quy ước hình chiếu
+DIN ISO 286-1	DIN	17.040	fits	active	GPS - ISO code system for tolerances on linear sizes - Part 1	Hệ thống ISO về dung sai và lắp ghép DIN - Phần 1
+DIN ISO 286-2	DIN	17.040	fits	active	GPS - ISO code system for tolerances on linear sizes - Part 2	Hệ thống ISO về dung sai và lắp ghép DIN - Phần 2
+DIN ISO 2768-1	DIN	17.040	gen_tol	active	General tolerances - Part 1: Linear and angular dimensions	Dung sai chung DIN - Kích thước dài và góc
+DIN ISO 2768-2	DIN	17.040	gen_tol	active	General tolerances - Part 2: Geometrical tolerances	Dung sai chung DIN - Dung sai hình học
+DIN 7168	DIN	17.040	gen_tol	superseded	General tolerances for linear, angular and geometrical features (legacy DIN)	Dung sai chung DIN 7168 (cũ)
+DIN EN ISO 1101	DIN	17.040	gdt	active	GPS - Geometrical tolerancing - Form, orientation, location and run-out	Dung sai hình học DIN EN ISO 1101
+DIN EN ISO 1302	DIN	17.040	roughness	active	GPS - Indication of surface texture	Cách ghi nhám bề mặt DIN
+DIN 13-1	DIN	21.040	threads	active	ISO general purpose metric screw threads - Coarse pitch threads	Ren hệ mét DIN bước thô
+DIN 103-1	DIN	21.040	threads	active	ISO metric trapezoidal screw threads - Profiles	Ren hình thang DIN 103-1
+DIN EN ISO 4014	DIN	21.060	fasteners	active	Hexagon head bolts - Product grades A and B	Bu lông đầu sáu cạnh DIN EN ISO 4014
+DIN 931	DIN	21.060	fasteners	superseded	Hexagon head bolts with shank (legacy DIN)	Bu lông đầu sáu cạnh ren lửng DIN 931 (cũ)
+DIN 933	DIN	21.060	fasteners	superseded	Hexagon head screws full thread (legacy DIN)	Vít đầu sáu cạnh ren suốt DIN 933 (cũ)
+DIN 912	DIN	21.060	fasteners	superseded	Hexagon socket head cap screws (legacy DIN)	Vít lục giác chìm DIN 912 (cũ)
+DIN 934	DIN	21.060	fasteners	superseded	Hexagon nuts (legacy DIN)	Đai ốc sáu cạnh DIN 934 (cũ)
+DIN 125-1	DIN	21.060	fasteners	superseded	Plain washers normal series (legacy DIN)	Vòng đệm phẳng DIN 125-1 (cũ)
+DIN 471	DIN	21.060	fasteners	active	Retaining rings for shafts - Normal type	Vòng hãm trục DIN 471
+DIN 472	DIN	21.060	fasteners	active	Retaining rings for bores - Normal type	Vòng hãm lỗ DIN 472
+DIN 625-1	DIN	21.100	bearings	active	Rolling bearings - Radial deep groove ball bearings	Ổ bi đỡ một dãy DIN 625-1
+DIN 720	DIN	21.100	bearings	active	Rolling bearings - Tapered roller bearings	Ổ đũa côn DIN 720
+DIN 867	DIN	21.200	gears	active	Basic rack tooth profiles for involute teeth of cylindrical gears	Prôfin thanh răng cơ sở DIN 867
+DIN 3960	DIN	21.200	gears	superseded	Definitions, parameters and equations for involute cylindrical gears	Thuật ngữ và thông số bánh răng trụ DIN 3960
+DIN 6885-1	DIN	21.120	keys	active	Drive type fastenings without taper action - Parallel keys, keyways	Then bằng song song và rãnh then DIN 6885-1
+DIN 6888	DIN	21.120	keys	active	Drive type fastenings without taper action - Woodruff keys	Then bán nguyệt DIN 6888
+DIN 3760	DIN	21.140	seals	active	Rotary shaft lip type seals	Phớt chắn dầu trục quay DIN 3760
+DIN 3771-1	DIN	21.140	seals	active	Fluid systems - O-rings - Dimensions	Vòng O-ring DIN 3771-1
+DIN 2095	DIN	21.160	springs	active	Helical compression springs made of round wire - Quality specifications	Lò xo nén xoắn ốc DIN 2095
+DIN 332-1	DIN	25.020	drafting	active	Center holes 60 deg - Part 1	Lỗ tâm 60 độ DIN 332-1
+DIN EN 1561	DIN	77.080	materials	active	Founding - Grey cast irons (EN-GJL-200, EN-GJL-250)	Gang xám DIN EN 1561
+DIN EN 1563	DIN	77.080	materials	active	Founding - Spheroidal graphite cast irons (EN-GJS-400-15)	Gang cầu DIN EN 1563
+DIN EN 10025-2	DIN	77.140	materials	active	Hot rolled products of structural steels - Part 2 (S235JR, S355JR)	Thép kết cấu cán nóng DIN EN 10025-2
+DIN EN 10083-2	DIN	77.140	materials	active	Steels for quenching and tempering - Part 2: Non-alloy steels (C45E)	Thép tôi ram không hợp kim C45E
+ASME Y14.1-2020	ASME	01.100	drafting	active	Decimal inch drawing sheet size and format	Khổ giấy vẽ hệ inch thập phân ASME Y14.1
+ASME Y14.2-2014	ASME	01.100	lines	active	Line conventions and lettering	Quy ước nét vẽ và chữ viết ASME Y14.2
+ASME Y14.3-2020	ASME	01.100	projection	active	Orthographic and pictorial views (third-angle projection)	Hình chiếu thẳng góc góc chiếu thứ ba ASME Y14.3
+ASME Y14.5-2018	ASME	17.040	gdt	active	Dimensioning and tolerancing	Ghi kích thước và dung sai hình học ASME Y14.5
+ASME B4.2-1978	ASME	17.040	fits	active	Preferred metric limits and fits	Dung sai và lắp ghép hệ mét ASME B4.2
+ASME B46.1-2019	ASME	17.040	roughness	active	Surface texture (surface roughness, waviness, and lay)	Nhám bề mặt, độ sóng và hướng vết gia công ASME B46.1
+ASME B1.1-2019	ASME	21.040	threads	active	Unified inch screw threads (UN and UNR thread form)	Ren hệ inch thống nhất UN/UNR ASME B1.1
+ASME B1.13M-2005	ASME	21.040	threads	active	Metric screw threads - M profile	Ren hệ mét prôfin M ASME B1.13M
+ASME B18.2.1-2012	ASME	21.060	fasteners	active	Square, hex, heavy hex, and askew head bolts and hex screws (inch)	Bu lông đầu sáu cạnh hệ inch ASME B18.2.1
+ASME B18.2.3.1M	ASME	21.060	fasteners	active	Metric hex cap screws	Vít đầu sáu cạnh hệ mét ASME B18.2.3.1M
+ASME B18.3-2012	ASME	21.060	fasteners	active	Socket cap, shoulder, set screws, and hex keys (inch)	Vít lục giác chìm hệ inch ASME B18.3
+ASME B18.2.2-2015	ASME	21.060	fasteners	active	Nuts for general applications (inch)	Đai ốc hệ inch ASME B18.2.2
+ASME B17.1-1967	ASME	21.120	keys	active	Keys and keyseats (inch)	Then và rãnh then hệ inch ASME B17.1
+ASME B17.2-1967	ASME	21.120	keys	active	Woodruff keys and keyseats	Then bán nguyệt ASME B17.2
+ASME B92.1-1996	ASME	21.120	couplings	active	Involute splines and inspection (inch)	Then hoa thân khai ASME B92.1
+ANSI B4.1-1967	ANSI	17.040	fits	active	Preferred limits and fits for cylindrical parts (inch)	Dung sai và lắp ghép chi tiết trụ hệ inch ANSI B4.1
+ANSI B18.21.1	ANSI	21.060	fasteners	active	Washers: helical spring-lock, tooth lock, and plain washers (inch)	Vòng đệm phẳng và vòng đệm vênh ANSI B18.21.1
+ANSI Y14.5M-1994	ANSI	17.040	gdt	superseded	Dimensioning and tolerancing (legacy ANSI edition)	Ghi kích thước và dung sai ANSI Y14.5M-1994
+JIS B 0001:2019	JIS	01.100	drafting	active	Technical drawings for mechanical engineering	Bản vẽ kỹ thuật cơ khí JIS B 0001
+JIS Z 8312:1999	JIS	01.100	lines	active	Technical drawings - Basic conventions for lines	Quy ước cơ bản về nét vẽ JIS Z 8312
+JIS Z 8316:1999	JIS	01.100	projection	active	Technical drawings - Presentation of views and sections	Biểu diễn hình chiếu và mặt cắt JIS Z 8316
+JIS B 0401-1:2016	JIS	17.040	fits	active	GPS - ISO code system for tolerances on linear sizes - Part 1	Hệ thống ISO dung sai và lắp ghép JIS B 0401-1
+JIS B 0401-2:2016	JIS	17.040	fits	active	GPS - ISO code system for tolerances on linear sizes - Part 2	Bảng cấp dung sai và sai lệch giới hạn JIS B 0401-2
+JIS B 0405:1991	JIS	17.040	gen_tol	active	General tolerances - Part 1: Linear and angular dimensions	Dung sai chung kích thước dài và góc JIS B 0405
+JIS B 0021:1998	JIS	17.040	gdt	active	GPS - Geometrical tolerancing - Form, orientation, location and run-out	Dung sai hình học JIS B 0021
+JIS B 0031:2003	JIS	17.040	roughness	active	GPS - Indication of surface texture	Cách ghi nhám bề mặt JIS B 0031
+JIS B 0601:2013	JIS	17.040	roughness	active	GPS - Surface texture: Profile method - Terms and parameters	Thông số nhám bề mặt JIS B 0601
+JIS B 0205-1:2001	JIS	21.040	threads	active	ISO general purpose metric screw threads - Basic profile	Prôfin gốc ren hệ mét JIS B 0205-1
+JIS B 0205-2:2001	JIS	21.040	threads	active	ISO general purpose metric screw threads - General plan	Đường kính và bước ren hệ mét JIS B 0205-2
+JIS B 1180:2014	JIS	21.060	fasteners	active	Hexagon head bolts and hexagon head screws	Bu lông và vít đầu sáu cạnh JIS B 1180
+JIS B 1176:2014	JIS	21.060	fasteners	active	Hexagon socket head cap screws	Vít đầu trụ lục giác chìm JIS B 1176
+JIS B 1181:2014	JIS	21.060	fasteners	active	Hexagon nuts and hexagon thin nuts	Đai ốc sáu cạnh JIS B 1181
+JIS B 1256:2008	JIS	21.060	fasteners	active	Plain washers	Vòng đệm phẳng JIS B 1256
+JIS B 1512:2011	JIS	21.100	bearings	active	Rolling bearings - Boundary dimensions	Kích thước bao ổ lăn JIS B 1512
+JIS B 1518:2013	JIS	21.100	bearings	active	Rolling bearings - Dynamic load ratings and rating life	Tải trọng động và tuổi thọ ổ lăn JIS B 1518
+JIS B 1701-1:2012	JIS	21.200	gears	active	Cylindrical gears - Standard basic rack tooth profile	Prôfin thanh răng cơ sở JIS B 1701-1
+JIS B 1301:1996	JIS	21.120	keys	active	Keys and their corresponding keyways	Then và rãnh then JIS B 1301
+JIS B 2402-1:2013	JIS	21.140	seals	active	Rotary shaft lip type seals - Nominal dimensions and tolerances	Phớt chắn dầu trục quay JIS B 2402-1
+JIS G 5501:1995	JIS	77.080	materials	active	Grey iron castings (FC150, FC200, FC250)	Gang xám đúc JIS G 5501
+JIS G 5502:2001	JIS	77.080	materials	active	Spheroidal graphite iron castings (FCD400, FCD450)	Gang cầu đúc JIS G 5502
+JIS G 3101:2020	JIS	77.140	materials	active	Rolled steels for general structure (SS400)	Thép kết cấu thông dụng JIS G 3101 (SS400)
+JIS G 4051:2016	JIS	77.140	materials	active	Carbon steels for machine structural use (S45C)	Thép cacbon chế tạo máy JIS G 4051 (S45C)
+GB/T 14689:2008	GB	01.100	drafting	active	Technical drawings - Sizes and layout of drawing sheets	Khổ giấy và bố trí bản vẽ GB/T 14689
+GB/T 17450:1998	GB	01.100	lines	active	Technical drawings - Basic conventions for lines	Quy ước cơ bản về nét vẽ GB/T 17450
+GB/T 17451:1998	GB	01.100	projection	active	Technical drawings - General principles of presentation - Views	Quy ước biểu diễn hình chiếu GB/T 17451
+GB/T 1800.1:2020	GB	17.040	fits	active	GPS - Linear size tolerances - Part 1: Basis of tolerances, deviations and fits	Cơ sở dung sai và lắp ghép GB/T 1800.1
+GB/T 1800.2:2020	GB	17.040	fits	active	GPS - Linear size tolerances - Part 2: Tables of standard tolerance classes	Bảng cấp dung sai và sai lệch giới hạn GB/T 1800.2
+GB/T 1804:2000	GB	17.040	gen_tol	active	General tolerances - Tolerances for linear and angular dimensions	Dung sai chung kích thước dài và góc GB/T 1804
+GB/T 1182:2018	GB	17.040	gdt	active	GPS - Geometrical tolerancing - Form, orientation, location and run-out	Dung sai hình học GB/T 1182
+GB/T 131:2006	GB	17.040	roughness	active	GPS - Indication of surface texture	Cách ghi nhám bề mặt GB/T 131
+GB/T 193:2003	GB	21.040	threads	active	General purpose metric screw threads - General plan	Ren hệ mét thông dụng GB/T 193
+GB/T 5782:2016	GB	21.060	fasteners	active	Hexagon head bolts	Bu lông đầu sáu cạnh GB/T 5782
+GB/T 70.1:2008	GB	21.060	fasteners	active	Hexagon socket head cap screws	Vít lục giác chìm GB/T 70.1
+GB/T 6170:2015	GB	21.060	fasteners	active	Hexagon nuts - Style 1	Đai ốc sáu cạnh kiểu 1 GB/T 6170
+GB/T 273.3:2020	GB	21.100	bearings	active	Rolling bearings - Boundary dimensions - Radial bearings	Kích thước bao ổ lăn hướng tâm GB/T 273.3
+GB/T 1356:2001	GB	21.200	gears	active	Cylindrical gears - Standard basic rack tooth profile	Prôfin thanh răng cơ sở GB/T 1356
+GB/T 1096:2003	GB	21.120	keys	active	Parallel keys - Dimensions	Then bằng song song GB/T 1096
+GB/T 13871.1:2007	GB	21.140	seals	active	Rotary shaft lip-type seals - Nominal dimensions and tolerances	Phớt chắn dầu trục quay GB/T 13871.1
+GB/T 9439:2010	GB	77.080	materials	active	Grey cast iron (HT150, HT200, HT250)	Gang xám GB/T 9439
+GB/T 700:2006	GB	77.140	materials	active	Carbon structural steels (Q235)	Thép kết cấu cacbon GB/T 700 (Q235)
+GB/T 699:2015	GB	77.140	materials	active	Quality carbon structural steels (45)	Thép cacbon kết cấu chất lượng GB/T 699 (45)
+GOST 2.301-68	GOST	01.100	drafting	active	Unified system for design documentation - Formats	Khổ giấy bản vẽ ESKD GOST 2.301
+GOST 2.303-68	GOST	01.100	lines	active	Unified system for design documentation - Lines	Nét vẽ ESKD GOST 2.303
+GOST 2.305-2008	GOST	01.100	projection	active	Unified system for design documentation - Views, sections, cuts	Hình chiếu và mặt cắt ESKD GOST 2.305
+GOST 2.307-2011	GOST	01.100	drafting	active	Unified system for design documentation - Dimensioning and tolerancing	Ghi kích thước và dung sai ESKD GOST 2.307
+GOST 25346-2013	GOST	17.040	fits	active	Basic norms of interchangeability - Limits and fits - General provisions	Hệ thống dung sai và lắp ghép GOST 25346
+GOST 25347-2013	GOST	17.040	fits	active	Basic norms of interchangeability - Limits and fits - Tolerance fields	Miền dung sai và sai lệch giới hạn GOST 25347
+GOST 30893.1-2002	GOST	17.040	gen_tol	active	General tolerances - Linear and angular dimensions	Dung sai chung kích thước dài và góc GOST 30893.1
+GOST 2.308-2011	GOST	17.040	gdt	active	Unified system for design documentation - Tolerances of form and location	Dung sai hình dạng và vị trí ESKD GOST 2.308
+GOST 2.309-73	GOST	17.040	roughness	active	Unified system for design documentation - Surface roughness designation	Ký hiệu nhám bề mặt ESKD GOST 2.309
+GOST 24705-2004	GOST	21.040	threads	active	Metric screw threads - Basic dimensions	Ren hệ mét kích thước cơ bản GOST 24705
+GOST 7798-70	GOST	21.060	fasteners	active	Hexagon head bolts accuracy class B	Bu lông đầu sáu cạnh cấp B GOST 7798
+GOST 5915-70	GOST	21.060	fasteners	active	Hexagon nuts accuracy class B	Đai ốc sáu cạnh cấp B GOST 5915
+GOST 13755-2015	GOST	21.200	gears	active	Cylindrical involute gears - Basic rack	Prôfin thanh răng cơ sở bánh răng trụ GOST 13755
+GOST 23360-78	GOST	21.120	keys	active	Key joints with parallel keys - Dimensions and tolerances	Mối ghép then bằng GOST 23360
+GOST 8752-79	GOST	21.140	seals	active	Rubber reinforced shaft seals	Phớt cao su chắn dầu trục quay GOST 8752
+GOST 1412-85	GOST	77.080	materials	active	Cast iron with flake graphite (SCh15, SCh20)	Gang xám GOST 1412
+GOST 380-2005	GOST	77.140	materials	active	Carbon steel of common quality (St3)	Thép cacbon thông thường GOST 380
+GOST 1050-2013	GOST	77.140	materials	active	Quality carbon structural steel (45)	Thép cacbon kết cấu chất lượng GOST 1050
+BS 8888:2020	BS	01.100	drafting	active	Technical product documentation and specification	Tài liệu và đặc tả kỹ thuật sản phẩm BS 8888
+BS 4500	BS	17.040	fits	superseded	ISO limits and fits (legacy British edition)	Dung sai và lắp ghép ISO BS 4500 (cũ)
+BS EN ISO 286-1	BS	17.040	fits	active	GPS - ISO code system for tolerances on linear sizes - Part 1	Hệ thống dung sai và lắp ghép BS EN ISO 286-1
+BS EN ISO 2768-1	BS	17.040	gen_tol	active	General tolerances - Linear and angular dimensions	Dung sai chung BS EN ISO 2768-1
+BS EN ISO 1101	BS	17.040	gdt	active	GPS - Geometrical tolerancing	Dung sai hình học BS EN ISO 1101
+BS 3643-1:2007	BS	21.040	threads	active	ISO metric screw threads - Principles and basic data	Ren hệ mét BS 3643-1
+BS EN ISO 4014	BS	21.060	fasteners	active	Hexagon head bolts - Product grades A and B	Bu lông đầu sáu cạnh BS EN ISO 4014
+BS 4235-1:1972	BS	21.120	keys	active	Metric keys and keyways - Parallel and taper keys	Then và rãnh then hệ mét BS 4235-1
+BS EN 1561	BS	77.080	materials	active	Founding - Grey cast irons	Gang xám BS EN 1561
+KS B 0001:2019	KS	01.100	drafting	active	Technical drawings for mechanical engineering	Bản vẽ kỹ thuật cơ khí KS B 0001
+KS B 0401:2016	KS	17.040	fits	active	ISO system of limits and fits - Part 1	Hệ thống dung sai và lắp ghép KS B 0401
+KS B 0412:2015	KS	17.040	gen_tol	active	General tolerances - Linear and angular dimensions	Dung sai chung KS B 0412
+KS B 0608:2014	KS	17.040	gdt	active	GPS - Geometrical tolerancing	Dung sai hình học KS B 0608
+KS B 0201:2017	KS	21.040	threads	active	Metric coarse screw threads	Ren hệ mét bước thô KS B 0201
+KS B 1002:2016	KS	21.060	fasteners	active	Hexagon head bolts	Bu lông đầu sáu cạnh KS B 1002
+KS B 1311:2016	KS	21.120	keys	active	Parallel keys and keyways	Then bằng song song KS B 1311
+KS D 4301:2015	KS	77.080	materials	active	Grey iron castings	Gang xám đúc KS D 4301
+IS 10711:2001	IS	01.100	drafting	active	Technical drawings - Sizes and layout of drawing sheets	Khổ giấy và bố trí tờ vẽ IS 10711
+IS 919-1:2014	IS	17.040	fits	active	ISO system of limits and fits - Part 1	Hệ thống dung sai và lắp ghép IS 919-1
+IS 2102-1:1993	IS	17.040	gen_tol	active	General tolerances - Linear and angular dimensions	Dung sai chung IS 2102-1
+IS 8000-1:1985	IS	17.040	gdt	active	Geometrical tolerancing on technical drawings - Part 1	Dung sai hình học IS 8000-1
+IS 4218-1:2001	IS	21.040	threads	active	ISO general purpose metric screw threads - Basic profile	Ren hệ mét thông dụng IS 4218-1
+IS 1364-1:2018	IS	21.060	fasteners	active	Hexagon head bolts, screws and nuts - Product grades A and B	Bu lông đầu sáu cạnh IS 1364-1
+IS 2048:1983	IS	21.120	keys	active	Parallel keys and keyways	Then bằng song song IS 2048
+IS 210:2009	IS	77.080	materials	active	Grey iron castings - Specification	Gang xám đúc IS 210
+NF E 04-502	NF	01.100	drafting	active	Technical product documentation - Sizes and layout of drawing sheets	Khổ giấy và bố trí tờ vẽ NF E 04-502
+NF E 02-100	NF	17.040	fits	active	ISO system of limits and fits - Part 1	Hệ thống dung sai và lắp ghép NF E 02-100
+NF EN ISO 2768-1	NF	17.040	gen_tol	active	General tolerances - Linear and angular dimensions	Dung sai chung NF EN ISO 2768-1
+NF EN ISO 1101	NF	17.040	gdt	active	GPS - Geometrical tolerancing	Dung sai hình học NF EN ISO 1101
+NF E 03-001	NF	21.040	threads	active	ISO general purpose metric screw threads - Basic profile	Ren hệ mét thông dụng NF E 03-001
+NF EN ISO 4014	NF	21.060	fasteners	active	Hexagon head bolts - Product grades A and B	Bu lông đầu sáu cạnh NF EN ISO 4014
+NF E 22-175	NF	21.120	keys	active	Parallel keys and keyways	Then bằng song song NF E 22-175
+NF EN 1561	NF	77.080	materials	active	Founding - Grey cast irons	Gang xám NF EN 1561

@@ -1,0 +1,114 @@
+arc 0.1.0
+
+use std/rating
+
+part bearing_rating {
+  about = "load ratings of rolling bearings: deep groove 62, 63 and 64, angular contact 70, 72 and 73 such as 7208 AC, tapered 302, 303, 322, 323 and 320 such as 32022 X, cylindrical NU2 and NU3, spherical 222, thrust 511 and 512"
+  in size: text
+
+  source = table_source("bearing.tsv")
+  let signs = { dynamic = "C", static = "C_0", y = "Y", x = "X", e = "e" }
+  found = rating_row { size = size }
+  let row = found.row
+  kind = row.kind
+  dynamic = row.dynamic
+  static = row.static
+  y = row.y
+  e = if(y == 0, 0, if(kind == "ball", 0.68, if(kind == "barrel", 1, 0.6) / max(y, 0.1)))
+  x = if(y == 0, if(kind == "ball", 0, 1), if(kind == "ball", 0.41, if(kind == "barrel", 0.67, 0.4)))
+}
+
+part bearing_life {
+  about = "how many hours a rolling bearing lasts (rating life L10) from its radial and axial load and its speed; shock is 1 for steady, 1.3 to 1.8 for gearboxes, up to 3 for heavy blows; for loads that change, take load, speed and peak from load_cycle; two bearings that face each other get their axial load from bearing_pair"
+  in size: text
+  in speed: rate
+  in radial: force
+  in axial = 0 N
+  in hours: time
+  in shock = 1.3
+  in peak = 1
+
+  source = "ISO 281, basic rating life and the factors for an axial load, read between its rows; ISO 76, static load; the range of shock factors is that of NTN, Ball and Roller Bearings, CAT. No. 2203/E"
+  let signs = { speed = "n", radial = "F_r", axial = "F_a", hours = "L_h", shock = "k_d", peak = "K_qt", e = "e", x = "X", y = "Y", power = "m", load = "Q", turns = "L", life = "L_10h", still = "Q_t" }
+  let notes = { load = "one load that wears the bearing as much as push across and along together", life = "the hours that 9 of 10 such bearings reach", still = "the highest load on the raceway; too high and it is dented" }
+  wear = bearing_wear { size = size, speed = speed, radial = radial, axial = axial, hours = hours, shock = shock, peak = peak }
+  rating = wear.rating
+  e = wear.e
+  x = wear.x
+  y = wear.y
+  power = wear.power
+  load = wear.load
+  turns = wear.turns
+  life = wear.life
+  still = wear.still
+  check life >= hours, "the bearing wears out too early; take a larger size or series"
+  check still <= rating.static, "the load dents the raceway; take a larger size or series"
+  check rating.y > 0 or wear.plain or axial == 0 N, "a cylindrical roller bearing without ribs carries no axial load"
+}
+
+part bearing_wear {
+  about = "the sum of bearing_life without its verdict; fits says whether the size holds"
+  in size: text
+  in speed: rate
+  in radial: force
+  in axial = 0 N
+  in hours = 0 h
+  in shock = 1.3
+  in peak = 1
+
+  rating = bearing_rating { size = size }
+  plain = rating.kind == "ball" and rating.e == 0
+  let factors = [
+    { to = 0, from = 0, e = 0.19, y = 2.3 },
+    { to = 0.014, from = 0, e = 0.19, y = 2.3 },
+    { to = 0.028, from = 0.014, e = 0.22, y = 1.99 },
+    { to = 0.056, from = 0.028, e = 0.26, y = 1.71 },
+    { to = 0.084, from = 0.056, e = 0.28, y = 1.55 },
+    { to = 0.11, from = 0.084, e = 0.3, y = 1.45 },
+    { to = 0.17, from = 0.11, e = 0.34, y = 1.31 },
+    { to = 0.28, from = 0.17, e = 0.38, y = 1.15 },
+    { to = 0.42, from = 0.28, e = 0.42, y = 1.04 },
+    { to = 0.56, from = 0.42, e = 0.44, y = 1 },
+    { to = 1000000, from = 0.56, e = 0.44, y = 1 },
+  ]
+  let push = abs(axial)
+  let at = push / rating.static
+  let high = pick(factors, "to", at)
+  let low = pick(factors, "to", high.from)
+  let share = (at - high.from) / max(high.to - high.from, 0.001)
+  e = if(plain, low.e + (high.e - low.e) * share, rating.e)
+  let pushed = push > e * radial
+  x = if(pushed, if(plain, 0.56, rating.x), 1)
+  y = if(pushed, if(plain, low.y + (high.y - low.y) * share, rating.y), if(rating.kind == "barrel", 0.67 * rating.y, 0))
+  power = if(rating.kind == "ball", 3, 10 / 3)
+  load = (x * radial + y * push) * shock
+  let safe_load = max(load, 0.001 N)
+  turns = if(load > 0 N, 1000000 * (rating.dynamic / safe_load)^power, 1000000000000)
+  let safe_speed = max(speed, 0.001 rpm)
+  let run_life = if(speed > 0 rpm, turns * (1 turn) / safe_speed, 0 h)
+  life = if(load > 0 N, run_life, 1000000000 h)
+  let still_x = if(plain, 0.6, if(rating.y > 0 and rating.kind != "barrel", 0.5, 1))
+  let still_y = if(plain, 0.5, if(rating.kind == "ball", 0.38, if(rating.kind == "barrel", 0.66, 0.55) * rating.y))
+  still = max(radial, still_x * radial + still_y * push) * shock * peak
+  fits = life >= hours and still <= rating.static and (rating.y > 0 or plain or axial == 0 N)
+}
+
+part bearing_pair {
+  about = "thrust on each of two angular contact or tapered roller bearings that face each other on one shaft (O or X arrangement, back to back or face to face); axial is the load on the shaft that pushes it onto the first bearing, negative when it pushes onto the second; feed first_axial and second_axial to bearing_life"
+  in first: text
+  in second = first
+  in first_radial: force
+  in second_radial: force
+  in axial = 0 N
+
+  source = "ISO 281 with the thrust each bearing makes from its own radial load: e times the radial load for balls, 0.83 e for tapered rollers; the balance of the thrusts along the shaft; no preload"
+  let signs = { first_radial = "F_r0", second_radial = "F_r1", axial = "F_at", first_own = "F_s0", second_own = "F_s1", first_axial = "F_a0", second_axial = "F_a1" }
+  let notes = { first_own = "a slanted raceway turns a load across the shaft into a push along it" }
+  one = bearing_rating { size = first }
+  two = bearing_rating { size = second }
+  first_own = if(one.kind == "ball", 1, 0.83) * one.e * first_radial
+  second_own = if(two.kind == "ball", 1, 0.83) * two.e * second_radial
+  first_axial = max(first_own, second_own + axial)
+  second_axial = max(second_own, first_own - axial)
+  check one.y > 0 and two.y > 0, "only angular contact and tapered roller bearings push back on each other; a deep groove ball bearing takes the outside load alone"
+}

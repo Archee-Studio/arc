@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule gdt_primary_datum_321 {
+  for x in datum_frame
+  where x.is_primary_planar
+  check x.primary_contacts >= 3 and x.primary_triangle_area_mm2 > 0 and x.primary_dof_locked == 3
+  say "Primary datum 3-2-1 (GDT-001): need >= 3 non-collinear contacts (area > 0) locking Tz/Rx/Ry per ASME Y14.5 / ISO 5459; https://metrologyguide.com/glossary/datum-reference-frame-3-2-1-rule/"
+}
+
+rule gdt_secondary_datum_2pt {
+  for x in datum_frame
+  where x.has_secondary_datum
+  check x.secondary_contacts >= 2 and x.secondary_point_dist_mm > 0 and abs(x.dot_primary_secondary) <= x.ortho_tol and x.secondary_dof_locked == 2
+  say "Secondary datum 2-point (GDT-002): need >= 2 distinct contacts orthogonal to primary locking Ty/Rz per ASME Y14.5 / ISO 5459; https://metrologyguide.com/glossary/datum-reference-frame-3-2-1-rule/"
+}
+
+rule gdt_tertiary_datum_1pt {
+  for x in datum_frame
+  where x.has_tertiary_datum
+  check x.tertiary_contacts >= 1 and abs(x.dot_tertiary_primary) <= x.ortho_tol and abs(x.dot_tertiary_secondary) <= x.ortho_tol and x.tertiary_dof_locked == 1
+  say "Tertiary datum 1-point (GDT-003): need >= 1 contact orthogonal to primary and secondary locking Tx per ASME Y14.5 / ISO 5459; https://metrologyguide.com/glossary/datum-reference-frame-3-2-1-rule/"
+}
+
+rule gdt_datum_target_spacing {
+  for x in datum_target_set
+  where x.feature_span_mm > 0
+  check (x.min_target_span_mm / x.feature_span_mm) >= 0.50
+  say "Datum target spacing (GDT-004): heuristic target span ratio below 0.50 of feature span (ASME Y14.5 / ISO 5459); https://cdn.standards.iteh.ai/samples/40358/8913e16949684aa4889e9221ec7e8362/ISO-5459-2011.pdf"
+}
+
+rule gdt_mmr_lmr_feature_of_size {
+  for x in gdt_callout
+  where x.modifier == "M" or x.modifier == "L"
+  check x.feature_type == "cylinder" or x.feature_type == "two_opposite_parallel_planes"
+  say "MMR/LMR scope (GDT-005): ISO 2692:2021 restricts M/L modifiers to cylinder or two opposite parallel planes; https://www.en-standard.eu/iso-2692-2021-geometrical-product-specifications-gps-geometrical-tolerancing-maximum-material-requirement-mmr-least-material-requirement-lmr-and-reciprocity-requirement-rpr/"
+}
+
+rule gdt_bonus_tolerance_calc {
+  for x in gdt_fos_check
+  where (x.modifier == "M" or x.modifier == "L") and (x.feature_kind == "external" or x.feature_kind == "internal")
+  check abs(x.t_eff_mm - (x.t_geom_mm + max(0.0, if(x.feature_kind == "external", x.actual_local_size_mm - x.mmc_size_mm, x.mmc_size_mm - x.actual_local_size_mm)))) <= 0.001
+  say "Bonus tolerance (GDT-006): t_eff must equal t_geom + max(0, departure from MMC) per ISO 2692 / ASME Y14.5; https://www.gdandtbasics.com/maximum-material-condition/"
+}
+
+rule gdt_virtual_condition_clearance {
+  for x in vc_mate_pair
+  where x.mmc_ext_mm > 0 and x.mmc_int_mm > 0
+  check abs(x.vc_ext_mm - (x.mmc_ext_mm + x.t_geom_ext_mm)) <= 0.001 and abs(x.vc_int_mm - (x.mmc_int_mm - x.t_geom_int_mm)) <= 0.001 and x.vc_int_mm >= x.vc_ext_mm
+  say "Virtual condition (GDT-007): MMVC vc_ext = mmc_ext + t_geom, vc_int = mmc_int - t_geom, require vc_int >= vc_ext per ISO 2692:2014; https://cdn.standards.iteh.ai/samples/60775/e017c5670e1d4e29962b8bb3cc87109b/ISO-2692-2014.pdf"
+}
+
+rule gdt_zero_tol_at_mmc {
+  for x in gdt_fos_check
+  where x.modifier == "M" and x.t_geom_mm == 0
+  check abs(x.t_eff_mm - max(0.0, if(x.feature_kind == "external", x.actual_local_size_mm - x.mmc_size_mm, x.mmc_size_mm - x.actual_local_size_mm))) <= 0.001 and abs(x.vc_mm - x.mmc_size_mm) <= 0.001
+  say "Zero tolerance at MMC (GDT-008): 0(M) transfers 100% departure to t_eff with vc == mmc_size per ISO 2692:2021; https://www.en-standard.eu/iso-2692-2021-geometrical-product-specifications-gps-geometrical-tolerancing-maximum-material-requirement-mmr-least-material-requirement-lmr-and-reciprocity-requirement-rpr/"
+}
+
+rule gdt_projected_tol_zone_height {
+  for x in gdt_callout
+  where x.has_projected_zone and (x.feature_type == "tapped_hole" or x.feature_type == "press_fit_pin_hole")
+  check x.h_projected_mm >= x.t_mating_max_mm
+  say "Projected tolerance zone (GDT-009): (P) height must be >= max mating part thickness per ASME Y14.5; https://dynamicdesignconsulting.com/blog/f/projected-tolerance-zone"
+}
+
+rule gdt_iso_default_lp_envelope {
+  for x in size_spec
+  where x.standard == "ISO" and not x.has_envelope_modifier
+  check x.size_operator == "LP" and x.form_independent_of_size
+  say "Default size operator (GDT-010): ISO 14405-1 defaults to LP independent of form; add (E) for Rule #1 envelope; https://docs.hexagonmi.com/pcdmis/2021.1/en/helpcenter/mergedProjects/core/geometric_tolerances/Supported_ISO-14405-1_Modifiers.htm"
+}
+
+rule gdt_form_bounded_by_size {
+  for x in form_refinement
+  where x.usl_mm > x.lsl_mm
+  check x.t_form_mm < (x.usl_mm - x.lsl_mm) and (not x.precision_design or x.t_form_mm <= 0.5 * (x.usl_mm - x.lsl_mm))
+  say "Form vs size band (GDT-011): form tol must be < (USL - LSL), and <= 0.5*(USL - LSL) for precision design; http://alvarestech.com/temp/capp/Handbook-GeometricalDimensioningaTolerancingDesignManufacturingInspection.pdf"
+}
+
+rule gdt_total_vs_circular_runout {
+  for x in runout_callout
+  where x.both_specified_same_datum
+  check x.t_circular_runout_mm <= x.t_total_runout_mm and x.t_form_mm <= x.t_total_runout_mm
+  say "Runout hierarchy (GDT-012): circular runout and form tolerances must be <= total runout on same datum per ISO 1101; https://www.baouch.fr/en/blog/tolerances-geometriques-symboles-iso-1101/"
+}
+
+rule gdt_composite_fcf_refinement {
+  for x in composite_fcf
+  where x.is_composite_fcf
+  check x.t_lower_frtzf_mm < x.t_upper_pltzf_mm
+  say "Composite FCF refinement (GDT-013): lower FRTZF segment must be strictly < upper PLTZF per ISO 5458:2018 / ASME Y14.5; https://cdn.standards.iteh.ai/samples/65559/cd409d65949545b2976280329eb39ad9/ISO-5458-2018.pdf"
+}

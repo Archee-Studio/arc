@@ -1,0 +1,51 @@
+arc 0.1.0
+
+part crank {
+  about = "a slider-crank mechanism with optional offset: rod ratio guard, exact offset-corrected stroke, piston displacement, connecting-rod angle, and 3D assembly"
+  in crank_r: length
+  in rod_l: length
+  in offset = 0 mm
+  in theta: angle
+  in piston_d: length
+  in pin_d: length
+  in thickness = pin_d
+  in width = 2 * pin_d
+
+  name = "Slider-crank " + crank_r / 1 mm + " x " + rod_l / 1 mm
+  rod_ratio = crank_r / rod_l
+  stroke = sqrt((rod_l + crank_r)^2 - offset^2) - sqrt((rod_l - crank_r)^2 - offset^2)
+  let pin_x = crank_r * cos(theta)
+  let pin_z = crank_r * sin(theta)
+  let sin_beta = min(max((pin_z - offset) / rod_l, -1), 1)
+  beta = asin(sin_beta)
+  x = pin_x + rod_l * cos(beta)
+
+  check crank_r > 0 mm and rod_l > 0 mm, "crank radius and rod length must be positive"
+  check rod_l > crank_r + abs(offset), "connecting rod must exceed crank radius plus absolute offset"
+  check rod_ratio <= 0.4, "rod ratio lambda exceeds 0.4"
+  check piston_d > pin_d, "piston diameter must exceed pin diameter"
+  check pin_d > 0 mm, "pin diameter must be positive"
+  check thickness > 0 mm, "thickness must be positive"
+  check width > pin_d, "link width must exceed pin diameter"
+
+  let r = width / 2
+  let piston_len = max(piston_d * 0.8, 2 * thickness)
+  arm = extrude {
+    length = thickness
+    outline = [{ at = [0 mm, 0 mm], r = r }, { at = [pin_x, pin_z], r = r }]
+  }
+  rod = extrude {
+    length = thickness
+    outline = [{ at = [pin_x, pin_z], r = r }, { at = [x, offset], r = r }]
+  }
+  main_pin = cylinder { d = pin_d, length = thickness }
+  crank_pin = cylinder { d = pin_d, length = 2 * thickness }
+  wrist_pin = cylinder { d = pin_d, length = piston_d }
+  piston = cylinder { d = piston_d, length = piston_len }
+
+  join rod on arm { at = thickness }
+  join main_pin on arm { at = 0 mm, overlap = true }
+  join crank_pin on arm { at = 0 mm, across = pin_x, lift = pin_z, overlap = true }
+  join wrist_pin on arm { at = thickness - (piston_d - thickness) / 2, across = x, lift = offset, overlap = true }
+  join piston on arm { at = 1.5 * thickness, across = x - piston_len / 2, lift = offset, yaw = 90 deg, overlap = true }
+}

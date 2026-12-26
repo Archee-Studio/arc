@@ -1,0 +1,13 @@
+arc 0.1.0
+
+rule collar_wall_thickness {
+  for c in collar
+  check (c.d - c.bore) / 2 >= 3 mm
+  say "a thin wall distorts when clamped"
+}
+
+rule mount_plate_margin {
+  for m in mount
+  check m.plate_w - m.ring.d >= 20 mm
+  say "keep edge margin around the mounted collar"
+}

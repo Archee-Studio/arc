@@ -1,0 +1,32 @@
+arc 0.1.0
+
+part supply {
+  in bore = 50 mm
+  in rise = 1000 mm
+  in most = 3
+
+  material = "P235"
+  line = sweep {
+    path = [[0 mm, 0 mm, 0 mm], [2000 mm, 0 mm, 0 mm], [2000 mm, rise, 0 mm]],
+    d = bore + 2 * 3.6 mm,
+    bore = bore,
+    bend = 75 mm,
+  }
+
+  cfd = {
+    fluid = { name = "water 20 C", density_kg_m3 = 998.2 kg/m^3, viscosity_Pa_s = 0.001002 },
+    roughness_m = 0.045 mm,
+    runs = [{ id = "main", diameter_m = bore, points_m = line.path }],
+    marks = [
+      { name = "pump", at_m = [0 mm, 0 mm, 0 mm] },
+      { name = "tap", at_m = [2000 mm, rise, 0 mm] },
+    ],
+    flow_cases = [{
+      id = "full",
+      flows = [{ node = "pump", flow_kg_s = 3 }],
+      pressures = [{ node = "tap", pressure_Pa = 0 }],
+      available_head_Pa = 0.5 bar,
+      velocity_limit_m_s = most,
+    }],
+  }
+}

@@ -1,0 +1,85 @@
+arc 0.1.0
+
+rule process_ra_casting_forming {
+  for x in manufactured_surface
+  where x.process == "sand_casting" or x.process == "permanent_mold" or x.process == "investment_casting" or x.process == "die_casting" or x.process == "forging"
+  check x.ra_um >= if(x.process == "sand_casting", 12.5, if(x.process == "permanent_mold" or x.process == "investment_casting", 1.6, if(x.process == "die_casting", 0.8, 3.2)))
+  say "Cast/forged Ra (ISO-21920-01): requested Ra finer than typical as-cast/as-forged capability; https://mechcodex.com/reference/surface-finish-by-process"
+}
+
+rule process_ra_machining_edm {
+  for x in manufactured_surface
+  where x.process == "drilling" or x.process == "rough_milling" or x.process == "finish_milling" or x.process == "rough_turning" or x.process == "finish_turning" or x.process == "reaming" or x.process == "broaching" or x.process == "edm"
+  check x.ra_um >= if(x.process == "rough_milling" or x.process == "rough_turning", 3.2, if(x.process == "drilling" or x.process == "edm", 1.6, if(x.process == "finish_turning", 0.4, 0.8)))
+  say "Machining/EDM Ra (ISO-21920-02): requested Ra finer than typical capability; add finishing pass or grinding; https://mechcodex.com/reference/surface-finish-by-process"
+}
+
+rule process_ra_abrasive {
+  for x in manufactured_surface
+  where x.process == "grinding" or x.process == "surface_grinding" or x.process == "cylindrical_grinding" or x.process == "honing" or x.process == "lapping" or x.process == "superfinishing"
+  check x.ra_um >= if(x.process == "surface_grinding", 0.2, if(x.process == "lapping", 0.05, if(x.process == "superfinishing", 0.025, 0.1)))
+  say "Abrasive Ra (ISO-21920-03): requested Ra exceeds standard abrasive capability; step up to lapping/superfinishing; https://mechcodex.com/reference/surface-finish-by-process"
+}
+
+rule ra_cost_multiplier_guard {
+  for x in manufactured_surface
+  where not x.is_functional_seal_or_bearing
+  check x.ra_um >= 1.6
+  say "Ra over-spec cost (ISO-21920-04): non-functional Ra <= 0.8 um incurs 1.8x-4x+ cost vs Ra 3.2; https://quotebuddy.therness.com/en/blog/surface-finish-cost-impact"
+}
+
+rule iso21920_setting_class {
+  for x in roughness_spec
+  where x.ra_upper_um > 0
+  check x.cutoff_lc_mm == if(x.ra_upper_um <= 0.02, 0.08, if(x.ra_upper_um <= 0.1, 0.25, if(x.ra_upper_um <= 2.0, 0.8, if(x.ra_upper_um <= 10.0, 2.5, 8.0)))) and x.eval_len_le_mm == 5.0 * x.cutoff_lc_mm
+  say "ISO 21920 setting class (ISO-21920-05): cutoff lc / evaluation length le mismatches Sc1-Sc5; https://mechanitec.ca/surface-roughness-sampling-lengths/"
+}
+
+rule iso21920_default_max_rule {
+  for x in roughness_spec
+  where x.standard == "ISO 21920"
+  check x.acceptance_rule == "max" or x.explicit_16pct_modifier
+  say "ISO 21920 acceptance (ISO-21920-06): ISO 21920-3:2021 defaults to max rule rather than legacy ISO 4288 16% rule; https://forhandsvis.standard.no/product/1920835/nb"
+}
+
+rule iso6411_type_a_sizing {
+  for x in shaft_center_hole
+  where x.hole_form == "A" and x.shaft_dia_mm > 4 and x.shaft_dia_mm <= 100
+  check x.pilot_d1_mm == if(x.shaft_dia_mm <= 10, 1.0, if(x.shaft_dia_mm <= 15, 1.6, if(x.shaft_dia_mm <= 22, 2.5, if(x.shaft_dia_mm <= 40, 4.0, if(x.shaft_dia_mm <= 63, 6.3, 10.0))))) and x.cone_d2_mm == if(x.pilot_d1_mm == 1.0, 2.12, if(x.pilot_d1_mm == 1.6, 3.35, if(x.pilot_d1_mm == 2.5, 5.3, if(x.pilot_d1_mm == 4.0, 8.5, if(x.pilot_d1_mm == 6.3, 13.2, if(x.pilot_d1_mm == 10.0, 21.2, -1))))))
+  say "Center hole Form A (ISO-6411-01): d1/d2 mismatches shaft D1 per ISO 6411 / DIN 332-1; https://ww3.cad.de/foren/ubb/uploads/irgendwas/Zentrierbohrungen.pdf"
+}
+
+rule iso6411_type_b_sizing {
+  for x in shaft_center_hole
+  where x.hole_form == "B" and x.shaft_dia_mm > 4 and x.shaft_dia_mm <= 100
+  check x.pilot_d1_mm == if(x.shaft_dia_mm <= 10, 1.0, if(x.shaft_dia_mm <= 15, 1.6, if(x.shaft_dia_mm <= 22, 2.5, if(x.shaft_dia_mm <= 40, 4.0, if(x.shaft_dia_mm <= 63, 6.3, 10.0))))) and x.protect_d3_mm == if(x.pilot_d1_mm == 1.0, 3.15, if(x.pilot_d1_mm == 1.6, 5.0, if(x.pilot_d1_mm == 2.5, 8.0, if(x.pilot_d1_mm == 4.0, 12.5, if(x.pilot_d1_mm == 6.3, 18.0, if(x.pilot_d1_mm == 10.0, 28.0, -1))))))
+  say "Center hole Form B (ISO-6411-02): protected 120 deg d1/d3 mismatches shaft D1 per ISO 6411 / DIN 332-1; https://ww3.cad.de/foren/ubb/uploads/irgendwas/Zentrierbohrungen.pdf"
+}
+
+rule iso6411_type_r_sizing {
+  for x in shaft_center_hole
+  where x.hole_form == "R"
+  check x.cone_d2_mm == if(x.pilot_d1_mm == 0.5, 1.06, if(x.pilot_d1_mm == 1.0, 2.12, if(x.pilot_d1_mm == 1.6, 3.35, if(x.pilot_d1_mm == 2.5, 5.3, if(x.pilot_d1_mm == 4.0, 8.5, if(x.pilot_d1_mm == 6.3, 13.2, if(x.pilot_d1_mm == 10.0, 21.2, if(x.pilot_d1_mm == 12.5, 26.5, -1))))))))
+  say "Center hole Type R (ISO-6411-03): curved center hole d2 mismatches d1 per DIN 332-1 / ISO 6411; https://www.164580.com/data/detail_143.html"
+}
+
+rule iso13715_sign_semantics {
+  for x in edge_callout
+  where x.standard == "ISO 13715"
+  check x.sign != "±" or x.has_size_limit
+  say "Edge sign (ISO-13715-01): ISO 13715 ± symbol requires an explicit numeric size limit; https://www.modulusmetal.com/iso-13715-technical-product-documentation-edges-of-undefined-shape-indication-and-dimensioning/"
+}
+
+rule mating_edge_forbids_burr {
+  for x in edge_callout
+  where x.is_mating_shaft_or_bore
+  check x.sign == "-"
+  say "Mating edge burr (ISO-13715-02): mating shaft/bore forbids '+' passing burr; specify ISO 13715 '-' undercut; https://www.modulusmetal.com/iso-13715-technical-product-documentation-edges-of-undefined-shape-indication-and-dimensioning/"
+}
+
+rule iso5459_drf_321_ortho {
+  for x in datum_reference_frame
+  where x.is_prismatic_100pct_drf
+  check x.dof_locked == 6 and x.b_perp_a and x.c_perp_a and x.c_perp_b
+  say "Datum frame (ISO-5459-01): 3-2-1 frame must lock 6 DOFs with mutually perpendicular simulators (B perp A, C perp A & B); https://qualityforum.zeiss.com/migration/images/241_eaec1b428ec32e5fb12e7907ae47b188.pdf"
+}

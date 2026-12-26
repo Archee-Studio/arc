@@ -1,0 +1,131 @@
+arc 0.1.0
+
+part air_muscle {
+  about = "a McKibben braided pneumatic artificial muscle using the Gaylord force model; contraction strain capped at 25 percent"
+  in l0 = 200 mm
+  in r0 = 10 mm
+  in theta0 = 25 deg
+  in pressure = 4 bar
+  in strain = 0.12
+
+  strand_b = l0 / cos(theta0)
+  turns_n = l0 * tan(theta0) / (2 * pi * r0)
+  a_coef = 3 / (tan(theta0)^2)
+  b_coef = 1 / (sin(theta0)^2)
+  force = (pi * r0^2 * pressure) * (a_coef * (1 - strain)^2 - b_coef)
+  cur_l = l0 * (1 - strain)
+  cur_r = sqrt(strand_b^2 - cur_l^2) / (2 * pi * turns_n)
+  fitting_l = max(14 mm, r0 * 1.6)
+
+  check theta0 > 10 deg and theta0 < 54.7 deg, "McKibben braid angle must stay below the 54.7 deg locking angle"
+  check strain >= 0 and strain <= 0.25, "McKibben contraction strain must not exceed 25 percent"
+  check pressure > 0 bar and pressure <= 8 bar, "air muscle pressure must stay within 0 to 8 bar"
+  check force > 0 N, "Gaylord force drops to zero at this contraction; reduce strain or braid angle"
+
+  fit_a = cylinder { d = cur_r * 2.2, length = fitting_l }
+  sleeve = cylinder { d = cur_r * 2, length = cur_l }
+  fit_b = cylinder { d = cur_r * 2.2, length = fitting_l }
+  join fit_a, sleeve, fit_b
+}
+
+part sma_wire {
+  about = "a Nitinol shape-memory alloy wire actuator with crimp terminals; enforces recoverable strain <= 4 percent and stress <= 200 MPa"
+  in d = 0.5 mm
+  in l0 = 150 mm
+  in strain = 0.03
+  in load = 30 N
+
+  area = pi * d^2 / 4
+  stress = load / area
+  stroke = l0 * strain
+  crimp_d = max(4 mm, d * 5)
+  crimp_l = max(8 mm, d * 10)
+
+  check d > 0 mm and l0 > 10 mm and load > 0 N, "SMA wire geometry and load must be positive"
+  check strain > 0 and strain <= 0.04, "Nitinol fatigue-safe strain must not exceed 4 percent"
+  check stress <= 200 MPa, "SMA wire stress exceeds 200 MPa cyclic limit; thicken the wire or reduce load"
+
+  crimp_a = cylinder { d = crimp_d, length = crimp_l }
+  wire = cylinder { d = d, length = l0 }
+  crimp_b = cylinder { d = crimp_d, length = crimp_l }
+  join crimp_a, wire, crimp_b
+}
+
+part piezo_stack {
+  about = "a multilayer piezoceramic stack actuator; computes free stroke (~0.1 percent strain) and blocking force E * A * strain"
+  in width = 10 mm
+  in height = 10 mm
+  in l0 = 40 mm
+  in strain = 0.001
+  in stiffness = 45 GPa
+
+  area = width * height
+  stroke = l0 * strain
+  blocking_force = stiffness * area * strain
+  cap_t = max(2 mm, l0 * 0.08)
+
+  check width > 1 mm and height > 1 mm and l0 > 4 mm, "piezo stack dimensions must be positive"
+  check strain > 0 and strain <= 0.002, "piezoceramic stack strain must not exceed 0.2 percent"
+
+  cap_a = block { length = cap_t, width = width, height = height }
+  stack = block { length = l0, width = width, height = height }
+  cap_b = block { length = cap_t, width = width, height = height }
+  join cap_a, stack, cap_b
+}
+
+part dea_muscle {
+  about = "a dielectric elastomer actuator pad using Maxwell electrostatic pressure p = eps0 * eps_r * (V/t)^2; voltage in V, eps_r dimensionless"
+  in length = 60 mm
+  in width = 40 mm
+  in thickness = 0.1 mm
+  in voltage = 3000
+  in eps_r = 3.0
+  in e_breakdown = 80
+
+  t_m = thickness / 1 m
+  field_mv_m = (voltage / max(t_m, 1e-9)) / 1e6
+  eps0 = 8.854e-12
+  maxwell_p = eps0 * eps_r * (voltage / max(t_m, 1e-9))^2 * 1 Pa
+  area = length * width
+  force = maxwell_p * area
+  frame_t = max(1 mm, thickness * 12)
+
+  check length > 5 mm and width > 5 mm and thickness > 0.005 mm, "DEA pad dimensions must be positive"
+  check voltage > 0 and eps_r >= 1.0, "voltage must be positive and relative permittivity >= 1"
+  check field_mv_m < e_breakdown, "electric field exceeds dielectric breakdown limit"
+
+  base = block { length = length, width = width, height = frame_t }
+  pad = block { length = length * 0.85, width = width * 0.85, height = max(0.5 mm, thickness * 5) }
+  join pad on base.top { at = length * 0.075 }
+}
+
+part twisted_string {
+  about = "a twin-strand twisted string actuator (TSA) for robot hands and compact tendons; computes contraction dl, transmission ratio dx/dtheta and tension safety check"
+  in string_r = 0.5 mm
+  in l0 = 180 mm
+  in turns = 12
+  in load = 35 N
+  in break_load = 160 N
+  in safety = 2.5
+
+  theta = turns * 2 * pi
+  twist_len = theta * string_r
+  cur_l = sqrt(max(1 mm^2, l0^2 - twist_len^2))
+  dl = l0 - cur_l
+  dx_dtheta = twist_len * string_r / cur_l
+  spool_d = max(14 mm, string_r * 28)
+  spool_l = max(12 mm, string_r * 24)
+  strand_d = max(1 mm, string_r * 2)
+  carriage_w = max(14 mm, spool_d * 0.9)
+
+  check l0 > twist_len * 1.15, "too many turns for the string length; over-twisting kinks the strand"
+  check load * safety <= break_load, "string tension exceeds safe working load"
+
+  spool = cylinder { d = spool_d, length = spool_l }
+  strand_a = cylinder { d = strand_d, length = cur_l }
+  strand_b = cylinder { d = strand_d, length = cur_l }
+  carriage = block { length = 12 mm, width = carriage_w, height = carriage_w, round = 2 mm }
+  join strand_a on spool { at = spool_l, lift = string_r * 2 }
+  join strand_b on spool { at = spool_l, lift = -string_r * 2 }
+  join carriage on spool { at = spool_l + cur_l }
+}

@@ -1,0 +1,58 @@
+arc 0.1.0
+
+use std/fasten
+use std/screw
+use ./calc/plan
+use ./parts/link
+use ./parts/ring
+
+export part humanoid {
+  name = "Upper arm of a humanoid"
+  about = "the tube between shoulder and elbow, sized to hold what Robonaut 2 lifts"
+  lift = source {
+    title = "NASA, The First Humanoid Robot in Space, 2012",
+    place = "slide 18",
+    link = "https://ntrs.nasa.gov/citations/20120001665",
+  }
+
+  sums = plan {}
+  let hold = screw_plan { size = sums.screw, lid = sums.flange_width, into = "aluminium", body = sums.ring_width }
+
+  link = link {
+    d = sums.d,
+    bore = sums.bore,
+    length = sums.length,
+    flange_d = sums.flange_d,
+    flange_width = sums.flange_width,
+    circle = sums.circle,
+    places = sums.places,
+    screw_hole = hold.hole_d,
+  }
+  shoulder = ring {
+    d = sums.flange_d,
+    bore = sums.bore,
+    width = sums.ring_width,
+    circle = sums.circle,
+    places = sums.places,
+    screw = sums.screw,
+    thread = hold.thread,
+  }
+  elbow = ring {
+    d = sums.flange_d,
+    bore = sums.bore,
+    width = sums.ring_width,
+    circle = sums.circle,
+    places = sums.places,
+    screw = sums.screw,
+    thread = hold.thread,
+  }
+  join shoulder.body.start on link.shoulder.start
+  join elbow.body.start on link.elbow.end
+
+  near = socket_screw { size = sums.screw, length = hold.length }
+  far = socket_screw { size = sums.screw, length = hold.length }
+  join near in link.shoulder.end { across = sums.circle / 2, count = sums.places, lift = near.head }
+  join far in link.elbow.start { across = sums.circle / 2, count = sums.places, lift = far.head }
+
+  cad = { views = ["section", "left"], general = "ISO 2768-mK", roughness = "Ra 3.2", sheet = "A4" }
+}

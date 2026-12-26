@@ -1,0 +1,71 @@
+arc 0.1.0
+
+part disc_brake {
+  about = "a caliper disc brake with uniform-wear effective radius, dual-pad braking torque, single-stop cast-iron thermal rise check, and 3D rotor disc with opposed caliper pads"
+  in disc_d: length
+  in pad_r_out: length
+  in pad_r_in: length
+  in friction = 0.38
+  in clamp_force: force
+  in torque: torque
+  in stop_energy: energy
+  in disc_mass: mass
+  in max_temp_rise = 150 K
+
+  name = "Disc brake " + disc_d / 1 mm
+  let d_safe = max(disc_d, 10 mm)
+  let m_safe = max(disc_mass / (1 kg), 0.001)
+  r_eff = (pad_r_out + pad_r_in) / 2
+  t_brake = 2 * friction * clamp_force * r_eff
+  temp_rise = (stop_energy / (1 J)) / (m_safe * 460) * 1 K
+
+  check disc_d > 0 mm and pad_r_out > pad_r_in and pad_r_in > 0 mm, "disc and pad radii must be valid and positive"
+  check pad_r_out <= disc_d / 2, "pad outer radius exceeds rotor radius"
+  check friction > 0 and clamp_force > 0 N and torque > 0 Nm, "friction, clamp force, and torque must be positive"
+  check disc_mass > 0 kg and stop_energy >= 0 J, "disc mass must be positive and stop energy non-negative"
+  check t_brake >= torque, "disc brake torque capacity is below required torque"
+  check temp_rise <= max_temp_rise, "single-stop rotor temperature rise exceeds thermal limit"
+
+  let disc_t = max(0.06 * d_safe, 10 mm)
+  let bore_d = max(min(pad_r_in * 0.8, d_safe * 0.4), 10 mm)
+  let pad_h = max(pad_r_out - pad_r_in, 8 mm)
+  let pad_w = max(pad_h * 1.4, 16 mm)
+  let pad_t = max(disc_t * 0.45, 6 mm)
+  rotor = tube { d = d_safe, bore = bore_d, length = disc_t }
+  pad_left = block { length = pad_t, width = pad_w, height = pad_h }
+  pad_right = block { length = pad_t, width = pad_w, height = pad_h }
+
+  join pad_left on rotor.start { at = r_eff, across = 0 mm, lift = -pad_t }
+  join pad_right on rotor.end { at = r_eff, across = 0 mm }
+}
+
+part band_brake {
+  about = "a drum band brake using the Eytelwein capstan tension ratio with tight and slack tensions, maximum lining contact pressure check, and 3D drum with surrounding friction band"
+  in drum_d: length
+  in band_w: length
+  in wrap_angle: angle
+  in friction = 0.35
+  in torque: torque
+  in allow_p = 0.5 MPa
+
+  name = "Band brake " + drum_d / 1 mm
+  let d_safe = max(drum_d, 10 mm)
+  let w_safe = max(band_w, 5 mm)
+  let theta_rad = max(wrap_angle / (1 rad), 0)
+  ratio = 2.718281828459045^(max(friction, 0) * theta_rad)
+  let f_tang = 2 * abs(torque) / d_safe
+  t2 = f_tang / max(ratio - 1, 0.0001)
+  t1 = t2 * ratio
+  p_max = 2 * t1 / (d_safe * w_safe)
+
+  check drum_d > 0 mm and band_w > 0 mm, "drum diameter and band width must be positive"
+  check wrap_angle > 0 deg and wrap_angle <= 360 deg, "wrap angle must be between 0 and 360 degrees"
+  check friction > 0 and torque > 0 Nm and allow_p > 0 MPa, "friction, torque, and allowable pressure must be positive"
+  check p_max <= allow_p, "band lining maximum pressure exceeds allowable limit"
+
+  let band_t = max(0.025 * d_safe, 3 mm)
+  drum = cylinder { d = d_safe, length = w_safe * 1.15 }
+  band = tube { d = d_safe + 2 * band_t, bore = d_safe, length = w_safe }
+
+  join band on drum { at = w_safe * 0.075 }
+}

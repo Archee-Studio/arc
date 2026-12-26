@@ -1,0 +1,21 @@
+arc 0.1.0
+
+part collar {
+  in d = 48 mm
+  in bore = 40 mm
+
+  material = "6061"
+  body = tube { d = d, bore = bore, length = 40 mm }
+  port = oil_hole { d = 5 mm, depth = (d - bore) / 2 }
+  join port in body.side { at = 12 mm, around = 90 deg }
+
+  cad = { views = ["front", "left"] }
+  check d > bore, "outer diameter must exceed bore"
+}
+
+part oil_hole {
+  in d: length
+  in depth: length
+
+  bit = cylinder { d = d, length = depth, cut = true }
+}

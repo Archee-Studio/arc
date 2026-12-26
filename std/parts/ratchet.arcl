@@ -1,0 +1,53 @@
+arc 0.1.0
+
+part ratchet {
+  about = "a ratchet wheel and pawl mechanism with circular pitch, tooth depth, friction self-engagement check, and 3D toothed wheel plus pivot pawl"
+  in pitch_d: length
+  in teeth: number
+  in width: length
+  in bore: length
+  in pawl_len: length
+  in friction = 0.15
+  in rake_angle = 5 deg
+
+  name = "Ratchet " + pitch_d / 1 mm + " x " + teeth
+  circ_pitch = pi * pitch_d / teeth
+  tooth_depth = min(0.5 * circ_pitch, 0.2 * pitch_d)
+  tip_d = pitch_d + tooth_depth
+  root_d = pitch_d - tooth_depth
+  friction_angle = atan(friction)
+  self_engaging = rake_angle < friction_angle
+
+  check teeth >= 6, "ratchet wheel requires at least 6 teeth"
+  check pitch_d > bore, "pitch diameter must exceed bore"
+  check root_d > bore, "bore cuts into the ratchet tooth roots"
+  check width > 0 mm, "width must be positive"
+  check bore > 0 mm, "bore must be positive"
+  check pawl_len > circ_pitch, "pawl length must exceed circular pitch"
+  check friction > 0, "friction coefficient must be positive"
+  check rake_angle < atan(friction), "pawl rake angle exceeds friction angle; pawl can slip out"
+
+  wheel = tube { d = tip_d, bore = bore, length = width }
+  let gap_w = circ_pitch * 0.45
+  let gap_h = tooth_depth * 1.2
+  notch = extrude {
+    length = width
+    cut = true
+    outline = [[0 mm, 0 mm], [gap_w, 0 mm], [gap_w * 0.15, -gap_h]]
+  }
+  join notch in wheel.start { across = tip_d / 2, count = teeth }
+
+  let pawl_w = max(tooth_depth * 0.9, 3 mm)
+  let px0 = tip_d / 2 + tooth_depth * 0.2
+  let pz0 = 0 mm
+  let px1 = px0 + pawl_len * 0.2
+  let pz1 = pawl_len
+  pawl = extrude {
+    length = width
+    outline = [{ at = [px0, pz0], r = pawl_w / 2 }, { at = [px1, pz1], r = pawl_w / 2 }]
+  }
+  pawl_pin = cylinder { d = pawl_w * 0.6, length = width * 1.3 }
+
+  join pawl on wheel
+  join pawl_pin on wheel { at = -0.15 * width, across = px1, lift = pz1, overlap = true }
+}

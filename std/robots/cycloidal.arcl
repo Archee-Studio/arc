@@ -1,0 +1,142 @@
+arc 0.1.0
+
+use std/hole
+
+part cycloidal_drive {
+  about = "a cycloidal reducer with true epitrochoid-lobed rotor disk and outer pin ring; reduction ratio equals lobe count N with pins = N + 1"
+  in lobes = 11
+  in pins = lobes + 1
+  in pcd = 90 mm
+  in ecc = 2 mm
+  in roller_d = 8 mm
+  in width = 18 mm
+  in bore = 24 mm
+  in ring_wall = 10 mm
+
+  ratio = lobes
+  pin_pitch = pi * pcd / pins
+  pin_clearance = pin_pitch - roller_d
+  profile_coeff = pcd / max(2 * ecc * pins, 0.001 mm)
+  disk_od = pcd - roller_d - 2 * ecc
+  ring_id = pcd + roller_d
+  ring_od = ring_id + 2 * ring_wall
+  pin_plate_t = max(4 mm, width * 0.25)
+
+  check lobes >= 6, "a cycloidal drive needs at least 6 lobes"
+  check abs(lobes - round(lobes, 1)) < 1e-6, "lobe count must be an integer"
+  check pins == lobes + 1, "pin count must equal lobes + 1"
+  check ecc > 0 mm and ecc < roller_d / 2, "eccentricity must stay below half the roller diameter"
+  check profile_coeff > 1.05, "cycloid profile coefficient R/(e*Z) must exceed 1.05 to avoid lobe cusps"
+  check pin_pitch > roller_d, "adjacent pin rollers overlap on the pin circle"
+  check disk_od > bore + 8 mm, "cycloidal disk leaves too little wall around the bore"
+
+  let r_pin = pcd / 2
+  let r_rol = roller_d / 2 + 0.05 mm
+  let k = ecc * pins / r_pin
+  let step = 360 deg / (lobes * 6)
+  let t0 = 0 * step
+  let t1 = 1 * step
+  let t2 = 2 * step
+  let t3 = 3 * step
+  let t4 = 4 * step
+  let t5 = 5 * step
+  let p0 = atan(sin(lobes * t0) / (1 / k - cos(lobes * t0)))
+  let p1 = atan(sin(lobes * t1) / (1 / k - cos(lobes * t1)))
+  let p2 = atan(sin(lobes * t2) / (1 / k - cos(lobes * t2)))
+  let p3 = atan(sin(lobes * t3) / (1 / k - cos(lobes * t3)))
+  let p4 = atan(sin(lobes * t4) / (1 / k - cos(lobes * t4)))
+  let p5 = atan(sin(lobes * t5) / (1 / k - cos(lobes * t5)))
+  back = tube { d = ring_od, bore = bore, length = pin_plate_t }
+  housing = tube { d = ring_od, bore = ring_id, length = width }
+  disk = extrude {
+    length = width
+    outline = around(lobes, [
+      [r_pin * cos(t0) - r_rol * cos(t0 + p0) - ecc * cos(pins * t0), r_pin * sin(t0) - r_rol * sin(t0 + p0) - ecc * sin(pins * t0)],
+      [r_pin * cos(t1) - r_rol * cos(t1 + p1) - ecc * cos(pins * t1), r_pin * sin(t1) - r_rol * sin(t1 + p1) - ecc * sin(pins * t1)],
+      [r_pin * cos(t2) - r_rol * cos(t2 + p2) - ecc * cos(pins * t2), r_pin * sin(t2) - r_rol * sin(t2 + p2) - ecc * sin(pins * t2)],
+      [r_pin * cos(t3) - r_rol * cos(t3 + p3) - ecc * cos(pins * t3), r_pin * sin(t3) - r_rol * sin(t3 + p3) - ecc * sin(pins * t3)],
+      [r_pin * cos(t4) - r_rol * cos(t4 + p4) - ecc * cos(pins * t4), r_pin * sin(t4) - r_rol * sin(t4 + p4) - ecc * sin(pins * t4)],
+      [r_pin * cos(t5) - r_rol * cos(t5 + p5) - ecc * cos(pins * t5), r_pin * sin(t5) - r_rol * sin(t5 + p5) - ecc * sin(pins * t5)],
+    ])
+  }
+  cut disk_bore = cylinder { d = bore, length = width }
+  roller = cylinder { d = roller_d, length = width }
+  join housing on back { at = pin_plate_t }
+  join disk on back { at = pin_plate_t, lift = ecc }
+  join disk_bore on disk
+  join roller on back { at = pin_plate_t, across = pcd / 2, count = pins }
+}
+
+part cycloidal_dual_disk {
+  about = "dual-disk 180-degree phased cycloidal gearbox (Faze4/Nabtesco class) with epitrochoid disks, output pin holes, Hertzian contact stress and torque checks"
+  in lobes = 11
+  in pcd = 90 mm
+  in ecc = 2 mm
+  in roller_d = 8 mm
+  in disk_w = 10 mm
+  in bore = 24 mm
+  in out_pins = 6
+  in out_pin_d = 8 mm
+  in rated_torque = 60 Nm
+  in applied_torque = 45 Nm
+  in allowable_hertz = 1500 MPa
+  in stiffness = 210 GPa
+
+  pins = lobes + 1
+  ratio = lobes
+  spacer_w = 2 mm
+  total_w = 2 * disk_w + spacer_w
+  ring_wall = 10 mm
+  ring_id = pcd + roller_d
+  ring_od = ring_id + 2 * ring_wall
+  plate_t = max(5 mm, disk_w * 0.5)
+  out_pcd = (bore + (pcd - roller_d - 2 * ecc)) * 0.5
+  out_hole_d = out_pin_d + 2 * ecc
+  f_pin_max = 4 * applied_torque / max(pins * pcd, 0.001 mm)
+  sigma_hertz = sqrt(f_pin_max * stiffness / max(pi * disk_w * roller_d, 0.001 mm^2))
+  torque_margin = rated_torque / max(applied_torque, 0.001 Nm)
+  profile_coeff = pcd / max(2 * ecc * pins, 0.001 mm)
+
+  check lobes >= 6, "dual-disk cycloidal drive needs at least 6 lobes"
+  check ecc > 0 mm and ecc < roller_d / 2, "eccentricity must be below half the roller diameter"
+  check profile_coeff > 1.05, "cycloid profile coefficient R/(e*Z) must exceed 1.05"
+  check applied_torque <= rated_torque, "applied torque exceeds rated torque"
+  check sigma_hertz <= allowable_hertz, "peak pin-lobe Hertzian contact stress exceeds allowable limit"
+  check out_pcd - out_hole_d / 2 > bore / 2 + 2 mm, "output pin holes break into the central bore"
+
+  let r_pin = pcd / 2
+  let r_rol = roller_d / 2 + 0.05 mm
+  let k = ecc * pins / r_pin
+  let step = 360 deg / (lobes * 4)
+  let t0 = 0 * step
+  let t1 = 1 * step
+  let t2 = 2 * step
+  let t3 = 3 * step
+  let p0 = atan(sin(lobes * t0) / (1 / k - cos(lobes * t0)))
+  let p1 = atan(sin(lobes * t1) / (1 / k - cos(lobes * t1)))
+  let p2 = atan(sin(lobes * t2) / (1 / k - cos(lobes * t2)))
+  let p3 = atan(sin(lobes * t3) / (1 / k - cos(lobes * t3)))
+  let lobe_pts = around(lobes, [
+    [r_pin * cos(t0) - r_rol * cos(t0 + p0) - ecc * cos(pins * t0), r_pin * sin(t0) - r_rol * sin(t0 + p0) - ecc * sin(pins * t0)],
+    [r_pin * cos(t1) - r_rol * cos(t1 + p1) - ecc * cos(pins * t1), r_pin * sin(t1) - r_rol * sin(t1 + p1) - ecc * sin(pins * t1)],
+    [r_pin * cos(t2) - r_rol * cos(t2 + p2) - ecc * cos(pins * t2), r_pin * sin(t2) - r_rol * sin(t2 + p2) - ecc * sin(pins * t2)],
+    [r_pin * cos(t3) - r_rol * cos(t3 + p3) - ecc * cos(pins * t3), r_pin * sin(t3) - r_rol * sin(t3 + p3) - ecc * sin(pins * t3)],
+  ])
+  back = tube { d = ring_od, bore = bore, length = plate_t }
+  housing = tube { d = ring_od, bore = ring_id, length = total_w }
+  disk_a = extrude { length = disk_w, outline = lobe_pts }
+  disk_b = extrude { length = disk_w, outline = lobe_pts }
+  cut bore_a = cylinder { d = bore, length = disk_w }
+  cut bore_b = cylinder { d = bore, length = disk_w }
+  out_hole_a = hole { d = out_hole_d, depth = disk_w }
+  out_hole_b = hole { d = out_hole_d, depth = disk_w }
+  roller = cylinder { d = roller_d, length = total_w }
+  join housing on back { at = plate_t }
+  join disk_a on back { at = plate_t, lift = ecc }
+  join bore_a on disk_a
+  join out_hole_a in disk_a.start { across = out_pcd / 2, count = out_pins }
+  join disk_b on back { at = plate_t + disk_w + spacer_w, lift = -ecc, around = 180 deg }
+  join bore_b on disk_b
+  join out_hole_b in disk_b.start { across = out_pcd / 2, count = out_pins }
+  join roller on back { at = plate_t, across = pcd / 2, count = pins }
+}

@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule din509_form_e_series1 {
+  for x in din509_e_s1
+  where x.d1_mm > 3.0
+  check x.r_mm == if(x.d1_mm <= 18.0, 0.4, if(x.d1_mm <= 80.0, 0.8, 1.2)) and x.t1_mm == if(x.d1_mm <= 18.0, 0.2, if(x.d1_mm <= 80.0, 0.3, 0.4)) and x.f_mm == if(x.d1_mm <= 18.0, 2.0, if(x.d1_mm <= 80.0, 2.5, 4.0))
+  say "DIN 509 Form E Series 1 (UND-001): (r, t1, f) mismatch for ground cylinder; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/5/DIN%20509.PDF"
+}
+
+rule din509_form_e_series2 {
+  for x in din509_e_s2
+  where (x.d1_mm >= 1.6 and x.d1_mm <= 3.0) or x.d1_mm > 10.0
+  check x.r_mm == if(x.d1_mm <= 3.0, 0.2, if(x.d1_mm <= 80.0, 0.6, 1.0)) and x.t1_mm == if(x.d1_mm <= 3.0, 0.1, if(x.d1_mm <= 18.0, 0.2, if(x.d1_mm <= 80.0, 0.3, 0.4))) and x.f_mm == if(x.d1_mm <= 3.0, 1.0, if(x.d1_mm <= 18.0, 2.0, if(x.d1_mm <= 80.0, 2.5, 4.0)))
+  say "DIN 509 Form E Series 2 (UND-002): (r, t1, f) mismatch for alternate diameter step; https://designcalculations.com/din-509-undercut/"
+}
+
+rule din509_form_f_normal {
+  for x in din509_f
+  where x.d1_mm >= 1.6 and (x.series == 1 or x.series == 2)
+  check x.r_mm == if(x.d1_mm <= 3.0, 0.2, if(x.d1_mm <= 18.0, if(x.series == 1, 0.4, 0.6), if(x.d1_mm <= 80.0, if(x.series == 1, 0.8, 0.6), if(x.series == 1, 1.2, 1.0)))) and x.t1_mm == if(x.d1_mm <= 3.0, 0.1, if(x.d1_mm <= 18.0, 0.2, if(x.d1_mm <= 80.0, 0.3, 0.4))) and x.t2_mm == if(x.d1_mm <= 18.0, 0.1, if(x.d1_mm <= 80.0, 0.2, 0.3)) and x.f_mm == if(x.d1_mm <= 3.0, 1.0, if(x.d1_mm <= 18.0, 2.0, if(x.d1_mm <= 80.0, 2.5, 4.0))) and x.g_mm == if(x.d1_mm <= 3.0, 0.9, if(x.d1_mm <= 18.0, if(x.series == 1, 1.1, 1.4), if(x.d1_mm <= 80.0, if(x.series == 1, 2.3, 2.1), if(x.series == 1, 3.4, 3.2))))
+  say "DIN 509 Form F (UND-003): dual cylinder and shoulder face relief (r, t1, t2, f, g) mismatch; https://www.sinbo-machining.com/wiki/reference/relief-undercut-chamfer/"
+}
+
+rule din509_flank_angles {
+  for x in din509_angles
+  where x.form == "E" or x.form == "F"
+  check x.cyl_entry_angle_deg == 15.0 and (x.form != "F" or x.shoulder_face_angle_deg == 8.0)
+  say "DIN 509 flank angles (UND-004): require 15 deg entry angle and 8 deg face angle on Form F; https://zencnc.com/fachwissen/freistich/"
+}
+
+rule din509_tolerances {
+  for x in din509_tol
+  where x.r_err_mm >= -10.0
+  check abs(x.r_err_mm) <= 0.1 and x.t1_err_mm >= 0.0 and x.t1_err_mm <= 0.1 and x.t2_err_mm >= 0.0 and x.t2_err_mm <= 0.05 and x.f_err_mm >= 0.0 and x.f_err_mm <= 0.2
+  say "DIN 509 tolerances (UND-005): r +/-0.1, t1 +0.1/-0, t2 +0.05/-0, f +0.2/-0 mm; https://designcalculations.com/din-509-undercut/"
+}
+
+rule din509_fatigue_load_forms {
+  for x in din509_load_form
+  where x.d1_mm > 0 and (x.form == "G" or x.form == "H")
+  check (not x.alternating_fatigue or (x.form == "H" and x.d1_mm > 18.0 and x.r_mm >= if(x.d1_mm <= 50.0, 1.2, if(x.d1_mm <= 80.0, 1.6, if(x.d1_mm <= 125.0, 2.5, 4.0))))) and (x.form != "G" or not x.alternating_fatigue)
+  say "DIN 509 Forms G/H (UND-006): Form G low fatigue only; alternating load requires Form H larger r; https://www.sinbo-machining.com/wiki/reference/relief-undercut-chamfer/"
+}
+
+rule din509_shoulder_step_height {
+  for x in din509_shoulder
+  where x.d1_mm > 0 and x.t1_mm > 0
+  check (x.d_shoulder_mm - x.d1_mm) / 2.0 >= x.t1_mm + 0.5
+  say "DIN 509 shoulder height (UND-007): radial step must be >= t1 + 0.5 mm; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/5/DIN%20509.PDF"
+}
+
+rule din509_mating_chamfer_clearance {
+  for x in din509_mating_chamfer
+  where x.r_undercut_mm > 0
+  check x.a_mate_chamfer_mm >= x.r_undercut_mm + 0.1
+  say "DIN 509 mating chamfer (UND-008): chamfer must be >= r_undercut + 0.1 mm for flush seating; https://designcalculations.com/din-509-undercut/"
+}
+
+rule din509_hollow_shaft_guard {
+  for x in din509_hollow_shaft
+  where x.d_outer_mm > 0 and (x.form == "E" or x.form == "F")
+  check x.form != "F" or x.t_wall_remaining_mm >= 0.15 * x.d_outer_mm
+  say "DIN 509 thin-wall shaft (UND-009): forbid Form F when remaining wall < 0.15*d; https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/5/DIN%20509.PDF"
+}
+
+rule din509_bore_relief_wall {
+  for x in din509_bore_relief
+  where x.d_bore_mm > 0 and x.t1_mm > 0
+  check abs(x.d_groove_mm - (x.d_bore_mm + 2.0 * x.t1_mm)) <= 0.05 and x.t_wall_after_cut_mm >= max(0.15 * x.d_bore_mm, 3.0)
+  say "DIN 509 bore relief (UND-010): D_groove = D_bore + 2*t1 and residual wall >= max(0.15*D_bore, 3.0 mm); https://i7.antpedia.com/standard/files/pdfs_ora/20230613-DIN/DIN/5/DIN%20509.PDF"
+}
+
+rule din76_external_thread_undercut {
+  for x in din76_ext_relief
+  where x.pitch_mm > 0 and x.d3_minor_mm > 0 and (x.form == "A" or x.form == "B")
+  check x.d_g_mm < x.d3_minor_mm and x.g2_mm <= if(x.form == "A", 3.5, 2.5) * x.pitch_mm
+  say "DIN 76-1 external thread relief (UND-011): dg < d3 minor and g2 <= 3.5P (A) or 2.5P (B); https://api.pageplace.de/preview/DT0400.9783410274964_A35868027/preview-9783410274964_A35868027.pdf"
+}
+
+rule iso4755_din76_interchange {
+  for x in thread_relief_std
+  where x.pitch_mm > 0 and (x.standard == "ISO4755" or x.standard == "DIN76-1")
+  check not x.mixed_on_drawing and x.g2_mm <= if(x.standard == "ISO4755", if(x.short_form, 2.0, 3.0), if(x.short_form, 2.5, 3.5)) * x.pitch_mm
+  say "ISO 4755 vs DIN 76-1 (UND-012): do not mix standards; ISO 4755 caps g2 at 3.0P normal / 2.0P short; https://cdn.standards.iteh.ai/samples/10740/b7953908caa849b2a33b063a66c4dd8a/SIST-ISO-4755-1996.pdf"
+}
+
+rule din76_internal_thread_undercut {
+  for x in din76_int_relief
+  where (x.size == "M3" or x.size == "M5" or x.size == "M6" or x.size == "M8" or x.size == "M10" or x.size == "M12" or x.size == "M14") and (x.form == "C" or x.form == "D")
+  check x.d_g_mm >= if(x.size == "M3", 3.3, if(x.size == "M5", 5.3, if(x.size == "M6", 6.5, if(x.size == "M8", 8.5, if(x.size == "M10", 10.5, if(x.size == "M12", 12.5, 14.5)))))) and x.g_exit_mm >= if(x.form == "C", if(x.size == "M3", 2.7, if(x.size == "M5", 4.2, if(x.size == "M6", 5.2, if(x.size == "M8", 6.7, if(x.size == "M10", 7.8, if(x.size == "M12", 9.1, 10.3)))))), if(x.size == "M3", 2.0, if(x.size == "M5", 3.0, if(x.size == "M6", 3.7, if(x.size == "M8", 4.9, if(x.size == "M10", 5.6, if(x.size == "M12", 6.1, 7.3)))))))
+  say "DIN 76-1 internal relief (UND-013): Form C/D blind-tap dG H13 and exit width below minimum; https://www.sinbo-machining.com/wiki/reference/relief-undercut-chamfer/"
+}
+
+rule spigot_dual_land_relief {
+  for x in spigot_relief
+  where x.d_spigot_mm > 0 and x.spigot_len_mm > 0
+  check x.spigot_len_mm <= 0.5 * x.d_spigot_mm or (x.has_central_relief and x.recess_depth_mm >= 0.5 and x.flange_relief_present)
+  say "Dual-land spigot relief (UND-014): L > 0.5*D needs central recess >= 0.5 mm and flange relief; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/provisions-for-mounting-and-dismounting"
+}

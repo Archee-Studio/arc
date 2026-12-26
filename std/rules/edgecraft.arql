@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule stepped_shaft_fillet_ratio {
+  for x in edge_shaft_fillet
+  where x.d_small_mm > 0 and x.r_fillet_mm >= 0 and x.kt_bending > 0
+  check (x.r_fillet_mm / x.d_small_mm) >= 0.05 and (x.r_fillet_mm / x.d_small_mm) <= 0.10 and x.kt_bending <= 2.0
+  say "Stepped-shaft fillet (EDGE-001): r/d must sit in 0.05-0.10 with bending Kt <= 2.0; https://www.firgelliauto.com/blogs/engineering-calculators/stress-concentration-factor-calculator-stepped-shaft"
+}
+
+rule stepped_shaft_torsion_kts {
+  for x in edge_shaft_torsion
+  where x.d_small_mm > 0 and x.r_fillet_mm > 0 and x.a_t > 0
+  check x.kts_torsion <= 1.7 and abs(x.kts_torsion - (x.a_t * ((x.r_fillet_mm / x.d_small_mm)^x.b_t))) <= 0.05
+  say "Stepped-shaft torsion Kts (EDGE-002): Peterson Kts = A_t*(r/d)^b_t must stay <= 1.7; https://www.firgelliauto.com/blogs/engineering-calculators/stress-concentration-factor-calculator-stepped-shaft"
+}
+
+rule internal_corner_singularity {
+  for x in edge_internal_stress
+  where x.a_mm >= 0 and x.rho_mm >= 0
+  check (not x.internal_stress_bearing or (x.edge_type == "fillet" and x.rho_mm > 0.0)) and (x.rho_mm <= 0.0 or abs(x.kt_ellipse - (1.0 + 2.0 * sqrt(x.a_mm / max(x.rho_mm, 0.0001)))) <= 0.05)
+  say "Internal corner singularity (EDGE-003): stress-bearing internal corners require a fillet (no sharp 90 or 45 chamfer) and Kt = 1 + 2*sqrt(a/rho); https://www.neuralconcept.com/post/stress-concentration-mitigating-risk-factors-in-design-engineering"
+}
+
+rule cast_fillet_gasket_face {
+  for x in edge_cast_wall
+  where x.t_wall_mm > 0 and x.r_int_mm >= 0 and x.r_ext_mm >= 0
+  check x.r_int_mm >= 0.25 * x.t_wall_mm and x.r_int_mm <= (if(x.structural_load, 1.0, 0.5) * x.t_wall_mm) and if(x.gasket_mating_face, x.r_ext_mm == 0.0, abs(x.r_ext_mm - (x.r_int_mm + x.t_wall_mm)) <= 0.1)
+  say "Cast fillet & gasket face (EDGE-004): r_int 0.25-0.50*t_wall (1.0*t structural), never put external cast round on a gasket-mating flange (keep flat face, else R_ext = r_int + t_wall); https://cdn.standards.iteh.ai/samples/40495/29fba0fd844d421d80b957ce1a1a5899/ISO-8062-3-2007.pdf"
+}
+
+rule pocket_corner_tool_oversize {
+  for x in edge_pocket_corner
+  where x.r_tool_mm > 0 and x.d_endmill_mm > 0 and x.r_corner_mm >= 0
+  check x.r_corner_mm >= max(1.15 * x.r_tool_mm, 0.5 * x.d_endmill_mm + 0.5)
+  say "Pocket corner oversize (EDGE-005): vertical internal pocket radius >= max(1.15*r_tool, D/2 + 0.5 mm); https://www.fastpreci.com/blog/pocket-milling/"
+}
+
+rule pocket_depth_slenderness {
+  for x in edge_pocket_depth
+  where x.r_corner_mm > 0 and x.d_endmill_mm > 0 and x.h_pocket_mm >= 0
+  check (x.h_pocket_mm / x.r_corner_mm) <= 6.0 and (x.h_pocket_mm / x.d_endmill_mm) <= if(x.extended_reach, 6.0, 3.0)
+  say "Pocket depth limit (EDGE-006): H/r <= 6.0 and H/D <= 3.0 standard (6.0 extended reach); https://www.makerstage.com/resources/cnc-design-guidelines"
+}
+
+rule external_end_chamfer_rule {
+  for x in edge_turned_end
+  where x.feature_role == "shaft_end" or x.feature_role == "bore_entry" or x.feature_role == "mating_face" or x.feature_role == "thread_entry"
+  check x.edge_type == "chamfer" and if(x.general_entry, x.angle_deg == 45.0, x.angle_deg >= 15.0 and x.angle_deg <= 30.0)
+  say "External end chamfer (EDGE-007): shaft ends, bore entries, mating faces, thread entries need 45 deg chamfer (15-30 deg seal/press); https://www.rivcut.com/blog/chamfer-vs-fillet"
+}
+
+rule hub_chamfer_clears_fillet {
+  for x in edge_bore_clearance
+  where x.r_shaft_fillet_max_mm >= 0 and x.c_bore_mm >= 0
+  check x.c_bore_mm > x.r_shaft_fillet_max_mm
+  say "Bore chamfer clearance (EDGE-008): mating sleeve/gear/bearing bore chamfer MUST exceed r_shaft_fillet_max; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/general-bearing-knowledge/tolerances/chamfer-dimensions"
+}
+
+rule flat_face_chamfer_economy {
+  for x in edge_flat_economy
+  where x.external_flat_edge
+  check (x.fatigue_critical or x.ergonomic_grip or x.aero_flow) or x.edge_type == "chamfer_45deg"
+  say "Flat-face chamfer economy (EDGE-009): use 45 deg chamfer mill on non-critical external flat edges instead of ball-nose fillet; https://chinamachiningsolutions.com/fillet-vs-chamfer/"
+}
+
+rule pocket_floor_bullnose {
+  for x in edge_pocket_floor
+  where x.floor_fillet_mm >= 0
+  check if(x.sharp_flush_insert, x.has_relief_undercut and x.flat_endmill, x.floor_fillet_mm >= 0.5 and x.floor_fillet_mm <= 1.5)
+  say "Pocket floor fillet (EDGE-010): specify 0.5-1.5 mm bull-nose floor fillet unless flush square insert requires relief and flat endmill; https://vennatools.com/guides/end-mill-types/"
+}
+
+rule iso13715_minus_edge_limit {
+  for x in edge_burr_minus
+  where x.max_burr_mm >= 0
+  check x.edge_deviation_mm >= -0.5 and x.edge_deviation_mm <= -0.2 and x.max_burr_mm <= 0.0
+  say "ISO 13715 minus edge (EDGE-011): burr-free undercut requires deviation in [-0.5, -0.2] mm and zero outward burr; https://cdn.standards.iteh.ai/samples/27925/dda792f961ec431d9dd1a2e3908294e8/ISO-13715-2000.pdf"
+}
+
+rule iso13715_plus_edge_limit {
+  for x in edge_nonfunc_plus
+  where x.non_functional_edge
+  check x.edge_deviation_mm >= -0.2 and x.edge_deviation_mm <= 0.5
+  say "ISO 13715 plus/bilateral edge (EDGE-012): non-functional edges allow [-0.2, +0.5] mm tolerance to avoid manual deburring; https://specreview.in/blog/edge-break-burr-callout-iso-13715"
+}
+
+rule din6784_to_iso13715 {
+  for x in edge_drawing_std
+  where x.drawing_standard != ""
+  check x.drawing_standard != "DIN 6784"
+  say "DIN 6784 superseded (EDGE-013): migrate edge callouts from withdrawn DIN 6784 to ISO 13715; https://qualityforum.zeiss.com/migration/images/1125_cad718ab03258942de4de01b28242c05.pdf"
+}
+
+rule pocket_relief_insert_std {
+  for x in edge_pocket_relief
+  where x.d_endmill_mm > 0 and x.r_corner_mm >= 0
+  check if(x.sharp_square_insert, (x.relief_type == "dog_bone" or x.relief_type == "t_bone") and x.relief_dia_mm >= x.d_endmill_mm, x.r_corner_mm == 1.0 or x.r_corner_mm == 1.5 or x.r_corner_mm == 2.0 or x.r_corner_mm == 3.0 or x.r_corner_mm == 4.0 or x.r_corner_mm == 5.0 or x.r_corner_mm == 6.0 or x.r_corner_mm == 8.0 or x.r_corner_mm == 10.0)
+  say "Pocket corner relief (EDGE-014): use dog-bone/T-bone relief >= D_endmill for square inserts, else snap radius to standard metric catalog size; https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}

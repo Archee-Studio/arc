@@ -1,0 +1,5 @@
+revolve_slot_cnc	revolve + keyway -> dfm_cnc
+slot_asm	keyway -> dfm_asm
+support_asm	bearing -> dfm_asm
+mesh_bath_lube	gear + oil_bath -> lubrication
+mesh_bath_thermal	gear + oil_bath -> thermal

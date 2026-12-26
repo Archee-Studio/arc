@@ -1,0 +1,90 @@
+arc 0.1.0
+
+part bend_plane {
+  in span: length
+  in at_one: length
+  in hub: length
+  in collar: length
+  in next_hub: length
+  in start: torque
+  in one: torque
+  in one_turn: torque
+  in next: torque
+  in next_turn: torque
+  in end: torque
+  in seat_d: length
+  in one_d: length
+  in next_d: length
+  in stiffness: stress
+
+  let two = next_hub > 0 mm
+  let x1 = at_one - hub / 2
+  let x3 = at_one + hub / 2
+  let x4 = x3 + collar
+  let x5 = x4 + next_hub / 2
+  let x6 = x4 + next_hub
+  let after = one - one_turn
+  let reach = if(two, x5, span) - at_one
+  let goal = if(two, next, end)
+  let m1 = start + (one - start) * x1 / at_one
+  let m3 = after + (goal - after) * (x3 - at_one) / reach
+  let m4 = after + (goal - after) * (x4 - at_one) / reach
+  let m5 = if(two, next, m4)
+  let past = if(two, next - next_turn, m4)
+  let m6 = if(two, past + (end - past) * (x6 - x5) / (span - x5), m4)
+  a = bend_piece { length = x1, from = start, to = m1, d = seat_d, stiffness = stiffness }
+  b = bend_piece { length = hub / 2, from = m1, to = one, d = one_d, slope = a.turned, sag = a.sunk, stiffness = stiffness }
+  c = bend_piece { length = hub / 2, from = after, to = m3, d = one_d, slope = b.turned, sag = b.sunk, stiffness = stiffness }
+  e = bend_piece { length = collar, from = m3, to = m4, d = min(one_d, next_d), slope = c.turned, sag = c.sunk, stiffness = stiffness }
+  f = bend_piece { length = next_hub / 2, from = m4, to = m5, d = next_d, slope = e.turned, sag = e.sunk, stiffness = stiffness }
+  g = bend_piece { length = next_hub / 2, from = past, to = m6, d = next_d, slope = f.turned, sag = f.sunk, stiffness = stiffness }
+  h = bend_piece { length = span - x6, from = m6, to = end, d = seat_d, slope = g.turned, sag = g.sunk, stiffness = stiffness }
+  slope_back = -h.sunk / span
+  slope_front = h.turned + slope_back
+  slope_one = b.turned + slope_back
+  sag_one = b.sunk + slope_back * at_one
+  slope_next = f.turned + slope_back
+  sag_next = f.sunk + slope_back * x5
+}
+
+part bend_piece {
+  in length: length
+  in from: torque
+  in to: torque
+  in d: length
+  in slope = 0
+  in sag = 0 mm
+  in stiffness: stress
+
+  let hard = stiffness * pi * d^4 / 64
+  turned = slope + (from + to) * length / (2 * hard)
+  sunk = sag + slope * length + (2 * from + to) * length^2 / (6 * hard)
+}
+
+part shaft_bend {
+  about = "sag and slope of a stepped shaft on two bearings under one or two wheels, in two planes; shaft_plan uses it. cuts holds the bending moments at the bearings and just before each wheel, with the turn each wheel adds there; seat_d, one_d and next_d are the steps"
+  in span: length
+  in at_one: length
+  in hub: length
+  in collar = 0 mm
+  in next_hub = 0 mm
+  in cuts: record
+  in seat_d: length
+  in one_d: length
+  in next_d = one_d
+  in stiffness = 206 GPa
+
+  source = "moment over EI integrated twice along each step, the moment straight between loads"
+  let signs = { span = "l", at_one = "l_1", stiffness = "E", sag_one = "y_1", sag_next = "y_2", slope_one = "theta_1", slope_next = "theta_2", slope_back = "theta_s", slope_front = "theta_t", sag = "y", slope = "theta", seat_slope = "theta_o" }
+  up = bend_plane { span = span, at_one = at_one, hub = hub, collar = collar, next_hub = next_hub, start = cuts.up_start, one = cuts.up_one, one_turn = cuts.up_one_turn, next = cuts.up_next, next_turn = cuts.up_next_turn, end = cuts.up_end, seat_d = seat_d, one_d = one_d, next_d = next_d, stiffness = stiffness }
+  side = bend_plane { span = span, at_one = at_one, hub = hub, collar = collar, next_hub = next_hub, start = cuts.side_start, one = cuts.side_one, one_turn = cuts.side_one_turn, next = cuts.side_next, next_turn = cuts.side_next_turn, end = cuts.side_end, seat_d = seat_d, one_d = one_d, next_d = next_d, stiffness = stiffness }
+  sag_one = sqrt(up.sag_one^2 + side.sag_one^2)
+  sag_next = sqrt(up.sag_next^2 + side.sag_next^2)
+  slope_one = sqrt(up.slope_one^2 + side.slope_one^2)
+  slope_next = sqrt(up.slope_next^2 + side.slope_next^2)
+  slope_back = sqrt(up.slope_back^2 + side.slope_back^2)
+  slope_front = sqrt(up.slope_front^2 + side.slope_front^2)
+  sag = max(sag_one, sag_next)
+  slope = max(slope_one, slope_next)
+  seat_slope = max(slope_back, slope_front)
+}

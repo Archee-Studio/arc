@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule heatsink_optimal_fin_spacing {
+  for x in natural_fin_array
+  where x.g_m_s2 > 0 and x.beta_per_k > 0 and x.dt_k > 0 and x.l_m > 0 and x.nu_m2_s > 0 and x.alpha_m2_s > 0
+  check abs(x.s_opt_m - (2.714 * x.l_m / sqrt(sqrt((x.g_m_s2 * x.beta_per_k * x.dt_k * (x.l_m^3)) / (x.nu_m2_s * x.alpha_m2_s))))) <= max(0.0005, 0.02 * (2.714 * x.l_m / sqrt(sqrt((x.g_m_s2 * x.beta_per_k * x.dt_k * (x.l_m^3)) / (x.nu_m2_s * x.alpha_m2_s)))))
+  say "Optimal fin spacing (THM-001): S_opt mismatch with Bar-Cohen/Rohsenow 2.714*L/Ra_L^0.25; https://www.mdpi.com/2076-3417/15/21/11410"
+}
+
+rule heatsink_natural_fin_spacing_min {
+  for x in heatsink_fin
+  where x.convection == "natural"
+  check x.s_fin_mm >= 4.0
+  say "Natural convection fin gap (THM-002): S_fin < 4.0 mm chokes buoyancy draft (6-12 mm recommended); https://www.aluminumheatsink.com/why-fin-spacing-matters-for-natural-convection-cooling"
+}
+
+rule heatsink_forced_fin_spacing_window {
+  for x in heatsink_fin
+  where x.convection == "forced"
+  check x.s_fin_mm >= 2.0 and x.s_fin_mm <= 5.0
+  say "Forced convection fin gap (THM-003): keep S_fin within 2.0-5.0 mm (below 1.5 mm causes high pressure drop); https://www.kingkatech.com/heat-sink-fin-geometry-balancing-surface-area-vs-airflow-resistance.html"
+}
+
+rule heatsink_extruded_fin_aspect {
+  for x in heatsink_geometry
+  where x.process == "extruded" and x.t_fin_mm > 0
+  check (x.h_fin_mm / x.t_fin_mm) <= 10.0 and x.t_fin_mm >= 1.0
+  say "Extruded fin aspect ratio (THM-004): require H_fin/t_fin <= 10.0 and t_fin >= 1.0 mm; https://www.kingkatech.com/heat-sink-fin-geometry-balancing-surface-area-vs-airflow-resistance.html"
+}
+
+rule heatsink_skived_fin_aspect {
+  for x in heatsink_geometry
+  where x.process == "skived" and x.t_fin_mm > 0
+  check (x.h_fin_mm / x.t_fin_mm) <= 25.0 and x.t_fin_mm >= 0.2
+  say "Skived fin aspect ratio (THM-005): require H_fin/t_fin <= 25.0 and t_fin >= 0.2 mm; https://www.cofanthermal.com/wp-content/uploads/2025/08/Cofan_skived_fin_heatsink.pdf"
+}
+
+rule plate_fin_thermal_efficiency {
+  for x in plate_fin_thermal
+  where x.h_w_m2k > 0 and x.perimeter_m > 0 and x.k_w_mk > 0 and x.a_c_m2 > 0 and x.h_fin_m > 0 and x.t_fin_m >= 0
+  check ((2.718281828459045^(2.0 * min(sqrt((x.h_w_m2k * x.perimeter_m) / (x.k_w_mk * x.a_c_m2)) * (x.h_fin_m + x.t_fin_m / 2.0), 20.0))) - 1.0) / (((2.718281828459045^(2.0 * min(sqrt((x.h_w_m2k * x.perimeter_m) / (x.k_w_mk * x.a_c_m2)) * (x.h_fin_m + x.t_fin_m / 2.0), 20.0))) + 1.0) * (sqrt((x.h_w_m2k * x.perimeter_m) / (x.k_w_mk * x.a_c_m2)) * (x.h_fin_m + x.t_fin_m / 2.0))) >= 0.70
+  say "Plate-fin efficiency (THM-006): eta_f = tanh(m*L_c)/(m*L_c) below 0.70 target; https://en.wikipedia.org/wiki/Fin_(extended_surface)"
+}
+
+rule heatsink_baseplate_thickness {
+  for x in heatsink_base
+  where x.t_fin_mm > 0
+  check x.t_base_mm >= max(3.0, 1.5 * x.t_fin_mm)
+  say "Heatsink base thickness (THM-007): require t_base >= max(3.0, 1.5*t_fin) mm for lateral spreading; https://www.kingkatech.com/heat-sink-fin-geometry-balancing-surface-area-vs-airflow-resistance.html"
+}
+
+rule enclosure_required_airflow {
+  for x in enclosure_airflow
+  where x.p_watts > 0 and x.dt_c > 0 and x.dt_f > 0
+  check x.q_fan_rated_cfm >= 1.25 * ((3.17 * x.p_watts) / x.dt_f) and x.q_fan_rated_m3h >= 1.25 * ((3.1 * x.p_watts) / x.dt_c)
+  say "Enclosure airflow sizing (THM-008): fan rated flow must be >= 1.25*(3.17*P/dT_F) CFM and >= 1.25*(3.1*P/dT_C) m^3/h; https://ecothermgroup.com/how-to-calculate-airflow-for-electronics-cooling/"
+}
+
+rule enclosure_vent_open_area {
+  for x in enclosure_vent
+  where x.a_total_mm2 > 0
+  check (x.a_open_mm2 / x.a_total_mm2) >= 0.50
+  say "Enclosure vent open area (THM-009): A_open/A_total below 0.50 floor (0.50-0.60 stamped, 0.85-0.95 wire guard); https://techcompass.sanyodenki.com/en/training/cooling/fan_tips/002/index.html"
+}
+
+rule fan_obstruction_clearance {
+  for x in fan_clearance
+  where x.d_fan_mm > 0
+  check x.clearance_mm >= 0.5 * x.d_fan_mm
+  say "Fan axial clearance (THM-010): obstruction clearance below 0.5*D_fan (1.0*D_fan preferred); https://www.newark.com/pdfs/techarticles/hoffman/thermalManagementForEnclosures.pdf"
+}
+
+rule tim_gap_pad_compression {
+  for x in thermal_gap_pad
+  where x.t_nom_mm > 0
+  check ((x.t_nom_mm - x.t_gap_actual_mm) / x.t_nom_mm) >= 0.15 and ((x.t_nom_mm - x.t_gap_actual_mm) / x.t_nom_mm) <= 0.30
+  say "TIM gap pad compression (THM-011): strain outside 0.15-0.30 window risks air gaps or PCB/die stress; https://www.mouser.com/pdfDocs/lt-8116-brochure-thermal-interface-materials-selection-guide.pdf"
+}
+
+rule tim_blt_impedance_check {
+  for x in thermal_pad_blt
+  where x.t_nom_mm > 0 and x.strain >= 0 and x.strain < 1.0
+  check abs(x.blt_mm - x.t_nom_mm * (1.0 - x.strain)) <= 0.005 and x.r_th_30pct <= x.r_th_20pct and x.r_th_20pct <= x.r_th_10pct and x.r_th_10pct > 0
+  say "TIM BLT and impedance (THM-012): BLT must match t_nom*(1-strain) and impedance must not rise with compression; https://datasheets.tdx.henkel.com/BERGQUIST-GAP-PAD-TGP-A2000-en_GL.pdf"
+}
+
+rule jedec_jesd51_2_enclosure {
+  for x in thermal_test_env
+  where x.test_env == "JESD51-2"
+  check x.length_m == 0.3 and x.width_m == 0.3 and x.height_m == 0.3
+  say "JEDEC JESD51-2 enclosure (THM-013): still-air test box must be 0.3 x 0.3 x 0.3 m (~1 cu ft); https://www.electronics-cooling.com/2019/11/jedec-thermal-standards-developing-a-common-understanding/"
+}

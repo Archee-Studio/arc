@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule breather_vent_pinholes {
+  for x in breather_vents
+  where x.d_vent_mm > 0
+  check x.n_holes >= 2 and x.n_holes <= 6 and x.d_vent_mm >= 2.0 and x.d_vent_mm <= 4.0 and x.off_silhouette_deg >= 15.0
+  say "Breather vent pinholes (BRH-001): 2-6 holes, 2.0-4.0 mm dia, clocked >= 15 deg off silhouette per GN 7403; https://www.elesa-ganter.in/siteassets/PDF/EN/GN%207403.pdf"
+}
+
+rule breather_baffle_overlap {
+  for x in breather_baffle
+  where x.d_vent_mm > 0
+  check x.baffle_overlap_mm >= 1.5 * x.d_vent_mm and not x.direct_line_of_sight and x.has_drain_return_hole
+  say "Breather internal baffle (BRH-002): overlap >= 1.5*d_vent, no line of sight, and drain-back path required; https://www.ytmshop.fi/Download/22277/Trico%20Watchdog%20valintaohjeet%20englanniksi.pdf"
+}
+
+rule breather_cap_pressure {
+  for x in breather_cap
+  where x.delta_p_bar >= 0
+  check x.cap_overhang_mm >= 2.0 and x.delta_p_bar <= 0.20
+  say "Breather cap & pressure delta (BRH-003): overhang >= 2.0 mm and internal delta_P <= 0.20 bar (0.30 abs max); https://www.elesa-ganter.in/siteassets/PDF/EN/GN%207403.pdf"
+}
+
+rule breather_port_sizing {
+  for x in breather_port
+  where x.oil_volume_l > 0
+  check if(x.oil_volume_l < 5.0, x.port_thread == "G1/8" or x.port_thread == "G1/4", if(x.oil_volume_l <= 50.0, x.port_thread == "G3/8" or x.port_thread == "G1/2", x.port_thread == "G3/4" or x.port_thread == "G1"))
+  say "Breather port sizing (BRH-004): <5L G1/8-G1/4, 5-50L G3/8-G1/2, >50L G3/4-G1; https://www.ytmshop.fi/Download/22277/Trico%20Watchdog%20valintaohjeet%20englanniksi.pdf"
+}
+
+rule din7603_sealing_ring {
+  for x in din7603_ring
+  where (x.form == "A" or x.form == "C") and x.thread_od_mm >= 8.0 and x.thread_od_mm <= 48.0
+  check x.single_use and x.ring_id_mm >= x.thread_od_mm + 0.2 and x.ring_od_mm <= x.collar_od_mm and x.s_mm == if(x.form == "A", if(x.thread_od_mm <= 10.0, 1.0, if(x.thread_od_mm <= 22.0, 1.5, 2.0)), if(x.thread_od_mm <= 10.0, 1.5, if(x.thread_od_mm <= 22.0, 2.0, 2.5)))
+  say "DIN 7603 sealing ring (BRH-005): ID >= d+0.2, OD <= collar, Form A/C thickness match, single-use; https://live-catalog.jwwinco.com/pdf/winco/us/7603.pdf?dispositiontype=attachment"
+}
+
+rule din76_plug_undercut_flush {
+  for x in plug_thread_relief
+  where x.pitch_mm > 0 and x.ring_s_mm > 0 and (x.form == "A" or x.form == "B")
+  check x.g2_mm <= if(x.form == "A", 3.5, 2.5) * x.pitch_mm and x.neck_drop_mm <= 0.8 * x.ring_s_mm
+  say "Plug thread relief flush (BRH-006): g2 <= 3.5P (A) / 2.5P (B) and neck drop <= 0.8*s_gasket per DIN 76-1; https://baer.tools/en/blog/thread-relief-what-is-it-actually"
+}
+
+rule dipstick_mount_angle {
+  for x in oil_dipstick_mount
+  where x.angle_deg > 0
+  check x.angle_deg >= 30.0 and x.angle_deg <= 45.0 and x.boss_normal_to_stick and x.has_seal_washer
+  say "Dipstick mounting angle (BRH-007): 30-45 deg from horizontal, normal boss, and seal washer; https://www.flender.com/en/media-download/media/ba7300"
+}
+
+rule dipstick_oil_level_band {
+  for x in oil_level_band
+  where x.z_max_mm > x.z_min_mm
+  check (x.z_max_mm - x.z_min_mm) >= 10.0 and x.z_min_mm >= x.z_sump_floor_mm + 15.0 and x.z_max_mm <= x.z_lowest_ball_center_mm
+  say "Oil level band (BRH-008): band >= 10 mm, z_min >= floor+15 mm, z_max <= lowest bearing ball center; https://www.flender.com/en/media-download/media/ba5058-01"
+}
+
+rule sight_glass_gn743 {
+  for x in sight_glass_mount
+  where x.wall_mm > 0
+  check x.din3852_match and x.has_radial_oring_groove and x.temp_c <= 100.0 and (x.wall_mm >= 4.0 or x.has_locknut_gn7430)
+  say "GN 743 sight glass (BRH-009): DIN 3852 bore, captive O-ring, <= 100 C, locknut if wall < 4 mm; https://www.elesa-ganter.nl/static/uploads/pictures/original/datasheets/EN/GN%20743.pdf"
+}
+
+rule drain_plug_din908_910 {
+  for x in drain_plug_din908
+  where x.thread == "M10x1" or x.thread == "M12x1.5" or x.thread == "M16x1.5" or x.thread == "M20x1.5" or x.thread == "M26x1.5" or x.thread == "M33x2" or x.thread == "M42x2"
+  check x.d2_mm == if(x.thread == "M10x1", 14, if(x.thread == "M12x1.5", 17, if(x.thread == "M16x1.5", 21, if(x.thread == "M20x1.5", 25, if(x.thread == "M26x1.5", 31, if(x.thread == "M33x2", 39, 49)))))) and x.thread_len_mm >= if(x.thread == "M10x1", 8, if(x.thread == "M12x1.5", 12, if(x.thread == "M16x1.5", 12, if(x.thread == "M20x1.5", 14, 16)))) and x.s_mm == if(x.thread == "M10x1", 5, if(x.thread == "M12x1.5", 6, if(x.thread == "M16x1.5", 8, if(x.thread == "M20x1.5", 10, if(x.thread == "M26x1.5", 12, if(x.thread == "M33x2", 17, 22)))))) and x.wrench_swing_mm >= 1.2 * x.s_mm
+  say "DIN 908 drain plug (BRH-010): collar d2, thread length i, hex s, and swing >= 1.2*s mismatch; https://www.elesa.com/siteassets/PDF/PDF_EN/DIN%20908.pdf"
+}
+
+rule sump_floor_slope {
+  for x in sump_floor_drain
+  where x.slope_deg >= 0
+  check x.slope_deg >= 1.0 and x.slope_deg <= 3.0 and x.drain_at_lowest
+  say "Sump floor slope (BRH-011): 1-3 deg (2-3 preferred) toward drain at lowest elevation; https://www.flender.com/en/media-download/media/ba7300"
+}
+
+rule drain_boss_geometry {
+  for x in drain_plug_boss
+  where x.d_thread_mm > 0 and x.washer_od_mm > 0 and (x.material == "iron" or x.material == "Al")
+  check x.d_boss_mm >= max(x.washer_od_mm + 4.0, 1.5 * x.d_thread_mm) and x.face_perp_deg <= 0.1 and x.thread_depth_mm >= if(x.material == "Al", 1.5, 1.0) * x.d_thread_mm
+  say "Drain plug boss (BRH-012): D_boss >= max(washer+4, 1.5d), perp <= 0.1 deg, depth >= 1.0d iron / 1.5d Al; https://www.elesa.com/siteassets/PDF/PDF_EN/DIN%20908.pdf"
+}
+
+rule magnetic_plug_clearance {
+  for x in magnetic_drain_plug
+  where x.tip_clearance_mm >= 0
+  check x.tip_clearance_mm >= 15.0
+  say "Magnetic plug tip clearance (BRH-013): maintain >= 15 mm from gear swept envelope (10 mm hard floor); https://www.flender.com/en/media-download/media/ba7300"
+}
+
+rule inspection_cover_design {
+  for x in inspection_opening
+  where x.center_dist_mm > 0 and x.d_bolt_mm > 0
+  check x.opening_span_mm >= 0.25 * x.center_dist_mm and x.gasket_mm >= 1.0 and x.gasket_mm <= 2.0 and x.bolt_pitch_mm <= 6.0 * x.d_bolt_mm and x.breather_at_highest_point
+  say "Inspection cover (BRH-014): span >= 0.25*CD, gasket 1-2 mm, pitch <= 6d, apex breather; https://www.flender.com/en/media-download/media/ba5058-01"
+}

@@ -1,0 +1,48 @@
+arc 0.1.0
+
+part angle_bar {
+  about = "an L bar, bent if bend is given"
+  in leg: length
+  in thickness: length
+  in length: length
+  in bend = 0 mm
+
+  let outside = if(bend > 0 mm, bend + thickness, 0 mm)
+  bar = extrude {
+    outline = [[0 mm, 0 mm, outside], [leg, 0 mm], [leg, thickness], [thickness, thickness, bend], [thickness, leg], [0 mm, leg]]
+    length = length
+  }
+}
+
+part channel {
+  about = "a U bar"
+  in height: length
+  in width: length
+  in web: length
+  in flange: length
+  in length: length
+
+  let top = height - flange
+  bar = extrude {
+    outline = [[0 mm, 0 mm], [width, 0 mm], [width, flange], [web, flange], [web, top], [width, top], [width, height], [0 mm, height]]
+    length = length
+  }
+}
+
+part beam {
+  about = "an I beam"
+  in height: length
+  in width: length
+  in web: length
+  in flange: length
+  in length: length
+
+  let y = width / 2
+  let z = height / 2
+  let w = web / 2
+  let f = z - flange
+  bar = extrude {
+    outline = [[-y, -z], [y, -z], [y, -f], [w, -f], [w, f], [y, f], [y, z], [-y, z], [-y, f], [-w, f], [-w, -f], [-y, -f]]
+    length = length
+  }
+}

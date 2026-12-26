@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule flange_bolt_min_pitch {
+  for x in bolted_flange
+  where x.d_bolt_mm > 0
+  check x.pitch_mm >= 3.0 * x.d_bolt_mm
+  say "Flange min bolt pitch (FLG-001): center-to-center pitch must be >= 3.0*d_bolt for tool clearance; https://philadelphia.edu.jo/academics/mgogazeh/uploads/DESIGN%202%20CH%208.pdf"
+}
+
+rule flange_bolt_max_pitch {
+  for x in bolted_flange
+  where x.d_bolt_mm > 0 and x.is_gasketed
+  check x.pitch_mm <= 6.0 * x.d_bolt_mm
+  say "Flange max bolt pitch (FLG-002): gasketed pitch must be <= 6.0*d_bolt to prevent bowing/leakage per EN 1591-1; https://red-bag.com/home-en/news/782-2022-08-18-en-1591-1-widely-spaced-bolts.html"
+}
+
+rule flange_asme_max_bolt_spacing {
+  for x in asme_flange
+  where x.d_bolt_mm > 0 and x.t_flange_mm > 0 and x.gasket_m >= 0
+  check x.pitch_mm <= 2.0 * x.d_bolt_mm + (6.0 * x.t_flange_mm) / (x.gasket_m + 0.5)
+  say "ASME VIII bolt spacing (FLG-003): pitch exceeds B_smax = 2*a + 6*t/(m + 0.5); https://pveng.com/wp-content/uploads/2017/07/11110c-1_code_calculations.pdf"
+}
+
+rule flange_bolt_edge_distance {
+  for x in bolted_flange
+  where x.d_bolt_mm > 0
+  check x.edge_distance_mm >= 1.5 * x.d_bolt_mm
+  say "Flange edge distance (FLG-004): edge distance must be >= 1.5*d_bolt (hard min 1.25*d_bolt) against tear-out; https://philadelphia.edu.jo/academics/mgogazeh/uploads/DESIGN%202%20CH%208.pdf"
+}
+
+rule flange_thickness_ratio {
+  for x in bolted_flange
+  where x.d_bolt_mm > 0
+  check x.t_flange_mm >= 1.2 * x.d_bolt_mm and x.t_flange_mm <= 1.5 * x.d_bolt_mm
+  say "Flange thickness ratio (FLG-005): preliminary t_flange within 1.2-1.5*d_bolt prior to EN 1591 rotation check; https://ped-online.com/codes_and_stardards/en-1591/"
+}
+
+rule din7190_roughness_smoothing {
+  for x in interference_fit
+  where x.rz_shaft_mm >= 0 and x.rz_hub_mm >= 0
+  check abs(x.delta_eff_mm - (x.delta_nom_mm - 0.8 * (x.rz_shaft_mm + x.rz_hub_mm))) <= 0.001
+  say "DIN 7190 smoothing loss (FLG-006): delta_eff = delta_nom - 0.8*(Rz_shaft + Rz_hub); https://www.mechanixcalc.com/guides/press-fit-interference-fit"
+}
+
+rule din7190_lame_contact_pressure {
+  for x in interference_fit
+  where x.d_fit_mm > 0 and x.d_hub_od_mm > x.d_fit_mm and x.d_shaft_id_mm >= 0 and x.d_shaft_id_mm < x.d_fit_mm and x.e_hub_mpa > 0 and x.e_shaft_mpa > 0
+  check abs(x.p_contact_mpa - (x.delta_eff_mm / (x.d_fit_mm * ((((x.d_hub_od_mm^2) + (x.d_fit_mm^2)) / ((x.d_hub_od_mm^2) - (x.d_fit_mm^2)) + x.nu_hub) / x.e_hub_mpa + (((x.d_fit_mm^2) + (x.d_shaft_id_mm^2)) / ((x.d_fit_mm^2) - (x.d_shaft_id_mm^2)) - x.nu_shaft) / x.e_shaft_mpa)))) <= 0.5
+  say "DIN 7190 contact pressure (FLG-007): Lame p = delta_eff / (d*(C_h + C_s)) mismatch; https://www.baouch.fr/en/blog/ajustement-serre-frettage-calcul/"
+}
+
+rule din7190_torque_slip_capacity {
+  for x in interference_fit
+  where x.p_contact_mpa > 0 and x.d_fit_mm > 0 and x.length_mm > 0 and x.mu > 0 and x.s_r > 0
+  check x.t_design_n_mm <= (x.mu * x.p_contact_mpa * pi * (x.d_fit_mm^2) * x.length_mm / 2.0) / x.s_r
+  say "DIN 7190 torque capacity (FLG-008): T_design exceeds (mu*p*pi*d^2*L/2)/S_r; https://www.eassistant.eu/fileadmin/dokumente/eassistant/etc/HTMLHandbuch/en/eAssistantHandbch15.html"
+}
+
+rule din7190_hub_bore_yield {
+  for x in interference_fit
+  where x.p_contact_mpa > 0 and x.d_hub_od_mm > x.d_fit_mm and x.d_fit_mm > 0 and x.s_p > 0
+  check sqrt(((x.p_contact_mpa * ((x.d_hub_od_mm^2) + (x.d_fit_mm^2)) / ((x.d_hub_od_mm^2) - (x.d_fit_mm^2)))^2) + (x.p_contact_mpa * ((x.d_hub_od_mm^2) + (x.d_fit_mm^2)) / ((x.d_hub_od_mm^2) - (x.d_fit_mm^2))) * x.p_contact_mpa + (x.p_contact_mpa^2)) <= (x.rp02_mpa / x.s_p)
+  say "DIN 7190 hub yield (FLG-009): von Mises sqrt(sigma_t^2 - sigma_t*sigma_r + sigma_r^2) at bore exceeds R_p02/S_p; https://doc.fva-service.de/knowledgebase/en/root-interference-fit.html"
+}
+
+rule din7190_shrink_fit_delta_t {
+  for x in shrink_fit
+  where x.alpha_hub_per_k > 0 and x.d_fit_mm > 0
+  check x.delta_t_k >= (x.u_max_mm + x.clearance_mm) / (x.alpha_hub_per_k * x.d_fit_mm)
+  say "Shrink-fit delta-T (FLG-010): delta_T must be >= (U_max + clearance)/(alpha_hub*d); https://www.inductionheatingtreatment.com/knowledge/shrink-fit-heating-temperature/"
+}
+
+rule shrink_fit_temp_cap {
+  for x in shrink_fit
+  where x.is_standard_bearing or x.is_qt_steel_hub
+  check (not x.is_standard_bearing or x.t_heat_c <= 120.0) and (not x.is_qt_steel_hub or x.t_heat_c <= 250.0)
+  say "Shrink-fit temp cap (FLG-011): standard bearings <= 120 C, Q&T steel hubs <= 250 C; https://www.inductionheatingtreatment.com/knowledge/shrink-fit-heating-temperature/"
+}
+
+rule thermal_expansion_mismatch {
+  for x in thermal_shaft_housing
+  where x.l_shaft_mm > 0 and x.l_housing_mm > 0
+  check abs(x.delta_l_net_mm - ((x.alpha_s_per_k * x.l_shaft_mm * x.dt_s_k) - (x.alpha_h_per_k * x.l_housing_mm * x.dt_h_k))) <= 0.005
+  say "Thermal expansion mismatch (FLG-012): delta_L_net = alpha_s*L_s*dT_s - alpha_h*L_h*dT_h; https://www.skf.com/group/products/rolling-bearings/roller-bearings/carb-toroidal-roller-bearings/design-considerations"
+}
+
+rule bearing_axial_float_margin {
+  for x in thermal_shaft_housing
+  where x.l_shaft_mm > 0
+  check x.axial_float_avail_mm >= 2.0 * abs(x.delta_l_net_mm)
+  say "Axial float margin (FLG-013): non-locating bearing seat requires >= 2.0*abs(delta_L_net); https://www.skf.com/group/products/rolling-bearings/roller-bearings/carb-toroidal-roller-bearings/design-considerations"
+}

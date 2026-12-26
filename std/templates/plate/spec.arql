@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule plate_thickness_min {
+  for p in plate
+  check p.thick >= 8 mm
+  say "adapter plate must remain flat under fastener preload"
+}
+
+need N1 {
+  must = "adapter plate retains minimum stiffness thickness"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "plate_thickness_min"
+}

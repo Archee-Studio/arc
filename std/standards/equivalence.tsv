@@ -1,0 +1,175 @@
+from_ref	relation	to_ref	domain	note
+TCVN 7285:2003	IDT	ISO 5457:1999	drafting	identical adoption of ISO sheet sizes and layout
+TCVN 3821:2008	IDT	ISO 7200:2004	drafting	identical adoption of ISO title block fields
+TCVN 3821:1983	SUPERSEDED_BY	TCVN 3821:2008	drafting	legacy title block replaced by ISO-harmonized edition
+TCVN 7286:2003	IDT	ISO 5455:1979	drafting	identical adoption of ISO scales
+TCVN 7287:2003	IDT	ISO 6433:1983	drafting	identical adoption of ISO item references
+TCVN 8-20:2002	IDT	ISO 128-20:1996	lines	identical adoption of ISO basic line conventions
+TCVN 8-24:2002	IDT	ISO 128-24:1999	lines	identical adoption of ISO mechanical drawing lines
+TCVN 8-30:2003	IDT	ISO 128-30:2001	projection	identical adoption of ISO view conventions
+TCVN 8-40:2003	IDT	ISO 128-40:2001	projection	identical adoption of ISO cut and section conventions
+TCVN 8-50:2005	IDT	ISO 128-50:2001	projection	identical adoption of ISO hatch area conventions
+TCVN 2244:1999	IDT	ISO 286-1:2010	fits	harmonized ISO limits and fits basis
+TCVN 2245:1999	IDT	ISO 286-2:2010	fits	harmonized ISO tolerance class tables
+TCVN 2263-1:2007	IDT	ISO 2768-1:1989	gen_tol	identical adoption of ISO general linear and angular tolerances
+TCVN 2263-2:2007	IDT	ISO 2768-2:1989	gen_tol	identical adoption of ISO general geometrical tolerances
+TCVN 3886:1984	SUPERSEDED_BY	TCVN 2263-2:2007	gen_tol	legacy general geometrical tolerances replaced
+TCVN 5906:2007	IDT	ISO 1101:2017	gdt	harmonized ISO GD&T tolerancing (via ISO 1101:2004)
+TCVN 5707:2007	IDT	ISO 1302:2002	roughness	identical adoption of ISO surface texture indication
+TCVN 5707:1993	SUPERSEDED_BY	TCVN 5707:2007	roughness	legacy surface roughness indication replaced
+TCVN 5120:2007	IDT	ISO 4287:1997	roughness	identical adoption of ISO surface profile terms
+TCVN 2511:2007	IDT	ISO 12085:1996	roughness	identical adoption of ISO motif roughness parameters
+TCVN 1916:1995	MOD	ISO 898-1:2013	fasteners	technical requirements harmonized with ISO 898 family
+TCVN 189:1985	SUPERSEDED_BY	TCVN 10866:2015	fasteners	legacy hexagon bolt standard replaced
+TCVN 10866:2015	IDT	ISO 4014:2011	fasteners	identical adoption of ISO hexagon head bolts
+TCVN 2258-77	SUPERSEDED_BY	TCVN 7585:2006	gears	legacy GOST-lineage basic rack replaced by ISO 53 adoption
+TCVN 7585:2006	IDT	ISO 53:1998	gears	identical adoption of ISO 53 basic rack
+TCVN 2248-77	MOD	ISO 261:1998	threads	legacy GOST-lineage metric thread dimensions aligned to ISO 261
+TCVN 4216:1986	MOD	ISO 773:1969	keys	parallel guide keys aligned with ISO 773 series
+TCVN 142-88	MOD	ISO 3:1973	drafting	preferred numbers aligned with ISO 3 Renard series
+TCVN 1659-75	SUPERSEDED_BY	TCVN 1659:2008	materials	legacy metal designation replaced by updated reissue
+TCVN 1659:2008	NEQ	ISO 185:2019	materials	designation principles cover cast iron grades including GX/GC
+TCVN 1765-75	MOD	GOST 380-2005	materials	CT3 ordinary structural steel follows GOST St3 lineage
+TCVN 1766-75	MOD	GOST 1050-2013	materials	C45 quality carbon steel follows GOST 45 lineage
+DIN EN ISO 5457	IDT	ISO 5457:1999	drafting	identical European/German adoption
+DIN EN ISO 7200	IDT	ISO 7200:2004	drafting	identical European/German adoption
+DIN ISO 128-20	IDT	ISO 128-20:1996	lines	identical adoption
+DIN ISO 128-30	IDT	ISO 128-30:2001	projection	identical adoption
+DIN ISO 286-1	IDT	ISO 286-1:2010	fits	identical adoption
+DIN ISO 286-2	IDT	ISO 286-2:2010	fits	identical adoption
+DIN ISO 2768-1	IDT	ISO 2768-1:1989	gen_tol	identical adoption
+DIN ISO 2768-2	IDT	ISO 2768-2:1989	gen_tol	identical adoption
+DIN 7168	SUPERSEDED_BY	DIN ISO 2768-1	gen_tol	legacy DIN 7168 withdrawn in favor of ISO 2768
+DIN EN ISO 1101	IDT	ISO 1101:2017	gdt	identical adoption
+DIN EN ISO 1302	IDT	ISO 1302:2002	roughness	identical adoption
+DIN 13-1	MOD	ISO 261:1998	threads	coarse metric thread selection
+DIN 103-1	MOD	ISO 2901:2016	threads	trapezoidal metric thread profiles
+DIN EN ISO 4014	IDT	ISO 4014:2011	fasteners	identical adoption
+DIN 931	SUPERSEDED_BY	DIN EN ISO 4014	fasteners	legacy DIN 931 replaced by EN ISO 4014
+DIN 933	SUPERSEDED_BY	ISO 4017:2014	fasteners	legacy DIN 933 replaced by ISO 4017
+DIN 912	SUPERSEDED_BY	ISO 4762:2004	fasteners	legacy DIN 912 replaced by ISO 4762
+DIN 934	SUPERSEDED_BY	ISO 4032:2012	fasteners	legacy DIN 934 replaced by ISO 4032
+DIN 125-1	SUPERSEDED_BY	ISO 7089:2000	fasteners	legacy DIN 125-1 replaced by ISO 7089
+DIN 625-1	MOD	ISO 15:2017	bearings	radial deep groove ball bearing boundary dimensions
+DIN 720	MOD	ISO 355:2007	bearings	tapered roller bearing boundary dimensions
+DIN 867	MOD	ISO 53:1998	gears	basic rack tooth profile for cylindrical gears
+DIN 3960	MOD	ISO 1328-1:2013	gears	legacy gear geometry reference
+DIN 6885-1	MOD	ISO 773:1969	keys	parallel keys and keyways
+DIN 6888	MOD	ISO 3912:1977	keys	woodruff keys
+DIN 3760	MOD	ISO 6194-1:2007	seals	rotary shaft lip seals
+DIN 3771-1	MOD	ISO 3601-1:2012	seals	O-ring dimensions
+DIN 332-1	MOD	ISO 6411:1982	drafting	center holes 60 degree form
+DIN EN 1561	IDT	ISO 185:2019	materials	grey cast iron classification
+DIN EN 1563	IDT	ISO 1083:2018	materials	ductile cast iron classification
+DIN EN 10025-2	MOD	ISO 630-2:2021	materials	general structural steels
+DIN EN 10083-2	MOD	ISO 683-1:2016	materials	non-alloy quenching and tempering steels
+ASME Y14.1-2020	NEQ	ISO 5457:1999	drafting	inch sheet sizes vs ISO A series
+ASME Y14.2-2014	NEQ	ISO 128-20:1996	lines	ASME line conventions vs ISO 128
+ASME Y14.3-2020	NEQ	ISO 128-30:2001	projection	third-angle projection default vs first-angle
+ASME Y14.5-2018	NEQ	ISO 1101:2017	gdt	envelope principle vs ISO independency principle
+ANSI Y14.5M-1994	SUPERSEDED_BY	ASME Y14.5-2018	gdt	legacy ANSI edition replaced by ASME Y14.5
+ASME B4.2-1978	MOD	ISO 286-1:2010	fits	preferred metric limits and fits
+ANSI B4.1-1967	NEQ	ISO 286-1:2010	fits	inch cylindrical fits (RC/LC/LT/LN/FN)
+ASME B46.1-2019	MOD	ISO 4287:1997	roughness	surface texture parameters
+ASME B1.1-2019	NEQ	ISO 261:1998	threads	inch unified screw threads vs metric ISO
+ASME B1.13M-2005	MOD	ISO 261:1998	threads	metric screw threads M profile
+ASME B18.2.3.1M	MOD	ISO 4014:2011	fasteners	metric hex cap screws
+ASME B18.2.1-2012	NEQ	ISO 4014:2011	fasteners	inch hex bolts vs metric ISO 4014
+ASME B18.3-2012	NEQ	ISO 4762:2004	fasteners	inch socket head cap screws
+ASME B18.2.2-2015	NEQ	ISO 4032:2012	fasteners	inch hex nuts
+ASME B17.1-1967	NEQ	ISO 773:1969	keys	inch keys and keyseats
+ASME B17.2-1967	NEQ	ISO 3912:1977	keys	woodruff keys inch series
+JIS B 0001:2019	MOD	ISO 5457:1999	drafting	mechanical drawing conventions (third-angle default)
+JIS Z 8312:1999	IDT	ISO 128-20:1996	lines	identical adoption
+JIS Z 8316:1999	MOD	ISO 128-30:2001	projection	third-angle projection preference
+JIS B 0401-1:2016	IDT	ISO 286-1:2010	fits	identical adoption
+JIS B 0401-2:2016	IDT	ISO 286-2:2010	fits	identical adoption
+JIS B 0405:1991	IDT	ISO 2768-1:1989	gen_tol	identical adoption
+JIS B 0021:1998	MOD	ISO 1101:2017	gdt	geometrical tolerancing aligned with ISO
+JIS B 0031:2003	IDT	ISO 1302:2002	roughness	identical adoption
+JIS B 0601:2013	IDT	ISO 4287:1997	roughness	identical adoption
+JIS B 0205-1:2001	IDT	ISO 68-1:1998	threads	identical adoption
+JIS B 0205-2:2001	IDT	ISO 261:1998	threads	identical adoption
+JIS B 1180:2014	MOD	ISO 4014:2011	fasteners	hex bolts with minor national annexes
+JIS B 1176:2014	MOD	ISO 4762:2004	fasteners	socket head cap screws
+JIS B 1181:2014	MOD	ISO 4032:2012	fasteners	hexagon nuts
+JIS B 1256:2008	MOD	ISO 7089:2000	fasteners	plain washers
+JIS B 1512:2011	MOD	ISO 15:2017	bearings	rolling bearing boundary dimensions
+JIS B 1518:2013	IDT	ISO 281:2007	bearings	identical adoption
+JIS B 1701-1:2012	MOD	ISO 53:1998	gears	basic rack tooth profile
+JIS B 1301:1996	MOD	ISO 773:1969	keys	parallel keys
+JIS B 2402-1:2013	MOD	ISO 6194-1:2007	seals	rotary shaft lip seals
+JIS G 5501:1995	MOD	ISO 185:2019	materials	grey cast iron castings
+JIS G 5502:2001	MOD	ISO 1083:2018	materials	ductile cast iron castings
+JIS G 3101:2020	MOD	ISO 630-2:2021	materials	SS400 general structural steel
+JIS G 4051:2016	MOD	ISO 683-1:2016	materials	S45C machine structural carbon steel
+GB/T 14689:2008	MOD	ISO 5457:1999	drafting	sheet layout with wider binding margin
+GB/T 17450:1998	IDT	ISO 128-20:1996	lines	identical adoption
+GB/T 17451:1998	MOD	ISO 128-30:2001	projection	first-angle view conventions
+GB/T 1800.1:2020	IDT	ISO 286-1:2010	fits	identical adoption
+GB/T 1800.2:2020	IDT	ISO 286-2:2010	fits	identical adoption
+GB/T 1804:2000	IDT	ISO 2768-1:1989	gen_tol	identical adoption
+GB/T 1182:2018	IDT	ISO 1101:2017	gdt	identical adoption
+GB/T 131:2006	IDT	ISO 1302:2002	roughness	identical adoption
+GB/T 193:2003	IDT	ISO 261:1998	threads	identical adoption
+GB/T 5782:2016	MOD	ISO 4014:2011	fasteners	hex bolts with minor size differences
+GB/T 70.1:2008	MOD	ISO 4762:2004	fasteners	socket head cap screws
+GB/T 6170:2015	MOD	ISO 4032:2012	fasteners	hexagon nuts
+GB/T 273.3:2020	MOD	ISO 15:2017	bearings	radial bearing boundary dimensions
+GB/T 1356:2001	IDT	ISO 53:1998	gears	identical adoption
+GB/T 1096:2003	MOD	ISO 773:1969	keys	parallel keys
+GB/T 13871.1:2007	IDT	ISO 6194-1:2007	seals	identical adoption
+GB/T 9439:2010	MOD	ISO 185:2019	materials	grey cast iron
+GB/T 700:2006	MOD	ISO 630-2:2021	materials	Q235 structural steel
+GB/T 699:2015	MOD	ISO 683-1:2016	materials	45 quality carbon steel
+GOST 2.301-68	MOD	ISO 5457:1999	drafting	ESKD sheet formats
+GOST 2.303-68	MOD	ISO 128-20:1996	lines	ESKD line conventions
+GOST 2.305-2008	MOD	ISO 128-30:2001	projection	ESKD views and sections
+GOST 2.307-2011	MOD	ISO 129-1:2018	drafting	ESKD dimensioning rules
+GOST 25346-2013	MOD	ISO 286-1:2010	fits	ESKD/ISO limits and fits basis
+GOST 25347-2013	MOD	ISO 286-2:2010	fits	ESKD/ISO tolerance tables
+GOST 30893.1-2002	IDT	ISO 2768-1:1989	gen_tol	identical adoption
+GOST 2.308-2011	MOD	ISO 1101:2017	gdt	ESKD form and location tolerances
+GOST 2.309-73	MOD	ISO 1302:2002	roughness	ESKD surface roughness marks
+GOST 24705-2004	MOD	ISO 261:1998	threads	metric screw threads
+GOST 7798-70	NEQ	ISO 4014:2011	fasteners	GOST hex bolts differ in wrench sizes
+GOST 5915-70	NEQ	ISO 4032:2012	fasteners	GOST hex nuts differ in wrench sizes
+GOST 13755-2015	MOD	ISO 53:1998	gears	basic rack profile
+GOST 23360-78	MOD	ISO 773:1969	keys	parallel keys
+GOST 8752-79	NEQ	ISO 6194-1:2007	seals	rubber shaft lip seals
+GOST 1412-85	MOD	ISO 185:2019	materials	grey cast iron SCh series
+GOST 380-2005	MOD	ISO 630-2:2021	materials	common quality carbon steel
+GOST 1050-2013	MOD	ISO 683-1:2016	materials	quality carbon structural steel
+BS 8888:2020	MOD	ISO 5457:1999	drafting	British documentation umbrella standard
+BS 4500	SUPERSEDED_BY	BS EN ISO 286-1	fits	legacy BS 4500 replaced by BS EN ISO 286-1
+BS EN ISO 286-1	IDT	ISO 286-1:2010	fits	identical adoption
+BS EN ISO 2768-1	IDT	ISO 2768-1:1989	gen_tol	identical adoption
+BS EN ISO 1101	IDT	ISO 1101:2017	gdt	identical adoption
+BS 3643-1:2007	MOD	ISO 261:1998	threads	metric screw threads
+BS EN ISO 4014	IDT	ISO 4014:2011	fasteners	identical adoption
+BS 4235-1:1972	MOD	ISO 773:1969	keys	metric parallel keys
+BS EN 1561	IDT	ISO 185:2019	materials	grey cast iron
+KS B 0001:2019	MOD	ISO 5457:1999	drafting	mechanical drawing standard
+KS B 0401:2016	IDT	ISO 286-1:2010	fits	identical adoption
+KS B 0412:2015	IDT	ISO 2768-1:1989	gen_tol	identical adoption
+KS B 0608:2014	MOD	ISO 1101:2017	gdt	geometrical tolerancing
+KS B 0201:2017	MOD	ISO 261:1998	threads	metric coarse screw threads
+KS B 1002:2016	MOD	ISO 4014:2011	fasteners	hexagon head bolts
+KS B 1311:2016	MOD	ISO 773:1969	keys	parallel keys
+KS D 4301:2015	MOD	ISO 185:2019	materials	grey iron castings
+IS 10711:2001	IDT	ISO 5457:1999	drafting	identical adoption
+IS 919-1:2014	IDT	ISO 286-1:2010	fits	identical adoption
+IS 2102-1:1993	IDT	ISO 2768-1:1989	gen_tol	identical adoption
+IS 8000-1:1985	MOD	ISO 1101:2017	gdt	geometrical tolerancing
+IS 4218-1:2001	IDT	ISO 68-1:1998	threads	identical adoption
+IS 1364-1:2018	MOD	ISO 4014:2011	fasteners	hexagon head bolts
+IS 2048:1983	MOD	ISO 773:1969	keys	parallel keys
+IS 210:2009	MOD	ISO 185:2019	materials	grey iron castings
+NF E 04-502	IDT	ISO 5457:1999	drafting	identical adoption
+NF E 02-100	MOD	ISO 286-1:2010	fits	limits and fits
+NF EN ISO 2768-1	IDT	ISO 2768-1:1989	gen_tol	identical adoption
+NF EN ISO 1101	IDT	ISO 1101:2017	gdt	identical adoption
+NF E 03-001	MOD	ISO 68-1:1998	threads	metric screw threads
+NF EN ISO 4014	IDT	ISO 4014:2011	fasteners	identical adoption
+NF E 22-175	MOD	ISO 773:1969	keys	parallel keys
+NF EN 1561	IDT	ISO 185:2019	materials	grey cast iron

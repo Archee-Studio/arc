@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule blind_tapped_hole_depth {
+  for x in blind_tapped_hole
+  where x.pitch_mm > 0 and x.d_drill_mm > 0 and (x.tip_angle_deg == 118.0 or x.tip_angle_deg == 135.0)
+  check x.l_drill_mm >= x.l_thread_mm + (if(x.is_roll_form, 2.5, 3.0) * x.pitch_mm) + (if(x.tip_angle_deg == 118.0, 0.3, 0.2) * x.d_drill_mm)
+  say "Blind tapped hole depth (THD-BLD-01): L_drill >= L_thread + tap_lead (3P cut / 2.5P roll) + drill cone (0.30*D 118 deg / 0.20*D 135 deg); https://asprototypes.com/blind-holes-in-machining/"
+}
+
+rule thread_runout_din76 {
+  for x in thread_runout
+  where x.pitch_mm > 0 and (x.runout_type == "normal" or x.runout_type == "short")
+  check x.e_runout_mm >= if(x.runout_type == "normal", 2.5 * x.pitch_mm, 2.0 * x.pitch_mm)
+  say "DIN 76-1 thread runout (THD-RUN-01): e1 >= 2.5*P (normal), e2 >= 2.0*P (short); https://api.pageplace.de/preview/DT0400.9783410274964_A35868027/preview-9783410274964_A35868027.pdf"
+}
+
+rule thread_undercut_din76 {
+  for x in thread_undercut
+  where x.pitch_mm > 0 and (x.undercut_type == "C" or x.undercut_type == "D")
+  check x.width_g_mm >= if(x.undercut_type == "C", 3.5 * x.pitch_mm, 2.5 * x.pitch_mm) and x.d_g_tol == "h13"
+  say "DIN 76-1 thread undercut (THD-UND-01): g1 >= 3.5*P (Type C), g2 >= 2.5*P (Type D), d_g h13; https://api.pageplace.de/preview/DT0400.9783410274964_A35868027/preview-9783410274964_A35868027.pdf"
+}
+
+rule thread_engagement_by_material {
+  for x in thread_engagement
+  where x.d_mm > 0 and x.pitch_mm > 0 and (x.host_material == "steel" or x.host_material == "cast_iron" or x.host_material == "brass_bronze" or x.host_material == "aluminum" or x.host_material == "plastics")
+  check x.l_e_mm >= if(x.host_material == "steel", 1.0, if(x.host_material == "cast_iron" or x.host_material == "brass_bronze", 1.5, if(x.host_material == "aluminum", 2.0, 2.5))) * x.d_mm and (x.l_e_mm / x.pitch_mm) >= 3.0
+  say "Thread engagement length (THD-ENG-01): L_e >= k_mat*d (1.0 steel, 1.5 cast iron/brass, 2.0 Al, 2.5 plastics) and >= 3 full threads; https://www.ecomfasteners.com/pages/thread-engagement-chart"
+}
+
+rule thread_stripping_safety_h28 {
+  for x in thread_strip_check
+  where x.f_bolt_tensile_n > 0 and x.a_t_mm2 > 0 and x.k_n_max_mm > 0 and x.threads_per_mm > 0 and x.e_s_min_mm > x.k_n_max_mm
+  check x.l_e_mm >= (2.0 * x.a_t_mm2) / (pi * x.k_n_max_mm * (0.5 + 0.57735 * x.threads_per_mm * (x.e_s_min_mm - x.k_n_max_mm))) and x.f_strip_n >= 1.0 * x.f_bolt_tensile_n
+  say "Thread stripping check (THD-ENG-02): FED-STD-H28/2B shear engagement L_e and F_strip >= F_bolt_tensile; https://www.ecomfasteners.com/pages/thread-engagement-chart"
+}
+
+rule bolt_thread_protrusion {
+  for x in bolt_protrusion
+  where x.pitch_mm > 0
+  check x.protrusion_mm >= if(x.is_locknut, 3.0, 2.0) * x.pitch_mm and x.protrusion_mm <= 10.0 * x.pitch_mm
+  say "Bolt thread protrusion (THD-STK-01): stick-out >= 2*P (hex nut) or >= 3*P (locknut), <= 10*P per DIN 78 / NASA-STD-5020; https://www.boltscience.com/pages/shortbolting.htm"
+}
+
+rule dowel_pin_fit_selection {
+  for x in dowel_pin_fit
+  where x.duty == "permanent" or x.duty == "removable"
+  check x.hole_process == "reamed_H7" and ((x.duty == "permanent" and x.fit_pair == "H7/m6") or (x.duty == "removable" and x.fit_pair == "H7/h6")) and x.entry_chamfer_mm >= 0.2 and x.entry_chamfer_mm <= 0.5 and x.entry_chamfer_deg == 45.0
+  say "Dowel pin fit (DWL-FIT-01): reamed H7 bore with H7/m6 permanent (ISO 8734) or H7/h6 removable (ISO 2338), 0.2-0.5 mm x 45 deg entry chamfer; https://www.rivcut.com/resources/dowel-pin-chart"
+}
+
+rule dowel_pin_engagement_depth {
+  for x in dowel_engagement
+  where x.d_mm > 0
+  check x.eng_base_mm >= 1.5 * x.d_mm and x.eng_mate_mm >= 1.5 * x.d_mm and (not x.is_blind or x.blind_extra_depth_mm >= 0.5)
+  say "Dowel pin engagement (DWL-ENG-01): >= 1.5*d per side and >= 0.5 mm blind hole bottom clearance per ISO 2338/8734; https://www.rivcut.com/resources/dowel-pin-chart"
+}
+
+rule dowel_pin_layout_spacing {
+  for x in dowel_layout
+  where x.d_mm > 0 and x.t_flange_mm > 0
+  check x.edge_dist_mm >= 1.5 * x.d_mm and x.inter_pin_mm >= 3.0 * x.d_mm and x.spread_mm >= 3.0 * x.t_flange_mm and (not x.two_pin_tight or x.uses_diamond_pin)
+  say "Dowel pin layout (DWL-SPC-01): edge >= 1.5*d, pitch >= 3.0*d, spread >= 3*t_flange, use diamond pin to avoid binding; https://baoshengindustry.com/resources/cnc-machining/dowel-pin-hole-tolerance/"
+}
+
+rule blind_dowel_air_vent {
+  for x in blind_dowel_vent
+  where x.is_blind and x.is_press_fit
+  check x.has_flat_vent_dowel or x.has_cross_vent_hole or x.is_iso8735_pull_dowel
+  say "Blind dowel air vent (DWL-VNT-01): press-fit blind holes require flat vent dowel, cross vent hole, or ISO 8735 pull dowel; https://www.rivcut.com/resources/dowel-pin-chart"
+}
+
+rule hex_socket_radial_clearance {
+  for x in socket_clearance
+  where x.od_socket_1_mm > 0
+  check x.center_to_wall_mm >= (x.od_socket_1_mm / 2.0) + 2.0 and (not x.has_neighbor or x.center_to_center_mm >= ((x.od_socket_1_mm + x.od_socket_2_mm) / 2.0) + 2.0)
+  say "Hex socket clearance (TL-SKT-01): center-to-wall >= OD/2 + 2.0 mm and center-to-center >= (OD1+OD2)/2 + 2.0 mm per DIN 3124 / ISO 2725-1; https://www.roymech.co.uk/Useful_Tables/Screws/Head_Clearances.html"
+}
+
+rule shcs_counterbore_iso4762 {
+  for x in cap_screw_counterbore
+  where x.d_head_max_mm > 0 and x.h_head_mm > 0
+  check x.c_bore_d_mm >= x.d_head_max_mm + 1.0 and x.c_depth_mm >= x.h_head_mm
+  say "SHCS counterbore (TL-CB-01): C_bore >= D_head_max + 1.0 mm and C_depth >= H_head per ISO 4762 / DIN 974-1; https://premsaindustries.com/en/resources/counterbore-countersink-chart"
+}
+
+rule open_end_wrench_swing {
+  for x in open_wrench_access
+  where x.across_flats_mm > 0
+  check x.jaw_offset_deg == 15.0 and x.swing_arc_deg >= 30.0 and x.head_thickness_mm <= 0.75 * x.across_flats_mm
+  say "Open-end wrench swing (TL-OEN-01): 15 deg jaw offset, >= 30 deg flipped swing arc, e_max <= 0.75*s per ISO 10102:2018 / DIN 3110; https://cdn.standards.iteh.ai/samples/71906/c5532dadd50841c38ba4695e0ca52e4e/ISO-10102-2018.pdf"
+}

@@ -1,0 +1,36 @@
+arc 0.1.0
+
+use std/hole
+
+part plate {
+  in length = 180 mm
+  in width = 120 mm
+  in thick = 12 mm
+  in edge = 20 mm
+  in bolt_d = 9 mm
+
+  material = "Al 6061"
+  dossier = { layout = "brief" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 3.2",
+    views = ["front", "top", "left"],
+    marks = [
+      { face = "body.bottom", datum = "A" },
+      { face = "body.front", datum = "B" },
+      { face = "body.left", datum = "C" },
+      { face = "datum_pins.bore.side", tolerance = "position", value = 0.1 mm, to = ["A", "B", "C"], round = true },
+    ],
+  }
+
+  body = block { length = length, width = width, height = thick, round = 8 mm, corners = ["upright"] }
+  corners = counterbore { d = bolt_d, depth = thick, head_d = 15 mm, head_depth = 6 mm }
+  join corners in body.top { left = edge, right = edge, front = edge, back = edge }
+
+  datum_pins = hole { d = 8 mm @ H7, depth = thick }
+  join datum_pins in body.top { centred = true, pitch = [80 mm, 0], count = [2, 1] }
+
+  check thick > 6 mm, "plate must hold counterbore seat cleanly"
+  check length > 2 * edge + 40 mm, "edge distance must clear corner fasteners"
+}

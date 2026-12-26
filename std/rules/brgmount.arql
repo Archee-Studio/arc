@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule operating_clearance_positive {
+  for x in brg_op_clearance
+  where x.delta0_um >= 0
+  check abs(x.delta_op_um - (x.delta0_um - x.delta_f_um - x.delta_t_um)) <= 0.5 and x.delta_op_um >= 0.0
+  say "Operating clearance (BRGM-001): delta_op = delta0 - delta_f - delta_t must stay >= 0 um; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-execution/selecting-internal-clearance-or-preload/initial-internal-clearance/reduction-interference-fits"
+}
+
+rule fit_clearance_reduction {
+  for x in brg_fit_reduction
+  where x.eff_int_shaft_um >= 0 and x.eff_int_housing_um >= 0
+  check abs(x.delta_f_um - (x.f_inner * x.eff_int_shaft_um + x.f_outer * x.eff_int_housing_um)) <= 0.5 and (not x.solid_steel_shaft or abs(x.f_inner - 0.8) <= 0.05)
+  say "Fit clearance reduction (BRGM-002): delta_f mismatch or solid steel shaft f_inner != ~0.8; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-execution/selecting-internal-clearance-or-preload/initial-internal-clearance/reduction-interference-fits"
+}
+
+rule thermal_clearance_reduction {
+  for x in brg_thermal_clearance
+  where x.d_raceway_mm > 0 and x.dt_c >= 0
+  check abs(x.delta_t_um - (0.0115 * x.dt_c * x.d_raceway_mm)) <= max(1.0, 0.08 * x.delta_t_um)
+  say "Thermal clearance drop (BRGM-003): delta_t = ~0.0115-0.012 * dT * D_m um mismatch; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-execution/selecting-internal-clearance-or-preload/initial-internal-clearance/reduction-temp-difference"
+}
+
+rule clearance_class_c3_c4 {
+  for x in brg_clearance_class
+  where x.clearance_class == "CN" or x.clearance_class == "C3" or x.clearance_class == "C4"
+  check (x.delta0_cn_min_um - x.delta_f_um - x.delta_t_um) > 0.0 or (x.clearance_class == "C3" or x.clearance_class == "C4")
+  say "ISO 5753 clearance class (BRGM-004): negative CN operating clearance mandates C3 or C4; https://www.zqmbearings.com/blog/c3-bearing-clearance/"
+}
+
+rule rigid_roller_misalignment {
+  for x in roller_misalignment
+  where x.misalignment_arcmin >= 0 and (x.kind == "trb" or x.kind == "crb")
+  check x.misalignment_arcmin <= 4.0
+  say "Rigid roller slope (BRGM-005): TRB/CRB misalignment exceeds 2-4 arcmin limit; https://www.timken.com/wp-content/uploads/2016/10/Timken-Engineering-Manual_10424.pdf"
+}
+
+rule dgbb_misalignment_limit {
+  for x in dgbb_misalignment
+  where x.misalignment_arcmin >= 0
+  check x.misalignment_arcmin <= if(x.normal_tight_load, 2.0, 10.0)
+  say "DGBB misalignment (BRGM-006): exceeds 2 arcmin tight/normal or 10 arcmin light C3 limit; http://dicksonbearings.ie/dbdocument/2388/Deep%20Groove%20Ball%20Bearings.pdf"
+}
+
+rule acbb_pair_misalignment_limit {
+  for x in acbb_pair_misalignment
+  where x.misalignment_arcmin >= 0 and (x.arrangement == "DB" or x.arrangement == "DF")
+  check x.misalignment_arcmin <= if(x.arrangement == "DB", 2.0, 4.0)
+  say "ACBB pair misalignment (BRGM-007): exceeds 2 arcmin DB or 4 arcmin DF limit; http://dicksonbearings.ie/dbdocument/2388/Deep%20Groove%20Ball%20Bearings.pdf"
+}
+
+rule srb_misalignment_limit {
+  for x in srb_misalignment
+  where x.misalignment_deg >= 0
+  check x.misalignment_deg <= if(x.contact_sealed, 0.5, 2.5)
+  say "SRB misalignment (BRGM-008): exceeds 0.5 deg sealed or 2.5 deg open limit; https://www.skf.com/group/products/rolling-bearings/roller-bearings/spherical-roller-bearings/general-bearing-specifications"
+}
+
+rule iso286_shaft_fit_rotating {
+  for x in brg_shaft_fit
+  where x.load_class == "light_normal" or x.load_class == "normal_heavy" or x.load_class == "heavy_shock"
+  check if(x.load_class == "light_normal", x.shaft_tol == "j5" or x.shaft_tol == "k5" or x.shaft_tol == "k6", if(x.load_class == "normal_heavy", x.shaft_tol == "m5" or x.shaft_tol == "m6", x.shaft_tol == "n6" or x.shaft_tol == "p6"))
+  say "ISO 286 shaft fit (BRGM-009): rotating inner ring fit too loose or mismatched for load class; https://ntnamericas.com/wp-content/uploads/2020/03/brgfits.pdf"
+}
+
+rule iso286_housing_fit_condition {
+  for x in brg_housing_fit
+  where x.load_state == "stationary_float" or x.load_state == "stationary_locating" or x.load_state == "rotating_light" or x.load_state == "rotating_heavy"
+  check if(x.load_state == "stationary_float", x.housing_tol == "H7" or x.housing_tol == "G7", if(x.load_state == "stationary_locating", x.housing_tol == "J7" or x.housing_tol == "K7", if(x.load_state == "rotating_light", x.housing_tol == "M7", x.housing_tol == "N7" or x.housing_tol == "P7")))
+  say "ISO 286 housing fit (BRGM-010): bore tolerance mismatched for outer-ring load rotation; https://ntnamericas.com/wp-content/uploads/2020/03/brgfits.pdf"
+}
+
+rule bearing_seat_it_and_finish {
+  for x in brg_seat_geometry
+  where x.shaft_ra_um >= 0
+  check x.shaft_it_grade <= 6 and x.shaft_shoulder_it_grade <= 5 and x.housing_it_grade <= 7 and x.housing_shoulder_it_grade <= 6 and x.shaft_ra_um <= 0.8
+  say "Bearing seat accuracy (BRGM-011): require IT6/IT7 size, IT5/IT6 shoulder runout, Ra <= 0.8 um; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/tolerances-for-bearing-seats-and-abutments"
+}
+
+rule inner_ring_hoop_stress_limit {
+  for x in brg_hoop_stress
+  where x.d_outer_mm > 0 and x.d_inner_mm >= 0 and x.sigma_hoop_mpa >= 0
+  check x.sigma_hoop_mpa <= 130.0 and ((x.d_inner_mm / x.d_outer_mm) <= 0.5 or x.compliance_checked)
+  say "Inner-ring hoop stress (BRGM-012): exceeds 130 MPa or hollow shaft di/d > 0.5 unchecked; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/tolerances-for-bearing-seats-and-abutments/tolerances-for-seats-on-hollow-shafts"
+}
+
+rule grease_housing_fill_ratio {
+  for x in brg_grease_fill
+  where x.fill_pct >= 0 and (x.speed_regime == "normal" or x.speed_regime == "high" or x.speed_regime == "very_low_contaminated")
+  check if(x.speed_regime == "normal", x.fill_pct >= 30.0 and x.fill_pct <= 50.0, if(x.speed_regime == "high", x.fill_pct >= 15.0 and x.fill_pct <= 30.0, x.fill_pct >= 60.0 and x.fill_pct <= 80.0))
+  say "Grease fill ratio (BRGM-013): 30-50% normal, 15-30% high speed, never > 60% standard; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/lubrication/determining-grease-quantities"
+}
+
+rule oil_bath_static_level {
+  for x in brg_oil_bath_level
+  where x.tol_mm > 0
+  check abs(x.oil_level_mm - x.lowest_element_center_mm) <= x.tol_mm and (not x.high_speed or x.oil_level_mm <= x.lowest_element_center_mm)
+  say "Oil-bath level (BRGM-014): static level must sit at lowest rolling element center (never above at high speed); https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/lubrication/selecting-a-suitable-oil"
+}

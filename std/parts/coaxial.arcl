@@ -1,0 +1,96 @@
+arc 0.1.0
+
+use std/bearing
+use std/casing
+use std/gearbox
+use std/key
+use std/ring
+use std/spline
+use std/support
+
+part inline_shaft {
+  about = "the input or output shaft line of a coaxial split_housing (casing_size with inline): one bearing in the end wall under an open cover, the other in the centre support, both of one size, with keys, oil rings, seal and shims, every length taken from the housing. side = back is the input, side = front the output; from is measured from the inner wall of that side to the wheel. Give sized from a shaft_plan with drive = back for both and inside = the free length from its own wall to the centre support (casing_size shows it as near_inside and far_inside), and bearings, seat, keys and end come from the loads. Join shaft.back on base.bore_one with at = start, the front one also with flip = true, and the wheel, bored to one_bore with its keyway by = key_d, on shaft.one with at = -2 mm"
+  in housing: part
+  in side = "back"
+  in sized = {
+    size = "", taper = false, hub = 0 mm, hub_d = 0 mm, keys = 1, next = 0 mm, from = 10 mm, collar = 8 mm, drive = "back", end_d = 0 mm, end_length = 0 mm, end_keys = 1
+    spline = "", end_spline = "", fit = "k6", inside = 0 mm, span = 0 mm, depth = 1 m, steel = "C45", state = "usual"
+  } assumed "no loads given, so nothing shows that this shaft, its bearings and keys hold; give sized from a shaft_plan"
+  in size = sized.size
+  in hub = sized.hub
+  in hub_d = sized.hub_d
+  in keys = sized.keys
+  in from = sized.from
+  in collar = sized.collar
+  in end_d = sized.end_d
+  in end_length = sized.end_length
+  in end_keys = sized.end_keys
+  in spline = sized.spline
+  in end_spline = sized.end_spline
+  in fit = sized.fit
+  in shim = 1 mm
+  in play = 0.3 mm assumed "set with the shims; take it from the table of the bearing maker"
+  dossier = { why = "input and output turn at different speeds on one axis, so they are two shafts that end beside each other in the centre support; an oil ring beside each bearing carries the axial push of the wheel and keeps the oil out of the grease, without it the wheel would slide along the shaft" }
+
+  cad = { open = [{ of = "end_key", view = "left", r = 0.62 * end_d }] }
+  ball = bearing_size { size = size }
+  d = ball.d
+  outside = ball.outside
+  width = ball.width
+  let back = side == "back"
+  let oil = 10 mm
+  let ring_out = if(back, housing.first.outside, housing.front_outside)
+  let inner_out = if(back, housing.inline.near, housing.inline.far)
+  let pocket = if(back, housing.inline.near_wide, housing.inline.far_wide)
+  let face = if(back, housing.inline.from, housing.inside - housing.inline.from - housing.inline.wide)
+  inset = housing.depth - oil - width
+  sides = shoulder_size { d = d, outside = outside }
+  step_d = hub_d + 2 * max(3 mm, 0.07 * hub_d)
+  let out = -open.cap.thick - shim - open.past
+  start = if(back, out, housing.width - hub_at - 2 mm)
+  hub_at = housing.depth + from
+  hub_end = hub_at + hub + collar
+  inner_at = housing.depth + face + pocket - width
+  span = inner_at - inset
+  at_one = hub_at + hub / 2 - inset - width / 2
+  at_end = out - inset - width / 2 - end_length / 2
+  teeth = spline_size { size = if(spline == "", "8x42x48", spline) }
+  one_bore = if(spline == "", hub_d, teeth.root - 1 mm)
+  check back or side == "front", "side is back for the input shaft or front for the output shaft"
+  check housing.coaxial == 1, "this shaft ends in the centre support of a coaxial housing; give casing_size inline"
+  check outside == ring_out and outside == inner_out, "the bearing does not have the outside of the two bores it sits in; give casing_size the outside of this bearing on its side of the first axis"
+  check not sized.taper, "an inline_shaft runs on ball bearings; give shaft_plan kind = ball"
+  check sized.next == 0 mm and sized.drive == "back", "an inline_shaft carries one wheel and leaves the housing at its own wall; give its shaft_plan drive = back and no second wheel"
+  check sized.inside == 0 mm or (size == sized.size and hub == sized.hub and from == sized.from and collar == sized.collar and hub_d >= sized.hub_d and end_d >= sized.end_d and keys >= sized.keys and end_keys >= sized.end_keys and spline == sized.spline and end_spline == sized.end_spline and fit == sized.fit), "this shaft is not the one its loads were worked out for; change it in the shaft_plan, so the sums follow"
+  check housing.depth <= sized.depth, "the housing holds the bearings further out than the loads were worked out for; give shaft_plan this depth"
+  check sized.span == 0 mm or abs(span - sized.span) <= 0.1 mm, "the bearings do not stand as far apart as in the sums of this shaft; give shaft_plan as inside what casing_size shows: near_inside for the input, far_inside for the output"
+  check abs(pocket - width - oil) <= 0.1 mm, "the seat in the centre support holds the bearing and, before it, the disc of its oil ring; give casing_size the width of this bearing plus 10 mm in inline"
+  check inset >= 6 mm, "the bearing is too wide for this seat; give the housing a deeper seat"
+  check hub_d > d, "the wheel does not pass over the bearing seat; use a thicker wheel seat or a smaller bearing"
+  check inner_at - hub_end >= oil + 3 mm, "the wheel runs into the centre support; move the support away with from in inline and make inside larger"
+  check end_d > 0 mm and end_length > 0 mm and end_d < d, "give the shaft end a diameter under the bearing seat, and a length"
+
+  key_d = hub_d
+  shaft = line_shaft {
+    d = d, hub_d = hub_d, hub = hub, step_d = step_d, collar = collar, next = 0 mm, next_d = hub_d
+    back_length = hub_at + 2 mm - out, front_length = max(inner_at + width - hub_end, 2 mm)
+    front_out = false, back_out = true, end_d = end_d, end_length = end_length
+    keys = keys, end_keys = end_keys, key_d = key_d, spline = spline, end_spline = end_spline, fit = fit, material = sized.steel, state = sized.state
+  }
+  key = key { d = hub_d, length = shaft.key_length, by = key_d }
+  join key in shaft.one.side { at = shaft.key_at, lift = key.proud, count = keys }
+  end_key = key { d = end_d, length = shaft.end_key_length, open = "near", by = key_d }
+  join end_key in shaft.back_end.side { lift = end_key.proud, count = end_keys }
+  let clamp = min(outside - 2 mm, max(sides.shaft_d, step_d))
+  ring = oil_ring { bore = d, hub_d = sides.shaft_d, clamp_d = clamp, outside = outside, length = oil + from, recess = oil, wet = housing.fluid }
+  join ring on shaft.back { at = inset + width - out }
+  let rest = max(inner_at - hub_end, oil + 3 mm)
+  guard = oil_ring { bore = d, hub_d = sides.shaft_d, clamp_d = clamp, outside = outside, length = rest, recess = oil, wet = housing.fluid }
+  join guard on shaft.back { at = hub_end - out, flip = true }
+  outer = bearing { size = size }
+  inner = bearing { size = size }
+  join outer on shaft.back { at = inset - out }
+  join inner on shaft.back { at = inner_at - out }
+  open = open_end { d = d, outside = outside, inset = inset, shim = shim, play = play, into = housing.into }
+  join open.cap.plate on shaft.back { at = -open.cap.thick - shim - out }
+}

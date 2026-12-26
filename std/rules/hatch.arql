@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule hatch_primary_angle {
+  for x in hatch_angle
+  where x.edge_angle_deg >= 0 and x.edge_angle_deg <= 180
+  check if(abs(x.edge_angle_deg - 45.0) <= 10.0, x.theta_deg == 30.0 or x.theta_deg == 60.0, x.theta_deg == 45.0)
+  say "Primary hatch angle (HAT-001): use 45 deg default, or 30/60 deg within 10 deg of an edge per ISO 128-50; https://cdn.standards.iteh.ai/samples/24240/aa3e220f4e2644c4a192c655dc10add8/ISO-128-50-2001.pdf"
+}
+
+rule hatch_adjacent_opposite {
+  for x in hatch_adjacent_pair
+  where x.theta_a_deg != 0 and x.theta_b_deg != 0
+  check (x.theta_a_deg * x.theta_b_deg) < 0 or abs(abs(x.theta_b_deg - x.theta_a_deg) - 90.0) <= 0.1
+  say "Adjacent part hatch direction (HAT-002): touching parts must reverse hatch sign or rotate 90 deg per ISO 128-50; https://cdn.standards.iteh.ai/samples/24240/aa3e220f4e2644c4a192c655dc10add8/ISO-128-50-2001.pdf"
+}
+
+rule hatch_three_part_junction {
+  for x in hatch_triple_junction
+  where x.pitch_a_mm > 0 and x.pitch_b_mm > 0 and x.pitch_c_mm > 0
+  check (x.theta_a_deg != x.theta_b_deg or max(x.pitch_a_mm, x.pitch_b_mm) / min(x.pitch_a_mm, x.pitch_b_mm) >= 1.33 or x.phase_ab_offset) and (x.theta_b_deg != x.theta_c_deg or max(x.pitch_b_mm, x.pitch_c_mm) / min(x.pitch_b_mm, x.pitch_c_mm) >= 1.33 or x.phase_bc_offset) and (x.theta_a_deg != x.theta_c_deg or max(x.pitch_a_mm, x.pitch_c_mm) / min(x.pitch_a_mm, x.pitch_c_mm) >= 1.33 or x.phase_ac_offset)
+  say "Three-part junction hatch (HAT-003): pairwise distinct angle, pitch ratio >= 1.33, or phase offset per ISO 128-50; https://cdn.standards.iteh.ai/samples/24240/aa3e220f4e2644c4a192c655dc10add8/ISO-128-50-2001.pdf"
+}
+
+rule hatch_disjoint_island_uniform {
+  for x in hatch_same_part_islands
+  where x.same_part
+  check x.theta_i_deg == x.theta_j_deg and x.pitch_i_mm == x.pitch_j_mm and x.width_i_mm == x.width_j_mm
+  say "Disjoint island hatch (HAT-004): same part must keep identical angle, pitch, and width across views per ISO 128-50; https://cdn.standards.iteh.ai/samples/24240/aa3e220f4e2644c4a192c655dc10add8/ISO-128-50-2001.pdf"
+}
+
+rule hatch_line_weight_ratio {
+  for x in hatch_line_style
+  where x.d_thick_mm > 0
+  check x.iso_line_type == "01.1.5" and abs(x.d_narrow_mm - 0.5 * x.d_thick_mm) <= 0.001
+  say "Hatch line weight (HAT-005): require ISO 128-24 type 01.1.5 with narrow width = 0.5*d_thick; https://cdn.standards.iteh.ai/samples/57099/67be8e32461446f1a410ce15e3aea7ff/ISO-128-24-2014.pdf"
+}
+
+rule hatch_min_pitch_floor {
+  for x in hatch_pitch_floor
+  where x.d_thick_mm > 0
+  check x.pitch_paper_mm >= max(0.7, 2.0 * x.d_thick_mm)
+  say "Minimum hatch pitch (HAT-006): paper pitch must be >= max(0.7, 2.0*d_thick) mm per TCVN 7-1993 / ISO 128-50; https://qlcl.gxd.vn/tieu-chuan/tcvn-7-1993"
+}
+
+rule hatch_small_part_pitch {
+  for x in hatch_small_part
+  where x.span_mm > 0 and x.span_mm < 20.0 and x.d_thick_mm > 0
+  check x.pitch_paper_mm >= max(1.0, 2.0 * x.d_thick_mm) and x.pitch_paper_mm <= 2.0
+  say "Small part hatch pitch (HAT-007): keep span < 20 mm within [max(1.0, 2*d_thick), 2.0] mm per ISO 128-50; https://cdn.standards.iteh.ai/samples/24240/aa3e220f4e2644c4a192c655dc10add8/ISO-128-50-2001.pdf"
+}
+
+rule hatch_large_part_pitch {
+  for x in hatch_large_part
+  where x.span_mm >= 20.0
+  check if(x.span_mm <= 100.0, x.pitch_paper_mm >= 2.5 and x.pitch_paper_mm <= 3.5, x.contour_band or (x.pitch_paper_mm >= 4.0 and x.pitch_paper_mm <= 10.0))
+  say "Medium/large hatch pitch (HAT-008): 2.5-3.5 mm for 20-100 mm, 4.0-10.0 mm or contour band above 100 mm; https://cdn.standards.iteh.ai/samples/24240/aa3e220f4e2644c4a192c655dc10add8/ISO-128-50-2001.pdf"
+}
+
+rule hatch_thin_solid_fill {
+  for x in hatch_thin_section
+  where x.thickness_paper_mm > 0
+  check if(x.thickness_paper_mm <= 1.5, x.solid_black, if(x.thickness_paper_mm > 2.0, not x.solid_black, true))
+  say "Thin section solid fill (HAT-009): fill solid black <= 1.5 mm and hatch > 2.0 mm per ISO 128-50; https://cdn.standards.iteh.ai/samples/24240/aa3e220f4e2644c4a192c655dc10add8/ISO-128-50-2001.pdf"
+}
+
+rule hatch_solid_white_gap {
+  for x in hatch_solid_pair
+  where x.touching_solid_parts
+  check x.white_gap_paper_mm >= 0.7
+  say "Solid-fill separation gap (HAT-010): keep >= 0.7 mm white gap between touching solid-black parts per ISO 128-50; https://cdn.standards.iteh.ai/samples/24240/aa3e220f4e2644c4a192c655dc10add8/ISO-128-50-2001.pdf"
+}
+
+rule hatch_unsectioned_shafts_fasteners {
+  for x in hatch_longitudinal_fastener
+  where x.longitudinal and (x.part_type == "shaft" or x.part_type == "bolt" or x.part_type == "screw" or x.part_type == "nut" or x.part_type == "washer" or x.part_type == "rivet")
+  check not x.hatched
+  say "Unsectioned shaft/fastener (HAT-011): longitudinal shafts and fasteners must not be hatched per ISO 128-44; https://cdn.standards.iteh.ai/samples/33943/55ef9e4e96184bf99e77512036ac396e/ISO-128-44-2001.pdf"
+}
+
+rule hatch_unsectioned_pins_keys_balls {
+  for x in hatch_longitudinal_element
+  where x.longitudinal and (x.part_type == "dowel_pin" or x.part_type == "cotter_pin" or x.part_type == "parallel_key" or x.part_type == "woodruff_key" or x.part_type == "ball" or x.part_type == "roller")
+  check not x.hatched
+  say "Unsectioned pin/key/roller (HAT-012): longitudinal pins, keys, balls, and rollers must not be hatched per ISO 128-44; https://cdn.standards.iteh.ai/samples/33943/55ef9e4e96184bf99e77512036ac396e/ISO-128-44-2001.pdf"
+}
+
+rule hatch_unsectioned_ribs_webs {
+  for x in hatch_rib_web
+  where x.feature == "rib" or x.feature == "web" or x.feature == "spoke"
+  check if(x.longitudinal, not x.hatched, x.hatched)
+  say "Unsectioned rib/web/spoke (HAT-013): leave longitudinal ribs, webs, and spokes unhatched (crosswise hatched) per ISO 128-44; https://cdn.standards.iteh.ai/samples/33943/55ef9e4e96184bf99e77512036ac396e/ISO-128-44-2001.pdf"
+}
+
+rule hatch_broken_out_boundary {
+  for x in hatch_break_line
+  where x.d_thick_mm > 0 and x.span_mm > 0
+  check (x.iso_line_type == "01.1.18" or x.iso_line_type == "01.1.19") and abs(x.width_mm - 0.5 * x.d_thick_mm) <= 0.001 and x.wave_amp_mm <= 0.04 * x.span_mm and not x.coincides_outline and not x.coincides_axis
+  say "Broken-out section boundary (HAT-014): ISO 128-40 type 01.1.18/19, width 0.5*d_thick, wave <= 4% span; https://cdn.standards.iteh.ai/samples/30692/7f9c546839bf412797e169e47cbfd613/ISO-128-40-2001.pdf"
+}

@@ -1,0 +1,178 @@
+arc 0.1.0
+
+use std/bend
+use std/choice
+use std/drive
+use std/lubricate
+use std/material
+use std/need
+use std/seat
+use std/strength
+
+part wheel_stack {
+  about = "where up to three rows of wheels stand along the shafts of one housing and how wide it is inside: first, second and third are the widths of the meshing rows from the back, the wheel of a worm in the first; cross is the space of a worm_plan. Places count from the inner back wall. Give side to worm_plan, from and collar to shaft_plan or gear_shaft, inside to casing_size"
+  in first: length
+  in second = 0 mm
+  in third = 0 mm
+  in cross = { over = 0 mm, far = 0 mm, tip = 0 mm }
+  in wall = 12 mm
+  in gap = max(10 mm, 1.2 * wall)
+  in collar = 8 mm
+  in end_gap = 10 mm
+
+  let worm = cross.over > 0 mm
+  let post = max(cross.far / 2 + wall, cross.tip)
+  let rows = if(third > 0 mm, 3, if(second > 0 mm, 2, 1))
+  from = ceil(max(end_gap, if(worm, cross.over / 2 + 2 mm - first / 2, 0 mm)), 1 mm)
+  one_gap = ceil(max(collar, if(worm, post + gap - first / 2, 0 mm)), 1 mm)
+  two_gap = collar
+  side = from + first / 2
+  second_from = from + first + one_gap
+  second_side = second_from + second / 2
+  third_from = second_from + second + two_gap
+  third_side = third_from + third / 2
+  let last = if(rows == 3, third_from + third, if(rows == 2, second_from + second, from + first))
+  inside = ceil(max(last + end_gap, if(worm, side + max(cross.over / 2 + 2 mm, post), 0 mm)), 1 mm)
+  why = if(worm, "the second row stands beside the post that holds the far bearing of the worm, and its cartridge clears the back wall", "each row stands one collar from the next and end_gap from the walls")
+}
+
+part mesh_load {
+  about = "what one mesh does to the shaft of this wheel, as a row for shaft_plan: seen from the front, x to the right and up upwards. toward is the angle from this wheel to the middle of its mate (0 deg right, 90 deg above); driven is true when the mate turns this wheel; clockwise is how this wheel turns; thrust is where its axial force points, front or back. For a worm wheel or a bevel give around, apart and along from worm_force"
+  in torque: torque
+  in pitch_d: length
+  in helix = 0 deg
+  in toward = 0 deg
+  in driven: flag
+  in clockwise: flag
+  in thrust = "back"
+  in around = force.tangential
+  in apart = force.radial
+  in along = force.axial
+
+  source = "Shigley's Mechanical Engineering Design, gear force analysis"
+  let signs = { torque = "T", pitch_d = "d_w", helix = "beta", around = "F_t", apart = "F_r", along = "F_a" }
+  force = gear_force { torque = torque, pitch_d = pitch_d, helix = helix }
+  let way = if(clockwise, -1, 1) * if(driven, 1, -1)
+  let push = if(thrust == "back", 1, -1) * along
+  load = {
+    up = around * way * cos(toward) - apart * sin(toward), side = -around * way * sin(toward) - apart * cos(toward)
+    along = push, up_turn = push * pitch_d / 2 * sin(toward), side_turn = push * pitch_d / 2 * cos(toward)
+  }
+  check thrust == "back" or thrust == "front", "thrust is back or front"
+}
+
+part shaft_plan {
+  about = "a gearbox shaft from its loads, before the housing and any drawing: reactions, moments, bearings, seats, keys and shaft end that hold, each with its reason. one and next are the load of a mesh_load for the first and the second wheel from the back; hub and next_hub their widths; drive is the side where an end sticks out, and that end always carries a side load: end_pull is the shaft_load of a belt or chain sum or the side of coupling_choice, taken with and against the wheels, whichever is worse; give end_up and end_side instead when you know the direction; with drive both, end_pull, end_up and end_side are the front end's and back_pull, back_up and back_side the back end's. Give sized to gear_shaft, and at, outside and wide to casing_size. Every choice can be given instead: bearing, hub_d, next_d, end_d, keys, or the form key or spline. Sag and slope at wheels and bearings are kept to sag_most, slope_most and seat_slope_most; module loosens the sag for coarse teeth, and crowned teeth allow a larger slope_most; steel and state (usual: what the source gives for the grade) set tensile and the heat treatment the shaft sheet states"
+  in inside: length
+  in from = 10 mm
+  in hub: length
+  in one: record
+  in collar = 8 mm
+  in next_hub = 0 mm
+  in next = { up = 0 N, side = 0 N, along = 0 N, up_turn = 0 Nm, side_turn = 0 Nm }
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in share = 1
+  in shock = 1.3
+  in peak = 1
+  in drive = "none"
+  in end_up = 0 N
+  in end_side = 0 N
+  in end_pull = 0 N
+  in back_up = 0 N
+  in back_side = 0 N
+  in back_pull = 0 N
+  in end_length = 0 mm
+  in depth = 80 mm assumed "how deep the bearing seats are; gear_shaft checks it against the housing"
+  in kind = "auto"
+  in bearing = "auto"
+  in hub_d = 0 mm
+  in next_d = 0 mm
+  in end_d = 0 mm
+  in keys = 0
+  in next_keys = 0
+  in end_keys = 0
+  in hub_most = 1 m
+  in next_most = 1 m
+  in form = "auto"
+  in load = "light"
+  in steel = "C45"
+  in state = "usual"
+  in tensile = strength.tensile
+  in safety = 1.5
+  in module = 0 mm
+  in sag_most = if(module >= 2.5 mm, 0.25 mm, if(module == 0 mm or module >= 1.3 mm, 0.127 mm, 0.076 mm))
+  in slope_most = 0.0005
+  in seat_slope_most = if(bearings.taper, 0.0012, 0.003)
+  in stiffness = 206 GPa
+  in wheel_speed = 0 mps
+
+  source = "Shigley's Mechanical Engineering Design, table 7-2, for those limits; a shaft on two bearings with loads in two planes; bearings by ISO 281, seats by DE-Goodman, keys by pressure; sag and slope of the stepped shaft integrated from M / EI, kept to the typical limits"
+  let signs = { torque = "T", speed = "n", hours = "L_h", shock = "k_d", peak = "K_qt", tensile = "sigma_b", safety = "[s]", stiffness = "E", span = "l", at_one = "l_1", at_next = "l_2", at_end = "l_c", moment_one = "M_1", moment_next = "M_2", moment_back = "M_s", moment_front = "M_t", in_one = "d_1min", in_next = "d_2min", in_end = "d_cmin", seat = "d_o", end = "d_c", outside = "D", width = "B", sag = "y", sag_most = "[y]", slope = "theta", slope_most = "[theta]", seat_slope = "theta_o", seat_slope_most = "[theta_o]" }
+  let notes = { sag = "how far the shaft bends under the wheels; too far and the teeth meet askew", moment_one = "the bending the shaft sees under its first wheel, from both planes together" }
+  heat = treatment { name = steel, state = state }
+  strength = steel_strength { name = steel, state = heat.chosen }
+  guess = shaft_need { inside = inside, from = from, hub = hub, one = one, collar = collar, next_hub = next_hub, next = next, torque = torque, speed = speed, hours = hours, share = share, shock = shock, peak = peak, drive = drive, end_up = end_up, end_side = end_side, end_pull = end_pull, back_up = back_up, back_side = back_side, back_pull = back_pull, end_length = end_length, depth = depth, kind = kind, next_d = next_d, end_d = end_d, keys = keys, end_keys = end_keys, form = form, load = load, tensile = tensile, safety = safety, sag_most = sag_most, slope_most = slope_most, stiffness = stiffness, wide = 64 mm, bearing = bearing, trial = true }
+  near = shaft_need { inside = inside, from = from, hub = hub, one = one, collar = collar, next_hub = next_hub, next = next, torque = torque, speed = speed, hours = hours, share = share, shock = shock, peak = peak, drive = drive, end_up = end_up, end_side = end_side, end_pull = end_pull, back_up = back_up, back_side = back_side, back_pull = back_pull, end_length = end_length, depth = depth, kind = kind, next_d = next_d, end_d = end_d, keys = keys, end_keys = end_keys, form = form, load = load, tensile = tensile, safety = safety, sag_most = sag_most, slope_most = slope_most, stiffness = stiffness, wide = guess.width, bearing = bearing, trial = true }
+  sums = shaft_need { inside = inside, from = from, hub = hub, one = one, collar = collar, next_hub = next_hub, next = next, torque = torque, speed = speed, hours = hours, share = share, shock = shock, peak = peak, drive = drive, end_up = end_up, end_side = end_side, end_pull = end_pull, back_up = back_up, back_side = back_side, back_pull = back_pull, end_length = end_length, depth = depth, kind = kind, next_d = next_d, end_d = end_d, keys = keys, end_keys = end_keys, form = form, load = load, tensile = tensile, safety = safety, sag_most = sag_most, slope_most = slope_most, stiffness = stiffness, wide = near.width, bearing = near.name, trial = true }
+  span = sums.span
+  at_one = sums.at_one
+  at_next = sums.at_next
+  at_end = sums.at_end
+  at_back = sums.at_back
+  flat = sums.flat
+  toward = sums.toward
+  tilt = sums.tilt
+  back = sums.back
+  front = sums.front
+  along = sums.along
+  moment_one = sums.moment_one
+  moment_next = sums.moment_next
+  moment_back = sums.moment_back
+  moment_front = sums.moment_front
+  in_back = sums.in_back
+  in_front = sums.in_front
+  in_one = sums.in_one
+  in_next = sums.in_next
+  in_end = sums.in_end
+  end_guess = sums.end_guess
+  end = seat_choice { least = if(out, in_end.d, 10 mm), length = long_end, torque = if(out, torque, 1 Nm), most = max(95 mm, max(end_d, in_end.d, seat) + 25 mm), load = load, d = end_d, keys = end_keys, form = if(out, form, "key"), press = false }
+  plain = sums.plain
+  stiff_d = sums.stiff_d
+  seat = sums.seat
+  bearings = bearing_choice { least = seat, most = max(100 mm, ceil(seat, 5 mm) + 30 mm), first = back, second = front, axial = along, speed = speed, hours = hours, shock = shock * share, peak = peak, kind = kind, size = near.name }
+  let two = sums.two
+  let out = sums.out
+  let pull = sums.pull
+  let long_end = sums.long_end
+  let cuts = sums.cuts
+  let step = sums.step
+  hold = seat_choice { least = max(in_one.d, bearings.d + 4 mm), length = hub, torque = torque, most = hub_most, load = load, d = hub_d, keys = keys, form = form }
+  hold_next = seat_choice { least = if(two, max(in_next.d, bearings.d + 4 mm), 20 mm), length = if(two, next_hub, 60 mm), torque = if(two, torque, 1 Nm), most = next_most, load = load, d = next_d, keys = next_keys, form = if(two, form, "key") }
+  bent = shaft_bend { span = span, at_one = at_one, hub = hub, collar = step, next_hub = next_hub, cuts = cuts, seat_d = bearings.d, one_d = hold.size, next_d = if(two, hold_next.size, hold.size), stiffness = stiffness }
+  sag = bent.sag
+  slope = bent.slope
+  seat_slope = bent.seat_slope
+  stiff_why = if(stiff_d > max(in_back.d, in_front.d), "stiffness sets the seats: ", "strength sets the seats: ") + "sag " + round(1000 * sag / 1 mm, 1) + " of " + round(1000 * sag_most / 1 mm, 1) + " um, slope " + round(1000 * slope, 0.01) + " of " + round(1000 * slope_most, 0.01) + " mrad at the wheels, " + round(1000 * seat_slope, 0.01) + " of " + round(1000 * seat_slope_most, 0.01) + " at the bearings"
+  worn_one = shaft_fatigue { d = hold.size, moment = moment_one, torque = torque, tensile = tensile, notch = 2.14, notch_shear = 3, safety = safety }
+  worn_next = shaft_fatigue { d = if(two, hold_next.size, hold.size), moment = if(two, moment_next, moment_one), torque = torque, tensile = tensile, notch = 2.14, notch_shear = 3, safety = safety }
+  jolt_one = shaft_stress { d = hold.size, moment = moment_one * peak, torque = torque * peak, yield = 0.55 * tensile, safety = safety }
+  jolt_next = shaft_stress { d = if(two, hold_next.size, hold.size), moment = if(two, moment_next, moment_one) * peak, torque = torque * peak, yield = 0.55 * tensile, safety = safety }
+  ring_fit = fit_choice { seat = "bearing on shaft", d = bearings.d, load = load, shaft = "k6" }
+  bore_fit = fit_choice { seat = "bearing in housing", d = bearings.outside, load = load }
+  hub_fit = fit_choice { seat = "wheel on shaft", d = hold.size, load = load, shaft = hold.fit }
+  film = bearing_grease { d = bearings.d, outside = bearings.outside, width = bearings.width, speed = speed, wheel_speed = wheel_speed }
+  outside = bearings.outside
+  width = bearings.width
+  why = bearings.why + "; first wheel " + hold.why + if(two, "; second wheel " + hold_next.why, "") + if(out, "; end " + end.why, "") + "; " + stiff_why
+  sized = {
+    size = bearings.name, taper = bearings.taper, hub = hub, hub_d = hold.size, keys = hold.count, next = next_hub, next_d = if(two, hold_next.size, hold.size), next_keys = hold_next.count
+    from = from, collar = collar, drive = drive, end_d = if(out, end.size, 0 mm), end_length = if(out, long_end, 0 mm), end_keys = end.count, spline = hold.spline, next_spline = hold_next.spline, end_spline = end.spline, fit = hold.fit, next_fit = hold_next.fit, inside = inside, span = span, depth = if(pull > 0 N, depth, 1 m)
+    steel = steel, state = heat.chosen
+  }
+  check from + hub + collar + next_hub <= inside, "the wheels are longer than the room inside the housing"
+  check sag <= sag_most, "the shaft sags too far under its wheels for the teeth to mesh; take thicker seats, bring the bearings closer, or give module if the teeth are coarse"
+  check slope <= slope_most, "the shaft tilts the wheels, so the teeth carry on one edge; take thicker seats, bring the bearings closer, or crown the teeth and give their slope_most"
+  check seat_slope <= seat_slope_most, "the shaft tilts too far in its bearings; take thicker seats, bring the bearings closer, or use bearings that align themselves and give seat_slope_most"
+}

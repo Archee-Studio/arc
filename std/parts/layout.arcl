@@ -1,0 +1,89 @@
+arc 0.1.0
+
+use std/support
+
+part shaft_hold {
+  about = "which end of a shaft is fixed: from the distance between the bearings, how much warmer the shaft gets and the play the bearings allow it chooses held from both sides or fixed and floating (locating, non-locating bearing), and says why; give choice to decide yourself"
+  in between: length
+  in warmer = 30 K assumed "the shaft of a warm machine against its housing"
+  in play = 0.3 mm
+  in choice = "auto"
+
+  source = "growth of steel 12e-6 per K; two covers facing each other only while the growth fits in the play they leave"
+  let signs = { between = "l", warmer = "Delta_t", play = "S" }
+  growth = shaft_growth { between = between, warmer = warmer }
+  fits = growth.stretch <= play
+  plan = if(choice == "auto", if(fits, "facing", "floating"), choice)
+  why = if(fits, "the shaft grows less than the play, so a cover at each end holds it and needs no extra parts", "the shaft grows more than the play, so one end takes the push both ways and the other slides in its bore")
+  check plan == "facing" or plan == "floating", "choice is auto, facing or floating"
+  check plan == "floating" or fits, "the shaft grows more than the play between its covers and squeezes the bearings; let one end float"
+}
+
+part way_in {
+  about = "how a shaft with everything on it gets into its housing: through the bore, in a cartridge (sleeve) that leaves a larger bore, or from above into a split; widest is the largest diameter already on the shaft, bore the bearing seat it must pass"
+  in widest: length
+  in bore: length
+  in split = false
+  in sleeve = 0 mm
+  in clear = 1 mm
+
+  passes = widest + 2 * clear <= bore
+  plan = if(split, "split", if(passes, "bore", "cartridge"))
+  why = if(split, "the housing opens through the axis, so the shaft drops in complete", if(passes, "nothing on the shaft is larger than the bearing seat, so it slides in from the end", "something on the shaft is larger than the bearing seat, so the bearings sit in a sleeve and the housing bore is the outside of that sleeve"))
+  least = widest + 2 * clear
+  check split or passes or sleeve >= least, "the shaft cannot get into the housing: split the housing through this axis, or put the bearing in a cartridge larger than everything on the shaft"
+}
+
+part joint_clear {
+  about = "keeps a round pattern of screws off the joint line of a split part; turn is the angle of the first screw from the joint line"
+  in count: number
+  in turn: angle
+  in circle: length
+  in hole: length
+
+  let step = 360 deg / count
+  let off = turn + 360 deg - floor(turn + 360 deg, step)
+  let back = turn + 540 deg - floor(turn + 540 deg, step)
+  nearest = min(min(off, step - off), min(back, step - back))
+  distance = circle / 2 * sin(nearest)
+  why = "a screw on the joint would stand half in each part, leak and pull on one half only"
+  check distance >= hole, "a screw falls on the joint line; turn the pattern by half a step"
+}
+
+part lift_points {
+  about = "whether a part needs a lifting eye (hoist ring, lug): above the mass one person may lift it does"
+  in mass: mass
+  in limit = 25 kg
+
+  source = "ISO 11228-1, reference mass of 25 kg for one person in ideal conditions; give a lower limit for awkward places or frequent lifts"
+  let signs = { mass = "m", limit = "m_max", count = "z" }
+  needed = mass > limit
+  count = if(needed, 2, 0)
+  why = if(needed, "heavier than one person may lift, so it gets eyes above its centre of mass", "light enough for two hands")
+}
+
+part corner_make {
+  about = "corner rounds, slope and least wall from how the part is made: cast, milled, welded or turned"
+  in made = "cast"
+  in wall: length
+  in cutter_d = 10 mm
+
+  source = "foundry practice: inner round up to half the thinner wall, draft 1 to 3 degrees, iron walls from about 7 mm"
+  let signs = { wall = "s", inner = "R", slope = "gamma", least = "s_min", cutter_d = "d_dao" }
+  inner = if(made == "cast", max(3 mm, min(10 mm, round(0.4 * wall, 1 mm))), if(made == "milled", cutter_d / 2 + 0.5 mm, 0 mm))
+  slope = if(made == "cast", 1.5 deg, 0 deg)
+  least = if(made == "cast", 7 mm, 3 mm)
+  why = if(made == "cast", "a sharp inner corner cracks while it cools, and the pattern must leave the sand", if(made == "milled", "the cutter is round, so an inner corner is at least its radius", "plates and turned steps keep plain corners"))
+  check made == "cast" or made == "milled" or made == "welded" or made == "turned", "made is cast, milled, welded or turned"
+  check wall >= least, "the wall is thinner than this way of making allows"
+}
+
+part clamped_seat {
+  about = "the length of a shaft seat under a part that the next ring or nut clamps (hub, wheel, sleeve): shorter than the part, so the push lands on the part"
+  in hub: length
+  in seat = hub - max(1 mm, min(3 mm, round(0.03 * hub, 0.5 mm)))
+
+  why = "a seat as long as the hub stops the ring on the shaft and leaves the hub loose"
+  spare = hub - seat
+  check spare >= 0.5 mm, "the seat is as long as the part on it, so nothing clamps the part; make the seat 1 to 3 mm shorter"
+}

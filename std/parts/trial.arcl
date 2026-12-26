@@ -1,0 +1,144 @@
+arc 0.1.0
+
+use std/drive
+use std/tooth
+use std/worm
+
+part gear_try {
+  about = "the smallest pair of spur gears that holds a torque at a ratio; torque and turns are those of the small wheel, broad the width over the centre distance"
+  in torque: torque
+  in ratio: number
+  in broad = 0.3
+  in hardness = 250
+  in turns = 100000000
+  in load_factor = 1.4
+  in helix = 0 deg
+
+  let limit = (2 * hardness + 70) / 1.1 * 1 MPa
+  let need = (ratio + 1) * (172 GPa * torque * load_factor / (2 * broad * ratio * limit^2))^(1 / 3) * if(helix == 0 deg, 1, 0.9)
+  let room = ceil(1.03 * need, 5 mm)
+  let modules = [{ m = 1 mm }, { m = 1.25 mm }, { m = 1.5 mm }, { m = 2 mm }, { m = 2.5 mm }, { m = 3 mm }, { m = 4 mm }, { m = 5 mm }, { m = 6 mm }, { m = 8 mm }, { m = 10 mm }, { m = 12 mm }, { m = 16 mm }, { m = 20 mm }]
+  let low = pick(modules, "m", 0.014 * room)
+  let mid = pick(modules, "m", 0.02 * room)
+  let high = pick(modules, "m", 0.028 * room)
+  one = gear_row { module = low.m, room = room, ratio = ratio, torque = torque, broad = broad, hardness = hardness, turns = turns, load_factor = load_factor, helix = helix }
+  two = gear_row { module = mid.m, room = room, ratio = ratio, torque = torque, broad = broad, hardness = hardness, turns = turns, load_factor = load_factor, helix = helix }
+  three = gear_row { module = high.m, room = room, ratio = ratio, torque = torque, broad = broad, hardness = hardness, turns = turns, load_factor = load_factor, helix = helix }
+  let rows = [
+    { ok = if(one.holds, 1, 0), module = low.m, teeth = one.teeth, mate = one.mate, width = one.width, centre = one.centre },
+    { ok = if(two.holds, 1, 0), module = mid.m, teeth = two.teeth, mate = two.mate, width = two.width, centre = two.centre },
+    { ok = 1, module = high.m, teeth = three.teeth, mate = three.mate, width = three.width, centre = three.centre },
+  ]
+  let row = pick(rows, "ok", 1)
+  module = row.module
+  teeth = row.teeth
+  mate_teeth = row.mate
+  width = row.width
+  centre = row.centre
+  small_r = module * teeth / (2 * cos(helix)) + module
+  large_r = module * mate_teeth / (2 * cos(helix)) + module
+  gives = mate_teeth / teeth
+  holds = one.holds or two.holds or three.holds
+}
+
+part gear_row {
+  in module: length
+  in room: length
+  in ratio: number
+  in torque: torque
+  in broad: number
+  in hardness: number
+  in turns: number
+  in load_factor: number
+  in helix = 0 deg
+
+  let both = ceil(2 * room * cos(helix) / module, 1)
+  teeth = max(17, ceil(both / (1 + ratio), 1))
+  mate = max(17, round(teeth * ratio, 1))
+  centre = module * (teeth + mate) / (2 * cos(helix))
+  width = ceil(broad * centre, 1 mm)
+  sum = gear_load { torque = torque, module = module, teeth = teeth, mate_teeth = mate, width = width, hardness = hardness, turns = turns, load_factor = load_factor, helix = helix }
+  holds = sum.fits
+}
+
+part worm_try {
+  about = "the smallest worm and wheel that hold a torque on the wheel, for this many starts, teeth and q"
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in starts: number
+  in teeth: number
+  in q: number
+  in peak: number
+  in metal: text
+
+  let modules = [{ m = 2 mm }, { m = 2.5 mm }, { m = 3.15 mm }, { m = 4 mm }, { m = 5 mm }, { m = 6.3 mm }, { m = 8 mm }, { m = 10 mm }, { m = 12.5 mm }, { m = 16 mm }, { m = 20 mm }, { m = 1 m }]
+  guess = worm_load { torque = torque, speed = speed, hours = hours, module = 8 mm, teeth = teeth, starts = starts, q = q, peak = peak, metal = metal }
+  let first = pick(modules, "m", guess.least_module)
+  let first_m = min(first.m, 20 mm)
+  one = worm_load { torque = torque, speed = speed, hours = hours, module = first_m, teeth = teeth, starts = starts, q = q, peak = peak, metal = metal }
+  let second = pick(modules, "m", 1.15 * first_m)
+  let second_m = min(second.m, 20 mm)
+  two = worm_load { torque = torque, speed = speed, hours = hours, module = second_m, teeth = teeth, starts = starts, q = q, peak = peak, metal = metal }
+  module = if(one.fits, first_m, second_m)
+  holds = one.fits or two.fits
+  efficiency = if(one.fits, one.mesh.efficiency, two.mesh.efficiency)
+  width = floor(if(one.fits, one.width, two.width), 1 mm)
+  centre = module * (q + teeth) / 2
+  wheel_r = module * (teeth + 2) / 2 + 3 * module / (starts + 2)
+  tip_r = module * (q + 2) / 2
+}
+
+part worm_gear_try {
+  in ratio: number
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in starts: number
+  in teeth: number
+  in q: number
+  in peak: number
+  in metal: text
+  in hardness: number
+  in broad: number
+  in within: number
+  in helix = 0 deg
+
+  worm_ratio = teeth / starts
+  gear_ratio = ratio / worm_ratio
+  let sane = min(max(gear_ratio, 1.6), 6.3)
+  mid_torque = torque / (sane * 0.95)
+  gear = gear_try { torque = mid_torque, ratio = sane, broad = broad, hardness = hardness, turns = speed / worm_ratio * hours / (1 turn), helix = helix }
+  worm = worm_try { torque = mid_torque, speed = speed, hours = hours, starts = starts, teeth = teeth, q = q, peak = peak, metal = metal }
+  length = max(worm.wheel_r, gear.small_r) + gear.centre + gear.large_r
+  height = max(worm.wheel_r, gear.large_r) + worm.centre + worm.tip_r
+  inside = worm.width + gear.width + worm.tip_r + 30 mm
+  gives = worm_ratio * gear.gives
+  holds = gear.holds and worm.holds and gear_ratio >= 1.8 and gear_ratio <= 5.6 and abs(gives / ratio - 1) <= within
+  cost = if(holds, length * height * inside, 1000 m^3)
+}
+
+part gear_gear_try {
+  in ratio: number
+  in fast_ratio: number
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in hardness: number
+  in broad: number
+  in within: number
+
+  slow_ratio = ratio / fast_ratio
+  let fast_sane = min(max(fast_ratio, 1.3), 7)
+  let slow_sane = min(max(slow_ratio, 1.3), 7)
+  mid_torque = torque / (slow_sane * 0.96)
+  slow = gear_try { torque = mid_torque, ratio = min(max(ratio / fast.gives, 1.3), 7), broad = broad, hardness = hardness, turns = speed / fast_sane * hours / (1 turn) }
+  fast = gear_try { torque = mid_torque / (fast_sane * 0.96), ratio = fast_sane, broad = broad, hardness = hardness, turns = speed * hours / (1 turn) }
+  shaft = ceil((torque / (0.2 * 25 MPa))^(1 / 3), 5 mm)
+  clear = slow.centre - fast.large_r - 0.7 * shaft
+  length = fast.small_r + fast.centre + slow.centre + slow.large_r
+  height = 2 * max(fast.large_r, slow.large_r)
+  gives = fast.gives * slow.gives
+  holds = abs(gives / ratio - 1) <= within and slow.holds and fast.holds and clear >= 10 mm and fast_ratio <= 6.3 and slow_ratio <= 6.3 and fast_ratio >= 1.4 and slow_ratio >= 1.4
+  cost = if(holds, length * height * (fast.width + slow.width + 30 mm), 1000 m^3)
+}

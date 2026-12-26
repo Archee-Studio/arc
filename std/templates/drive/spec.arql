@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule drive_centre_spacing {
+  for d in drive
+  check d.sums.centre > 60 mm
+  say "shaft centres must clear the bearing seats and the housing wall"
+}
+
+need N1 {
+  must = "drive assembly keeps minimum shaft centre spacing"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "drive_centre_spacing"
+}

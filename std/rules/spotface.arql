@@ -1,0 +1,50 @@
+arc 0.1.0
+
+rule counterbore_dia_din974_1 {
+  for x in counterbore_din974
+  where x.thread == "M3" or x.thread == "M4" or x.thread == "M5" or x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M14" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24"
+  check x.d2_cb_mm >= if(x.thread == "M3", 6.5, if(x.thread == "M4", 8.0, if(x.thread == "M5", 10.0, if(x.thread == "M6", 11.0, if(x.thread == "M8", 15.0, if(x.thread == "M10", 18.0, if(x.thread == "M12", 20.0, if(x.thread == "M14", 24.0, if(x.thread == "M16", 26.0, if(x.thread == "M20", 33.0, 40.0))))))))))
+  say "DIN 974-1 counterbore diameter (SPF-001): d2 below ISO 4762 socket-head clearance table; https://premsaindustries.com/en/resources/counterbore-countersink-chart"
+}
+
+rule counterbore_depth_din974_1 {
+  for x in counterbore_depth
+  where x.thread == "M3" or x.thread == "M4" or x.thread == "M5" or x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24"
+  check x.t1_cb_mm >= if(x.thread == "M3", 3.4, if(x.thread == "M4", 4.4, if(x.thread == "M5", 5.4, if(x.thread == "M6", 6.4, if(x.thread == "M8", 8.6, if(x.thread == "M10", 10.6, if(x.thread == "M12", 12.6, if(x.thread == "M16", 16.8, if(x.thread == "M20", 20.8, 24.8)))))))))
+  say "DIN 974-1 counterbore depth (SPF-002): t1 below flush/sub-flush minimum for ISO 4762 head; https://engineersbible.com/counterbore-socket-iso/"
+}
+
+rule spotface_dia_din974_2 {
+  for x in spotface_din974_2
+  where (x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M16" or x.thread == "M20") and x.washer_od_mm > 0
+  check x.d_sf_mm >= max(if(x.thread == "M8", 18.0, if(x.thread == "M10", 22.0, if(x.thread == "M12", 26.0, if(x.thread == "M16", 34.0, 42.0)))), x.washer_od_mm + 2.0)
+  say "DIN 974-2 spotface diameter (SPF-003): below max(table_974_2, washer_OD+2.0); https://guvenal.net/media/184578/download/mechanical%20properties%20of%20screws-1.pdf"
+}
+
+rule spotface_cast_depth {
+  for x in cast_spotface_depth
+  where x.depth_mm >= 0
+  check x.depth_mm >= 1.5 and x.depth_mm <= 3.0 and x.clears_draft_scale
+  say "Cast spotface depth (SPF-004): machine 1.5-3.0 mm below as-cast pad to clear draft and oxide scale; https://www.noga.com/nogamt/uback/uspot/"
+}
+
+rule spotface_fillet_land {
+  for x in spotface_wall_land
+  where x.fillet_to_rim_mm >= 0
+  check x.fillet_to_rim_mm >= 2.0
+  say "Spotface cutter land (SPF-005): keep >= 2.0 mm flat land between fillet tangent and spotface rim; https://engineeringproductdesign.com/wp-content/uploads/key-sand-casting-design-considerations.pdf"
+}
+
+rule spotface_remaining_flange {
+  for x in flange_under_seat
+  where x.d_bolt_mm > 0
+  check x.t_remaining_mm >= if(x.cast_iron, 1.0, 0.8) * x.d_bolt_mm
+  say "Remaining flange thickness (SPF-006): keep >= 0.8d (1.0d cast iron) beneath counterbore/spotface; https://premsaindustries.com/en/resources/counterbore-countersink-chart"
+}
+
+rule clearance_hole_iso273 {
+  for x in iso273_clearance
+  where x.thread == "M3" or x.thread == "M4" or x.thread == "M5" or x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M14" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24"
+  check x.d_hole_mm == if(x.thread == "M3", 3.4, if(x.thread == "M4", 4.5, if(x.thread == "M5", 5.5, if(x.thread == "M6", 6.6, if(x.thread == "M8", 9.0, if(x.thread == "M10", 11.0, if(x.thread == "M12", 13.5, if(x.thread == "M14", 15.5, if(x.thread == "M16", 17.5, if(x.thread == "M20", 22.0, 26.0))))))))))
+  say "ISO 273 medium clearance hole (SPF-007): hole diameter mismatch for M3-M24; https://fastenernorms.com/drill/clearance-holes/"
+}

@@ -1,0 +1,23 @@
+arc 0.2.0
+
+use ./sleeve
+
+part drive_pack {
+  in plate_w = 100 mm
+  in plate_t = 14 mm
+  in journal_d = 40 mm
+
+  material = "6061"
+
+  base = block { length = plate_w, width = plate_w, height = plate_t }
+  drain_bore = cylinder { d = 24 mm, length = plate_t, cut = true }
+  ring = sleeve { outside = 56 mm, bore = journal_d, width = 36 mm }
+  stem = cylinder { d = fit(journal_d, "k6"), length = 36 mm, end_chamfer = 1 mm }
+
+  join drain_bore in base.top { centred = true }
+  join ring on base.top { centred = true }
+  join stem on base.top { centred = true }
+
+  cad = { views = ["front", "top"] }
+  check plate_w > ring.outside, "base plate must be wider than sleeve"
+}

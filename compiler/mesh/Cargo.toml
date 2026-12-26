@@ -1,0 +1,19 @@
+[package]
+name = "arc-mesh"
+description = "Closed meshes of solids: weight, STEP, STL, GLB and 3MF."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+arc-solid.workspace = true
+boolmesh = "0.2.3"
+earcut = "0.4.12"
+serde.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+
+[lints]
+workspace = true

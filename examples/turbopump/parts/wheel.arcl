@@ -1,0 +1,28 @@
+arc 0.1.0
+
+use std/hole
+
+export part wheel(
+  d: length,
+  bore: length,
+  width: length,
+  density = 7850 kg/m^3,
+  circle: length,
+  places: number,
+  pin_d: length,
+  bolt_hole: length,
+) {
+  name = "Turbine wheel, before its blade slots"
+  about = "the first of the two wheels"
+  material = "Nickel alloy 718"
+
+  disc = cylinder { d = d, length = width, start_chamfer = 2 mm, end_chamfer = 2 mm }
+  way = hole { d = bore, depth = width }
+  bolts = hole { d = bolt_hole, depth = width }
+  pins = hole { d = pin_d @ H7, depth = width }
+  join way in disc.end
+  join bolts in disc.end { across = circle / 2, count = places }
+  join pins in disc.end { across = circle / 2, count = places, around = 180 deg / places }
+
+  cad = { views = ["section", "left"], general = "ISO 2768-mK", roughness = "Ra 3.2", notes = ["Break sharp edges"] }
+}

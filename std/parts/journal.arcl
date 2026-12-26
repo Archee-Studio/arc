@@ -1,0 +1,53 @@
+arc 0.1.0
+
+part journal {
+  about = "a hydrodynamic journal sliding bearing with Petroff friction, Sommerfeld number, finite-bearing Raimondi-Boyd eccentricity, minimum oil film check, bronze bushing, housing shell, and circumferential oil groove"
+  in shaft_d: length
+  in width: length
+  in clearance_ratio = 0.0015
+  in radial_load: force
+  in speed: rate
+  in viscosity = 0.04
+  in allow_p = 8 MPa
+  in allow_pv = 12
+  in roughness_sum = 0.003 mm
+
+  name = "Journal bearing " + shaft_d / 1 mm + " x " + width / 1 mm
+  let d_safe = max(shaft_d, 1 mm)
+  let w_safe = max(width, 1 mm)
+  let psi_safe = max(clearance_ratio, 0.0001)
+  let wall_t = max(0.08 * d_safe, 2 mm)
+  let shell_t = max(0.14 * d_safe, 4 mm)
+  let groove_w = min(max(0.08 * w_safe, 2 mm), 0.25 * w_safe)
+  let groove_d = min(max(0.025 * d_safe, 0.6 mm), 0.35 * wall_t)
+  c = 0.5 * d_safe * psi_safe
+  p = abs(radial_load) / (d_safe * w_safe)
+  v = 0.5 * d_safe * abs(speed) / (1 rad)
+  pv = (p / (1 MPa)) * (v / (1 mps))
+  let n_rps = abs(speed) * (1 s) / (1 turn)
+  let p_pa = max(p / (1 Pa), 1)
+  let ld = w_safe / d_safe
+  sommerfeld = (max(viscosity, 0) * n_rps / p_pa) * (1 / psi_safe)^2
+  let s_eff = sommerfeld * (2 * ld^2) / (1 + ld^2)
+  ecc_ratio = 0.17 / (s_eff + 0.17)
+  h_min = c * (1 - ecc_ratio)
+  f_petroff = 2 * pi^2 * sommerfeld * psi_safe
+  p_loss = f_petroff * abs(radial_load) * v
+
+  check shaft_d > 0 mm and width > 0 mm, "shaft diameter and bearing width must be positive"
+  check clearance_ratio > 0 and clearance_ratio <= 0.01, "clearance ratio must be between 0 and 0.01"
+  check radial_load > 0 N, "radial load must be positive"
+  check speed > 0 rpm, "rotational speed must be positive"
+  check viscosity > 0, "oil viscosity must be positive"
+  check roughness_sum > 0 mm, "combined surface roughness must be positive"
+  check p <= allow_p, "mean bearing pressure exceeds allowable limit"
+  check pv <= allow_pv, "bearing pv factor exceeds allowable limit"
+  check h_min >= 2 * roughness_sum, "minimum oil film thickness is too thin for hydrodynamic regime"
+
+  bushing = tube { d = d_safe + 2 * wall_t, bore = d_safe, length = w_safe }
+  groove = tube { d = d_safe + 2 * groove_d, bore = d_safe - 0.1 mm, length = groove_w, cut = true }
+  housing = tube { d = d_safe + 2 * wall_t + 2 * shell_t, bore = d_safe + 2 * wall_t, length = w_safe }
+
+  join groove on bushing { at = (w_safe - groove_w) / 2 }
+  join housing on bushing
+}

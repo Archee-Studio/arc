@@ -1,0 +1,31 @@
+[project]
+name = "widget"
+edition = "0.2.0"
+entry = "src/main.arcl"
+spec = "rules/spec.arql"
+
+[standard]
+profile = "GB/T"
+
+[shop]
+target = "cnc-3axis"
+units = "metric"
+tooling = "carbide"
+
+[[deliverables]]
+name = "drawing"
+kind = "sheet"
+sheet = "A3"
+part = "widget"
+
+[[deliverables]]
+name = "solid"
+kind = "step"
+
+[[packs]]
+name = "custom"
+source = "rules/custom.arql"
+
+[[packs]]
+name = "shop"
+source = "std/shop.arql"

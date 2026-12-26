@@ -4,7 +4,7 @@ Machines are just text now. Arc is a language for machines and the command that 
 
 We build the agents that build the machines that build the world, so that more people get to build and more places get the pump. Its part: a machine written down as text can be read, checked and carried on by someone who never met the person who made it.
 
-This is the layout. The code is not here yet. The documents describe what we decided to build, so follow them, and change them in the same pull request when a decision changes.
+The documents say what we decided. Follow them, and change them in the same pull request when a decision changes.
 
 ## Where things are
 
@@ -21,8 +21,8 @@ This is the layout. The code is not here yet. The documents describe what we dec
 | `tools/mcp`, `tools/skill` | Arc for agents |
 | `tools/python` | Arc from Python |
 | `std` | parts, robots, rules, standards, packs and templates, written in Arc |
-| `examples/turbopump`, `examples/humanoid` | the two machines that test all of Arc |
-| `docs` | how each part works |
+| `examples/turbopump`, `examples/humanoid` | two real machines, a part of each so far |
+| `docs` | how each part works, and in `docs/guide` the pages `arc --skill` prints |
 
 ## Read before you change
 
@@ -34,6 +34,7 @@ This is the layout. The code is not here yet. The documents describe what we dec
 | a file format, or adding one | [docs/files.md](docs/files.md) |
 | a table, a standard part or a rule | [docs/data.md](docs/data.md) |
 | a version or a release | [docs/release.md](docs/release.md) |
+| a page in `docs/guide` | nothing more, but run `arc doc --test docs`: the pages are built into `arc` |
 
 ## Around it
 
@@ -49,10 +50,9 @@ This is the layout. The code is not here yet. The documents describe what we dec
 
 - The text is the machine. Drawings and 3D files are made from it.
 - Arc uses no other Archee code, so it works alone.
-- `compiler` uses nothing outside `compiler`. `just check` will hold that line once there is code.
+- `compiler` uses nothing outside `compiler`. Keep it that way.
 - Arc never reports a check it did not run.
 - No comments in code. The reason for something goes in `docs`.
-- A `.gitkeep` leaves with the first real file in its folder.
 - Commits and pull request titles read `type(scope): what changed`, for example `fix(cad): keep a dimension off the part`.
 - Commits, pull requests and issues credit people only.
 

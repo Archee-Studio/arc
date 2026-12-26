@@ -1,0 +1,66 @@
+arc 0.1.0
+
+use std/hole
+
+part battery_pack {
+  about = "a lithium battery pack enclosure (series x parallel cells) computing nominal voltage [V], energy [Wh], mass, C-rate peak power and thermal loss; cell_v in V, cell_ah in Ah, cell_r in ohm, c_rate in 1/h"
+  in series = 12
+  in parallel = 4
+  in cell_v = 3.6
+  in cell_ah = 4.0
+  in cell_mass = 0.069 kg
+  in cell_r = 0.025
+  in c_rate = 5
+  in max_c_rate = 10
+  in wall_t = 3 mm
+  in cell_d = 21 mm
+  in cell_l = 70 mm
+
+  voltage = series * cell_v
+  capacity_ah = parallel * cell_ah
+  energy_wh = voltage * capacity_ah
+  pack_mass = series * parallel * cell_mass * 1.18
+  peak_current = capacity_ah * c_rate
+  peak_power = voltage * peak_current * 1 W
+  pack_r = series * cell_r / parallel
+  thermal_loss = peak_current^2 * pack_r * 1 W
+  pack_l = series * (cell_d + 1 mm) + 2 * wall_t
+  pack_w = parallel * (cell_d + 1 mm) + 2 * wall_t
+  pack_h = cell_l + 2 * wall_t + 8 mm
+
+  check series >= 1 and parallel >= 1, "battery pack needs at least 1S1P cell configuration"
+  check c_rate > 0 and c_rate <= max_c_rate, "requested discharge C-rate exceeds cell limit"
+  check thermal_loss <= peak_power * 0.15, "peak I2R thermal loss exceeds 15 percent of output power"
+
+  case_body = block { length = pack_l, width = pack_w, height = pack_h, round = 4 mm }
+  lid = block { length = pack_l, width = pack_w, height = wall_t, round = wall_t * 0.4 }
+  join lid on case_body.top
+}
+
+part motor_driver {
+  about = "an ESC or FOC motor controller PCB with heatsink and standoffs; checks continuous current and I2R dissipation against thermal budget; current in A, r_ds_on in ohm"
+  in length = 64 mm
+  in width = 46 mm
+  in pcb_t = 1.6 mm
+  in heatsink_h = 12 mm
+  in current = 25
+  in current_max = 40
+  in r_ds_on = 0.004
+  in p_diss_max = 25 W
+  in hole_d = 3.2 mm
+  in margin = 4 mm
+
+  p_diss = 3 * current^2 * r_ds_on * 1 W
+  standoff_h = 6 mm
+  standoff_d = hole_d * 2.1
+
+  check length > 20 mm and width > 20 mm and pcb_t >= 0.8 mm, "driver PCB dimensions must be positive"
+  check current >= 0 and current <= current_max, "phase current exceeds driver continuous rating"
+  check p_diss <= p_diss_max, "MOSFET conduction loss exceeds heatsink dissipation budget"
+
+  pcb = block { length = length, width = width, height = pcb_t }
+  sink = block { length = length * 0.72, width = width * 0.78, height = heatsink_h }
+  holes = hole { d = hole_d, depth = pcb_t }
+  join sink on pcb.top { at = length * 0.14 }
+  join holes in pcb.top { at = [margin, length - margin], across = [-width / 2 + margin, width / 2 - margin] }
+}

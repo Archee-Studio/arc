@@ -1,0 +1,21 @@
+arc 0.1.0
+
+rule wall_is_thick_enough {
+  for t in tube
+  where not t.cut
+  check (t.d - t.bore) / 2 >= 1 mm
+  say "this wall is thinner than 1 mm"
+}
+
+rule hole_is_not_too_deep {
+  for h in cylinder
+  where h.cut
+  check h.length <= 10 * h.d
+  say "a drill this long wanders; make the hole wider or shorter"
+}
+
+rule slot_is_not_too_small {
+  for s in slot
+  check s.width >= 2 mm
+  say "the smallest common cutter is 2 mm"
+}

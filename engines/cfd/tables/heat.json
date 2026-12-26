@@ -1,0 +1,428 @@
+{
+  "media": [
+    {
+      "id": "air",
+      "citation": "computed: density by the ideal gas law at 101325 Pa, specific heat by the polynomial for air in NASA TM-4513 (1993), viscosity and conductivity by the formulas of the U.S. Standard Atmosphere, 1976",
+      "points": [
+        {
+          "temperature_K": 250,
+          "density_kg_m3": 1.4119,
+          "specific_heat_J_kgK": 1002.9,
+          "viscosity_Pa_s": 1.599e-05,
+          "conductivity_W_mK": 0.02227
+        },
+        {
+          "temperature_K": 275,
+          "density_kg_m3": 1.2836,
+          "specific_heat_J_kgK": 1003.7,
+          "viscosity_Pa_s": 1.725e-05,
+          "conductivity_W_mK": 0.02429
+        },
+        {
+          "temperature_K": 300,
+          "density_kg_m3": 1.1766,
+          "specific_heat_J_kgK": 1004.9,
+          "viscosity_Pa_s": 1.846e-05,
+          "conductivity_W_mK": 0.02625
+        },
+        {
+          "temperature_K": 325,
+          "density_kg_m3": 1.0861,
+          "specific_heat_J_kgK": 1006.6,
+          "viscosity_Pa_s": 1.962e-05,
+          "conductivity_W_mK": 0.02817
+        },
+        {
+          "temperature_K": 350,
+          "density_kg_m3": 1.0085,
+          "specific_heat_J_kgK": 1008.7,
+          "viscosity_Pa_s": 2.074e-05,
+          "conductivity_W_mK": 0.03004
+        },
+        {
+          "temperature_K": 375,
+          "density_kg_m3": 0.9413,
+          "specific_heat_J_kgK": 1011.3,
+          "viscosity_Pa_s": 2.181e-05,
+          "conductivity_W_mK": 0.03187
+        },
+        {
+          "temperature_K": 400,
+          "density_kg_m3": 0.8825,
+          "specific_heat_J_kgK": 1014.2,
+          "viscosity_Pa_s": 2.285e-05,
+          "conductivity_W_mK": 0.03366
+        },
+        {
+          "temperature_K": 425,
+          "density_kg_m3": 0.8306,
+          "specific_heat_J_kgK": 1017.6,
+          "viscosity_Pa_s": 2.386e-05,
+          "conductivity_W_mK": 0.0354
+        },
+        {
+          "temperature_K": 450,
+          "density_kg_m3": 0.7844,
+          "specific_heat_J_kgK": 1021.4,
+          "viscosity_Pa_s": 2.484e-05,
+          "conductivity_W_mK": 0.03711
+        },
+        {
+          "temperature_K": 475,
+          "density_kg_m3": 0.7431,
+          "specific_heat_J_kgK": 1025.5,
+          "viscosity_Pa_s": 2.578e-05,
+          "conductivity_W_mK": 0.03878
+        },
+        {
+          "temperature_K": 500,
+          "density_kg_m3": 0.706,
+          "specific_heat_J_kgK": 1029.9,
+          "viscosity_Pa_s": 2.671e-05,
+          "conductivity_W_mK": 0.04041
+        }
+      ]
+    },
+    {
+      "id": "water",
+      "citation": "computed at 101325 Pa: density and specific heat by IAPWS-IF97 (R7-97), viscosity and conductivity by IAPWS SR6-08 for liquid water at 0.1 MPa",
+      "points": [
+        {
+          "temperature_K": 273.15,
+          "density_kg_m3": 999.84,
+          "specific_heat_J_kgK": 4219.4,
+          "viscosity_Pa_s": 0.001791,
+          "conductivity_W_mK": 0.5611
+        },
+        {
+          "temperature_K": 280,
+          "density_kg_m3": 999.91,
+          "specific_heat_J_kgK": 4201.0,
+          "viscosity_Pa_s": 0.001434,
+          "conductivity_W_mK": 0.5741
+        },
+        {
+          "temperature_K": 290,
+          "density_kg_m3": 998.8,
+          "specific_heat_J_kgK": 4187.3,
+          "viscosity_Pa_s": 0.001084,
+          "conductivity_W_mK": 0.5928
+        },
+        {
+          "temperature_K": 300,
+          "density_kg_m3": 996.56,
+          "specific_heat_J_kgK": 4181.1,
+          "viscosity_Pa_s": 0.0008537,
+          "conductivity_W_mK": 0.6103
+        },
+        {
+          "temperature_K": 310,
+          "density_kg_m3": 993.39,
+          "specific_heat_J_kgK": 4178.7,
+          "viscosity_Pa_s": 0.0006933,
+          "conductivity_W_mK": 0.6261
+        },
+        {
+          "temperature_K": 320,
+          "density_kg_m3": 989.44,
+          "specific_heat_J_kgK": 4179.0,
+          "viscosity_Pa_s": 0.0005767,
+          "conductivity_W_mK": 0.6397
+        },
+        {
+          "temperature_K": 330,
+          "density_kg_m3": 984.8,
+          "specific_heat_J_kgK": 4181.5,
+          "viscosity_Pa_s": 0.0004892,
+          "conductivity_W_mK": 0.6512
+        },
+        {
+          "temperature_K": 340,
+          "density_kg_m3": 979.55,
+          "specific_heat_J_kgK": 4186.2,
+          "viscosity_Pa_s": 0.0004216,
+          "conductivity_W_mK": 0.6606
+        },
+        {
+          "temperature_K": 350,
+          "density_kg_m3": 973.74,
+          "specific_heat_J_kgK": 4193.0,
+          "viscosity_Pa_s": 0.0003685,
+          "conductivity_W_mK": 0.668
+        },
+        {
+          "temperature_K": 360,
+          "density_kg_m3": 967.41,
+          "specific_heat_J_kgK": 4201.8,
+          "viscosity_Pa_s": 0.0003259,
+          "conductivity_W_mK": 0.6738
+        },
+        {
+          "temperature_K": 370,
+          "density_kg_m3": 960.6,
+          "specific_heat_J_kgK": 4212.8,
+          "viscosity_Pa_s": 0.0002912,
+          "conductivity_W_mK": 0.678
+        },
+        {
+          "temperature_K": 373.15,
+          "density_kg_m3": 958.37,
+          "specific_heat_J_kgK": 4216.6,
+          "viscosity_Pa_s": 0.0002817,
+          "conductivity_W_mK": 0.6791
+        }
+      ]
+    },
+    {
+      "id": "iso_vg46_oil",
+      "citation": "a mineral oil defined here by its viscosity of 46 mm2/s at 40 C and 6.8 mm2/s at 100 C and its density of 876 kg/m3 at 15 C; viscosity between them by ASTM D341 (Walther), specific heat and conductivity by Cragoe, Thermal Properties of Petroleum Products, NBS Miscellaneous Publication 97 (1929), density by the volume correction of lubricating oils in API MPMS 11.1",
+      "points": [
+        {
+          "temperature_K": 273.15,
+          "density_kg_m3": 885.4,
+          "specific_heat_J_kgK": 1800,
+          "viscosity_Pa_s": 0.5112,
+          "conductivity_W_mK": 0.1337
+        },
+        {
+          "temperature_K": 293.15,
+          "density_kg_m3": 872.9,
+          "specific_heat_J_kgK": 1872,
+          "viscosity_Pa_s": 0.1168,
+          "conductivity_W_mK": 0.1322
+        },
+        {
+          "temperature_K": 313.15,
+          "density_kg_m3": 860.2,
+          "specific_heat_J_kgK": 1944,
+          "viscosity_Pa_s": 0.03957,
+          "conductivity_W_mK": 0.1308
+        },
+        {
+          "temperature_K": 333.15,
+          "density_kg_m3": 847.5,
+          "specific_heat_J_kgK": 2017,
+          "viscosity_Pa_s": 0.01748,
+          "conductivity_W_mK": 0.1293
+        },
+        {
+          "temperature_K": 353.15,
+          "density_kg_m3": 834.7,
+          "specific_heat_J_kgK": 2089,
+          "viscosity_Pa_s": 0.009267,
+          "conductivity_W_mK": 0.1279
+        },
+        {
+          "temperature_K": 373.15,
+          "density_kg_m3": 821.8,
+          "specific_heat_J_kgK": 2162,
+          "viscosity_Pa_s": 0.005588,
+          "conductivity_W_mK": 0.1265
+        },
+        {
+          "temperature_K": 393.15,
+          "density_kg_m3": 808.8,
+          "specific_heat_J_kgK": 2234,
+          "viscosity_Pa_s": 0.003698,
+          "conductivity_W_mK": 0.125
+        }
+      ]
+    },
+    {
+      "id": "iso_vg68_oil",
+      "citation": "a mineral oil defined here by its viscosity of 68 mm2/s at 40 C and 8.7 mm2/s at 100 C and its density of 880 kg/m3 at 15 C; viscosity between them by ASTM D341 (Walther), specific heat and conductivity by Cragoe, Thermal Properties of Petroleum Products, NBS Miscellaneous Publication 97 (1929), density by the volume correction of lubricating oils in API MPMS 11.1",
+      "points": [
+        {
+          "temperature_K": 273.15,
+          "density_kg_m3": 889.4,
+          "specific_heat_J_kgK": 1795,
+          "viscosity_Pa_s": 0.9189,
+          "conductivity_W_mK": 0.1331
+        },
+        {
+          "temperature_K": 293.15,
+          "density_kg_m3": 876.9,
+          "specific_heat_J_kgK": 1868,
+          "viscosity_Pa_s": 0.1883,
+          "conductivity_W_mK": 0.1316
+        },
+        {
+          "temperature_K": 313.15,
+          "density_kg_m3": 864.2,
+          "specific_heat_J_kgK": 1940,
+          "viscosity_Pa_s": 0.05877,
+          "conductivity_W_mK": 0.1302
+        },
+        {
+          "temperature_K": 333.15,
+          "density_kg_m3": 851.5,
+          "specific_heat_J_kgK": 2012,
+          "viscosity_Pa_s": 0.0244,
+          "conductivity_W_mK": 0.1288
+        },
+        {
+          "temperature_K": 353.15,
+          "density_kg_m3": 838.7,
+          "specific_heat_J_kgK": 2084,
+          "viscosity_Pa_s": 0.01235,
+          "conductivity_W_mK": 0.1273
+        },
+        {
+          "temperature_K": 373.15,
+          "density_kg_m3": 825.8,
+          "specific_heat_J_kgK": 2157,
+          "viscosity_Pa_s": 0.007184,
+          "conductivity_W_mK": 0.1259
+        },
+        {
+          "temperature_K": 393.15,
+          "density_kg_m3": 812.8,
+          "specific_heat_J_kgK": 2229,
+          "viscosity_Pa_s": 0.004623,
+          "conductivity_W_mK": 0.1244
+        }
+      ]
+    },
+    {
+      "id": "hydraulic_oil",
+      "citation": "a mineral oil defined here by its viscosity of 32 mm2/s at 40 C and 5.4 mm2/s at 100 C and its density of 865 kg/m3 at 15 C; viscosity between them by ASTM D341 (Walther), specific heat and conductivity by Cragoe, Thermal Properties of Petroleum Products, NBS Miscellaneous Publication 97 (1929), density by the volume correction of lubricating oils in API MPMS 11.1",
+      "points": [
+        {
+          "temperature_K": 273.15,
+          "density_kg_m3": 874.4,
+          "specific_heat_J_kgK": 1811,
+          "viscosity_Pa_s": 0.2938,
+          "conductivity_W_mK": 0.1354
+        },
+        {
+          "temperature_K": 293.15,
+          "density_kg_m3": 861.9,
+          "specific_heat_J_kgK": 1884,
+          "viscosity_Pa_s": 0.07436,
+          "conductivity_W_mK": 0.1339
+        },
+        {
+          "temperature_K": 313.15,
+          "density_kg_m3": 849.2,
+          "specific_heat_J_kgK": 1957,
+          "viscosity_Pa_s": 0.02718,
+          "conductivity_W_mK": 0.1324
+        },
+        {
+          "temperature_K": 333.15,
+          "density_kg_m3": 836.5,
+          "specific_heat_J_kgK": 2030,
+          "viscosity_Pa_s": 0.0127,
+          "conductivity_W_mK": 0.131
+        },
+        {
+          "temperature_K": 353.15,
+          "density_kg_m3": 823.7,
+          "specific_heat_J_kgK": 2102,
+          "viscosity_Pa_s": 0.007029,
+          "conductivity_W_mK": 0.1295
+        },
+        {
+          "temperature_K": 373.15,
+          "density_kg_m3": 810.8,
+          "specific_heat_J_kgK": 2175,
+          "viscosity_Pa_s": 0.004378,
+          "conductivity_W_mK": 0.1281
+        },
+        {
+          "temperature_K": 393.15,
+          "density_kg_m3": 797.8,
+          "specific_heat_J_kgK": 2248,
+          "viscosity_Pa_s": 0.002971,
+          "conductivity_W_mK": 0.1266
+        }
+      ]
+    },
+    {
+      "id": "dielectric_fluid",
+      "citation": "a mineral oil defined here by its viscosity of 10 mm2/s at 40 C and 2.6 mm2/s at 100 C and its density of 880 kg/m3 at 15 C; viscosity between them by ASTM D341 (Walther), specific heat and conductivity by Cragoe, Thermal Properties of Petroleum Products, NBS Miscellaneous Publication 97 (1929), density by the volume correction of lubricating oils in API MPMS 11.1",
+      "points": [
+        {
+          "temperature_K": 273.15,
+          "density_kg_m3": 889.4,
+          "specific_heat_J_kgK": 1795,
+          "viscosity_Pa_s": 0.0502,
+          "conductivity_W_mK": 0.1331
+        },
+        {
+          "temperature_K": 293.15,
+          "density_kg_m3": 876.9,
+          "specific_heat_J_kgK": 1868,
+          "viscosity_Pa_s": 0.01825,
+          "conductivity_W_mK": 0.1316
+        },
+        {
+          "temperature_K": 313.15,
+          "density_kg_m3": 864.2,
+          "specific_heat_J_kgK": 1940,
+          "viscosity_Pa_s": 0.008642,
+          "conductivity_W_mK": 0.1302
+        },
+        {
+          "temperature_K": 333.15,
+          "density_kg_m3": 851.5,
+          "specific_heat_J_kgK": 2012,
+          "viscosity_Pa_s": 0.004876,
+          "conductivity_W_mK": 0.1288
+        },
+        {
+          "temperature_K": 353.15,
+          "density_kg_m3": 838.7,
+          "specific_heat_J_kgK": 2084,
+          "viscosity_Pa_s": 0.003101,
+          "conductivity_W_mK": 0.1273
+        },
+        {
+          "temperature_K": 373.15,
+          "density_kg_m3": 825.8,
+          "specific_heat_J_kgK": 2157,
+          "viscosity_Pa_s": 0.002147,
+          "conductivity_W_mK": 0.1259
+        },
+        {
+          "temperature_K": 393.15,
+          "density_kg_m3": 812.8,
+          "specific_heat_J_kgK": 2229,
+          "viscosity_Pa_s": 0.001582,
+          "conductivity_W_mK": 0.1244
+        }
+      ]
+    }
+  ],
+  "laminar": {
+    "nusselt_constant_flux": 4.36,
+    "nusselt_constant_wall": 3.66,
+    "citation": "Shah and London, Laminar Flow Forced Convection in Ducts (1978): Nu = 48/11 at uniform heat flux and 3.66 at uniform wall temperature, fully developed flow in a round tube"
+  },
+  "gnielinski": {
+    "reynolds_offset": 1000,
+    "denominator_coefficient": 12.7,
+    "reynolds_min": 3000,
+    "reynolds_max": 5000000,
+    "prandtl_min": 0.5,
+    "prandtl_max": 2000,
+    "citation": "Gnielinski, New equations for heat and mass transfer in turbulent pipe and channel flow, International Chemical Engineering 16 (1976) 359-368"
+  },
+  "dittus_boelter": {
+    "coefficient": 0.023,
+    "reynolds_exponent": 0.8,
+    "prandtl_exponent_heating": 0.4,
+    "prandtl_exponent_cooling": 0.3,
+    "citation": "Dittus and Boelter, University of California Publications in Engineering 2 (1930) 443-461, in the form of McAdams with 0.4 for heating and 0.3 for cooling"
+  },
+  "plate_fin": {
+    "developing_coefficient": 0.664,
+    "developed_divisor": 2,
+    "entry_coefficient": 3.65,
+    "blend_exponent": 3,
+    "citation": "Teertstra, Yovanovich, Culham, Analytical forced convection modeling of plate fin heat sinks, Journal of Electronics Manufacturing 10(4) (2000) 253-261, Eq. for Nu_b over the channel Reynolds number Re_b* = Re_b b / L"
+  },
+  "fin": {
+    "citation": "Gardner, Efficiency of extended surface, Transactions of the ASME 67 (1945) 621-631: tanh(m L) / (m L) with the length corrected by half the thickness"
+  }
+}

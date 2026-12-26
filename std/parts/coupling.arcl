@@ -1,0 +1,247 @@
+arc 0.1.0
+
+use std/bolt
+use std/hole
+use std/key
+
+part coupling_size {
+  about = "rigid flange coupling sizes for a shaft diameter; choose the bolts by the torque with bolt_joint"
+  in d: length
+
+  source = "our own proportions of a plain flange coupling, 16 to 105 mm shafts"
+  let signs = {}
+  let rows = [
+    { upto = 24 mm, bolt = "M10", d = 10 mm, bolts = 4 },
+    { upto = 42 mm, bolt = "M12", d = 12 mm, bolts = 4 },
+    { upto = 55 mm, bolt = "M14", d = 14 mm, bolts = 6 },
+    { upto = 70 mm, bolt = "M16", d = 16 mm, bolts = 6 },
+    { upto = 85 mm, bolt = "M18", d = 18 mm, bolts = 6 },
+    { upto = 105 mm, bolt = "M20", d = 20 mm, bolts = 6 },
+  ]
+  let row = pick(rows, "upto", d)
+  hub = ceil(1.8 * d + 6 mm, 5 mm)
+  circle = ceil(hub + 3.5 * row.d, 5 mm)
+  outside = ceil(circle + 3 * row.d, 5 mm)
+  length = 2 * ceil(1.35 * d + 8 mm, 5 mm)
+  flange = ceil(1.4 * row.d, 1 mm)
+  bolt = row.bolt
+  bolts = row.bolts
+}
+
+part coupling_half {
+  about = "one keyed half of a flange coupling, mating face at the start; register is the depth of its centring recess, or a spigot that stands out when negative"
+  in d: length
+  in register = 8 mm
+  in hub_d = size.hub
+  in flange_d = size.outside
+  in bolt_circle = size.circle
+  in thickness = size.flange
+  in length = size.length / 2
+  in bolts = size.bolts
+  in bolt_d = bolt_size.hole
+  in register_d = hub_d + 5 mm
+  in fillet = thickness / 2
+
+  size = coupling_size { d = d }
+  bolt_size = thread_size { size = size.bolt }
+  name = if(register > 0 mm, "Coupling half, recess", "Coupling half, spigot")
+  out = max(0 mm, -register)
+  check bolt_circle - bolt_d > max(register_d, hub_d), "the bolt holes run into the hub"
+  check bolt_circle + bolt_d < flange_d, "the bolt holes run off the edge"
+  check register < thickness, "the recess goes through the flange"
+
+  body = revolve {
+    outline = [
+      [0 mm, flange_d / 2], [0 mm, register_d / 2], [register, register_d / 2], [register, d / 2],
+      [length, d / 2], [length, hub_d / 2], [thickness, hub_d / 2, fillet], [thickness, flange_d / 2]
+    ]
+  }
+  holes = hole { d = bolt_d, depth = out + thickness }
+  join holes in body.start { across = bolt_circle / 2, count = bolts }
+  slot = hub_keyway { d = d, length = out + length }
+  join slot on body
+}
+
+part flange_coupling {
+  about = "a rigid flange coupling (disc coupling) with its bolts, nuts and spring washers, for two shafts of diameter d"
+  in d: length
+
+  name = "Flange coupling " + d / 1 mm
+  left = coupling_half { d = d, register = -5 mm }
+  right = coupling_half { d = d, register = 7 mm }
+  join left on right { at = -left.length, flip = true }
+
+  let t = right.thickness
+  let half = right.bolt_circle / 2
+  screws = bolt {
+    size = right.size.bolt
+    length = ceil(2 * t + rings.thick + nuts.table.nut + 3 * nuts.table.pitch, 5 mm)
+  }
+  rings = spring_washer { size = right.size.bolt, standard = "GOST 6402" }
+  nuts = nut { size = right.size.bolt }
+  join screws in right.body.start { across = half, count = right.bolts, lift = t + screws.table.head }
+  join rings in right.body.start { across = half, count = right.bolts, lift = -t }
+  join nuts in right.body.start { across = half, count = right.bolts, lift = -t - rings.thick }
+}
+
+part jaw_size {
+  about = "jaw coupling sizes for a shaft diameter: outside diameter, length over both halves, rated torque and highest speed"
+  in d: length
+
+  source = "Lovejoy L type jaw couplings, sizes L050 to L190 without L095 and L099, with the NBR star: torque, outside diameter, length and speed of the catalogue; upto is 0.45 of the outside diameter and the jaws start at 0.55 of it, so they stand clear of the bore; the maker allows a little more"
+  let signs = {}
+  let rows = [
+    { upto = 12 mm, torque = 3 Nm, most = 18000 rpm, outside = 27.2 mm, length = 43.7 mm },
+    { upto = 15 mm, torque = 4.9 Nm, most = 14000 rpm, outside = 35.1 mm, length = 50.8 mm },
+    { upto = 20 mm, torque = 10.2 Nm, most = 11000 rpm, outside = 44.5 mm, length = 54 mm },
+    { upto = 24 mm, torque = 16.3 Nm, most = 9000 rpm, outside = 53.8 mm, length = 54 mm },
+    { upto = 29 mm, torque = 47.1 Nm, most = 7000 rpm, outside = 64.5 mm, length = 88.9 mm },
+    { upto = 37 mm, torque = 89.5 Nm, most = 5000 rpm, outside = 84.1 mm, length = 108 mm },
+    { upto = 42 mm, torque = 140 Nm, most = 5000 rpm, outside = 95.3 mm, length = 114.3 mm },
+    { upto = 51 mm, torque = 195 Nm, most = 5000 rpm, outside = 114.3 mm, length = 133.4 mm },
+  ]
+  let row = pick(rows, "upto", d)
+  outside = row.outside
+  length = row.length
+  torque = row.torque
+  most = row.most
+  jaw = 0.25 * row.outside
+  inside = 0.55 * row.outside
+}
+
+part jaw_half {
+  about = "one keyed half of a jaw coupling, three jaws at the end"
+  in d: length
+
+  size = jaw_size { d = d }
+  name = "Jaw coupling half " + d / 1 mm
+  hub = (size.length - size.jaw) / 2
+  air = 2 mm
+  let high = size.outside / 2
+  let low = size.inside / 2
+  let a = 17 deg
+  check low > d / 2, "the bore cuts the jaws off"
+
+  let reach = size.jaw - air
+  let far = 1.2 * high
+  body = cylinder { d = size.outside, length = hub + reach, start_chamfer = 1 mm }
+  room = cylinder { d = size.inside, length = reach, cut = true }
+  join room on body { at = hub }
+  gaps = extrude {
+    outline = [
+      [0.8 * low * sin(a), 0.8 * low * cos(a)], [far * sin(a), far * cos(a)],
+      [2 * far * sin(60 deg), 2 * far * cos(60 deg)],
+      [far * sin(120 deg - a), far * cos(120 deg - a)], [0.8 * low * sin(120 deg - a), 0.8 * low * cos(120 deg - a)]
+    ]
+    length = reach
+    cut = true
+  }
+  join gaps on body { at = hub, count = 3 }
+  bore = hole { d = d, depth = hub }
+  join bore in body.start
+  slot = hub_keyway { d = d, length = hub }
+  join slot on body
+}
+
+part spider {
+  about = "the rubber star between the jaws of a jaw coupling"
+  in d: length
+
+  size = jaw_size { d = d }
+  name = "Spider " + size.outside / 1 mm
+  material = "rubber"
+  let high = size.outside / 2
+  let low = size.inside / 2 - 1 mm
+  let a = 13 deg
+  middle = tube { d = 2 * low, bore = d, length = size.jaw }
+  arms = extrude {
+    outline = [
+      [-0.9 * low * sin(a), 0.9 * low * cos(a)], [0.9 * low * sin(a), 0.9 * low * cos(a)],
+      [high * sin(a), high * cos(a)], [0 mm, high / cos(a), high], [-high * sin(a), high * cos(a)]
+    ]
+    length = size.jaw
+  }
+  join arms on middle { count = 6 }
+}
+
+part jaw_coupling {
+  about = "a flexible jaw coupling (spider coupling, claw coupling) with its rubber star, for two shafts of diameter d"
+  in d: length
+
+  name = "Jaw coupling " + d / 1 mm
+  left = jaw_half { d = d }
+  star = spider { d = d }
+  right = jaw_half { d = d }
+  join star on left { at = left.hub, around = 30 deg }
+  join right on left { at = left.hub + left.air, flip = true }
+}
+
+part pin_strength {
+  about = "pins and rubber bushes of a flexible pin coupling (pin and bush coupling) under its design torque: pressure on the rubber and bending of the pins; circle is the circle of the pins, bush the length of the rubber, arm how far from the flange the push acts; use it for the sizes a maker gives"
+  in torque: torque
+  in pins: number
+  in circle: length
+  in pin_d: length
+  in bush: length
+  in arm: length
+  in bush_limit: stress
+  in pin_limit: stress
+
+  source = "pressure on the projected area of the bushes, bending of each pin as a beam held in its flange; take both limits from the maker"
+  let signs = { torque = "T", pins = "z", circle = "D_0", pin_d = "d_c", bush = "l_v", arm = "l_0", bush_limit = "[sigma_d]", pin_limit = "[sigma_F]", pressure = "sigma_d", bending = "sigma_F" }
+  let notes = { pressure = "how hard the pins press the rubber sleeves; too hard and the sleeves wear out", bending = "the pins reach across the gap between the halves and bend" }
+  pressure = 2 * torque / (pins * circle * pin_d * bush)
+  bending = torque * arm / (0.1 * pin_d^3 * circle * pins)
+  check pressure <= bush_limit, "the rubber is crushed; take more or longer bushes, or a larger coupling"
+  check bending <= pin_limit, "the pins bend; take thicker pins or a larger coupling"
+}
+
+part coupling_choice {
+  about = "the coupling that joins two shaft ends, by torque, shaft and speed: machine is fan, belt conveyor, chain conveyor, pump, reversing, crusher or hoist; kind is auto, jaw (rubber star, the one jaw_coupling draws) or gear (steel teeth with oil, for high torque); torque is the highest lasting one, not the mean of a cycle; factor may be given; to 63000 N m and 200 mm, shafts in line to a quarter of a degree; a gear coupling is a bought part"
+  dossier = { chapter = "Shafts, keys and bearings", rank = -20 }
+  in torque: torque
+  in d: length
+  in speed: rate
+  in machine = "belt conveyor"
+  in factor = row_k.factor
+  in middle = 0.75 assumed "share of the outside diameter where the coupling pushes; a smaller one is the safe side"
+  in push = 0.3 assumed "share of the turning force that pushes the shaft end sideways"
+  in kind = "auto"
+
+  source = "GOST R 50895-96, gear couplings: table 1 for torque, bore, outside diameter and speed, half of it as its note asks for a plain coupling; tables A.1 and A.2 for the factor, 1.2 for a machine that a broken coupling damages, 1.8 where people are at risk, times 1 for a steady, 1.3 for an uneven and 1.5 for a jolting or reversing load; jaw couplings as in jaw_size"
+  let signs = { torque = "T", d = "d", speed = "n", factor = "k", needed = "T_t", rated = "[T]", fastest = "n_max", outside = "D", side = "F_r" }
+  let notes = { needed = "the torque times a factor for the jolts of the driven machine; the coupling is chosen by it", side = "two shafts are never quite in line, so the coupling pushes the shaft end sideways" }
+  let machines = [
+    { name = "fan", factor = 1.2 }, { name = "belt conveyor", factor = 1.2 }, { name = "chain conveyor", factor = 1.56 }, { name = "pump", factor = 1.56 },
+    { name = "reversing", factor = 1.8 }, { name = "crusher", factor = 1.8 }, { name = "hoist", factor = 2.7 },
+  ]
+  let row_k = pick(machines, "name", machine)
+  let gears = [
+    { upto = 40 mm, torque = 1000 Nm, most = 2700 rpm, outside = 145 mm },
+    { upto = 55 mm, torque = 1600 Nm, most = 2400 rpm, outside = 170 mm },
+    { upto = 60 mm, torque = 2500 Nm, most = 2250 rpm, outside = 185 mm },
+    { upto = 65 mm, torque = 4000 Nm, most = 1860 rpm, outside = 200 mm },
+    { upto = 80 mm, torque = 6300 Nm, most = 1650 rpm, outside = 230 mm },
+    { upto = 100 mm, torque = 10000 Nm, most = 1410 rpm, outside = 270 mm },
+    { upto = 120 mm, torque = 16000 Nm, most = 1200 rpm, outside = 300 mm },
+    { upto = 140 mm, torque = 25000 Nm, most = 1050 rpm, outside = 330 mm },
+    { upto = 160 mm, torque = 40000 Nm, most = 870 rpm, outside = 410 mm },
+    { upto = 200 mm, torque = 63000 Nm, most = 600 rpm, outside = 470 mm },
+  ]
+  needed = torque * factor
+  jaw = jaw_size { d = min(d, 51 mm) }
+  let jaw_fits = d <= 51 mm and needed <= jaw.torque and speed <= jaw.most
+  let gear_by_d = pick(gears, "upto", min(d, 200 mm))
+  let gear_by_t = pick(gears, "torque", min(needed, 63000 Nm))
+  let gear = if(gear_by_d.torque > gear_by_t.torque, gear_by_d, gear_by_t)
+  chosen = if(kind != "auto", kind, if(jaw_fits, "jaw", "gear"))
+  rated = if(chosen == "jaw", jaw.torque, gear.torque)
+  fastest = if(chosen == "jaw", jaw.most, gear.most)
+  outside = if(chosen == "jaw", jaw.outside, gear.outside)
+  side = push * 2 * torque / (middle * outside)
+  why = chosen + " coupling of " + rated / 1 Nm + " N m, " + outside / 1 mm + " mm across: " + round(torque / 1 Nm, 1) + " N m times " + factor + " for the machine is " + round(needed / 1 Nm, 1) + " N m"
+  check kind == "auto" or kind == "jaw" or kind == "gear", "kind is auto, jaw or gear"
+  check needed <= rated, "the coupling is too weak; take kind = auto, or above 63000 N m one from a maker's catalogue"
+  check d <= if(chosen == "gear", 200 mm, 51 mm), "the shaft does not fit into this kind of coupling"
+  check speed <= fastest, "the coupling runs too fast; put it on a slower shaft or take another kind"
+}

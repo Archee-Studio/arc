@@ -1,0 +1,189 @@
+arc 0.1.0
+
+use std/bolt
+use std/casing
+use std/fasten
+use std/hole
+use std/pin
+use std/screw
+use std/support
+
+part inline_room {
+  about = "the hollow of a coaxial housing base: what is left standing in it is the centre support and the T-shaped partition that ties it to both end walls, dipped under the countershaft and open at the low corner for the oil"
+  in size: part
+  dossier = { why = "the input and output shaft end inside the housing, far from both end walls; the centre support carries these two ends down to the floor and the partition holds it to the end walls, without them both wheels would tip out of mesh" }
+
+  source = "our own proportions: web 0.6 to 0.8 of the wall, never under 6 mm, so it cools with the walls; the oil opening at the low corner lets the sump drain"
+  let signs = { w = "delta", web = "delta_v" }
+  let w = size.wall
+  let top = size.corner.inner + 1 mm
+  let a = size.left + w
+  let b = size.right - w
+  let fall = (size.right - size.left) / 50 / (b - a)
+  let p = size.first.at - size.support.half
+  let q = size.first.at + size.support.half
+  let low_a = (b - a) * fall - size.under
+  let low_p = (b - p) * fall - size.under
+  let low_q = (b - q) * fall - size.under
+  let wide = max(size.inline.wide, 10 mm)
+  let from = max(size.inline.from, 1 mm)
+  let side = max((wide - size.support.web) / 2, 1 mm)
+  let whole = [[a, low_a, w], [b, -size.under, top], [b, top], [a, top]]
+  let beneath = [[p, low_p], [q, low_q], [q, -size.support.head], [p, -size.support.head]]
+
+  web = max(6 mm, ceil(0.8 * w, 1 mm))
+  beside = max((wide - 3 * web) / 2, 1 mm)
+  let x = size.second.at
+  let turned = x < size.first.at
+  dip = max(web + 1 mm, min(size.second.outside / 2, abs(x - size.first.at) - size.support.half - web - 3 mm))
+  let far = (dip + web) / cos(15 deg)
+  drain_r = max(2 * web, min(0.3 * size.under, (b - q) / 2))
+  let rim = (drain_r + web) / cos(15 deg)
+  let left_bay = [[a, low_a, w], [p, low_p], [p, top], [a, top]]
+  let right_bay = [[q, low_q], [b, -size.under, top], [b, top], [q, top]]
+  let fits = abs(x - size.first.at) >= size.support.half + far + 1 mm and x - far > a and x + far < b
+  let left_neck = if(turned, if(fits, [[a, low_a, w], [p, low_p], [p, -web], [x + far, -web], [x + far * cos(30 deg), -far / 2], [x + far / 2, -far * cos(30 deg)], [x, -far], [x - far / 2, -far * cos(30 deg)], [x - far * cos(30 deg), -far / 2], [x - far, -web], [a, -web]], left_bay), [[a, low_a, w], [p, low_p], [p, -web], [a, -web]])
+  let right_neck = if(turned, [[q, low_q], [b - rim, rim * fall - size.under], [b - rim * cos(30 deg), rim / 2 - size.under], [b - rim / 2, rim * cos(30 deg) - size.under], [b - size.corner.inner - 1 mm, rim - size.under], [b, rim - size.under], [b, -web], [q, -web]], if(fits, [[q, low_q], [b - rim, rim * fall - size.under], [b - rim * cos(30 deg), rim / 2 - size.under], [b - rim / 2, rim * cos(30 deg) - size.under], [b - size.corner.inner - 1 mm, rim - size.under], [b, rim - size.under], [b, -web], [x + far, -web], [x + far * cos(30 deg), -far / 2], [x + far / 2, -far * cos(30 deg)], [x, -far], [x - far / 2, -far * cos(30 deg)], [x - far * cos(30 deg), -far / 2], [x - far, -web], [q, -web]], right_bay))
+  behind = extrude { cut = true, length = from, outline = whole }
+  ahead = extrude { cut = true, length = max(size.inside - from - wide, 1 mm), outline = whole }
+  left_near = extrude { cut = true, length = beside, outline = left_bay }
+  left_far = extrude { cut = true, length = beside, outline = left_bay }
+  right_near = extrude { cut = true, length = beside, outline = right_bay }
+  right_far = extrude { cut = true, length = beside, outline = right_bay }
+  left_in = extrude { cut = true, length = web, outline = left_neck }
+  left_out = extrude { cut = true, length = web, outline = left_neck }
+  right_in = extrude { cut = true, length = web, outline = right_neck }
+  right_out = extrude { cut = true, length = web, outline = right_neck }
+  under_near = extrude { cut = true, length = side, outline = beneath }
+  under_far = extrude { cut = true, length = side, outline = beneath }
+  drain = extrude { cut = true, length = wide, outline = [[b - drain_r, drain_r * fall - size.under], [b, -size.under, top], [b, drain_r - size.under], [b - drain_r, drain_r - size.under, 0.9 * drain_r]] }
+  let last = from + wide
+  join ahead on behind { at = last }
+  join left_near on behind { at = from }
+  join right_near on behind { at = from }
+  join under_near on behind { at = from }
+  join drain on behind { at = from }
+  join left_far on behind { at = last - beside }
+  join right_far on behind { at = last - beside }
+  join left_in on behind { at = from + beside }
+  join left_out on behind { at = from + beside + 2 * web }
+  join right_in on behind { at = from + beside }
+  join right_out on behind { at = from + beside + 2 * web }
+  join under_far on behind { at = last - side }
+}
+
+part inline_seat {
+  about = "the one bore that runs through the centre support of a coaxial housing, with the groove of the stop ring between its two bearings"
+  in size: part
+  dossier = { why = "one bore, cut in one go through base and cap, keeps the input and output shaft in line; the smaller bearing sits in a sleeve, so no second size has to be bored" }
+
+  let m = size.support
+  let wide = max(size.inline.wide, 10 mm)
+  let far_depth = max(size.inline.far_wide, 1 mm)
+  let near_depth = max(size.inline.near_wide, 1 mm)
+  near = cylinder { d = fit(m.bore, "H7"), length = wide, cut = true }
+  groove = cylinder { d = m.bore + 2 * m.rise, length = m.stop, cut = true }
+  join groove on near { at = if(size.inline.near > size.inline.far, near_depth, wide - far_depth - m.stop) }
+}
+
+part inline_sleeve {
+  about = "the sleeve that carries the smaller of the two bearings in the centre support of a coaxial housing, with the shoulder its outer ring rests on; its open end takes the bearing"
+  in size: part
+  dossier = { why = "it fills the common bore down to the smaller bearing; without it the smaller bearing would hang loose" }
+
+  let m = size.support
+  let first = size.inline.near < size.inline.far
+  let depth = max(if(first, size.inline.near_wide, size.inline.far_wide), 1 mm)
+  let other = max(if(first, size.inline.far_wide, size.inline.near_wide), 1 mm)
+  let hold = max(min(size.inline.near, size.inline.far, m.bore - 4 mm), 30 mm)
+  name = "Bearing sleeve " + hold / 1 mm + " x " + m.bore / 1 mm
+  material = "S235"
+  body = tube { d = fit(m.bore, "h6"), bore = fit(hold, "H7"), length = max(size.inline.wide - other - m.stop, depth + 1 mm) }
+  shoulder = tube { d = hold + 1 mm, bore = round(0.88 * hold, 1 mm), length = max(size.inline.wide - other - m.stop - depth, 1 mm) }
+  join shoulder on body { at = depth }
+}
+
+part inline_stop {
+  about = "the stop ring between the two bearings in the centre support of a coaxial housing: it sits in a groove of base and cap and takes the push of either outer ring"
+  in size: part
+  dossier = { why = "it stops each shaft from moving inward; without it the two bearings would push each other along the axis" }
+
+  let m = size.support
+  name = "Stop ring " + m.bore / 1 mm
+  material = "S235"
+  ring = tube { d = m.bore + 2 * m.rise - 1 mm, bore = max(m.near_free, m.far_free), length = m.stop }
+}
+
+part inline_front {
+  about = "what the front end of the first axis cuts out of one half of a coaxial housing: the bore of the output bearing and the threads of its cover; up = true for the lid"
+  in size: part
+  in up = false
+  dossier = { why = "the output shaft carries far more torque than the input, so its bearing is larger and the front wall needs its own bore; with the bore of the input bearing the output bearing would not go in" }
+
+  deep = cap_threads { over = size.front_outside, into = size.into }
+  bore = cylinder { d = fit(size.front_outside, "H7"), length = size.depth, cut = true }
+  threads = tapped_hole { size = size.front.screw, thread = deep.thread, depth = deep.drill }
+  let four = if(up, [45 deg, 315 deg], [135 deg, 225 deg])
+  let six = if(up, [0 deg, 60 deg, 300 deg], [120 deg, 180 deg, 240 deg])
+  join threads in bore.end { across = size.front.circle / 2, around = if(size.front.count == 4, four, six) }
+}
+
+part inline_cap {
+  about = "the cap of the centre support of a coaxial housing: it closes the seats of the two inner bearings under the lid and is bored together with the base"
+  in size: part
+  dossier = { why = "the cap holds the inner bearings of the input and output shaft down in their half seats against the push of the teeth, and comes off so both shafts lift out; without it the shafts would climb out of the seats under load" }
+
+  name = "Centre bearing cap"
+  material = "GG20"
+  cad = { kind = "cast", cast = "R" + size.corner.inner / 1 mm + ", draft " + size.corner.slope / 1 deg + "°" }
+  let m = size.support
+  let wide = max(size.inline.wide, 10 mm)
+  crown = extrude { view = "front", length = wide, outline = [
+    { from = [-m.top, 0 mm], to = [m.top, 0 mm], round = 0 mm }, { at = [0 mm, 0 mm], r = m.top, round = 0 mm }] }
+  feet = block { length = 2 * m.half, width = wide, height = m.lug }
+  join feet on crown { bottom = 0 mm, centred = true }
+  shoulder = fillet { r = 3 mm, edges = ["feet.top inner"] }
+  seat = inline_seat { size = size }
+  join seat.near in crown { at = 0 mm }
+  back_stud = hole { d = m.stud.hole, depth = m.lug }
+  front_stud = hole { d = m.stud.hole, depth = m.lug }
+  join back_stud in feet.top { at = m.edge, across = -m.far_off }
+  join front_stud in feet.top { at = 2 * m.half - m.edge, across = m.near_off }
+  back_pin = taper_hole { d = m.pin_mid, depth = m.lug }
+  front_pin = taper_hole { d = m.pin_mid, depth = m.lug }
+  join back_pin in feet.top { at = m.edge, across = m.near_off }
+  join front_pin in feet.top { at = 2 * m.half - m.edge, across = -m.far_off }
+}
+
+part inline_hold {
+  about = "the cap of the centre support with its studs, spring washers, nuts, taper pins, bearing sleeve and stop ring, ready to put on a coaxial housing base; split_housing carries it already"
+  in size: part
+  dossier = { why = "two studs clamp the cap on the support: they stay in the iron, so its thread does not wear when the cap is opened; two taper pins bring the cap back to the place it was bored in, without them the seats would no longer be round and the bearings would be pinched" }
+
+  let m = size.support
+  let end = 2 * m.half - m.edge
+  cap = inline_cap { size = size }
+  back_stud = stud { size = size.row.tall, length = m.stud_length, into = m.stud_into }
+  front_stud = stud { size = size.row.tall, length = m.stud_length, into = m.stud_into }
+  back_lock = spring_washer { size = size.row.tall }
+  front_lock = spring_washer { size = size.row.tall }
+  back_nut = nut { size = size.row.tall }
+  front_nut = nut { size = size.row.tall }
+  join back_stud in cap.feet.top { at = m.edge, across = -m.far_off, lift = m.stud_length - m.lug }
+  join front_stud in cap.feet.top { at = end, across = m.near_off, lift = m.stud_length - m.lug }
+  join back_lock on cap.feet.top { at = m.edge, across = -m.far_off }
+  join front_lock on cap.feet.top { at = end, across = m.near_off }
+  join back_nut on back_lock.ring.end
+  join front_nut on front_lock.ring.end
+  back_pin = taper_pin { d = m.pin, length = m.pin_length }
+  front_pin = taper_pin { d = m.pin, length = m.pin_length }
+  sleeve = inline_sleeve { size = size }
+  stop = inline_stop { size = size }
+  let near = size.inline.near < size.inline.far
+  let wide = size.inline.wide
+  let stop_at = if(size.inline.near > size.inline.far, size.inline.near_wide, wide - size.inline.far_wide - m.stop)
+  join sleeve.body on cap.crown { at = if(near, 0 mm, stop_at + m.stop), flip = not near, count = m.sleeve }
+  join stop.ring on cap.crown { at = stop_at }
+  join back_pin in cap.feet.top { at = m.edge, across = m.near_off, lift = 3 mm }
+  join front_pin in cap.feet.top { at = end, across = -m.far_off, lift = 3 mm }
+}

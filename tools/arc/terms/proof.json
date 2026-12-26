@@ -1,0 +1,72 @@
+[
+  {
+    "what": "bearing life",
+    "parts": ["bearing", "angular_bearing", "thrust_bearing", "taper_bearing", "cylinder_bearing"],
+    "methods": ["bearing_life", "shaft_plan"],
+    "fix": "`shaft_plan` of std/sizing chooses them from the loads; `bearing_life` of std/life judges one of your own"
+  },
+  {
+    "what": "key stress",
+    "parts": ["key", "gib_key", "woodruff_key"],
+    "methods": ["key_stress", "shaft_plan"],
+    "fix": "`key_stress { d, length, torque }` of std/joint"
+  },
+  {
+    "what": "shaft strength",
+    "parts": ["gear_shaft", "worm_body", "carried_shaft"],
+    "methods": ["shaft_fatigue", "shaft_plan", "shaft_stress"],
+    "fix": "`shaft_plan` of std/sizing for a shaft on two bearings; else `shaft_fatigue` and `shaft_stress` of std/strength"
+  },
+  {
+    "what": "gear tooth strength",
+    "parts": ["gear", "bevel_gear"],
+    "methods": ["gear_strength", "bevel_strength"],
+    "fix": "`gear_strength` of std/drive, or `bevel_strength` of std/bevel"
+  },
+  {
+    "what": "worm tooth strength",
+    "parts": ["worm_wheel"],
+    "methods": ["worm_strength"],
+    "fix": "`worm_strength` of std/worm, on the wheel's torque"
+  },
+  {
+    "what": "worm box heat",
+    "parts": ["worm_wheel"],
+    "methods": ["worm_heat"],
+    "fix": "`worm_heat { loss, centre }` of std/worm, with `loss` of `worm_mesh`"
+  },
+  {
+    "what": "belt",
+    "parts": ["pulley"],
+    "words": ["belt", "pulley"],
+    "methods": ["v_belt", "belt_drive"],
+    "fix": "`v_belt { power, speed, ratio }` of std/belt gives section, pulleys, belts, life and the pull on both shafts; give its `shaft_load` to the shaft"
+  },
+  {
+    "what": "chain",
+    "parts": ["sprocket"],
+    "words": ["chain"],
+    "methods": ["chain_drive"],
+    "fix": "`chain_drive { power, speed, pitch, teeth }` of std/drive gives the margin and the pull on the shafts"
+  },
+  {
+    "what": "coupling",
+    "parts": ["flange_coupling", "jaw_coupling"],
+    "words": ["coupling"],
+    "methods": ["coupling_choice", "pin_strength"],
+    "fix": "`coupling_choice { torque, d, speed, machine }` of std/coupling, on the highest torque"
+  },
+  {
+    "what": "oil",
+    "parts": ["split_housing", "casing_base"],
+    "methods": ["oil_choice"],
+    "fix": "`oil_choice { mesh, speed }` of std/lubricate, one for each mesh; fill the box with the thickest"
+  },
+  {
+    "what": "belt travel",
+    "parts": ["v_belt"],
+    "methods": ["belt_travel"],
+    "place": true,
+    "fix": "`belt_travel { section = belt.name, length = belt.length, closer_real = 40 mm, farther_real = 60 mm }` of std/belt compares the slots of your motor base with what the belt needs"
+  }
+]

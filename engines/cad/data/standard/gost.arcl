@@ -1,0 +1,18 @@
+arc 0.1.0
+
+part gost {
+  cad = {
+    extends = "ISO"
+    adoption = "MOD"
+    projection = "first"
+    defaults = { general = "GOST 30893.1-mK", basic_rack = "GOST 13755" }
+    margins = { left = 20 mm, top = 5 mm, right = 5 mm, bottom = 5 mm }
+    style = { comma = true }
+    layers = {
+      outline = { width = 0.7 mm }
+      thin = { width = 0.25 mm }
+      hidden = { width = 0.25 mm, dash = [4 mm, 1.5 mm] }
+      center = { width = 0.25 mm, dash = [15 mm, 2 mm, 1.5 mm, 2 mm] }
+    }
+  }
+}

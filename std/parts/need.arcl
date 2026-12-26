@@ -1,0 +1,117 @@
+arc 0.1.0
+
+use std/bend
+use std/choice
+use std/drive
+use std/strength
+
+part shaft_need {
+  about = "the sums behind shaft_plan for one guess of the bearing width"
+  in inside: length
+  in from = 10 mm
+  in hub: length
+  in one: record
+  in collar = 8 mm
+  in next_hub = 0 mm
+  in next = { up = 0 N, side = 0 N, along = 0 N, up_turn = 0 Nm, side_turn = 0 Nm }
+  in torque: torque
+  in speed: rate
+  in hours: time
+  in share = 1
+  in shock = 1.3
+  in peak = 1
+  in drive = "none"
+  in end_up = 0 N
+  in end_side = 0 N
+  in end_pull = 0 N
+  in back_up = 0 N
+  in back_side = 0 N
+  in back_pull = 0 N
+  in end_length = 0 mm
+  in depth = 80 mm
+  in kind = "auto"
+  in bearing = "auto"
+  in next_d = 0 mm
+  in end_d = 0 mm
+  in keys = 0
+  in end_keys = 0
+  in form = "auto"
+  in load = "light"
+  in tensile = 600 MPa
+  in safety = 1.5
+  in sag_most = 0.127 mm
+  in slope_most = 0.0005
+  in stiffness = 206 GPa
+  in wide: length
+  in trial = false
+
+  let oil = 10 mm
+  two = next_hub > 0 mm
+  out = drive != "none"
+  span = inside + 2 * oil + wide
+  at_one = oil + wide / 2 + from + hub / 2
+  at_next = if(two, oil + wide / 2 + from + hub + collar + next_hub / 2, at_one)
+  let reach = depth + 10 mm - wide / 2 + long_end / 2
+  at_end = if(drive == "back", -reach, span + reach)
+  at_back = -reach
+  let both = drive == "both"
+  let net = max(sqrt((one.up + next.up)^2 + (one.side + next.side)^2), 1 N)
+  let aside = if(out, end_pull, 0 N)
+  let pull_up = aside * (one.up + next.up) / net
+  let pull_side = aside * (one.side + next.side) / net
+  let back_aside = if(both, back_pull, 0 N)
+  let back_pull_up = back_aside * (one.up + next.up) / net
+  let back_pull_side = back_aside * (one.side + next.side) / net
+  flat = shaft_loads { span = span, loads = [
+    { n = 1, at = at_one, up = one.up, side = one.side, turn = one.up_turn }, { n = 2, at = at_next, up = next.up, side = next.side, turn = next.up_turn },
+    { n = 3, at = at_end, up = end_up - pull_up, side = end_side - pull_side, turn = 0 Nm },
+    { n = 4, at = at_back, up = if(both, back_up, 0 N) - back_pull_up, side = if(both, back_side, 0 N) - back_pull_side, turn = 0 Nm }] }
+  toward = shaft_loads { span = span, loads = [{ n = 1, at = at_end, up = 2 * pull_up, side = 2 * pull_side, turn = 0 Nm }] }
+  toward_back = shaft_loads { span = span, loads = [{ n = 1, at = at_back, up = 2 * back_pull_up, side = 2 * back_pull_side, turn = 0 Nm }] }
+  tilt = shaft_loads { span = span, loads = [
+    { n = 1, at = at_one, up = 0 N, side = 0 N, turn = one.side_turn }, { n = 2, at = at_next, up = 0 N, side = 0 N, turn = next.side_turn }] }
+  back = max(sqrt(flat.left_up^2 + (flat.left_side + tilt.left_up)^2), sqrt((flat.left_up + toward.left_up)^2 + (flat.left_side + tilt.left_up + toward.left_side)^2), sqrt((flat.left_up + toward_back.left_up)^2 + (flat.left_side + tilt.left_up + toward_back.left_side)^2), sqrt((flat.left_up + toward.left_up + toward_back.left_up)^2 + (flat.left_side + tilt.left_up + toward.left_side + toward_back.left_side)^2))
+  front = max(sqrt(flat.right_up^2 + (flat.right_side + tilt.right_up)^2), sqrt((flat.right_up + toward.right_up)^2 + (flat.right_side + tilt.right_up + toward.right_side)^2), sqrt((flat.right_up + toward_back.right_up)^2 + (flat.right_side + tilt.right_up + toward_back.right_side)^2), sqrt((flat.right_up + toward.right_up + toward_back.right_up)^2 + (flat.right_side + tilt.right_up + toward.right_side + toward_back.right_side)^2))
+  along = abs(one.along + next.along)
+  moment_one = sqrt(max(abs(flat.first.up), abs(flat.first.up - one.up_turn))^2 + max(abs(flat.first.side + tilt.first.up), abs(flat.first.side + tilt.first.up - one.side_turn))^2)
+  moment_next = sqrt(max(abs(flat.second.up), abs(flat.second.up - next.up_turn))^2 + max(abs(flat.second.side + tilt.second.up), abs(flat.second.side + tilt.second.up - next.side_turn))^2)
+  pull = max(sqrt(end_up^2 + end_side^2) + aside, if(both, sqrt(back_up^2 + back_side^2) + back_aside, 0 N))
+  let face_back = at_one - hub / 2
+  let face_front = if(two, at_next + next_hub / 2, at_one + hub / 2)
+  let moment_last = if(two, moment_next, moment_one)
+  let at_last = if(two, at_next, at_one)
+  let share_back = face_back / at_one
+  let share_front = (span - face_front) / (span - at_last)
+  moment_back = flat.start.moment * (1 - share_back) + moment_one * share_back
+  moment_front = flat.end.moment * (1 - share_front) + moment_last * share_front
+  let twist_back = if(drive == "back" or drive == "both", torque, 0 Nm)
+  let twist_front = if(drive == "front" or drive == "both", torque, 0 Nm)
+  in_back = shaft_least { moment = moment_back, torque = twist_back, tensile = tensile, notch = 2.7, notch_shear = 2.2, safety = safety, peak = peak }
+  in_front = shaft_least { moment = moment_front, torque = twist_front, tensile = tensile, notch = 2.7, notch_shear = 2.2, safety = safety, peak = peak }
+  in_one = shaft_least { moment = moment_one, torque = torque, tensile = tensile, safety = safety, peak = peak }
+  in_next = shaft_least { moment = moment_next, torque = torque, tensile = tensile, safety = safety, peak = peak }
+  in_end = shaft_least { moment = pull * long_end / 2, torque = torque, tensile = tensile, safety = safety, peak = peak }
+
+  let ends = [
+    { d = 19 mm, long = 40 mm }, { d = 24 mm, long = 50 mm }, { d = 28 mm, long = 60 mm }, { d = 38 mm, long = 80 mm }, { d = 56 mm, long = 110 mm },
+    { d = 75 mm, long = 140 mm }, { d = 95 mm, long = 170 mm }, { d = 125 mm, long = 210 mm }, { d = 1 m, long = 250 mm },
+  ]
+  end_guess = shaft_least { moment = 0 Nm, torque = torque, tensile = tensile, safety = safety, peak = peak }
+  let end_row = pick(ends, "d", max(end_d, ceil(end_guess.d, 5 mm)))
+  long_end = if(end_length > 0 mm, end_length, end_row.long)
+  end = seat_choice { least = if(out, in_end.d, 10 mm), length = long_end, torque = if(out, torque, 1 Nm), most = max(95 mm, max(end_d, in_end.d) + 25 mm), load = load, d = end_d, keys = end_keys, form = if(out, form, "key"), press = false, trial = trial }
+  cuts = {
+    up_start = flat.start.up, up_one = flat.first.up, up_one_turn = one.up_turn, up_next = flat.second.up, up_next_turn = next.up_turn, up_end = flat.end.up
+    side_start = flat.start.side, side_one = flat.first.side + tilt.first.up, side_one_turn = one.side_turn, side_next = flat.second.side + tilt.second.up, side_next_turn = next.side_turn, side_end = flat.end.side
+  }
+  step = if(two, collar, 0 mm)
+  plain = shaft_bend { span = span, at_one = at_one, hub = hub, collar = step, next_hub = next_hub, cuts = cuts, seat_d = 100 mm, one_d = 100 mm, next_d = 100 mm, stiffness = stiffness }
+  let seat_first = if(kind == "ball", 0.003, 0.0012)
+  let worst = max(plain.sag / sag_most, plain.slope / slope_most, plain.seat_slope / min(seat_first, seat_slope_first))
+  let seat_slope_first = if(bearing == "auto", seat_first, 0.003)
+  stiff_d = 100 mm * worst^0.25
+  seat = max(in_back.d, in_front.d, if(bearing == "auto", stiff_d, 0 mm), if(out, end.size + 4 mm, 0 mm))
+  bearings = bearing_choice { least = seat, first = back, second = front, axial = along, speed = speed, hours = hours, shock = shock * share, peak = peak, kind = kind, size = bearing, trial = trial }
+  width = bearings.width
+  name = bearings.name
+}

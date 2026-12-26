@@ -1,0 +1,85 @@
+arc 0.1.0
+
+part cam {
+  about = "a radial plate cam with cycloidal rise profile and roller follower, enforcing pressure angle, curvature undercutting, and hub wall guards"
+  in base_r: length
+  in lift: length
+  in rise_angle: angle
+  in roller_r: length
+  in thickness: length
+  in bore: length
+
+  name = "Plate cam " + base_r / 1 mm + " lift " + lift / 1 mm
+  pitch_r = base_r + roller_r
+  let beta = rise_angle / (1 rad)
+  let t020 = (lift / beta) * (1 - cos(72 deg)) / (pitch_r + lift * (0.2 - sin(72 deg) / (2 * pi)))
+  let t025 = (lift / beta) * (1 - cos(90 deg)) / (pitch_r + lift * (0.25 - sin(90 deg) / (2 * pi)))
+  let t030 = (lift / beta) * (1 - cos(108 deg)) / (pitch_r + lift * (0.3 - sin(108 deg) / (2 * pi)))
+  let t035 = (lift / beta) * (1 - cos(126 deg)) / (pitch_r + lift * (0.35 - sin(126 deg) / (2 * pi)))
+  let t040 = (lift / beta) * (1 - cos(144 deg)) / (pitch_r + lift * (0.4 - sin(144 deg) / (2 * pi)))
+  let t042 = (lift / beta) * (1 - cos(151.2 deg)) / (pitch_r + lift * (0.42 - sin(151.2 deg) / (2 * pi)))
+  let t045 = (lift / beta) * (1 - cos(162 deg)) / (pitch_r + lift * (0.45 - sin(162 deg) / (2 * pi)))
+  let t048 = (lift / beta) * (1 - cos(172.8 deg)) / (pitch_r + lift * (0.48 - sin(172.8 deg) / (2 * pi)))
+  let t050 = (2 * lift / beta) / (pitch_r + lift / 2)
+  alpha_max = atan(max(t020, t025, t030, t035, t040, t042, t045, t048, t050))
+  let v_crit = lift / beta
+  let a_hi = -2 * pi * lift / beta^2
+  let r_hi = pitch_r + lift * (0.75 + 1 / (2 * pi))
+  let k_hi = r_hi^2 + v_crit^2
+  let d_hi = max(r_hi^2 + 2 * v_crit^2 - r_hi * a_hi, 0.001 mm^2)
+  rho_convex = k_hi * sqrt(k_hi) / d_hi
+  let a_lo = 2 * pi * lift / beta^2
+  let r_lo = pitch_r + lift * (0.25 - 1 / (2 * pi))
+  let k_lo = r_lo^2 + v_crit^2
+  let d_lo = max(abs(r_lo^2 + 2 * v_crit^2 - r_lo * a_lo), 0.001 mm^2)
+  rho_concave = k_lo * sqrt(k_lo) / d_lo
+  rho_min = min(rho_convex, rho_concave)
+
+  check base_r > bore / 2 + 3 mm, "base radius leaves less than 3 mm wall above bore"
+  check lift > 0 mm, "lift must be positive"
+  check rise_angle > 0 deg and rise_angle < 180 deg, "rise angle must be between 0 and 180 degrees"
+  check roller_r > 0 mm, "roller radius must be positive"
+  check thickness > 0 mm, "thickness must be positive"
+  check bore > 0 mm, "bore must be positive"
+  check alpha_max <= 30 deg, "maximum pressure angle exceeds 30 degrees"
+  check rho_min > roller_r, "minimum radius of curvature must exceed roller radius to prevent undercutting"
+
+  let r0 = base_r
+  let r1 = base_r + lift * (0.25 - 1 / (2 * pi))
+  let r2 = base_r + lift * 0.5
+  let r3 = base_r + lift * (0.75 + 1 / (2 * pi))
+  let r4 = base_r + lift
+  let t1 = 0.25 * rise_angle
+  let t2 = 0.5 * rise_angle
+  let t3 = 0.75 * rise_angle
+  let t4 = rise_angle
+  let ret = 2 * rise_angle
+  let dwell = 360 deg - ret
+
+  disk = extrude {
+    length = thickness
+    outline = [
+      polar(r0, 0 deg),
+      polar(r1, t1),
+      polar(r2, t2),
+      polar(r3, t3),
+      polar(r4, t4),
+      polar(r3, ret - t3),
+      polar(r2, ret - t2),
+      polar(r1, ret - t1),
+      polar(r0, ret),
+      polar(r0, ret + dwell / 6),
+      polar(r0, ret + 2 * dwell / 6),
+      polar(r0, ret + 3 * dwell / 6),
+      polar(r0, ret + 4 * dwell / 6),
+      polar(r0, ret + 5 * dwell / 6),
+    ]
+  }
+  shaft_hole = cylinder { d = bore, length = thickness, cut = true }
+  follower = cylinder { d = 2 * roller_r, length = thickness }
+  follower_pin = cylinder { d = max(roller_r * 0.5, 2 mm), length = thickness * 1.4 }
+
+  join shaft_hole on disk
+  join follower on disk { at = 0 mm, lift = -(base_r + roller_r) }
+  join follower_pin on follower { at = -0.2 * thickness, overlap = true }
+}

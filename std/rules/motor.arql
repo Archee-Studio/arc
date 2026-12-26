@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule iec_motor_frame_height {
+  for x in iec_motor
+  where x.frame_h_mm > 0
+  check x.frame_h_mm == 56 or x.frame_h_mm == 63 or x.frame_h_mm == 71 or x.frame_h_mm == 80 or x.frame_h_mm == 90 or x.frame_h_mm == 100 or x.frame_h_mm == 112 or x.frame_h_mm == 132 or x.frame_h_mm == 160 or x.frame_h_mm == 180 or x.frame_h_mm == 200 or x.frame_h_mm == 225 or x.frame_h_mm == 250 or x.frame_h_mm == 280 or x.frame_h_mm == 315
+  say "IEC frame height (MOT-001): H must be in IEC 60072-1 set 56..315 mm; https://cdn.standards.iteh.ai/samples/104321/8d1e44b286384bae9a9257f9d87f7f2b/IEC-60072-1-2022.pdf"
+}
+
+rule iec_im_b3_foot_pattern {
+  for x in iec_b3_foot
+  where x.frame_h_mm > 0
+  check x.hole_pitch_a_mm == if(x.frame_h_mm == 56, 90, if(x.frame_h_mm == 63, 100, if(x.frame_h_mm == 71, 112, if(x.frame_h_mm == 80, 125, if(x.frame_h_mm == 90, 140, if(x.frame_h_mm == 100, 160, if(x.frame_h_mm == 112, 190, if(x.frame_h_mm == 132, 216, if(x.frame_h_mm == 160, 254, if(x.frame_h_mm == 180, 279, if(x.frame_h_mm == 200, 318, if(x.frame_h_mm == 225, 356, if(x.frame_h_mm == 250, 406, if(x.frame_h_mm == 280, 457, if(x.frame_h_mm == 315, 508, -1))))))))))))))) and x.shoulder_c_mm == if(x.frame_h_mm == 56, 36, if(x.frame_h_mm == 63, 40, if(x.frame_h_mm == 71, 45, if(x.frame_h_mm == 80, 50, if(x.frame_h_mm == 90, 56, if(x.frame_h_mm == 100, 63, if(x.frame_h_mm == 112, 70, if(x.frame_h_mm == 132, 89, if(x.frame_h_mm == 160, 108, if(x.frame_h_mm == 180, 121, if(x.frame_h_mm == 200, 133, if(x.frame_h_mm == 225, 149, if(x.frame_h_mm == 250, 168, if(x.frame_h_mm == 280, 190, if(x.frame_h_mm == 315, 216, -1))))))))))))))) and x.hole_dia_k_mm >= if(x.frame_h_mm == 56, 5.8, if(x.frame_h_mm <= 71, 7.0, if(x.frame_h_mm <= 90, 10.0, if(x.frame_h_mm <= 132, 12.0, if(x.frame_h_mm <= 180, 14.5, if(x.frame_h_mm <= 225, 18.5, if(x.frame_h_mm <= 280, 24.0, 28.0))))))) and if(x.frame_h_mm == 56, x.hole_pitch_b_mm == 71, if(x.frame_h_mm == 63, x.hole_pitch_b_mm == 80, if(x.frame_h_mm == 71, x.hole_pitch_b_mm == 90, if(x.frame_h_mm == 80, x.hole_pitch_b_mm == 100, if(x.frame_h_mm == 90, x.hole_pitch_b_mm == 100 or x.hole_pitch_b_mm == 125, if(x.frame_h_mm == 100 or x.frame_h_mm == 112, x.hole_pitch_b_mm == 140, if(x.frame_h_mm == 132, x.hole_pitch_b_mm == 140 or x.hole_pitch_b_mm == 178, if(x.frame_h_mm == 160, x.hole_pitch_b_mm == 178 or x.hole_pitch_b_mm == 210 or x.hole_pitch_b_mm == 254, if(x.frame_h_mm == 180, x.hole_pitch_b_mm == 203 or x.hole_pitch_b_mm == 241 or x.hole_pitch_b_mm == 279, if(x.frame_h_mm == 200, x.hole_pitch_b_mm == 228 or x.hole_pitch_b_mm == 267 or x.hole_pitch_b_mm == 305, if(x.frame_h_mm == 225, x.hole_pitch_b_mm == 286 or x.hole_pitch_b_mm == 311, if(x.frame_h_mm == 250, x.hole_pitch_b_mm == 311 or x.hole_pitch_b_mm == 349, if(x.frame_h_mm == 280, x.hole_pitch_b_mm == 368 or x.hole_pitch_b_mm == 419, if(x.frame_h_mm == 315, x.hole_pitch_b_mm == 406 or x.hole_pitch_b_mm == 457 or x.hole_pitch_b_mm == 508, false))))))))))))))
+  say "IM B3 foot pattern (MOT-002): A/B/C/K must match IEC 60072-1 / DIN 42673 frame table; https://www.jameselectric.ca/wp-content/uploads/2013/04/IEC-Motor-Frame-Chart1.pdf"
+}
+
+rule iec_motor_shaft_diameter {
+  for x in iec_motor
+  where x.frame_h_mm > 0 and x.d_shaft_mm > 0
+  check if(x.frame_h_mm == 56, x.d_shaft_mm == 9 or x.d_shaft_mm == 11, if(x.frame_h_mm == 63, x.d_shaft_mm == 11, if(x.frame_h_mm == 71, x.d_shaft_mm == 14, if(x.frame_h_mm == 80, x.d_shaft_mm == 19, if(x.frame_h_mm == 90, x.d_shaft_mm == 24, if(x.frame_h_mm == 100 or x.frame_h_mm == 112, x.d_shaft_mm == 28, if(x.frame_h_mm == 132, x.d_shaft_mm == 38, if(x.frame_h_mm == 160, x.d_shaft_mm == 42, if(x.frame_h_mm == 180, x.d_shaft_mm == 48, if(x.frame_h_mm == 200, x.d_shaft_mm == 55, if(x.frame_h_mm == 225, x.d_shaft_mm == 55 or x.d_shaft_mm == 60, if(x.frame_h_mm == 250, x.d_shaft_mm == 65 or x.d_shaft_mm == 70, if(x.frame_h_mm == 280, x.d_shaft_mm == 75 or x.d_shaft_mm == 80, if(x.frame_h_mm == 315, x.d_shaft_mm == 80 or x.d_shaft_mm == 85, false))))))))))))))
+  say "Drive-end shaft dia (MOT-003): D must match IEC 60072-1 / DIN 42673 frame size; https://www.jameselectric.ca/wp-content/uploads/2013/04/IEC-Motor-Frame-Chart1.pdf"
+}
+
+rule iec_shaft_iso_tolerance {
+  for x in iec_motor
+  where x.d_shaft_mm > 0
+  check x.shaft_tol == if(x.d_shaft_mm <= 28, "j6", if(x.d_shaft_mm <= 48, "k6", "m6"))
+  say "Motor shaft tolerance (MOT-004): D<=28 mm j6, 38-48 mm k6, >=55 mm m6 per IEC 60072-1 / DIN 748; https://download.sew-eurodrive.com/download/html/31546463/en-EN/2825363188355632351371.html"
+}
+
+rule iec_keyway_din6885_callout {
+  for x in iec_motor_keyway
+  where x.has_keyway
+  check (x.keyway_width_tol == "N9" or x.keyway_width_tol == "P9") and x.specifies_e and x.specifies_f and x.specifies_g
+  say "Keyway callout (MOT-005): DIN 6885 shaft keyway width tol N9/P9 and drawing must specify E, F, G; https://live-katalog.ganternorm.com/pdf/ganter/en/6885_2.pdf?dispositiontype=attachment"
+}
+
+rule iec_im_b5_ff_flange {
+  for x in iec_b5_flange
+  where x.frame_h_mm > 0
+  check x.pcd_m_mm == if(x.frame_h_mm == 56, 100, if(x.frame_h_mm == 63, 115, if(x.frame_h_mm == 71, 130, if(x.frame_h_mm == 80 or x.frame_h_mm == 90, 165, if(x.frame_h_mm == 100 or x.frame_h_mm == 112, 215, if(x.frame_h_mm == 132, 265, if(x.frame_h_mm == 160 or x.frame_h_mm == 180, 300, if(x.frame_h_mm == 200, 350, if(x.frame_h_mm == 225, 400, if(x.frame_h_mm == 250 or x.frame_h_mm == 280, 500, if(x.frame_h_mm == 315, 600, -1))))))))))) and x.spigot_n_mm == if(x.frame_h_mm == 56, 80, if(x.frame_h_mm == 63, 95, if(x.frame_h_mm == 71, 110, if(x.frame_h_mm == 80 or x.frame_h_mm == 90, 130, if(x.frame_h_mm == 100 or x.frame_h_mm == 112, 180, if(x.frame_h_mm == 132, 230, if(x.frame_h_mm == 160 or x.frame_h_mm == 180, 250, if(x.frame_h_mm == 200, 300, if(x.frame_h_mm == 225, 350, if(x.frame_h_mm == 250 or x.frame_h_mm == 280, 450, if(x.frame_h_mm == 315, 550, -1))))))))))) and x.outer_p_mm == if(x.frame_h_mm == 56, 120, if(x.frame_h_mm == 63, 140, if(x.frame_h_mm == 71, 160, if(x.frame_h_mm == 80 or x.frame_h_mm == 90, 200, if(x.frame_h_mm == 100 or x.frame_h_mm == 112, 250, if(x.frame_h_mm == 132, 300, if(x.frame_h_mm == 160 or x.frame_h_mm == 180, 350, if(x.frame_h_mm == 200, 400, if(x.frame_h_mm == 225, 450, if(x.frame_h_mm == 250 or x.frame_h_mm == 280, 550, if(x.frame_h_mm == 315, 660, -1))))))))))) and x.hole_s_mm == if(x.frame_h_mm == 56, 7, if(x.frame_h_mm == 63 or x.frame_h_mm == 71, 10, if(x.frame_h_mm == 80 or x.frame_h_mm == 90, 12, if(x.frame_h_mm == 100 or x.frame_h_mm == 112 or x.frame_h_mm == 132, 15, if(x.frame_h_mm >= 160 and x.frame_h_mm <= 280, 19, if(x.frame_h_mm == 315, 24, -1)))))) and x.holes == if(x.frame_h_mm <= 200, 4, 8)
+  say "IM B5 FF flange (MOT-006): M/N/P/S/holes must match IEC 60072-1 / DIN 42677 table; https://inverterdrive.com/help-and-guidance/motor-dimensions-B5-and-B14"
+}
+
+rule iec_im_b14_ft_flange {
+  for x in iec_b14_flange
+  where x.frame_h_mm >= 56 and x.frame_h_mm <= 180
+  check x.pcd_m_mm == if(x.frame_h_mm == 56, 65, if(x.frame_h_mm == 63, 75, if(x.frame_h_mm == 71, 85, if(x.frame_h_mm == 80, 100, if(x.frame_h_mm == 90, 115, if(x.frame_h_mm == 100 or x.frame_h_mm == 112, 130, if(x.frame_h_mm == 132, 165, if(x.frame_h_mm == 160 or x.frame_h_mm == 180, 215, -1)))))))) and x.spigot_n_mm == if(x.frame_h_mm == 56, 50, if(x.frame_h_mm == 63, 60, if(x.frame_h_mm == 71, 70, if(x.frame_h_mm == 80, 80, if(x.frame_h_mm == 90, 95, if(x.frame_h_mm == 100 or x.frame_h_mm == 112, 110, if(x.frame_h_mm == 132, 130, if(x.frame_h_mm == 160 or x.frame_h_mm == 180, 180, -1)))))))) and x.outer_p_mm == if(x.frame_h_mm == 56, 80, if(x.frame_h_mm == 63, 90, if(x.frame_h_mm == 71, 105, if(x.frame_h_mm == 80, 120, if(x.frame_h_mm == 90, 140, if(x.frame_h_mm == 100 or x.frame_h_mm == 112, 160, if(x.frame_h_mm == 132, 200, if(x.frame_h_mm == 160 or x.frame_h_mm == 180, 250, -1)))))))) and x.thread_s == if(x.frame_h_mm == 56 or x.frame_h_mm == 63, "M5", if(x.frame_h_mm == 71 or x.frame_h_mm == 80, "M6", if(x.frame_h_mm >= 90 and x.frame_h_mm <= 112, "M8", if(x.frame_h_mm == 132, "M10", if(x.frame_h_mm == 160 or x.frame_h_mm == 180, "M12", ""))))) and x.holes == 4
+  say "IM B14 FT flange (MOT-007): M/N/P/thread/holes must match IEC 60072-1 / DIN 42677 table; https://inverterdrive.com/help-and-guidance/motor-dimensions-B5-and-B14"
+}
+
+rule iec_flange_spigot_tolerance {
+  for x in iec_flange_spigot
+  where x.spigot_n_mm > 0
+  check if(x.spigot_n_mm <= 250, x.spigot_tol == "j6", if(x.spigot_n_mm > 300, x.spigot_tol == "h6", x.spigot_tol == "j6" or x.spigot_tol == "h6"))
+  say "Flange spigot tolerance (MOT-008): N<=250 mm j6, N>300 mm h6 per IEC 60072-1 / ISO 286-2; https://download.sew-eurodrive.com/download/html/31546463/en-EN/2825363188355632351371.html"
+}
+
+rule iec_flange_hole_clocking {
+  for x in iec_flange_clocking
+  where x.frame_h_mm > 0
+  check if(x.frame_h_mm <= 200, x.holes == 4 and abs(x.start_angle_deg - 45.0) <= 0.01, x.holes == 8 and abs(x.start_angle_deg - 22.5) <= 0.01)
+  say "Flange hole clocking (MOT-009): frames <=200 use 4 holes @ 45 deg; 225..315 use 8 holes @ 22.5 deg (IEC 60072-1); https://cdn.standards.iteh.ai/samples/104321/8d1e44b286384bae9a9257f9d87f7f2b/IEC-60072-1-2022.pdf"
+}
+
+rule iec_ic411_fan_clearance {
+  for x in iec_tefc_cooling
+  where x.frame_h_mm > 0 and x.fan_cowl_od_mm > 0
+  check x.rear_clearance_mm >= max(if(x.frame_h_mm <= 80, 20.0, if(x.frame_h_mm <= 112, 29.0, if(x.frame_h_mm <= 160, 40.0, if(x.frame_h_mm <= 200, 90.0, if(x.frame_h_mm <= 250, 100.0, if(x.frame_h_mm <= 315, 110.0, 140.0)))))), 0.25 * x.fan_cowl_od_mm) and x.internal_blade_gap_mm >= 15.0 and x.internal_blade_gap_mm <= 25.0
+  say "IC411 fan clearance (MOT-010): rear intake >= max(frame min, 0.25*D_cowl) and blade gap 15..25 mm; https://www.bevi.se/@/File/Get/?id=1109&download=0"
+}
+
+rule jaw_coupling_misalignment_gap {
+  for x in jaw_misalignment
+  where x.size == 14 or x.size == 19 or x.size == 24 or x.size == 28 or x.size == 42 or x.size == 48 or x.size == 55 or x.size == 65 or x.size == 100 or x.size == 180
+  check (x.dkr_mm / (if(x.atex_iic, 0.5, 1.0) * if(x.size == 14, 0.17, if(x.size == 19, 0.20, if(x.size == 24, 0.22, if(x.size == 28, 0.25, if(x.size == 42, 0.32, if(x.size == 48, 0.36, if(x.size == 55, 0.38, if(x.size == 65, 0.42, if(x.size == 100, 0.52, 0.68))))))))))) + (x.dkw_deg / (if(x.atex_iic, 0.5, 1.0) * if(x.size <= 28, 0.9, if(x.size <= 55, 1.0, if(x.size == 65, 1.1, if(x.size == 100, 1.2, 1.8)))))) <= 1.0 and x.hub_gap_mm >= (if(x.size == 14, 13, if(x.size == 19, 16, if(x.size == 24, 18, if(x.size == 28, 20, if(x.size == 42, 26, if(x.size == 48, 28, if(x.size == 55, 30, if(x.size == 65, 35, if(x.size == 100, 50, 85)))))))))) + if(x.size <= 24, -0.5, if(x.size == 28, -0.7, if(x.size <= 65, -1.0, if(x.size == 100, -1.5, -3.0)))) and x.hub_gap_mm <= (if(x.size == 14, 13, if(x.size == 19, 16, if(x.size == 24, 18, if(x.size == 28, 20, if(x.size == 42, 26, if(x.size == 48, 28, if(x.size == 55, 30, if(x.size == 65, 35, if(x.size == 100, 50, 85)))))))))) + if(x.size == 14, 1.0, if(x.size == 19, 1.2, if(x.size == 24, 1.4, if(x.size == 28, 1.5, if(x.size == 42, 2.0, if(x.size == 48, 2.1, if(x.size == 55, 2.2, if(x.size == 65, 2.6, if(x.size == 100, 3.8, 6.4)))))))))
+  say "Jaw coupling gap/misalignment (MOT-011): dKr/dKr_max + dKw/dKw_max <= 1.0 and hub gap within E+dKa (DIN 740 / KTR ROTEX); https://www.ktr.com/fileadmin/ktr/media/Tools_Downloads/kataloge/01_flexible_jaw_bin_bush_ROTEX.pdf"
+}
+
+rule gear_coupling_misalignment {
+  for x in gear_coupling
+  where x.static_max_deg >= 0
+  check x.install_angle_deg <= 0.125 and x.operating_angle_deg <= if(x.slide_type_gl, 0.25, 0.375) and x.static_max_deg <= 1.5
+  say "Gear coupling alignment (MOT-012): install <=0.125 deg, op <=0.375 deg (GL <=0.25 deg), static <=1.5 deg per half mesh; https://www.rexnord.com/contentitems/techlibrary/documents/457-820_manual"
+}
+
+rule disc_coupling_misalignment {
+  for x in disc_coupling
+  where x.disc_packs >= 1
+  check x.operating_angle_deg <= 0.333 and x.install_angle_deg <= 0.111 and (not x.has_parallel_offset or x.disc_packs >= 2)
+  say "Disc coupling alignment (MOT-013): op <=0.333 deg/pack, install <=0.111 deg/pack; parallel offset needs double-flex spacer; https://files.engineering.com/files/22033ae8-10ed-4462-8656-4419fb78def9/Coupling_AMR_type.pdf"
+}
+
+rule rigid_coupling_runout {
+  for x in rigid_coupling
+  where x.radial_tir_mm >= 0
+  check x.radial_tir_mm <= 0.03 and x.face_runout_tir_mm <= 0.05 and x.angular_mm_per_100mm <= 0.02
+  say "Rigid coupling runout (MOT-014): radial TIR <=0.03 mm, face TIR <=0.05 mm, angular <=0.02 mm/100 mm; https://en.gelufu.com/wap/article_read_1957"
+}

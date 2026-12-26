@@ -1,0 +1,33 @@
+arc 0.1.0
+
+part step_notch {
+  about = "stress concentration (fatigue notch factors) of a shoulder on a round steel shaft from its fillet or the corner of its undercut: bending and twist, with how much of it the steel feels; give notch and notch_shear to shaft_fatigue"
+  in d: length
+  in wide: length
+  in radius: length
+  in tensile: stress
+
+  source = "stepped round shaft in bending and in torsion: the formulas in the height of the shoulder over its fillet that W. D. Pilkey fitted to the charts of R. E. Peterson (Formulas for Stress, Strain, and Structural Matrices); a shoulder higher than 20 fillets, or 4 in torsion, counts as that high; Shigley's Mechanical Engineering Design, equations 6-32 to 6-36, Neuber notch sensitivity"
+  let signs = { d = "d", wide = "D", radius = "r", tensile = "sigma_b", bending = "K_t", twist = "K_ts", feel = "q", feel_shear = "q_s", notch = "K_f", notch_shear = "K_fs" }
+  let notes = { notch = "how many times the fillet raises the bending stress that starts a crack" }
+  let high = max((wide - d) / 2, 0.1 * radius)
+  let h = min(high, 20 * radius)
+  let x = 2 * h / (d + 2 * h)
+  let q = h / radius
+  let p = sqrt(q)
+  let low = 0.947 + 1.206 * p - 0.131 * q + (0.022 - 3.405 * p + 0.915 * q) * x + (0.869 + 1.777 * p - 0.555 * q) * x^2 + (-0.81 + 0.422 * p - 0.26 * q) * x^3
+  let tall = 1.232 + 0.832 * p - 0.008 * q + (-3.813 + 0.968 * p - 0.26 * q) * x + (7.423 - 4.868 * p + 0.869 * q) * x^2 + (-3.839 + 3.07 * p - 0.6 * q) * x^3
+  bending = max(1, if(q <= 2, low, tall))
+  let ht = min(max(high, 0.25 * radius), 4 * radius)
+  let y = 2 * ht / (d + 2 * ht)
+  let u = ht / radius
+  let w = sqrt(u)
+  twist = max(1, 0.905 + 0.783 * w - 0.075 * u + (-0.437 - 1.969 * w + 0.553 * u) * y + (1.557 + 1.073 * w - 0.578 * u) * y^2 + (-1.061 + 0.171 * w + 0.086 * u) * y^3)
+  let s = min(tensile / 1 MPa, 1500)
+  let root = sqrt(radius / 1 mm)
+  feel = 1 / (1 + max(0, 1.24 - 0.00225 * s + 0.0000016 * s^2 - 0.000000000411 * s^3) / root)
+  feel_shear = 1 / (1 + max(0, 0.958 - 0.00183 * s + 0.00000143 * s^2 - 0.000000000411 * s^3) / root)
+  notch = 1 + feel * (bending - 1)
+  notch_shear = 1 + feel_shear * (twist - 1)
+  check wide > d and radius > 0 mm, "the shoulder is no wider than the shaft beside it, or its corner has no radius"
+}

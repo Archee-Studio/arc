@@ -1,0 +1,56 @@
+arc 0.1.0
+
+part chain_size {
+  about = "single strand roller chain sizes by pitch: roller is the roller diameter, inside the width between the inner plates"
+  in pitch: length
+
+  let rows = [
+    { pitch = 12.7 mm, roller = 8.51 mm, inside = 7.75 mm },
+    { pitch = 15.875 mm, roller = 10.16 mm, inside = 9.65 mm },
+    { pitch = 19.05 mm, roller = 11.91 mm, inside = 12.7 mm },
+    { pitch = 25.4 mm, roller = 15.875 mm, inside = 15.875 mm },
+    { pitch = 31.75 mm, roller = 19.05 mm, inside = 19.05 mm },
+    { pitch = 38.1 mm, roller = 22.23 mm, inside = 25.4 mm },
+    { pitch = 44.45 mm, roller = 25.4 mm, inside = 25.4 mm },
+    { pitch = 50.8 mm, roller = 28.58 mm, inside = 31.75 mm },
+  ]
+  let row = pick(rows, "pitch", pitch)
+  check row.pitch == pitch, "no roller chain has this pitch; take one of the table"
+  step = row.pitch
+  roller = row.roller
+  inside = row.inside
+}
+
+part sprocket {
+  about = "a sprocket (chain wheel) for a single strand roller chain, drawn as its tip, pitch and root circles; the hub stands out at the end"
+  in pitch: length
+  in teeth: number
+  in bore: length
+  in hub_d = 1.6 * bore
+  in length = 1.2 * bore
+
+  size = chain_size { pitch = pitch }
+  name = "Sprocket " + size.step / 1 mm + " x " + teeth
+  let half = 180 deg / teeth
+  pitch_d = size.step / sin(half)
+  tip_d = size.step * (0.532 + 1 / tan(half))
+  root_d = pitch_d - 2 * (0.5025 * size.roller + 0.05 mm)
+  width = 0.93 * size.inside - 0.15 mm
+
+  check root_d > hub_d, "the hub reaches the chain; use more teeth or a smaller hub_d"
+  check length > width, "the hub is shorter than the teeth are wide"
+
+  let r = size.roller
+  let bend = tip_d / 2 - 0.375 * r
+  crown = revolve {
+    cad = { hatch = false, circles = [pitch_d] }
+    outline = [
+      [0 mm, root_d / 2], [0 mm, bend, 1.7 * r], [0.2 * r, tip_d / 2],
+      [width - 0.2 * r, tip_d / 2], [width, bend, 1.7 * r], [width, root_d / 2]
+    ]
+  }
+  disc = tube { d = root_d, bore = bore, length = width }
+  boss = tube { d = hub_d, bore = bore, length = length }
+  join disc on crown
+  join boss on crown
+}

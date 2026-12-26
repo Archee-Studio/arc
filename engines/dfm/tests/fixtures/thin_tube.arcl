@@ -1,0 +1,5 @@
+arc 0.1.0
+
+part thin_tube {
+  wall = revolve { outline = [[0 mm, 5 mm], [10 mm, 5 mm], [10 mm, 5.5 mm], [0 mm, 5.5 mm]] }
+}

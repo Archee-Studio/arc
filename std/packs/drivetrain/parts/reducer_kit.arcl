@@ -1,0 +1,62 @@
+arc 0.1.0
+
+use std/gear
+
+part stage_shaft {
+  about = "plain cylindrical shaft carrying a gear"
+  in d: length
+  in length: length
+
+  body = cylinder { d = d, length = length }
+}
+
+part reducer_stage {
+  about = "parametric 3D spur-gear reducer stage with pinion and wheel on parallel shafts"
+  in module = 3 mm
+  in pinion_teeth = 18
+  in wheel_teeth = 54
+  in width = 24 mm
+  in pinion_bore = 16 mm
+  in wheel_bore = 28 mm
+  in shaft_extra = 20 mm
+
+  ratio = wheel_teeth / pinion_teeth
+  centre = module * (pinion_teeth + wheel_teeth) / 2
+  pinion_pitch_d = pinion.pitch_d
+  wheel_pitch_d = wheel.pitch_d
+
+  input_shaft = stage_shaft {
+    d = pinion_bore
+    length = width + shaft_extra
+  }
+  output_shaft = stage_shaft {
+    d = wheel_bore
+    length = width + shaft_extra
+  }
+  pinion = gear {
+    module = module
+    teeth = pinion_teeth
+    width = width
+    bore = pinion_bore
+    solid = true
+  }
+  wheel = gear {
+    module = module
+    teeth = wheel_teeth
+    width = width
+    bore = wheel_bore
+    solid = true
+  }
+
+  join pinion on input_shaft.body { at = shaft_extra / 2 }
+  join wheel on pinion {
+    across = centre
+    flip = true
+    overlap = [pinion, wheel]
+  }
+  join output_shaft.body on wheel { at = -shaft_extra / 2 }
+
+  check pinion_teeth >= 14, "pinion needs at least 14 teeth"
+  check wheel_teeth > pinion_teeth, "wheel must have more teeth than pinion"
+  check width >= 3 * module, "face width must be at least 3 modules"
+}

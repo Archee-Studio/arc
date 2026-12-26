@@ -1,0 +1,94 @@
+arc 0.1.0
+
+rule am_dmls_wall_min {
+  for x in am_wall
+  where x.process == "dmls"
+  check x.t >= 0.8 mm and (x.t >= 1 mm or x.height < 40 * x.t)
+  say "DMLS/SLM wall (DFM-AM-01): keep metal AM walls >= 0.8 mm (H/t < 40:1 below 1 mm); https://www.protolabs.com/media/1020535/protolabs_dmls_design_guide.pdf"
+}
+
+rule am_dmls_overhang_angle {
+  for x in am_overhang
+  where x.process == "dmls" and not x.supported
+  check ((x.alloy == "316L" or x.alloy == "copper") and x.angle_from_plate_deg >= 55) or (x.alloy != "316L" and x.alloy != "copper" and x.angle_from_plate_deg >= 45)
+  say "DMLS/SLM overhang (DFM-AM-02): keep unsupported downskins >= 45 deg from build plate (>= 55 deg for 316L/Cu); https://www.protolabs.com/media/bn1dvyuy/pl_3dp_dmls_design_guide_en.pdf"
+}
+
+rule am_dmls_bridge_max {
+  for x in am_bridge
+  where x.process == "dmls" and not x.supported
+  check x.span <= 2 mm
+  say "DMLS/SLM bridge (DFM-AM-03): limit unsupported horizontal bridges to <= 2.0 mm span; https://www.protolabs.com/en-gb/resources/design-tips/designing-for-direct-metal-laser-sintering/"
+}
+
+rule am_dmls_escape_holes {
+  for x in am_cavity
+  where x.process == "dmls"
+  check x.escape_hole_count >= 2 and x.escape_hole_d >= 4 mm
+  say "DMLS/SLM powder escape (DFM-AM-04): add >= 2 escape holes >= 4 mm diameter per hollow cavity for depowdering; https://www.protolabs.com/media/viknghfd/pl_3dp_design_rules_en.pdf"
+}
+
+rule am_dmls_channel_geometry {
+  for x in am_channel
+  where x.process == "dmls"
+  check x.d >= 1.5 mm and (x.shape == "teardrop" or x.shape == "diamond" or x.vertical or x.d <= 8 mm)
+  say "DMLS/SLM channels (DFM-AM-05): internal channel >= 1.5 mm; horizontal circular holes <= 8 mm, use teardrop/diamond above 8 mm; https://www.protolabs.com/media/bn1dvyuy/pl_3dp_dmls_design_guide_en.pdf"
+}
+
+rule am_dmls_min_features_and_gap {
+  for x in am_feature
+  where x.process == "dmls"
+  check x.pin_d >= 1 mm and x.feature_size >= 0.6 mm and x.wall_gap >= 0.4 mm
+  say "DMLS/SLM min features (DFM-AM-06): keep pin >= 1.0 mm, feature >= 0.6 mm, wall gap >= 0.4 mm; https://samylabs.com/en/reglas-diseno-lpbf/"
+}
+
+rule am_dmls_machining_stock {
+  for x in am_machined_face
+  where x.process == "dmls"
+  check x.stock >= 0.3 mm and (not x.threaded or x.thread_post_tapped)
+  say "DMLS/SLM machining allowance (DFM-AM-07): add >= 0.3 mm stock on precision faces and post-tap threads; https://astrela3d.eu/en/guides/metal-3d-printing-design-guide/"
+}
+
+rule am_fdm_limits {
+  for x in am_fdm
+  check x.wall_t >= 0.8 mm and x.overhang_deg <= 45 and x.bridge_span <= 10 mm and x.hole_d >= 2 mm and x.moving_gap >= 0.5 mm and x.pin_d >= 3 mm
+  say "FDM limits (DFM-AM-08): wall >= 0.8 mm, overhang <= 45 deg, bridge <= 10 mm, hole >= 2 mm, pin >= 3 mm, moving gap >= 0.5 mm; https://www.protolabs.com/media/viknghfd/pl_3dp_design_rules_en.pdf"
+}
+
+rule am_sla_limits {
+  for x in am_sla
+  check x.supported_wall >= 0.5 mm and x.unsupported_wall >= 1 mm and x.hole_d >= 0.5 mm and (not x.hollow or (x.wall_t >= 2 mm and x.drain_hole_d >= 3.5 mm)) and x.moving_gap >= 0.5 mm
+  say "SLA limits (DFM-AM-09): supported wall >= 0.5 mm, unsupported >= 1.0 mm, hollow wall >= 2 mm w/ drain >= 3.5 mm, moving gap >= 0.5 mm; https://www.hubs.com/knowledge-base/how-design-parts-sla-3d-printing/"
+}
+
+rule am_sls_limits {
+  for x in am_sls
+  check x.wall_t >= 0.8 mm and x.hole_d >= 1.5 mm and x.moving_gap >= 0.3 mm and x.pin_d >= 0.8 mm and (not x.hollow or x.escape_hole_d >= 5 mm)
+  say "SLS limits (DFM-AM-10): wall >= 0.8 mm, hole >= 1.5 mm, escape >= 5 mm, moving gap >= 0.3 mm, pin >= 0.8 mm; https://www.hubs.com/knowledge-base/how-design-parts-sls-3d-printing/"
+}
+
+rule am_mjf_limits {
+  for x in am_mjf
+  check x.wall_t >= 0.5 mm and x.connecting_gap >= 0.4 mm and x.moving_gap >= 0.7 mm and (not x.hollow or (x.drain_hole_count >= 2 and x.drain_hole_d >= 5 mm))
+  say "HP MJF limits (DFM-AM-11): wall >= 0.5 mm, connecting gap >= 0.4 mm, moving gap >= 0.7 mm, >= 2 drain holes >= 5 mm; https://www.protolabs.com/media/sq1l5it2/hp_mjf_handbook.pdf"
+}
+
+rule am_bj_and_metal_extrusion_limits {
+  for x in am_metal_sinter
+  where x.process == "binder_jetting" or x.process == "metal_extrusion"
+  check (x.process == "binder_jetting" and x.wall_t >= 2 mm and x.feature_size >= 2 mm and x.hole_d >= 1.5 mm and (not x.hollow or x.escape_hole_d >= 5 mm)) or (x.process == "metal_extrusion" and x.wall_t >= 1 mm and x.feature_size >= 3 mm and x.overhang_deg <= 45 and x.hole_d >= 1.5 mm)
+  say "Metal BJ/Extrusion (DFM-AM-12): BJ wall >= 2 mm / feature >= 2 mm / escape >= 5 mm; Metal Extrusion wall >= 1 mm / overhang <= 45 deg; https://www.hubs.com/guides/metal-3d-printing/"
+}
+
+rule am_dmls_lattice_limits {
+  for x in am_lattice
+  where x.process == "dmls"
+  check x.strut_d >= 0.38 mm and x.strut_angle_deg >= 45 and x.cell_bridge <= 2 mm
+  say "DMLS lattice (DFM-AM-13): keep strut dia >= 0.38 mm, angle >= 45 deg, bridge <= 2 mm; https://www.protolabs.com/media/bn1dvyuy/pl_3dp_dmls_design_guide_en.pdf"
+}
+
+rule am_text_detail_min {
+  for x in am_detail
+  check (x.process == "dmls" and x.stroke >= 0.5 mm and x.depth >= 0.5 mm) or (x.process == "sls" and x.depth >= 1 mm and x.font_h >= 2 mm) or (x.process == "sla" and x.stroke >= 0.4 mm and x.depth >= 0.4 mm) or (x.process == "fdm" and x.stroke >= 0.6 mm)
+  say "AM lettering/detail (DFM-AM-14): keep stroke/depth >= 0.5 mm DMLS, >= 1.0 mm SLS, >= 0.4 mm SLA, >= 0.6 mm FDM; https://astrela3d.eu/en/guides/metal-3d-printing-design-guide/"
+}

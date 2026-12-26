@@ -1,0 +1,46 @@
+mod chamfer;
+mod geardraft;
+mod hatch;
+mod hex;
+
+use arc_design::{bundled, share};
+
+const DRAFTING_PACKS: [(&str, usize); 4] = [
+    ("std/hex.arql", 14),
+    ("std/hatch.arql", 14),
+    ("std/chamfer.arql", 14),
+    ("std/geardraft.arql", 14),
+];
+
+#[test]
+fn all_drafting_packs_embedded_and_parse_cleanly() {
+    let shared = share();
+    let mut added = 0;
+    for (pack, expected_count) in DRAFTING_PACKS {
+        let name = pack.strip_prefix("std/").unwrap();
+        assert!(
+            shared.rules.iter().any(|(known, _)| *known == name),
+            "{pack} missing from share().rules"
+        );
+        let text = bundled(pack).unwrap_or_else(|| panic!("{pack} missing from bundled()"));
+        assert!(text.len() <= 20_480, "{pack} too big: {} B", text.len());
+        assert!(
+            !text
+                .lines()
+                .any(|line| line.trim_start().starts_with("//")
+                    || line.trim_start().starts_with('#'))
+                && !text.contains("/*"),
+            "{pack} must not contain comments"
+        );
+        let src = arc_syntax::Source::new(pack, text);
+        let (file, reports) = arc_syntax::parse(&src);
+        assert!(reports.is_empty(), "{pack} parse reports: {reports:?}");
+        assert_eq!(
+            file.rules.len(),
+            expected_count,
+            "{pack} rule count mismatch"
+        );
+        added += file.rules.len();
+    }
+    assert_eq!(added, 56);
+}

@@ -1,0 +1,119 @@
+arc 0.1.0
+
+use std/fasten
+use std/hole
+use std/inline
+use std/pin
+use std/screw
+use std/sight
+use std/support
+use std/casing
+
+part casing_lid {
+  about = "the upper half of a split housing: walls, top, flange, bearing bosses with bores and cover threads, bolt lugs, window opening with its threads, lifting eyes and a jacking thread; take its sizes from the same casing_size as the base"
+  in size: part
+
+  name = "Housing lid"
+  material = "GG20"
+  cad = { kind = "cast", views = ["section", "top", "left"], cast = "R" + size.corner.inner / 1 mm + ", draft " + size.corner.slope / 1 deg + "°" }
+  let w = size.wall
+  let h = size.over + w
+  let d = size.depth
+  let y = w - d
+  let h_r = if(size.sloped == 1, size.right_over + w, h)
+  let r_r = min(size.end_right, h_r - 1 mm)
+  let r = size.corner.inner
+  walls = extrude { view = "front", length = size.inside + 2 * w, outline = if(size.sloped == 1, [
+    [size.left, 0 mm], [size.right, 0 mm], [size.right, h_r, r_r], [size.slope_x, h, r], [size.left, h, size.end_left]], [
+      [size.left, 0 mm], [size.right, 0 mm], [size.right, h, size.end_right], [size.left, h, size.end_left]]) }
+  room = extrude { cut = true, length = size.inside, outline = [
+    [size.left + w, -r - 1 mm], [size.right - w, -r - 1 mm], [size.right - w, size.over, size.end_right - w], [size.left + w, size.over, size.end_left - w]] }
+  let plain = 1 - size.worms
+  join room on walls { at = w, count = plain }
+  let wl = size.left + w
+  let wr = size.right - w
+  let zp = max(size.post_low, 1 mm)
+  let zt = max(size.over, zp + 1 mm)
+  room_low = extrude { cut = true, length = size.inside, outline = [[size.post_from, 0 mm], [size.post_to, 0 mm], [size.post_to, zp], [size.post_from, zp]] }
+  room_left = extrude { cut = true, length = size.inside, outline = [[wl, 0 mm], [size.post_from, 0 mm], [size.post_from, zt], [wl, zt, size.end_left - w]] }
+  let z_r = if(size.sloped == 1, size.right_over, zt)
+  let r_ri = max(1 mm, r_r - w)
+  let r_in = min(r, (size.inner_slope_x - size.post_to) * 0.45)
+  room_right = extrude { cut = true, length = size.inside, outline = if(size.sloped == 1, [
+    [size.post_to, 0 mm], [wr, 0 mm], [wr, z_r, r_ri], [size.inner_slope_x, zt, r_in], [size.post_to, zt]], [
+      [size.post_to, 0 mm], [wr, 0 mm], [wr, zt, size.end_right - w], [size.post_to, zt]]) }
+  room_back = extrude { cut = true, length = max(size.post_back, 1 mm), outline = [[size.post_from, zp], [size.post_to, zp], [size.post_to, zt], [size.post_from, zt]] }
+  room_front = extrude { cut = true, length = max(size.inside - size.post_front, 1 mm), outline = [[size.post_from, zp], [size.post_to, zp], [size.post_to, zt], [size.post_from, zt]] }
+  join room_low on walls { at = w, count = size.worms }
+  join room_left on walls { at = w, count = size.worms }
+  join room_right on walls { at = w, count = size.worms }
+  join room_back on walls { at = w, count = if(size.post_back > 0 mm, size.worms, 0) }
+  join room_front on walls { at = w + size.post_front, count = if(size.post_front < size.inside, size.worms, 0) }
+
+  cross_cap = cap_size { over = max(size.cross.over, 50 mm) }
+  cross_deep = cap_threads { over = max(size.cross.over, 50 mm), into = size.into }
+  cross_boss = cylinder { d = cross_cap.flange_d, length = size.cross_out + w, view = "right" }
+  cross_seat = cylinder { d = fit(max(size.cross.over, 50 mm), "H7"), length = size.cross_out + w + 1 mm, view = "right", cut = true }
+  cross_far = cylinder { d = fit(max(size.cross.far, 30 mm), "H7"), length = size.post_to - size.post_from, view = "right", cut = true }
+  cross_threads = tapped_hole { size = cross_cap.screw, thread = cross_deep.thread, depth = cross_deep.drill }
+  join cross_boss on walls { left = -size.cross_out, bottom = size.cross.up, back = w + size.cross.side, pitch = [30 mm, 0 mm, 0 mm], count = size.worms }
+  join cross_seat on walls { left = -size.cross_out, bottom = size.cross.up, back = w + size.cross.side, pitch = [30 mm, 0 mm, 0 mm], count = size.worms }
+  join cross_far on walls { left = size.post_from - size.left, bottom = size.cross.up, back = w + size.cross.side, pitch = [30 mm, 0 mm, 0 mm], count = size.worms }
+  join cross_threads in cross_boss.start { across = cross_cap.circle / 2, around = cross_cap.turn, count = cross_cap.count * size.worms }
+  rim = block { length = size.right - size.left + 2 * size.lip, width = size.width, height = size.flange, corners = ["front left", "front right", "back left", "back right"], round = size.lip / 2 }
+  join rim on walls { bottom = 0 mm, centred = true }
+  let spare = max(0 mm, size.edge - size.tall.washer / 2)
+  let taper = min(size.lug * tan(5 deg), spare * 0.5)
+  let lug_r = min(r, spare * 0.4)
+  lugs = extrude { length = d, outline = [
+    [size.tall_from - size.edge, 0 mm], [size.tall_to + size.edge, 0 mm], [size.tall_to + size.edge - taper, size.lug, lug_r], [size.tall_from - size.edge + taper, size.lug, lug_r]] }
+  join lugs on walls { at = [y, size.inside + w] }
+  one = extrude { length = d, outline = [{ from = [-size.one.flange_d / 2, 0 mm], to = [size.one.flange_d / 2, 0 mm], round = 0 mm }, { at = [0 mm, 0 mm], r = size.one.flange_d / 2, round = 0 mm }] }
+  join one on walls { at = [y, size.inside + w], across = size.first.at }
+  bore_one = cylinder { d = fit(size.first.outside, "H7"), length = size.width, cut = true }
+  join bore_one on walls { at = y, across = size.first.at }
+  back_one = tapped_hole { size = size.one.screw, thread = deep_one.thread, depth = deep_one.drill }
+  front_one = tapped_hole { size = size.one.screw, thread = deep_one.thread, depth = deep_one.drill }
+  join back_one in bore_one.start { across = size.one.circle / 2, around = if(size.one.count == 4, [135 deg, 225 deg], [120 deg, 180 deg, 240 deg]) }
+  join front_one in bore_one.end { across = size.one.circle / 2, around = if(size.one.count == 4, [45 deg, 315 deg], [0 deg, 60 deg, 300 deg]) }
+  deep_one = cap_threads { over = size.first.outside, into = size.into }
+  two = extrude { length = d, outline = [{ from = [-size.two.flange_d / 2, 0 mm], to = [size.two.flange_d / 2, 0 mm], round = 0 mm }, { at = [0 mm, 0 mm], r = size.two.flange_d / 2, round = 0 mm }] }
+  join two on walls { at = [y, size.inside + w], across = size.second.at, count = size.pair }
+  bore_two = cylinder { d = fit(if(size.pair > 0, size.second.outside, 50 mm), "H7"), length = size.width, cut = true }
+  join bore_two on walls { at = y, across = size.second.at, count = size.pair }
+  back_two = tapped_hole { size = size.two.screw, thread = deep_two.thread, depth = deep_two.drill }
+  front_two = tapped_hole { size = size.two.screw, thread = deep_two.thread, depth = deep_two.drill }
+  join back_two in bore_two.start { across = size.two.circle / 2, around = if(size.two.count == 4, [135 deg, 225 deg], [120 deg, 180 deg, 240 deg]) }
+  join front_two in bore_two.end { across = size.two.circle / 2, around = if(size.two.count == 4, [45 deg, 315 deg], [0 deg, 60 deg, 300 deg]) }
+  deep_two = cap_threads { over = if(size.pair > 0, size.second.outside, 50 mm), into = size.into }
+  three = extrude { length = d, outline = [{ from = [-size.three_cap.flange_d / 2, 0 mm], to = [size.three_cap.flange_d / 2, 0 mm], round = 0 mm }, { at = [0 mm, 0 mm], r = size.three_cap.flange_d / 2, round = 0 mm }] }
+  join three on walls { at = [y, size.inside + w], across = size.third.at, count = size.count }
+  bore_three = cylinder { d = fit(if(size.count > 0, size.third.outside, 50 mm), "H7"), length = size.width, cut = true }
+  join bore_three on walls { at = y, across = size.third.at, count = size.count }
+  back_three = tapped_hole { size = size.three_cap.screw, thread = deep_three.thread, depth = deep_three.drill }
+  front_three = tapped_hole { size = size.three_cap.screw, thread = deep_three.thread, depth = deep_three.drill }
+  join back_three in bore_three.start { across = size.three_cap.circle / 2, around = if(size.three_cap.count == 4, [135 deg, 225 deg], [120 deg, 180 deg, 240 deg]) }
+  join front_three in bore_three.end { across = size.three_cap.circle / 2, around = if(size.three_cap.count == 4, [45 deg, 315 deg], [0 deg, 60 deg, 300 deg]) }
+  deep_three = cap_threads { over = if(size.count > 0, size.third.outside, 50 mm), into = size.into }
+  tall = hole { d = size.tall.hole, depth = size.lug }
+  join tall in rim.bottom { from = walls, left = size.tall_left, front = [size.edge - d + w, size.width - size.edge - d + w] }
+  short = hole { d = size.rim.hole, depth = size.flange }
+  join short in rim.bottom { left = size.rim_in, right = size.rim_in, front = size.rim_side, back = size.rim_side }
+  pins = taper_hole { d = size.pin_mid, depth = size.flange }
+  join pins in rim.top { left = size.rim_in, back = size.pin_side }
+  pin = taper_hole { d = size.pin_mid, depth = size.flange }
+  join pin in rim.top { right = size.rim_in, front = size.pin_far }
+  jack = tapped_through_hole { size = size.row.flange, depth = size.flange }
+  join jack in rim.top { left = size.rim_in, front = size.pin_side }
+
+  pad = block { length = size.window.length, width = size.window.width, height = 12 mm, round = 6 mm, corners = ["front left", "front right", "back left", "back right"] }
+  join pad on walls.top { left = size.window_in, centred = true, pitch = [30 mm, 0 mm], count = [size.oil, 1] }
+  opening = block { length = size.window.long, width = min(size.window.wide, size.inside), height = 12 mm + w, cut = true }
+  join opening in pad.top { centred = true }
+  threads = tapped_through_hole { size = size.window.screw, depth = 14 mm }
+  join threads in pad.top { at = [size.window.length / 2 - max(size.window.places), size.window.length / 2 + max(size.window.places)], across = [-size.window.across / 2, size.window.across / 2] }
+  eyes = extrude { length = 2 * w, view = "front", outline = [[0 mm, 0 mm], [5 * w, 0 mm], { at = [2.5 * w, 2.5 * w], r = 2.5 * w }] }
+  join eyes on walls.top { left = size.eye_from, centred = true, pitch = [size.eye_to - size.eye_from, 0 mm], count = [size.eyes, 1] }
+  hooks = hole { d = 2.5 * w, depth = 2 * w }
+  join hooks in eyes.front { bottom = 2.5 * w, centred = true }
+}

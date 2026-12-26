@@ -1,0 +1,21 @@
+[package]
+name = "arc-dossier"
+description = "The design report: what was asked, calculated, checked and drawn."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+arc-syntax.workspace = true
+arc-design.workspace = true
+arc-solid.workspace = true
+sha2.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

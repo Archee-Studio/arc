@@ -1,0 +1,248 @@
+arc 0.1.0
+
+use std/bolt
+use std/centre
+use std/fasten
+use std/hole
+use std/accessory
+use std/layout
+use std/pin
+use std/screw
+use std/sight
+use std/support
+
+part casing_size {
+  about = "every size of a split housing from its shafts: wall, flange, bolts, feet and the depth of the bearing seats; a shaft is { at, outside, room }: its place from the first shaft, the diameter its covers screw around (the bearing, or the cartridge), and the radius the wheels on it need; a second shaft may be left out; wide is the width of the widest bearing; beside says where the wheels of the second shaft stand along it, for the post that holds the far bearing of a worm; fluid = false leaves out what only oil needs (window, vent, drain, level) and wants the reason in dry; follow = false keeps square ends; heavy is the mass from which it gets lifting eyes; cross is the place of a worm above the first shaft, from a worm_plan; inline makes the housing coaxial: the output shaft stands in line with the input on the first axis and second is the countershaft. outside is the bore of the output bearing in the front wall (first.outside is the input bearing in the back wall), from and wide place the centre support from the inner back wall, near and near_wide are the outside and width of the inner input bearing, far and far_wide those of the inner output bearing"
+  in first: record
+  in second = { at = first.at, outside = 0 mm, room = 0 mm }
+  in third = { at = second.at, outside = 0 mm, room = 0 mm }
+  in cross = { up = 0 mm, side = 0 mm, over = 0 mm, far = 0 mm, wide = 0 mm, wheel = 0 mm, half = 0 mm, tip = 0 mm, hold = 0 mm }
+  in beside = { from = 0 mm, wide = 0 mm }
+  in inline = { outside = 0 mm, from = 0 mm, wide = 0 mm, near = 0 mm, near_wide = 0 mm, far = 0 mm, far_wide = 0 mm }
+  in inside: length
+  in centre = if(second.outside > 0 mm, max(abs(second.at - first.at), third.at - second.at), max(cross.up, first.room))
+  in wall = max(8 mm, ceil(0.025 * centre + 3 mm, 1 mm))
+  in gap = max(10 mm, 1.2 * wall)
+  in sump = max(30 mm, 4 * wall)
+  in wide = ceil(0.34 * max(first.outside, second.outside, third.outside, inline.outside) + 5.6 mm, 1 mm) assumed "the widest bearing made for this outside; give the width of yours for a thinner seat"
+  in seat = wide + 16 mm
+  in into = "iron"
+  in fluid = true
+  in dry = ""
+  in shifts = 1
+  in made = "cast"
+  in follow = true
+  in heavy = 25 kg
+  in depth_cap = 0 mm
+  in foot_cap = 0 mm
+  dossier = { chapter = "Housing and its fittings", rank = 1, shows = ["wall", "gap", "sump", "flange", "edge", "depth", "width", "lip", "rim_in", "lug", "foot_thick", "foot_width", "foot_side", "base_height", "tall_length", "short_length", "pin_length", "jack_length", "pin_why", "corner", "end_why", "oil_high", "oil_low", "level", "level_why"], gaps = ["no sum checks the foot bolts against the forces on the feet: their size follows the centre distance", "the lid wall is as thick as the wall of the base: no own rule for it"] }
+
+  source = "usual proportions of a cast gear housing: foot bolts of 0.036 a + 12 mm, 0.75 of that beside the bearings and 0.6 to 0.75 on the flange, as in S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, table V.1; a wall of 0.025 a + 3 mm, never under 8 mm, so the sand fills"
+  let signs = { centre = "a", wall = "delta", flange = "S", lip = "K", rib_left = "e", base_height = "H", foot_thick = "S_1", foot_width = "K_1", oil = "V", oil_high = "h_max", oil_low = "h_min", mass = "m" }
+  let notes = { wall = "thick enough to cast and to stay stiff under the bearing seats", oil_low = "the lowest level that still wets the teeth" }
+  let three = third.outside > 0 mm
+  let two_up = second.outside > 0 mm
+  pair = if(two_up, 1, 0)
+  turned = if(two_up and not three and second.at < first.at, 1, 0)
+  head = if(turned == 1, second.at, first.at)
+  last = if(three, third.at, if(turned == 0 and two_up, second.at, first.at))
+  count = if(three, 1, 0)
+  let head_room = if(turned == 1, second.room, max(first.room, support.reach))
+  let last_room = if(three, third.room, if(turned == 1, max(first.room, support.reach), if(two_up, second.room, first.room)))
+  let bolts = [
+    { upto = 160 mm, foot = "M16", tall = "M12", flange = "M10", pin = 8 mm, plug = "M20x2", plug_d = 20 mm },
+    { upto = 250 mm, foot = "M20", tall = "M16", flange = "M12", pin = 10 mm, plug = "M20x2", plug_d = 20 mm },
+    { upto = 400 mm, foot = "M24", tall = "M20", flange = "M16", pin = 12 mm, plug = "M27x2", plug_d = 27 mm },
+    { upto = 600 mm, foot = "M30", tall = "M24", flange = "M20", pin = 16 mm, plug = "M30x2", plug_d = 30 mm },
+    { upto = 1000 mm, foot = "M36", tall = "M30", flange = "M24", pin = 20 mm, plug = "M30x2", plug_d = 30 mm },
+  ]
+  row = pick(bolts, "upto", centre)
+  foot = thread_size { size = row.foot }
+  tall = thread_size { size = row.tall }
+  rim = thread_size { size = row.flange }
+
+  coaxial = if(inline.wide > 0 mm or inline.outside > 0 mm, 1, 0)
+  front_outside = if(coaxial == 1 and inline.outside > 0 mm, inline.outside, first.outside)
+  front = cap_size { over = front_outside }
+  support = inline_size { inline = inline, tall = row.tall, wall = wall, into = into }
+  near_inside = inline.from
+  far_inside = inside - inline.from - inline.wide
+  let bridge = inline.wide - inline.near_wide - inline.far_wide
+  let one_flange = max(one.flange_d, front.flange_d)
+
+  flange = ceil(1.6 * rim.d, 1 mm)
+  edge = ceil(1.4 * tall.d, 1 mm)
+  depth = if(depth_cap > 0 mm, max(seat, depth_cap), max(seat, ceil(wall + 1.7 * tall.d + edge, 1 mm)))
+  width = inside + 2 * depth
+  nose_cap = cap_size { over = max(cross.over, 50 mm) }
+  left = floor(min(head - head_room - gap - wall, tall_from - edge, if(worms == 1, nose + cross_out + nose_cap.thick - 8 mm - cross.hold, tall_from)), 1 mm)
+  right = ceil(max(last + last_room + gap + wall, tall_to + edge, if(worms == 1, post_to + 3 * wall, tall_to)), 1 mm)
+  lip = ceil(2.8 * rim.d, 1 mm)
+  rim_in = ceil(1.3 * rim.d, 1 mm)
+  rim_side = ceil(0.25 * width, 1 mm)
+  pin_side = rim_side + 2.5 * rim.d
+  pin_far = pin_side + rim.d
+  pin_why = "the two pins do not stand alike from the middle, so the lid fits one way round only"
+  let reach = max(first.room, second.room, third.room)
+  worms = if(cross.over > 0 mm, 1, 0)
+  over = max(reach + gap, if(worms == 1, cross.up + max(max(cross.tip, cross.far / 2 + wall) + gap, cross.over / 2 + wall + 3 mm), 0 mm), if(coaxial == 1, support.reach + gap, 0 mm))
+  cross_out = 25 mm
+  cross_face = left - cross_out
+  let under_nose = cross.up - cross.over / 2
+  let under_post = cross.up - cross.far / 2 - wall
+  nose = floor(first.at - max(sqrt(max(0 mm^2, (cross.wheel + gap)^2 - under_nose^2)) + 5 mm, cross.half + 8 mm), 1 mm)
+  post_from = ceil(first.at + max(sqrt(max(0 mm^2, (cross.wheel + gap)^2 - under_post^2)) + 5 mm, cross.half + 15 mm), 1 mm)
+  post_to = post_from + max(cross.wide, 1 mm)
+  post_low = under_post
+  post_back = max(0 mm, cross.side - cross.far / 2 - wall)
+  post_front_full = cross.side + max(cross.far / 2 + wall, cross.tip)
+  let post_past = sqrt(max(0 mm, second.at - post_to)^2 + max(0 mm, post_low)^2) - second.room
+  let post_side = if(beside.wide > 0 mm, max(beside.from - post_front_full, post_back - beside.from - beside.wide), 0 mm)
+  let known = beside.wide > 0 mm or post_past >= gap
+  post_spare = if(worms == 0 or not two_up or second.at <= first.at or not known, 0 mm, max(post_past - gap, post_side - 8 mm))
+  post_front = min(inside, cross.side + cross.far / 2 + wall)
+  under = reach + sump
+  base_height = under + wall + foot_thick
+  foot_thick = ceil(1.5 * foot.d, 1 mm)
+  foot_width = if(foot_cap > 0 mm, max(width, foot_cap), max(width, inside + 2 * wall + 6 * foot.d))
+  foot_side = ceil(1.4 * foot.d, 1 mm)
+  foot_in = ceil(1.6 * foot.d, 1 mm)
+
+  one = cap_size { over = first.outside }
+  two = cap_size { over = if(two_up, second.outside, 50 mm) }
+  three_cap = cap_size { over = if(three, third.outside, 50 mm) }
+  let head_r = if(turned == 1, two.flange_d, one_flange) / 2
+  far_r = if(three, three_cap.flange_d, if(turned == 0 and two_up, two.flange_d, one_flange)) / 2
+  let aside = ceil(0.2 * tall.d, 1 mm)
+  mid_one = if(turned == 1, second.at + two.flange_d / 2 + first.at - one_flange / 2, first.at + one_flange / 2 + second.at - two.flange_d / 2) / 2
+  mid_two = if(three, (second.at + two.flange_d / 2 + third.at - three_cap.flange_d / 2) / 2, last + far_r + aside)
+  tall_from = floor(head - head_r - aside, 1 mm)
+  tall_to = ceil(last + far_r + aside, 1 mm)
+  places = if(three, [tall_from, mid_one, mid_two, tall_to], if(two_up, [tall_from, mid_one, tall_to], [tall_from, tall_to]))
+  tall_rim = if(three, [tall_from - left + lip, mid_one - left + lip, mid_two - left + lip, tall_to - left + lip], if(two_up, [tall_from - left + lip, mid_one - left + lip, tall_to - left + lip], [tall_from - left + lip, tall_to - left + lip]))
+  let middle = -left - wall / 2
+  rib_left = if(three, [middle + first.at, middle + second.at, middle + third.at], if(two_up, [middle + first.at, middle + second.at], [middle + first.at]))
+  tall_left = if(three, [tall_from - left, mid_one - left, mid_two - left, tall_to - left], if(two_up, [tall_from - left, mid_one - left, tall_to - left], [tall_from - left, tall_to - left]))
+  let big = max(one_flange, if(two_up, two.flange_d, 0 mm), if(three, three_cap.flange_d, 0 mm)) / 2
+  lug = ceil(max(2.5 * tall.d, sqrt(big^2 - (big - 0.6 * tall.washer)^2) + 2 mm), 1 mm)
+  tall_bolt = stock_length { least = 2 * lug + tall.nut + 0.3 * tall.d + 2 * tall.pitch }
+  rim_bolt = stock_length { least = 2 * flange + rim.nut + 0.3 * rim.d + 2 * rim.pitch }
+  tall_length = tall_bolt.length
+  short_length = rim_bolt.length
+
+  pin_bolt = stock_length { least = 2 * flange + 6 mm }
+  pin_length = pin_bolt.length
+  jack_length = floor(flange - 1 mm, 5 mm)
+  pin_low = row.pin + (pin_length - 3 mm - 2 * flange) / 50
+  pin_mid = pin_low + flange / 50
+
+  corner = corner_make { made = made, wall = wall }
+  lines_one = joint_clear { count = one.count, turn = one.turn + 90 deg, circle = one.circle, hole = one.thick }
+  lines_two = joint_clear { count = two.count, turn = two.turn + 90 deg, circle = two.circle, hole = two.thick }
+  oil = if(fluid, 1, 0)
+  fluid_at = wall + if(coaxial == 0, inside, if(turned == 1, inside + inline.from + inline.wide, inline.from)) / 2
+  let long = right - left
+  mass = 1.3 * 7200 kg/m^3 * (wall * (2 * long * (over + under) + 2 * inside * (over + under + long)) + 2 * flange * (long + inside) * 2 * lip + 4 * depth * lug * (tall_to - tall_from) / 2)
+  lift = lift_points { mass = mass, limit = heavy }
+  let long_enough = long >= if(fluid, window.length, 0 mm) + 14 * wall + 2 mm
+  let ends = head - left + right - last
+  let arched = if(follow, max(0, min(1, (long - if(fluid, window.length, 0 mm) - 2 * wall) / ends)), 0)
+  let arch_left = min(over + wall - 1 mm, arched * (head - left))
+  let arch_right = min(over + wall - 1 mm, arched * (right - last))
+  horns = if(lift.count > 0 and made == "cast" and worms == 0 and min(arch_left, arch_right) >= 12.3 * wall, 1, 0)
+  eyes = if(long_enough and horns == 0, lift.count, 0)
+  lift_why = if(eyes + horns > 0, lift.why, if(lift.count > 0, "the lid is too short for eyes beside the window, so it hangs in slings under its flange", lift.why))
+  let eye = 5 * wall
+  let top = if(fluid, window.length, 0 mm) + if(eyes > 0, 2 * eye + 2 * wall, 0 mm) + 2 * wall
+  let free = long - top
+  let round_left = if(worms == 1, 2 * wall, head - left)
+  let round_right = right - last
+  let part_of = if(follow, max(0, min(1, free / (round_left + round_right))), 0)
+  end_left = if(horns == 1, arch_left, max(2 * wall, min(over + wall - 1 mm, part_of * round_left)))
+  end_right = if(horns == 1, arch_right, max(2 * wall, min(if(worms == 1, min(over + wall, right - post_to), over + wall) - 1 mm, part_of * round_right)))
+  end_why = "the end wall follows the wheel it covers: less iron and oil, and no corner that holds sludge"
+  right_over = if(worms == 1 and two_up and not three and last_room + gap < over - 2 * wall, last_room + gap, over)
+  let bend = corner.inner
+  let flat_need = end_left + bend + if(fluid, window.length + 2 * wall, 0 mm) + if(eyes > 0, 2 * eye + 2 * wall, 0 mm)
+  slope_x = max(post_to + max(wall, bend + 2 mm), left + flat_need)
+  let slope_dx = max(1 mm, right - slope_x)
+  let slope_dy = max(0 mm, over - right_over)
+  sloped = if(right_over < over and slope_x < right - max(2 * wall, end_right) - 2 * wall and slope_dy <= slope_dx, 1, 0)
+  let slope_half = atan(slope_dy / slope_dx) / 2
+  inner_slope_x = max(post_to + 2 mm, slope_x - wall * tan(slope_half))
+  let deck = if(sloped == 1, slope_x - bend - left, long)
+  let deck_right = if(sloped == 1, 0 mm, end_right)
+  eye_from = if(free >= 0 mm, end_left, 0 mm)
+  eye_to = deck - if(free >= 0 mm, deck_right, 0 mm) - eye
+  window_in = if(eyes > 0, (eye_from + eye + eye_to - window.length) / 2, (end_left + deck - deck_right - window.length) / 2)
+  check second.outside == 0 mm or second.at >= first.at or (coaxial == 1 and not three), "only the countershaft of a coaxial housing may stand left of the first axis; give the shafts from left to right"
+  check worms == 0 or cross.up - nose_cap.flange_d / 2 >= flange + rim.head + 1 mm, "the worm stands so close above the split that its cartridge runs into the flange and its bolts; take a larger module or q, so the centre distance grows, or a smaller pair"
+  check not fluid or eyes == 0 or window_in >= eye_from + eye + 1 mm, "no room on the lid for the window between the lifting eyes; use a smaller window, a longer housing, or lift it by eye bolts with heavy = 1 t"
+
+  oil_high = 0.75 * reach
+  oil_low = min(reach - 10 mm, 0.9 * reach)
+  let stick_from = min(oil_low - wall - 43 mm, oil_high - wall - 20 mm)
+  let plug_room = 16 mm
+  let nonstop = shifts >= 3
+  let oil_mid = (oil_low + oil_high) / 2
+  large = sight_size { window = 50 mm }
+  small = sight_size { window = 32 mm }
+  let large_at = ceil(max(oil_mid, flange + large.boss_d / 2 + 4 mm), 1 mm)
+  let small_at = ceil(max(oil_mid, flange + small.boss_d / 2 + 4 mm), 1 mm)
+  let fits_large = large_at - large.reach < oil_high and width >= large.boss_d + 20 mm
+  sight = if(fits_large, 50 mm, 32 mm)
+  sight_at = if(fits_large, large_at, small_at)
+  let sight_low = sight_at + if(fits_large, large.reach, small.reach)
+  let sight_high = sight_at - if(fits_large, large.reach, small.reach)
+  let reachable = not nonstop and stick_from - 18 mm >= flange
+  level = if(nonstop, "sight", if(reachable, "stick", "plug"))
+  level_why = if(nonstop, "it runs three shifts without a stop, so the level is read through a glass while it turns; a dipstick is only true at rest", if(reachable, "the wheels reach deep enough for a dipstick to come in beside the flange", "the oil stands too close under the flange for a dipstick, so a plug at the oil level shows it"))
+  sticks = if(reachable, oil, 0)
+  sights = if(nonstop, oil, 0)
+  levels = oil - sticks - sights
+  oil_plug_at = max(min(oil_low, reach * 0.85), flange + plug_room)
+  stick_down = stick_from - 18 mm
+  stick_depth = (oil_low - stick_from) * sqrt(2) + 10 mm
+  stick_high = 10 mm + (oil_low - oil_high) * sqrt(2)
+  let clear_top = width - 2 * edge - 1.2 * tall.across - 2 mm
+  window = inspection_size { opening = if(right - left > 420 mm and inside >= 100 mm, 150 mm, if(clear_top >= 100 mm, 100 mm, 80 mm)) }
+  check sights == 0 or sight_high < oil_high and sight_low > oil_low, "the oil stands too close under the flange for its sight; give the wheels their real size in room, or make them larger"
+  check not fluid or nonstop or oil_plug_at <= reach - 4 mm or reachable, "the wheels are too small to reach oil below the flange; give the wheels their real size in room, or pack the box with grease: fluid = false with the reason in dry"
+  check fluid or dry != "", "fluid = false leaves out the window, vent, drain and level while wheels turn inside; write in dry what keeps the teeth from running dry, such as grease packed for life"
+  check worms == 0 or not two_up or second.at <= first.at or known, "the post that holds the far bearing of the worm comes down beside the second shaft; say where the wheels of that shaft stand, from the inner back wall, with beside = { from = , wide = }"
+  check post_spare >= 0 mm, "the wheels of the second shaft run into the post that holds the far bearing of the worm; move them along the shaft by what is missing (a longer collar between the two wheels of the first shaft and as much more inside), or take a smaller far bearing"
+  check worms == 0 or (cross.side - cross.over / 2 >= 2 mm and cross.side + cross.over / 2 <= inside - 2 mm), "the worm cartridge runs into the wall beside it; make inside larger or move the wheel"
+  check not two_up or abs(second.at - first.at) >= (one_flange + two.flange_d) / 2 + 1 mm, "the covers of the first two shafts run into each other; use smaller bearings or a larger centre distance"
+  check not three or third.at - second.at >= (two.flange_d + three_cap.flange_d) / 2 + 1 mm, "the covers of the last two shafts run into each other; use smaller bearings or a larger centre distance"
+  check not three or third.at != first.at, "the third shaft stands in line with the first; leave third out and give the output shaft of a coaxial housing in inline"
+  check coaxial == 0 or (two_up and not three and worms == 0), "a coaxial housing has the countershaft as second, no third shaft and no worm"
+  check coaxial == 0 or min(inline.outside, inline.near, inline.near_wide, inline.far, inline.far_wide) > 0 mm, "give inline the outside of the output bearing in the front wall, and the outside and width of both inner bearings"
+  check coaxial == 0 or bridge >= support.bridge, "the two inner bearings do not fit in the centre support with a wall between them; make wide in inline larger"
+  check coaxial == 0 or inline.wide >= support.least, "the centre support is too narrow for the studs and pins of its cap; make wide in inline larger"
+  check coaxial == 0 or (inline.from >= gap and inline.from + inline.wide + gap <= inside), "the centre support stands against an end wall, so no wheel fits beside it; move it with from in inline or make inside larger"
+  check coaxial == 0 or not two_up or abs(second.at - first.at) >= support.half + second.outside / 2 + 2 mm, "the cap of the centre support runs into the countershaft; take a larger centre distance or smaller inner bearings"
+  check coaxial == 0 or beside.wide == 0 mm or abs(second.at - first.at) >= support.half + second.room + 2 mm or beside.from + beside.wide + 2 mm <= inline.from or beside.from >= inline.from + inline.wide + 2 mm, "a wheel of the countershaft runs into the centre support; move the wheel or the support along the shaft"
+  check not three or second.at > first.at and third.at > second.at, "name the shafts from left to right"
+}
+
+part cap_threads {
+  about = "how deep the cover screws of a bearing end are threaded and drilled into the housing"
+  in over: length
+  in into = "iron"
+
+  size = cap_size { over = over }
+  hold = thread_hold { size = size.screw, into = into }
+  thread = ceil(hold.depth + 5 mm + 2 * hold.thread.pitch, 1 mm)
+  drill = ceil(thread + 5 * hold.thread.pitch, 1 mm)
+}
+
+part cover_threads {
+  about = "the threaded holes of a bearing cover that fall into one half of a split housing"
+  in over: length
+  in into = "iron"
+  in up = false
+
+  size = cap_size { over = over }
+  deep = cap_threads { over = over, into = into }
+  hole = tapped_hole { size = size.screw, thread = deep.thread, depth = deep.drill }
+}

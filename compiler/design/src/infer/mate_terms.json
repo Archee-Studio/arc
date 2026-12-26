@@ -1,0 +1,12 @@
+{
+  "rolling_of": ["bearing", "brg"],
+  "rolling_role": ["bearing", "rolling"],
+  "rolling_name": ["bearing", "brg"],
+  "spindle_of": ["shaft", "spindle", "pin", "axle", "journal"],
+  "spindle_role": ["shaft", "rotating"],
+  "enclosure_of": ["housing", "bore", "boss", "wall", "seat"],
+  "enclosure_role": ["bore", "housing"],
+  "fit_note": "ISO 286 default `{fit}` for bearing mate{class}",
+  "finish_note": "default Ra 1.6 um surface finish for bearing seat",
+  "corner_note": "shoulder fillet < bearing corner ({corner} mm)"
+}

@@ -1,0 +1,4 @@
+fit	bearing_seat	bearing	bearing	H7/k6
+fit	keyway	key	keyway	N9/h9,JS9/h9
+fit	gear_bore	gear,pinion,worm_wheel	gear	H7/k6
+stage	gearbox,reducer	oil,sump,lubric	gear,pinion,worm	gear/worm

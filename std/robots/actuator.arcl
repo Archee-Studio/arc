@@ -1,0 +1,135 @@
+arc 0.1.0
+
+part linear_motor {
+  about = "a flat ironless or ironcore linear motor track with moving forcer coil carriage; kf is force constant in N/A, current in A"
+  in stroke = 250 mm
+  in forcer_l = 110 mm
+  in width = 60 mm
+  in track_h = 22 mm
+  in forcer_h = 24 mm
+  in kf = 28
+  in current = 5
+  in peak_current = 12
+
+  track_l = stroke + forcer_l
+  cont_force = kf * current * 1 N
+  peak_force = kf * peak_current * 1 N
+
+  check stroke > 0 mm and forcer_l > 20 mm and width > 15 mm, "linear motor track and forcer dimensions must be positive"
+  check kf > 0 and current >= 0 and peak_current >= current, "peak current must be at least continuous current"
+
+  track = block { length = track_l, width = width, height = track_h }
+  forcer = block { length = forcer_l, width = width * 0.85, height = forcer_h }
+  join forcer on track.top { at = (track_l - forcer_l) / 2 }
+}
+
+part solenoid {
+  about = "a linear pull or push solenoid actuator with coil housing and ferromagnetic plunger"
+  in coil_d = 30 mm
+  in coil_l = 45 mm
+  in plunger_d = 12 mm
+  in stroke = 10 mm
+  in duty_cycle = 0.25
+  in pull_force = 25 N
+  in rated_force = 35 N
+
+  power_factor = 1 / sqrt(max(duty_cycle, 0.05))
+  plunger_l = coil_l + stroke * 1.4
+
+  check coil_d > plunger_d + 6 mm and stroke > 0 mm, "solenoid coil must clear the plunger and stroke must be positive"
+  check duty_cycle > 0 and duty_cycle <= 1.0, "duty cycle must be in (0, 1]"
+  check pull_force <= rated_force, "required pull force exceeds rated solenoid force"
+
+  housing = tube { d = coil_d, bore = plunger_d, length = coil_l }
+  plunger = cylinder { d = plunger_d, length = plunger_l }
+  join plunger on housing { at = -stroke * 0.4 }
+}
+
+part voice_coil {
+  about = "a Lorentz voice coil actuator (F = B * L * I) with stator magnet cup and moving bobbin coil; b_field in T, wire_len in m, current in A"
+  in cup_d = 40 mm
+  in cup_l = 32 mm
+  in stroke = 8 mm
+  in b_field = 0.8
+  in wire_len = 12
+  in current = 2.5
+  in moving_mass = 0.05 kg
+  in spring_k = 200 N/m
+
+  force = b_field * wire_len * current * 1 N
+  nat_freq = sqrt(spring_k / moving_mass) / (2 * pi)
+  bobbin_od = cup_d * 0.68
+  bobbin_id = cup_d * 0.56
+  bobbin_l = cup_l * 0.72
+
+  check cup_d > 12 mm and cup_l > 10 mm and stroke > 0 mm, "voice coil cup and stroke must be positive"
+  check b_field > 0 and wire_len > 0 and moving_mass > 0 kg and spring_k > 0 N/m, "magnetic and mechanical parameters must be positive"
+
+  base = cylinder { d = cup_d, length = max(4 mm, cup_l * 0.2) }
+  wall = tube { d = cup_d, bore = cup_d * 0.82, length = cup_l * 0.8 }
+  core = cylinder { d = cup_d * 0.44, length = cup_l * 0.8 }
+  bobbin = tube { d = bobbin_od, bore = bobbin_id, length = bobbin_l }
+  join wall on base { at = base.length }
+  join core on base { at = base.length }
+  join bobbin on base { at = base.length + stroke }
+}
+
+part hydraulic_cyl {
+  about = "a double-acting hydraulic cylinder actuator with bore/annulus force calculations and Euler rod buckling check"
+  in d = 50 mm
+  in d_rod = 28 mm
+  in pressure = 160 bar
+  in stroke = 300 mm
+  in stiffness = 210 GPa
+  in safety = 2.5
+
+  area_push = pi * d^2 / 4
+  area_pull = pi * (d^2 - d_rod^2) / 4
+  force_push = pressure * area_push
+  force_pull = pressure * area_pull
+  rod_inertia = pi * d_rod^4 / 64
+  rod_len = stroke + d * 1.5
+  f_cr = pi^2 * stiffness * rod_inertia / rod_len^2
+  barrel_od = d * 1.24
+  head_t = max(12 mm, d * 0.32)
+  barrel_l = stroke + head_t * 2
+  clevis_t = max(12 mm, d_rod * 0.6)
+
+  check d > d_rod + 6 mm and stroke > 0 mm and pressure > 0 bar, "hydraulic cylinder bore must exceed rod diameter"
+  check force_push * safety <= f_cr, "hydraulic piston rod buckles under full push force; thicken the rod or shorten stroke"
+
+  barrel = cylinder { d = barrel_od, length = barrel_l }
+  rod = cylinder { d = d_rod, length = rod_len }
+  clevis = block { length = clevis_t * 2, width = d_rod * 1.4, height = d_rod * 1.4, round = 3 mm }
+  join clevis, barrel, rod
+}
+
+part pneumatic_cyl {
+  about = "an ISO pneumatic cylinder actuator limited to 10 bar shop air; computes push/pull force, air consumption per cycle and Euler rod buckling check"
+  in d = 40 mm
+  in d_rod = 16 mm
+  in pressure = 6 bar
+  in stroke = 150 mm
+  in stiffness = 210 GPa
+  in safety = 2.5
+
+  area_push = pi * d^2 / 4
+  area_pull = pi * (d^2 - d_rod^2) / 4
+  force_push = pressure * area_push
+  force_pull = pressure * area_pull
+  swept_vol = (area_push + area_pull) * stroke
+  air_ratio = (pressure + 1.013 bar) / 1.013 bar
+  free_air = swept_vol * air_ratio
+  rod_inertia = pi * d_rod^4 / 64
+  f_cr = pi^2 * stiffness * rod_inertia / (stroke + d)^2
+  body_side = d * 1.32
+  barrel_l = stroke + d * 1.2
+
+  check pressure > 0 bar and pressure <= 10 bar, "standard pneumatic pressure must not exceed 10 bar"
+  check d > d_rod + 6 mm and stroke > 0 mm, "pneumatic bore must exceed rod diameter"
+  check force_push * safety <= f_cr, "pneumatic rod buckles under push force"
+
+  barrel = block { length = barrel_l, width = body_side, height = body_side, round = 4 mm }
+  rod = cylinder { d = d_rod, length = stroke + d * 0.5 }
+  join barrel, rod
+}

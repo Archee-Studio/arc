@@ -1,0 +1,61 @@
+arc 0.1.0
+
+use std/fasten
+use ./calc/plan
+use ./parts/pin
+use ./parts/shaft
+use ./parts/wheel
+
+export part turbopump {
+  name = "Turbine end of a rocket turbopump"
+  about = "a shaft and the first turbine wheel, sized for the power and speed of the F-1"
+  flow_table = source {
+    title = "NASA SP-8107, Turbopump Systems for Liquid Rocket Engines",
+    place = "table III, page 5",
+    link = "https://ntrs.nasa.gov/citations/19750012398",
+  }
+
+  sums = plan {}
+  let hold = bolt_plan { size = sums.bolt, grip = sums.flange_width + sums.wheel_width }
+
+  shaft = shaft {
+    d = sums.shaft_d,
+    bore = sums.shaft_bore,
+    length = sums.shaft_length,
+    flange_d = sums.flange_d,
+    flange_width = sums.flange_width,
+    circle = sums.circle,
+    places = sums.places,
+    pin_d = sums.pin_d,
+    bolt_hole = hold.hole_d,
+  }
+  wheel = wheel {
+    d = sums.wheel_d,
+    bore = sums.shaft_bore,
+    width = sums.wheel_width,
+    density = sums.wheel_density,
+    circle = sums.circle,
+    places = sums.places,
+    pin_d = sums.pin_d,
+    bolt_hole = hold.hole_d,
+  }
+  join wheel.disc.start on shaft.flange.end
+
+  screws = bolted { size = sums.bolt, grip = sums.flange_width + sums.wheel_width }
+  join screws in wheel.disc.end { across = sums.circle / 2, count = sums.places, lift = screws.head }
+  pins = pin { d = sums.pin_d, length = sums.flange_width + sums.wheel_width - 4 mm }
+  join pins in wheel.disc.end {
+    across = sums.circle / 2,
+    count = sums.places,
+    around = 180 deg / sums.places,
+    lift = -2 mm,
+  }
+
+  cad = {
+    views = ["section", "left"],
+    general = "ISO 2768-mK",
+    roughness = "Ra 3.2",
+    sheet = "A2",
+    sheets = [{ of = "pins.body", material = "42CrMo4" }],
+  }
+}

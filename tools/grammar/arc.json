@@ -1,0 +1,232 @@
+{
+  "scopeName": "source.arc",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#raw-string" },
+    { "include": "#string" },
+    { "include": "#header" },
+    { "include": "#use" },
+    { "include": "#declarations" },
+    { "include": "#constants" },
+    { "include": "#builtins" },
+    { "include": "#keywords" },
+    { "include": "#as-unit" },
+    { "include": "#thread" },
+    { "include": "#fit" },
+    { "include": "#anchor" },
+    { "include": "#numbers" },
+    { "include": "#operators" },
+    { "include": "#calls" },
+    { "include": "#types" }
+  ],
+  "repository": {
+    "comments": {
+      "name": "comment.line.double-slash.arc",
+      "match": "//.*$"
+    },
+    "raw-string": {
+      "name": "string.quoted.triple.arc",
+      "begin": "\"\"\"",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.arc" } },
+      "end": "\"\"\"",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.arc" } }
+    },
+    "string": {
+      "name": "string.quoted.double.arc",
+      "begin": "\"",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.arc" } },
+      "end": "\"|(?=$)",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.arc" } },
+      "patterns": [
+        { "name": "constant.character.escape.arc", "match": "\\{\\{|\\}\\}" },
+        {
+          "name": "meta.interpolation.arc",
+          "begin": "\\{(?!\\s|\\{)",
+          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.arc" } },
+          "end": "\\}|(?=\"|$)",
+          "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.arc" } },
+          "patterns": [
+            { "include": "#constants" },
+            { "include": "#builtins" },
+            { "include": "#numbers" },
+            { "include": "#operators" }
+          ]
+        }
+      ]
+    },
+    "header": {
+      "match": "^\\s*(arc)\\s+(\\d+\\.\\d+\\.\\d+)\\b",
+      "captures": {
+        "1": { "name": "keyword.other.arc" },
+        "2": { "name": "constant.numeric.arc" }
+      }
+    },
+    "use": {
+      "match": "^\\s*(use)\\s+((?:\\.\\.?/)?[A-Za-z_][A-Za-z0-9_]*(?:/[A-Za-z_][A-Za-z0-9_]*)*)",
+      "captures": {
+        "1": { "name": "keyword.other.arc" },
+        "2": { "name": "entity.name.type.arc" }
+      }
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(export)\\s+(part|type|enum|spec)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.other.arc" },
+            "2": { "name": "keyword.other.arc" },
+            "3": { "name": "entity.name.type.arc" }
+          }
+        },
+        {
+          "match": "\\b(part|type|enum|spec)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.other.arc" },
+            "2": { "name": "entity.name.type.arc" }
+          }
+        },
+        {
+          "match": "\\b(rule|change|need|test)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.other.arc" },
+            "2": { "name": "entity.name.function.arc" }
+          }
+        },
+        {
+          "match": "\\b(check)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:)",
+          "captures": {
+            "1": { "name": "keyword.other.arc" },
+            "2": { "name": "entity.name.tag.arc" },
+            "3": { "name": "punctuation.separator.arc" }
+          }
+        },
+        {
+          "match": "\\b(for)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.control.arc" },
+            "2": { "name": "variable.parameter.arc" },
+            "3": { "name": "keyword.operator.word.arc" },
+            "4": { "name": "entity.name.type.arc" }
+          }
+        },
+        {
+          "name": "variable.other.property.arc",
+          "match": "^\\s*(must|given_by|verified_by|rule|check)(?=\\s*=)"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        { "name": "constant.language.arc", "match": "\\b(true|false|pi)\\b(?!\\s*=[^=])" },
+        { "name": "constant.language.hole.arc", "match": "(?<![A-Za-z0-9_?])\\?(?![A-Za-z0-9_?])" }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        { "name": "variable.language.arc", "match": "\\b(was|self)\\b(?!\\s*=[^=])" },
+        { "name": "support.function.builtin.arc", "match": "\\b(agrees)(?=\\s*\\()" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.other.origin.arc", "match": "\\b(given|measured|assumed)(?=\\s*(?:\"\"\"|\"))" },
+        { "name": "keyword.control.arc", "match": "\\b(when|if|else|match|for|where|within)\\b(?!\\s*=[^=])" },
+        { "name": "keyword.operator.word.arc", "match": "\\b(and|or|not|as|in)\\b(?!\\s*=[^=])" },
+        {
+          "name": "keyword.other.arc",
+          "match": "(?<!\\.)\\b(arc|use|type|enum|spec|implements|part|export|default|let|seal|rule|change|need|test|cut|join|stack|on|through|along|from|check|say|with|across|inside|touching|set|move|copy|delete|add|extend|corner|stretch|align|renumber|must|given_by|verified_by)\\b(?!\\s*=[^=])"
+        }
+      ]
+    },
+    "as-unit": {
+      "match": "\\b(as)(\\s+)((?:Nmm|kNm|Nm|MN|kN|N|GPa|MPa|kPa|Pa|bar|psi|ksi|degC|degF|°C|°F|dC|dF|deg|°|rad|turn|inch|in|um|µm|μm|mm|cm|ft|m|ms|min|s|h|kg|g|t|lbm|lb|lbf|kW|W|kJ|J|rpm|MHz|kHz|Hz|mps|mL|L|cSt|percent|K)(?:\\^-?[1-6])?(?:[/*](?:Nmm|kNm|Nm|MN|kN|N|GPa|MPa|kPa|Pa|bar|psi|ksi|degC|degF|°C|°F|dC|dF|deg|°|rad|turn|inch|in|um|µm|μm|mm|cm|ft|m|ms|min|s|h|kg|g|t|lbm|lb|lbf|kW|W|kJ|J|rpm|MHz|kHz|Hz|mps|mL|L|cSt|percent|K)(?:\\^-?[1-6])?)*)(?![A-Za-z0-9_])",
+      "captures": {
+        "1": { "name": "keyword.operator.word.arc" },
+        "3": { "name": "keyword.other.unit.arc" }
+      }
+    },
+    "thread": {
+      "name": "constant.other.thread.arc",
+      "match": "\\bM\\d+x\\d+(?:\\.\\d+)?\\b"
+    },
+    "fit": {
+      "patterns": [
+        {
+          "match": "(@)(\\s*)([A-Za-z]{1,2}(?:1[0-8]|[0-9])(?:/[A-Za-z]{1,2}(?:1[0-8]|[0-9]))?)\\b",
+          "captures": {
+            "1": { "name": "keyword.operator.arc" },
+            "3": { "name": "constant.other.fit.arc" }
+          }
+        },
+        {
+          "name": "constant.other.fit.arc",
+          "match": "\\b[A-Za-z]{1,2}(?:1[0-8]|[0-9])/[A-Za-z]{1,2}(?:1[0-8]|[0-9])\\b"
+        }
+      ]
+    },
+    "anchor": {
+      "name": "variable.other.anchor.arc",
+      "match": "@[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "(\\+)(\\d[\\d_]*(?:\\.\\d+)?)(/)(-)(\\d[\\d_]*(?:\\.\\d+)?)",
+          "captures": {
+            "1": { "name": "keyword.operator.arc" },
+            "2": { "name": "constant.numeric.arc" },
+            "3": { "name": "punctuation.separator.arc" },
+            "4": { "name": "keyword.operator.arc" },
+            "5": { "name": "constant.numeric.arc" }
+          }
+        },
+        {
+          "match": "\\b(\\d+(?:\\.\\d+)?)(°)(?:(\\d+(?:\\.\\d+)?)('|′)(?:(\\d+(?:\\.\\d+)?)(\"|″))?)?",
+          "captures": {
+            "1": { "name": "constant.numeric.arc" },
+            "2": { "name": "keyword.other.unit.arc" },
+            "3": { "name": "constant.numeric.arc" },
+            "4": { "name": "keyword.other.unit.arc" },
+            "5": { "name": "constant.numeric.arc" },
+            "6": { "name": "keyword.other.unit.arc" }
+          }
+        },
+        {
+          "match": "\\b(\\d[\\d_]*(?:\\.\\d+)?)(:)(\\d[\\d_]*(?:\\.\\d+)?)\\b",
+          "captures": {
+            "1": { "name": "constant.numeric.arc" },
+            "2": { "name": "keyword.operator.arc" },
+            "3": { "name": "constant.numeric.arc" }
+          }
+        },
+        {
+          "match": "\\b(\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d[\\d_]*)?)(%)",
+          "captures": {
+            "1": { "name": "constant.numeric.arc" },
+            "2": { "name": "keyword.other.unit.arc" }
+          }
+        },
+        {
+          "match": "\\b(\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d[\\d_]*)?)(?:\\s*((?:Nmm|kNm|Nm|MN|kN|N|GPa|MPa|kPa|Pa|bar|psi|ksi|degC|degF|°C|°F|dC|dF|deg|°|rad|turn|inch|in|um|µm|μm|mm|cm|ft|m|ms|min|s|h|kg|g|t|lbm|lb|lbf|kW|W|kJ|J|rpm|MHz|kHz|Hz|mps|mL|L|cSt|percent|K)(?:\\^-?[1-6])?(?:[/*](?:Nmm|kNm|Nm|MN|kN|N|GPa|MPa|kPa|Pa|bar|psi|ksi|degC|degF|°C|°F|dC|dF|deg|°|rad|turn|inch|in|um|µm|μm|mm|cm|ft|m|ms|min|s|h|kg|g|t|lbm|lb|lbf|kW|W|kJ|J|rpm|MHz|kHz|Hz|mps|mL|L|cSt|percent|K)(?:\\^-?[1-6])?)*)(?![A-Za-z0-9_])(?:\\s+([A-Za-z]{1,2}(?:1[0-8]|[0-9])(?:/[A-Za-z]{1,2}(?:1[0-8]|[0-9]))?)(?![A-Za-z0-9_]))?)?",
+          "captures": {
+            "1": { "name": "constant.numeric.arc" },
+            "2": { "name": "keyword.other.unit.arc" },
+            "3": { "name": "constant.other.fit.arc" }
+          }
+        }
+      ]
+    },
+    "operators": {
+      "name": "keyword.operator.arc",
+      "match": "\\.\\.=|\\.\\.|\\+-|±|\\|>|\\?\\?|->|=>|~=|<=|>=|==|!=|\\+=|[<>≤≥≠=+\\-*/^%×÷|Ø∅]"
+    },
+    "calls": {
+      "name": "support.function.arc",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    "types": {
+      "name": "entity.name.type.arc",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\{)"
+    }
+  }
+}

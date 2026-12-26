@@ -1,0 +1,8 @@
+[project]
+name = "enclosure"
+edition = "0.1.0"
+entry = "enclosure.arcl"
+spec = "spec.arql"
+
+[standard]
+profile = "ISO"

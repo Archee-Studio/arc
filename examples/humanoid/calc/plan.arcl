@@ -1,0 +1,33 @@
+arc 0.1.0
+
+use std/joint
+use ./sums
+
+export part plan {
+  about = "every number of the arm stands here once"
+
+  in payload = 20 * 0.45359237 kg given "NASA, The First Humanoid Robot in Space, 2012, slide 18: 20 lb"
+  in reach = 750 mm assumed "shoulder to the middle of the hand"
+  in forearm = 6 kg assumed "elbow, forearm and hand, until they are drawn"
+  in forearm_at = 400 mm assumed "their centre of mass from the shoulder"
+  in jolt = 2 assumed "stopping a moving load"
+  in safety = 2 assumed "strength against peak load"
+  in yield = 240 MPa assumed "aluminium alloy 6061-T6; replace with the certificate of the bar"
+  in sink = 1 mm assumed "how far the hand may drop from this part alone"
+
+  length = 300 mm
+  d = 80 mm
+  bore = 74 mm
+  flange_d = 110 mm
+  flange_width = 8 mm
+  circle = 96 mm
+  ring_width = 24 mm
+  places = 8
+  screw = "M5"
+
+  load = arm_load { payload = payload, reach = reach, forearm = forearm, forearm_at = forearm_at, jolt = jolt }
+  bend = tube_bend { moment = load.peak, d = d, bore = bore, yield = yield, safety = safety }
+  droop = hand_drop { moment = load.still, d = d, bore = bore, length = length, reach = reach, limit = sink }
+  grade = bolt_strength { size = screw, grade = "8.8" }
+  ring = ring_of_screws { moment = load.peak, count = places, circle = circle, hold = grade.preload }
+}

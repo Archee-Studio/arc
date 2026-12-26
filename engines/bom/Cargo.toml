@@ -1,0 +1,17 @@
+[package]
+name = "arc-bom"
+description = "The parts list and what it costs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+arc-design.workspace = true
+arc-syntax.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

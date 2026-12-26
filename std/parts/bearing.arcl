@@ -1,0 +1,365 @@
+arc 0.1.0
+
+part bearing_size {
+  about = "sizes of a deep groove ball bearing, 62, 63 and 64 series"
+  in size: text
+
+  source = "ISO 15, boundary dimensions, as in NTN, Ball and Roller Bearings, CAT. No. 2203/E"
+  let signs = { d = "d", outside = "D", width = "B" }
+  let rows = [
+    { name = "6204", d = 20 mm, outside = 47 mm, width = 14 mm },
+    { name = "6205", d = 25 mm, outside = 52 mm, width = 15 mm },
+    { name = "6206", d = 30 mm, outside = 62 mm, width = 16 mm },
+    { name = "6207", d = 35 mm, outside = 72 mm, width = 17 mm },
+    { name = "6208", d = 40 mm, outside = 80 mm, width = 18 mm },
+    { name = "6209", d = 45 mm, outside = 85 mm, width = 19 mm },
+    { name = "6210", d = 50 mm, outside = 90 mm, width = 20 mm },
+    { name = "6211", d = 55 mm, outside = 100 mm, width = 21 mm },
+    { name = "6212", d = 60 mm, outside = 110 mm, width = 22 mm },
+    { name = "6213", d = 65 mm, outside = 120 mm, width = 23 mm },
+    { name = "6214", d = 70 mm, outside = 125 mm, width = 24 mm },
+    { name = "6215", d = 75 mm, outside = 130 mm, width = 25 mm },
+    { name = "6216", d = 80 mm, outside = 140 mm, width = 26 mm },
+    { name = "6217", d = 85 mm, outside = 150 mm, width = 28 mm },
+    { name = "6218", d = 90 mm, outside = 160 mm, width = 30 mm },
+    { name = "6219", d = 95 mm, outside = 170 mm, width = 32 mm },
+    { name = "6220", d = 100 mm, outside = 180 mm, width = 34 mm },
+    { name = "6222", d = 110 mm, outside = 200 mm, width = 38 mm },
+    { name = "6224", d = 120 mm, outside = 215 mm, width = 40 mm },
+    { name = "6304", d = 20 mm, outside = 52 mm, width = 15 mm },
+    { name = "6305", d = 25 mm, outside = 62 mm, width = 17 mm },
+    { name = "6306", d = 30 mm, outside = 72 mm, width = 19 mm },
+    { name = "6307", d = 35 mm, outside = 80 mm, width = 21 mm },
+    { name = "6308", d = 40 mm, outside = 90 mm, width = 23 mm },
+    { name = "6309", d = 45 mm, outside = 100 mm, width = 25 mm },
+    { name = "6310", d = 50 mm, outside = 110 mm, width = 27 mm },
+    { name = "6311", d = 55 mm, outside = 120 mm, width = 29 mm },
+    { name = "6312", d = 60 mm, outside = 130 mm, width = 31 mm },
+    { name = "6313", d = 65 mm, outside = 140 mm, width = 33 mm },
+    { name = "6314", d = 70 mm, outside = 150 mm, width = 35 mm },
+    { name = "6315", d = 75 mm, outside = 160 mm, width = 37 mm },
+    { name = "6316", d = 80 mm, outside = 170 mm, width = 39 mm },
+    { name = "6317", d = 85 mm, outside = 180 mm, width = 41 mm },
+    { name = "6318", d = 90 mm, outside = 190 mm, width = 43 mm },
+    { name = "6320", d = 100 mm, outside = 215 mm, width = 47 mm },
+    { name = "6322", d = 110 mm, outside = 240 mm, width = 50 mm },
+    { name = "6324", d = 120 mm, outside = 260 mm, width = 55 mm },
+    { name = "6403", d = 17 mm, outside = 62 mm, width = 17 mm },
+    { name = "6405", d = 25 mm, outside = 80 mm, width = 21 mm },
+    { name = "6406", d = 30 mm, outside = 90 mm, width = 23 mm },
+    { name = "6407", d = 35 mm, outside = 100 mm, width = 25 mm },
+    { name = "6408", d = 40 mm, outside = 110 mm, width = 27 mm },
+    { name = "6409", d = 45 mm, outside = 120 mm, width = 29 mm },
+    { name = "6410", d = 50 mm, outside = 130 mm, width = 31 mm },
+    { name = "6411", d = 55 mm, outside = 140 mm, width = 33 mm },
+    { name = "6412", d = 60 mm, outside = 150 mm, width = 35 mm },
+    { name = "6413", d = 65 mm, outside = 160 mm, width = 37 mm },
+    { name = "6414", d = 70 mm, outside = 180 mm, width = 42 mm },
+    { name = "6416", d = 80 mm, outside = 200 mm, width = 48 mm },
+  ]
+  let row = pick(rows, "name", size)
+  d = row.d
+  outside = row.outside
+  width = row.width
+}
+
+part bearing {
+  about = "a deep groove ball bearing, 62, 63 and 64 series"
+  in size: text
+  in corner = 1.5 mm
+
+  table = bearing_size { size = size }
+  name = "Bearing " + size
+  code = size
+  let wall = (table.outside - table.d) / 2
+  let mid = (table.outside + table.d) / 4
+  let ball = 0.32 * wall
+  let b = table.width / 2
+
+  let w = table.width
+  let low = table.d / 2
+  let high = table.outside / 2
+  let ring = 0.3 * wall
+  let half = 0.25 * wall
+  let deep = 0.511 * wall
+  let r_s = min(corner, ring * 0.4, b * 0.4)
+  let r_land = min(corner * 0.5, ring * 0.25, (b - half) * 0.4)
+  let side = b - ball
+  let cage_x0 = 0.25 * side
+  let cage_len = 0.6 * side
+  let cage_t = 0.06 * wall
+  let cage_r0 = mid - cage_t / 2
+  let cage_r1 = mid + cage_t / 2
+  let sym_ol = mid + ball * 0.58
+  let sym_il = mid - ball * 0.58
+  let sym_z = floor(3.14159 * mid / max(1.3 * ball, 0.1 mm), 1)
+  let sym_box = [[0 mm, low, r_s], [w, low, r_s], [w, high, r_s], [0 mm, high, r_s]]
+  let sym_half = [
+    { line = sym_box, close = true, hide = true },
+    { area = [[[0 mm, sym_ol], [w, sym_ol], [w, high, r_s], [0 mm, high, r_s]]], hatch = 45 deg },
+    { area = [[[0 mm, low, r_s], [w, low, r_s], [w, sym_il], [0 mm, sym_il]]], hatch = 135 deg },
+    { circle = 2 * ball, at = [b, mid], hide = true },
+    { line = [[b - ball, mid], [b + ball, mid]], ink = "center", past = 2 mm },
+    { line = [[b, mid - ball], [b, mid + ball]], ink = "center", past = 2 mm },
+  ]
+  cad = {
+    carries = "both"
+    symbol = {
+      section = [
+        { group = sym_half, mirror = "y" },
+        { line = [[0 mm, 0 mm], [w, 0 mm]], ink = "center", past = 3 mm },
+      ]
+      end = [
+        { circle = table.outside },
+        { circle = 2 * sym_ol },
+        { circle = 2 * sym_il },
+        { circle = table.d },
+        { circle = 2 * mid, ink = "center" },
+        { circle = 2 * ball, at = [0 mm, mid], hide = true, copies = { count = sym_z, turn = 360 deg / sym_z, about = [0 mm, 0 mm] } },
+        { line = [[-high, 0 mm], [high, 0 mm]], ink = "center", past = 3 mm },
+        { line = [[0 mm, -high], [0 mm, high]], ink = "center", past = 3 mm },
+      ]
+    }
+  }
+
+  inner = revolve {
+    cad = { dims = false, ring = "inner" }
+    outline = [[0 mm, low, r_s], [w, low, r_s], [w, low + ring, r_land], [b + half, low + ring], [b, mid - deep, ball], [b - half, low + ring], [0 mm, low + ring, r_land]]
+  }
+  outer = revolve {
+    cad = { dims = false, ring = "outer" }
+    outline = [[0 mm, high - ring, r_land], [b - half, high - ring], [b, mid + deep, ball], [b + half, high - ring], [w, high - ring, r_land], [w, high, r_s], [0 mm, high, r_s]]
+  }
+  balls = revolve {
+    cad = { hatch = false, dims = false, rolling = "ball" }
+    outline = [[b - ball, mid - ball, ball], [b + ball, mid - ball, ball], [b + ball, mid + ball, ball], [b - ball, mid + ball, ball]]
+  }
+  cage = revolve {
+    cad = { hatch = false, dims = false }
+    outline = [[0 mm, cage_r0], [cage_len, cage_r0], [cage_len, cage_r1], [0 mm, cage_r1]]
+  }
+  join outer on inner
+  join balls on inner { at = b - ball }
+  join cage on inner { at = [cage_x0, w - cage_x0 - cage_len] }
+}
+
+part angular_size {
+  about = "sizes of an angular contact ball bearing, 70, 72 and 73 series"
+  in size: text
+
+  let rows = [
+    { name = "7004 AC", d = 20 mm, outside = 42 mm, width = 12 mm },
+    { name = "7005 AC", d = 25 mm, outside = 47 mm, width = 12 mm },
+    { name = "7006 AC", d = 30 mm, outside = 55 mm, width = 13 mm },
+    { name = "7007 AC", d = 35 mm, outside = 62 mm, width = 14 mm },
+    { name = "7008 AC", d = 40 mm, outside = 68 mm, width = 15 mm },
+    { name = "7009 AC", d = 45 mm, outside = 75 mm, width = 16 mm },
+    { name = "7010 AC", d = 50 mm, outside = 80 mm, width = 16 mm },
+    { name = "7011 AC", d = 55 mm, outside = 90 mm, width = 18 mm },
+    { name = "7012 AC", d = 60 mm, outside = 95 mm, width = 18 mm },
+    { name = "7013 AC", d = 65 mm, outside = 100 mm, width = 18 mm },
+    { name = "7014 AC", d = 70 mm, outside = 110 mm, width = 20 mm },
+    { name = "7015 AC", d = 75 mm, outside = 115 mm, width = 20 mm },
+    { name = "7016 AC", d = 80 mm, outside = 125 mm, width = 22 mm },
+    { name = "7017 AC", d = 85 mm, outside = 130 mm, width = 22 mm },
+    { name = "7018 AC", d = 90 mm, outside = 140 mm, width = 24 mm },
+    { name = "7019 AC", d = 95 mm, outside = 145 mm, width = 24 mm },
+    { name = "7020 AC", d = 100 mm, outside = 150 mm, width = 24 mm },
+    { name = "7021 AC", d = 105 mm, outside = 160 mm, width = 26 mm },
+    { name = "7022 AC", d = 110 mm, outside = 170 mm, width = 28 mm },
+    { name = "7024 AC", d = 120 mm, outside = 180 mm, width = 28 mm },
+    { name = "7204 AC", d = 20 mm, outside = 47 mm, width = 14 mm },
+    { name = "7205 AC", d = 25 mm, outside = 52 mm, width = 15 mm },
+    { name = "7206 AC", d = 30 mm, outside = 62 mm, width = 16 mm },
+    { name = "7207 AC", d = 35 mm, outside = 72 mm, width = 17 mm },
+    { name = "7208 AC", d = 40 mm, outside = 80 mm, width = 18 mm },
+    { name = "7209 AC", d = 45 mm, outside = 85 mm, width = 19 mm },
+    { name = "7210 AC", d = 50 mm, outside = 90 mm, width = 20 mm },
+    { name = "7211 AC", d = 55 mm, outside = 100 mm, width = 21 mm },
+    { name = "7212 AC", d = 60 mm, outside = 110 mm, width = 22 mm },
+    { name = "7213 AC", d = 65 mm, outside = 120 mm, width = 23 mm },
+    { name = "7214 AC", d = 70 mm, outside = 125 mm, width = 24 mm },
+    { name = "7215 AC", d = 75 mm, outside = 130 mm, width = 25 mm },
+    { name = "7216 AC", d = 80 mm, outside = 140 mm, width = 26 mm },
+    { name = "7217 AC", d = 85 mm, outside = 150 mm, width = 28 mm },
+    { name = "7218 AC", d = 90 mm, outside = 160 mm, width = 30 mm },
+    { name = "7220 AC", d = 100 mm, outside = 180 mm, width = 34 mm },
+    { name = "7222 AC", d = 110 mm, outside = 200 mm, width = 38 mm },
+    { name = "7304 AC", d = 20 mm, outside = 52 mm, width = 15 mm },
+    { name = "7305 AC", d = 25 mm, outside = 62 mm, width = 17 mm },
+    { name = "7306 AC", d = 30 mm, outside = 72 mm, width = 19 mm },
+    { name = "7307 AC", d = 35 mm, outside = 80 mm, width = 21 mm },
+    { name = "7308 AC", d = 40 mm, outside = 90 mm, width = 23 mm },
+    { name = "7309 AC", d = 45 mm, outside = 100 mm, width = 25 mm },
+    { name = "7310 AC", d = 50 mm, outside = 110 mm, width = 27 mm },
+    { name = "7311 AC", d = 55 mm, outside = 120 mm, width = 29 mm },
+    { name = "7312 AC", d = 60 mm, outside = 130 mm, width = 31 mm },
+    { name = "7313 AC", d = 65 mm, outside = 140 mm, width = 33 mm },
+    { name = "7314 AC", d = 70 mm, outside = 150 mm, width = 35 mm },
+    { name = "7315 AC", d = 75 mm, outside = 160 mm, width = 37 mm },
+    { name = "7316 AC", d = 80 mm, outside = 170 mm, width = 39 mm },
+  ]
+  let row = pick(rows, "name", size)
+  d = row.d
+  outside = row.outside
+  width = row.width
+}
+
+part angular_bearing {
+  about = "an angular contact ball bearing, 70, 72 and 73 series; it carries a shaft pushed from its start to its end, so flip the second one of a pair"
+  in size: text
+  in corner = 1.5 mm
+
+  table = angular_size { size = size }
+  name = "Bearing " + size
+  code = size
+  let low = table.d / 2
+  let high = table.outside / 2
+  let wall = high - low
+  let w = table.width
+  let b = w / 2
+  let ball = 0.32 * wall
+  let mid = (low + high) / 2
+  let turn = acos(0.5625)
+  let tip = ball * tan(turn / 2)
+  let side = ball * sin(turn)
+  let ring = 0.32 * wall
+  let r_s = min(corner, ring * 0.4, b * 0.4, (mid - ball - low) * 0.4)
+  let r_in = min(corner * 0.5, ring * 0.25, (b - side) * 0.4)
+  let r_mid = min(corner * 0.5, (mid - ball - low) * 0.25, (w - (b - tip)) * 0.25)
+  let sym_ol = mid + ball * 0.4
+  let sym_oh = mid + ball * 0.98
+  let sym_il = mid - ball * 0.975
+  let sym_ih = mid - ball * 0.34
+  let sym_z = floor(3.14159 * mid / max(1.3 * ball, 0.1 mm), 1)
+  let sym_k = 1.32 * ball
+  let sym_box = [[0 mm, low, r_s], [w, low, r_s], [w, high, r_s], [0 mm, high, r_s]]
+  let sym_half = [
+    { line = sym_box, close = true, hide = true },
+    { area = [[[0 mm, sym_ol], [b, sym_ol], [b, sym_oh], [w, sym_oh], [w, high, r_s], [0 mm, high, r_s]]], hatch = 45 deg },
+    { area = [[[0 mm, low, r_s], [w, low, r_s], [w, sym_ih], [b, sym_ih], [b, sym_il], [0 mm, sym_il]]], hatch = 135 deg },
+    { circle = 2 * ball, at = [b, mid], hide = true },
+    { line = [[b - ball, mid], [b + ball, mid]], ink = "center", past = 2 mm },
+    { line = [[b, mid - ball], [b, mid + ball]], ink = "center", past = 2 mm },
+    { line = [[b - sym_k * sin(25 deg), mid - sym_k * cos(25 deg)], [b + sym_k * sin(25 deg), mid + sym_k * cos(25 deg)]], ink = "thin" },
+  ]
+  cad = {
+    carries = "end"
+    symbol = {
+      section = [
+        { group = sym_half, mirror = "y" },
+        { line = [[0 mm, 0 mm], [w, 0 mm]], ink = "center", past = 3 mm },
+      ]
+      end = [
+        { circle = table.outside },
+        { circle = 2 * sym_oh },
+        { circle = 2 * sym_il },
+        { circle = table.d },
+        { circle = 2 * mid, ink = "center" },
+        { circle = 2 * ball, at = [0 mm, mid], hide = true, copies = { count = sym_z, turn = 360 deg / sym_z, about = [0 mm, 0 mm] } },
+        { line = [[-high, 0 mm], [high, 0 mm]], ink = "center", past = 3 mm },
+        { line = [[0 mm, -high], [0 mm, high]], ink = "center", past = 3 mm },
+      ]
+    }
+  }
+
+  inner = revolve {
+    cad = { dims = false, ring = "inner" }
+    outline = [
+      [0 mm, low, r_s], [w, low, r_s], [w, mid - ball, r_mid],
+      [b - tip, mid - ball, ball], [b - side, low + ring], [0 mm, low + ring, r_in]
+    ]
+  }
+  outer = revolve {
+    cad = { dims = false, ring = "outer" }
+    outline = [
+      [0 mm, mid + ball, r_mid], [b + tip, mid + ball, ball], [b + side, high - ring], [w, high - ring, r_in],
+      [w, high, r_s], [0 mm, high, r_s]
+    ]
+  }
+  balls = revolve {
+    cad = { hatch = false, dims = false, rolling = "ball", slope = 25 deg }
+    outline = [[b - ball, mid - ball, ball], [b + ball, mid - ball, ball], [b + ball, mid + ball, ball], [b - ball, mid + ball, ball]]
+  }
+  join outer on inner
+  join balls on inner { at = b - ball }
+}
+
+part thrust_size {
+  about = "sizes of a single direction thrust ball bearing, 511 and 512 series"
+  in size: text
+
+  let rows = [
+    { name = "51104", d = 20 mm, outside = 35 mm, width = 10 mm },
+    { name = "51105", d = 25 mm, outside = 42 mm, width = 11 mm },
+    { name = "51106", d = 30 mm, outside = 47 mm, width = 11 mm },
+    { name = "51107", d = 35 mm, outside = 52 mm, width = 12 mm },
+    { name = "51108", d = 40 mm, outside = 60 mm, width = 13 mm },
+    { name = "51109", d = 45 mm, outside = 65 mm, width = 14 mm },
+    { name = "51110", d = 50 mm, outside = 70 mm, width = 14 mm },
+    { name = "51111", d = 55 mm, outside = 78 mm, width = 16 mm },
+    { name = "51112", d = 60 mm, outside = 85 mm, width = 17 mm },
+    { name = "51113", d = 65 mm, outside = 90 mm, width = 18 mm },
+    { name = "51114", d = 70 mm, outside = 95 mm, width = 18 mm },
+    { name = "51115", d = 75 mm, outside = 100 mm, width = 19 mm },
+    { name = "51116", d = 80 mm, outside = 105 mm, width = 19 mm },
+    { name = "51204", d = 20 mm, outside = 40 mm, width = 14 mm },
+    { name = "51205", d = 25 mm, outside = 47 mm, width = 15 mm },
+    { name = "51206", d = 30 mm, outside = 52 mm, width = 16 mm },
+    { name = "51207", d = 35 mm, outside = 62 mm, width = 18 mm },
+    { name = "51208", d = 40 mm, outside = 68 mm, width = 19 mm },
+    { name = "51209", d = 45 mm, outside = 73 mm, width = 20 mm },
+    { name = "51210", d = 50 mm, outside = 78 mm, width = 22 mm },
+    { name = "51211", d = 55 mm, outside = 90 mm, width = 25 mm },
+    { name = "51212", d = 60 mm, outside = 95 mm, width = 26 mm },
+    { name = "51213", d = 65 mm, outside = 100 mm, width = 27 mm },
+    { name = "51214", d = 70 mm, outside = 105 mm, width = 27 mm },
+    { name = "51215", d = 75 mm, outside = 110 mm, width = 27 mm },
+    { name = "51216", d = 80 mm, outside = 115 mm, width = 28 mm },
+  ]
+  let row = pick(rows, "name", size)
+  d = row.d
+  outside = row.outside
+  width = row.width
+}
+
+part thrust_bearing {
+  about = "a thrust ball bearing (axial bearing), 511 and 512 series; starts at the washer that sits on the shaft"
+  in size: text
+
+  table = thrust_size { size = size }
+  name = "Bearing " + size
+  code = size
+  let h = table.width
+  let low = table.d / 2
+  let high = table.outside / 2
+  let mid = (low + high) / 2
+  let ball = 0.32 * h
+  let half = 0.25 * h
+  let peak = 0.012 * h
+  let r_s = min(0.6 mm, 0.1 * h, (high - 0.5 mm - mid - half) * 0.4)
+
+  shaft_ring = revolve {
+    cad = { dims = false }
+    outline = [
+      [0 mm, low, r_s], [0.3 * h, low, r_s], [0.3 * h, mid - half], [-peak, mid, ball], [0.3 * h, mid + half],
+      [0.3 * h, high - 0.5 mm, r_s], [0 mm, high - 0.5 mm, r_s]
+    ]
+  }
+  housing_ring = revolve {
+    cad = { dims = false }
+    outline = [
+      [h, high, r_s], [0.7 * h, high, r_s], [0.7 * h, mid + half], [h + peak, mid, ball], [0.7 * h, mid - half],
+      [0.7 * h, low + 0.5 mm, r_s], [h, low + 0.5 mm, r_s]
+    ]
+  }
+  balls = revolve {
+    cad = { hatch = false, dims = false }
+    outline = [
+      [h / 2 - ball, mid - ball, ball], [h / 2 + ball, mid - ball, ball],
+      [h / 2 + ball, mid + ball, ball], [h / 2 - ball, mid + ball, ball]
+    ]
+  }
+  join housing_ring on shaft_ring { at = 0.7 * h }
+  join balls on shaft_ring { at = h / 2 - ball }
+}

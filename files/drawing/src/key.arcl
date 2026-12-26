@@ -1,0 +1,9 @@
+arc 0.1.0
+
+use std/key
+
+part sample {
+  in d = 50 mm
+
+  slot = keyway { d = 50 mm, length = 30 mm }
+}

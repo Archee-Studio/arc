@@ -1,0 +1,3 @@
+process*,material*,min_draft_deg,source,edition,clause,row,access
+injection_moulding,all,0.5,Protolabs injection molding design guidelines https://www.protolabs.com/services/injection-molding/plastic-injection-molding/design-guidelines,undated,draft,vertical faces 0.5 deg minimum; 2 deg most situations,secondary
+die_casting,all,,NADCA Product Specification Standards for Die Castings,,draft,licensed edition not on file,pending

@@ -1,0 +1,166 @@
+arc 0.1.0
+
+use std/hole
+
+part ball_screw_size {
+  about = "ISO 3408 / DIN 69051 rolled/ground SFU ball screw catalog (SFU1204..SFU4010) with flange PCD, Ca/C0a ratings and matched BK/BF support block"
+  in code = "SFU2005"
+
+  source = "ISO 3408 / DIN 69051 SFU single-nut flanged ball screw series"
+  let rows = [
+    { name = "SFU1204", d = 12 mm, lead = 4 mm, core_d = 9.6 mm, nut_d = 24 mm, nut_l = 40 mm, flange_d = 40 mm, flange_t = 10 mm, pcd = 32 mm, bolt_d = 4.5 mm, bolts = 6, ca = 5.9 kN, c0a = 12.4 kN, bk = "BK10", journal_d = 8 mm },
+    { name = "SFU1605", d = 16 mm, lead = 5 mm, core_d = 13.5 mm, nut_d = 28 mm, nut_l = 42 mm, flange_d = 48 mm, flange_t = 10 mm, pcd = 38 mm, bolt_d = 5.5 mm, bolts = 6, ca = 11.3 kN, c0a = 22.4 kN, bk = "BK12", journal_d = 10 mm },
+    { name = "SFU2005", d = 20 mm, lead = 5 mm, core_d = 17.5 mm, nut_d = 36 mm, nut_l = 44 mm, flange_d = 58 mm, flange_t = 10 mm, pcd = 47 mm, bolt_d = 6.6 mm, bolts = 6, ca = 12.8 kN, c0a = 28.8 kN, bk = "BK15", journal_d = 12 mm },
+    { name = "SFU2510", d = 25 mm, lead = 10 mm, core_d = 21.2 mm, nut_d = 40 mm, nut_l = 65 mm, flange_d = 62 mm, flange_t = 12 mm, pcd = 51 mm, bolt_d = 6.6 mm, bolts = 6, ca = 18.2 kN, c0a = 39.4 kN, bk = "BK20", journal_d = 17 mm },
+    { name = "SFU3210", d = 32 mm, lead = 10 mm, core_d = 28.2 mm, nut_d = 50 mm, nut_l = 68 mm, flange_d = 80 mm, flange_t = 12 mm, pcd = 65 mm, bolt_d = 9 mm, bolts = 6, ca = 23.6 kN, c0a = 58 kN, bk = "BK25", journal_d = 20 mm },
+    { name = "SFU4010", d = 40 mm, lead = 10 mm, core_d = 35.8 mm, nut_d = 63 mm, nut_l = 72 mm, flange_d = 93 mm, flange_t = 14 mm, pcd = 78 mm, bolt_d = 9 mm, bolts = 6, ca = 30.5 kN, c0a = 82.2 kN, bk = "BK30", journal_d = 25 mm },
+  ]
+  let row = pick(rows, "name", code)
+  name = row.name
+  d = row.d
+  lead = row.lead
+  core_d = row.core_d
+  nut_d = row.nut_d
+  nut_l = row.nut_l
+  flange_d = row.flange_d
+  flange_t = row.flange_t
+  pcd = row.pcd
+  bolt_d = row.bolt_d
+  bolts = row.bolts
+  ca = row.ca
+  c0a = row.c0a
+  bk = row.bk
+  journal_d = row.journal_d
+  let signs = { d = "d", lead = "P", core_d = "d_3", pcd = "PCD", ca = "C_a", c0a = "C_0a" }
+  check row.name == code, "code must be SFU1204, SFU1605, SFU2005, SFU2510, SFU3210 or SFU4010"
+}
+
+part ball_screw {
+  about = "a ball or roller screw actuator with Euler column buckling check, critical whirling speed check and flanged nut assembly; end_factor is 1.0 pinned-pinned, 2.0 fixed-fixed, 0.25 fixed-free, 1.47 fixed-pinned"
+  in d = 20 mm
+  in lead = 5 mm
+  in length = 400 mm
+  in load = 2 kN
+  in rpm = 1500 rpm
+  in efficiency = 0.92
+  in end_factor = 1.0
+  in stiffness = 210 GPa
+  in density = 7850 kg/m^3
+  in nut_d = d * 1.8
+  in nut_length = max(36 mm, d * 2.2)
+  in flange_d = nut_d + max(18 mm, d * 0.9)
+  in flange_t = max(8 mm, d * 0.45)
+
+  core_d = d * 0.85
+  inertia = pi * core_d^4 / 64
+  f_cr = end_factor * pi^2 * stiffness * inertia / length^2
+  buckling_safety = f_cr / max(load, 0.001 kN)
+  lead_angle = atan(lead / (pi * d))
+  speed_factor = if(end_factor >= 1.9, 22.4, if(end_factor >= 1.4, 15.4, if(end_factor >= 0.9, 9.87, 3.52)))
+  n_cr = (speed_factor / (2 * pi)) * sqrt(stiffness * inertia / (density * pi * core_d^2 / 4)) / length^2 * 1 turn
+  dn = (d / 1 mm) * (rpm / 1 rpm)
+  ca_est = 12.8 kN * (d / 20 mm)^1.5
+  l10_rev = (ca_est / max(load * 1.2, 0.001 kN))^3 * 1000000
+  l10_h = l10_rev / max(60 * (rpm / 1 rpm), 1)
+  linear_speed = lead * rpm / (1 turn)
+  torque = load * lead / (2 * pi * efficiency)
+  bolt_circle = (nut_d + flange_d) / 2
+  bolt_d = max(4 mm, flange_t * 0.55)
+
+  check d > 0 mm and lead > 0 mm and length > nut_length, "screw dimensions must be positive and longer than the nut"
+  check load < f_cr, "axial load exceeds Euler critical buckling load"
+  check rpm < n_cr, "operating speed exceeds critical whirling speed"
+  check efficiency > 0.85 and efficiency <= 1.0, "ball or roller screw efficiency must exceed 0.85"
+  check dn <= 70000, "ball screw d*n exceeds 70000 standard recirculation limit"
+
+  shaft = cylinder { d = d, length = length, start_chamfer = 1 mm, end_chamfer = 1 mm }
+  flange = tube { d = flange_d, bore = d, length = flange_t }
+  nut_body = tube { d = nut_d, bore = d, length = nut_length - flange_t }
+  holes = hole { d = bolt_d, depth = flange_t }
+  join flange on shaft { at = (length - nut_length) / 2 }
+  join nut_body on flange { at = flange_t }
+  join holes in flange.start { across = bolt_circle / 2, count = 6 }
+}
+
+part ball_screw_support {
+  about = "BK/BF end-support bearing block catalog matched to SFU ball screws (BK10..BK30)"
+  in code = "BK15"
+  in kind = "fixed"
+
+  let rows = [
+    { name = "BK10", bore = 10 mm, width = 60 mm, height = 39 mm, thick = 25 mm, hole_p = 46 mm, hole_d = 5.5 mm, h_center = 22 mm },
+    { name = "BK12", bore = 12 mm, width = 60 mm, height = 43 mm, thick = 25 mm, hole_p = 46 mm, hole_d = 5.5 mm, h_center = 25 mm },
+    { name = "BK15", bore = 15 mm, width = 70 mm, height = 48 mm, thick = 25 mm, hole_p = 54 mm, hole_d = 5.5 mm, h_center = 28 mm },
+    { name = "BK20", bore = 20 mm, width = 88 mm, height = 60 mm, thick = 30 mm, hole_p = 70 mm, hole_d = 6.6 mm, h_center = 34 mm },
+    { name = "BK25", bore = 25 mm, width = 106 mm, height = 72 mm, thick = 35 mm, hole_p = 85 mm, hole_d = 9 mm, h_center = 42 mm },
+    { name = "BK30", bore = 30 mm, width = 128 mm, height = 84 mm, thick = 40 mm, hole_p = 102 mm, hole_d = 11 mm, h_center = 48 mm },
+  ]
+  let row = pick(rows, "name", code)
+  let t = if(kind == "fixed", row.thick, row.thick * 0.72)
+  bore = row.bore
+  width = row.width
+  height = row.height
+  thick = t
+
+  check row.name == code, "code must be BK10, BK12, BK15, BK20, BK25 or BK30"
+  check kind == "fixed" or kind == "supported", "kind must be fixed or supported"
+
+  housing = block { length = t, width = row.width, height = row.height, round = 2 mm }
+  cut bearing_bore = cylinder { d = row.bore, length = t }
+  mount = hole { d = row.hole_d, depth = row.height }
+  join bearing_bore on housing
+  join mount in housing.top { left = t / 2, front = [(row.width - row.hole_p) / 2, (row.width + row.hole_p) / 2] }
+}
+
+part sfu_ball_screw {
+  about = "ISO 3408 / DIN 69051 catalog ball screw (SFU1204..SFU4010) with Euler buckling, ISO whirling speed, dn limit, L10 life, preload, torque and end journals"
+  in code = "SFU2005"
+  in length = 600 mm
+  in load = 1.2 kN
+  in rpm = 1500 rpm
+  in mounting = "fixed_supported"
+  in fw = 1.2
+  in life_target_h = 5000
+  in preload_frac = 0.05
+  in efficiency = 0.92
+  in speed_class = "standard"
+
+  spec = ball_screw_size { code = code }
+  let e_mod = 206 GPa
+  let m_buck = if(mounting == "fixed_fixed", 4.0, if(mounting == "fixed_supported", 2.0, if(mounting == "supported_supported", 1.0, 0.25)))
+  let f_whirl = if(mounting == "fixed_fixed", 21.9, if(mounting == "fixed_supported", 15.1, if(mounting == "supported_supported", 9.7, 3.4)))
+  let inertia = pi * spec.core_d^4 / 64
+  f_buck_allow = 0.5 * m_buck * pi^2 * e_mod * inertia / length^2
+  n_crit_allow = 0.8 * f_whirl * ((spec.core_d / 1 mm) / (length / 1 mm)^2) * 10000000 * 1 rpm
+  dn = (spec.d / 1 mm) * (rpm / 1 rpm)
+  dn_limit = if(speed_class == "high_speed", 100000, 70000)
+  f_preload = preload_frac * spec.ca
+  l10_rev = (spec.ca / max(load * fw, 0.001 kN))^3 * 1000000
+  l10_h = l10_rev / max(60 * (rpm / 1 rpm), 1)
+  linear_speed = spec.lead * rpm / (1 turn)
+  torque = load * spec.lead / (2 * pi * efficiency)
+  power_req = torque * rpm / (1 rad)
+
+  check mounting == "fixed_fixed" or mounting == "fixed_supported" or mounting == "supported_supported" or mounting == "fixed_free", "invalid mounting condition"
+  check length > spec.nut_l + 60 mm, "screw length must clear the nut and both machined ends"
+  check load <= f_buck_allow, "axial compressive load exceeds 0.5x Euler buckling limit (LIN-002)"
+  check rpm <= n_crit_allow, "speed exceeds 0.8x ISO 3408 critical whirling speed (LIN-001)"
+  check dn <= dn_limit, "d*n exceeds ball recirculation speed limit (LIN-003)"
+  check f_preload <= 0.10 * spec.ca, "preload exceeds 0.10 * Ca limit (LIN-004)"
+  check fw >= 1.0 and fw <= 3.0, "load factor fw must be between 1.0 and 3.0 (LIN-005)"
+  check l10_h >= life_target_h, "fatigue life L10h is below life_target_h (LIN-005)"
+  check efficiency > 0.85 and efficiency <= 1.0, "ball screw efficiency must be between 0.85 and 1.0"
+
+  let end_len = max(25 mm, spec.journal_d * 2.2)
+  let main_len = length - 2 * end_len
+  end_left = cylinder { d = spec.journal_d, length = end_len, start_chamfer = 0.8 mm }
+  shaft = cylinder { d = spec.d, length = main_len, start_chamfer = 0.8 mm, end_chamfer = 0.8 mm }
+  end_right = cylinder { d = spec.journal_d, length = end_len, end_chamfer = 0.8 mm }
+  flange = tube { d = spec.flange_d, bore = spec.d, length = spec.flange_t }
+  nut_body = tube { d = spec.nut_d, bore = spec.d, length = spec.nut_l - spec.flange_t }
+  holes = hole { d = spec.bolt_d, depth = spec.flange_t }
+  join end_left, shaft, end_right
+  join flange on shaft { at = (main_len - spec.nut_l) / 2 }
+  join nut_body on flange { at = spec.flange_t }
+  join holes in flange.start { across = spec.pcd / 2, count = spec.bolts }
+}

@@ -1,0 +1,43 @@
+arc 0.1.0
+
+use std/hole
+
+part crossed_bearing {
+  about = "a crossed-roller bearing (CRB / RU series) with inner/outer rings, roller raceway and mounting bolt circles; verifies static overturning moment and axial load capacity"
+  in id = 40 mm
+  in outside = 75 mm
+  in w = 15 mm
+  in moment = 120 Nm
+  in axial = 1500 N
+  in bolts = 8
+  in capacity_m = 450 Nm
+  in capacity_a = 12 kN
+
+  pcd = (id + outside) / 2
+  wall = (outside - id) / 2
+  roller_d = wall * 0.42
+  ring_t = (wall - roller_d) / 2
+  inner_od = id + 2 * ring_t
+  outer_id = outside - 2 * ring_t
+  inner_bc = id + ring_t
+  outer_bc = outside - ring_t
+  bolt_d = max(3 mm, ring_t * 0.52)
+  equiv_load = axial + 2 * moment / pcd
+  moment_margin = capacity_m / max(moment, 0.001 Nm)
+
+  check outside > id + 10 mm, "outer diameter must exceed bore by more than 10 mm"
+  check w >= 6 mm, "crossed-roller bearing width must be at least 6 mm"
+  check moment <= capacity_m, "applied overturning moment exceeds static moment capacity"
+  check axial <= capacity_a, "applied axial load exceeds static axial capacity"
+  check equiv_load <= capacity_a + 2 * capacity_m / pcd, "combined axial and moment load exceeds capacity"
+
+  inner = tube { d = inner_od, bore = id, length = w }
+  outer = tube { d = outside, bore = outer_id, length = w }
+  cage = tube { d = outer_id, bore = inner_od, length = w * 0.6 }
+  in_holes = hole { d = bolt_d, depth = w }
+  out_holes = hole { d = bolt_d, depth = w }
+  join cage on inner { at = w * 0.2 }
+  join outer on inner
+  join in_holes in inner.start { across = inner_bc / 2, count = bolts }
+  join out_holes in outer.start { across = outer_bc / 2, count = bolts }
+}

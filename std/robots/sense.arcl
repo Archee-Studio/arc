@@ -1,0 +1,82 @@
+arc 0.1.0
+
+use std/hole
+
+part abs_encoder {
+  about = "an off-axis or ring absolute encoder (magnetic or optical) with target ring, readhead and air-gap tolerance check"
+  in ring_od = 48 mm
+  in ring_id = 32 mm
+  in ring_w = 6 mm
+  in gap = 0.8 mm
+  in gap_min = 0.2 mm
+  in gap_max = 1.5 mm
+  in resolution_bits = 14
+
+  head_l = max(12 mm, ring_od * 0.28)
+  head_w = max(8 mm, ring_w * 1.4)
+  head_h = max(8 mm, ring_od * 0.18)
+  counts_per_rev = 2^resolution_bits
+  angle_res = 360 deg / counts_per_rev
+
+  check ring_od > ring_id + 6 mm and ring_w >= 2 mm, "encoder ring radial thickness and width must be positive"
+  check gap >= gap_min and gap <= gap_max, "readhead air gap is out of specification"
+  check resolution_bits >= 8 and resolution_bits <= 24, "encoder resolution must be between 8 and 24 bits"
+
+  ring = tube { d = ring_od, bore = ring_id, length = ring_w }
+  bracket = block { length = ring_w, width = gap + head_h + 2 mm, height = head_w * 0.6 }
+  head = block { length = head_l, width = head_h, height = head_w }
+  join bracket on ring { at = 0 mm, lift = ring_od / 2 + (gap + head_h) / 2 }
+  join head on bracket { at = (ring_w - head_l) / 2, lift = gap + head_h / 2 }
+}
+
+part imu_module {
+  about = "a 6-axis IMU sensor PCB module with IC package and corner mounting holes"
+  in length = 24 mm
+  in width = 20 mm
+  in thickness = 1.6 mm
+  in hole_d = 2.6 mm
+  in edge_margin = 3 mm
+
+  chip_side = min(length, width) * 0.28
+  chip_h = 1.2 mm
+  hole_x = length - 2 * edge_margin
+  hole_y = width - 2 * edge_margin
+
+  check length > 10 mm and width > 10 mm and thickness >= 0.8 mm, "IMU PCB dimensions must be positive"
+  check edge_margin > hole_d / 2 + 0.5 mm and hole_x > hole_d and hole_y > hole_d, "IMU mounting holes run off the PCB edge"
+
+  pcb = block { length = length, width = width, height = thickness }
+  chip = block { length = chip_side, width = chip_side, height = chip_h }
+  holes = hole { d = hole_d, depth = thickness }
+  join chip on pcb.top { at = (length - chip_side) / 2 }
+  join holes in pcb.top { at = [edge_margin, length - edge_margin], across = [-width / 2 + edge_margin, width / 2 - edge_margin] }
+}
+
+part ft_sensor {
+  about = "a 6-axis wrist or foot force-torque sensor flange with bolt circle and combined overload check"
+  in outside = 63 mm
+  in id = 22 mm
+  in height = 28 mm
+  in load_f = 250 N
+  in load_m = 12 Nm
+  in cap_f = 500 N
+  in cap_m = 30 Nm
+  in bolts = 6
+
+  flange_t = max(5 mm, height * 0.25)
+  web_outside = outside * 0.86
+  bolt_bc = (id + web_outside) / 2
+  bolt_d = max(3 mm, (web_outside - id) * 0.14)
+  load_index = load_f / cap_f + load_m / cap_m
+
+  check outside > id + 16 mm and height >= 12 mm, "FT sensor flange dimensions must clear the central bore"
+  check cap_f > 0 N and cap_m > 0 Nm and load_f >= 0 N and load_m >= 0 Nm, "FT sensor capacities must be positive"
+  check load_index <= 1.0, "combined force and torque exceed FT sensor overload envelope"
+
+  bot = tube { d = outside, bore = id, length = flange_t }
+  core = tube { d = web_outside, bore = id, length = height - 2 * flange_t }
+  top = tube { d = outside, bore = id, length = flange_t }
+  holes = hole { d = bolt_d, depth = flange_t }
+  join bot, core, top
+  join holes in bot.start { across = bolt_bc / 2, count = bolts }
+}

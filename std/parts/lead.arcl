@@ -1,0 +1,187 @@
+arc 0.1.0
+
+use std/hole
+use std/strength
+
+part lead_size {
+  about = "sizes of a trapezoidal thread (metric trapezoid, 30 degrees, Acme-like) for a lead screw, coarse pitch Tr8x1.5 to Tr60x9, ISO 2904, DIN 103; minor_d is the root of the screw, bore_d the hole of the nut before threading, groove_d the widest place in the nut"
+  in size: text
+  in starts = 1
+
+  source = "ISO 2904 basic dimensions as printed in IS 7008 part 3, the same in the tables of amesweb.info up to Tr40x7 and roymech.org above"
+  let signs = { d = "d", pitch = "p", starts = "z", lead = "p_h", pitch_d = "d_2", minor_d = "d_3" }
+  let rows = [
+    { name = "Tr8x1.5", d = 8 mm, pitch = 1.5 mm, gap = 0.15 mm },
+    { name = "Tr10x2", d = 10 mm, pitch = 2 mm, gap = 0.25 mm },
+    { name = "Tr12x3", d = 12 mm, pitch = 3 mm, gap = 0.25 mm },
+    { name = "Tr14x3", d = 14 mm, pitch = 3 mm, gap = 0.25 mm },
+    { name = "Tr16x4", d = 16 mm, pitch = 4 mm, gap = 0.25 mm },
+    { name = "Tr18x4", d = 18 mm, pitch = 4 mm, gap = 0.25 mm },
+    { name = "Tr20x4", d = 20 mm, pitch = 4 mm, gap = 0.25 mm },
+    { name = "Tr22x5", d = 22 mm, pitch = 5 mm, gap = 0.25 mm },
+    { name = "Tr24x5", d = 24 mm, pitch = 5 mm, gap = 0.25 mm },
+    { name = "Tr26x5", d = 26 mm, pitch = 5 mm, gap = 0.25 mm },
+    { name = "Tr28x5", d = 28 mm, pitch = 5 mm, gap = 0.25 mm },
+    { name = "Tr30x6", d = 30 mm, pitch = 6 mm, gap = 0.5 mm },
+    { name = "Tr32x6", d = 32 mm, pitch = 6 mm, gap = 0.5 mm },
+    { name = "Tr34x6", d = 34 mm, pitch = 6 mm, gap = 0.5 mm },
+    { name = "Tr36x6", d = 36 mm, pitch = 6 mm, gap = 0.5 mm },
+    { name = "Tr38x7", d = 38 mm, pitch = 7 mm, gap = 0.5 mm },
+    { name = "Tr40x7", d = 40 mm, pitch = 7 mm, gap = 0.5 mm },
+    { name = "Tr42x7", d = 42 mm, pitch = 7 mm, gap = 0.5 mm },
+    { name = "Tr44x7", d = 44 mm, pitch = 7 mm, gap = 0.5 mm },
+    { name = "Tr46x8", d = 46 mm, pitch = 8 mm, gap = 0.5 mm },
+    { name = "Tr48x8", d = 48 mm, pitch = 8 mm, gap = 0.5 mm },
+    { name = "Tr50x8", d = 50 mm, pitch = 8 mm, gap = 0.5 mm },
+    { name = "Tr52x8", d = 52 mm, pitch = 8 mm, gap = 0.5 mm },
+    { name = "Tr55x9", d = 55 mm, pitch = 9 mm, gap = 0.5 mm },
+    { name = "Tr60x9", d = 60 mm, pitch = 9 mm, gap = 0.5 mm },
+  ]
+  let row = pick(rows, "name", size)
+  d = row.d
+  pitch = row.pitch
+  lead = starts * pitch
+  pitch_d = d - pitch / 2
+  minor_d = d - pitch - 2 * row.gap
+  bore_d = d - pitch
+  groove_d = d + 2 * row.gap
+  mark = if(starts == 1, size, "Tr" + d / 1 mm + "x" + lead / 1 mm + "P" + pitch / 1 mm)
+}
+
+part lead_screw {
+  about = "a lead screw (power screw, feed screw, trapezoidal thread), Tr8x1.5 to Tr60x9, right hand; join a lead_nut on its body"
+  in size = "Tr20x4"
+  in length = 300 mm
+  in starts = 1
+
+  table = lead_size { size = size, starts = starts }
+  name = "Lead screw " + table.mark + " x " + length / 1 mm
+  mark = table.mark
+  pitch = table.pitch
+  lead = table.lead
+  minor_d = table.minor_d
+  cad = { whole = true }
+
+  let bevel = (table.d - minor_d) / 2
+  body = cylinder { d = table.d, length = length, start_chamfer = bevel, end_chamfer = bevel }
+}
+
+part lead_nut {
+  about = "a round nut for a lead screw with a trapezoidal thread, Tr8x1.5 to Tr60x9; take outside from its housing; screw_drive says if the length carries the load"
+  in size = "Tr20x4"
+  in outside = 40 mm
+  in length = 30 mm
+  in starts = 1
+
+  table = lead_size { size = size, starts = starts }
+  name = "Lead nut " + table.mark
+  mark = table.mark
+  pitch = table.pitch
+  minor_d = table.bore_d
+  check outside > table.groove_d, "the thread cuts through the nut; make it wider"
+
+  body = cylinder { d = outside, length = length, start_chamfer = 1 mm, end_chamfer = 1 mm }
+  bore = cylinder { d = table.d, length = length, cut = true }
+  join bore in body.start
+}
+
+part lead_flange_nut {
+  about = "a bronze flange nut for a lead screw with a trapezoidal thread, Tr12x3 to Tr50x8, six screw holes, ready to bolt on a slide or table; the flange is at its start and its length is the shorter one of two makers"
+  in size = "Tr20x4"
+  in starts = 1
+
+  source = "Maedler catalogue 43 page 519, nuts EFM, and Ondrives nuts BFM; only sizes where both agree"
+  let signs = { pitch = "p", minor_d = "D_1", hub_d = "D_m", flange_d = "D_f", circle = "D_0", hole_d = "d_0", length = "H" }
+  let rows = [
+    { name = "Tr12x3", hub = 28 mm, flange = 48 mm, circle = 38 mm, hole = 6 mm, thick = 12 mm, length = 28 mm },
+    { name = "Tr16x4", hub = 28 mm, flange = 48 mm, circle = 38 mm, hole = 6 mm, thick = 12 mm, length = 35 mm },
+    { name = "Tr18x4", hub = 28 mm, flange = 48 mm, circle = 38 mm, hole = 6 mm, thick = 12 mm, length = 35 mm },
+    { name = "Tr20x4", hub = 32 mm, flange = 55 mm, circle = 45 mm, hole = 7 mm, thick = 12 mm, length = 44 mm },
+    { name = "Tr24x5", hub = 32 mm, flange = 55 mm, circle = 45 mm, hole = 7 mm, thick = 12 mm, length = 44 mm },
+    { name = "Tr28x5", hub = 38 mm, flange = 62 mm, circle = 50 mm, hole = 7 mm, thick = 14 mm, length = 46 mm },
+    { name = "Tr30x6", hub = 38 mm, flange = 62 mm, circle = 50 mm, hole = 7 mm, thick = 14 mm, length = 46 mm },
+    { name = "Tr36x6", hub = 45 mm, flange = 70 mm, circle = 58 mm, hole = 7 mm, thick = 16 mm, length = 54 mm },
+    { name = "Tr40x7", hub = 63 mm, flange = 95 mm, circle = 78 mm, hole = 9 mm, thick = 16 mm, length = 66 mm },
+    { name = "Tr44x7", hub = 63 mm, flange = 95 mm, circle = 78 mm, hole = 9 mm, thick = 16 mm, length = 66 mm },
+    { name = "Tr50x8", hub = 72 mm, flange = 110 mm, circle = 90 mm, hole = 11 mm, thick = 18 mm, length = 75 mm },
+  ]
+  let row = pick(rows, "name", size)
+  table = lead_size { size = size, starts = starts }
+  name = "Lead nut " + table.mark + ", flanged"
+  mark = table.mark
+  pitch = table.pitch
+  minor_d = table.bore_d
+  hub_d = row.hub
+  flange_d = row.flange
+  circle = row.circle
+  hole_d = row.hole
+  thickness = row.thick
+  length = row.length
+
+  flange = cylinder { d = flange_d, length = thickness }
+  hub = cylinder { d = hub_d, length = length - thickness, end_chamfer = 1 mm }
+  join flange, hub
+  bore = cylinder { d = table.d, length = length, cut = true }
+  join bore in flange.start
+  holes = hole { d = hole_d, depth = thickness }
+  join holes in flange.start { across = circle / 2, count = 6 }
+}
+
+part screw_torque {
+  about = "torque to raise and to lower a load with a lead screw or power screw, its lead angle (helix angle), efficiency and if it is self-locking; d and pitch are those of a trapezoidal thread, collar_d is the middle diameter of a plain thrust collar"
+  in d: length
+  in pitch: length
+  in starts = 1
+  in force: force
+  in friction = 0.1
+  in collar_d = 0 mm
+  in collar_friction = friction
+
+  source = "Shigley's Mechanical Engineering Design, power screws, with friction divided by the cosine of the 15 degree flank"
+  let signs = { d = "d", pitch = "p", starts = "z", force = "F_a", friction = "f", lead = "p_h", pitch_d = "d_2", lead_angle = "gamma", friction_angle = "rho", collar = "T_c", raise = "T_n", lower = "T_h", efficiency = "eta" }
+  let notes = { raise = "the torque to move the load against its push", lower = "above zero the load cannot turn the screw by itself" }
+  lead = starts * pitch
+  pitch_d = d - pitch / 2
+  lead_angle = atan(lead / (pi * pitch_d))
+  friction_angle = atan(friction / cos(15 deg))
+  collar = collar_friction * force * collar_d / 2
+  raise = force * pitch_d / 2 * tan(lead_angle + friction_angle) + collar
+  lower = force * pitch_d / 2 * tan(friction_angle - lead_angle) + collar
+  efficiency = force * lead / (2 * pi * raise)
+  self_locking = lower > 0 Nm
+}
+
+part screw_drive {
+  about = "all sums of a lead screw or power screw with a trapezoidal thread and its nut: pitch diameter, helix angle, torque to raise and lower the load, self-locking, power, nut thread pressure, stress and column buckling; length is the longest free part, ends as in column_load"
+  in size: text
+  in force: force
+  in length: length
+  in nut_length: length
+  in yield: stress
+  in starts = 1
+  in speed = 0 rpm
+  in friction = 0.1
+  in least_friction = 0.05
+  in collar_d = 0 mm
+  in pressure_limit = 10 MPa
+  in pushed = true
+  in must_hold = false
+  in ends = "fixed_free"
+  in safety = 3
+
+  source = "Maedler catalogue 43 pages 511 to 514, oiled steel on red bronze: friction 0.1 at the start and 0.05 in motion, 10 MPa on a moving nut; the Inventor Engineer's Handbook gives 5 to 15 MPa for steel on bronze"
+  let signs = { force = "F_a", length = "l", nut_length = "H", yield = "sigma_ch", speed = "n", friction = "f", pitch_d = "d_2", travel = "v", power = "P", pressure = "p", pressure_limit = "[p]", safety = "[s_0]" }
+  let notes = { pressure = "the load pressed onto the threads of the nut; too much and they wear away" }
+  table = lead_size { size = size, starts = starts }
+  pitch_d = table.pitch_d
+  travel = table.lead * speed / (1 turn)
+  torque = screw_torque { d = table.d, pitch = table.pitch, starts = starts, force = force, friction = friction, collar_d = collar_d }
+  shaken = screw_torque { d = table.d, pitch = table.pitch, starts = starts, force = force, friction = least_friction, collar_d = collar_d }
+  power = torque.raise * speed / (1 rad)
+  pressure = force * table.pitch / (nut_length * pi * pitch_d * table.pitch / 2)
+  core = round_section { d = table.minor_d }
+  stress = shaft_stress { d = table.minor_d, torque = torque.raise, axial = force, yield = yield }
+  column = column_load { force = if(pushed, force, 0 N), length = length, area = core.area, inertia = core.inertia, ends = ends, yield = yield, safety = safety }
+  check pressure <= pressure_limit, "the nut wears out; use a longer nut or a thicker screw"
+  check shaken.self_locking or must_hold == false, "the load can turn the screw back when it shakes; use one start, a thicker screw or a brake"
+}

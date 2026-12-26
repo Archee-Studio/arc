@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule endmill_overhang_rigid {
+  for x in tool_overhang_rigid
+  where x.d_tool_mm > 0 and x.l_overhang_mm >= 0
+  check (x.l_overhang_mm / x.d_tool_mm) <= 3.0
+  say "End-mill overhang (TOL-001): L/D exceeds 3.0 high-stability baseline (deflection grows with L^3); https://www.sandvik.coromant.com/en-us/knowledge/machine-tooling-solutions/tooling-considerations/long-overhangs"
+}
+
+rule endmill_overhang_chatter {
+  for x in tool_overhang_chatter
+  where x.d_tool_mm > 0 and x.l_overhang_mm >= 0 and (x.shank == "steel_or_hss" or x.shank == "solid_carbide")
+  check (x.l_overhang_mm / x.d_tool_mm) <= if(x.shank == "solid_carbide", 5.0, 4.0)
+  say "End-mill chatter threshold (TOL-002): L/D exceeds 4.0 (steel/HSS) or 5.0 (solid carbide); https://www.sandvik.coromant.com/en-us/knowledge/machine-tooling-solutions/tooling-considerations/long-overhangs"
+}
+
+rule damped_bar_overhang {
+  for x in damped_tool_adapter
+  where x.d_tool_mm > 0 and x.l_overhang_mm >= 0 and (x.operation == "boring" or x.operation == "deep_milling") and (x.body_material == "steel" or x.body_material == "carbide")
+  check if((x.l_overhang_mm / x.d_tool_mm) > 4.0, x.use_damped_body and (x.l_overhang_mm / x.d_tool_mm) <= if(x.body_material == "carbide", 14.0, 10.0), true)
+  say "Damped adapter overhang (TOL-003): L/D > 4.0 requires damped body (max 10.0 steel, 14.0 carbide); https://www.sandvik.coromant.com/en-gb/tools/silent-tools/what-is-silent-tools/application-guide-silent-tools/milling-appl-guide"
+}
+
+rule overhang_radial_engagement {
+  for x in overhang_hem_cut
+  where x.d_tool_mm > 0 and x.l_overhang_mm >= 0 and x.a_e_mm >= 0
+  check if((x.l_overhang_mm / x.d_tool_mm) >= 4.0, (x.a_e_mm / x.d_tool_mm) >= 0.05 and (x.a_e_mm / x.d_tool_mm) <= 0.15, true)
+  say "Extended overhang engagement (TOL-004): at L/D >= 4.0 keep a_e/D within 0.05-0.15; https://www.sandvik.coromant.com/en-us/knowledge/machine-tooling-solutions/tooling-considerations/long-overhangs"
+}
+
+rule pocket_corner_radius_oversize {
+  for x in milled_pocket_corner
+  where x.r_cutter_mm > 0 and x.r_pocket_mm > 0
+  check x.r_pocket_mm >= 1.10 * x.r_cutter_mm
+  say "Pocket corner oversize (TOL-005): require R_pocket >= 1.10*R_cutter (1.10-1.30x recommended, prohibit equality); https://www.xometry.com/resources/machining/cnc-machining-optimizing-internal-corner-radii/"
+}
+
+rule pocket_depth_to_diameter {
+  for x in milled_pocket_depth
+  where x.d_tool_mm > 0 and x.h_pocket_mm >= 0
+  check (x.h_pocket_mm / x.d_tool_mm) <= 3.0
+  say "Pocket depth ratio (TOL-006): H_pocket/D_tool exceeds 3.0 target (4.0 absolute standard ceiling); https://www.protolabs.com/services/cnc-machining/cnc-milling/design-guidelines/"
+}
+
+rule pocket_depth_to_corner_radius {
+  for x in milled_pocket_corner_depth
+  where x.r_corner_mm > 0 and x.h_pocket_mm >= 0
+  check (x.h_pocket_mm / x.r_corner_mm) <= 3.0
+  say "Pocket corner depth ratio (TOL-007): H_pocket/R_corner exceeds 3.0 preferred (6.0 practical max); https://www.xometry.com/resources/machining/cnc-machining-optimizing-internal-corner-radii/"
+}
+
+rule deep_hole_drilling_regime {
+  for x in deep_hole_drill
+  where x.d_hole_mm > 0 and x.l_hole_mm >= 0 and (x.drill_type == "standard_twist" or x.drill_type == "peck_or_solid_carbide" or x.drill_type == "parabolic_or_tsc" or x.drill_type == "solid_carbide_tsc" or x.drill_type == "gundrill")
+  check (x.l_hole_mm / x.d_hole_mm) <= if(x.drill_type == "standard_twist", 3.0, if(x.drill_type == "peck_or_solid_carbide", 5.0, if(x.drill_type == "parabolic_or_tsc", 10.0, if(x.drill_type == "solid_carbide_tsc", 30.0, 150.0))))
+  say "Deep-hole drill regime (TOL-008): L/D exceeds twist (3), peck (5), parabolic/TSC (10), carbide TSC (30), or gundrill (150); https://www.sandvik.coromant.com/en-gb/tools/solid-round-tools/solid-carbide-drills/corodrill-861"
+}
+
+rule deep_hole_peck_schedule {
+  for x in peck_drill_cycle
+  where x.d_hole_mm > 0 and x.l_hole_mm >= 0
+  check if((x.l_hole_mm / x.d_hole_mm) >= 5.0 and not x.has_tsc, x.pilot_depth_d >= 1.5 and x.pilot_depth_d <= 2.0 and x.first_peck_d > 0 and x.first_peck_d <= 1.0 and x.min_peck_d >= 0.5 and x.min_peck_d <= x.first_peck_d, true)
+  say "Deep-hole peck schedule (TOL-009): at L/D >= 5.0 without TSC require pilot 1.5-2.0xD, first peck <= 1.0xD, min peck >= 0.5xD; https://zero-divide.net/?article_id=4242_programming-efficient-peck-drilling-cycle"
+}
+
+rule milled_thin_wall_thickness {
+  for x in milled_thin_wall
+  where x.material_class == "metal" or x.material_class == "plastic"
+  check x.t_wall_mm >= if(x.material_class == "plastic", 1.5, 0.8)
+  say "Milled thin wall (TOL-010): t_wall below 0.8 mm metal (0.5 hard min) or 1.5 mm plastic (1.0 hard min); https://www.xometry.com/resources/machining/cnc-machining-thin-walls/"
+}
+
+rule milled_thin_wall_aspect {
+  for x in milled_thin_wall_aspect
+  where x.t_wall_mm > 0 and x.h_wall_mm >= 0
+  check (x.h_wall_mm / x.t_wall_mm) <= 10.0
+  say "Milled wall aspect ratio (TOL-011): H_wall/t_wall exceeds 10.0 limit (5.0 preferred for tight tolerances); https://www.xometry.com/resources/machining/cnc-machining-thin-walls/"
+}
+
+rule endmill_shank_holder_fit {
+  for x in tool_shank_holder
+  where x.holder == "weldon" or x.holder == "whistle_notch" or x.holder == "shrink_fit_or_collet"
+  check x.shank_form == if(x.holder == "weldon", "DIN_1835_B", if(x.holder == "whistle_notch", "DIN_1835_E", "DIN_1835_A"))
+  say "Shank/holder fit (TOL-012): weldon needs DIN_1835_B, whistle_notch DIN_1835_E, shrink_fit_or_collet DIN_1835_A per DIN 1835 / ISO 237; https://ai.mongtec-tools.com/tool-holders/end-mill/"
+}
+
+rule fixture_321_locating {
+  for x in workholding_fixture
+  where x.primary_locators >= 0 and x.secondary_locators >= 0 and x.tertiary_locator >= 0
+  check x.primary_locators == 3 and x.secondary_locators == 2 and x.tertiary_locator == 1 and x.clamp_over_support
+  say "3-2-1 fixture locating (TOL-013): require 3 primary, 2 secondary, 1 tertiary locator and clamp over solid support; https://www.carrlane.com/engineering-resources/technical-information/power-workholding/design-information/machining-operations-fixture-layout"
+}

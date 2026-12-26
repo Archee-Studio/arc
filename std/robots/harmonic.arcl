@@ -1,0 +1,170 @@
+arc 0.1.0
+
+use std/hole
+
+part harmonic_ring {
+  about = "circular spline with internal gear teeth and mounting bolt circle for a strain wave (harmonic) drive"
+  in z_f = 100
+  in outside = 70 mm
+  in width = 20 mm
+  in bolts = 8
+
+  let z_c = z_f + 2
+  let module = (outside * 0.78) / z_c
+  let flex_outside = outside * 0.76
+  let r_root = flex_outside / 2 + 0.35 * module
+  let r_tip = flex_outside / 2 + 0.08 * module
+  let n_vis = round(z_f / 2, 1)
+  let p_step = 360 deg / n_vis
+  let bolt_circle = outside * 0.89
+  let bolt_d = max(3 mm, outside * 0.055)
+  outer = tube { d = outside, bore = 2 * r_root, length = width }
+  teeth = extrude {
+    length = width
+    outline = around(n_vis, [
+      polar(r_root + 0.1 mm, 0 deg),
+      polar(r_tip, 0.2 * p_step),
+      polar(r_tip, 0.45 * p_step),
+      polar(r_root + 0.1 mm, 0.65 * p_step),
+    ])
+  }
+  cut id_cut = cylinder { d = 2 * r_tip, length = width }
+  holes = hole { d = bolt_d, depth = width }
+  join teeth on outer { at = 0 mm }
+  join id_cut on teeth { at = 0 mm }
+  join holes in outer.start { across = bolt_circle / 2, count = bolts }
+}
+
+part harmonic_flex {
+  about = "toothed flexspline sleeve for a strain wave (harmonic) drive"
+  in z_f = 100
+  in outside = 70 mm
+  in width = 20 mm
+
+  let z_c = z_f + 2
+  let module = (outside * 0.78) / z_c
+  let flex_outside = outside * 0.76
+  let flex_wall = max(3 mm, outside * 0.06)
+  let flex_id = flex_outside - flex_wall
+  let n_vis = round(z_f / 2, 1)
+  let p_step = 360 deg / n_vis
+  let f_root = flex_outside / 2 - 0.55 * module
+  let f_tip = flex_outside / 2 - 0.05 * module
+  sleeve = extrude {
+    length = width
+    outline = around(n_vis, [
+      polar(f_root, 0 deg),
+      polar(f_tip, 0.2 * p_step),
+      polar(f_tip, 0.45 * p_step),
+      polar(f_root, 0.65 * p_step),
+    ])
+  }
+  cut id_cut = cylinder { d = flex_id, length = width }
+  join id_cut on sleeve { at = 0 mm }
+}
+
+part harmonic_wave {
+  about = "elliptical wave generator plug for a strain wave (harmonic) drive"
+  in z_f = 100
+  in outside = 70 mm
+  in bore = 20 mm
+  in width = 20 mm
+
+  let z_c = z_f + 2
+  let module = (outside * 0.78) / z_c
+  let flex_outside = outside * 0.76
+  let flex_wall = max(3 mm, outside * 0.06)
+  let flex_id = flex_outside - flex_wall
+  let w_deflect = module * 0.85
+  let wave_a = flex_id / 2 - 0.1 mm
+  let wave_b = flex_id / 2 - 2 * w_deflect
+  let e_n = 24
+  plug = extrude {
+    length = width
+    outline = [[wave_a * cos(i * 360 deg / e_n), wave_b * sin(i * 360 deg / e_n)] for i in 0..e_n]
+  }
+  cut id_cut = cylinder { d = bore, length = width }
+  join id_cut on plug { at = 0 mm }
+}
+
+part harmonic_drive {
+  about = "a strain wave (harmonic) drive with toothed circular spline, toothed flexspline and elliptical wave generator; zero-backlash reducer where z_c = z_f + 2 and ratio = z_f / (z_c - z_f)"
+  in z_f = 100
+  in z_c = z_f + 2
+  in outside = 70 mm
+  in bore = 20 mm
+  in width = 20 mm
+  in rated_torque = 40 Nm
+  in peak_torque = 110 Nm
+  in applied_torque = 35 Nm
+  in bolts = 8
+
+  ratio = z_f / (z_c - z_f)
+  module = (outside * 0.78) / z_c
+  flex_outside = outside * 0.76
+  flex_wall = max(3 mm, outside * 0.06)
+  flex_id = flex_outside - flex_wall
+  w_deflect = module * 0.85
+  wave_a = flex_id / 2 + w_deflect
+  wave_b = flex_id / 2 - w_deflect
+  r_mid = (flex_outside + flex_id) / 4
+  bending_stress = 1.5 * 206 GPa * (flex_wall * 0.45 / r_mid^2) * w_deflect
+  bolt_circle = outside * 0.89
+  bolt_d = max(3 mm, outside * 0.055)
+  torque_margin = rated_torque / max(applied_torque, 0.001 Nm)
+  peak_margin = peak_torque / max(applied_torque, 0.001 Nm)
+
+  check z_f >= 60, "a harmonic drive flexspline needs at least 60 teeth"
+  check abs(z_f / 2 - round(z_f / 2, 1)) < 1e-6, "flexspline tooth count z_f must be an even integer"
+  check z_c == z_f + 2, "circular spline teeth z_c must equal z_f + 2"
+  check outside > bore + 16 mm, "outer diameter leaves too little wall around the bore"
+  check wave_b > bore / 2 + 2 mm, "elliptical wave generator minor axis wall around the bore is too thin"
+  check applied_torque <= rated_torque, "applied torque exceeds rated continuous torque"
+  check peak_torque >= rated_torque, "peak torque rating must be at least rated torque"
+
+  ring = harmonic_ring { z_f = z_f, outside = outside, width = width, bolts = bolts }
+  flex = harmonic_flex { z_f = z_f, outside = outside, width = width }
+  wave = harmonic_wave { z_f = z_f, outside = outside, bore = bore, width = width }
+  join flex on ring { at = 0 mm }
+  join wave on flex { at = 0 mm }
+}
+
+part harmonic_catalog {
+  about = "Harmonic Drive CSF/SHG series strain-wave reducer catalog (CSF-14..CSF-32) with rated/peak torque, torsional stiffness, max input speed and elliptical wave generator"
+  in size = "CSF-20-100"
+  in applied_torque = 30 Nm
+  in input_rpm = 2000 rpm
+
+  source = "Harmonic Drive CSF-2UH / SHG-2UH component catalog reference ratings"
+  let rows = [
+    { name = "CSF-14-50", z_f = 100, ratio = 50, od = 50 mm, width = 26 mm, bore = 11 mm, t_rated = 5.4 Nm, t_peak = 23 Nm, k_arcmin = 0.71, n_max = 8500 rpm, bolts = 8 },
+    { name = "CSF-14-100", z_f = 200, ratio = 100, od = 50 mm, width = 26 mm, bore = 11 mm, t_rated = 7.8 Nm, t_peak = 28 Nm, k_arcmin = 0.84, n_max = 8500 rpm, bolts = 8 },
+    { name = "CSF-17-100", z_f = 200, ratio = 100, od = 60 mm, width = 30 mm, bore = 14 mm, t_rated = 24 Nm, t_peak = 54 Nm, k_arcmin = 1.6, n_max = 7300 rpm, bolts = 8 },
+    { name = "CSF-20-100", z_f = 200, ratio = 100, od = 70 mm, width = 33 mm, bore = 17 mm, t_rated = 40 Nm, t_peak = 82 Nm, k_arcmin = 2.5, n_max = 6500 rpm, bolts = 8 },
+    { name = "CSF-25-100", z_f = 200, ratio = 100, od = 85 mm, width = 38 mm, bore = 20 mm, t_rated = 67 Nm, t_peak = 157 Nm, k_arcmin = 5.0, n_max = 5600 rpm, bolts = 8 },
+    { name = "CSF-32-100", z_f = 200, ratio = 100, od = 110 mm, width = 45 mm, bore = 26 mm, t_rated = 137 Nm, t_peak = 333 Nm, k_arcmin = 11.0, n_max = 4800 rpm, bolts = 12 },
+  ]
+  let row = pick(rows, "name", size)
+  ratio = row.ratio
+  rated_torque = row.t_rated
+  peak_torque = row.t_peak
+  stiffness_nm_arcmin = row.k_arcmin
+  twist_arcmin = (applied_torque / 1 Nm) / row.k_arcmin
+  output_rpm = input_rpm / row.ratio
+  let signs = { ratio = "i", rated_torque = "T_R", peak_torque = "T_M", stiffness_nm_arcmin = "K_t", applied_torque = "T", input_rpm = "n_in" }
+  check row.name == size, "size must be CSF-14-50, CSF-14-100, CSF-17-100, CSF-20-100, CSF-25-100 or CSF-32-100"
+  check applied_torque <= row.t_rated, "applied torque exceeds catalog rated continuous torque"
+  check input_rpm <= row.n_max, "input speed exceeds catalog max input rpm"
+
+  drive = harmonic_drive {
+    z_f = min(row.z_f, 120),
+    z_c = min(row.z_f, 120) + 2,
+    outside = row.od,
+    bore = row.bore,
+    width = row.width,
+    rated_torque = row.t_rated,
+    peak_torque = row.t_peak,
+    applied_torque = applied_torque,
+    bolts = row.bolts,
+  }
+}

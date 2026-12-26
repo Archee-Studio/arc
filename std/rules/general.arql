@@ -1,0 +1,64 @@
+arc 0.1.0
+
+rule iso2768_1_linear_tol {
+  for x in linear_dim
+  where not x.has_individual_tol and x.nominal_mm >= 0.5 and x.nominal_mm <= 4000
+  check x.tol_pm_mm == if(x.gen_class == "f", if(x.nominal_mm <= 6, 0.05, if(x.nominal_mm <= 30, 0.1, if(x.nominal_mm <= 120, 0.15, if(x.nominal_mm <= 400, 0.2, if(x.nominal_mm <= 1000, 0.3, if(x.nominal_mm <= 2000, 0.5, -1)))))), if(x.gen_class == "m", if(x.nominal_mm <= 6, 0.1, if(x.nominal_mm <= 30, 0.2, if(x.nominal_mm <= 120, 0.3, if(x.nominal_mm <= 400, 0.5, if(x.nominal_mm <= 1000, 0.8, if(x.nominal_mm <= 2000, 1.2, 2.0)))))), if(x.gen_class == "c", if(x.nominal_mm <= 3, 0.2, if(x.nominal_mm <= 6, 0.3, if(x.nominal_mm <= 30, 0.5, if(x.nominal_mm <= 120, 0.8, if(x.nominal_mm <= 400, 1.2, if(x.nominal_mm <= 1000, 2.0, if(x.nominal_mm <= 2000, 3.0, 4.0))))))), if(x.gen_class == "v", if(x.nominal_mm <= 3, -1, if(x.nominal_mm <= 6, 0.5, if(x.nominal_mm <= 30, 1.0, if(x.nominal_mm <= 120, 1.5, if(x.nominal_mm <= 400, 2.5, if(x.nominal_mm <= 1000, 4.0, if(x.nominal_mm <= 2000, 6.0, 8.0))))))), -1))))
+  say "ISO 2768-1 linear tol (ISO-2768-01): deviation does not match Table 1 (f/m/c/v); https://www.modulusmetal.com/iso-2768-1-and-iso-2768-2-tolerances/"
+}
+
+rule iso2768_sub_half_mm_explicit {
+  for x in linear_dim
+  where x.nominal_mm < 0.5 and x.nominal_mm > 0
+  check x.has_individual_tol
+  say "Sub-0.5 mm dim (ISO-2768-02): outside ISO 2768-1; write explicit deviation beside the dimension; https://www.modulusmetal.com/iso-2768-1-and-iso-2768-2-tolerances/"
+}
+
+rule iso2768_1_broken_edges {
+  for x in edge_feature
+  where not x.has_individual_tol and x.nominal_mm >= 0.5
+  check x.tol_pm_mm == if(x.gen_class == "f" or x.gen_class == "m", if(x.nominal_mm <= 3, 0.2, if(x.nominal_mm <= 6, 0.5, 1.0)), if(x.gen_class == "c" or x.gen_class == "v", if(x.nominal_mm <= 3, 0.4, if(x.nominal_mm <= 6, 1.0, 2.0)), -1))
+  say "Broken edges (ISO-2768-03): radius/chamfer deviation does not match ISO 2768-1 Table 2; https://www.modulusmetal.com/iso-2768-1-and-iso-2768-2-tolerances/"
+}
+
+rule iso2768_1_angular_tol {
+  for x in angular_dim
+  where not x.has_individual_tol and x.shorter_side_mm > 0
+  check x.tol_arcmin == if(x.gen_class == "f" or x.gen_class == "m", if(x.shorter_side_mm <= 10, 60, if(x.shorter_side_mm <= 50, 30, if(x.shorter_side_mm <= 120, 20, if(x.shorter_side_mm <= 400, 10, 5)))), if(x.gen_class == "c", if(x.shorter_side_mm <= 10, 90, if(x.shorter_side_mm <= 50, 60, if(x.shorter_side_mm <= 120, 30, if(x.shorter_side_mm <= 400, 15, 10)))), if(x.gen_class == "v", if(x.shorter_side_mm <= 10, 180, if(x.shorter_side_mm <= 50, 120, if(x.shorter_side_mm <= 120, 60, if(x.shorter_side_mm <= 400, 30, 20)))), -1)))
+  say "Angular tol (ISO-2768-04): deviation does not match ISO 2768-1 Table 3; https://www.modulusmetal.com/iso-2768-1-and-iso-2768-2-tolerances/"
+}
+
+rule iso2768_2_flatness_tol {
+  for x in surface_feature
+  where not x.has_individual_gdt and x.nominal_len_mm <= 3000
+  check x.flatness_mm <= if(x.gdt_class == "H", if(x.nominal_len_mm <= 10, 0.02, if(x.nominal_len_mm <= 30, 0.05, if(x.nominal_len_mm <= 100, 0.1, if(x.nominal_len_mm <= 300, 0.2, if(x.nominal_len_mm <= 1000, 0.3, 0.4))))), if(x.gdt_class == "K", if(x.nominal_len_mm <= 10, 0.05, if(x.nominal_len_mm <= 30, 0.1, if(x.nominal_len_mm <= 100, 0.2, if(x.nominal_len_mm <= 300, 0.4, if(x.nominal_len_mm <= 1000, 0.6, 0.8))))), if(x.gdt_class == "L", if(x.nominal_len_mm <= 10, 0.1, if(x.nominal_len_mm <= 30, 0.2, if(x.nominal_len_mm <= 100, 0.4, if(x.nominal_len_mm <= 300, 0.8, if(x.nominal_len_mm <= 1000, 1.2, 1.6))))), -1)))
+  say "Flatness/straightness (ISO-2768-05): exceeds ISO 2768-2 Table 1 (H/K/L); https://www.modulusmetal.com/iso-2768-1-and-iso-2768-2-tolerances/"
+}
+
+rule iso2768_2_perpendicularity_tol {
+  for x in surface_feature
+  where not x.has_individual_gdt and x.shorter_side_mm <= 3000
+  check x.perp_mm <= if(x.gdt_class == "H", if(x.shorter_side_mm <= 100, 0.2, if(x.shorter_side_mm <= 300, 0.3, if(x.shorter_side_mm <= 1000, 0.4, 0.5))), if(x.gdt_class == "K", if(x.shorter_side_mm <= 100, 0.4, if(x.shorter_side_mm <= 300, 0.6, if(x.shorter_side_mm <= 1000, 0.8, 1.0))), if(x.gdt_class == "L", if(x.shorter_side_mm <= 100, 0.6, if(x.shorter_side_mm <= 300, 1.0, if(x.shorter_side_mm <= 1000, 1.5, 2.0))), -1)))
+  say "Perpendicularity (ISO-2768-06): exceeds ISO 2768-2 Table 2 (H/K/L); https://www.modulusmetal.com/iso-2768-1-and-iso-2768-2-tolerances/"
+}
+
+rule iso2768_2_symmetry_tol {
+  for x in symmetric_feature
+  where not x.has_individual_gdt and x.nominal_len_mm <= 3000
+  check x.symmetry_mm <= if(x.gdt_class == "H", 0.5, if(x.gdt_class == "K", if(x.nominal_len_mm <= 300, 0.6, if(x.nominal_len_mm <= 1000, 0.8, 1.0)), if(x.gdt_class == "L", if(x.nominal_len_mm <= 100, 0.6, if(x.nominal_len_mm <= 300, 1.0, if(x.nominal_len_mm <= 1000, 1.5, 2.0))), -1)))
+  say "Symmetry (ISO-2768-07): exceeds ISO 2768-2 Table 3 (H/K/L); https://www.modulusmetal.com/iso-2768-1-and-iso-2768-2-tolerances/"
+}
+
+rule iso2768_2_circular_runout {
+  for x in rotational_feature
+  where not x.has_individual_gdt
+  check x.runout_mm <= if(x.gdt_class == "H", 0.1, if(x.gdt_class == "K", 0.2, if(x.gdt_class == "L", 0.5, -1)))
+  say "Circular run-out (ISO-2768-08): exceeds ISO 2768-2 Table 4 (H=0.1, K=0.2, L=0.5 mm); https://www.modulusmetal.com/iso-2768-1-and-iso-2768-2-tolerances/"
+}
+
+rule iso2768_2_omitted_gdt_guard {
+  for x in drawing_metadata
+  where x.title_block_std == "ISO 2768-2"
+  check x.has_explicit_cylindricity_profile_pos
+  say "ISO 2768-2 lifecycle (ISO-2768-09): replaced by ISO 22081 in 2021 and omits cylindricity, profile, angularity, and position; https://www.ziko-technik.de/en/allgemeintoleranzen.html"
+}

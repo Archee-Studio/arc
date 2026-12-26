@@ -1,0 +1,53 @@
+arc 0.1.0
+
+use ./sums
+
+export part plan {
+  about = "every number of the machine stands here once"
+
+  in power = 52900 * 745.7 W given "NASA SP-8107, table III: F-1 turbine, 52 900 hp"
+  in speed = 5488 rpm given "NASA SP-8107, table III: F-1 turbine"
+  in blade_speed = 840 * 0.3048 mps given "NASA SP-8107, table III: F-1 turbine, 840 ft/s at the pitch line"
+
+  in start_peak = 1.5 assumed "torque at start against steady torque"
+  in blade_height = 90 mm assumed "until the gas path is worked out"
+  in blade_mass = 20 kg assumed "all blades of one wheel, until they are drawn"
+  in overhang = 200 mm assumed "from the wheel to the nearer bearing, until the bearings are placed"
+  in safety = 1.5 assumed "strength against peak load"
+  in shaft_yield = 500 MPa assumed "42CrMo4, quenched and tempered, thick section; replace with the certificate of the bar"
+  in wheel_limit = 690 MPa assumed "nickel alloy 718 near 600 C; replace with a data sheet at the real temperature"
+  in wheel_density = 8190 kg/m^3 assumed "nickel alloy 718"
+  in pin_limit = 300 MPa assumed "shear of a hardened pin"
+
+  shaft_d = 150 mm
+  shaft_bore = 60 mm
+  shaft_length = 420 mm
+  flange_d = 330 mm
+  flange_width = 40 mm
+  circle = 250 mm
+  places = 9
+  pin_d = 25 mm
+  bolt = "M20"
+  wheel_width = 60 mm
+
+  torque = power / speed * (1 rad)
+  peak_torque = torque * start_peak
+  blade_d = 2 * blade_speed / speed * (1 rad)
+  wheel_d = floor(blade_d - blade_height, 2 mm)
+  wheel_mass = wheel_density * pi / 4 * (wheel_d^2 - shaft_bore^2) * wheel_width + blade_mass
+
+  twist = shaft_twist { torque = peak_torque, d = shaft_d, bore = shaft_bore, yield = shaft_yield, safety = safety }
+  spin = disc_spin {
+    speed = speed,
+    d = wheel_d,
+    bore = shaft_bore,
+    width = wheel_width,
+    density = wheel_density,
+    blades = blade_mass,
+    blade_d = blade_d,
+    limit = wheel_limit,
+    safety = safety,
+  }
+  joint = pin_joint { torque = peak_torque, places = places, circle = circle, d = pin_d, limit = pin_limit }
+  sway = whirl { speed = speed, mass = wheel_mass, overhang = overhang, d = shaft_d, bore = shaft_bore }
+}

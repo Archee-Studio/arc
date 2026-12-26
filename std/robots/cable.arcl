@@ -1,0 +1,26 @@
+arc 0.1.0
+
+part cable_harness {
+  about = "a robot cable harness routing keepout and bend-radius verifier; enforces bend_r >= 6*outside for dynamic flexing or 4*outside static, conduit fill <= 40 percent, and ampacity; current and ampacity in A"
+  in outside = 10 mm
+  in bend_r = 70 mm
+  in conduit_id = 20 mm
+  in length = 200 mm
+  in dynamic = true
+  in current = 12
+  in ampacity = 18
+
+  min_bend_mult = if(dynamic, 6, 4)
+  min_bend_r = min_bend_mult * outside
+  fill_ratio = (outside / conduit_id)^2
+  conduit_od = conduit_id + max(4 mm, conduit_id * 0.2)
+
+  check outside > 0 mm and conduit_id > outside, "conduit ID must exceed cable bundle outer diameter"
+  check bend_r >= min_bend_r, "bend radius violates minimum dynamic (6x) or static (4x) cable rule"
+  check fill_ratio <= 0.4, "conduit fill ratio exceeds 40 percent maximum"
+  check current >= 0 and current <= ampacity, "harness current exceeds conductor ampacity"
+
+  sleeve = tube { d = conduit_od, bore = conduit_id, length = length }
+  core = cylinder { d = outside, length = length }
+  join core on sleeve
+}

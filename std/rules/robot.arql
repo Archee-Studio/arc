@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule robot_flange_bolt_pattern {
+  for x in robot_flange
+  where x.d1_mm == 50 or x.d1_mm == 63 or x.d1_mm == 80 or x.d1_mm == 100 or x.d1_mm == 125 or x.d1_mm == 160
+  check x.d2_mm == if(x.d1_mm == 50, 63.0, if(x.d1_mm == 63, 80.0, if(x.d1_mm == 80, 100.0, if(x.d1_mm == 100, 125.0, if(x.d1_mm == 125, 160.0, 200.0))))) and x.d3_mm == if(x.d1_mm == 50, 31.5, if(x.d1_mm == 63, 40.0, if(x.d1_mm == 80, 50.0, if(x.d1_mm == 100, 63.0, if(x.d1_mm == 125, 80.0, 100.0))))) and x.d4_thread == if(x.d1_mm == 50 or x.d1_mm == 63, "M6", if(x.d1_mm == 80 or x.d1_mm == 100, "M8", "M10")) and x.d5_mm == if(x.d1_mm == 50 or x.d1_mm == 63, 6.0, if(x.d1_mm == 80 or x.d1_mm == 100, 8.0, 10.0)) and x.n_holes == if(x.d1_mm == 50 or x.d1_mm == 63, 4, 6)
+  say "Robot flange bolt circle (ROB-001): geometry does not match ISO 9409-1:1996 Table 1 Form A; https://cdn.standards.iteh.ai/samples/20624/26c34755c9c545da848669c8338f504f/ISO-9409-1-1996.pdf"
+}
+
+rule robot_flange_centering_fit {
+  for x in robot_flange
+  where x.d1_mm == 50 or x.d1_mm == 63 or x.d1_mm == 80 or x.d1_mm == 100 or x.d1_mm == 125 or x.d1_mm == 160
+  check x.d3_tol == "H7" and (x.mating_spigot_tol == "h7" or x.mating_spigot_tol == "g6") and (not x.has_outer_collar or x.d2_tol == "h8")
+  say "Robot flange centering fit (ROB-002): require d3 H7, mating spigot h7/g6, and optional d2 h8 per ISO 9409-1:1996; https://cdn.standards.iteh.ai/samples/20624/26c34755c9c545da848669c8338f504f/ISO-9409-1-1996.pdf"
+}
+
+rule robot_flange_dowel_datum {
+  for x in robot_flange
+  where x.d1_mm == 50 or x.d1_mm == 63 or x.d1_mm == 80 or x.d1_mm == 100 or x.d1_mm == 125 or x.d1_mm == 160
+  check x.d5_tol == "H7" and x.pin_depth_mm >= if(x.d1_mm == 50 or x.d1_mm == 63, 6.0, if(x.d1_mm == 80 or x.d1_mm == 100, 8.0, 10.0)) and x.aligned_axis == "+Xm" and x.anti_overconstraint
+  say "Robot flange dowel datum (ROB-003): require d5 H7, depth >= t2_min, +Xm alignment, and anti-overconstraint slot per ISO 9409-1 / ISO 9787; https://cdn.standards.iteh.ai/samples/20624/26c34755c9c545da848669c8338f504f/ISO-9409-1-1996.pdf"
+}
+
+rule robot_flange_spigot_engagement {
+  for x in robot_flange
+  where x.d1_mm == 50 or x.d1_mm == 63 or x.d1_mm == 80 or x.d1_mm == 100 or x.d1_mm == 125 or x.d1_mm == 160
+  check x.engagement_depth_d3_mm >= if(x.d1_mm == 125 or x.d1_mm == 160, 8.0, 6.0) and (not x.has_center_bore or x.d6_service_bore_mm <= x.d3_mm)
+  say "Robot flange engagement (ROB-004): spigot depth must meet t1_min and service bore d6 <= d3 per ISO 9409-1:1996 Table 1; https://cdn.standards.iteh.ai/samples/20624/26c34755c9c545da848669c8338f504f/ISO-9409-1-1996.pdf"
+}
+
+rule cobot_flange_bolt_penetration {
+  for x in cobot_flange_mount
+  where x.flange_spec == "UR_ISO_50_4_M6"
+  check x.bolt_penetration_mm <= 8.0 and x.torque_nm == 8.0 and (x.strength_class == "8.8" or x.strength_class == "10.9" or x.strength_class == "12.9")
+  say "Cobot flange M6 mount (ROB-005): bolt penetration <= 8.0 mm, torque 8.0 Nm, class >= 8.8 per UR tool flange manual; https://www.universal-robots.com/manuals/EN/PDF/SW10_13/user-manual-UR5e-PolyX-PDF_online/718-732-00_UR5e%20PolyScope%20X_User_Manual_PolyScopeX_en_Global.pdf"
+}
+
+rule cobot_limit_head_face {
+  for x in cobot_contact
+  where x.region == "forehead" or x.region == "temple" or x.region == "face_jaw"
+  check not x.intentional_contact_allowed and not x.transient_allowed and x.f_qs_n <= if(x.region == "face_jaw", 65.0, 130.0) and x.p_qs_ncm2 <= if(x.region == "forehead", 130.0, 110.0)
+  say "Cobot head/face limit (ROB-006): no foreseeable or transient contact; quasi-static ceiling exceeded per ISO/TS 15066 Table A.2; https://www.dguv.de/medien/fb-holzundmetall/publikationen-dokumente/infoblaetter/infobl_englisch/080_collaborativerobotsystems.pdf"
+}
+
+rule cobot_limit_chest {
+  for x in cobot_contact
+  where x.region == "sternum" or x.region == "pectoral"
+  check x.f_qs_n <= 140.0 and x.f_tr_n <= 280.0 and x.p_qs_ncm2 <= if(x.region == "sternum", 120.0, 170.0) and x.p_tr_ncm2 <= if(x.region == "sternum", 240.0, 340.0)
+  say "Cobot chest limit (ROB-007): exceeds ISO/TS 15066 Table A.2 force/pressure limits (F_qs<=140, F_tr<=280 N; sternum 120/240, pectoral 170/340 N/cm^2); https://www.dguv.de/medien/fb-holzundmetall/publikationen-dokumente/infoblaetter/infobl_englisch/080_collaborativerobotsystems.pdf"
+}
+
+rule cobot_limit_forearm {
+  for x in cobot_contact
+  where x.region == "radial_bone" or x.region == "forearm_muscle"
+  check x.f_qs_n <= 160.0 and x.f_tr_n <= 320.0 and x.p_qs_ncm2 <= if(x.region == "radial_bone", 190.0, 180.0) and x.p_tr_ncm2 <= if(x.region == "radial_bone", 380.0, 360.0)
+  say "Cobot forearm limit (ROB-008): exceeds ISO/TS 15066 Table A.2 force/pressure limits (F_qs<=160, F_tr<=320 N; radial 190/380, muscle 180/360 N/cm^2); https://www.dguv.de/medien/fb-holzundmetall/publikationen-dokumente/infoblaetter/infobl_englisch/080_collaborativerobotsystems.pdf"
+}
+
+rule cobot_limit_hand_finger {
+  for x in cobot_contact
+  where x.region == "forefinger_pad_D" or x.region == "forefinger_pad_ND" or x.region == "forefinger_end_joint_D" or x.region == "forefinger_end_joint_ND" or x.region == "thenar_eminence" or x.region == "palm_D" or x.region == "palm_ND" or x.region == "back_of_hand_D" or x.region == "back_of_hand_ND"
+  check x.f_qs_n <= 140.0 and x.f_tr_n <= 280.0 and x.p_qs_ncm2 <= if(x.region == "forefinger_pad_D", 300.0, if(x.region == "forefinger_pad_ND", 270.0, if(x.region == "forefinger_end_joint_D", 280.0, if(x.region == "forefinger_end_joint_ND", 220.0, if(x.region == "thenar_eminence", 260.0, if(x.region == "palm_D", 230.0, if(x.region == "palm_ND", 210.0, if(x.region == "back_of_hand_D", 200.0, 190.0)))))))) and x.p_tr_ncm2 <= 2.0 * if(x.region == "forefinger_pad_D", 300.0, if(x.region == "forefinger_pad_ND", 270.0, if(x.region == "forefinger_end_joint_D", 280.0, if(x.region == "forefinger_end_joint_ND", 220.0, if(x.region == "thenar_eminence", 260.0, if(x.region == "palm_D", 230.0, if(x.region == "palm_ND", 210.0, if(x.region == "back_of_hand_D", 200.0, 190.0))))))))
+  say "Cobot hand/finger limit (ROB-009): exceeds ISO/TS 15066 Table A.2 force/pressure limits (F_qs<=140, F_tr<=280 N, 2x transient p); https://www.dguv.de/medien/fb-holzundmetall/publikationen-dokumente/infoblaetter/infobl_englisch/080_collaborativerobotsystems.pdf"
+}
+
+rule cobot_edge_rounding {
+  for x in cobot_edge
+  where x.is_collaborative_contact_surface
+  check x.r_edge_mm >= 2.0
+  say "Cobot edge rounding (ROB-010): exposed collaborative contact surface radius below 2.0 mm (5.0 mm recommended) per DGUV 080 / ISO/TS 15066; https://www.dguv.de/medien/fb-holzundmetall/publikationen-dokumente/infoblaetter/infobl_englisch/080_collaborativerobotsystems.pdf"
+}
+
+rule ssm_protective_distance {
+  for x in ssm_zone
+  where x.s_h_m >= 0 and x.s_r_m >= 0 and x.s_s_m >= 0 and x.c_m >= 0 and x.z_d_m >= 0 and x.z_r_m >= 0
+  check x.s_p_m >= (x.s_h_m + x.s_r_m + x.s_s_m + x.c_m + x.z_d_m + x.z_r_m)
+  say "SSM protective distance (ROB-011): S_p must be >= S_h + S_r + S_s + C + Z_d + Z_r per ISO/TS 15066 Eq. 4; https://www.diag.uniroma1.it/~deluca/pHRI_elective/ISO_TS_15066_2016_en.pdf"
+}
+
+rule crush_gap_minimum {
+  for x in crush_gap
+  where x.body_part == "finger" or x.body_part == "toes" or x.body_part == "hand_wrist_fist" or x.body_part == "arm_foot" or x.body_part == "leg" or x.body_part == "head" or x.body_part == "whole_body"
+  check x.gap_min_mm >= if(x.body_part == "finger", 25.0, if(x.body_part == "toes", 50.0, if(x.body_part == "hand_wrist_fist", 100.0, if(x.body_part == "arm_foot", 120.0, if(x.body_part == "leg", 180.0, if(x.body_part == "head", 300.0, 500.0))))))
+  say "Crushing gap minimum (ROB-012): gap below ISO 13854:2017 Table 1 clearance for body part; https://cdn.standards.iteh.ai/samples/66459/46ce3b47790e4526802912dbbd921354/ISO-13854-2017.pdf"
+}
+
+rule robot_estop_safety_limits {
+  for x in robot_safety
+  where x.is_industrial_robot
+  check (x.estop_cat == 0 or x.estop_cat == 1) and x.has_teach_pendant_estop and x.has_safety_rated_space_or_axis_limit
+  say "Robot E-stop and space limit (ROB-013): require Stop Cat 0/1, teach pendant E-stop, and safety-rated space/axis limit per ISO 10218-1; https://cdn.standards.iteh.ai/samples/51330/c008a0a974584a5098400991b63eaae9/ISO-10218-1-2011.pdf"
+}

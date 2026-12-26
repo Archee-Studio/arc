@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule iso281_basic_rating_life {
+  for x in brg_l10_rev
+  where x.c_n > 0 and x.p_n > 0 and (x.kind == "ball" or x.kind == "roller")
+  check abs(x.l10_mrev - ((x.c_n / x.p_n)^if(x.kind == "ball", 3.0, 10.0 / 3.0))) <= max(0.01, 0.01 * ((x.c_n / x.p_n)^if(x.kind == "ball", 3.0, 10.0 / 3.0)))
+  say "ISO 281 L10 life (BRGL-001): L10 = (C/P)^p mismatch (p=3 ball, p=10/3 roller); http://chico.kr/wp-content/uploads/2016/09/ISO-281.pdf"
+}
+
+rule iso281_life_hours_duty {
+  for x in brg_l10_hours
+  where x.c_n > 0 and x.p_n > 0 and x.n_rpm > 0 and (x.kind == "ball" or x.kind == "roller") and (x.duty == "intermittent" or x.duty == "industrial" or x.duty == "continuous" or x.duty == "critical_24x7")
+  check abs(x.l10h - (1000000.0 / (60.0 * x.n_rpm)) * ((x.c_n / x.p_n)^if(x.kind == "ball", 3.0, 10.0 / 3.0))) <= max(10.0, 0.015 * x.l10h) and x.l10h >= if(x.duty == "critical_24x7", 40000.0, if(x.duty == "continuous", 25000.0, 10000.0))
+  say "ISO 281 L10h target (BRGL-002): hours formula mismatch or below duty floor (10k/25k/40k h); https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-size/size-selection-based-on-rating-life"
+}
+
+rule dgbb_equivalent_dynamic_load {
+  for x in dgbb_eq_load
+  where x.f_r_n > 0 and x.f_a_n >= 0 and x.e_factor > 0 and x.y_factor > 0
+  check abs(x.p_n - if(x.f_a_n / x.f_r_n <= x.e_factor, x.f_r_n, 0.56 * x.f_r_n + x.y_factor * x.f_a_n)) <= max(1.0, 0.01 * x.p_n)
+  say "DGBB equivalent load P (BRGL-003): P = Fr (Fa/Fr <= e) else 0.56*Fr + Y*Fa; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-size/size-selection-based-on-rating-life/equivalent-dynamic-bearing-load-p"
+}
+
+rule acbb_single_equivalent_load {
+  for x in acbb_single_eq_load
+  where x.f_r_n > 0 and x.f_a_n >= 0 and (x.contact_angle_deg == 25 or x.contact_angle_deg == 40)
+  check abs(x.p_n - if(x.f_a_n / x.f_r_n <= if(x.contact_angle_deg == 40, 1.14, 0.68), x.f_r_n, if(x.contact_angle_deg == 40, 0.35, 0.41) * x.f_r_n + if(x.contact_angle_deg == 40, 0.57, 0.87) * x.f_a_n)) <= max(1.0, 0.01 * x.p_n)
+  say "Single ACBB load P (BRGL-004): mismatch with 40 deg (e=1.14, X=0.35, Y=0.57) or 25 deg factors; https://www.skf.com/group/products/rolling-bearings/ball-bearings/angular-contact-ball-bearings/single-row-angular-contact-ball-bearings/loads"
+}
+
+rule trb_single_equivalent_load {
+  for x in trb_single_eq_load
+  where x.f_r_n > 0 and x.f_a_n >= 0 and x.alpha_deg >= 10.0 and x.alpha_deg <= 30.0
+  check abs(x.p_n - if(x.f_a_n / x.f_r_n <= 1.5 * tan(x.alpha_deg * pi / 180.0), x.f_r_n, 0.4 * x.f_r_n + (0.4 / tan(x.alpha_deg * pi / 180.0)) * x.f_a_n)) <= max(1.0, 0.02 * x.p_n)
+  say "Single TRB load P (BRGL-005): P = Fr (Fa/Fr <= 1.5*tan a) else 0.4*Fr + Y*Fa; https://www.skf.com/group/products/rolling-bearings/roller-bearings/tapered-roller-bearings/single-row-tapered-roller-bearings/loads"
+}
+
+rule acbb_pair_equivalent_load {
+  for x in acbb_pair_eq_load
+  where x.f_r_n > 0 and x.f_a_n >= 0 and (x.contact_angle_deg == 25 or x.contact_angle_deg == 40)
+  check abs(x.p_n - if(x.f_a_n / x.f_r_n <= if(x.contact_angle_deg == 40, 1.14, 0.68), x.f_r_n + if(x.contact_angle_deg == 40, 0.55, 0.92) * x.f_a_n, if(x.contact_angle_deg == 40, 0.57, 0.67) * x.f_r_n + if(x.contact_angle_deg == 40, 0.93, 1.41) * x.f_a_n)) <= max(1.0, 0.01 * x.p_n)
+  say "Paired DB/DF ACBB load P (BRGL-006): mismatch with paired Y1/X/Y2 factors; https://landvelar.is/wp-content/uploads/2021/01/SKF_Angular-contact-ball-bearings.pdf"
+}
+
+rule iso281_modified_life_a1 {
+  for x in brg_modified_life
+  where x.l10_mrev > 0 and x.a_iso > 0 and (x.reliability_pct == 90 or x.reliability_pct == 95 or x.reliability_pct == 98 or x.reliability_pct == 99 or x.reliability_pct == 99.5)
+  check abs(x.a1 - if(x.reliability_pct == 90, 1.0, if(x.reliability_pct == 95, 0.64, if(x.reliability_pct == 98, 0.37, if(x.reliability_pct == 99, 0.25, 0.16))))) <= 0.01 and abs(x.l_nm - (x.a1 * x.a_iso * x.l10_mrev)) <= max(0.01, 0.01 * x.l_nm)
+  say "ISO 281 modified life (BRGL-007): L_nm = a1*a_ISO*L10 with refined Weibull a1; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-size/size-selection-based-on-rating-life/skf-rating-life"
+}
+
+rule lube_viscosity_ratio_kappa {
+  for x in brg_viscosity_ratio
+  where x.nu_actual_cst > 0 and x.nu1_ref_cst > 0
+  check abs(x.kappa - (x.nu_actual_cst / x.nu1_ref_cst)) <= 0.02 and x.kappa >= 1.0 and x.kappa_credit <= 4.0
+  say "Viscosity ratio kappa (BRGL-008): keep kappa >= 1.0, where the L10 life holds, and credit no more than 4.0; https://www.bearing-news.com/lubricant-viscosity-ratio/"
+}
+
+rule contamination_factor_eta_c {
+  for x in brg_contamination
+  where x.d_m_mm > 0 and (x.cleanliness == "extreme" or x.cleanliness == "high" or x.cleanliness == "normal" or x.cleanliness == "slight" or x.cleanliness == "typical" or x.cleanliness == "severe")
+  check x.eta_c >= if(x.cleanliness == "extreme", 1.0, if(x.cleanliness == "high", if(x.d_m_mm >= 100.0, 0.8, 0.6), if(x.cleanliness == "normal", if(x.d_m_mm >= 100.0, 0.6, 0.5), if(x.cleanliness == "slight", 0.3, if(x.cleanliness == "typical", 0.1, 0.0))))) and x.eta_c <= if(x.cleanliness == "extreme", 1.0, if(x.cleanliness == "high", if(x.d_m_mm >= 100.0, 0.9, 0.8), if(x.cleanliness == "normal", if(x.d_m_mm >= 100.0, 0.8, 0.6), if(x.cleanliness == "slight", 0.5, if(x.cleanliness == "typical", 0.3, 0.1)))))
+  say "ISO 281 eta_c factor (BRGL-009): contamination factor outside cleanliness class range; https://www.mesys.ag/manual/contamination_factor.html"
+}
+
+rule iso281_a_iso_cap {
+  for x in brg_a_iso
+  where x.p_n > 0 and x.p_u_n >= 0 and x.eta_c >= 0
+  check x.has_catalog_pu and x.a_iso > 0 and x.a_iso <= 50.0
+  say "ISO 281 a_ISO cap (BRGL-010): requires catalog P_u and a_ISO capped at 50.0; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-size/size-selection-based-on-rating-life/skf-rating-life"
+}
+
+rule iso76_static_eq_load {
+  for x in brg_static_eq_load
+  where x.f_r_n >= 0 and x.f_a_n >= 0 and (x.kind == "dgbb" or x.kind == "acbb_40" or x.kind == "acbb_45" or x.kind == "trb") and (x.kind != "trb" or (x.alpha_deg > 0 and x.alpha_deg < 90))
+  check abs(x.p0_n - max(if(x.kind == "dgbb", 0.6 * x.f_r_n + 0.5 * x.f_a_n, if(x.kind == "acbb_40", 0.5 * x.f_r_n + 0.26 * x.f_a_n, if(x.kind == "acbb_45", 0.5 * x.f_r_n + 0.22 * x.f_a_n, 0.5 * x.f_r_n + (0.22 / tan(x.alpha_deg * pi / 180.0)) * x.f_a_n))), x.f_r_n)) <= max(1.0, 0.02 * x.p0_n)
+  say "ISO 76 static load P0 (BRGL-011): P0 = max(X0*Fr + Y0*Fa, Fr) mismatch; https://cdn.standards.iteh.ai/samples/38101/8a5eb172f0aa453a800c49fada9b6d2c/SIST-ISO-76-2006.pdf"
+}
+
+rule iso76_static_safety_factor {
+  for x in brg_static_safety
+  where x.c0_n > 0 and x.p0_n > 0 and (x.duty == "normal" or x.duty == "shock_precision" or x.duty == "quiet" or x.duty == "heavy_shock")
+  check abs(x.s0 - (x.c0_n / x.p0_n)) <= 0.02 and x.s0 >= if(x.duty == "normal", 1.0, if(x.duty == "shock_precision", 1.5, if(x.duty == "quiet", 2.0, 3.0)))
+  say "Static safety s0 (BRGL-012): C0/P0 below duty floor (1.0/1.5/2.0/3.0); https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-size/size-selection-based-on-static-load"
+}
+
+rule requisite_min_radial_load {
+  for x in brg_min_radial_load
+  where x.c_n > 0 and (x.kind == "ball" or x.kind == "roller")
+  check x.f_rm_n >= if(x.kind == "ball", 0.01, 0.02) * x.c_n
+  say "Minimum radial load (BRGL-013): require >= 0.01*C (ball) or >= 0.02*C (roller) against skidding; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-size/requisite-minimum-load"
+}
+
+rule thrust_ball_min_axial_load {
+  for x in thrust_ball_min_load
+  where x.a_catalog > 0 and x.n_rpm >= 0
+  check x.f_am_kn >= x.a_catalog * ((x.n_rpm / 1000.0)^2)
+  say "Thrust ball min load (BRGL-014): F_am >= A*(n/1000)^2 kN to prevent centrifugal skidding; https://www.skf.com/group/products/rolling-bearings/ball-bearings/thrust-ball-bearings/loads"
+}

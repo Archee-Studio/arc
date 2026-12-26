@@ -1,0 +1,71 @@
+arc 0.1.0
+
+rule gear_profile_falpha_limit {
+  for x in cylindrical_gear
+  where x.iso_grade >= 5 and x.iso_grade <= 10 and ((x.ref_dia_mm >= 5 and x.ref_dia_mm <= 20 and x.module_mm >= 0.5 and x.module_mm <= 2) or (x.ref_dia_mm >= 50 and x.ref_dia_mm <= 125 and x.module_mm >= 2 and x.module_mm <= 3.5))
+  check x.f_alpha_um <= if(x.ref_dia_mm <= 20, if(x.iso_grade == 5, 4.6, if(x.iso_grade == 6, 6.5, if(x.iso_grade == 7, 9.0, if(x.iso_grade == 8, 13.0, if(x.iso_grade == 9, 18.0, 26.0))))), if(x.iso_grade == 5, 8.0, if(x.iso_grade == 6, 11.0, if(x.iso_grade == 7, 16.0, if(x.iso_grade == 8, 22.0, if(x.iso_grade == 9, 31.0, 44.0))))))
+  say "Gear profile deviation Falpha (ISO-1328-01): exceeds ISO 1328-1 / JIS B 1702-1 grade limit; https://gearplas.com/gear_standard/"
+}
+
+rule gear_helix_fbeta_limit {
+  for x in cylindrical_gear
+  where x.iso_grade >= 5 and x.iso_grade <= 10 and ((x.ref_dia_mm >= 5 and x.ref_dia_mm <= 20 and x.facewidth_mm >= 4 and x.facewidth_mm <= 10) or (x.ref_dia_mm >= 50 and x.ref_dia_mm <= 125 and x.facewidth_mm >= 40 and x.facewidth_mm <= 80))
+  check x.f_beta_um <= if(x.ref_dia_mm <= 20, if(x.iso_grade == 5, 6.0, if(x.iso_grade == 6, 8.5, if(x.iso_grade == 7, 12.0, if(x.iso_grade == 8, 17.0, if(x.iso_grade == 9, 24.0, 35.0))))), if(x.iso_grade == 5, 10.0, if(x.iso_grade == 6, 14.0, if(x.iso_grade == 7, 20.0, if(x.iso_grade == 8, 28.0, if(x.iso_grade == 9, 39.0, 56.0))))))
+  say "Gear helix deviation Fbeta (ISO-1328-02): exceeds ISO 1328-1 / JIS B 1702-1 grade limit; https://gearplas.com/gear_standard/"
+}
+
+rule gear_accuracy_standard_numbering {
+  for x in cylindrical_gear
+  where x.accuracy_std != ""
+  check (x.accuracy_std == "ISO 1328-1" and x.accuracy_grade >= 1 and x.accuracy_grade <= 11) or (x.accuracy_std == "DIN 3962" and x.accuracy_grade >= 1 and x.accuracy_grade <= 12) or (x.accuracy_std == "JIS B 1702-1" and x.accuracy_grade >= 1 and x.accuracy_grade <= 12) or (x.accuracy_std == "AGMA 2000-A88" and x.accuracy_grade >= 3 and x.accuracy_grade <= 15)
+  say "Gear accuracy numbering (ISO-1328-03): ISO/DIN/JIS-N lower is finer (1-11/12); AGMA Q higher is finer (Q3-Q15); https://www.wolfercn.com/en/compare-gear-accuracy-standards.html"
+}
+
+rule gear_housing_center_distance_tol {
+  for x in gear_housing
+  where x.center_distance_mm >= 5 and x.center_distance_mm <= 1600
+  check x.center_distance_tol_um <= if(x.gear_grade == 5 or x.gear_grade == 6, if(x.center_distance_mm <= 20, 10, if(x.center_distance_mm <= 50, 12, if(x.center_distance_mm <= 125, 20, if(x.center_distance_mm <= 280, 26, if(x.center_distance_mm <= 560, 35, if(x.center_distance_mm <= 1000, 45, 62)))))), if(x.gear_grade == 7 or x.gear_grade == 8, if(x.center_distance_mm <= 20, 16, if(x.center_distance_mm <= 50, 20, if(x.center_distance_mm <= 125, 32, if(x.center_distance_mm <= 280, 40, if(x.center_distance_mm <= 560, 55, if(x.center_distance_mm <= 1000, 70, 98)))))), if(x.gear_grade == 9 or x.gear_grade == 10, if(x.center_distance_mm <= 20, 26, if(x.center_distance_mm <= 50, 31, if(x.center_distance_mm <= 125, 50, if(x.center_distance_mm <= 280, 65, if(x.center_distance_mm <= 560, 88, if(x.center_distance_mm <= 1000, 115, 155)))))), -1)))
+  say "Housing center-distance tolerance fa (ISO-1328-04): exceeds JGMA 1101-01 / ISO/TR 10064-3 limit for gear grade; https://qtcgears.com/materials/catalogs/Appendix.pdf"
+}
+
+rule gear_center_distance_zone_js {
+  for x in gear_housing
+  where x.standard == "DIN 3964"
+  check x.tol_zone_letter == "js" and x.tol_zone_grade >= 5 and x.tol_zone_grade <= 11
+  say "DIN 3964 zone (ISO-1328-05): gear casing center distance requires symmetric js5-js11 tolerance zone; http://www.mydoc123.com/p-656571.html"
+}
+
+rule gear_axis_parallelism_fx {
+  for x in gear_housing
+  where x.facewidth_mm >= 4 and x.bearing_span_mm > 0
+  check x.fx_um <= x.fx_prime_um * (x.bearing_span_mm / x.facewidth_mm)
+  say "Axis parallelism fx (ISO-1328-06): exceeds fx' * (L/b) per JGMA 1102 / ISO/TR 10064-3; https://www.kggear.co.jp/en/wp-content/themes/bizvektor-global-edition/pdf/6.3_Parallelism-of-axes-for-Spur-and-Helical-gears_TechnicalData_KGSTOCKGEARS.pdf"
+}
+
+rule gear_axis_skew_fy {
+  for x in gear_housing
+  where x.facewidth_mm >= 4 and x.bearing_span_mm > 0
+  check x.fy_um <= x.fy_prime_um * (x.bearing_span_mm / x.facewidth_mm)
+  say "Axis skew fy (ISO-1328-07): exceeds fy' * (L/b) out-of-plane limit; risks crossed contact and noise; https://www.kggear.co.jp/en/wp-content/themes/bizvektor-global-edition/pdf/6.3_Parallelism-of-axes-for-Spur-and-Helical-gears_TechnicalData_KGSTOCKGEARS.pdf"
+}
+
+rule din3967_allowance_asne {
+  for x in cylindrical_gear
+  where x.backlash_std == "DIN 3967" and x.ref_dia_mm >= 10 and x.ref_dia_mm <= 560
+  check x.asne_um == if(x.allowance_class == "h", 0, if(x.ref_dia_mm <= 50, if(x.allowance_class == "a", -135, if(x.allowance_class == "b", -95, if(x.allowance_class == "c", -65, if(x.allowance_class == "cd", -54, if(x.allowance_class == "d", -44, if(x.allowance_class == "e", -30, if(x.allowance_class == "f", -14, if(x.allowance_class == "g", -7, 1)))))))), if(x.ref_dia_mm <= 125, if(x.allowance_class == "a", -180, if(x.allowance_class == "b", -125, if(x.allowance_class == "c", -85, if(x.allowance_class == "cd", -70, if(x.allowance_class == "d", -60, if(x.allowance_class == "e", -40, if(x.allowance_class == "f", -19, if(x.allowance_class == "g", -9, 1)))))))), if(x.ref_dia_mm <= 280, if(x.allowance_class == "a", -250, if(x.allowance_class == "c", -115, if(x.allowance_class == "cd", -95, if(x.allowance_class == "d", -80, if(x.allowance_class == "e", -56, if(x.allowance_class == "f", -26, if(x.allowance_class == "g", -12, 1))))))), if(x.allowance_class == "a", -330, if(x.allowance_class == "c", -155, if(x.allowance_class == "cd", -130, if(x.allowance_class == "d", -110, if(x.allowance_class == "e", -75, if(x.allowance_class == "f", -35, if(x.allowance_class == "g", -17, 1)))))))))))
+  say "DIN 3967 allowance Asne (ISO-1328-08): does not match Table 1 tooth thickness class (a-h); https://adoc.fva-service.de/help/8.0/tr/attr/PMID_775.htm?count=false"
+}
+
+rule din3967_tolerance_tsn {
+  for x in cylindrical_gear
+  where x.backlash_std == "DIN 3967" and x.ref_dia_mm > 0 and x.ref_dia_mm <= 560
+  check x.tsn_um == if(x.ref_dia_mm <= 10, if(x.tol_series == 24, 12, if(x.tol_series == 25, 20, if(x.tol_series == 26, 30, if(x.tol_series == 27, 50, -1)))), if(x.ref_dia_mm <= 50, if(x.tol_series == 24, 20, if(x.tol_series == 25, 30, if(x.tol_series == 26, 50, if(x.tol_series == 27, 80, -1)))), if(x.ref_dia_mm <= 125, if(x.tol_series == 24, 25, if(x.tol_series == 25, 40, if(x.tol_series == 26, 60, if(x.tol_series == 27, 100, -1)))), if(x.ref_dia_mm <= 280, if(x.tol_series == 24, 30, if(x.tol_series == 25, 50, if(x.tol_series == 26, 80, if(x.tol_series == 27, 130, -1)))), if(x.tol_series == 24, 40, if(x.tol_series == 25, 60, if(x.tol_series == 26, 100, if(x.tol_series == 27, 160, -1))))))))
+  say "DIN 3967 tolerance Tsn (ISO-1328-09): does not match Table 2 tolerance series (24-27); https://adoc.fva-service.de/help/8.0/tr/attr/PMID_775.htm?count=false"
+}
+
+rule gear_min_backlash_check {
+  for x in gear_mesh
+  where x.center_distance_mm > 0 and x.module_mm > 0
+  check x.min_backlash_mm >= 0.06 + 0.0005 * x.center_distance_mm + 0.03 * x.module_mm
+  say "Minimum backlash (ISO-1328-10): below AGMA 2002-B88 j_min = 0.06 + 0.0005*a + 0.03*m (mm); https://www.geargen.xyz/engineering-references/backlash"
+}

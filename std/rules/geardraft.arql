@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule gear_blank_omit_teeth {
+  for x in gear_blank_view
+  where x.standard_view
+  check x.omit_individual_teeth and x.bounded_by_tip_surface
+  say "Gear blank representation (GDR-001): omit individual teeth and bound by tip surface per ISO 2203; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule gear_tip_circle_line {
+  for x in gear_tip_circle
+  where x.weight_mm > 0
+  check x.line_type == "continuous_thick" and (x.weight_mm == 0.5 or x.weight_mm == 0.7)
+  say "Gear tip circle (GDR-002): continuous thick line (0.5 or 0.7 mm) per ISO 2203; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule gear_pitch_circle_chain {
+  for x in gear_pitch_circle
+  where x.present
+  check x.line_type == "thin_long_dash_dot" and x.extends_beyond_contour and x.drawn_in_section
+  say "Gear pitch circle (GDR-003): thin long-dash-dot extending past contour and drawn in sections per ISO 2203; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule gear_root_circle_line {
+  for x in gear_root_circle
+  where x.view == "unsectioned" or x.view == "axial_section" or x.view == "hidden"
+  check x.line_type == if(x.view == "axial_section", "continuous_thick", if(x.view == "hidden", "dashed_thin", if(x.line_type == "continuous_thin", "continuous_thin", "omitted")))
+  say "Gear root circle (GDR-004): omitted/thin unsectioned, thick in axial section, dashed thin hidden per ISO 2203; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule gear_axial_opposed_teeth {
+  for x in gear_axial_section
+  where x.axial_cut
+  check x.opposed_teeth == 2 and not x.teeth_hatched
+  say "Gear axial section teeth (GDR-005): show 2 diametrically opposed unhatched teeth even for odd z per ISO 2203; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule gear_section_parts_hatched {
+  for x in gear_section_body
+  where x.axial_cut
+  check x.rim_hatched and x.hub_hatched and not x.longitudinal_rib_hatched and not x.spoke_hatched
+  say "Gear section body hatching (GDR-006): hatch rim/hub, leave longitudinal ribs and spokes unhatched per ISO 128-44; https://cdn.standards.iteh.ai/samples/33943/55ef9e4e96184bf99e77512036ac396e/ISO-128-44-2001.pdf"
+}
+
+rule helical_tooth_direction_lines {
+  for x in helical_tooth_symbol
+  where x.helical
+  check x.line_count == 3 and x.line_type == "continuous_thin" and x.centered and (x.hand == "RH" or x.hand == "LH")
+  say "Helical tooth direction (GDR-007): 3 thin continuous parallel lines centered in face width per ISO 2203 4.2; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule herringbone_chevron_lines {
+  for x in herringbone_symbol
+  where x.double_helical
+  check x.line_count == 3 and x.shape == "chevron_V" and x.line_type == "continuous_thin"
+  say "Herringbone tooth direction (GDR-008): 3 thin continuous chevron V lines per ISO 2203 4.2; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule spiral_bevel_direction_arcs {
+  for x in spiral_bevel_symbol
+  where x.curved_tooth
+  check x.line_count == 3 and x.shape == "curved_arc" and x.line_type == "continuous_thin"
+  say "Spiral bevel tooth direction (GDR-009): 3 thin continuous curved arcs per ISO 2203 4.2; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule gear_pair_single_annotation {
+  for x in gear_pair_symbol
+  where x.in_mesh
+  check x.annotated_gears == 1
+  say "Single gear direction symbol (GDR-010): annotate only 1 gear in a meshing pair per ISO 2203 4.2; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule worm_shaft_representation {
+  for x in worm_shaft_view
+  where x.unsectioned
+  check x.tip_line_type == "continuous_thick" and x.pitch_line_type == "thin_long_dash_dot" and x.root_omitted_unsectioned
+  say "Worm shaft representation (GDR-011): thick tip, thin chain pitch line, omitted root per ISO 2203; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule worm_wheel_throat_radius {
+  for x in worm_wheel_throat
+  where x.module_mm > 0 and x.d_a1_mm > 0 and x.d_1_mm > 0 and x.d_2_mm > 0
+  check x.c_factor >= 0.165 and x.c_factor <= 0.25 and abs(x.r_throat_mm - (x.d_a1_mm / 2.0 + x.c_factor * x.module_mm)) <= 0.05 and abs(x.center_dist_mm - (x.d_1_mm + x.d_2_mm) / 2.0) <= 0.05
+  say "Worm wheel throat radius (GDR-012): R_throat = d_a1/2 + c*m (c in 0.165-0.25) and a = (d1+d2)/2; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule worm_wheel_midplane_line {
+  for x in worm_wheel_midplane
+  where x.present
+  check x.midplane_line_type == "thin_long_dash_dot" and x.through_throat_midplane and x.median_pitch_normal_to_axis
+  say "Worm wheel midplane (GDR-013): thin chain line through throat midplane with median pitch circle normal to axis; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}
+
+rule gear_pair_mesh_tangency {
+  for x in gear_pair_mesh
+  where x.d_1_mm > 0 and x.d_2_mm > 0
+  check abs(x.center_dist_mm - (x.d_1_mm + x.d_2_mm) / 2.0) <= 0.05 and x.parallel_neither_hidden and (x.obscured_tip == "dashed" or x.obscured_tip == "omitted")
+  say "Meshing gear pair tangency (GDR-014): pitch circles tangent at (d1+d2)/2, obscured axial tip dashed/omitted per ISO 2203; https://cdn.standards.iteh.ai/samples/7006/509893f86f1947f790ca42b4bdab558d/ISO-2203-1973.pdf"
+}

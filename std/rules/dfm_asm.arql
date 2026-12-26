@@ -1,0 +1,145 @@
+arc 0.1.0
+
+rule asm_bearing_fillet_clearance {
+  for x in bearing_seat
+  check x.fillet_r < x.bearing_chamfer_r_min
+  say "DIN 5418 / SKF bearing fillet (DFM-ASM-01): shaft/housing fillet r_a must be strictly < bearing chamfer r_s_min; https://www.normsplash.com/Samples/DIN/148879982/DIN-5418-1993-en.pdf"
+}
+
+rule asm_bearing_shoulder_height {
+  for x in bearing_shoulder
+  check x.shoulder_h >= x.din5418_h_min and x.shoulder_h <= 1.5 * x.din5418_h_min and x.shoulder_d < x.bearing_ring_face_od
+  say "DIN 5418 bearing shoulder height (DFM-ASM-02): size abutment h within [h_min, 1.5*h_min] and clear cage/puller; https://www.normsplash.com/Samples/DIN/148879982/DIN-5418-1993-en.pdf"
+}
+
+rule asm_bearing_locating_floating {
+  for x in bearing_arrangement
+  where x.bearing_count == 2
+  check x.locating_count == 1 and (x.non_locating_internal_float or (x.non_locating_outer_loose_fit and not x.non_locating_outer_clamped))
+  say "SKF bearing axial expansion (DFM-ASM-03): constrain axially at 1 locating bearing only; float non-locating bearing; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-type-and-arrangement/arrangements-and-their-bearing-types"
+}
+
+rule asm_bearing_shaft_fit {
+  for x in bearing_fit
+  where x.member == "shaft"
+  check (x.load_rotation == "rotating" and (x.fit == "js5" or x.fit == "j5" or x.fit == "j6" or x.fit == "k5" or x.fit == "k6" or x.fit == "m5" or x.fit == "m6" or x.fit == "n5" or x.fit == "n6" or x.fit == "p6" or x.fit == "r6")) or (x.load_rotation == "stationary" and (x.fit == "g6" or x.fit == "h6"))
+  say "SKF shaft fit (DFM-ASM-04): use interference fit (k5/k6/m5/m6/n6) for rotating inner ring load and g6/h6 for stationary load; https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/Rolling_bearings_-_17000_1_EN_pdf_preview_medium.pdf"
+}
+
+rule asm_bearing_housing_fit {
+  for x in bearing_fit
+  where x.member == "housing"
+  check (x.load_rotation == "stationary" and (x.fit == "H7" or x.fit == "H8" or x.fit == "G7" or x.fit == "F7")) or (x.load_rotation == "indeterminate" and (x.fit == "J7" or x.fit == "K7" or x.fit == "M7")) or (x.load_rotation == "rotating" and (x.fit == "M7" or x.fit == "N7" or x.fit == "P7"))
+  say "SKF housing fit (DFM-ASM-05): use H7/G7 stationary outer ring, J7/K7 indeterminate, M7/N7/P7 rotating outer ring; https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/Rolling_bearings_-_17000_1_EN_pdf_preview_medium.pdf"
+}
+
+rule asm_bearing_seat_finish_and_runout {
+  for x in bearing_finish
+  check (x.member == "shaft" and x.ra_um <= 0.8 and x.runout_it <= 5) or (x.member == "housing" and x.ra_um <= 3.2 and x.runout_it <= 6)
+  say "SKF seat finish/runout (DFM-ASM-06): shaft Ra <= 0.8 um & IT5 runout; housing Ra <= 3.2 um & IT6 runout; https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/Rolling_bearings_-_17000_1_EN_pdf_preview_medium.pdf"
+}
+
+rule asm_bearing_grease_and_clearance {
+  for x in bearing_housing
+  check x.housing_grease_fill_pct >= 20 and x.housing_grease_fill_pct <= 50 and (not x.contact_seals_relub or x.has_grease_escape_hole) and (x.delta_t_c <= 10 or x.clearance_c3)
+  say "SKF grease & C3 (DFM-ASM-07): fill housing free space 20-50%, add escape hole w/ contact seals, use C3 if delta_T > 10 C; https://cdn.skfmediahub.skf.com/api/public/0901d1968013be94/pdf_preview_medium/0901d1968013be94_pdf_preview_medium.pdf"
+}
+
+rule asm_bolt_thread_engagement {
+  for x in thread_grip
+  check (x.parent_mat == "steel" and x.engagement >= x.d) or (x.parent_mat == "cast_iron" and x.engagement >= 1.5 * x.d) or (x.parent_mat == "aluminum" and ((x.has_helicoil and x.engagement >= 1.5 * x.d) or x.engagement >= 2 * x.d)) or (x.parent_mat == "plastic" and x.engagement >= 2.5 * x.d)
+  say "VDI 2230 thread engagement (DFM-ASM-08): engage >= 1.0d steel, >= 1.5d cast iron, >= 2.0d Al (1.5d Helicoil), >= 2.5d plastic; https://threadknow.com/thread-engagement"
+}
+
+rule asm_bolt_edge_and_spacing_ec3 {
+  for x in bolt_pattern
+  check x.e1 >= 1.2 * x.hole_d and x.e2 >= 1.2 * x.hole_d and x.p1 >= 2.2 * x.hole_d and x.p2 >= 2.4 * x.hole_d
+  say "EN 1993-1-8 bolt layout (DFM-ASM-09): keep end/edge e1,e2 >= 1.2*d0 and pitch p1 >= 2.2*d0, p2 >= 2.4*d0; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule asm_flange_sealing_bolt_pitch {
+  for x in flange_bolts
+  check x.pitch >= 3 * x.bolt_d and x.pitch <= 6 * x.bolt_d
+  say "Flange bolt pitch (DFM-ASM-10): space sealing flange bolts within 3d-6d; https://search.informit.org/doi/pdf/10.3316/informit.947225745042646"
+}
+
+rule asm_wrench_access_clearance {
+  for x in hex_fastener
+  check (x.tool == "socket" and x.clearance_d >= 1.5 * x.across_flats) or (x.tool == "open_spanner" and x.swing_deg >= 30 and x.clearance_r >= 1.2 * x.across_flats)
+  say "Wrench clearance (DFM-ASM-11): provide >= 1.5*s socket bore diameter and >= 30 deg open-spanner swing; https://www.krea.tr/marketing/insights/technical/wrench-sizes-for-bolts-and-nuts/"
+}
+
+rule asm_seal_shaft_leadin_chamfer {
+  for x in shaft_seal_seat
+  check x.chamfer_deg >= 15 and x.chamfer_deg <= 30 and x.chamfer_radial >= 0.75 mm
+  say "DIN 3760 shaft chamfer (DFM-ASM-12): add 15-30 deg burr-free lead-in chamfer (>= 0.75 mm radial) so seal lip is not cut; https://cdn.skfmediahub.skf.com/api/public/09433a92e9164581/pdf_preview_medium/09433a92e9164581_pdf_preview_medium.pdf"
+}
+
+rule asm_seal_shaft_counterface {
+  for x in shaft_seal_surface
+  check x.fit == "h11" and x.ra_um >= 0.2 and x.ra_um <= 0.8 and x.plunge_ground and x.hardness_hrc >= 45 and (x.surface_speed_ms <= 4 or x.hardness_hrc >= 55)
+  say "DIN 3760 shaft counterface (DFM-ASM-13): shaft h11, plunge-ground Ra 0.2-0.8 um, >= 45 HRC (>= 55 HRC > 4 m/s); https://dichta.com/wp-content/uploads/2023/01/DICHTA%C2%AE-General-Catalogue.pdf"
+}
+
+rule asm_seal_housing_bore {
+  for x in seal_housing_bore
+  check x.fit == "H8" and x.ra_um >= 1.6 and x.ra_um <= 3.2 and x.chamfer_deg >= 15 and x.chamfer_deg <= 30 and x.bore_depth >= x.seal_width + 0.3 mm and x.corner_r <= 0.8 mm
+  say "DIN 3760 seal housing (DFM-ASM-14): bore H8, Ra 1.6-3.2 um, 15-30 deg chamfer, depth >= b + 0.3 mm, fillet <= 0.8 mm; https://cdn.skfmediahub.skf.com/api/public/09433a92e9164581/pdf_preview_medium/09433a92e9164581_pdf_preview_medium.pdf"
+}
+
+rule asm_keyway_din6885_fillet_clearance {
+  for x in keyway_corner
+  check x.r_fillet >= x.din6885_r_min and x.r_fillet <= x.din6885_r_max and x.key_chamfer > x.r_fillet and (x.t1 + x.t2 - x.key_h) >= 0.2 mm
+  say "DIN 6885-1 keyway (DFM-ASM-15): keep keyseat fillet within DIN 6885 r_min..r_max (< key chamfer) and back clearance >= 0.2 mm; https://indumor.com/en/guides/milling-keyways-and-gear-cutters.php"
+}
+
+rule asm_circlip_groove_margin {
+  for x in circlip_land
+  check x.edge_margin >= 3 * x.radial_depth and ((x.ring_s <= 1.75 mm and x.width >= x.ring_s + 0.1 mm) or (x.ring_s > 1.75 mm and x.width >= x.ring_s + 0.15 mm))
+  say "DIN 471/472 circlip groove (DIN-471-02): edge margin >= 3*t and groove width >= s + 0.10 mm (s <= 1.75) or s + 0.15 mm (s > 1.75); https://www.ekinsun.com/custom-fasteners/circlip-groove-size-chart/"
+}
+
+rule asm_gear_rim_backup_ratio {
+  for x in gear_rim
+  check x.rim_thickness >= 1.2 * x.whole_depth and x.rim_over_keyway >= 2.7 * x.module
+  say "ISO 6336 gear rim backup ratio (DFM-ASM-16): keep rim thickness >= 1.2*h_t (>= 2.7*m above keyway); https://3dcraft.dev/examples/jigs/gear-reducer"
+}
+
+rule asm_spur_pinion_undercut {
+  for x in spur_pinion
+  check x.teeth >= 17 and x.face_width <= 1.1 * x.pitch_d and x.contact_ratio >= 1.2
+  say "ISO 6336 / DIN 3960 spur pinion (ISO-6336-02): z >= 17 to avoid undercut, face width <= 1.1*d1, contact ratio >= 1.2; https://www.mitcalc.com/en/ui/spurgear.pdf"
+}
+
+rule asm_dfa_insertion_chamfer {
+  for x in peg_hole_mate
+  check x.peg_chamfer_w >= 0.05 * x.hole_d and x.peg_chamfer_w <= 0.1 * x.hole_d and x.chamfer_angle_deg >= 10 and x.chamfer_angle_deg < 45
+  say "DFA insertion chamfer (DFM-ASM-17): add lead-in chamfers 0.05-0.10*D at 10-45 deg on mating pegs/holes; https://bpb-eu-w2.wpmucdn.com/blogs.brighton.ac.uk/dist/c/8330/files/2022/03/design_for_manual_assembly.pdf"
+}
+
+rule asm_dfa_pyramid_and_symmetry {
+  for x in assembly_step
+  check x.top_down_z_axis and not x.requires_hold_down and not x.can_nest_or_tangle
+  say "DFA assembly flow (DFM-ASM-18): design top-down single-axis pyramid assembly, self-locating without hold-down, anti-nest/tangle; https://bpb-eu-w2.wpmucdn.com/blogs.brighton.ac.uk/dist/c/8330/files/2022/03/design_for_manual_assembly.pdf"
+}
+
+rule asm_shaft_two_supports {
+  for s in solid
+  where s.has_role and s.role == "shaft"
+  check count(s.touches) >= 2
+  say "SKF bearing arrangement (DFM-ASM-19): every rotating shaft requires >= 2 bearing supports in contact; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-type-and-arrangement/arrangements-and-their-bearing-types"
+}
+
+rule asm_shaft_retained_join {
+  for s in solid
+  where s.has_role and s.role == "shaft"
+  check count(s.joined_to) >= 1
+  say "SKF shaft retention (DFM-ASM-20): shaft must be positively joined to its locating bearing or support; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-type-and-arrangement/arrangements-and-their-bearing-types"
+}
+
+rule asm_bearing_contact_required {
+  for b in solid
+  where b.has_role and b.role == "bearing"
+  check count(b.touches) >= 1
+  say "SKF bearing contact (DFM-ASM-21): every bearing must seat in contact with its shaft or housing; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-type-and-arrangement/arrangements-and-their-bearing-types"
+}

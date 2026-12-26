@@ -1,0 +1,155 @@
+arc 0.1.0
+
+rule lip_seal_shaft_lead_chamfer {
+  for x in lip_seal_shaft
+  where x.d1_mm > 0 and x.d1_mm <= 70.0
+  check x.chamfer_angle_deg >= 15.0 and x.chamfer_angle_deg <= 30.0 and x.chamfer_len_mm >= if(x.d1_mm < 10.0, 1.5, if(x.d1_mm < 20.0, 2.0, if(x.d1_mm < 30.0, 2.5, if(x.d1_mm < 40.0, 3.0, if(x.d1_mm < 50.0, 3.5, 4.0)))))
+  say "Lip seal lead-in chamfer (SEAL-LIP-01): angle 15-30 deg and length 1.5-4.0 mm scaled by d1 per DIN 3760 / ISO 6194; https://www.ashtonseals.co.uk/files/mydocs/parker/radial-shaft-seals.pdf"
+}
+
+rule lip_seal_finish_standard {
+  for x in lip_seal_counterface
+  where not x.is_pressurized
+  check x.ra_um >= 0.2 and x.ra_um <= 0.6 and x.rz_um >= 1.0 and x.rz_um <= 4.0 and x.rmax_um < 6.3 and x.helical_lead_deg == 0.0
+  say "Lip seal finish standard (SEAL-LIP-02): Ra 0.2-0.6 um, Rz 1.0-4.0 um, Rmax < 6.3 um, zero helical lead per DIN 3760 / ISO 6194-1; https://www.ashtonseals.co.uk/files/mydocs/parker/radial-shaft-seals.pdf"
+}
+
+rule lip_seal_finish_pressurized {
+  for x in lip_seal_counterface
+  where x.is_pressurized
+  check x.ra_um >= 0.2 and x.ra_um <= 0.4 and x.rz_um >= 1.0 and x.rz_um <= 2.5 and x.rmax_um < 4.0 and x.helical_lead_deg == 0.0
+  say "Lip seal finish pressurized (SEAL-LIP-03): Ra 0.2-0.4 um, Rz 1.0-2.5 um, Rmax < 4.0 um, zero helical lead per DIN 3760; https://www.ashtonseals.co.uk/files/mydocs/parker/radial-shaft-seals.pdf"
+}
+
+rule lip_seal_seat_hardness_fit {
+  for x in lip_seal_seat
+  where x.v_sliding_m_s >= 0
+  check x.hardness_hrc >= if(x.v_sliding_m_s > 4.0 or x.is_abrasive or x.is_pressurized, 55.0, 45.0) and x.case_depth_mm >= 0.3
+  say "Lip seal seat hardness (SEAL-LIP-04): >= 45 HRC (>= 55 HRC severe/v>4 m/s), case >= 0.3 mm per DIN 3760 / ISO 6194; https://www.ashtonseals.co.uk/files/mydocs/parker/radial-shaft-seals.pdf"
+}
+
+rule lip_seal_housing_bore {
+  for x in lip_seal_housing
+  where x.od_type == "metal" or x.od_type == "rubber"
+  check x.bore_tol == "H8" and x.ra_um >= 1.6 and x.ra_um <= if(x.od_type == "metal", 3.2, 6.3) and x.rz_um >= 6.3 and x.rz_um <= 12.5 and x.chamfer_angle_deg >= 15.0 and x.chamfer_angle_deg <= 30.0
+  say "Lip seal housing bore (SEAL-LIP-05): H8 tolerance, Ra 1.6-3.2 um (<= 6.3 rubber OD), Rz 6.3-12.5 um, 15-30 deg chamfer per DIN 3760 / ISO 6194-1; https://www.norelem.com/ir/en/Products/Product-overview/Systems-and-components-for-machine-and-plant-construction/23000-Couplings-Rigid-couplings-Conical-clamping-rings-Cardan-joints-Quick-fit-couplings-Bearings/Seals/23915-Rotary-shaft-lip-seals-DIN-3760.html?bylid=183&pagecache=nocache"
+}
+
+rule iso6149_port_dimensions {
+  for x in iso6149_port
+  where x.boss_style == "narrow" or x.boss_style == "wide"
+  check x.spotface_d_mm >= if(x.thread_size == "M8x1", 12.5, if(x.thread_size == "M10x1", 14.5, if(x.thread_size == "M12x1.5", 17.5, if(x.thread_size == "M14x1.5", 19.5, if(x.thread_size == "M16x1.5", 22.5, if(x.thread_size == "M18x1.5", 24.5, if(x.thread_size == "M22x1.5", 27.5, if(x.thread_size == "M27x2", 32.5, if(x.thread_size == "M30x2", 36.5, if(x.thread_size == "M33x2", 41.5, if(x.thread_size == "M42x2", 50.5, if(x.thread_size == "M48x2", 55.5, if(x.thread_size == "M60x2", 65.5, 9999.0))))))))))))) and x.boss_od_mm >= if(x.boss_style == "narrow", if(x.thread_size == "M8x1", 14.0, if(x.thread_size == "M10x1", 16.0, if(x.thread_size == "M12x1.5", 19.0, if(x.thread_size == "M14x1.5", 21.0, if(x.thread_size == "M16x1.5", 24.0, if(x.thread_size == "M18x1.5", 26.0, if(x.thread_size == "M22x1.5", 29.0, if(x.thread_size == "M27x2", 34.0, if(x.thread_size == "M30x2", 38.0, if(x.thread_size == "M33x2", 43.0, if(x.thread_size == "M42x2", 52.0, if(x.thread_size == "M48x2", 57.0, if(x.thread_size == "M60x2", 67.0, 9999.0))))))))))))), if(x.thread_size == "M8x1", 17.0, if(x.thread_size == "M10x1", 20.0, if(x.thread_size == "M12x1.5", 23.0, if(x.thread_size == "M14x1.5", 25.0, if(x.thread_size == "M16x1.5", 28.0, if(x.thread_size == "M18x1.5", 30.0, if(x.thread_size == "M22x1.5", 33.0, if(x.thread_size == "M27x2", 40.0, if(x.thread_size == "M30x2", 44.0, if(x.thread_size == "M33x2", 49.0, if(x.thread_size == "M42x2", 58.0, if(x.thread_size == "M48x2", 63.0, if(x.thread_size == "M60x2", 74.0, 9999.0)))))))))))))) and x.cb_d5_mm >= if(x.thread_size == "M8x1", 9.1, if(x.thread_size == "M10x1", 11.1, if(x.thread_size == "M12x1.5", 13.8, if(x.thread_size == "M14x1.5", 15.8, if(x.thread_size == "M16x1.5", 17.8, if(x.thread_size == "M18x1.5", 19.8, if(x.thread_size == "M22x1.5", 23.8, if(x.thread_size == "M27x2", 29.4, if(x.thread_size == "M30x2", 32.4, if(x.thread_size == "M33x2", 35.4, if(x.thread_size == "M42x2", 44.4, if(x.thread_size == "M48x2", 50.4, if(x.thread_size == "M60x2", 62.4, 9999.0))))))))))))) and x.cb_d5_mm <= if(x.thread_size == "M8x1", 9.6, if(x.thread_size == "M10x1", 11.6, if(x.thread_size == "M12x1.5", 14.3, if(x.thread_size == "M14x1.5", 16.3, if(x.thread_size == "M16x1.5", 18.3, if(x.thread_size == "M18x1.5", 20.3, if(x.thread_size == "M22x1.5", 24.3, if(x.thread_size == "M27x2", 29.9, if(x.thread_size == "M30x2", 32.9, if(x.thread_size == "M33x2", 35.9, if(x.thread_size == "M42x2", 44.9, if(x.thread_size == "M48x2", 50.9, if(x.thread_size == "M60x2", 62.9, -1.0)))))))))))))
+  say "ISO 6149-1 port dims (SEAL-PORT-01): spotface >= d4, boss OD >= d3/d2, counterbore d5 (+0.5/0); https://www.goodyearrubberproducts.com/files/Parker/ParkerTubeCatalog4300/Parker%20Tube%20Catalog%204300examin1.Page476.pdf"
+}
+
+rule iso6149_port_chamfer_angle {
+  for x in iso6149_port
+  where x.d1_mm >= 8.0 and x.d1_mm <= 60.0
+  check abs(x.z_deg - if(x.d1_mm <= 10.0, 12.0, 15.0)) <= 1.0
+  say "ISO 6149-1 sealing chamfer (SEAL-PORT-02): cavity angle Z must be 12 +/- 1 deg (M8-M10) or 15 +/- 1 deg (M12-M60); https://www.goodyearrubberproducts.com/files/Parker/ParkerTubeCatalog4300/Parker%20Tube%20Catalog%204300examin1.Page476.pdf"
+}
+
+rule bspp_port_din3852_dims {
+  for x in bspp_port
+  where x.port_type == "N" or x.port_type == "W"
+  check x.spotface_d_mm >= if(x.port_type == "N", if(x.thread_size == "G1/8", 15.0, if(x.thread_size == "G1/4", 20.0, if(x.thread_size == "G3/8", 23.0, if(x.thread_size == "G1/2", 28.0, if(x.thread_size == "G3/4", 33.0, if(x.thread_size == "G1", 41.0, 9999.0)))))), if(x.thread_size == "G1/8", 17.2, if(x.thread_size == "G1/4", 20.7, if(x.thread_size == "G3/8", 24.5, if(x.thread_size == "G1/2", 29.6, if(x.thread_size == "G3/4", 36.9, if(x.thread_size == "G1", 46.1, 9999.0))))))) and x.spotface_depth_mm <= if(x.thread_size == "G1/8", 1.0, if(x.thread_size == "G1/4", 1.5, if(x.thread_size == "G3/8", 2.0, if(x.thread_size == "G1/2" or x.thread_size == "G3/4" or x.thread_size == "G1", 2.5, -1.0)))) and x.sealing_rz_um <= 6.3
+  say "BSPP port DIN 3852-2 (SEAL-PORT-03): spotface >= d4 (Type N/W), depth <= a1, sealing face Rz <= 6.3 um per ISO 1179-1:2013; https://www.conexa.de/en/information/technical-information/male-stud-connectors-ports/"
+}
+
+rule oil_sump_clearances {
+  for x in oil_sump
+  where x.module_mm > 0
+  check x.c_bottom_mm >= 25.0 and x.c_bottom_mm >= 1.5 * x.module_mm and x.c_wall_mm >= max(15.0, 1.5 * x.module_mm)
+  say "Oil sump clearances (SEAL-SUMP-01): bottom >= max(25 mm, 1.5*m) and wall >= max(15 mm, 1.5*m); https://cotta.com/blog/gearbox-lubrication-expert-methods-oil-selection/"
+}
+
+rule sump_slope_headspace_volume {
+  for x in oil_sump_layout
+  where x.power_kw > 0
+  check x.floor_slope_deg >= 10.0 and x.floor_slope_deg <= 15.0 and x.headspace_frac >= 0.15 and x.headspace_frac <= 0.30
+  say "Oil sump layout (SEAL-SUMP-03): floor slope 10-15 deg, air headspace 0.15-0.30; https://industrialgearboxsolutions.com/industrial-gearbox-breather-vent/"
+}
+
+rule gearbox_breather_vent {
+  for x in breather_vent
+  where x.has_vent
+  check x.internal_baffle_gap_mm >= 10.0 and x.internal_baffle_gap_mm <= 25.0 and x.external_cap_clearance_mm >= 3.0 and x.port_location == "highest_zone_non_splash"
+  say "Gearbox breather vent (SEAL-BRTH-01): baffle gap 10-25 mm, external cap clearance >= 3 mm, placed in highest non-splash zone; https://www.descase.com/wp-content/uploads/2020/04/WP1901_Precision-Lubrication-for-Industrial-Gears-2.pdf"
+}
+
+rule lip_seal_spring_orientation {
+  for x in lip_seal_install
+  where x.profile == "A" or x.profile == "AS"
+  check x.elastomer_steel_case and x.spring_centered_on_lip and x.spring_faces_oil
+  say "Lip seal spring side (LIP-001): elastomer steel L-case with garter spring facing oil per DIN 3760 / ISO 6194-1; https://oilsealfactory.com/din-3760-oil-seal-types/"
+}
+
+rule lip_seal_dust_lip {
+  for x in lip_seal_dust
+  where x.profile == "AS"
+  check x.dust_lip_faces_air and not x.dust_lip_pressure_rated
+  say "Auxiliary dust lip (LIP-002): Form AS dust lip must face atmosphere with zero pressure loading; https://oilsealfactory.com/din-3760-oil-seal-types/"
+}
+
+rule lip_seal_shaft_chamfer {
+  for x in seal_shaft_chamfer
+  where x.d2_od_mm > 0
+  check x.chamfer_deg >= 15.0 and x.chamfer_deg <= 30.0 and x.h1_mm >= if(x.d2_od_mm <= 30.0, 0.3, 0.5) and x.r_blend_mm >= 0.5 and x.sharp_burrs == 0
+  say "Shaft lead-in chamfer (LIP-003): 15-30 deg, h1 >= 0.3 (<=30) or 0.5 mm (>30), R >= 0.5, burr-free per ISO 6194-1; https://www.skf.com/group/products/industrial-seals/power-transmission-seals/radial-shaft-seals/low-cross-sectional-height/design-associated-components"
+}
+
+rule lip_seal_shaft_tolerance {
+  for x in seal_shaft_tol
+  where x.roundness_mm >= 0
+  check (x.tol_class == "h11" or x.tol_class == "g7" or x.tol_class == "h7" or x.tol_class == "h8" or x.tol_class == "h9" or x.tol_class == "j6" or x.tol_class == "k7") and x.roundness_mm <= 0.005
+  say "Shaft tolerance & roundness (LIP-006): use h11 (or g7-k7 precision) and out-of-roundness <= 0.005 mm; https://www.skf.com/group/products/industrial-seals/power-transmission-seals/radial-shaft-seals/technical-specification"
+}
+
+rule lip_seal_dynamic_runout {
+  for x in seal_runout
+  where x.rpm > 0 and x.d_shaft_mm > 0
+  check x.runout_mm <= if(x.rpm >= 3000, 0.05, if(x.rpm >= 1000, 0.15, 0.40)) and x.static_offset_mm <= if(x.d_shaft_mm <= 20.0, 0.25, 0.35)
+  say "Shaft-to-bore runout (LIP-007): dynamic <= 0.05/0.15/0.40 mm by RPM and static coaxiality per SKF; https://cdn.skfmediahub.skf.com/api/public/09433a92e9164581/pdf_preview_medium/09433a92e9164581_pdf_preview_medium.pdf"
+}
+
+rule lip_seal_bore_chamfer {
+  for x in seal_bore_chamfer
+  where x.d2_od_mm > 0
+  check x.chamfer_deg >= 15.0 and x.chamfer_deg <= 30.0 and x.h_bore_mm >= if(x.d2_od_mm <= 30.0, 0.3, 0.01 * x.d2_od_mm)
+  say "Housing bore lead-in chamfer (LIP-009): 15-30 deg, h >= 0.3 mm (<=30) or 0.01*OD (>30); https://www.skf.com/group/products/industrial-seals/power-transmission-seals/radial-shaft-seals/low-cross-sectional-height/design-associated-components"
+}
+
+rule lip_seal_bore_depth {
+  for x in seal_bore_depth
+  where x.seal_width_mm > 0
+  check x.bore_depth_mm >= x.seal_width_mm + 0.3 and x.shoulder_width_mm >= 0.5 * x.seal_width_mm
+  say "Housing bore depth & shoulder (LIP-010): depth >= b+0.3 mm and shoulder >= 0.5*b per SKF; https://www.skf.com/group/products/industrial-seals/power-transmission-seals/radial-shaft-seals/technical-specification"
+}
+
+rule oil_slinger_clearance {
+  for x in oil_slinger
+  where x.d_shaft_mm > 0 and x.d_shaft_mm <= 200.0
+  check if(x.d_shaft_mm <= 50.0, x.c_rad_mm >= 0.20 and x.c_rad_mm <= 0.40 and x.c_ax_mm >= 1.0 and x.c_ax_mm <= 2.0, x.c_rad_mm >= 0.50 and x.c_rad_mm <= 1.00 and x.c_ax_mm >= 3.0 and x.c_ax_mm <= 5.0)
+  say "Oil slinger clearance (LIP-011): <=50 mm 0.2-0.4 rad / 1-2 ax; 50-200 mm 0.5-1.0 rad / 3-5 ax per NTN; https://www.ahrinternational.com/PDF_catalogues/NTN/slgdevs.pdf"
+}
+
+rule labyrinth_seal_clearance {
+  for x in labyrinth_seal
+  where x.d_shaft_mm > 0 and x.brg_clearance_mm >= 0
+  check x.c_rad_mm >= max(0.001 * x.d_shaft_mm, 1.5 * x.brg_clearance_mm) and x.stages >= 3 and x.misalignment_deg <= 0.3
+  say "Labyrinth seal sizing (LIP-012): c_rad >= max(0.001*d, 1.5*brg_clr), >= 3 stages, <= 0.3 deg misalignment; https://rotatingmachinery.com/wp-content/uploads/2022/01/Rules-of-Thumb-Labyrinth-Seals.pdf"
+}
+
+rule cover_oil_drain_grooves {
+  for x in cover_drain_groove
+  where x.n_grooves >= 0
+  check x.n_grooves >= 2 and x.n_grooves <= 3 and x.pitch_mm >= 2.0 and x.pitch_mm <= 3.0 and x.depth_mm >= 1.0 and x.depth_mm <= 1.5 and x.helix_opposes_rotation
+  say "Bearing cover drain grooves (LIP-013): 2-3 grooves, 2-3 mm pitch, 1.0-1.5 mm deep, opposing helix; https://www.ntnglobal.com/en/products/catalog/pdf/2203E_a12.pdf"
+}
+
+rule felt_seal_din5419_taper {
+  for x in felt_seal_groove
+  where x.standard == "DIN5419" or x.standard == "custom"
+  check x.lubrication == "grease" and x.v_surface_m_s <= 4.0 and x.compression_pct >= 10.0 and x.compression_pct <= 15.0 and if(x.standard == "DIN5419", abs(x.taper_deg - 12.8) <= 0.5, x.taper_deg >= 12.0 and x.taper_deg <= 20.0)
+  say "DIN 5419 felt seal groove (LIP-014): 12.8 deg baseline taper (12-20 custom), <= 4.0 m/s, grease, 10-15% squeeze; https://www.filzwaren.at/filzprodukte/"
+}

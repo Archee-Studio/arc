@@ -1,0 +1,20 @@
+arc 0.1.0
+
+use std/hole
+use std/profile
+
+part bracket {
+  in hole_d = 11 mm
+  in plate = 8 mm
+
+  material = "S235"
+  cad = { views = ["front", "top", "left"] }
+
+  bar = angle_bar { leg = 90 mm, thickness = plate, length = 120 mm, bend = 8 mm }
+  foot_holes = hole { d = hole_d, depth = plate }
+  wall_holes = hole { d = hole_d, depth = plate }
+  join foot_holes in bar.bar.side1 { at = [25 mm, 95 mm], across = 55 mm }
+  join wall_holes in bar.bar.side6 { at = [25 mm, 95 mm], across = 35 mm }
+
+  check bar.leg - 55 mm > 2 * hole_d, "the holes sit too close to the edge"
+}

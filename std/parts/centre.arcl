@@ -1,0 +1,47 @@
+arc 0.1.0
+
+use std/bolt
+use std/screw
+
+part inline_size {
+  about = "sizes of the centre support of a coaxial housing and its cap from the two bearings it holds; casing_size works them out itself"
+  in inline: record
+  in tall: text
+  in wall: length
+  in into = "iron"
+
+  let near = max(inline.near, 40 mm)
+  let far = max(inline.far, 40 mm)
+  let r = max(near, far) / 2
+  stud = thread_size { size = tall }
+  hold = thread_hold { size = tall, into = into }
+  lug = ceil(1.6 * stud.d, 1 mm)
+  edge = ceil(1.4 * stud.d, 1 mm)
+  top = ceil(r + max(10 mm, 1.2 * wall), 1 mm)
+  half = ceil(max(r + stud.hole / 2 + 0.3 * stud.d, sqrt(max(0 mm^2, top^2 - lug^2)) + stud.washer / 2 + 3 mm), 1 mm) + edge
+  stud_into = ceil(hold.depth, 1 mm)
+  thread = ceil(stud_into + 2 * stud.pitch, 1 mm)
+  drill = ceil(thread + 5 * stud.pitch, 1 mm)
+  stud_bolt = stock_length { least = lug + 0.3 * stud.d + stud.nut + 2 * stud.pitch }
+  stud_length = stud_bolt.length
+  pin = ceil(0.5 * stud.d, 2 mm)
+  pin_bolt = stock_length { least = lug + 3 mm + 2 * pin }
+  pin_length = pin_bolt.length
+  pin_deep = pin_length - 3 mm - lug
+  pin_mid = pin + pin_deep / 50
+  apart = ceil(stud.washer / 2 + pin / 2 + 2 mm, 1 mm)
+  least = 2 * (apart + pin)
+  let most = max(apart / 2, inline.wide / 2 - stud.washer / 2 - 1 mm)
+  near_off = min(most, max(apart / 2, (inline.wide - inline.near_wide) / 2 - 5 mm))
+  far_off = min(most, max(apart / 2, (inline.wide - inline.far_wide) / 2 - 5 mm))
+  head = ceil(max(top, drill + wall), 1 mm)
+  web = min(inline.wide, max(2 * wall, inline.wide / 3))
+  bridge = wall + 6 mm
+  near_free = round(0.88 * near, 1 mm)
+  far_free = round(0.88 * far, 1 mm)
+  rise = 6 mm
+  stop = if(near == far, max(inline.wide - inline.near_wide - inline.far_wide, 6 mm), 6 mm)
+  bore = 2 * r
+  sleeve = if(near == far, 0, 1)
+  reach = if(inline.wide > 0 mm, max(sqrt(half^2 + lug^2), top, sqrt((half - edge + stud.d / 2)^2 + stud_length^2)), 0 mm)
+}

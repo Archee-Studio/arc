@@ -1,0 +1,212 @@
+arc 0.1.0
+
+use std/hole
+
+part eye_bolt {
+  about = "a lifting eye bolt, M8 to M36; join it in the top with lift = its proud"
+  in size: text
+
+  let rows = [
+    { name = "M8", d = 8 mm, outside = 36 mm, inside = 20 mm, collar = 20 mm, high = 18 mm, thick = 6 mm, length = 18 mm },
+    { name = "M10", d = 10 mm, outside = 45 mm, inside = 25 mm, collar = 25 mm, high = 22 mm, thick = 8 mm, length = 21 mm },
+    { name = "M12", d = 12 mm, outside = 54 mm, inside = 30 mm, collar = 30 mm, high = 26 mm, thick = 10 mm, length = 25 mm },
+    { name = "M16", d = 16 mm, outside = 63 mm, inside = 35 mm, collar = 35 mm, high = 30 mm, thick = 12 mm, length = 32 mm },
+    { name = "M20", d = 20 mm, outside = 72 mm, inside = 40 mm, collar = 40 mm, high = 35 mm, thick = 14 mm, length = 38 mm },
+    { name = "M24", d = 24 mm, outside = 90 mm, inside = 50 mm, collar = 50 mm, high = 45 mm, thick = 16 mm, length = 45 mm },
+    { name = "M30", d = 30 mm, outside = 108 mm, inside = 60 mm, collar = 65 mm, high = 55 mm, thick = 18 mm, length = 54 mm },
+    { name = "M36", d = 36 mm, outside = 126 mm, inside = 70 mm, collar = 75 mm, high = 65 mm, thick = 22 mm, length = 64 mm },
+  ]
+  let row = pick(rows, "name", size)
+  name = "Eye bolt " + size
+  code = size
+  cad = { whole = true }
+  proud = row.high + row.outside / 2
+
+  let wire = (row.outside - row.inside) / 4
+  let mid = (row.outside + row.inside) / 4
+  shank = cylinder { d = row.d, length = row.length, end_chamfer = row.d / 10 }
+  collar = cylinder { d = row.collar, length = row.thick }
+  ring = revolve {
+    outline = [
+      [0 mm, mid - wire, wire], [2 * wire, mid - wire, wire],
+      [2 * wire, mid + wire, wire], [0 mm, mid + wire, wire]
+    ]
+  }
+  join collar, shank
+  join ring on collar.side { at = row.thick - row.high, around = 90 deg, lift = -row.collar / 2 - wire }
+}
+
+part oil_plug {
+  about = "a hexagon drain plug (oil plug) with a collar, M16 to M36 fine thread; join it in the wall with lift = its proud"
+  in size: text
+  dossier = { why = "worn metal makes the oil dirty, so it is changed; the plug at the lowest point of the floor lets it all out" }
+
+  let rows = [
+    { name = "M16x1.5", d = 16 mm, pitch = 1.5 mm, head = 8 mm, collar = 3 mm, total = 23 mm, outside = 26 mm, across = 17 mm },
+    { name = "M20x2", d = 20 mm, pitch = 2 mm, head = 9 mm, collar = 3 mm, total = 28 mm, outside = 30 mm, across = 22 mm },
+    { name = "M22x2", d = 22 mm, pitch = 2 mm, head = 10 mm, collar = 3 mm, total = 29 mm, outside = 32 mm, across = 22 mm },
+    { name = "M27x2", d = 27 mm, pitch = 2 mm, head = 12 mm, collar = 4 mm, total = 34 mm, outside = 38 mm, across = 27 mm },
+    { name = "M30x2", d = 30 mm, pitch = 2 mm, head = 14 mm, collar = 4 mm, total = 36 mm, outside = 45 mm, across = 32 mm },
+    { name = "M33x2", d = 33 mm, pitch = 2 mm, head = 14 mm, collar = 4 mm, total = 38 mm, outside = 48 mm, across = 32 mm },
+    { name = "M36x3", d = 36 mm, pitch = 3 mm, head = 16 mm, collar = 6 mm, total = 45 mm, outside = 50 mm, across = 36 mm },
+  ]
+  let row = pick(rows, "name", size)
+  name = "Oil plug " + size
+  code = size
+  cad = { whole = true, opens = row.total / 2 + 10 mm }
+  d = row.d
+  proud = row.head + row.collar
+
+  let a = row.across / 2
+  let c = a / cos(30 deg)
+  head = extrude {
+    outline = [[c, 0 mm], [c / 2, a], [-c / 2, a], [-c, 0 mm], [-c / 2, -a], [c / 2, -a]]
+    length = row.head
+    cad = { hex = row.across }
+  }
+  collar = cylinder { d = row.outside, length = row.collar }
+  shank = cylinder { d = d, length = row.total - proud, end_chamfer = d / 10, cad = { thread = { size = "M" + d / 1 mm, pitch = row.pitch } } }
+  join head, collar, shank
+}
+
+part dipstick {
+  about = "a screwed oil level gauge (dipstick) with knurled handle and oil-gauge tip band; depth is how far the rod reaches below the wall, low and high the two oil marks above its tip"
+  in size = "M12x1.25"
+  in depth: length
+  in low = 10 mm
+  in high = 25 mm
+  dossier = { why = "the two marks and knurled band show whether the oil stands between its lowest and highest level" }
+
+  let rows = [{ name = "M12x1.25", d = 12 mm, pitch = 1.25 mm }, { name = "M16x1.5", d = 16 mm, pitch = 1.5 mm }, { name = "M20x1.5", d = 20 mm, pitch = 1.5 mm }]
+  let row = pick(rows, "name", size)
+  name = "Oil dipstick " + size
+  code = size
+  cad = { whole = true, opens = depth / 2 + 24 mm }
+  proud = 1.5 * row.d
+  let stem = row.d / 2
+  source = "our own proportions from the thread: head 1.5 d across and 1.5 d high, rod 0.5 d"
+  let signs = { depth = "l", low = "h_min", high = "h_max", proud = "h" }
+  check depth > row.d + high, "the rod is too short for its marks"
+  check high > low + 2 mm, "the high mark must be above the low mark"
+  check low > 1.5 mm, "the low mark must clear the chamfered tip"
+
+  let upper_len = depth - row.d - high
+  let band_len = high - low
+  let k = row.d / 12 mm
+  knob = cylinder { d = 1.5 * row.d, length = 6 mm * k, start_chamfer = 0.5 mm * k, cad = { knurl = "diamond" } }
+  waist = cylinder { d = row.d, length = proud - 9 mm * k, start_fillet = 3 mm * k }
+  rest = cylinder { d = 1.5 * row.d, length = 3 mm * k, start_chamfer = 1 mm * k }
+  thread = cylinder { d = row.d, length = row.d, end_chamfer = 1 mm, cad = { thread = { size = "M" + row.d / 1 mm, pitch = row.pitch } } }
+  rod = cylinder { d = stem, length = upper_len }
+  band = cylinder { d = stem, length = band_len, cad = { knurl = "diamond" } }
+  tip = cylinder { d = stem, length = low, end_chamfer = 1 mm }
+  join knob, waist, rest, thread, rod, band, tip
+  let bottom = proud + depth
+  marks = tube { d = stem + 2 mm, bore = stem - 1 mm, length = 1 mm, cut = true }
+  join marks on knob { at = [bottom - high - 0.5 mm, bottom - low - 0.5 mm] }
+}
+
+part vent {
+  about = "a vent plug (breather) that lets hot air out of a gearbox: a hexagon body with a bore, a cup around it and a lid over six side holes, so no dust falls in; join it in the cover with lift = its proud"
+  in size = "M16"
+  dossier = { why = "heat raises the pressure of the air inside; the vent lets it out, so oil does not leak at the seals and joints" }
+
+  source = "our own proportions from the thread; the six holes together open 0.15 of the area of the bore, enough for the slow breath of a warming gearbox"
+  let signs = { d = "d", proud = "h" }
+  let rows = [
+    { name = "M10", d = 10 mm, pitch = 1.5 mm },
+    { name = "M12", d = 12 mm, pitch = 1.75 mm },
+    { name = "M16", d = 16 mm, pitch = 2 mm },
+    { name = "M20", d = 20 mm, pitch = 2.5 mm },
+    { name = "M24", d = 24 mm, pitch = 3 mm },
+    { name = "M27x2", d = 27 mm, pitch = 2 mm },
+  ]
+  let row = pick(rows, "name", size)
+  name = "Vent " + size
+  code = size
+  d = row.d
+  let lid = round(0.25 * d, 0.5 mm)
+  let wide = round(0.6 * d, 0.5 mm)
+  let neck = max(1 mm, round(0.1 * d, 0.5 mm))
+  let a = round(0.6 * d, 0.5 mm)
+  let c = a / cos(30 deg)
+  let open = max(1.5 mm, round(0.12 * d, 0.5 mm))
+  let start = round(0.15 * d, 0.5 mm)
+  let hollow = round(0.4 * d, 0.5 mm)
+  let bore = round(0.5 * d, 0.5 mm)
+  let inner = round(0.7 * d, 0.5 mm)
+  let over = round(1.2 * d, 0.5 mm)
+  proud = 2 * lid + wide + neck
+
+  top = cylinder { d = round(1.4 * d, 0.5 mm), length = lid, cad = { knurl = "diamond" } }
+  cup = cylinder { d = over, length = wide }
+  collar = cylinder { d = d, length = neck }
+  hexagon = extrude { length = lid, outline = [[c, 0 mm], [c / 2, a], [-c / 2, a], [-c, 0 mm], [-c / 2, -a], [c / 2, -a]] }
+  thread = cylinder { d = d, length = wide, end_chamfer = 1 mm, cad = { thread = { size = "M" + d / 1 mm, pitch = row.pitch } } }
+  join top, cup, collar, hexagon, thread
+  pipe = hole { d = bore, depth = proud + wide - start - hollow + 1 mm }
+  join pipe in thread.end
+  room = cylinder { d = inner, length = hollow, cut = true }
+  join room on top { at = start }
+  pins = hole { d = open, depth = (over - inner) / 2 + 1 mm }
+  join pins in cup.side { at = (start + hollow - lid) / 2, around = [0 deg, 60 deg, 120 deg, 180 deg, 240 deg, 300 deg] }
+}
+part inspection_size {
+  about = "inspection cover sizes for an opening this long: the opening, the cover and its screws, one in the middle of each short side and the rest along the long sides"
+  in opening: length
+
+  source = "our own proportions: the opening two thirds as wide as long, the screws midway between the opening and the edge of the cover, room for a washer on both sides"
+  let signs = { long = "A", wide = "B", length = "A_1", width = "B_1", across = "K", round = "R" }
+
+  let rows = [
+    { upto = 80 mm, screw = "M6", d = 6 mm, pair = 0 }, { upto = 100 mm, screw = "M8", d = 8 mm, pair = 0 },
+    { upto = 150 mm, screw = "M8", d = 8 mm, pair = 0 }, { upto = 200 mm, screw = "M10", d = 10 mm, pair = 1 },
+  ]
+  let row = pick(rows, "upto", opening)
+  long = row.upto
+  wide = floor(0.66 * long, 5 mm)
+  let edge = ceil(2.5 * row.d, 1 mm)
+  length = long + 2 * edge
+  width = wide + 2 * edge
+  across = wide + edge
+  screw = row.screw
+  ends = (long + edge) / 2
+  let side = row.pair * floor(long / 3, 5 mm)
+  places = if(row.pair == 1, [-side, side], [0 mm])
+  let mid = length / 2
+  long_at = if(row.pair == 1, [mid - side, mid + side], [mid])
+  end_at = [mid - ends, mid + ends]
+  round = 1.6 * row.d
+}
+
+part inspection_cover {
+  about = "the plate that closes the inspection opening (sight hole) of a gearbox, with its screw holes and a hole for the vent; opening is the length of the hole it covers"
+  in opening = 100 mm
+  in thickness = 6 mm
+  in vent_d = 16 mm
+  dossier = { why = "the opening on top shows the mesh during assembly and lets oil in; the cover closes it and carries the vent" }
+
+  size = inspection_size { opening = opening }
+  name = "Inspection cover " + opening / 1 mm
+  material = "S235"
+  let d = if(size.screw == "M6", 6.6 mm, if(size.screw == "M8", 9 mm, 11 mm))
+  cad = { opens = [size.length / 2 + 14 mm, 48 mm, thickness / 2 + 30 mm] }
+  plate = block { length = thickness, width = size.length, height = size.width, round = size.round }
+  screws = hole { d = d, depth = thickness }
+  middle = cylinder { d = vent_d, length = thickness, cut = true, cad = { thread = { size = "M" + vent_d / 1 mm, pitch = 2 mm } } }
+  join screws in plate.start { at = size.places, across = [-size.across / 2, size.across / 2] }
+  end_screws = hole { d = d, depth = thickness }
+  join end_screws in plate.start { at = [-size.ends, size.ends] }
+  join middle in plate.start
+}
+
+part plug_ring {
+  in d: length
+  in thick = 2 mm
+  dossier = { why = "the ring under the plug seals the thread" }
+
+  name = "Sealing ring " + d / 1 mm
+  code = "" + d / 1 mm + "x" + 1.5 * d / 1 mm + "x" + thick / 1 mm
+  material = "copper"
+  ring = tube { d = 1.5 * d, bore = d + 0.5 mm, length = thick }
+}

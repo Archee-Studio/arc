@@ -1,0 +1,26 @@
+arc 0.1.0
+
+part usual_efficiency {
+  about = "the usual efficiency of one belt, chain, gear pair, worm, bearing pair or coupling, to choose a motor before the parts are known: element is belt, chain, gears, bevel gears, worm 1 start, worm 2 starts, worm 4 starts, rolling bearings (one pair) or coupling; open is true without a housing; low to high is the range of the source, and efficiency is its low end, so the motor is never too small; multiply one for each element the power passes, one for each shaft's bearing pair; once a worm has its sizes take the efficiency of worm_mesh"
+  in element: text
+  in open = element == "belt"
+
+  source = "S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, table 3.1; its worm ranges are by ratio, over 30 for 1 start, 14 to 30 for 2 and 8 to 14 for 4"
+  let signs = { low = "eta_min", high = "eta_max", efficiency = "eta" }
+  let rows = [
+    { name = "belt", low = 0, high = 0, open_low = 0.95, open_high = 0.97 },
+    { name = "chain", low = 0.95, high = 0.97, open_low = 0.9, open_high = 0.93 },
+    { name = "gears", low = 0.96, high = 0.97, open_low = 0.93, open_high = 0.95 },
+    { name = "bevel gears", low = 0.95, high = 0.97, open_low = 0.92, open_high = 0.94 },
+    { name = "worm 1 start", low = 0.7, high = 0.75, open_low = 0, open_high = 0 },
+    { name = "worm 2 starts", low = 0.8, high = 0.85, open_low = 0, open_high = 0 },
+    { name = "worm 4 starts", low = 0.85, high = 0.95, open_low = 0, open_high = 0 },
+    { name = "rolling bearings", low = 0.99, high = 0.995, open_low = 0, open_high = 0 },
+    { name = "coupling", low = 0.98, high = 0.98, open_low = 0.98, open_high = 0.98 },
+  ]
+  let row = pick(rows, "name", element)
+  low = if(open, row.open_low, row.low)
+  high = if(open, row.open_high, row.high)
+  efficiency = low
+  check low > 0, "the source gives no value for this element with this `open`; leave `open` out"
+}

@@ -1,0 +1,57 @@
+arc 0.1.0
+
+part toggle {
+  about = "a symmetric toggle linkage near dead center with exact mechanical advantage, clamping force, over-center travel, and 3D twin links with pivot and stop pins"
+  in link_a: length
+  in link_b: length
+  in lock_angle = 2 deg
+  in input_force: force
+  in width: length
+  in thickness: length
+  in pin_d: length
+
+  name = "Toggle linkage " + link_a / 1 mm + "/" + link_b / 1 mm
+  let safe_angle = if(lock_angle > 0 deg, lock_angle, 1 deg)
+  let raw_sin_beta = (link_a / max(link_b, 0.001 mm)) * sin(safe_angle)
+  let safe_sin_beta = min(max(raw_sin_beta, -0.999999), 0.999999)
+  let beta = asin(safe_sin_beta)
+  ma = if(lock_angle > 0 deg, 1 / (tan(safe_angle) + tan(beta)), 0)
+  clamp_force = input_force * ma
+  span_dead_center = link_a + link_b
+  let knee_y = link_a * cos(lock_angle)
+  let knee_z = link_a * sin(lock_angle)
+  let end_y = knee_y + link_b * cos(beta)
+  let end_z = knee_z - link_b * sin(beta)
+  span_at_lock = end_y
+  over_center_travel = span_dead_center - span_at_lock
+
+  check link_a > 0 mm and link_b > 0 mm, "link lengths must be positive"
+  check lock_angle > 0 deg, "lock angle must be positive"
+  check lock_angle <= 10 deg, "lock angle must be at most 10 degrees"
+  check abs(raw_sin_beta) < 1, "link b is too short to reach zero vertical offset at this lock angle"
+  check input_force > 0 N, "input force must be positive"
+  check width > pin_d, "link width must exceed pin diameter"
+  check thickness > 0 mm, "link thickness must be positive"
+  check pin_d > 0 mm, "pin diameter must be positive"
+  check over_center_travel >= 0 mm, "over-center travel must be non-negative"
+
+  let r = width / 2
+  arm_a = extrude {
+    length = thickness
+    outline = [{ at = [0 mm, 0 mm], r = r }, { at = [knee_y, knee_z], r = r }]
+  }
+  arm_b = extrude {
+    length = thickness
+    outline = [{ at = [knee_y, knee_z], r = r }, { at = [end_y, end_z], r = r }]
+  }
+  pin_start = cylinder { d = pin_d, length = thickness }
+  pin_knee = cylinder { d = pin_d, length = 2 * thickness }
+  pin_end = cylinder { d = pin_d, length = thickness }
+  stop_pin = cylinder { d = pin_d, length = 2 * thickness }
+
+  join arm_b on arm_a { at = thickness }
+  join pin_start on arm_a { at = 0 mm, overlap = true }
+  join pin_knee on arm_a { at = 0 mm, across = knee_y, lift = knee_z, overlap = true }
+  join pin_end on arm_a { at = thickness, across = end_y, lift = end_z, overlap = true }
+  join stop_pin on arm_a { at = 0 mm, across = knee_y, lift = knee_z + width / 2 + pin_d * 0.6 }
+}

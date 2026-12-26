@@ -1,0 +1,16 @@
+arc 0.1.0
+
+use std/screw
+
+export part ring(d: length, bore: length, width: length, circle: length, places: number, screw: text, thread: length) {
+  name = "Joint ring"
+  about = "the face of the joint housing the arm is screwed to"
+  material = "6061-T6"
+  density = 2700 kg/m^3 assumed "aluminium alloy 6061"
+
+  body = tube { d = d, bore = bore, length = width, start_chamfer = 0.5 mm, end_chamfer = 0.5 mm }
+  holes = tapped_hole { size = screw, thread = thread }
+  join holes in body.start { across = circle / 2, count = places }
+
+  cad = { views = ["section", "left"], general = "ISO 2768-mK", roughness = "Ra 3.2", notes = ["Break sharp edges"] }
+}

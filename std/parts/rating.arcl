@@ -1,0 +1,8 @@
+arc 0.1.0
+
+part rating_row {
+  in size: text
+
+  let rows = table("bearing.tsv")
+  row = pick(rows, "name", size)
+}

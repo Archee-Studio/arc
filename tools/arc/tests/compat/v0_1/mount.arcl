@@ -1,0 +1,18 @@
+arc 0.1.0
+
+use ./collar
+
+part mount {
+  in plate_w = 80 mm
+  in plate_t = 12 mm
+
+  material = "S235"
+  base = block { length = plate_w, width = plate_w, height = plate_t }
+  bore = cylinder { d = 40 mm, length = plate_t, cut = true }
+  ring = collar { d = 48 mm, bore = 40 mm }
+  join bore in base.top { centred = true }
+  join ring on base.top { centred = true }
+
+  cad = { views = ["front", "top", "left"] }
+  check plate_w > ring.d, "plate must be wider than the collar"
+}

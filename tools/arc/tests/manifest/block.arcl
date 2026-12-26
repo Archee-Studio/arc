@@ -1,0 +1,5 @@
+part block {
+  width = 40 mm
+  body = cylinder { d = width, length = 20 mm }
+  check width >= 20 mm
+}

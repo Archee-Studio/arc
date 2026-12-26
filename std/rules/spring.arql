@@ -1,0 +1,57 @@
+arc 0.1.0
+
+rule spring_index_range {
+  for x in helical_spring
+  where x.wire_d > 0
+  check (x.mean_d / x.wire_d) >= 4.0 and (x.mean_d / x.wire_d) <= 12.0
+  say "Spring index (SPRING-01): keep C = D/d in 4..12 (optimal 6..9) to avoid coiling cracks or tangling; https://www.norenspring.com/news/compression-spring-design-guide/"
+}
+
+rule spring_wahl_stress_check {
+  for x in helical_spring
+  where x.kind == "compression" and x.max_force > 0
+  check x.tau_corrected <= x.tau_allow
+  say "Spring Wahl stress (SPRING-02): apply Kw = (4C-1)/(4C-4)+0.615/C for inner-coil max shear stress; https://www.philadelphia.edu.jo/academics/mgogazeh/uploads/DESIGN%202%20CH10.pdf"
+}
+
+rule spring_buckling_slenderness {
+  for x in helical_spring
+  where x.kind == "compression" and not x.guided and x.mean_d > 0
+  check (x.free_len / x.mean_d) <= 2.6
+  say "Spring buckling (SPRING-03): unguided L0/D > 2.6 risks buckling; shorten spring, increase D, or add guide; https://www.norenspring.com/news/compression-spring-design-guide/"
+}
+
+rule spring_clash_allowance {
+  for x in helical_spring
+  where x.kind == "compression"
+  check x.min_working_len >= x.solid_len + 0.10 * x.max_deflection
+  say "Spring clash allowance (SPRING-04): keep L2 >= Ls + 10-15% of max deflection; https://docs.mint.gg/guides/cad-helical-compression-spring-wire-diameter-index-and-solid-height-guide"
+}
+
+rule spring_surge_separation {
+  for x in helical_spring
+  where x.forcing_hz > 0
+  check x.surge_hz >= 13.0 * x.forcing_hz
+  say "Spring surge resonance (SPRING-05): natural surge frequency must be >= 13x the forcing frequency; https://www.norenspring.com/news/spring-natural-frequency/"
+}
+
+rule spring_extension_hook_stress {
+  for x in extension_spring
+  where x.hook_radius_r1 > 0
+  check x.hook_sigma_a <= x.hook_sigma_allow
+  say "Extension hook stress (SPRING-06): check curved-beam hook bending factor (K)_A; sharp bends snap hooks first; https://point32.com/jenkins_he/documents/SpringsCh10ExtensionTorsionsprings.pdf"
+}
+
+rule spring_closed_end_coils {
+  for x in helical_spring
+  where x.end_type == "closed_and_ground"
+  check x.total_coils >= x.active_coils + 2.0
+  say "Spring end coils (SPRING-07): closed-end springs have nt = n + 2 total coils; https://mechanics.ju.se/MachineElements/springs.html"
+}
+
+rule spring_en13906_part_check {
+  for x in helical_spring
+  where x.is_cold_coiled
+  check x.standard_part == "EN-13906-1" or x.standard_part == "EN-13906-2" or x.standard_part == "EN-13906-3"
+  say "Spring standard (SPRING-08): map to EN 13906-1 (comp), -2 (ext), or -3 (torsion) + EN 10270-1 wire; https://axomek.com/calculations/spring-calculation-en-13906/"
+}

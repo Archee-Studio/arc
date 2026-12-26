@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule steel_uncorrected_endurance {
+  for x in steel_endurance_base
+  where x.s_ut_mpa > 0
+  check abs(x.s_e_prime_mpa - if(x.s_ut_mpa <= 1400.0, 0.5 * x.s_ut_mpa, 700.0)) <= max(0.5, 0.01 * if(x.s_ut_mpa <= 1400.0, 0.5 * x.s_ut_mpa, 700.0))
+  say "Steel endurance limit (FAT-001): S_e_prime must match 0.5*S_ut (cap 700 MPa at S_ut > 1400 MPa) per Shigley Ch. 6; https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule aluminum_finite_fatigue_strength {
+  for x in aluminum_fatigue_limit
+  where x.s_ut_mpa > 0 and x.s_f_5e8_mpa > 0
+  check not x.has_true_endurance_limit and x.s_f_5e8_mpa <= min(0.40 * x.s_ut_mpa, 160.0)
+  say "Aluminum 5e8 strength (FAT-002): aluminum has no true endurance knee and S_f_5e8 <= min(0.40*S_ut, 160 MPa); https://mstech.se/en/insights/fatigue-strength-and-endurance-limit"
+}
+
+rule marin_endurance_product {
+  for x in marin_endurance
+  where x.k_a > 0 and x.k_b > 0 and x.k_c > 0 and x.k_d > 0 and x.k_e > 0 and x.k_f > 0 and x.s_e_prime_mpa > 0
+  check abs(x.s_e_mpa - (x.k_a * x.k_b * x.k_c * x.k_d * x.k_e * x.k_f * x.s_e_prime_mpa)) <= max(0.5, 0.01 * (x.k_a * x.k_b * x.k_c * x.k_d * x.k_e * x.k_f * x.s_e_prime_mpa))
+  say "Marin endurance limit (FAT-003): S_e must match k_a*k_b*k_c*k_d*k_e*k_f*S_e_prime per Shigley Ch. 6; https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule marin_surface_factor {
+  for x in marin_surface
+  where x.s_ut_mpa > 0 and (x.finish == "ground" or x.finish == "machined_cold_drawn" or x.finish == "hot_rolled" or x.finish == "as_forged")
+  check abs(x.k_a - (if(x.finish == "ground", 1.58, if(x.finish == "machined_cold_drawn", 4.51, if(x.finish == "hot_rolled", 57.7, 272.0))) * (x.s_ut_mpa^if(x.finish == "ground", -0.085, if(x.finish == "machined_cold_drawn", -0.265, if(x.finish == "hot_rolled", -0.718, -0.995)))))) <= 0.01
+  say "Marin surface factor k_a (FAT-004): mismatch with a*S_ut^b per Shigley Ch. 6 Table 6-2 (SI MPa); https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule marin_size_factor {
+  for x in marin_size
+  where (x.load == "axial" or x.load == "bending" or x.load == "torsion") and x.d_mm >= 2.79 and x.d_mm <= 254.0
+  check abs(x.k_b - if(x.load == "axial", 1.0, if(x.d_mm <= 51.0, 1.24 * (x.d_mm^-0.107), 1.51 * (x.d_mm^-0.157)))) <= 0.01
+  say "Marin size factor k_b (FAT-005): mismatch with axial 1.0, 1.24*d^-0.107 (<=51 mm), or 1.51*d^-0.157 (>51 mm) per Shigley Eq. 6-20; https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule marin_load_factor {
+  for x in marin_load
+  where x.load == "bending" or x.load == "axial" or x.load == "torsion" or x.load == "combined"
+  check abs(x.k_c - if(x.load == "axial", 0.85, if(x.load == "torsion", 0.59, 1.0))) <= 0.005
+  say "Marin load factor k_c (FAT-006): mismatch with bending/combined 1.0, axial 0.85, or torsion 0.59 per Shigley Eq. 6-26; https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule marin_temperature_factor {
+  for x in marin_temperature
+  where x.t_f <= 1000.0
+  check abs(x.k_d - if(x.t_f <= 70.0, 1.0, 0.975 + 0.000432 * x.t_f - 0.00000115 * (x.t_f^2) + 0.00000000104 * (x.t_f^3) - 0.000000000000595 * (x.t_f^4))) <= 0.01
+  say "Marin temp factor k_d (FAT-007): mismatch with Shigley Table 6-4 / Eq. 6-27 polynomial up to 1000 F; https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule marin_reliability_factor {
+  for x in marin_reliability
+  where x.reliability_pct == 50 or x.reliability_pct == 90 or x.reliability_pct == 99 or x.reliability_pct == 99.9 or x.reliability_pct == 99.99
+  check abs(x.k_e - if(x.reliability_pct == 50, 1.0, if(x.reliability_pct == 90, 0.897, if(x.reliability_pct == 99, 0.814, if(x.reliability_pct == 99.9, 0.753, 0.702))))) <= 0.005
+  say "Marin reliability k_e (FAT-008): mismatch with Shigley Table 6-5 (50%=1.0, 90%=0.897, 99%=0.814, 99.9%=0.753, 99.99%=0.702); https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule neuber_notch_sensitivity {
+  for x in neuber_notch
+  where x.s_ut_mpa >= 340.0 and x.s_ut_mpa <= 1700.0 and x.r_mm > 0
+  check abs(x.q - (1.0 / (1.0 + (1.24 - 0.00225 * x.s_ut_mpa + 0.0000016 * (x.s_ut_mpa^2) - 0.000000000411 * (x.s_ut_mpa^3)) / sqrt(x.r_mm)))) <= 0.015
+  say "Neuber sensitivity q (FAT-009): mismatch with 1/(1 + sqrt(a)/sqrt(r)) per Shigley Eq. 6-34/6-35; https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule fatigue_notch_factor {
+  for x in fatigue_notch_factor
+  where x.q >= 0 and x.q <= 1.0 and x.k_t >= 1.0
+  check x.k_f >= 1.0 and x.k_f <= x.k_t and abs(x.k_f - (1.0 + x.q * (x.k_t - 1.0))) <= 0.01
+  say "Fatigue notch factor K_f (FAT-010): require 1.0 <= K_f <= K_t and K_f = 1 + q*(K_t - 1) per Shigley Eq. 6-31; https://www.secs.oakland.edu/~latcha/me486/BN10/Chap06_10e.pdf"
+}
+
+rule goodman_infinite_life {
+  for x in goodman_check
+  where x.k_f >= 1.0 and x.sigma_a_mpa >= 0 and x.sigma_m_mpa >= 0 and (x.sigma_a_mpa > 0 or x.sigma_m_mpa > 0) and x.s_e_mpa > 0 and x.s_ut_mpa > 0 and x.n_f_req > 0
+  check (1.0 / ((x.k_f * x.sigma_a_mpa) / x.s_e_mpa + (x.k_f * x.sigma_m_mpa) / x.s_ut_mpa)) >= x.n_f_req
+  say "Modified Goodman check (FAT-011): fatigue factor n_f = 1/(Kf*sa/Se + Kf*sm/Sut) below required n_f_req; http://www.unm.edu/~bgreen/ME360/Fatigue%20-%20A%20&%20M.pdf"
+}
+
+rule langer_static_yield {
+  for x in langer_yield_check
+  where x.k_f >= 1.0 and x.sigma_a_mpa >= 0 and x.sigma_m_mpa >= 0 and (x.sigma_a_mpa > 0 or x.sigma_m_mpa > 0) and x.s_y_mpa > 0 and x.n_y_req > 0
+  check (x.s_y_mpa / (x.k_f * x.sigma_a_mpa + x.k_f * x.sigma_m_mpa)) >= x.n_y_req and abs(x.n_gov - min(x.n_f, x.s_y_mpa / (x.k_f * x.sigma_a_mpa + x.k_f * x.sigma_m_mpa))) <= 0.01
+  say "Langer yield check (FAT-012): n_y = Sy/(Kf*sa + Kf*sm) below n_y_req or n_gov != min(n_f, n_y); http://www.unm.edu/~bgreen/ME360/Fatigue%20-%20A%20&%20M.pdf"
+}
+
+rule palmgren_miner_damage {
+  for x in miner_damage_sum
+  where x.d_sum >= 0 and (x.code == "theoretical" or x.code == "conservative" or x.code == "bs7608_welded" or x.code == "fkm_non_welded")
+  check x.d_sum <= if(x.code == "fkm_non_welded", 0.3, if(x.code == "bs7608_welded", 0.5, if(x.code == "conservative", 0.7, 1.0)))
+  say "Palmgren-Miner damage (FAT-013): D exceeds theoretical (1.0), conservative (0.7), BS 7608 welded (0.5), or FKM non-welded (0.3); https://www.quadco.engineering/en/know-how/an-overview-of-the-palmgren-miner-rule.htm"
+}

@@ -1,9 +1,261 @@
 [workspace]
-members = []
+members = [
+    "compiler/*",
+    "engines/*",
+    "files/*",
+    "tools/arc",
+    "tools/lsp",
+    "tools/mcp",
+    "tools/python",
+]
+default-members = ["tools/arc"]
 resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100"
 license = "Apache-2.0"
 repository = "https://github.com/Archee-Studio/arc"
+
+[workspace.dependencies]
+acadrust = "0.6.9"
+arc = { path = "tools/arc", version = "0.1.0" }
+arc-aec = { path = "engines/aec", version = "0.1.0" }
+arc-bim = { path = "engines/bim", version = "0.1.0" }
+arc-bom = { path = "engines/bom", version = "0.1.0" }
+arc-cad = { path = "engines/cad", version = "0.1.0" }
+arc-cae = { path = "engines/cae", version = "0.1.0" }
+arc-cam = { path = "engines/cam", version = "0.1.0" }
+arc-cfd = { path = "engines/cfd", version = "0.1.0" }
+arc-circuit = { path = "files/circuit", version = "0.1.0" }
+arc-design = { path = "compiler/design", version = "0.1.0" }
+arc-dfa = { path = "engines/dfa", version = "0.1.0" }
+arc-dfm = { path = "engines/dfm", version = "0.1.0" }
+arc-dossier = { path = "engines/dossier", version = "0.1.0" }
+arc-drawing = { path = "files/drawing", version = "0.1.0" }
+arc-eco = { path = "engines/eco", version = "0.1.0" }
+arc-eda = { path = "engines/eda", version = "0.1.0" }
+arc-geom = { path = "compiler/geom", version = "0.1.0" }
+arc-lsp = { path = "tools/lsp", version = "0.1.0" }
+arc-mbd = { path = "engines/mbd", version = "0.1.0" }
+arc-mcp = { path = "tools/mcp", version = "0.1.0" }
+arc-mesh = { path = "compiler/mesh", version = "0.1.0" }
+arc-model = { path = "files/model", version = "0.1.0" }
+arc-prove = { path = "compiler/prove", version = "0.1.0" }
+arc-rules = { path = "compiler/rules", version = "0.1.0" }
+arc-scan = { path = "files/scan", version = "0.1.0" }
+arc-simulation = { path = "files/simulation", version = "0.1.0" }
+arc-solid = { path = "compiler/solid", version = "0.1.0" }
+arc-solve = { path = "compiler/solve", version = "0.1.0" }
+arc-syntax = { path = "compiler/syntax", version = "0.1.0" }
+blake3 = "1.8.5"
+brotli = { version = "9.1", default-features = false, features = ["std"] }
+ciborium = "0.2.2"
+clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions", "derive", "env"] }
+crossbeam-channel = "0.5.17"
+flate2 = "1.1"
+lsp-server = "0.10.0"
+lsp-types = "0.97.0"
+mimalloc = "0.1"
+num-rational = "=0.4.2"
+pdf-writer = "0.15"
+png = "0.18"
+proptest = "1"
+pyo3 = { version = "0.30.1", features = ["abi3-py312"] }
+rayon = "1.12"
+rkyv = { version = "0.8", features = ["pointer_width_32", "bytecheck"] }
+robust = "1.2.0"
+rstar = "0.14.0"
+ruzstd = "0.9.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11.3"
+stacker = "0.1.25"
+tempfile = "3"
+thiserror = "2"
+ttf-parser = "0.25"
+unicode-normalization = "0.1.26"
+vello_cpu = { version = "0.5", default-features = false, features = ["std", "u8_pipeline"] }
+wasm-bindgen = "0.2"
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zstd = "0.14"
+
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+unused_workspace_dependencies = "deny"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unimplemented = "warn"
+todo = "warn"
+dbg_macro = "warn"
+indexing_slicing = "warn"
+get_unwrap = "warn"
+panic_in_result_fn = "warn"
+mem_forget = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+implicit_clone = "warn"
+assigning_clones = "warn"
+format_push_string = "warn"
+rc_buffer = "warn"
+string_add = "warn"
+wildcard_imports = "warn"
+map_err_ignore = "warn"
+let_underscore_must_use = "warn"
+unused_result_ok = "warn"
+float_cmp = "warn"
+cognitive_complexity = "warn"
+as_conversions = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+
+[profile.dev]
+debug = 1
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.test]
+debug = 1
+
+[profile.test.package."*"]
+debug = 0
+
+[profile.release]
+opt-level = "z"
+lto = "thin"
+codegen-units = 16
+panic = "abort"
+strip = true
+
+[profile.dev.package.arc-solid]
+opt-level = 2
+
+[profile.dev.package.arc-cad]
+opt-level = 2
+
+[profile.dev.package.arc-mesh]
+opt-level = 2
+
+[profile.dev.package.boolmesh]
+opt-level = 3
+
+[profile.dev.package.blake3]
+opt-level = 2
+
+[profile.dev.package.sha2]
+opt-level = 2
+
+[profile.dev.package.acadrust]
+opt-level = 2
+
+[profile.dev.package.rstar]
+opt-level = 2
+
+[profile.dev.package.serde_json]
+opt-level = 2
+
+[profile.dev.package.rayon]
+opt-level = 2
+
+[profile.release.package.arc]
+opt-level = 3
+
+[profile.release.package.arc-syntax]
+opt-level = 3
+
+[profile.release.package.arc-design]
+opt-level = 3
+
+[profile.release.package.arc-rules]
+opt-level = 3
+
+[profile.release.package.arc-drawing]
+opt-level = 3
+
+[profile.release.package.arc-lsp]
+opt-level = 3
+
+[profile.release.package.arc-solid]
+opt-level = 3
+
+[profile.release.package.arc-cad]
+opt-level = 3
+
+[profile.release.package.arc-mesh]
+opt-level = 3
+
+[profile.release.package.arc-cae]
+opt-level = 3
+
+[profile.release.package.arc-cam]
+opt-level = 3
+
+[profile.release.package.arc-cfd]
+opt-level = 3
+
+[profile.release.package.arc-dfm]
+opt-level = 3
+
+[profile.release.package.boolmesh]
+opt-level = 3
+
+[profile.release.package.rayon]
+opt-level = 3
+
+[profile.release.package.rayon-core]
+opt-level = 3
+
+[profile.release.package.hashbrown]
+opt-level = 3
+
+[profile.release.package.foldhash]
+opt-level = 3
+
+[profile.release.package.blake3]
+opt-level = 3
+
+[profile.release.package.robust]
+opt-level = 3
+
+[profile.release.package.rstar]
+opt-level = 3
+
+[profile.release.package.ciborium]
+opt-level = 3
+
+[profile.release.package.ciborium-ll]
+opt-level = 3
+
+[profile.release.package.arc-geom]
+opt-level = 3
+
+[profile.release.package.serde_json]
+opt-level = 3
+
+[profile.release.package.indexmap]
+opt-level = 3
+
+[profile.release.package.acadrust]
+opt-level = "s"

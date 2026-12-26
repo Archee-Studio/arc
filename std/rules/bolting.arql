@@ -1,0 +1,78 @@
+arc 0.1.0
+
+rule iso898_property_class_table {
+  for x in steel_bolt
+  where x.property_class == "4.6" or x.property_class == "5.8" or x.property_class == "8.8" or x.property_class == "10.9" or x.property_class == "12.9"
+  check x.rm_mpa >= if(x.property_class == "4.6", 400, if(x.property_class == "5.8", 520, if(x.property_class == "8.8", if(x.d_mm <= 16, 800, 830), if(x.property_class == "10.9", 1040, 1220)))) and x.sp_mpa == if(x.property_class == "4.6", 225, if(x.property_class == "5.8", 380, if(x.property_class == "8.8", if(x.d_mm <= 16, 580, 600), if(x.property_class == "10.9", 830, 970))))
+  say "Steel bolt class (ISO-898-01): Rm/Sp mismatches EN ISO 898-1:2013 property class; https://www.nfgab.com/technology-quality/technical-pages/mechanical-properties-for-fasteners/mechanical-properties-screws-and-studs-en-iso-898-1-2013"
+}
+
+rule iso898_class_88_size_split {
+  for x in steel_bolt
+  where x.property_class == "8.8"
+  check (x.d_mm <= 16 and x.sp_mpa == 580) or (x.d_mm > 16 and x.sp_mpa == 600)
+  say "Class 8.8 split (ISO-898-02): wrong proof stress across 16 mm boundary (580 vs 600 MPa); https://www.nfgab.com/technology-quality/technical-pages/mechanical-properties-for-fasteners/mechanical-properties-screws-and-studs-en-iso-898-1-2013"
+}
+
+rule iso898_hardness_elongation {
+  for x in steel_bolt
+  where x.property_class == "8.8" or x.property_class == "10.9" or x.property_class == "12.9"
+  check x.hrc >= if(x.property_class == "8.8", if(x.d_mm <= 16, 22, 23), if(x.property_class == "10.9", 32, 39)) and x.hrc <= if(x.property_class == "8.8", if(x.d_mm <= 16, 32, 34), if(x.property_class == "10.9", 39, 44))
+  say "Bolt hardness HRC (ISO-898-03): outside ISO 898-1 window (hydrogen embrittlement risk if too hard); https://www.nfgab.com/technology-quality/technical-pages/mechanical-properties-for-fasteners/mechanical-properties-screws-and-studs-en-iso-898-1-2013"
+}
+
+rule iso3506_stainless_strength {
+  for x in stainless_bolt
+  where x.steel_group == "A2" or x.steel_group == "A4"
+  check x.rmf_mpa >= if(x.class_num == 50, 500, if(x.class_num == 70, 700, if(x.class_num == 80, 800, if(x.class_num == 100, 1000, 99999)))) and x.rpf_mpa >= if(x.class_num == 50, 210, if(x.class_num == 70, 450, if(x.class_num == 80, 600, if(x.class_num == 100, 800, 99999))))
+  say "Stainless bolt strength (ISO-3506-01): mismatches ISO 3506-1:2020 class (A2/A4 50/70/80/100); https://andrewsfasteners.uk/standards/mechanical-properties-for-austenitic-stainless-steel/"
+}
+
+rule stainless_galling_lubricant_guard {
+  for x in bolted_joint
+  where (x.bolt_material == "A2-70" or x.bolt_material == "A4-70" or x.bolt_material == "A4-80") and (x.nut_material == "A2" or x.nut_material == "A4")
+  check x.has_anti_seize and x.yield_utilization <= 0.70
+  say "Stainless galling (ISO-3506-02): A2/A4 stainless joint mandates anti-seize and <=70% yield utilisation; https://cballast.com/pdfs/guides/bolt-tightening-torque-preload-metric-8-8-10-9-12-9-stainless-vdi-2230.pdf"
+}
+
+rule vdi2230_tightening_torque {
+  for x in bolted_joint
+  where (x.bolt_class == "8.8" or x.bolt_class == "10.9" or x.bolt_class == "12.9") and (x.mu == 0.12 or x.mu == 0.14) and (x.thread == "M6" or x.thread == "M8" or x.thread == "M10" or x.thread == "M12" or x.thread == "M16" or x.thread == "M20" or x.thread == "M24")
+  check abs(x.torque_nm / if(x.bolt_class == "8.8", if(x.mu == 0.12, if(x.thread == "M6", 9.5, if(x.thread == "M8", 23, if(x.thread == "M10", 46, if(x.thread == "M12", 79, if(x.thread == "M16", 195, if(x.thread == "M20", 390, 670)))))), if(x.thread == "M6", 10.6, if(x.thread == "M8", 26, if(x.thread == "M10", 51, if(x.thread == "M12", 87, if(x.thread == "M16", 215, if(x.thread == "M20", 430, 740))))))), if(x.bolt_class == "10.9", if(x.mu == 0.12, if(x.thread == "M6", 14.0, if(x.thread == "M8", 34, if(x.thread == "M10", 68, if(x.thread == "M12", 117, if(x.thread == "M16", 280, if(x.thread == "M20", 560, 960)))))), if(x.thread == "M6", 15.5, if(x.thread == "M8", 37, if(x.thread == "M10", 74, if(x.thread == "M12", 128, if(x.thread == "M16", 315, if(x.thread == "M20", 615, 1050))))))), if(x.mu == 0.12, if(x.thread == "M6", 16.5, if(x.thread == "M8", 40, if(x.thread == "M10", 79, if(x.thread == "M12", 135, if(x.thread == "M16", 330, if(x.thread == "M20", 650, 1120)))))), if(x.thread == "M6", 18.2, if(x.thread == "M8", 44, if(x.thread == "M10", 87, if(x.thread == "M12", 149, if(x.thread == "M16", 370, if(x.thread == "M20", 720, 1230))))))))) - 1.0) <= 0.05
+  say "VDI 2230 torque (VDI-2230-01): deviates >5% from table at 90% yield utilisation (mu=0.12/0.14); https://cballast.com/pdfs/guides/bolt-tightening-torque-preload-metric-8-8-10-9-12-9-stainless-vdi-2230.pdf"
+}
+
+rule torque_requires_friction_spec {
+  for x in bolted_joint
+  where x.torque_nm > 0
+  check x.states_friction_mu or x.states_lubrication
+  say "Friction disclosure (VDI-2230-02): torque callout omits mu or lubrication; clamp force varies 30-50%; https://cballast.com/pdfs/guides/bolt-tightening-torque-preload-metric-8-8-10-9-12-9-stainless-vdi-2230.pdf"
+}
+
+rule vdi2230_bearing_pressure_pg {
+  for x in bolted_joint
+  where x.clamped_material != "" and x.bearing_area_mm2 > 0
+  check (x.max_axial_force_n / x.bearing_area_mm2) <= if(x.clamped_material == "structural_steel", 490, if(x.clamped_material == "tempering_steel", 770, if(x.clamped_material == "cast_iron", 480, if(x.clamped_material == "wrought_aluminum", 325, if(x.clamped_material == "cast_aluminum", 200, if(x.clamped_material == "magnesium", 230, -1))))))
+  say "Bearing pressure p_G (VDI-2230-03): exceeds VDI 2230-1:2015 Table A9 conservative limit (structural 490-760, tempering 770-1430, cast iron 480-950, wrought Al 325-540, cast Al 200-310, Mg 230-290 MPa); https://mechcalc.net/wiki/en/surface-pressure/"
+}
+
+rule soft_flange_washer_guard {
+  for x in bolted_joint
+  where (x.clamped_material == "cast_aluminum" or x.clamped_material == "magnesium") and (x.bolt_class == "8.8" or x.bolt_class == "10.9" or x.bolt_class == "12.9")
+  check x.has_washer
+  say "Soft flange washer (VDI-2230-04): high-strength bolt on cast Al/Mg without washer risks crushing below p_G (200-310 MPa); https://mechcalc.net/wiki/en/surface-pressure/"
+}
+
+rule din912_head_socket_dims {
+  for x in shcs_fastener
+  where x.standard == "DIN 912" or x.standard == "ISO 4762"
+  check x.dk_mm <= if(x.thread == "M3", 5.5, if(x.thread == "M4", 7.0, if(x.thread == "M5", 8.5, if(x.thread == "M6", 10.0, if(x.thread == "M8", 13.0, if(x.thread == "M10", 16.0, if(x.thread == "M12", 18.0, if(x.thread == "M16", 24.0, if(x.thread == "M20", 30.0, -1))))))))) and x.socket_s_mm == if(x.thread == "M3", 2.5, if(x.thread == "M4", 3.0, if(x.thread == "M5", 4.0, if(x.thread == "M6", 5.0, if(x.thread == "M8", 6.0, if(x.thread == "M10", 8.0, if(x.thread == "M12", 10.0, if(x.thread == "M16", 14.0, if(x.thread == "M20", 17.0, -1)))))))))
+  say "DIN 912 / ISO 4762 dims (DIN-912-01): head dk or hex key s mismatches standard; https://www.fasteners.eu/standards/din/912/"
+}
+
+rule iso4759_product_grade_rule {
+  for x in threaded_fastener
+  where x.product_grade == "A" or x.product_grade == "B" or x.product_grade == "C"
+  check (x.product_grade != "A" or (x.d_mm <= 24 and x.length_mm <= min(10.0 * x.d_mm, 150.0))) and (not x.property_class_ge_88 or x.thread_tol == "6g")
+  say "ISO 4759-1 grade (ISO-4759-01): exceeds Grade A envelope (M24, min(10d,150 mm)) or omits 6g thread tol for >=8.8; https://boltnote.net/en/lib/iso-4759"
+}

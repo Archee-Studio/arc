@@ -1,0 +1,9 @@
+arc 0.1.0
+
+export part pin(d: length, length: length) {
+  name = "Pin " + d / 1 mm + " m6 x " + length / 1 mm
+  about = "carries torque from the wheel to the shaft"
+  material = "42CrMo4"
+  body = cylinder { d = d @ m6, length = length, start_chamfer = 1 mm, end_chamfer = 1 mm }
+  cad = { general = "ISO 2768-mK", roughness = "Ra 1.6" }
+}

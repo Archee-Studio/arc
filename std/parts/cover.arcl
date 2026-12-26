@@ -1,0 +1,49 @@
+arc 0.1.0
+
+use std/hole
+
+part cover {
+  about = "a bearing cover: a bolted flange with a spigot that enters the housing"
+  in housing_bore: length
+  in flange_d: length
+  in thickness = 8 mm
+  in spigot = 10 mm
+  in wall = 6 mm
+  in bolts = 4
+  in bolt_d = 9 mm
+
+  name = "Bearing cover " + housing_bore / 1 mm
+  bolt_circle = (housing_bore + flange_d) / 2
+
+  check bolt_circle - bolt_d > housing_bore, "the bolt holes run into the housing bore"
+  check bolt_circle + bolt_d < flange_d, "the bolt holes run off the edge"
+
+  plate = cylinder { d = flange_d, length = thickness }
+  rim = tube { d = fit(housing_bore, "h8"), bore = housing_bore - 2 * wall, length = spigot }
+  join plate, rim
+
+  holes = hole { d = bolt_d, depth = thickness }
+  join holes in plate.start { across = bolt_circle / 2, count = bolts }
+}
+
+part open_cover {
+  about = "a bearing cover with a hole that lets the shaft through; put a seal in it"
+  in housing_bore: length
+  in flange_d: length
+  in bore: length
+  in thickness = 8 mm
+  in spigot = 10 mm
+  in wall = 6 mm
+  in bolts = 4
+  in bolt_d = 9 mm
+
+  name = "Bearing cover " + housing_bore / 1 mm + ", open"
+  check bore < housing_bore - 2 * wall, "the bore cuts through the spigot"
+
+  body = cover {
+    housing_bore = housing_bore, flange_d = flange_d, thickness = thickness
+    spigot = spigot, wall = wall, bolts = bolts, bolt_d = bolt_d
+  }
+  opening = hole { d = bore, depth = thickness }
+  join opening in body.plate.start
+}

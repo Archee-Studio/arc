@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule frame_bolt_edge_distance {
+  for x in bolted_plate_edge
+  where x.d0_mm > 0
+  check x.e1_mm >= 1.2 * x.d0_mm and x.e2_mm >= 1.2 * x.d0_mm and (not x.is_slotted or (x.e3_mm >= 1.5 * x.d0_mm and x.e4_mm >= 1.5 * x.d0_mm))
+  say "Bolt edge distance (FRM-001): e1/e2 >= 1.2*d0 (slotted e3/e4 >= 1.5*d0) per EN 1993-1-8 Table 3.3; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule frame_bolt_min_spacing {
+  for x in bolted_plate_spacing
+  where x.d0_mm > 0
+  check x.p1_mm >= 2.2 * x.d0_mm and x.p2_mm >= 2.4 * x.d0_mm
+  say "Bolt min spacing (FRM-002): p1 >= 2.2*d0 and p2 >= 2.4*d0 per EN 1993-1-8 Table 3.3; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule frame_bolt_max_compression_exposed {
+  for x in bolted_plate_max
+  where x.t_mm > 0 and (x.is_compression or x.is_exposed)
+  check (not x.is_compression or (x.p1_mm <= min(14.0 * x.t_mm, 200.0) and x.p2_mm <= min(14.0 * x.t_mm, 200.0))) and (not x.is_exposed or (x.e1_mm <= (4.0 * x.t_mm + 40.0) and x.e2_mm <= (4.0 * x.t_mm + 40.0)))
+  say "Bolt max compression/exposed (FRM-003): p1/p2 <= min(14*t, 200) and e1/e2 <= 4*t + 40 mm per EN 1993-1-8 Table 3.3; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule frame_bolt_max_tension_spacing {
+  for x in bolted_tension_row
+  where x.t_mm > 0 and x.is_tension
+  check if(x.is_inner_row, x.p1_mm <= min(28.0 * x.t_mm, 400.0), x.p1_mm <= min(14.0 * x.t_mm, 200.0))
+  say "Bolt tension row spacing (FRM-004): inner row <= min(28*t, 400), outer row <= min(14*t, 200) mm per EN 1993-1-8 Table 3.3; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule frame_fit_bolt_thread_exclusion {
+  for x in fit_bolt_joint
+  where x.is_fit_bolt and x.t_plate_mm > 0
+  check not x.thread_in_shear_plane and x.thread_in_bearing_mm <= (x.t_plate_mm / 3.0)
+  say "Fit bolt threads (FRM-005): exclude threads from shear plane and limit thread in bearing <= t_plate/3 per EN 1993-1-8 Cl. 3.6.1; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule frame_internal_web_slenderness {
+  for x in steel_internal_wall
+  where x.fy_mpa > 0 and x.t_mm > 0 and (x.load_mode == "compression" or x.load_mode == "pure_bending") and (x.target_class == 1 or x.target_class == 2 or x.target_class == 3)
+  check (x.c_mm / x.t_mm) <= if(x.load_mode == "compression", if(x.target_class == 1, 33.0, if(x.target_class == 2, 38.0, 42.0)), if(x.target_class == 1, 72.0, if(x.target_class == 2, 83.0, 124.0))) * sqrt(235.0 / x.fy_mpa)
+  say "Internal web slenderness (FRM-006): c/t exceeds EN 1993-1-1 Table 5.2 Class 1/2/3 limit; https://knowledge.fppengineering.com/classification-of-structural-steel-cross-sections-eurocode-3/"
+}
+
+rule frame_outstand_flange_slenderness {
+  for x in steel_outstand_flange
+  where x.fy_mpa > 0 and x.t_mm > 0 and (x.target_class == 1 or x.target_class == 2 or x.target_class == 3)
+  check (x.c_mm / x.t_mm) <= if(x.target_class == 1, 9.0, if(x.target_class == 2, 10.0, 14.0)) * sqrt(235.0 / x.fy_mpa)
+  say "Outstand flange slenderness (FRM-007): c/t exceeds EN 1993-1-1 Table 5.2 Class 1/2/3 limit; https://skyciv.com/docs/tech-notes/other/guide-to-eurocode-3-steel-design/"
+}
+
+rule frame_fillet_weld_throat {
+  for x in structural_fillet_weld
+  where x.t_min_mm > 0
+  check x.a_throat_mm >= 3.0 and x.a_throat_mm <= 0.7 * x.t_min_mm
+  say "Fillet weld throat (FRM-008): require 3.0 mm <= a_throat <= 0.7*t_min per EN 1993-1-8 Cl. 4.5.2; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule frame_fillet_weld_min_length {
+  for x in structural_fillet_weld
+  where x.a_throat_mm > 0
+  check x.l_eff_mm >= max(30.0, 6.0 * x.a_throat_mm)
+  say "Fillet weld length (FRM-009): L_eff must be >= max(30 mm, 6*a_throat) per EN 1993-1-8 Cl. 4.5.1; https://www.phd.eng.br/wp-content/uploads/2015/12/en.1993.1.8.2005-1.pdf"
+}
+
+rule frame_aisc_min_weld_leg {
+  for x in aisc_fillet_weld
+  where x.t_min_mm > 0
+  check x.w_leg_mm >= min(x.t_min_mm, if(x.t_min_mm <= 6.0, 3.0, if(x.t_min_mm <= 13.0, 5.0, if(x.t_min_mm <= 19.0, 6.0, 8.0))))
+  say "AISC min weld leg (FRM-010): w_leg below AISC 360 Table J2.4 minimum (3/5/6/8 mm, capped at t_min); https://calcsteel.com/blog/fillet-weld-strength"
+}
+
+rule frame_gusset_whitmore_check {
+  for x in gusset_plate
+  where x.d_b_mm >= 0 and x.l_conn_mm > 0 and x.t_member_mm > 0 and x.phi_rn_n > 0
+  check abs(x.l_w_mm - (x.d_b_mm + 2.0 * x.l_conn_mm / sqrt(3.0))) <= max(0.5, 0.01 * (x.d_b_mm + 2.0 * x.l_conn_mm / sqrt(3.0))) and x.t_gusset_mm >= max(6.0, 0.8 * x.t_member_mm) and (x.p_r_n / x.phi_rn_n) <= 1.0
+  say "Gusset Whitmore check (FRM-011): check L_w = d_b + 2*L_conn*tan(30 deg), t_gusset >= max(6, 0.8*t_member), and P_r/phi_R_n <= 1.0; https://engineering.purdue.edu/~ahvarma/CE%20470/S17-CE470-AISC/Project/Spring-2017-CE470-Course-Project.pdf"
+}
+
+rule frame_corner_gusset_leg {
+  for x in corner_gusset
+  where x.b_member_mm > 0
+  check x.l_gusset_leg_mm >= 2.0 * x.b_member_mm
+  say "Corner gusset leg (FRM-012): heuristic L_gusset_leg should be >= 2.0*b_member; https://engineering.purdue.edu/~ahvarma/CE%20470/S17-CE470-AISC/Project/Spring-2017-CE470-Course-Project.pdf"
+}
+
+rule frame_aluminum_beam_deflection {
+  for x in extrusion_beam
+  where x.l_mm > 0 and x.e_mpa > 0 and x.i_mm4 > 0 and (x.load_type == "point" or x.load_type == "udl") and (x.frame_class == "general" or x.frame_class == "precision" or x.frame_class == "ultra_precision")
+  check if(x.load_type == "point", (x.f_n * (x.l_mm^3)) / (48.0 * x.e_mpa * x.i_mm4), (5.0 * x.q_n_per_mm * (x.l_mm^4)) / (384.0 * x.e_mpa * x.i_mm4)) <= (x.l_mm / if(x.frame_class == "general", 360.0, if(x.frame_class == "precision", 500.0, 1000.0)))
+  say "Extrusion deflection (FRM-013): mid-span sag exceeds L/360 (general), L/500 (precision), or L/1000 (ultra); https://home.engineering.iastate.edu/~shermanp/STAT447/STAT%20Articles/Beam_Deflection_Formulae.pdf"
+}

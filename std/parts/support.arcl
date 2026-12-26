@@ -1,0 +1,396 @@
+arc 0.1.0
+
+use std/bearing
+use std/bolt
+use std/fasten
+use std/ring
+use std/screw
+use std/seal
+
+part cap_size {
+  about = "sizes of a bolted bearing cover from the outside diameter it goes over: screws, flange and bolt circle; with four screws they stand at 45 degrees, clear of a split housing"
+  in over: length
+
+  source = "usual proportions of a cast bearing cover: the circle 2.5 screws outside the bore, the flange 2.5 screws more, 1.2 screws thick"
+  let signs = { over = "D", count = "z", thick = "h", circle = "D_2", flange_d = "D_3" }
+  let rows = [
+    { upto = 62 mm, screw = "M6", d = 6 mm, count = 4 },
+    { upto = 100 mm, screw = "M8", d = 8 mm, count = 4 },
+    { upto = 150 mm, screw = "M10", d = 10 mm, count = 6 },
+    { upto = 260 mm, screw = "M12", d = 12 mm, count = 6 },
+    { upto = 400 mm, screw = "M16", d = 16 mm, count = 6 },
+  ]
+  let row = pick(rows, "upto", over)
+  screw = row.screw
+  count = row.count
+  turn = if(row.count == 4, 45 deg, 0 deg)
+  thick = ceil(1.2 * row.d, 1 mm)
+  circle = ceil(over + 2.5 * row.d, 1 mm)
+  flange_d = ceil(circle + 2.5 * row.d, 1 mm)
+}
+
+part seal_size {
+  about = "sizes of a rotary shaft lip seal (oil seal) for a shaft of 10 to 150 mm, ISO 6194-1 and DIN 3760"
+  in d: length
+
+  let rows = [
+    { d = 10 mm, outside = 22 mm, width = 7 mm }, { d = 12 mm, outside = 24 mm, width = 7 mm },
+    { d = 15 mm, outside = 26 mm, width = 7 mm }, { d = 16 mm, outside = 30 mm, width = 7 mm },
+    { d = 17 mm, outside = 30 mm, width = 7 mm },
+    { d = 18 mm, outside = 30 mm, width = 7 mm }, { d = 20 mm, outside = 35 mm, width = 7 mm },
+    { d = 22 mm, outside = 35 mm, width = 7 mm }, { d = 25 mm, outside = 40 mm, width = 7 mm },
+    { d = 28 mm, outside = 40 mm, width = 7 mm }, { d = 30 mm, outside = 42 mm, width = 7 mm },
+    { d = 32 mm, outside = 45 mm, width = 8 mm }, { d = 35 mm, outside = 50 mm, width = 8 mm },
+    { d = 38 mm, outside = 55 mm, width = 8 mm }, { d = 40 mm, outside = 55 mm, width = 8 mm },
+    { d = 42 mm, outside = 55 mm, width = 8 mm }, { d = 45 mm, outside = 62 mm, width = 8 mm },
+    { d = 50 mm, outside = 68 mm, width = 8 mm }, { d = 55 mm, outside = 72 mm, width = 8 mm },
+    { d = 60 mm, outside = 80 mm, width = 8 mm }, { d = 65 mm, outside = 85 mm, width = 10 mm },
+    { d = 70 mm, outside = 90 mm, width = 10 mm }, { d = 75 mm, outside = 95 mm, width = 10 mm },
+    { d = 80 mm, outside = 100 mm, width = 10 mm }, { d = 85 mm, outside = 110 mm, width = 12 mm },
+    { d = 90 mm, outside = 120 mm, width = 12 mm }, { d = 95 mm, outside = 120 mm, width = 12 mm },
+    { d = 100 mm, outside = 125 mm, width = 12 mm }, { d = 105 mm, outside = 130 mm, width = 12 mm },
+    { d = 110 mm, outside = 140 mm, width = 12 mm },
+    { d = 120 mm, outside = 150 mm, width = 12 mm }, { d = 130 mm, outside = 160 mm, width = 12 mm },
+    { d = 140 mm, outside = 170 mm, width = 15 mm }, { d = 150 mm, outside = 180 mm, width = 15 mm },
+  ]
+  let row = pick(rows, "d", d)
+  check row.d == d, "no lip seal of this size is listed; turn the shaft under the seal to a size of the table"
+  outside = row.outside
+  width = row.width
+}
+
+part shoulder_size {
+  about = "how high the shoulders beside a rolling bearing stand: shaft_d touches the inner ring and still lets a puller grip it, bore_d touches the outer ring and clears the cage"
+  in d: length
+  in outside: length
+
+  source = "inside the abutment limits that bearing makers list for series 60, 62 and 63; check a maker's table for other series"
+  let signs = { d = "d", outside = "D", shaft_d = "d_a", bore_d = "D_a" }
+  let step = 0.225 * (outside - d)
+  shaft_d = round(d + step, 1 mm)
+  bore_d = round(outside - step, 1 mm)
+}
+
+part shaft_growth {
+  about = "how much longer a steel shaft gets than its housing when it runs warmer (thermal expansion); the floating bearing needs this room"
+  in between: length
+  in warmer = 30 K assumed "the shaft of a warm gearbox against its wall"
+  in expansion = 12 um/m/K
+
+  source = "linear thermal expansion of steel and cast iron, 10 to 12 um/(m*K)"
+  let signs = { between = "l", warmer = "Delta_t", expansion = "alpha", stretch = "Delta_l" }
+  let notes = { stretch = "a warm shaft gets longer than its housing; one bearing must be free to follow" }
+  stretch = between * expansion * warmer
+}
+
+part shim_pack {
+  about = "a pack of thin shims between a cover and its housing; peel sheets off to set the play of the bearings; moved from one cover to the other they shift the shaft and centre a worm wheel, and under the flange of a cartridge they set the mesh of a bevel pinion"
+  in over: length
+  in thickness = 1 mm
+
+  name = "Shim pack " + over / 1 mm + " x " + thickness / 1 mm
+  material = "S235"
+  size = cap_size { over = over }
+  screw = screw_plan { size = size.screw, lid = size.thick }
+  adjusts = true
+  ring = tube { d = size.flange_d, bore = over + 1 mm, length = thickness }
+  holes = cylinder { d = screw.hole_d, length = thickness, cut = true }
+  join holes in ring.start { across = size.circle / 2, around = size.turn, count = size.count }
+}
+
+part end_cap {
+  about = "a closed bearing cover sized from its bearing: the spigot holds the outer ring, play is what it leaves free; over is the diameter the screws stand outside of, larger than the bearing when it sits in a cartridge"
+  in d: length
+  in outside: length
+  in inset = 8 mm
+  in shim = 1 mm
+  in play = 0 mm
+  in over = outside
+
+  name = "Bearing cover " + outside / 1 mm
+  material = "GG20"
+  size = cap_size { over = over }
+  sides = shoulder_size { d = d, outside = outside }
+  screw = screw_plan { size = size.screw, lid = size.thick }
+  thick = size.thick
+  reach = shim + inset - play
+  check reach >= 3 mm, "the spigot is too short to centre the cover; set the bearing deeper"
+
+  let r_out = fit(outside, "h8") / 2
+  let r_bore = sides.bore_d / 2
+  let r_root = min(r_bore, max(2 mm, r_bore - max(1.5 mm, 0.1 * reach)))
+  let foot = min(0.5 mm, reach / 6)
+  let fillet = min(2 mm, (reach - foot) * 0.4, r_root * 0.4)
+  plate = cylinder { d = size.flange_d, length = thick }
+  rim = revolve {
+    outline = [
+      [0 mm, 0 mm], [foot, 0 mm], [foot, r_root, fillet],
+      [reach, r_bore], [reach, r_out], [0 mm, r_out]
+    ]
+  }
+  join plate, rim
+  groove = tube { d = outside + 2 mm, bore = outside - 1 mm, length = 2 mm, cut = true }
+  join groove on rim
+  holes = cylinder { d = screw.hole_d, length = thick, cut = true }
+  join holes in plate.start { across = size.circle / 2, around = size.turn, count = size.count }
+  recess = cylinder { d = sides.bore_d - 10 mm, length = 2 mm, cut = true }
+  join recess in plate.start
+}
+
+part seal_cap {
+  about = "an open bearing cover sized from its bearing, with the pocket for a lip seal; the seal runs on seal_d, the shaft under its lip"
+  in d: length
+  in outside: length
+  in seal_d = d
+  in inset = 8 mm
+  in shim = 1 mm
+  in play = 0 mm
+  in over = outside
+
+  name = "Bearing cover " + outside / 1 mm + ", open"
+  material = "GG20"
+  size = cap_size { over = over }
+  lip = seal_size { d = seal_d }
+  sides = shoulder_size { d = d, outside = outside }
+  screw = screw_plan { size = size.screw, lid = size.thick }
+  thick = max(size.thick, lip.width + 4 mm)
+  reach = shim + inset - play
+  check reach >= 3 mm, "the spigot is too short to centre the cover; set the bearing deeper"
+  check lip.outside + 6 mm <= size.circle - screw.hole_d, "the seal pocket runs into the screw holes"
+
+  let r_out = fit(outside, "h8") / 2
+  let r_bore = sides.bore_d / 2
+  let r_open = seal_d / 2 + 1 mm
+  let r_root = min(r_bore, max(r_open + 1 mm, r_bore - max(1.5 mm, 0.1 * reach)))
+  let foot = min(0.5 mm, reach / 6)
+  let fillet = max(0 mm, min(2 mm, (reach - foot) * 0.4, (r_root - r_open) * 0.4))
+  plate = cylinder { d = size.flange_d, length = thick }
+  rim = revolve {
+    outline = [
+      [0 mm, r_open], [foot, r_open], [foot, r_root, fillet],
+      [reach, r_bore], [reach, r_out], [0 mm, r_out]
+    ]
+  }
+  join plate, rim
+  groove = tube { d = outside + 2 mm, bore = outside - 1 mm, length = 2 mm, cut = true }
+  join groove on rim
+  pocket = cylinder { d = fit(lip.outside, "H8"), length = lip.width, cut = true }
+  opening = cylinder { d = seal_d + 2 mm, length = thick, cut = true }
+  join pocket in plate.start
+  join opening in plate.start
+  holes = cylinder { d = screw.hole_d, length = thick, cut = true }
+  join holes in plate.start { across = size.circle / 2, around = size.turn, count = size.count }
+}
+
+part closed_end {
+  about = "a bearing end closed off: cover, shim pack and screws, ready to put on a shaft; before is the distance from its outer face to the bearing, under the metal between the shims and the thread, such as a cartridge flange; join its cap.plate on the bearing with at = -before, or on the far side with flip = true and at = width + inset + shim"
+  in d: length
+  in outside: length
+  in inset = 8 mm
+  in shim = 1 mm
+  in play = 0 mm
+  in over = outside
+  in under = 0 mm
+  in into = "iron"
+
+  cap = end_cap { d = d, outside = outside, inset = inset, shim = shim, play = play, over = over }
+  before = cap.thick + shim + inset
+  plan = screw_plan { size = cap.size.screw, lid = cap.thick + shim + under, into = into }
+  pack = shim_pack { over = over, thickness = shim }
+  screws = bolt { size = plan.size, length = plan.length }
+  join pack on cap.plate.end
+  join screws in cap.plate.start { across = cap.size.circle / 2, around = cap.size.turn, count = cap.size.count, lift = screws.table.head }
+}
+
+part open_end {
+  about = "a bearing end the shaft goes through: cover, lip seal, shim pack and screws, ready to put on a shaft; before is the distance from its outer face to the bearing; join it as a closed_end"
+  in d: length
+  in outside: length
+  in seal_d = d
+  in inset = 8 mm
+  in shim = 1 mm
+  in play = 0 mm
+  in over = outside
+  in under = 0 mm
+  in into = "iron"
+
+  cap = seal_cap { d = d, outside = outside, seal_d = seal_d, inset = inset, shim = shim, play = play, over = over }
+  before = cap.thick + shim + inset
+  plan = screw_plan { size = cap.size.screw, lid = cap.thick + shim + under, into = into }
+  pack = shim_pack { over = over, thickness = shim }
+  lip = seal { d = seal_d, outside = cap.lip.outside, width = cap.lip.width }
+  screws = bolt { size = plan.size, length = plan.length }
+  past = max(10 mm, ceil(screws.table.head + 2 mm, 1 mm))
+  join pack on cap.plate.end
+  join lip on cap.plate
+  join screws in cap.plate.start { across = cap.size.circle / 2, around = cap.size.turn, count = cap.size.count, lift = screws.table.head }
+}
+
+part bearing_bore {
+  about = "what one bearing end cuts out of a housing: the bore and the threaded holes for the cover screws of a closed_end or open_end; start it in the machined face, length runs inward"
+  in outside: length
+  in length: length
+  in over = outside
+  in into = "iron"
+
+  size = cap_size { over = over }
+  hold = thread_hold { size = size.screw, into = into }
+  thread = ceil(hold.depth + 5 mm + 2 * hold.thread.pitch, 1 mm)
+  bore = cylinder { d = fit(over, "H7"), length = length, cut = true }
+  screws = tapped_hole { size = size.screw, thread = thread, depth = ceil(thread + 5 * hold.thread.pitch, 1 mm) }
+  join screws in bore.start { across = size.circle / 2, around = size.turn, count = size.count }
+}
+
+part cartridge {
+  about = "a bearing cartridge (bearing sleeve, cup): a flanged sleeve that carries the bearings of a worm or bevel pinion and goes into the housing as one unit; deep is from its face to the shoulder the last bearing rests on; shims under its flange set the mesh of a bevel pinion, a cylindrical worm needs none there"
+  in d: length
+  in outside: length
+  in deep: length
+  in lip = 8 mm
+  in over = ceil(outside * 1.16 + 8 mm, 5 mm)
+
+  name = "Bearing cartridge " + outside / 1 mm
+  material = "GG20"
+  size = cap_size { over = over }
+  sides = shoulder_size { d = d, outside = outside }
+  screw = screw_plan { size = size.screw, lid = size.thick }
+  flange = size.thick
+  length = deep + lip
+  wall = (over - outside) / 2
+  check length > flange + 5 mm, "the sleeve is too short to centre itself; carry the bearing in the housing"
+
+  plate = cylinder { d = size.flange_d, length = flange }
+  sleeve = cylinder { d = fit(over, "h6"), length = length - flange, end_chamfer = 1 mm }
+  join plate, sleeve
+  seat = cylinder { d = fit(outside, "H7"), length = deep, cut = true }
+  opening = cylinder { d = sides.bore_d, length = length, cut = true }
+  join seat in plate.start
+  join opening in plate.start
+  holes = cylinder { d = screw.hole_d, length = flange, cut = true }
+  join holes in plate.start { across = size.circle / 2, around = size.turn, count = size.count }
+}
+
+part end_plate {
+  about = "a round plate with a screw that holds a hub on the end of a shaft (axial lock, end disc); the shaft end stays gap short of the hub so the plate presses on the hub; cut plan.thread and plan.drill into the shaft end"
+  in d: length
+  in into = "steel"
+  in gap = 2 mm
+
+  name = "End plate " + d / 1 mm
+  material = "S235"
+  let rows = [
+    { upto = 28 mm, screw = "M6", thick = 5 mm, more = 8 mm },
+    { upto = 50 mm, screw = "M8", thick = 6 mm, more = 12 mm },
+    { upto = 80 mm, screw = "M12", thick = 8 mm, more = 16 mm },
+    { upto = 130 mm, screw = "M16", thick = 10 mm, more = 24 mm },
+  ]
+  let row = pick(rows, "upto", d)
+  thick = row.thick
+  plan = screw_plan { size = row.screw, lid = thick + gap, into = into }
+  disc = cylinder { d = d + row.more, length = thick, start_chamfer = 1 mm }
+  opening = cylinder { d = plan.hole_d, length = thick, cut = true }
+  join opening in disc.start
+}
+
+part fixed_floating {
+  about = "a whole shaft on two ball bearings, ready to take a gear or drum on shaft.body: the bearing at the open end is fixed and carries axial load both ways, the other floats so the shaft can grow warm; covers, shims, seal, circlips and screws come with it; between is the distance between the two shoulders, width what the housing measures outside, wall the least thickness of its walls, axial the largest push along the shaft"
+  in size: text
+  in between: length
+  in end_d: length
+  in end_length: length
+  in inset = 8 mm
+  in shim = 1 mm
+  in axial = 0 N
+  in warmer = 30 K assumed "the shaft of a warm gearbox against its wall"
+  in into = "iron"
+
+  source = "DIN 471 and DIN 472, load on a circlip groove: yield 400 MPa for the shaft and 200 MPa for an iron wall, halved, with 3 groove depths of collar"
+  let signs = { between = "l", warmer = "Delta_t", axial = "F_a", growth = "Delta_l", free = "S" }
+  table = bearing_size { size = size }
+  sides = shoulder_size { d = table.d, outside = table.outside }
+  growth = shaft_growth { between = between + table.width, warmer = warmer }
+  free = ceil(2 * growth.stretch + 0.5 mm, 0.5 mm)
+  width = between + 2 * (table.width + inset)
+  clip = circlip_size { d = table.d }
+  bore_clip = inside_circlip_size { d = table.outside }
+  wall = ceil(inset + table.width + bore_clip.groove + 1.5 * (bore_clip.groove_d - table.outside), 1 mm)
+  clip_holds = pi / 4 * (table.d^2 - clip.groove_d^2) * 200 MPa / 1.2
+  bore_holds = pi / 4 * (bore_clip.groove_d^2 - table.outside^2) * 100 MPa / 1.2
+  check axial <= clip_holds, "the groove of the circlip gives way; hold the fixed bearing with a lock nut"
+  check axial <= bore_holds, "the housing groove gives way; use a shoulder in the housing for the fixed bearing"
+  check end_d < table.d, "the bearing does not pass the shaft end; use a thinner shaft end"
+  check free < inset, "the floating bearing would reach the cover; set the bearings deeper or the shaft shorter"
+
+  let start = end_length + 2 mm
+  shaft = carried_shaft {
+    seat_d = table.d, body_d = sides.shaft_d, between = between, end_d = end_d, end_length = start
+    near_length = near.before + table.width, far_length = table.width + clip.groove + ceil(1.5 * (table.d - clip.groove_d), 1 mm), width = table.width
+  }
+  fixed = bearing { size = size }
+  floating = bearing { size = size }
+  join fixed on shaft.near { at = near.before }
+  join floating on shaft.far
+  near_clip = circlip { d = table.d }
+  far_clip = circlip { d = table.d }
+  hold_clip = inside_circlip { d = table.outside }
+  join near_clip on shaft.near { at = near.before - clip.groove }
+  join far_clip on shaft.far { at = table.width }
+  join hold_clip on shaft.near { at = near.before + table.width }
+
+  near = open_end { d = table.d, outside = table.outside, inset = inset, shim = shim, into = into }
+  far = closed_end { d = table.d, outside = table.outside, inset = inset, shim = shim, play = min(free, inset + shim - 3 mm), into = into }
+  join near.cap.plate on shaft.near
+  join far.cap.plate on shaft.far { at = table.width + inset + shim, flip = true }
+}
+
+part carried_shaft {
+  in seat_d: length
+  in body_d: length
+  in between: length
+  in end_d: length
+  in end_length: length
+  in near_length: length
+  in far_length: length
+  in width: length
+
+  name = "Shaft " + body_d / 1 mm + " x " + between / 1 mm
+  material = "C45"
+  cad = { whole = true }
+  clip = circlip_size { d = seat_d }
+  end = cylinder { d = fit(end_d, "k6"), length = end_length, start_chamfer = 1 mm }
+  near = cylinder { d = fit(seat_d, "k6"), length = near_length, start_chamfer = 1 mm }
+  body = cylinder { d = body_d, length = between }
+  far = cylinder { d = fit(seat_d, "k6"), length = far_length, end_chamfer = 1 mm }
+  join end, near, body, far
+  first = circlip_groove { d = seat_d }
+  second = circlip_groove { d = seat_d }
+  join first on near { at = near_length - width - clip.groove }
+  join second on far { at = width }
+}
+
+part fixed_floating_bore {
+  about = "what a fixed_floating shaft cuts out of its housing, with the same size, between, inset and into: one straight bore through both walls, the groove that holds the fixed bearing and the screw holes of both covers; start it in the outer face on the open side"
+  in size: text
+  in between: length
+  in inset = 8 mm
+  in into = "iron"
+
+  table = bearing_size { size = size }
+  width = between + 2 * (table.width + inset)
+  near = bearing_bore { outside = table.outside, length = width / 2, into = into }
+  far = bearing_bore { outside = table.outside, length = width / 2, into = into }
+  groove = inside_circlip_groove { d = table.outside }
+  join far.bore on near.bore { at = width / 2, flip = true }
+  join groove on near.bore { at = inset + table.width }
+}
+
+part end_lock {
+  about = "an end_plate with its screw, ready to put on a shaft end: join its plate.disc on the shaft, outer face first"
+  in d: length
+  in into = "steel"
+  in gap = 2 mm
+
+  plate = end_plate { d = d, into = into, gap = gap }
+  screw = socket_screw { size = plate.plan.size, length = plate.plan.length }
+  join screw in plate.disc.start { lift = screw.head }
+}

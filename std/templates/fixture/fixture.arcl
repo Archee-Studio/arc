@@ -1,0 +1,38 @@
+arc 0.1.0
+
+use std/hole
+
+part fixture {
+  in base_l = 220 mm
+  in base_w = 140 mm
+  in base_h = 20 mm
+  in pin_d = 12 mm
+
+  material = "C45"
+  dossier = { layout = "compliance" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 1.6",
+    views = ["front", "top", "left"],
+    marks = [
+      { face = "base.bottom", datum = "A" },
+      { face = "pad.top", tolerance = "flatness", value = 0.02 mm },
+    ],
+  }
+
+  base = block { length = base_l, width = base_w, height = base_h }
+  pad = block { length = 120 mm, width = 70 mm, height = 10 mm }
+  join pad on base.top { centred = true }
+
+  locator_one = cylinder { d = pin_d @ m6, length = 18 mm, end_chamfer = 1 mm }
+  locator_two = cylinder { d = pin_d @ m6, length = 18 mm, end_chamfer = 1 mm }
+  join locator_one on pad.top { left = 20 mm, front = 35 mm }
+  join locator_two on pad.top { right = 20 mm, front = 35 mm }
+
+  tie_downs = counterbore { d = 11 mm, depth = base_h, head_d = 18 mm, head_depth = 10 mm }
+  join tie_downs in base.top { left = 20 mm, right = 20 mm, front = 20 mm, back = 20 mm }
+
+  check base_h >= 16 mm, "fixture base must resist clamping deflection"
+  check base_l > 160 mm, "base must span locating pads and tie-down bolts"
+}

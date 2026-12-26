@@ -1,0 +1,70 @@
+arc 0.1.0
+
+part pantograph {
+  about = "a four-link parallelogram pantograph linkage with exact scaling ratio, max reach envelope, and 3D assembly pose at angle theta"
+  in short_arm: length
+  in long_arm: length
+  in theta: angle
+  in width: length
+  in thickness: length
+  in pin_d: length
+
+  name = "Pantograph " + short_arm / 1 mm + "/" + long_arm / 1 mm
+  let total_arm = short_arm + long_arm
+  scale = total_arm / short_arm
+  max_reach = 2 * total_arm
+
+  let c = cos(theta)
+  let s = sin(theta)
+  let ay = short_arm * c
+  let az = short_arm * s
+  let cy = total_arm * c
+  let cz = total_arm * s
+  tracer_y = 2 * short_arm * c
+  pen_y = 2 * total_arm * c
+  let ey = (2 * short_arm + long_arm) * c
+  let ez = long_arm * s
+
+  check short_arm > 0 mm, "short arm must be positive"
+  check long_arm > short_arm, "long arm must exceed short arm"
+  check width > pin_d, "link width must exceed pin diameter"
+  check thickness > 0 mm, "link thickness must be positive"
+  check pin_d > 0 mm, "pin diameter must be positive"
+  check theta > 0 deg and theta < 90 deg, "pose angle must be between 0 and 90 degrees"
+
+  let r = width / 2
+  link_oc = extrude {
+    length = thickness
+    outline = [{ at = [0 mm, 0 mm], r = r }, { at = [cy, cz], r = r }]
+  }
+  link_cp = extrude {
+    length = thickness
+    outline = [{ at = [cy, cz], r = r }, { at = [pen_y, 0 mm], r = r }]
+  }
+  link_at = extrude {
+    length = thickness
+    outline = [{ at = [ay, az], r = r }, { at = [tracer_y, 0 mm], r = r }]
+  }
+  link_te = extrude {
+    length = thickness
+    outline = [{ at = [tracer_y, 0 mm], r = r }, { at = [ey, ez], r = r }]
+  }
+
+  pin_o = cylinder { d = pin_d, length = thickness }
+  pin_a = cylinder { d = pin_d, length = 2 * thickness }
+  pin_c = cylinder { d = pin_d, length = 2 * thickness }
+  pin_t = cylinder { d = pin_d, length = 2 * thickness }
+  pin_e = cylinder { d = pin_d, length = 2 * thickness }
+  pin_p = cylinder { d = pin_d, length = thickness }
+
+  join link_cp on link_oc { at = thickness }
+  join link_at on link_oc { at = thickness }
+  join link_te on link_oc { at = 0 mm }
+
+  join pin_o on link_oc { at = 0 mm, overlap = true }
+  join pin_a on link_oc { at = 0 mm, across = ay, lift = az, overlap = true }
+  join pin_c on link_oc { at = 0 mm, across = cy, lift = cz, overlap = true }
+  join pin_t on link_oc { at = 0 mm, across = tracer_y, overlap = true }
+  join pin_e on link_oc { at = 0 mm, across = ey, lift = ez, overlap = true }
+  join pin_p on link_oc { at = thickness, across = pen_y, overlap = true }
+}

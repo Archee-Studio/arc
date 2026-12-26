@@ -1,0 +1,31 @@
+arc 0.1.0
+
+export part arm_load(payload: mass, reach: length, forearm: mass, forearm_at: length, jolt: number) {
+  about = "moment at the shoulder with the arm held straight out"
+  source = "weights times their distance"
+  still = (payload * reach + forearm * forearm_at) * 9.80665 m/s^2
+  peak = still * jolt
+}
+
+export part tube_bend(moment: torque, d: length, bore: length, yield: stress, safety: number) {
+  about = "stress at the skin of a round tube in bending"
+  source = "bending of a round tube, 32 M D / (pi (D^4 - d^4))"
+  stress = 32 * moment * d / (pi * (d^4 - bore^4))
+  check stress * safety <= yield, "the arm bends for good"
+}
+
+export part hand_drop(moment: torque, d: length, bore: length, length: length, reach: length, limit: length) {
+  about = "how far the hand sinks because the upper arm bends"
+  source = "slope of a beam under an even moment, M L / (E I), times the reach"
+  in modulus = 69 GPa assumed "aluminium alloy 6061"
+  area_moment = pi / 64 * (d^4 - bore^4)
+  drop = moment * length / (modulus * area_moment) * reach
+  check drop <= limit, "the hand sinks too far under its load"
+}
+
+export part ring_of_screws(moment: torque, count: number, circle: length, hold: force) {
+  about = "pull on the most loaded screw of a round flange"
+  source = "even ring of screws in bending, 4 M / (n D)"
+  pull = 4 * moment / (count * circle)
+  check pull <= hold, "the flange opens"
+}

@@ -1,0 +1,99 @@
+arc 0.1.0
+
+part gear_load {
+  about = "the sum behind gear_strength without its verdict, to try one size after another; fits says whether the teeth hold"
+  in torque: torque
+  in module: length
+  in teeth: number
+  in mate_teeth: number
+  in width: length
+  in helix = 0 deg
+  in hardness = 200
+  in load_factor = 1.5
+  in stiffness = 206 GPa
+  in turns = 0
+  in contact_share = 1
+  in root_share = 1
+  in contact_limit = contact_life * (2 * hardness + 70) / 1.1 * 1 MPa
+  in root_limit = root_life * 1.75 * hardness / 1.7 * 1 MPa
+
+  contact_life = if(turns > 0, min(1.6, max(1, (50000000 / max(turns * contact_share, 1))^0.0756)), 1)
+  root_life = if(turns > 0, min(1.6, max(1, (3000000 / max(turns * root_share, 1))^0.16)), 1)
+  ratio = mate_teeth / teeth
+  pitch_d = module * teeth / cos(helix)
+  let pressure = atan(tan(20 deg) / cos(helix))
+  let base_helix = atan(tan(helix) * cos(pressure))
+  contact_ratio = (1.88 - 3.2 * (1 / teeth + 1 / mate_teeth)) * cos(helix)
+  overlap = width * abs(sin(helix)) / (pi * module)
+  let overlap_part = min(1, overlap)
+  zone = sqrt(2 * cos(base_helix) / (cos(pressure) * sin(pressure)))
+  sharing = sqrt((4 - contact_ratio) / 3 * (1 - overlap_part) + overlap_part / contact_ratio)
+  tangential = 2 * abs(torque) / pitch_d
+  contact = zone * sharing * sqrt(stiffness / (2 * pi * 0.91) * tangential * load_factor * (ratio + 1) / (width * pitch_d * ratio))
+  form = 3.47 + 13.2 * cos(helix)^3 / min(teeth, mate_teeth)
+  root = tangential * load_factor * form * (1 - abs(helix) / (140 deg)) / (contact_ratio * width * module)
+  fits = teeth >= 17 and mate_teeth >= 17 and contact <= contact_limit and root <= root_limit
+}
+
+part cycle_sum {
+  about = "the sum behind load_cycle"
+  in steps: list
+  in power = 3
+
+  let rows = count(steps)
+  let out = weighted_norm(steps, "load", "time", "speed", power)
+  highest = out.highest
+  time = out.time
+  speed = if(out.steady, 0 rpm, out.speed)
+  share = out.share
+  load = out.load
+  peak = out.peak
+  check rows >= 1, "give at least one step in steps"
+  check not out.missing_speed, "give every step with a load its speed, without a sign"
+}
+
+part worm_limits {
+  in slip = 0 mps
+  in worm: text
+
+  let at = max(slip, 0 mps) / (1 mps)
+  bronze = max(0, if(worm == "soft", 250, 300) - 25 * at) * 1 MPa
+  iron = max(0, if(worm == "soft", 175, 200) - 35 * at) * 1 MPa
+  tin = 0.582 + 0.901 * 2.718281828^(-0.1808 * min(max(at, 1), 8))
+}
+
+part worm_form {
+  in virtual: number
+
+  form = 1.2525 + 1.0224 / (1 + (virtual / 29.088)^2.577)
+}
+
+part slip_friction {
+  in slip = 0 mps
+  in rim: text
+  in worm: text
+
+  let at = min(max(slip, 0.1 mps), 7 mps) / (1 mps)
+  let smooth = 0.0867 / (1 + 2.0503 * at)^0.5895
+  let rough = 0.0994 / (1 + 2.5941 * at)^0.4678
+  friction = if(rim == "tin" and worm != "soft", smooth, rough)
+}
+
+part gear_grade {
+  about = "the accuracy grade of gear teeth from how fast they run: the coarsest grade the source allows at the pitch-line velocity; tooth is spur, helical, bevel or spiral (bevel); a smaller grade is finer; above the table the finest grade it lists stays, so give a finer one of your own for fast or quiet drives"
+  in velocity: velocity
+  in tooth = "spur"
+
+  source = "S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, table 3.7; grades as in ISO 1328-1"
+  let signs = { velocity = "v" }
+  let grades = [
+    { grade = 9, spur = 2 mps, helical = 4 mps, bevel = 1.5 mps, spiral = 3 mps },
+    { grade = 8, spur = 6 mps, helical = 10 mps, bevel = 4 mps, spiral = 7 mps },
+    { grade = 7, spur = 10 mps, helical = 15 mps, bevel = 8 mps, spiral = 10 mps },
+    { grade = 6, spur = 15 mps, helical = 30 mps, bevel = 12 mps, spiral = 20 mps },
+    { grade = 6, spur = 1000000 mps, helical = 1000000 mps, bevel = 1000000 mps, spiral = 1000000 mps },
+  ]
+  let row = pick(grades, tooth, abs(velocity))
+  grade = row.grade
+  check tooth == "spur" or tooth == "helical" or tooth == "bevel" or tooth == "spiral", "tooth is spur, helical, bevel or spiral"
+}

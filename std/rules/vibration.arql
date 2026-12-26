@@ -1,0 +1,92 @@
+arc 0.1.0
+
+rule isolator_natural_frequency {
+  for x in isolator_static_deflection
+  where x.delta_st_mm > 0 and x.f_n_hz > 0
+  check abs(x.f_n_hz - (15.76 / sqrt(x.delta_st_mm))) <= max(0.05, 0.01 * (15.76 / sqrt(x.delta_st_mm)))
+  say "Isolator natural frequency (VIB-001): f_n must match 15.76/sqrt(delta_st_mm) Hz; https://reuven.tools/tools/vibration-isolation/"
+}
+
+rule isolator_mount_transmissibility {
+  for x in isolator_transmissibility
+  where x.f_drive_hz > 0 and x.f_n_hz > 0 and x.zeta >= 0 and (x.zeta > 0 or x.f_drive_hz != x.f_n_hz)
+  check abs(x.transmissibility - sqrt((1.0 + ((2.0 * x.zeta * (x.f_drive_hz / x.f_n_hz))^2)) / (((1.0 - ((x.f_drive_hz / x.f_n_hz)^2))^2) + ((2.0 * x.zeta * (x.f_drive_hz / x.f_n_hz))^2)))) <= 0.01 and abs(x.isolation_pct - ((1.0 - x.transmissibility) * 100.0)) <= 1.0
+  say "Isolator transmissibility (VIB-002): mismatch with SDOF damped T and isolation_pct = (1 - T)*100; https://silentflex.com/en/news/how-to-choose-an-anti-vibration-mount/"
+}
+
+rule isolator_crossover_exclusion {
+  for x in isolator_frequency_ratio
+  where x.f_drive_hz > 0 and x.f_n_hz > 0
+  check (x.f_drive_hz / x.f_n_hz) > sqrt(2.0)
+  say "Isolation crossover (VIB-003): require f_drive/f_n > sqrt(2) (1.414) to avoid amplification zone T >= 1; https://silentflex.com/en/news/how-to-choose-an-anti-vibration-mount/"
+}
+
+rule isolator_efficiency_target {
+  for x in isolator_target_ratio
+  where x.f_drive_hz > 0 and x.f_n_hz > 0 and (x.tier == "standard" or x.tier == "high_perf")
+  check (x.f_drive_hz / x.f_n_hz) >= if(x.tier == "high_perf", 3.5, 2.5)
+  say "Isolation ratio target (VIB-004): require r >= 2.5 standard (~81%) or r >= 3.5 high_perf (~91%); https://silentflex.com/en/news/how-to-choose-an-anti-vibration-mount/"
+}
+
+rule elastomeric_static_strain_cap {
+  for x in elastomer_mount
+  where (x.mode == "compression" or x.mode == "shear") and x.strain_static >= 0
+  check x.strain_static <= if(x.mode == "compression", 0.15, 0.50)
+  say "Elastomer static strain (VIB-005): exceeds 0.15 compression (0.10-0.15 target) or 0.50 shear (0.25 conservative); https://hutchinsonai.com/wp-content/uploads/2020/05/Barry-Controls-2011-compressed.pdf"
+}
+
+rule iso2017_spec_completeness {
+  for x in isolation_spec
+  where x.is_resilient_mount
+  check x.has_source_spectrum and x.has_mass_and_cog and x.has_static_dynamic_stiffness and x.has_natural_freq_and_zeta and x.has_env_conditions
+  say "ISO 2017-1 spec (VIB-006): missing source spectrum, mass/CG, stiffness, f_n/zeta, or environment data; https://cdn.standards.iteh.ai/samples/28919/53c1d540dafd4ddab9b23fc38dcd6385/ISO-2017-1-2005.pdf"
+}
+
+rule isolator_sway_clearance {
+  for x in isolated_machine_clearance
+  where x.disp_dynamic_mm >= 0
+  check x.sway_clearance_mm >= max(3.0 * x.disp_dynamic_mm, 12.0)
+  say "Isolator sway clearance (VIB-007): require clearance >= max(3*disp_dynamic, 12 mm) to prevent bridging; https://www.mason-uk.co.uk/wp-content/uploads/2022/03/hvac-specification-guidance-vcs-100-12.pdf"
+}
+
+rule flexible_bellows_travel {
+  for x in flexible_pipe_bellows
+  where x.bellows_rated_travel_mm >= 0
+  check x.bellows_rated_travel_mm >= (abs(x.thermal_growth_mm) + abs(x.dynamic_sway_mm))
+  say "Flexible bellows travel (VIB-008): rated travel below |thermal_growth| + |dynamic_sway|; https://www.mason-uk.co.uk/wp-content/uploads/2022/03/hvac-specification-guidance-vcs-100-12.pdf"
+}
+
+rule iso20816_group1_severity {
+  for x in machine_vibration_g1
+  where (x.mounting == "rigid" or x.mounting == "flexible") and (x.zone_limit == "A" or x.zone_limit == "B" or x.zone_limit == "C") and x.v_rms_mm_s >= 0
+  check x.v_rms_mm_s <= if(x.mounting == "rigid", if(x.zone_limit == "A", 2.3, if(x.zone_limit == "B", 4.5, 7.1)), if(x.zone_limit == "A", 3.5, if(x.zone_limit == "B", 7.1, 11.0)))
+  say "ISO 20816-3 Group 1 (VIB-009): v_rms exceeds zone A/B/C ceiling for rigid (2.3/4.5/7.1) or flexible (3.5/7.1/11.0 mm/s); https://www.fabrico.io/blog/iso-20816-vibration-severity-zones/"
+}
+
+rule iso20816_group2_severity {
+  for x in machine_vibration_g2
+  where (x.mounting == "rigid" or x.mounting == "flexible") and (x.zone_limit == "A" or x.zone_limit == "B" or x.zone_limit == "C") and x.v_rms_mm_s >= 0
+  check x.v_rms_mm_s <= if(x.mounting == "rigid", if(x.zone_limit == "A", 1.4, if(x.zone_limit == "B", 2.8, 4.5)), if(x.zone_limit == "A", 2.3, if(x.zone_limit == "B", 4.5, 7.1)))
+  say "ISO 20816-3 Group 2 (VIB-010): v_rms exceeds zone A/B/C ceiling for rigid (1.4/2.8/4.5) or flexible (2.3/4.5/7.1 mm/s); https://mimah.net/posts/iso-20816-vibration-limits-explained"
+}
+
+rule bolt_clamp_ratio_locking {
+  for x in vibrating_bolt_joint
+  where x.d_mm > 0 and x.l_k_mm >= 0
+  check if((x.l_k_mm / x.d_mm) < 3.0, x.has_positive_locking_device, true)
+  say "Bolt clamp ratio (VIB-011): L_k/d < 3.0 requires positive locking device against Junker loosening per VDI 2230 / DIN 65151; https://www.nord-lock.com/nl-nl/insights/knowledge/2010/introducing-the-junker-test/"
+}
+
+rule eu_noise_exposure_limit {
+  for x in eu_workplace_noise
+  where x.l_ex_8h_dba >= 0 and x.l_pc_peak_dbc >= 0 and x.l_ex_8h_with_ppe_dba >= 0 and x.l_pc_peak_with_ppe_dbc >= 0
+  check x.l_ex_8h_with_ppe_dba <= 87.0 and x.l_pc_peak_with_ppe_dbc <= 140.0 and (not (x.l_ex_8h_dba >= 85.0 or x.l_pc_peak_dbc >= 137.0) or x.ppe_mandatory) and (not (x.l_ex_8h_dba >= 80.0 or x.l_pc_peak_dbc >= 135.0) or x.ppe_available)
+  say "EU 2003/10/EC noise (VIB-012): action at 80/135 (available), 85/137 (mandatory PPE), limit with PPE 87 dB(A) / 140 dB(C); https://placidinstruments.com/blog/noise-at-work-measurement-guide"
+}
+
+rule osha_noise_twa_limit {
+  for x in osha_workplace_noise
+  where x.twa_8h_dba >= 0 and x.max_level_dba >= 0
+  check x.twa_8h_dba <= 90.0 and x.max_level_dba <= 115.0 and (x.twa_8h_dba < 85.0 or x.has_hearing_conservation_program) and x.emission_test == "ISO_11201"
+  say "OSHA 1910.95 noise (VIB-013): TWA <= 90 dBA (HCP >= 85 dBA), ceiling <= 115 dBA, emission_test ISO_11201; https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.95"
+}

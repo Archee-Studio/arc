@@ -1,0 +1,41 @@
+arc 0.1.0
+
+part tapped {
+  in side = 40 mm
+
+  material = "6061"
+  body = extrude { outline = [[0 mm, 0 mm], [side, 0 mm], [side, side], [0 mm, side]], length = side }
+  m10 = thread {}
+  join m10 in body.side3 { at = side / 2, across = side / 2 }
+
+  cam = {
+    stock = { x_min = 0 mm, x_max = side, y_min = 0 mm, y_max = side, top = side, thickness = side },
+  }
+}
+
+part thread {
+  bore = cylinder { d = 8.5 mm, length = 24 mm, cut = true }
+
+  cam = {
+    form = "blind",
+    operations = [
+      {
+        kind = "drill",
+        diameter = bore.d,
+        depth = bore.length,
+        point_angle = 120 deg,
+        source = "threads/drill_point#D153 0850; cone height calculated",
+      },
+      { kind = "chamfer", size = 1 mm, angle = 45 deg, source = "machining/edges#undercut" },
+      {
+        kind = "tap",
+        method = "cut",
+        lead = "C",
+        diameter = 10 mm,
+        pitch = 1.5 mm,
+        full_depth = 18 mm,
+        source = "threads/tap_drill#M10 x 1.5",
+      },
+    ],
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "arc",
+  "displayName": "Arc",
+  "description": "Errors, hover, jump, rename and completion for .arcl and .arql files.",
+  "version": "0.1.0",
+  "publisher": "archee-studio",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/Archee-Studio/arc",
+  "private": true,
+  "engines": { "vscode": "^1.91.0" },
+  "main": "./main.js",
+  "scripts": {
+    "prepackage": "cp ../grammar/arc.json grammar.json && cat ../../LICENSE > LICENSE && cat node_modules/*/[Ll]icense.txt node_modules/*/LICENSE* > NOTICE",
+    "package": "bun build extension.js --outfile main.js --target node --format cjs --external vscode --minify && bunx @vscode/vsce@3.6.2 package --no-dependencies --out arc-0.1.0.vsix"
+  },
+  "files": ["main.js", "language.json", "grammar.json", "LICENSE", "NOTICE"],
+  "contributes": {
+    "languages": [
+      { "id": "arcl", "aliases": ["Arc"], "extensions": [".arcl"], "configuration": "./language.json" },
+      { "id": "arql", "aliases": ["Arc rules"], "extensions": [".arql"], "configuration": "./language.json" }
+    ],
+    "grammars": [
+      { "language": "arcl", "scopeName": "source.arc", "path": "./grammar.json" },
+      { "language": "arql", "scopeName": "source.arc", "path": "./grammar.json" }
+    ],
+    "configuration": {
+      "title": "Arc",
+      "properties": {
+        "arc.path": { "type": "string", "default": "arc", "description": "The arc command." }
+      }
+    }
+  },
+  "devDependencies": { "vscode-languageclient": "9.0.1" }
+}

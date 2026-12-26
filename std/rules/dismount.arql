@@ -1,0 +1,99 @@
+arc 0.1.0
+
+rule shaft_shoulder_puller_access {
+  for x in shaft_abutment
+  where x.d_inner_ring_od_mm > 0 and x.r_smin_mm > 0
+  check x.d_a_max_mm <= x.d_inner_ring_od_mm and x.r_fillet_mm <= x.r_smin_mm
+  say "Shaft abutment access (DSM-001): d_a <= inner ring OD and r_fillet <= r_smin for puller grip; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/provisions-for-mounting-and-dismounting"
+}
+
+rule housing_shoulder_extractor_bore {
+  for x in housing_abutment
+  where x.d_outer_ring_bore_mm > 0 and x.r_smin_mm > 0
+  check x.d_a_min_mm >= x.d_outer_ring_bore_mm and x.r_fillet_mm <= x.r_smin_mm
+  say "Housing abutment extraction (DSM-002): D_a >= outer ring bore and r_fillet <= r_smin; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/provisions-for-mounting-and-dismounting"
+}
+
+rule radial_puller_extractor_slots {
+  for x in extractor_slots
+  where x.n_slots >= 0
+  check not x.shoulder_overlaps_ring or ((x.n_slots == 2 and abs(x.spacing_deg - 180.0) <= 0.1) or (x.n_slots == 3 and abs(x.spacing_deg - 120.0) <= 0.1))
+  say "Puller extractor slots (DSM-003): overlapping shoulders need 2 (180 deg) or 3 (120 deg) slots; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/provisions-for-mounting-and-dismounting"
+}
+
+rule flange_jacking_pushoff_holes {
+  for x in flange_jacking_holes
+  where x.n_holes >= 0
+  check not x.press_or_gasket_flange or (x.n_holes >= 2 and x.symmetric_pattern and x.matches_service_bolt)
+  say "Jacking holes (DSM-004): press-fit or gasket flanges need >= 2 symmetric service-bolt push-off holes; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/provisions-for-mounting-and-dismounting"
+}
+
+rule oil_injection_large_seat {
+  for x in oil_injection_provision
+  where x.d_seat_mm > 0
+  check not (x.interference_fit and x.d_seat_mm >= 80.0) or x.has_oil_duct_and_groove
+  say "Oil-injection provision (DSM-005): interference seats >= 80 mm require duct and groove; https://www.skf.com/group/products/maintenance-products/hydraulic-tools-for-mounting-and-dismounting/oil-injection-method"
+}
+
+rule oil_injection_groove_dims {
+  for x in oil_injection_groove
+  where x.d_seat_mm > 0 and x.d_seat_mm <= 1000.0
+  check x.b_a_mm == if(x.d_seat_mm <= 100.0, 3.0, if(x.d_seat_mm <= 200.0, 4.0, if(x.d_seat_mm <= 300.0, 5.0, if(x.d_seat_mm <= 400.0, 6.0, if(x.d_seat_mm <= 500.0, 7.0, if(x.d_seat_mm <= 650.0, 8.0, if(x.d_seat_mm <= 800.0, 10.0, 12.0))))))) and x.h_a_mm == if(x.d_seat_mm <= 100.0, 0.5, if(x.d_seat_mm <= 200.0, 0.8, if(x.d_seat_mm <= 300.0, 1.0, if(x.d_seat_mm <= 400.0, 1.2, if(x.d_seat_mm <= 500.0, 1.5, if(x.d_seat_mm <= 650.0, 1.8, if(x.d_seat_mm <= 800.0, 2.2, 2.5))))))) and x.r_a_mm == if(x.d_seat_mm <= 100.0, 2.5, if(x.d_seat_mm <= 300.0, 3.0, if(x.d_seat_mm <= 500.0, 4.0, if(x.d_seat_mm <= 800.0, 5.0, 6.0))))
+  say "SKF oil groove Table 22 (DSM-006): (b_a, h_a, r_a) mismatch for seat diameter; https://cdn.skfmediahub.skf.com/api/public/0901d196802809de/pdf_preview_medium/0901d196802809de_pdf_preview_medium.pdf"
+}
+
+rule oil_supply_duct_sizing {
+  for x in oil_supply_duct
+  where x.d_duct_mm > 0 and x.seat_width_mm > 0
+  check x.d_duct_mm >= 2.5 and x.d_duct_mm <= if(x.very_large_shaft, 6.0, 4.0) and abs((x.axial_offset_mm / x.seat_width_mm) - 0.333) <= 0.08
+  say "Oil supply duct (DSM-007): 2.5-4.0 mm drill (<= 6 large) at ~1/3 seat width from face; https://cdn.skfmediahub.skf.com/api/public/0901d1968089d1b4/pdf_preview_medium/0901d1968089d1b4_pdf_preview_medium.pdf"
+}
+
+rule oil_injection_port_thread {
+  for x in oil_injection_port
+  where x.port_thread == "G1/8" or x.port_thread == "G1/4"
+  check x.na_max_mm <= if(x.port_thread == "G1/8", 12.0, 15.0) and x.gb_min_mm >= if(x.port_thread == "G1/8", 10.0, 12.0) and x.gc_mm == 3.0 and x.pressure_mpa <= 400.0
+  say "Oil-injection port (DSM-008): G1/8 or G1/4 Design A port mismatch or pressure > 400 MPa; https://www.skf.com/group/products/maintenance-products/hydraulic-tools-for-mounting-and-dismounting/oil-injection-method"
+}
+
+rule oil_seat_surface_finish {
+  for x in oil_seat_finish
+  where x.ra_um >= 0
+  check x.ra_um <= 1.6 and x.edges_deburred_rounded
+  say "Oil-seat finish (DSM-009): require Ra <= 1.6 um and deburred rounded groove edges; https://www.skf.com/group/products/rolling-bearings/principles-of-rolling-bearing-selection/bearing-selection-process/bearing-interfaces/provisions-for-mounting-and-dismounting"
+}
+
+rule blind_dowel_venting {
+  for x in blind_dowel_vent
+  where x.d_pin_mm > 0
+  check not x.is_blind or x.has_air_flat or x.d_vent_hole_mm >= 0.25 * x.d_pin_mm
+  say "Blind dowel venting (DSM-010): require longitudinal flat or vent hole >= 0.25*d_pin; https://www.elesa-ganter.com/en/www/dowel-pins-din-7979"
+}
+
+rule din7979_extractable_dowel {
+  for x in din7979_dowel
+  where x.hardness_hrc >= 0
+  check (x.pin_tol == "m5" or x.pin_tol == "m6") and x.hole_tol == "H7" and x.has_internal_thread and x.hardness_hrc >= 58.0 and x.hardness_hrc <= 62.0
+  say "DIN 7979-D dowel (DSM-011): m5/m6 in H7, internal extraction thread, 58-62 HRC; http://www.biker-normalien.com/fileadmin/user_upload/pdfs/PDF-fuer-Druck/en/Dowel_Pins_DIN_7979_D__DIN-EN-ISO-8735_.pdf"
+}
+
+rule blind_press_fit_vent {
+  for x in blind_press_vent
+  where x.blind_press_fit or not x.blind_press_fit
+  check not (x.blind_press_fit and x.bottoms_on_shoulder) or x.has_vent_or_bleed
+  say "Blind press-fit vent (DSM-012): shoulder-bottoming blind cups need air/oil escape vent; https://www.woodstockindustrial.com/specs/din-7979"
+}
+
+rule diagonal_jacking_screws {
+  for x in housing_jacking_screws
+  where x.d_screw_mm > 0
+  check x.n_screws >= 2 and x.diagonally_opposite and x.standard == "ISO 4017" and (x.has_hardened_pad or x.boss_thickness_mm >= 1.5 * x.d_screw_mm)
+  say "Jacking screws (DSM-013): >= 2 diagonal ISO 4017 screws with hardened pad or boss >= 1.5*d; https://acoem.us/blog/shaft-alignment/jacking-bolts-for-shaft-alignment/"
+}
+
+rule flange_dowel_layout {
+  for x in flange_dowel_layout
+  where x.l_flange_mm > 0 and x.d_pin_mm > 0
+  check x.dowel_span_mm >= 0.5 * x.l_flange_mm and x.diagonal_asymmetric and x.edge_dist_mm >= 1.5 * x.d_pin_mm
+  say "Flange dowel layout (DSM-014): span >= 0.5*L, asymmetric diagonal, edge >= 1.5*d_pin; https://www.elesa-ganter.com/en/www/dowel-pins-din-7979"
+}

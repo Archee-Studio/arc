@@ -1,0 +1,79 @@
+arc 0.1.0
+
+use std/seal
+
+part port_plug {
+  name = "Port Plug"
+  material = "Steel"
+  stem = cylinder { d = 24 mm, length = 12 mm }
+  collar = cylinder { d = 32 mm, length = 6 mm }
+  body = cylinder { d = 28 mm, length = 16 mm }
+  bore = revolve {
+    cut = true
+    outline = [[0 mm, 0 mm], [22 mm, 0 mm], [22 mm, 6 mm], [0 mm, 6 mm]]
+  }
+  cross_ports = cylinder { d = 3.0 mm, length = 30 mm, cut = true }
+  groove = o_ring_groove { d = 24 mm, section = 2 mm }
+  join collar on stem.end { centred = true }
+  join body on collar.end { centred = true }
+  join bore in stem.start { centred = true }
+  join cross_ports in body.side { at = 8 mm, around = [30 deg, 90 deg, 150 deg] }
+  join groove in stem.start { centred = true, lift = -4 mm }
+}
+
+part fluid_block {
+  in length = 120 mm
+  in width = 70 mm
+  in height = 60 mm
+  in gallery_d = 12 mm
+
+  material = "6061"
+
+  manifold = block { length = length, width = width, height = height }
+  main_gallery = cylinder { d = gallery_d, length = 85 mm, cut = true }
+  cross_port = cylinder { d = gallery_d, length = 36 mm, cut = true }
+  plug_bore = cylinder { d = 24 mm, length = 14 mm, cut = true }
+  ring = o_ring { d = 20 mm, section = 2 mm }
+  plug = port_plug {}
+
+  join main_gallery in manifold.start { centred = true }
+  join cross_port in manifold.top { at = 79 mm }
+  join plug_bore in manifold.top { at = 79 mm }
+  join ring on plug.stem.start { centred = true, lift = -4.3 mm, overlap = true }
+  join plug.collar on manifold.top { at = 79 mm }
+
+  cfd = {
+    fluid = { name = "ISO VG 46", density_kg_m3 = 870 kg/m^3, viscosity_Pa_s = 0.04 }
+    roughness_m = 0.015 mm
+    runs = [
+      {
+        id = "gallery"
+        diameter_m = gallery_d
+        points_m = [
+          [0 mm, 35 mm, 30 mm],
+          [79 mm, 35 mm, 30 mm],
+          [79 mm, 35 mm, 60 mm]
+        ]
+      }
+    ]
+    marks = [
+      { name = "inlet", at_m = [0 mm, 35 mm, 30 mm] },
+      { name = "outlet", at_m = [79 mm, 35 mm, 60 mm] }
+    ]
+    flow_cases = [
+      {
+        id = "nominal"
+        flows = [{ node = "inlet", flow_kg_s = 0.25 }]
+        pressures = [{ node = "outlet", pressure_Pa = 0 }]
+        available_head_Pa = 2 bar
+        velocity_limit_m_s = 5
+      }
+    ]
+  }
+
+  cad = {
+    views = ["front", "top", "section"]
+    open = [{ of = "plug", view = "front", at = 0 mm, outline = [[0 mm, -20 mm], [36 mm, -20 mm], [36 mm, 30 mm], [0 mm, 30 mm]] }]
+  }
+  check height > gallery_d * 2 and width > gallery_d * 2, "wall around gallery must hold pressure"
+}

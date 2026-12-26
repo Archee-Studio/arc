@@ -1,0 +1,107 @@
+{
+  "keywords": {
+    "cast": ["wall", "draft", "thickness", "cast", "rib", "fillet", "core"],
+    "machined": [
+      "tolerance",
+      "fit",
+      "ra",
+      "roughness",
+      "finish",
+      "tool",
+      "machin",
+      "clearance",
+      "stock",
+      "chamfer",
+      "bore"
+    ],
+    "lubricated": [
+      "oil",
+      "lube",
+      "lubric",
+      "bath",
+      "level",
+      "dipstick",
+      "drain",
+      "vent",
+      "breather",
+      "viscosity"
+    ],
+    "rotating": [
+      "bearing",
+      "gear",
+      "shaft",
+      "rpm",
+      "speed",
+      "torque",
+      "mesh",
+      "life",
+      "l10",
+      "deflect",
+      "critical",
+      "contact",
+      "bend",
+      "backlash"
+    ],
+    "fastened": [
+      "bolt",
+      "screw",
+      "thread",
+      "engage",
+      "preload",
+      "clamp",
+      "torque",
+      "tool",
+      "reach",
+      "shear",
+      "fasten",
+      "edge_dist"
+    ],
+    "thermal": [
+      "temp",
+      "thermal",
+      "heat",
+      "cool",
+      "expan",
+      "power_loss",
+      "delta_t",
+      "rise"
+    ],
+    "sealed": [
+      "seal",
+      "oring",
+      "o_ring",
+      "gasket",
+      "squeeze",
+      "groove",
+      "clearance",
+      "fit",
+      "leak",
+      "press"
+    ]
+  },
+  "rotating_parts": [
+    "bearing",
+    "gear",
+    "shaft",
+    "rotor",
+    "pulley",
+    "sprocket",
+    "worm",
+    "pinion",
+    "impeller",
+    "flywheel",
+    "coupling"
+  ],
+  "fastener_parts": [
+    "bolt",
+    "screw",
+    "nut",
+    "stud",
+    "washer",
+    "rivet",
+    "pin",
+    "locknut",
+    "circlip",
+    "fastener"
+  ]
+}

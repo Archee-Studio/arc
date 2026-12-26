@@ -1,0 +1,2 @@
+ball bearing: bearing_size angular_size
+roller bearing: cylinder_bearing_size

@@ -1,0 +1,40 @@
+arc 0.1.0
+
+use std/hole
+
+export part link(
+  d: length,
+  bore: length,
+  length: length,
+  flange_d: length,
+  flange_width: length,
+  circle: length,
+  places: number,
+  screw_hole: length,
+) {
+  name = "Upper arm tube"
+  about = "one piece, turned and bored from a bar; the motor cables run inside"
+  material = "6061-T6"
+  density = 2700 kg/m^3 assumed "aluminium alloy 6061"
+
+  shoulder = cylinder { d = flange_d, length = flange_width, start_chamfer = 0.5 mm }
+  tube = cylinder { d = d, length = length - 2 * flange_width }
+  elbow = cylinder { d = flange_d, length = flange_width, end_chamfer = 0.5 mm }
+  join tube on shoulder.end { round = 3 mm }
+  join elbow on tube.end { round = 3 mm }
+
+  inside = hole { d = bore, depth = length }
+  join inside in elbow.end
+  near = hole { d = screw_hole, depth = flange_width }
+  far = hole { d = screw_hole, depth = flange_width }
+  join near in shoulder.start { across = circle / 2, count = places }
+  join far in elbow.end { across = circle / 2, count = places }
+
+  cad = {
+    whole = false,
+    views = ["section", "left"],
+    general = "ISO 2768-mK",
+    roughness = "Ra 3.2",
+    notes = ["Break sharp edges"],
+  }
+}

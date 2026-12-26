@@ -1,0 +1,16 @@
+{
+  "name": "Metric three-axis reference cell",
+  "drill_cycle": "G81",
+  "chamfer_cycle": "G81",
+  "tap_cycle": "G84",
+  "sync_tap": "M29",
+  "max_feed": 800,
+  "max_rpm": 2500,
+  "retract": 2,
+  "clearance": 6,
+  "tools": [
+    {"kind": "drill", "number": 1, "diameter": 8.5, "reach": 35, "rpm": 800, "feed": 90},
+    {"kind": "chamfer", "number": 2, "diameter": 12, "reach": 12, "rpm": 450, "feed": 60, "angle": 90},
+    {"kind": "tap", "number": 3, "diameter": 10, "reach": 30, "rpm": 200, "feed": 300, "pitch": 1.5}
+  ]
+}

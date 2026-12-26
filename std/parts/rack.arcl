@@ -1,0 +1,52 @@
+arc 0.1.0
+
+part rack_pinion {
+  about = "a rack and pinion drive: toothed linear bar with mating spur pinion, undercut guard, exact pitch center distance, and linear force from torque"
+  in module: length
+  in pinion_teeth: number
+  in stroke: length
+  in face_width: length
+  in pressure_angle = 20 deg
+  in torque: torque
+  in bore = module * pinion_teeth * 0.25
+  in base_height = 2.5 * module
+
+  name = "Rack and pinion " + module / 1 mm + " x " + pinion_teeth
+  pitch = pi * module
+  pitch_d = module * pinion_teeth
+  tip_d = pitch_d + 2 * module
+  root_d = pitch_d - 2.5 * module
+  addendum = module
+  dedendum = 1.25 * module
+  h_pitch = base_height + dedendum
+  rack_height = h_pitch + addendum
+  rack_length = ceil((stroke + pitch_d) / pitch, 1) * pitch
+  center_dist = pitch_d / 2 + h_pitch
+  force = 2 * torque / pitch_d
+  radial_force = force * tan(pressure_angle)
+  let safe_sin_pa = max(sin(pressure_angle), 0.001)
+  min_teeth = ceil(2 / safe_sin_pa^2, 1)
+
+  check module > 0 mm, "module must be positive"
+  check pressure_angle > 0 deg and pressure_angle < 45 deg, "pressure angle must be between 0 and 45 degrees"
+  check pinion_teeth >= min_teeth, "too few pinion teeth for this pressure angle; undercutting occurs"
+  check stroke > 0 mm, "stroke must be positive"
+  check face_width > 0 mm, "face width must be positive"
+  check rack_length >= stroke + pitch_d, "rack length is too short for stroke and pinion pitch diameter"
+  check root_d > bore, "the bore cuts into the pinion teeth"
+
+  rack_bar = block { length = face_width, width = rack_length, height = base_height }
+  rack_teeth = block { length = face_width, width = rack_length, height = addendum + dedendum }
+  join rack_teeth on rack_bar.top { at = face_width / 2, across = rack_length / 2, overlap = true }
+
+  pinion_rim = tube { d = root_d, bore = bore, length = face_width }
+  pinion_crown = tube {
+    d = tip_d
+    bore = root_d
+    length = face_width
+    cad = { hatch = false, circles = [pitch_d], kind = "toothed" }
+    mesh = { section = involute(module, pinion_teeth, 0, 0 deg), count = pinion_teeth, twist = 0 deg }
+  }
+  join pinion_crown on pinion_rim
+  join pinion_rim on rack_bar.top { at = face_width / 2, across = rack_length / 2, lift = dedendum + pitch_d / 2, overlap = true }
+}

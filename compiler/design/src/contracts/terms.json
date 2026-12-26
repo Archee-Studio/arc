@@ -1,0 +1,119 @@
+{
+  "seat_keys": [
+    "seat_len",
+    "seat_length",
+    "bearing_seat_len",
+    "span_len",
+    "between_shoulders",
+    "stop_span"
+  ],
+  "stack_keys": [
+    "stack_len",
+    "stack_length",
+    "spacer_stack",
+    "bearing_width",
+    "mounted_width",
+    "total_stack"
+  ],
+  "enclosure_words": [
+    "housing",
+    "casing"
+  ],
+  "split_keys": [
+    "split_plane",
+    "flange_bolts"
+  ],
+  "cover_fastener_z_keys": [
+    "cover_bolt_z",
+    "bore_bolt_z"
+  ],
+  "fastener_d_keys": [
+    "bolt_d",
+    "flange_bolt_d"
+  ],
+  "stage_prefixes": [
+    "stage",
+    "shaft",
+    "step",
+    "gear"
+  ],
+  "ratio_keys": [
+    "ratio",
+    "u",
+    "u_total",
+    "gear_ratio"
+  ],
+  "fastener_words": [
+    "bolt",
+    "screw",
+    "stud",
+    "capscrew"
+  ],
+  "fastener_exclude_words": [
+    "bolt_circle",
+    "bolt_hole"
+  ],
+  "fastener_label": "bolt",
+  "key_exclude_words": [
+    "keyway",
+    "keyseat"
+  ],
+  "ring_words": [
+    "circlip",
+    "retaining_ring",
+    "snap_ring",
+    "washer"
+  ],
+  "rolling_word": "bearing",
+  "hardware_exclude": [
+    "housing",
+    "casing",
+    "keyway",
+    "keyseat",
+    "pinion",
+    "bolt_circle",
+    "bolt_hole",
+    "nut_plate",
+    "pin_hole"
+  ],
+  "hardware_tokens": [
+    "shaft",
+    "spindle",
+    "axle",
+    "arbor",
+    "bolt",
+    "screw",
+    "stud",
+    "capscrew",
+    "nut",
+    "locknut",
+    "pin",
+    "dowel",
+    "cotter",
+    "key",
+    "feather_key",
+    "woodruff"
+  ],
+  "rotary_words": [
+    "shaft"
+  ],
+  "lifting_words": [
+    "eyebolt",
+    "eye_bolt",
+    "lifting_lug",
+    "lift_lug",
+    "lift_eye",
+    "lift_pad",
+    "lifting_pad",
+    "hoist",
+    "shackle",
+    "trunnion"
+  ],
+  "lifting_check_words": [
+    "lift",
+    "eyebolt",
+    "eye_bolt",
+    "hoist",
+    "rigging"
+  ]
+}

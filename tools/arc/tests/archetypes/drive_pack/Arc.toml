@@ -1,0 +1,27 @@
+[project]
+name = "drive_pack"
+edition = "0.2.0"
+entry = "main.arcl"
+spec = "spec.arql"
+
+[standard]
+profile = "ISO"
+
+[shop]
+target = "cnc-3axis"
+units = "metric"
+tooling = "carbide"
+
+[[deliverables]]
+name = "sheet"
+kind = "sheet"
+sheet = "A3"
+part = "drive_pack"
+
+[[deliverables]]
+name = "step"
+kind = "step"
+
+[[packs]]
+name = "shop"
+source = "shop.arql"

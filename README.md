@@ -8,6 +8,8 @@ The first release is on its way. Then it's one line:
 brew install archee-studio/tap/arc
 ```
 
+[Make your first part](docs/start.md) in about five minutes. Arc is young, so here is [what is still wrong](docs/known.md).
+
 ## NASA had to scan its own Moon engine.
 
 In 1969, five F-1 engines pushed three people off this planet and toward the Moon. Four decades later, NASA's engineers wanted that engine on a screen. So they took parts out of storage, borrowed one from a museum, and [scanned them](https://ntrs.nasa.gov/citations/20120015809).

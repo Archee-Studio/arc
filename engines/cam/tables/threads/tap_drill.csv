@@ -1,0 +1,111 @@
+diameter_mm*,pitch_mm*,method*,drill_mm,source,edition,clause,row,access
+1.6,0.35,cut,1.25,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M1.6 x 0.35,public
+1.8,0.35,cut,1.45,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M1.8 x 0.35,public
+2,0.4,cut,1.6,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M2 x 0.4,public
+2.2,0.45,cut,1.75,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M2.2 x 0.45,public
+2.5,0.45,cut,2.05,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M2.5 x 0.45,public
+3,0.5,cut,2.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M3 x 0.5,public
+4,0.7,cut,3.3,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M4 x 0.7,public
+4.5,0.75,cut,3.75,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M4.5 x 0.75,public
+6,1,cut,5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M6 x 1,public
+7,1,cut,6,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M7 x 1,public
+8,1.25,cut,6.8,Milwaukee tap and drill bit size guide https://www.milwaukeetool.eu/NetC.MilwaukeeTools/media/Downloads/Tap-and-Die-Card-Tables.pdf,undated,Metric tap and drill bit size guide,M8 x 1.25,public
+8,1,cut,7.0358,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M8 x 1,public
+10,1.5,cut,8.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M10 x 1.5,public
+10,1.25,cut,8.75,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M10 x 1.25,public
+12,1.75,cut,10.31875,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M12 x 1.75,public
+12,1.25,cut,10.75,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M12 x 1.25,public
+14,2,cut,12,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M14 x 2,public
+14,1.5,cut,12.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M14 x 1.5,public
+16,2,cut,14,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M16 x 2,public
+16,1.5,cut,14.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M16 x 1.5,public
+18,2.5,cut,15.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M18 x 2.5,public
+18,1.5,cut,16.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M18 x 1.5,public
+20,2.5,cut,17.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M20 x 2.5,public
+20,1.5,cut,18.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M20 x 1.5,public
+22,2.5,cut,19.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M22 x 2.5,public
+22,1.5,cut,20.5,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M22 x 1.5,public
+24,3,cut,21.034375,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M24 x 3,public
+24,2,cut,22,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M24 x 2,public
+27,3,cut,24,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M27 x 3,public
+27,2,cut,25.003125,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M27 x 2,public
+30,2,cut,27.78125,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M30 x 2,public
+33,2,cut,31,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M33 x 2,public
+36,4,cut,32,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M36 x 4,public
+36,3,cut,33,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M36 x 3,public
+39,4,cut,35,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M39 x 4,public
+39,3,cut,36,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,"Metric tap drill sizes, page 72",M39 x 3,public
+5,0.8,cut,4.2164,RedLine Tools metric tap drill chart https://productivity.com/wp-content/uploads/2021/03/RedLine-ECOMM-Lathe-Tool-Catalog.pdf,undated,Metric tap drill sizes page 72,M5 x 0.8; number 19 converted from inches,public
+1,.25,cut,.75,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M1 x .25; cut,public
+1.2,.25,cut,.95,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M1.2 x .25; cut,public
+1.4,.3,cut,1.1,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M1.4 x .3; cut,public
+3.5,.6,cut,2.9,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M3.5 x .6; cut,public
+9,1.25,cut,7.8,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M9 x 1.25; cut,public
+11,1.5,cut,9.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M11 x 1.5; cut,public
+30,3.5,cut,26.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M30 x 3.5; cut,public
+33,3.5,cut,29.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M33 x 3.5; cut,public
+42,4.5,cut,37.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M42 x 4.5; cut,public
+45,4.5,cut,40.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M45 x 4.5; cut,public
+48,5,cut,43,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M48 x 5; cut,public
+52,5,cut,47,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M52 x 5; cut,public
+56,5.5,cut,50.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M56 x 5.5; cut,public
+60,5.5,cut,54.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M60 x 5.5; cut,public
+64,6,cut,58,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M64 x 6; cut,public
+68,6,cut,62,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric coarse tap drill table,M68 x 6; cut,public
+3,.35,cut,2.65,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M3 x .35; cut,public
+4,.35,cut,3.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M4 x .35; cut,public
+5,.5,cut,4.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M5 x .5; cut,public
+6,.75,cut,5.25,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M6 x .75; cut,public
+7,.75,cut,6.25,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M7 x .75; cut,public
+8,.75,cut,7.25,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M8 x .75; cut,public
+9,1,cut,8,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M9 x 1; cut,public
+10,.75,cut,9.25,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M10 x .75; cut,public
+10,1,cut,9,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M10 x 1; cut,public
+11,1,cut,10,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M11 x 1; cut,public
+12,1,cut,11,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M12 x 1; cut,public
+12,1.5,cut,10.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M12 x 1.5; cut,public
+13,1,cut,12,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M13 x 1; cut,public
+14,1,cut,13,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M14 x 1; cut,public
+14,1.25,cut,12.75,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M14 x 1.25; cut,public
+15,1,cut,14,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M15 x 1; cut,public
+15,1.5,cut,13.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M15 x 1.5; cut,public
+16,1,cut,15,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M16 x 1; cut,public
+17,1,cut,16,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M17 x 1; cut,public
+18,1,cut,17,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M18 x 1; cut,public
+18,2,cut,16,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M18 x 2; cut,public
+20,1,cut,19,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M20 x 1; cut,public
+20,2,cut,18,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M20 x 2; cut,public
+22,1,cut,21,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M22 x 1; cut,public
+22,2,cut,20,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M22 x 2; cut,public
+24,1,cut,23,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M24 x 1; cut,public
+24,1.5,cut,22.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M24 x 1.5; cut,public
+25,1,cut,24,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M25 x 1; cut,public
+25,1.5,cut,23.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M25 x 1.5; cut,public
+26,1.5,cut,24.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table,M26 x 1.5; cut,public
+27,1,cut,26,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M27 x 1; cut,public
+27,1.5,cut,25.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M27 x 1.5; cut,public
+28,1.5,cut,26.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M28 x 1.5; cut,public
+30,1.5,cut,28.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M30 x 1.5; cut,public
+32,1.5,cut,30.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M32 x 1.5; cut,public
+35,1.5,cut,33.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M35 x 1.5; cut,public
+36,1.5,cut,34.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M36 x 1.5; cut,public
+36,2,cut,34,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M36 x 2; cut,public
+38,1.5,cut,36.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M38 x 1.5; cut,public
+40,1.5,cut,38.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M40 x 1.5; cut,public
+40,2,cut,38,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M40 x 2; cut,public
+42,1.5,cut,40.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M42 x 1.5; cut,public
+42,2,cut,40,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M42 x 2; cut,public
+45,1.5,cut,43.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M45 x 1.5; cut,public
+48,1.5,cut,46.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M48 x 1.5; cut,public
+48,2,cut,46,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M48 x 2; cut,public
+50,1.5,cut,48.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M50 x 1.5; cut,public
+52,1.5,cut,50.5,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M52 x 1.5; cut,public
+52,2,cut,50,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M52 x 2; cut,public
+56,2,cut,54,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M56 x 2; cut,public
+60,2,cut,58,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M60 x 2; cut,public
+64,2,cut,62,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M64 x 2; cut,public
+64,4,cut,60,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M64 x 4; cut,public
+70,2,cut,68,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M70 x 2; cut,public
+80,2,cut,78,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M80 x 2; cut,public
+90,2,cut,88,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M90 x 2; cut,public
+100,2,cut,98,Thurmer Tools tap drill chart https://www.thurmer.com/special-sizes-faq/,undated,ISO metric fine tap drill table; D minus P,M100 x 2; cut,public

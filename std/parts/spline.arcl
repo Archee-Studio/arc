@@ -1,0 +1,113 @@
+arc 0.1.0
+
+part spline_size {
+  about = "straight sided spline sizes by name, teeth x root x outside such as 8x42x48; light, medium and heavy series, ISO 14 and GOST 1139"
+  in size: text
+
+  let rows = [
+    { name = "6x23x26", teeth = 6, root = 23 mm, d = 26 mm, width = 6 mm },
+    { name = "6x26x30", teeth = 6, root = 26 mm, d = 30 mm, width = 6 mm },
+    { name = "6x28x32", teeth = 6, root = 28 mm, d = 32 mm, width = 7 mm },
+    { name = "8x32x36", teeth = 8, root = 32 mm, d = 36 mm, width = 6 mm },
+    { name = "8x36x40", teeth = 8, root = 36 mm, d = 40 mm, width = 7 mm },
+    { name = "8x42x46", teeth = 8, root = 42 mm, d = 46 mm, width = 8 mm },
+    { name = "8x46x50", teeth = 8, root = 46 mm, d = 50 mm, width = 9 mm },
+    { name = "8x52x58", teeth = 8, root = 52 mm, d = 58 mm, width = 10 mm },
+    { name = "8x56x62", teeth = 8, root = 56 mm, d = 62 mm, width = 10 mm },
+    { name = "8x62x68", teeth = 8, root = 62 mm, d = 68 mm, width = 12 mm },
+    { name = "10x72x78", teeth = 10, root = 72 mm, d = 78 mm, width = 12 mm },
+    { name = "10x82x88", teeth = 10, root = 82 mm, d = 88 mm, width = 12 mm },
+    { name = "10x92x98", teeth = 10, root = 92 mm, d = 98 mm, width = 14 mm },
+    { name = "10x102x108", teeth = 10, root = 102 mm, d = 108 mm, width = 16 mm },
+    { name = "6x11x14", teeth = 6, root = 11 mm, d = 14 mm, width = 3 mm },
+    { name = "6x13x16", teeth = 6, root = 13 mm, d = 16 mm, width = 3.5 mm },
+    { name = "6x16x20", teeth = 6, root = 16 mm, d = 20 mm, width = 4 mm },
+    { name = "6x18x22", teeth = 6, root = 18 mm, d = 22 mm, width = 5 mm },
+    { name = "6x21x25", teeth = 6, root = 21 mm, d = 25 mm, width = 5 mm },
+    { name = "6x23x28", teeth = 6, root = 23 mm, d = 28 mm, width = 6 mm },
+    { name = "6x26x32", teeth = 6, root = 26 mm, d = 32 mm, width = 6 mm },
+    { name = "6x28x34", teeth = 6, root = 28 mm, d = 34 mm, width = 7 mm },
+    { name = "8x32x38", teeth = 8, root = 32 mm, d = 38 mm, width = 6 mm },
+    { name = "8x36x42", teeth = 8, root = 36 mm, d = 42 mm, width = 7 mm },
+    { name = "8x42x48", teeth = 8, root = 42 mm, d = 48 mm, width = 8 mm },
+    { name = "8x46x54", teeth = 8, root = 46 mm, d = 54 mm, width = 9 mm },
+    { name = "8x52x60", teeth = 8, root = 52 mm, d = 60 mm, width = 10 mm },
+    { name = "8x56x65", teeth = 8, root = 56 mm, d = 65 mm, width = 10 mm },
+    { name = "8x62x72", teeth = 8, root = 62 mm, d = 72 mm, width = 12 mm },
+    { name = "10x72x82", teeth = 10, root = 72 mm, d = 82 mm, width = 12 mm },
+    { name = "10x82x92", teeth = 10, root = 82 mm, d = 92 mm, width = 12 mm },
+    { name = "10x92x102", teeth = 10, root = 92 mm, d = 102 mm, width = 14 mm },
+    { name = "10x102x112", teeth = 10, root = 102 mm, d = 112 mm, width = 16 mm },
+    { name = "10x112x125", teeth = 10, root = 112 mm, d = 125 mm, width = 18 mm },
+    { name = "10x16x20", teeth = 10, root = 16 mm, d = 20 mm, width = 2.5 mm },
+    { name = "10x18x23", teeth = 10, root = 18 mm, d = 23 mm, width = 3 mm },
+    { name = "10x21x26", teeth = 10, root = 21 mm, d = 26 mm, width = 3 mm },
+    { name = "10x23x29", teeth = 10, root = 23 mm, d = 29 mm, width = 4 mm },
+    { name = "10x26x32", teeth = 10, root = 26 mm, d = 32 mm, width = 4 mm },
+    { name = "10x28x35", teeth = 10, root = 28 mm, d = 35 mm, width = 4 mm },
+    { name = "10x32x40", teeth = 10, root = 32 mm, d = 40 mm, width = 5 mm },
+    { name = "10x36x45", teeth = 10, root = 36 mm, d = 45 mm, width = 5 mm },
+    { name = "10x42x52", teeth = 10, root = 42 mm, d = 52 mm, width = 6 mm },
+    { name = "10x46x56", teeth = 10, root = 46 mm, d = 56 mm, width = 7 mm },
+    { name = "16x52x60", teeth = 16, root = 52 mm, d = 60 mm, width = 5 mm },
+    { name = "16x56x65", teeth = 16, root = 56 mm, d = 65 mm, width = 5 mm },
+    { name = "16x62x72", teeth = 16, root = 62 mm, d = 72 mm, width = 6 mm },
+    { name = "16x72x82", teeth = 16, root = 72 mm, d = 82 mm, width = 7 mm },
+  ]
+  let row = pick(rows, "name", size)
+  teeth = row.teeth
+  root = row.root
+  d = row.d
+  width = row.width
+}
+
+part spline {
+  about = "the cuts that turn a cylinder into a spline shaft with straight teeth; the cylinder has the outside size; join it in the end face"
+  in size = "8x42x48"
+  in length: length
+  in chamfer = 1 mm
+
+  table = spline_size { size = size }
+  d = table.d
+  root = table.root
+
+  let half = table.width / 2
+  let a = 180 deg / table.teeth
+  let low = sqrt(root^2 - table.width^2) / 2
+  let high = d / 2 + 1 mm
+  let x = low * sin(a) - half * cos(a)
+  let y = low * cos(a) + half * sin(a)
+  let wide = high * sin(a) - half * cos(a)
+  let top = high * cos(a) + half * sin(a)
+  edge = revolve {
+    outline = [[0 mm, d / 2 - chamfer], [chamfer + 1 mm, high], [0 mm, high]]
+    cut = true
+  }
+  gaps = extrude {
+    outline = [[-x, y], [0 mm, root^2 / 4 / y, root / 2], [x, y], [wide, top], [0 mm, 1.1 * high], [-wide, top]]
+    length = length
+    cut = true
+  }
+  join gaps on edge { around = a, count = table.teeth }
+}
+
+part hub_spline {
+  about = "the splined bore of a hub with straight teeth; join it on the hub"
+  in size = "8x42x48"
+  in length: length
+
+  table = spline_size { size = size }
+  d = table.d
+  root = table.root
+
+  let half = table.width / 2
+  let high = sqrt(d^2 - table.width^2) / 2
+  let peak = d^2 / 4 / high
+  bore = cylinder { d = root, length = length, cut = true }
+  grooves = extrude {
+    outline = [[-half, 0 mm], [half, 0 mm], [half, high], [0 mm, peak, d / 2], [-half, high]]
+    length = length
+    cut = true
+  }
+  join grooves on bore { count = table.teeth }
+}

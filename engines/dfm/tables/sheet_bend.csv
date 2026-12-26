@@ -1,0 +1,7 @@
+material*,thickness_mm*,inside_radius_over_t,relief_width_over_t,relief_depth_over_t,source,edition,clause,row,access
+mild_steel,all,1.0,1.0,,Protolabs Network sheet metal fabrication design guide https://www.hubs.com/guides/sheet-metal-fabrication/,undated,design for bending,inside radius and bend relief at least the material thickness,secondary
+stainless_steel,all,,,,maker bend table needed,,minimum inside radius and relief,stainless_steel: no public source on file,pending
+aluminium_5052,all,,,,maker bend table needed,,minimum inside radius and relief,aluminium_5052: no public source on file,pending
+aluminium_6061_t6,all,,,,maker bend table needed,,minimum inside radius and relief,aluminium_6061_t6: no public source on file,pending
+copper,all,,,,maker bend table needed,,minimum inside radius and relief,copper: no public source on file,pending
+brass,all,,,,maker bend table needed,,minimum inside radius and relief,brass: no public source on file,pending

@@ -1,0 +1,162 @@
+arc 0.1.0
+
+rule zinc_diecast_wall_min {
+  for w in wall
+  where w.process == "zinc_die_cast"
+  check w.thickness >= 0.4 mm
+  say "Xometry zinc die casting (DFM-CAST-00): keep minimum wall thickness >= 0.4 mm; https://www.xometry.com/capabilities/die-casting-services/zinc-die-casting/"
+}
+
+rule sand_cast_wall_min {
+  for x in cast_wall
+  where x.process == "sand_cast"
+  check (x.alloy == "aluminum" and x.t >= 3 mm) or (x.alloy == "iron" and x.t >= 4 mm) or (x.alloy == "ductile_iron" and x.t >= 5 mm) or (x.alloy == "steel" and x.t >= 6 mm) or (x.alloy == "general" and x.t >= 6 mm)
+  say "Sand casting min wall (DFM-CAST-01): keep >= 3 mm Al, >= 4 mm gray iron, >= 5 mm ductile iron, >= 6 mm steel/general to prevent misruns; https://www.noramark.com/resources/processes/sand-casting/"
+}
+
+rule sand_cast_internal_fillet_min {
+  for x in cast_fillet
+  where x.process == "sand_cast" and x.internal
+  check x.radius >= max(3 mm, 0.5 * x.wall_t)
+  say "Sand casting internal fillet (DFM-CAST-02): R_int >= max(3 mm, 0.5 * wall_t), forbidding sharp 90 deg cast corners; https://www.fabdigit.com/guides/metal-casting-design/"
+}
+
+rule sand_cast_external_radius {
+  for x in cast_corner
+  where x.process == "sand_cast"
+  check x.r_ext >= x.r_int + x.wall_t and x.r_ext >= 1.5 mm
+  say "Sand casting outer corner (DFM-CAST-03): pair R_ext >= R_int + wall_t (min 1.5 mm) to prevent corner thickening; https://www.manufacturingnetwork.com/knowledgebase/view/30"
+}
+
+rule cast_adjacent_wall_ratio {
+  for x in cast_transition
+  check (x.process == "die_cast" and x.t_thick <= 1.5 * x.t_thin) or (x.process != "die_cast" and x.t_thick <= 2 * x.t_thin)
+  say "Casting wall ratio (DFM-CAST-04): keep adjoining sections <= 2:1 (<= 1.5:1 die cast) to prevent shrinkage porosity; https://www.fabdigit.com/guides/metal-casting-design/"
+}
+
+rule cast_wall_transition_taper {
+  for x in cast_transition
+  where x.t_thick > x.t_thin
+  check x.taper_length >= 4 * (x.t_thick - x.t_thin) and x.blend_r >= x.t_thick
+  say "Casting wall taper (DFM-CAST-05): blend section changes with >= 1:4 taper (<= 15 deg) and R >= t_thick; https://www.fabdigit.com/guides/metal-casting-design/"
+}
+
+rule sand_cast_interior_wall_ratio {
+  for x in cast_interior_wall
+  where x.process == "sand_cast"
+  check x.t <= 0.8 * x.exterior_wall_t
+  say "Sand casting interior wall (DFM-CAST-06): keep interior walls <= 0.8x exterior wall for even solidification; https://archive.nptel.ac.in/content/storage2/courses/107103012/module2/lec1.pdf"
+}
+
+rule cast_no_uncored_x_junction {
+  for x in cast_junction
+  where x.kind == "X"
+  check x.stagger_offset >= 3 * x.wall_t or x.cored_hole_d >= 38 mm
+  say "Casting X-junction hot spot (DFM-CAST-07): offset ribs >= 3T into staggered T-junctions or core >= 38 mm; https://www.sfsa.org/wp-content/uploads/2021/10/s1.pdf"
+}
+
+rule cast_t_junction_rules {
+  for x in cast_t_junction
+  where x.kind == "T" or x.kind == "Y"
+  check x.kind == "T" and (x.t2 <= 1.5 * x.t1 or x.slope_deg <= 15)
+  say "Casting T/Y junction (DFM-CAST-08): replace Y-junctions with T-junctions and add <= 15 deg slope when T2 > 1.5*T1; https://www.sfsa.org/wp-content/uploads/2021/10/s1.pdf"
+}
+
+rule cast_rib_proportions {
+  for x in cast_rib
+  check x.thickness >= 0.6 * x.wall_t and x.thickness <= 0.8 * x.wall_t and x.spacing >= 7 * x.thickness
+  say "Casting rib proportions (DFM-CAST-09): size ribs at 0.6-0.8x wall thickness and space >= 7x rib thickness; https://www.giessereilexikon.com/en/foundry-lexicon/Encyclopedia/show/design-of-castings-4659/?cHash=bfc7b927c24c04ad354c7182261651d7"
+}
+
+rule sand_cast_draft_min {
+  for x in cast_face
+  where x.process == "sand_cast" and x.parallel_to_draw
+  check (not x.internal and x.draft_deg >= 1) or (x.internal and x.draft_deg >= 2)
+  say "Sand casting draft (DFM-CAST-10): apply >= 1 deg external and >= 2 deg internal draft; https://www.fabdigit.com/guides/metal-casting-design/"
+}
+
+rule sand_cast_core_and_pocket {
+  for x in cast_core
+  where x.process == "sand_cast"
+  check x.d >= 20 mm and x.d >= x.wall_t and ((x.in_drag and x.depth <= 1.5 * x.width) or (not x.in_drag and x.depth <= x.width))
+  say "Sand casting core/pocket (DFM-CAST-11): core holes >= 20 mm and >= wall_t, pocket depth <= 1.5W (drag) / 1.0W (cope); https://archive.nptel.ac.in/content/storage2/courses/107103012/module2/lec1.pdf"
+}
+
+rule cast_machining_allowance_rma {
+  for x in cast_machined_face
+  check (x.process == "sand_cast" and x.stock >= 2 mm) or (x.process == "investment_cast" and x.stock >= 0.5 mm) or (x.process == "die_cast" and x.stock >= 0.3 mm)
+  say "ISO 8062-3 machining allowance (DFM-CAST-12): add RMA stock per machined face (>= 2 mm sand, >= 0.5 mm investment, >= 0.3 mm die cast); https://www.ekinsun.com/capabilities/casting-tolerance-chart/"
+}
+
+rule cast_iso8062_dctg_capable {
+  for x in cast_part
+  check (x.process == "investment_cast" and x.dctg >= 4) or (x.process == "die_cast" and x.dctg >= 5) or (x.process == "perm_mold" and x.dctg >= 7) or (x.process == "sand_cast" and x.dctg >= 8)
+  say "ISO 8062-3 DCTG grade (DFM-CAST-13): specify achievable as-cast DCTG (4-6 inv, 5-7 die, 7-9 perm mold, 8-13 sand); https://www.ekinsun.com/capabilities/casting-tolerance-chart/"
+}
+
+rule die_cast_wall_band {
+  for x in cast_wall
+  where x.process == "die_cast"
+  check ((x.alloy == "zinc" and x.t >= 0.5 mm) or (x.alloy != "zinc" and x.t >= 1.0 mm)) and x.t <= 8 mm
+  say "NADCA die casting wall (DFM-CAST-14): keep Al/Mg >= 1.0 mm, Zn >= 0.5 mm, max <= 8 mm; https://www.fabdigit.com/guides/metal-casting-design/"
+}
+
+rule die_cast_fillet_min {
+  for x in cast_fillet
+  where x.process == "die_cast" and x.internal
+  check x.radius >= max(1.5 mm, x.wall_t)
+  say "NADCA G-6-2-21 die casting fillet (DFM-CAST-15): keep internal fillet >= max(1.5 mm, wall_t); https://www.abdiecasting.com/wp-content/uploads/2024/09/Section-06-Additional-Specification-Guidelines.pdf"
+}
+
+rule die_cast_draft_min {
+  for x in die_cast_face
+  where x.parallel_to_draw
+  check (x.alloy == "zinc" and ((x.internal and x.draft_deg >= 1) or (not x.internal and x.draft_deg >= 0.5))) or (x.alloy != "zinc" and ((x.internal and x.draft_deg >= 2) or (not x.internal and x.draft_deg >= 1)))
+  say "NADCA S-4A-7 draft (DFM-CAST-16): apply >= 1 deg ext / >= 2 deg int for Al/Mg (>= 0.5/1 deg Zn); https://pdfcoffee.com/nadca-standards-2015-pdf-free.html"
+}
+
+rule die_cast_core_pin_ld {
+  for x in die_cast_core
+  check (x.d < 12.5 mm and x.depth <= 4 * x.d) or (x.d >= 12.5 mm and x.depth <= 10 * x.d)
+  say "NADCA 4A-41 core pin (DFM-CAST-17): keep cored hole L/D <= 4:1 for D < 12.5 mm and <= 10:1 for D >= 12.5 mm; https://pdfcoffee.com/nadca-standards-2015-pdf-free.html"
+}
+
+rule investment_cast_limits {
+  for x in cast_feature
+  where x.process == "investment_cast"
+  check x.wall_t >= 1.0 mm and x.fillet_r >= 0.75 mm and x.hole_d >= 1.5 mm and ((x.blind and x.hole_depth <= 3 * x.hole_d) or (not x.blind and x.hole_depth <= 4 * x.hole_d))
+  say "Investment casting (DFM-CAST-18): wall >= 1.0 mm, fillet >= 0.75 mm, hole >= 1.5 mm, blind <= 3D / through <= 4D; https://redstonemanufacturing.com/resources/articles/investment-casting-design-guidelines/"
+}
+
+rule cast_boss_spotface_min {
+  for x in cast_boss
+  check x.spotface_d >= 2 * x.bolt_d and x.wrench_c1 >= 1.5 * x.bolt_d and x.edge_c2 >= 1.25 * x.bolt_d
+  say "Cast housing bolt boss (DFM-HOUSING-04): size spotface/boss D0 >= 2.0*d with wrench clearance C1 >= 1.5*d and edge C2 >= 1.25*d; https://www.jlcfa.com/mcbook/16011.htm"
+}
+
+rule cast_housing_wall_and_sump {
+  for x in cast_housing
+  check x.base_wall >= 7.5 mm and x.flange_t >= 1.5 * x.base_wall and x.rib_t <= x.base_wall and x.sump_clearance >= 30 mm
+  say "Cast reducer housing (DFM-HOUSING-01/03): base wall >= 7.5 mm, split flange >= 1.5*delta, rib <= delta, oil sump clearance >= 30 mm; https://www.jlcfa.com/mcbook/16011.htm"
+}
+
+rule solid_heavy_disc {
+  for x in disc_blank
+  where x.d >= 200 mm and x.width >= 40 mm and not x.solid
+  check x.webbed
+  say "Heavy solid disc (DFM-CAST-19): discs with d >= 200 mm and width >= 40 mm need a recessed web/hub (and lightening holes when room fits) unless explicitly marked solid = true"
+}
+
+rule cast_bolt_boss_ratio {
+  for x in cast_bolt_boss
+  where x.d_bolt_mm > 0
+  check x.d_boss_mm >= 2.0 * x.d_bolt_mm and x.d_boss_mm <= 2.5 * x.d_bolt_mm and x.tied_to_wall_or_rib
+  say "Cast bolt boss sizing (SPF-011): D_boss 2.0-2.5*d_bolt tied into wall or rib; https://www.nodularcastiron.com/blog/die-casting-bosses-and-ribs-design/"
+}
+
+rule cast_iron_dctg_ma {
+  for x in cast_iron_tolerance
+  where x.dctg_grade > 0
+  check x.dctg_grade >= 9 and x.dctg_grade <= 13 and x.ma_mm >= 3.0 and x.ma_mm <= 6.0
+  say "ISO 8062-3 sand-cast iron (SPF-014): DCTG 9-13 and machining allowance 3-6 mm; https://www.metalcastingfactory.com/wp-content/uploads/ISO-8062.pdf"
+}

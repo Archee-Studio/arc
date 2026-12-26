@@ -1,0 +1,23 @@
+{
+  "what": "side load on a shaft end",
+  "ends": [
+    { "part": "worm_hold", "pulls": ["end_pull"] },
+    { "part": "shaft_plan", "pulls": ["end_pull", "end_up", "end_side"], "side": "drive" },
+    { "part": "shaft_plan", "pulls": ["back_pull", "back_up", "back_side"], "side": "drive", "only": "both" }
+  ],
+  "words": ["belt", "chain"],
+  "sums": ["v_belt", "belt_drive", "chain_drive"],
+  "force": "shaft_load",
+  "speed": "speed",
+  "ratio": "ratio",
+  "gave": "gave `{from}` to `{end}`: it is the only shaft end that turns at the speed of `{sum}`, or at that speed over its ratio",
+  "lost": "`{sum}` pulls on a shaft of this design, but no shaft end takes a pull",
+  "carry": "give its `shaft_load` as `end_pull` to the shaft it stands on, and to no other: `end_pull = belt.shaft_load` from `v_belt` or `chain_drive`; `arc verify --fix` writes it when one end alone turns at its speed",
+  "fix": "say what drives it: `end_pull = belt.shaft_load` from `v_belt` or `chain_drive`, or `end_pull = joint.side` from `coupling_choice`; for a true 0 write `end_pull = 0 N given \"what carries the load instead\"`",
+  "joint": {
+    "what": "coupling",
+    "parts": ["coupling_choice", "pin_strength", "flange_coupling", "jaw_coupling"],
+    "why": "no `coupling_choice` in this design, and a shaft end sticks out with no pull on it",
+    "fix": "`arc search coupling`: for the end that drives or is driven through a coupling, `joint = coupling_choice { torque, d, speed, machine }` of std/coupling on the highest lasting torque, then `end_pull = joint.side` on that end"
+  }
+}

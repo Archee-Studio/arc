@@ -1,0 +1,29 @@
+s235	material steel
+c45	material steel
+gx200	material cast iron
+a36	material steel
+304	material steel
+6061	material aluminum
+first angle	projection sheet cad
+third angle	projection sheet cad
+a0	sheet cad
+a3	sheet cad
+a4	sheet cad
+cutaway	open section
+breakout	open section
+face	join on
+mate	join on
+attach	join at
+keyway	key slot
+surface_finish	cad roughness
+roughness	cad roughness
+kind_turned	cad kind
+turned_part	cad kind
+cast_part	cad kind
+toothed	cad kind
+gear_mesh	join overlap gear
+mesh_pair	join overlap gear
+sheet_table	cad sheets tables
+parts_sheet	cad sheets tables
+spline_hub	spline hub
+taper_lock	key slot hub

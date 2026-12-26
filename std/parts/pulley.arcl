@@ -1,0 +1,87 @@
+arc 0.1.0
+
+part groove_size {
+  about = "V-belt groove sizes by belt section Z, A, B or C; the groove angle follows the pulley diameter d"
+  in section: text
+  in d: length
+
+  let rows = [
+    { name = "Z", width = 8.5 mm, above = 2.5 mm, below = 7 mm, pitch = 12 mm, edge = 8 mm, low = 71 mm, middle = 100 mm, high = 160 mm },
+    { name = "A", width = 11 mm, above = 3.3 mm, below = 8.7 mm, pitch = 15 mm, edge = 10 mm, low = 112 mm, middle = 160 mm, high = 400 mm },
+    { name = "B", width = 14 mm, above = 4.2 mm, below = 10.8 mm, pitch = 19 mm, edge = 12.5 mm, low = 160 mm, middle = 224 mm, high = 500 mm },
+    { name = "C", width = 19 mm, above = 5.7 mm, below = 14.3 mm, pitch = 25.5 mm, edge = 17 mm, low = 200 mm, middle = 315 mm, high = 630 mm },
+  ]
+  let row = pick(rows, "name", section)
+  width = row.width
+  above = row.above
+  below = row.below
+  pitch = row.pitch
+  edge = row.edge
+  angle = if(d <= row.low, 34 deg, if(d <= row.middle, 36 deg, if(d <= row.high, 38 deg, 40 deg)))
+}
+
+part pulley {
+  about = "a V-belt pulley (belt wheel, sheave) with 1 to 6 grooves; d is the pitch diameter; web thinner than the pulley leaves a rim, a web and a hub"
+  in section: text
+  in d: length
+  in grooves = 1
+  in bore: length
+  in hub_d = 1.6 * bore
+  in web = width
+  in corner = min(5 mm, (width - web) / 4)
+
+  size = groove_size { section = section, d = d }
+  name = "V-belt pulley " + section + " " + d / 1 mm
+  width = (grooves - 1) * size.pitch + 2 * size.edge
+  outside = d + 2 * size.above
+
+  let places = [
+    { grooves = 1, at = [e] },
+    { grooves = 2, at = [e, e + p] },
+    { grooves = 3, at = [e, e + p, e + 2 * p] },
+    { grooves = 4, at = [e, e + p, e + 2 * p, e + 3 * p] },
+    { grooves = 5, at = [e, e + p, e + 2 * p, e + 3 * p, e + 4 * p] },
+    { grooves = 6, at = [e, e + p, e + 2 * p, e + 3 * p, e + 4 * p, e + 5 * p] },
+  ]
+  let place = pick(places, "grooves", grooves)
+  let slope = tan(size.angle / 2)
+  let top = size.width / 2 + size.above * slope
+  let e = size.edge - top
+  let p = size.pitch
+  let floor = size.width / 2 - size.below * slope
+  let low = d / 2 - 2.2 * size.below
+  let a = (width - web) / 2
+  let b = (width + web) / 2
+  check low >= hub_d / 2, "the hub reaches the grooves; use a smaller hub_d or a larger pulley"
+
+  body = revolve {
+    cad = { circles = [d] }
+    outline = [
+      [0 mm, outside / 2], [width, outside / 2],
+      [width, low], [b, low, corner], [b, hub_d / 2, corner], [width, hub_d / 2], [width, bore / 2],
+      [0 mm, bore / 2], [0 mm, hub_d / 2], [a, hub_d / 2, corner], [a, low, corner], [0 mm, low]
+    ]
+  }
+  groove = revolve {
+    outline = [
+      [-top, outside / 2], [-floor, d / 2 - size.below], [floor, d / 2 - size.below], [top, outside / 2]
+    ]
+    cut = true
+  }
+  join groove on body { at = place.at }
+}
+
+part belt_section {
+  about = "a classical V-belt of section Z, A, B or C: area, height, height over the neutral layer, mass, pulley and length limits, and the numbers for the power one belt carries"
+  in section: text
+
+  source = "GOST 1284.1-89, height, area and mass of a belt; GOST 1284.3-96, tables 5 to 8, the smallest and largest pulley and the belt length of the tests; S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, table 3.18, height over the neutral layer; base, bend and fast are our own fit to the rated powers of tables 5 to 8, within 2 percent for A, B and C and 5 percent for Z"
+  let signs = {}
+  let rows = [
+    { name = "Z", area = 47 mm^2, height = 6 mm, over = 2.1 mm, mass = 0.06 kg/m, least = 63 mm, most = 112 mm, shortest = 400 mm, longest = 2500 mm, tried = 1320 mm, stretch = 4.45, base = 0.2499, bend = 7.335, fast = 0.00004709 },
+    { name = "A", area = 81 mm^2, height = 8 mm, over = 2.8 mm, mass = 0.1 kg/m, least = 90 mm, most = 180 mm, shortest = 560 mm, longest = 4000 mm, tried = 1700 mm, stretch = 2.66, base = 0.449, bend = 19.63, fast = 0.00007664 },
+    { name = "B", area = 138 mm^2, height = 10.5 mm, over = 4 mm, mass = 0.18 kg/m, least = 125 mm, most = 280 mm, shortest = 900 mm, longest = 6300 mm, tried = 2240 mm, stretch = 2.12, base = 0.7948, bend = 50.82, fast = 0.0001306 },
+    { name = "C", area = 230 mm^2, height = 13.5 mm, over = 4.8 mm, mass = 0.3 kg/m, least = 200 mm, most = 450 mm, shortest = 1800 mm, longest = 10000 mm, tried = 3750 mm, stretch = 1.96, base = 1.475, bend = 143.4, fast = 0.0002312 },
+  ]
+  row = pick(rows, "name", section)
+}

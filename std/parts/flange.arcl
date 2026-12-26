@@ -1,0 +1,20 @@
+arc 0.1.0
+
+use std/hole
+
+part flange {
+  about = "a round flange with a ring of bolt holes"
+  in d: length
+  in thickness: length
+  in bore: length
+  in bolt_circle: length
+  in bolts = 4
+  in bolt_d: length
+
+  check bolt_circle - bolt_d > bore, "the bolt holes run into the bore"
+  check bolt_circle + bolt_d < d, "the bolt holes run off the edge"
+
+  ring = tube { d = d, bore = bore, length = thickness }
+  holes = hole { d = bolt_d, depth = thickness }
+  join holes in ring.end { across = bolt_circle / 2, count = bolts }
+}

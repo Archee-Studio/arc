@@ -1,0 +1,39 @@
+arc 0.1.0
+
+use std/key
+use std/undercut
+
+part shaft {
+  in seat_d = 40 mm
+  in hub_d = 50 mm
+  in collar_d = 62 mm
+  in edge = 2 mm
+
+  material = "C45"
+  dossier = { layout = "brief" }
+  cad = {
+    standard = "ISO",
+    general = "ISO 2768-mK",
+    roughness = "Ra 3.2",
+    views = ["front", "right"],
+    marks = [
+      { face = "left.side", datum = "A" },
+      { face = "hub.side", tolerance = "run-out", value = 0.03 mm, to = "A" },
+    ],
+  }
+
+  left = cylinder { d = seat_d @ k6, length = 40 mm, start_chamfer = edge, end_fillet = 1 mm }
+  hub = cylinder { d = hub_d @ k6, length = 65 mm, end_fillet = 1 mm }
+  collar = cylinder { d = collar_d, length = 12 mm }
+  right = cylinder { d = seat_d @ k6, length = 40 mm, start_fillet = 1 mm, end_chamfer = edge }
+  join left, hub, collar, right
+
+  relief = undercut { d = seat_d, form = "F" }
+  join relief.runout on hub.start
+
+  slot = keyway { d = hub_d, length = 48 mm }
+  join slot in hub.side { at = 8 mm, around = 90 deg }
+
+  check hub_d > seat_d, "hub must slide over the bearing seat"
+  check collar_d > hub_d, "collar must provide an axial locating shoulder"
+}

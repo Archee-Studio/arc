@@ -1,0 +1,64 @@
+arc 0.1.0
+
+rule nasa_fastener_fitting_factor {
+  for x in fastener_joint
+  where x.load_bearing and x.profile == "aerospace"
+  check x.fitting_factor >= 1.15
+  say "Fastener joint fitting factor (NASA-5020-01): apply FF >= 1.15 on strength and separation analysis; https://ntrs.nasa.gov/api/citations/20220016875/downloads/E-20081P%20final.pdf"
+}
+
+rule nasa_joint_separation_margin {
+  for x in fastener_joint
+  where x.preloaded
+  check x.preload_min > x.sep_factor * (1.0 - x.joint_stiffness_phi) * x.applied_tension
+  say "Joint separation (NASA-5020-02): minimum preload must exceed separation load share (1 - phi) * F_t; https://anowysis.com/analysis-tools/structures/joints/preloaded-joint-nasa-5020/method/"
+}
+
+rule nasa_locking_and_engagement {
+  for x in threaded_fastener
+  where x.profile == "aerospace" or x.safety_critical
+  check x.has_locking_feature and x.engagement_len >= x.min_engagement_len
+  say "Critical fastener (NASA-5020-03): specify locking feature and verify thread engagement length; https://standards.nasa.gov/sites/default/files/standards/NASA/B/0/Historical/nasa-std-5020.pdf"
+}
+
+rule nasa_metallic_fos {
+  for x in structural_member
+  where x.material_class == "metal"
+  check (x.unmanned and x.fos_yield >= 1.10 and x.fos_ult >= 1.25) or (x.human_rated and x.fos_yield >= 1.25 and x.fos_ult >= 1.40)
+  say "Metallic FOS (NASA-5001-01): unmanned >= 1.10y/1.25u, manned >= 1.25y/1.40u; https://www.academia.edu/6417100/SAFETY_MARGIN_IN_AEROSPACE"
+}
+
+rule galvanic_anodic_delta_max {
+  for x in metal_contact
+  where x.material_a != x.material_b and not x.electrically_isolated
+  check (x.env == "harsh" and abs(x.anodic_a - x.anodic_b) <= 0.15) or (x.env == "normal" and abs(x.anodic_a - x.anodic_b) <= 0.25) or (x.env == "controlled" and abs(x.anodic_a - x.anodic_b) <= 0.50)
+  say "Galvanic couple (MIL-889-01): |dV| exceeds 0.15V harsh / 0.25V normal / 0.50V controlled; isolate or match metals; https://rocketengdatabase.com/materials/galvanic/"
+}
+
+rule galvanic_area_ratio_warn {
+  for x in metal_contact
+  where x.material_a != x.material_b and abs(x.anodic_a - x.anodic_b) > 0.15 and not x.sealed
+  check x.anode_area >= x.cathode_area
+  say "Galvanic area ratio (MIL-889-02): small anode next to large cathode corrodes rapidly; invert pair or seal/isolate; https://rocketengdatabase.com/materials/galvanic/"
+}
+
+rule mil889_provenance_check {
+  for x in compliance_citation
+  where x.standard == "MIL-STD-889"
+  check x.cites_edition_d_or_f14072
+  say "Standards provenance (MIL-889-03): cite MIL-STD-889D for matrix compatibility and MIL-F-14072 for numeric anodic index; https://tigerfasteners.com/resources/anodic-index-table/"
+}
+
+rule marin_endurance_derated {
+  for x in rotating_shaft
+  where x.cyclic_load
+  check x.se_design <= x.ka * x.kb * x.kc * x.kd * x.ke * x.se_prime
+  say "Shaft fatigue (MMPDS-01): apply Marin factors ka*kb*kc*kd*ke to Se' before fatigue check; https://faculty.up.edu/lulay/me401/FatigueFailureChapter6-s10.pdf"
+}
+
+rule asme_b106_shaft_fatigue {
+  for x in shaft_step
+  where x.rotating and x.torque > 0
+  check x.fatigue_sf >= x.target_sf
+  say "Shaft fatigue SF (ASME-B106-01): verify Goodman or ASME-elliptic safety factor at stepped shoulder fillets; https://simuveliq.com/en/shafts/"
+}

@@ -1,0 +1,67 @@
+arc 0.1.0
+
+use std/hole
+
+part wall {
+  in material: text
+  in thickness: length
+}
+
+part pocket {
+  in width: length
+  in depth: length
+  in corner_radius: length
+}
+
+part thread {
+  in d: length
+  in length: length
+}
+
+part clamp_jig {
+  in span = 120 mm
+  in depth = 80 mm
+  in thick = 30 mm
+
+  material = "7075"
+
+  body = extrude {
+    length = thick
+    outline = [
+      { at = [0 mm, 0 mm], name = "datum_face" },
+      { at = [span, 0 mm], name = "rail" },
+      [span, depth],
+      [0 mm, depth]
+    ]
+  }
+
+  seat_a = spotface { d = 10 mm, depth = thick, face_d = 20 mm, face_depth = 2 mm }
+  seat_b = spotface { d = 10 mm, depth = thick, face_d = 20 mm, face_depth = 2 mm }
+  locate = cylinder { d = 16 mm, length = thick, cut = true }
+  boss = tube { d = 24 mm, bore = 16 mm, length = 10 mm }
+  edge_pin = cylinder { d = 6 mm, length = 12 mm, cut = true }
+
+  join seat_a in body.end { at = 25 mm, across = 40 mm }
+  join seat_b in body.end { at = 95 mm, across = 40 mm }
+  join locate in body.end { at = 60 mm, across = 40 mm }
+  join boss on body.end { at = 60 mm, across = 40 mm }
+  join edge_pin in body.datum_face { at = 15 mm, across = 60 mm }
+
+  metal_wall = wall { material = "metal", thickness = 4 mm }
+  plastic_guard = wall { material = "plastic", thickness = 3 mm }
+  clamp_pocket = pocket { width = 20 mm, depth = 12 mm, corner_radius = 6 mm }
+  clamp_thread = thread { d = 8 mm, length = 16 mm }
+
+  cad = {
+    layer = "FIXTURE"
+    views = ["front", "top", "left"]
+    marks = [
+      { datum = "A", face = "body.start" },
+      { datum = "B", face = "body.datum_face" },
+      { tolerance = "flatness", value = 0.02 mm, face = "body.end", view = "top", side = "right", layer = "GDT_CUSTOM" },
+      { tolerance = "position", value = 0.2 mm, material = "most", to = ["A", "B"], face = "boss.side", layer = "GDT_CUSTOM", lower = { value = 0.05 mm, to = "A" } },
+      { face = "boss.side", ra = 1.6, view = "front", side = "right", layer = "GDT_CUSTOM" }
+    ]
+  }
+  check thick >= 10 mm, "fixture plate needs clamping rigidity"
+}

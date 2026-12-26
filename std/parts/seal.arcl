@@ -1,0 +1,344 @@
+arc 0.1.0
+
+part seal {
+  about = "a rotary shaft lip seal (DIN 3760 / ISO 6194 Form A) with elastomer U-body and garter spring"
+  in d: length
+  in outside: length
+  in width: length
+
+  runs_on = d
+  name = "Seal " + d / 1 mm + " x " + outside / 1 mm + " x " + width / 1 mm
+  code = "" + d / 1 mm + "x" + outside / 1 mm + "x" + width / 1 mm
+  material = "NBR"
+  bends = true
+  let r_in = d / 2
+  let r_out = outside / 2
+  let wall = r_out - r_in
+  let casing_t = max(min(wall * 0.24, 2.8 mm), min(0.9 mm, wall * 0.28))
+  let back_t = max(min(width * 0.26, 3.0 mm), min(1.0 mm, width * 0.30))
+  let spring_r = max(min(min(wall, width) * 0.125, 1.5 mm), min(0.45 mm, min(wall, width) * 0.14))
+  let gap_r = max(min(wall * 0.14, 1.8 mm), min(0.55 mm, wall * 0.20))
+  let lip_h = max(min(wall * 0.22, 2.4 mm), min(0.85 mm, wall * 0.26))
+  let r_case_in = r_out - casing_t
+  let x_tip = width * 0.68
+  let x_seat_l = x_tip - spring_r * 1.05
+  let x_seat_r = x_tip + spring_r * 1.05
+  let x_oil = min(width * 0.94, x_seat_r + spring_r * 0.65)
+  let y_seat = r_in + lip_h
+  let y_oil = y_seat + spring_r * 0.45
+  let y_hinge = r_in + gap_r + lip_h * 0.95
+  let spring_y = y_seat + spring_r + 0.08 mm
+  let sym_body = [
+    [0 mm, r_in + gap_r],
+    [back_t, r_in + gap_r],
+    [x_tip, r_in],
+    [x_oil, y_oil],
+    [x_seat_r, y_seat],
+    [x_seat_l, y_seat],
+    [back_t, y_hinge],
+    [back_t, r_case_in],
+    [width, r_case_in],
+    [width, r_out],
+    [0 mm, r_out],
+  ]
+  let sym_half = [
+    { line = [[0 mm, r_in], [width, r_in], [width, r_out], [0 mm, r_out]], close = true, hide = true, ink = "none" },
+    { area = [sym_body], hatch = { turn = 45 deg, cross = true } },
+    { circle = 2 * spring_r, at = [x_tip, spring_y], hide = true, hatch = { solid = true } },
+  ]
+  cad = {
+    symbol = {
+      section = [
+        { group = sym_half, mirror = "y" },
+        { line = [[0 mm, 0 mm], [width, 0 mm]], ink = "center", past = 3 mm },
+      ]
+      end = [
+        { circle = outside },
+        { circle = 2 * r_case_in },
+        { circle = d },
+        { line = [[-r_out, 0 mm], [r_out, 0 mm]], ink = "center", past = 3 mm },
+        { line = [[0 mm, -r_out], [0 mm, r_out]], ink = "center", past = 3 mm },
+      ]
+    }
+  }
+  ring = revolve {
+    cad = { hatch = true, dims = false }
+    outline = [
+      [0 mm, r_in + gap_r],
+      [back_t, r_in + gap_r],
+      [x_tip, r_in],
+      [x_oil, y_oil],
+      [x_seat_r, y_seat],
+      [x_seat_l, y_seat],
+      [back_t, y_hinge],
+      [back_t, r_case_in],
+      [width, r_case_in],
+      [width, r_out],
+      [0 mm, r_out],
+    ]
+  }
+  spring = revolve {
+    cad = { hatch = true, dims = false }
+    outline = [
+      [0 mm, spring_y - spring_r, spring_r],
+      [2 * spring_r, spring_y - spring_r, spring_r],
+      [2 * spring_r, spring_y + spring_r, spring_r],
+      [0 mm, spring_y + spring_r, spring_r],
+    ]
+  }
+  join spring on ring { at = x_tip - spring_r }
+}
+
+part felt_size {
+  about = "sizes of a felt seal ring and its groove for a shaft diameter"
+  in d: length
+
+  let rows = [
+    { d = 10 mm, outside = 18 mm, groove_d = 19 mm, bore = 11 mm, floor = 2 mm, mouth = 3 mm },
+    { d = 12 mm, outside = 20 mm, groove_d = 21 mm, bore = 13 mm, floor = 2 mm, mouth = 3 mm },
+    { d = 15 mm, outside = 23 mm, groove_d = 24 mm, bore = 16 mm, floor = 2 mm, mouth = 3 mm },
+    { d = 18 mm, outside = 28 mm, groove_d = 29 mm, bore = 19 mm, floor = 3 mm, mouth = 4.3 mm },
+    { d = 20 mm, outside = 30 mm, groove_d = 31 mm, bore = 21 mm, floor = 3 mm, mouth = 4.3 mm },
+    { d = 25 mm, outside = 37 mm, groove_d = 38 mm, bore = 26 mm, floor = 4 mm, mouth = 5.5 mm },
+    { d = 30 mm, outside = 42 mm, groove_d = 43 mm, bore = 31 mm, floor = 4 mm, mouth = 5.5 mm },
+    { d = 35 mm, outside = 47 mm, groove_d = 48 mm, bore = 36 mm, floor = 4 mm, mouth = 5.5 mm },
+    { d = 40 mm, outside = 52 mm, groove_d = 53 mm, bore = 41 mm, floor = 4 mm, mouth = 5.5 mm },
+    { d = 45 mm, outside = 57 mm, groove_d = 58 mm, bore = 46 mm, floor = 4 mm, mouth = 5.5 mm },
+    { d = 50 mm, outside = 66 mm, groove_d = 67 mm, bore = 51 mm, floor = 5 mm, mouth = 7.1 mm },
+    { d = 55 mm, outside = 71 mm, groove_d = 72 mm, bore = 56 mm, floor = 5 mm, mouth = 7.1 mm },
+    { d = 60 mm, outside = 76 mm, groove_d = 77 mm, bore = 61 mm, floor = 5 mm, mouth = 7.1 mm },
+    { d = 70 mm, outside = 88 mm, groove_d = 89 mm, bore = 71 mm, floor = 6 mm, mouth = 8.3 mm },
+    { d = 80 mm, outside = 98 mm, groove_d = 99 mm, bore = 81 mm, floor = 6 mm, mouth = 8.3 mm },
+    { d = 90 mm, outside = 110 mm, groove_d = 111 mm, bore = 91 mm, floor = 7 mm, mouth = 9.6 mm },
+  ]
+  let row = pick(rows, "d", d)
+  check row.d == d, "no felt ring of this size is listed; turn the shaft to a size of the table"
+  outside = row.outside
+  groove_d = row.groove_d
+  bore = row.bore
+  floor = row.floor
+  mouth = row.mouth
+}
+
+part felt_ring {
+  about = "a felt seal ring, drawn squeezed in its groove; join it on the cover where the groove starts"
+  in d: length
+
+  size = felt_size { d = d }
+  runs_on = d
+  name = "Felt ring " + d / 1 mm
+  code = "" + d / 1 mm
+  material = "felt"
+  bends = true
+  let a = (size.mouth - size.floor) / 2
+  ring = revolve {
+    outline = [
+      [0 mm, d / 2], [size.mouth, d / 2], [size.mouth, size.bore / 2],
+      [size.mouth - a, size.groove_d / 2], [a, size.groove_d / 2], [0 mm, size.bore / 2]
+    ]
+  }
+}
+
+part felt_groove {
+  about = "the sloping groove for a felt seal ring, with its opening for the shaft; join it on the cover"
+  in d: length
+
+  size = felt_size { d = d }
+  let a = (size.mouth - size.floor) / 2
+  pocket = revolve {
+    outline = [
+      [0 mm, size.bore / 2 - 1 mm], [size.mouth, size.bore / 2 - 1 mm], [size.mouth, size.bore / 2],
+      [size.mouth - a, size.groove_d / 2], [a, size.groove_d / 2], [0 mm, size.bore / 2]
+    ]
+    cut = true
+  }
+}
+
+part o_ring {
+  about = "an O-ring (round seal ring), drawn unsqueezed; d is its inside diameter and section its thickness; join it with overlap = true where it is squeezed"
+  in d: length
+  in section: length
+
+  runs_on = d
+  name = "O-ring " + d / 1 mm + " x " + section / 1 mm
+  code = "" + d / 1 mm + "x" + section / 1 mm
+  material = "NBR"
+  bends = true
+  let r = section / 2
+  let low = d / 2
+  ring = revolve {
+    outline = [[0 mm, low, r], [section, low, r], [section, low + section, r], [0 mm, low + section, r]]
+  }
+}
+
+part o_ring_groove {
+  about = "a groove for an O-ring in a shaft or piston of diameter d; by default it squeezes the ring by a fifth and is 1.3 times as wide; its floor is floor_d"
+  in d: length
+  in section: length
+  in depth = 0.8 * section
+  in width = 1.3 * section
+
+  floor_d = d - 2 * depth
+  pocket = tube { d = d + 2 mm, bore = floor_d, length = width, cut = true }
+}
+
+part din3760_size {
+  about = "DIN 3760 / ISO 6194-1 rotary shaft oil seal catalog (multi-variant bore x OD x width for robotics 8-25 mm and gearbox 28-120 mm)"
+  in code = "20x35x7"
+
+  source = "DIN 3760 / ISO 6194-1 preferred metric radial shaft lip seal dimensions"
+  let rows = [
+    { name = "8x22x7", d = 8 mm, outside = 22 mm, width = 7 mm },
+    { name = "10x19x7", d = 10 mm, outside = 19 mm, width = 7 mm },
+    { name = "10x22x7", d = 10 mm, outside = 22 mm, width = 7 mm },
+    { name = "10x26x7", d = 10 mm, outside = 26 mm, width = 7 mm },
+    { name = "12x22x5", d = 12 mm, outside = 22 mm, width = 5 mm },
+    { name = "12x22x7", d = 12 mm, outside = 22 mm, width = 7 mm },
+    { name = "12x24x7", d = 12 mm, outside = 24 mm, width = 7 mm },
+    { name = "12x28x7", d = 12 mm, outside = 28 mm, width = 7 mm },
+    { name = "15x24x7", d = 15 mm, outside = 24 mm, width = 7 mm },
+    { name = "15x26x7", d = 15 mm, outside = 26 mm, width = 7 mm },
+    { name = "15x30x7", d = 15 mm, outside = 30 mm, width = 7 mm },
+    { name = "15x35x7", d = 15 mm, outside = 35 mm, width = 7 mm },
+    { name = "16x28x7", d = 16 mm, outside = 28 mm, width = 7 mm },
+    { name = "16x30x7", d = 16 mm, outside = 30 mm, width = 7 mm },
+    { name = "17x28x7", d = 17 mm, outside = 28 mm, width = 7 mm },
+    { name = "17x30x7", d = 17 mm, outside = 30 mm, width = 7 mm },
+    { name = "17x35x7", d = 17 mm, outside = 35 mm, width = 7 mm },
+    { name = "18x28x7", d = 18 mm, outside = 28 mm, width = 7 mm },
+    { name = "18x30x7", d = 18 mm, outside = 30 mm, width = 7 mm },
+    { name = "18x35x7", d = 18 mm, outside = 35 mm, width = 7 mm },
+    { name = "20x30x7", d = 20 mm, outside = 30 mm, width = 7 mm },
+    { name = "20x32x7", d = 20 mm, outside = 32 mm, width = 7 mm },
+    { name = "20x35x7", d = 20 mm, outside = 35 mm, width = 7 mm },
+    { name = "20x40x7", d = 20 mm, outside = 40 mm, width = 7 mm },
+    { name = "20x47x7", d = 20 mm, outside = 47 mm, width = 7 mm },
+    { name = "22x32x7", d = 22 mm, outside = 32 mm, width = 7 mm },
+    { name = "22x35x7", d = 22 mm, outside = 35 mm, width = 7 mm },
+    { name = "22x40x7", d = 22 mm, outside = 40 mm, width = 7 mm },
+    { name = "25x35x7", d = 25 mm, outside = 35 mm, width = 7 mm },
+    { name = "25x40x7", d = 25 mm, outside = 40 mm, width = 7 mm },
+    { name = "25x42x7", d = 25 mm, outside = 42 mm, width = 7 mm },
+    { name = "25x47x7", d = 25 mm, outside = 47 mm, width = 7 mm },
+    { name = "25x52x7", d = 25 mm, outside = 52 mm, width = 7 mm },
+    { name = "28x40x7", d = 28 mm, outside = 40 mm, width = 7 mm },
+    { name = "28x42x7", d = 28 mm, outside = 42 mm, width = 7 mm },
+    { name = "30x42x7", d = 30 mm, outside = 42 mm, width = 7 mm },
+    { name = "30x47x7", d = 30 mm, outside = 47 mm, width = 7 mm },
+    { name = "30x52x7", d = 30 mm, outside = 52 mm, width = 7 mm },
+    { name = "32x45x8", d = 32 mm, outside = 45 mm, width = 8 mm },
+    { name = "32x47x7", d = 32 mm, outside = 47 mm, width = 7 mm },
+    { name = "35x47x7", d = 35 mm, outside = 47 mm, width = 7 mm },
+    { name = "35x50x8", d = 35 mm, outside = 50 mm, width = 8 mm },
+    { name = "35x52x7", d = 35 mm, outside = 52 mm, width = 7 mm },
+    { name = "38x55x8", d = 38 mm, outside = 55 mm, width = 8 mm },
+    { name = "40x52x7", d = 40 mm, outside = 52 mm, width = 7 mm },
+    { name = "40x55x8", d = 40 mm, outside = 55 mm, width = 8 mm },
+    { name = "40x62x7", d = 40 mm, outside = 62 mm, width = 7 mm },
+    { name = "42x55x8", d = 42 mm, outside = 55 mm, width = 8 mm },
+    { name = "45x60x8", d = 45 mm, outside = 60 mm, width = 8 mm },
+    { name = "45x62x8", d = 45 mm, outside = 62 mm, width = 8 mm },
+    { name = "45x65x8", d = 45 mm, outside = 65 mm, width = 8 mm },
+    { name = "50x65x8", d = 50 mm, outside = 65 mm, width = 8 mm },
+    { name = "50x68x8", d = 50 mm, outside = 68 mm, width = 8 mm },
+    { name = "50x72x8", d = 50 mm, outside = 72 mm, width = 8 mm },
+    { name = "55x72x8", d = 55 mm, outside = 72 mm, width = 8 mm },
+    { name = "55x80x8", d = 55 mm, outside = 80 mm, width = 8 mm },
+    { name = "60x75x8", d = 60 mm, outside = 75 mm, width = 8 mm },
+    { name = "60x80x8", d = 60 mm, outside = 80 mm, width = 8 mm },
+    { name = "60x85x10", d = 60 mm, outside = 85 mm, width = 10 mm },
+    { name = "65x85x10", d = 65 mm, outside = 85 mm, width = 10 mm },
+    { name = "65x90x10", d = 65 mm, outside = 90 mm, width = 10 mm },
+    { name = "70x90x10", d = 70 mm, outside = 90 mm, width = 10 mm },
+    { name = "70x95x10", d = 70 mm, outside = 95 mm, width = 10 mm },
+    { name = "75x95x10", d = 75 mm, outside = 95 mm, width = 10 mm },
+    { name = "75x100x10", d = 75 mm, outside = 100 mm, width = 10 mm },
+    { name = "80x100x10", d = 80 mm, outside = 100 mm, width = 10 mm },
+    { name = "80x105x10", d = 80 mm, outside = 105 mm, width = 10 mm },
+    { name = "85x110x12", d = 85 mm, outside = 110 mm, width = 12 mm },
+    { name = "90x110x12", d = 90 mm, outside = 110 mm, width = 12 mm },
+    { name = "90x120x12", d = 90 mm, outside = 120 mm, width = 12 mm },
+    { name = "95x120x12", d = 95 mm, outside = 120 mm, width = 12 mm },
+    { name = "100x125x12", d = 100 mm, outside = 125 mm, width = 12 mm },
+    { name = "105x130x12", d = 105 mm, outside = 130 mm, width = 12 mm },
+    { name = "110x140x12", d = 110 mm, outside = 140 mm, width = 12 mm },
+    { name = "120x150x12", d = 120 mm, outside = 150 mm, width = 12 mm },
+  ]
+  let row = pick(rows, "name", code)
+  check row.name == code, "no DIN 3760 oil seal of this code is listed"
+  d = row.d
+  outside = row.outside
+  width = row.width
+  let signs = { d = "d_1", outside = "d_2", width = "b" }
+}
+
+part oil_seal {
+  about = "DIN 3760 / ISO 6194-1 oil seal (Form A, AS or B) with lip sliding speed limit check by material (NBR/FKM/PTFE) and shaft surface finish guidance"
+  in code = "20x35x7"
+  in rpm = 1500 rpm
+  in material_kind = "NBR"
+  in form = "A"
+  in pressurized = false
+
+  source = "DIN 3760 / ISO 6194-1; max lip speed NBR 12 m/s, PTFE 25 m/s, FKM 35 m/s; shaft Ra 0.2-0.6 um (0.2-0.4 um pressurized), Rz 1.0-4.0 um, zero helical lead"
+  let mats = [
+    { name = "NBR", v_max = 12 mps },
+    { name = "FKM", v_max = 35 mps },
+    { name = "PTFE", v_max = 25 mps },
+  ]
+  let mat = pick(mats, "name", material_kind)
+  check mat.name == material_kind, "material_kind must be NBR, FKM or PTFE"
+  check form == "A" or form == "AS" or form == "B", "form must be A, AS or B"
+  spec = din3760_size { code = code }
+  v_lip = pi * spec.d * rpm / (1 turn)
+  v_max = mat.v_max
+  shaft_finish = if(pressurized, "Ra 0.2-0.4 um, Rz 1.0-2.5 um, zero helical lead", "Ra 0.2-0.6 um, Rz 1.0-4.0 um, zero helical lead")
+  shaft_hardness_hrc = if(v_lip > 4 mps or pressurized, 55, 45)
+  let signs = { rpm = "n", v_lip = "v", v_max = "v_max", shaft_hardness_hrc = "HRC" }
+  check rpm >= 0 rpm, "rpm must be non-negative"
+  check v_lip <= v_max, "lip speed exceeds DIN 3760 limit for this material; use FKM or PTFE or lower rpm"
+  name = "DIN 3760 " + form + " " + code + " " + material_kind
+  code_out = code
+  material = material_kind
+  let r_in = spec.d / 2
+  let r_out = spec.outside / 2
+  let wall = r_out - r_in
+  let casing_t = max(min(wall * 0.24, 2.8 mm), min(0.9 mm, wall * 0.28))
+  let back_t = max(min(spec.width * 0.26, 3.0 mm), min(1.0 mm, spec.width * 0.30))
+  let spring_r = max(min(min(wall, spec.width) * 0.125, 1.5 mm), min(0.45 mm, min(wall, spec.width) * 0.14))
+  let gap_r = max(min(wall * 0.14, 1.8 mm), min(0.55 mm, wall * 0.20))
+  let lip_h = max(min(wall * 0.22, 2.4 mm), min(0.85 mm, wall * 0.26))
+  let r_case_in = r_out - casing_t
+  let x_tip = spec.width * 0.68
+  let x_seat_l = x_tip - spring_r * 1.05
+  let x_seat_r = x_tip + spring_r * 1.05
+  let x_oil = min(spec.width * 0.94, x_seat_r + spring_r * 0.65)
+  let y_seat = r_in + lip_h
+  let y_oil = y_seat + spring_r * 0.45
+  let y_hinge = r_in + gap_r + lip_h * 0.95
+  let spring_y = y_seat + spring_r
+  ring = revolve {
+    outline = [
+      [0 mm, r_in + gap_r],
+      [back_t, r_in + gap_r],
+      [x_tip, r_in],
+      [x_oil, y_oil],
+      [x_seat_r, y_seat],
+      [x_seat_l, y_seat],
+      [back_t, y_hinge],
+      [back_t, r_case_in],
+      [spec.width, r_case_in],
+      [spec.width, r_out],
+      [0 mm, r_out],
+    ]
+  }
+  spring = revolve {
+    outline = [
+      [0 mm, spring_y - spring_r, spring_r],
+      [2 * spring_r, spring_y - spring_r, spring_r],
+      [2 * spring_r, spring_y + spring_r, spring_r],
+      [0 mm, spring_y + spring_r, spring_r],
+    ]
+  }
+  join spring on ring { at = x_tip - spring_r }
+}

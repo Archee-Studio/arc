@@ -1,0 +1,21 @@
+arc 0.1.0
+
+use std/key
+
+part shaft {
+  in edge = 2 mm
+
+  material = "C45"
+  cad = { turn = -90 deg }
+
+  left = cylinder { d = 50 mm k6, length = 45 mm, start_chamfer = edge, end_fillet = edge }
+  wheel = cylinder { d = 60 mm H7/k6, length = 80 mm, end_fillet = edge }
+  collar = cylinder { d = 72 mm, length = 10 mm }
+  right = cylinder { d = 50 mm k6, length = 45 mm, start_fillet = edge, end_chamfer = edge }
+  join left, wheel, collar, right
+
+  slot = keyway { d = wheel.d, length = 63 mm }
+  join slot in wheel.side { at = 8 mm, around = 90 deg }
+
+  check wheel.d > left.d, "the wheel has to slide past the bearing seat"
+}

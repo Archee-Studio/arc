@@ -1,0 +1,94 @@
+arc 0.1.0
+
+part oil_choice {
+  about = "the oil for teeth that mesh in a closed housing: viscosity at 40 degrees C in mm2/s, the ISO VG grade, and dip or spray; mesh is gears or worm; speed is the pitch line speed, for a worm the sliding speed slip of worm_mesh; one box holds one oil, so take the thickest of its meshes; a first choice, for mineral oil in a room of 10 to 55 degrees C: the maker of a worm or gear set may ask for another"
+  in mesh = "gears"
+  in speed = 0 mps
+  dossier = { chapter = "Fits and lubrication", rank = 3, gaps = ["how much oil the housing holds is not worked out", "when to change the oil comes from its maker"] }
+
+  source = "R. Errichello, The Lubrication of Gears, part 3, Gear Technology, July 1991, equation 2: 7000 divided by the root of the pitch line speed in ft/min; for a worm the ISO grades of AGMA 9005 as printed in B. Fitch, The Right Way to Lubricate Worm Gears: 680 under 2.25 m/s and 460 above"
+  let signs = { speed = "v", at_40 = "nu_40" }
+  let notes = { at_40 = "slow and heavy teeth need thick oil, fast ones thin oil that does not heat" }
+  let feet = max(speed, 0.05 mps) / (1 mps) * 196.85
+  at_40 = if(mesh == "worm", if(speed < 2.25 mps, 680, 460), 7000 / sqrt(feet))
+  let grades = [
+    { to = 50.6, grade = 46 }, { to = 74.8, grade = 68 }, { to = 110, grade = 100 }, { to = 165, grade = 150 }, { to = 242, grade = 220 },
+    { to = 352, grade = 320 }, { to = 506, grade = 460 }, { to = 748, grade = 680 }, { to = 1000000, grade = 1000 },
+  ]
+  let found = pick(grades, "to", at_40)
+  grade = found.grade
+  oil = "ISO VG " + grade
+  method = if(speed <= 12 mps, "dip", "spray")
+  why = oil + ": " + round(speed / 1 mps, 0.1) + " m/s at the teeth asks for about " + round(at_40, 1) + " mm2/s at 40 C; " + if(method == "dip", "the wheel dips into it", "the wheel would throw it off, so pump it onto the teeth")
+  check speed > 0 mps, "give the speed at the teeth"
+  check mesh == "gears" or mesh == "worm", "mesh is gears or worm"
+}
+
+part bearing_grease {
+  about = "how a rolling bearing beside a closed gear housing gets its film: by oil thrown from the wheels, or by grease with its first fill in grams; wheel_speed is the rim speed of the wheel that dips, heat the bearing's highest temperature in plain degrees C; how often to refill comes from the maker of the bearing, by its speed and size"
+  in d: length
+  in outside: length
+  in width: length
+  in speed: rate
+  in wheel_speed = 0 mps
+  in heat = 80
+  dossier = { chapter = "Fits and lubrication", rank = 3, gaps = ["when to refill the grease comes from the maker of the bearing"] }
+
+  source = "usual shop practice: a dipping wheel throws enough oil from about 3 m/s, grease holds to about 5 m/s at the bore, and a first fill is 0.005 g for each mm2 of outside times width"
+  let signs = { d = "d", outside = "D", width = "B", speed = "n", wheel_speed = "v" }
+  let notes = { by = "splashed oil reaches a bearing only when the wheels run fast enough; below that it needs grease" }
+  rim_speed = speed * d / 2 / (1 rad)
+  by = if(wheel_speed > 3 mps, "oil", "grease")
+  fill = 0.005 g/mm^2 * outside * width
+  grease = if(heat <= 120, "lithium soap, NLGI 2, to 120 C", "lithium complex soap, NLGI 3, to 150 C")
+  why = if(by == "oil", "the wheel runs at " + round(wheel_speed / 1 mps, 0.1) + " m/s, over 3, so its oil mist feeds the bearing", if(wheel_speed > 0 mps, "the wheel runs too slowly to throw oil, so grease: ", "grease works at any wheel speed: ") + grease + ", " + round(fill / 1 g, 1) + " g at first, two thirds of the free room, behind a ring that keeps the oil out")
+  check heat <= 150, "a common grease does not stand this heat; cool the bearing or feed it with oil"
+  check by == "oil" or rim_speed <= 5 mps, "the bearing runs too fast for grease; feed it with oil"
+}
+
+part oil_ring {
+  about = "a ring (oil slinger, baffle) between a wheel and its bearing: it spaces the two and touches only the inner ring; its grooved disc stands two thirds in the bore and one third past the inner wall. recess is how far the bearing sits behind that wall, collar the shoulder of the shaft between the ring and the wheel"
+  in bore: length
+  in hub_d: length
+  in clamp_d = hub_d
+  in outside: length
+  in length: length
+  in recess = 10 mm
+  in collar = 0 mm
+  in deep = 6 mm
+  in gap = 0.5 mm
+  in wet = true
+  dossier = { why = "the part of the disc past the wall throws the oil off before it reaches the bore, and the grooves catch the rest; without it hot oil washes the grease out of the bearing" }
+
+  source = "our own proportions of a common oil ring: a third of the disc stands past the inner wall, with 60 degree grooves"
+  let signs = { bore = "d", hub_d = "d_1", outside = "D", length = "l", deep = "b" }
+  name = if(wet, "Oil ring ", "Spacer ring ") + bore / 1 mm + " x " + length / 1 mm
+  material = "GG20"
+  let d = outside - 2 * gap
+  proud = deep / 3
+  start = recess + proud - deep
+  let rest = length - recess - proud
+  check start >= 1 mm, "the disc of the oil ring reaches the bearing; set the bearing deeper behind the inner wall"
+  check rest >= -0.001 mm, "the disc of the oil ring runs into the shoulder it rests on; make inside larger or the wheel hub shorter"
+  check rest + collar >= 1 mm, "the disc of the oil ring touches the wheel; move the wheel further from the inner wall"
+  check gap > 0 mm, "the disc of the oil ring rubs in its bore; leave a gap"
+  check clamp_d < d, "the clamp diameter must be smaller than the oil ring"
+  nose = cylinder { d = hub_d, length = max(start, 0.1 mm) }
+  disc = cylinder { d = d, length = deep }
+  hub = cylinder { d = clamp_d, length = max(rest, 0.1 mm) }
+  join nose, disc
+  join hub on disc { at = deep, count = if(rest > 0.01 mm, 1, 0) }
+  opening = cylinder { d = bore, length = length, cut = true }
+  join opening on nose
+  let land = max(0.8 mm, 0.18 * deep)
+  let slot_w = (deep - 3 * land) / 2
+  let hw = max(slot_w / 2, 0.1 mm)
+  let groove_depth = min(hw / tan(30 deg), min(1.3 mm, 0.25 * (d - clamp_d) / 2))
+  let cut_hw = groove_depth * tan(30 deg)
+  let top = d / 2 + 0.2 mm
+  let tip = d / 2 - groove_depth
+  let c1 = land + slot_w / 2
+  let c2 = 2 * land + 1.5 * slot_w
+  grooves = revolve { cut = true, outline = [[0 mm, tip], [cut_hw, d / 2], [cut_hw, top], [-cut_hw, top], [-cut_hw, d / 2]] }
+  join grooves on disc { at = [c1, c2], count = if(wet and slot_w > 0.2 mm and groove_depth > 0.1 mm, 1, 0) }
+}

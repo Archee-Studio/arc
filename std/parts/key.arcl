@@ -1,0 +1,294 @@
+arc 0.1.0
+
+use std/fit
+
+part key_size {
+  about = "parallel key and slot sizes for a shaft diameter"
+  in d: length
+
+  let rows = [
+    { upto = 8 mm, width = 2 mm, height = 2 mm, shaft = 1.2 mm, hub = 1 mm },
+    { upto = 10 mm, width = 3 mm, height = 3 mm, shaft = 1.8 mm, hub = 1.4 mm },
+    { upto = 12 mm, width = 4 mm, height = 4 mm, shaft = 2.5 mm, hub = 1.8 mm },
+    { upto = 17 mm, width = 5 mm, height = 5 mm, shaft = 3 mm, hub = 2.3 mm },
+    { upto = 22 mm, width = 6 mm, height = 6 mm, shaft = 3.5 mm, hub = 2.8 mm },
+    { upto = 30 mm, width = 8 mm, height = 7 mm, shaft = 4 mm, hub = 3.3 mm },
+    { upto = 38 mm, width = 10 mm, height = 8 mm, shaft = 5 mm, hub = 3.3 mm },
+    { upto = 44 mm, width = 12 mm, height = 8 mm, shaft = 5 mm, hub = 3.3 mm },
+    { upto = 50 mm, width = 14 mm, height = 9 mm, shaft = 5.5 mm, hub = 3.8 mm },
+    { upto = 58 mm, width = 16 mm, height = 10 mm, shaft = 6 mm, hub = 4.3 mm },
+    { upto = 65 mm, width = 18 mm, height = 11 mm, shaft = 7 mm, hub = 4.4 mm },
+    { upto = 75 mm, width = 20 mm, height = 12 mm, shaft = 7.5 mm, hub = 4.9 mm },
+    { upto = 85 mm, width = 22 mm, height = 14 mm, shaft = 9 mm, hub = 5.4 mm },
+    { upto = 95 mm, width = 25 mm, height = 14 mm, shaft = 9 mm, hub = 5.4 mm },
+    { upto = 110 mm, width = 28 mm, height = 16 mm, shaft = 10 mm, hub = 6.4 mm },
+    { upto = 130 mm, width = 32 mm, height = 18 mm, shaft = 11 mm, hub = 7.4 mm },
+    { upto = 150 mm, width = 36 mm, height = 20 mm, shaft = 12 mm, hub = 8.4 mm },
+    { upto = 170 mm, width = 40 mm, height = 22 mm, shaft = 13 mm, hub = 9.4 mm },
+    { upto = 200 mm, width = 45 mm, height = 25 mm, shaft = 15 mm, hub = 10.4 mm },
+    { upto = 230 mm, width = 50 mm, height = 28 mm, shaft = 17 mm, hub = 11.4 mm },
+    { upto = 260 mm, width = 56 mm, height = 32 mm, shaft = 20 mm, hub = 12.4 mm },
+    { upto = 290 mm, width = 63 mm, height = 32 mm, shaft = 20 mm, hub = 12.4 mm },
+    { upto = 330 mm, width = 70 mm, height = 36 mm, shaft = 22 mm, hub = 14.4 mm },
+    { upto = 380 mm, width = 80 mm, height = 40 mm, shaft = 25 mm, hub = 15.4 mm },
+    { upto = 440 mm, width = 90 mm, height = 45 mm, shaft = 28 mm, hub = 17.4 mm },
+    { upto = 500 mm, width = 100 mm, height = 50 mm, shaft = 31 mm, hub = 19.5 mm },
+  ]
+  let row = pick(rows, "upto", d)
+  width = row.width
+  height = row.height
+  shaft_depth = row.shaft
+  hub_depth = row.hub
+  depth_over = if(width <= 6 mm, 0.1 mm, if(width <= 32 mm, 0.2 mm, 0.3 mm))
+}
+
+part key_limits {
+  about = "limits of a parallel key and its slots for a shaft diameter: widths (P9, N9, JS9, D10, h9) and depths; hold is normal (N9 in the shaft, JS9 in the hub), tight (P9 in both) or free (H9 and D10, for a hub that slides)"
+  in d: length
+  in hold = "normal"
+
+  source = "ISO 773 and DIN 6885-1, parallel keys; ISO 286-1 and 286-2, limits"
+  let signs = { d = "d", shaft_depth_low = "t_1min", shaft_depth_high = "t_1max", hub_depth_low = "t_2min", hub_depth_high = "t_2max" }
+  let rows = [
+    { hold = "normal", shaft = "N9", hub = "JS9" },
+    { hold = "tight", shaft = "P9", hub = "P9" },
+    { hold = "free", shaft = "H9", hub = "D10" },
+  ]
+  let row = pick(rows, "hold", hold)
+  size = key_size { d = d }
+  key = limit_size { class = "h9", d = size.width }
+  shaft = limit_size { class = row.shaft, d = size.width }
+  hub = limit_size { class = row.hub, d = size.width }
+  depth_over = size.depth_over
+  shaft_depth_low = size.shaft_depth
+  shaft_depth_high = size.shaft_depth + depth_over
+  hub_depth_low = size.hub_depth
+  hub_depth_high = size.hub_depth + depth_over
+  shaft_rest_low = d - shaft_depth_high
+  shaft_rest_high = d - shaft_depth_low
+  hub_across_low = d + hub_depth_low
+  hub_across_high = d + hub_depth_high
+}
+
+part key {
+  about = "a parallel key with round ends; join it in the side with lift = its proud. open = near or far squares the end that lies in the end face of the shaft, for a slot milled in from outside. by is the diameter whose row gives the section: the one under the wheel, so all keys of one shaft are cut with one cutter"
+  in d: length
+  in length: length
+  in open = "none"
+  in by = d
+
+  size = key_size { d = by }
+  proud = size.height - size.shaft_depth
+  name = "Key " + size.width / 1 mm + " x " + size.height / 1 mm + " x " + length / 1 mm
+  code = "" + size.width / 1 mm + "x" + size.height / 1 mm + "x" + length / 1 mm
+  cad = { whole = true }
+
+  let r = size.width / 2
+  let near = if(open == "near", 0 mm, r)
+  let far = if(open == "far", 0 mm, r)
+  body = extrude {
+    outline = [[0 mm, -r, near], [length, -r, far], [length, r, far], [0 mm, r, near]]
+    length = size.height
+    cad = { tolerances = { height = "h9" } }
+  }
+}
+
+part keyway {
+  about = "the key slot in a shaft; join it in the side. open = near or far runs it out through the end face; by is the diameter whose row gives the section, as in key"
+  in d: length
+  in length: length
+  in open = "none"
+  in by = d
+
+  cad = { tolerances = { d = "k6" } }
+  size = key_size { d = by }
+  let r = size.width / 2
+  let near = if(open == "near", 0 mm, r)
+  let far = if(open == "far", 0 mm, r)
+  pocket = extrude {
+    outline = [[0 mm, -r, near], [length, -r, far], [length, r, far], [0 mm, r, near]]
+    length = size.shaft_depth
+    cut = true
+    cad = { tolerances = { height = "N9", length = [size.depth_over, 0 mm] } }
+  }
+}
+
+part hub_keyway {
+  about = "the key slot in a hub; length runs along the axis; join it on the hub; by is the diameter whose row gives the section, key_d of the shaft it sits on"
+  in d: length
+  in length: length
+  in by = d
+
+  cad = { tolerances = { d = "H7" } }
+  size = key_size { d = by }
+  let y = size.width / 2
+  let z = d / 2 + size.hub_depth
+  pocket = extrude {
+    outline = [[-y, 0 mm], [y, 0 mm], [y, z], [-y, z]]
+    length = length
+    cut = true
+    cad = { tolerances = { width = "JS9", height = [size.depth_over, 0 mm] } }
+  }
+}
+
+part taper_key_size {
+  about = "taper key and slot sizes for a shaft diameter, GOST 24068; head is the full height of a gib head"
+  in d: length
+
+  let rows = [
+    { upto = 14 mm, width = 4 mm, height = 4 mm, shaft = 2.5 mm, head = 7 mm },
+    { upto = 18 mm, width = 5 mm, height = 5 mm, shaft = 3 mm, head = 8 mm },
+    { upto = 24 mm, width = 6 mm, height = 6 mm, shaft = 3.5 mm, head = 10 mm },
+    { upto = 30 mm, width = 8 mm, height = 7 mm, shaft = 4 mm, head = 11 mm },
+    { upto = 36 mm, width = 10 mm, height = 8 mm, shaft = 4.5 mm, head = 12 mm },
+    { upto = 42 mm, width = 12 mm, height = 8 mm, shaft = 4.5 mm, head = 12 mm },
+    { upto = 48 mm, width = 14 mm, height = 9 mm, shaft = 5 mm, head = 14 mm },
+    { upto = 55 mm, width = 16 mm, height = 10 mm, shaft = 5 mm, head = 16 mm },
+    { upto = 65 mm, width = 18 mm, height = 11 mm, shaft = 5.5 mm, head = 18 mm },
+    { upto = 75 mm, width = 20 mm, height = 12 mm, shaft = 6 mm, head = 20 mm },
+  ]
+  let row = pick(rows, "upto", d)
+  width = row.width
+  height = row.height
+  shaft_depth = row.shaft
+  head = row.head
+}
+
+part gib_key {
+  about = "a taper key with a gib head, 1 in 100; thin end at `at`, head beyond length; join it in the side with lift = its proud"
+  in d: length
+  in length: length
+
+  size = taper_key_size { d = d }
+  name = "Gib key " + size.width / 1 mm + " x " + size.height / 1 mm + " x " + length / 1 mm
+  code = "" + size.width / 1 mm + "x" + size.height / 1 mm + "x" + length / 1 mm
+  cad = { whole = true }
+  rise = length / 100
+  proud = size.head - size.shaft_depth
+
+  let y = size.width / 2
+  let z = size.height
+  let end = length + z
+  let top = size.head - size.height + rise
+  body = extrude {
+    outline = [[0 mm, -y], [end, -y], [end, y], [0 mm, y]]
+    length = z - rise
+  }
+  wedge = extrude {
+    outline = [[0 mm, 0 mm], [end, 0 mm], [end, top / 2], [end - top / 2, top], [length, top], [length, rise]]
+    length = size.width
+  }
+  join wedge.side1 on body.start { angle = -90 deg, across = size.width / 2 }
+}
+
+part taper_keyway {
+  about = "the slot for a taper key in a shaft, open at the thick end; join it in the side where the key starts"
+  in d: length
+  in length: length
+
+  size = taper_key_size { d = d }
+  let r = size.width / 2
+  pocket = extrude {
+    outline = [[-r, -r, r], [length, -r], [length, r], [-r, r, r]]
+    length = size.shaft_depth
+    cut = true
+  }
+}
+
+part hub_taper_keyway {
+  about = "the sloping slot for a taper key in a hub, deeper at the end; join it on the hub"
+  in d: length
+  in length: length
+
+  size = taper_key_size { d = d }
+  let y = size.width / 2
+  let rise = length / 100
+  let z = d / 2 + size.height - size.shaft_depth - rise
+  pocket = extrude { outline = [[-y, 0 mm], [y, 0 mm], [y, z], [-y, z]], length = length, cut = true }
+  wedge = extrude {
+    outline = [[0 mm, 0 mm], [length, 0 mm], [length, rise]]
+    length = size.width
+    cut = true
+  }
+  join wedge.side1 on pocket.side3 { angle = -90 deg }
+}
+
+part woodruff_size {
+  about = "Woodruff key and slot sizes for a shaft diameter, ISO 3912; d is the disc it is cut from"
+  in d: length
+
+  let rows = [
+    { upto = 8 mm, width = 2.5 mm, height = 3.7 mm, d = 10 mm, shaft = 2.7 mm, hub = 1.2 mm },
+    { upto = 10 mm, width = 3 mm, height = 5 mm, d = 13 mm, shaft = 3.8 mm, hub = 1.4 mm },
+    { upto = 12 mm, width = 3 mm, height = 6.5 mm, d = 16 mm, shaft = 5.3 mm, hub = 1.4 mm },
+    { upto = 14 mm, width = 4 mm, height = 6.5 mm, d = 16 mm, shaft = 5 mm, hub = 1.8 mm },
+    { upto = 16 mm, width = 4 mm, height = 7.5 mm, d = 19 mm, shaft = 6 mm, hub = 1.8 mm },
+    { upto = 18 mm, width = 5 mm, height = 6.5 mm, d = 16 mm, shaft = 4.5 mm, hub = 2.3 mm },
+    { upto = 20 mm, width = 5 mm, height = 7.5 mm, d = 19 mm, shaft = 5.5 mm, hub = 2.3 mm },
+    { upto = 22 mm, width = 5 mm, height = 9 mm, d = 22 mm, shaft = 7 mm, hub = 2.3 mm },
+    { upto = 25 mm, width = 6 mm, height = 9 mm, d = 22 mm, shaft = 6.5 mm, hub = 2.8 mm },
+    { upto = 28 mm, width = 6 mm, height = 10 mm, d = 25 mm, shaft = 7.5 mm, hub = 2.8 mm },
+    { upto = 32 mm, width = 8 mm, height = 11 mm, d = 28 mm, shaft = 8 mm, hub = 3.3 mm },
+    { upto = 38 mm, width = 10 mm, height = 13 mm, d = 32 mm, shaft = 10 mm, hub = 3.3 mm },
+  ]
+  let row = pick(rows, "upto", d)
+  width = row.width
+  height = row.height
+  disc = row.d
+  shaft_depth = row.shaft
+  hub_depth = row.hub
+}
+
+part woodruff_key {
+  about = "a Woodruff key (half moon key); `at` is its middle; join it in the side with lift = its proud"
+  in d: length
+
+  size = woodruff_size { d = d }
+  name = "Woodruff key " + size.width / 1 mm + " x " + size.height / 1 mm + " x " + size.disc / 1 mm
+  code = "" + size.width / 1 mm + "x" + size.height / 1 mm + "x" + size.disc / 1 mm
+  cad = { whole = true }
+  proud = size.height - size.shaft_depth
+
+  let r = size.disc / 2
+  let rest = r - size.height
+  let half = sqrt(r^2 - rest^2)
+  core = block { length = size.height / 2, width = half, height = size.width / 2 }
+  round = extrude {
+    outline = [[0 mm, 0 mm], [half, 0 mm], [0 mm, r^2 / rest - rest, r], [-half, 0 mm]]
+    length = size.width
+  }
+  join round.side1 in core.start { angle = -90 deg, across = size.width / 2 }
+}
+
+part woodruff_keyway {
+  about = "the round bottomed slot for a Woodruff key in a shaft; `at` is its middle; join it in the side"
+  in d: length
+
+  size = woodruff_size { d = d }
+
+  let r = size.disc / 2
+  let rest = r - size.shaft_depth
+  let half = sqrt(r^2 - rest^2)
+  let floor = size.shaft_depth / 2
+  core = block { length = floor, width = half, height = size.width, cut = true }
+  round = extrude {
+    outline = [
+      [0 mm, floor], [half / 2, floor], [half / 2, 0 mm], [half, 0 mm],
+      [0 mm, r^2 / rest - rest, r], [-half, 0 mm], [-half / 2, 0 mm], [-half / 2, floor]
+    ]
+    length = size.width
+    cut = true
+  }
+  join round.side1 on core.end { angle = -90 deg, across = size.width / 2 }
+}
+
+part hub_woodruff_keyway {
+  about = "the slot for a Woodruff key in a hub; length runs along the axis; join it on the hub"
+  in d: length
+  in length: length
+
+  size = woodruff_size { d = d }
+  let y = size.width / 2
+  let z = d / 2 + size.hub_depth
+  pocket = extrude { outline = [[-y, 0 mm], [y, 0 mm], [y, z], [-y, z]], length = length, cut = true }
+}

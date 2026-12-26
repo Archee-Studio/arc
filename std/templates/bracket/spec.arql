@@ -1,0 +1,14 @@
+arc 0.1.0
+
+rule bracket_edge_margin {
+  for b in bracket
+  check b.plate >= 6 mm
+  say "bracket plate thickness must resist mounting clamp load"
+}
+
+need N1 {
+  must = "bracket meets mounting thickness margin"
+  given_by = "person"
+  verified_by = "rule"
+  rule = "bracket_edge_margin"
+}

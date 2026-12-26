@@ -1,0 +1,129 @@
+arc 0.1.0
+
+rule cnc_tube_wall_min {
+  for t in tube
+  where not t.cut
+  check (t.d - t.bore) / 2 >= 0.8 mm
+  say "Hubs CNC (DFM-CNC-01): keep metal walls >= 0.8 mm thick (0.5 mm feasible); https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_metal_wall_min {
+  for w in wall
+  where w.material == "metal"
+  check w.thickness >= 0.8 mm
+  say "Hubs CNC (DFM-CNC-01): keep metal walls >= 0.8 mm thick (0.5 mm feasible); https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_plastic_wall_min {
+  for w in wall
+  where w.material == "plastic"
+  check w.thickness >= 1.5 mm
+  say "Hubs CNC (DFM-CNC-01): keep plastic walls >= 1.5 mm thick (1.0 mm feasible); https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_pocket_depth_ratio {
+  for p in pocket
+  check p.depth <= 4 * p.width
+  say "Hubs CNC (DFM-CNC-02): keep pocket depth <= 4x width to avoid chatter and deflection; https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_corner_radius_vs_depth {
+  for p in pocket
+  check p.corner_radius * 3 >= p.depth and p.corner_radius >= 0.8 mm
+  say "Hubs/Fictiv CNC (DFM-CNC-03): keep internal vertical corner radius >= depth/3 and >= 0.8 mm; https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_hole_depth_ratio {
+  for h in cylinder
+  where h.cut
+  check h.length <= 10 * h.d
+  say "Hubs CNC (DFM-CNC-06): keep drilled hole depth <= 10x diameter (4x recommended); https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_hole_diameter_min {
+  for h in cylinder
+  where h.cut
+  check h.d >= 2.5 mm
+  say "Hubs CNC (DFM-CNC-06): keep holes >= 2.5 mm diameter to avoid micro-machining; https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_thread_length_band {
+  for t in thread
+  check t.d >= 2 mm and t.length >= 1.5 * t.d and t.length <= 3 * t.d
+  say "Hubs CNC (DFM-CNC-08): keep tapped depth within 1.5x-3x nominal diameter and size >= M2; https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_corner_radius_oversize_cutter {
+  for x in pocket_cutter
+  where x.cutter_d > 0 mm
+  check x.corner_radius * 1.5 >= x.cutter_d
+  say "Sandvik/Xometry corner engagement (DFM-CNC-04): size internal corner radius >= cutter_d / 1.5 to allow circular toolpath; https://www.sandvik.coromant.com/en-us/knowledge/milling/milling-inside-corners"
+}
+
+rule cnc_pocket_floor_radius {
+  for x in pocket_floor
+  check x.floor_radius == 0 mm or x.floor_radius == 0.5 mm or x.floor_radius == 1 mm
+  say "Hubs/Xometry pocket floor (DFM-CNC-05): use 0, 0.5, or 1.0 mm floor fillet to avoid costly 3D ball-end surfacing; https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_blind_hole_drill_cone {
+  for x in blind_hole
+  where not x.flat_bottom_required
+  check x.drill_cone_depth >= 0.3 * x.d and (x.tip_angle_deg == 118 or x.tip_angle_deg == 135)
+  say "CNC blind drill cone (DFM-CNC-07): allow 118 or 135 deg conical bottom (>= 0.3*d) beyond usable depth; https://psmachining.com.au/assets/docs/psm-design-guide.pdf"
+}
+
+rule cnc_blind_tap_bottom_clearance {
+  for x in blind_thread
+  check (x.d < 6 mm and x.unthreaded_bottom >= 1.5 * x.d) or (x.d >= 6 mm and x.unthreaded_bottom >= 3 * x.pitch and x.unthreaded_bottom >= 0.5 * x.d)
+  say "Blind tap clearance (DFM-CNC-09): leave >= 3P (and >= 0.5D; 1.5D for < M6) unthreaded drill depth below blind threads; https://www.hubs.com/knowledge-base/how-design-parts-cnc-machining/"
+}
+
+rule cnc_hole_to_edge_min {
+  for x in tapped_edge
+  check x.center_to_edge >= 1.5 * x.d
+  say "CNC thread edge distance (DFM-CNC-10): keep hole center >= 1.5D from part edge to avoid wall breakout; https://psmachining.com.au/assets/docs/psm-design-guide.pdf"
+}
+
+rule cnc_tall_feature_aspect {
+  for x in tall_feature
+  check x.height < 4 * x.width
+  say "Hubs CNC tall feature (DFM-CNC-11): keep unsupported feature height < 4x width or add bracing; https://www.hubs.com/guides/cnc-machining/"
+}
+
+rule cnc_turning_shaft_ld {
+  for x in turned_shaft
+  check (not x.has_tailstock and x.length <= 3 * x.d) or (x.has_tailstock and not x.has_steady_rest and x.length <= 8 * x.d) or (x.has_steady_rest and x.length <= 15 * x.d)
+  say "Turning overhang (DFM-CNC-12): keep chuck-only L/D <= 3 (<= 8 with tailstock, <= 15 with steady rest); https://engineerunderground.com/resources/makers-fabrication/cnc-machining/designing-for-turning/"
+}
+
+rule cnc_boring_bar_overhang {
+  for x in turned_bore
+  check (x.bar == "steel" and x.depth <= 4 * x.bar_d) or (x.bar == "carbide" and x.depth <= 6 * x.bar_d) or (x.bar == "damped_steel" and x.depth <= 10 * x.bar_d) or (x.bar == "damped_carbide" and x.depth <= 14 * x.bar_d)
+  say "Sandvik boring overhang (DFM-CNC-13): keep bore L/D_shank <= 4D steel, <= 6D carbide, <= 10D damped steel, <= 14D damped carbide; https://www.sandvik.coromant.com/en-us/tools/silent-tools/what-is-silent-tools/silent-tools-turning/how-to-use-silent-tools-turning"
+}
+
+rule cnc_groove_and_thread_undercut {
+  for x in turned_groove
+  check (x.kind == "groove" and x.depth <= 3 * x.width) or (x.kind == "thread_undercut" and x.width >= 2.5 * x.pitch)
+  say "Turning groove & DIN 76-1 undercut (DFM-CNC-14): groove depth <= 3x width; thread relief width >= 2.5P short / 3.5P normal; https://www.normsplash.com/Samples/DIN/149324577/DIN-76-1-2016-en.pdf"
+}
+
+rule cnc_shaft_shoulder_din509_and_fatigue {
+  for x in shaft_shoulder
+  check (x.has_din509_undercut and x.mating_chamfer >= x.undercut_a_min) or (not x.has_din509_undercut and x.fillet_r >= 0.4 mm and (not x.fatigue_loaded or x.fillet_r >= 0.05 * x.d_minor))
+  say "DIN 509 / shaft fillet (DFM-CNC-15): verify mating chamfer >= DIN 509 a_min, or keep shoulder fillet >= 0.4 mm (r/d >= 0.05 for fatigue); https://protorfq.com/tolerances-standards/din-509-undercut/"
+}
+
+rule cnc_shcs_counterbore_din974 {
+  for x in cap_screw_counterbore
+  where x.fastener == "ISO_4762"
+  check x.cb_d >= x.head_d + 1.0 mm and x.cb_depth >= x.head_h + x.washer_h + 0.4 mm
+  say "DIN 974-1 counterbore (DFM-CNC-16): size SHCS counterbore >= head_d + 1.0 mm and depth >= head_h + washer_h + 0.4 mm; https://www.accu.co.uk/p/575-what-is-a-counterbore-sizes-depth-screw-length"
+}
+
+rule cnc_wrench_clearance {
+  for x in wrench_access
+  check (x.tool == "socket" and x.clearance_d >= 1.5 * x.across_flats) or (x.tool == "open_spanner" and x.swing_deg >= 30 and x.clearance_r >= 1.2 * x.across_flats)
+  say "Wrench clearance (DFM-CNC-17): provide >= 1.5*s socket bore clearance or >= 30 deg open-spanner swing with >= 1.2*s radius; https://www.krea.tr/marketing/insights/technical/wrench-sizes-for-bolts-and-nuts/"
+}

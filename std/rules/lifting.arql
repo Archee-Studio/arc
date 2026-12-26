@@ -1,0 +1,64 @@
+arc 0.1.0
+
+rule ec3_bolt_edge_min {
+  for x in steel_bolt_hole
+  where x.hole_d0_mm > 0
+  check x.e1_mm >= 1.2 * x.hole_d0_mm and x.e2_mm >= 1.2 * x.hole_d0_mm
+  say "EC3 bolt edge (EC3-33-01): e1, e2 >= 1.2*d0 (use hole d0; 3.0*d0 for full bearing); https://orlix.ai/guides/bolt-edge-distance-en-1993-1-8/"
+}
+
+rule ec3_bolt_edge_max {
+  for x in steel_bolt_hole
+  where x.exposed_to_weather
+  check x.e1_mm <= 4.0 * x.plate_t_mm + 40.0 and x.e2_mm <= 4.0 * x.plate_t_mm + 40.0
+  say "EC3 max edge (EC3-33-02): exposed plates require e1, e2 <= 4t + 40 mm to prevent corrosion prying; https://orlix.ai/guides/bolt-edge-distance-en-1993-1-8/"
+}
+
+rule ec3_bolt_pitch_limits {
+  for x in steel_bolt_pattern
+  where x.hole_d0_mm > 0
+  check x.p1_mm >= 2.2 * x.hole_d0_mm and x.p2_mm >= 2.4 * x.hole_d0_mm and x.p1_mm <= min(14.0 * x.plate_t_mm, 200.0)
+  say "EC3 bolt pitch (EC3-33-03): keep p1 >= 2.2*d0, p2 >= 2.4*d0, max min(14t, 200 mm) comp; https://orlix.ai/guides/bolt-edge-distance-en-1993-1-8/"
+}
+
+rule ec3_bolt_shear_tension_interaction {
+  for x in steel_bolt
+  where x.fv_ed > 0 and x.ft_ed > 0 and x.fv_rd > 0 and x.ft_rd > 0
+  check (x.fv_ed / x.fv_rd) + (x.ft_ed / (1.4 * x.ft_rd)) <= 1.0 and x.ft_ed <= x.ft_rd
+  say "EC3 bolt interaction (EC3-34-01): Fv,Ed/Fv,Rd + Ft,Ed/(1.4*Ft,Rd) must be <= 1.0; https://www.newsteelconstruction.com/wp/wp-content/uploads/TechPaper/AD373.pdf"
+}
+
+rule ec3_fillet_weld_min {
+  for x in fillet_weld
+  where x.load_carrying
+  check x.throat_a_mm >= 3.0 and x.eff_len_mm >= max(30.0, 6.0 * x.throat_a_mm)
+  say "EC3 fillet weld (EC3-45-01): throat a >= 3 mm (0.7*leg) and leff >= max(30 mm, 6a); https://studylib.net/doc/27663686/eurocode-3-1-8"
+}
+
+rule ec3_partial_pen_throat_deduct {
+  for x in butt_weld
+  where x.partial_penetration and not x.procedure_test_proven
+  check x.eff_throat_mm <= x.nominal_depth_mm - 2.0
+  say "Partial-pen weld (EC3-47-01): deduct 2 mm from throat unless procedure-tested per EN 1993-1-8 4.7.2; https://axomek.com/guides/modules/welds/"
+}
+
+rule din580_eyebolt_angle_wll {
+  for x in lifting_eyebolt
+  where x.standard == "DIN-580" or x.standard == "DIN-582"
+  check x.sling_angle_from_vert_deg <= 60.0 and x.load_per_eye_kg <= x.derated_wll_kg
+  say "DIN 580 eyebolt (LIFT-580-01): check angled WLL derating (max 60 deg from vertical; use swivel eye for side pull); https://allmat.com.au/hardware/hobson/lifting/lifting-eye"
+}
+
+rule iso3266_inclined_pair_rule {
+  for x in lifting_setup
+  where x.eyebolt_std == "ISO-3266"
+  check (x.eye_count == 1 and x.sling_angle_deg == 0.0) or (x.eye_count >= 2 and x.sling_angle_deg <= 45.0 and x.plane_misalign_deg <= 5.0 and x.total_load_kg <= 1.4 * x.single_wll_kg)
+  say "ISO 3266 lift (LIFT-3266-01): single eye axial only; inclined pair <= 45 deg, plane +-5 deg, total <= 1.4*WLL; https://vibromera.eu/calculators/eyebolt-load-iso3266/"
+}
+
+rule aisc_hole_bearing_tearout {
+  for x in pinned_hole
+  where x.shear_load > 0
+  check x.shear_load <= min(x.bearing_cap, x.tearout_cap)
+  say "Hole tear-out (LIFT-AISC-01): check both bearing and edge tear-out per AISC 360-22 J3.11; https://studylib.net/doc/29131765/aisc-360-22-chapter-j"
+}
