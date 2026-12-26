@@ -2,8 +2,6 @@
 
 ## Why can't you git diff an engine?
 
-The first release is on its way. Then it's one line:
-
 ```sh
 brew install archee-studio/tap/arc
 ```

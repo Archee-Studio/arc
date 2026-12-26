@@ -24,5 +24,5 @@ What we know is wrong or missing in 0.1.0. If you find something that is not her
 
 ## Platforms
 
-- Arc is tested on a Mac with an Apple chip. The release workflow also builds for Linux, and we have not tried those builds by hand yet.
+- Arc is tested on a Mac with an Apple chip. The tests also pass on Linux, and we have tried the Linux build for ARM by hand, but not the one for Intel and AMD.
 - There is no build for Windows or for Macs with an Intel chip.
