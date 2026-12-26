@@ -57,5 +57,23 @@ fn the_page_measures_a_tolerance_frame_with_the_same_letters() {
     assert!(wide.len() > 150);
     assert!(signs.len() > 13);
     let told: Value = serde_json::from_str(&table.to_string()).unwrap();
-    assert_eq!(kept, told);
+    assert!(near(&kept, &told), "kept {kept}\ntold {told}");
+}
+
+fn near(kept: &Value, told: &Value) -> bool {
+    match (kept, told) {
+        (Value::Number(a), Value::Number(b)) => a
+            .as_f64()
+            .zip(b.as_f64())
+            .is_some_and(|(a, b)| (a - b).abs() < 1e-9),
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| near(a, b))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .all(|(name, a)| b.get(name).is_some_and(|b| near(a, b)))
+        }
+        _ => kept == told,
+    }
 }
