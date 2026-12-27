@@ -44,7 +44,8 @@ The documents say what we decided. Follow them, and change them in the same pull
 | [gearbox](https://github.com/Archee-Studio/gearbox) | the first real machine written in it, with every sum |
 | [archee-studio](https://github.com/Archee-Studio/archee-studio) | the app, whose agents write machines in it |
 | [linesman](https://github.com/Archee-Studio/linesman) | tests whether agents can draw proper mechanical work |
-| [homebrew-tap](https://github.com/Archee-Studio/homebrew-tap) | will install it |
+| [homebrew-tap](https://github.com/Archee-Studio/homebrew-tap) | installs it on Mac and Linux |
+| [scoop-bucket](https://github.com/Archee-Studio/scoop-bucket) | installs it on Windows |
 
 ## Rules
 

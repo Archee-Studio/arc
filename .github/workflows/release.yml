@@ -12,10 +12,15 @@ jobs:
           - { os: macos-15, target: macos-arm64 }
           - { os: ubuntu-22.04, target: linux-x86_64 }
           - { os: ubuntu-22.04-arm, target: linux-arm64 }
+          - { os: windows-2022, target: windows-x86_64, flags: -C target-feature=+crt-static }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     env:
       TARGET: ${{ matrix.target }}
+      RUSTFLAGS: ${{ matrix.flags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,19 +33,24 @@ jobs:
       - run: |
           folder="arc-$(cat VERSION)-$TARGET"
           mkdir -p "dist/$folder"
-          cp target/release/arc LICENSE NOTICE "dist/$folder"
-          tar -czf "dist/$folder.tar.gz" -C dist "$folder"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/arc.exe LICENSE NOTICE "dist/$folder"
+            (cd dist && 7z a "$folder.zip" "$folder")
+          else
+            cp target/release/arc LICENSE NOTICE "dist/$folder"
+            tar -czf "dist/$folder.tar.gz" -C dist "$folder"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.target }}
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
           if-no-files-found: error
-  draft:
+  pack:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,7 +70,45 @@ jobs:
           bun install --frozen-lockfile
           bun run package
           mv ./*.vsix ../../dist
-      - run: bun run .github/formula.ts dist
+      - run: bun run .github/packages.ts dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist
+  install:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        image: ["debian:12", "ubuntu:22.04", "fedora:latest"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - run: docker run --rm --volume "$PWD:/arc:ro" "$IMAGE" sh /arc/.github/install.sh
+        env:
+          IMAGE: ${{ matrix.image }}
+  draft:
+    needs: install
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
       - run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

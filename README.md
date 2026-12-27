@@ -6,7 +6,7 @@
 brew install archee-studio/tap/arc
 ```
 
-[Make your first part](docs/start.md) in about five minutes. Arc is young, so here is [what is still wrong](docs/known.md).
+On Windows, Debian, Ubuntu or Fedora, [it's just as short](docs/install.md). Then [make your first part](docs/start.md) in about five minutes. Arc is young, so here is [what is still wrong](docs/known.md).
 
 ## NASA had to scan its own Moon engine.
 
