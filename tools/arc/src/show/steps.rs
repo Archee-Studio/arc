@@ -13,6 +13,7 @@ pub(crate) use tell::{show, told, whole};
 
 const MOST: usize = 240;
 const WAYS: usize = 7;
+const MORE_WAYS: usize = 16;
 const SAME: f64 = 1e-3;
 const GRIP: f64 = 0.5;
 const MOVE: f64 = 0.5;
@@ -65,7 +66,7 @@ struct Exit {
     path: Vec<V3>,
 }
 
-fn ways(bodies: &[Body]) -> Vec<V3> {
+fn ways(bodies: &[Body], most: usize) -> Vec<V3> {
     let mut counts: Vec<(V3, usize)> = Vec::new();
     let axes = bodies.iter().flat_map(|body| &body.leaves);
     for axis in axes
@@ -83,7 +84,7 @@ fn ways(bodies: &[Body]) -> Vec<V3> {
     counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
     let mut out = vec![V3::X, V3::Y, V3::Z];
     for (axis, _) in counts {
-        if out.len() < WAYS && out.iter().all(|known| known.cross(axis).size() >= SAME) {
+        if out.len() < most && out.iter().all(|known| known.cross(axis).size() >= SAME) {
             out.push(axis);
         }
     }
@@ -100,8 +101,8 @@ fn soft(design: &Design, body: &Body) -> bool {
 }
 
 impl<'b> Maze<'b> {
-    fn new(design: &Design, bodies: &'b [Body]) -> Self {
-        let ways = ways(bodies);
+    fn new(design: &Design, bodies: &'b [Body], most: usize) -> Self {
+        let ways = ways(bodies, most);
         let mut rooms = table(bodies, &ways);
         let count = bodies.len();
         for (i, body) in bodies.iter().enumerate() {
@@ -392,7 +393,7 @@ impl<'b> Yard<'b> {
         if let Some(maze) = self.maze.get() {
             return Some(maze);
         }
-        let built = Maze::new(self.design, self.bodies);
+        let built = Maze::new(self.design, self.bodies, WAYS);
         if let Err(_lost) = self.maze.set(built) {
             return self.maze.get();
         }
@@ -406,8 +407,14 @@ impl<'b> Yard<'b> {
                 ..Order::default()
             };
         };
+        let all = || (0..self.bodies.len()).collect();
         let mut stuck = Vec::new();
-        let steps = maze.apart((0..self.bodies.len()).collect(), &mut stuck);
+        let mut steps = maze.apart(all(), &mut stuck);
+        if !stuck.is_empty() && ways(self.bodies, MORE_WAYS).len() > maze.ways.len() {
+            let wide = Maze::new(self.design, self.bodies, MORE_WAYS);
+            stuck.clear();
+            steps = wide.apart(all(), &mut stuck);
+        }
         Order {
             steps,
             stuck,

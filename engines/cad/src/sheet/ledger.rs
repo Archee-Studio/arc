@@ -1,6 +1,7 @@
 use arc_design::{Node, Value};
 
 use super::level;
+use super::note::ERROR;
 use super::whole::{Gap, Lack};
 use super::{Note, View};
 use crate::camera::Camera;
@@ -12,8 +13,6 @@ use crate::steer::Steer;
 
 pub(super) type Owners = Vec<(String, Vec<String>)>;
 
-const CUT: &str = "add a view that cuts along their axis, `section`, `section_front` or `section_top`, or bend one with `section_path`";
-
 fn head(label: &str) -> &str {
     label.split(STACK).next().unwrap_or(label).trim()
 }
@@ -23,7 +22,7 @@ fn short<'p>(root: &str, path: &'p str) -> &'p str {
         .map_or(path, |rest| rest.trim_start_matches('.'))
 }
 
-fn named(size: &Size) -> &str {
+pub(super) fn named(size: &Size) -> &str {
     let (Size::Span { label, .. }
     | Size::Round { label, .. }
     | Size::Angle { label, .. }
@@ -31,23 +30,21 @@ fn named(size: &Size) -> &str {
     head(label)
 }
 
-fn cut(extra: Option<&str>) -> String {
-    extra.map_or_else(
-        || CUT.to_owned(),
-        |name| format!("the view `{name}` cuts along them and finds no room at this scale; add it to cad.views to draw them at a smaller scale"),
-    )
+pub(super) fn cut(extra: Option<&str>, mend: impl FnOnce() -> String) -> String {
+    extra.map_or_else(mend, |name| {
+        format!("the view `{name}` cuts along them and finds no room at this scale; add it to cad.views to draw them at a smaller scale")
+    })
 }
 
 pub(super) fn told(
     unseated: &[String],
     lost: &[String],
-    extra: Option<&str>,
+    fix: &str,
 ) -> impl Iterator<Item = String> {
     let seats = (!unseated.is_empty()).then(|| {
         format!(
-            "no cut runs along the fitted seats {}; {}",
-            unseated.join(", "),
-            cut(extra)
+            "no cut runs along the fitted seats {}; {fix}",
+            unseated.join(", ")
         )
     });
     let sizes = (!lost.is_empty()).then(|| {
@@ -60,13 +57,8 @@ pub(super) fn told(
     seats.into_iter().chain(sizes)
 }
 
-pub(super) fn seats(
-    unseated: &[String],
-    owners: &Owners,
-    root: &str,
-    extra: Option<&str>,
-) -> Vec<Gap> {
-    let fix = cut(extra).replace("them", "it").replace("their", "its");
+pub(super) fn seats(unseated: &[String], owners: &Owners, root: &str, fix: &str) -> Vec<Gap> {
+    let fix = fix.replace("them", "it");
     let fix = format!("{fix}, or name it in a `dims` record");
     let of = |label: &String| {
         let paths = owners.iter().find(|(known, _)| known == label);
@@ -102,6 +94,29 @@ fn texts<'i>(items: &'i [Item], out: &mut Vec<&'i str>) {
             _ => {}
         }
     }
+}
+
+pub(super) fn whole(sizes: &[Size], bodies: usize) -> Vec<String> {
+    let many = sizes.iter().filter(|_| bodies > 1);
+    many.map(|size| named(size).to_owned()).collect()
+}
+
+pub(super) fn overall(sizes: &[String], items: &[Item]) -> Option<String> {
+    let mut said = Vec::new();
+    texts(items, &mut said);
+    let mut lost: Vec<&str> = Vec::new();
+    for label in sizes {
+        if !lost.contains(&label.as_str()) && !said.iter().any(|text| text.contains(label.as_str()))
+        {
+            lost.push(label);
+        }
+    }
+    (!lost.is_empty()).then(|| {
+        format!(
+            "{ERROR}the overall size {} of this assembly is on no view; add a view that shows it, a larger sheet, or a `dims` record that places it",
+            lost.join(", ")
+        )
+    })
 }
 
 pub(super) fn dropped(views: &[View], items: &[Item]) -> Vec<Gap> {
@@ -308,9 +323,10 @@ pub(super) fn share(views: &mut [View], marks: Vec<Mark>, turn: f64) -> (Vec<Not
                     && view.name.starts_with("detail ")
                     && !matches!(mark.look, Look::Datum(_))
                     && score >= 3;
-                ((score, detail), view)
+                let cut = view.at.is_none_or(|at| mark.site.crosses(at));
+                ((cut, score, detail), view)
             })
-            .filter(|((score, _), _)| *score > 0)
+            .filter(|((_, score, _), _)| *score > 0)
             .reduce(|a, b| if b.0 > a.0 { b } else { a });
         match best {
             Some((_, view)) => view.marks.push(mark),
@@ -336,3 +352,7 @@ pub(super) fn share(views: &mut [View], marks: Vec<Mark>, turn: f64) -> (Vec<Not
     }
     (lost, gaps)
 }
+
+#[cfg(test)]
+#[path = "ledger.test.rs"]
+mod tests;

@@ -8,6 +8,7 @@ use arc_syntax::Lines as _;
 
 use super::Export;
 use super::Solved;
+use super::complete;
 use super::write;
 use crate::Outcome;
 use crate::folder::find;
@@ -261,7 +262,7 @@ pub(crate) fn parts(
         let path = Path::new(out);
         if !path.is_dir() && has_output_extension(path) {
             return Err(format!(
-                "{out} looks like a file path, not a folder\n    fix: with --parts, pass a folder such as --out outputs/\n"
+                "{out} looks like a file path, not a folder\n    fix: with --parts, pass a folder such as --out outputs/; for one file of chosen parts, `arc render {file} --part A,B --to dxf,pdf -o {out}`\n"
             ));
         }
         std::fs::create_dir_all(path).map_err(|err| {
@@ -289,7 +290,8 @@ pub(crate) fn parts(
     };
     if bodies.len() < 2 {
         let text = write(file, export, solved, None, out)?;
-        return Ok((text, true));
+        let ok = complete(&text);
+        return Ok((text, ok));
     }
     let part_export = Export {
         forms: export.forms,
@@ -344,7 +346,8 @@ pub(crate) fn parts(
         text.line(format_args!("{} on {}", gap.what, names.join(", ")));
         text.line(format_args!("    fix: {}", gap.fix));
     }
-    Ok((text, true))
+    let ok = complete(&text);
+    Ok((text, ok))
 }
 
 #[cfg(test)]

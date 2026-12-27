@@ -43,7 +43,7 @@ Every `arc::record::Cause`, CLI code and common mistake, one fix each. Fix the f
 | `bore` or `h` on `cylinder` | `tube { d, bore, length }` is hollow; `cylinder { d, length }` is solid |
 | `use` of the wrong library file | Library parts need no `use`; `casing_size` lives in `std/casing`, `casing_base` in `std/shell`, `casing_lid` in `std/shell_lid` |
 | `pick()` finds no row | `arc read std/FILE PART --source` shows the rows; pass one of them |
-| `looks like a file path, not a folder` | With `--parts`, pass a folder: `-o outputs/` |
+| `looks like a file path, not a folder` | With `--parts`, pass a folder: `-o outputs/`; for one file, `--part a,b -o set.dxf` |
 | `DFM-CAST-19`, heavy solid disc | `gear` webs itself at `pitch_d >= 180 mm`; else give a web, or `solid = true` on purpose |
 | Closed housing hides seats and seals | Add a `"section"` view, or `cad.open = [{ of = "way", view = "front" }]` |
 | `--fast` passed, full verify failed | `--fast` skips solids, clashes and geometry rules; end with `arc verify FILE --only fail` |

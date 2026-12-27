@@ -1,13 +1,13 @@
 use arc::{Form, Record};
 
-fn words(name: &str, text: &str) -> Vec<String> {
+pub(crate) fn texts(name: &str, text: &str) -> (Vec<String>, Vec<String>) {
     let folder = crate::place::own(module_path!()).join(format!("plate_{name}"));
     std::fs::create_dir_all(&folder).unwrap();
     let file = format!("{name}.arcl");
     std::fs::write(folder.join(&file), format!("arc 0.1.0\n\n{text}")).unwrap();
     let record = Record::read(&folder).unwrap();
     let drawn = record.draw(&file, None, Form::Svg).unwrap();
-    assert_eq!(drawn.notes, [], "{name}");
+    let notes = drawn.notes.iter().map(|note| format!("{note:?}")).collect();
     let svg = String::from_utf8(drawn.bytes).unwrap();
     let title = ["MATERIAL", "SCALE", "SHEET", "UNITS", "mm", "A3", "A4"];
     let mut found: Vec<String> = svg
@@ -18,6 +18,12 @@ fn words(name: &str, text: &str) -> Vec<String> {
         .filter(|text| text.to_lowercase() != name && !text.trim().is_empty())
         .collect();
     found.sort();
+    (notes, found)
+}
+
+pub(crate) fn words(name: &str, text: &str) -> Vec<String> {
+    let (notes, found) = texts(name, text);
+    assert_eq!(notes, Vec::<String>::new(), "{name}");
     found
 }
 

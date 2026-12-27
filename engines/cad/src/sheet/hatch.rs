@@ -367,20 +367,6 @@ fn uncovered_seats<'a>(names: &[&str], seats: &'a [(V3, V3)], axles: &[Axle]) ->
         .collect()
 }
 
-#[cfg(test)]
-pub(super) fn suppress_extra(root: &Node, names: &[&str], auto: Option<bool>) -> bool {
-    if auto == Some(true) || names.len() < 3 {
-        return false;
-    }
-    let has_section = names
-        .iter()
-        .any(|name| name.starts_with("section") || *name == "half");
-    if !has_section {
-        return false;
-    }
-    has_resolved_open(root, names) || (names.contains(&"front") && names.contains(&"section_front"))
-}
-
 pub(super) fn suppress_extra_for(
     root: &Node,
     names: &[&str],
@@ -396,9 +382,6 @@ pub(super) fn suppress_extra_for(
         .any(|name| name.starts_with("section") || *name == "half");
     if !has_section {
         return false;
-    }
-    if names.contains(&"front") && names.contains(&"section_front") {
-        return true;
     }
     let spots = resolved_open_spots(root, names);
     if spots.is_empty() {
@@ -448,6 +431,31 @@ pub(super) fn keep_extra(root: &Node, first: f64, more: f64) -> bool {
         .as_deref()
         .is_some_and(|names| has_resolved_open(root, names));
     !(explicit && has_open && more * 1.5 <= first + 1e-9)
+}
+
+pub(super) fn mend(root: &str, names: &[&str], lost: &[super::Size], axles: &[Axle]) -> String {
+    let seats = super::mate::axes(lost);
+    if let Some(name) = more(names, &seats, axles) {
+        return format!("add the view `{name}` to cad.views");
+    }
+    let first = lost.iter().find_map(|size| match size {
+        super::Size::Round { from, to, path, .. } => Some((path, (*to - *from).unit())),
+        _ => None,
+    });
+    let Some((path, way)) = first else {
+        return "add a view that cuts across them to cad.views".to_owned();
+    };
+    let along =
+        |name: &&str| Camera::named(name).is_some_and(|camera| way.dot(camera.toward).abs() < 1e-6);
+    let view = ["front", "left", "top"]
+        .into_iter()
+        .find(along)
+        .unwrap_or("front");
+    let path = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .trim_start_matches('.');
+    format!("add {{ of = \"{path}\", view = \"{view}\" }} to cad.open")
 }
 
 #[cfg(test)]

@@ -90,3 +90,30 @@ fn polymorphic_zero_unifies_across_let_ops_and_refinements() {
     );
     assert!(bad.is_err(), "0 mm must fail PositiveLen");
 }
+
+#[test]
+fn a_name_never_carries_a_raw_float() {
+    let ok = eval_src(
+        "arc 0.1.0\npart p {\n  thick = 1.437944 mm\n  name = \"Shim \" + 128 mm / 1 mm + \" x \" + thick / 1 mm + \" x \" + thick\n}\n",
+    )
+    .expect("solve");
+    let name = ok
+        .root
+        .facts
+        .iter()
+        .find(|f| f.name == "name")
+        .expect("name");
+    assert_eq!(name.value.to_string(), "\"Shim 128 x 1.438 x 1.438 mm\"");
+}
+
+#[test]
+fn a_rate_times_an_angle_prints_a_unit_not_a_kind_name() {
+    let per_second = super::Quantity {
+        dims: [0, 0, -6, 0, 0],
+        ..super::Quantity::plain(152.891)
+    };
+    let (number, unit) = per_second.shown();
+    assert_eq!(number, "152.891");
+    assert_eq!(unit, "Hz");
+    assert_eq!(per_second.to_string(), "152.891 Hz");
+}

@@ -192,6 +192,7 @@ rpm = vg/ph
 turn/min = vg/ph
 turn/min^1 = vg/ph
 Technical data = Đặc tính kỹ thuật
+Technical data at the highest load = Đặc tính kỹ thuật khi tải lớn nhất
 Power = Công suất
 Speed = Số vòng quay
 Torque = Mômen xoắn

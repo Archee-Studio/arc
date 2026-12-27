@@ -7,6 +7,7 @@ mod contracts;
 mod cost;
 mod diff;
 mod init;
+mod lock;
 mod manifest;
 mod origin;
 mod outline;

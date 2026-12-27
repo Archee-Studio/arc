@@ -5,9 +5,12 @@ use serde::Serialize;
 
 use crate::show::weigh;
 
-pub(super) const MAX_LINES: usize = 28;
-pub(super) const MAX_LINE_CHARS: usize = 140;
-pub(super) const MAX_BYTES: usize = 2800;
+pub(super) const MAX_LINES: usize = 36;
+pub(super) const MAX_LINE_CHARS: usize = 640;
+pub(super) const MAX_BYTES: usize = 5600;
+pub(super) const SAID_CHARS: usize = 420;
+pub(super) const MEND_CHARS: usize = 300;
+pub(super) const MAX_OWED: usize = 8;
 pub(super) const MAX_LINTS: usize = 5;
 pub(super) const MAX_FAILS: usize = 6;
 pub(super) const MAX_FIXES: usize = 6;
@@ -104,6 +107,8 @@ pub(crate) struct CheckDigest {
     pub(crate) m6_collisions: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) sheets: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) owed: Vec<String>,
     pub(crate) facts: FactsDigest,
     pub(crate) failed: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -284,6 +289,9 @@ pub(super) fn format_text(digest: &CheckDigest) -> String {
     lines.push(format!("file: {}", digest.file));
     if let Some(sheets) = &digest.sheets {
         lines.push(format!("sheets: {sheets}"));
+        for gap in &digest.owed {
+            lines.push(format!("  - {gap}"));
+        }
     }
     if let Some(facts_line) = format_facts_line(&digest.facts) {
         lines.push(facts_line);
@@ -354,6 +362,8 @@ pub(super) fn format_json_capped(mut digest: CheckDigest) -> Result<String, Stri
             digest.headroom.pop();
         } else if !digest.facts.dims.is_empty() {
             digest.facts.dims.pop();
+        } else if !digest.owed.is_empty() {
+            digest.owed.pop();
         } else if digest.fixes.len() > 1 {
             digest.fixes.pop();
         } else if digest.failed.len() > 1 {

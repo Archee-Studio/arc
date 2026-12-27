@@ -10,7 +10,7 @@ use super::plan::Paper;
 use super::table::{Laid, Table};
 use crate::tongue::Tongue;
 
-const FIELDS: [&str; 13] = [
+pub(super) const FIELDS: [&str; 13] = [
     "name",
     "note",
     "project",
@@ -239,10 +239,13 @@ pub(super) fn title(
         match own {
             "role" => Some(tongue.say(role)),
             "name" => Some(name.clone()),
-            "note" => Some(
-                note.clone()
-                    .unwrap_or_else(|| format!("{}: {material}", tongue.say("Material"))),
-            ),
+            "note" => Some(note.clone().unwrap_or_else(|| {
+                if material.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}: {material}", tongue.say("Material"))
+                }
+            })),
             own if FIELDS.contains(&own) => {
                 let both = fields.both(own).cloned().unwrap_or_default();
                 let [text, date] = both;

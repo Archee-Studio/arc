@@ -4,6 +4,7 @@
 | --- | --- | --- | --- | --- | --- |
 | assembly drawing | bản vẽ lắp | picture of everything together; whole machine drawing | a drawing of the parts put together, with a parts list | views, balloons, fits, main sizes | sheet |
 | detail drawing | bản vẽ chi tiết | drawing of one part; what the workshop needs to make it | a drawing that fully defines one part | sizes, tolerances, material, roughness | sheet |
+| sheet set | bộ bản vẽ | many sheets in one file, numbered sheet 1 of N | drawings issued together | `arc render FILE --part a,b --to dxf,pdf -o set.dxf` | sheet |
 | section view | hình cắt | show me the inside; cut it open to see inside; slice through the middle; show the inside; what is inside | a view of a part as if cut by a plane | where to cut, what to show | section |
 | detail view | hình trích | zoom in on a small spot; magnified circle | a larger view of a small area | place, scale | guide |
 | auxiliary view | hình chiếu phụ | true shape of the sloped face; look straight at the slanted side; view along the arrow; view A | a view square to a sloped face, so it shows its true size | which face, in line or turned upright | aux |

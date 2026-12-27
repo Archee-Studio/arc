@@ -6,13 +6,6 @@ use super::tongue::Tongue;
 
 const WIDE: f64 = 52.0;
 const TALL: f64 = 70.0;
-const SMALL: f64 = 34.0;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Want {
-    Cut(String),
-    Whole(String),
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Line {
@@ -39,13 +32,16 @@ fn cast(node: &Node) -> bool {
 }
 
 #[must_use]
-pub fn wants(design: &Design) -> Vec<Want> {
+pub fn wants(design: &Design) -> Vec<String> {
+    let casts = design.root.walk().filter(|node| cast(node));
+    casts.map(|node| node.path.clone()).collect()
+}
+
+#[must_use]
+pub fn common(design: &Design) -> Vec<String> {
     let mut out = Vec::new();
     let mut known: Vec<&str> = Vec::new();
     for node in design.root.walk() {
-        if cast(node) {
-            out.push(Want::Cut(node.path.clone()));
-        }
         if !node.nodes.iter().any(cast) {
             continue;
         }
@@ -57,7 +53,7 @@ pub fn wants(design: &Design) -> Vec<Want> {
             };
             if !known.contains(&name) {
                 known.push(name);
-                out.push(Want::Whole(inner.path.clone()));
+                out.push(inner.path.clone());
             }
         }
     }
@@ -114,21 +110,6 @@ impl View {
             board.hatch(&rings, LEFT);
         }
     }
-}
-
-pub(super) fn whole(view: &View) -> Option<Board> {
-    let (low, high) = view.reach()?;
-    let (wide, tall) = (high[0] - low[0], high[1] - low[1]);
-    let scale = SMALL / wide.max(tall).max(1e-6);
-    let mut board = Board::new(wide.mul_add(scale, 4.0), tall.mul_add(scale, 4.0));
-    let place = |[x, y]: [f64; 2]| {
-        spot(
-            (x - low[0]).mul_add(scale, 2.0),
-            (high[1] - y).mul_add(scale, 2.0),
-        )
-    };
-    view.drawn(&mut board, &place);
-    Some(board)
 }
 
 pub(super) fn cut(views: &[&View], tongue: Tongue) -> Option<Board> {

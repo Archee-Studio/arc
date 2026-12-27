@@ -1,4 +1,4 @@
-use super::{derived, handed, numbered};
+use super::{handed, numbered, paged};
 use arc_design::{Design, Library, Value, design};
 
 const TRAIN: &str = "arc 0.1.0\n\npart wheel {\n  in module = 2 mm\n  in teeth = 30\n  cad = { kind = \"toothed\" }\n  body = block { length = 10 mm, width = 10 mm, height = 10 mm }\n}\n\npart rate {\n  in module = 2 mm\n  in teeth = 30\n  in mate_teeth = 60\n  in grade = 8\n}\n\npart train {\n  cad = { title = { number = \"HG-17-07-00\" } }\n  pair = rate {}\n  pinion = wheel {}\n}\n";
@@ -13,16 +13,6 @@ fn read(text: &str) -> Design {
 
 fn title(part: &Design) -> Option<&str> {
     part.root.hint("cad", "title")?.field("number")?.text()
-}
-
-#[test]
-fn a_part_number_follows_the_assembly_number() {
-    assert_eq!(derived("HGTC-17-07-00", 1), "HGTC-17-07-01");
-    assert_eq!(derived("HGTC-17-07-00", 12), "HGTC-17-07-12");
-    assert_eq!(derived("A.000", 7), "A.007");
-    assert_eq!(derived("HGTC-17-07", 3), "HGTC-17-07-03");
-    assert_eq!(derived("DA.CTM", 2), "DA.CTM.02");
-    assert_eq!(derived("REDUCER", 4), "REDUCER-04");
 }
 
 #[test]
@@ -62,6 +52,21 @@ fn a_number_of_its_own_wins_and_none_is_invented() {
     };
     numbered(&whole, &mut part, || None);
     assert_eq!(title(&part), None);
+}
+
+#[test]
+fn a_bare_count_in_a_numbered_assembly_gives_way_to_the_list() {
+    let own = TRAIN.replace(
+        "cad = { kind = \"toothed\" }",
+        "cad = { kind = \"toothed\", title = { number = \"01\" } }",
+    );
+    let whole = read(&own);
+    let Some(mut part) = whole.part("pinion") else {
+        panic!("the pinion is a part of the train");
+    };
+    handed(&whole, &mut part);
+    numbered(&whole, &mut part, || Some(2));
+    assert_eq!(title(&part), Some("HG-17-07-02"));
 }
 
 #[test]
@@ -225,4 +230,25 @@ fn sheets_duplicate_aliases_emit_gap_diagnostics() {
             .any(|g| g.what.contains("both `heat` and alias `treatment`")),
         "{gaps_heat:?}"
     );
+}
+
+#[test]
+fn a_sheet_of_a_set_says_which_one_it_is() {
+    let of = |part: &Design, name: &str| {
+        let title = part.root.hint("cad", "title")?;
+        title.field(name)?.text().map(str::to_owned)
+    };
+    let mut part = read(TRAIN);
+    paged(&mut part, 2, 3);
+    assert_eq!(of(&part, "page").as_deref(), Some("2"));
+    assert_eq!(of(&part, "pages").as_deref(), Some("3"));
+    assert_eq!(title(&part), Some("HG-17-07-00"));
+    let own = TRAIN.replace("number = \"HG-17-07-00\"", "page = \"7\", pages = \"9\"");
+    let mut part = read(&own);
+    paged(&mut part, 2, 3);
+    assert_eq!(of(&part, "page").as_deref(), Some("7"));
+    assert_eq!(of(&part, "pages").as_deref(), Some("9"));
+    let mut part = read(&TRAIN.replace("{ number = \"HG-17-07-00\" }", "false"));
+    paged(&mut part, 2, 3);
+    assert_eq!(of(&part, "page"), None);
 }

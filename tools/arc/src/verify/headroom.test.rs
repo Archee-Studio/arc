@@ -95,6 +95,9 @@ fn ranks_margins_and_agreements_ascending() {
         make_check("tight", "sf >= 1.500", "sf (1.527) >= 1.500", Outcome::Pass),
         make_check("mid", "y <= 100 mm", "y (80 mm) <= 100 mm", Outcome::Pass),
     ];
+    let mut trial = make_check("trial", "n <= 4", "n (4) <= 4", Outcome::Pass);
+    trial.file = "std/choice.arcl".to_owned();
+    design.checks.push(trial);
     let agreement = arc_rules::Agreement {
         left_name: "a.t".to_owned(),
         right_name: "b.t".to_owned(),

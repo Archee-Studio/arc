@@ -5,7 +5,7 @@ use super::piece::{Cell, Check, Math, Run};
 use super::reach::Reach;
 use super::rule::{Verdict, Way, percent};
 use super::sign::Signs;
-use super::speech::capital;
+use super::speech::{Speech, capital};
 
 mod eco;
 mod equality;
@@ -34,6 +34,17 @@ pub(super) fn shown(text: &str) -> Math {
         Some((number, unit)) => Math::Amount(number.to_owned(), unit.trim().to_owned()),
         None => Math::Amount(text.trim().to_owned(), String::new()),
     }
+}
+
+const FAILS: &str = include_str!("fails.txt");
+
+pub(super) fn warns(speech: Speech, say: &str) -> bool {
+    let say = say.to_lowercase();
+    let own = speech.known("words that start a fault").unwrap_or_default();
+    FAILS.lines().chain(own.split(", ")).any(|start| {
+        let rest = say.strip_prefix(start);
+        rest.is_some_and(|rest| rest.starts_with(' '))
+    })
 }
 
 impl<'d> Page<'_, 'd> {
@@ -85,6 +96,9 @@ impl<'d> Page<'_, 'd> {
         (row, count): (&Row<'d>, usize),
     ) -> Check {
         let mut check = self.check((row, count));
+        if check.pass && (row.check.file.starts_with("std/") || warns(self.speech, &check.say)) {
+            check.say = self.speech.fill("Guards against: {}", &[&check.say]);
+        }
         let Some(sides) = row.sides.as_ref() else {
             return check;
         };

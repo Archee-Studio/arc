@@ -206,3 +206,10 @@ fn sibling_cad_hidden_does_not_leak_unopted_tapped_hole_brackets() {
     let hidden = lines(&made.bytes, "HIDDEN", "LINE");
     assert_eq!(hidden.len(), 3, "{hidden:?}");
 }
+
+#[test]
+fn a_hole_tapped_by_a_cam_operation_is_called_out_with_its_thread() {
+    let text = "part tapped {\n  body = block { length = 40 mm, width = 40 mm, height = 40 mm }\n  m10 = thread {}\n  join m10 in body.top { centred = true }\n  cad = { views = [\"section_front\", \"top\"] }\n}\n\npart thread {\n  bore = cylinder { d = 8.5 mm, length = 24 mm, cut = true }\n  cam = { form = \"blind\", operations = [{ kind = \"tap\", method = \"cut\", lead = \"C\", diameter = 10 mm, pitch = 1.5 mm, full_depth = 18 mm, source = \"threads/tap_drill#M10 x 1.5\" }] }\n}\n";
+    let svg = String::from_utf8(drawn("camtap", text, Form::Svg).bytes).unwrap();
+    assert!(svg.contains(">M10"), "no thread call-out");
+}

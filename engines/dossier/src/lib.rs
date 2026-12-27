@@ -8,6 +8,7 @@ mod built;
 mod chapter;
 mod docx;
 pub mod drawing;
+mod eased;
 mod ends;
 pub mod figure;
 mod front;
@@ -28,6 +29,7 @@ mod reach;
 pub mod rule;
 mod sign;
 mod speech;
+mod strange;
 mod sum;
 #[cfg(test)]
 #[path = "lib.test.rs"]
@@ -35,6 +37,7 @@ mod tests;
 mod tex;
 mod topic;
 mod trail;
+mod train;
 mod trim;
 mod typ;
 
@@ -202,6 +205,7 @@ pub fn paper(inputs: &Inputs<'_>) -> Paper {
         }
         ReportLayout::Technical => {
             front::overview(&mut book, &verdicts);
+            train::table(&mut book);
             front::brief(&mut book, job.before);
             let mut loops = heads.loops.clone();
             let leads = heads.all.iter().any(|head| topic::leads(head.node));
@@ -248,6 +252,9 @@ pub fn paper(inputs: &Inputs<'_>) -> Paper {
         pieces: book.pieces,
     }
 }
+
+pub use eased::easier;
+pub use strange::strange;
 
 #[expect(clippy::missing_errors_doc, reason = "the fault says what is wrong")]
 pub fn dossier(inputs: &Inputs<'_>, format: Format) -> Result<Vec<u8>, Fault> {

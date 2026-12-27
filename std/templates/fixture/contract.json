@@ -1,13 +1,7 @@
 {
   "version": 1,
-  "datums": [{ "name": "A", "part": "base" }],
-  "fits": [
-    { "part": "locator_one", "feature": "d", "diameter_mm": 12.0, "fit": "m6", "tol_mm": 0.02 },
-    { "part": "locator_two", "feature": "d", "diameter_mm": 12.0, "fit": "m6", "tol_mm": 0.02 }
-  ],
-  "sizes": [
-    { "name": "base_l", "target_mm": 220.0, "tol_mm": 0.1, "part": "fixture" },
-    { "name": "base_w", "target_mm": 140.0, "tol_mm": 0.1, "part": "fixture" }
-  ],
+  "datums": [],
+  "fits": [],
+  "sizes": [],
   "power": []
 }

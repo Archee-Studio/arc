@@ -2,7 +2,6 @@ use acadrust::entities::{Leader, LeaderCreationType, Solid, Wipeout};
 use acadrust::{EntityType, Handle, Vector2};
 
 use super::order::leader_arrow_xdata;
-use super::setup::{DOTTED, STYLE};
 use super::tie::react;
 use super::{Made, Writer};
 use crate::flat::{Ink, P2};
@@ -83,14 +82,15 @@ impl Writer {
         leader.arrow_enabled = lead.arrow > 0.0;
         if lead.arrow > 0.0 {
             leader.arrow_size = lead.arrow * self.size;
-            if (lead.arrow - self.doc.header.dim_arrow_size).abs() > 1e-6 {
+            if (lead.arrow - self.arrow).abs() > 1e-6 {
                 leader
                     .common
                     .extended_data
                     .upsert_record(leader_arrow_xdata(lead.arrow));
             }
         }
-        (if lead.dot { DOTTED } else { STYLE }).clone_into(&mut leader.dimension_style);
+        let style = if lead.dot { &self.dotted } else { &self.style };
+        style.clone_into(&mut leader.dimension_style);
         if let Some((handle, kind)) = to {
             leader.creation_type = kind;
             leader.annotation_handle = handle;

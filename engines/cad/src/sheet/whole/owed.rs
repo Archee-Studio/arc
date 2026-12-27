@@ -310,7 +310,11 @@ fn setup(root: &Node, name: &str) -> Value {
 fn shafts(root: &mut Node) -> Option<Gap> {
     let rows = drive::columns(root);
     if rows.len() > 1 {
-        let made = drive::table(&rows, &setup(root, "shafts"), Figure::of(root));
+        let made = drive::table(
+            (&rows, arc_design::at_peak(root)),
+            &setup(root, "shafts"),
+            Figure::of(root),
+        );
         add(root, "tables", vec![made]);
         return None;
     }

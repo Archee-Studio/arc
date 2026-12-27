@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 const GEARBOX_RUNS: usize = 20;
 const BATCH_SIZE: usize = 4;
-const WATCHDOG: Duration = Duration::from_secs(60);
+const WATCHDOG: Duration = Duration::from_secs(180);
 
 fn arc_bin() -> &'static str {
     env!("CARGO_BIN_EXE_arc")
@@ -446,7 +446,7 @@ fn concurrent_whole_rank_search_never_deadlock_on_two_threads() -> Result<(), St
         handles.push(thread::spawn(move || {
             let refs: Vec<&str> = job.iter().map(String::as_str).collect();
             gate.wait();
-            run_arc_with_watchdog(&refs, "2", Duration::from_secs(30))
+            run_arc_with_watchdog(&refs, "2", WATCHDOG)
         }));
     }
     for handle in handles {

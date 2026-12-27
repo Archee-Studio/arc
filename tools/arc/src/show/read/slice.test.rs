@@ -42,3 +42,13 @@ fn notes_is_treated_as_prose_fact() {
     assert!(crate::show::read::is_prose_fact("signs"));
     assert!(!crate::show::read::is_prose_fact("teeth"));
 }
+
+#[test]
+fn lines_past_the_end_give_the_last_lines_and_say_so() {
+    let text = "a\nb\nc\nd\n";
+    let shown = super::filter_source(text, 1, Some("9:11"), &[]).unwrap();
+    assert!(shown.starts_with("[the file has 4 lines"), "{shown}");
+    assert!(shown.ends_with("b\nc\nd\n"), "{shown}");
+    let open = super::filter_source(text, 1, Some("9:"), &[]).unwrap();
+    assert!(open.ends_with("a\nb\nc\nd\n"), "{open}");
+}

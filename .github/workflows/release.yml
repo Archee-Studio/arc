@@ -47,8 +47,7 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
           if-no-files-found: error
-  pack:
-    needs: build
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -61,6 +60,15 @@ jobs:
           tool: just
       - run: rustup toolchain install
       - run: just check
+  pack:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
@@ -114,7 +122,7 @@ jobs:
       - shell: cmd
         run: |
           arc.exe init drive work\reducer || exit /b 1
-          arc.exe verify work\reducer | findstr /c:"475 checks pass" || exit /b 1
+          arc.exe verify work\reducer | findstr /c:"512 checks pass" || exit /b 1
           arc.exe render work\reducer\drive.arcl --to dxf,pdf,png,step -o work\out\drive || exit /b 1
           if not exist work\out\drive.pdf exit /b 1
       - run: rustup toolchain install
@@ -128,7 +136,7 @@ jobs:
           while read -r one; do "$one" || bad=1; done < ../../tests.txt
           exit $bad
   draft:
-    needs: [install, windows]
+    needs: [check, install, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

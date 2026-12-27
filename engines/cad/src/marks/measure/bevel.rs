@@ -1,3 +1,5 @@
+use std::f64::consts::{FRAC_PI_2, TAU};
+
 use arc_design::{Bevel, Node, Value, bevel};
 use arc_solid::{Edge, Pose, Shape, V3};
 
@@ -5,6 +7,7 @@ use super::{CLOSE, Call, Seat, Tape};
 use crate::marks::trace::{round, tidy};
 
 const SAME: f64 = 1e-4;
+const QUARTERS: u32 = 4;
 
 fn degrees(angle: f64) -> String {
     let text = format!("{:.2}", angle.to_degrees());
@@ -169,8 +172,26 @@ impl Tape<'_> {
                 (0.5 * inward, 0.29)
             };
             let at = V3::new(value.mul_add(inward, x), y, value.mul_add(out, z));
+            if round && value > 0.0 && !self.bent(seat, (x, z), value, name) {
+                continue;
+            }
             self.note(seat, "fillet", value, at, V3::Y);
         }
+    }
+
+    fn bent(&self, seat: &Seat<'_>, (x, r): (f64, f64), size: f64, name: &str) -> bool {
+        let back = if x > 0.0 { -1.0 } else { 1.0 };
+        let out = if name.ends_with("round") { -1.0 } else { 1.0 };
+        (0..QUARTERS).any(|turn| {
+            let (sin, cos) = (f64::from(turn) * TAU / f64::from(QUARTERS)).sin_cos();
+            let spot = |t: f64| {
+                let (lift, step) = (t * FRAC_PI_2).sin_cos();
+                let along = (back * size).mul_add(1.0 - lift, x);
+                let high = (out * size).mul_add(1.0 - step, r);
+                V3::new(along, high * sin, high * cos)
+            };
+            self.left(&seat.pose, &spot).is_some()
+        })
     }
 
     pub(super) fn edges(&mut self, seat: &Seat<'_>) {
@@ -216,16 +237,35 @@ impl Tape<'_> {
 
     pub(super) fn relieved(&mut self, node: &Node, pose: &Pose, count: usize) {
         let mark = node.fact("mark").and_then(Value::text);
-        let Some(mark) = mark.filter(|_| node.fact("at_shoulder").is_some() && self.wants("mark"))
-        else {
+        let toothed = node.fact("at_teeth").is_some();
+        let named = toothed || node.fact("at_shoulder").is_some();
+        let Some(mark) = mark.filter(|_| named && self.wants("mark")) else {
             return;
         };
-        let Some(cut) = node.nodes.iter().find(|cut| cut.solid) else {
+        let mut cuts = node.nodes.iter().filter(|cut| cut.solid);
+        let cut = if toothed {
+            cuts.next_back()
+        } else {
+            cuts.next()
+        };
+        let Some(cut) = cut else {
             return;
         };
         let (Some(inner), Some(piece)) = (cut.poses.first(), cut.pieces.first()) else {
             return;
         };
+        if let (true, Shape::Extrude { length, .. }) = (toothed, &piece.shape) {
+            let teeth = pose.then(inner).then(&piece.pose);
+            let round = node.fact("d").and_then(Value::number);
+            let high = round.map_or(0.0, |d| d.base / 2.0);
+            self.sizes.push(Size::Note {
+                at: teeth.apply(V3::X * (length / 2.0)) + pose.z * high,
+                twins: Vec::new(),
+                normal: V3::default(),
+                label: format!("{}{mark}", times(count)),
+            });
+            return;
+        }
         let points = piece.shape.outline().vertices.iter();
         let Some(low) = points.min_by(|a, b| a.y.total_cmp(&b.y)) else {
             return;

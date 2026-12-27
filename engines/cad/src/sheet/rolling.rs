@@ -58,13 +58,13 @@ fn valid_bounds(low: (f64, f64), high: (f64, f64)) -> bool {
         && high.1 > low.1
 }
 
-struct TurnBounds {
+pub(super) struct TurnBounds {
     pose: Pose,
     ends: (f64, f64),
-    radii: (f64, f64),
+    pub(super) radii: (f64, f64),
 }
 
-fn turn_bounds(node: &Node) -> Option<TurnBounds> {
+pub(super) fn turn_bounds(node: &Node) -> Option<TurnBounds> {
     if let Some(piece) = node.pieces.first() {
         let Shape::Turn { outline, .. } = &piece.shape else {
             return None;

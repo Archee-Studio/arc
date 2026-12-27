@@ -270,7 +270,65 @@ fn draw_existing(
     Ok((text, true))
 }
 
-pub(super) fn drawing(verb: Verb) -> Outcome {
+fn chosen(verb: &mut Verb) -> Result<(), String> {
+    let Verb::Render {
+        file,
+        part,
+        batch,
+        view,
+        crop,
+        zoom,
+        dossier,
+        to,
+        wanted,
+        ..
+    } = verb
+    else {
+        return Ok(());
+    };
+    let mut names: Vec<String> = Vec::new();
+    for name in part.iter().map(|name| name.trim()) {
+        if !name.is_empty() && !names.iter().any(|known| known == name) {
+            names.push(name.to_owned());
+        }
+    }
+    if names.is_empty() && !part.is_empty() {
+        return Err(
+            "--part names no part\n    fix: `--part frame.post`, or leave it out\n".to_owned(),
+        );
+    }
+    *part = names;
+    if part.len() < 2 {
+        return Ok(());
+    }
+    if file
+        .as_deref()
+        .is_some_and(|file| lift::drawn(file) || is_step_file(file))
+    {
+        return Err(
+            "--part chooses parts of a .arcl design\n    fix: give the design, not a drawing\n"
+                .to_owned(),
+        );
+    }
+    let wrong = [
+        (!batch.batch.is_empty(), "--batch"),
+        (view.is_some(), "--view"),
+        (crop.is_some(), "--crop"),
+        (zoom.is_some(), "--zoom"),
+        (wanted.package, "--package"),
+        (dossier.is_some() || to.contains(&Form::Typ), "a report"),
+    ];
+    match wrong.iter().find(|(given, _)| *given) {
+        Some((_, word)) => Err(format!(
+            "{word} does not go with many parts in --part, which make one set of sheets\n    fix: `arc render FILE.arcl --part {} --to dxf,pdf -o set.dxf`; ask for {word} in a call of its own\n",
+            part.join(",")
+        )),
+        None => Ok(()),
+    }
+}
+
+pub(super) fn drawing(mut verb: Verb) -> Outcome {
+    chosen(&mut verb)?;
     if let Verb::Render {
         ref file,
         ref batch,
@@ -295,7 +353,7 @@ pub(super) fn drawing(verb: Verb) -> Outcome {
             to,
             pmi,
             dossier,
-            part: part.as_deref(),
+            part: part.first().map(String::as_str),
             params: params.as_deref(),
             out: out.as_deref(),
             zoom: zoom.as_deref(),
@@ -343,6 +401,23 @@ pub(super) fn drawing(verb: Verb) -> Outcome {
         }
         Verb::Render {
             file: Some(file),
+            to,
+            pmi,
+            part,
+            params,
+            out,
+            ..
+        } if part.len() > 1 => {
+            let (forms, _) = render::asked(&to, None);
+            let export = Export {
+                forms: &forms,
+                dossiers: &[],
+                pmi,
+            };
+            render::set(&file, export, &part, params.as_deref(), out.as_deref())
+        }
+        Verb::Render {
+            file: Some(file),
             crop: Some(spec),
             part,
             params,
@@ -358,7 +433,7 @@ pub(super) fn drawing(verb: Verb) -> Outcome {
             }
             render::cropped(
                 &file,
-                part.as_deref(),
+                part.first().map(String::as_str),
                 params.as_deref(),
                 view.as_deref(),
                 &spec,
@@ -393,7 +468,7 @@ pub(super) fn drawing(verb: Verb) -> Outcome {
             parts: true,
             out,
             ..
-        } if part.is_none() => {
+        } if part.is_empty() => {
             if to.contains(&Form::Typ) {
                 return Err(
                 "a report covers the whole design\n    fix: leave out --parts, or write it with --dossier typ\n"
@@ -430,7 +505,7 @@ pub(super) fn drawing(verb: Verb) -> Outcome {
             }
             let order = render::Order {
                 file: &file,
-                part: part.as_deref(),
+                part: part.first().map(String::as_str),
                 params: params.as_deref(),
                 view: &view,
                 to: to.first().copied(),
@@ -478,7 +553,7 @@ pub(super) fn drawing(verb: Verb) -> Outcome {
             render::render_zoom(
                 &file,
                 export,
-                part.as_deref(),
+                part.first().map(String::as_str),
                 params.as_deref(),
                 out,
                 zoom.as_deref(),

@@ -1,5 +1,5 @@
-use arc_design::{Design, Value};
-use arc_syntax::unit;
+use arc_design::{Design, Quantity, Value};
+use arc_syntax::{Lines as _, unit};
 
 use crate::ask::note::{Note, note};
 
@@ -418,6 +418,37 @@ pub(crate) fn check(design: &Design) -> Vec<Note> {
     }
     check_tables(design, cad_place, &mut out);
     out
+}
+
+pub(crate) fn quote(design: &Design, out: &mut String) {
+    let asked = design.root.hint("cad", "shafts");
+    let columns = arc_design::columns(&design.root, asked);
+    if columns.len() < 2 || asked.and_then(Value::flag) == Some(false) {
+        return;
+    }
+    let told = |base: f64, name: &str| {
+        let factor = unit(name).map_or(1.0, |one| one.factor);
+        format!("{} {name}", Quantity::plain(neat(base / factor)))
+    };
+    let shafts = columns.iter().map(|(label, spin)| {
+        let (power, torque) = (told(spin.power(), "kW"), told(spin.torque, "Nm"));
+        format!("{label} {power}, {}, {torque}", told(spin.speed, "rpm"))
+    });
+    let load = if arc_design::at_peak(&design.root) {
+        " at the highest load"
+    } else {
+        ""
+    };
+    out.line(format_args!(
+        "shafts{load}, as the sheet and the report print them, so quote these: {}",
+        shafts.collect::<Vec<_>>().join("; ")
+    ));
+}
+
+fn neat(value: f64) -> f64 {
+    let whole = value.abs().max(1e-6).log10().floor();
+    let step = 10_f64.powf((3.0 - whole).max(0.0));
+    (value * step).round() / step
 }
 
 #[cfg(test)]

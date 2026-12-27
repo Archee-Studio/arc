@@ -84,6 +84,14 @@ fn stepped(node: &Node, span: f64, points: &[Point]) -> Option<Vec<[f64; 3]>> {
     Some(rod)
 }
 
+fn decides(node: &Node, home: &Node) -> bool {
+    let built = home.nodes.iter().any(|kid| kid.walk().any(|one| one.solid));
+    let top = number(node, "moment").unwrap_or_default();
+    let others = home.nodes.iter().filter(|kid| kid.path != node.path);
+    let mut others = others.filter(|kid| rows(kid).is_some());
+    built && others.all(|kid| number(kid, "moment").is_none_or(|moment| moment <= top))
+}
+
 impl Beam {
     pub(super) fn of(node: &Node, home: Option<&Node>) -> Option<Self> {
         if let Some(cuts) = node.fact("cuts") {
@@ -91,7 +99,7 @@ impl Beam {
         }
         if rows(node).is_some() {
             return home
-                .filter(|home| !library(home))
+                .filter(|home| !library(home) || decides(node, home))
                 .and_then(|home| Self::plain(node, home));
         }
         let own = node.nodes.iter().find(|inner| rows(inner).is_some());

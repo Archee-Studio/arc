@@ -26,13 +26,27 @@ impl Board<'_> {
                 kept.push(note);
             }
         }
-        let notes = kept;
+        let first = self.placed(&kept, strokes);
+        let best = if first.1 == 0 {
+            first
+        } else {
+            kept.reverse();
+            let second = self.placed(&kept, strokes);
+            if second.1 < first.1 { second } else { first }
+        };
+        self.items.extend(best.0);
+    }
+
+    fn placed(&self, notes: &[Call], strokes: &[Stroke]) -> (Vec<Item>, usize) {
+        let mut out: Vec<Item> = Vec::new();
+        let mut struck = 0;
         let mut taken = self.obstacles(strokes);
         let lane = self.area.high.y + self.above.end(self.row);
         let mut x = f64::NEG_INFINITY;
         let mut plates: Vec<Plate> = self.items.iter().flat_map(plates).collect();
+        let mut drawn: Vec<Drawn> = self.items.iter().filter_map(Drawn::read).collect();
         for (tips, label) in notes {
-            let width = wide(&label, TEXT);
+            let width = wide(label, TEXT);
             let room = |knee: P2, side: f64| {
                 let (a, b) = (
                     knee.x.min(knee.x + side * width),
@@ -68,47 +82,43 @@ impl Board<'_> {
                 };
                 !plates.iter().any(|plate| plate.span(&rule, 0.0).is_some())
             };
-            let drawn: Vec<Drawn> = self.items.iter().filter_map(Drawn::read).collect();
             let apart = |(tip, knee, side): &(P2, P2, f64)| {
                 let own = Drawn::lead(&[*tip, *knee, knee.shift(side * width, 0.0)]);
                 !drawn.iter().any(|other| own.crosses(other))
             };
-            let near = spots()
-                .find(|spot| clear(spot) && apart(spot))
-                .or_else(|| spots().find(clear))
-                .or_else(|| spots().next());
             let top = tips
                 .iter()
                 .map(|(p, r)| p.polar(*r, LEAN))
                 .reduce(|a, b| if b.y > a.y { b } else { a });
-            let (tip, knee, side) = near.unwrap_or_else(|| {
-                let tip = top.unwrap_or_default();
-                let row = || {
-                    (0..4_i32).flat_map(move |up| {
-                        (0..12_i32).flat_map(move |by| {
-                            [1.0, -1.0].map(|side: f64| {
-                                let over = 5.0f64.mul_add(f64::from(by), 4.0);
-                                let y = 7.0f64.mul_add(f64::from(up), lane);
-                                (tip, P2::new(side.mul_add(over, tip.x), y), side)
-                            })
+            let tip = top.unwrap_or_default();
+            let row = || {
+                (0..4_i32).flat_map(move |up| {
+                    (0..12_i32).flat_map(move |by| {
+                        [1.0, -1.0].map(|side: f64| {
+                            let over = 5.0f64.mul_add(f64::from(by), 4.0);
+                            let y = 7.0f64.mul_add(f64::from(up), lane);
+                            (tip, P2::new(side.mul_add(over, tip.x), y), side)
                         })
                     })
-                };
-                let empty = |spot: &(P2, P2, f64)| {
-                    let space = room(spot.1, spot.2);
-                    clear(spot) && !taken.iter().any(|p| space.holds(*p))
-                };
-                if let Some(spot) = row()
-                    .find(|spot| empty(spot) && apart(spot))
-                    .or_else(|| row().find(empty))
-                {
-                    return spot;
-                }
+                })
+            };
+            let empty = |spot: &(P2, P2, f64)| {
+                let space = room(spot.1, spot.2);
+                clear(spot) && !taken.iter().any(|p| space.holds(*p))
+            };
+            let found = spots()
+                .find(|spot| clear(spot) && apart(spot))
+                .or_else(|| row().find(|spot| empty(spot) && apart(spot)))
+                .or_else(|| spots().find(clear))
+                .or_else(|| spots().next())
+                .or_else(|| row().find(empty));
+            let (tip, knee, side) = found.unwrap_or_else(|| {
                 let start = (tip.x + 4.0).max(x + 8.0);
                 x = start + width;
                 (tip, P2::new(start, lane), 1.0)
             });
             let end = knee.shift(side * width, 0.0);
+            struck += usize::from(!apart(&(tip, knee, side)));
             let space = room(knee, side);
             for i in 0..=12 {
                 for j in 0..=4 {
@@ -119,22 +129,25 @@ impl Board<'_> {
                     ));
                 }
             }
-            self.items.push(Item::Lead(Lead {
+            let lead = Item::Lead(Lead {
                 points: vec![tip, knee, end],
                 dot: false,
                 arrow: ARROW,
-            }));
+            });
+            drawn.extend(Drawn::read(&lead));
+            out.push(lead);
             let words = Words {
                 at: P2::new(knee.x.min(end.x), knee.y + 1.0),
-                text: label,
+                text: label.clone(),
                 height: TEXT,
                 turn: 0.0,
                 anchor: Anchor::Left,
                 ink: Ink::Dim,
             };
             plates.push(Plate::new(&words));
-            self.items.push(Item::Words(words));
+            out.push(Item::Words(words));
         }
+        (out, struck)
     }
 }
 

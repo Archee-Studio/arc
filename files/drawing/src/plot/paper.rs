@@ -1,4 +1,5 @@
 mod close;
+mod leaves;
 mod opening;
 
 use std::path::Path;
@@ -16,6 +17,7 @@ use crate::ink;
 use crate::ring::Area;
 
 pub use close::{CloseUp, close_up};
+pub(crate) use leaves::{Leaf, leaves, piled};
 pub(super) use opening::views;
 pub use opening::{Opening, Space, space};
 
@@ -197,11 +199,23 @@ pub(super) fn pick(
     }
 }
 
+fn worked(doc: &CadDocument, pages: &[Page]) -> bool {
+    let mut model = pages.iter().filter(|page| page.name == MODEL);
+    model.any(|page| filled(doc, page))
+}
+
+fn printed<'p>(doc: &CadDocument, pages: &'p [Page]) -> Vec<&'p Page> {
+    let worked = worked(doc, pages);
+    let own = pages
+        .iter()
+        .filter(|page| page.name != MODEL && filled(doc, page));
+    own.filter(|page| !worked || !ports(doc, page).is_empty())
+        .collect()
+}
+
 fn fullest(doc: &CadDocument, pages: &[Page]) -> Option<usize> {
     let model = pages.iter().position(|page| page.name == MODEL);
-    let worked = model
-        .and_then(|index| pages.get(index))
-        .is_some_and(|page| filled(doc, page));
+    let worked = worked(doc, pages);
     let sheets = pages.iter().enumerate().filter(|(_, page)| {
         page.name != MODEL && filled(doc, page) && (!worked || !ports(doc, page).is_empty())
     });
@@ -450,7 +464,7 @@ pub(super) fn inked(doc: &CadDocument, handles: &[Handle]) -> Result<Option<Area
     Ok(found.reduce(Area::joined))
 }
 
-pub(super) fn centres(doc: &CadDocument, handles: &[Handle]) -> Result<Vec<Option<f64>>, String> {
+fn areas(doc: &CadDocument, handles: &[Handle]) -> Result<Vec<Option<Area>>, String> {
     let mut painter = Painter::new(doc)?;
     painter.pattern = 0.0;
     Ok(handles
@@ -462,8 +476,15 @@ pub(super) fn centres(doc: &CadDocument, handles: &[Handle]) -> Result<Vec<Optio
                 .iter()
                 .filter_map(|mark| painter.area_of(mark))
                 .reduce(Area::joined)
-                .map(|area| f64::midpoint(area.low.x, area.high.x))
         })
+        .collect())
+}
+
+pub(super) fn centres(doc: &CadDocument, handles: &[Handle]) -> Result<Vec<Option<f64>>, String> {
+    let middle = |area: Area| f64::midpoint(area.low.x, area.high.x);
+    Ok(areas(doc, handles)?
+        .into_iter()
+        .map(|area| area.map(middle))
         .collect())
 }
 
@@ -501,10 +522,24 @@ fn notes(painter: &Painter<'_>, page: &Page) -> Vec<String> {
     out
 }
 
+fn opened(path: &Path) -> Result<CadDocument, String> {
+    ink::open(path).map_err(|err| format!("{err}\n    fix: give a DXF or DWG drawing\n"))
+}
+
 pub fn plot(path: &Path, about: Option<&str>) -> Result<Option<Plotted>, String> {
-    let doc =
-        ink::open(path).map_err(|err| format!("{err}\n    fix: give a DXF or DWG drawing\n"))?;
-    Ok(laid(&doc, about)?.map(|own| own.plotted))
+    Ok(laid(&opened(path)?, about)?.map(|own| own.plotted))
+}
+
+pub fn plots(path: &Path) -> Result<Vec<Plotted>, String> {
+    let doc = opened(path)?;
+    let mut out = Vec::new();
+    for page in printed(&doc, &pages(&doc)) {
+        out.extend(laid(&doc, Some(&page.name))?.map(|own| own.plotted));
+    }
+    if out.is_empty() {
+        out.extend(laid(&doc, None)?.map(|own| own.plotted));
+    }
+    Ok(out)
 }
 
 struct Laid {

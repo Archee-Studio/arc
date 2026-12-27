@@ -22,8 +22,12 @@ impl Cli {
                 llm,
                 examples,
                 inspect,
+                filter,
                 ..
-            } => (!json && !llm && !examples && !inspect.sig).then_some("read"),
+            } => {
+                let asked = !filter.like.is_empty() || !filter.names.is_empty();
+                (!json && !llm && !examples && !inspect.sig && !asked).then_some("read")
+            }
             Verb::Verify { json, policy, .. } => (!json && !policy.diagnostics).then_some("verify"),
             Verb::Render { batch, .. } => (!batch.json_summary).then_some("render"),
             Verb::Diff(args) => args.brief(),

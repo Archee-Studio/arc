@@ -1,13 +1,14 @@
-use arc_design::{Node, Value};
+use arc_design::{Node, columns};
 
 use super::board::{Board, Pen, Side, Spot, TEXT, boxed, spot};
+use super::number;
 use super::tongue::Tongue;
-use super::{held, number};
 
 const TURN: f64 = std::f64::consts::TAU / 60.0;
 const METRE: f64 = 1e6;
 const WATT: f64 = 1e9;
-const ROMAN: [&str; 8] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+const MOST: usize = 8;
+const NEAR: f64 = 0.99;
 
 struct Motor {
     name: String,
@@ -17,7 +18,11 @@ struct Motor {
 
 pub(super) struct Drive {
     motor: Option<Motor>,
-    axes: Vec<(f64, f64)>,
+    axes: Vec<(String, f64, f64)>,
+}
+
+fn numeral(name: &str) -> bool {
+    name.chars().all(|one| "IVXLCDM".contains(one))
 }
 
 impl Motor {
@@ -31,25 +36,16 @@ impl Motor {
 
 impl Drive {
     pub(super) fn of(root: &Node) -> Option<Self> {
-        let hinted = match root.hint("cad", "shafts") {
-            Some(Value::List(rows)) => rows
-                .iter()
-                .map(|row| (held(row, "speed"), held(row, "torque")))
-                .collect(),
-            _ => Vec::new(),
-        };
-        let mut axes: Vec<(f64, f64)> = if hinted.is_empty() {
-            let solid = |node: &&Node| node.walk().any(|inner| inner.solid);
-            let own = root.nodes.iter().filter(solid);
-            own.filter_map(|node| Some((number(node, "speed")?, number(node, "torque")?)))
-                .collect()
-        } else {
-            hinted
-        };
-        axes.retain(|(speed, torque)| *speed > 0.0 && *torque > 0.0);
-        axes.sort_by(|a, b| b.0.total_cmp(&a.0));
-        axes.truncate(ROMAN.len());
+        let mut axes: Vec<(String, f64, f64)> = columns(root, root.hint("cad", "shafts"))
+            .into_iter()
+            .map(|(name, spin)| (name, spin.speed, spin.torque))
+            .collect();
+        axes.truncate(MOST);
         let motor = root.walk().find_map(Motor::of);
+        let motor = motor.filter(|motor| {
+            let first = axes.first();
+            first.is_some_and(|(_, speed, _)| *speed < motor.speed * NEAR)
+        });
         (axes.len() > 1).then_some(Self { motor, axes })
     }
 
@@ -92,12 +88,24 @@ impl Drive {
             let rows = vec![motor.name.clone(), power(motor.power), speed(motor.speed)];
             put(&mut board, tongue.say("Motor"), rows, Some(motor.speed));
         }
-        for ((turn, torque), name) in self.axes.iter().zip(ROMAN) {
+        let ends = self.axes.last().is_some_and(|(name, ..)| !numeral(name));
+        for (name, turn, torque) in &self.axes {
             let twist = format!("{} N\u{b7}m", tongue.digits(torque / METRE));
             let rows = vec![power(torque * turn), speed(*turn), twist];
-            put(&mut board, tongue.fill("Axis {}", name), rows, Some(*turn));
+            put(
+                &mut board,
+                if numeral(name) {
+                    tongue.fill("Axis {}", name)
+                } else {
+                    tongue.say(name)
+                },
+                rows,
+                Some(*turn),
+            );
         }
-        put(&mut board, tongue.say("Load"), Vec::new(), None);
+        if !ends {
+            put(&mut board, tongue.say("Load"), Vec::new(), None);
+        }
         board
     }
 }

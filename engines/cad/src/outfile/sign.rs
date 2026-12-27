@@ -5,7 +5,7 @@ use acadrust::entities::{
 use acadrust::{EntityType, Handle, Vector3};
 
 use super::setup::{STYLE, block};
-use super::{Made, Writer, coded};
+use super::{Kept, Made, Writer, coded};
 use crate::flat::Ink;
 use crate::paper::{Anchor, Sign, TEXT, TITLE};
 
@@ -25,7 +25,7 @@ fn prompt(tag: &str) -> String {
     text
 }
 
-fn same_base(name: &str, base: &str) -> bool {
+pub(super) fn same_base(name: &str, base: &str) -> bool {
     name == base
         || name
             .strip_prefix(base)
@@ -33,19 +33,24 @@ fn same_base(name: &str, base: &str) -> bool {
             .is_some_and(|digits| !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()))
 }
 
+fn same_line(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-9
+}
+
 impl Writer {
     fn shape(&mut self, sign: &Sign) -> Made<String> {
         let found = self
             .kept
             .iter()
-            .find(|(name, parts)| same_base(name, sign.name) && *parts == sign.parts);
-        if let Some((name, _)) = found {
-            return Ok(name.clone());
+            .filter(|own| same_base(&own.name, sign.name) && same_line(own.line, self.line))
+            .find(|own| own.parts == sign.parts);
+        if let Some(own) = found {
+            return Ok(own.name.clone());
         }
         let same = self
             .kept
             .iter()
-            .filter(|(name, _)| same_base(name, sign.name))
+            .filter(|own| same_base(&own.name, sign.name))
             .count();
         let name = if same == 0 {
             sign.name.to_owned()
@@ -73,7 +78,11 @@ impl Writer {
         }
         self.steer.layer = prev_layer;
         self.size = size;
-        self.kept.push((name.clone(), sign.parts.clone()));
+        self.kept.push(Kept {
+            name: name.clone(),
+            parts: sign.parts.clone(),
+            line: self.line,
+        });
         Ok(name)
     }
 
@@ -96,7 +105,7 @@ impl Writer {
                     self.v3(middle),
                     code.clone(),
                     Vector3::new(1.0, 0.0, 0.0),
-                    STYLE,
+                    self.style.as_str(),
                 );
                 made.text_height = TEXT * self.size;
                 let entity = EntityType::Tolerance(made);

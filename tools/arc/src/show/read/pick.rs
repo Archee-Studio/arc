@@ -2,6 +2,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::slice;
+use super::words::{Words, asked};
 
 const WHY: [&str; 5] = ["formula", "file", "line", "origin", "rests"];
 const KEYS: [&str; 3] = ["path", "part", "name"];
@@ -34,17 +35,18 @@ impl Pick<'_> {
     }
 
     pub(crate) fn prose_asked(&self, fact_name: &str) -> bool {
-        self.names.iter().any(|one| one == fact_name)
-            || slice::match_terms(self.like)
-                .iter()
-                .any(|term| term == fact_name || term.rsplit('.').next() == Some(fact_name))
+        self.names.iter().any(|one| one == fact_name) || asked(self.like, fact_name)
     }
 
-    pub(crate) fn kept(&self, row: &Row) -> bool {
+    pub(crate) fn words(&self) -> Words {
+        Words::new(self.like)
+    }
+
+    pub(crate) fn kept(&self, words: &Words, row: &Row) -> bool {
         if lost(row) {
             return true;
         }
-        self.named(row) && self.alike(row)
+        self.named(row) && (self.like.is_empty() || alike(words, row))
     }
 
     fn named(&self, row: &Row) -> bool {
@@ -57,21 +59,6 @@ impl Pick<'_> {
         named.any(|name| self.names.iter().any(|one| one == name))
     }
 
-    fn alike(&self, row: &Row) -> bool {
-        if self.like.is_empty() {
-            return true;
-        }
-        let said = SAID.iter().chain(&["path", "part", "name", "value"]);
-        let mut texts = said
-            .filter_map(|key| row.get(*key))
-            .map(|value| match value {
-                Value::String(text) => text.to_lowercase(),
-                other => other.to_string().to_lowercase(),
-            });
-        let words = slice::match_terms(self.like);
-        texts.any(|text| words.iter().any(|word| text.contains(word.as_str())))
-    }
-
     fn cut(&self, row: Row) -> Row {
         if self.fields.is_empty() || lost(&row) {
             return row;
@@ -82,6 +69,15 @@ impl Pick<'_> {
         });
         picked.collect()
     }
+}
+
+fn alike(words: &Words, row: &Row) -> bool {
+    let said = SAID.iter().chain(&["path", "part", "name", "value"]);
+    said.filter_map(|key| row.get(*key))
+        .any(|value| match value {
+            Value::String(text) => words.hit(text),
+            other => words.hit(&other.to_string()),
+        })
 }
 
 fn lost(row: &Row) -> bool {
@@ -171,17 +167,18 @@ fn unlike(pick: Pick<'_>) -> Row {
     let mut row = Row::new();
     let problem = format!("no row says `{}`", pick.like.join("`, `"));
     row.insert("problem".to_owned(), Value::String(problem));
-    let fix = "the match is by part of the text, any case (use `a|b` for OR); drop --match to see every row";
+    let fix = "the match is by part of the text, any case (`a|b` for OR, or a pattern such as `^plan\\.(belt|worm)`); drop --match to see every row";
     row.insert("fix".to_owned(), Value::String(fix.to_owned()));
     row
 }
 
 pub(crate) fn listed<T: Serialize>(rows: &[T], pick: Pick<'_>) -> Result<(String, bool), String> {
     let mut found: Vec<Row> = Vec::new();
+    let words = pick.words();
     for row in rows {
         let value = serde_json::to_value(row).map_err(|err| format!("{err}\n"))?;
         if let Value::Object(row) = value
-            && pick.kept(&row)
+            && pick.kept(&words, &row)
         {
             found.push(row);
         }

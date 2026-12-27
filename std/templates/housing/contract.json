@@ -1,11 +1,7 @@
 {
   "version": 1,
-  "datums": [{ "name": "A", "part": "housing" }],
+  "datums": [],
   "fits": [],
-  "sizes": [
-    { "name": "outer_l", "target_mm": 180.0, "tol_mm": 0.1, "part": "housing" },
-    { "name": "outer_w", "target_mm": 120.0, "tol_mm": 0.1, "part": "housing" },
-    { "name": "bore_d", "target_mm": 52.0, "tol_mm": 0.1, "part": "housing" }
-  ],
+  "sizes": [],
   "power": []
 }

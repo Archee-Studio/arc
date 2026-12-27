@@ -285,9 +285,20 @@ impl Library {
                 .next()
                 .unwrap_or("")
                 .trim_end_matches(".arcl");
-            let fix = match arc_syntax::nearest_within(word, names, 2) {
+            let local = import.text.starts_with("./") || import.text.starts_with("../");
+            let near = if local {
+                None
+            } else {
+                arc_syntax::nearest_within(word, names, 2)
+            };
+            let fix = match near {
                 _ if moved.is_some() => format!("it is at `use {}`", moved.unwrap_or_default()),
                 Some(near) => format!("did you mean `use std/{near}`?"),
+                None if local => {
+                    format!(
+                        "`use ./` and `use ../` start at the folder of this file; `{target}` is not there"
+                    )
+                }
                 None if shelf.parts.is_empty() && target.starts_with("std/") => shelf.std.missing(),
                 None => "check the path; `std/name` is the built-in library".to_owned(),
             };

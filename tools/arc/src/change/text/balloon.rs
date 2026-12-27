@@ -46,7 +46,19 @@ fn found(own: &Balloon, doc: &CadDocument) -> Found {
 }
 
 pub(in crate::change) fn all(doc: &CadDocument) -> Vec<Found> {
-    balloons(doc).iter().map(|own| found(own, doc)).collect()
+    let mut out: Vec<Found> = Vec::new();
+    for own in balloons(doc) {
+        let target = Target::Balloon(own.key());
+        if !out.iter().any(|one| one.target == target) {
+            out.push(found(&own, doc));
+        }
+    }
+    out
+}
+
+pub(in crate::change) fn stack(all: &[Balloon], key: Handle) -> Vec<&Balloon> {
+    let own: Vec<&Balloon> = all.iter().filter(|own| own.key() == key).collect();
+    if own.len() > 1 { own } else { Vec::new() }
 }
 
 pub(in crate::change) fn one(doc: &CadDocument, key: Handle) -> Option<Balloon> {
@@ -223,6 +235,17 @@ pub(in crate::change) fn place(doc: &mut CadDocument, own: &Balloon, at: P2) -> 
         return Ok(());
     }
     let by = Vector3::new(at.x - own.at.x, at.y - own.at.y, 0.0);
+    let all = balloons(doc);
+    let led = stack(&all, own.key()).into_iter().min_by(|a, b| {
+        let gap = |one: &Balloon| {
+            let ends = own.wires.iter().filter_map(|wire| wire.spots.last());
+            let gaps = ends.map(|end| end.to(one.at));
+            gaps.fold(f64::INFINITY, f64::min)
+        };
+        gap(a).total_cmp(&gap(b))
+    });
+    let own = led.unwrap_or(own);
+    let at = own.at.shift(by.x, by.y);
     let way = Transform::from_translation(by);
     for wire in &own.wires {
         pinned(doc, own, wire, by)?;
@@ -238,6 +261,18 @@ pub(in crate::change) fn place(doc: &mut CadDocument, own: &Balloon, at: P2) -> 
 
 pub(in crate::change) fn gone(doc: &mut CadDocument, key: Handle) -> Done<()> {
     let own = one(doc, key).ok_or("it was deleted before")?;
+    let all = balloons(doc);
+    let mates: Vec<String> = stack(&all, key)
+        .iter()
+        .map(|own| own.number.to_string())
+        .collect();
+    if !mates.is_empty() {
+        return Err(format!(
+            "numbers {} stand in one block on one leader; `for i in insert` with handle \"{:X}\" deletes them all",
+            mates.join(", "),
+            key.value()
+        ));
+    }
     let wires = own.wires.iter().filter(|wire| wire.within.is_none());
     let mut all: Vec<Handle> = own.body.clone();
     all.extend(wires.map(|wire| wire.handle));

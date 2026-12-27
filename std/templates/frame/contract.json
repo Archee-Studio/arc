@@ -1,11 +1,7 @@
 {
   "version": 1,
-  "datums": [{ "name": "A", "part": "frame" }],
+  "datums": [],
   "fits": [],
-  "sizes": [
-    { "name": "span", "target_mm": 400.0, "tol_mm": 0.1, "part": "frame" },
-    { "name": "depth", "target_mm": 240.0, "tol_mm": 0.1, "part": "frame" },
-    { "name": "height", "target_mm": 180.0, "tol_mm": 0.1, "part": "frame" }
-  ],
+  "sizes": [],
   "power": []
 }

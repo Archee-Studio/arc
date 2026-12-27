@@ -277,6 +277,32 @@ pub(crate) fn validated_fit(size: &Quantity, fit: &str) -> Result<Value, Wrong> 
     }))
 }
 
+pub(crate) fn atan2(args: &[Value]) -> Result<Value, Wrong> {
+    let [Some(up), Some(along)] = [0, 1].map(|index| args.get(index).and_then(Value::number))
+    else {
+        return Err(Wrong::new("`atan2` needs two numbers", "write atan2(y, x)"));
+    };
+    if !is_poly_zero(up) && !is_poly_zero(along) && !alike(up.dims, along.dims) {
+        return Err(Wrong::new(
+            "`atan2` got different kinds of units",
+            "give both values the same kind of unit",
+        ));
+    }
+    if up.base == 0.0 && along.base == 0.0 {
+        return Err(Wrong::new(
+            "`atan2` has no angle at [0, 0]",
+            "give a point away from the origin",
+        ));
+    }
+    Ok(Value::Number(Quantity {
+        base: up.base.atan2(along.base),
+        dims: [0, 0, 0, 0, DIM_STEP],
+        unit: Some("deg".to_owned()),
+        fit: None,
+        worked: true,
+    }))
+}
+
 pub(crate) fn hypot_vals(args: &[Value]) -> Result<Value, Wrong> {
     if args.is_empty() {
         return Err(Wrong::new(

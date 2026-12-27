@@ -402,6 +402,12 @@ enum Run<'t> {
     Stack(&'t str, &'t str),
 }
 
+fn place_clamp(at: P2, p: P2, way: P2, reach: (f64, f64)) -> f64 {
+    P2::new(at.x - p.x, at.y - p.y)
+        .dot(way)
+        .clamp(reach.0, reach.1)
+}
+
 fn runs(text: &str) -> Vec<Run<'_>> {
     let mut out = Vec::new();
     let mut parts = text.split(STACK);
@@ -613,26 +619,39 @@ impl Dim {
         if let Some((a, b)) = spot.ends {
             let (a, b) = (place(a), place(b));
             reach = (a.min(b), a.max(b));
-        } else {
-            if self.outside() {
-                reach = (-2.0 * spot.arrow, 2.0f64.mul_add(spot.arrow, long));
-            }
-            if let Some(at) = spot.text {
-                let half = wide(&self.label, spot.height) / 2.0;
-                if place(at) < 0.0 {
-                    reach.0 = reach.0.min(place(at) - half);
-                } else if place(at) > long {
-                    reach.1 = reach.1.max(place(at) + half);
-                }
+        } else if self.outside() {
+            reach = (-2.0 * spot.arrow, 2.0f64.mul_add(spot.arrow, long));
+        }
+        if let Some(at) = spot.text {
+            let half = wide(&self.label, spot.height) / 2.0;
+            if place(at) < reach.0 {
+                reach.0 = place(at) - half;
+            } else if place(at) > reach.1 {
+                reach.1 = place(at) + half;
             }
         }
         let mut out = vec![(p.along(way, reach.0), p.along(way, reach.1))];
+        if spot.text.is_some() {
+            out.extend(self.lead(p.along(way, place_clamp(self.words().at, p, way, reach))));
+        }
         for (from, to) in [(spot.starts.0, p), (spot.starts.1, q)] {
             if from.to(to) > 0.3 {
                 out.push((from, to.along(from.way(to), spot.past)));
             }
         }
         out
+    }
+
+    fn lead(&self, foot: P2) -> Option<(P2, P2)> {
+        let words = self.words();
+        let tway = P2::new(words.turn.cos(), words.turn.sin());
+        let half = wide(&self.label, words.height) / 2.0;
+        let centre = words.at.along(tway.left(), words.height / 2.0);
+        let near = [-half, half]
+            .map(|by| centre.along(tway, by))
+            .into_iter()
+            .min_by(|a, b| foot.to(*a).total_cmp(&foot.to(*b)))?;
+        (foot.to(near) > 8.0 * words.height).then(|| (foot, near.along(near.way(foot), 0.8)))
     }
 
     #[must_use]

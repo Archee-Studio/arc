@@ -154,6 +154,13 @@ impl Form {
         }
     }
 
+    pub(super) fn struck(self, leader: (P2, P2), center: P2, side: Side) -> bool {
+        match self.stand {
+            Stand::Circle => gap(leader, center) < self.half() || self.own(leader, center, side),
+            Stand::Shelf => self.own(leader, center, side),
+        }
+    }
+
     pub(super) fn space(self, center: P2, side: Side) -> Box2 {
         let (up, down) = match side {
             Side::Top => (self.deep(), 0.0),

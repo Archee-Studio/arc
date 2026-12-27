@@ -1,3 +1,5 @@
+use std::f64::consts::TAU;
+
 use arc_design::{Node, Value};
 use arc_solid::{Body, Pose, Shape, V3};
 
@@ -6,16 +8,51 @@ use super::xform::Xform;
 use crate::camera::Camera;
 use crate::flat::P2;
 use crate::merge::{near, path_bounds};
+use crate::sheet::rolling::turn_bounds;
 
 const FLAT: f64 = 1e-3;
 const ON_AXIS: f64 = 1.0;
 const SAME: f64 = 0.03;
+const SECTORS: usize = 24;
+const SECTORS_F: f64 = 24.0;
+const SAMPLES: u32 = 48;
 
 #[derive(Clone, Debug)]
 pub(super) struct PlacedSymbol<'a> {
     pub(super) path: String,
     pub(super) axis_pose: Pose,
     pub(super) symbol: &'a Value,
+    middle: f64,
+}
+
+impl PlacedSymbol<'_> {
+    pub(super) fn faces(
+        &self,
+        traces: &[(std::sync::Arc<str>, crate::flat::Path2)],
+        camera: &Camera,
+    ) -> bool {
+        let heart = camera.flat(self.axis_pose.at);
+        let mut seen = [false; SECTORS];
+        for (_, path) in traces.iter().filter(|(name, _)| is_own(name, &self.path)) {
+            for step in 0..=SAMPLES {
+                let at = path.at(f64::from(step) / f64::from(SAMPLES));
+                let (x, y) = (at.x - heart.x, at.y - heart.y);
+                if x.hypot(y) <= self.middle {
+                    continue;
+                }
+                let turn = y.atan2(x).rem_euclid(TAU) / TAU;
+                for (index, sector) in seen.iter_mut().enumerate() {
+                    let from = share(index);
+                    *sector |= turn >= from && turn < share(index + 1);
+                }
+            }
+        }
+        2 * seen.iter().filter(|sector| **sector).count() > SECTORS
+    }
+}
+
+fn share(index: usize) -> f64 {
+    u32::try_from(index).map_or(1.0, f64::from) / SECTORS_F
 }
 
 #[derive(Clone, Debug)]
@@ -61,11 +98,13 @@ pub(super) fn collect_symbols<'a>(node: &'a Node, poses: &[Pose], out: &mut Vec<
         && matches!(symbol, Value::Record(_))
     {
         let inner = turn_axis_pose(node).unwrap_or_default();
+        let middle = turn_bounds(node).map_or(0.0, |own| f64::midpoint(own.radii.0, own.radii.1));
         for pose in poses {
             out.push(PlacedSymbol {
                 path: node.path.clone(),
                 axis_pose: pose.then(&inner),
                 symbol,
+                middle,
             });
         }
     }
@@ -289,3 +328,7 @@ pub(super) fn match_overlay_items<'a>(
         _ => Vec::new(),
     }
 }
+
+#[cfg(test)]
+#[path = "place.test.rs"]
+mod tests;

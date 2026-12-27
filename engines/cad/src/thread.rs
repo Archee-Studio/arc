@@ -122,6 +122,35 @@ struct Wish<'d> {
     tip: bool,
 }
 
+fn tapped(node: &Node) -> Option<Wish<'_>> {
+    let Some(Value::List(steps)) = node.fact("cam").and_then(|cam| cam.field("operations")) else {
+        return None;
+    };
+    let tap = steps
+        .iter()
+        .find(|step| step.field("kind").and_then(Value::text) == Some("tap"))?;
+    let quantity = |name: &str| tap.field(name).and_then(Value::number).map(|q| q.base);
+    let (wide, pitch) = (quantity("diameter")?, quantity("pitch")?);
+    let size = format!("M{}x{}", shown(wide), shown(pitch));
+    let solid = node.nodes.iter().find(|child| {
+        child.solid
+            && child.cut
+            && child.pieces.first().is_some_and(|piece| {
+                matches!(piece.shape, Shape::Turn { .. })
+                    && 2.0 * radius(piece.shape.outline()) < wide
+            })
+    })?;
+    Some(Wish {
+        name: Name::read(&size).map(|name| name.declared(node)),
+        size,
+        wrong: None,
+        length: quantity("full_depth"),
+        into: None,
+        solid,
+        tip: false,
+    })
+}
+
 fn asked(node: &Node) -> Option<Wish<'_>> {
     if node.solid {
         let hint = node.hint("cad", "thread")?;
@@ -142,6 +171,9 @@ fn asked(node: &Node) -> Option<Wish<'_>> {
             solid: node,
             tip: node.cut,
         });
+    }
+    if let Some(wish) = tapped(node) {
+        return Some(wish);
     }
     let (minor, pitch) = (number(node, "minor_d")?, number(node, "pitch")?);
     let text = |name: &str| node.fact(name).and_then(Value::text);

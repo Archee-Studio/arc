@@ -1,4 +1,4 @@
-use arc_design::{Node, Sign, Value};
+use arc_design::{Node, Sign, Value, sheet_number};
 
 use super::book::Book;
 use super::judge::{Row, Sides, Weight};
@@ -151,6 +151,10 @@ impl Verdicts {
             _ if self.failed == 0 && !self.faults.is_empty() => {
                 Run::Text(speech.fill("The {} checks written in it hold.", &[&total]))
             }
+            (_, 0) if !self.open.is_empty() => {
+                let text = "The {} checks written in it hold; the points below are still open.";
+                Run::Text(speech.fill(text, &[&total]))
+            }
             (1, 0) => Run::Strong(speech.say("Its one check holds.")),
             (_, 0) => Run::Strong(speech.fill("All {} checks hold.", &[&total])),
             _ => Run::Alarm(speech.fill("{} of {} checks fail.", &[&failed, &total])),
@@ -163,6 +167,7 @@ pub(super) fn overview(book: &mut Book<'_, '_>, verdicts: &Verdicts) {
     let speech = page.speech;
     book.part("Overview");
     verdicts.say(book);
+    super::eased::table(book);
     let main = page.main();
     let title = book.say("Main values");
     let heads = book.heads(&["Value", "Is", "Value", "Is"]);
@@ -299,40 +304,8 @@ pub(super) fn assumed(book: &mut Book<'_, '_>) {
     book.table((Role::Plain, title), (&[3, 2, 4, 3, 2], heads), rows);
 }
 
-fn numbered(whole: &str, item: usize) -> String {
-    let head = whole.trim_end_matches(|c: char| c.is_ascii_digit());
-    let tail = whole.get(head.len()..).unwrap_or("");
-    if !tail.is_empty() && tail.bytes().all(|digit| digit == b'0') {
-        return format!("{head}{item:0width$}", width = tail.len());
-    }
-    let mark = whole.chars().rev().find(|c| !c.is_alphanumeric());
-    format!("{whole}{}{item:02}", mark.unwrap_or('-'))
-}
-
-fn sheet_number(node: &Node) -> Option<&str> {
-    node.hint("cad", "title")?
-        .field("number")?
-        .text()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-}
-
-pub(super) fn sheet_label(
-    node: Option<&Node>,
-    root_number: Option<&str>,
-    item: usize,
-    path: &str,
-    speech: Speech,
-) -> String {
-    if let Some(number) = node.and_then(sheet_number) {
-        return number.to_owned();
-    }
-    if item > 0
-        && let Some(number) = root_number
-    {
-        return numbered(number, item);
-    }
-    capital(&speech.path(path))
+pub(super) fn sheet_label(root: &Node, item: usize, path: &str, speech: Speech) -> String {
+    sheet_number(root, path, item).unwrap_or_else(|| capital(&speech.path(path)))
 }
 
 pub(super) fn drawings(book: &mut Book<'_, '_>, inputs: &Inputs<'_>) {
@@ -342,7 +315,6 @@ pub(super) fn drawings(book: &mut Book<'_, '_>, inputs: &Inputs<'_>) {
     }
     let path = std::path::Path::new(inputs.file).with_extension("");
     let stem = path.file_name().unwrap_or_default().to_string_lossy();
-    let root_number = sheet_number(&design.root);
     let title = |path: &str| {
         let Some(node) = design.root.find(path) else {
             return plain(path);
@@ -359,7 +331,7 @@ pub(super) fn drawings(book: &mut Book<'_, '_>, inputs: &Inputs<'_>) {
     let whole = (
         speech.title(&design.root),
         String::new(),
-        sheet_label(Some(&design.root), root_number, 0, &stem, speech),
+        sheet_label(&design.root, 0, &stem, speech),
         stem.to_string(),
     );
     let parts = inputs
@@ -369,8 +341,7 @@ pub(super) fn drawings(book: &mut Book<'_, '_>, inputs: &Inputs<'_>) {
         .enumerate()
         .map(|(idx, (name, material))| {
             let material = material.as_deref().unwrap_or_default().to_owned();
-            let node = design.root.find(name);
-            let sheet = sheet_label(node, root_number, idx + 1, name, speech);
+            let sheet = sheet_label(&design.root, idx + 1, name, speech);
             (title(name), material, sheet, name.clone())
         });
     let items: Vec<(String, String, String, String)> =

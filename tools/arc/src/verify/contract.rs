@@ -422,10 +422,13 @@ fn check_sizes(file: &str, locks: &[SizeLock], designs: &[&Design], out: &mut Ve
         {
             continue;
         }
+        let depth = |entry: &LengthFact<'_>| entry.node.path.matches('.').count();
         let Some(best) = candidates.iter().min_by(|a, b| {
-            (a.qty.base - lock.target_mm)
-                .abs()
-                .total_cmp(&(b.qty.base - lock.target_mm).abs())
+            depth(a).cmp(&depth(b)).then_with(|| {
+                (a.qty.base - lock.target_mm)
+                    .abs()
+                    .total_cmp(&(b.qty.base - lock.target_mm).abs())
+            })
         }) else {
             continue;
         };

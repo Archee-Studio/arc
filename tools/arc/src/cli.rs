@@ -95,6 +95,12 @@ enum Verb {
             help = "Print one JSON array of hits { name, form, place, note }"
         )]
         json: bool,
+        #[arg(
+            long,
+            value_name = "N",
+            help = "Show only the first N lines of the answer"
+        )]
+        limit: Option<usize>,
     },
     #[command(about = "Print a compact live language card or anti-pattern contrast sheet")]
     Card(basic::CardArgs),
@@ -115,7 +121,7 @@ enum Verb {
             long,
             value_name = "NAME",
             conflicts_with_all = ["since", "json", "source", "kit", "out", "deep", "why", "fields", "names", "like", "compact", "params", "steps", "cost"],
-            help = "With `sheet` paths of a drawing: the layout to show, by name; the fullest one if left out"
+            help = "Of a drawing with many sheets, the one to show, by name; with `sheet` paths any layout, the fullest one if left out"
         )]
         layout: Option<String>,
         #[arg(
@@ -351,9 +357,11 @@ enum Verb {
         dossier: Option<Dossier>,
         #[arg(
             long,
-            help = "Draw this part instead of the main one, at any depth: frame.post"
+            value_delimiter = ',',
+            value_name = "PART",
+            help = "Draw this part instead of the main one, at any depth: frame.post; --part a,b,c makes one set: a sheet per part, numbered 1 to 3, in one dxf, dwg or pdf"
         )]
-        part: Option<String>,
+        part: Vec<String>,
         #[arg(
             long,
             conflicts_with = "part",

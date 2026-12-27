@@ -7,6 +7,7 @@ use std/lubricate
 use std/material
 use std/need
 use std/seat
+use std/shoulder
 use std/strength
 
 part wheel_stack {
@@ -63,6 +64,7 @@ part mesh_load {
 
 part shaft_plan {
   about = "a gearbox shaft from its loads, before the housing and any drawing: reactions, moments, bearings, seats, keys and shaft end that hold, each with its reason. one and next are the load of a mesh_load for the first and the second wheel from the back; hub and next_hub their widths; drive is the side where an end sticks out, and that end always carries a side load: end_pull is the shaft_load of a belt or chain sum or the side of coupling_choice, taken with and against the wheels, whichever is worse; give end_up and end_side instead when you know the direction; with drive both, end_pull, end_up and end_side are the front end's and back_pull, back_up and back_side the back end's. Give sized to gear_shaft, and at, outside and wide to casing_size. Every choice can be given instead: bearing, hub_d, next_d, end_d, keys, or the form key or spline. Sag and slope at wheels and bearings are kept to sag_most, slope_most and seat_slope_most; module loosens the sag for coarse teeth, and crowned teeth allow a larger slope_most; steel and state (usual: what the source gives for the grade) set tensile and the heat treatment the shaft sheet states"
+  dossier = { chapter = "Shafts, keys and bearings", rank = -20 }
   in inside: length
   in from = 10 mm
   in hub: length
@@ -157,6 +159,24 @@ part shaft_plan {
   stiff_why = if(stiff_d > max(in_back.d, in_front.d), "stiffness sets the seats: ", "strength sets the seats: ") + "sag " + round(1000 * sag / 1 mm, 1) + " of " + round(1000 * sag_most / 1 mm, 1) + " um, slope " + round(1000 * slope, 0.01) + " of " + round(1000 * slope_most, 0.01) + " mrad at the wheels, " + round(1000 * seat_slope, 0.01) + " of " + round(1000 * seat_slope_most, 0.01) + " at the bearings"
   worn_one = shaft_fatigue { d = hold.size, moment = moment_one, torque = torque, tensile = tensile, notch = 2.14, notch_shear = 3, safety = safety }
   worn_next = shaft_fatigue { d = if(two, hold_next.size, hold.size), moment = if(two, moment_next, moment_one), torque = torque, tensile = tensile, notch = 2.14, notch_shear = 3, safety = safety }
+  let step_d = max(hold.size, d_two) + 2 * max(3 mm, 0.07 * hold.size)
+  let d_two = if(two, hold_next.size, hold.size)
+  let run = if(two, at_next - at_one, 1 mm)
+  let past_one = if(two, moment_one + (moment_next - moment_one) * hub / 2 / run, moment_front)
+  let past_next = moment_next + (moment_one - moment_next) * next_hub / 2 / run
+  let twist_back = if(drive == "back" or drive == "both", torque, 0 Nm)
+  let twist_front = if(drive == "front" or drive == "both", torque, 0 Nm)
+  back_step = round_notch { d = bearings.d, wide = max(hold.size, bearings.d + 1 mm), tensile = tensile }
+  front_step = round_notch { d = bearings.d, wide = max(if(two, d_two, step_d), bearings.d + 1 mm), tensile = tensile }
+  front_groove = relief_notch { d = bearings.d, wide = max(step_d, bearings.d + 1 mm), tensile = tensile }
+  one_step = relief_notch { d = hold.size, wide = step_d, tensile = tensile }
+  next_step = relief_notch { d = d_two, wide = step_d, tensile = tensile }
+  end_step = relief_notch { d = if(out, end.size, 10 mm), wide = max(bearings.d, if(out, end.size, 10 mm) + 1 mm), tensile = tensile }
+  worn_back = shaft_fatigue { d = bearings.d, moment = moment_back, torque = twist_back, tensile = tensile, notch = back_step.notch.notch, notch_shear = back_step.notch.notch_shear, safety = safety }
+  worn_front = shaft_fatigue { d = if(two, bearings.d, front_groove.least), moment = moment_front, torque = twist_front, tensile = tensile, notch = if(two, front_step.notch.notch, front_groove.notch.notch), notch_shear = if(two, front_step.notch.notch_shear, front_groove.notch.notch_shear), safety = safety }
+  worn_step = shaft_fatigue { d = one_step.least, moment = past_one, torque = if(two, torque, twist_front), tensile = tensile, notch = one_step.notch.notch, notch_shear = one_step.notch.notch_shear, safety = safety }
+  worn_step_next = shaft_fatigue { d = next_step.least, moment = if(two, past_next, past_one), torque = if(two, torque, twist_front), tensile = tensile, notch = next_step.notch.notch, notch_shear = next_step.notch.notch_shear, safety = safety }
+  worn_end = shaft_fatigue { d = if(out, end_step.least, 100 mm), moment = if(out, pull * long_end / 2, 0 Nm), torque = if(out, torque, 0 Nm), tensile = tensile, notch = end_step.notch.notch, notch_shear = end_step.notch.notch_shear, safety = safety }
   jolt_one = shaft_stress { d = hold.size, moment = moment_one * peak, torque = torque * peak, yield = 0.55 * tensile, safety = safety }
   jolt_next = shaft_stress { d = if(two, hold_next.size, hold.size), moment = if(two, moment_next, moment_one) * peak, torque = torque * peak, yield = 0.55 * tensile, safety = safety }
   ring_fit = fit_choice { seat = "bearing on shaft", d = bearings.d, load = load, shaft = "k6" }
@@ -169,7 +189,7 @@ part shaft_plan {
   sized = {
     size = bearings.name, taper = bearings.taper, hub = hub, hub_d = hold.size, keys = hold.count, next = next_hub, next_d = if(two, hold_next.size, hold.size), next_keys = hold_next.count
     from = from, collar = collar, drive = drive, end_d = if(out, end.size, 0 mm), end_length = if(out, long_end, 0 mm), end_keys = end.count, spline = hold.spline, next_spline = hold_next.spline, end_spline = end.spline, fit = hold.fit, next_fit = hold_next.fit, inside = inside, span = span, depth = if(pull > 0 N, depth, 1 m)
-    steel = steel, state = heat.chosen
+    steel = steel, state = heat.chosen, torque = torque, speed = speed
   }
   check from + hub + collar + next_hub <= inside, "the wheels are longer than the room inside the housing"
   check sag <= sag_most, "the shaft sags too far under its wheels for the teeth to mesh; take thicker seats, bring the bearings closer, or give module if the teeth are coarse"

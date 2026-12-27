@@ -182,6 +182,17 @@ part o_ring_groove {
   pocket = tube { d = d + 2 mm, bore = floor_d, length = width, cut = true }
 }
 
+part o_ring_face_groove {
+  about = "a groove for an O-ring in a flat face; d is the inside diameter of the ring and section its thickness; join it in the face; the groove is 1.4 times as wide and a fifth shallower than the ring is thick"
+  in d: length
+  in section: length
+  in depth = 0.75 * section
+  in width = 1.4 * section
+
+  outside_d = d + 2 * width
+  pocket = tube { d = outside_d, bore = d, length = depth, cut = true }
+}
+
 part din3760_size {
   about = "DIN 3760 / ISO 6194-1 rotary shaft oil seal catalog (multi-variant bore x OD x width for robotics 8-25 mm and gearbox 28-120 mm)"
   in code = "20x35x7"

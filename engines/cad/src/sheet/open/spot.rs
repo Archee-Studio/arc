@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::f64::consts::TAU;
 
 use arc_design::{Node, Value};
-use arc_solid::{Body, Box3};
+use arc_solid::{Body, Box3, V3};
 
 use super::Piece;
 use crate::camera::Camera;
@@ -226,6 +226,22 @@ impl Spot {
             },
             |view| view == name,
         )
+    }
+
+    pub(in crate::sheet) fn seen(&self, camera: &Camera) -> Box3 {
+        let Some(window) = Box2::around(self.piece(camera, 0.0).ring) else {
+            return self.around;
+        };
+        let at = self.around.middle();
+        let middle = camera.flat(at);
+        let lift = |p: P2| at + camera.right * (p.x - middle.x) + camera.up * (p.y - middle.y);
+        let deep = |p: V3| camera.toward * (p - at).dot(camera.toward);
+        let ends = [self.around.low, self.around.high];
+        let spots = ends.iter().flat_map(|end| {
+            let deep = deep(*end);
+            [window.low, window.high].map(|p| lift(p) + deep)
+        });
+        Box3::around(spots).unwrap_or(self.around)
     }
 
     pub(in crate::sheet) fn piece(&self, camera: &Camera, deep: f64) -> Piece {

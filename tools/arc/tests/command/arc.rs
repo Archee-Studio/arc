@@ -245,7 +245,7 @@ part fence {
 ";
     let (code, text) = verify("fence", body);
     assert_eq!(code, 0, "{text}");
-    assert!(text.contains("10 bodies placed"), "{text}");
+    assert!(text.contains("10 bodies placed, 1 float free"), "{text}");
     assert!(
         text.contains("fence.lost: fence.lost touches nothing"),
         "{text}"
@@ -512,4 +512,23 @@ fn a_folder_draws_every_design_into_another_folder() {
     fs::remove_dir_all(&home).unwrap();
     assert!(done.status.success(), "{done:?}");
     assert_eq!(drawn, [true, true]);
+}
+
+#[test]
+fn parts_tilted_ten_different_ways_still_go_together() {
+    let pairs: String = (0..10)
+        .map(|k| {
+            format!(
+                "  one{k} = pair {{}}\n  join one{k} on base.body.end {{ across = {} mm, lift = 40 mm, count = 1, yaw = {} deg }}\n",
+                60 * k + 40,
+                8 * k + 4
+            )
+        })
+        .collect();
+    let body = format!(
+        "part base {{\n  body = block {{ length = 10 mm, width = 80 mm, height = 1400 mm }}\n}}\n\npart pin {{\n  body = cylinder {{ d = 10 mm, length = 30 mm }}\n}}\n\npart sleeve {{\n  body = tube {{ d = 20 mm, bore = 10 mm, length = 20 mm }}\n}}\n\npart pair {{\n  pin = pin {{}}\n  sleeve = sleeve {{}}\n  join sleeve on pin.body {{ at = 5 mm }}\n}}\n\npart tilted {{\n  base = base {{}}\n{pairs}}}\n"
+    );
+    let (code, text) = verify("tilted", &body);
+    assert_eq!(code, 0, "{text}");
+    assert!(!text.contains("no way"), "{text}");
 }

@@ -1,4 +1,4 @@
-use arc_design::{Node, Value};
+use arc_design::{KINDS, Node, Value};
 use arc_solid::Pose;
 
 use super::draw::SIGNS;
@@ -10,6 +10,7 @@ use crate::holes::charts;
 use crate::steer::Steer;
 
 const KEYS: &str = "datum, tolerance, ra, rz, weld, centre, taper, slope, edge, target or text";
+const MOST_FACES: usize = 16;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Tier {
@@ -319,6 +320,42 @@ fn dressed(
     Ok((site, look))
 }
 
+fn faces_to_name(node: &Node, inner: &str, face: &str) -> String {
+    let faces = |of: &Node, under: &str| -> Vec<String> {
+        let kind = KINDS.iter().find(|kind| kind.name == of.of);
+        kind.into_iter()
+            .flat_map(|kind| kind.faces.iter())
+            .map(|own| format!("`{under}{own}`"))
+            .collect()
+    };
+    let lead = if inner.is_empty() {
+        String::new()
+    } else {
+        format!("{inner}.")
+    };
+    if let Some(child) = node.nodes.iter().find(|child| child.name == face) {
+        let own = faces(child, &format!("{lead}{face}."));
+        if !own.is_empty() {
+            return format!("`{face}` is a solid, and its faces are {}", own.join(", "));
+        }
+    }
+    let mut known = faces(node, &lead);
+    for child in &node.nodes {
+        known.extend(faces(child, &format!("{lead}{}.", child.name)));
+    }
+    if known.is_empty() {
+        return "name a solid and its face, such as face = \"body.side\"".to_owned();
+    }
+    let more = known.len().saturating_sub(MOST_FACES);
+    known.truncate(MOST_FACES);
+    let rest = if more == 0 {
+        String::new()
+    } else {
+        format!(" and {more} more")
+    };
+    format!("the faces here are {}{rest}", known.join(", "))
+}
+
 fn resolve_site<'n>(
     root: &'n Node,
     pose: &Pose,
@@ -334,8 +371,9 @@ fn resolve_site<'n>(
     }
     let site = Site::new(node, &placed, face).ok_or_else(|| {
         format!(
-            "`{}` has no face `{face}` to mark; name a solid and its face, such as face = \"body.side\"",
-            node.path
+            "`{}` has no face `{face}` to mark; {}",
+            node.path,
+            faces_to_name(node, inner, face)
         )
     })?;
     Ok((node, placed, face.to_owned(), site))
