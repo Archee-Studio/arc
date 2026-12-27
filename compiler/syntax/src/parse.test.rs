@@ -36,7 +36,11 @@ fn one_mistake_does_not_hide_the_next() {
 fn another_version_is_refused() {
     let (_, reports) = parse(&Source::new("t.arcl", "arc 0.2\npart a {\n}\n"));
     assert_eq!(reports.len(), 1);
-    assert!(reports[0].fix.contains(concat!("arc ", env!("CARGO_PKG_VERSION"))));
+    assert!(
+        reports[0]
+            .fix
+            .contains(concat!("arc ", env!("CARGO_PKG_VERSION")))
+    );
 }
 
 #[test]

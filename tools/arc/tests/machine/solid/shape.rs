@@ -88,7 +88,7 @@ fn true_teeth_have_the_true_thickness() {
 fn a_design_becomes_solid_files() {
     for (kind, head) in [
         ("step", "ISO-10303-21"),
-        ("stl", "arc 0.1.0"),
+        ("stl", concat!("arc ", env!("CARGO_PKG_VERSION"))),
         ("glb", "glTF"),
     ] {
         let out = written(&format!("bracket.{kind}"), "");
