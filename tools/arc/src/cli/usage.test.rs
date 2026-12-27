@@ -51,6 +51,26 @@ fn search_source_reads_the_library_part() {
 }
 
 #[test]
+fn search_runs_without_a_library_scope() {
+    for line in [
+        "search gear --scope library",
+        "search gear --scope=std",
+        "search --scope all gear",
+    ] {
+        let (ran, note) = again(line);
+        assert_eq!(ran, "search gear", "{line}");
+        assert!(note.contains("std library and the language"), "{note}");
+    }
+}
+
+#[test]
+fn search_names_the_call_for_a_scope_it_does_not_cover() {
+    let text = fix("search gear --scope project");
+    assert!(text.contains("`arc search gear`"), "{text}");
+    assert!(text.contains("`arc read <folder>`"), "{text}");
+}
+
+#[test]
 fn background_runs_in_the_foreground() {
     let (ran, note) =
         again("render design/reducer.arcl --to png -o scratch/reducer.png --background");

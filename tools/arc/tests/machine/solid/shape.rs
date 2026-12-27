@@ -276,4 +276,10 @@ fn a_drawing_names_the_design_text_it_was_made_from() {
     for kind in ["dwg", "pdf", "png"] {
         assert_eq!(stamp(kind), first, "{kind}");
     }
+    let out = written("titled.pdf", "");
+    assert!(run(&["render", &design, "-o", &out]).0);
+    let pdf = fs::read(&out).unwrap();
+    let pdf = String::from_utf8_lossy(&pdf);
+    assert!(pdf.contains("/Title (Bracket)"), "title");
+    assert!(pdf.contains("/Keywords (arc-source:"), "keywords");
 }

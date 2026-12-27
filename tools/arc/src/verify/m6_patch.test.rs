@@ -14,6 +14,7 @@ fn empty_sheet() -> Sheet {
         frame: Vec::new(),
         told: Vec::new(),
         owed: Vec::new(),
+        title: None,
         source: None,
         look: Look::usual(),
         parts: Vec::new(),

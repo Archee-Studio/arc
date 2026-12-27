@@ -33,6 +33,7 @@ fn frame_sheet((name, wide, high): (&str, f64, f64), mut items: Vec<Item>, left:
         frame: items,
         told: Vec::new(),
         owed: Vec::new(),
+        title: None,
         source: None,
         look: Look::usual(),
         parts: Vec::new(),

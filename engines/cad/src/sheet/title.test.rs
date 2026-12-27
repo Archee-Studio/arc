@@ -130,6 +130,7 @@ fn extended_fields_render_iso7200_grid_without_clashes() {
         frame: items,
         told: Vec::new(),
         owed: Vec::new(),
+        title: None,
         source: None,
         look: Look::usual(),
         parts: Vec::new(),

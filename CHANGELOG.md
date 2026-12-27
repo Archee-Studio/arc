@@ -15,6 +15,9 @@ What drawing whole gear reducers taught us.
 - **Requirements.** Reports say which requirement a design made easier, and what that costs.
 - **Chamfers and rounds** on the end of a `block` or `extrude` cut only their own solid. Before, one could cut a groove into another solid of the same part that stood flush with it, and `arc verify` still passed.
 - **Loose parts.** The first line of `arc verify` says how many groups of parts float free, and a part that seems to have no way in is tried in more directions.
+- **Drawing titles.** The title of a drawing PDF is its number and name. The line that names the design it came from is in the Keywords field.
+- **Relief grooves** that are equal are written once on a sheet, with their count.
+- **`arc search --scope library`** runs.
 - **`atan2(y, x)`** and the kind `acceleration`.
 - **Starters** no longer lock sizes nobody asked for in `contract.json`.
 - [What Arc reads](docs/files.md) listed formats it does not read. It is right now.

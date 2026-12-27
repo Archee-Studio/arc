@@ -3,7 +3,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use arc_design::{Bevel, Node, Value, bevel};
 use arc_solid::{Edge, Pose, Shape, V3};
 
-use super::{CLOSE, Seat, Size, Tape, times};
+use super::{CLOSE, Call, Seat, Tape};
 use crate::marks::trace::{round, tidy};
 
 const SAME: f64 = 1e-4;
@@ -271,11 +271,21 @@ impl Tape<'_> {
             return;
         };
         let place = pose.then(inner).then(&piece.pose);
-        self.sizes.push(Size::Note {
-            at: place.apply(V3::new(low.x, 0.0, low.y)),
-            twins: Vec::new(),
+        let at = place.apply(V3::new(low.x, 0.0, low.y));
+        let same = |call: &&mut Call| call.kind == "mark" && call.text.as_deref() == Some(mark);
+        if let Some(call) = self.notes.iter_mut().find(same) {
+            call.count += count;
+            call.twins.push(at);
+            return;
+        }
+        self.notes.push(Call {
+            kind: "mark".to_owned(),
+            text: Some(mark.to_owned()),
+            value: 0.0,
+            count,
+            at,
             normal: place.y,
-            label: format!("{}{mark}", times(count)),
+            twins: Vec::new(),
         });
     }
 }
