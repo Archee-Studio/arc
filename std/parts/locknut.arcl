@@ -64,8 +64,9 @@ part lock_nut {
 }
 
 part tab_washer {
-  about = "a tab washer (lock washer) for a slotted round nut, drawn flat; its inner tab drops in the groove of the shaft"
+  about = "a tab washer (lock washer) for a slotted round nut; its inner tab drops in the groove of the shaft; bent as start or end folds one outer tab into the slot of the nut on that side, as it stands once the nut is tight; then join its ring on the shaft; flat draws it as it is bought"
   in d: length
+  in bent = "flat"
   in flexible = false
 
   bends = flexible
@@ -81,7 +82,18 @@ part tab_washer {
   tongue = block { length = size.thick, width = size.tab, height = inner - tip }
   tabs = block { length = size.thick, width = size.tab, height = top - start }
   join tongue on ring { lift = (inner + tip) / 2 }
-  join tabs on ring { lift = (top + start) / 2, around = [36 deg, 108 deg, 180 deg, 252 deg, 324 deg] }
+  join tabs on ring { lift = (top + start) / 2, around = if(folded, [36 deg, 108 deg, 252 deg, 324 deg], [36 deg, 108 deg, 180 deg, 252 deg, 324 deg]) }
+  let folded = bent != "flat"
+  let under = size.outside / 2 - size.deep + 0.2 mm
+  let over = under + size.thick
+  let tall = top - under
+  let r = size.thick
+  let side = if(bent == "end", 0 mm, tall)
+  fold = extrude { view = "front", length = size.tab, outline = if(bent == "end",
+    [[0 mm, over - start], [size.thick, over - start], [size.thick, over - under], [size.thick + tall, over - under], [size.thick + tall, 0 mm], [0 mm, 0 mm, r]],
+    [[tall, over - start], [tall + size.thick, over - start], [tall + size.thick, 0 mm, r], [0 mm, 0 mm], [0 mm, over - under], [tall, over - under]]) }
+  join fold on ring { left = -side, bottom = size.ring / 2 - over, front = (size.ring - size.tab) / 2, pitch = [30 mm, 0 mm, 0 mm], count = if(folded, 1, 0) }
+  check bent == "flat" or bent == "start" or bent == "end", "bent is flat, start or end, the side of the washer on which its nut stands"
 }
 
 part tab_groove {

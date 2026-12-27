@@ -1,0 +1,616 @@
+arc 0.1.0
+
+use std/bolt
+use std/footing
+
+part anchor_sums {
+  about = "one size of foot bolt under the pulls and torques of the shafts: the base it makes, the tightening force that keeps the base shut and still, the stress of the most loaded bolt and the pressure on the floor"
+  in size: text
+  in power_in: record
+  in power_out: record
+  in weight: force
+  in core: length
+  in wall: length
+  in inside: length
+  in width: length
+  in long: length
+  in room: length
+  in centre_at: length
+  in mid_two: length
+  in spread: length
+  in left: length
+  in one_at: length
+  in two_at: length
+  in three_at: length
+  in pair: number
+  in three: number
+  in foot_cap: length
+  in grade: text
+  in base: text
+  in base_allow: stress
+  in base_friction: number
+  in safety_open: number
+  in safety_slip: number
+  in share: number
+  in safety: number
+  in chosen = 0
+
+  source = "Nguyen Huu Loc, Machine Elements, chapter 17, equations 17.34 to 17.48, pages 594 to 603; a pull on a shaft end is taken at the direction that asks the most of each sum"
+  let signs = {
+    weight = "G",
+    long = "L",
+    high = "H",
+    count = "z",
+    plate_width = "B",
+    relief = "b",
+    group = "x_0",
+    off = "e_0",
+    across = "Y_1",
+    end_along = "X_1",
+    sum_along = "S_x",
+    radius = "r",
+    sum_radius = "S_r",
+    area = "A",
+    modulus_long = "W_x",
+    modulus_cross = "W_y",
+    twist = "T_s",
+    pull_side = "F_s",
+    pull_1 = "F_1",
+    pull_2 = "F_2",
+    out_1 = "e_1",
+    out_2 = "e_2",
+    along_1 = "x_1",
+    along_2 = "x_2",
+    mid_1 = "a_1",
+    mid_2 = "a_2",
+    open_1 = "F_o1",
+    open_2 = "F_o2",
+    slip_1 = "F_s1",
+    slip_2 = "F_s2",
+    extra_1 = "F_b1",
+    extra_2 = "F_b2",
+    press_1 = "sigma_1",
+    press_2 = "sigma_2",
+    lift = "F_v",
+    tight_open = "V_1",
+    tight_slip = "V_2",
+    tight = "V",
+    outer = "F_b",
+    most = "F_max",
+    stress = "sigma_k",
+    safety = "s",
+    bolt_allow = "sigma_kc",
+    seated = "sigma_min",
+    pressure = "sigma_max",
+    share = "chi",
+    base_friction = "f",
+    safety_open = "k",
+    safety_slip = "k_t",
+  }
+
+  thread = thread_size { size = size }
+  bolt = bolt_strength { size = size, grade = grade }
+  let near = max(5 mm, ceil(0.3 * thread.d, 1 mm))
+  axis = axis_height { least = core + near }
+  high = axis.height
+  let middle_at = if(spread >= 1.15 * thread.d + wall / 2 + 2 mm, centre_at, mid_two)
+  let apart = if(
+    pair > 0,
+    min(abs(one_at - middle_at), abs(two_at - middle_at), if(three > 0, abs(three_at - middle_at), long)),
+    0 mm,
+  )
+  plate = foot_spread {
+    bolt_d = thread.d,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    middle = middle_at - left,
+    apart = apart,
+  }
+  plate_width = if(foot_cap > 0 mm, max(width, foot_cap), plate.width_all)
+  relief = plate.under
+  count = plate.count
+  fits = long >= 2 * (plate.in_end + plate.boss_d / 2)
+  let third = if(count > 4, 1, 0)
+  let mid = if(third == 1, middle_at - left, long / 2)
+  let group = if(third == 1, (long + mid) / 3, long / 2)
+  centroid = group
+  off = abs(group - long / 2)
+  across = plate_width / 2 - plate.side
+  end_along = max(group - plate.in_end, long - plate.in_end - group)
+  sum_along = max(2 * ((plate.in_end - group)^2 + (long - plate.in_end - group)^2 + third * (mid - group)^2), (1 mm)^2)
+  radius = sqrt(end_along^2 + across^2)
+  sum_radius = sum_along + count * across^2
+  area = long * (plate_width - relief)
+  modulus_long = long * (plate_width^3 - relief^3) / (6 * plate_width)
+  modulus_cross = (plate_width - relief) * long^2 / 6
+  twist = power_in.torque + power_out.torque
+  pull_1 = power_in.pull
+  out_1 = width / 2 + power_in.long / 2 + 20 mm
+  along_1 = abs(power_in.at - left - group)
+  mid_1 = abs(power_in.at - left - long / 2)
+  pull_2 = power_out.pull
+  out_2 = width / 2 + power_out.long / 2 + 20 mm
+  along_2 = abs(power_out.at - left - group)
+  mid_2 = abs(power_out.at - left - long / 2)
+  open_1 = pull_1 *
+    sqrt((1 + area * out_1 / modulus_long + area * mid_1 / modulus_cross)^2 + (area * high / modulus_cross)^2)
+  slip_1 = pull_1 *
+    sqrt((safety_slip * (1 / count + out_1 * radius / sum_radius))^2 + (base_friction / count)^2) /
+    max(base_friction, 0.01)
+  extra_1 = share *
+    pull_1 *
+    sqrt((1 / count + out_1 / (count * across) + along_1 * end_along / sum_along)^2 + (high * end_along / sum_along)^2)
+  press_1 = pull_1 * sqrt((1 / area + out_1 / modulus_long + mid_1 / modulus_cross)^2 + (high / modulus_cross)^2)
+  open_2 = pull_2 *
+    sqrt((1 + area * out_2 / modulus_long + area * mid_2 / modulus_cross)^2 + (area * high / modulus_cross)^2)
+  slip_2 = pull_2 *
+    sqrt((safety_slip * (1 / count + out_2 * radius / sum_radius))^2 + (base_friction / count)^2) /
+    max(base_friction, 0.01)
+  extra_2 = share *
+    pull_2 *
+    sqrt((1 / count + out_2 / (count * across) + along_2 * end_along / sum_along)^2 + (high * end_along / sum_along)^2)
+  press_2 = pull_2 * sqrt((1 / area + out_2 / modulus_long + mid_2 / modulus_cross)^2 + (high / modulus_cross)^2)
+  pull_side = pull_1 + pull_2
+  lift = open_1 + open_2 + twist * area / modulus_cross - weight
+  tight_open = max(0 N, safety_open / count * lift) / max(1 - area * off / modulus_cross, 0.1)
+  tight_slip = max(0 N, slip_1 + slip_2 - weight / count)
+  tight = max(tight_open, tight_slip)
+  outer = max(0 N, extra_1 + extra_2 + share * (twist * end_along / sum_along - weight / count))
+  most = 1.3 * tight + outer
+  stress = most / (pi / 4 * thread.minor_d^2)
+  bolt_allow = bolt.yield / safety
+  seated = count * tight * (1 / area - off / modulus_cross) - lift / area
+  pressure = count * tight * (1 / area + off / modulus_cross) +
+    press_1 +
+    press_2 +
+    twist / modulus_cross +
+    weight / area
+  holds = fits and stress <= bolt_allow and pressure <= base_allow
+}
+
+part anchor_pick {
+  about = "the foot bolts of a gearbox checked against the loads that reach its feet: the pulls on the shaft ends, the torques and the weight; the bolt of the housing table is the least size, and a thicker one with its wider base is taken where the bolt or the floor does not hold. base is concrete or steel; for brick, wood or another floor give allow"
+  in least: text
+  in power_in: record
+  in power_out: record
+  in weight: force
+  in core: length
+  in wall: length
+  in inside: length
+  in width: length
+  in long: length
+  in room: length
+  in centre_at: length
+  in mid_two: length
+  in spread: length
+  in left: length
+  in one_at: length
+  in two_at: length
+  in three_at: length
+  in pair: number
+  in three: number
+  in foot_cap: length
+  in grade = "4.6"
+  in base = "auto"
+  in allow = if(
+    floor == "concrete",
+    1.2 MPa,
+    if(floor == "steel", 235 MPa / 1.5, 0 MPa),
+  ) assumed "our own choice: a tenth of the 12 MPa cylinder strength in the name of concrete class C12/15, and the 235 MPa yield in the name of steel S235 over 1.5; give what your floor carries"
+  in friction = 0.2 assumed "our own choice for a dry machined foot on any floor; give a measured value where you have one"
+  in safety_open = 1.5 assumed "reserve against the base lifting, 1.3 to 2; Nguyen Huu Loc, Machine Elements, page 601"
+  in safety_slip = 1.5 assumed "reserve against the base sliding, 1.3 to 2; Nguyen Huu Loc, Machine Elements, page 601"
+  in safety = 3 assumed "our own choice for foot bolts from M16 up that are tightened by feel, against the yield of the bolt"
+  in share = 0.3 assumed "share of the outside load that reaches the bolt, 0.2 to 0.3 for iron and steel; Nguyen Huu Loc, Machine Elements, page 587"
+
+  source = "Nguyen Huu Loc, Machine Elements, chapter 17, groups of bolts, equations 17.34 to 17.48, pages 594 to 603"
+  let signs = {
+    least = "d_1min",
+    weight = "G",
+    grade = "cap_ben",
+    allow = "sigma_d",
+    friction = "f",
+    safety_open = "k",
+    safety_slip = "k_t",
+    share = "chi",
+    size = "d_1",
+    floor = "nen",
+    count = "z",
+    tight = "V",
+    most = "F_max",
+    stress = "sigma_k",
+    stress_allow = "sigma_kc",
+    pressure = "sigma_max",
+    seated = "sigma_min",
+    twist = "T_s",
+    pull = "F_s",
+    high = "H",
+  }
+  let notes = {
+    tight = "the force each bolt is tightened to, the larger of what keeps the base from lifting and from sliding",
+    most = "the most loaded bolt: 1.3 times the tightening force for the twist of tightening, plus its share of the outside load",
+    pressure = "the floor under the base must not crush",
+    seated = "what is left of the squeeze where the base lifts most; above zero the base stays shut",
+  }
+  let need = thread_size { size = least }
+  bare = anchor_sums {
+    size = least,
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = "concrete",
+    base_allow = 1.2 MPa,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  floor = if(base == "auto", if(bare.pressure <= 1.2 MPa, "concrete", "steel"), base)
+  t0 = anchor_sums {
+    size = "M16",
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  t1 = anchor_sums {
+    size = "M20",
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  t2 = anchor_sums {
+    size = "M22",
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  t3 = anchor_sums {
+    size = "M24",
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  t4 = anchor_sums {
+    size = "M30",
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  t5 = anchor_sums {
+    size = "M36",
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  t6 = anchor_sums {
+    size = "M42",
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  t7 = anchor_sums {
+    size = "M48",
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+  }
+  loaded = if(power_in.torque > 0 Nm or power_out.torque > 0 Nm or power_in.pull > 0 N or power_out.pull > 0 N, 1, 0)
+  let rows = [
+    { ok = if(t0.holds and t0.thread.d >= need.d, 1, 0), size = "M16" },
+    { ok = if(t1.holds and t1.thread.d >= need.d, 1, 0), size = "M20" },
+    { ok = if(t2.holds and t2.thread.d >= need.d, 1, 0), size = "M22" },
+    { ok = if(t3.holds and t3.thread.d >= need.d, 1, 0), size = "M24" },
+    { ok = if(t4.holds and t4.thread.d >= need.d, 1, 0), size = "M30" },
+    { ok = if(t5.holds and t5.thread.d >= need.d, 1, 0), size = "M36" },
+    { ok = if(t6.holds and t6.thread.d >= need.d, 1, 0), size = "M42" },
+    { ok = if(t7.holds and t7.thread.d >= need.d, 1, 0), size = "M48" },
+    { ok = 1, size = least },
+  ]
+  let found = pick(rows, "ok", 1)
+  size = if(loaded == 1, found.size, least)
+  sums = anchor_sums {
+    size = size,
+    power_in = power_in,
+    power_out = power_out,
+    weight = weight,
+    core = core,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    centre_at = centre_at,
+    mid_two = mid_two,
+    spread = spread,
+    left = left,
+    one_at = one_at,
+    two_at = two_at,
+    three_at = three_at,
+    pair = pair,
+    three = three,
+    foot_cap = foot_cap,
+    grade = grade,
+    base = floor,
+    base_allow = allow,
+    base_friction = friction,
+    safety_open = safety_open,
+    safety_slip = safety_slip,
+    share = share,
+    safety = safety,
+    chosen = 1,
+  }
+  count = sums.count
+  high = sums.high
+  twist = sums.twist
+  pull = sums.pull_side
+  tight = sums.tight
+  most = sums.most
+  stress = sums.stress
+  stress_allow = sums.bolt_allow
+  pressure = sums.pressure
+  seated = sums.seated
+  stands = if(
+    base == "auto" and loaded == 0,
+    "bare concrete is taken until the loads are given",
+    if(
+      base == "auto",
+      if(
+        floor == "steel",
+        "bare concrete does not carry this base with the foot bolt of the housing table, so the gearbox stands on a steel frame",
+        "bare concrete carries this base with the foot bolt of the housing table",
+      ),
+      "the floor was given",
+    ),
+  )
+  why = if(
+    loaded == 0,
+    "no loads of the shafts were given, so only the table of the housing sets the foot bolts and nothing shows that they hold",
+    if(
+      size == least,
+      "the foot bolt of the housing table holds",
+      "the foot bolt of the housing table does not hold, so a thicker one and its wider base are taken",
+    ),
+  )
+  check base == "auto" or
+    base == "concrete" or
+    base == "steel" or
+    allow > 0 MPa, "base is auto, concrete or steel; for another floor give allow, its bearing pressure"
+  check loaded == 0 or
+    stress <= stress_allow, "no foot bolt up to M48 holds the loads; take a stronger grade or a longer base"
+  check loaded == 0 or seated >= 0 MPa, "the base lifts off the floor"
+  check loaded == 0 or
+    pressure <= allow, "the floor crushes under the base; take a longer or wider base or a harder floor"
+  dossier = {
+    chapter = "Foot bolts",
+    rank = 2,
+    shows = [
+      "size",
+      "count",
+      "floor",
+      "high",
+      "twist",
+      "pull",
+      "tight",
+      "most",
+      "stress",
+      "stress_allow",
+      "pressure",
+      "seated",
+      "stands",
+      "why",
+    ],
+  }
+}

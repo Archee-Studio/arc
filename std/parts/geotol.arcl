@@ -1,0 +1,110 @@
+arc 0.1.0
+
+use std/fit
+
+part seat_form {
+  about = "form and position limits of a turned seat of diameter d: how round it is, how much it and the shoulder beside it may run out from the common axis of the bearings"
+  in d: length
+  in class = "k6"
+  in datum = ""
+  in ra_seat = 0.8
+  in ra = 1.6 assumed "roughness of any other seat, a common step of Ra; no standard or maker was read for it"
+
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, page 220, for bearings of class P0: the cylindricity of a seat is at most half its size tolerance; run-out of seat and shoulder: our own choice, one ISO 286-2 h6 zone; the maker of the bearing may ask for less; roughness of a bearing seat: Schaeffler, medias knowledge center, deep groove ball bearings, roughness values for cylindrical bearing seating surfaces, medias.schaeffler.com/en/knowledge-center/rolling-bearings/deep-groove-ball-bearings: Ra 0.8 for a seat of grade IT6 up to 80 mm, a wider one may be rougher"
+  let signs = { d = "d", round = "T_c", runout = "T_r" }
+  size = limit_size { class = class, d = d }
+  let zone = limit_size { class = "h6", d = d }
+  round = floor(0.5 * (size.high - size.low) / 1 mm, 0.001) * 1 mm
+  runout = zone.high - zone.low
+  let position = { tolerance = "run-out", value = runout, to = "A-B" }
+  let own = { tolerance = "cylindricity", value = round }
+  marks = if(
+    datum == "",
+    [position, { ra = ra, machined = true }],
+    [{ datum = datum }, own, position, { ra = ra_seat, machined = true }],
+  )
+}
+
+part bore_form {
+  about = "the marks of a bore that carries a wheel: it is the datum of the wheel, and its cylindricity is held to half its size tolerance"
+  in d: length
+  in class = "H7"
+  in ra = 1.6 assumed "roughness of the bore, a common step of Ra; no standard or maker was read for it"
+
+  seat = seat_form { d = d, class = class }
+  marks = [{ datum = "A" }, { tolerance = "cylindricity", value = seat.round }, { ra = ra, machined = true }]
+}
+
+part slot_form {
+  about = "position limits of a key slot of a given width: its sides stand parallel to the axis within the H7 zone of its width and symmetric to it within its own width tolerance"
+  in width: length
+  in class = "N9"
+
+  source = "our own choice from ISO 286-2 zones: the sides are no more askew than a good fit of the key allows, and the slot is off the middle by no more than its width may vary"
+  let signs = { width = "b", parallel = "T_p", middle = "T_s" }
+  size = limit_size { class = class, d = width }
+  let straight = limit_size { class = "H7", d = width }
+  parallel = straight.high - straight.low
+  middle = size.high - size.low
+}
+
+part wheel_form {
+  about = "how much the blank of a toothed wheel of accuracy grade 8, also safe for a coarser one, may run out from its bore: tip the outside of a cylindrical wheel of pitch diameter d, cone the outside of a bevel wheel, thread the thread of a worm of pitch diameter d, face the end of a hub; length is that of the hub, a hub longer than its bore is allowed 1.4 times more"
+  in d: length
+  in bore = 50 mm
+  in length = 0 mm
+
+  source = "our own choice for accuracy grade 8: the outside and the face run out by no more than one ISO 286-2 H8 zone, the thread of a worm by one H7 zone"
+  let signs = { d = "d", bore = "d_b", length = "l", tip = "T_t", cone = "T_c", thread = "T_w", face = "T_f" }
+  let outside = limit_size { class = "H8", d = min(d, 500 mm) }
+  let worm = limit_size { class = "H7", d = min(d, 500 mm) }
+  let hub = limit_size { class = "H8", d = min(bore, 500 mm) }
+  tip = outside.high - outside.low
+  cone = outside.high - outside.low
+  thread = worm.high - worm.low
+  face = round(if(length > bore, 1.4, 1) * (hub.high - hub.low) / 1 mm, 0.001) * 1 mm
+}
+
+part centre_size {
+  about = "the size of a centre hole of type A in the end of a turned shaft, so that the lathe and the grinder hold it between centres, and the words for its sheet; d is the end it goes in"
+  in d: length
+
+  source = "Hoffmann Group, GARANT centre drill A, DIN 333, article 111000, sizes 2 to 10 with the workpiece diameters of each, hoffmann-group.com/IE/en/brownlo/p/111000-2 and the pages of the other sizes; the shape, a 60 degree cone about 2.1 times the drill across and a straight hole, follows type A of ISO 6411; the standard itself was not read, so take exact sizes from it"
+  let signs = { d = "D_0", drill = "d", mouth = "D", deep = "L" }
+  let rows = [
+    { to = 20 mm, drill = 2 mm },
+    { to = 30 mm, drill = 2.5 mm },
+    { to = 40 mm, drill = 3.15 mm },
+    { to = 63 mm, drill = 4 mm },
+    { to = 100 mm, drill = 5 mm },
+    { to = 150 mm, drill = 6.3 mm },
+    { to = 250 mm, drill = 8 mm },
+    { to = 100 m, drill = 10 mm },
+  ]
+  let row = pick(rows, "to", d)
+  drill = row.drill
+  mouth = round(2.1 * drill, 0.1 mm)
+  deep = ceil(cone_deep + drill, 0.5 mm)
+  cone_deep = (mouth - drill) / 2 / tan(30 deg)
+  let hole = "Centre hole type A, d " + drill / 1 mm + ", D " + mouth / 1 mm + ", L " + deep / 1 mm
+  note = hole + ", both ends"
+  note_one = hole + ", one end"
+}
+
+part centre_hole {
+  about = "a centre hole of type A by centre_size, cut it in the end face of a turned shaft of diameter d"
+  in d: length
+
+  size = centre_size { d = d }
+  cone = revolve {
+    cut = true,
+    outline = [
+      [0 mm, 0 mm],
+      [0 mm, size.mouth / 2],
+      [size.cone_deep, size.drill / 2],
+      [size.deep, size.drill / 2],
+      [size.deep, 0 mm],
+    ],
+    cad = { dims = false },
+  }
+}

@@ -1,0 +1,40 @@
+arc 0.1.0
+
+use std/screw
+use std/support
+
+part end_pin {
+  about = "the cylindrical pin that keeps an end plate from turning on its shaft end, so it does not loosen its screw"
+  in d: length
+  in length: length
+
+  name = "Dowel " + d / 1 mm + " x " + length / 1 mm
+  material = "C45"
+  code = "" + d / 1 mm + "x" + length / 1 mm
+  cad = { whole = true }
+  body = cylinder { d = d, length = length, start_chamfer = 0.5 mm, end_chamfer = 0.5 mm }
+}
+
+part pinned_end_lock {
+  about = "an end_lock with a pin that keeps its plate from turning: join its plate.disc on the shaft, outer face first; besides plate.plan.thread and plate.plan.drill, cut a hole pin_d x pin_deep into the shaft end at pin_at from the axis"
+  in d: length
+  in into = "steel"
+  in gap = 2 mm
+
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, page 28: a screw and a cylindrical pin hold an end plate; the size and place of the pin: our own proportions, half the screw, midway between the screw head and the edge of the shaft"
+  let signs = { pin_d = "d_c", pin_at = "a_c", pin_deep = "l_c" }
+  plate = end_plate { d = d, into = into, gap = gap }
+  screw = socket_screw { size = plate.plan.size, length = plate.plan.length }
+  join screw in plate.disc.start { lift = screw.head }
+  pin_d = max(4 mm, floor(0.5 * plate.plan.table.d, 2 mm))
+  let head_r = plate.plan.heads.socket_d / 2
+  pin_at = round((d / 2 + head_r) / 2, 0.5 mm)
+  pin_length = plate.thick + gap + pin_d + 1 mm
+  pin_deep = pin_d + 2 mm
+  check pin_at - pin_d / 2 >= head_r + 0.5 mm and
+    pin_at + pin_d / 2 <= d / 2 - 0.5 mm, "the shaft end is too thin for a screw and a pin beside it; use end_lock, or a thicker end"
+  seat = cylinder { d = pin_d, length = plate.thick, cut = true }
+  join seat in plate.disc.start { across = pin_at, around = 180 deg }
+  pin = end_pin { d = pin_d, length = pin_length }
+  join pin in plate.disc.start { across = pin_at, around = 180 deg }
+}

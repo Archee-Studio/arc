@@ -1,0 +1,111 @@
+arc 0.1.0
+
+use std/bolt
+use std/sight
+
+part casing_rule {
+  about = "the sizes of a split housing that follow from its centre distance alone: wall, lid wall, ribs, gaps, bolts, flange, bolt edge, foot and drain plug; casing_size builds with them and the calculation report states them. kind is gear, bevel for a box of one bevel pair (centre is its cone distance) or worm for a box of one worm pair"
+  in centre: length
+  in kind = "gear"
+  in wall = if(
+    kind == "bevel",
+    max(8 mm, ceil(0.05 * centre + 1 mm, 1 mm)),
+    if(kind == "worm", max(8 mm, ceil(0.04 * centre + 2 mm, 1 mm)), max(7 mm, ceil(0.03 * centre + 3 mm, 1 mm))),
+  )
+  in foot_bolt = ""
+
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, table 18.1; usual proportions of a cast gear housing: foot bolts 0.036 a + 12 mm, 0.75 of that beside the bearings, 0.6 on the flange, each taken to the nearest of the ISO 4014 sizes M10, M12, M16, M20, M24, M30 and M36; our own choice: dowel pins about 0.8 of the flange bolt, and a drain plug about as thick as the foot bolt"
+  let signs = {
+    centre = "a",
+    wall = "delta",
+    lid_wall = "delta_1",
+    rib = "e",
+    flange = "S",
+    edge = "E_2",
+    lip = "K",
+    foot_thick = "S_2",
+  }
+  let foot_d = 0.036 * centre + 12 mm
+  let sizes = [
+    { upto = 11 mm, size = "M10", d = 10 mm },
+    { upto = 14 mm, size = "M12", d = 12 mm },
+    { upto = 18 mm, size = "M16", d = 16 mm },
+    { upto = 22 mm, size = "M20", d = 20 mm },
+    { upto = 27 mm, size = "M24", d = 24 mm },
+    { upto = 33 mm, size = "M30", d = 30 mm },
+    { upto = 1 m, size = "M36", d = 36 mm },
+  ]
+  let foot_row = pick(sizes, "upto", foot_d)
+  let tall_row = pick(sizes, "upto", 0.75 * foot_row.d)
+  let rim_row = pick(sizes, "upto", 0.6 * foot_row.d)
+  let pin_d = max(8 mm, round(0.8 * rim_row.d, 2 mm))
+  let plug_d = if(foot_row.d <= 20 mm, 20 mm, if(foot_row.d <= 24 mm, 27 mm, 30 mm))
+  row = {
+    foot = foot_row.size,
+    tall = tall_row.size,
+    flange = rim_row.size,
+    pin = pin_d,
+    plug = "M" + plug_d / 1 mm + "x2",
+    plug_d = plug_d,
+  }
+  check centre > 0 mm and centre <= 1 m, "these proportions hold for a centre distance up to 1 m"
+  table_foot = thread_size { size = row.foot }
+  foot = thread_size { size = if(foot_bolt == "", row.foot, foot_bolt) }
+  tall = thread_size { size = row.tall }
+  rim = thread_size { size = row.flange }
+  lid_wall = wall
+  rib = wall
+  web_thick = 2 * wall
+  web_hole = 2.5 * wall
+  hook_thick = 2.5 * wall
+  gap = max(10 mm, 1.2 * wall)
+  sump = max(30 mm, 4 * wall)
+  flange = ceil(1.6 * rim.d, 1 mm)
+  edge = ceil(1.4 * tall.d, 1 mm)
+  lip = ceil(2.9 * tall.d, 1 mm)
+  foot_thick = ceil(1.6 * foot.d, 1 mm) - ceil(0.3 * foot.d, 1 mm)
+}
+
+part sight_place {
+  about = "which oil sight a split housing takes and how deep under the split it stands: the large one where it fits between flange, oil and drain, else the small one"
+  in middle: length
+  in high: length
+  in flange: length
+  in width: length
+  in plug_d: length
+  in worm_floor = 0 mm
+  in beside = 0 mm
+
+  large = sight_size { window = 50 mm }
+  small = sight_size { window = 32 mm }
+  drain_top = if(worm_floor > 0 mm, worm_floor - 1.35 * plug_d - 3 mm, if(beside > 0 mm, beside, 1000 m))
+  let large_at = ceil(max(middle, flange + large.boss_d / 2 + 4 mm), 1 mm)
+  let small_least = ceil(flange + small.boss_d / 2 + 4 mm, 1 mm)
+  let small_at = max(small_least, min(ceil(middle, 1 mm), floor(drain_top - small.boss_d / 2, 1 mm)))
+  let fits_large = large_at - large.reach < high and
+    large_at + large.boss_d / 2 <= drain_top and
+    width >= large.boss_d + 20 mm
+  window = if(fits_large, 50 mm, 32 mm)
+  at = if(fits_large, large_at, small_at)
+  let reach = if(fits_large, large.reach, small.reach)
+  deep = at + reach
+  top = at - reach
+  under = at + if(fits_large, large.boss_d, small.boss_d) / 2
+}
+
+part pin_place {
+  about = "where the two dowel pins of a split flange stand: in opposite corners where the flange has room, never alike from the middle"
+  in d: length
+  in side: length
+  in jack: length
+
+  let out = min(2.75 * d, side - 1.7 * d)
+  let cornered = out >= 2.15 * d
+  far = if(cornered, out, jack + d)
+  side_at = if(cornered, out - 0.75 * d, jack)
+  why = if(
+    cornered,
+    "the two pins stand in opposite corners of the flange and not alike from the middle, so the lid fits one way round only",
+    "the two pins do not stand alike from the middle, so the lid fits one way round only",
+  )
+}

@@ -83,10 +83,25 @@ part shaft_growth {
   stretch = between * expansion * warmer
 }
 
+part shim_leaves {
+  about = "the hairline slits that part a shim pack of 0.95 to 1.35 mm into its steel sheets; join its slit on the ring of the pack"
+  in d: length
+  in t: length
+
+  source = "sheet thicknesses of DIN 988 shim rings as printed by Aspen Fasteners, aspenfasteners.com/content/pdf/Metric_DIN_988_spec.pdf"
+  let odd = t - floor(t + 0.001 mm, 0.1 mm) > 0.02 mm
+  let last = t - if(odd, 0.15 mm, 0.1 mm)
+  let mid = last - if(last > 1.05 mm and last < 1.15 mm, 0.3 mm, 0.2 mm)
+  count = if(t > 0.93 mm and t < 1.37 mm, 1, 0)
+  at = [0.46 mm, mid - 0.04 mm, last - 0.04 mm]
+  slit = tube { d = d + 1 mm, bore = d - 0.6 mm, length = 0.08 mm, cut = true, cad = { dims = false } }
+}
+
 part shim_pack {
   about = "a pack of thin shims between a cover and its housing; peel sheets off to set the play of the bearings; moved from one cover to the other they shift the shaft and centre a worm wheel, and under the flange of a cartridge they set the mesh of a bevel pinion"
   in over: length
   in thickness = 1 mm
+  in sheets = false
 
   name = "Shim pack " + over / 1 mm + " x " + thickness / 1 mm
   material = "S235"
@@ -96,6 +111,8 @@ part shim_pack {
   ring = tube { d = size.flange_d, bore = over + 1 mm, length = thickness }
   holes = cylinder { d = screw.hole_d, length = thickness, cut = true }
   join holes in ring.start { across = size.circle / 2, around = size.turn, count = size.count }
+  leaves = shim_leaves { d = size.flange_d, t = thickness }
+  join leaves.slit on ring { at = leaves.at, count = if(sheets, leaves.count, 0) }
 }
 
 part end_cap {

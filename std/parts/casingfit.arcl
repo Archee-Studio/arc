@@ -1,0 +1,175 @@
+arc 0.1.0
+
+use std/footing
+
+part tall_places {
+  about = "the places of the bolts beside the bearings of a split housing, from the left end of its flange and from its left end wall, out of the row its lug plan made"
+  in row: part
+  in left: length
+  in lip: length
+
+  rim = lug_row {
+    count = row.count,
+    one = row.one,
+    two = row.two,
+    from = row.from,
+    a = row.a,
+    b = row.b,
+    c = row.c,
+    d = row.d,
+    to = row.to,
+    less = left - lip,
+  }
+  side = lug_row {
+    count = row.count,
+    one = row.one,
+    two = row.two,
+    from = row.from,
+    a = row.a,
+    b = row.b,
+    c = row.c,
+    d = row.d,
+    to = row.to,
+    less = left,
+  }
+}
+
+part foot_middle {
+  about = "where the ribs under the bearings of a housing start from its left end wall, and where the third pair of feet of a long housing stands: in the middle of the base, or half way between two shafts where a bearing stands over the middle; spread is how far the nearest shaft stands from the middle, apart how far from the place taken"
+  in left: length
+  in right: length
+  in first: record
+  in second: record
+  in third: record
+  in bolt_d: length
+  in wall: length
+
+  let one = first.at
+  let two = second.at
+  let three = third.at
+  let has_two = second.outside > 0 mm
+  let has_three = third.outside > 0 mm
+  let mid = -left - wall / 2
+  ribs = if(has_three, [mid + one, mid + two, mid + three], if(has_two, [mid + one, mid + two], [mid + one]))
+  let long = right - left
+  let centre = (left + right) / 2
+  let spread = min(abs(one - centre), if(has_two, abs(two - centre), long), if(has_three, abs(three - centre), long))
+  let between = if(has_three and three + two < left + right, three + two, one + two) / 2
+  let at = if(spread >= 1.15 * bolt_d + wall / 2 + 2 mm, centre, between)
+  let apart = if(has_two, min(abs(one - at), abs(two - at), if(has_three, abs(three - at), long)), 0 mm)
+}
+
+part window_fit {
+  about = "the window in the lid of a split housing: the largest standard opening that leaves room for the heads of the bolts beside the bearings"
+  in long: length
+  in inside: length
+  in wall: length
+  in width: length
+  in edge: length
+  in head: length
+
+  let lid_width = inside + 2 * wall
+  let clear = width - 2 * edge - 1.2 * head - 2 mm
+  let opening = if(long > 420 mm and lid_width >= 140 mm, 150 mm, if(min(clear, lid_width) >= 100 mm, 100 mm, 80 mm))
+}
+
+part window_view {
+  about = "the outline of the cut that opens the lid around its window on the assembly drawing, and the largest vent that goes through the window; beside is how far a lifting eye starts from the window, five walls wide"
+  in long: length
+  in clear: length
+  in wall: length
+  in beside = 1 m
+
+  let x = long / 2 + max(0 mm, min(12 mm, beside - 5 * wall - 1 mm))
+  let low = -10 mm - wall
+  outline = [
+    [-x, 45 mm],
+    [-x, low - 3 mm],
+    [-x / 2, low - 6 mm],
+    [0 mm, low - 8 mm],
+    [x / 2, low - 6 mm],
+    [x, low - 3 mm],
+    [x, 45 mm],
+  ]
+  let most = (clear - 2 mm) / 1.65 - 0.5 mm
+  vent = if(
+    most >= 27 mm,
+    "M27x2",
+    if(most >= 24 mm, "M24", if(most >= 20 mm, "M20", if(most >= 16 mm, "M16", if(most >= 12 mm, "M12", "M10")))),
+  )
+}
+
+part lid_hang {
+  about = "why the lid of a split housing is lifted the way it is; held says that it has eyes or hooks of its own"
+  in lift: part
+  in held = false
+
+  text = if(
+    held,
+    lift.why,
+    if(
+      lift.count > 0,
+      "the lid is too short for eyes beside the window, so it hangs in slings under its flange",
+      lift.why,
+    ),
+  )
+}
+
+part stick_run {
+  about = "how far a dipstick that comes in at 45 degrees beside the flange passes the wheel at that end of the housing; end is how far the axis stands from the mouth of the stick, wheel the radius the wheel needs, from where the stick enters under the split, deep how long it is"
+  in end: length
+  in wheel: length
+  in from: length
+  in deep: length
+
+  let past = max(0 mm, (end - from) / sqrt(2) - deep)
+  let clear = sqrt(((end + from) / sqrt(2))^2 + past^2) - wheel
+}
+
+part sight_need {
+  about = "how deep a base has to reach under the split so its oil sight stands clear over the drain: nothing where the level is read another way"
+  in on = false
+  in low: length
+  in plug_d: length
+  in outside: length
+
+  let deep = if(on, low + 25 mm + plug_d / 2 + max(0.85 * plug_d, outside / 2), 0 mm)
+}
+
+part post_gap {
+  about = "how near the wheels of the second shaft come to the post that holds the far bearing of a worm: past its corner, seen along the shaft, and beside it, where their place along the shaft is known; to and low are its far side and its foot, back and front its other sides"
+  in second: record
+  in beside: record
+  in to: length
+  in low: length
+  in cross: record
+  in wall: length
+  in gap: length
+
+  let back = max(0 mm, cross.side - cross.far / 2 - wall)
+  let side = cross.side + cross.far / 2 + wall
+  let front = cross.side + max(cross.far / 2 + wall, cross.tip)
+  let past = sqrt(max(0 mm, second.at - to)^2 + max(0 mm, low)^2) - second.room
+  let by = if(beside.wide > 0 mm, max(beside.from - front, back - beside.from - beside.wide), 0 mm)
+  let known = beside.wide > 0 mm or past >= gap
+  let spare = max(past - gap, by - 8 mm)
+}
+
+part support_room {
+  about = "what the centre support of a coaxial housing has around it: the least size given for its bearings, the iron left between the two inner ones, whether it leaves room for a wheel at both end walls, and whether the wheels of the countershaft pass it, over its side or in front of or behind it"
+  in inline: record
+  in half: length
+  in first: record
+  in second: record
+  in beside: record
+  in inside: length
+  in gap: length
+
+  let least = min(inline.outside, inline.near, inline.near_wide, inline.far, inline.far_wide)
+  let bridge = inline.wide - inline.near_wide - inline.far_wide
+  let stands = inline.from >= gap and inline.from + inline.wide + gap <= inside
+  let passes = beside.wide == 0 mm or
+    abs(second.at - first.at) >= half + second.room + 2 mm or
+    beside.from + beside.wide + 2 mm <= inline.from or
+    beside.from >= inline.from + inline.wide + 2 mm
+}

@@ -1,0 +1,27 @@
+arc 0.1.0
+
+use std/ring
+
+part float_seat {
+  about = "where the outer rings of a floating shaft are held in a split housing: an inside circlip behind each bearing, the cover before it; size is the cast_casing_size, whose floats is the number of that shaft"
+  in size: part
+  in oil = 10 mm
+
+  source = "the fixed and floating bearing arrangements of rolling bearing makers: a shaft whose mate fixes it along its axis runs on cylindrical roller bearings with ribs on one ring only, held by circlips"
+  let own = if(size.floats == 1, size.first, if(size.floats == 2, size.second, size.third))
+  used = if(size.floats > 0, 1, 0)
+  across = own.at
+  groove = inside_circlip_groove { d = if(size.floats > 0, own.outside, 50 mm) }
+  near = size.depth - oil
+  far = size.width - size.depth + oil - groove.size.groove
+}
+
+part float_clips {
+  about = "what holds the inner rings of a floating shaft: an outside circlip beyond each bearing, and the length the shaft goes on past its groove so the edge does not shear off"
+  in d: length
+
+  source = "DIN 471 as printed by Aspen Fasteners, aspenfasteners.com/content/pdf/Metric_DIN_471_spec.pdf: the shaft goes on n past its groove, three times the groove depth t"
+  size = circlip_size { d = d }
+  edge = 1.5 * (d - size.groove_d)
+  stub = ceil(size.groove + edge, 0.5 mm)
+}

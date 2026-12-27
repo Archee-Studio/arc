@@ -23,6 +23,7 @@ mod method;
 mod place;
 mod proof;
 mod reason;
+mod reducers;
 mod robotics;
 mod shop;
 mod solid;

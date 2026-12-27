@@ -1,0 +1,158 @@
+arc 0.1.0
+
+use std/castform
+
+part lid_hollow {
+  about = "the walls and the room of a housing lid as outlines seen along the shafts: round ends, a slope down to a small wheel at either end, and for a worm above the wheel the room in five cuts that leave the post of its far bearing standing"
+  in size: part
+
+  let w = size.wall
+  let r = size.corner.inner
+  let roof = size.roof
+  let hip = roof.hipped == 1
+  let sloped = size.sloped == 1
+  let high = size.over + w
+  let high_right = if(sloped, size.right_over + w, high)
+  let turn_right = min(size.end_right, high_right - 1 mm)
+  walls = if(sloped, [
+    [size.left, 0 mm],
+    [size.right, 0 mm],
+    [size.right, high_right, turn_right],
+    [size.slope_x, high, r],
+    [size.left, high, size.end_left]],
+    if(hip, [
+      [size.left, 0 mm],
+      [size.right, 0 mm],
+      [size.right, high, size.end_right],
+      [roof.hip_x, high, r],
+      [size.left, roof.hip_out, size.end_left]],
+      [
+        [size.left, 0 mm], [size.right, 0 mm], [size.right, high, size.end_right], [size.left, high, size.end_left]]))
+  room = if(hip, [
+    [size.left + w, -r - 1 mm],
+    [size.right - w, -r - 1 mm],
+    [size.right - w, size.over, size.end_right - w],
+    [roof.hip_in, size.over, r],
+    [size.left + w, roof.hip_low, size.end_left - w]],
+    [
+      [size.left + w, -r - 1 mm],
+      [size.right - w, -r - 1 mm],
+      [size.right - w, size.over, size.end_right - w],
+      [size.left + w, size.over, size.end_left - w]])
+  let inner = size.right - w
+  let post = max(size.post_low, 1 mm)
+  let top = max(size.over, post + 1 mm)
+  low = [[size.post_from, 0 mm], [size.post_to, 0 mm], [size.post_to, post], [size.post_from, post]]
+  left = [[size.left + w, 0 mm], [size.post_from, 0 mm], [size.post_from, top], [size.left + w, top, size.end_left - w]]
+  let top_right = if(sloped, size.right_over, top)
+  let round_right = max(1 mm, turn_right - w)
+  let round_in = min(r, (size.inner_slope_x - size.post_to) * 0.45)
+  right = if(sloped, [
+    [size.post_to, 0 mm],
+    [inner, 0 mm],
+    [inner, top_right, round_right],
+    [size.inner_slope_x, top, round_in],
+    [size.post_to, top]],
+    [
+      [size.post_to, 0 mm], [inner, 0 mm], [inner, top, size.end_right - w], [size.post_to, top]])
+  let backs = if(size.post_back > 0 mm, size.worms, 0)
+  let fronts = if(size.post_front < size.inside, size.worms, 0)
+  beside = [[size.post_from, post], [size.post_to, post], [size.post_to, top], [size.post_from, top]]
+}
+
+part lid_ribs {
+  about = "the ribs over the bearings of a housing lid: their outlines from the flange up to the top, lower where the lid slopes down over the first shafts or over the last one, with a cast bend over the lug where there is room; low is the rib of the first shaft under the slope, mid that of the second"
+  in size: part
+  in r: length
+
+  let w = size.wall
+  let roof = size.roof
+  let hip = roof.hipped == 1
+  let sloped = size.sloped == 1
+  let fall = (size.over - size.right_over) / max(1 mm, size.right - size.slope_x)
+  let out = size.depth - size.proud - w - 1 mm
+  let high = floor(size.over + w - size.flange - size.corner.inner, 1 mm)
+  let low_at = min(size.rib_left)
+  let mid_at = low_at + size.second.at - size.first.at
+  let below = size.pair * size.count > 0 and size.left + mid_at < roof.hip_x
+  at = if(
+    sloped,
+    [low_at],
+    if(hip, if(below or size.count == 0, [max(size.rib_left)], [mid_at, max(size.rib_left)]), size.rib_left),
+  )
+  let high_low = if(hip, floor(high - max(0 mm, roof.hip_x - size.left - low_at) * roof.hip_lean, 1 mm), high)
+  let high_mid = if(
+    sloped,
+    floor(high - max(0 mm, size.left + mid_at + w - size.slope_x) * fall, 1 mm),
+    if(hip and below, floor(high - (roof.hip_x - size.left - mid_at) * roof.hip_lean, 1 mm), high),
+  )
+  let lug_up = size.lug - size.flange
+  let boss = max(
+    size.one.flange_d / 2,
+    size.front.flange_d / 2 * size.coaxial,
+    size.two.flange_d / 2 * size.pair,
+    size.three_cap.flange_d / 2 * size.count,
+  )
+  let turn_at = max(boss + r - size.flange, lug_up) + 2 mm
+  let flows = if(high > turn_at + 2 * r, 1, 0)
+  let low_flows = if(high_low > turn_at + 2 * r, 1, 0)
+  let mid_flows = if(high_mid > turn_at + 2 * r, 1, 0)
+  web = [[0 mm, 0 mm], [out, 0 mm], [out, if(flows == 1, turn_at, lug_up), flows * r], [2 mm, high], [0 mm, high]]
+  low = [
+    [0 mm, 0 mm],
+    [out, 0 mm],
+    [out, if(low_flows == 1, turn_at, lug_up), low_flows * r],
+    [2 mm, high_low],
+    [0 mm, high_low],
+  ]
+  mid = [
+    [0 mm, 0 mm],
+    [out, 0 mm],
+    [out, if(mid_flows == 1, turn_at, lug_up), mid_flows * r],
+    [2 mm, high_mid],
+    [0 mm, high_mid],
+  ]
+  let mids = if(sloped or hip and below, 1, 0)
+  let flows_one = if(hip, low_flows, flows)
+  let flows_two = if(mids == 1, mid_flows, flows)
+}
+
+part lid_brow {
+  about = "the cast fillet of a housing lid over its flange: its round, how far each end wall has already leaned in at the top of the fillet, and where it turns around the four corners, from the left end and the middle of the flange"
+  in size: part
+  in hollow: part
+
+  let r = size.corner.inner
+  let roof = size.roof
+  let sloped = size.sloped == 1
+  let round = min(r, size.lip / 3, 4 mm)
+  let top = size.flange + round
+  let turn_r = if(sloped, hollow.turn_right, size.end_right)
+  let turn_l = size.end_left
+  let past_r = top - (if(sloped, hollow.high_right, hollow.high) - turn_r)
+  let past_l = top - (if(size.sloped == 0 and roof.hipped == 1, roof.hip_out, hollow.high) - turn_l)
+  let right = if(past_r > 0 mm, turn_r - sqrt(turn_r^2 - min(past_r, turn_r)^2), 0 mm)
+  let left = if(past_l > 0 mm, turn_l - sqrt(turn_l^2 - min(past_l, turn_l)^2), 0 mm)
+  let whole = size.right - size.left
+  let wide = size.inside + 2 * size.wall
+  near = size.lip + r + left
+  far = size.lip + whole - r - right
+  side = wide / 2 - r
+  let long = whole - 2 * r - left - right
+}
+
+part lid_horns {
+  about = "the two cast hooks at the upper corners of a housing lid with their outlines, and the raised pad of the window between them, whose round is none where it stands too close to a round end or a side wall"
+  in size: part
+
+  let w = size.wall
+  let top = size.over + w
+  let round = min(size.corner.inner, 0.4 * w)
+  let turn_left = max(size.end_left, 2 * w)
+  let turn_right = max(size.end_right, 2 * w)
+  left = horn_form { edge = size.left, top = top, turn = turn_left, wall = w, inward = round + 1 mm }
+  right = horn_form { edge = size.right, top = top, turn = turn_right, wall = w, inward = round + 1 mm, way = -1 }
+  let side = (size.inside + 2 * w - size.window.width) / 2 - size.corner.inner
+  let free = min(side, size.window_in - turn_left)
+  let pad = if(free > 10 mm, min(3 mm, floor(free / 10, 0.1 mm)), 0 mm)
+}

@@ -182,7 +182,7 @@ fn bundled_drivetrain_pack_resolves_solves_and_enriches_missing_hint() {
         &FsStore,
     )
     .unwrap();
-    assert_eq!(loaded.parts.len(), 1);
+    assert_eq!(loaded.parts.len(), loaded.manifest.exports.parts.len());
     assert_eq!(loaded.rules.len(), 1);
 
     let mut missing_mem = MemoryStore::new();

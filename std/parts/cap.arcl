@@ -1,0 +1,160 @@
+arc 0.1.0
+
+use std/fit
+
+part cap_rim {
+  about = "the spigot of a bearing cover in whole sizes: the land that centres it in the bore, the lower neck behind the land that goes in without rubbing, the slope of the hollow that lets the pattern out, and the shallow recess in the outer face that saves machining; reach is how far the spigot enters, bore_d where it touches the outer ring"
+  in reach: length
+  in outside: length
+  in bore_d: length
+  in over: length
+  in circle: length
+  in hole_d: length
+  in slope = 0.1
+  in centring = 0.06 assumed "length of the centring land over its diameter, our own choice: long enough to guide, short enough not to jam"
+
+  source = "groove and slope of the hollow as in end_cap of support, 2 mm long and 0.5 mm deep; the recess in the outer face stays two screw holes inside the bolt circle, clear of the screw heads"
+  let signs = {
+    reach = "h",
+    outside = "D_2",
+    bore_d = "D",
+    circle = "D_3",
+    hole_d = "d_4",
+    land = "h_1",
+    run = "b",
+    neck = "t",
+    lean = "c",
+    hollow = "d_0",
+  }
+  let long = reach > 12 mm
+  run = if(long, 2 mm, min(2 mm, round(reach / 3, 0.5 mm)))
+  land = if(long, min(reach - 3 mm, run + ceil(centring * outside, 1 mm)), reach - run)
+  neck = 0.5 mm
+  relief = 0.5 mm
+  lean = max(1.5 mm, round(slope * reach, 0.5 mm))
+  hollow = max(10 mm, floor(min(over, circle - 2 * hole_d), 1 mm))
+  check outside > bore_d, "the bearing is wider outside than its bore; swap d and outside"
+}
+
+part cap_sheet {
+  about = "what the detail drawing of a bearing cover has to say: the sizes by what they do, the limits of the spigot, how square the face stands against the housing, the finish of the turned faces and the casting notes; holes is 1 when the shaft goes through it, seal 1 when a lip seal sits in it"
+  in size: part
+  in thick: length
+  in reach: length
+  in open = 0
+  in seal = 0
+  in ra_fit = 1.6 assumed "roughness of the spigot and the pocket of the seal, a common step of Ra; no standard or maker was read for it"
+  in ra_face = 3.2 assumed "roughness of the turned faces, a common step of Ra; no standard or maker was read for it"
+  in cut = 0 mm
+
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, p. 168: faces square within 0.02 mm on 100 mm"
+  let signs = { thick = "S", reach = "h", cut = "e" }
+  let square = max(0.02 mm, ceil(0.02 mm * size.flange_d / 100 mm, 0.01 mm))
+  let long = reach > 12 mm
+  let screws = "" + size.count + "x <>"
+  let big = size.flange_d > 140 mm
+  let fit_mark = { datum = "A", face = if(big, "plate.end", "rim.side7"), side = "below", view = "section" }
+  let fit_finish = { ra = ra_fit, machined = true, face = "rim.side7", view = "section" }
+  let stand_square = {
+    tolerance = if(big, "parallelism", "perpendicularity"),
+    value = square,
+    to = "A",
+    face = if(big, "rim.side4", "plate.end"),
+    view = "section",
+  }
+  let stand_finish = { ra = ra_face, machined = true, face = "plate.end", view = "section" }
+  let push_finish = { ra = ra_face, machined = true, face = "rim.side4", view = "section" }
+  let seal_line = {
+    tolerance = if(big, "perpendicularity", "concentricity"),
+    value = square,
+    to = "A",
+    face = "pocket.side",
+    view = "section",
+  }
+  let seal_finish = { ra = ra_fit, machined = true, face = "pocket.side", view = "section" }
+  sheet = {
+    kind = "cast",
+    cast = "R2, draft 3°",
+    roughness = "as cast",
+    views = ["section", "left"],
+    hidden = "none",
+    auto = false,
+    sheet = "A3",
+    limits = true,
+    dims = [
+      { length = ["plate.start", "rim.side4"], side = "below", row = 2, view = "section" },
+      { length = ["plate.end", "rim.side4"], side = "below", row = 1, view = "section" },
+      { length = ["plate.start", "plate.end"], side = "above", row = 2, view = "section" },
+      if(long, { length = ["plate.end", "rim.side6"], side = "above", row = 1, view = "section" }, false),
+      { length = ["plate.start", "recess.end"], side = "below", row = 1, view = "section" },
+      { diameter = "plate", side = "left", row = 2, view = "section" },
+      { diameter = "recess", side = "left", row = 1, view = "section" },
+      { diameter = "rim.corner7", say = "<> h8", side = "right", row = 3, view = "section" },
+      if(long, { diameter = "rim.corner5", side = "right", row = 2, view = "section" }, false),
+      { diameter = "rim.corner4", side = "right", row = 1, view = "section" },
+      if(seal == 1, { diameter = "pocket", view = "left" }, false),
+      if(open == 1, { diameter = "rim.corner1", view = "left" }, false),
+      if(seal == 1, { length = ["pocket.start", "pocket.end"], side = "above", row = 1, view = "section" }, false),
+      { diameter = "holes", view = "left" },
+      { pitch = "holes", view = "left" },
+      if(cut > 0 mm, { length = ["left", "right"], side = "below", row = 1, view = "left" }, false),
+    ],
+    marks = if(
+      seal == 1,
+      [fit_mark, fit_finish, stand_square, stand_finish, push_finish, seal_line, seal_finish],
+      [fit_mark, fit_finish, stand_square, stand_finish, push_finish],
+    ),
+    notes = {
+      place = "bottom left",
+      lines = ["No blowholes, cracks or sand in the casting", "Sharp edges broken 1x45°"],
+    },
+  }
+}
+
+part cup_sheet {
+  about = "what the detail drawing of a bearing cartridge has to say: the depth to the shoulder, the flange, the seat of the bearings and the outside that goes into the housing with their limits, how true both run to each other and how square the faces stand, the finish and the casting notes"
+  in size: part
+  in deep: length
+  in ra_fit = 1.6 assumed "roughness of the outside and the seat of the bearings, a common step of Ra; no standard or maker was read for it"
+  in ra_face = 3.2 assumed "roughness of the turned faces, a common step of Ra; no standard or maker was read for it"
+
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, p. 168: faces square within 0.02 mm on 100 mm"
+  let signs = { deep = "h" }
+  let square = max(0.02 mm, ceil(0.02 mm * size.flange_d / 100 mm, 0.01 mm))
+  let zone = limit_size { class = "H7", d = min(size.flange_d, 500 mm) }
+  let true_run = ceil((zone.high - zone.low) / 2 / 1 mm, 0.005) * 1 mm
+  sheet = {
+    kind = "cast",
+    cast = "R2, draft 3°",
+    roughness = "as cast",
+    views = ["section", "left"],
+    hidden = "none",
+    auto = false,
+    sheet = "A3",
+    limits = true,
+    dims = [
+      { length = ["plate.start", "sleeve.end"], side = "below", row = 2, view = "section" },
+      { length = ["plate.start", "seat.end"], side = "below", row = 1, view = "section" },
+      { length = ["plate.start", "plate.end"], side = "above", row = 1, view = "section" },
+      { diameter = "plate", side = "left", row = 2, view = "section" },
+      { diameter = "seat", side = "left", row = 1, view = "section" },
+      { diameter = "sleeve", side = "right", row = 2, view = "section" },
+      { diameter = "opening", side = "right", row = 1, view = "section" },
+      { diameter = "holes", view = "left" },
+      { pitch = "holes", view = "left" },
+    ],
+    marks = [
+      { datum = "A", face = "sleeve.side", side = "below", view = "section" },
+      { ra = ra_fit, machined = true, face = "sleeve.side", view = "section" },
+      { ra = ra_fit, machined = true, face = "seat.side", view = "section" },
+      { tolerance = "concentricity", value = true_run, to = "A", face = "seat.side", side = "above", view = "section" },
+      { ra = ra_face, machined = true, face = "plate.end", view = "section" },
+      { tolerance = "perpendicularity", value = square, to = "A", face = "plate.end", view = "section" },
+      { ra = ra_face, machined = true, face = "plate.start", view = "section" },
+    ],
+    notes = {
+      place = "bottom left",
+      lines = ["No blowholes, cracks or sand in the casting", "Sharp edges broken 1x45°"],
+    },
+  }
+}

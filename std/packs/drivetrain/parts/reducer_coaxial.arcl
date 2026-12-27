@@ -1,0 +1,214 @@
+arc 0.1.0
+
+use std/cast_casing
+use std/cast_gearbox
+use std/coaxial
+use std/coupling
+use std/drive
+use std/gearbox
+use std/lubricate
+use std/sizing
+use ./reducer_one
+
+part reducer_coaxial_stage {
+  about = "a whole two-stage gear reducer with input and output on one axis and a countershaft beside it: two pairs of equal centre distance, a centre support with a bolted cap for the two inner bearings, bearings, keys, oil rings, covers, seals and the split housing. Give the power and speed of the input shaft from the sheet of the maker of the motor, both gear pairs, the life asked and the shaft ends"
+  dossier = { why = "the machine asks for the output on the line of the motor" }
+  in power: power
+  in speed: rate
+  in hours: time
+  in module: length
+  in teeth: number
+  in mate_teeth: number
+  in width: length
+  in last_module: length
+  in last_teeth: number
+  in last_mate_teeth: number
+  in last_width: length
+  in hardness = 250
+  in load_factor = 1.5
+  in keeps = 0.97 assumed "one gear pair with its bearings; give the figure of your own drive"
+  in machine = "belt conveyor"
+  in twist = 20 MPa assumed "allowable torsion stress for the first diameter of a shaft end, bending left out; shaft_plan checks the shaft it gets"
+  in wheel_gap = 10 mm assumed "air between the tips of a wheel and the casing wall, beyond one module"
+  in hub_extra = 5 mm assumed "how much wider a pinion is than its wheel"
+  in support_gap = 14 mm assumed "room between a pinion hub and the centre support for the oil ring and a clear gap"
+  in support_web = 8 mm assumed "metal of the centre support beside its two bearing seats and stop ring"
+  in support_least = 72 mm assumed "least width of the centre support that takes the studs of its cap; the casing check asks for more when needed"
+  in front_from = 12.5 mm assumed "from the inner wall to the first wheel of the output shaft and of the countershaft"
+  in seat_depth = 80 mm assumed "how deep the bearing seats may be; raise it when a shaft asks for the depth of the housing"
+  in end_d = 0 mm
+  in out_end_d = 0 mm
+
+  torque = power / (speed / 1 rad)
+  mid_speed = speed * teeth / mate_teeth
+  mid_torque = power * keeps / (mid_speed / 1 rad)
+  out_speed = mid_speed * last_teeth / last_mate_teeth
+  out_torque = power * keeps * keeps / (out_speed / 1 rad)
+  pitch_d = module * teeth
+  mate_d = module * mate_teeth
+  last_pitch_d = last_module * last_teeth
+  last_mate_d = last_module * last_mate_teeth
+  centre = (pitch_d + mate_d) / 2
+  in_end = if(end_d > 0 mm, end_d, ceil((torque / (0.2 * twist))^(1 / 3), 5 mm))
+  out_end = if(out_end_d > 0 mm, out_end_d, ceil((out_torque / (0.2 * twist))^(1 / 3), 5 mm))
+  let wall = max(8 mm, ceil(0.025 * centre + 3 mm, 1 mm))
+  let near_side = 10 mm + width + hub_extra + support_gap
+  let far_side = 10 mm + last_width + hub_extra + support_gap
+
+  joint_in = coupling_choice { torque = torque, d = in_end, speed = speed, machine = machine }
+  joint_out = coupling_choice { torque = out_torque, d = out_end, speed = out_speed, machine = machine }
+  load_one = mesh_load { torque = torque, pitch_d = pitch_d, toward = 0 deg, driven = false, clockwise = true }
+  load_two = mesh_load { torque = mid_torque, pitch_d = mate_d, toward = 180 deg, driven = true, clockwise = false }
+  load_three = mesh_load {
+    torque = mid_torque,
+    pitch_d = last_pitch_d,
+    toward = 180 deg,
+    driven = false,
+    clockwise = false,
+  }
+  load_four = mesh_load { torque = out_torque, pitch_d = last_mate_d, toward = 0 deg, driven = true, clockwise = true }
+  fast_plan = shaft_plan {
+    inside = near_side,
+    hub = width + hub_extra,
+    one = load_one.load,
+    torque = torque,
+    speed = speed,
+    hours = hours,
+    drive = "back",
+    kind = "ball",
+    end_d = in_end,
+    end_pull = joint_in.side,
+    depth = seat_depth,
+    load = "steady",
+  }
+  slow_plan = shaft_plan {
+    inside = far_side,
+    from = front_from,
+    hub = last_width,
+    one = load_four.load,
+    torque = out_torque,
+    speed = out_speed,
+    hours = hours,
+    drive = "back",
+    kind = "ball",
+    end_d = out_end,
+    end_pull = joint_out.side,
+    depth = seat_depth,
+    load = "steady",
+  }
+  let near_wide = fast_plan.width + wheel_gap
+  let far_wide = slow_plan.width + wheel_gap
+  let wide = ceil(max(near_wide + far_wide + wall + support_web, support_least), 2 mm)
+  let inside = near_side + wide + far_side
+  let collar = inside - 10 mm - (last_width + hub_extra) - front_from - width
+  mid_plan = shaft_plan {
+    inside = inside,
+    from = front_from,
+    hub = width,
+    one = load_two.load,
+    collar = collar,
+    next_hub = last_width + hub_extra,
+    next = load_three.load,
+    torque = mid_torque,
+    speed = mid_speed,
+    hours = hours,
+    depth = seat_depth,
+    load = "steady",
+  }
+  strength = gear_strength {
+    torque = torque,
+    module = module,
+    teeth = teeth,
+    mate_teeth = mate_teeth,
+    width = width,
+    speed = speed,
+    hardness = hardness,
+    load_factor = load_factor,
+    turns = hours * speed / 1 turn,
+  }
+  last_strength = gear_strength {
+    torque = mid_torque,
+    module = last_module,
+    teeth = last_teeth,
+    mate_teeth = last_mate_teeth,
+    width = last_width,
+    speed = mid_speed,
+    hardness = hardness,
+    load_factor = load_factor,
+    turns = hours * mid_speed / 1 turn,
+  }
+  oil = oil_choice { speed = pi * pitch_d * speed }
+
+  size = cast_casing_size {
+    first = {
+      at = 0 mm,
+      outside = fast_plan.outside,
+      room = max(pitch_d / 2 + module, last_mate_d / 2 + last_module) + wheel_gap,
+    },
+    second = {
+      at = centre,
+      outside = mid_plan.outside,
+      room = max(mate_d / 2 + module, last_pitch_d / 2 + last_module) + wheel_gap,
+    },
+    inline = {
+      outside = slow_plan.outside,
+      from = near_side,
+      wide = wide,
+      near = fast_plan.outside,
+      near_wide = near_wide,
+      far = slow_plan.outside,
+      far_wide = far_wide,
+    },
+    inside = inside, wall = wall,
+    wide = max(fast_plan.width, mid_plan.width, slow_plan.width),
+  }
+  box = cast_housing { size = size }
+  input = inline_shaft { housing = size, side = "back", sized = fast_plan.sized }
+  output = inline_shaft { housing = size, side = "front", sized = slow_plan.sized }
+  middle = gear_shaft { title = "Countershaft", housing = size, sized = mid_plan.sized }
+  join input.shaft.back on box.base.bore_one { at = input.start }
+  join output.shaft.back on box.base.bore_one { at = output.start, flip = true }
+  join middle.shaft.back on box.base.bore_two { at = middle.start }
+  pinion = reducer_wheel {
+    module = module,
+    teeth = teeth,
+    width = width + hub_extra,
+    bore = input.one_bore,
+    d = input.hub_d,
+    keys = input.keys,
+  }
+  large = reducer_wheel {
+    module = module,
+    teeth = mate_teeth,
+    width = width,
+    bore = middle.one_bore,
+    d = middle.hub_d,
+    keys = middle.keys,
+  }
+  last_pinion = reducer_wheel {
+    module = last_module,
+    teeth = last_teeth,
+    width = last_width + hub_extra,
+    bore = middle.next_bore,
+    d = middle.next_d,
+    keys = middle.next_keys,
+  }
+  last_large = reducer_wheel {
+    module = last_module,
+    teeth = last_mate_teeth,
+    width = last_width,
+    bore = output.one_bore,
+    d = output.hub_d,
+    keys = output.keys,
+  }
+  join pinion on input.shaft.one { at = -2 mm }
+  join large on middle.shaft.one { at = -2 mm, overlap = [pinion, large] }
+  join last_pinion on middle.shaft.two
+  join last_large on output.shaft.one { at = -2 mm, overlap = [last_pinion, last_large] }
+
+  check abs(last_module * (last_teeth + last_mate_teeth) / 2 - centre) <
+    0.01 mm, "input and output share one axis: give both pairs the same centre distance"
+  check mate_teeth > teeth and
+    last_mate_teeth > last_teeth, "a reducer slows down: give each wheel more teeth than its pinion"
+  check width >= 8 * module and last_width >= 8 * last_module, "the teeth are too narrow for their size"
+}

@@ -47,3 +47,55 @@ part open_cover {
   opening = hole { d = bore, depth = thickness }
   join opening in body.plate.start
 }
+
+part cover_side {
+  about = "what is cut off a round flange or shim where the cover of the next shaft stands beside it; flat is how far the cut stands from the axis"
+  in d: length
+  in thick: length
+  in flat = 0 mm
+  in left = false
+
+  let deep = d / 2 + 1 mm
+  let at = if(flat > 0 mm, flat, deep - 0.5 mm)
+  let a = if(left, -deep, at)
+  let b = if(left, -at, deep)
+  side = extrude { cut = true, length = thick, outline = [[a, -deep], [b, -deep], [b, deep], [a, deep]] }
+}
+
+part flat_size {
+  about = "whether the covers of two shafts beside each other are cut flat, and how far from each axis: they are when both flanges and the gap no longer fit between the shafts, and the room is shared in proportion to the flanges; 0 is round"
+  in apart: length
+  in one_d: length
+  in two_d: length
+  in gap = 2 mm
+
+  source = "measured on gearbox drawings of engineering students where the bearing covers meet"
+  let signs = { apart = "a_w", one_d = "D_21", two_d = "D_22", gap = "delta", one = "e_1", two = "e_2" }
+  let touch = apart > 0 mm and one_d > 0 mm and two_d > 0 mm and (one_d + two_d) / 2 + gap > apart
+  one = if(touch, one_d * (apart - gap) / (one_d + two_d), 0 mm)
+  two = if(touch, two_d * (apart - gap) / (one_d + two_d), 0 mm)
+}
+
+part axis_flats {
+  about = "where the covers of one axis of a split_housing are cut flat because their flanges meet those of the next axis; place is the axis, 1 to 3 from the first shaft, negative for a shaft line that stands turned end for end, 0 to find it from the bearing"
+  in housing: part
+  in outside: length
+  in place = 0
+
+  let on_one = outside == housing.first.outside
+  let on_two = housing.pair == 1 and outside == housing.second.outside
+  let on_three = housing.count == 1 and outside == housing.third.outside
+  let axis = if(place != 0, abs(place), if(on_one and not on_two and not on_three, 1, if(on_two and not on_one and not on_three, 2, if(on_three and not on_one and not on_two, 3, 0))))
+  let left_first = housing.second.at >= housing.first.at
+  pair_back = flat_size { apart = if(housing.pair == 1, abs(housing.second.at - housing.first.at), 0 mm), one_d = housing.one.flange_d, two_d = housing.two.flange_d }
+  pair_front = flat_size { apart = if(housing.pair == 1, abs(housing.second.at - housing.first.at), 0 mm), one_d = if(housing.coaxial == 1, housing.front.flange_d, housing.one.flange_d), two_d = housing.two.flange_d }
+  pair_last = flat_size { apart = if(housing.count == 1, housing.third.at - housing.second.at, 0 mm), one_d = housing.two.flange_d, two_d = housing.three_cap.flange_d }
+  let lefts_back = if(axis == 3, pair_last.two, if(axis == 2 and left_first, pair_back.two, 0 mm))
+  let lefts_front = if(axis == 3, pair_last.two, if(axis == 2 and left_first, pair_front.two, 0 mm))
+  let rights_back = if(axis == 1, pair_back.one, if(axis == 2, if(left_first, pair_last.one, pair_back.two), 0 mm))
+  let rights_front = if(axis == 1, pair_front.one, if(axis == 2, if(left_first, pair_last.one, pair_front.two), 0 mm))
+  left_back = if(place < 0, rights_front, lefts_back)
+  left_front = if(place < 0, rights_back, lefts_front)
+  right_back = if(place < 0, lefts_front, rights_back)
+  right_front = if(place < 0, lefts_back, rights_front)
+}

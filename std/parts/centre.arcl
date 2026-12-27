@@ -4,7 +4,7 @@ use std/bolt
 use std/screw
 
 part inline_size {
-  about = "sizes of the centre support of a coaxial housing and its cap from the two bearings it holds; casing_size works them out itself"
+  about = "sizes of the centre support of a coaxial housing and its cap from the two bearings it holds; casing_size works them out itself. near_d and far_d in inline, the shaft seats of the two bearings, may be left out; with them the stop ring opens between the rings of the bearing beside it and touches the outer ring alone"
   in inline: record
   in tall: text
   in wall: length
@@ -37,8 +37,11 @@ part inline_size {
   head = ceil(max(top, drill + wall), 1 mm)
   web = min(inline.wide, max(2 * wall, inline.wide / 3))
   bridge = wall + 6 mm
-  near_free = round(0.88 * near, 1 mm)
-  far_free = round(0.88 * far, 1 mm)
+  let near_d = inline.near_d ?? 0 mm
+  let far_d = inline.far_d ?? 0 mm
+  near_free = round(if(near_d > 0 mm, near - 0.4 * (near - near_d), 0.88 * near), 1 mm)
+  far_free = round(if(far_d > 0 mm, far - 0.4 * (far - far_d), 0.88 * far), 1 mm)
+  stop_free = if(near_d <= 0 mm or far_d <= 0 mm, max(near_free, far_free), if(near == far, min(near_free, far_free), if(near > far, near_free, far_free)))
   rise = 6 mm
   stop = if(near == far, max(inline.wide - inline.near_wide - inline.far_wide, 6 mm), 6 mm)
   bore = 2 * r

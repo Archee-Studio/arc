@@ -197,6 +197,7 @@ part gear_shaft {
   check keys <= 2 and next_keys <= 2 and end_keys <= 2, "one or two keys; for more torque use a spline"
   check inset >= 6 mm, "the bearing is too wide for this seat; give the housing a deeper seat"
   check hub_d > d, "the wheel does not pass over the bearing seat; use a thicker wheel seat or a smaller bearing"
+  check next == 0 mm or next_d > d, "the second wheel does not pass over the bearing seat; use a thicker next_d or a smaller bearing"
   check from > 0 mm and from + hub + collar + next < housing.inside, "the wheels leave no room for the oil rings inside the housing"
   check drive == "none" or (end_d > 0 mm and end_d < d and end_length > 0 mm), "give the shaft end a diameter under the bearing seat, and a length"
 

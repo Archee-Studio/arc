@@ -111,7 +111,7 @@ part inline_stop {
   let m = size.support
   name = "Stop ring " + m.bore / 1 mm
   material = "S235"
-  ring = tube { d = m.bore + 2 * m.rise - 1 mm, bore = max(m.near_free, m.far_free), length = m.stop }
+  ring = tube { d = m.bore + 2 * m.rise - 1 mm, bore = m.stop_free, length = m.stop }
 }
 
 part inline_front {

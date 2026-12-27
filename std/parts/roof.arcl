@@ -1,0 +1,100 @@
+arc 0.1.0
+
+part roof_plan {
+  about = "the outline of the top of a lid over its wheels: the round ends, a straight slope down to a small wheel at either end, the flat that carries the window, and where the lifting eyes stand; casing_size works it out itself"
+  in left: length
+  in right: length
+  in head: length
+  in last: length
+  in over: length
+  in wall: length
+  in bend: length
+  in window: length
+  in lifts: number
+  in web = true
+  in cast = true
+  in follow = true
+  in worms = 0
+  in post_to = 0 mm
+  in right_over: length
+  in head_reach: length
+  in next_at: length
+  in next_reach: length
+  in least: length
+
+  source = "measured on gearbox drawings of engineering students with unequal wheels: a flat top with the window over the large wheel and a straight slope down to the small shaft"
+  let signs = {
+    left = "x_1",
+    right = "x_2",
+    over = "H",
+    wall = "delta",
+    window = "L_c",
+    lifts = "n_v",
+    end_right = "R_2",
+  }
+  let long = right - left
+  let long_enough = long >= window + 14 * wall + 2 mm
+  let ends = head - left + right - last
+  let arched = if(follow, max(0, min(1, (long - window - 2 * wall) / ends)), 0)
+  let arch_left = min(over + wall - 1 mm, arched * (head - left))
+  let arch_right = min(over + wall - 1 mm, arched * (right - last))
+  horns = if(web and lifts > 0 and cast and worms == 0 and min(arch_left, arch_right) >= 12.3 * wall, 1, 0)
+  eyes = if(long_enough and horns == 0, lifts, 0)
+  let eye = 5 * wall
+  let room = if(eyes > 0, 2 * eye + 2 * wall, 0 mm)
+  let free = long - window - room - 2 * wall
+  let round_left = if(worms == 1, 2 * wall, head - left)
+  let round_right = right - last
+  let part_of = if(follow, max(0, min(1, free / (round_left + round_right))), 0)
+  let turn_left = floor(if(horns == 1, arch_left, max(2 * wall, min(over + wall - 1 mm, part_of * round_left))), 1 mm)
+  end_right = floor(
+    if(
+      horns == 1,
+      arch_right,
+      max(2 * wall, min(if(worms == 1, min(over + wall, right - post_to), over + wall) - 1 mm, part_of * round_right)),
+    ),
+    1 mm,
+  )
+
+  let foot_x = left + wall
+  hip_in = floor(min(last, right - end_right - window - room - 4 * wall), 1 mm)
+  let run = max(hip_in - foot_x, 1 mm)
+  let first_drop = max(over - max(head_reach, least), 0 mm)
+  let lean = sqrt(1 + (first_drop / run)^2)
+  let t = min(max((head - foot_x) / run, 0), 0.9)
+  let u = min(max((next_at - foot_x) / run, 0), 0.9)
+  let need = (head_reach * lean - over * t) / (1 - t)
+  let need_next = if(next_at < hip_in, (next_reach * lean - over * u) / (1 - u), 0 mm)
+  hip_low = min(over, ceil(max(least, need, need_next), 1 mm))
+  let drop = over - hip_low
+  let middle = (hip_in + right - end_right) / 2 - left
+  hipped = if(
+    follow and cast and worms == 0 and horns == 0 and drop >= 4 * wall and drop <= 0.8 * run and middle <= 0.75 * long,
+    1,
+    0,
+  )
+  let hip_half = atan(drop / run) / 2
+  hip_x = hip_in - wall * tan(hip_half)
+  hip_lean = drop / run
+  hip_out = hip_low + wall / cos(2 * hip_half) - wall * tan(2 * hip_half)
+  end_left = if(hipped == 1, min(8 * wall, 0.6 * (hip_low - least) + 3 * wall), turn_left)
+
+  let flat_need = turn_left + bend + if(window > 0 mm, window + 2 * wall, 0 mm) + room
+  slope_x = max(post_to + max(wall, bend + 2 mm), left + flat_need)
+  let slope_dx = max(1 mm, right - slope_x)
+  let slope_dy = max(0 mm, over - right_over)
+  fall_to = right_over
+  sloped = if(
+    right_over < over and slope_x < right - max(2 * wall, end_right) - 2 * wall and slope_dy <= slope_dx,
+    1,
+    0,
+  )
+  let slope_half = atan(slope_dy / slope_dx) / 2
+  inner_slope_x = max(post_to + 2 mm, slope_x - wall * tan(slope_half))
+  let deck = if(sloped == 1, slope_x - bend - left, long)
+  let deck_right = if(sloped == 1, 0 mm, end_right)
+  let from = if(hipped == 1, hip_x - left + 2 * wall, turn_left)
+  eye_from = if(free >= 0 mm, ceil(from, 1 mm), 0 mm)
+  eye_to = floor(deck - if(free >= 0 mm, deck_right, 0 mm) - eye, 1 mm)
+  window_in = floor(if(eyes > 0, (eye_from + eye + eye_to - window) / 2, (from + deck - deck_right - window) / 2), 1 mm)
+}

@@ -1,0 +1,252 @@
+arc 0.1.0
+
+use std/castform
+
+part trench_plan {
+  about = "the oil trench in the floor of a housing base under the drain: its place, its two crossing outlines and the bore of its round corners"
+  in size: part
+
+  let floor = size.stand
+  let flip = size.outlet == 1
+  let whole = size.right - size.left
+  let r = size.corner.inner
+  let set_in = size.wall + r + 2 mm
+  let long = floor.pad_long - set_in
+  let round = min(10 mm, floor.trench_wide / 3, long / 3)
+  let foot = min(r, 0.8 * floor.trench, round - 0.5 mm)
+  let high = 2 * floor.trench
+  let left = if(flip, whole - floor.pad_long, set_in)
+  let back = size.fluid_at - floor.trench_wide / 2
+  along = [[0 mm, 0 mm, foot], [long, 0 mm, foot], [long, high], [0 mm, high]]
+  across = [[0 mm, 0 mm, foot], [floor.trench_wide, 0 mm, foot], [floor.trench_wide, high], [0 mm, high]]
+  bore = [[0 mm, 0 mm], [0 mm, round, foot], [high, round], [high, 0 mm]]
+  let mid = size.inside / 2 + size.wall - size.fluid_at
+  let in_by = floor.trench_wide / 2 - round
+  let back_at = mid + in_by
+  let front_at = mid - in_by
+  ends = if(size.oil > 0, [size.lip + left + round, size.lip + left + long - round], [])
+  let deep = size.under + floor.trench
+}
+
+part under_plan {
+  about = "the hollow under the sloping floor of a housing base: the wedge it is cut from, which leans as the floor does, and the outlines of the cut between the feet and of the strips beside the drain"
+  in size: part
+
+  let floor = size.stand
+  let flip = size.outlet == 1
+  let sense = if(flip, -1, 1)
+  let whole = size.right - size.left
+  let round = min(5 mm, floor.near * 0.8)
+  let lean = atan(floor.fall / (whole - 2 * size.wall))
+  let drop = size.foot_thick
+  let main_half = floor.under / 2
+  let back_half = floor.strip_back / 2
+  let front_half = floor.strip_front / 2
+  let run = (whole - floor.pad_long) / cos(lean) + 2 * drop
+  let strip = floor.pad_long + drop
+  wedge = if(flip, [
+    [6 mm * sin(lean), 6 mm * cos(lean)],
+    [0 mm, 0 mm],
+    [4 mm * cos(lean), -4 mm * sin(lean)],
+    [6 mm * sin(lean) + 4 mm * cos(lean), 6 mm * cos(lean) - 4 mm * sin(lean)]],
+    [
+      [0 mm, 0 mm],
+      [-6 mm * sin(lean), 6 mm * cos(lean)],
+      [-6 mm * sin(lean) - 4 mm * cos(lean), 6 mm * cos(lean) - 4 mm * sin(lean)],
+      [-4 mm * cos(lean), -4 mm * sin(lean)]])
+  let wedge_left = if(flip, whole - floor.pad_long, floor.pad_long - 6 mm * sin(lean) - 4 mm * cos(lean))
+  let wedge_top = size.base_height -
+    floor.near -
+    floor.fall * (floor.pad_long - size.wall) / (whole - 2 * size.wall) -
+    6 mm * cos(lean)
+  main = [[-main_half, 0 mm, round], [main_half, 0 mm, round], [main_half, sense * drop], [-main_half, sense * drop]]
+  back = [[-back_half, -sense * drop], [back_half, -sense * drop], [back_half, 0 mm, round], [-back_half, 0 mm, round]]
+  front = [
+    [-front_half, -sense * drop],
+    [front_half, -sense * drop],
+    [front_half, 0 mm, round],
+    [-front_half, 0 mm, round],
+  ]
+  let backs = if(floor.strip_back > 24 mm, 1, 0)
+  let fronts = if(floor.strip_front > 24 mm, 1, 0)
+  let back_at = 2 mm - main_half + back_half
+  let front_at = 2 mm + main_half - front_half
+}
+
+part base_ribs {
+  about = "the ribs under the bearings of a housing base: the outline from the lug down to the foot, with cast fillets where there is room to bend, and the outline and places of the toes that round each rib into the foot"
+  in size: part
+  in r: length
+  in foot_r: length
+
+  let w = size.wall
+  let foot_high = size.base_height - size.foot_thick
+  let out = floor(0.4 * (size.foot_width / 2 - size.inside / 2 - w - foot_r), 1 mm)
+  let seat_r = max(
+    size.one.flange_d,
+    size.front.flange_d * size.coaxial,
+    size.two.flange_d * size.pair,
+    size.three_cap.flange_d * size.count,
+  ) /
+    2
+  let high = foot_high - size.lug
+  let turn_at = foot_high - max(seat_r + r, size.lug) - 2 mm
+  let flows = if(turn_at > 5 * r, 1, 0)
+  let bend = if(flows == 1, r, 0 mm)
+  let knee = if(flows == 1, turn_at, high - 1 mm)
+  let top_out = size.depth - w - 5 mm
+  web = [
+    [0 mm, -1 mm],
+    [out + r, -1 mm],
+    [out + r, 0 mm],
+    [out, 0 mm, r],
+    [out, r + 2 mm, bend],
+    [top_out, knee, bend],
+    [top_out, high],
+    [0 mm, high],
+  ]
+  toe = [
+    [0 mm, -1 mm],
+    [w + 2 * r, -1 mm],
+    [w + 2 * r, 0 mm],
+    [w + r, 0 mm, r],
+    [w + r, r],
+    [w + r - 1 mm, r],
+    [w + r - 1 mm, 0 mm],
+    [r + 1 mm, 0 mm],
+    [r + 1 mm, r],
+    [r, r],
+    [r, 0 mm, r],
+    [0 mm, 0 mm],
+  ]
+  cove = cove_form { r = r }
+  let three = size.count > 0
+  let two = size.pair > 0
+  let mid = -size.left - w / 2 - r
+  toes = if(
+    three,
+    [mid + size.first.at, mid + size.second.at, mid + size.third.at],
+    if(two, [mid + size.first.at, mid + size.second.at], [mid + size.first.at]),
+  )
+  let from = size.lip - size.left - w / 2
+  let to = from + w
+  lefts = if(
+    three,
+    [from + size.first.at, from + size.second.at, from + size.third.at],
+    if(two, [from + size.first.at, from + size.second.at], [from + size.first.at]),
+  )
+  rights = if(
+    three,
+    [to + size.first.at, to + size.second.at, to + size.third.at],
+    if(two, [to + size.first.at, to + size.second.at], [to + size.first.at]),
+  )
+  let deep = -(foot_high + 1 mm)
+  let side = (size.inside + 2 * w) / 2 + out
+}
+
+part stud_place {
+  about = "where the two studs and the two pins of the centre support cap of a coaxial housing stand on the split face, from the left end of the flange and from its middle"
+  in size: part
+
+  let m = size.support
+  let left = size.first.at - size.left + size.lip - m.half + m.edge
+  let right = left + 2 * (m.half - m.edge)
+  let mid = size.width / 2 - size.depth - size.inline.from - size.inline.wide / 2
+  let back = mid - m.far_off
+  let front = mid + m.near_off
+}
+
+part base_hollow {
+  about = "the walls of a housing base and its hollow: their outlines, the floor falling to the drain, the round of the upright corners, and for a coaxial housing the rounds and edges where the centre support, its partition and the walls meet"
+  in size: part
+  in centre: part
+
+  let w = size.wall
+  let r = size.corner.inner
+  let flip = size.outlet == 1
+  let fall = size.stand.fall
+  let split = size.coaxial == 1
+  let turn = max(
+    0.5 mm,
+    min(r, size.tall_from - size.edge - size.left - 1 mm, size.right - size.tall_to - size.edge - 1 mm),
+  )
+  let sole = -(size.under + w)
+  walls = [[size.left, sole], [size.right, sole], [size.right, 0 mm], [size.left, 0 mm]]
+  outline = [
+    [size.left + w, if(flip, fall, 0 mm) - size.under, r + 1 mm],
+    [size.right - w, if(flip, 0 mm, fall) - size.under, r + 1 mm],
+    [size.right - w, r + 1 mm],
+    [size.left + w, r + 1 mm],
+  ]
+  edges = if(split, ["centre.behind vertical inner", "centre.ahead vertical inner"], ["room vertical inner"])
+  let bay_r = max(min(0.5 * w, 0.18 * size.support.edge, centre.beside / 2 - 0.5 mm), 0.2 mm)
+  bays = if(
+    split,
+    [
+      "centre.behind.end centre.left_near",
+      "centre.behind.end centre.right_near",
+      "centre.ahead.start centre.left_far",
+      "centre.ahead.start centre.right_far",
+    ],
+    [],
+  )
+  let bay_least = min(size.first.at - size.left, size.right - size.first.at) - w - size.support.half
+  let nook_r = max(min(r, 0.055 * bay_least), 0.2 mm)
+  nooks = if(
+    split,
+    [
+      "centre.left_far vertical inner",
+      "centre.right_near vertical inner",
+      "centre.left_near.end centre.left_near.side4",
+      "centre.right_far.start centre.right_far.side2",
+    ],
+    [],
+  )
+  let slant_r = min(r, centre.slant, if(centre.side == centre.beside, 0.8 mm, r))
+  slants = if(
+    split,
+    ["centre.left_near.end centre.left_near.side2", "centre.right_far.start centre.right_far.side4"],
+    [],
+  )
+}
+
+part base_skirt {
+  about = "where the cast fillets under the flange and over the foot of a housing base turn around its four upright corners, from the left end and the middle of the flange, and the outline of the foot; turn is the round of the wall corners, proud how far the foot stands out at both ends"
+  in size: part
+  in turn: length
+  in proud: length
+
+  let whole = size.right - size.left
+  let wide = size.inside + 2 * size.wall
+  near = size.lip + turn
+  far = size.lip + whole - turn
+  side = wide / 2 - turn
+  let foot_x = whole / 2 + proud
+  let foot_y = size.foot_width / 2
+  let round = size.stand.corner
+  foot = [[-foot_x, -foot_y, round], [foot_x, -foot_y, round], [foot_x, foot_y, round], [-foot_x, foot_y, round]]
+  let middle = size.inside / 2 + size.wall
+  bolts = [size.foot_side - foot_y + middle, foot_y - size.foot_side + middle]
+}
+
+part stick_plan {
+  about = "the slanting boss of the dipstick on the end wall of a housing base over the drain: its radius, how far it runs through the wall, and the small wedge at 45 degrees it is set on"
+  in size: part
+
+  let g = size.gauge
+  let flip = size.outlet == 1
+  let nose = g.head / 2 + size.wall
+  let through = (g.d + size.wall) * sqrt(2)
+  lug = if(flip, [[6 mm, -6 mm], [-6 mm, 6 mm], [-6 mm, -6 mm]], [[6 mm, 6 mm], [-6 mm, -6 mm], [6 mm, -6 mm]])
+  let left = if(flip, size.right - size.left + g.d - 6 mm, -g.d - 6 mm)
+  let room = through + g.head / 2 - g.thread - 2 mm
+}
+
+part plug_threads {
+  about = "the threads in the end wall of a housing base as its drawing names them: the drain, the oil level plug and the dipstick"
+  in size: part
+
+  drain = { thread = { size = "M" + size.row.plug_d / 1 mm, pitch = size.drain_plug.pitch } }
+  level = { thread = { size = "M" + size.level_plug.d / 1 mm, pitch = size.level_plug.pitch } }
+  stick = { thread = { size = "M" + size.gauge.d / 1 mm, pitch = size.gauge.pitch } }
+}

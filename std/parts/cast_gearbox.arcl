@@ -1,0 +1,147 @@
+arc 0.1.0
+
+use std/bolt
+use std/cast_shell
+use std/cast_lid
+use std/inline
+use std/accessory
+use std/pin
+use std/sight
+use std/gearbox
+
+part cast_housing {
+  about = "a split gearbox housing (casing) for one to three parallel shafts with its base, lid, bolts, spring washers, nuts, taper pins, jack screw, window with cover, vent, drain plug and a dipstick, level plug or sight. Give each shaft as { at, outside, room }; put a closed_end or open_end on size.width, see arc --skill kit. Join a shaft on base.bore_one, base.bore_two or base.bore_three, which start at the front face"
+  in size: part
+
+  let w = size.wall
+  let tip = size.stick_depth / sqrt(2)
+  let mid_x = (size.stick_depth - size.gauge.stand) / 2 / sqrt(2)
+  let up = min(mid_x + 1.5 * w + 21.5 mm, mid_x + size.stick_from - size.flange - 3 mm)
+  let deep = mid_x + size.stick_from - size.base_height - 10 mm
+  let past = max(tip + 12 mm, min(tip + 38 mm, 12 mm - w + if(k > 0, size.head - size.left, size.right - size.last))) -
+    mid_x
+  let half = size.inside / 2
+  let out = -half - w - 8 mm
+  let step = size.foot_thick / 2
+  let open_to = if(
+    size.fluid and size.sticks == 0,
+    max(step + 60 mm, size.base_height - step - size.oil_high + 12 mm),
+    step + 60 mm,
+  )
+  let wide = size.foot_width / 2 + 10 mm
+  let e = 1.25 * w + 8 mm
+  let k = if(size.outlet == 1, -1, 1)
+  cad = {
+    views = ["section", "front", "left"],
+    opens = [
+      if(size.sticks > 0, { of = "stick", view = "front", outline = [
+        [-k * (mid_x + 34 mm), up],
+        [k * (w + 17 mm - mid_x), up],
+        [k * (0.5 * tip + 24 mm - mid_x), up - 0.4 * tip],
+        [k * (tip + 14 mm - mid_x), 22 mm - mid_x],
+        [k * (past - 6 mm), (deep - mid_x) / 2],
+        [k * past, deep],
+        [-k * (mid_x + 34 mm), deep]] },
+        { of = if(size.fluid, "plug", ""), view = "front", r = 30 mm }),
+      { of = if(size.fluid, "window.plate", ""), view = "front", slice = ["vent"], outline = size.window_cut },
+      { of = "base.foot", view = "left", at = (size.right - size.left) / 2 - size.foot_in, outline = [
+        [-wide, -step - 10 mm],
+        [1.8 * w - half, -step - 10 mm],
+        [1.5 * w - half, step + 20 mm],
+        [0.8 * w - half, open_to],
+        [out, open_to + 6 mm],
+        [out, step + 24 mm],
+        [-wide, step + 16 mm]] },
+      { of = if(size.horns > 0, "lid.hook_left", ""), view = "left", outline = [
+        [-e, -1.5 * w - 7 mm], [e, -1.5 * w - 5 mm], [e, 1.5 * w + 7 mm], [-e, 1.5 * w + 5 mm]] },
+    ],
+    medium = if(
+      size.fluid,
+      [{
+        of = if(size.coaxial == 1, "base.centre", "base.room"),
+        kind = "oil",
+        mode = "bath",
+        high = -size.oil_high,
+        low = -size.oil_low,
+      }],
+      false,
+    ),
+  }
+
+  base = cast_base { size = size }
+  lid = cast_lid { size = size }
+  join lid.walls on base.walls
+  centre = inline_hold { size = size }
+  join centre.cap.crown on base.walls {
+    at = size.wall + size.inline.from,
+    across = size.first.at,
+    count = size.coaxial,
+  }
+
+  tall = bolt { size = size.row.tall, length = size.tall_length }
+  tall_locks = spring_washer { size = size.row.tall }
+  tall_nuts = nut { size = size.row.tall }
+  let across = size.rim_width / 2
+  let ys = [size.edge - across, across - size.edge]
+  join tall in lid.rim.top { at = size.tall_rim, across = ys, lift = size.lug - size.flange + tall.table.head }
+  join tall_locks on base.rim.bottom { at = size.tall_rim, across = ys, lift = size.lug - size.flange }
+  join tall_nuts on tall_locks.ring.end
+
+  short = bolt { size = size.row.flange, length = size.short_length }
+  short_locks = spring_washer { size = size.row.flange }
+  short_nuts = nut { size = size.row.flange }
+  let long = size.right - size.left + 2 * size.lip
+  let ends = if(k < 0, [long - size.rim_in], [size.rim_in, long - size.rim_in])
+  let sides = [size.rim_side - across, across - size.rim_side]
+  join short in lid.rim.top { at = ends, across = sides, lift = short.table.head }
+  join short_locks on base.rim.bottom { at = ends, across = sides }
+  join short_nuts on short_locks.ring.end
+
+  pins = taper_pin { d = size.row.pin, length = size.pin_length }
+  pin = taper_pin { d = size.row.pin, length = size.pin_length }
+  join pins in lid.rim.top { at = size.rim_in, across = across - size.pin_side, lift = 3 mm, count = 1 - size.outlet }
+  join pin in lid.rim.top { at = long - size.rim_in, across = size.pin_far - across, lift = 3 mm }
+  jack = bolt { size = size.row.flange, length = size.jack_length }
+  join jack in lid.rim.top {
+    at = size.rim_in,
+    across = size.jack_side - across,
+    lift = jack.table.head + size.jack_length - size.flange,
+    count = 1 - size.outlet,
+  }
+
+  seal = window_gasket { opening = size.window.long, inside = size.inside }
+  window = inspection_cover { opening = size.window.long, vent_d = vent.d }
+  window_screws = bolt { size = size.window.screw, length = size.window_bolt.length }
+  join seal.sheet on lid.pad.top { centred = true, pitch = [30 mm, 0 mm], count = [size.oil, 1] }
+  join window.plate.start on seal.sheet.top { at = size.window.length / 2 }
+  join window_screws in window.plate.end {
+    at = size.window.places,
+    across = [-size.window.across / 2, size.window.across / 2],
+    lift = window_screws.table.head,
+  }
+  end_bolts = bolt { size = size.window.screw, length = size.window_bolt.length }
+  join end_bolts in window.plate.end { at = [-size.window.ends, size.window.ends], lift = end_bolts.table.head }
+  eyes = eye_bolt { size = size.hang.size }
+  join eyes in lid.walls.top {
+    left = size.eye_from + 2.5 * w,
+    centred = true,
+    lift = eyes.proud + 5 mm,
+    pitch = [size.eye_to - size.eye_from, 0 mm],
+    count = [size.eyes - size.webs, 1],
+  }
+  vent = vent { size = size.vent_name }
+  join vent in window.plate.end { lift = vent.proud }
+
+  plug = oil_plug { size = size.row.plug }
+  ring = plug_ring { d = plug.d }
+  join ring on base.drain_boss.end { count = size.oil }
+  join plug in base.drain_boss.end { lift = plug.proud + ring.thick, count = size.oil }
+  stick = dipstick { size = size.stick_size, depth = size.stick_depth, low = size.gauge.low, high = size.stick_high }
+  join stick in base.stick_boss.start { lift = stick.proud, count = size.sticks }
+  level = oil_plug { size = size.level_size, use = "level" }
+  level_ring = plug_ring { d = level.d }
+  join level_ring on base.level_boss.end { count = size.levels }
+  join level in base.level_boss.end { lift = level.proud + level_ring.thick, count = size.levels }
+  sight = oil_sight { window = size.sight }
+  join sight.glass.dome on base.sight_boss.end { count = size.sights }
+}

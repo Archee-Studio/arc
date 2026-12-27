@@ -6,6 +6,6 @@ summary = "Parametric 3D gear-stage reducer sub-assembly and checks"
 tags = ["drivetrain", "reducer", "3d"]
 
 [exports]
-parts = ["parts/reducer_kit.arcl"]
+parts = ["parts/reducer_kit.arcl", "parts/reducer_one.arcl", "parts/reducer_two.arcl", "parts/reducer_coaxial.arcl"]
 rules = ["rules/drivetrain.arql"]
 tables = []

@@ -1,0 +1,329 @@
+arc 0.1.0
+
+use std/casing
+use std/castsheet
+use std/support
+
+part lid_sheet {
+  about = "what the detail drawing of a housing lid has to say, laid out like the base: the axes with their limits, the bolt rows from the axes, the flange, the lugs and the top, the window with its threads, the lifting eyes, then finish, tolerances and notes"
+  in size: part
+  in neck = {
+    on = 0,
+    long = 60 mm,
+    round = 60 mm,
+    over = 40 mm,
+    side = 40 mm,
+    face = 60 mm,
+    wall = 70 mm,
+    bolt = 20 mm,
+    short = 40 mm,
+    short_side = 45 mm,
+    pin = 30 mm,
+    pin_side = 40 mm,
+    screw = "M8",
+    circle = 50 mm,
+    count = 4,
+  }
+  in ra_joint = 3.2 assumed "roughness of the split face and the bearing faces, a common step of Ra; no standard or maker was read for it"
+  in ra_bore = 1.6
+
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, p. 167 to 171 and figure 21-18, the drawing of a gearbox housing; roughness of the bearing bores: Schaeffler, medias knowledge center, deep groove ball bearings, roughness values for cylindrical bearing seating surfaces, medias.schaeffler.com/en/knowledge-center/rolling-bearings/deep-groove-ball-bearings: Ra 1.6 for a seat of grade IT7 up to 500 mm"
+  let signs = { size = "S" }
+  of = sheet_names { size = size }
+  let two = of.two
+  let three = of.three
+  let flip = size.outlet == 1
+  let necked = neck.on == 1
+  let shift = 3 * neck.on
+  neck_deep = cap_threads { over = neck.over, into = size.into }
+  let neck_text = "" +
+    neck.count / 2 +
+    "x " +
+    neck.screw +
+    "-" +
+    neck_deep.thread / 1 mm +
+    "/" +
+    neck_deep.drill / 1 mm +
+    ", ⌀" +
+    neck.circle / 1 mm
+  let fluid = size.oil == 1
+  let last_lug = if(
+    three and size.lugs.gap_two == 1,
+    "lug_three",
+    if(two and size.lugs.gap_one == 1, "lug_two", "lug_one"),
+  )
+  let sill = if(size.sloped == 1, "walls.side4", "walls.side3")
+  let tall_end = "tall#" + (2 * of.n - 1)
+  let by_lug = { of = tall_end, view = "front", outline = [
+    [-14 mm, 0.75 * size.lug], [-13 mm, -0.8 * size.lug], [14 mm, -0.8 * size.lug], [15 mm, 0.7 * size.lug]] }
+  let half_window = size.window.length / 2
+  let by_window = { of = "opening", view = "front", outline = [
+    [-half_window - 8 mm, 16 mm],
+    [-half_window - 6 mm, -size.wall - 14 mm],
+    [-0.3 * half_window, -size.wall - 20 mm],
+    [0.4 * half_window, -size.wall - 16 mm],
+    [half_window + 8 mm, -size.wall - 14 mm],
+    [half_window + 7 mm, 16 mm]] }
+  let worm = size.worms == 1
+  cross_cap = cap_size { over = max(size.cross.over, 50 mm) }
+  cross_deep = cap_threads { over = max(size.cross.over, 50 mm), into = size.into }
+  worm_limits = cast_limits {
+    apart = if(worm, size.cross.up, 100 mm),
+    bore = max(size.cross.over, 50 mm),
+    between = 100 mm,
+    long = of.long,
+  }
+  let half_seat = (size.cross_out + size.wall) / 2
+  let up_seat = cross_cap.flange_d / 2 + 8 mm
+  let by_worm = { of = "cross_seat", view = "front", outline = [
+    [-half_seat - 8 mm, up_seat - 12 mm],
+    [-half_seat - 8 mm, -up_seat],
+    [half_seat + 12 mm, -up_seat],
+    [half_seat + 18 mm, -0.3 * up_seat],
+    [half_seat + 13 mm, 0.4 * up_seat],
+    [half_seat + 15 mm, up_seat - 12 mm]] }
+  let cross_text = "" +
+    cross_cap.count +
+    "x " +
+    cross_cap.screw +
+    "-" +
+    cross_deep.thread / 1 mm +
+    "/" +
+    cross_deep.drill / 1 mm +
+    ", ⌀" +
+    cross_cap.circle / 1 mm
+  let by_half = { of = "bore_one", view = "left", half = "right", pad = size.over + 6 * size.wall }
+  let m1 = { ra = ra_joint, machined = true, face = "lug_one.side1", side = "below", view = "front" }
+  let m2 = { tolerance = "flatness", value = of.one.flat, face = "lug_one.side1", side = "below", view = "front" }
+  let m5 = { datum = "A", face = "bore_one.side", view = "left" }
+  let m6 = { ra = ra_bore, machined = true, face = "bore_one.side", view = "left" }
+  let m7 = { ra = ra_joint, machined = true, face = "one.start", view = "top" }
+  let m8 = { tolerance = "perpendicularity", value = of.one.square, to = "A", face = "one.start", view = "top" }
+  sheet = {
+    kind = "cast",
+    cast = "R" + size.corner.inner / 1 mm + ", draft " + size.corner.slope / 1 deg + "°",
+    roughness = "as cast",
+    views = ["front", "top", "left"],
+    hidden = "none",
+    auto = false,
+    limits = true,
+    open = if(worm, [by_lug, by_window, by_worm, by_half], if(fluid, [by_lug, by_window, by_half], [by_lug, by_half])),
+    dims = [
+      if(
+        necked,
+        {
+          diameter = "neck_bore",
+          form = "leader",
+          write = "inside",
+          toward = 110 deg,
+          shift = { along = 6 mm },
+          view = "left",
+        },
+        false,
+      ),
+      if(
+        necked,
+        { radius = "neck_barrel.disc2", form = "leader", write = "outside", toward = 130 deg, view = "left" },
+        false,
+      ),
+      if(
+        necked,
+        { leader = "neck_threads#" + if(neck.count == 4, 2, 3) + ".bore", text = neck_text, view = "left" },
+        false,
+      ),
+      if(necked, { length = ["neck_barrel.start", "neck_tall#1"], side = "above", row = 1, view = "top" }, false),
+      if(necked, { length = ["neck_barrel.start", "neck_pin"], side = "above", row = 2, view = "top" }, false),
+      if(necked, { length = ["neck_barrel.start", "neck_short#1"], side = "above", row = 3, view = "top" }, false),
+      if(necked, { length = ["neck_barrel.start", "neck_barrel.end"], side = "below", row = 1, view = "top" }, false),
+      if(necked, { length = ["neck_tall#1", "neck_tall#2"], side = "left", row = 1, view = "top" }, false),
+      if(necked, { length = ["neck_barrel", "neck_pin"], side = "left", row = 2, view = "top" }, false),
+      if(necked, { length = ["neck_short#1", "neck_short#2"], side = "left", row = 3, view = "top" }, false),
+      {
+        diameter = "bore_one",
+        form = "leader",
+        write = "inside",
+        toward = 70 deg,
+        shift = { along = -6 mm },
+        view = "front",
+      },
+      if(
+        two,
+        {
+          diameter = "bore_two",
+          form = "leader",
+          write = "inside",
+          toward = 70 deg,
+          shift = { along = -6 mm },
+          view = "front",
+        },
+        false,
+      ),
+      if(
+        three,
+        {
+          diameter = "bore_three",
+          form = "leader",
+          write = "inside",
+          toward = 70 deg,
+          shift = { along = -6 mm },
+          view = "front",
+        },
+        false,
+      ),
+      if(two, { length = ["bore_one", "bore_two"], say = of.step_one, side = "below", row = 1, view = "front" }, false),
+      if(
+        three,
+        { length = ["bore_two", "bore_three"], say = of.step_two, side = "below", row = 1, view = "front" },
+        false,
+      ),
+      { length = ["bottom", "top"], side = "right", row = 3, view = "front" },
+      { length = ["bottom", sill], side = "right", row = 2, view = "front" },
+      { length = ["bottom", last_lug + "#1.side5"], side = "right", row = 1, view = "front" },
+      { length = ["bottom", last_lug + "#1.side3"], side = "left", row = 1, view = "front" },
+      { radius = "walls.corner3.round", view = "front" },
+      {
+        radius = if(size.sloped == 1 or size.roof.hipped == 1, "walls.corner5.round", "walls.corner4.round"),
+        view = "front",
+      },
+      {
+        length = [if(size.sloped == 1 or size.roof.hipped == 1, "walls.side5", "walls.side4"), "walls.side2"],
+        side = "below",
+        row = if(worm, 3, 2),
+        view = "front",
+      },
+      if(
+        size.coaxial == 0,
+        { leader = "front_one.bore#1", text = of.screw_one, toward = 120 deg, view = "front" },
+        false,
+      ),
+      if(
+        size.coaxial == 1,
+        { leader = "front_cut.threads#1.bore", text = of.screw_front, toward = 120 deg, view = "front" },
+        false,
+      ),
+      if(
+        size.coaxial == 1,
+        {
+          diameter = "front_cut.bore",
+          form = "leader",
+          write = "inside",
+          toward = 110 deg,
+          shift = { along = 6 mm },
+          view = "front",
+        },
+        false,
+      ),
+      if(two, { leader = "front_two.bore#1", text = of.screw_two, toward = 120 deg, view = "front" }, false),
+      if(three, { leader = "front_three.bore#1", text = of.screw_three, toward = 120 deg, view = "front" }, false),
+      {
+        radius = if(size.coaxial == 1, "front.disc2", "one.disc2"),
+        form = "leader",
+        write = "outside",
+        toward = if(size.coaxial == 1, 60 deg, 100 deg),
+        view = "front",
+      },
+      if(two, { radius = "two.disc2", form = "leader", write = "outside", toward = 60 deg, view = "front" }, false),
+      if(three, { radius = "three.disc2", form = "leader", write = "outside", toward = 60 deg, view = "front" }, false),
+      if(size.webs > 0, { diameter = "hooks", view = "front" }, false),
+      if(size.webs > 0, { length = ["hooks#1", "bore_one"], side = "above", row = 2, view = "front" }, false),
+      if(size.webs > 0, { length = ["bore_one", "hooks#2"], side = "above", row = 2, view = "front" }, false),
+      if(size.horns > 0, { diameter = "hook_left", view = "front" }, false),
+      if(size.horns > 0, { diameter = "hook_right", view = "front" }, false),
+      if(fluid, { length = ["bore_one", "opening.start"], side = "above", row = 1, view = "front" }, false),
+      { length = ["tall#2", of.near], side = "above", row = 1, view = "top" },
+      { length = [of.near, "tall#4"], side = "above", row = 1, view = "top" },
+      if(
+        two and size.lugs.gap_one == 1,
+        { length = [of.two_left, of.next], side = "above", row = 1, view = "top" },
+        false,
+      ),
+      if(two, { length = [of.next, of.two_right], side = "above", row = 1, view = "top" }, false),
+      if(
+        three and size.lugs.gap_two == 1,
+        { length = [of.three_left, "bore_three"], side = "above", row = 1, view = "top" },
+        false,
+      ),
+      if(three, { length = ["bore_three", of.last_tall], side = "above", row = 1, view = "top" }, false),
+      if(flip, false, { length = ["short#2", of.near], side = "above", row = 2, view = "top" }),
+      { length = [of.near, if(flip, "short#2", "short#4")], side = "above", row = 2, view = "top" },
+      { length = ["left", "right"], side = "below", row = 3, view = "top" },
+      if(fluid, { length = ["opening.start", "opening.end"], side = "below", row = 1, view = "top" }, false),
+      if(
+        fluid,
+        { length = ["end_threads#1.bore", "end_threads#2.bore"], side = "below", row = 2, view = "top" },
+        false,
+      ),
+      { length = ["short#1", "short#2"], side = "left", row = 1 + shift, view = "top" },
+      if(flip, false, { length = ["short#1", "pins"], side = "left", row = 2 + shift, view = "top" }),
+      { length = ["lug_one#1.start", "lug_one#2.end"], side = "left", row = 3 + shift, view = "top" },
+      { length = ["bottom", "top"], side = "left", row = 4 + shift, view = "top" },
+      { length = ["pin", if(flip, "short#1", "short#3")], side = "right", row = 1, view = "top" },
+      { length = [of.prev_tall, of.last_tall], side = "right", row = 4, view = "top" },
+      if(fluid, { length = ["opening.front", "opening.back"], side = "right", row = 1, view = "top" }, false),
+      if(fluid, { length = ["threads#1.bore", "threads#2.bore"], side = "right", row = 2, view = "top" }, false),
+      if(
+        fluid,
+        {
+          leader = "pad.top",
+          text = "" + size.window.length / 1 mm + "x" + size.window.width / 1 mm + "x5",
+          view = "top",
+        },
+        false,
+      ),
+      if(
+        fluid,
+        {
+          leader = "threads#2.bore",
+          text = "" + (2 * count(size.window.long_at) + 2) + "x " + size.window.screw,
+          view = "top",
+        },
+        false,
+      ),
+      if(
+        flip and not necked,
+        false,
+        { leader = if(necked, "neck_jack.bore", "jack.bore"), text = size.row.flange, view = "top" },
+      ),
+      { diameter = "tall#1", say = "" + (2 * of.n + 2 * neck.on) + "x <>", view = "top" },
+      { diameter = "short#1", say = "" + if(flip, 2 + 2 * neck.on, 4) + "x <>", view = "top" },
+      { leader = "pin", text = if(necked, "2x ", "") + of.pin_text, view = "top" },
+      if(
+        size.coaxial == 0,
+        {
+          length = [
+            if(size.worms == 1, "room_left.start", "room.start"),
+            if(size.worms == 1, "room_left.end", "room.end"),
+          ],
+          side = "below",
+          row = 1,
+          view = "left",
+        },
+        false,
+      ),
+      if(
+        worm,
+        {
+          length = ["bottom", "cross_seat"],
+          say = "<> ±" + worm_limits.away / 1 mm,
+          side = "left",
+          row = 3,
+          view = "front",
+        },
+        false,
+      ),
+      if(worm, { length = ["cross_boss.start", "bore_one"], side = "below", row = 2, view = "front" }, false),
+      if(worm, { diameter = "cross_seat", side = "left", row = 1, view = "front" }, false),
+      if(worm, { diameter = "cross_boss", side = "left", row = 2, view = "front" }, false),
+      if(worm, { diameter = "cross_far", view = "left" }, false),
+      if(worm, { leader = "cross_threads.bore#1", text = cross_text, view = "left" }, false),
+    ],
+    marks = [m1, m2, m5, m6, m7, m8],
+    notes = [
+      "Bearing bores and pin holes machined together with the base, bolted up",
+      "No blowholes, cracks or sand in the casting",
+      "Artificial ageing before machining",
+      "Walls not shown " + size.wall,
+      "Coaxiality of the two bores of one shaft not over " + of.one.inline,
+    ],
+  }
+}

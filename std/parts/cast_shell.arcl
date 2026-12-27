@@ -1,0 +1,389 @@
+arc 0.1.0
+
+use std/castsheet
+use std/floating
+use std/hole
+use std/inline
+use std/pin
+use std/screw
+use std/sight
+use std/sump
+use std/castform
+use std/casing
+use std/castboss
+use std/castfoot
+
+part cast_base {
+  about = "the lower half of a split housing for one to three shafts in the split: walls, floor, flange, bearing bosses with bores and cover threads, bolt lugs, ribs, feet, drain and dipstick boss; take its sizes from one cast_casing_size"
+  in size: part
+  in neck = {
+    on = 0,
+    long = 60 mm,
+    round = 60 mm,
+    over = 40 mm,
+    side = 40 mm,
+    face = 60 mm,
+    wall = 70 mm,
+    bolt = 20 mm,
+    short = 40 mm,
+    short_side = 45 mm,
+    pin = 30 mm,
+    pin_side = 40 mm,
+    screw = "M8",
+    circle = 50 mm,
+    count = 4,
+  }
+
+  name = "Housing base"
+  material = "GG20"
+  paper = base_sheet { size = size, neck = neck }
+  cad = paper.sheet
+  let w = size.wall
+  let h = size.under + w
+  let d = size.depth
+  let y = w - d
+  let rim_d = d - size.proud
+  let floor = size.stand
+  walls = extrude {
+    view = "front",
+    length = size.inside + 2 * w,
+    start_round = turn,
+    end_round = turn,
+    outline = hollows.walls,
+  }
+  let r = size.corner.inner
+  let turn = hollows.turn
+  let flip = size.outlet == 1
+  let whole = size.right - size.left
+  room = extrude { cut = true, length = size.inside, outline = hollows.outline }
+  join room on walls { at = w, count = 1 - size.coaxial }
+  centre = coaxial_sump { size = size }
+  hollows = base_hollow { size = size, centre = centre }
+  join centre.behind on walls { at = w, count = size.coaxial }
+  hollow = fillet { r = min(r, size.inside / 4), edges = hollows.edges }
+  bays = fillet { r = hollows.bay_r, edges = hollows.bays }
+  nooks = fillet { r = hollows.nook_r, edges = hollows.nooks }
+  slants = fillet { r = hollows.slant_r, edges = hollows.slants }
+  seat = inline_seat { size = size }
+  join seat.near on walls { at = w + size.inline.from, across = size.first.at, count = size.coaxial }
+  rim = block {
+    length = size.right - size.left + 2 * size.lip,
+    width = size.rim_width,
+    height = size.flange,
+    corners = ["front left", "front right", "back left", "back right"],
+    round = round(size.lip / 3, 1 mm),
+  }
+  join rim on walls { top = 0 mm, centred = true }
+  lugs = lug_set { size = size, turn = turn }
+  bosses = boss_set { size = size }
+  lug_one = extrude { length = rim_d - w / 2, outline = lugs.one }
+  join lug_one on walls { at = lugs.at }
+  lug_two = extrude { length = rim_d - w / 2, outline = lugs.two }
+  join lug_two on walls { at = lugs.at, count = size.pair * size.lugs.gap_one }
+  lug_three = extrude { length = rim_d - w / 2, outline = lugs.three }
+  join lug_three on walls { at = lugs.at, count = size.count * size.lugs.gap_two }
+  one = extrude { length = d, outline = bosses.one.outline }
+  join one on walls { at = if(size.coaxial == 1, [y], [y, size.inside + w]), across = size.first.at }
+  front = extrude { length = d, outline = bosses.front.outline }
+  join front on walls { at = size.inside + w, across = size.first.at, count = size.coaxial }
+  front_cut = inline_front { size = size }
+  join front_cut.bore on front { count = size.coaxial }
+  bore_one = cylinder { d = fit(size.first.outside, "H7"), length = if(size.coaxial == 1, d, size.width), cut = true }
+  join bore_one on walls { at = y, across = size.first.at }
+  back_one = tapped_hole { size = size.one.screw, thread = deep_one.thread, depth = deep_one.drill }
+  front_one = tapped_hole { size = size.one.screw, thread = deep_one.thread, depth = deep_one.drill }
+  join back_one in bore_one.start { across = size.one.circle / 2, around = deep_one.ahead }
+  join front_one in bore_one.end { across = size.one.circle / 2, around = deep_one.behind, count = 1 - size.coaxial }
+  deep_one = cap_threads { over = size.first.outside, into = size.into }
+  two = extrude { length = d, outline = bosses.two.outline }
+  join two on walls { at = [y, size.inside + w], across = size.second.at, count = size.pair }
+  bore_two = cylinder { d = fit(bosses.out_two, "H7"), length = size.width, cut = true }
+  join bore_two on walls { at = y, across = size.second.at, count = size.pair }
+  back_two = tapped_hole { size = size.two.screw, thread = deep_two.thread, depth = deep_two.drill }
+  front_two = tapped_hole { size = size.two.screw, thread = deep_two.thread, depth = deep_two.drill }
+  join back_two in bore_two.start { across = size.two.circle / 2, around = deep_two.ahead }
+  join front_two in bore_two.end { across = size.two.circle / 2, around = deep_two.behind }
+  deep_two = cap_threads { over = bosses.out_two, into = size.into }
+  three = extrude { length = d, outline = bosses.three.outline }
+  join three on walls { at = [y, size.inside + w], across = size.third.at, count = size.count }
+  bore_three = cylinder { d = fit(bosses.out_three, "H7"), length = size.width, cut = true }
+  join bore_three on walls { at = y, across = size.third.at, count = size.count }
+  back_three = tapped_hole { size = size.three_cap.screw, thread = deep_three.thread, depth = deep_three.drill }
+  front_three = tapped_hole { size = size.three_cap.screw, thread = deep_three.thread, depth = deep_three.drill }
+  join back_three in bore_three.start { across = size.three_cap.circle / 2, around = deep_three.ahead }
+  join front_three in bore_three.end { across = size.three_cap.circle / 2, around = deep_three.behind }
+  float = float_seat { size = size }
+  join float.groove.pocket on walls { at = [y + float.near, y + float.far], across = float.across, count = float.used }
+  deep_three = cap_threads { over = bosses.out_three, into = size.into }
+  holes = rim_places { size = size }
+  tall = hole { d = size.tall.hole, depth = size.lug }
+  join tall in rim.top { from = walls, left = size.tall_left, front = holes.tall }
+  let m = size.support
+  studs = stud_place { size = size }
+  back_stud = tapped_hole { size = size.row.tall, thread = m.thread, depth = m.drill }
+  front_stud = tapped_hole { size = size.row.tall, thread = m.thread, depth = m.drill }
+  join back_stud in rim.top { at = studs.left, across = studs.back, count = size.coaxial }
+  join front_stud in rim.top { at = studs.right, across = studs.front, count = size.coaxial }
+  back_pin = taper_hole { d = m.pin, depth = m.pin_deep }
+  front_pin = taper_hole { d = m.pin, depth = m.pin_deep }
+  join back_pin in rim.top { at = studs.left, across = studs.front, count = size.coaxial }
+  join front_pin in rim.top { at = studs.right, across = studs.back, count = size.coaxial }
+  short = hole { d = size.rim.hole, depth = size.flange }
+  join short in rim.top { left = holes.short, front = size.rim_side, back = size.rim_side }
+  pins = taper_hole { d = size.pin_low, depth = size.flange }
+  join pins in rim.top { left = size.rim_in, back = size.pin_side, pitch = [30 mm, 0 mm], count = [1 - size.outlet, 1] }
+  pin = taper_hole { d = size.pin_low, depth = size.flange }
+  join pin in rim.top { right = size.rim_in, front = size.pin_far }
+  let plug_r = size.row.plug_d / 2
+  let foot_r = min(r, 6 mm)
+  let sill_r = min(r, 4 mm)
+  let proud = foot_r + sill_r
+  skirt = base_skirt { size = size, turn = turn, proud = proud }
+  let foot_out = proud + 2 mm
+  ditch = trench_plan { size = size }
+  trench = extrude { cut = true, view = "front", length = floor.trench_wide - 2 * ditch.round, outline = ditch.along }
+  trench_across = extrude { cut = true, view = "right", length = ditch.long - 2 * ditch.round, outline = ditch.across }
+  trench_back_corners = revolve { cut = true, sweep = 180 deg, outline = ditch.bore }
+  trench_front_corners = revolve { cut = true, sweep = 180 deg, outline = ditch.bore }
+  join trench on walls {
+    left = ditch.left,
+    top = size.under - floor.trench,
+    back = ditch.back + ditch.round,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.oil,
+  }
+  join trench_across on walls {
+    left = ditch.left + ditch.round,
+    top = size.under - floor.trench,
+    back = ditch.back,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.oil,
+  }
+  join trench_back_corners on rim.top { at = ditch.ends, across = ditch.back_at, angle = 0 deg, lift = -ditch.deep }
+  join trench_front_corners on rim.top { at = ditch.ends, across = ditch.front_at, angle = 180 deg, lift = -ditch.deep }
+  drain_boss = cylinder {
+    d = 3.4 * plug_r,
+    length = foot_out,
+    view = if(flip, "right", "left"),
+    start_fillet = min(r, 3 mm),
+  }
+  join drain_boss on walls {
+    left = if(flip, whole, -foot_out),
+    bottom = w - floor.trench + plug_r,
+    back = size.fluid_at,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.oil,
+  }
+  threads = plug_threads { size = size }
+  drain = cylinder { d = size.row.plug_d, length = foot_out + w + plug_r, cut = true, cad = threads.drain }
+  join drain in drain_boss.end
+  let g = size.gauge
+  dip = stick_plan { size = size }
+  stick_lug = extrude { length = 4 mm, view = "front", outline = dip.lug }
+  join stick_lug on walls {
+    left = dip.left,
+    top = size.stick_from - 6 mm,
+    back = size.fluid_at - 2 mm,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.sticks,
+  }
+  stick_boss = cylinder { d = 2 * dip.nose, length = dip.through + dip.nose, start_round = min(r, 4 mm) }
+  join stick_boss in stick_lug.side1 { at = 2 mm, across = 6 mm * sqrt(2) }
+  stick_room = cylinder { d = g.head, length = dip.room, cut = true }
+  join stick_room in stick_boss.start { lift = -g.thread - 4 mm }
+  level_boss = cylinder { d = size.level_plug.outside + 4 mm, length = 5 mm, view = "right", start_fillet = 2 mm }
+  join level_boss on walls {
+    left = whole,
+    bottom = h - size.oil_plug_at,
+    back = size.fluid_at,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.levels,
+  }
+  level = cylinder { d = size.level_plug.d, length = 5 mm + w, cut = true, cad = threads.level }
+  join level in level_boss.end
+  sight = sight_seat { window = size.sight, wall = sight.size.boss + w }
+  sight_boss = cylinder { d = sight.size.boss_d, length = sight.size.boss, view = "right", start_fillet = 2 mm }
+  join sight_boss on walls {
+    left = whole,
+    bottom = h - size.sight_at,
+    back = size.fluid_at,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.sights,
+  }
+  join sight.recess in sight_boss.end
+  stick = cylinder { d = g.d, length = g.thread + 5 mm, cut = true, cad = threads.stick }
+  join stick in stick_boss.start
+  let foot_high = size.base_height - size.foot_thick
+  foot = extrude { view = "top", length = size.foot_thick, end_round = foot_r, outline = skirt.foot }
+  join foot on walls { top = foot_high, centred = true }
+  relief = under_plan { size = size }
+  wedge = extrude { view = "front", length = 4 mm, outline = relief.wedge }
+  join wedge on walls { left = relief.wedge_left, top = relief.wedge_top, centred = true }
+  under = extrude { cut = true, length = relief.run, outline = relief.main }
+  join under on wedge.side1 { at = 2 mm, across = if(flip, 6 mm, 0 mm) }
+  under_back = extrude { cut = true, length = relief.strip, outline = relief.back }
+  join under_back on wedge.side3 { at = relief.back_at, across = if(flip, 0 mm, 6 mm), count = relief.backs }
+  under_front = extrude { cut = true, length = relief.strip, outline = relief.front }
+  join under_front on wedge.side3 { at = relief.front_at, across = if(flip, 0 mm, 6 mm), count = relief.fronts }
+  lug_one_foot = fillet { r = lugs.foot_r, edges = lugs.one_edges }
+  lug_two_foot = fillet { r = lugs.foot_r, edges = lugs.two_edges }
+  lug_three_foot = fillet { r = lugs.foot_r, edges = lugs.three_edges }
+  let brow_r = min(r, size.lip / 3, 4 mm)
+  let wide = size.inside + 2 * w
+  brow = cove_form { at = -size.flange, from = turn, r = brow_r, way = -1 }
+  sill = cove_form { at = -foot_high, from = turn, r = sill_r }
+  brow_turn = revolve { outline = brow.spun }
+  sill_turn = revolve { outline = sill.spun }
+  join brow_turn on rim.top {
+    at = [skirt.near, skirt.far],
+    across = [-skirt.side, skirt.side],
+    lift = -(size.flange + brow_r),
+  }
+  join sill_turn on rim.top {
+    at = [skirt.near, skirt.far],
+    across = [-skirt.side, skirt.side],
+    lift = -(foot_high + 1 mm),
+  }
+  brow_right = extrude { view = "front", length = wide - 2 * turn, outline = brow.flat }
+  brow_left = extrude { view = "front", length = wide - 2 * turn, outline = brow.back }
+  brow_front = extrude { view = "left", length = whole - 2 * turn, outline = brow.flat }
+  brow_back = extrude { view = "right", length = whole - 2 * turn, outline = brow.flat }
+  join brow_right on walls { right = -brow_r, front = turn, top = size.flange - 1 mm }
+  join brow_left on walls { left = -brow_r, front = turn, top = size.flange - 1 mm }
+  join brow_front on walls { left = turn, front = -brow_r, top = size.flange - 1 mm }
+  join brow_back on walls { left = turn, back = -brow_r, top = size.flange - 1 mm }
+  sill_right = extrude { view = "front", length = wide - 2 * turn, outline = sill.flat }
+  sill_left = extrude { view = "front", length = wide - 2 * turn, outline = sill.back }
+  sill_front = extrude { view = "left", length = whole - 2 * turn, outline = sill.flat }
+  sill_back = extrude { view = "right", length = whole - 2 * turn, outline = sill.flat }
+  join sill_right on walls { right = -sill_r, front = turn, top = foot_high - sill_r }
+  join sill_left on walls { left = -sill_r, front = turn, top = foot_high - sill_r }
+  join sill_front on walls { left = turn, front = -sill_r, top = foot_high - sill_r }
+  join sill_back on walls { left = turn, back = -sill_r, top = foot_high - sill_r }
+  one_near_ring = revolve { sweep = 180 deg, outline = bosses.one_near.spun }
+  join one_near_ring on walls { at = -bosses.ring_r, across = size.first.at, angle = 180 deg }
+  one_far_ring = revolve { sweep = 180 deg, outline = bosses.one_far.spun }
+  join one_far_ring on walls { at = wide - 1 mm, across = size.first.at, angle = 180 deg }
+  two_near_ring = revolve { sweep = 180 deg, outline = bosses.two_near.spun }
+  join two_near_ring on walls { at = -bosses.ring_r, across = size.second.at, angle = 180 deg, count = size.pair }
+  two_far_ring = revolve { sweep = 180 deg, outline = bosses.two_far.spun }
+  join two_far_ring on walls { at = wide - 1 mm, across = size.second.at, angle = 180 deg, count = size.pair }
+  three_near_ring = revolve { sweep = 180 deg, outline = bosses.three_near.spun }
+  join three_near_ring on walls { at = -bosses.ring_r, across = size.third.at, angle = 180 deg, count = size.count }
+  three_far_ring = revolve { sweep = 180 deg, outline = bosses.three_far.spun }
+  join three_far_ring on walls { at = wide - 1 mm, across = size.third.at, angle = 180 deg, count = size.count }
+  foot_pad = cone { d = floor.boss_d, d_end = floor.boss_top, length = floor.boss }
+  feet = hole { d = size.foot.hole, depth = size.foot_thick + floor.boss + 0.01 mm }
+  ribs = base_ribs { size = size, r = bosses.rib_r, foot_r = foot_r }
+  rib_front = extrude { length = w, view = "left", outline = ribs.web }
+  rib_back = extrude { length = w, view = "right", outline = ribs.web }
+  one_near_arc = brace_form { wide = w, boss = bosses.r_one, r = bosses.rib_r }
+  one_near_brace = extrude { view = "front", length = ribs.top_out, outline = one_near_arc.outline }
+  join one_near_brace on walls {
+    left = bosses.at_one - one_near_arc.reach,
+    back = -ribs.top_out,
+    top = one_near_arc.from,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = ribs.flows,
+  }
+  one_far_arc = brace_form { wide = w, boss = bosses.r_far, r = bosses.rib_r }
+  one_far_brace = extrude { view = "front", length = ribs.top_out, outline = one_far_arc.outline }
+  join one_far_brace on walls {
+    left = bosses.at_one - one_far_arc.reach,
+    front = -ribs.top_out,
+    top = one_far_arc.from,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = ribs.flows,
+  }
+  two_near_arc = brace_form { wide = w, boss = bosses.r_two, r = bosses.rib_r }
+  two_near_brace = extrude { view = "front", length = ribs.top_out, outline = two_near_arc.outline }
+  join two_near_brace on walls {
+    left = bosses.at_two - two_near_arc.reach,
+    back = -ribs.top_out,
+    top = two_near_arc.from,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.pair * ribs.flows,
+  }
+  two_far_arc = brace_form { wide = w, boss = bosses.r_two, r = bosses.rib_r }
+  two_far_brace = extrude { view = "front", length = ribs.top_out, outline = two_far_arc.outline }
+  join two_far_brace on walls {
+    left = bosses.at_two - two_far_arc.reach,
+    front = -ribs.top_out,
+    top = two_far_arc.from,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.pair * ribs.flows,
+  }
+  three_near_arc = brace_form { wide = w, boss = bosses.r_three, r = bosses.rib_r }
+  three_near_brace = extrude { view = "front", length = ribs.top_out, outline = three_near_arc.outline }
+  join three_near_brace on walls {
+    left = bosses.at_three - three_near_arc.reach,
+    back = -ribs.top_out,
+    top = three_near_arc.from,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.count * ribs.flows,
+  }
+  three_far_arc = brace_form { wide = w, boss = bosses.r_three, r = bosses.rib_r }
+  three_far_brace = extrude { view = "front", length = ribs.top_out, outline = three_far_arc.outline }
+  join three_far_brace on walls {
+    left = bosses.at_three - three_far_arc.reach,
+    front = -ribs.top_out,
+    top = three_far_arc.from,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = size.count * ribs.flows,
+  }
+  toe_front = extrude { length = ribs.out, view = "front", outline = ribs.toe }
+  toe_back = extrude { length = ribs.out, view = "front", outline = ribs.toe }
+  join toe_front on walls.end { left = ribs.toes, top = foot_high - bosses.rib_r }
+  join toe_back on walls.start { left = ribs.toes, top = foot_high - bosses.rib_r }
+  join rib_front on walls.end { left = size.rib_left, top = size.lug }
+  join rib_back on walls.start { left = size.rib_left, top = size.lug }
+  toe_right_back = revolve { sweep = 90 deg, outline = ribs.cove.spun }
+  toe_left_back = revolve { sweep = 90 deg, outline = ribs.cove.spun }
+  toe_left_front = revolve { sweep = 90 deg, outline = ribs.cove.spun }
+  toe_right_front = revolve { sweep = 90 deg, outline = ribs.cove.spun }
+  join toe_right_back on rim.top { at = ribs.rights, across = ribs.side, angle = 0 deg, lift = ribs.deep }
+  join toe_left_back on rim.top { at = ribs.lefts, across = ribs.side, angle = 90 deg, lift = ribs.deep }
+  join toe_left_front on rim.top { at = ribs.lefts, across = -(ribs.side), angle = 180 deg, lift = ribs.deep }
+  join toe_right_front on rim.top { at = ribs.rights, across = -(ribs.side), angle = 270 deg, lift = ribs.deep }
+  join foot_pad on foot.top { from = walls, left = floor.along, front = skirt.bolts }
+  join feet in foot_pad.end
+
+  collar = neck_form { size = size, neck = neck, room = size.under }
+  neck_barrel = extrude { view = "right", length = neck.long, outline = collar.barrel }
+  neck_plate = extrude { view = "top", length = size.flange, outline = collar.plate }
+  neck_lug = block {
+    length = 2 * size.edge,
+    width = 2 * neck.face,
+    height = size.lug,
+    corners = ["front left", "front right", "back left", "back right"],
+    round = collar.c,
+  }
+  join neck_barrel on walls {
+    left = -neck.long,
+    top = 0 mm,
+    centred = true,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = [neck.on, 1, 1],
+  }
+  join neck_plate on neck_barrel { left = 0 mm, centred = true, top = 0 mm }
+  join neck_lug on neck_barrel { left = 0 mm, centred = true, top = 0 mm }
+  neck_rib = extrude { view = "front", length = w, outline = collar.rib }
+  join neck_rib on neck_barrel {
+    left = 2 * collar.c,
+    centred = true,
+    top = 0 mm,
+    pitch = [30 mm, 0 mm, 0 mm],
+    count = collar.ribs,
+  }
+  neck_bore = cylinder { d = fit(neck.over, "H7"), length = neck.long, view = "right", cut = true }
+  join neck_bore on neck_barrel { left = 0 mm, back = collar.r, top = 0 mm }
+  neck_tall = hole { d = size.tall.hole, depth = size.lug }
+  join neck_tall in neck_lug.top { left = neck.bolt, front = collar.tall }
+  neck_short = hole { d = size.rim.hole, depth = size.flange }
+  join neck_short in neck_plate.top { left = neck.short, front = collar.short }
+  neck_pin = taper_hole { d = size.pin_low, depth = size.flange }
+  join neck_pin in neck_plate.top { left = neck.pin, front = neck.wall + neck.pin_side }
+  neck_deep = cap_threads { over = neck.over, into = size.into }
+  neck_threads = tapped_hole { size = neck.screw, thread = neck_deep.thread, depth = neck_deep.drill }
+  join neck_threads in neck_bore.start { across = neck.circle / 2, around = collar.around }
+}

@@ -1,0 +1,130 @@
+arc 0.1.0
+
+part coaxial_sump {
+  about = "the hollow of a coaxial housing base: what is left standing in it is the centre support and the T-shaped partition that ties it to both end walls, dipped under the countershaft and open at the low corner, on the side of the drain, for the oil"
+  in size: part
+  dossier = {
+    why = "the input and output shaft end inside the housing, far from both end walls; the centre support carries these two ends down to the floor and the partition holds it to the end walls, without them both wheels would tip out of mesh",
+  }
+
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, p. 88: web 0.6 to 0.8 of the wall, never under 6 mm; the arms of the T stand out one wall thickness on each side of the web, and the oil opening is two drain plugs high, so it never holds the oil back: our own choice"
+  let signs = { w = "delta", web = "delta_v" }
+  let w = size.wall
+  let top = size.corner.inner + 1 mm
+  let a = size.left + w
+  let b = size.right - w
+  let fall = size.stand.fall / (b - a)
+  let p = size.first.at - size.support.half
+  let q = size.first.at + size.support.half
+  let low_b = (b - a) * fall - size.under
+  let low_p = (p - a) * fall - size.under
+  let low_q = (q - a) * fall - size.under
+  let wide = max(size.inline.wide, 10 mm)
+  let from = max(size.inline.from, 1 mm)
+  let beneath = [[p, low_p], [q, low_q], [q, -size.support.head], [p, -size.support.head]]
+
+  web = max(6 mm, ceil(0.8 * w, 1 mm))
+  let arm = w
+  let broad = web + 2 * arm
+  beside = max((wide - broad) / 2, 1 mm)
+  let hollow = max((wide - size.support.web) / 2, 1 mm)
+  notch = max(0 mm, min(8 mm, size.support.edge - size.support.pin / 2 - 3 mm, beside - 3 mm))
+  let side = if(beside - hollow < notch + 1 mm, beside, hollow)
+  slant = max(notch - 0.5 mm, 0.2 mm)
+  let x = size.second.at
+  let turned = x < size.first.at
+  dip = max(web + 1 mm, min(size.second.outside / 2, abs(x - size.first.at) - size.support.half - web - 3 mm))
+  let far = dip + web
+  let bend = far - web - 0.5 mm
+  drain_r = min(2 * size.row.plug_d, (p - a) / 2, size.under / 2)
+  let rim = drain_r + web
+  let flat = size.corner.inner + 1 mm
+  let bow = max(0.2 mm, min(0.9 * drain_r, drain_r - flat))
+  let arch = max(0.2 mm, min(0.9 * rim, rim - flat))
+  let left_bay = [[a, -size.under, top], [p, low_p], [p, top], [a, top]]
+  let right_bay = [[q, low_q], [b, low_b, top], [b, top], [q, top]]
+  let left_pin = [[a, -size.under, top], [p + notch, low_p + notch * fall], [p + notch, top], [a, top]]
+  let right_pin = [[q - notch, low_q - notch * fall], [b, low_b, top], [b, top], [q - notch, top]]
+  let fits = abs(x - size.first.at) >= size.support.half + far + 1 mm and x - far > a and x + far < b
+  let left_neck = if(
+    turned,
+    if(
+      fits,
+      [
+        [a, rim - size.under],
+        [a + rim, rim - size.under, arch],
+        [a + rim, rim * fall - size.under],
+        [p, low_p],
+        [p, -web],
+        [x + far, -web],
+        [x + far, -far, bend],
+        [x - far, -far, bend],
+        [x - far, -web],
+        [a, -web],
+      ],
+      left_bay,
+    ),
+    [
+      [a, rim - size.under],
+      [a + rim, rim - size.under, arch],
+      [a + rim, rim * fall - size.under],
+      [p, low_p],
+      [p, -web],
+      [a, -web],
+    ],
+  )
+  let right_neck = if(
+    turned,
+    [[q, low_q], [b, low_b, top], [b, -web], [q, -web]],
+    if(
+      fits,
+      [
+        [q, low_q],
+        [b, low_b, top],
+        [b, -web],
+        [x + far, -web],
+        [x + far, -far, bend],
+        [x - far, -far, bend],
+        [x - far, -web],
+        [q, -web],
+      ],
+      right_bay,
+    ),
+  )
+  let whole = [[a, -size.under, top], [b, low_b, top], [b, top], [a, top]]
+  behind = extrude { cut = true, length = from, outline = whole }
+  ahead = extrude { cut = true, length = max(size.inside - from - wide, 1 mm), outline = whole }
+  left_near = extrude { cut = true, length = beside, outline = left_pin }
+  left_far = extrude { cut = true, length = beside, outline = left_bay }
+  right_near = extrude { cut = true, length = beside, outline = right_bay }
+  right_far = extrude { cut = true, length = beside, outline = right_pin }
+  left_in = extrude { cut = true, length = arm, outline = left_neck }
+  left_out = extrude { cut = true, length = arm, outline = left_neck }
+  right_in = extrude { cut = true, length = arm, outline = right_neck }
+  right_out = extrude { cut = true, length = arm, outline = right_neck }
+  under_near = extrude { cut = true, length = side, outline = beneath }
+  under_far = extrude { cut = true, length = side, outline = beneath }
+  drain = extrude {
+    cut = true,
+    length = wide,
+    outline = [
+      [a, -size.under, top],
+      [a + drain_r, drain_r * fall - size.under],
+      [a + drain_r, drain_r - size.under, bow],
+      [a, drain_r - size.under],
+    ],
+  }
+  let last = from + wide
+  join ahead on behind { at = last }
+  join left_near on behind { at = from }
+  join right_near on behind { at = from }
+  join under_near on behind { at = from }
+  join drain on behind { at = from }
+  join left_far on behind { at = last - beside }
+  join right_far on behind { at = last - beside }
+  join left_in on behind { at = from + beside }
+  join left_out on behind { at = from + beside + arm + web }
+  join right_in on behind { at = from + beside }
+  join right_out on behind { at = from + beside + arm + web }
+  join under_far on behind { at = last - side }
+}

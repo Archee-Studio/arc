@@ -233,6 +233,8 @@ part cap_threads {
   size = cap_size { over = over }
   hold = thread_hold { size = size.screw, into = into }
   thread = ceil(hold.depth + 5 mm + 2 * hold.thread.pitch, 1 mm)
+  ahead = if(size.count == 4, [45 deg, 315 deg], [0 deg, 60 deg, 300 deg])
+  behind = if(size.count == 4, [135 deg, 225 deg], [120 deg, 180 deg, 240 deg])
   drill = ceil(thread + 5 * hold.thread.pitch, 1 mm)
 }
 

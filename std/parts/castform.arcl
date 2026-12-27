@@ -1,0 +1,111 @@
+arc 0.1.0
+
+part lug_form {
+  about = "the outline of the lug under a row of bearing bolts of a split housing, seen along the shafts: it widens into the flange and leans in towards its foot; up is the half above the split"
+  in from: length
+  in to: length
+  in high: length
+  in flange: length
+  in taper: length
+  in toe: length
+  in round: length
+  in up = false
+
+  let left = from - toe - 1 mm
+  let right = to + toe + 1 mm
+  outline = if(up, [
+    [left, 0 mm],
+    [right, 0 mm],
+    [right, flange],
+    [to, flange, toe],
+    [to - taper, high, round],
+    [from + taper, high, round],
+    [from, flange, toe],
+    [left, flange]],
+    [
+      [from + taper, -high, round],
+      [to - taper, -high, round],
+      [to, -flange, toe],
+      [right, -flange],
+      [right, 0 mm],
+      [left, 0 mm],
+      [left, -flange],
+      [from, -flange, toe]])
+}
+
+part cove_form {
+  about = "the hollow quarter of a cast fillet where a wall stands on a face: spun for a revolve about the axis of a round corner or boss, flat for a strip along a straight wall; at is the face along the axis, way 1 when the wall stands above it and -1 below, from the wall surface from the axis"
+  in at = 0 mm
+  in from = 0 mm
+  in r: length
+  in way = 1
+
+  let bed = at - way * 1 mm
+  let tip = at + way * r
+  let deep = max(from - 1 mm, 0 mm)
+  spun = if(
+    from > 0 mm,
+    [[bed, deep], [bed, from + r], [at, from + r], [at, from, r], [tip, from], [tip, deep]],
+    [[bed, 0 mm], [bed, from + r], [at, from + r], [at, from, r], [tip, from]],
+  )
+  flat = [[-1 mm, bed], [r, bed], [r, at], [0 mm, at, r], [0 mm, tip], [-1 mm, tip]]
+  back = [[1 mm, bed], [-r, bed], [-r, at], [0 mm, at, r], [0 mm, tip], [1 mm, tip]]
+}
+
+part brace_form {
+  about = "the outline of the two hollow fillets where the sides of a cast rib run into a round bearing boss, seen along the shaft, the axis of the boss at 0, 0: they leave the rib itself out, so a cut along it still shows the rib whole; reach is their half width on the boss, from how far off the axis they start; the fillets meet the boss 20 degrees short of a tangent, so the sheet draws that edge of the boss; up is the half above the split"
+  in wide: length
+  in boss: length
+  in r: length
+  in up = false
+
+  let half = wide / 2
+  let mid = half + r
+  let off = sqrt(boss^2 + r^2 + 2 * boss * r * cos(20 deg))
+  let away = sqrt(off^2 - mid^2)
+  let along = (off^2 + boss^2 - r^2) / (2 * off)
+  let aside = sqrt(boss^2 - along^2)
+  reach = (along * mid - aside * away) / off
+  let touch = (along * away + aside * mid) / off
+  let peak = touch - (half - reach) * (reach - mid) / (touch - away)
+  from = touch - 2 mm
+  let way = if(up, 1, -1)
+  let tip = away + 1 mm
+  let deep = from + 1 mm
+  let core = half - 1 mm
+  outline = [
+    [-reach * way, from * way],
+    [reach * way, from * way],
+    [reach * way, touch * way],
+    [half * way, peak * way, r],
+    [half * way, tip * way],
+    [core * way, tip * way],
+    [core * way, deep * way],
+    [-core * way, deep * way],
+    [-core * way, tip * way],
+    [-half * way, tip * way],
+    [-half * way, peak * way, r],
+    [-reach * way, touch * way]]
+}
+
+part horn_form {
+  about = "the outline of a cast lifting hook at an upper corner of a housing lid: it fills the round corner of the lid and follows it inside; way is 1 on the left and -1 on the right"
+  in edge: length
+  in top: length
+  in turn: length
+  in wall: length
+  in inward: length
+  in way = 1
+
+  let u = turn - wall / 2
+  let mid = edge + way * turn
+  let low = top - turn
+  outline = [
+    [edge, low], [edge, top, 1.5 * wall], [mid + way * inward, top], [mid + way * inward, low + u],
+    [mid - way * u * sin(15 deg), low + u * cos(15 deg), 5 mm],
+    [mid - way * u * sin(30 deg), low + u * cos(30 deg), 5 mm],
+    [mid - way * u * sin(45 deg), low + u * cos(45 deg), 5 mm],
+    [mid - way * u * sin(60 deg), low + u * cos(60 deg), 5 mm],
+    [mid - way * u * sin(75 deg), low + u * cos(75 deg), 5 mm],
+    [mid - way * u, low]]
+}

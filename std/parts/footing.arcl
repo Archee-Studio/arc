@@ -1,0 +1,200 @@
+arc 0.1.0
+
+part foot_spread {
+  about = "where the foot bolts of a housing stand and how wide its plate is, for one size of bolt, with the relief under the plate between the feet; foot_plan builds with it and the check of the foot bolts takes its levers from it"
+  in bolt_d: length
+  in wall: length
+  in inside: length
+  in width: length
+  in long: length
+  in room: length
+  in middle: length
+  in apart: length
+
+  let signs = {
+    bolt_d = "d_1",
+    wall = "delta",
+    inside = "B",
+    width_all = "K_1",
+    side = "C_1",
+    boss = "h",
+    boss_d = "D_b",
+    count = "n",
+  }
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, tables 18-1 and 18-2"
+  boss = ceil(0.3 * bolt_d, 1 mm)
+  boss_d = ceil(2.3 * bolt_d, 1 mm)
+  width_all = max(width, ceil(inside + 2 * wall + 6.6 * bolt_d, 1 mm))
+  side = ceil(1.6 * bolt_d, 1 mm)
+  let far_in = ceil(2.5 * bolt_d, 1 mm)
+  in_end = if(room >= far_in + boss_d / 2 + wall, far_in, side)
+  third = if(
+    (long + width_all) / 250 mm > 4 and
+      apart >= boss_d / 2 + wall / 2 + 1 mm and
+      min(middle, long - middle) >= in_end + 2 * boss_d,
+    1,
+    0,
+  )
+  count = 4 + 2 * third
+  clear = 4 mm
+  under = inside + 2 * wall + 2 * clear
+}
+
+part foot_plan {
+  about = "how a cast gear housing stands: the plate of its feet, the raised bosses the foot bolts press on, the relief under the base between the feet, the pad left under the drain and the fall of the floor towards it; long is the length of the base, room the least distance from an end to the first bearing, middle the place of the third pair of feet from the left end, apart how far the nearest bearings stand from it"
+  in bolt_d: length
+  in wall: length
+  in inside: length
+  in width: length
+  in long: length
+  in room: length
+  in middle: length
+  in apart: length
+  in drain_at: length
+  in plug_d: length
+
+  source = "Trinh Chat, Le Van Uyen, Design of Mechanical Drives, vol. 2, tables 18-1 and 18-2: foot 1.4 to 1.7 bolts thick, 3 bolts and more outside the wall, one foot bolt for every 200 to 300 mm of length and width, floor falling 1 to 2 degrees to the drain; the bosses, the relief and the drain pad are measured on finished assembly drawings"
+  let signs = { bolt_d = "d_1", at_bolt = "S_1", thick = "S_2", width_all = "K_1", count = "Z", fall = "i" }
+  check bolt_d > 0 mm and
+    plug_d > 0 mm, "a foot needs a bolt and the floor a drain plug; take both from the table of the housing"
+  check width >= inside + 2 * wall and
+    inside > 0 mm and
+    wall > 0 mm, "the housing is narrower than its room and two walls; width counts the bearing seats too"
+  check long >= 2 * (in_end + boss_d / 2), "the base is too short for a foot bolt at each end; make the housing longer"
+  spread = foot_spread {
+    bolt_d = bolt_d,
+    wall = wall,
+    inside = inside,
+    width = width,
+    long = long,
+    room = room,
+    middle = middle,
+    apart = apart,
+  }
+  boss = spread.boss
+  at_bolt = ceil(1.6 * bolt_d, 1 mm)
+  thick = at_bolt - boss
+  boss_d = spread.boss_d
+  boss_top = boss_d - 2 * boss
+  near = max(5 mm, ceil(0.3 * bolt_d, 1 mm))
+  fall = long / 50
+  width_all = spread.width_all
+  side = spread.side
+  in_end = spread.in_end
+  third = spread.third
+  count = spread.count
+  along = if(third == 1, [in_end, middle, long - in_end], [in_end, long - in_end])
+  corner = ceil(0.5 * bolt_d, 1 mm)
+  clear = spread.clear
+  under = spread.under
+  pad_wide = min(4 * bolt_d, under / 2)
+  pad_long = min(ceil(2.8 * bolt_d, 1 mm), long / 4)
+  strip_back = max(1 mm, drain_at - pad_wide / 2 + clear)
+  strip_front = max(1 mm, under - strip_back - pad_wide)
+  trench = 3 mm
+  trench_wide = min(2 * plug_d, inside / 2)
+}
+
+part axis_height {
+  about = "how high the axes of a housing stand over its feet: the next whole 10 mm when it is no more than 3 percent higher, else the next whole millimetre"
+  in least: length
+
+  source = "our own choice: a round height is easier to set out and to line up with a motor"
+  let signs = { least = "H_min", height = "H" }
+  check least > 0 mm, "the axes stand over the feet, so the least height is above zero"
+  let next = ceil(least, 10 mm)
+  height = if(next - least <= 0.03 * least, next, ceil(least, 1 mm))
+}
+
+part lug_plan {
+  about = "the bolts beside the bearings of a split housing and the lugs they press together: each bearing gets a lug of its own with a bolt on both sides, and two bearings that stand too close share one lug and one bolt between them; one, two and three are the bearings from left to right as { at, r }"
+  in count: number
+  in one: record
+  in two: record
+  in three: record
+  in edge: length
+  in aside: length
+
+  source = "measured on finished assembly drawings; the bolt stands as near to the bearing as its hole and the cover screws allow, so the lid does not bend"
+  let signs = { count = "Z", edge = "e", aside = "c", from = "x_1", to = "x_2", gap_one = "s_1", gap_two = "s_2" }
+  from = floor(one.at - one.r - aside, 1 mm)
+  let a = one.at + one.r + aside
+  let b = two.at - two.r - aside
+  let c = two.at + two.r + aside
+  let d = three.at - three.r - aside
+  let last = if(count >= 3, three, if(count >= 2, two, one))
+  to = ceil(last.at + last.r + aside, 1 mm)
+  gap_one = if(count >= 2 and b - a >= 2 * edge + 12 mm, 1, 0)
+  gap_two = if(count >= 3 and d - c >= 2 * edge + 12 mm, 1, 0)
+  one_from = from - edge
+  one_to = if(gap_one == 1, a, if(gap_two == 1, c, to)) + edge
+  two_from = b - edge
+  two_to = if(gap_two == 1, c, to) + edge
+  three_from = d - edge
+  three_to = to + edge
+  row = lug_row { count = count, one = gap_one, two = gap_two, from = from, a = a, b = b, c = c, d = d, to = to }
+}
+
+part lug_row {
+  about = "the places of the bolts beside the bearings, counted from less"
+  in count: number
+  in one: number
+  in two: number
+  in from: length
+  in a: length
+  in b: length
+  in c: length
+  in d: length
+  in to: length
+  in less = 0 mm
+
+  let p = from - less
+  let q = to - less
+  let ab = (a + b) / 2 - less
+  let cd = (c + d) / 2 - less
+  let e = a - less
+  let f = b - less
+  let g = c - less
+  let h = d - less
+  let three_of = if(
+    one == 1,
+    if(two == 1, [p, e, f, g, h, q], [p, e, f, cd, q]),
+    if(two == 1, [p, ab, g, h, q], [p, ab, cd, q]),
+  )
+  places = if(count >= 3, three_of, if(count >= 2, if(one == 1, [p, e, f, q], [p, ab, q]), [p, q]))
+}
+
+part cover_meet {
+  about = "whether the bearing covers of two shafts beside each other fit when both are cut flat where they meet: the flats share the room as flat_size does, and must leave the heads of the cover screws and 3 mm of iron round each bore; bolt is the hole of a bolt that stands between them, 0 mm for none, and under is how far down it must reach to clear both bosses"
+  in apart: length
+  in one: part
+  in two: part
+  in one_bore: length
+  in two_bore: length
+  in bolt = 0 mm
+  in seat = 0 mm
+
+  let share = (apart - 2 mm) / (one.flange_d + two.flange_d)
+  let round = (one.flange_d + two.flange_d) / 2 + 2 mm <= apart
+  let head_one = one.circle / 2 * if(one.count == 4, sin(45 deg), sin(60 deg)) + 0.75 * one.thick
+  let head_two = two.circle / 2 * if(two.count == 4, sin(45 deg), sin(60 deg)) + 0.75 * two.thick
+  let r_one = one.flange_d / 2
+  let r_two = two.flange_d / 2
+  let place = (apart + r_one - r_two) / 2
+  let held = bolt <= 0 mm or
+    round or
+    (place - one_bore / 2 >= bolt / 2 + 3 mm and apart - place - two_bore / 2 >= bolt / 2 + 3 mm)
+  let clear_one = max(0 mm, place - seat / 2)
+  let clear_two = max(0 mm, apart - place - seat / 2)
+  under = if(
+    bolt <= 0 mm or apart <= 0 mm,
+    0 mm,
+    max(sqrt(max(r_one^2 - clear_one^2, 0 mm^2)), sqrt(max(r_two^2 - clear_two^2, 0 mm^2))),
+  )
+  fits = apart <= 0 mm or
+    round or
+    (held and one.flange_d * share >= max(head_one, one_bore / 2 + 3 mm) and two.flange_d * share >= max(
+      head_two,
+      two_bore / 2 + 3 mm,
+    ))
+}

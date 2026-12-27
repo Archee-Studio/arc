@@ -1,0 +1,161 @@
+arc 0.1.0
+
+use std/castform
+
+part lug_set {
+  about = "the lugs under the bearing bolts of one half of a split housing: their outlines around the first, second and third bearing, and the edges that get a cast fillet where a lug runs into the wall; up is the half above the split, turn the round of the wall corners the lug has to stay clear of"
+  in size: part
+  in up = false
+  in turn = 0 mm
+
+  let r = size.corner.inner
+  let spare = max(0 mm, size.edge - size.tall.washer / 2)
+  let taper = min(size.lug * tan(5 deg), spare * 0.5)
+  let round = min(r, spare * 0.4)
+  let toe_free = min(size.lugs.one_from - size.left, size.right - size.lugs.three_to)
+  let toe = if(up, if(toe_free > 0.2 mm, min(r, toe_free), 0 mm), min(r, max(0.2 mm, toe_free)))
+  form_one = lug_form {
+    from = size.lugs.one_from,
+    to = size.lugs.one_to,
+    high = size.lug,
+    flange = size.flange,
+    taper = taper,
+    toe = toe,
+    round = round,
+    up = up,
+  }
+  form_two = lug_form {
+    from = size.lugs.two_from,
+    to = size.lugs.two_to,
+    high = size.lug,
+    flange = size.flange,
+    taper = taper,
+    toe = toe,
+    round = round,
+    up = up,
+  }
+  form_three = lug_form {
+    from = size.lugs.three_from,
+    to = size.lugs.three_to,
+    high = size.lug,
+    flange = size.flange,
+    taper = taper,
+    toe = toe,
+    round = round,
+    up = up,
+  }
+  one = form_one.outline
+  two = form_two.outline
+  three = form_three.outline
+  let rim_d = size.depth - size.proud
+  at = [size.wall - rim_d, size.inside + if(up, 1, 1.5) * size.wall]
+  let foot_r = min(r, 3 mm)
+  let free = min(
+    size.lugs.one_from - size.left,
+    size.right - max(size.lugs.one_to, size.lugs.two_to, size.lugs.three_to),
+  ) +
+    taper -
+    turn
+  let brush = min(
+    abs(size.one.flange_d / 2 - size.lug),
+    abs(size.front.flange_d / 2 - size.lug),
+    abs(size.two.flange_d / 2 - size.lug),
+    abs(size.three_cap.flange_d / 2 - size.lug),
+  )
+  let rounded = if(free > round + foot_r and brush > foot_r, 1, 0)
+  let side = if(up, "side5", "side1")
+  one_edges = if(rounded == 1, ["lug_one." + side + " walls.start", "lug_one." + side + " walls.end"], [])
+  two_edges = if(
+    rounded * size.pair * size.lugs.gap_one > 0,
+    ["lug_two." + side + " walls.start", "lug_two." + side + " walls.end"],
+    [],
+  )
+  three_edges = if(
+    rounded * size.count * size.lugs.gap_two > 0,
+    ["lug_three." + side + " walls.start", "lug_three." + side + " walls.end"],
+    [],
+  )
+}
+
+part half_form {
+  about = "the outline of the half of a round bearing boss that belongs to one half of a split housing, the axis at 0, 0; up is the half above the split"
+  in r: length
+  in up = false
+
+  let way = if(up, -1, 1)
+  outline = [
+    { from = [way * r, 0 mm], to = [-way * r, 0 mm], round = 0 mm },
+    { at = [0 mm, 0 mm], r = r, round = 0 mm },
+  ]
+}
+
+part boss_set {
+  about = "the bearing bosses of one half of a split housing: the half round outline of each, the cast fillet around it where it stands on the wall, the round of the fillets where a rib runs into it, its bore and its place from the left end wall; near is the back wall, far the front wall, where a coaxial housing has the boss of the output shaft"
+  in size: part
+  in up = false
+
+  let r = size.corner.inner
+  let w = size.wall
+  let r_one = size.one.flange_d / 2
+  let r_front = size.front.flange_d / 2
+  let r_two = size.two.flange_d / 2
+  let r_three = size.three_cap.flange_d / 2
+  let r_far = if(size.coaxial == 1, r_front, r_one)
+  let ring_r = min(r, 4 mm)
+  let rib_r = max(1 mm, floor(min(r, w * 0.4, 4 mm), 1 mm))
+  one = half_form { r = r_one, up = up }
+  front = half_form { r = r_front, up = up }
+  two = half_form { r = r_two, up = up }
+  three = half_form { r = r_three, up = up }
+  one_near = cove_form { from = r_one, r = ring_r, way = -1 }
+  one_far = cove_form { from = r_far, r = ring_r, way = 1 }
+  two_near = cove_form { from = r_two, r = ring_r, way = -1 }
+  two_far = cove_form { from = r_two, r = ring_r, way = 1 }
+  three_near = cove_form { from = r_three, r = ring_r, way = -1 }
+  three_far = cove_form { from = r_three, r = ring_r, way = 1 }
+  let out_two = if(size.pair > 0, size.second.outside, 50 mm)
+  let out_three = if(size.count > 0, size.third.outside, 50 mm)
+  let at_one = size.first.at - size.left
+  let at_two = size.second.at - size.left
+  let at_three = size.third.at - size.left
+}
+
+part neck_form {
+  about = "the outlines of the neck that carries the outer bearing of a shaft in front of a split housing: the half barrel, its flange and the rib under or over it, and where its bolts and cover threads stand; room is how far the housing reaches from the split, up is the half above the split"
+  in size: part
+  in neck: record
+  in room: length
+  in up = false
+
+  let r = neck.round / 2
+  let c = min(size.corner.inner, 5 mm)
+  half = half_form { r = r, up = up }
+  barrel = half.outline
+  plate = [[0 mm, -neck.face, c], [neck.long, -neck.wall], [neck.long, neck.wall], [0 mm, neck.face, c]]
+  let drop = floor(min(0.8 * neck.long, room - r), 1 mm)
+  let ribs = if(drop > 6 mm, 1, 0)
+  tall = [neck.face - neck.side, neck.face + neck.side]
+  short = [neck.wall - neck.short_side, neck.wall + neck.short_side]
+  let way = if(up, 1, -1)
+  around = if(
+    up,
+    if(neck.count == 4, [135 deg, 225 deg], [120 deg, 180 deg, 240 deg]),
+    if(neck.count == 4, [45 deg, 315 deg], [0 deg, 60 deg, 300 deg]),
+  )
+  rib = [
+    [0 mm, 0 mm],
+    [neck.long - 2 * c, 0 mm],
+    [neck.long - 2 * c, way * (r + max(drop, 1 mm))],
+    [0 mm, way * (r - 1 mm)],
+  ]
+}
+
+part rim_places {
+  about = "where the holes stand in the flange of either half of a split housing: the flange bolts from its left end, the bolts beside the bearings from the back wall"
+  in size: part
+
+  let long = size.right - size.left + 2 * size.lip
+  let rim_d = size.depth - size.proud
+  short = if(size.outlet == 1, [long - size.rim_in], [size.rim_in, long - size.rim_in])
+  tall = [size.edge - rim_d + size.wall, size.rim_width - size.edge - rim_d + size.wall]
+}

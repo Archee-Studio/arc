@@ -67,6 +67,7 @@ part inline_shaft {
   check abs(pocket - width - oil) <= 0.1 mm, "the seat in the centre support holds the bearing and, before it, the disc of its oil ring; give casing_size the width of this bearing plus 10 mm in inline"
   check inset >= 6 mm, "the bearing is too wide for this seat; give the housing a deeper seat"
   check hub_d > d, "the wheel does not pass over the bearing seat; use a thicker wheel seat or a smaller bearing"
+  check keys <= 2 and end_keys <= 2, "one or two keys; for more torque use a spline"
   check inner_at - hub_end >= oil + 3 mm, "the wheel runs into the centre support; move the support away with from in inline and make inside larger"
   check end_d > 0 mm and end_length > 0 mm and end_d < d, "give the shaft end a diameter under the bearing seat, and a length"
 

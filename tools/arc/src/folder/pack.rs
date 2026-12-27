@@ -53,27 +53,33 @@ pub(crate) struct BundledPack {
     pub(crate) files: &'static [(&'static str, &'static str)],
 }
 
+macro_rules! bundled_files {
+    ($pack:literal: $($path:literal),+ $(,)?) => {
+        &[$((
+            $path,
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../std/packs/",
+                $pack,
+                "/",
+                $path
+            )),
+        )),+]
+    };
+}
+
 pub(crate) const BUNDLED_PACKS: &[BundledPack] = &[BundledPack {
     name: "drivetrain",
     manifest: include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../std/packs/drivetrain/Pack.toml"
     )),
-    files: &[
-        (
-            "parts/reducer_kit.arcl",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../std/packs/drivetrain/parts/reducer_kit.arcl"
-            )),
-        ),
-        (
-            "rules/drivetrain.arql",
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../std/packs/drivetrain/rules/drivetrain.arql"
-            )),
-        ),
+    files: bundled_files!["drivetrain":
+        "parts/reducer_kit.arcl",
+        "parts/reducer_one.arcl",
+        "parts/reducer_two.arcl",
+        "parts/reducer_coaxial.arcl",
+        "rules/drivetrain.arql",
     ],
 }];
 
