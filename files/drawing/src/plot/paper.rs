@@ -563,6 +563,7 @@ fn laid(doc: &CadDocument, about: Option<&str>) -> Result<Option<Laid>, String> 
             width: place.wide,
             height: place.high,
             marks: painter.marks,
+            title: None,
             source: None,
             about: Vec::new(),
             smooth: true,
