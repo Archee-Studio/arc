@@ -6,7 +6,16 @@
 brew install archee-studio/tap/arc
 ```
 
-On Windows, Debian, Ubuntu or Fedora, [it's just as short](docs/install.md). Then [make your first part](docs/start.md) in about five minutes. Arc is young, so here is [what is still wrong](docs/known.md).
+Windows, Debian, Ubuntu and Fedora are [just as short](docs/install.md). Or give this to your agent:
+
+```text
+Install Arc on this computer: https://github.com/Archee-Studio/arc
+Read docs/install.md and pick the way that fits.
+If you don't trust the download, read the source and build it yourself.
+Then follow docs/first-drawing.md until I can see the drawing.
+```
+
+Arc is young, so here is [what is still wrong](docs/known.md).
 
 ## NASA had to scan its own Moon engine.
 

@@ -7,6 +7,7 @@ What we know is wrong or missing in 0.1.0. If you find something that is not her
 - A pass is not proof of strength. Arc checks the sums the design holds, and ends with what it did not check. An engineer still has to look at a machine before anyone builds it.
 - A hole that is half outside its part gets a note, not a failure, when nothing else covers the other half. A split bearing seat looks the same from one side.
 - A shaft and its bore are compared for bearings, keyed hubs, and pins and holes that both name a fit. A plain bush that is loose on its shaft is not found.
+- `contract.json` can hold the power of each shaft, and Arc does not compare it with the machine.
 - An unknown material gets a note. Its mass and strength are then missing from the answer.
 
 ## Drawings
@@ -24,5 +25,6 @@ What we know is wrong or missing in 0.1.0. If you find something that is not her
 
 ## Platforms
 
-- Arc is tested on a Mac with an Apple chip. The tests also pass on Linux, and we have tried the Linux build for ARM by hand, but not the one for Intel and AMD.
-- There is no build for Windows or for Macs with an Intel chip.
+- Arc is made on a Mac with an Apple chip. The tests also pass on Linux.
+- On Windows Arc checks and draws a real gearbox, but part of our own tests do not run there yet. Arc inside an editor has not been tried on Windows.
+- There is no build for Windows on ARM or for Macs with an Intel chip.

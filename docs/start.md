@@ -32,7 +32,8 @@ That writes `demo/plate.dxf` and `demo/plate.pdf` for the workshop, and `demo/pl
 
 ## Go on
 
-- `arc init --list` names every starter. `arc init drive reducer` writes a whole gear reducer.
+- [First drawing](first-drawing.md) takes a gear reducer from nothing to its drawing.
+- `arc init --list` names every starter.
 - `arc --skill guide` teaches the language on one page. The pages it can print are in [guide](guide).
 - `arc search tapped hole` finds a part, a sum or a word of the language.
 - [examples](../examples) holds part of a rocket turbopump and part of a humanoid.

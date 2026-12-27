@@ -70,7 +70,7 @@ jobs:
           bun install --frozen-lockfile
           bun run package
           mv ./*.vsix ../../dist
-      - run: bun run .github/packages.ts dist
+      - run: bun run .github/packages/make.ts dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -92,7 +92,7 @@ jobs:
         with:
           name: release
           path: dist
-      - run: docker run --rm --volume "$PWD:/arc:ro" "$IMAGE" sh /arc/.github/install.sh
+      - run: docker run --rm --volume "$PWD:/arc:ro" "$IMAGE" sh /arc/.github/packages/install.sh
         env:
           IMAGE: ${{ matrix.image }}
   draft:

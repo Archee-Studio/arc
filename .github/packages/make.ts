@@ -11,9 +11,9 @@ const LINUX = [
 ];
 
 const given = process.argv[2];
-if (!given) throw new Error("usage: bun run .github/packages.ts FOLDER");
+if (!given) throw new Error("usage: bun run .github/packages/make.ts FOLDER");
 const folder = resolve(given);
-const version = readFileSync(join(import.meta.dir, "..", "VERSION"), "utf8").trim();
+const version = readFileSync(join(import.meta.dir, "../..", "VERSION"), "utf8").trim();
 const file = (target: string, ending: string) => `arc-${version}-${target}.${ending}`;
 const link = (name: string) => `${HOME}/releases/download/v${version}/${name}`;
 const sum = (name: string) => new Bun.CryptoHasher("sha256").update(readFileSync(join(folder, name))).digest("hex");
