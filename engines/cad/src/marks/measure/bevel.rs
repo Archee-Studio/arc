@@ -1,7 +1,7 @@
 use arc_design::{Bevel, Node, Value, bevel};
 use arc_solid::{Edge, Pose, Shape, V3};
 
-use super::{CLOSE, Call, Seat, Size, Tape};
+use super::{CLOSE, Call, Seat, Tape};
 use crate::marks::trace::{round, tidy};
 
 const SAME: f64 = 1e-4;
