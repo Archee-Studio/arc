@@ -166,8 +166,8 @@ part bearing_choice {
   last = bearing_try { size = name, code = d / 5 mm, least = least, first = first, second = second, axial = axial, speed = speed, hours = hours, shock = shock, peak = peak }
   life = last.life
   holds = last.holds == 1 and d <= most
-  let life_txt = "" + round(life / 1 h, if(life < 100 h, 1, 100)) + " h"
-  why = "bearing " + name + if(holds, " is the first that lasts, from the smallest up: " + life_txt + " of " + round(hours / 1 h, 100) + " h wanted, on a seat of at least " + ceil(least / 1 mm, 1) + " mm", if(d < least, " bore " + round(d / 1 mm, 1) + " mm is smaller than the " + ceil(least / 1 mm, 1) + " mm seat needed (life " + life_txt + ")", if(d > most, " bore " + round(d / 1 mm, 1) + " mm exceeds the " + floor(most / 1 mm, 1) + " mm space limit", if(last.one.still > rating.static or last.two.still > rating.static, " fails static load rating (peak dents raceway)", " is too weak on life: " + life_txt + " of " + round(hours / 1 h, 100) + " h wanted"))))
+  let life_txt = "" + round(life / 1 h, 1) + " h"
+  why = "bearing " + name + if(holds, " is the first that lasts, from the smallest up: " + life_txt + " of " + round(hours / 1 h, 1) + " h wanted, on a seat of at least " + ceil(least / 1 mm, 1) + " mm", if(d < least, " bore " + round(d / 1 mm, 1) + " mm is smaller than the " + ceil(least / 1 mm, 1) + " mm seat needed (life " + life_txt + ")", if(d > most, " bore " + round(d / 1 mm, 1) + " mm exceeds the " + floor(most / 1 mm, 1) + " mm space limit", if(last.one.still > rating.static or last.two.still > rating.static, " fails static load rating (peak dents raceway)", " is too weak on life: " + life_txt + " of " + round(hours / 1 h, 1) + " h wanted"))))
   check kind == "auto" or kind == "ball" or kind == "taper", "kind is auto, ball or taper"
   check trial or d >= least, "the shaft breaks at the seat of this bearing; take one with a larger bore"
   check trial or d <= most, "the bearing is too large for its place; use a stronger steel, or give the place more room"
@@ -260,6 +260,8 @@ part seat_choice {
   why = if(splined, "spline " + spline + ", since no key holds this torque in this length", if(pressed, "seat " + size / 1 mm + " mm, hub shrunk on with H7/s6 and no key, since neither two keys nor a spline carries this torque in this length", if(holds, "seat " + size / 1 mm + " mm with " + plan + ": " + round(proof.pressure / 1 MPa, 1) + " of " + round(proof.pressure_limit / 1 MPa, 1) + " MPa on the key", "nothing holds: a hub of " + least_length / 1 mm + " mm with two keys on " + thick / 1 mm + " mm would")))
   check form == "auto" or form == "key" or form == "spline" or form == "press", "form is auto, key, spline or press"
   check trial or size >= least, "the shaft breaks under this hub; make the seat thicker"
+  check trial or d == 0 mm or size == d, "the seat asked for does not carry this torque in this length; ask for the size chosen and bore the hub to it, or make the hub longer"
+  check trial or keys == 0 or count == keys, "the keys asked for do not carry this torque in this length; leave keys out to take the seat chosen, or make the hub longer"
   check trial or size <= most, "there is no room for a seat this thick; make the wheel in one piece with the shaft, take a larger wheel, or stronger steel"
   check trial or holds, "no key, spline or fit allowed here carries this torque in this length; make the hub as long as least_length says, or forge a flange on the shaft"
 }

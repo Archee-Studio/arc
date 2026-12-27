@@ -215,3 +215,60 @@ part heavy {
     assert!((num(big, "size") - 125.0).abs() < 1e-6);
     assert!(flag(big, "holds"));
 }
+
+#[test]
+fn a_seat_asked_for_is_kept_or_refused() {
+    let got = worked(
+        "arc 0.1.0
+
+use std/choice
+
+part cell {
+  thin = seat_choice { least = 85 mm, length = 140 mm, torque = 9000 Nm, d = 90 mm, press = false }
+  keyed = seat_choice { least = 40 mm, length = 80 mm, torque = 300 Nm, d = 45 mm }
+  keys = seat_choice { least = 30 mm, length = 60 mm, torque = 1000 Nm, d = 40 mm, keys = 2, trial = true }
+}
+",
+    );
+    let failed = |path: &str| {
+        let checks = got.checks.iter();
+        let bad = checks.filter(|check| check.path == path && !check.pass);
+        bad.map(|check| check.test.clone()).collect::<Vec<_>>()
+    };
+    let thin = node(&got, "cell.thin");
+    assert!((num(thin, "size") - 90.0).abs() > 1.0);
+    assert_eq!(failed("cell.thin"), ["trial or d == 0 mm or size == d"]);
+    assert!((num(node(&got, "cell.keyed"), "size") - 45.0).abs() < 1e-9);
+    assert!(failed("cell.keyed").is_empty());
+    assert!(failed("cell.keys").is_empty());
+}
+
+#[test]
+fn a_reason_gives_the_life_the_sum_gives() {
+    let got = worked(
+        "arc 0.1.0
+
+use std/belt
+use std/choice
+
+part cell {
+  belts = v_belt { power = 7.5 kW, speed = 1460 rpm, ratio = 2.5, hours = 9000 h, change = 1500 h }
+  pair = bearing_choice { least = 40 mm, first = 4 kN, second = 3 kN, speed = 300 rpm, hours = 12345 h }
+}
+",
+    );
+    let hours = |node: &Node| (num(node, "life") / 3600.0).round();
+    let belts = node(&got, "cell.belts");
+    let life = hours(node(&got, "cell.belts.life"));
+    let why = text(belts, "why");
+    assert!(
+        why.contains(&format!("belt life {life} h of 1500 h")),
+        "{why}"
+    );
+    let pair = node(&got, "cell.pair");
+    let why = text(pair, "why");
+    assert!(
+        why.contains(&format!("{} h of 12345 h", hours(pair))),
+        "{why}"
+    );
+}

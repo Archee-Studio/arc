@@ -9,7 +9,7 @@ part housing {
   in wall = 10 mm
   in bore_d = 52 mm
 
-  material = "GG20"
+  material = "EN-GJL-200"
   dossier = { layout = "compliance" }
   cad = {
     standard = "ISO",

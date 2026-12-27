@@ -69,7 +69,7 @@ part key_stress {
   in shear_limit = 0.2 * yield
   in keys = 1
 
-  source = "pressure on the side of the key and shear across its width, from the torque; the pressure may reach the yield strength of the weakest part divided by 2 for a steady load, 3 with light and 6 with heavy shocks, our own margins; 300 MPa stands for C45 up to 100 mm thick (EN 10083-2 gives 305), 160 MPa for a GG20 hub, well under its crushing strength"
+  source = "pressure on the side of the key and shear across its width, from the torque; the pressure may reach the yield strength of the weakest part divided by 2 for a steady load, 3 with light and 6 with heavy shocks, our own margins; 300 MPa stands for C45 up to 100 mm thick (EN 10083-2 gives 305), 160 MPa for a EN-GJL-200 hub, well under its crushing strength"
   let signs = { d = "d", length = "l_t", torque = "T", keys = "z", working = "l_lv", pressure = "sigma_d", pressure_limit = "[sigma_d]", shear = "tau_c", shear_limit = "[tau_c]" }
   let notes = { pressure = "the hub presses the side of the key; too hard and the key or slot is crushed", shear = "the torque tries to cut the key along the shaft surface" }
   sum = key_load { d = d, length = length, torque = torque, load = load, hub = hub, yield = yield, shear_limit = shear_limit, keys = keys }

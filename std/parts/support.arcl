@@ -108,7 +108,7 @@ part end_cap {
   in over = outside
 
   name = "Bearing cover " + outside / 1 mm
-  material = "GG20"
+  material = "EN-GJL-200"
   size = cap_size { over = over }
   sides = shoulder_size { d = d, outside = outside }
   screw = screw_plan { size = size.screw, lid = size.thick }
@@ -148,7 +148,7 @@ part seal_cap {
   in over = outside
 
   name = "Bearing cover " + outside / 1 mm + ", open"
-  material = "GG20"
+  material = "EN-GJL-200"
   size = cap_size { over = over }
   lip = seal_size { d = seal_d }
   sides = shoulder_size { d = d, outside = outside }
@@ -250,7 +250,7 @@ part cartridge {
   in over = ceil(outside * 1.16 + 8 mm, 5 mm)
 
   name = "Bearing cartridge " + outside / 1 mm
-  material = "GG20"
+  material = "EN-GJL-200"
   size = cap_size { over = over }
   sides = shoulder_size { d = d, outside = outside }
   screw = screw_plan { size = size.screw, lid = size.thick }

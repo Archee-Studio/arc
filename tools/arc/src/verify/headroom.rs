@@ -439,6 +439,7 @@ pub(crate) fn dead_checks(file: &str, design: &Design) -> Vec<Note> {
             });
         }
     }
+    out.extend(super::lint::echo::echoes(design));
     if file.starts_with("std/") || !file.ends_with(".arcl") {
         return out;
     }

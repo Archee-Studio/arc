@@ -17,7 +17,7 @@ part coaxial_lid {
   source = "our own proportions: the lifting web 2 to 3 walls thick, its hole 3 to 4 walls across; weigh the housing before lifting it by them"
   let signs = { w = "delta" }
   name = "Housing lid"
-  material = "GG20"
+  material = "EN-GJL-200"
   cad = {
     kind = "cast", cast = "R" + size.corner.inner / 1 mm + ", draft " + size.corner.slope / 1 deg + "°"
     open = if(size.horns == 1 and size.coaxial == 1, [{ of = "hook_left", view = "left", r = 2.2 * size.wall }], [])

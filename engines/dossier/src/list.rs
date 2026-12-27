@@ -110,13 +110,20 @@ impl Page<'_, '_> {
     pub(super) fn toleranced(&self) -> Vec<Vec<Cell>> {
         let mut found: Vec<(String, String, usize)> = Vec::new();
         for node in self.design.root.walk() {
+            let mut own: Vec<String> = Vec::new();
             let sizes = node.facts.iter().filter_map(|fact| fact.value.number());
             for size in sizes.filter(|size| size.fit.is_some()) {
-                let part = self.owner(&node.path);
                 let size = self.speech.number(size);
+                if !own.contains(&size) {
+                    own.push(size);
+                }
+            }
+            let shape = usize::from(node.nodes.is_empty() && !super::graph::shapeless(node));
+            let part = self.owner(&node.path);
+            for size in own {
                 match found.iter_mut().find(|one| one.0 == part && one.1 == size) {
-                    Some(one) => one.2 += 1,
-                    None => found.push((part, size, 1)),
+                    Some(one) => one.2 += shape,
+                    None => found.push((part.clone(), size, shape)),
                 }
             }
         }
@@ -124,7 +131,7 @@ impl Page<'_, '_> {
             vec![
                 Run::text(part),
                 Run::text(size),
-                Run::text(count.to_string()),
+                Run::text(count.max(1).to_string()),
             ]
         });
         rows.collect()

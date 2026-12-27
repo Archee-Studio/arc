@@ -134,7 +134,7 @@ part inline_cap {
   dossier = { why = "the cap holds the inner bearings of the input and output shaft down in their half seats against the push of the teeth, and comes off so both shafts lift out; without it the shafts would climb out of the seats under load" }
 
   name = "Centre bearing cap"
-  material = "GG20"
+  material = "EN-GJL-200"
   cad = { kind = "cast", cast = "R" + size.corner.inner / 1 mm + ", draft " + size.corner.slope / 1 deg + "°" }
   let m = size.support
   let wide = max(size.inline.wide, 10 mm)

@@ -108,3 +108,37 @@ fn a_worm_sheet_keeps_its_tooth_data_beside_a_treatment() {
         "a helper list of the grade leaked into the tooth data"
     );
 }
+
+#[test]
+fn a_material_cites_the_standard_that_covers_it() {
+    for (name, standard) in [
+        ("C45", "EN 10083-2"),
+        ("S355", "EN 10025-2"),
+        ("EN-GJL-200", "EN 1561"),
+    ] {
+        let item = format!("treatment {{ name = \"{name}\" }}");
+        assert!(text(&item, "source").starts_with(standard), "{name}");
+    }
+    let steel = "steel_strength { name = \"C45\", state = \"normalised\" }";
+    assert!(!text(steel, "source").contains("EN 10025-2"));
+}
+
+#[test]
+fn grey_iron_answers_to_its_old_and_its_current_name() {
+    for (old, new) in [
+        ("GG15", "EN-GJL-150"),
+        ("GG20", "EN-GJL-200"),
+        ("GG25", "EN-GJL-250"),
+    ] {
+        for (part, name) in [("material", "density"), ("material", "stiffness")] {
+            let item = |grade: &str| format!("{part} {{ name = \"{grade}\" }}");
+            assert_eq!(number(&item(old), name), number(&item(new), name), "{old}");
+        }
+        let item = |grade: &str| format!("treatment {{ name = \"{grade}\" }}");
+        assert_eq!(
+            text(&item(old), "words"),
+            text(&item(new), "words"),
+            "{old}"
+        );
+    }
+}

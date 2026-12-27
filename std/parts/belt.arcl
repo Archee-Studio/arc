@@ -152,7 +152,7 @@ part v_belt {
   life = belt_life { section = name, d = small, speed = speed, length = length, tension = tension - spinning, pull = pull / belts }
   groove = groove_size { section = name, d = small }
   width = (belts - 1) * groove.pitch + 2 * groove.edge
-  why = "" + belts + " belts " + name + " " + length / 1 mm + ", pulleys " + small / 1 mm + " and " + large / 1 mm + " mm: " + round(needed, 0.01) + " belts needed at full sharing, pull on each shaft " + round(shaft_load / 1 N, 10) + " N, belt life " + round(life.life / 1 h, 10) + " h of " + round(change / 1 h, 10) + " h wanted" + if(change < hours, ", so " + ceil(hours / change, 1) + " sets of belts over " + round(hours / 1 h, 10) + " h", "")
+  why = "" + belts + " belts " + name + " " + length / 1 mm + ", pulleys " + small / 1 mm + " and " + large / 1 mm + " mm: " + round(needed, 0.01) + " belts needed at full sharing, pull on each shaft " + round(shaft_load / 1 N, 1) + " N, belt life " + round(life.life / 1 h, 1) + " h of " + round(change / 1 h, 1) + " h wanted" + if(change < hours, ", so " + ceil(hours / change, 1) + " sets of belts over " + round(hours / 1 h, 1) + " h", "")
 
   check torque <= 450 Nm or section != "auto", "this torque needs a section above C; put the belt on a faster shaft, or take narrow or toothed belts from a maker"
   check set == "hand" or set == "self", "set is hand or self"

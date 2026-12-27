@@ -14,7 +14,7 @@ part casing_base {
   in size: part
 
   name = "Housing base"
-  material = "GG20"
+  material = "EN-GJL-200"
   let half = size.inside / 2
   let thick = size.foot_thick / 2
   let sole = size.base_height - size.stick_down - 36 mm
