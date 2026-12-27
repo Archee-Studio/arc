@@ -16,7 +16,7 @@ pub(in crate::sheet) use index::HatchRegion;
 use index::Index;
 pub(in crate::sheet) use row::inset_frame;
 use row::{part_in, settle};
-use untangle::untangle;
+use untangle::{uncross, untangle};
 pub(in crate::sheet) use weigh::COINCIDENT_OVERLAP;
 #[cfg(test)]
 use weigh::total;
@@ -551,6 +551,7 @@ fn run_ring(
     if let Some(bound) = bound {
         row::clamp_picks_to(&mut picks, field, bound);
     }
+    let picks = uncross(picks, field.area);
     let mut spots = rail::flatten(picks, field, &index);
     if let Some(bound) = bound {
         row::clamp_spots_to(&mut spots, field.area, field.form, bound);

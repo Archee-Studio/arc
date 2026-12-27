@@ -281,3 +281,7 @@ fn collect_items(items: &[Item], out: &mut Vec<Boxed>, holes: &mut Vec<[P2; 4]>)
 #[cfg(test)]
 #[path = "knockout.test.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "gap.test.rs"]
+mod gap;

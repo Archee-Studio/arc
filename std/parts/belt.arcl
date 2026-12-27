@@ -44,7 +44,7 @@ part belt_life {
   set = tension / belt.row.area
   working = pull / belt.row.area / 2
   spinning = density * velocity^2
-  bending = 2 * belt.row.over * stiffness / d
+  bending = 2 * belt.row.above * stiffness / d
   stress = set + working + spinning + bending
   passes = velocity / length
   life = (9 MPa / stress)^8 * 10000000 / (2 * passes)
@@ -86,6 +86,7 @@ part v_belt {
   in set = "hand"
 
   source = "GOST 1284.3-96: rated power by our own fit in belt_section, table 1 for shocks, table 18 for the wrap as 1.25 (1 - 5^(-wrap / 180)), table 19 for the length as 1 + k ((l / l_0)^0.1 - 1), within 0.02, and table 20, the middle of each range, for the number of belts, equation 16 for the tension; ratio factor fitted to tables 5 to 8 within 1 percent; S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, table 3.18, for the section by torque; belt life as in belt_life"
+  let labels = { change = "belt change" }
   let signs = { power = "P", speed = "n_1", ratio = "u", hours = "L_h", change = "[L_h]", torque = "T_1", velocity = "v", small = "d_1", large = "d_2", real_ratio = "u_t", length = "l", centre_real = "a", wrap = "alpha_1", wrap_factor = "C_alpha", length_factor = "C_l", ratio_factor = "C_u", share_factor = "C_z", one_belt = "[P_0]", belts = "z", pull = "F_t", spinning = "F_v", tension = "F_0", shaft_load = "F_r", width = "B", slip = "epsilon" }
   let notes = { wrap = "how much of the small pulley the belt holds; less wrap carries less power", belts = "the number of belts that share the power", tension = "the pull at which the belt is fitted; too little slips, too much wears belt and bearings", shaft_load = "the belt pulls both shafts together with this force; it bends them" }
   let diameters = [

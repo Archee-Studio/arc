@@ -74,6 +74,15 @@ pub(crate) fn library(node: &Node) -> bool {
     node.facts.iter().any(own)
 }
 
+fn stands_behind(name: &str, value: &Value, methods: &str) -> String {
+    match value {
+        Value::Text(text) => {
+            format!("`usual_efficiency` is told `{text}` and no {methods} stands behind it")
+        }
+        _ => format!("`{name}` is a number and no {methods} stands behind it"),
+    }
+}
+
 pub(crate) fn open(design: &Design) -> Vec<Unchecked> {
     let found = loads().unwrap_or_default().into_iter().filter_map(|load| {
         let needed = load.needed(design);
@@ -88,10 +97,7 @@ pub(crate) fn open(design: &Design) -> Vec<Unchecked> {
             format!("{needed} here and no {methods}")
         } else if done == 0 {
             let fact = load.named(design)?;
-            format!(
-                "`{}` is a number and no {methods} stands behind it",
-                fact.name
-            )
+            stands_behind(&fact.name, &fact.value, &methods)
         } else {
             return None;
         };

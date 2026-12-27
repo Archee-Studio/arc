@@ -67,8 +67,14 @@ pub(crate) fn closed(faces: &[Path2]) -> bool {
 }
 
 pub(crate) fn tidy(faces: &[Path2]) -> Vec<Path2> {
-    let mut out = pieces(faces);
+    let all = pieces(faces);
+    let mut out = all.clone();
     prune(&mut out);
+    let lost = all.into_iter().filter(|path| path.length() > GAP);
+    let lost: Vec<Path2> = lost
+        .filter(|path| !out.iter().any(|known| same(known, path)))
+        .collect();
+    out.extend(lost);
     out
 }
 

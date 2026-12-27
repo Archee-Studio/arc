@@ -24,8 +24,12 @@ fn threaded(own: &Cut, lies: Lie, line: [Spot; 2]) -> bool {
 
 fn crossed(own: &Cut, lines: &[[Spot; 2]]) -> bool {
     [Lie::Upright, Lie::Level].into_iter().all(|lies| {
-        let held: f64 = lines.iter().map(|line| through(own, lies, *line)).sum();
-        held >= HALF && mirrored(own, own, lies.turned())
+        mirrored(own, own, lies.turned())
+            && lines
+                .iter()
+                .map(|line| through(own, lies, *line))
+                .sum::<f64>()
+                >= HALF
     })
 }
 
@@ -162,8 +166,8 @@ pub(super) fn bored(cuts: &[Cut], at: usize, lines: &[[Spot; 2]]) -> Option<usiz
             let gap = (b2 - a3).max(a2 - b3);
             let level = (a0 - b0).abs() <= SLACK && (a1 - b1).abs() <= SLACK && gap > SLACK;
             let fits = level && mate.lies.is_none() && alike(own, mate);
-            let split = crossed(own, lines) && crossed(mate, lines);
-            (fits && !split && between(own, mate, lies, lines)).then_some((other, gap))
+            let split = || crossed(own, lines) && crossed(mate, lines);
+            (fits && !split() && between(own, mate, lies, lines)).then_some((other, gap))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(other, _)| other)

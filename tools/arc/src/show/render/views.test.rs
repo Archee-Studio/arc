@@ -1,5 +1,5 @@
 use arc_design::{Library, design};
-use arc_dossier::figure::{Kind, handed};
+use arc_dossier::figure::{Kind, common, handed};
 
 use super::views;
 
@@ -15,7 +15,7 @@ part rig {
 ";
 
 #[test]
-fn a_cast_part_is_cut_and_what_closes_it_is_shown() {
+fn a_cast_part_is_cut_and_common_parts_get_no_picture() {
     let library = Library::load("rig.arcl", &|_| Some(RIG.to_owned())).unwrap();
     let (design, _) = design(&library, None).unwrap();
     let views = views(&design);
@@ -42,7 +42,14 @@ fn a_cast_part_is_cut_and_what_closes_it_is_shown() {
         .svg();
     assert!(base.contains(&format!(">{}<", size("flange"))));
     assert!(base.contains(&format!(">t = {}<", size("wall"))));
-    let shown = |path: &str| handed(&design, &views, path).remove(0).title;
-    assert_eq!(shown("rig.box.vent"), "Vent M27x2");
-    assert!(views.iter().all(|view| view.path != "rig.box.pin"));
+    let common = common(&design);
+    assert!(
+        common.iter().any(|path| path == "rig.box.vent"),
+        "{common:?}"
+    );
+    assert!(
+        common
+            .iter()
+            .all(|path| handed(&design, &views, path).is_empty())
+    );
 }

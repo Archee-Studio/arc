@@ -1,5 +1,9 @@
 arc 0.1.0
 
+use std/accessory
+use std/ring
+use std/sight
+
 part oil_choice {
   about = "the oil for teeth that mesh in a closed housing: viscosity at 40 degrees C in mm2/s, the ISO VG grade, and dip or spray; mesh is gears or worm; speed is the pitch line speed, for a worm the sliding speed slip of worm_mesh; one box holds one oil, so take the thickest of its meshes; a first choice, for mineral oil in a room of 10 to 55 degrees C: the maker of a worm or gear set may ask for another"
   in mesh = "gears"
@@ -91,4 +95,131 @@ part oil_ring {
   let c2 = 2 * land + 1.5 * slot_w
   grooves = revolve { cut = true, outline = [[0 mm, tip], [cut_hw, d / 2], [cut_hw, top], [-cut_hw, top], [-cut_hw, d / 2]] }
   join grooves on disc { at = [c1, c2], count = if(wet and slot_w > 0.2 mm and groove_depth > 0.1 mm, 1, 0) }
+}
+
+part oil_bath {
+  about = "how high the oil stands in a housing whose shafts lie in the split, so that every pair of teeth has a wheel in it: first, second and third are the room of the wheels on each shaft, worm the outer radius of the wheel under a worm, loose how far a wheel may end inside its room; levels count down from the shafts. The smallest wheel that has to dip sets the level; where the largest wheel or a bearing would then stand too deep, the level stays low and an oil wheel carries oil up to the dry pair"
+  in first: length
+  in second = 0 mm
+  in third = 0 mm
+  in worm = 0 mm
+  in coaxial = 0
+  in seats = 0 mm
+  in flange = 0 mm
+  in wall = 10 mm
+  in loose = 10 mm
+  in width = 200 mm
+  in nonstop = false
+  in fluid = true
+  in wheel = { tip = 0 mm, from = 0 mm, wide = 0 mm }
+
+  source = "usual practice for dipping wheels: a tooth and no less than 10 mm of a large wheel in the oil, no wheel deeper than half its radius, bearings above the oil"
+  let signs = { low = "h_min", high = "h_max", deepest = "h_t" }
+  let reach = max(first, second, third)
+  let pairs = if(third > 0 mm, if(worm > 0 mm, min(second, third), max(min(first, second), min(max(first, second), third))), if(coaxial == 1, min(first, second), if(worm > 0 mm, if(second > 0 mm, second, worm), reach)))
+  let gear = if(wheel.tip > 0 mm, wheel.tip, pairs - min(loose, 0.15 * pairs))
+  let large = max(reach - min(loose, 0.15 * reach), gear, worm)
+  let gear_low = gear - max(0.1 * gear, min(10 mm, 0.15 * gear))
+  let worm_low = if(worm > 0 mm, worm - max(0.1 * worm, min(10 mm, 0.15 * worm)), large)
+  let large_low = large - max(0.1 * large, min(10 mm, 0.15 * large))
+  let band = max(8 mm, min(20 mm, 0.05 * large))
+  let shown = if(nonstop, 0 mm, flange + 16 mm)
+  deepest = max(large / 2, seats / 2 + 3 mm)
+  let least = max(deepest + band, shown)
+  dry = if(worm > 0 mm and worm_low < least, "worm", if(gear_low < least and gear < large, "second", ""))
+  feeds = if(fluid and (dry == "worm" or (dry == "second" and third > 0 mm and wheel.tip > 0 mm)), 1, 0)
+  let wanted = min(large_low, if(feeds == 1 and dry == "second", large_low, gear_low), if(feeds == 1 and dry == "worm", large_low, worm_low))
+  low = max(wanted, least)
+  high = low - band
+  why = if(feeds == 1, "the wheel of one pair stays above the oil, since the largest wheel would else run too deep; an oil wheel under it carries oil up to its teeth", if(low < large_low - 0.01 mm, "the smaller wheel sets the level, so both pairs of teeth have a wheel in the oil", "the largest wheel dips by a tooth, enough to carry oil round to its mate"))
+  let some = min(3 mm, 0.05 * large)
+  worm_dips = if(not fluid or worm == 0 mm or (feeds == 1 and dry == "worm"), some, worm - low)
+  gear_dips = if(not fluid or (feeds == 1 and dry == "second"), some, gear - low)
+  check worm_dips >= some, "the worm mesh gets no oil: its wheel ends above the lowest level that the bearings, the flange and the largest wheel allow; take a larger worm wheel, smaller bearings on the slow shaft or a smaller last wheel"
+  check gear_dips >= some, "the mesh of the smaller pair of wheels gets no oil: its large wheel ends above the lowest level that the bearings, the flange and the largest wheel allow; give casing_size that wheel in oiled = { tip = , from = , wide = }, so an oil wheel wets it, share the ratio so it grows, or pack the box with grease: fluid = false with the reason in dry"
+
+  let stick_low = min(low - wall - 43 mm, high - wall - 20 mm)
+  let mid = (low + high) / 2
+  wide_glass = sight_size { window = 50 mm }
+  small_glass = sight_size { window = 32 mm }
+  let wide_at = ceil(max(mid, flange + wide_glass.boss_d / 2 + 4 mm), 1 mm)
+  let small_at = ceil(max(mid, flange + small_glass.boss_d / 2 + 4 mm), 1 mm)
+  let wide_fits = wide_at - wide_glass.reach < high and width >= wide_glass.boss_d + 20 mm
+  sight = if(wide_fits, 50 mm, 32 mm)
+  sight_at = if(wide_fits, wide_at, small_at)
+  let glass = if(wide_fits, wide_glass.reach, small_glass.reach)
+  let reachable = not nonstop and stick_low - 18 mm >= flange
+  let on = if(fluid, 1, 0)
+  level = if(nonstop, "sight", if(reachable, "stick", "plug"))
+  level_why = if(nonstop, "it runs three shifts without a stop, so the level is read through a glass while it turns; a dipstick is only true at rest", if(reachable, "the wheels reach deep enough for a dipstick to come in beside the flange", "the oil stands too close under the flange for a dipstick, so a plug at the oil level shows it"))
+  sticks = if(reachable, on, 0)
+  sights = if(nonstop, on, 0)
+  levels = on - sticks - sights
+  plug_at = low
+  stick_from = stick_low
+  stick_depth = (low - stick_low) * sqrt(2) + 10 mm
+  stick_high = 10 mm + band * sqrt(2)
+  check sights == 0 or sight_at - glass < high and sight_at + glass > low, "the oil stands too close under the flange for its sight; give the wheels their real size in room, or make them larger"
+}
+
+part oil_wheel_size {
+  about = "how large an oil wheel is and where it turns: tip is the outer radius of the wheel it rolls on, low the lowest oil level under that wheel's shaft, clear how far beside the shaft its own axis stands"
+  in tip: length
+  in low: length
+  in clear = 30 mm
+  in dip = 10 mm
+
+  source = "usual practice: an idle wheel of plastic lifts the oil to a pair whose wheel does not reach it"
+  let signs = { tip = "r_a", low = "h_min", dip = "h_d", radius = "r_o", down = "h_o" }
+  radius = ceil((low + dip - tip) / 2 + clear^2 / (4 * tip), 1 mm)
+  down = sqrt((tip + radius)^2 - clear^2)
+  check radius >= 20 mm, "the wheel stands too close above the oil for an oil wheel under it; raise the oil instead"
+  check down + radius >= low + 5 mm, "the oil wheel does not reach the oil at the lowest level; put it closer under the axis"
+}
+
+part oil_wheel {
+  about = "a loose wheel (oil roller) that runs in the oil and rolls on the teeth of a wheel that stays above it, so its pair does not run dry; it turns on a plug screwed into the wall from outside. size is an oil_wheel_size, middle its place from the inner wall. Join plug.shank in the outer face of the wall with lift = its plug.proud, clear beside the shaft and size.down below it"
+  in size: part
+  in middle: length
+  in wide = 20 mm
+  in wall = 10 mm
+  dossier = { why = "the pair above gets the oil this wheel lifts from the sump; without it the teeth run on what the assembly left on them" }
+
+  check middle - wide / 2 >= 3 mm, "the oil wheel rubs on the wall; make it narrower"
+  roller = oil_roller { d = 2 * size.radius, wide = wide }
+  plug = oil_wheel_plug { wall = wall, middle = middle, wide = wide }
+  ring = plug_ring { d = 20 mm }
+  clip = circlip { d = 15 mm }
+  join ring on plug.shank { at = 0 mm }
+  join roller on plug.pin { at = 0.5 mm }
+  join clip on plug.pin { at = wide + 1 mm }
+}
+
+part oil_roller {
+  in d: length
+  in wide: length
+
+  name = "Oil wheel " + round(d / 1 mm, 1) + " x " + round(wide / 1 mm, 1)
+  material = "PA6"
+  brings = "oil"
+  body = tube { d = d, bore = 15.2 mm, length = wide, start_chamfer = 1 mm, end_chamfer = 1 mm }
+}
+
+part oil_wheel_plug {
+  in wall: length
+  in middle: length
+  in wide: length
+
+  name = "Oil wheel plug M20 x " + round(middle / 1 mm, 1)
+  material = "C45"
+  cad = { whole = true }
+  proud = 12 mm
+  head = extrude { outline = hex(22 mm), length = 9 mm, cad = { hex = 22 mm } }
+  seat = cylinder { d = 30 mm, length = 3 mm }
+  shank = cylinder { d = 20 mm, length = wall + 2 mm, cad = { thread = { size = "M20", pitch = 1.5 mm } } }
+  arm = cylinder { d = 18.5 mm, length = middle - wide / 2 - 0.5 mm }
+  pin = cylinder { d = 15 mm, length = wide + 5 mm, end_chamfer = 1 mm }
+  join head, seat, shank, arm, pin
+  groove = circlip_groove { d = 15 mm }
+  join groove on pin { at = wide + 1 mm }
 }

@@ -10,8 +10,10 @@ use std/lubricate
 use std/material
 use std/ring
 use std/roller
+use std/shoulder
 use std/strength
 use std/support
+use std/undercut
 use std/worm
 
 part worm_plan {
@@ -162,7 +164,7 @@ part worm_line {
   t = plan.cone
   b = plan.ball
   let flange = cap_size_of.thick
-  cap_size_of = cap_size { over = plan.over }
+  let cap_size_of = cap_size { over = plan.over }
   reach = flange
   let from = housing.cross_face - reach
   deep = housing.nose - from - 8 mm
@@ -218,7 +220,9 @@ part worm_line {
   arm = inner + end_length / 2 + cap.cap.thick + shim
   root = shaft.end_length - end_length / 2
   end_pull = sized.end_pull
-  let speed = max(sized.speed, 1 rpm)
+  torque = sized.torque
+  speed = sized.speed
+  let turning = max(sized.speed, 1 rpm)
   let push = max(sqrt(sized.radial^2 + sized.side^2), 1 N)
   let pull_up = end_pull * sized.radial / push
   let pull_side = end_pull * sized.side / push
@@ -226,11 +230,13 @@ part worm_line {
     { n = 1, at = at, up = sized.radial, side = sized.side, turn = sized.turn }, { n = 2, at = -arm, up = -pull_up, side = -pull_side, turn = 0 Nm }] }
   toward = shaft_loads { span = span, loads = [
     { n = 1, at = at, up = sized.radial, side = sized.side, turn = sized.turn }, { n = 2, at = -arm, up = pull_up, side = pull_side, turn = 0 Nm }] }
-  near_life = bearing_choice { least = t.d, most = t.d, first = max(loads.left, toward.left, 1 N), second = 0 N, axial = max(sized.axial, 1 N), speed = speed, hours = sized.hours, shock = sized.shock, peak = sized.peak, kind = "taper", size = plan.pair }
-  far_life = bearing_choice { least = b.d, most = b.d, first = max(loads.right, toward.right, 1 N), second = max(loads.right, toward.right, 1 N), speed = speed, hours = sized.hours, shock = sized.shock, peak = sized.peak, kind = "ball", size = plan.far }
-  worn_seat = shaft_fatigue { d = t.d, moment = max(loads.start.moment, toward.start.moment), torque = sized.torque, tensile = sized.tensile, notch = 2.7, notch_shear = 2.2, safety = sized.safety }
+  near_life = bearing_choice { least = t.d, most = t.d, first = max(loads.left, toward.left, 1 N), second = 0 N, axial = max(sized.axial, 1 N), speed = turning, hours = sized.hours, shock = sized.shock, peak = sized.peak, kind = "taper", size = plan.pair }
+  far_life = bearing_choice { least = b.d, most = b.d, first = max(loads.right, toward.right, 1 N), second = max(loads.right, toward.right, 1 N), speed = turning, hours = sized.hours, shock = sized.shock, peak = sized.peak, kind = "ball", size = plan.far }
+  let seat_step = round_notch { d = t.d, wide = min(sides.shaft_d, plan.size.root_d), tensile = sized.tensile }
+  let end_step = relief_notch { d = end_d, wide = plan.lock, tensile = sized.tensile }
+  worn_seat = shaft_fatigue { d = t.d, moment = max(loads.start.moment, toward.start.moment), torque = sized.torque, tensile = sized.tensile, notch = seat_step.notch.notch, notch_shear = seat_step.notch.notch_shear, safety = sized.safety }
   worn_core = shaft_fatigue { d = plan.size.root_d, moment = max(loads.moment, toward.moment), torque = sized.torque, tensile = sized.tensile, notch = 1.7, notch_shear = 1.5, safety = sized.safety }
-  worn_end = shaft_fatigue { d = end_d, moment = end_pull * root, torque = sized.torque, tensile = sized.tensile, notch = 2.14, notch_shear = 3, safety = sized.safety }
+  worn_end = shaft_fatigue { d = end_step.least, moment = end_pull * root, torque = sized.torque, tensile = sized.tensile, notch = max(2.14, end_step.notch.notch), notch_shear = 3, safety = sized.safety }
   jolt_end = shaft_stress { d = end_d, moment = end_pull * root * sized.peak, torque = sized.torque * sized.peak, yield = 0.55 * sized.tensile, safety = sized.safety }
   why = "built span " + round(span / 1 mm, 0.1) + " mm, worm at " + round(at / 1 mm, 0.1) + " mm, end pull at " + round(arm / 1 mm, 0.1) + " mm; pair: " + near_life.why + "; far: " + far_life.why + "; fatigue safety at the seat " + round(worn_seat.factor, 0.01) + ", at the worm " + round(worn_core.factor, 0.01) + ", at the end " + round(worn_end.factor, 0.01)
   check sized.speed > 0 rpm, "no loads given, so nothing shows that this worm shaft and its bearings hold; give sized from a worm_hold"
@@ -263,20 +269,31 @@ part worm_body {
 
   name = "Worm shaft " + plan.module / 1 mm + " x " + plan.starts
   heat = treatment { name = material, state = state }
-  cad = { whole = true }
+  let drawn = worm_marks { near = plan.cone.d, far = plan.ball.d, end = end_d, crest = size.tip_d, stop = if(raised, "collar.end", "neck.end") }
+  cad = { whole = true, views = ["front"], marks = drawn.marks }
   size = worm_size { module = plan.module, starts = plan.starts, q = plan.q }
   pitch = locknut_size { d = lock_d }
   check near_length > 0 mm and far_length > 0 mm, "the worm runs into its bearings; give the first wheel more room"
+  let seat_round = shoulder_round { d = plan.cone.d, wide = neck_d }
+  let far_round = shoulder_round { d = plan.ball.d, wide = far_stop }
+  let far_sides = shoulder_size { d = plan.ball.d, outside = plan.ball.outside }
+  let far_stop = min(far_sides.shaft_d, size.tip_d)
+  let far_neck = min(far_stop, size.root_d)
+  let raised = far_stop > size.root_d
   end = cylinder { d = fit(end_d, "k6"), length = end_length, start_chamfer = 1.5 mm }
   thread = cylinder { d = lock_d, length = lock_length, start_chamfer = 1 mm, cad = { thread = { size = "M" + lock_d / 1 mm, pitch = pitch.pitch } } }
-  seat = cylinder { d = fit(plan.cone.d, "k6"), length = seat_length }
-  near = cylinder { d = neck_d, length = near_length }
+  seat = cylinder { d = fit(plan.cone.d, "k6"), length = seat_length, end_fillet = seat_round.radius }
+  near = cylinder { d = neck_d, length = near_length, end_fillet = min(2.5 mm, (size.root_d - neck_d) / 2) }
   core = cylinder { d = size.root_d, length = plan.length }
-  neck = cylinder { d = min(neck_d, 1.3 * plan.ball.d), length = far_length }
-  far = cylinder { d = fit(plan.ball.d, "k6"), length = plan.wide - 3 mm, end_chamfer = 1 mm }
+  neck = cylinder { d = far_neck, length = far_length, start_fillet = min(2.5 mm, (size.root_d - far_neck) / 2) }
+  far = cylinder { d = fit(plan.ball.d, "k6"), length = plan.wide - 3 mm, start_fillet = far_round.radius, end_chamfer = 1 mm }
   join end, thread, seat, near, core, neck, far
+  collar = cylinder { d = far_stop, length = min(10 mm, far_length / 2), start_chamfer = 1 mm }
+  join collar on neck { at = far_length - collar.length, count = if(raised, 1, 0) }
   worm = tube { d = size.tip_d, bore = size.root_d, length = plan.length, start_chamfer = plan.module, end_chamfer = plan.module, cad = { hatch = false, circles = [size.pitch_d], slant = size.lead_angle, kind = "worm" } }
   join worm on core
+  relief = undercut { d = end_d }
+  join relief.runout on thread.start
   slot = keyway { d = end_d, length = key_length }
   join slot in end.side { at = 4 mm }
   tab = tab_groove { d = lock_d, length = lock_length }

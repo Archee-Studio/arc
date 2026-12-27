@@ -5,6 +5,9 @@ use arc_cad::{Camera, Ink, P2, Path2, Stroke};
 use crate::ink::Drawing;
 use crate::ring::{Area, Hand, NEAR, Shapes, area, extent, moved, shapes};
 
+const CRACK: f64 = 0.6;
+const SHARE: f64 = 0.01;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
     First,
@@ -169,6 +172,21 @@ pub(crate) fn frame(drawing: &Drawing) -> Option<Area> {
         .or(ruled)
 }
 
+fn whole(groups: Vec<Area>) -> Vec<Area> {
+    let mut out: Vec<Area> = Vec::new();
+    for mut own in groups {
+        let long = |one: Area| one.wide().max(one.high());
+        while let Some(index) = out.iter().position(|known| {
+            let crack = CRACK.min(SHARE * long(*known).min(long(own)));
+            known.meets(own, crack)
+        }) {
+            own = own.joined(out.swap_remove(index));
+        }
+        out.push(own);
+    }
+    out
+}
+
 pub(crate) fn views(drawing: &Drawing) -> Vec<View> {
     let bold = framed(drawing);
     let hidden = drawing
@@ -179,7 +197,7 @@ pub(crate) fn views(drawing: &Drawing) -> Vec<View> {
     let solid: Vec<Area> = bold.iter().filter_map(area).collect();
     let groups = clumps(&solid, 2.0 * NEAR);
     let reach: Vec<Area> = groups.iter().copied().chain(hidden).collect();
-    let groups = clumps(&clumps(&reach, 2.0 * NEAR), 2.0 * NEAR);
+    let groups = whole(clumps(&clumps(&reach, 2.0 * NEAR), 2.0 * NEAR));
     let mut out = Vec::new();
     for group in groups {
         let within = |path: &Path2| area(path).is_some_and(|own| group.meets(own, NEAR));
@@ -290,3 +308,7 @@ pub(crate) fn cameras<V: Borrow<View>>(
     }
     out
 }
+
+#[cfg(test)]
+#[path = "view.test.rs"]
+mod tests;

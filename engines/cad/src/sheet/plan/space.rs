@@ -1,6 +1,10 @@
 use crate::clash::Page;
 use crate::flat::{Box2, Ink, P2, Path2, Stroke};
 use crate::paper::{ARROW, Dim, Item, Spot, TEXT, wide};
+use crate::sheet::clear::knockout::knockout;
+
+const TOUCHING: f64 = 100.0;
+const TEXT_AIR: f64 = 0.2;
 
 #[derive(Clone, Copy)]
 struct DimRow {
@@ -95,6 +99,18 @@ fn cost(dim: &Dim, page: &Page) -> f64 {
         .map(|_| 12.0)
         .sum();
     words + under + inside + over
+}
+
+fn text_cost(dim: &Dim, page: &Page) -> f64 {
+    let mut own = Page::default();
+    own.add(&Item::Dim(dim.clone()));
+    let air = TEXT_AIR * dim.words().height;
+    let touching = own.plates.iter().any(|plate| {
+        page.plates
+            .iter()
+            .any(|other| !other.guard && plate.meets_with(other, -air))
+    });
+    cost(dim, page) + if touching { TOUCHING } else { 0.0 }
 }
 
 fn text_boxes(items: &[Item], pad: f64) -> Vec<Box2> {
@@ -211,7 +227,10 @@ fn row_of(item: usize, dim: &Dim) -> DimRow {
 }
 
 fn moved_text(dim: &Dim, slide: f64, row: &DimRow, step: f64) -> Dim {
-    let at = dim.words().at.along(row.way, slide).along(row.out, step);
+    let words = dim.words();
+    let up = P2::new(words.turn.cos(), words.turn.sin()).left();
+    let middle = words.at.along(up, words.height / 2.0);
+    let at = middle.along(row.way, slide).along(row.out, step);
     let mut turn = dim.turn.rem_euclid(std::f64::consts::PI);
     if turn > std::f64::consts::FRAC_PI_2 + 1e-6 {
         turn -= std::f64::consts::PI;
@@ -246,15 +265,20 @@ fn texts(dim: &Dim, row: &DimRow) -> Vec<Dim> {
     let width = wide(&dim.label, dim.words().height) + 2.0;
     let span = row.ends.0.to(row.ends.1);
     let outside = dim.outside();
-    let mut out = Vec::new();
+    let words = dim.words();
+    let up = P2::new(words.turn.cos(), words.turn.sin()).left();
+    let beneath = -(words.height + 2.0) * row.out.dot(up);
+    let (mut out, mut under) = (Vec::new(), Vec::new());
     for k in -8..=8 {
         let slide = f64::from(k) * width / 2.0;
         if outside || slide.abs() <= span / 2.0 + width {
             for step in [0.0, 2.0, -2.0, 4.0] {
                 out.push(moved_text(dim, slide, row, step));
             }
+            under.push(moved_text(dim, slide, row, beneath));
         }
     }
+    out.append(&mut under);
     out
 }
 
@@ -392,7 +416,7 @@ pub(crate) fn space_rows(items: &mut Vec<Item>, text: f64, room: Box2) {
                 page.add(item);
             }
         }
-        let now = cost(dim, &page);
+        let now = text_cost(dim, &page);
         if now <= 0.5 {
             continue;
         }
@@ -412,7 +436,7 @@ pub(crate) fn space_rows(items: &mut Vec<Item>, text: f64, room: Box2) {
             .into_iter()
             .filter(clear_row)
             .map(|candidate| {
-                let cost = cost(&candidate, &page);
+                let cost = text_cost(&candidate, &page);
                 (cost, candidate)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
@@ -424,4 +448,5 @@ pub(crate) fn space_rows(items: &mut Vec<Item>, text: f64, room: Box2) {
         }
     }
     break_centers(items, text);
+    knockout(items);
 }

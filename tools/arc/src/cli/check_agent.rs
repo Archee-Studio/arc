@@ -17,8 +17,9 @@ mod cad_check;
 mod format;
 use cad_check::{collect_cad_warnings, is_floating_problem, parse_brief_m6};
 use format::{
-    CheckDigest, FactsDigest, FixHint, LintItem, M6Digest, MAX_FAILS, MAX_FIXES, MAX_LINTS, clip,
-    collect_facts, count_deprecations, format_json_capped, format_text, line_at,
+    CheckDigest, FactsDigest, FixHint, LintItem, M6Digest, MAX_FAILS, MAX_FIXES, MAX_LINTS,
+    MAX_OWED, MEND_CHARS, SAID_CHARS, clip, collect_facts, count_deprecations, format_json_capped,
+    format_text, line_at,
 };
 #[cfg(test)]
 use format::{MAX_BYTES, MAX_LINES};
@@ -27,7 +28,10 @@ use format::{MAX_BYTES, MAX_LINES};
 pub(super) struct Args {
     #[arg(help = "A .arcl file to check in one call")]
     pub(super) file: String,
-    #[arg(long, help = "Print a compact <30-line agent digest")]
+    #[arg(
+        long,
+        help = "Print a compact agent digest: every failure in full, its fix, and what each sheet owes"
+    )]
     pub(super) agent: bool,
     #[arg(long, help = "Print structured JSON digest")]
     pub(super) json: bool,
@@ -104,15 +108,19 @@ fn fallback_fix_hints(problems: &[Problem], fixes: &mut Vec<FixHint>) {
         if p.cause == Cause::Clash && p.message.contains("are in the same place") {
             continue;
         }
-        if p.fix.trim().is_empty() {
+        if p.fix.trim().is_empty()
+            || fixes
+                .iter()
+                .any(|own| own.replacement == clip(&p.fix, MEND_CHARS))
+        {
             continue;
         }
         fixes.push(FixHint {
             path: p.at.clone(),
             file: p.file.clone(),
             line: p.line,
-            title: clip(&p.message, 68),
-            replacement: clip(&p.fix, 80),
+            title: p.at.clone(),
+            replacement: clip(&p.fix, MEND_CHARS),
         });
     }
 }
@@ -121,14 +129,33 @@ fn owed_line(sheets: &[Sheet]) -> String {
     let owed: Vec<&Gap> = sheets.iter().flat_map(|sheet| &sheet.owed).collect();
     let owing = sheets.iter().filter(|sheet| !sheet.owed.is_empty()).count();
     match owed.first() {
-        Some(first) => format!(
-            "{} owed on {owing} of {} ({})",
-            owed.len(),
-            sheets.len(),
-            clip(&first.what, 64)
-        ),
+        Some(_) => format!("{} owed on {owing} of {}", owed.len(), sheets.len()),
         None => "0 owed".to_owned(),
     }
+}
+
+fn owed_rows(sheets: &[Sheet]) -> Vec<String> {
+    let mut rows: Vec<String> = Vec::new();
+    let all = sheets
+        .iter()
+        .flat_map(|sheet| sheet.owed.iter().map(move |gap| (sheet, gap)));
+    for (sheet, gap) in all {
+        let row = clip(
+            &format!("{}: {} -> {}", sheet.name, gap.what, gap.fix),
+            SAID_CHARS,
+        );
+        if !rows.contains(&row) {
+            rows.push(row);
+        }
+    }
+    let more = rows.len().saturating_sub(MAX_OWED);
+    if more > 0 {
+        rows.truncate(MAX_OWED);
+        rows.push(format!(
+            "and {more} more, all under `sheets` in `arc verify FILE --json`"
+        ));
+    }
+    rows
 }
 
 fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
@@ -193,6 +220,7 @@ fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
                 .filter(|p| is_floating_problem(p))
                 .count();
             let skipped = verified.unchecked;
+            let mut later: Vec<FixHint> = Vec::new();
             let (
                 checks_passed,
                 checks_total,
@@ -215,14 +243,12 @@ fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
                             lints.push(warn);
                         }
                     }
-                    if clash_count_from_failed > 0 && fixes.len() < MAX_FIXES {
+                    if clash_count_from_failed > 0 {
                         let yard = Yard::new(design, body_list);
                         let seen = look_in(design, body_list, &yard);
                         if let Some(lib) = verified.library.as_ref() {
                             for mfix in clash_fix::fixes_for_clashes(lib, &seen.clashes) {
-                                if fixes.len() < MAX_FIXES {
-                                    fixes.push(fix_hint_from_machine(&raw, req.file, &mfix));
-                                }
+                                later.push(fix_hint_from_machine(&raw, req.file, &mfix));
                             }
                         }
                     }
@@ -241,12 +267,11 @@ fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
                         )
                     });
                     if !m6_digest.clean
-                        && fixes.len() < MAX_FIXES
                         && let Some(laid) = &laid
                     {
                         let patches = m6_patch::audit_and_patch(&laid.0).patches;
-                        let room = MAX_FIXES - fixes.len();
-                        fixes.extend(patches.iter().take(room.min(2)).map(|patch| FixHint {
+                        let own = patches.iter().filter(|patch| patch.kind != "duplicate");
+                        later.extend(own.take(2).map(|patch| FixHint {
                             path: clip(&patch.a, 36),
                             file: req.file.to_owned(),
                             line: 1,
@@ -270,6 +295,13 @@ fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
                 None => (0, 0, 0, 0, 0, 0, FactsDigest::default(), None, None),
             };
             fallback_fix_hints(&verified.failed, &mut fixes);
+            let room = MAX_FIXES.saturating_sub(fixes.len());
+            fixes.extend(later.into_iter().take(room));
+            let owed = if sheets.is_some() {
+                owed_rows(&verified.sheets)
+            } else {
+                Vec::new()
+            };
             let m6_collisions = m6.as_ref().map_or(0, |m| m.total);
             let failed: Vec<String> = verified
                 .failed
@@ -278,14 +310,14 @@ fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
                 .map(|p| {
                     clip(
                         &format!("{}:{} {}: {}", p.file, p.line, p.at, p.message),
-                        112,
+                        SAID_CHARS,
                     )
                 })
                 .collect();
             let next_fix = fixes
                 .first()
                 .map(|f| format!("{}:{} {} -> {}", f.file, f.line, f.title, f.replacement))
-                .or_else(|| verified.failed.first().map(|p| clip(&p.fix, 112)))
+                .or_else(|| verified.failed.first().map(|p| clip(&p.fix, SAID_CHARS)))
                 .or_else(|| (!fmt_clean).then(|| format!("run `arc fmt {}`", req.file)));
             let truncated = verified.failed.len() > MAX_FAILS || lint_count > MAX_LINTS;
             let pass = verified.pass;
@@ -306,6 +338,7 @@ fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
                 skipped,
                 m6_collisions,
                 sheets,
+                owed,
                 facts,
                 failed,
                 fixes,
@@ -324,7 +357,7 @@ fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
             let failed: Vec<String> = all_lines
                 .iter()
                 .take(MAX_FAILS)
-                .map(|line| clip(line, 112))
+                .map(|line| clip(line, SAID_CHARS))
                 .collect();
             let next_fix = fixes
                 .first()
@@ -352,6 +385,7 @@ fn build_digest(req: &Request<'_>) -> Result<CheckDigest, String> {
                 skipped: 0,
                 m6_collisions: 0,
                 sheets: None,
+                owed: Vec::new(),
                 facts: FactsDigest::default(),
                 failed,
                 fixes,

@@ -103,17 +103,7 @@ fn stray(owner: &str, words: &[Word], value: &Value, out: &mut Vec<(String, Stri
                 let known: Vec<&str> = words.iter().map(|word| word.name).collect();
                 let fix = match crate::suggest::best(name, known.iter().copied()) {
                     Some(near) => format!("did you mean `{near}`?"),
-                    None => {
-                        let total = known.len();
-                        let shown: Vec<&str> = known
-                            .into_iter()
-                            .take(crate::suggest::MAX_AVAILABLE)
-                            .collect();
-                        format!(
-                            "it takes {}",
-                            crate::suggest::format_available(&shown, total)
-                        )
-                    }
+                    None => format!("it takes {}", known.join(", ")),
                 };
                 out.push((format!("`{owner}` takes no `{name}`"), fix));
             }

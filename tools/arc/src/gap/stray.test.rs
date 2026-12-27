@@ -119,3 +119,28 @@ fn only_a_slip_of_the_key_is_taken_for_an_engine() {
         assert_eq!(found, None, "{own}");
     }
 }
+
+#[test]
+fn an_unknown_field_is_answered_with_every_field_the_record_takes() {
+    let Some(cad) = HINTS.iter().find(|hint| hint.name == "cad") else {
+        panic!("missing cad hint");
+    };
+    let title = Value::Record(vec![(
+        "title".to_owned(),
+        Value::Record(vec![("zzzz".to_owned(), Value::Flag(true))]),
+    )]);
+    let mut out = Vec::new();
+    stray("cad", cad.words, &title, &mut out);
+    let (message, fix) = out.first().expect("one problem");
+    assert!(message.contains("`title` takes no `zzzz`"), "{message}");
+    assert!(!fix.contains("more)"), "{fix}");
+    let Some(holds) = cad.words.iter().find(|word| word.name == "title") else {
+        panic!("cad has no title");
+    };
+    let arc_design::Holds::Record(words) = holds.holds else {
+        panic!("title is not a record");
+    };
+    for word in words {
+        assert!(fix.contains(word.name), "{} missing in {fix}", word.name);
+    }
+}

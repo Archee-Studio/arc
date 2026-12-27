@@ -139,12 +139,28 @@ impl Writer<'_, '_, '_> {
         Math::Over(Box::new(side(&over)), Box::new(side(&under)))
     }
 
+    fn stepped(&self, [open, close]: [char; 2], one: &Expr, step: Option<&Expr>) -> Math {
+        let inner = self.expr(one);
+        let single = |step: &&Expr| match &step.kind {
+            ExprKind::Number { value, .. } => value.total_cmp(&1.0).is_eq(),
+            _ => false,
+        };
+        let Some(step) = step.filter(|step| !single(step)) else {
+            return Math::Wrap(open, Box::new(inner), close);
+        };
+        let steps = Math::Over(Box::new(inner), Box::new(self.expr(step)));
+        let whole = Math::Wrap(open, Box::new(steps), close);
+        Math::join(vec![self.under(step, 4), whole], '\u{b7}')
+    }
+
     fn call(&self, name: &str, args: &[Expr]) -> Math {
         match (name, args) {
             ("sqrt", [one]) => Math::Root(Box::new(self.expr(one))),
             ("abs", [one]) => Math::Wrap('|', Box::new(self.expr(one)), '|'),
-            ("ceil", [one, ..]) => Math::Wrap('\u{2308}', Box::new(self.expr(one)), '\u{2309}'),
-            ("floor", [one, ..]) => Math::Wrap('\u{230a}', Box::new(self.expr(one)), '\u{230b}'),
+            ("ceil", [one, step @ ..]) => self.stepped(['\u{2308}', '\u{2309}'], one, step.first()),
+            ("floor", [one, step @ ..]) => {
+                self.stepped(['\u{230a}', '\u{230b}'], one, step.first())
+            }
             ("round", [one, ..]) => self.expr(one),
             ("max" | "min", args) => {
                 let mut known = Vec::new();

@@ -1,6 +1,6 @@
 use super::check;
 use arc_design::{Design, Library, bundled, design};
-use arc_solid::Body;
+use arc_solid::{Body, V3};
 
 fn solve(text: &str) -> (Design, Vec<Body>) {
     let library = Library::load("test", &|name| {
@@ -264,4 +264,139 @@ part cover_stack {
     let (model, bodies) = solve(stack);
     let notes = check(&model, &bodies);
     assert!(notes.is_empty(), "{notes:?}");
+}
+
+fn boxed(low: u32, feeder: &str) -> String {
+    format!(
+        r#"arc 0.1.0
+use std/gear
+
+part drive {{
+  cad = {{ medium = [{{ of = "room", kind = "oil", high = -40 mm, low = -{low} mm }}] }}
+  room = block {{ length = 60 mm, width = 300 mm, height = 200 mm, cut = true }}
+  walls = block {{ length = 80 mm, width = 320 mm, height = 220 mm }}
+  join room on walls {{ at = 10 mm }}
+  big = gear {{ module = 3 mm, teeth = 40, width = 20 mm, bore = 30 mm }}
+  small = gear {{ module = 3 mm, teeth = 20, width = 20 mm, bore = 20 mm }}
+  join big on walls {{ at = 30 mm }}
+  join small on walls {{ at = 30 mm, across = 90 mm }}
+{feeder}
+}}
+"#
+    )
+}
+
+#[test]
+fn a_gear_pair_above_the_oil_fails_with_its_name_and_its_gap() {
+    let told = |text: &str| {
+        let (model, bodies) = solve(text);
+        super::dry(&model, &bodies)
+    };
+    let dry = told(&boxed(80, ""));
+    assert_eq!(dry.len(), 1, "{dry:?}");
+    let said = &dry[0].message;
+    assert!(
+        said.contains("drive.big") && said.contains("drive.small"),
+        "{said}"
+    );
+    assert!(said.contains("17.0 mm above"), "{said}");
+    assert!(told(&boxed(55, "")).is_empty());
+    let rolled = |around: u32| {
+        format!(
+            "  loose = lifter {{}}\n  join loose.body on big.rim {{ across = 75 mm, around = {around} deg }}\n"
+        )
+    };
+    let lifter = "\npart lifter {\n  brings = \"oil\"\n  body = tube { d = 24 mm, bore = 8 mm, length = 20 mm }\n}\n";
+    let fed = |around: u32| {
+        let text = boxed(80, &rolled(around));
+        told(&text.replace("\npart drive", &format!("{lifter}\npart drive")))
+    };
+    assert!(fed(270).is_empty(), "{:?}", fed(270));
+    assert_eq!(fed(90).len(), 1, "a roller above the oil brings none");
+    let lidded = boxed(80, "").replace(
+        "join room on walls { at = 10 mm }",
+        "join room on walls { at = 10 mm, across = -70 mm }",
+    );
+    assert_eq!(
+        told(&lidded).len(),
+        1,
+        "one wheel of the pair stands outside the room"
+    );
+}
+
+#[test]
+fn a_bevel_pair_and_a_helical_pair_need_oil_too() {
+    let box_of = |low: u32, gears: &str| {
+        format!(
+            "arc 0.1.0\nuse std/gear\nuse std/bevel\n\npart drive {{\n  cad = {{ medium = [{{ of = \"room\", kind = \"oil\", high = -40 mm, low = -{low} mm }}] }}\n  room = block {{ length = 260 mm, width = 300 mm, height = 300 mm, cut = true }}\n  walls = block {{ length = 280 mm, width = 320 mm, height = 320 mm }}\n  join room on walls {{ at = 10 mm }}\n{gears}}}\n"
+        )
+    };
+    let helical = "  big = gear_wheel { module = 3 mm, teeth = 40, width = 20 mm, bore = 30 mm, helix = 12 deg }\n  small = gear_wheel { module = 3 mm, teeth = 20, width = 20 mm, bore = 20 mm, helix = -12 deg }\n  join big on walls { at = 30 mm }\n  join small on walls { at = 30 mm, across = 91 mm }\n";
+    let bevel = "  pair = bevel_pair { module = 4 mm, pinion_teeth = 20, wheel_teeth = 30, pinion_bore = 20 mm, wheel_bore = 30 mm }\n  join pair.wheel on walls { at = 60 mm }\n";
+    let told = |low: u32, gears: &str| {
+        let (model, bodies) = solve(&box_of(low, gears));
+        super::dry(&model, &bodies).len()
+    };
+    assert_eq!((told(90, helical), told(50, helical)), (1, 0));
+    assert_eq!((told(90, bevel), told(50, bevel)), (1, 0));
+}
+
+#[test]
+fn a_rib_of_the_lid_ends_under_the_outside_of_the_lid() {
+    let boxes = [
+        (
+            "two shafts",
+            "first = { at = 0 mm, outside = 62 mm, room = 45 mm }, second = { at = 140 mm, outside = 85 mm, room = 110 mm }, inside = 80 mm, seat = 46 mm",
+        ),
+        (
+            "three shafts",
+            "first = { at = 0 mm, outside = 80 mm, room = 50 mm }, second = { at = 150 mm, outside = 100 mm, room = 130 mm }, third = { at = 350 mm, outside = 150 mm, room = 165 mm }, inside = 160 mm",
+        ),
+        (
+            "worm on top",
+            "first = { at = 0 mm, outside = 120 mm, room = 130 mm }, second = { at = 240 mm, outside = 200 mm, room = 160 mm }, inside = 250 mm, beside = { from = 130 mm, wide = 80 mm }, cross = { up = 200 mm, side = 70 mm, over = 110 mm, far = 90 mm, wide = 20 mm, wheel = 125 mm, half = 60 mm, tip = 40 mm, hold = 40 mm }",
+        ),
+    ];
+    for (name, given) in boxes {
+        let text = format!(
+            "arc 0.1.0\nuse std/casing\nuse std/lid\n\npart one {{\n  size = casing_size {{ {given} }}\n  lid = coaxial_lid {{ size = size }}\n}}\n"
+        );
+        let (model, bodies) = solve(&text);
+        let lid = bodies
+            .iter()
+            .find(|body| body.path.contains("lid"))
+            .unwrap();
+        let number = |path: &str| {
+            let node = model.root.find("size").unwrap();
+            let (at, key) = path.split_once('.').unwrap_or(("", path));
+            let value = if at.is_empty() {
+                node.fact(key)
+            } else {
+                node.fact(at).and_then(|one| one.field(key))
+            };
+            value
+                .and_then(arc_design::Value::number)
+                .map_or(0.0, |one| one.base)
+        };
+        let top = |x: f64, y: f64| {
+            let spans = lid.spans(V3::new(x, y, 1e4), -V3::Z);
+            1e4 - spans.first().map_or(1e4, |span| span.0)
+        };
+        let bounds = lid.bounds().unwrap();
+        let wall = number("wall");
+        let front = (bounds.high.y + bounds.low.y - number("inside")) / 2.0 - wall;
+        let mut ribs = 0;
+        for shaft in ["first.at", "second.at", "third.at"] {
+            for off in [-0.45_f64, 0.45] {
+                let x = off.mul_add(wall, number(shaft));
+                let (rib, roof) = (top(x, front - 0.5), top(x, front + wall / 2.0));
+                assert!(
+                    rib <= roof + 0.01,
+                    "{name}, {shaft}: the rib reaches {rib}, the lid {roof}"
+                );
+                ribs += usize::from(rib > number("flange") + 1.0);
+            }
+        }
+        assert!(ribs >= 4, "{name}: {ribs}");
+    }
 }

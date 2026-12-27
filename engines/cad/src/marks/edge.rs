@@ -21,6 +21,15 @@ pub(super) fn halved(found: &mut Vec<f64>) {
     }
 }
 
+pub(super) fn inner(list: &[f64], at: f64) -> f64 {
+    let Some(full) = list.last().copied() else {
+        return 0.0;
+    };
+    let wall = full - at;
+    let paired = wall > 1e-6 && wall < at && list.iter().any(|v| (v - wall).abs() < 1e-6);
+    if paired { wall } else { 0.0 }
+}
+
 pub(super) fn regular(points: &[Pair]) -> bool {
     let next = points.iter().cycle().skip(1);
     let mut sides = points
@@ -109,7 +118,7 @@ pub(crate) fn gathered(sizes: Vec<Size>) -> Vec<Size> {
             from,
             to,
             value,
-            hole: true,
+            hole,
             twins,
             label,
             own,
@@ -121,12 +130,13 @@ pub(crate) fn gathered(sizes: Vec<Size>) -> Vec<Size> {
         };
         let mine = bare(label);
         let same = |known: &&mut Size| {
-            matches!(known, Size::Round { value: other, from: a, to: b, hole: true, label: other_label, own: other_own, .. }
-                if (other - value).abs() < 5e-3
+            matches!(known, Size::Round { value: other, from: a, to: b, hole: other_hole, label: other_label, own: other_own, .. }
+                if other_hole == hole
+                    && (other - value).abs() < 5e-3
                     && (*b - *a).unit().dot((*to - *from).unit()).abs() > 1.0 - 1e-6
                     && (*from - *a).cross((*b - *a).unit()).size() > 1e-3
                     && bare(other_label) == mine
-                    && (!*own || !*other_own))
+                    && (!*hole || !*own || !*other_own))
         };
         let Some(Size::Round {
             twins: known,

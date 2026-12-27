@@ -204,6 +204,15 @@ fn interval_overlaps(used: &[(f64, f64)], (lo, hi): (f64, f64)) -> bool {
         .any(|&(u_lo, u_hi)| lo < u_hi - NEAR && u_lo < hi - NEAR)
 }
 
+fn lined<'d>(root: &'d Node, node: &Node, r: f64) -> Option<&'d str> {
+    let parent = parent_at(root, &node.path)?;
+    let size = parent.fact("bore").and_then(Value::number)?;
+    if r <= 1e-6 || (size.base / 2.0 - r).abs() > 1e-6 {
+        return None;
+    }
+    clean_fit(size.fit.as_deref()).or_else(|| fact_fit(parent, "bore_fit"))
+}
+
 fn seats<'d>(root: &'d Node, bodies: &[Body]) -> Vec<Seat<'d>> {
     let mut out = Vec::new();
     for (body, own) in bodies.iter().enumerate() {
@@ -244,6 +253,18 @@ fn seats<'d>(root: &'d Node, bodies: &[Body]) -> Vec<Seat<'d>> {
                     path: &node.path,
                 });
                 pushed = true;
+            }
+            if let Some(fit) = lined(root, node, low.1).filter(|_| !pushed && !leaf.cut) {
+                out.push(Seat {
+                    body,
+                    kind: SeatKind::Hole,
+                    from,
+                    way: leaf.pose.x,
+                    long,
+                    r: low.1,
+                    fit: Some(fit),
+                    path: &node.path,
+                });
             }
             if !pushed && leaf.cut && high.1 > 1e-6 && long > 1e-6 {
                 let fit = fact_fit(node, "bore_fit")

@@ -1,9 +1,11 @@
 mod mark;
+mod slide;
 
 use arc_design::{Node, Value};
 use arc_solid::{Body, Shape, V3};
 
 pub(super) use mark::{Count, Reach, RingMemo, balloons_cached, clamp_sheet, renumber, wishes};
+pub(super) use slide::slide_numbers;
 
 use super::Note;
 use super::order::Order;

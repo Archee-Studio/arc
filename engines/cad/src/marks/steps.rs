@@ -228,7 +228,14 @@ fn paired_recess(corners: &[Corner], all: &[f64]) -> Option<Vec<(f64, f64)>> {
 fn axial_stops(corners: &[Corner]) -> Vec<f64> {
     let blunt: Vec<f64> = pairs(corners)
         .filter(|pair| bevel(*pair).is_some())
-        .map(|(a, b)| if a.1 > b.1 { a.0 } else { b.0 })
+        .map(
+            |(a, b)| match (upright(corners, a.0), upright(corners, b.0)) {
+                (true, false) => b.0,
+                (false, true) => a.0,
+                _ if a.1 > b.1 => a.0,
+                _ => b.0,
+            },
+        )
         .collect();
     let mut all: Vec<f64> = corners.iter().map(|corner| corner.0).collect();
     all.sort_by(f64::total_cmp);

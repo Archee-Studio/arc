@@ -118,6 +118,36 @@ fn typst(text: Vec<u8>, out: &str) -> Result<(), String> {
     }
 }
 
+const LISTED: usize = 12;
+
+fn foreign(design: &Design) -> String {
+    let found = arc_dossier::strange(design);
+    if found.is_empty() {
+        return String::new();
+    }
+    let more = match found.len().saturating_sub(LISTED) {
+        0 => String::new(),
+        many => format!(" and {many} more"),
+    };
+    let listed: Vec<&str> = found.iter().take(LISTED).map(String::as_str).collect();
+    format!(
+        "note: {} of your texts are not in the language of the report: {}{more}\n    fix: write each text in the language of the report; name a value with `let labels = {{ value_name = \"...\" }}` in its part\n",
+        found.len(),
+        listed.join("; ")
+    )
+}
+
+fn easier(design: &Design) -> String {
+    let found = arc_dossier::easier(design);
+    if found.is_empty() {
+        return String::new();
+    }
+    format!(
+        "note: requirements this design lowers; say each as a decision with its price: {}\n    fix: try the next larger size first, and lower the requirement only if that costs more\n",
+        found.join("; ")
+    )
+}
+
 pub(super) fn write(
     file: &str,
     dossier: Dossier,
@@ -131,7 +161,12 @@ pub(super) fn write(
     } else {
         keep(out, &bytes).map_err(|err| format!("{out} cannot be written: {err}\n"))?;
     }
-    Ok(format!("{out}  {}\n", dossier.about()))
+    Ok(format!(
+        "{out}  {}\n{}{}",
+        dossier.about(),
+        foreign(design),
+        easier(design)
+    ))
 }
 
 pub(crate) fn source(

@@ -14,6 +14,16 @@ fn swap_overlaps(picks: &[Pick<'_>], i: usize, j: usize) -> bool {
     })
 }
 
+fn swap_strikes(picks: &[Pick<'_>], i: usize, j: usize) -> bool {
+    let hit = |own: &Pick<'_>, leader| own.form.struck(leader, own.center, own.side);
+    [i, j].into_iter().any(|slot| {
+        picks.get(slot).is_some_and(|pick| {
+            let mut all = picks.iter().enumerate();
+            all.any(|(other, c)| other != slot && (hit(pick, c.leader()) || hit(c, pick.leader())))
+        })
+    })
+}
+
 pub(super) fn untangle(picks: &mut [Pick<'_>], area: Box2) -> bool {
     let n = picks.len();
     if n < 2 {
@@ -97,4 +107,59 @@ pub(super) fn untangle(picks: &mut [Pick<'_>], area: Box2) -> bool {
         }
     }
     any
+}
+
+pub(super) fn met(leaders: &[(P2, P2)]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (i, one) in leaders.iter().enumerate() {
+        for (j, two) in leaders.iter().enumerate().skip(i + 1) {
+            if crossed(*one, *two) {
+                out.push((i, j));
+            }
+        }
+    }
+    out
+}
+
+fn traded<'w>(picks: &[Pick<'w>], (i, j): (usize, usize), area: Box2) -> Option<Vec<Pick<'w>>> {
+    let (one, two) = (picks.get(i)?, picks.get(j)?);
+    let onto = |own: &Pick<'w>, seat: &Pick<'w>| {
+        let along = seat.side.along(seat.center);
+        let rail = |pick: &Pick<'w>| seat.side.place(area, along, pick.form.out(seat.side));
+        let (from, to) = (rail(seat), rail(own));
+        Pick {
+            side: seat.side,
+            center: seat.center.shift(to.x - from.x, to.y - from.y),
+            ..own.clone()
+        }
+    };
+    let (one, two) = (onto(one, two), onto(two, one));
+    let mut next = picks.to_vec();
+    *next.get_mut(i)? = one;
+    *next.get_mut(j)? = two;
+    (!swap_overlaps(&next, i, j) && !swap_strikes(&next, i, j)).then_some(next)
+}
+
+pub(super) fn uncross(mut picks: Vec<Pick<'_>>, area: Box2) -> Vec<Pick<'_>> {
+    let weigh = |picks: &[Pick<'_>]| {
+        let leaders: Vec<(P2, P2)> = picks.iter().map(Pick::leader).collect();
+        let long: f64 = leaders.iter().map(|(a, b)| a.to(*b)).sum();
+        (met(&leaders), long)
+    };
+    let (mut pairs, mut long) = weigh(&picks);
+    while !pairs.is_empty() {
+        let trials = pairs.iter().filter_map(|pair| traded(&picks, *pair, area));
+        let best = trials
+            .map(|next| (weigh(&next), next))
+            .min_by(|((a, c), _), ((b, d), _)| a.len().cmp(&b.len()).then(c.total_cmp(d)));
+        let Some(((left, length), next)) = best else {
+            break;
+        };
+        let shorter = left.len() == pairs.len() && length < long - 1e-6;
+        if left.len() >= pairs.len() && !shorter {
+            break;
+        }
+        (pairs, long, picks) = (left, length, next);
+    }
+    picks
 }

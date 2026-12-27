@@ -24,8 +24,8 @@ part sheet {
     length = span,
     view = "left",
     outline = [
-      [0, 0],
-      [depth, 0],
+      [0 mm, 0 mm, bend_r + thick],
+      [depth, 0 mm, bend_r + thick],
       [depth, flange_h],
       [depth - thick, flange_h],
       [depth - thick, thick, bend_r],

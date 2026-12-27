@@ -57,7 +57,7 @@ use crate::thread::{self, Thread};
 use crate::tongue::Tongue;
 use crate::wrap::sheet_hint;
 pub use align::Around;
-use block::clamp_sheet;
+use block::{clamp_sheet, slide_numbers};
 pub(crate) use detail::clipped;
 pub use draft::Inputs;
 pub use fastener::regular_hex;
@@ -67,11 +67,11 @@ use order::Order;
 use own::settled;
 use pack::{Pack, Room};
 
-pub use note::Note;
 pub(crate) use note::SIZE_LEFT_OUT;
+pub use note::{ERROR, Note};
 use plan::{Cell, SHEETS};
 pub(crate) use plan::{extent, span};
-pub use whole::{Gap, Lack, Spin, drive, gaps, handed, numbered, shafts, tallied};
+pub use whole::{Gap, Lack, Spin, drive, gaps, handed, numbered, paged, shafts, tallied};
 
 struct View {
     name: String,
@@ -154,6 +154,8 @@ pub fn compose(design: &Design, bodies: &[Body], inputs: Inputs<'_>) -> (Sheet, 
             ),
         },
     );
+    slide_numbers(&mut sheet);
+    clamp_sheet(&mut sheet);
     notes.extend(unknown.into_iter().chain(wrong).map(Note));
     let mixed = clashes(&sheet).into_iter();
     let mut faults: Vec<Told> = mixed.map(|say| Told::fault("text", say)).collect();
@@ -291,8 +293,10 @@ fn lay(
     let style = Style::read(&design.root, &mut wrong);
     order.notes.extend(wrong.into_iter().map(Note));
     let many = bodies.len() > 1;
+    let mut whole: Vec<String> = Vec::new();
     if !quiet && only.is_none() && (many || (!bent && !chained && order.plate.is_none())) {
         let extra = draft::overall(bodies, &reach, &written);
+        whole = ledger::whole(&extra, bodies.len());
         sizes.extend(deal::uncovered(extra, &sizes));
     }
     if !quiet && many {
@@ -317,7 +321,17 @@ fn lay(
         }
     }
     let unseated = deal::seated(&mut views, fits, turn);
+    let fix = ledger::cut(extra.as_deref(), || {
+        let names: Vec<&str> = views.iter().map(|view| view.name.as_str()).collect();
+        hatch::mend(&design.root.path, &names, &unseated, &axle::axles(bodies))
+    });
+    let unseated: Vec<String> = unseated
+        .iter()
+        .map(|size| ledger::named(size).to_owned())
+        .collect();
+    let slices = deal::sliced(&sizes);
     let (mut lost, gone) = deal::hand_out(&mut views, sizes, &reach, alone);
+    deal::repeated(&mut views, &slices);
     if (!gone.is_empty() || full != reach) && !quiet && only.is_none() {
         lost.extend(deal::whole(&mut views, &reach, &written));
     } else {
@@ -327,9 +341,9 @@ fn lay(
         aside(body, views.iter_mut().flat_map(|view| &mut view.sizes));
     }
     let path = &order.root.path;
-    order.owed = ledger::seats(&unseated, &owners, path, extra.as_deref());
+    order.owed = ledger::seats(&unseated, &owners, path, &fix);
     order.owed.extend(ledger::sizes(&lost));
-    let lost = ledger::told(&unseated, &lost, extra.as_deref());
+    let lost = ledger::told(&unseated, &lost, &fix);
     order.told.extend(lost.map(|say| Told::fault(path, say)));
     let folded = views.iter().filter(|view| view.fold.is_some()).count();
     let sections = views.iter().filter(lettered).count() + folded;
@@ -463,6 +477,10 @@ fn lay(
         order.told.push(told);
         order.owed.push(gap);
     }
+    let lost = ledger::overall(&whole, &sheet.items);
+    order
+        .told
+        .extend(lost.map(|say| Told::fault(&order.root.path, say)));
     order.owed.extend(ledger::dropped(&views, &sheet.items));
     order
         .owed

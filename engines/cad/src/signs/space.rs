@@ -1,16 +1,19 @@
 use super::dots::Dots;
 use crate::check::crossing;
 use crate::flat::{Box2, Ink, P2, Path2};
-use crate::paper::Item;
+use crate::paper::{Item, Sign};
 use crate::sheet::{extent, span};
 
 const DIM_CROSS: f64 = 40.0;
+const FRAME_CROSS: f64 = 200.0;
 
 #[derive(Debug, Default)]
 pub(crate) struct Space {
     firm: Dots,
     soft: Dots,
     dims: Vec<(P2, P2)>,
+    leads: Vec<(P2, P2)>,
+    frames: Vec<Box2>,
     words: Vec<Box2>,
     tables: Vec<Box2>,
 }
@@ -61,6 +64,7 @@ impl Space {
                 for pair in lead.points.windows(2) {
                     if let [a, b] = *pair {
                         self.soft.extend(beads(&Path2::Line(a, b)));
+                        self.leads.push((a, b));
                     }
                 }
             }
@@ -68,6 +72,13 @@ impl Space {
             Item::Fill(points) => self.firm.extend(points.iter().copied()),
             Item::Sign(sign) => {
                 let placed = sign.placed();
+                let body = Sign {
+                    leads: Vec::new(),
+                    ..(**sign).clone()
+                };
+                if !body.tags.is_empty() {
+                    self.frames.extend(extent(&body.placed()));
+                }
                 if sign.grid.is_some()
                     && let Some(area) = extent(&placed)
                 {
@@ -105,7 +116,10 @@ impl Space {
         {
             return None;
         }
-        Some(count(self.soft.all.iter().filter(|p| wide.holds(**p))))
+        let mut leads = self.leads.iter().map(|(a, b)| Path2::Line(*a, *b));
+        let struck = leads.any(|lead| beads(&lead).iter().any(|p| area.holds(*p)));
+        let soft = count(self.soft.all.iter().filter(|p| wide.holds(**p)));
+        Some(if struck { soft + FRAME_CROSS } else { soft })
     }
 
     pub(super) fn crossed(&self, points: &[P2], skip: f64) -> Option<f64> {
@@ -134,13 +148,23 @@ impl Space {
                 sum + count(
                     self.dims
                         .iter()
+                        .chain(&self.leads)
                         .filter(|dim| crossing(&seg, dim).is_some_and(|at| at.to(start) > skip)),
                 )
             });
-        Some(DIM_CROSS.mul_add(dim_hits, 4.0f64.mul_add(near(&self.firm), near(&self.soft))))
+        let struck = |frame: &&Box2| own.iter().any(|p| frame.holds(*p));
+        let frames = FRAME_CROSS * count(self.frames.iter().filter(struck));
+        Some(
+            frames
+                + DIM_CROSS.mul_add(dim_hits, 4.0f64.mul_add(near(&self.firm), near(&self.soft))),
+        )
     }
 }
 
 fn count<T>(items: impl Iterator<Item = T>) -> f64 {
     items.fold(0.0, |sum, _| sum + 1.0)
 }
+
+#[cfg(test)]
+#[path = "space.test.rs"]
+mod tests;

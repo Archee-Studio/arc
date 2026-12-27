@@ -208,11 +208,15 @@ fn margin_of(check: &Check) -> Option<Margin<'_>> {
     })
 }
 
+fn told(check: &Check, slack: f64) -> bool {
+    slack > EPS || !check.file.starts_with("std/")
+}
+
 fn tightest(design: &Design, limit: usize) -> Vec<Margin<'_>> {
     let mut margins: Vec<Margin<'_>> = design
         .checks
         .iter()
-        .filter_map(margin_of)
+        .filter_map(|check| margin_of(check).filter(|one| told(check, one.abs)))
         .filter(|m| m.pct <= TIGHT_PCT + EPS)
         .collect();
     margins.sort_by(|a, b| {
@@ -308,7 +312,8 @@ fn ranked_from_detail(path: &str, detail: &str, source: &'static str) -> Option<
 pub(crate) fn rank(design: &Design, verdicts: &[Verdict], limit: usize) -> Vec<RankedMargin> {
     let mut rows = Vec::new();
     for check in design.checks.iter().filter(|c| c.pass) {
-        if let Some(row) = ranked_from_detail(&check.path, &check.detail, "check") {
+        let row = ranked_from_detail(&check.path, &check.detail, "check");
+        if let Some(row) = row.filter(|row| told(check, row.delta)) {
             rows.push(row);
         }
     }

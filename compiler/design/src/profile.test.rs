@@ -247,3 +247,29 @@ fn gap_3_builtin_2d_profiles_produce_valid_outlines() {
     assert!(eval_err("rect(40 mm, 20 mm, 15 mm)").contains("corner radius"));
     assert!(eval_err("stadium(10 mm, 20 mm)").contains("at least its width"));
 }
+
+#[test]
+fn atan2_covers_four_quarters_and_refuses_the_origin() {
+    for (text, degrees) in [
+        ("atan2(1 mm, 1 mm)", 45.0),
+        ("atan2(1 mm, -1 mm)", 135.0),
+        ("atan2(-3 N, 0 N)", -90.0),
+        ("atan2(0 mm, -2 mm)", 180.0),
+    ] {
+        let angle = eval(text).number().expect(text).base.to_degrees();
+        assert!((angle - degrees).abs() < 1e-9, "{text} gave {angle}");
+    }
+    assert!(eval_err("atan2(1 mm, 2 N)").contains("different kinds of units"));
+    assert!(eval_err("atan2(0 mm, 0 mm)").contains("no angle"));
+}
+
+#[test]
+fn acceleration_is_a_kind_and_speed_points_to_velocity() {
+    let text = "arc 0.1.0\n\npart load {\n  in m: mass\n  in a: acceleration\n  pull = m * a\n}\n\npart use {\n  l = load { m = 2 kg, a = 5 m/s^2 }\n}\n";
+    assert!(build(text).is_ok());
+    let wrong =
+        build(&text.replace("a = 5 m/s^2", "a = 5 m/s")).expect_err("a speed is no acceleration");
+    assert!(format!("{wrong:?}").contains("acceleration"), "{wrong:?}");
+    let speed = build(&text.replace("a: acceleration", "a: speed")).expect_err("speed is no kind");
+    assert!(format!("{speed:?}").contains("velocity"), "{speed:?}");
+}

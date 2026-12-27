@@ -614,6 +614,11 @@ fn format_text_capped(report: &PickReport) -> String {
         }
         out.push_str(&line);
     }
+    if report.hits.is_empty() {
+        out.line(format_args!(
+            "next: nothing is that near. The point is sheet mm from the lower left of the paper; a place printed by `arc verify` is in a view, so read it with `arc read FILE view1@X,Y`, or add `--nearest`"
+        ));
+    }
     out
 }
 

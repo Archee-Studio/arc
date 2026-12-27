@@ -95,7 +95,12 @@ impl<'d> Chapter<'_, '_, '_, 'd> {
         let key = one.key();
         let last = key.1.rsplit('.').next().unwrap_or_default().to_owned();
         let value = one.value().unwrap_or(&one.place.fact.value);
-        self.signs.add(key.clone(), one.place.node, (&last, value));
+        self.signs.add(
+            key.clone(),
+            one.place.node,
+            (&last, value),
+            &mut self.book.signs,
+        );
         let found = self.signs.get(&key).cloned();
         found.unwrap_or(Math::Text(last))
     }
@@ -151,7 +156,8 @@ impl<'d> Chapter<'_, '_, '_, 'd> {
                 .filter(|fact| stated(node, &fact.name).is_some());
             for fact in stated {
                 let key = (node.path.clone(), fact.name.clone());
-                self.signs.add(key, node, (&fact.name, &fact.value));
+                self.signs
+                    .add(key, node, (&fact.name, &fact.value), &mut self.book.signs);
             }
         }
     }
@@ -320,14 +326,7 @@ impl<'d> Chapter<'_, '_, '_, 'd> {
             next.extend(words.filter(|one| matches!(one.fact.value, Value::Text(_))));
         }
         all.sort_by_key(|text| std::cmp::Reverse(text.len()));
-        let told = all.iter().fold(text.clone(), |told, piece| {
-            let known = speech.known(piece.trim());
-            known.map_or_else(
-                || told.clone(),
-                |known| speech.swap(&told, piece.trim(), known),
-            )
-        });
-        let told = speech.decimals(&told);
+        let told = speech.retold(text, &all);
         let title = capital(&self.book.say("Decision"));
         self.book.add(Piece::Choice(Choice {
             title,
@@ -548,6 +547,11 @@ pub(super) fn chapter<'d>(
     }
     for one in figure::figures(inputs.design, inputs.bodies, &head.node.path) {
         chapter.book.figure(one.title, one.drawing);
+    }
+    for one in head.nodes().skip(1) {
+        if let Some(one) = figure::loaded(inputs.design, one) {
+            chapter.book.figure(one.title, one.drawing);
+        }
     }
     chapter.summary();
     reach.loops

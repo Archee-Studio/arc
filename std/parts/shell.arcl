@@ -22,7 +22,9 @@ part casing_base {
   let stick_cut = { of = "stick_lug", view = "front", outline = [
     [-28 mm, 48 mm], [26 mm, 52 mm], [0.7 * reach, 28 mm], [0.95 * reach, -20 mm], [0.85 * reach, -sole / 2 - 18 mm], [reach, -sole - 4 mm], [-28 mm, -sole - 4 mm]] }
   let drain_cut = { of = "drain", view = "front", r = 30 mm }
+  let axes = if(size.pair > 0 and size.count > 0, ["walls.side4", "bore_one", "bore_two", "bore_three"], if(size.pair > 0, ["walls.side4", "bore_one", "bore_two"], if(size.count > 0, ["walls.side4", "bore_one", "bore_three"], ["walls.side4", "bore_one"])))
   cad = {
+    dims = [{ length = axes, side = "below" }]
     kind = "cast", cast = "R" + size.corner.inner / 1 mm + ", draft " + size.corner.slope / 1 deg + "°"
     open = if(size.coaxial == 1, [
       { of = "foot", view = "left", at = (size.right - size.left) / 2 - size.foot_in, outline = [
@@ -132,6 +134,8 @@ part casing_base {
   sight_boss = cylinder { d = sight.size.boss_d, length = sight.size.boss, view = "left", start_fillet = 2 mm }
   join sight_boss on walls.left { bottom = h - size.sight_at, back = size.fluid_at, pitch = [30 mm, 0 mm], count = [size.sights, 1] }
   join sight.recess in sight_boss.end
+  oil_axle = cylinder { d = 20 mm, length = w, cut = true, cad = { thread = { size = "M20", pitch = 1.5 mm } } }
+  join oil_axle in walls.start { left = size.oiler_at - size.left, top = size.oiler.down, pitch = [30 mm, 0 mm], count = [size.oilers, 1] }
   stick = cylinder { d = 12 mm, length = (18 mm + w) * sqrt(2) + 8 mm, cut = true, cad = { thread = { size = "M12", pitch = 1.25 mm } } }
   join stick in stick_lug.side2 { at = 15 mm, across = 18 mm * sqrt(2) }
   let foot_r = min(r, 6 mm)

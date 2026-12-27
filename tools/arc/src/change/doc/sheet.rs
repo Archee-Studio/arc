@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 use std::path::Path;
+use std::sync::{Arc, OnceLock};
 
 use acadrust::{CadDocument, DwgReader, DwgWriter, DxfReader, DxfWriter, EntityType, Handle};
 
@@ -32,6 +33,9 @@ impl Form {
 pub(in crate::change) struct Sheet {
     pub(in crate::change) doc: CadDocument,
     was: CadDocument,
+    first: Arc<OnceLock<Vec<u8>>>,
+    #[cfg(feature = "coordinator")]
+    lines: Arc<OnceLock<Option<raw::lines::Lines>>>,
     bytes: Vec<u8>,
     form: Form,
     pub(in crate::change) unread: usize,
@@ -192,11 +196,24 @@ impl Sheet {
         }
         Ok(Self {
             was: doc.clone(),
+            first: Arc::default(),
+            #[cfg(feature = "coordinator")]
+            lines: Arc::default(),
             doc,
             bytes,
             form,
             unread,
         })
+    }
+
+    #[cfg(feature = "coordinator")]
+    pub(super) fn single_line(&self, previous: Handle, handle: Handle) -> Option<Self> {
+        let lines = self
+            .lines
+            .get_or_init(|| raw::lines::Lines::index(&self.bytes))
+            .as_ref()?;
+        let bytes = lines.single(&self.bytes, previous.value(), handle.value())?;
+        Self::read(bytes, Form::Dxf).ok()
     }
 
     pub(in crate::change) const fn form(&self) -> Form {
@@ -226,14 +243,15 @@ impl Sheet {
             .filter(|handle| !touched.contains(handle))
             .count();
         let doc = pruned(&self.was, &self.doc);
-        let now = written(&doc)?;
+        let spliced = self.form == Form::Dxf && to == Form::Dxf;
+        let (now, before) = rayon::join(|| written(&doc), || spliced.then(|| self.first()));
+        let now = now?;
         let now = Made {
             bytes: &now,
             next: doc.next_handle(),
         };
-        let spliced = self.form == Form::Dxf && to == Form::Dxf;
-        let bytes = if spliced {
-            self.splice(&now)?
+        let bytes = if let Some(before) = before {
+            self.splice(before?, &now)?
         } else if to == Form::Dwg {
             DwgWriter::write_to_vec(&doc)
                 .map_err(|err| format!("the drawing cannot be written: {err}"))?
@@ -256,10 +274,17 @@ impl Sheet {
         })
     }
 
-    fn splice(&self, now: &Made<'_>) -> Found<Vec<u8>> {
-        let before = written(&self.was)?;
+    fn first(&self) -> Found<&[u8]> {
+        if let Some(held) = self.first.get() {
+            return Ok(held);
+        }
+        let made = written(&self.was)?;
+        Ok(self.first.get_or_init(|| made))
+    }
+
+    fn splice(&self, before: &[u8], now: &Made<'_>) -> Found<Vec<u8>> {
         let before = Made {
-            bytes: &before,
+            bytes: before,
             next: self.was.next_handle(),
         };
         let bytes = raw::splice(&self.bytes, &before, now, &self.ahead())?;

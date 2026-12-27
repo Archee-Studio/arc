@@ -1,6 +1,5 @@
 mod arc;
 mod boxes;
-#[cfg(not(target_arch = "wasm32"))]
 mod bvh;
 mod error;
 mod fillet;

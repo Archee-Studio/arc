@@ -60,3 +60,14 @@ fn cad_audit_codes_return_actionable_hits() {
         );
     }
 }
+
+#[test]
+fn a_limit_keeps_the_first_lines_and_says_how_many_were_left() {
+    let text = "a\nb\nc\nd\n".to_owned();
+    assert_eq!(super::limited(text.clone(), None), text);
+    assert_eq!(super::limited(text.clone(), Some(4)), text);
+    assert_eq!(
+        super::limited(text, Some(2)),
+        "a\nb\n... 2 more lines; leave out --limit to see them\n"
+    );
+}

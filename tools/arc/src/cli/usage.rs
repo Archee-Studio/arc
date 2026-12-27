@@ -222,6 +222,12 @@ fn strip_invalid_for(args: &[String], owner: &Command, keep_flag: &str) -> Vec<S
 fn elsewhere(args: &[String], top: &Command, verb: usize, bad: &str) -> Option<Mend> {
     let name = args.get(verb)?;
     let current = top.find_subcommand(name)?;
+    if name == "query" && bad == "--part" {
+        let plain: Vec<String> = args.iter().filter(|arg| *arg != bad).cloned().collect();
+        if parsed(&plain).is_ok() {
+            return Some(told("`arc query` takes the part without a flag", &plain));
+        }
+    }
     let owners: Vec<&Command> = top
         .get_subcommands()
         .filter(|other| other.get_name() != name)
@@ -400,6 +406,14 @@ fn clash(args: &[String], top: &Command, err: &clap::Error) -> Mend {
             &rest,
         );
     }
+    if pair.contains(&"--package") && pair.contains(&"--to") {
+        let rest = without(args, "--to", kind_of(command, "--to"));
+        let note = format!(
+            "note: --package writes the package, so --to is left out; run it as a second call for the files; ran `{}`\n",
+            line(&rest)
+        );
+        return Mend::Again { args: rest, note };
+    }
     let kind = |name: &str| {
         if takes(command, name) {
             Flag::Valued
@@ -414,6 +428,14 @@ fn clash(args: &[String], top: &Command, err: &clap::Error) -> Mend {
         line(&first),
         line(&second)
     ))
+}
+
+fn kind_of(command: &Command, name: &str) -> Flag {
+    if takes(command, name) {
+        Flag::Valued
+    } else {
+        Flag::Bare
+    }
 }
 
 fn swapped(arg: &str, given: &str, near: &str) -> String {

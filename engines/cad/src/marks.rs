@@ -33,7 +33,7 @@ pub(crate) use feature::few;
 pub(crate) use form::{Form, filled};
 pub(crate) use measure::{Base, Role, Size, measure, reach, round_the_axis};
 pub(crate) use pick::Input;
-pub(crate) use place::{Frame, annotate, annotate_assembly, crosses, shows};
+pub(crate) use place::{Frame, annotate, annotate_assembly, apart, crosses, shows};
 pub(crate) use plate::Plate;
 pub(crate) use say::Written;
 pub(crate) use spread::{Scene, Sketch, reading_with, shifted, spots, spots_with};

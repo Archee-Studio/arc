@@ -1,4 +1,4 @@
-use arc_design::{Design, Node, Value};
+use arc_design::{Design, Node, Value, item_number};
 
 use super::kind::Kind;
 use super::{cad, put, told};
@@ -214,21 +214,10 @@ fn number(root: &Node) -> Option<&str> {
     Some(number.trim()).filter(|number| !number.is_empty())
 }
 
-fn derived(whole: &str, item: usize) -> String {
-    let head = whole.trim_end_matches(|c: char| c.is_ascii_digit());
-    let tail = whole.get(head.len()..).unwrap_or("");
-    if !tail.is_empty() && tail.bytes().all(|digit| digit == b'0') {
-        return format!("{head}{item:0width$}", width = tail.len());
-    }
-    let mark = whole.chars().rev().find(|c| !c.is_alphanumeric());
-    format!("{whole}{}{item:02}", mark.unwrap_or('-'))
-}
-
 pub fn numbered(whole: &Design, part: &mut Design, item: impl FnOnce() -> Option<usize>) {
-    if number(&part.root).is_some() {
-        return;
-    }
-    let Some(from) = number(&whole.root) else {
+    let from = number(&whole.root);
+    let own = number(&part.root).map(str::to_owned);
+    let Some(made) = from.and_then(|from| item_number(Some(from), own.as_deref(), item())) else {
         return;
     };
     let mut title = match part.root.hint("cad", "title") {
@@ -236,8 +225,7 @@ pub fn numbered(whole: &Design, part: &mut Design, item: impl FnOnce() -> Option
         Some(_) => return,
         None => Vec::new(),
     };
-    let Some(item) = item() else { return };
-    put(&mut title, "number", Value::Text(derived(from, item)));
+    put(&mut title, "number", Value::Text(made));
     if cad(&mut part.root).is_none() {
         told(&mut part.root, "cad", Value::Record(Vec::new()));
     }
@@ -271,6 +259,31 @@ pub fn tallied(part: &mut Design, copies: Option<usize>, mass: Option<f64>) {
     if found.is_empty() || title.iter().any(|(name, _)| name == "rows") {
         return;
     }
+    if cad(&mut part.root).is_none() {
+        told(&mut part.root, "cad", Value::Record(Vec::new()));
+    }
+    if let Some(fields) = cad(&mut part.root) {
+        put(fields, "title", Value::Record(over(found, title)));
+    }
+}
+
+pub fn paged(part: &mut Design, page: usize, pages: usize) {
+    let found = vec![
+        ("page".to_owned(), Value::Text(page.to_string())),
+        ("pages".to_owned(), Value::Text(pages.to_string())),
+    ];
+    let title = match crate::wrap::sheet_hint(&part.root, "title").cloned() {
+        None => Vec::new(),
+        Some(Value::Record(title)) if !title.iter().any(|(name, _)| name == "rows") => title,
+        Some(Value::Text(name)) => vec![("name".to_owned(), Value::Text(name))],
+        Some(Value::List(list)) => {
+            let names = crate::sheet::title::FIELDS
+                .iter()
+                .map(|name| (*name).to_owned());
+            names.zip(list).collect()
+        }
+        Some(_) => return,
+    };
     if cad(&mut part.root).is_none() {
         told(&mut part.root, "cad", Value::Record(Vec::new()));
     }

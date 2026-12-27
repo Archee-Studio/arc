@@ -104,6 +104,9 @@ pub(crate) fn far(body: Option<&Body>, sizes: &mut [Size], written: &Written) {
                 let middle = around.middle();
                 let rest = rest(leaf, middle, way, (off(low), off(high)))?;
                 let core = middle - way * off(middle);
+                if !rest.out && !body.is_some_and(|body| body.contains(core)) {
+                    return None;
+                }
                 let across = core - way * f64::midpoint(rest.edge, rest.round);
                 let twin = body.is_some_and(|body| !body.contains(across));
                 let whole = rest.edge + if twin { rest.edge } else { rest.round };

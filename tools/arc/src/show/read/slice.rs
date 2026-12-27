@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 use crate::help::card;
 use crate::lift;
 use crate::show::read;
+use crate::show::read::Words;
 
 #[derive(Group)]
 pub(crate) struct FilterArgs {
@@ -30,7 +31,7 @@ pub(crate) struct FilterArgs {
         value_delimiter = ',',
         value_name = "WORDS",
         conflicts_with_all = ["since", "out"],
-        help = "Keep only rows or source lines holding one of these words, any case"
+        help = "Keep only rows or source lines holding one of these words or matching a pattern such as `^plan\\.(belt|worm)`, any case"
     )]
     pub(crate) like: Vec<String>,
     #[arg(
@@ -164,14 +165,6 @@ fn declared_symbols(text: &str) -> Vec<&str> {
     found
 }
 
-pub(crate) fn match_terms(like: &[String]) -> Vec<String> {
-    like.iter()
-        .flat_map(|item| item.split('|'))
-        .map(|part| part.trim().to_lowercase())
-        .filter(|part| !part.is_empty())
-        .collect()
-}
-
 pub(crate) fn filter_source(
     text: &str,
     offset: usize,
@@ -182,22 +175,26 @@ pub(crate) fn filter_source(
         Some(spec) => Some(parse_lines(spec)?),
         None => None,
     };
-    let words = match_terms(like);
+    let words = Words::new(like);
     if range.is_none() && words.is_empty() {
         return Ok(text.to_owned());
     }
     let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::new();
+    let mut range = range;
     if let Some((start, end)) = range
         && !lines.is_empty()
         && start > lines.len()
     {
-        return Err(format!(
-            "--lines {start}:{end} is past end of file ({} lines)\n    fix: pass --lines 1:{}\n",
+        let span = end.saturating_sub(start).min(lines.len() - 1);
+        let first = lines.len() - span;
+        out.line(format_args!(
+            "[the file has {} lines, so {start}:{end} is past its end; these are lines {first}:{}]",
             lines.len(),
             lines.len()
         ));
+        range = Some((first, lines.len()));
     }
-    let mut out = String::new();
     for (idx, line) in lines.into_iter().enumerate() {
         let rel = idx + 1;
         if let Some((start, end)) = range
@@ -209,8 +206,7 @@ pub(crate) fn filter_source(
             out.line(format_args!("{line}"));
             continue;
         }
-        let lower = line.to_lowercase();
-        if words.iter().any(|word| lower.contains(word.as_str())) {
+        if words.hit(line) {
             out.line(format_args!("{}: {line}", offset + idx));
         }
     }

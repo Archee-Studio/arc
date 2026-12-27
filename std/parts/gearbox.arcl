@@ -6,6 +6,7 @@ use std/casing
 use std/shell
 use std/layout
 use std/lid
+use std/lubricate
 use std/hole
 use std/inline
 use std/accessory
@@ -13,27 +14,26 @@ use std/key
 use std/material
 use std/pin
 use std/roller
+use std/shoulder
 use std/sight
 use std/spline
 use std/support
+use std/undercut
 
 part split_housing {
-  about = "a split gearbox housing (casing) for one to three parallel shafts with its base, lid, bolts, spring washers, nuts, taper pins, jack screw, window with cover, vent, drain plug and a dipstick, level plug or sight. Give each shaft as { at, outside, room }; put a closed_end or open_end on size.width, see arc --skill kit. Join a shaft on base.bore_one, base.bore_two or base.bore_three, which start at the front face"
+  about = "a split gearbox housing (casing) for one to three parallel shafts with its base, lid, bolts, spring washers, nuts, taper pins, jack screw, window with cover, vent, drain plug and a dipstick, level plug or sight, and an oil wheel where a pair of teeth stays above the oil. Give each shaft as { at, outside, room }; put a closed_end or open_end on size.width, see arc --skill kit. Join a shaft on base.bore_one, base.bore_two or base.bore_three, which start at the front face"
   in size: part
 
-  let b1 = { of = "base.bore_one", view = "front" }
-  let b2 = if(size.pair > 0, { of = "base.bore_two", view = "front" }, b1)
+  let tall_cut = { of = "tall", view = "left" }
   cad = {
     views = ["section", "front", "left"]
     open = [
-      b1,
-      if(size.worms > 0, { of = "lid.cross_boss", view = "front" }, b2),
-      if(size.count > 0, { of = "base.bore_three", view = "front" }, b2),
-      if(size.fluid, { of = "base.room", view = "front", half = "bottom", span = 0.55, pad = 4 mm }, b1),
-      if(size.fluid, { of = "base.drain_boss", view = "front", r = max(2 * size.row.plug_d, 36 mm) }, b1),
-      if(size.sticks > 0, { of = "stick", view = "front", r = max(size.stick_depth * 0.65, 48 mm) }, if(size.levels > 0, { of = "base.level_boss", view = "front" }, b1)),
-      if(size.fluid, { of = "lid.pad", view = "front", half = "top", span = 0.9, pad = 6 mm }, b1),
-      { of = "tall", view = "left" },
+      if(size.worms > 0, { of = "lid.cross_boss", view = "front" }, tall_cut),
+      if(size.fluid, { of = "base.room", view = "front", half = "bottom", span = 0.55, pad = 4 mm }, tall_cut),
+      if(size.fluid, { of = "base.drain_boss", view = "front", r = max(2 * size.row.plug_d, 36 mm) }, tall_cut),
+      if(size.sticks > 0, { of = "stick", view = "front", r = max(size.stick_depth * 0.65, 48 mm) }, if(size.levels > 0, { of = "base.level_boss", view = "front" }, tall_cut)),
+      if(size.fluid, { of = "lid.pad", view = "front", half = "top", span = 0.9, pad = 6 mm }, tall_cut),
+      tall_cut,
     ]
     medium = if(size.fluid, [{ of = "base.room", kind = "oil", mode = "bath", high = -size.oil_high, low = -size.oil_low }], false)
   }
@@ -92,43 +92,17 @@ part split_housing {
   join level in base.level_boss.end { lift = level.proud + level_ring.thick, count = size.levels }
   sight = oil_sight { window = size.sight }
   join sight.glass.dome on base.sight_boss.end { count = size.sights }
-}
-
-part window_gasket {
-  in opening: length
-  in inside: length
-  dossier = { why = "the gasket keeps the oil and dust from passing under the cover" }
-
-  name = "Gasket " + opening / 1 mm + " x " + inside / 1 mm
-  material = "NBR"
-  size = inspection_size { opening = opening }
-  adjusts = true
-  sheet = block { length = size.length, width = size.width, height = 2 mm }
-  room = block { length = size.long, width = min(size.wide, inside), height = 2 mm, cut = true }
-  join room in sheet.top { centred = true }
-  let d = if(size.screw == "M6", 6.6 mm, if(size.screw == "M8", 9 mm, 11 mm))
-  holes = hole { d = d, depth = 2 mm }
-  ends = hole { d = d, depth = 2 mm }
-  join holes in sheet.top { at = size.long_at, across = [-size.across / 2, size.across / 2] }
-  join ends in sheet.top { at = size.end_at }
-}
-
-part spacer_sleeve {
-  in d: length
-  in bore: length
-  in length: length
-  name = "Spacer " + bore / 1 mm + " x " + length / 1 mm
-  material = "C45"
-  body = tube { d = d, bore = bore, length = length }
+  oiler = oil_wheel { size = size.oiler, middle = size.oiler_side, wide = size.oiler_wide, wall = size.wall }
+  join oiler.plug.head in base.walls.start { left = size.oiler_at - size.left, top = size.oiler.down, lift = oiler.plug.proud + 2 mm, pitch = [30 mm, 0 mm], count = [size.oilers, 1] }
 }
 
 part gear_shaft {
-  about = "a whole gearbox shaft line in a split_housing: the stepped shaft with its keys, two bearings, oil rings, covers, shims, seals and screws, every length taken from the housing. hub and hub_d are the wheel it carries, next the second wheel of a middle shaft; drive is front, back, both or none: the side where an end sticks out. Give sized from a shaft_plan and bearing, seats, keys or splines and end come from the loads. Places for shaft_loads count from the middle of the back bearing: span, at_one, at_next, at_end. Join shaft.back on base.bore_one with at = start; wheels are bored to one_bore and next_bore (under the root of a spline until it is cut) and their keyways sit by = key_d. The first goes on shaft.one with at = -2 mm, the second on shaft.two with no at: any other place leaves a gap to the oil ring and nothing holds the shaft"
+  about = "a whole gearbox shaft line in a split_housing: the stepped shaft with its keys, two bearings, oil rings, covers, shims, seals and screws, every length taken from the housing. hub and hub_d are the wheel it carries, next the second wheel of a middle shaft; drive is front, back, both or none: the side where an end sticks out. Give sized from a shaft_plan and bearing, seats, keys or splines and end come from the loads. Places for shaft_loads count from the middle of the back bearing: span, at_one, at_next, at_end. Join shaft.back on base.bore_one with at = start; wheels are bored to one_bore and next_bore (under the root of a spline until it is cut) and their keyways take d = hub_d and d = next_d: each key has the section of its own seat, all in one line. The first goes on shaft.one with at = -2 mm, the second on shaft.two with no at: any other place leaves a gap to the oil ring and nothing holds the shaft"
   in housing: part
   in sized = {
     size = "", taper = false, hub = 0 mm, hub_d = 0 mm, keys = 1, next = 0 mm, next_d = 0 mm, next_keys = 1, from = 10 mm, collar = 8 mm
     drive = "none", end_d = 0 mm, end_length = 0 mm, end_keys = 1, spline = "", next_spline = "", end_spline = "", fit = "k6", next_fit = "k6", inside = 0 mm, span = 0 mm, depth = 1 m
-    steel = "C45", state = "usual"
+    steel = "C45", state = "usual", torque = 0 Nm, speed = 0 rpm
   } assumed "no loads given, so nothing shows that this shaft, its bearings and keys hold; give sized from a shaft_plan"
   in size = sized.size
   in taper = sized.taper
@@ -161,6 +135,8 @@ part gear_shaft {
   d = if(taper, cone.d, ball.d)
   outside = if(taper, cone.outside, ball.outside)
   width = if(taper, cone.width, ball.width)
+  torque = sized.torque
+  speed = sized.speed
   let oil = 10 mm
   inset = housing.depth - oil - width
   sides = shoulder_size { d = d, outside = outside }
@@ -200,21 +176,21 @@ part gear_shaft {
   check from > 0 mm and from + hub + collar + next < housing.inside, "the wheels leave no room for the oil rings inside the housing"
   check drive == "none" or (end_d > 0 mm and end_d < d and end_length > 0 mm), "give the shaft end a diameter under the bearing seat, and a length"
 
-  key_d = max(hub_d, if(next > 0 mm, next_d, 0 mm))
+  key_d = if(next > 0 mm, next_d, hub_d)
   shaft = line_shaft {
     title = title
     d = d, hub_d = hub_d, hub = hub, step_d = step_d, collar = collar, next = next, next_d = next_d
     back_length = hub_at + 2 mm - start, front_length = stop - hub_end + if(next > 0 mm, 2 mm, 0 mm)
     front_out = front_open, back_out = back_open, end_d = max(end_d, 10 mm), end_length = max(end_length, 20 mm)
-    keys = keys, next_keys = next_keys, end_keys = end_keys, key_d = key_d, spline = spline, next_spline = next_spline, end_spline = end_spline, fit = fit, next_fit = next_fit
+    keys = keys, next_keys = next_keys, end_keys = end_keys, spline = spline, next_spline = next_spline, end_spline = end_spline, fit = fit, next_fit = next_fit
     material = sized.steel, state = sized.state
   }
-  key = key { d = hub_d, length = shaft.key_length, by = key_d }
+  key = key { d = hub_d, length = shaft.key_length }
   join key in shaft.one.side { at = shaft.key_at, lift = key.proud, count = keys }
-  next_key = key { d = next_d, length = shaft.next_key_length, by = key_d }
+  next_key = key { d = next_d, length = shaft.next_key_length }
   join next_key in shaft.two.side { at = shaft.key_at, lift = next_key.proud, count = two * next_keys }
-  end_key = key { d = max(end_d, 10 mm), length = shaft.end_key_length, open = "near", by = key_d }
-  other_key = key { d = max(end_d, 10 mm), length = shaft.end_key_length, open = "far", by = key_d }
+  end_key = key { d = max(end_d, 10 mm), length = shaft.end_key_length, open = "near" }
+  other_key = key { d = max(end_d, 10 mm), length = shaft.end_key_length, open = "far" }
   join end_key in shaft.back_end.side { lift = end_key.proud, count = if(back_open, end_keys, 0) }
   join other_key in shaft.front_end.side { at = shaft.end_key_from, lift = other_key.proud, count = if(front_open, end_keys, 0) }
 
@@ -274,7 +250,6 @@ part line_shaft {
   in keys = 1
   in next_keys = 1
   in end_keys = 1
-  in key_d = hub_d
   in spline = ""
   in next_spline = ""
   in end_spline = ""
@@ -283,9 +258,16 @@ part line_shaft {
   in material = "C45"
   in state = "usual"
 
-  name = title + " " + hub_d / 1 mm + " x " + (back_length + front_length + hub + collar + next) / 1 mm
+  let ends = if(front_out, end_length, 0 mm) + if(back_out, end_length, 0 mm)
+  name = title + " " + hub_d / 1 mm + " x " + (back_length + hub - 2 mm + collar + if(next > 0 mm, two_length, 0 mm) + front_length + ends) / 1 mm
   heat = treatment { name = material, state = state }
-  cad = { whole = true, kind = "turned" }
+  drawn = shaft_marks {
+    d = d, hub_d = hub_d, next_d = next_d, end_d = end_d, twin = next > 0 mm, back_out = back_out, front_out = front_out
+    keyed = spline == "", next_keyed = next_spline == "", end_keyed = end_spline == ""
+  }
+  cad = { whole = true, kind = "turned", views = ["front"], marks = drawn.marks }
+  back_round = shoulder_round { d = d, wide = hub_d }
+  front_round = shoulder_round { d = d, wide = max(next_d, d + 1 mm) }
   key_at = 3 mm
   key_length = floor(hub - 8 mm, 2 mm)
   next_key_length = max(floor(next - 8 mm, 2 mm), 10 mm)
@@ -293,24 +275,32 @@ part line_shaft {
   end_key_from = end_length - end_key_length
   let second = if(next > 0 mm, 1, 0)
   let two_length = max(next, 20 mm) - 2 mm
-  back = cylinder { d = fit(d, "k6"), length = back_length, start_chamfer = if(back_out, 0 mm, 1 mm) }
+  back = cylinder { d = fit(d, "k6"), length = back_length, start_chamfer = if(back_out, 0 mm, 1 mm), end_fillet = back_round.radius }
   one = cylinder { d = fit(hub_d, fit), length = hub - 2 mm }
   step = cylinder { d = step_d, length = collar }
   join back, one, step
   two = cylinder { d = fit(next_d, next_fit), length = two_length }
   join two on step { at = collar, count = second }
-  front = cylinder { d = fit(d, "k6"), length = front_length, end_chamfer = if(front_out, 0 mm, 1 mm) }
+  front = cylinder { d = fit(d, "k6"), length = front_length, end_chamfer = if(front_out, 0 mm, 1 mm), start_fillet = if(next > 0 mm, front_round.radius, 0 mm) }
   join front on step { at = collar + if(next > 0 mm, two_length, 0 mm) }
   back_end = cylinder { d = fit(end_d, "k6"), length = end_length, start_chamfer = if(end_spline == "", 1.5 mm, 0 mm) }
   join back_end on back { at = -end_length, count = if(back_out, 1, 0) }
   front_end = cylinder { d = fit(end_d, "k6"), length = end_length, end_chamfer = if(end_spline == "", 1.5 mm, 0 mm) }
   join front_end on front { at = front_length, count = if(front_out, 1, 0) }
-  slot = keyway { d = hub_d, length = key_length, by = key_d }
+  relief = undercut { d = hub_d }
+  join relief.runout on step.start
+  next_relief = undercut { d = if(second == 1, next_d, d) }
+  join next_relief.runout on step.end
+  back_relief = undercut { d = end_d }
+  join back_relief.runout on back.start { count = if(back_out, 1, 0) }
+  front_relief = undercut { d = end_d }
+  join front_relief.runout on front.end { count = if(front_out, 1, 0) }
+  slot = keyway { d = hub_d, length = key_length }
   join slot in one.side { at = key_at, count = keys }
-  next_slot = keyway { d = next_d, length = next_key_length, by = key_d }
+  next_slot = keyway { d = next_d, length = next_key_length }
   join next_slot in two.side { at = key_at, count = second * next_keys }
-  end_slot = keyway { d = end_d, length = end_key_length, open = "near", by = key_d }
-  other_slot = keyway { d = end_d, length = end_key_length, open = "far", by = key_d }
+  end_slot = keyway { d = end_d, length = end_key_length, open = "near" }
+  other_slot = keyway { d = end_d, length = end_key_length, open = "far" }
   join end_slot in back_end.side { count = if(back_out, end_keys, 0) }
   join other_slot in front_end.side { at = end_key_from, count = if(front_out, end_keys, 0) }
   teeth = spline { size = if(spline == "", "8x42x48", spline), length = hub - 2 mm }

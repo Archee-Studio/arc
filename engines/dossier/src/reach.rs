@@ -12,7 +12,7 @@ use super::topic::shows;
 use super::trim::{live, nil, parsed};
 
 const TOLD: usize = 4;
-const QUIET: [&str; 5] = ["signs", "notes", "source", "name", "about"];
+const QUIET: [&str; 6] = ["signs", "labels", "notes", "source", "name", "about"];
 
 pub(super) enum Item<'d> {
     Head(&'d Node),

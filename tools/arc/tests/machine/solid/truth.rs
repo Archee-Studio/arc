@@ -1,3 +1,4 @@
+use std::f64::consts::PI;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -185,4 +186,18 @@ fn a_bolt_that_floats_inside_an_assembly_is_noted() {
         assert!(text.contains("stand.lost touches nothing"), "{text}");
         assert!(!text.contains("stand.good touches nothing"), "{text}");
     }
+}
+
+#[test]
+fn a_chamfered_or_rounded_end_cuts_only_its_own_solid() {
+    let body = |end: &str| {
+        format!(
+            "part step {{\n  base = extrude {{ length = 20 mm, {end}, outline = [[-50, -30], [50, -30], [50, 30], [-50, 30]] mm }}\n  post = extrude {{ length = 60 mm, outline = [[-50, -30], [0, -30], [0, 30], [-50, 30]] mm }}\n  join post on base.end {{ lift = -20 mm }}\n}}\n"
+        )
+    };
+    let edge = |section: f64, inset: f64| 240_000.0 - 160.0 * section + 2.0 * inset;
+    let (_, cut) = solid("step_chamfer", &body("end_chamfer = 3 mm"));
+    near(cut, edge(4.5, 9.0), 1e-4);
+    let (_, round) = solid("step_round", &body("end_round = 3 mm"));
+    near(round, edge(9.0 * (1.0 - PI / 4.0), 2.6), 1e-3);
 }

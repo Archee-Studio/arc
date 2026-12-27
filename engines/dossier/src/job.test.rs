@@ -159,3 +159,18 @@ fn dev_paths_and_duplicate_bullets_are_scrubbed_in_job_tables() {
     );
     assert_eq!(en, "Source document, p. 4; split housing");
 }
+
+#[test]
+fn numbered_steps_stay_apart_under_a_known_heading() {
+    let src = "arc 0.1.0\n\npart drive {\n  d = 20 mm\n}\n";
+    let library = arc_design::Library::load("drive.arcl", &|path| {
+        (path == "drive.arcl").then(|| src.to_owned())
+    })
+    .unwrap();
+    let design = arc_design::design(&library, None).unwrap().0;
+    let mut job = Job::default();
+    let body = "# Drive\n\n## Assembly order\n\n1. Press the wheel on.\n2. Close the box.\n";
+    write((&design.root, Speech { foreign: true }), body, &mut job);
+    assert!(matches!(&job.before[0], Piece::Part(title) if title == "Trình tự lắp ráp"));
+    assert_eq!(job.before.len(), 3, "{:?}", job.before);
+}

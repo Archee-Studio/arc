@@ -205,9 +205,11 @@ pub(crate) fn asks(
     most: Option<usize>,
 ) -> Outcome {
     let mut looked = Look::new(file, view, most);
-    if view.is_some() && !about.iter().any(|one| look::asked(one)) {
+    if view.is_some()
+        && let Some(one) = about.iter().find(|one| *one == STANDARD || counted(one))
+    {
         return Err(format!(
-            "--layout names the layout that `sheet` shows\n    fix: `arc read {file} sheet --layout Model`\n"
+            "--layout names the sheet that `views` and `sheet` show; `{one}` reads the whole file, and its rows name their layout\n    fix: `arc read {file} sheet --layout Model`\n"
         ));
     }
     if let [one] = about
@@ -215,13 +217,17 @@ pub(crate) fn asks(
     {
         return crate::gap::follow::shown(file);
     }
+    let sheet = || match view {
+        Some(view) => Page::leaf(Path::new(file), view),
+        None => page(file),
+    };
     if about.is_empty() {
-        return ask(file, &page(file)?, None);
+        return ask(file, &sheet()?, None);
     }
     let viewed = about
         .iter()
         .any(|one| one != STANDARD && !counted(one) && !look::asked(one));
-    let page = if viewed { Some(page(file)?) } else { None };
+    let page = if viewed { Some(sheet()?) } else { None };
     let (mut out, mut answered) = (String::new(), false);
     for one in about {
         let found = if one == STANDARD {
@@ -331,12 +337,13 @@ pub(crate) fn told(file: &str, about: &[String], pick: Pick<'_>) -> Outcome {
     }
     let mut out = String::new();
     let mut answered = false;
+    let words = pick.words();
     for row in &rows {
         let value = serde_json::to_value(row).map_err(|err| format!("{err}\n"))?;
         let serde_json::Value::Object(map) = value else {
             continue;
         };
-        if pick.kept(&map) {
+        if pick.kept(&words, &map) {
             answered |= !matches!(row, Told::Lost { .. });
             out.push_str(&row.shown());
         }
@@ -358,6 +365,12 @@ fn ask(file: &str, page: &Page, about: Option<&str>) -> Outcome {
         out.line(format_args!("{}", row.shown));
     }
     if about == Some("views") {
+        if let [first, ..] = page.leaves() {
+            out.line(format_args!(
+                "sheets in the file: {}; `arc read {file} views --layout {first:?}` reads one alone",
+                page.leaves().join(", ")
+            ));
+        }
         out.line(format_args!("next: `arc verify {file}` finds its mistakes; for a part you rebuild from it, `arc verify part.arcl --against {file}` names each line that differs"));
         out.line(format_args!("{}", crate::ask::next::THEIRS));
     }
@@ -382,7 +395,13 @@ pub(crate) fn against_built(
     score: Score,
 ) -> Result<Scored, String> {
     let page = page(sheet)?;
-    let judged = judge(&page, design, bodies);
+    let mut judged = judge(&page, design, bodies);
+    for name in page.leaves() {
+        let own = judge(&Page::leaf(Path::new(sheet), name)?, design, bodies);
+        if (own.pass, own.score) > (judged.pass, judged.score) {
+            judged = own;
+        }
+    }
     let mut out = String::new();
     let word = if judged.pass { "agrees" } else { "differs" };
     if score == Score::Shown {
@@ -509,7 +528,12 @@ pub(crate) fn review(file: &str, way: Way) -> Outcome {
         .iter()
         .find_map(|own| own.at.filter(|_| own.view != "sheet").map(|at| (own, at)));
     if let Some((own, [x, y])) = inside {
-        out.line(format_args!("next: `arc read {file} {}@{x},{y}` lists what is drawn there; places are mm from the lower left corner of the view", own.view));
+        let sheet = if own.sheet.is_empty() {
+            String::new()
+        } else {
+            format!(" --layout {:?}", own.sheet)
+        };
+        out.line(format_args!("next: `arc read {file} {}@{x},{y}{sheet}` lists what is drawn there; places are mm from the lower left corner of the view", own.view));
     }
     Ok((out, sure == 0))
 }

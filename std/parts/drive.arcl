@@ -107,7 +107,7 @@ part belt_drive {
 }
 
 part chain_drive {
-  about = "a roller chain drive: chain speed, pull, safety against breaking and the pull on the shafts; pitch is 12.7 mm to 50.8 mm, strands 1 or 2; shock is 1.2 medium, 1.7 heavy, 2 very heavy"
+  about = "a roller chain drive: chain speed, pull, safety against breaking and the pull on the shafts; pitch is 12.7 mm to 50.8 mm from the table, and a chain beyond it, such as a conveyor chain, comes from its maker: give breaking_load and chain_mass; strands 1 or 2; shock is 1.2 medium, 1.7 heavy, 2 very heavy"
   dossier = { chapter = "Chain drive", rank = -40 }
   in power: power
   in speed: rate
@@ -118,6 +118,8 @@ part chain_drive {
   in centre = 40 * pitch
   in sag = 6
   in safety = 10
+  in breaking_load = 0 kN
+  in chain_mass = 0 kg/m
 
   source = "GOST 13568-97, which follows ISO 606, table 2, for breaking load and mass; pull from power and speed, with the weight of the hanging strand and the pull of the turning chain; the safety of 10 is a usual middle, take more for a fast chain"
   let signs = { power = "P", speed = "n_1", pitch = "p", teeth = "z_1", strands = "k_d", shock = "k", centre = "a", sag = "k_f", breaking = "Q", mass = "q", velocity = "v", pull = "F_t", centrifugal = "F_v", hanging = "F_0", margin = "s", safety = "[s]", shaft_load = "F_r" }
@@ -132,10 +134,12 @@ part chain_drive {
     { pitch = 44.45 mm, single = 172.4 kN, single_mass = 7.5 kg/m, double = 344.8 kN, double_mass = 14.4 kg/m },
     { pitch = 50.8 mm, single = 227 kN, single_mass = 9.7 kg/m, double = 453.6 kN, double_mass = 19.1 kg/m },
   ]
-  let row = pick(rows, "pitch", pitch)
-  check row.pitch == pitch, "no roller chain has this pitch; take one of the table"
-  breaking = if(strands == 2, row.double, row.single)
-  mass = if(strands == 2, row.double_mass, row.single_mass)
+  let makers = breaking_load > 0 kN
+  let row = pick(rows, "pitch", if(makers or pitch > 50.8 mm or pitch < 12.7 mm, 12.7 mm, pitch))
+  check makers or row.pitch == pitch, "the table covers 12.7 mm to 50.8 mm; for another pitch give breaking_load and chain_mass from the maker of the chain"
+  check breaking_load == 0 kN or chain_mass > 0 kg/m, "give chain_mass, in kg/m, with breaking_load"
+  breaking = if(makers, breaking_load, if(strands == 2, row.double, row.single))
+  mass = if(makers, chain_mass, if(strands == 2, row.double_mass, row.single_mass))
   velocity = teeth * pitch * speed / (1 turn)
   pull = abs(power / velocity)
   centrifugal = mass * velocity^2

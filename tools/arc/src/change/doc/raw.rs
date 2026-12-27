@@ -1,3 +1,5 @@
+#[cfg(feature = "coordinator")]
+pub(super) mod lines;
 mod patch;
 mod splice;
 
@@ -461,7 +463,8 @@ const fn refers(code: i32) -> bool {
 }
 
 pub(in crate::change) fn drifts(before: &Made<'_>, after: &Made<'_>) -> Found<Vec<Drift>> {
-    let (a, b) = (Text::read(before.bytes)?, Text::read(after.bytes)?);
+    let (a, b) = rayon::join(|| Text::read(before.bytes), || Text::read(after.bytes));
+    let (a, b) = (a?, b?);
     let title = |text: &Text<'_>, record: &Record| {
         text.raw_tags(record)
             .iter()

@@ -5,8 +5,8 @@ use std::f64::consts::TAU;
 use arc_design::Node;
 use arc_solid::{Body, Box3, Pose, V3};
 
-use span::{NEAR, dedup, noted, on};
-pub(super) use span::{same_axial_span, uncovered, whole};
+use span::{DRAWN, NEAR, dedup, loose, noted, on, removed, unringed, within};
+pub(super) use span::{repeated, same_axial_span, sliced, uncovered, whole};
 
 use super::View;
 use super::draft::{is_round_span, round_pair, span_on};
@@ -33,32 +33,6 @@ fn in_partial(view: &View, size: &Size) -> bool {
         }
         Size::Note { at, .. } | Size::Angle { center: at, .. } => holds(view.camera.flat(*at)),
     }
-}
-
-fn within(view: &View, size: &Size) -> bool {
-    let Size::Span {
-        a, b, cut: false, ..
-    } = size
-    else {
-        return true;
-    };
-    let (a, b) = (view.camera.flat(*a), view.camera.flat(*b));
-    let slack = |from: f64, to: f64| {
-        if (from - to).abs() < 1e-6 {
-            f64::MAX
-        } else {
-            1e-2
-        }
-    };
-    let (wide, high) = (slack(a.x, b.x), slack(a.y, b.y));
-    bounds(&view.strokes).is_some_and(|area| {
-        [a, b].iter().all(|p| {
-            p.x > area.low.x - wide
-                && p.x < area.high.x + wide
-                && p.y > area.low.y - high
-                && p.y < area.high.y + high
-        })
-    })
 }
 
 fn ringed(one: &Size, two: &Size) -> bool {
@@ -148,7 +122,7 @@ fn lands(view: &View, size: &Size, body: &Body) -> u8 {
             let axis = (*to - *from).unit();
             let toward = view.camera.toward;
             if axis.dot(toward).abs() > 0.999 {
-                return 2;
+                return 1 + u8::from(!unringed(view, size));
             }
             let side = axis.cross(toward).unit();
             let held = |side: V3| rim(body, (*from, *to), *r, (side, toward));
@@ -230,7 +204,7 @@ fn round_clear(view: &View, size: &Size) -> bool {
     let Size::Round { from, to, r, .. } = size else {
         return false;
     };
-    if view.cut.is_empty() || view.name == "iso" || view.name.starts_with("partial ") {
+    if !opened(view) || view.name == "iso" || view.name.starts_with("partial ") {
         return false;
     }
     let box3 = Box3 {
@@ -292,6 +266,10 @@ fn cuts(view: &View) -> bool {
     view.planes.iter().any(|(_, around)| around.is_none())
 }
 
+fn opened(view: &View) -> bool {
+    !view.cut.is_empty() || cuts(view)
+}
+
 fn named(size: &Size) -> String {
     let (Size::Span { label, .. }
     | Size::Round { label, .. }
@@ -348,7 +326,7 @@ fn span_score(view: &View, size: &Size) -> u8 {
     match view.at {
         _ if view.name == "iso" => 0,
         _ if view.name.starts_with("partial ") && !in_partial(view, size) => 0,
-        Some(x) if !crosses(size, x) || !within(view, size) => 0,
+        Some(x) if !crosses(size, x) || !within(view, size, DRAWN) => 0,
         Some(_) if matches!(size, Size::Span { cut: true, .. }) => {
             3 * shows(size, &view.camera, &view.name)
         }
@@ -356,7 +334,7 @@ fn span_score(view: &View, size: &Size) -> u8 {
     }
 }
 
-pub(super) fn seated(views: &mut [View], fits: Vec<Size>, turn: f64) -> Vec<String> {
+pub(super) fn seated(views: &mut [View], fits: Vec<Size>, turn: f64) -> Vec<Size> {
     let mut lost = Vec::new();
     for size in fits {
         match &size {
@@ -383,7 +361,7 @@ pub(super) fn seated(views: &mut [View], fits: Vec<Size>, turn: f64) -> Vec<Stri
                         .iter()
                         .enumerate()
                         .filter(|(_, v)| {
-                            !v.cut.is_empty()
+                            opened(v)
                                 && if strict {
                                     laid(v, &size)
                                 } else {
@@ -400,7 +378,7 @@ pub(super) fn seated(views: &mut [View], fits: Vec<Size>, turn: f64) -> Vec<Stri
                 }
                 match found.and_then(|i| views.get_mut(i)) {
                     Some(view) => view.sizes.push(size),
-                    None => lost.push(named(&size)),
+                    None => lost.push(size),
                 }
             }
             Size::Span { .. } => {
@@ -413,7 +391,7 @@ pub(super) fn seated(views: &mut [View], fits: Vec<Size>, turn: f64) -> Vec<Stri
                     view.sizes.push(size);
                 }
             }
-            _ => lost.push(named(&size)),
+            _ => lost.push(size),
         }
     }
     for view in views.iter_mut() {
@@ -463,8 +441,10 @@ pub(super) fn hand_out(
                 let score = match view.at {
                     _ if view.name == "iso" => 0,
                     _ if view.name.starts_with("partial ") && !in_partial(view, &size) => 0,
+                    None if body.is_none() && !within(view, &size, loose(&size)) => 0,
+                    None if body.is_none() && removed(view, &size) => 0,
                     None if cuts(view) && body.is_none() && !laid(view, &size) => 0,
-                    Some(x) if !crosses(&size, x) || !within(view, &size) => 0,
+                    Some(x) if !crosses(&size, x) || !within(view, &size, DRAWN) => 0,
                     Some(_) if matches!(size, Size::Span { cut: true, .. }) => {
                         3 * shows(&size, &view.camera, &view.name)
                     }
@@ -475,7 +455,8 @@ pub(super) fn hand_out(
             .filter(|(score, _)| *score > 0)
             .map(|(score, view)| {
                 let held = body.map_or(2, |body| lands(view, &size, body));
-                (held, score, view)
+                let bare = body.is_some() && unringed(view, &size);
+                (held, if bare { 1 } else { score }, view)
             })
             .reduce(|a, b| if (b.0, b.1) > (a.0, a.1) { b } else { a });
         match best {

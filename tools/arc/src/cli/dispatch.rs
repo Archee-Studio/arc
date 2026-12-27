@@ -1,3 +1,4 @@
+mod own;
 pub(super) mod params;
 mod paths;
 mod recipes;
@@ -476,7 +477,9 @@ fn plain(cli: Cli) -> Outcome {
         Some(Verb::Search { words, json: true, .. }) => {
             search::search(&words).and_then(|(text, good)| Ok((super::search::json(&text)?, good)))
         }
-        Some(Verb::Search { words, .. }) => search::search(&words),
+        Some(Verb::Search { words, limit, .. }) => {
+            search::search(&words).map(|(text, good)| (search::limited(text, limit), good))
+        }
         Some(Verb::Read {
             file,
             paths,
@@ -513,12 +516,13 @@ fn plain(cli: Cli) -> Outcome {
             }
             None if card::library(&file) => card::cards(&file, &paths),
             None if file.starts_with("std/") => Err(card::missing_library(&file)),
-            _ if source => Err(non_library_source_err(&file)),
+            _ if source => own::source(&file, filter.lines.as_deref(), &filter.like)
+                .unwrap_or_else(|| Err(non_library_source_err(&file))),
             _ if lift::drawn(&file) && !paths.is_empty() => {
                 lift::asks(&file, &paths, layout.as_deref(), cli.full.then_some(usize::MAX))
             }
             _ if layout.is_some() => Err(
-                "--layout goes with the `sheet` paths of a drawing\n    fix: `arc read DRAWING.dxf sheet --layout Model`\n"
+                "--layout goes with a path in a drawing, such as `views` or `sheet`\n    fix: `arc read DRAWING.dxf views --layout NAME`\n"
                     .to_owned(),
             ),
             _ if lift::drawn(&file) => lift::lift(&file, out.as_deref()),

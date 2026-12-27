@@ -1,6 +1,7 @@
 use super::super::Verb;
 
 pub(crate) fn resolve_design_path(raw: &str) -> String {
+    let raw = raw.strip_prefix("arc:").unwrap_or(raw);
     let path = std::path::Path::new(raw);
     if !path.is_relative()
         || raw.starts_with("design/")

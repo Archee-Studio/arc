@@ -309,7 +309,10 @@ fn a_mark_that_makes_no_sense_is_said() {
             "there is no tolerance `runout`",
         ),
         ("{ tolerance = \"flatness\" }", "needs a value"),
-        ("{ datum = \"A\", face = \"lid\" }", "has no face `lid`"),
+        (
+            "{ datum = \"A\", face = \"lid\" }",
+            "the faces here are `start`",
+        ),
         ("{ weld = \"glue\" }", "there is no weld `glue`"),
         (
             "{ tolerance = \"run-out\", value = 0.02 mm, to = \"C\" }",
@@ -338,4 +341,58 @@ fn a_datum_stands_on_the_view_where_its_face_is_an_edge() {
             assert_eq!(letter(view, corners), seen, "{view}{corners}");
         }
     }
+}
+
+#[test]
+fn a_spline_is_named_by_its_standard_and_not_by_loose_sizes() {
+    let text = "use std/spline\n\npart pin {\n  cad = { views = [\"front\"], sections = [100 mm] }\n  body = cylinder { d = 102 mm, length = 140 mm }\n  teeth = spline { size = \"10x92x102\", length = 90 mm }\n  join teeth in body.end\n}\n";
+    let words = words(&drawn("splined", text));
+    assert_eq!(count(&words, "ISO 14 - 10x92x102"), 1, "{words:?}");
+    assert_eq!(count(&words, "90"), 1, "{words:?}");
+    for loose in ["6.54", "11.8", "1.2"] {
+        assert_eq!(count(&words, loose), 0, "{loose}: {words:?}");
+    }
+}
+
+#[test]
+fn a_housing_half_shows_how_far_its_bores_stand_apart() {
+    let text = "use std/casing\nuse std/shell\n\npart half {\n  size = casing_size { first = { at = 0 mm, outside = 80 mm, room = 60 mm }, second = { at = 260 mm, outside = 125 mm, room = 180 mm }, inside = 320 mm, seat = 60 mm }\n  base = casing_base { size = size }\n}\n";
+    let test = "marks_half";
+    let folder = crate::place::own(module_path!()).join(test);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("half.arcl"), format!("arc 0.1.0\n\n{text}")).unwrap();
+    let record = Record::read(&folder).unwrap();
+    let half = record
+        .draw("half.arcl", Some("half.base"), Form::Svg)
+        .unwrap();
+    let words = words(&half);
+    assert_eq!(count(&words, "260"), 1, "{words:?} {:?}", half.notes);
+    let lost = half.notes.iter().any(|note| note.0.contains("left out"));
+    assert!(!lost, "{:?}", half.notes);
+}
+
+#[test]
+fn a_hole_right_through_a_web_has_no_size_for_where_it_starts() {
+    let text = "part disc {\n  cad = { views = [\"section\", \"left\"] }\n  body = cylinder { d = 200 mm, length = 40 mm }\n  light = cylinder { d = 30 mm, length = 57 mm, cut = true, cad = { thru = true, dims = [\"d\"] } }\n  join light on body { at = -13 mm, across = 60 mm, count = 4 }\n}\n";
+    let words = words(&drawn("disc", text));
+    assert_eq!(count(&words, "13"), 0, "{words:?}");
+    assert_eq!(count(&words, "40"), 1, "{words:?}");
+}
+
+#[test]
+fn a_title_block_names_no_material_when_there_is_none() {
+    let text = |own: &str| {
+        format!(
+            "part pin {{\n  cad = {{ standard = \"TCVN\", language = \"vi\", title = {{ project = \"P-17\" }} }}\n{own}  body = cylinder {{ d = 20 mm, length = 60 mm }}\n}}\n"
+        )
+    };
+    let said = |own: &str| {
+        let words = words(&drawn("material", &text(own)));
+        words
+            .iter()
+            .filter(|word| word.contains("Vật liệu:"))
+            .count()
+    };
+    assert_eq!(said("  material = \"C45\"\n"), 1);
+    assert_eq!(said(""), 0);
 }

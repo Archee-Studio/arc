@@ -2,7 +2,7 @@ use arc_cad::{Ink, P2, Path2};
 
 use super::call::{Told, all, meant, sign};
 use super::look::{Axis, CLOSE, Look, Round, same, shared};
-use super::value::Sort;
+use super::value::{Sort, Value};
 use super::{Finding, Sure};
 use crate::page::short;
 use crate::ring::area;
@@ -134,6 +134,16 @@ fn held(looks: &[Look<'_>], look: &Look<'_>, round: &Round, sort: Sort) -> usize
     out
 }
 
+fn best<'l>(value: &Value, rounds: &[&'l Round]) -> Option<&'l Round> {
+    let off = |round: &Round| match value.sort {
+        Sort::Thread => f64::from(u8::from(!solid(round.ink))),
+        Sort::Radius => (round.r - value.size).abs(),
+        _ => 2.0_f64.mul_add(round.r, -value.size).abs(),
+    };
+    let own = rounds.iter().copied().filter(|round| meant(value, round));
+    own.min_by(|a, b| off(a).total_cmp(&off(b)))
+}
+
 pub(super) fn check(looks: &[Look<'_>], look: &Look<'_>, out: &mut Vec<Finding>) {
     let all = all(look);
     let mut done: Vec<(Sort, f64)> = Vec::new();
@@ -145,11 +155,12 @@ pub(super) fn check(looks: &[Look<'_>], look: &Look<'_>, out: &mut Vec<Finding>)
     };
     for told in all.iter().filter(|told| !drill(told)) {
         let value = told.value;
-        let near = told.rounds.iter().copied();
-        let far = look.rounds.iter().filter(|own| {
+        let mut far = look.rounds.iter().filter(|own| {
             told.rounds.is_empty() && told.count.is_some() && own.ink == Ink::Outline
         });
-        let Some(round) = near.chain(far).find(|round| meant(&value, round)) else {
+        let Some(round) =
+            best(&value, &told.rounds).or_else(|| far.find(|round| meant(&value, round)))
+        else {
             continue;
         };
         if done
@@ -162,10 +173,7 @@ pub(super) fn check(looks: &[Look<'_>], look: &Look<'_>, out: &mut Vec<Finding>)
         let mine = all.iter().filter(|own| {
             own.value.sort == value.sort
                 && (own.rounds.is_empty() && meant(&own.value, round)
-                    || own
-                        .rounds
-                        .iter()
-                        .any(|one| same(one.r, round.r) && meant(&own.value, one)))
+                    || best(&own.value, &own.rounds).is_some_and(|one| same(one.r, round.r)))
         });
         let said: usize = mine.clone().map(|own| own.count.unwrap_or(1)).sum();
         let stated = mine.clone().any(|own| own.count.is_some());
@@ -190,7 +198,12 @@ pub(super) fn check(looks: &[Look<'_>], look: &Look<'_>, out: &mut Vec<Finding>)
                         .iter()
                         .any(|one| one.ink == own.ink && same(one.r, own.r) && meant(&value, one))
             }
-            _ => own.ink == round.ink && same(own.r, round.r) && !other(own),
+            _ => {
+                own.ink == round.ink
+                    && same(own.r, round.r)
+                    && (own.most() || !round.most())
+                    && !other(own)
+            }
         });
         let shown = centres(drawn);
         let drawn = shown.len();
@@ -215,7 +228,12 @@ pub(super) fn check(looks: &[Look<'_>], look: &Look<'_>, out: &mut Vec<Finding>)
             .iter()
             .any(|size| size.axis().is_some() && size.said.of(Sort::Round).next().is_some());
         let more = radius && drawn > said;
-        let sure = if more { Sure::Likely } else { Sure::Measured };
+        let edged = radius && (look.cut() || round.ink == Ink::Hidden);
+        let sure = if more || edged {
+            Sure::Likely
+        } else {
+            Sure::Measured
+        };
         if !stated || drawn == 0 || fits || (more && (turned || look.cut())) {
             continue;
         }

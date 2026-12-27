@@ -26,6 +26,23 @@ fn query_faces_lists_joinable_faces_and_snippets() {
 }
 
 #[test]
+fn query_faces_names_the_bore_as_a_face_to_mark() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("hub.arcl");
+    std::fs::write(
+        &file,
+        "arc 0.1.0\npart hub {\n  body = cylinder { d = 80 mm, length = 40 mm }\n  bore = cylinder { d = 30 mm, length = 50 mm, cut = true }\n  join bore on body.start\n}\n",
+    )
+    .unwrap();
+    let faces = query_faces(&file.to_string_lossy(), "hub").unwrap();
+    let bore = faces.iter().find(|face| face.snippet.contains("bore.side"));
+    assert!(
+        bore.is_some_and(|face| face.snippet.starts_with("mark it")),
+        "{faces:?}"
+    );
+}
+
+#[test]
 fn query_lsp_complete_and_hover_work_without_server() {
     let file = example("bracket.arcl");
     let complete_cli =

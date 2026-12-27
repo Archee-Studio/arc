@@ -19,7 +19,8 @@ use acadrust::types::{Color, Handle, LineWeight, Transform, Vector3};
 use acadrust::{CadDocument, objects::ObjectType};
 use arc_cad::{Font, Mark, P2, Step};
 
-pub use paper::{CloseUp, Plotted, close_up, plot};
+pub use paper::{CloseUp, Plotted, close_up, plot, plots};
+pub(crate) use paper::{Leaf, leaves, piled};
 pub use paper::{Opening, Space, space};
 pub use scene::{Picture, Stacked, frame_width, lined, picture, scene, scene_of, stacked, worded};
 

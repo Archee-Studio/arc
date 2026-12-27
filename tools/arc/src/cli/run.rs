@@ -31,6 +31,7 @@ pub fn run() -> ExitCode {
         cli.verb,
         Some(
             Verb::Verify { .. }
+                | Verb::Render { .. }
                 | Verb::Fmt { .. }
                 | Verb::Test(_)
                 | Verb::Snapshot(_)

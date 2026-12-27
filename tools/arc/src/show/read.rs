@@ -2,6 +2,7 @@ mod inspect;
 mod pick;
 mod rows;
 mod slice;
+mod words;
 
 use std::path::Path;
 
@@ -23,7 +24,8 @@ use crate::verify::under;
 pub(crate) use inspect::{InspectArgs, impact_json, impact_text, sig_json, sig_text};
 pub(crate) use pick::{Format, Pick, listed};
 pub(crate) use rows::{Wish, rows};
-pub(crate) use slice::{Fail, FilterArgs, filter_source, match_terms, query, slice_lines};
+pub(crate) use slice::{Fail, FilterArgs, filter_source, query, slice_lines};
+pub(crate) use words::Words;
 
 const NEAR: usize = 3;
 const NON_ARC_EXTS: &[&str] = &[
@@ -167,6 +169,7 @@ enum Seen<'d, 'r> {
     Fact(&'d Node, &'d Fact),
     Node(&'d Node),
     Nothing(&'d Node, &'r str),
+    Within(&'d Node, &'d Fact, &'r str),
 }
 
 fn seek<'d, 'r>(root: &'d Node, rest: &'r str) -> Seen<'d, 'r> {
@@ -186,7 +189,8 @@ fn seek<'d, 'r>(root: &'d Node, rest: &'r str) -> Seen<'d, 'r> {
                 node = real;
                 continue;
             }
-            _ => Seen::Nothing(node, step),
+            Some(found) => Seen::Within(node, found, steps.next().unwrap_or(step)),
+            None => Seen::Nothing(node, step),
         };
     }
     Seen::Node(node)
@@ -252,6 +256,32 @@ impl Lost {
         Self {
             problem: format!("`{}` has no `{step}`", node.path),
             fix,
+        }
+    }
+
+    fn within(node: &Node, fact: &Fact, step: &str, file: &str) -> Self {
+        let whole = format!("{}.{}", node.path, fact.name);
+        let keys: Vec<&str> = match &fact.value {
+            Value::Record(rows) => rows.iter().map(|(name, _)| name.as_str()).collect(),
+            Value::Number(_)
+            | Value::Text(_)
+            | Value::Flag(_)
+            | Value::List(_)
+            | Value::Thing { .. } => Vec::new(),
+        };
+        let problem = if keys.contains(&step) {
+            format!("`{whole}` is read whole, not key by key")
+        } else {
+            format!("`{whole}` has no `{step}`")
+        };
+        let holds = if keys.is_empty() {
+            String::new()
+        } else {
+            format!("; it holds {}", keys.join(", "))
+        };
+        Self {
+            problem,
+            fix: format!("`arc read {file} {whole}` prints all of it{holds}"),
         }
     }
 
@@ -357,7 +387,7 @@ impl Model {
             .iter()
             .filter(|(own, _)| own == root)
             .any(|(_, rest)| match seek(&design.root, rest) {
-                Seen::Fact(..) => false,
+                Seen::Fact(..) | Seen::Within(..) => false,
                 Seen::Node(_) => true,
                 Seen::Nothing(_, step) => {
                     matches!(step, "mass" | "volume" | "area" | "com" | "inertia")
@@ -375,7 +405,7 @@ impl Model {
         crate::gap::follow::followed(&mut design)?;
         let rests = asked.iter().filter(|(own, _)| own == root);
         let heavy = rests.filter_map(|(_, rest)| match seek(&design.root, rest) {
-            Seen::Fact(..) => None,
+            Seen::Fact(..) | Seen::Within(..) => None,
             Seen::Node(node) | Seen::Nothing(node, _) => Some(node.path.clone()),
         });
         let heavy: Vec<String> = heavy.collect();
@@ -402,6 +432,7 @@ impl Model {
                 prose,
             )),
             Seen::Nothing(node, step) => Err(Lost::of(&self.design, node, step, rest).shown()),
+            Seen::Within(node, fact, step) => Err(Lost::within(node, fact, step, file).shown()),
         }
     }
 }

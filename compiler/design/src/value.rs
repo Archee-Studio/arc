@@ -1,3 +1,4 @@
+mod name;
 #[path = "value/tol.rs"]
 mod tol;
 
@@ -25,7 +26,7 @@ pub enum Value {
     Thing { id: usize, path: String },
 }
 
-const SHOWN_UNITS: [(&str, Dims, f64); 15] = [
+const SHOWN_UNITS: [(&str, Dims, f64); 16] = [
     ("mm", [6, 0, 0, 0, 0], 1.0),
     ("deg", [0, 0, 0, 0, 6], std::f64::consts::PI / 180.0),
     ("kg", [0, 6, 0, 0, 0], 1.0),
@@ -37,6 +38,7 @@ const SHOWN_UNITS: [(&str, Dims, f64); 15] = [
     ("MPa", [-6, 6, -12, 0, 0], 1e3),
     ("kW", POWER_DIMS, 1e9),
     ("rpm", [0, 0, -6, 0, 6], std::f64::consts::TAU / 60.0),
+    ("Hz", [0, 0, -6, 0, 0], 1.0),
     ("mps", [6, 0, -6, 0, 0], 1e3),
     ("mm^3", [18, 0, 0, 0, 0], 1.0),
     ("N/mm", [0, 6, -12, 0, 0], 1e3),
@@ -497,9 +499,12 @@ pub(crate) fn combine(op: Op, left: &Value, right: &Value) -> Result<Value, Wron
         return compare(op, left, right).map(Value::Flag);
     }
     if let (Value::Text(a), Op::Add) = (left, op) {
-        let tail = right
-            .text()
-            .map_or_else(|| right.to_string(), str::to_owned);
+        let tail = match right {
+            Value::Number(quantity) => quantity.in_name(),
+            _ => right
+                .text()
+                .map_or_else(|| right.to_string(), str::to_owned),
+        };
         return Ok(Value::Text(format!("{a}{tail}")));
     }
     let (Value::Number(a), Value::Number(b)) = (left, right) else {

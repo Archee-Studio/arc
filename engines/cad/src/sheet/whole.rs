@@ -14,7 +14,7 @@ use crate::standard::ruled;
 pub use drive::{Spin, drive, shafts};
 pub(in crate::sheet) use kind::Kind;
 pub use owed::{Gap, Lack};
-pub use pass::{handed, numbered, tallied};
+pub use pass::{handed, numbered, paged, tallied};
 
 const OWN: [&str; 5] = ["sheets", "heat", "accuracy", "cast", "teeth"];
 

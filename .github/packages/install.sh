@@ -25,14 +25,15 @@ fi
 cd /tmp
 test "$(arc --version)" = "arc $version"
 arc init drive reducer
-arc verify reducer | grep "475 checks pass"
+arc verify reducer | grep "512 checks pass"
 sed -i "s/in power = 3 kW assumed .*/in power = 11 kW given \"what the person asked for\"/" reducer/calc/plan.arcl
 if arc verify reducer --only fail > told; then exit 1; fi
 grep "the tooth faces pit; use harder steel, a larger centre distance or wider wheels" told
 sed -i "s/in module = 3 mm assumed .*/in module = 4 mm assumed \"3 mm pits at 11 kW\"/" reducer/calc/plan.arcl
+sed -i 's/"sizes": \[\]/"sizes": [{ "name": "centre", "target_mm": 126.0, "tol_mm": 0.1, "part": "plan" }]/' reducer/contract.json
 if arc verify reducer --only fail > told; then exit 1; fi
 grep "contract size .drive.sums.centre. drifted: expected 126.000 mm (±0.100 mm), got 168.000 mm" told
-sed -i "s/126\.0/168.0/; s/3\.0 }/11.0 }/; s/2\.91 }/10.67 }/" reducer/contract.json
+sed -i "s/126\.0/168.0/" reducer/contract.json
 arc verify reducer | grep ^pass
 arc render reducer/drive.arcl --to dxf,pdf,png,step -o out/drive
 for kind in dxf pdf png step; do test -s "out/drive.$kind"; done

@@ -151,6 +151,12 @@ fn table(home: Home<'_>, rows: &[&str], out: &mut Vec<Piece>) {
     }));
 }
 
+fn numbered(line: &str) -> bool {
+    line.split_once(". ").is_some_and(|(count, _)| {
+        !count.is_empty() && count.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
 fn write(home: Home<'_>, body: &str, job: &mut Job) {
     let (mut rows, mut points): (Vec<&str>, Vec<Vec<Run>>) = (Vec::new(), Vec::new());
     let mut text: Vec<&str> = Vec::new();
@@ -179,6 +185,10 @@ fn write(home: Home<'_>, body: &str, job: &mut Job) {
             out.push(Piece::Points(std::mem::take(&mut points)));
         }
         let head = line.strip_prefix("## ").or_else(|| line.strip_prefix("# "));
+        if numbered(line) && !text.is_empty() {
+            out.push(Piece::Text(inline(home, &lead(home.1, &text.join(" ")))));
+            text.clear();
+        }
         if head.is_none() && !line.is_empty() {
             text.push(line);
             continue;

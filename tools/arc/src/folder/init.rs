@@ -74,7 +74,7 @@ pub(crate) fn scaffold(kind: Option<&str>, dir: Option<&str>) -> Outcome {
     out.line(format_args!("next: `arc verify {}`", target.display()));
     if item.files.iter().any(|(name, _)| *name == CONTRACT) {
         out.line(format_args!(
-            "lock real datums, fits, sizes, and power in {}",
+            "{} starts empty: add a datum, fit, size or power line only for what the person asked for",
             target.join(CONTRACT).display()
         ));
     }
