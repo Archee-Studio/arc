@@ -69,3 +69,6 @@ required-features = ["coordinator"]
 
 [lints]
 workspace = true
+
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1.11"

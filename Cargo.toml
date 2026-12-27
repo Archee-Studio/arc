@@ -12,7 +12,7 @@ default-members = ["tools/arc"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -20,35 +20,35 @@ repository = "https://github.com/Archee-Studio/arc"
 
 [workspace.dependencies]
 acadrust = "0.6.9"
-arc = { path = "tools/arc", version = "0.1.0" }
-arc-aec = { path = "engines/aec", version = "0.1.0" }
-arc-bim = { path = "engines/bim", version = "0.1.0" }
-arc-bom = { path = "engines/bom", version = "0.1.0" }
-arc-cad = { path = "engines/cad", version = "0.1.0" }
-arc-cae = { path = "engines/cae", version = "0.1.0" }
-arc-cam = { path = "engines/cam", version = "0.1.0" }
-arc-cfd = { path = "engines/cfd", version = "0.1.0" }
-arc-circuit = { path = "files/circuit", version = "0.1.0" }
-arc-design = { path = "compiler/design", version = "0.1.0" }
-arc-dfa = { path = "engines/dfa", version = "0.1.0" }
-arc-dfm = { path = "engines/dfm", version = "0.1.0" }
-arc-dossier = { path = "engines/dossier", version = "0.1.0" }
-arc-drawing = { path = "files/drawing", version = "0.1.0" }
-arc-eco = { path = "engines/eco", version = "0.1.0" }
-arc-eda = { path = "engines/eda", version = "0.1.0" }
-arc-geom = { path = "compiler/geom", version = "0.1.0" }
-arc-lsp = { path = "tools/lsp", version = "0.1.0" }
-arc-mbd = { path = "engines/mbd", version = "0.1.0" }
-arc-mcp = { path = "tools/mcp", version = "0.1.0" }
-arc-mesh = { path = "compiler/mesh", version = "0.1.0" }
-arc-model = { path = "files/model", version = "0.1.0" }
-arc-prove = { path = "compiler/prove", version = "0.1.0" }
-arc-rules = { path = "compiler/rules", version = "0.1.0" }
-arc-scan = { path = "files/scan", version = "0.1.0" }
-arc-simulation = { path = "files/simulation", version = "0.1.0" }
-arc-solid = { path = "compiler/solid", version = "0.1.0" }
-arc-solve = { path = "compiler/solve", version = "0.1.0" }
-arc-syntax = { path = "compiler/syntax", version = "0.1.0" }
+arc = { path = "tools/arc", version = "0.1.1" }
+arc-aec = { path = "engines/aec", version = "0.1.1" }
+arc-bim = { path = "engines/bim", version = "0.1.1" }
+arc-bom = { path = "engines/bom", version = "0.1.1" }
+arc-cad = { path = "engines/cad", version = "0.1.1" }
+arc-cae = { path = "engines/cae", version = "0.1.1" }
+arc-cam = { path = "engines/cam", version = "0.1.1" }
+arc-cfd = { path = "engines/cfd", version = "0.1.1" }
+arc-circuit = { path = "files/circuit", version = "0.1.1" }
+arc-design = { path = "compiler/design", version = "0.1.1" }
+arc-dfa = { path = "engines/dfa", version = "0.1.1" }
+arc-dfm = { path = "engines/dfm", version = "0.1.1" }
+arc-dossier = { path = "engines/dossier", version = "0.1.1" }
+arc-drawing = { path = "files/drawing", version = "0.1.1" }
+arc-eco = { path = "engines/eco", version = "0.1.1" }
+arc-eda = { path = "engines/eda", version = "0.1.1" }
+arc-geom = { path = "compiler/geom", version = "0.1.1" }
+arc-lsp = { path = "tools/lsp", version = "0.1.1" }
+arc-mbd = { path = "engines/mbd", version = "0.1.1" }
+arc-mcp = { path = "tools/mcp", version = "0.1.1" }
+arc-mesh = { path = "compiler/mesh", version = "0.1.1" }
+arc-model = { path = "files/model", version = "0.1.1" }
+arc-prove = { path = "compiler/prove", version = "0.1.1" }
+arc-rules = { path = "compiler/rules", version = "0.1.1" }
+arc-scan = { path = "files/scan", version = "0.1.1" }
+arc-simulation = { path = "files/simulation", version = "0.1.1" }
+arc-solid = { path = "compiler/solid", version = "0.1.1" }
+arc-solve = { path = "compiler/solve", version = "0.1.1" }
+arc-syntax = { path = "compiler/syntax", version = "0.1.1" }
 blake3 = "1.8.5"
 brotli = { version = "9.1", default-features = false, features = ["std"] }
 ciborium = "0.2.2"

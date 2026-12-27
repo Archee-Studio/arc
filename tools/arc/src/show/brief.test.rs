@@ -40,7 +40,7 @@ fn notes_alike_are_counted_and_all_of_them_are_kept_in_a_file() {
     let path = told
         .split("all of it is in ")
         .nth(1)
-        .and_then(|rest| rest.split(':').next())
+        .and_then(|rest| rest.split(": ").next())
         .unwrap_or_default();
     assert_eq!(
         std::fs::read_to_string(path).ok().as_deref(),
@@ -113,7 +113,7 @@ fn told_count(told: &str, before: &str) -> usize {
 
 fn kept_at(told: &str) -> String {
     let path = told.split("all of it is in ").nth(1).unwrap_or_default();
-    path.split(':').next().unwrap_or_default().to_owned()
+    path.split(": ").next().unwrap_or_default().to_owned()
 }
 
 fn marker(line: &str) -> bool {

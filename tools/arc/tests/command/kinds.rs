@@ -65,7 +65,9 @@ fn many_kinds_match_single_calls() {
             assert!(pass, "{name}: {said}");
             let head = lines.next().unwrap();
             assert!(
-                head.starts_with(&many.with_extension(kind).to_string_lossy().into_owned()),
+                head.starts_with(&*arc_syntax::slashed(
+                    &many.with_extension(kind).to_string_lossy()
+                )),
                 "{head}"
             );
             let alone = said.lines().next().unwrap();
@@ -182,7 +184,10 @@ fn verify_writes_the_kinds_render_writes() {
     assert!(drew, "{said}");
     for kind in ["dxf", "pdf", "png"] {
         let out = sheet.with_extension(kind);
-        assert!(text.contains(&*out.to_string_lossy()), "{text}");
+        assert!(
+            text.contains(&*arc_syntax::slashed(&out.to_string_lossy())),
+            "{text}"
+        );
         let made = fs::read(drawn.join(format!("shaft.{kind}"))).unwrap();
         assert_eq!(fs::read(&out).unwrap(), made, "{kind}");
     }

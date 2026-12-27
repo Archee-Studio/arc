@@ -73,7 +73,7 @@ dependencies = [
 
 [[package]]
 name = "arc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acadrust",
  "arc-aec",
@@ -117,13 +117,14 @@ dependencies = [
  "sha2",
  "tempfile",
  "thiserror",
+ "winapi-util",
  "zip",
  "zstd",
 ]
 
 [[package]]
 name = "arc-aec"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "serde",
@@ -131,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "arc-bim"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "serde",
@@ -139,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "arc-bom"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-syntax",
@@ -149,7 +150,7 @@ dependencies = [
 
 [[package]]
 name = "arc-cad"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acadrust",
  "arc-design",
@@ -167,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "arc-cae"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "proptest",
@@ -178,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "arc-cam"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-solid",
@@ -190,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "arc-cfd"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "proptest",
@@ -201,7 +202,7 @@ dependencies = [
 
 [[package]]
 name = "arc-circuit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-syntax",
  "serde",
@@ -211,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "arc-design"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-solid",
  "arc-syntax",
@@ -226,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "arc-dfa"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "serde",
@@ -235,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "arc-dfm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-solid",
@@ -246,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "arc-dossier"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-solid",
@@ -258,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "arc-drawing"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acadrust",
  "arc-cad",
@@ -276,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "arc-eco"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-syntax",
@@ -285,7 +286,7 @@ dependencies = [
 
 [[package]]
 name = "arc-eda"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-circuit",
  "arc-design",
@@ -295,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "arc-geom"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "proptest",
  "rkyv",
@@ -311,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "arc-lsp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-rules",
@@ -326,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "arc-mbd"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "serde",
@@ -335,14 +336,14 @@ dependencies = [
 
 [[package]]
 name = "arc-mcp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "arc-mesh"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-solid",
  "boolmesh",
@@ -354,7 +355,7 @@ dependencies = [
 
 [[package]]
 name = "arc-model"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-mesh",
  "arc-solid",
@@ -364,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "arc-prove"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-syntax",
@@ -375,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "arc-python"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "acadrust",
  "arc",
@@ -389,7 +390,7 @@ dependencies = [
 
 [[package]]
 name = "arc-rules"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-syntax",
@@ -398,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "arc-scan"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-design",
  "arc-mesh",
@@ -411,7 +412,7 @@ dependencies = [
 
 [[package]]
 name = "arc-simulation"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "thiserror",
@@ -419,7 +420,7 @@ dependencies = [
 
 [[package]]
 name = "arc-solid"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "arc-syntax",
  "proptest",
@@ -429,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "arc-solve"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "thiserror",
@@ -437,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "arc-syntax"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ciborium",
  "serde",
@@ -2216,6 +2217,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "winapi-util"
+version = "0.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
+dependencies = [
+ "windows-sys",
 ]
 
 [[package]]

@@ -85,8 +85,9 @@ pub fn stl(parts: &[(String, Skin)]) -> Vec<u8> {
     let total: usize = parts.iter().map(|(_, skin)| skin.faces.len()).sum();
     let mut out = Vec::with_capacity(84_usize.saturating_add(total.saturating_mul(50)));
     let mut header = [b' '; 84];
-    if let Some(name) = header.get_mut(..9) {
-        name.copy_from_slice(b"arc 0.1.0");
+    let maker = concat!("arc ", env!("CARGO_PKG_VERSION")).as_bytes();
+    if let Some(name) = header.get_mut(..maker.len()) {
+        name.copy_from_slice(maker);
     }
     if let Some(cnt) = header.get_mut(80..84) {
         cnt.copy_from_slice(&count(total).to_le_bytes());
@@ -509,7 +510,8 @@ fn scene(parts: &[(String, Skin)], mode: BufferMode) -> (Vec<u8>, Vec<u8>) {
     let all: Vec<String> = (0..parts.len()).map(|index| index.to_string()).collect();
     let buffer = buffer_json(&data, mode);
     let prefix = format!(
-        "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"arc 0.1.0\"}},\"scene\":0,\"scenes\":[{{\"name\":\"scene\",\"nodes\":[{}],\"extras\":{{\"units\":\"m\",\"sourceUnits\":\"mm\",\"partCount\":{}}}}}],\"nodes\":[{}],\"meshes\":[{}],\"materials\":[{{\"name\":\"arc-default\",\"doubleSided\":false,\"pbrMetallicRoughness\":{{\"baseColorFactor\":[0.72,0.74,0.77,1.0],\"metallicFactor\":0.3,\"roughnessFactor\":0.5}}}}],\"accessors\":[{}],\"bufferViews\":[{}],\"buffers\":[",
+        "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"arc {}\"}},\"scene\":0,\"scenes\":[{{\"name\":\"scene\",\"nodes\":[{}],\"extras\":{{\"units\":\"m\",\"sourceUnits\":\"mm\",\"partCount\":{}}}}}],\"nodes\":[{}],\"meshes\":[{}],\"materials\":[{{\"name\":\"arc-default\",\"doubleSided\":false,\"pbrMetallicRoughness\":{{\"baseColorFactor\":[0.72,0.74,0.77,1.0],\"metallicFactor\":0.3,\"roughnessFactor\":0.5}}}}],\"accessors\":[{}],\"bufferViews\":[{}],\"buffers\":[",
+        env!("CARGO_PKG_VERSION"),
         all.join(","),
         parts.len(),
         nodes.join(","),

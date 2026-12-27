@@ -336,7 +336,10 @@ fn the_command_reads_tries_and_writes() {
         );
         let (code, wrote, _) = arc(&["render", file, "--change", &edit, "-o", &new]);
         assert_eq!(code, 0);
-        assert_eq!(tried.replace("nothing was written", &new), wrote);
+        assert_eq!(
+            tried.replace("nothing was written", &arc_syntax::slashed(&new)),
+            wrote
+        );
         assert!(top(&read(Path::new(&new), Some("Model"))).all(|own| own.look.handle != "36"));
 
         std::fs::write(

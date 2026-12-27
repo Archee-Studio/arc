@@ -264,3 +264,27 @@ fn circular_use_reports_exact_cycle_trace() {
         "`a.arcl` uses this file too: a.arcl -> b.arcl -> a.arcl"
     );
 }
+
+#[test]
+fn a_file_named_with_backslashes_gives_its_own_part_and_finds_its_neighbours() {
+    let text = "arc 0.1.0\nuse ./calc/plan\npart pump {}\n\npart bolt {}\n";
+    let (library, _) = Library::open("C:\\work\\pump.arcl", &|name| {
+        let text = match name.replace('\\', "/").as_str() {
+            "C:/work/pump.arcl" => text,
+            "C:/work/calc/plan.arcl" => "arc 0.1.0\npart plan {}\n",
+            _ => return None,
+        };
+        Some(Parsed::new(name, text))
+    });
+    let pump = library
+        .files
+        .iter()
+        .find(|loaded| loaded.source.name.ends_with("pump.arcl"))
+        .unwrap();
+    assert_eq!(pump.main(), Some(0));
+    assert_eq!(library.files.len(), 2);
+    assert_eq!(
+        super::lookup::beside("C:\\work\\pump.arcl", "../lib/seal"),
+        "C:/lib/seal.arcl"
+    );
+}

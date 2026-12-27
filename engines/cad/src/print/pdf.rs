@@ -337,7 +337,7 @@ pub(crate) fn pdf_plot_colored(sheet: &Plot, tints: &[[f32; 3]]) -> Result<Vec<u
     let mut info = pdf.document_info(about);
     info.title(TextStr(title))
         .subject(TextStr(subject))
-        .creator(TextStr("Arc 0.1.0"))
+        .creator(TextStr(concat!("Arc ", env!("CARGO_PKG_VERSION"))))
         .producer(TextStr("Arc PDF Writer (ISO 32000-2)"));
     if let Some(source) = &sheet.source {
         info.keywords(TextStr(source));

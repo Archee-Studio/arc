@@ -74,7 +74,7 @@ fn open(path: &str) -> CadDocument {
 fn run(file: &str, body: &str) -> (i32, String, String) {
     let edit = format!("{file}.arql");
     fs::write(&edit, format!("arc 0.1.0\n\nchange it {{\n  {body}\n}}\n")).unwrap();
-    let out = spot(&format!("out_{}", file.rsplit('/').next().unwrap()));
+    let out = spot(&format!("out_{}", file.rsplit(['/', '\\']).next().unwrap()));
     let run = Command::new(env!("CARGO_BIN_EXE_arc"))
         .args(["render", file, "--change", &edit, "-o", &out])
         .output()

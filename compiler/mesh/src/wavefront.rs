@@ -447,7 +447,15 @@ pub fn threemf_model_xml(parts: &[(String, Skin)]) -> String {
     );
     w(&mut o, b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"");
     w(&mut o, NS.as_bytes());
-    w(&mut o, b"\">\n  <metadata name=\"Application\">arc 0.1.0</metadata>\n  <metadata name=\"Title\">arc export</metadata>\n  <resources>\n");
+    w(
+        &mut o,
+        concat!(
+            "\">\n  <metadata name=\"Application\">arc ",
+            env!("CARGO_PKG_VERSION"),
+            "</metadata>\n  <metadata name=\"Title\">arc export</metadata>\n  <resources>\n"
+        )
+        .as_bytes(),
+    );
     for (nm, sk) in parts {
         let l = sk.points.len();
         if l == 0 || !sk.faces.iter().any(|&f| vf(f, l).is_some()) {

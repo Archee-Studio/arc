@@ -87,7 +87,11 @@ pub fn beside(file: &str, name: &str) -> String {
     if name.starts_with("std/") {
         return format!("{name}.arcl");
     }
-    let folder = file.rfind('/').and_then(|at| file.get(..=at)).unwrap_or("");
+    let folder = file
+        .rfind(['/', '\\'])
+        .and_then(|at| file.get(..=at))
+        .unwrap_or("")
+        .replace('\\', "/");
     let mut steps: Vec<&str> = Vec::new();
     let joined = format!("{folder}{name}.arcl");
     for step in joined.split('/') {

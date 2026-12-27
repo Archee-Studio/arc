@@ -147,7 +147,7 @@ fn a_long_answer_comes_short_and_names_the_file_with_all_of_it() {
     let path = told
         .split("all of it is in ")
         .nth(1)
-        .and_then(|rest| rest.split(':').next())
+        .and_then(|rest| rest.split(": ").next())
         .unwrap();
     assert_eq!(std::fs::read_to_string(path).unwrap(), whole);
 }

@@ -68,20 +68,27 @@ pub fn signed_distance(shape: &Shape, point: Point) -> Result<f64, GeomError> {
         Shape::Polyline(p) => {
             let n = p.vertices.len();
             let spans = if p.closed { n } else { n.saturating_sub(1) };
-            let mut best: Option<(Piece, f64)> = None;
+            let mut best: Option<(f64, f64)> = None;
             for i in 0..spans {
                 if let (Some(a), Some(b)) = (p.vertices.get(i), p.vertices.get((i + 1) % n))
                     && let Some(piece) = Piece::bulged(a.at, b.at, a.bulge)
                 {
                     let (_, q) = piece.nearest(point);
-                    let d_sq = point.distance_sq(q);
-                    if best.is_none_or(|(_, best_sq)| d_sq < best_sq) {
-                        best = Some((piece, d_sq));
+                    let away = point.distance(q);
+                    let side = signed_distance_piece(piece, point);
+                    if best.is_none_or(|(least, kept)| {
+                        if (away - least).abs() <= EPSILON {
+                            side.abs() > kept.abs()
+                        } else {
+                            away < least
+                        }
+                    }) {
+                        best = Some((away, side));
                     }
                 }
             }
-            let (piece, _) = best.ok_or(GeomError::BadShape("empty shape"))?;
-            Ok(signed_distance_piece(piece, point))
+            best.map(|(_, side)| side)
+                .ok_or(GeomError::BadShape("empty shape"))
         }
     }
 }

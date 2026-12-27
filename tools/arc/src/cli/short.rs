@@ -71,6 +71,12 @@ fn measured(verb: &Verb) -> bool {
     }
 }
 
+#[cfg(windows)]
+fn to_file() -> bool {
+    winapi_util::file::typ(std::io::stdout()).is_ok_and(|kind| kind.is_disk())
+}
+
+#[cfg(not(windows))]
 fn to_file() -> bool {
     std::fs::metadata("/dev/stdout").is_ok_and(|meta| meta.is_file())
 }

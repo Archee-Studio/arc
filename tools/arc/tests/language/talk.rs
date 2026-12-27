@@ -49,7 +49,9 @@ impl Talk {
     fn uri(&self, name: &str) -> String {
         let path = self.folder.path().join(name);
         let path: &Path = &path;
-        format!("file://{}", path.to_str().unwrap().trim_end_matches('/'))
+        let path = path.to_str().unwrap().replace('\\', "/");
+        let root = if path.starts_with('/') { "" } else { "/" };
+        format!("file://{root}{}", path.trim_end_matches('/'))
     }
 
     fn tell(&self, method: &str, params: Json) {

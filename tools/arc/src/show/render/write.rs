@@ -125,7 +125,7 @@ pub(super) fn beside(given: &str, kind: &str, usual: &str) -> String {
     let path = Path::new(given);
     if path.is_dir() || given.ends_with('/') {
         let name = Path::new(usual).file_name().unwrap_or_default();
-        return path.join(name).to_string_lossy().into_owned();
+        return arc_syntax::slashed(&path.join(name).to_string_lossy()).into_owned();
     }
     if path
         .extension()
@@ -133,7 +133,7 @@ pub(super) fn beside(given: &str, kind: &str, usual: &str) -> String {
     {
         return given.to_owned();
     }
-    path.with_extension(kind).to_string_lossy().into_owned()
+    arc_syntax::slashed(&path.with_extension(kind).to_string_lossy()).into_owned()
 }
 
 fn spot(file: &str, part: Option<&str>, kind: &str, out: Option<&str>) -> String {

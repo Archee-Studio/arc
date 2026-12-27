@@ -27,7 +27,7 @@ pub use patch::{
 };
 pub use report::{
     CODES, DiagnosticCode, MachineFix, Report, Source, classify_code, classify_note, extract_chain,
-    lookup_code, nearest, nearest_within,
+    lookup_code, nearest, nearest_within, slashed,
 };
 pub use text::Lines;
 pub use unit::{DIM_STEP, Dims, Unit, describe, kind, unit, units, usual};

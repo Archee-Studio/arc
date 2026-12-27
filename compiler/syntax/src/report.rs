@@ -15,11 +15,20 @@ pub struct Source {
     pub text: String,
 }
 
+#[must_use]
+pub fn slashed(path: &str) -> std::borrow::Cow<'_, str> {
+    if cfg!(windows) && path.contains('\\') {
+        path.replace('\\', "/").into()
+    } else {
+        path.into()
+    }
+}
+
 impl Source {
     #[must_use]
     pub fn new(name: impl Into<String>, text: impl Into<String>) -> Arc<Self> {
         Arc::new(Self {
-            name: name.into(),
+            name: slashed(&name.into()).into_owned(),
             text: text.into(),
         })
     }

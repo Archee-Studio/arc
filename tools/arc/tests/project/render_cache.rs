@@ -90,8 +90,8 @@ part pair {
     );
     assert_eq!(cbor_count(&render_dir(&xdg)), count_after_cold);
     assert_eq!(
-        stdout1.replace(out1_str, "<OUT>"),
-        stdout2.replace(out2_str, "<OUT>")
+        stdout1.replace(&*arc_syntax::slashed(out1_str), "<OUT>"),
+        stdout2.replace(&*arc_syntax::slashed(out2_str), "<OUT>")
     );
 
     for ext in ["dxf", "pdf", "png"] {
