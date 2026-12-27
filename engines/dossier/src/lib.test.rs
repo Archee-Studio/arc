@@ -613,3 +613,128 @@ part rig {
     );
     assert_eq!(cleaned, "rig / mid / shut back / outer diam");
 }
+
+fn rig_table(design: &arc_design::Design) -> Vec<(String, String, String)> {
+    let speech = Speech::of(&design.root);
+    let graph = Graph::new(design);
+    let rows = judge::rows(design, &graph, speech);
+    let heads = Heads::of(&design.root, &graph, &rows);
+    let page = super::page::Page {
+        design,
+        graph: &graph,
+        speech,
+        rows: &rows,
+        titles: titles(&design.root, &heads, speech),
+        heads: &heads,
+    };
+    let text = |cell: &[Run]| {
+        cell.iter()
+            .map(|run| match run {
+                Run::Text(text) => text.as_str(),
+                _ => "",
+            })
+            .collect::<String>()
+    };
+    page.toleranced()
+        .iter()
+        .map(|row| (text(&row[0]), text(&row[1]), text(&row[2])))
+        .collect()
+}
+
+#[test]
+fn a_size_handed_down_to_its_shape_counts_once() {
+    let src = r#"arc 0.1.0
+
+part ring {
+  in bore = 30 mm
+  body = tube { d = 60 mm, bore = bore, length = 10 mm }
+}
+
+part wheel {
+  name = "Wheel"
+  crown = ring { bore = fit(50 mm, "H7") }
+}
+
+part axle {
+  name = "Axle"
+  left = cylinder { d = 20 mm k6, length = 10 mm }
+  right = cylinder { d = 20 mm k6, length = 10 mm }
+  join right on left.end
+}
+
+part rig {
+  wheel = wheel {}
+  axle = axle {}
+  join axle on wheel
+}
+"#;
+    let found = rig_table(&build(src, &[]));
+    let count = |part: &str| {
+        let rows: Vec<_> = found.iter().filter(|row| row.0 == part).collect();
+        assert_eq!(rows.len(), 1, "{found:?}");
+        rows[0].2.clone()
+    };
+    assert_eq!(count("Wheel"), "1");
+    assert_eq!(count("Axle"), "2");
+}
+
+#[test]
+fn a_largest_value_names_each_sign_once() {
+    let src = r#"arc 0.1.0
+
+part seat {
+  in outside = 90 mm
+}
+
+part rig {
+  about = "the widest seat"
+  one = seat {}
+  two = seat {}
+  three = seat { outside = 120 mm }
+  widest = max(one.outside, two.outside, three.outside)
+  even = max(one.outside, two.outside)
+  check widest <= 200 mm, "the seat is too wide"
+  check even <= 200 mm, "the seats are too wide"
+}
+"#;
+    let design = build(src, &[]);
+    let graph = Graph::new(&design);
+    let reach = super::reach::Reach::new(&graph, &[], &design.root, Vec::new(), &[]);
+    let mut signs = super::sign::Signs::default();
+    let mut used = Default::default();
+    for node in &design.root.nodes {
+        let fact = node
+            .facts
+            .iter()
+            .find(|fact| fact.name == "outside")
+            .unwrap();
+        signs.add(
+            (node.path.clone(), "outside".to_owned()),
+            node,
+            ("outside", &fact.value),
+            &mut used,
+        );
+    }
+    let written = |words, text: &str| {
+        super::math::Writer {
+            reach: &reach,
+            signs: &signs,
+            speech: Speech::of(&design.root),
+            scope: &design.root,
+            words,
+        }
+        .text(text)
+        .unwrap()
+    };
+    use super::math::Words;
+    use super::piece::Math;
+    for words in [Words::Names, Words::Values] {
+        let three = written(words, "max(one.outside, two.outside, three.outside)");
+        assert!(
+            matches!(&three, Math::Call(_, all) if all.len() == 2),
+            "{three:?}"
+        );
+        let two = written(words, "max(one.outside, two.outside)");
+        assert_eq!(two, written(words, "one.outside"));
+    }
+}

@@ -7,12 +7,12 @@
   {
     "name": "bearing-cover",
     "summary": "Closed end cover with bore lip, flange bolt ring, and sealed wall",
-    "code": "arc 0.2.0\nexport seal wall = 8 mm\npart bearing_cover(bore = 80 mm, flange_d = 120 mm, depth = 18 mm) {\n  material = \"GG20\"\n  plate = cylinder { d = flange_d, length = wall }\n  spigot = cylinder { d = bore @ h8, length = depth }\n  join spigot on plate.end\n  cut recess = cylinder { d = bore - 2 * wall, length = depth }\n  join recess in spigot.end { lift = 0 }\n  bolts = hole { d = 9 mm, depth = wall }\n  join bolts in plate.start { across = (bore + flange_d) / 4, count = 4 }\n  check flange_d > bore + 20 mm, \"flange bolt room\"\n}\n"
+    "code": "arc 0.2.0\nexport seal wall = 8 mm\npart bearing_cover(bore = 80 mm, flange_d = 120 mm, depth = 18 mm) {\n  material = \"EN-GJL-200\"\n  plate = cylinder { d = flange_d, length = wall }\n  spigot = cylinder { d = bore @ h8, length = depth }\n  join spigot on plate.end\n  cut recess = cylinder { d = bore - 2 * wall, length = depth }\n  join recess in spigot.end { lift = 0 }\n  bolts = hole { d = 9 mm, depth = wall }\n  join bolts in plate.start { across = (bore + flange_d) / 4, count = 4 }\n  check flange_d > bore + 20 mm, \"flange bolt room\"\n}\n"
   },
   {
     "name": "cast-housing",
     "summary": "Hollowed cast housing block with draft, wall check, and rib profile",
-    "code": "arc 0.2.0\nexport seal min_wall = 8 mm\npart cast_housing(span = 180 mm, wide = 120 mm, tall = 90 mm) {\n  material = \"GG20\"\n  body = block { length = span, width = wide, height = tall, draft = 2 deg }\n  cut cavity = block {\n    length = span - 2 * min_wall,\n    width = wide - 2 * min_wall,\n    height = tall - min_wall\n  }\n  join cavity in body.top { centred = true, lift = 0 }\n  rib = extrude { length = min_wall, view = \"left\", outline = [[0, 0], [40, 0], [0, 40]] mm }\n  join rib on body.front { centred = true, bottom = 0 }\n  check span ~= 180 mm within 10%, \"envelope\"\n}\n"
+    "code": "arc 0.2.0\nexport seal min_wall = 8 mm\npart cast_housing(span = 180 mm, wide = 120 mm, tall = 90 mm) {\n  material = \"EN-GJL-200\"\n  body = block { length = span, width = wide, height = tall, draft = 2 deg }\n  cut cavity = block {\n    length = span - 2 * min_wall,\n    width = wide - 2 * min_wall,\n    height = tall - min_wall\n  }\n  join cavity in body.top { centred = true, lift = 0 }\n  rib = extrude { length = min_wall, view = \"left\", outline = [[0, 0], [40, 0], [0, 40]] mm }\n  join rib on body.front { centred = true, bottom = 0 }\n  check span ~= 180 mm within 10%, \"envelope\"\n}\n"
   },
   {
     "name": "keyed-hub",

@@ -25,7 +25,7 @@ fi
 cd /tmp
 test "$(arc --version)" = "arc $version"
 arc init drive reducer
-arc verify reducer | grep "512 checks pass"
+arc verify reducer | grep "536 checks pass"
 sed -i "s/in power = 3 kW assumed .*/in power = 11 kW given \"what the person asked for\"/" reducer/calc/plan.arcl
 if arc verify reducer --only fail > told; then exit 1; fi
 grep "the tooth faces pit; use harder steel, a larger centre distance or wider wheels" told

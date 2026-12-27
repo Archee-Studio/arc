@@ -14,7 +14,7 @@ part casing_lid {
   in size: part
 
   name = "Housing lid"
-  material = "GG20"
+  material = "EN-GJL-200"
   cad = { kind = "cast", views = ["section", "top", "left"], cast = "R" + size.corner.inner / 1 mm + ", draft " + size.corner.slope / 1 deg + "°" }
   let w = size.wall
   let h = size.over + w

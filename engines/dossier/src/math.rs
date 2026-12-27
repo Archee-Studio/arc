@@ -63,6 +63,13 @@ pub(super) fn amount(speech: Speech, number: &Quantity) -> Math {
 }
 
 impl Writer<'_, '_, '_> {
+    const fn named(&self) -> Self {
+        Self {
+            words: Words::Names,
+            ..*self
+        }
+    }
+
     fn key(&self, path: &Path) -> Option<Key> {
         let found = self.reach.point(self.scope, path)?;
         Some(found.key())
@@ -155,6 +162,24 @@ impl Writer<'_, '_, '_> {
                 self.stepped(['\u{230a}', '\u{230b}'], one, step.first())
             }
             ("round", [one, ..]) => self.expr(one),
+            ("max" | "min", args) => {
+                let mut known = Vec::new();
+                let mut kept = Vec::new();
+                for arg in args {
+                    let sign = self.named().expr(arg);
+                    if !known.contains(&sign) {
+                        known.push(sign);
+                        kept.push(self.expr(arg));
+                    }
+                }
+                match kept.pop() {
+                    Some(one) if kept.is_empty() => one,
+                    last => {
+                        kept.extend(last);
+                        Math::Call(name.to_owned(), kept)
+                    }
+                }
+            }
             (name, args) => {
                 let args = args.iter().map(|arg| self.expr(arg)).collect();
                 Math::Call(name.to_owned(), args)

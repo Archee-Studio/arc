@@ -26,7 +26,7 @@ part thread_hold {
   in grade = "8.8"
   in into = "steel"
 
-  source = "Shigley's Mechanical Engineering Design, shear of an internal thread; ISO 68-1 profile; tensile strength is the least of S235, GG20 and cast aluminium"
+  source = "Shigley's Mechanical Engineering Design, shear of an internal thread; ISO 68-1 profile; tensile strength is the least of S235, EN-GJL-200 and cast aluminium"
   let signs = { shear_limit = "[tau]", strips = "l_c", depth = "l_0" }
   let notes = { depth = "so deep that the screw breaks before the thread in the part strips" }
   let rows = [

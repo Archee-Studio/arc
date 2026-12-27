@@ -23,7 +23,7 @@ arc init drive reducer
 arc verify reducer
 ```
 
-**Go on when** the answer starts with `pass` and says `512 checks pass`. That is a gearbox with two shafts, two gears, four bearings and a cast housing, sized for a motor of 3 kW.
+**Go on when** the answer starts with `pass` and says `536 checks pass`. That is a gearbox with two shafts, two gears, four bearings and a cast housing, sized for a motor of 3 kW.
 
 ## 3. Give it a real job
 

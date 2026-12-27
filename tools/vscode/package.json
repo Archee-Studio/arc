@@ -2,7 +2,7 @@
   "name": "arc",
   "displayName": "Arc",
   "description": "Errors, hover, jump, rename and completion for .arcl and .arql files.",
-  "version": "0.1.2",
+  "version": "0.1.1",
   "publisher": "archee-studio",
   "license": "Apache-2.0",
   "repository": "https://github.com/Archee-Studio/arc",
@@ -11,7 +11,7 @@
   "main": "./main.js",
   "scripts": {
     "prepackage": "cp ../grammar/arc.json grammar.json && cat ../../LICENSE > LICENSE && cat node_modules/*/[Ll]icense.txt node_modules/*/LICENSE* > NOTICE",
-    "package": "bun build extension.js --outfile main.js --target node --format cjs --external vscode --minify && bunx @vscode/vsce@3.6.2 package --no-dependencies --out arc-0.1.2.vsix"
+    "package": "bun build extension.js --outfile main.js --target node --format cjs --external vscode --minify && bunx @vscode/vsce@3.6.2 package --no-dependencies --out arc-0.1.1.vsix"
   },
   "files": ["main.js", "language.json", "grammar.json", "LICENSE", "NOTICE"],
   "contributes": {

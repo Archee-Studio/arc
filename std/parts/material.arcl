@@ -4,7 +4,7 @@ part grade {
   about = "the base grade of a material name written with its standard and quality, such as S235JR or EN AW-6082 T6"
   in name: text
 
-  source = "EN 10027-1 and EN 10025-2 for steel, EN 573-1 and EN 515 for aluminium, EN 1561 for cast iron"
+  source = "EN 10027-1 for steel, EN 573-1 and EN 515 for aluminium, EN 1560 for cast iron"
   let signs = {}
   let starts = ["EN AW", "AW", "EN 10025", "EN 10083", "EN 10088", "EN ", "DIN ", "AISI ", "SAE ", "ASTM ", "Q/", "Al "]
   let ends = [
@@ -84,6 +84,7 @@ part material {
     { name = "GG15", density = 7100 kg/m^3, stiffness = 90 GPa },
     { name = "GG20", density = 7200 kg/m^3, stiffness = 110 GPa },
     { name = "GG25", density = 7250 kg/m^3, stiffness = 120 GPa },
+    { name = "EN-GJL-150", density = 7100 kg/m^3, stiffness = 90 GPa },
     { name = "EN-GJL-200", density = 7200 kg/m^3, stiffness = 110 GPa },
     { name = "EN-GJL-250", density = 7250 kg/m^3, stiffness = 120 GPa },
     { name = "GGG40", density = 7100 kg/m^3, stiffness = 169 GPa },
@@ -153,7 +154,7 @@ part steel_strength {
   in state = "rolled"
   in size = 16 mm
 
-  source = table_source("steel.tsv")
+  source = row.source
   let signs = { size = "S", yield = "sigma_ch", tensile = "sigma_b", hardness = "HB" }
   base = grade { name = name }
   let rows = table("steel.tsv")
@@ -173,7 +174,7 @@ part treatment {
   in name: text
   in state = "usual"
 
-  source = "the hardness of the data sheets named in steel_strength; where a sheet gives none, tensile strength divided by 3.4; EN 1561 grey iron and EN 1982 bronze as cast"
+  source = row.source
   let signs = { least = "HB_min", most = "HB_max" }
   base = grade { name = name }
   let usuals = [
@@ -186,27 +187,33 @@ part treatment {
     { name = "42CrMo4", state = "tempered" },
     { name = "34CrNiMo6", state = "tempered" },
     { name = "GG15", state = "cast" },
+    { name = "EN-GJL-150", state = "cast" },
     { name = "GG20", state = "cast" },
+    { name = "EN-GJL-200", state = "cast" },
     { name = "GG25", state = "cast" },
+    { name = "EN-GJL-250", state = "cast" },
     { name = "CuSn10P", state = "cast" },
     { name = "given", state = "" },
   ]
   let usual = pick(usuals, "name", if(state == "usual", base.bare, "given"))
   chosen = if(state == "usual", usual.state, state)
   let rows = [
-    { name = "S235 rolled", words = "as rolled", least = 105, most = 0 },
-    { name = "S275 rolled", words = "as rolled", least = 120, most = 0 },
-    { name = "S355 rolled", words = "as rolled", least = 138, most = 0 },
-    { name = "C45 normalised", words = "normalised", least = 165, most = 220 },
-    { name = "C45 tempered", words = "quenched and tempered", least = 185, most = 240 },
-    { name = "41Cr4 tempered", words = "quenched and tempered", least = 235, most = 280 },
-    { name = "40Cr tempered", words = "quenched and tempered", least = 235, most = 280 },
-    { name = "42CrMo4 tempered", words = "quenched and tempered", least = 270, most = 320 },
-    { name = "34CrNiMo6 tempered", words = "quenched and tempered", least = 300, most = 350 },
-    { name = "GG15 cast", words = "as cast", least = 0, most = 0 },
-    { name = "GG20 cast", words = "as cast", least = 0, most = 0 },
-    { name = "GG25 cast", words = "as cast", least = 0, most = 0 },
-    { name = "CuSn10P cast", words = "as cast", least = 0, most = 0 },
+    { name = "S235 rolled", words = "as rolled", least = 105, most = 0, source = "EN 10025-2; hardness is the tensile strength divided by 3.4" },
+    { name = "S275 rolled", words = "as rolled", least = 120, most = 0, source = "EN 10025-2; hardness is the tensile strength divided by 3.4" },
+    { name = "S355 rolled", words = "as rolled", least = 138, most = 0, source = "EN 10025-2; hardness is the tensile strength divided by 3.4" },
+    { name = "C45 normalised", words = "normalised", least = 165, most = 220, source = "EN 10083-2; Saarstahl C45 data sheet; Ovako C45 data sheet" },
+    { name = "C45 tempered", words = "quenched and tempered", least = 185, most = 240, source = "EN 10083-2; Saarstahl C45 data sheet; Ovako C45 data sheet" },
+    { name = "41Cr4 tempered", words = "quenched and tempered", least = 235, most = 280, source = "EN 10277; Swiss Steel 41Cr4 data sheet" },
+    { name = "40Cr tempered", words = "quenched and tempered", least = 235, most = 280, source = "GB/T 3077; EN 10277; 40Cr of GB/T 3077 takes the values of 41Cr4, its nearest EN grade" },
+    { name = "42CrMo4 tempered", words = "quenched and tempered", least = 270, most = 320, source = "Ovako 42CrMo4 data sheet" },
+    { name = "34CrNiMo6 tempered", words = "quenched and tempered", least = 300, most = 350, source = "Ovako 34CrNiMo6 data sheet" },
+    { name = "GG15 cast", words = "as cast", least = 0, most = 0, source = "EN 1561" },
+    { name = "EN-GJL-150 cast", words = "as cast", least = 0, most = 0, source = "EN 1561" },
+    { name = "GG20 cast", words = "as cast", least = 0, most = 0, source = "EN 1561" },
+    { name = "EN-GJL-200 cast", words = "as cast", least = 0, most = 0, source = "EN 1561" },
+    { name = "GG25 cast", words = "as cast", least = 0, most = 0, source = "EN 1561" },
+    { name = "EN-GJL-250 cast", words = "as cast", least = 0, most = 0, source = "EN 1561" },
+    { name = "CuSn10P cast", words = "as cast", least = 0, most = 0, source = "EN 1982" },
   ]
   let row = pick(rows, "name", base.bare + " " + chosen)
   least = row.least

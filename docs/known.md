@@ -1,6 +1,6 @@
 # Known faults
 
-What we know is wrong or missing in 0.1.2. If you find something that is not here, please [open an issue](https://github.com/Archee-Studio/arc/issues).
+What we know is wrong or missing in Arc today. If you find something that is not here, please [open an issue](https://github.com/Archee-Studio/arc/issues).
 
 ## Checks
 

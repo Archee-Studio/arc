@@ -1,3 +1,4 @@
+pub(super) mod echo;
 mod index;
 
 use std::sync::Arc;

@@ -218,6 +218,21 @@ fn an_undercut_stands_at_its_shoulder_and_is_marked() {
 }
 
 #[test]
+fn equal_undercuts_are_marked_once_with_their_count() {
+    let shaft = written(
+        "edge_reliefs",
+        "use std/undercut\n\npart edge_reliefs {\n  cad = { views = [\"section\"] }\n  seat = cylinder { d = 30 mm, length = 40 mm }\n  collar = cylinder { d = 42 mm, length = 12 mm }\n  tail = cylinder { d = 30 mm, length = 40 mm }\n  join seat, collar, tail\n  near = undercut { d = seat.d }\n  far = undercut { d = tail.d }\n  join near.runout on collar.start\n  join far.runout on collar.end\n}\n",
+    );
+    let out = path("edge_reliefs.dxf");
+    let (pass, text) = run(&["render", &shaft, "-o", &out]);
+    assert!(pass, "{text}");
+    let sheet = fs::read_to_string(&out).unwrap();
+    let written = sheet.matches("DIN 509 - F 0.6 x 0.3").count();
+    let counted = sheet.matches("2x DIN 509 - F 0.6 x 0.3").count();
+    assert!(written > 0 && counted == written, "{counted} of {written}");
+}
+
+#[test]
 fn a_worked_out_empty_list_rounds_nothing() {
     let body = |edges: &str| {
         format!(

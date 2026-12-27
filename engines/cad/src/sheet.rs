@@ -489,6 +489,7 @@ fn lay(
     order
         .notes
         .extend(ledger::part_layers(&design.root, &mut sheet.parts));
+    sheet.title = Some(title::caption(&design.root, tongue));
     sheet.told = order.told;
     sheet.owed = order.owed;
     Laid {

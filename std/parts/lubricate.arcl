@@ -67,7 +67,7 @@ part oil_ring {
   source = "our own proportions of a common oil ring: a third of the disc stands past the inner wall, with 60 degree grooves"
   let signs = { bore = "d", hub_d = "d_1", outside = "D", length = "l", deep = "b" }
   name = if(wet, "Oil ring ", "Spacer ring ") + bore / 1 mm + " x " + length / 1 mm
-  material = "GG20"
+  material = "EN-GJL-200"
   let d = outside - 2 * gap
   proud = deep / 3
   start = recess + proud - deep

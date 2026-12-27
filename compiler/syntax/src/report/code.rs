@@ -267,6 +267,14 @@ pub const CODES: &[DiagnosticCode] = &[
         example: "cad = { oil = ... }",
         fix: "Run `arc verify FILE --fix` or update to the current field name.",
     },
+    DiagnosticCode {
+        code: "W0106",
+        category: "lint",
+        title: "request read as a result",
+        summary: "A value asked of a part is read back where the part chose another.",
+        example: "shaft = shaft_plan { end_d = 30 mm, ... }  bore = shaft.end_d",
+        fix: "Read the chosen value, here `shaft.sized.end_d`.",
+    },
 ];
 
 #[must_use]
@@ -337,6 +345,7 @@ const CLASSIFY_RULES: &[(&[&str], &str)] = &[
 const NOTE_RULES: &[(&[&str], &str)] = &[
     (&["has no wording in the sheet's language"], "W0101"),
     (&["dead check", "tautological check"], "W0102"),
+    (&["not the one chosen"], "W0106"),
     (&["unused parameter"], "W0103"),
     (&["silently skipped", "0 were evaluated"], "W0104"),
     (&["deprecated", "arc1002"], "W0105"),

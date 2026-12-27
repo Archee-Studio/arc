@@ -3,8 +3,8 @@ use std::f64::consts::TAU;
 use arc_design::{Node, Piece, Quantity, Value};
 use arc_solid::{Box3, Outline, Pose, Shape, V3};
 
-use super::{Seat, Size, Tape};
-use crate::marks::measure::measure;
+use super::{Seat, Tape};
+use crate::marks::measure::{Size, measure};
 
 fn outline_value(points: &[(f64, f64)]) -> Value {
     Value::List(

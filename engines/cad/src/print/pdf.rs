@@ -370,7 +370,7 @@ fn paged(pages: &[Page<'_>]) -> Result<Vec<u8>, String> {
         pdf.stream(*ink, content);
     }
     let title = sheet
-        .source
+        .title
         .as_deref()
         .filter(|s| !s.is_empty())
         .unwrap_or("Arc Engineering Drawing");
