@@ -4,32 +4,27 @@ on:
     branches: [feat/packages]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    runs-on: windows-2022
-    timeout-minutes: 90
+  use:
+    runs-on: windows-latest
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
-    env:
-      TARGET: windows-x86_64
-      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: v0.1.0
+          repository: Archee-Studio/gearbox
+          path: gearbox
           persist-credentials: false
-      - run: rustup toolchain install
-      - run: cargo build --release --locked --package arc
-      - run: test "$(target/release/arc --version)" = "arc $(cat VERSION)"
-      - run: target/release/arc verify examples/turbopump/turbopump.arcl std/trace.arql --strict-rules
-      - run: |
-          folder="arc-$(cat VERSION)-$TARGET"
-          mkdir -p "dist/$folder"
-          cp target/release/arc.exe LICENSE NOTICE "dist/$folder"
-          (cd dist && 7z a "$folder.zip" "$folder")
+      - run: gh run download 52072326911 -R Archee-Studio/arc -n windows-x86_64 && 7z x arc-*.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: ls gearbox && ./arc-0.1.0-windows-x86_64/arc.exe verify gearbox | tail -30
+      - run: ./arc-0.1.0-windows-x86_64/arc.exe init drive reducer && ./arc-0.1.0-windows-x86_64/arc.exe verify reducer | tail -12
+      - run: ./arc-0.1.0-windows-x86_64/arc.exe render gearbox/design/assembly.arcl --to dxf,pdf,step -o out/box && ls -la out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-x86_64
-          path: dist/*.zip
-          if-no-files-found: error
+          name: drawn-on-windows
+          path: out
