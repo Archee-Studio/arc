@@ -35,6 +35,12 @@ for (const path of files.filter((name) => name.endsWith(".md"))) {
   }
 }
 
+const parts = read(".github/workflows/check.yml");
+for (const path of files) {
+  const name = /^tools\/arc\/tests\/([^/]+?)(?:\.rs|\/main\.rs)$/.exec(path)?.[1];
+  if (name && name !== "live" && !parts.includes(`--test ${name}`)) problems.push(`.github/workflows/check.yml does not run the ${name} tests on Windows`);
+}
+
 if (problems.length > 0) {
   console.error(problems.join("\n"));
   process.exit(1);
