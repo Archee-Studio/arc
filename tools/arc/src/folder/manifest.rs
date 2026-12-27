@@ -305,7 +305,7 @@ impl Manifest {
 pub(crate) fn is_safe_relative(source: &str) -> bool {
     let path = Path::new(source);
     !source.trim().is_empty()
-        && !path.is_absolute()
+        && !path.has_root()
         && path
             .components()
             .all(|part| !matches!(part, Component::ParentDir | Component::Prefix(_)))

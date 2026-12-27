@@ -89,7 +89,8 @@ fn no_nested_thread_scope_or_spawn_in_arc_hot_crates() {
     for path in files {
         let rel = path
             .strip_prefix(root)
-            .map_or_else(|_| path.display().to_string(), |p| p.display().to_string());
+            .map_or_else(|_| path.display().to_string(), |p| p.display().to_string())
+            .replace('\\', "/");
         if rel.ends_with(".test.rs")
             || rel.ends_with("src/show/render/dossier.rs")
             || rel.ends_with("src/pool.rs")

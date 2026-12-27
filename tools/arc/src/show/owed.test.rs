@@ -37,7 +37,12 @@ fn keep_in_respects_env_scratch_override_and_falls_back_to_temp_dir() {
     let root = temp_root("env");
     let custom = root.join("custom_scratch");
     let shown = keep_in("env payload", "owed", &root, Some(custom.as_os_str())).expect("kept");
-    assert!(shown.contains("custom_scratch/arc/owed-"), "{shown}");
+    assert!(
+        shown
+            .replace('\\', "/")
+            .contains("custom_scratch/arc/owed-"),
+        "{shown}"
+    );
     assert_eq!(
         std::fs::read_to_string(&shown).expect("read custom"),
         "env payload"

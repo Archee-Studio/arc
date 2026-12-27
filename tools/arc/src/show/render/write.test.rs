@@ -4,7 +4,7 @@ use super::{Dossier, Export, Form, spots};
 fn spots_keeps_dossier_distinct_for_dir_and_default_outputs() {
     let dir = std::env::temp_dir().join(format!("arc_spots_dir_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("tmp dir");
-    let dir_str = dir.to_string_lossy().into_owned();
+    let dir_str = dir.to_string_lossy().replace('\\', "/");
     let dossiers = [Dossier::Pdf];
     let dossier_only = Export {
         forms: &[],

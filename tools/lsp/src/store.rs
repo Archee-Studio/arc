@@ -50,14 +50,14 @@ fn normalized_key(path: &Path) -> String {
     for component in path.components() {
         match component {
             std::path::Component::CurDir => {}
+            std::path::Component::RootDir if parts.is_empty() => parts.push(String::new()),
+            std::path::Component::RootDir => {}
             other => parts.push(other.as_os_str().to_string_lossy().into_owned()),
         }
     }
-    let joined = parts.join("/");
-    if joined.starts_with("//") {
-        joined[1..].to_owned()
-    } else {
-        joined
+    match parts.as_slice() {
+        [only] if only.is_empty() => "/".to_owned(),
+        _ => parts.join("/"),
     }
 }
 

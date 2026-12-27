@@ -10,9 +10,17 @@ use crate::show::read;
 
 const STACK: usize = 64 << 20;
 
+fn path_or_text(arg: &str) -> String {
+    if arg.contains(['"', '{', '\n']) {
+        arg.to_owned()
+    } else {
+        arc_syntax::slashed(arg).into_owned()
+    }
+}
+
 pub fn run() -> ExitCode {
     let args: Vec<String> = std::env::args_os()
-        .map(|arg| arg.to_string_lossy().into_owned())
+        .map(|arg| path_or_text(&arg.to_string_lossy()))
         .collect();
     let cli = match usage::parse(&args) {
         Ok(cli) => cli,

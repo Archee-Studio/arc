@@ -95,7 +95,7 @@ pub struct Loaded {
 impl Loaded {
     #[must_use]
     pub fn main(&self) -> Option<usize> {
-        let name = self.source.name.rsplit('/').next().unwrap_or("");
+        let name = self.source.name.rsplit(['/', '\\']).next().unwrap_or("");
         let stem = name.trim_end_matches(".arcl");
         let parts = &self.file.parts;
         parts
@@ -204,6 +204,7 @@ impl Library {
         manifest: Option<(&Manifest, &FsPath)>,
         shelf: Shelf<'_>,
     ) -> (Self, Vec<Report>) {
+        let path: &str = &arc_syntax::slashed(path);
         let mut library = Self::default();
         let mut reports = Vec::new();
         let mut imports = Imports {
