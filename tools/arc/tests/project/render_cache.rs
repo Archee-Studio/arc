@@ -290,3 +290,30 @@ fn a_part_is_drawn_again_only_when_something_it_is_made_of_changes() {
         );
     }
 }
+
+#[test]
+fn regression_a_copy_of_the_program_reuses_what_the_first_one_drew() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let xdg = tmp.path().join("cache");
+    let design = tmp.path().join("single.arcl");
+    write_file(
+        &design,
+        "arc 0.1.0\n\npart single {\n  body = block { length = 25 mm, width = 15 mm, height = 8 mm }\n}\n",
+    );
+    let first = Path::new(env!("CARGO_BIN_EXE_arc"));
+    let copy = tmp.path().join(first.file_name().expect("program name"));
+    fs::copy(first, &copy).expect("copy the program");
+    let entries = |program: &Path| {
+        let done = Command::new(program)
+            .arg("render")
+            .arg(&design)
+            .env("XDG_CACHE_HOME", &xdg)
+            .env_remove("ARC_CACHE")
+            .output()
+            .expect("run arc binary");
+        assert!(done.status.success(), "{done:?}");
+        cbor_count(&render_dir(&xdg))
+    };
+    assert_eq!(entries(first), 1);
+    assert_eq!(entries(&copy), 1);
+}
