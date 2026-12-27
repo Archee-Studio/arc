@@ -32,17 +32,17 @@ It comes back in a version that passes every test on Windows. Until then, use Ar
 Add our packages once:
 
 ```sh
-curl -fsSL https://packages.archee.studio/apt/archee.sources | sudo tee /etc/apt/sources.list.d/archee.sources
+curl -fsSL https://packages.archee.studio/apt/archee.sources | sudo tee /etc/apt/sources.list.d/archee.sources > /dev/null
 sudo apt update
 sudo apt install archee-arc
 ```
 
-From then on `sudo apt upgrade` brings new versions.
+From then on `sudo apt upgrade` brings new versions. In a container you are often root already: leave out `sudo`, and get `curl` first with `apt install curl ca-certificates`.
 
 ## dnf
 
 ```sh
-curl -fsSL https://packages.archee.studio/rpm/archee.repo | sudo tee /etc/yum.repos.d/archee.repo
+curl -fsSL https://packages.archee.studio/rpm/archee.repo | sudo tee /etc/yum.repos.d/archee.repo > /dev/null
 sudo dnf install archee-arc
 ```
 

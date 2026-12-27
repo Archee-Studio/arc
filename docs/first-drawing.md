@@ -15,7 +15,10 @@ The second command prints how Arc works, for the version on this computer.
 
 ## 2. Start from a machine that works
 
+In an empty folder of your own:
+
 ```sh
+mkdir drawing && cd drawing
 arc init drive reducer
 arc verify reducer
 ```
@@ -24,21 +27,26 @@ arc verify reducer
 
 ## 3. Give it a real job
 
-Ask the person what it should drive and how strong the motor is. If they have no answer, use 11 kW and tell them so.
-
-In `reducer/calc/plan.arcl`, change
+Ask the person three things: what it drives, how strong the motor is, and how fast the motor turns. The answers go in `reducer/calc/plan.arcl`. The first two lines to change are:
 
 ```text
 in power = 3 kW assumed "replace with the brief's power"
+in speed = 1450 rpm assumed "replace with the brief's speed"
 ```
 
-to the real number and where it came from:
+Write `given` for a number somebody gave you, and where it came from:
 
 ```text
 in power = 11 kW given "what the person asked for"
 ```
 
-`given` is for a number somebody gave you. Keep `assumed`, with the reason, for one you chose.
+Write `assumed` for a number you chose, and why. If nobody answers, take 11 kW, keep 1450 rpm, and tell them so:
+
+```text
+in power = 11 kW assumed "no answer; the example in Arc's first drawing"
+```
+
+What it drives stands further down in the same file, twice, as `machine = "belt conveyor"`. It can be `fan`, `belt conveyor`, `chain conveyor`, `pump`, `reversing`, `crusher` or `hoist`. If you leave it, say so.
 
 ## 4. Let it fail
 
@@ -46,13 +54,13 @@ in power = 11 kW given "what the person asked for"
 arc verify reducer --only fail
 ```
 
-The gearbox was made for 3 kW, so at 11 kW Arc says:
+The gearbox was made for 3 kW. At 11 kW Arc finds six problems: the teeth are too weak, and with the thicker shafts the bearing covers run into each other. The first one says:
 
 ```text
 the tooth faces pit; use harder steel, a larger centre distance or wider wheels
 ```
 
-Never change the power to make that go away. Change the design. Bigger teeth move the shafts further apart, so make `module` 4 mm:
+Never change the power to make that go away. Change the design. Bigger teeth are stronger and move the shafts further apart, so one change fixes all six. Make `module` 4 mm:
 
 ```text
 in module = 4 mm assumed "3 mm pits at 11 kW"
