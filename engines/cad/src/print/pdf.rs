@@ -321,7 +321,7 @@ pub(crate) fn pdf_plot_colored(sheet: &Plot, tints: &[[f32; 3]]) -> Result<Vec<u
     }
     pdf.stream(ink, &content);
     let title = sheet
-        .source
+        .title
         .as_deref()
         .filter(|s| !s.is_empty())
         .unwrap_or("Arc Engineering Drawing");

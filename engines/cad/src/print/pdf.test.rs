@@ -136,7 +136,8 @@ fn pdf_emits_iso_boxes_metadata_viewer_prefs_and_ocg_layers() {
     let plot = Plot {
         width: 210.0,
         height: 297.0,
-        source: Some("shaft_assembly.arc".to_owned()),
+        title: Some("AB-12 Shaft assembly".to_owned()),
+        source: Some("arc-source:00ff:shaft.arcl:shaft;".to_owned()),
         about: vec!["ISO 128".to_owned(), "Rev A".to_owned()],
         marks: vec![
             Mark::Line {
@@ -182,7 +183,11 @@ fn pdf_emits_iso_boxes_metadata_viewer_prefs_and_ocg_layers() {
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.contains("/CropBox"), "{text}");
     assert!(text.contains("/TrimBox"), "{text}");
-    assert!(text.contains("/Title (shaft_assembly.arc)"), "{text}");
+    assert!(text.contains("/Title (AB-12 Shaft assembly)"), "{text}");
+    assert!(
+        text.contains("/Keywords (arc-source:00ff:shaft.arcl:shaft;)"),
+        "{text}"
+    );
     assert!(text.contains("/Subject (ISO 128 | Rev A)"), "{text}");
     assert!(
         text.contains("/Producer (Arc PDF Writer (ISO 32000-2))"),

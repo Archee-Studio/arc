@@ -279,6 +279,7 @@ pub(super) fn arrange_scored(
         frame: border,
         told: Vec::new(),
         owed: Vec::new(),
+        title: None,
         source: None,
         look,
         parts,

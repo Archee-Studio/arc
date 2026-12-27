@@ -152,6 +152,15 @@ pub(super) fn unit_label(root: &Node) -> &'static str {
     }
 }
 
+pub(super) fn caption(root: &Node, tongue: Tongue) -> String {
+    let given = crate::wrap::sheet_hint(root, "title");
+    let fields = Fields::read(given, &mut Vec::new());
+    let name = fields.get("name");
+    let name = name.unwrap_or_else(|| tongue.say(&label(root)));
+    let number = fields.get("number").unwrap_or_default();
+    format!("{number} {name}").trim().to_owned()
+}
+
 pub(super) fn title(
     root: &Node,
     (paper, scale): (Paper, f64),

@@ -68,6 +68,7 @@ fn svg_plot_emits_metadata_layers_dash_miter_and_precise_rgb() {
     let plot = Plot {
         width: 100.0,
         height: 60.0,
+        title: None,
         source: Some("bracket \"A\" & B".to_owned()),
         about: vec!["ISO 128".to_owned()],
         marks: vec![
