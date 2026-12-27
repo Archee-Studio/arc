@@ -321,7 +321,11 @@ fn assert_indexed_equivalence(
 }
 
 fn assert_gltf_metadata(gltf_json: &str, glb_bytes: &[u8], gltf_bytes: &[u8]) {
-    assert!(gltf_json.contains("\"asset\":{\"version\":\"2.0\",\"generator\":\"arc 0.1.0\"}"));
+    assert!(gltf_json.contains(concat!(
+        "\"asset\":{\"version\":\"2.0\",\"generator\":\"arc ",
+        env!("CARGO_PKG_VERSION"),
+        "\"}"
+    )));
     assert!(gltf_json.contains("\"name\":\"arc-default\",\"doubleSided\":false"));
     assert!(gltf_json.contains("\"name\":\"scene\",\"nodes\":[0,1],\"extras\":{\"units\":\"m\",\"sourceUnits\":\"mm\",\"partCount\":2}"));
     assert!(gltf_json.contains("\"name\":\"drilled\",\"mesh\":0,\"extras\":{\"faceCount\":"));

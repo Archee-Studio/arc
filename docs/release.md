@@ -1,11 +1,11 @@
 # Release
 
-`VERSION` is the version. `Cargo.toml` repeats it because Cargo needs it, and `just check` fails when they differ. The extension in `tools/vscode` and the name of its package carry it too.
+`VERSION` is the version. `Cargo.toml` repeats it because Cargo needs it, and `just check` fails when they differ. The extension in `tools/vscode`, the name of its package and `tools/python` carry it too, and are checked the same way.
 
 1. Change the version everywhere, and give it a section in `CHANGELOG.md`, in one pull request.
 2. After it merges, tag that commit `v` and the version, for example `v0.1.0`.
 3. The release workflow checks the tag against `VERSION`, builds, and makes a draft.
-4. A person reads the draft and publishes it.
+4. A person reads the draft and publishes it. After that nobody can change its files or its tag, so a mistake needs a new version. Only an admin can make a version tag.
 5. The `packages` workflow puts it in the apt and dnf lists by itself. Homebrew and Scoop pick it up within six hours. To do it now:
 
 ```sh
@@ -40,7 +40,7 @@ The signing key is in the `packages` environment on GitHub, which only `main` an
 | `arc.rb` | the Homebrew formula, with the same checksums |
 | `archee-arc.json` | the Scoop manifest, with the same checksums |
 
-Each build must print the right version and pass `examples/turbopump` before it is packed. `.github/packages/make.ts` makes the Linux packages from the `.tar.gz` files, and writes the last three files. `.github/packages/install.sh` then installs every Linux package on a clean Debian, Ubuntu and Fedora and follows [first-drawing.md](first-drawing.md) there. Only then is there a draft.
+Each build must print the right version and pass `examples/turbopump` before it is packed. `.github/packages/make.ts` makes the Linux packages from the `.tar.gz` files, and writes the last three files. `.github/packages/install.sh` then installs every Linux package on a clean Debian, Ubuntu and Fedora and follows [first-drawing.md](first-drawing.md) there. The Windows program goes through every test of the command, on Windows, as the exact file we publish. Only then is there a draft.
 
 `arc` reads its library from inside itself, so one file is the whole install.
 

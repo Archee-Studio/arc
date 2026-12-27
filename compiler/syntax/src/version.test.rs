@@ -11,7 +11,7 @@ fn parses_strict_semver_triples() {
         "0.12.34".parse::<ArcVersion>(),
         Ok(ArcVersion::new(0, 12, 34))
     );
-    assert_eq!(COMPILER_VERSION, ArcVersion::new(0, 1, 0));
+    assert_eq!(COMPILER_VERSION.to_string(), env!("CARGO_PKG_VERSION"));
     for invalid in [
         "",
         "0.2",

@@ -22,6 +22,10 @@ const version = read("VERSION").trim();
 const cargo = Bun.TOML.parse(read("Cargo.toml")) as { workspace: { package: { version: string } } };
 const says = cargo.workspace.package.version;
 if (says !== version) problems.push(`Cargo.toml says ${says}, VERSION says ${version}`);
+const editor = JSON.parse(read("tools/vscode/package.json")) as { version: string; scripts: { package: string } };
+if (editor.version !== version || !editor.scripts.package.includes(`arc-${version}.vsix`)) problems.push(`tools/vscode/package.json does not say ${version}`);
+const python = Bun.TOML.parse(read("tools/python/pyproject.toml")) as { project: { version: string } };
+if (python.project.version !== version) problems.push(`tools/python/pyproject.toml says ${python.project.version}, VERSION says ${version}`);
 
 for (const path of files.filter((name) => name.endsWith(".md"))) {
   for (const [, link = ""] of read(path).matchAll(/(?:\]\(|(?:src|srcset|href)=")([^)"\s]+)/g)) {

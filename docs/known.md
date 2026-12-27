@@ -1,6 +1,6 @@
 # Known faults
 
-What we know is wrong or missing in 0.1.0. If you find something that is not here, please [open an issue](https://github.com/Archee-Studio/arc/issues).
+What we know is wrong or missing in 0.1.1. If you find something that is not here, please [open an issue](https://github.com/Archee-Studio/arc/issues).
 
 ## Checks
 
@@ -25,6 +25,6 @@ What we know is wrong or missing in 0.1.0. If you find something that is not her
 
 ## Platforms
 
-- Arc is made on a Mac with an Apple chip. The tests also pass on Linux.
-- **Do not trust 0.1.0 on Windows.** With a path written with `\`, it can check the wrong part and still say it passed. We took that program down. [install.md](install.md#windows) has more.
+- Arc is made on a Mac with an Apple chip. The tests also pass on Linux and Windows.
+- **Do not trust 0.1.0 on Windows.** It can check the wrong part and still say it passed. Use 0.1.1 or newer.
 - There is no build for Windows on ARM or for Macs with an Intel chip.

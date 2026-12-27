@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+- **Windows.** Arc 0.1.0 could check the wrong part when a path was written with `\`, and still say it passed. If you used it on Windows, check your designs again. Arc now reads `/` and `\` the same way, has enough memory for large machines, and works inside an editor there. Every change is tested on Windows from now on.
+- **apt and dnf.** `apt upgrade` and `dnf upgrade` bring new versions.
+- **[A first drawing](docs/first-drawing.md)**, a page a person or an agent can follow to the end.
+- Files that Arc writes name the version that made them.
+
+Designs from 0.1.0 work as they are. If a project has an `Arc.lock`, write it again, because it names the version of Arc.
+
 ## 0.1.0
 
 The first public version.

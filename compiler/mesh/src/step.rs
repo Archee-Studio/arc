@@ -512,7 +512,11 @@ impl Book {
         push_w(&mut o, name);
         o.push_str("'),'2;1');\nFILE_NAME('");
         push_w(&mut o, name);
-        o.push_str(".step','2000-01-01T00:00:00',(''),(''),'arc 0.1.0','arc','');\nFILE_SCHEMA(('");
+        o.push_str(concat!(
+            ".step','2000-01-01T00:00:00',(''),(''),'arc ",
+            env!("CARGO_PKG_VERSION"),
+            "','arc','');\nFILE_SCHEMA(('"
+        ));
         o.push_str(schema);
         o.push_str("'));\nENDSEC;\nDATA;\n");
         o.push_str(&self.buf);
