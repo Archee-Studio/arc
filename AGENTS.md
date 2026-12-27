@@ -60,3 +60,5 @@ The documents say what we decided. Follow them, and change them in the same pull
 ## Check
 
 `just check` needs [just](https://just.systems), [Bun](https://bun.sh) and [Rust](https://rustup.rs). It must pass before a pull request.
+
+To try a change on a real design, build with `cargo build -p arc --profile quick` and run `target/quick/arc`. It is optimised like a release, runs a little slower, and is built again much sooner after an edit. Measure speed and publish with `--release`.
