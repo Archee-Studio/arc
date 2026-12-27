@@ -1,0 +1,102 @@
+# First drawing
+
+From nothing to the drawing of a gear reducer, with every sum behind it. It takes a few minutes. The steps are written for an agent, and a person can follow them just as well.
+
+If anything goes another way than it says here, stop and read what `arc` said. It names the line and what to do.
+
+## 1. Look at the tool
+
+```sh
+arc --version
+arc --skill guide
+```
+
+The second command prints how Arc works, for the version on this computer.
+
+## 2. Start from a machine that works
+
+```sh
+arc init drive reducer
+arc verify reducer
+```
+
+**Go on when** the answer starts with `pass` and says `475 checks pass`. That is a gearbox with two shafts, two gears, four bearings and a cast housing, sized for a motor of 3 kW.
+
+## 3. Give it a real job
+
+Ask the person what it should drive and how strong the motor is. If they have no answer, use 11 kW and tell them so.
+
+In `reducer/calc/plan.arcl`, change
+
+```text
+in power = 3 kW assumed "replace with the brief's power"
+```
+
+to the real number and where it came from:
+
+```text
+in power = 11 kW given "what the person asked for"
+```
+
+`given` is for a number somebody gave you. Keep `assumed`, with the reason, for one you chose.
+
+## 4. Let it fail
+
+```sh
+arc verify reducer --only fail
+```
+
+The gearbox was made for 3 kW, so at 11 kW Arc says:
+
+```text
+the tooth faces pit; use harder steel, a larger centre distance or wider wheels
+```
+
+Never change the power to make that go away. Change the design. Bigger teeth move the shafts further apart, so make `module` 4 mm:
+
+```text
+in module = 4 mm assumed "3 mm pits at 11 kW"
+```
+
+## 5. Agree to the new size
+
+Check again. One line is left:
+
+```text
+contract size `drive.sums.centre` drifted: expected 126.000 mm (±0.100 mm), got 168.000 mm
+```
+
+`reducer/contract.json` holds the sizes other people count on. This one moved because you moved it, so write 168 there. The same file says 3 kW in and 2.91 kW out: write 11 and 10.67. Arc does not compare those two yet, so nobody will remind you. When a size moves and you did not mean it, that is a mistake to find, not a number to update.
+
+**Go on when** `arc verify reducer` starts with `pass`.
+
+## 6. Draw it
+
+```sh
+arc render reducer/drive.arcl --to dxf,pdf,png,step -o out/drive
+```
+
+| File | For |
+| --- | --- |
+| `out/drive.pdf` | reading and printing |
+| `out/drive.dxf` | AutoCAD and other drawing programs |
+| `out/drive.step` | any 3D program |
+| `out/drive.png` | a quick look |
+
+**Look at the picture** before you show it. You should see three views, a parts list of 31 lines, and 11 kW in the table called Technical data.
+
+## 7. Hand it over
+
+Show the person `out/drive.pdf`, and tell them:
+
+- what you changed, and why;
+- which numbers are still assumed. `arc verify reducer` lists them, heaviest first;
+- what Arc did not check. It is at the end of the same answer.
+
+A passed check is not a signature. An engineer still has to agree before anyone makes it.
+
+## Next
+
+- `arc --skill calc` for the full report with every sum.
+- `arc --skill draw` to choose what the drawing shows.
+- [The gearbox](https://github.com/Archee-Studio/gearbox) for a whole machine made this way.
