@@ -83,7 +83,7 @@ fn validate_positive(val: f64) -> Result<(), IsoError> {
 }
 
 fn renard_decade(val: f64) -> Result<(i32, f64), IsoError> {
-    if !val.is_finite() || val <= 0.0 {
+    if !val.is_normal() || val <= 0.0 {
         return Err(IsoError::ExponentOverflow { value: val });
     }
     let mut exp = 0_i32;

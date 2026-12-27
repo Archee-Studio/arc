@@ -89,7 +89,7 @@ pub(crate) fn uri_of(path: &Path) -> Option<Uri> {
         out.push('/');
     }
     for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
+        if byte.is_ascii_alphanumeric() || b"/-._~:".contains(&byte) {
             out.push(char::from(byte));
         } else {
             out.add(format_args!("%{byte:02X}"));

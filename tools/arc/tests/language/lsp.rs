@@ -114,8 +114,8 @@ fn a_jump_lands_in_the_library_and_in_other_files() {
         let found = talk.ask("textDocument/definition", "post.arcl", needle, json!({}));
         let uri = found["uri"].as_str().unwrap();
         assert!(uri.ends_with(name), "{needle}: {uri}");
-        let place = uri.strip_prefix("file://").unwrap().replace("%3A", ":");
-        let place = if cfg!(windows) { &place[1..] } else { &place };
+        let place = uri.strip_prefix("file://").unwrap();
+        let place = if cfg!(windows) { &place[1..] } else { place };
         let text = std::fs::read_to_string(place).unwrap_or_else(|_| POST.to_owned());
         let at = usize::try_from(found["range"]["start"]["line"].as_u64().unwrap()).unwrap();
         assert!(text.lines().nth(at).unwrap().starts_with(line), "{needle}");

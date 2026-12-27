@@ -73,12 +73,7 @@ fn measured(verb: &Verb) -> bool {
 
 #[cfg(windows)]
 fn to_file() -> bool {
-    use std::os::windows::io::AsHandle as _;
-    std::io::stdout()
-        .as_handle()
-        .try_clone_to_owned()
-        .and_then(|handle| std::fs::File::from(handle).metadata())
-        .is_ok_and(|meta| meta.is_file())
+    winapi_util::file::typ(std::io::stdout()).is_ok_and(|kind| kind.is_disk())
 }
 
 #[cfg(not(windows))]
