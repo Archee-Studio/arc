@@ -11,7 +11,7 @@ use crate::show::read;
 const STACK: usize = 64 << 20;
 
 fn path_or_text(arg: &str) -> String {
-    if arg.contains(['"', '{', '\n']) {
+    if arg.contains(['"', '{', '|', '\n']) {
         arg.to_owned()
     } else {
         arc_syntax::slashed(arg).into_owned()
