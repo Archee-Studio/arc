@@ -357,3 +357,48 @@ part housing {
         "{combined_multi}"
     );
 }
+
+#[test]
+fn a_name_the_solve_prints_is_a_name_params_and_sweep_accept() {
+    let folder = dir("printed");
+    let model = folder.join("asm.arcl");
+    fs::write(
+        &model,
+        r#"arc 0.1.0
+
+part rib {
+  in thick = 10 mm
+  material = "S235"
+  body = block { length = 40 mm, width = 20 mm, height = thick }
+  check thick >= 6 mm, "min thick"
+  check thick <= 12 mm, "max thick"
+}
+
+part housing {
+  in span = 80 mm
+  sub = rib { thick = 10 mm }
+  check span > 20 mm, "min span"
+}
+"#,
+    )
+    .unwrap();
+    let model_str = model.to_str().unwrap();
+
+    let (_, out, err) = run(&["verify", model_str, "--solve", "nope=4mm..12mm"]);
+    let said = format!("{out}{err}");
+    assert!(said.contains("sub.thick"), "{said}");
+
+    let (code, out, err) = run(&["verify", model_str, "--params", "sub.thick=14mm"]);
+    let said = format!("{out}{err}");
+    assert!(!said.contains("unknown parameter"), "{said}");
+    assert_ne!(code, 0, "{said}");
+    assert!(said.contains("2 of 3 checks hold"), "{said}");
+
+    let (_, out, err) = run(&["verify", model_str, "--sweep", "sub.thick=6mm..12mm:3mm"]);
+    let said = format!("{out}{err}");
+    assert!(!said.contains("unknown parameter"), "{said}");
+
+    let (_, out, err) = run(&["read", model_str, "--params", "sub.thick=8mm", "sub.thick"]);
+    let said = format!("{out}{err}");
+    assert!(!said.contains("unknown parameter"), "{said}");
+}

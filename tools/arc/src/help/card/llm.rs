@@ -138,7 +138,7 @@ pub(crate) fn render() -> String {
     out.push('\n');
     out.line(format_args!("## Agent workflow"));
     out.line(format_args!(
-        "- Start: `arc init --kind <k>` | `arc card --examples` | `arc search --idiom [topic]`"
+        "- Start: `arc init --kind <k>` | `arc read std --card --examples` | `arc search --idiom [topic]`"
     ));
     out.line(format_args!(
         "- Lookup: `arc read std --card PART` | `arc read std --sig --full` | `arc search WORD`"

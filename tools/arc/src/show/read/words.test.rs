@@ -41,3 +41,13 @@ fn a_value_named_in_a_pattern_is_asked_for() {
     assert!(asked(&like, "why"));
     assert!(!asked(&like, "source"));
 }
+
+#[test]
+fn a_bar_typed_the_way_grep_wants_it_is_or() {
+    let own = words(&["6310\\|6311"]);
+    assert!(own.hit("{ name = \"6311\" }"));
+    assert!(own.hit("{ name = \"6310\" }"));
+    assert!(!own.hit("{ name = \"6410\" }"));
+    let shaped = words(&["^plan\\.(belt\\|worm)"]);
+    assert!(shaped.hit("plan.worm"));
+}

@@ -4,6 +4,10 @@
 
 What drawing whole gear reducers taught us.
 
+- **A shorter `arc --help`.** It lists the nine commands a person starts with, in two groups; `arc help all` lists every command. Nothing else is removed, except two names that repeated another: `arc new` is `arc init KIND DIR` (`arc init --list` names the kinds), and `arc card --llm` is `arc read std --card --llm` (also `--card` and `--examples`). Typing the old name says what to type instead.
+- **`arc explain` knows every code.** `ARC1001` to `ARC1007` are explained like `E0104`, and a test fails when a code is printed that has no explanation.
+- **A name Arc prints is a name Arc accepts.** `arc verify --solve` lists inputs such as `sums.end_d`; `--params`, `--sweep` and `arc read --params` take the same name.
+- **`arc read std/FILE --match WORDS`** also finds a library part by what its text holds, such as the row `6310` of a bearing table; `std/parts/FILE.arcl` reads the same library file. `--match 'a\|b'`, as grep wants it, means `a` or `b`, like `a|b`.
 - **Sheets in one file.** `arc render FILE --part a,b --to dxf,pdf -o set.dxf` puts the parts you choose in one DXF with a layout each, and one PDF with a page each. `arc verify` and `arc render` read every sheet of such a file.
 - **Sections.** The outline of a round part is there in every section, a cut runs along the seats that carry a fit, and part numbers and their lines cross less often.
 - **Sizes.** Two size texts keep air between them, and a text that moves along its line stays off the line. A hole right through can say so with `cad = { thru = true }`.

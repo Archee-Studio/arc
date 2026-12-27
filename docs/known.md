@@ -18,8 +18,6 @@ What we know is wrong or missing in Arc today. If you find something that is not
 
 ## The command
 
-- `arc explain` does not know the codes that start with `ARC`, such as `ARC1002`. They are in [guide/errors.md](guide/errors.md).
-- `arc --help` lists more commands than a person needs, and `init` and `new` do nearly the same. Some will go before 1.0.
 - `arc read` rebuilds one simple part from a drawing or a scan, not a whole machine.
 
 ## Platforms

@@ -4,12 +4,13 @@ use std::process::ExitCode;
 
 use arc_syntax::nearest;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use clap::{Command, CommandFactory, Parser};
+use clap::{Command, CommandFactory, FromArgMatches as _};
 
 use super::Cli;
+use super::menu;
 use crate::help::card;
 
-const ALIKE: [(&str, &str); 17] = [
+const ALIKE: [(&str, &str); 16] = [
     ("check", "verify"),
     ("test", "verify"),
     ("validate", "verify"),
@@ -26,7 +27,16 @@ const ALIKE: [(&str, &str); 17] = [
     ("inspect", "read"),
     ("find", "search"),
     ("list", "search"),
-    ("new", "init"),
+];
+const MOVED: [(&str, &str); 2] = [
+    (
+        "new",
+        "`arc new` is now `arc init KIND DIR`; `arc init --list` names the kinds",
+    ),
+    (
+        "card",
+        "`arc card` is now `arc read std --card`, with `--llm` for the cheat sheet or `--examples` for the contrast pack",
+    ),
 ];
 const SEARCHED: [&str; 4] = ["library", "std", "language", "all"];
 const PAGES: [&str; 3] = ["docs", "guide", "skill"];
@@ -572,8 +582,15 @@ fn say(text: &str) {
     let _sent = std::io::stderr().write_all(text.as_bytes());
 }
 
+pub(super) fn moved(args: &[String]) -> Option<String> {
+    let first = args.get(1)?;
+    let (_, said) = MOVED.iter().find(|(own, _)| own == first)?;
+    Some(format!("{said}\n"))
+}
+
 fn parsed(args: &[String]) -> Result<Cli, clap::Error> {
-    Cli::try_parse_from(args)
+    let found = menu::shaped().try_get_matches_from(args)?;
+    Cli::from_arg_matches(&found)
 }
 
 fn recovery_example(args: &[String]) -> &'static str {
@@ -594,7 +611,6 @@ fn recovery_example(args: &[String]) -> &'static str {
         "search" => "arc search cylinder",
         "diff" => "arc diff old.arcl new.arcl --visual",
         "init" => "arc init bracket design",
-        "new" => "arc new my-part",
         "test" => "arc test design/part.arcl",
         "check" => "arc check design/part.arcl",
         "language" => "arc language --json",
@@ -603,6 +619,17 @@ fn recovery_example(args: &[String]) -> &'static str {
 }
 
 pub(super) fn parse(args: &[String]) -> Result<Cli, ExitCode> {
+    if args.get(1).map(String::as_str) == Some("help")
+        && args.get(2).map(String::as_str) == Some("all")
+        && args.len() == 3
+    {
+        let _sent = std::io::stdout().write_all(menu::every().as_bytes());
+        return Err(ExitCode::SUCCESS);
+    }
+    if let Some(said) = moved(args) {
+        say(&said);
+        return Err(ExitCode::from(2));
+    }
     let err = match parsed(args) {
         Ok(cli) => return Ok(cli),
         Err(err) => err,

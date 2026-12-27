@@ -14,7 +14,6 @@ use crate::Outcome;
 use crate::show::read::{Pick, listed};
 pub(crate) use examples::render as examples;
 pub(crate) use llm::render as llm;
-pub(crate) use summary::overview;
 pub(crate) use summary::show as card_view;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -533,9 +532,13 @@ pub(crate) fn source(path: &str, names: &[String], ask: &SourceAsk<'_>) -> Outco
 }
 
 pub(crate) fn told(path: &str, names: &[String], pick: Pick<'_>) -> Outcome {
-    let all = |shelf: &Shelf| -> Vec<Answer> {
+    let card = |shelf: &Shelf, part: &Part| -> (Answer, String) {
+        let (text, _) = body_at(&shelf.source.text, part.name.span.start);
+        (Answer::Card(shelf.told(part)), text.to_owned())
+    };
+    let all = |shelf: &Shelf| -> Vec<(Answer, String)> {
         let parts = shelf.file.parts.iter();
-        parts.map(|part| Answer::Card(shelf.told(part))).collect()
+        parts.map(|part| card(shelf, part)).collect()
     };
     let mut out = Vec::new();
     if path == "std" {
@@ -547,13 +550,29 @@ pub(crate) fn told(path: &str, names: &[String], pick: Pick<'_>) -> Outcome {
             match one {
                 Asked::Shelf(shelf) => out.extend(all(&shelf)),
                 Asked::Part(shelf, name) => {
-                    out.extend(shelf.part(&name).map(|part| Answer::Card(shelf.told(part))));
+                    out.extend(shelf.part(&name).map(|part| card(&shelf, part)));
                 }
-                Asked::Nothing(lost) => out.push(Answer::Unknown(lost)),
+                Asked::Nothing(lost) => out.push((Answer::Unknown(lost), String::new())),
             }
         }
     }
-    listed(&out, pick)
+    let mut pick = pick;
+    if !pick.like.is_empty() {
+        let words = pick.words();
+        let holds = |(answer, text): &(Answer, String)| match answer {
+            Answer::Card(_) => words.hit(text),
+            Answer::Unknown(_) => true,
+        };
+        let found = out
+            .iter()
+            .any(|one| matches!(one.0, Answer::Card(_)) && holds(one));
+        if found {
+            out.retain(holds);
+            pick.like = &[];
+        }
+    }
+    let answers: Vec<Answer> = out.into_iter().map(|(answer, _)| answer).collect();
+    listed(&answers, pick)
 }
 
 fn body_at(text: &str, at: usize) -> (&str, usize) {

@@ -199,13 +199,13 @@ fn full_json_skill_and_a_file_are_never_cut() {
 
 #[test]
 fn card_llm_examples_check_agent_and_diagnostics_are_never_cut() {
-    let (llm, llm_err) = bare(&["card", "--llm"]);
+    let (llm, llm_err) = bare(&["read", "std", "--card", "--llm"]);
     assert!(llm.len() > 4 * 1024 && llm.len() < 8000, "{}", llm.len());
     assert!(!llm_err.contains("[arc: a short answer"), "{llm_err}");
     assert!(!llm.contains("lines left out here"), "{llm}");
     assert!(llm.contains("edition 0.2"), "{llm}");
 
-    let (examples, ex_err) = bare(&["card", "--examples"]);
+    let (examples, ex_err) = bare(&["read", "std", "--card", "--examples"]);
     assert!(examples.len() < 4096, "{}", examples.len());
     assert!(!ex_err.contains("[arc: a short answer"), "{ex_err}");
     assert!(!examples.contains("lines left out here"), "{examples}");

@@ -14,7 +14,7 @@ mod init;
 mod inspect;
 mod language;
 mod mcp;
-mod new;
+mod menu;
 mod pack;
 mod package;
 mod patch;
@@ -102,8 +102,6 @@ enum Verb {
         )]
         limit: Option<usize>,
     },
-    #[command(about = "Print a compact live language card or anti-pattern contrast sheet")]
-    Card(basic::CardArgs),
     #[command(about = "Extract and test fenced Arc code blocks in Markdown docs")]
     Doc(doctest::Args),
     #[command(about = "Show the tree, or one value with its formula and where it is used")]
@@ -422,8 +420,6 @@ enum Verb {
     },
     #[command(about = "Scaffold a ready-to-verify starter design project")]
     Init(init::Args),
-    #[command(about = "Scaffold a modern multi-file Arc project template")]
-    New(new::Args),
     #[command(about = "List available packs or add a pack to Arc.toml")]
     Pack(pack::Args),
     #[command(about = "Run inline tests and parametric sweep checks in parallel")]

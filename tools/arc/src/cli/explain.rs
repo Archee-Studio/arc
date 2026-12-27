@@ -2,7 +2,7 @@ use arc_syntax::{CODES, DiagnosticCode, lookup_code};
 
 #[derive(clap::Args)]
 pub(super) struct Args {
-    #[arg(help = "Diagnostic code to explain, such as E0104 or W0101")]
+    #[arg(help = "Diagnostic code to explain, such as E0104, W0101 or ARC1002")]
     pub(super) code: Option<String>,
     #[arg(long, help = "List all registered diagnostic codes")]
     pub(super) list: bool,
@@ -43,7 +43,7 @@ pub(super) fn run(args: Args) -> Result<(String, bool), String> {
     let requested = args.code.unwrap_or_default();
     let Some(entry) = lookup_code(&requested) else {
         return Err(format!(
-            "unknown diagnostic code `{requested}`\n    fix: run `arc explain --list` to see codes in E01xx-E05xx and W01xx\n"
+            "unknown diagnostic code `{requested}`\n    fix: run `arc explain --list` to see every code, E and W codes and the ARC codes\n"
         ));
     };
     let text = if args.json {
@@ -54,3 +54,7 @@ pub(super) fn run(args: Args) -> Result<(String, bool), String> {
     };
     Ok((text, true))
 }
+
+#[cfg(test)]
+#[path = "explain.test.rs"]
+mod tests;

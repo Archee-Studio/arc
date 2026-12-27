@@ -3,7 +3,7 @@ mod spec;
 
 use std::path::Path;
 
-use arc_design::{Ask, Lever, Library, PartMemo, Spot, Study, Value, attempt_with_memo};
+use arc_design::{Ask, Library, PartMemo, Spot, Study, Value, attempt_with_memo};
 use arc_rules::CompiledRules;
 use arc_syntax::{Dims, Expr, ExprKind, Member, Source, Unit, parse};
 use rayon::prelude::{
@@ -273,35 +273,10 @@ fn resolve_solve_spot(study: &Study, key: &str) -> Result<(Spot, Dims), String> 
         Ok(found) => return Ok(found),
         Err(err) => err,
     };
-    if key.contains('.') {
-        let suffix = format!(".{key}");
-        let matches: Vec<&Lever> = study
-            .levers
-            .iter()
-            .filter(|lever| lever.paths.iter().any(|path| path.ends_with(&suffix)))
-            .collect();
-        match matches.as_slice() {
-            [only] => {
-                let dims = only
-                    .value
-                    .number()
-                    .map(|q| q.dims)
-                    .ok_or_else(|| format!("`{key}` is not a numeric input\n"))?;
-                return Ok((only.spot, dims));
-            }
-            [] => {}
-            many => {
-                let paths: Vec<&str> = many
-                    .iter()
-                    .filter_map(|lever| lever.paths.first().map(String::as_str))
-                    .take(MAX_HINT_LEVERS)
-                    .collect();
-                return Err(format!(
-                    "ambiguous parameter `{key}` matches {}\n    fix: use a fuller path\n    syntax: `--solve \"param=lo..hi[:step]\"`\n",
-                    paths.join(", ")
-                ));
-            }
-        }
+    if unfit.starts_with("ambiguous") && key.contains('.') {
+        return Err(format!(
+            "{unfit}    syntax: `--solve \"param=lo..hi[:step]\"`\n"
+        ));
     }
     let known = study.levers.iter().any(|lever| {
         lever

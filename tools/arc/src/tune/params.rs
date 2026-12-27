@@ -104,6 +104,28 @@ pub(crate) fn resolve_spot(study: &Study, key: &str) -> Result<(Spot, Dims), Str
     {
         return Ok((exact.spot, lever_dims(exact, key)?));
     }
+    if key.contains('.') {
+        let suffix = format!(".{key}");
+        let ends: Vec<&Lever> = study
+            .levers
+            .iter()
+            .filter(|lever| lever.paths.iter().any(|path| path.ends_with(&suffix)))
+            .collect();
+        match ends.as_slice() {
+            [only] => return Ok((only.spot, lever_dims(only, key)?)),
+            [] => {}
+            many => {
+                let paths: Vec<&str> = many
+                    .iter()
+                    .filter_map(|lever| lever.paths.first().map(String::as_str))
+                    .collect();
+                return Err(format!(
+                    "ambiguous parameter `{key}` matches {}\n    fix: use a fuller path\n",
+                    paths.join(", ")
+                ));
+            }
+        }
+    }
     let tail_matches: Vec<&Lever> = study
         .levers
         .iter()
