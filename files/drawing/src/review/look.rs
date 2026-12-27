@@ -1,4 +1,4 @@
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 use arc_cad::{Ink, P2, Path2};
 
@@ -8,6 +8,7 @@ use crate::page::{Form, Page, Seen, Thing};
 use crate::ring::area;
 
 pub(crate) const CLOSE: f64 = 0.03;
+const MOST_TURN: f64 = 1.01 * PI;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Axis {
@@ -47,6 +48,12 @@ pub(crate) struct Round {
     pub(crate) ink: Ink,
     pub(crate) whole: bool,
     pub(crate) sweep: f64,
+}
+
+impl Round {
+    pub(crate) fn most(&self) -> bool {
+        self.whole || self.sweep > MOST_TURN
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

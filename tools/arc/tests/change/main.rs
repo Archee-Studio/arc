@@ -4,6 +4,7 @@ mod alarms;
 mod change;
 mod dom;
 mod edit;
+mod hand;
 mod large;
 mod lift;
 mod ops;

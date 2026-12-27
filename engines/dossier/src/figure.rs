@@ -22,7 +22,7 @@ use load::Beam;
 use outline::Outline;
 use pair::Pair;
 use tongue::Tongue;
-pub use view::{Line, Trace, View, Want, wants};
+pub use view::{Line, Trace, View, common, wants};
 
 use crate::drawing::Drawing;
 use crate::speech::{Speech, capital};
@@ -37,7 +37,6 @@ pub enum Kind {
     Drive,
     Cycle,
     Section,
-    Part,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -69,17 +68,13 @@ pub fn handed(design: &Design, views: &[View], path: &str) -> Vec<Figure> {
     let name = node.fact("name").and_then(Value::text);
     let name = Speech::of(&design.root).part(name.unwrap_or(&node.name));
     let own: Vec<&View> = views.iter().filter(|view| view.path == path).collect();
-    if own.iter().any(|view| !view.faces.is_empty()) {
-        let title = tongue.fill("Section of {}, mm", &name);
-        let board = view::cut(&own, tongue).into_iter();
-        return board
-            .map(|board| (Kind::Section, title.clone(), board))
-            .map(figure)
-            .collect();
-    }
-    let boards = own.into_iter().filter_map(view::whole);
-    boards
-        .map(|board| figure((Kind::Part, name.clone(), board)))
+    let title = tongue.fill("Section of {}, mm", &name);
+    let board = view::cut(&own, tongue)
+        .filter(|_| !own.is_empty())
+        .into_iter();
+    board
+        .map(|board| (Kind::Section, title.clone(), board))
+        .map(figure)
         .collect()
 }
 
@@ -94,6 +89,29 @@ fn figure((kind, title, board): (Kind, String, Board)) -> Figure {
 #[must_use]
 pub fn figures(design: &Design, _bodies: &[Body], path: &str) -> Vec<Figure> {
     boards(design, path).into_iter().map(figure).collect()
+}
+
+#[must_use]
+pub fn loaded(design: &Design, node: &Node) -> Option<Figure> {
+    turning(design, node).map(figure)
+}
+
+fn turning(design: &Design, node: &Node) -> Option<(Kind, String, Board)> {
+    let home = node.path.rsplit_once('.').map(|(home, _)| home);
+    let home = home.and_then(|home| design.root.walk().find(|node| node.path == home));
+    let beam = Beam::of(node, home).filter(|beam| !beam.idle())?;
+    let tongue = Tongue::of(&design.root);
+    let title = tongue.say("Forces, shear forces, bending moments and torque");
+    let line = home
+        .filter(|home| library(home))
+        .map_or(&node.name, |home| &home.name);
+    let line = Speech::of(&design.root).home(line);
+    let title = if line.is_empty() {
+        title
+    } else {
+        format!("{title} ({line})")
+    };
+    Some((Kind::Load, title, beam::drawn(&beam, tongue)))
 }
 
 fn boards(design: &Design, path: &str) -> Vec<(Kind, String, Board)> {
@@ -118,7 +136,7 @@ fn boards(design: &Design, path: &str) -> Vec<(Kind, String, Board)> {
     if let Some(pair) = Pair::of(node).filter(|_| own) {
         let base = tongue.say("Centre distance, pitch diameters and width, mm");
         let names = pair.names(&design.root);
-        let stage = Speech::of(&design.root).home(&node.name);
+        let stage = Speech::of(&design.root).homed(&node.name);
         let title = if stage.is_empty() {
             base
         } else {
@@ -126,10 +144,7 @@ fn boards(design: &Design, path: &str) -> Vec<(Kind, String, Board)> {
         };
         out.push((Kind::Pair, title, pair.drawn(tongue, &names)));
     }
-    if let Some(beam) = Beam::of(node, home).filter(|beam| !beam.idle()) {
-        let title = tongue.say("Forces, shear forces, bending moments and torque");
-        out.push((Kind::Load, title, beam::drawn(&beam, tongue)));
-    }
+    out.extend(turning(design, node));
     if let Some(outline) = Outline::of(node, tongue) {
         let title = tongue.say("Diameters and lengths, mm");
         out.push((Kind::Outline, title, outline.drawn(tongue)));

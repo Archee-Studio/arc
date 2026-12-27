@@ -172,6 +172,22 @@ impl Site {
         }
     }
 
+    pub(crate) fn crosses(&self, x: f64) -> bool {
+        let spots: Vec<f64> = match self {
+            Self::Ring { pose, a, b, .. } => {
+                let aside = pose.x.x.mul_add(-pose.x.x, 1.0).max(0.0).sqrt();
+                let ends = [a, b].into_iter();
+                ends.flat_map(|(along, r)| {
+                    let middle = pose.apply(V3::X * *along).x;
+                    [middle - r * aside, middle + r * aside]
+                })
+                .collect()
+            }
+            Self::Flat { corners, .. } => corners.iter().map(|corner| corner.x).collect(),
+        };
+        spots.iter().any(|spot| *spot < x) && spots.iter().any(|spot| *spot > x)
+    }
+
     pub(super) const fn round(&self) -> bool {
         matches!(self, Self::Ring { .. })
     }

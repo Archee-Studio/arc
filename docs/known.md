@@ -1,6 +1,6 @@
 # Known faults
 
-What we know is wrong or missing in 0.1.1. If you find something that is not here, please [open an issue](https://github.com/Archee-Studio/arc/issues).
+What we know is wrong or missing in 0.1.2. If you find something that is not here, please [open an issue](https://github.com/Archee-Studio/arc/issues).
 
 ## Checks
 
@@ -12,10 +12,9 @@ What we know is wrong or missing in 0.1.1. If you find something that is not her
 
 ## Drawings
 
-- In a second section of a round part, the outline of the shaft can be missing. View A-A of `examples/turbopump` shows it.
-- The same example is told eight times that its pins need another view, once for each pin.
+- `examples/turbopump` is told eight times that its pins need another view, once for each pin.
 - A datum letter can land on an extension line when its face is short. Arc says so; `view` in the mark moves it.
-- Two size texts can stand close together on a crowded sheet. Look at a sheet before you send it to a workshop.
+- Look at a sheet before you send it to a workshop. Arc finds most texts that touch something, not all.
 
 ## The command
 

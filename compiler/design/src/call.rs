@@ -3,6 +3,7 @@ mod norm;
 use arc_syntax::{DIM_STEP, Dims};
 
 use crate::around::{around, polar};
+use crate::profile;
 use crate::tooth::{Lean, involute};
 use crate::value::{Quantity, Value, Wrong, alike};
 
@@ -31,7 +32,7 @@ const fn function(
 
 pub(crate) const PLACES: [&str; 2] = ["point", "axis"];
 
-pub const FUNCTIONS: [Function; 36] = [
+pub const FUNCTIONS: [Function; 37] = [
     function("min", "min(a, b, ...)", "the smallest", 1, 99),
     function("max", "max(a, b, ...)", "the largest", 1, 99),
     function("sum", "sum(list)", "everything in the list added up", 1, 1),
@@ -44,6 +45,7 @@ pub const FUNCTIONS: [Function; 36] = [
     function("asin", "asin(x)", "the angle with this sine", 1, 1),
     function("acos", "acos(x)", "the angle with this cosine", 1, 1),
     function("atan", "atan(x)", "the angle with this tangent", 1, 1),
+    function("atan2", "atan2(y, x)", "polar angle", 2, 2),
     function("round", "round(x, step)", "to the nearest step", 2, 2),
     function("floor", "floor(x, step)", "down to a step", 2, 2),
     function("ceil", "ceil(x, step)", "up to a step", 2, 2),
@@ -360,16 +362,17 @@ pub(crate) fn call(name: &str, args: &[Value]) -> Result<Value, Wrong> {
             });
         }
         ("fit", [Value::Number(size), Value::Text(fit)]) => {
-            return crate::profile::validated_fit(size, fit);
+            return profile::validated_fit(size, fit);
         }
-        ("hypot", _) => return crate::profile::hypot_vals(args),
-        ("hex", _) => return crate::profile::hex_profile(args),
-        ("rect", _) => return crate::profile::rect_profile(args),
-        ("stadium", _) => return crate::profile::stadium_profile(args),
-        ("thread", [Value::Text(spec)]) => return crate::profile::thread_info(spec),
+        ("hypot", _) => return profile::hypot_vals(args),
+        ("atan2", _) => return profile::atan2(args),
+        ("hex", _) => return profile::hex_profile(args),
+        ("rect", _) => return profile::rect_profile(args),
+        ("stadium", _) => return profile::stadium_profile(args),
+        ("thread", [Value::Text(spec)]) => return profile::thread_info(spec),
         ("weighted_norm", _) => return norm::weighted_norm(args),
         ("bare", [Value::Text(text), Value::List(starts), Value::List(ends)]) => {
-            return Ok(Value::Text(crate::profile::bare_text(text, starts, ends)));
+            return Ok(Value::Text(profile::bare_text(text, starts, ends)));
         }
         ("polar", [Value::Number(radius), Value::Number(angle)]) => {
             let (wide, turn) = (

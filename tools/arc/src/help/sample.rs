@@ -130,7 +130,7 @@ const SAMPLES: &[(&str, &str, &str)] = &[
     (
         "sheets",
         "cad = { sheets = [{ of = \"frame.post\", heat = \"241 to 286 HB\", accuracy = \"8\", title = { number = \"01\" } }] }",
-        "the sheets of single parts: heat treatment, hardness, accuracy grade, written once on the assembly",
+        "the sheets of single parts: heat treatment, hardness, accuracy grade, written once on the assembly; `arc render FILE --part a,b -o set.dxf` puts them in one file",
     ),
     (
         "requirements",

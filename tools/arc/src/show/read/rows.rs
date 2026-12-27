@@ -152,6 +152,9 @@ impl Model {
                 let lost = Lost::of(&self.design, node, step, rest);
                 vec![missing(asked, lost)]
             }
+            Seen::Within(node, fact, step) => {
+                vec![missing(asked, Lost::within(node, fact, step, "FILE"))]
+            }
         }
     }
 }

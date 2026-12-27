@@ -441,6 +441,9 @@ impl Medium {
         let Some((from, to)) = self.across(camera) else {
             return Vec::new();
         };
+        if self.mode == DrawMode::Fill && self.high >= axis_span(self.room, self.up).1 - 1e-6 {
+            return Vec::new();
+        }
         let slab = RoomSlab::of(self.room, self.up);
         let near = bodies_in_slab(
             bodies,

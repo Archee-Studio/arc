@@ -8,6 +8,30 @@ use std/screw
 use std/support
 use std/casing
 
+part lid_crest {
+  about = "how high the outside of a housing lid stands over a rib of one wall that starts at from the left end: the flat top, the round ends or the slope, whichever is lower there"
+  in size: part
+  in from: length
+
+  let w = size.wall
+  let h = size.over + w
+  let h_r = if(size.sloped == 1, size.right_over + w, h)
+  let r_l = max(size.end_left, 0.01 mm)
+  let r_r = max(min(size.end_right, h_r - 1 mm), 0.01 mm)
+  let long = size.right - size.left
+  let bend = size.slope_x - size.left
+  let lean = if(size.sloped == 1, atan((h - h_r) / max(long - bend, 1 mm)), 0 deg)
+  let near = min(max(from, 0 mm), r_l)
+  let left = h - r_l + sqrt(r_l^2 - (r_l - near)^2)
+  let to = min(from + w, long)
+  let mid = long - r_r
+  let past = min(max(to - mid, 0 mm), r_r)
+  let line = h - max(0 mm, to - bend) * tan(lean)
+  let heart = h - (mid - bend) * tan(lean) - r_r / cos(lean)
+  let right = if(to > mid + r_r * sin(lean), heart + sqrt(r_r^2 - past^2), line)
+  high = min(h, left, right)
+}
+
 part coaxial_lid {
   about = "the upper half of a split housing: walls, top, flange, bearing bosses with bores and cover threads, bolt lugs, ribs up to the top, window opening with its threads, webs with hook holes over the round ends or eyes on the flat top, and a jacking thread; take its sizes from the same casing_size as the base"
   in size: part
@@ -104,11 +128,28 @@ part coaxial_lid {
   hook_right = hole { d = 3 * w, depth = 2.5 * w }
   join hook_right in horn_right.front { right = 2.5 * w, top = 2.5 * w, pitch = [30 mm, 0 mm], count = [size.horns, 1] }
   let out = d - w - 4 mm
-  let high = h - size.flange - r
-  rib_front = extrude { length = w, view = "left", outline = [[0 mm, 0 mm], [out, 0 mm], [out, size.lug - size.flange], [2 mm, high], [0 mm, high]] }
-  rib_back = extrude { length = w, view = "right", outline = [[0 mm, 0 mm], [out, 0 mm], [out, size.lug - size.flange], [2 mm, high], [0 mm, high]] }
-  join rib_front on walls.end, rim.top { from = walls, left = size.rib_left }
-  join rib_back on walls.start, rim.top { from = walls, left = size.rib_left }
+  let least = size.lug - size.flange + 1 mm
+  let from_one = size.first.at - size.left - w / 2
+  crest_one = lid_crest { size = size, from = from_one }
+  let high_one = max(floor(crest_one.high - size.flange - r, 1 mm), least)
+  rib_front = extrude { length = w, view = "left", outline = [[0 mm, 0 mm], [out, 0 mm], [out, size.lug - size.flange], [2 mm, high_one], [0 mm, high_one]] }
+  join rib_front on walls.end, rim.top { from = walls, left = from_one }
+  rib_back = extrude { length = w, view = "right", outline = [[0 mm, 0 mm], [out, 0 mm], [out, size.lug - size.flange], [2 mm, high_one], [0 mm, high_one]] }
+  join rib_back on walls.start, rim.top { from = walls, left = from_one }
+  let from_two = if(size.pair > 0, size.second.at, size.first.at) - size.left - w / 2
+  crest_two = lid_crest { size = size, from = from_two }
+  let high_two = max(floor(crest_two.high - size.flange - r, 1 mm), least)
+  rib_front_two = extrude { length = w, view = "left", outline = [[0 mm, 0 mm], [out, 0 mm], [out, size.lug - size.flange], [2 mm, high_two], [0 mm, high_two]] }
+  join rib_front_two on walls.end, rim.top { from = walls, left = from_two, pitch = 30 mm, count = size.pair }
+  rib_back_two = extrude { length = w, view = "right", outline = [[0 mm, 0 mm], [out, 0 mm], [out, size.lug - size.flange], [2 mm, high_two], [0 mm, high_two]] }
+  join rib_back_two on walls.start, rim.top { from = walls, left = from_two, pitch = 30 mm, count = size.pair }
+  let from_three = if(size.count > 0, size.third.at, size.first.at) - size.left - w / 2
+  crest_three = lid_crest { size = size, from = from_three }
+  let high_three = max(floor(crest_three.high - size.flange - r, 1 mm), least)
+  rib_front_three = extrude { length = w, view = "left", outline = [[0 mm, 0 mm], [out, 0 mm], [out, size.lug - size.flange], [2 mm, high_three], [0 mm, high_three]] }
+  join rib_front_three on walls.end, rim.top { from = walls, left = from_three, pitch = 30 mm, count = size.count }
+  rib_back_three = extrude { length = w, view = "right", outline = [[0 mm, 0 mm], [out, 0 mm], [out, size.lug - size.flange], [2 mm, high_three], [0 mm, high_three]] }
+  join rib_back_three on walls.start, rim.top { from = walls, left = from_three, pitch = 30 mm, count = size.count }
   one = extrude { length = d, outline = [{ from = [-r1, 0 mm], to = [r1, 0 mm], round = 0 mm }, { at = [0 mm, 0 mm], r = r1, round = 0 mm }] }
   join one on walls { at = if(size.coaxial == 1, [y], [y, size.inside + w]), across = size.first.at }
   front = extrude { length = d, outline = [{ from = [-rf, 0 mm], to = [rf, 0 mm], round = 0 mm }, { at = [0 mm, 0 mm], r = rf, round = 0 mm }] }

@@ -24,7 +24,7 @@ use acadrust::{CadDocument, DwgWriter, DxfWriter, EntityType, Handle, Vector2, V
 
 use crate::angle::Angle;
 use crate::flat::{Box2, Ink, P2, Path2, Stroke};
-use crate::paper::{ARROW, Anchor, Dim, Item, Sheet, TEXT, Words, short_mark};
+use crate::paper::{ARROW, Anchor, Dim, Drawing, Item, Sheet, TEXT, Words, short_mark};
 use crate::radius::Radius;
 use crate::standard::Look;
 use crate::steer::Steer;
@@ -32,8 +32,8 @@ use curve::curve;
 use dedup::{ROLE_AXIS, ROLE_MADE, ROLE_THIN};
 use label::measured;
 pub use origin::{Kind, Origin, Said, origin, said};
-pub use set::{dwg_set, dxf_set};
-use setup::{STYLE, block, page, start};
+pub use set::{Leaf, dwg_set, dxf_set};
+use setup::{DOTTED, STYLE, block, page, start};
 use tie::{Grid, bind, react};
 
 type Made<T> = Result<T, String>;
@@ -58,15 +58,73 @@ struct Writer {
     blocks: usize,
     tables: usize,
     size: f64,
-    kept: Vec<(String, Vec<Item>)>,
+    line: f64,
+    style: String,
+    dotted: String,
+    arrow: f64,
+    kept: Vec<Kept>,
     look: Look,
     held: group::Held,
     steer: Steer,
 }
 
+struct Kept {
+    name: String,
+    parts: Vec<Item>,
+    line: f64,
+}
+
 const FITS: f64 = 0.999;
 
 impl Writer {
+    fn new(doc: CadDocument, sheet: &Sheet) -> Self {
+        Self {
+            doc,
+            grid: Grid::default(),
+            blocks: 0,
+            tables: 0,
+            size: 1.0 / sheet.scale,
+            line: 1.0,
+            style: STYLE.to_owned(),
+            dotted: DOTTED.to_owned(),
+            arrow: sheet.arrow,
+            kept: Vec::new(),
+            look: sheet.look.clone(),
+            held: group::Held::default(),
+            steer: Steer::default(),
+        }
+    }
+
+    fn model(&mut self, items: &[Item], parts: &[Drawing]) -> Made<()> {
+        let steps = dedup::plan(items, self.size);
+        let skip_parens = order::skip_redundant_parens(items);
+        let last = |item: &Item| matches!(item, Item::Dim(_) | Item::Hatch(_));
+        for ((item, (skip, role)), drop_paren) in items.iter().zip(&steps).zip(&skip_parens) {
+            if !last(item) && !skip && !drop_paren {
+                match item {
+                    Item::Stroke(stroke) => self.stroke(stroke, None, *role)?,
+                    _ => self.item(item, None)?,
+                }
+            }
+        }
+        for item in items.iter().filter(|item| last(item)) {
+            self.item(item, None)?;
+        }
+        group::groups(&mut self.doc, parts, &self.held, &self.look);
+        Ok(())
+    }
+
+    fn frame(&mut self, sheet: &Sheet, owner: Handle) -> Made<()> {
+        self.size = 1.0;
+        let skip_frame = order::skip_redundant_parens(&sheet.frame);
+        for (item, drop_paren) in sheet.frame.iter().zip(&skip_frame) {
+            if !drop_paren {
+                self.item(item, Some(owner))?;
+            }
+        }
+        Ok(())
+    }
+
     fn v2(&self, p: P2) -> Vector2 {
         Vector2::new(tidy(p.x * self.size), tidy(p.y * self.size))
     }
@@ -85,6 +143,14 @@ impl Writer {
         self.steer
             .layer_for(&self.look, ink)
             .clone_into(&mut common.layer);
+        if self.steer.layer.is_some() {
+            let pen = self.look.pen(ink);
+            common.line_weight = setup::weight(pen.width);
+            pen.line.clone_into(&mut common.linetype);
+        }
+        if (self.line - 1.0).abs() > 1e-9 {
+            common.linetype_scale *= self.line;
+        }
         if let Some(owner) = owner {
             common.owner_handle = owner;
         }
@@ -247,7 +313,7 @@ impl Writer {
             coded(&dim.label)
         };
         linear.base.user_text = Some(linear.base.text.clone());
-        STYLE.clone_into(&mut linear.base.style_name);
+        self.style.clone_into(&mut linear.base.style_name);
         linear.base.block_name = name;
         linear.base.actual_measurement = real;
         let made = EntityType::Dimension(Box::new(Dimension::Linear(linear)));
@@ -288,7 +354,7 @@ impl Writer {
         made.base.text_user_positioned = true;
         made.base.text = coded(&angle.label);
         made.base.user_text = Some(made.base.text.clone());
-        STYLE.clone_into(&mut made.base.style_name);
+        self.style.clone_into(&mut made.base.style_name);
         made.base.block_name = name;
         made.base.actual_measurement = tidy(angle.sweep);
         let made = EntityType::Dimension(Box::new(Dimension::Angular3Pt(made)));
@@ -329,7 +395,7 @@ impl Writer {
             coded(&radius.label)
         };
         base.user_text = Some(base.text.clone());
-        STYLE.clone_into(&mut base.style_name);
+        self.style.clone_into(&mut base.style_name);
         base.block_name = name;
         base.actual_measurement = tidy(real);
         let made = EntityType::Dimension(Box::new(made));
@@ -398,41 +464,11 @@ fn reach(sheet: &Sheet) -> Option<Box2> {
 }
 
 fn build(sheet: &Sheet) -> Made<CadDocument> {
-    let mut writer = Writer {
-        doc: start(sheet)?,
-        grid: Grid::default(),
-        blocks: 0,
-        tables: 0,
-        kept: Vec::new(),
-        size: 1.0 / sheet.scale,
-        look: sheet.look.clone(),
-        held: group::Held::default(),
-        steer: Steer::default(),
-    };
-    let steps = dedup::plan(&sheet.items, writer.size);
-    let skip_parens = order::skip_redundant_parens(&sheet.items);
-    let last = |item: &Item| matches!(item, Item::Dim(_) | Item::Hatch(_));
-    for ((item, (skip, role)), drop_paren) in sheet.items.iter().zip(&steps).zip(&skip_parens) {
-        if !last(item) && !skip && !drop_paren {
-            match item {
-                Item::Stroke(stroke) => writer.stroke(stroke, None, *role)?,
-                _ => writer.item(item, None)?,
-            }
-        }
-    }
-    for item in sheet.items.iter().filter(|item| last(item)) {
-        writer.item(item, None)?;
-    }
-    group::groups(&mut writer.doc, &sheet.parts, &writer.held);
+    let mut writer = Writer::new(start(sheet)?, sheet);
+    writer.model(&sheet.items, &sheet.parts)?;
     order::apply_draw_order(&mut writer.doc);
     let owner = page(&mut writer.doc, sheet, reach(sheet))?;
-    writer.size = 1.0;
-    let skip_frame = order::skip_redundant_parens(&sheet.frame);
-    for (item, drop_paren) in sheet.frame.iter().zip(&skip_frame) {
-        if !drop_paren {
-            writer.item(item, Some(owner))?;
-        }
-    }
+    writer.frame(sheet, owner)?;
     origin::keep(&mut writer.doc, sheet.source.as_deref());
     Ok(writer.doc)
 }

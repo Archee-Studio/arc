@@ -9,6 +9,7 @@ use crate::label::{Balloon, Hold, Labels, Line};
 use crate::page::Page;
 
 const OVERALL: usize = 3;
+const NUMBERED: [&str; 7] = ["no", "no.", "pos", "pos.", "#", "part", "part no."];
 
 fn spot(line: &Line, size: f64) -> Option<P2> {
     let placed = !matches!(line.hold, Hold::Cell(..));
@@ -122,9 +123,15 @@ pub(super) fn listed(labels: &Labels, lines: &[String]) -> bool {
         .balloons
         .iter()
         .any(|own| known.contains(&own.number))
-        || lines
-            .iter()
-            .any(|line| LIST.contains(&line.to_lowercase().as_str()))
+        || headed(lines)
+}
+
+fn headed(lines: &[String]) -> bool {
+    let has = |heads: &[&str]| {
+        let mut words = lines.iter().map(|line| line.to_lowercase());
+        words.any(|word| heads.contains(&word.as_str()))
+    };
+    has(&["item"]) || has(&LIST) && has(&NUMBERED)
 }
 
 pub(super) fn check(

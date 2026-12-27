@@ -178,22 +178,22 @@ part rig {
         .pieces
         .iter()
         .filter_map(|piece| match piece {
-            Piece::Section(_, title) if title.contains("Pin") || title.contains("Dowel") => {
+            Piece::Section(_, title)
+                if ["Pin", "Dowel", "Common parts"]
+                    .iter()
+                    .any(|word| title.contains(word)) =>
+            {
                 Some(title.as_str())
             }
             _ => None,
         })
         .collect();
-    assert_eq!(
-        pin_sections.len(),
-        1,
-        "expected one collapsed section, got {pin_sections:?}"
-    );
+    assert_eq!(pin_sections, ["Common parts"]);
     let summary = doc
         .pieces
         .iter()
         .find_map(|piece| match piece {
-            Piece::Table(table) if table.heads.len() == 2 && table.rows.len() == 3 => Some(table),
+            Piece::Table(table) if table.heads.len() == 3 && table.rows.len() == 3 => Some(table),
             _ => None,
         })
         .expect("expected 3-row collapsed summary table");
@@ -575,26 +575,24 @@ part rig {
 }
 "#;
     let design = build(numbered_src, &[]);
-    let root_num = design
-        .root
-        .hint("cad", "title")
-        .and_then(|t| t.field("number"))
-        .and_then(arc_design::Value::text);
-    let part = design.root.find("mid.shut_back");
+    let bare = build(
+        &numbered_src.replace("cad = { title = { number = \"WG-00\" } }", ""),
+        &[],
+    );
     let speech = Speech { foreign: true };
     assert_eq!(
-        super::front::sheet_label(Some(&design.root), root_num, 0, "reducer", speech),
+        super::front::sheet_label(&design.root, 0, "reducer", speech),
         "WG-00"
     );
     assert_eq!(
-        super::front::sheet_label(part, root_num, 1, "mid.shut_back.cap", speech),
+        super::front::sheet_label(&design.root, 1, "mid.shut_back.cap", speech),
         "WG-01"
     );
     assert_eq!(
-        super::front::sheet_label(part, None, 1, "mid.shut_back.pinion", speech),
+        super::front::sheet_label(&bare.root, 1, "mid.shut_back.pinion", speech),
         "Mid / shut back / bánh răng nhỏ"
     );
-    let raw_label = super::front::sheet_label(part, None, 1, "mid.shut_back.cap", speech);
+    let raw_label = super::front::sheet_label(&bare.root, 1, "mid.shut_back.cap", speech);
     assert!(!raw_label.contains('_') && !raw_label.contains(".dxf"));
 
     let graph = Graph::new(&design);

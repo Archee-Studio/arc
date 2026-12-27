@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use acadrust::entities::{Insert, MultiLeader};
+use acadrust::entities::{AttributeEntity, Insert, MultiLeader};
 use acadrust::{CadDocument, EntityType, Handle, Vector3};
 use arc_cad::P2;
 
@@ -123,7 +123,7 @@ fn under(mark: &Mark, a: P2, b: P2) -> Option<(P2, f64)> {
     fits.then(|| (P2::new(f64::midpoint(low, high), a.y), long / 2.0))
 }
 
-fn pointed(mut mark: Mark, parts: &Parts, owner: Handle) -> Option<Balloon> {
+fn framed(mut mark: Mark, parts: &Parts, owner: Handle) -> (Balloon, bool) {
     let h = mark.height;
     let round = parts
         .rings
@@ -200,7 +200,7 @@ fn pointed(mut mark: Mark, parts: &Parts, owner: Handle) -> Option<Balloon> {
         .iter()
         .filter_map(|wire| wire.spots.first().copied())
         .collect();
-    (!tips.is_empty()).then_some(Balloon {
+    let own = Balloon {
         number: mark.number,
         at,
         half,
@@ -211,7 +211,37 @@ fn pointed(mut mark: Mark, parts: &Parts, owner: Handle) -> Option<Balloon> {
         body: mark.body,
         wires,
         owner,
-    })
+    };
+    (own, framed)
+}
+
+fn pointed(mark: Mark, parts: &Parts, owner: Handle) -> Option<Balloon> {
+    let (own, _) = framed(mark, parts, owner);
+    (!own.tips.is_empty()).then_some(own)
+}
+
+fn stacked(marks: Vec<Mark>, parts: &Parts, owner: Handle) -> Vec<Balloon> {
+    let mut out: Vec<Balloon> = Vec::new();
+    for mark in marks {
+        let (own, held) = framed(mark, parts, owner);
+        if !held || out.iter().any(|one| one.at.to(own.at) < own.height) {
+            return Vec::new();
+        }
+        out.push(own);
+    }
+    let Some(led) = out.iter().find(|own| !own.tips.is_empty()) else {
+        return Vec::new();
+    };
+    let (tips, wires) = (led.tips.clone(), led.wires.clone());
+    for own in &mut out {
+        own.tips.clone_from(&tips);
+        own.wires.clone_from(&wires);
+    }
+    out
+}
+
+fn stem(tag: &str) -> &str {
+    tag.trim_end_matches(|c: char| c.is_ascii_digit())
 }
 
 fn nearby(all: &Parts, middle: P2, reach: f64) -> Parts {
@@ -236,68 +266,94 @@ fn middle(area: Area) -> P2 {
     area.middle()
 }
 
-fn insert(doc: &CadDocument, own: &Insert, all: &Parts, copies: usize) -> Option<Balloon> {
-    let pose = Pose::of(doc, own)?;
-    let filled = own.attributes.iter().enumerate();
-    let filled: Vec<_> = filled
+fn filled(insert: Handle, at: usize, held: &AttributeEntity) -> Option<Mark> {
+    let wide = broad(&held.value, held.height);
+    let line = held.insertion_point;
+    Some(Mark {
+        number: counted(&plain(&held.value))?,
+        middle: P2::new(line.x + wide / 2.0, line.y + held.height / 2.0),
+        wide,
+        height: held.height,
+        hold: Hold::Field(insert, at),
+        body: vec![insert],
+    })
+}
+
+fn insert(doc: &CadDocument, own: &Insert, all: &Parts, copies: usize) -> Vec<Balloon> {
+    let Some(pose) = Pose::of(doc, own) else {
+        return Vec::new();
+    };
+    let insert = own.common.handle;
+    let fields = own.attributes.iter().enumerate();
+    let fields: Vec<_> = fields
         .filter(|(_, held)| !plain(&held.value).trim().is_empty())
         .collect();
     let mut inner = Parts::default();
     let mut words = Vec::new();
     for entity in doc.entities_in_block(&own.block_name) {
-        inner.add(entity, pose, Some(own.common.handle));
+        inner.add(entity, pose, Some(insert));
         match entity {
             EntityType::Text(held) => words.push((Hand::STILL.text(held), held.common.handle)),
             EntityType::MText(held) => words.push((Hand::STILL.lines(held), held.common.handle)),
             _ => {}
         }
     }
-    let mut mark = match (filled.as_slice(), words.as_slice()) {
-        ([(at, held)], _) => {
-            let number = counted(&plain(&held.value))?;
-            let wide = broad(&held.value, held.height);
-            let line = Vector3::new(held.insertion_point.x, held.insertion_point.y, 0.0);
-            Mark {
-                number,
-                middle: P2::new(line.x + wide / 2.0, line.y + held.height / 2.0),
-                wide,
-                height: held.height,
-                hold: Hold::Field(own.common.handle, *at),
-                body: vec![own.common.handle],
-            }
+    let alike = fields.first().is_some_and(|first| {
+        let same = |held: &&(usize, &AttributeEntity)| stem(&held.1.tag) == stem(&first.1.tag);
+        fields.iter().filter(same).count() == fields.len()
+    });
+    let marks: Option<Vec<Mark>> = match (fields.as_slice(), words.as_slice()) {
+        ([_, ..], _) if alike => {
+            let marks = fields.iter().map(|(at, held)| filled(insert, *at, held));
+            marks.collect()
         }
-        ([], [(plate, handle)]) if copies == 1 => {
-            let number = counted(&plate.text)?;
+        ([], [(plate, handle)]) if copies == 1 => counted(&plate.text).map(|number| {
             let place = middle(plate.area);
-            Mark {
+            vec![Mark {
                 number,
                 middle: pose.put(Vector3::new(place.x, place.y, 0.0)),
                 wide: plate.area.wide() * pose.size,
                 height: plate.height * pose.size,
                 hold: Hold::Text(*handle),
-                body: vec![own.common.handle],
-            }
-        }
-        _ => return None,
+                body: vec![insert],
+            }]
+        }),
+        _ => None,
     };
-    let rings = inner.rings.iter();
-    let ring = rings
-        .filter(|ring| ring.r > 0.6 * mark.height)
-        .min_by(|a, b| a.at.to(mark.middle).total_cmp(&b.at.to(mark.middle)));
-    if let Some(ring) = ring.filter(|ring| ring.at.to(mark.middle) < 1.5 * ring.r) {
-        mark.middle = ring.at;
+    let mut marks = marks.unwrap_or_default();
+    for mark in &mut marks {
+        let rings = inner.rings.iter();
+        let ring = rings
+            .filter(|ring| ring.r > 0.6 * mark.height)
+            .min_by(|a, b| a.at.to(mark.middle).total_cmp(&b.at.to(mark.middle)));
+        if let Some(ring) = ring.filter(|ring| ring.at.to(mark.middle) < 1.5 * ring.r) {
+            mark.middle = ring.at;
+        }
     }
-    let outer = nearby(all, mark.middle, 4.0 * mark.height);
+    let Some((middle, height)) = marks.first().map(|own| (own.middle, own.height)) else {
+        return Vec::new();
+    };
+    let far = marks.iter().map(|own| own.middle.to(middle));
+    let reach = far.fold(4.0 * height, |far, own| far.max(own + 4.0 * height));
+    let outer = nearby(all, middle, reach);
     let whole = Parts {
         rings: inner.rings,
         wires: inner.wires.into_iter().chain(outer.wires).collect(),
         leaders: inner.leaders.into_iter().chain(outer.leaders).collect(),
     };
-    let insert = own.common.handle;
-    let mut found = pointed(mark, &whole, own.common.owner_handle)?;
-    found.body = vec![insert];
-    let inside = found.wires.iter().any(|wire| wire.within.is_some());
-    (copies == 1 || !inside).then_some(found)
+    let owner = own.common.owner_handle;
+    let mut found = if marks.len() == 1 {
+        let own = marks.pop().and_then(|mark| pointed(mark, &whole, owner));
+        own.into_iter().collect()
+    } else {
+        stacked(marks, &whole, owner)
+    };
+    for own in &mut found {
+        own.body = vec![insert];
+    }
+    let inside = |own: &Balloon| own.wires.iter().any(|wire| wire.within.is_some());
+    found.retain(|own| copies == 1 || !inside(own));
+    found
 }
 
 fn callout(own: &MultiLeader) -> Option<Balloon> {

@@ -78,10 +78,10 @@ part belt_section {
   source = "GOST 1284.1-89, height, area and mass of a belt; GOST 1284.3-96, tables 5 to 8, the smallest and largest pulley and the belt length of the tests; S. A. Laptev, Calculation and Design of Machine Drives, part 1, Kazan State Power Engineering University, 2023, table 3.18, height over the neutral layer; base, bend and fast are our own fit to the rated powers of tables 5 to 8, within 2 percent for A, B and C and 5 percent for Z"
   let signs = {}
   let rows = [
-    { name = "Z", area = 47 mm^2, height = 6 mm, over = 2.1 mm, mass = 0.06 kg/m, least = 63 mm, most = 112 mm, shortest = 400 mm, longest = 2500 mm, tried = 1320 mm, stretch = 4.45, base = 0.2499, bend = 7.335, fast = 0.00004709 },
-    { name = "A", area = 81 mm^2, height = 8 mm, over = 2.8 mm, mass = 0.1 kg/m, least = 90 mm, most = 180 mm, shortest = 560 mm, longest = 4000 mm, tried = 1700 mm, stretch = 2.66, base = 0.449, bend = 19.63, fast = 0.00007664 },
-    { name = "B", area = 138 mm^2, height = 10.5 mm, over = 4 mm, mass = 0.18 kg/m, least = 125 mm, most = 280 mm, shortest = 900 mm, longest = 6300 mm, tried = 2240 mm, stretch = 2.12, base = 0.7948, bend = 50.82, fast = 0.0001306 },
-    { name = "C", area = 230 mm^2, height = 13.5 mm, over = 4.8 mm, mass = 0.3 kg/m, least = 200 mm, most = 450 mm, shortest = 1800 mm, longest = 10000 mm, tried = 3750 mm, stretch = 1.96, base = 1.475, bend = 143.4, fast = 0.0002312 },
+    { name = "Z", area = 47 mm^2, height = 6 mm, above = 2.1 mm, mass = 0.06 kg/m, least = 63 mm, most = 112 mm, shortest = 400 mm, longest = 2500 mm, tried = 1320 mm, stretch = 4.45, base = 0.2499, bend = 7.335, fast = 0.00004709 },
+    { name = "A", area = 81 mm^2, height = 8 mm, above = 2.8 mm, mass = 0.1 kg/m, least = 90 mm, most = 180 mm, shortest = 560 mm, longest = 4000 mm, tried = 1700 mm, stretch = 2.66, base = 0.449, bend = 19.63, fast = 0.00007664 },
+    { name = "B", area = 138 mm^2, height = 10.5 mm, above = 4 mm, mass = 0.18 kg/m, least = 125 mm, most = 280 mm, shortest = 900 mm, longest = 6300 mm, tried = 2240 mm, stretch = 2.12, base = 0.7948, bend = 50.82, fast = 0.0001306 },
+    { name = "C", area = 230 mm^2, height = 13.5 mm, above = 4.8 mm, mass = 0.3 kg/m, least = 200 mm, most = 450 mm, shortest = 1800 mm, longest = 10000 mm, tried = 3750 mm, stretch = 1.96, base = 1.475, bend = 143.4, fast = 0.0002312 },
   ]
   row = pick(rows, "name", section)
 }

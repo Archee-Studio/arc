@@ -371,3 +371,24 @@ fn filleted_tapered_end_face_keeps_exact_post_fillet_radius() {
         "{radii:?}"
     );
 }
+
+#[test]
+fn a_bore_chamfer_does_not_move_the_face_a_web_is_measured_from() {
+    let wheel = [
+        (0.0, 67.0),
+        (2.0, 65.0),
+        (132.0, 65.0),
+        (134.0, 67.0),
+        (134.0, 104.0),
+        (87.0, 110.0),
+        (87.0, 280.0),
+        (134.0, 286.0),
+        (134.0, 310.0),
+        (0.0, 310.0),
+        (0.0, 286.0),
+        (47.0, 280.0),
+        (47.0, 110.0),
+        (0.0, 104.0),
+    ];
+    assert_eq!(lengths(&wheel), [(0.0, 47.0), (87.0, 134.0), (0.0, 134.0)]);
+}

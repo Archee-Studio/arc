@@ -337,7 +337,7 @@ pub(super) fn pushed(
     (outline, edge_kinds): (Outline, Vec<FeatureKind>),
     length: f64,
 ) -> Result<Vec<Raw>, Wrong> {
-    let lean = drafted(sizes, &outline, length)?;
+    let mut lean = drafted(sizes, &outline, length)?;
     let ends = ends(sizes)?;
     let mut cuts = Vec::new();
     for ((size, round), last) in ends.into_iter().zip([false, true]) {
@@ -357,16 +357,19 @@ pub(super) fn pushed(
             "make them smaller",
         ));
     }
-    let mut out = vec![Raw {
+    lean.extend(cuts.into_iter().map(|cut| arc_solid::Trim {
+        shape: cut.shape,
+        pose: cut.pose,
+        kind: cut.kind,
+    }));
+    Ok(vec![Raw {
         shape: Shape::Extrude { outline, length },
         pose: Pose::default(),
         hollow: false,
         trims: lean,
         kind: FeatureKind::Plain,
         edge_kinds,
-    }];
-    out.append(&mut cuts);
-    Ok(out)
+    }])
 }
 
 fn boxed(sizes: &Sizes<'_>) -> Result<(Outline, Vec<FeatureKind>), Wrong> {

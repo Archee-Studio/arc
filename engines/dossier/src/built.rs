@@ -1,13 +1,15 @@
 use arc_design::{HINTS, Node, Value};
 
 use super::book::Book;
-use super::figure::{self, Want};
+use super::figure;
 use super::graph::shapeless;
 use super::piece::{Role, Run};
-use super::speech::{capital, plain};
+use super::speech::capital;
 use super::{Inputs, topic};
 
-const QUIET: [&str; 6] = ["about", "name", "source", "signs", "notes", "code"];
+const QUIET: [&str; 7] = [
+    "labels", "about", "name", "source", "signs", "notes", "code",
+];
 const FEW: usize = 4;
 const SHORT: usize = 2;
 
@@ -15,44 +17,27 @@ fn home(path: &str) -> &str {
     path.rsplit_once('.').map_or("", |(home, _)| home)
 }
 
-struct Wanted<'d> {
-    cut: Vec<&'d Node>,
-    whole: Vec<&'d Node>,
-}
-
-fn wanted<'d>(book: &Book<'_, 'd>, at: &str) -> Wanted<'d> {
-    let design = book.page.design;
-    let mut out = Wanted {
-        cut: Vec::new(),
-        whole: Vec::new(),
-    };
-    for want in figure::wants(design) {
-        let (path, cut) = match &want {
-            Want::Cut(path) => (path, true),
-            Want::Whole(path) => (path, false),
-        };
-        let Some(node) = book.page.graph.node(path).filter(|_| home(path) == at) else {
-            continue;
-        };
-        if cut {
-            out.cut.push(node);
-        } else {
-            out.whole.push(node);
-        }
-    }
-    out
+fn held<'d>(book: &Book<'_, 'd>, paths: Vec<String>, at: &str) -> Vec<&'d Node> {
+    let near = paths.iter().filter(|path| home(path) == at);
+    near.filter_map(|path| book.page.graph.node(path)).collect()
 }
 
 fn homes(book: &Book<'_, '_>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for want in figure::wants(book.page.design) {
-        if let Want::Cut(path) = want
-            && !out.iter().any(|known| known == home(&path))
-        {
+    for path in figure::wants(book.page.design) {
+        if !out.iter().any(|known| known == home(&path)) {
             out.push(home(&path).to_owned());
         }
     }
     out
+}
+
+fn parts(book: &mut Book<'_, '_>, node: &Node, at: &str, inputs: &Inputs<'_>) {
+    let design = book.page.design;
+    let cut = held(book, figure::wants(design), at);
+    cuts(book, node, &cut, inputs);
+    let common = held(book, figure::common(design), at);
+    fitted(book, &common);
 }
 
 fn reads(node: &Node, book: &Book<'_, '_>, nodes: &[&Node]) -> bool {
@@ -78,11 +63,7 @@ pub(super) fn sections(
         if !reads(node, book, nodes) {
             continue;
         }
-        let wanted = wanted(book, &at);
-        cuts(book, node, &wanted.cut, inputs);
-        if !wanted.whole.is_empty() {
-            fitted(book, &wanted.whole, inputs);
-        }
+        parts(book, node, &at, inputs);
         placed.push(at);
     }
 }
@@ -92,13 +73,11 @@ pub(super) fn rest(book: &mut Book<'_, '_>, placed: &mut Vec<String>, inputs: &I
         let Some(node) = book.page.graph.node(&at).filter(|_| !placed.contains(&at)) else {
             continue;
         };
-        let wanted = wanted(book, &at);
         if !book.folded {
             let title = book.page.speech.title(node);
             book.open(&title);
         }
-        cuts(book, node, &wanted.cut, inputs);
-        fitted(book, &wanted.whole, inputs);
+        parts(book, node, &at, inputs);
         placed.push(at);
     }
 }
@@ -162,83 +141,28 @@ fn key_sizes(book: &Book<'_, '_>, node: &Node, out: &mut Vec<(String, String)>) 
     }
 }
 
-type Group<'d> = ((&'d str, Option<&'d str>), Vec<&'d Node>);
-
-fn fitted(book: &mut Book<'_, '_>, whole: &[&Node], inputs: &Inputs<'_>) {
+fn fitted(book: &mut Book<'_, '_>, common: &[&Node]) {
+    if common.is_empty() {
+        return;
+    }
     let speech = book.page.speech;
-    let mut whole = whole.to_vec();
-    whole.sort_by_key(|node| topic::why(node).is_none());
-    let mut groups: Vec<Group<'_>> = Vec::new();
-    for node in whole {
-        let key = (node.of.as_str(), topic::why(node));
-        match groups.iter_mut().find(|(known, _)| *known == key) {
-            Some((_, nodes)) => nodes.push(node),
-            None => groups.push((key, vec![node])),
-        }
-    }
-    for ((of, why), nodes) in groups {
-        match nodes.as_slice() {
-            [node] => single_fitted(book, node, why, inputs),
-            [first, ..] => {
-                let plain_of = plain(of);
-                let title = speech
-                    .known(of)
-                    .or_else(|| speech.known(&plain_of))
-                    .map(capital)
-                    .unwrap_or_else(|| speech.title(first));
-                book.section(&title);
-                if let Some(why) = why {
-                    book.text(&capital(&speech.say(why)));
-                }
-                let table_rows = nodes
-                    .iter()
-                    .map(|node| {
-                        let part = match node.fact("name").and_then(Value::text) {
-                            Some(name) => speech.part(name),
-                            None => speech.home(&node.name),
-                        };
-                        let mut sizes = Vec::new();
-                        key_sizes(book, node, &mut sizes);
-                        let summary = sizes
-                            .into_iter()
-                            .map(|(label, value)| format!("{label} {value}"))
-                            .collect::<Vec<_>>()
-                            .join("; ");
-                        vec![Run::text(part), Run::text(summary)]
-                    })
-                    .collect();
-                let title = speech.fill("Sizes of {}", &[&small(&title)]);
-                let heads = book.heads(&["Part", "Sizes"]);
-                book.table((Role::Plain, title), (&[2, 3], heads), table_rows);
-                for node in nodes {
-                    for one in figure::handed(book.page.design, inputs.views, &node.path) {
-                        book.figure(one.title, one.drawing);
-                    }
-                }
-            }
-            [] => {}
-        }
-    }
-}
-
-fn single_fitted(book: &mut Book<'_, '_>, node: &Node, why: Option<&str>, inputs: &Inputs<'_>) {
-    let speech = book.page.speech;
-    let name = node.fact("name").and_then(Value::text);
-    let name = speech.part(name.unwrap_or(&node.name));
-    book.section(&capital(&name));
-    if let Some(why) = why {
-        book.text(&capital(&speech.say(why)));
-    }
-    let mut sizes = Vec::new();
-    key_sizes(book, node, &mut sizes);
-    let found = sizes
-        .into_iter()
-        .map(|(label, shown)| vec![Run::text(label), Run::text(shown)])
-        .collect();
-    let title = speech.fill("Sizes of {}", &[&small(&name)]);
-    let heads = book.heads(&["Value", "Is"]);
-    book.table((Role::Plain, title), (&[3, 2], heads), found);
-    for one in figure::handed(book.page.design, inputs.views, &node.path) {
-        book.figure(one.title, one.drawing);
-    }
+    let mut common = common.to_vec();
+    common.sort_by_key(|node| topic::why(node).is_none());
+    let rows = common.into_iter().map(|node| {
+        let name = node.fact("name").and_then(Value::text);
+        let name = capital(&speech.part(name.unwrap_or(&node.name)));
+        let mut sizes = Vec::new();
+        key_sizes(book, node, &mut sizes);
+        let sizes = sizes
+            .iter()
+            .map(|(label, value)| format!("{label} {value}"));
+        let sizes = sizes.collect::<Vec<_>>().join("; ");
+        let why = topic::why(node).map_or_else(String::new, |why| capital(&speech.say(why)));
+        vec![Run::text(name), Run::text(sizes), Run::text(why)]
+    });
+    let rows = rows.collect();
+    let title = book.say("Common parts");
+    book.section(&title);
+    let heads = book.heads(&["Part", "Sizes", "Purpose"]);
+    book.table((Role::Plain, title), (&[2, 4, 3], heads), rows);
 }

@@ -1,10 +1,23 @@
+use std::sync::Arc;
+
 use super::super::detail::clipped;
 use super::super::helix;
 use super::{Made, Piece, mask};
 use crate::flat::{Ink, P2, Stroke};
+use crate::sight::Trace;
 
 pub(super) type Take<'a> = &'a dyn Fn(&Piece) -> Made;
 pub(super) type TakeIndexed<'a> = &'a dyn Fn(usize, &Piece) -> Made;
+
+pub(super) fn held<'a>(
+    traces: &'a [Trace],
+    keep: &'a dyn Fn(P2) -> bool,
+) -> impl Iterator<Item = Trace> + 'a {
+    traces.iter().flat_map(move |(name, path)| {
+        let parts = clipped(path, keep).into_iter();
+        parts.map(move |part| (Arc::<str>::clone(name), part))
+    })
+}
 
 pub(in crate::sheet) fn blend(pieces: &[Piece], take: Take<'_>) -> Made {
     blend_with(pieces, &|_, piece| take(piece))
@@ -31,7 +44,8 @@ pub(super) fn blend_with(pieces: &[Piece], take: TakeIndexed<'_>) -> Made {
             Vec::new()
         };
         let covered = |p: P2| others.iter().any(|(later, _)| later.holds(p));
-        out.traces.extend_from_slice(&made.traces);
+        out.traces
+            .extend(held(&made.traces, &|p| piece.holds(p) && !covered(p)));
         for stroke in &made.strokes {
             let parts = clipped(&stroke.path, &|p| piece.holds(p) && !covered(p));
             let kept = if !others.is_empty() && stroke.ink == Ink::Thin {

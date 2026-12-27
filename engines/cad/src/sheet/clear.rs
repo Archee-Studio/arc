@@ -12,7 +12,6 @@ use grid::{DynDimGrid, Line, SegIndex, SegRec, overlaps};
 use index::{
     AROUND, BaseIndex, DimEntry, dim_crosses_pair, dim_struck_pair, tight_pad, tight_pair,
 };
-pub(crate) use knockout::knockout;
 use step::{Step, step};
 
 use super::plan::extent;

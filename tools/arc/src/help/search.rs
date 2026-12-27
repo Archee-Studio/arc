@@ -260,6 +260,26 @@ fn expand(text: &str) -> Option<String> {
     (!add.is_empty()).then(|| add.join(" "))
 }
 
+pub(crate) fn limited(text: String, limit: Option<usize>) -> String {
+    use arc_syntax::Lines as _;
+    let Some(limit) = limit else {
+        return text;
+    };
+    let total = text.lines().count();
+    if total <= limit {
+        return text;
+    }
+    let mut shown = String::new();
+    for line in text.lines().take(limit) {
+        shown.line(format_args!("{line}"));
+    }
+    shown.line(format_args!(
+        "... {} more lines; leave out --limit to see them",
+        total - limit
+    ));
+    shown
+}
+
 pub(crate) fn search(words: &[String]) -> Outcome {
     let text = words.join(" ");
     let text = text.trim();

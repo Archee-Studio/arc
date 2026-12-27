@@ -57,7 +57,8 @@ fn posed(raws: &[Raw], pose: &Pose) -> Vec<Leaf> {
     let leaves = raws.iter().map(|raw| {
         let leaf = Leaf::new(String::new(), raw.shape.clone(), pose.then(&raw.pose))
             .with_kind(raw.kind)
-            .with_edge_kinds(raw.edge_kinds.clone());
+            .with_edge_kinds(raw.edge_kinds.clone())
+            .trimmed(&raw.trims);
         if raw.hollow { leaf.hole() } else { leaf }
     });
     leaves.collect()
@@ -134,7 +135,9 @@ impl Placer<'_, '_> {
             let Some(child) = placed.children.get(index) else {
                 continue;
             };
-            if self.raws(child.id)?.iter().any(|raw| !raw.trims.is_empty()) {
+            let raws = self.raws(child.id)?;
+            let mut trims = raws.iter().flat_map(|raw| &raw.trims);
+            if trims.any(|trim| trim.kind == FeatureKind::Draft) {
                 return Ok(Some(Wrong::new(
                     format!(
                         "`round` cannot follow the leaning walls of `{}` yet",

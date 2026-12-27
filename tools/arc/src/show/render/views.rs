@@ -1,6 +1,6 @@
 use arc_cad::{Ink, Item, P2, Path2, Sheet, compose};
 use arc_design::{Design, Fact, Node, Quantity, Value, bodies};
-use arc_dossier::figure::{Line, Trace, View, Want, wants};
+use arc_dossier::figure::{Line, Trace, View, wants};
 use arc_solid::{Body, Box3, Leaf, Shape, V3};
 
 const THIN: f64 = 0.1;
@@ -9,12 +9,11 @@ const BEND: u32 = 48;
 const RISE: u32 = 200;
 const LEVEL: f64 = 0.97;
 
-fn shown(node: &Node, views: &[&str], at: Option<f64>) -> Design {
+fn shown(node: &Node, at: Option<f64>) -> Design {
     let mut root = node.clone();
     root.facts.retain(|fact| fact.name != "cad");
-    let names = views.iter().map(|name| Value::Text((*name).to_owned()));
     let mut fields = vec![
-        ("views".to_owned(), Value::List(names.collect())),
+        ("views".to_owned(), Value::List(Vec::new())),
         ("frame".to_owned(), Value::Flag(false)),
         ("dims".to_owned(), Value::Flag(false)),
         ("scale".to_owned(), Value::Number(Quantity::plain(1.0))),
@@ -175,8 +174,8 @@ fn clear(body: &Body, around: &Box3) -> Option<f64> {
     best.map(|(_, _, at)| at)
 }
 
-fn taken(node: &Node, bodies: &[Body], views: &[&str], at: Option<f64>) -> Option<View> {
-    let (sheet, _) = compose(&shown(node, views, at), bodies, &Vec::new);
+fn taken(node: &Node, bodies: &[Body], at: Option<f64>) -> Option<View> {
+    let (sheet, _) = compose(&shown(node, at), bodies, &Vec::new);
     let (lines, faces) = seen(&sheet);
     (!lines.is_empty()).then(|| View {
         path: node.path.clone(),
@@ -188,8 +187,7 @@ fn taken(node: &Node, bodies: &[Body], views: &[&str], at: Option<f64>) -> Optio
 
 pub(super) fn views(design: &Design) -> Vec<View> {
     let mut out = Vec::new();
-    for want in wants(design) {
-        let (Want::Cut(path) | Want::Whole(path)) = &want;
+    for path in wants(design) {
         let rest = path.strip_prefix(design.root.path.as_str()).unwrap_or("");
         let Some(node) = design.root.find(rest.trim_start_matches('.')) else {
             continue;
@@ -200,21 +198,17 @@ pub(super) fn views(design: &Design) -> Vec<View> {
         let Ok(solids) = bodies(&node) else {
             continue;
         };
-        if matches!(want, Want::Whole(_)) {
-            out.extend(taken(&node, &solids, &["iso"], None));
-            continue;
-        }
         let ([body], Some(around)) = (solids.as_slice(), solids.first().and_then(Body::bounds))
         else {
             continue;
         };
         let at = clear(body, &around);
-        out.extend(at.and_then(|at| taken(&node, &solids, &[], Some(at))));
+        out.extend(at.and_then(|at| taken(&node, &solids, Some(at))));
         let webs = body.leaves.iter().filter(|leaf| web(leaf, around.size()));
         let tall = |leaf: &Leaf| leaf.bounds.size().z;
         let web = webs.max_by(|a, b| tall(a).total_cmp(&tall(b)));
         if let Some(web) = web {
-            let found = taken(&node, &solids, &[], Some(web.bounds.middle().x));
+            let found = taken(&node, &solids, Some(web.bounds.middle().x));
             out.extend(found.map(|view| View {
                 web: Some(web.bounds.size().x),
                 ..view

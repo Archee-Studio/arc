@@ -313,3 +313,20 @@ fn emits_visible_front_bolt_ring_and_suppresses_occluded_rear_ring() {
     );
     assert!(rect_out.is_empty());
 }
+
+#[test]
+fn unevenly_spaced_holes_on_one_circle_are_no_bolt_circle() {
+    let hub = P2::new(40.0, -15.0);
+    for degs in [
+        &[0.0, 97.0, 211.0][..],
+        &[0.0, 75.0, 180.0, 262.0][..],
+        &[10.0, 70.0, 145.0, 230.0, 300.0][..],
+    ] {
+        assert!(
+            fit_circle(&ring_points(hub, 541.5, degs)).is_none(),
+            "{degs:?}"
+        );
+    }
+    let half = ring_points(hub, 80.0, &[0.0, 60.0, 120.0]);
+    assert!(fit_circle(&half).is_some());
+}

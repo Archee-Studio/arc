@@ -20,6 +20,7 @@ mod manifest;
 mod memo;
 mod model;
 mod moved;
+mod number;
 mod place;
 mod profile;
 pub mod seal;
@@ -28,6 +29,7 @@ mod slope;
 pub mod sparse_ad;
 mod table;
 mod tooth;
+mod train;
 mod value;
 mod word;
 
@@ -87,9 +89,11 @@ pub use model::{
     attempt, attempt_with_memo, bodies, design, design_with_memo, survey, survey_with_memo,
 };
 pub use moved::{Moved, moved};
+pub use number::{item_number, sheet_number};
 pub use share::{Origin, Share, share};
 pub use slope::Line;
 pub use table::{Table, bundled_table, parse_table};
+pub use train::{Spin, at_peak, columns, shafts};
 pub use value::{Quantity, Value};
 pub use word::{Hint, Holds, JOINS, SIDES, WORDS, Word, about, form, inputs, word};
 

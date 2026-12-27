@@ -486,8 +486,11 @@ pub(in crate::change) fn splice(
     after: &Made<'_>,
     ahead: &BTreeMap<u64, u64>,
 ) -> Found<Vec<u8>> {
-    let own = Text::read(source)?;
-    let (was, now) = (Text::read(before.bytes)?, Text::read(after.bytes)?);
+    let (own, (was, now)) = rayon::join(
+        || Text::read(source),
+        || rayon::join(|| Text::read(before.bytes), || Text::read(after.bytes)),
+    );
+    let (own, was, now) = (own?, was?, now?);
     let sides = Sides {
         own: &own,
         was: &was,

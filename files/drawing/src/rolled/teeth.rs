@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use arc_geom::sheet::{Item, Mark};
 
 use super::flat::{Flat, pairs};
@@ -237,9 +235,10 @@ pub(super) fn on(rim: &[Spot; 2], x: f64, y: f64) -> bool {
     off(rim, x, y) <= SLACK
 }
 
-fn inside(own: &Flat, [a0, b0, a1, b1]: [f64; 4]) -> bool {
-    let [x0, y0, x1, y1] = own.area();
-    x0 >= a0 - SLACK && y0 >= b0 - SLACK && x1 <= a1 + SLACK && y1 <= b1 + SLACK
+fn inside(own: &Flat, [x0, y0, x1, y1]: [f64; 4]) -> bool {
+    let (wide, high) = (x0 - SLACK..=x1 + SLACK, y0 - SLACK..=y1 + SLACK);
+    let mut spots = own.points.iter();
+    spots.all(|p| wide.contains(&p.x) && high.contains(&p.y))
 }
 
 pub(super) fn rimmed(own: &Flat, area: [f64; 4], rims: &[[Spot; 2]]) -> bool {
@@ -253,6 +252,11 @@ pub(super) fn rimmed(own: &Flat, area: [f64; 4], rims: &[[Spot; 2]]) -> bool {
     middle && own.points.iter().all(|p| lies(p.x, p.y))
 }
 
+fn meets([a0, b0, a1, b1]: [f64; 4], [c0, d0, c1, d1]: [f64; 4]) -> bool {
+    let over = 2.0 * SLACK;
+    a0 <= c1 + over && c0 <= a1 + over && b0 <= d1 + over && d0 <= b1 + over
+}
+
 pub(super) fn section(cuts: &[Cut], all: &[Flat], halves: &[&Cut]) -> Option<Section> {
     let mut fills: Vec<usize> = halves.iter().map(|own| own.top).collect();
     fills.sort_unstable();
@@ -264,13 +268,6 @@ pub(super) fn section(cuts: &[Cut], all: &[Flat], halves: &[&Cut]) -> Option<Sec
             .any(|own| own.top == *top && own.loops == used)
     };
     let (mut tops, wider): (Vec<usize>, Vec<usize>) = fills.iter().partition(|top| whole(top));
-    let mut rims: BTreeMap<usize, bool> = BTreeMap::new();
-    for flat in all {
-        if !flat.nested && !fills.contains(&flat.top) {
-            *rims.entry(flat.top).or_insert(true) &=
-                halves.iter().any(|own| rimmed(flat, own.area, &own.rims));
-        }
-    }
     let area = halves
         .iter()
         .map(|own| own.area)
@@ -278,9 +275,20 @@ pub(super) fn section(cuts: &[Cut], all: &[Flat], halves: &[&Cut]) -> Option<Sec
             [a0.min(c0), b0.min(d0), a1.max(c1), b1.max(d1)]
         })?;
     let edges: Vec<[Spot; 2]> = halves.iter().flat_map(|own| own.rims.clone()).collect();
-    let taken: Vec<[Spot; 2]> = all
+    let ours = |flat: &Flat| !flat.nested && !fills.contains(&flat.top);
+    let (rims, rest): (Vec<&[Flat]>, Vec<&[Flat]>) = all
+        .chunk_by(|a, b| a.top == b.top)
+        .filter(|own| own.first().is_some_and(ours) && own.iter().all(|flat| inside(flat, area)))
+        .partition(|own| {
+            let held = |flat: &Flat| {
+                let mut halves = halves.iter();
+                halves.any(|half| rimmed(flat, half.area, &half.rims))
+            };
+            own.iter().all(held)
+        });
+    let taken: Vec<[Spot; 2]> = rims
         .iter()
-        .filter(|flat| !flat.nested && rims.get(&flat.top) == Some(&true))
+        .flat_map(|own| own.iter())
         .filter_map(Flat::ends)
         .map(|(a, b)| [[a.x, a.y], [b.x, b.y]])
         .collect();
@@ -296,22 +304,18 @@ pub(super) fn section(cuts: &[Cut], all: &[Flat], halves: &[&Cut]) -> Option<Sec
         let others: Vec<[Spot; 2]> = cuts
             .iter()
             .filter(free)
+            .filter(|own| meets(own.area, area))
             .flat_map(|own| own.rims.clone())
             .collect();
         [seams(&edges, &others), beveled(halves, &lines)].concat()
     };
-    let mut loose: BTreeMap<usize, bool> = BTreeMap::new();
-    for flat in all {
-        if !flat.nested && !flat.filled() && rims.get(&flat.top) == Some(&false) {
-            *loose.entry(flat.top).or_insert(true) &= inside(flat, area)
-                && (mostly(flat, &edges, &taken) || spans(flat, &seams, all, &edges));
-        }
-    }
-    tops.extend(
-        rims.into_iter()
-            .chain(loose)
-            .filter_map(|(top, held)| held.then_some(top)),
-    );
+    let loose = rest.into_iter().filter(|own| {
+        let mut drawn = own.iter().filter(|flat| !flat.filled()).peekable();
+        drawn.peek().is_some()
+            && drawn.all(|flat| mostly(flat, &edges, &taken) || spans(flat, &seams, all, &edges))
+    });
+    let held = rims.into_iter().chain(loose);
+    tops.extend(held.filter_map(|own| own.first().map(|flat| flat.top)));
     let axis = match halves {
         [a, b, ..] => [Lie::Upright, Lie::Level].into_iter().find_map(|lies| {
             facing(a, b, lies)?;

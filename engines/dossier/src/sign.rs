@@ -213,15 +213,24 @@ pub(super) fn typeset(sign: &str) -> Math {
 }
 
 impl<'d> Signs<'d> {
-    pub(super) fn add(&mut self, key: Key, node: &Node, (name, value): (&str, &'d Value)) {
+    pub(super) fn add(
+        &mut self,
+        key: Key,
+        node: &Node,
+        (name, value): (&str, &'d Value),
+        used: &mut BTreeMap<String, String>,
+    ) {
         if self.known.contains_key(&key) {
             return;
         }
-        let sign = stated(node, &key.1).unwrap_or_else(|| built(name, value));
+        let given = stated(node, &key.1);
+        let own = given.is_some();
+        let sign = given.unwrap_or_else(|| built(name, value));
         let same = |one: &String| {
             self.held
                 .get(one)
                 .is_none_or(|(held, kept)| held == name && *kept == value)
+                && (own || used.get(one).is_none_or(|held| held == name))
         };
         let twin = self
             .held
@@ -234,6 +243,7 @@ impl<'d> Signs<'d> {
             let more = (1_usize..).map(|count| primed(&sign, count));
             more.into_iter().find(|one| same(one)).unwrap_or_default()
         });
+        used.entry(sign.clone()).or_insert_with(|| name.to_owned());
         self.held.insert(sign.clone(), (name.to_owned(), value));
         self.known.insert(key, typeset(&sign));
     }

@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use super::{LoopInfo, inspect, island_indices, orient};
+use super::{LoopInfo, inspect, island_indices, orient, point_seg_sq};
 use crate::flat::P2;
 use crate::section::Loop;
 
@@ -29,6 +29,7 @@ pub(in crate::sheet::hatch) enum HatchKind {
 }
 
 const HULL_DEDUP: f64 = 1e-6;
+const WIDTH_SLACK: f64 = 1e-3;
 const AKL_MIN: usize = 32;
 
 #[derive(Clone, Copy)]
@@ -250,6 +251,57 @@ fn group_metrics(group: &[usize], infos: &[LoopInfo]) -> (f64, f64) {
     })
 }
 
+fn reach_of(from: P2, way: P2, sides: &[(P2, P2)]) -> Option<f64> {
+    sides
+        .iter()
+        .filter_map(|(a, b)| {
+            let run = P2::new(b.x - a.x, b.y - a.y);
+            let turn = way.x.mul_add(run.y, -(way.y * run.x));
+            let off = P2::new(a.x - from.x, a.y - from.y);
+            let far = off.x.mul_add(run.y, -(off.y * run.x)) / turn;
+            let part = off.x.mul_add(way.y, -(off.y * way.x)) / turn;
+            (turn.abs() > HULL_DEDUP && far > HULL_DEDUP && (0.0..=1.0).contains(&part))
+                .then_some(far)
+        })
+        .min_by(f64::total_cmp)
+}
+
+fn thickest(group: &[usize], infos: &[LoopInfo]) -> f64 {
+    let loops = group.iter().filter_map(|idx| infos.get(*idx));
+    let sides: Vec<(P2, P2)> = loops
+        .flat_map(|info| {
+            let next = info.poly.iter().copied().cycle().skip(1);
+            info.poly.iter().copied().zip(next)
+        })
+        .filter(|(a, b)| a.to(*b) > HULL_DEDUP)
+        .collect();
+    let inside = |p: P2| {
+        let crossed = sides.iter().filter(|(a, b)| {
+            (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x).mul_add((p.y - a.y) / (b.y - a.y), a.x)
+        });
+        crossed.count() % 2 == 1
+    };
+    let mut most = 0.0_f64;
+    for (a, b) in &sides {
+        let from = a.mix(*b, 0.5);
+        let left = a.way(*b).left();
+        for way in [left, P2::new(-left.x, -left.y)] {
+            let Some(far) = reach_of(from, way, &sides).filter(|far| *far > most) else {
+                continue;
+            };
+            let middle = from.along(way, far / 2.0);
+            if inside(middle) {
+                let near = sides
+                    .iter()
+                    .map(|(a, b)| point_seg_sq(middle, *a, *b))
+                    .fold(f64::MAX, f64::min);
+                most = most.max(2.0 * near.sqrt());
+            }
+        }
+    }
+    most
+}
+
 fn group_is_thin(group: &[usize], infos: &[LoopInfo], rule: ThinRule) -> bool {
     let (area, perim) = group_metrics(group, infos);
     let hydraulic = 2.0 * area.max(0.0) / perim.max(1e-9);
@@ -262,7 +314,7 @@ fn group_is_thin(group: &[usize], infos: &[LoopInfo], rule: ThinRule) -> bool {
                     .map_or(0.0, |info| min_width(&info.poly));
                 hydraulic <= limit && depth <= limit
             } else {
-                hydraulic <= limit
+                hydraulic <= limit && thickest(group, infos) <= limit + WIDTH_SLACK
             }
         }
         ThinRule::Section {

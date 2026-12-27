@@ -71,7 +71,7 @@ part key_limits {
 }
 
 part key {
-  about = "a parallel key with round ends; join it in the side with lift = its proud. open = near or far squares the end that lies in the end face of the shaft, for a slot milled in from outside. by is the diameter whose row gives the section: the one under the wheel, so all keys of one shaft are cut with one cutter"
+  about = "a parallel key with round ends; join it in the side with lift = its proud. open = near or far squares the end that lies in the end face of the shaft, for a slot milled in from outside. by is the diameter whose row gives the section, d by itself; a smaller one is a weaker key, so work it out again"
   in d: length
   in length: length
   in open = "none"
@@ -114,7 +114,7 @@ part keyway {
 }
 
 part hub_keyway {
-  about = "the key slot in a hub; length runs along the axis; join it on the hub; by is the diameter whose row gives the section, key_d of the shaft it sits on"
+  about = "the key slot in a hub; length runs along the axis; join it on the hub; by is the diameter whose row gives the section, d by itself; give the by of its key if that has one"
   in d: length
   in length: length
   in by = d

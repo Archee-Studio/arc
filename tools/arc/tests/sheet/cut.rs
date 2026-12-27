@@ -435,3 +435,34 @@ fn open_half_right_cuts_cap_left_view_without_coordinates() {
         "expected left half unhatched"
     );
 }
+
+fn keyed(name: &str, next: &str) -> (Vec<String>, usize) {
+    let text = format!(
+        "arc 0.1.0\n\nuse std/key\n\npart {name} {{\n  cad = {{ views = [\"front\"], whole = true, kind = \"turned\", marks = [{{ tolerance = \"symmetry\", value = 0.02 mm, to = \"A\", face = \"next.pocket.side1\" }}, {{ datum = \"A\", face = \"one.side\" }}] }}\n  one = cylinder {{ d = 40 mm, length = 60 mm }}\n  two = cylinder {{ d = {next}, length = 60 mm }}\n  join two on one.end\n  slot = keyway {{ d = 40 mm, length = 40 mm }}\n  join slot in one.side {{ at = 10 mm, count = 2 }}\n  next = keyway {{ d = {next}, length = 40 mm, by = 40 mm }}\n  join next in two.side {{ at = 10 mm }}\n}}\n"
+    );
+    let (sheet, _) = compose_sheet(name, &text);
+    let labels = sheet.items.iter().filter_map(|item| match item {
+        arc_cad::Item::Dim(dim) => Some(dim.label.clone()),
+        _ => None,
+    });
+    let labels: Vec<String> = labels.collect();
+    let wide = labels
+        .iter()
+        .filter(|text| text.starts_with("12 N9"))
+        .count();
+    (labels, wide)
+}
+
+#[test]
+fn every_section_carries_the_width_and_depth_of_its_own_slot() {
+    let (labels, wide) = keyed("stepped", "30 mm");
+    assert_eq!(wide, 2, "{labels:?}");
+    let (labels, wide) = keyed("level", "40 mm");
+    assert_eq!(wide, 2, "{labels:?}");
+    for depth in ["30", "35"] {
+        assert!(
+            labels.iter().any(|text| text.starts_with(depth)),
+            "{depth}: {labels:?}"
+        );
+    }
+}

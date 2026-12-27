@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use arc::{Drawn, Form, Record};
 
-fn drawn(name: &str, text: &str, form: Form) -> Drawn {
+pub(crate) fn drawn(name: &str, text: &str, form: Form) -> Drawn {
     let folder = crate::place::own(module_path!()).join(format!("assembly_{name}"));
     std::fs::create_dir_all(&folder).unwrap();
     let file = format!("{name}.arcl");
@@ -13,7 +13,7 @@ fn drawn(name: &str, text: &str, form: Form) -> Drawn {
 
 type Rows = Vec<(String, String)>;
 
-fn entities(made: &Drawn, kind: &str) -> Vec<Rows> {
+pub(crate) fn entities(made: &Drawn, kind: &str) -> Vec<Rows> {
     let text = std::str::from_utf8(&made.bytes).unwrap();
     let body = text.split("ENTITIES").nth(1).unwrap();
     let lines: Vec<&str> = body.lines().map(str::trim).skip(1).collect();
@@ -308,7 +308,7 @@ fn an_assembly_draws_the_centre_lines_of_the_parts_it_shows() {
         "{WEB}part pair {{\n  web = web {{}}\n  post = block {{ length = 5 mm, width = 5 mm, height = 5 mm }}\n  join post on web.base.top {{ right = 5 mm, front = 5 mm }}\n  cad = {{ views = [\"section\", \"top\"] }}\n}}\n"
     );
     assert_ne!(middles("lone_web", WEB), 0);
-    assert_eq!(middles("pair", &pair), 1);
+    assert_eq!(middles("web_pair", &pair), 1);
 }
 
 #[test]

@@ -35,7 +35,7 @@ const ALLOWED_CAD_KEYS: [&str; 18] = [
 const ALLOWED_LAYER_KEYS: [&str; 6] = ["name", "dxf_name", "color", "width", "line", "dash"];
 const ALLOWED_MARGIN_KEYS: [&str; 4] = ["left", "top", "right", "bottom"];
 const ALLOWED_DEFAULT_KEYS: [&str; 2] = ["general", "basic_rack"];
-const ALLOWED_SHAFTS_KEYS: [&str; 5] = ["title", "head", "units", "first", "each"];
+const ALLOWED_SHAFTS_KEYS: [&str; 6] = ["title", "peak", "head", "units", "first", "each"];
 const ALLOWED_SHAFTS_UNIT_KEYS: [&str; 3] = ["power", "speed", "torque"];
 const ALLOWED_STYLE_KEYS: [&str; 7] = [
     "text", "arrow", "gap", "pitch", "comma", "number", "decimal",

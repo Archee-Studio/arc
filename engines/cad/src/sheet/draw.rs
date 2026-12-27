@@ -121,7 +121,6 @@ pub(super) fn drawn(
     }
     anchor(&mut items);
     open(&mut items);
-    clear::knockout(&mut items);
     let area = areas(&items);
     Cell {
         at: view.cell,

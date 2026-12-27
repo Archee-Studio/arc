@@ -1,5 +1,21 @@
 arc 0.1.0
 
+use std/fit
+use std/key
+use std/undercut
+
+part shoulder_round {
+  about = "the fillet a turned shaft gets where it grows from d to wide, small enough to clear the corner of every rolling bearing and never higher than the step; the shaft sheet and the fatigue sum both take it from here"
+  in d: length
+  in wide: length
+
+  source = "SKF Rolling bearings catalogue, product tables of series 62, 63, 302 and 303: the largest shaft fillet r_a for the bore d, the smallest of the four, and 1.5 mm at most"
+  let signs = { d = "d", wide = "D", radius = "r" }
+  let rows = [{ to = 17 mm, radius = 0.6 mm }, { to = 50 mm, radius = 1 mm }, { to = 1 m, radius = 1.5 mm }]
+  let row = pick(rows, "to", d)
+  radius = max(0.1 mm, min(row.radius, (wide - d) / 2))
+}
+
 part step_notch {
   about = "stress concentration (fatigue notch factors) of a shoulder on a round steel shaft from its fillet or the corner of its undercut: bending and twist, with how much of it the steel feels; give notch and notch_shear to shaft_fatigue"
   in d: length
@@ -30,4 +46,99 @@ part step_notch {
   notch = 1 + feel * (bending - 1)
   notch_shear = 1 + feel_shear * (twist - 1)
   check wide > d and radius > 0 mm, "the shoulder is no wider than the shaft beside it, or its corner has no radius"
+}
+
+part round_notch {
+  in d: length
+  in wide: length
+  in tensile: stress
+
+  corner = shoulder_round { d = d, wide = wide }
+  notch = step_notch { d = d, wide = wide, radius = corner.radius, tensile = tensile }
+}
+
+part relief_notch {
+  in d: length
+  in wide: length
+  in tensile: stress
+
+  groove = undercut_size { d = d }
+  least = d - 2 * groove.depth
+  notch = step_notch { d = least, wide = wide, radius = groove.radius, tensile = tensile }
+}
+
+part seat_form {
+  about = "shape and position tolerances (GD&T) of a seat on a gearbox shaft that turns on its bearing seats A and B: cylindricity of a bearing seat, concentricity of a wheel or coupling seat, run-out of a shoulder, symmetry of a key slot of this width"
+  in d: length
+  in slot = 0 mm
+
+  source = "ISO 286-1, table 1, grades IT5 and IT6; SKF Rolling bearings catalogue, geometrical tolerances of bearing seats for bearings of Normal class: form IT5/2, abutment run-out IT5; key slot: half the N9 width tolerance of ISO 286-2, so the key still enters the hub"
+  let signs = { d = "d", slot = "b", round = "t_1", centred = "t_2", face = "t_3", middle = "t_4" }
+  let rows = [
+    { to = 10 mm, five = 6, six = 9 }, { to = 18 mm, five = 8, six = 11 }, { to = 30 mm, five = 9, six = 13 }, { to = 50 mm, five = 11, six = 16 }, { to = 80 mm, five = 13, six = 19 },
+    { to = 120 mm, five = 15, six = 22 }, { to = 180 mm, five = 18, six = 25 }, { to = 250 mm, five = 20, six = 29 }, { to = 315 mm, five = 23, six = 32 }, { to = 1 m, five = 25, six = 36 },
+  ]
+  let row = pick(rows, "to", d)
+  let wide = limit_size { class = "N9", d = max(slot, 3.1 mm) }
+  round = ceil(row.five / 2, 1) * 0.001 mm
+  centred = row.six * 0.001 mm
+  face = row.five * 0.001 mm
+  middle = ceil((wide.high - wide.low) / 2 / 1 um, 1) * 0.001 mm
+}
+
+part shaft_marks {
+  in d: length
+  in hub_d: length
+  in next_d: length
+  in end_d: length
+  in twin: flag
+  in back_out: flag
+  in front_out: flag
+  in keyed: flag
+  in next_keyed: flag
+  in end_keyed: flag
+
+  let hub_key = key_size { d = hub_d }
+  let next_key = key_size { d = next_d }
+  let end_key = key_size { d = end_d }
+  let ring = seat_form { d = d }
+  let hub = seat_form { d = hub_d, slot = hub_key.width }
+  let second = seat_form { d = next_d, slot = next_key.width }
+  let end = seat_form { d = end_d, slot = end_key.width }
+  marks = filter([
+    { datum = "A", face = "back.side" }, { datum = "B", face = "front.side" },
+    { tolerance = "cylindricity", value = ring.round, face = "back.side" }, { tolerance = "cylindricity", value = ring.round, face = "front.side" },
+    { tolerance = "concentricity", value = hub.centred, round = true, to = "A-B", face = "one.side" },
+    { tolerance = "run-out", value = hub.face, to = "A-B", face = "step.start" },
+    { tolerance = "symmetry", value = hub.middle, to = "A-B", face = "slot.pocket.side1" },
+    { tolerance = "concentricity", value = second.centred, round = true, to = "A-B", face = "two.side" },
+    { tolerance = "run-out", value = second.face, to = "A-B", face = "step.end" },
+    { tolerance = "symmetry", value = second.middle, to = "A-B", face = "next_slot.pocket.side1" },
+    { tolerance = "concentricity", value = end.centred, round = true, to = "A-B", face = "back_end.side" },
+    { tolerance = "symmetry", value = end.middle, to = "A-B", face = "end_slot.pocket.side1" },
+    { tolerance = "concentricity", value = end.centred, round = true, to = "A-B", face = "front_end.side" },
+    { tolerance = "symmetry", value = end.middle, to = "A-B", face = "other_slot.pocket.side1" },
+  ], [true, true, true, true, true, true, keyed, twin, twin, twin and next_keyed, back_out, back_out and end_keyed, front_out, front_out and end_keyed])
+}
+
+part worm_marks {
+  in near: length
+  in far: length
+  in end: length
+  in crest: length
+  in stop = "neck.end"
+
+  let cutter = key_size { d = end }
+  let near_seat = seat_form { d = near }
+  let far_seat = seat_form { d = far }
+  let end_seat = seat_form { d = end, slot = cutter.width }
+  let thread = seat_form { d = crest }
+  marks = [
+    { datum = "A", face = "seat.side" }, { datum = "B", face = "far.side" },
+    { tolerance = "cylindricity", value = near_seat.round, face = "seat.side" }, { tolerance = "cylindricity", value = far_seat.round, face = "far.side" },
+    { tolerance = "run-out", value = near_seat.face, to = "A-B", face = "near.start" }, { tolerance = "run-out", value = far_seat.face, to = "A-B", face = stop },
+    { tolerance = "concentricity", value = thread.centred, round = true, to = "A-B", face = "worm.side" },
+    { tolerance = "concentricity", value = end_seat.centred, round = true, to = "A-B", face = "end.side" },
+    { tolerance = "symmetry", value = end_seat.middle, to = "A-B", face = "slot.pocket.side1" },
+  ]
 }

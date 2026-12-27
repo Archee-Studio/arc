@@ -23,7 +23,7 @@ arc init drive reducer
 arc verify reducer
 ```
 
-**Go on when** the answer starts with `pass` and says `475 checks pass`. That is a gearbox with two shafts, two gears, four bearings and a cast housing, sized for a motor of 3 kW.
+**Go on when** the answer starts with `pass` and says `512 checks pass`. That is a gearbox with two shafts, two gears, four bearings and a cast housing, sized for a motor of 3 kW.
 
 ## 3. Give it a real job
 
@@ -66,15 +66,15 @@ Never change the power to make that go away. Change the design. Bigger teeth are
 in module = 4 mm assumed "3 mm pits at 11 kW"
 ```
 
-## 5. Agree to the new size
+## 5. Hold the size others count on
 
-Check again. One line is left:
+The shafts now stand 168 mm apart. Whoever makes the frame counts on that number, so write it in `reducer/contract.json`, in place of the empty `sizes`:
 
-```text
-contract size `drive.sums.centre` drifted: expected 126.000 mm (±0.100 mm), got 168.000 mm
+```json
+"sizes": [{ "name": "centre", "target_mm": 168.0, "tol_mm": 0.1, "part": "plan" }],
 ```
 
-`reducer/contract.json` holds the sizes other people count on. This one moved because you moved it, so write 168 there. The same file says 3 kW in and 2.91 kW out: write 11 and 10.67. Arc does not compare those two yet, so nobody will remind you. When a size moves and you did not mean it, that is a mistake to find, not a number to update.
+From now on `arc verify` fails when that size moves, and says what it was and what it is. When you meant the change, write the new number. When you did not, you found a mistake. Hold only the sizes somebody else needs.
 
 **Go on when** `arc verify reducer` starts with `pass`.
 

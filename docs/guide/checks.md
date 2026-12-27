@@ -33,6 +33,8 @@ A number can move when it stands alone after a name, such as `in d = 20 mm`. Num
 | `below its least_wall` | a cast wall is thinner than `least_wall = 6 mm`, which you write in the part from the foundry's word | never |
 | `root sum square` | the tolerances round a gap leave `play = { of = "ring", to = "lid", least = 0.1 mm, most = 0.4 mm }`, written in the part that holds both; the smallest gap counts, or the one `toward = "right"` | a tighter size, or a part fitted at assembly |
 | `removes no solid material` / `completely buried` / `thin skin` | a cut misses its solid, is sealed inside with no opening, or sits under `<= 1.0 mm` of skin | it is an intentional internal cavity: write `cad = { internal = true }` |
+| `is a hole right through` | a cut with `cad = { thru = true }` ends in metal | it is blind: leave out `thru` |
+| `get no oil` | in a room with oil neither wheel of a pair reaches the low mark, and no part with `brings = "oil"` rolls on one | never |
 | `threaded fastener` / `thread mismatch` / `bottom clearance` | a fastener lacks a mating nut or tapped hole, differs in diameter or pitch, or leaves `< 1.5 * pitch` (`< 1.0 * pitch` with `cad.bottoming_tap = true`) in a blind hole | match the thread, add a nut, or deepen the hole |
 | `does not match 3D size` | a `code`, `item_code` or `bom_code` triple differs from the solid bounds by more than `1.5 mm` | update the code or solid dimensions to match |
 | `duplicate placement` | two bodies have identical shape and pose within `0.05 mm` | remove or offset the duplicate |

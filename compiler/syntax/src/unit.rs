@@ -86,6 +86,7 @@ const POWER: Dims = [12, 6, -18, 0, 0];
 const RATE: Dims = [0, 0, -6, 0, 6];
 const FREQUENCY: Dims = [0, 0, -6, 0, 0];
 const VELOCITY: Dims = [6, 0, -6, 0, 0];
+const ACCELERATION: Dims = [6, 0, -12, 0, 0];
 const VOLUME: Dims = [18, 0, 0, 0, 0];
 const KIN_VISC: Dims = [12, 0, -6, 0, 0];
 
@@ -346,7 +347,7 @@ pub fn unit(text: &str) -> Option<Unit> {
     })
 }
 
-const KINDS: [(&str, Dims, &str); 15] = [
+const KINDS: [(&str, Dims, &str); 16] = [
     ("number", ONE, ""),
     ("length", LENGTH, "mm"),
     ("mass", MASS, "kg"),
@@ -362,6 +363,7 @@ const KINDS: [(&str, Dims, &str); 15] = [
     ("frequency", FREQUENCY, "Hz"),
     ("velocity", VELOCITY, "mps"),
     ("volume", VOLUME, "L"),
+    ("acceleration", ACCELERATION, "m/s^2"),
 ];
 
 fn kind_index(name: &str) -> Option<usize> {
@@ -381,6 +383,7 @@ fn kind_index(name: &str) -> Option<usize> {
         b"frequency" => Some(12),
         b"velocity" => Some(13),
         b"volume" => Some(14),
+        b"acceleration" => Some(15),
         _ => None,
     }
 }

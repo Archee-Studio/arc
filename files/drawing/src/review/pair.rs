@@ -1,9 +1,12 @@
 use arc_cad::{Ink, P2, Path2};
 
 use super::look::{Axis, CLOSE, Look, Round, Wall, same, shared};
+use super::value::Sort;
 use super::{Finding, Sure};
 use crate::page::{short, spot};
 use crate::twin::edges;
+
+const BLEND: f64 = 0.1;
 
 struct Gap {
     low: f64,
@@ -97,6 +100,26 @@ impl Sides<'_> {
         })
     }
 
+    fn threads(&self) -> Vec<f64> {
+        let calls = [self.round, self.flat]
+            .into_iter()
+            .flat_map(|own| &own.calls);
+        let sizes: Vec<f64> = calls
+            .flat_map(|call| call.said.of(Sort::Thread))
+            .map(|value| value.size / 2.0)
+            .collect();
+        let near = |r: f64, hole: &Round| hole.r > 0.7 * r && hole.r < 1.02 * r;
+        let holes = self.round.rounds.iter();
+        holes
+            .filter(|hole| matches!(hole.ink, Ink::Outline | Ink::Hidden) && hole.most())
+            .flat_map(|hole| {
+                let at = self.axis.of(hole.at);
+                let own = sizes.iter().filter(move |r| near(**r, hole));
+                own.flat_map(move |r| [at - r, at + r])
+            })
+            .collect()
+    }
+
     fn centred(&self, level: f64) -> bool {
         self.flat.lines.iter().any(|(ink, path)| {
             *ink == Ink::Center
@@ -123,7 +146,8 @@ impl Sides<'_> {
 
     fn check(&self, out: &mut Vec<Finding>) {
         let axis = self.axis;
-        let levels = self.round.levels(axis);
+        let mut levels = self.round.levels(axis);
+        levels.extend(self.threads());
         let found = gaps(&self.walls, &levels);
         let mut used = vec![false; found.len()];
         let holes: Vec<&Round> = self.round.holes().collect();
@@ -249,9 +273,12 @@ impl Sides<'_> {
             return;
         }
         let none = self.round.holes().next().is_none();
+        let levels = self.round.levels(self.axis);
+        let close = |level: f64| levels.iter().any(|own| (own - level).abs() < BLEND);
         for (gap, _) in found.iter().zip(used).filter(|(_, used)| !**used) {
             let bare = none && gap.ink != Ink::Hidden;
-            if gap.known || bare || !self.centred(gap.middle()) {
+            let blent = close(gap.low) && close(gap.high);
+            if gap.known || blent || bare || !self.centred(gap.middle()) {
                 continue;
             }
             let sure = if self.round.drawn(Ink::Hidden) {

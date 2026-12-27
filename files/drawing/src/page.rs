@@ -7,7 +7,8 @@ use std::path::Path;
 use arc_cad::{Ink, P2, Stroke};
 
 use crate::Broken;
-use crate::ink::{self, Drawing, Kind, Mark, Word};
+use crate::ink::{self, Drawing, Kind, Lead, Mark, Word};
+use crate::plot::leaves;
 use crate::ring::{Area, NEAR, Ring, area};
 use crate::view::{self, View};
 pub use tell::Row;
@@ -38,6 +39,7 @@ pub struct Page {
     pub(crate) views: Vec<Seen>,
     pub(crate) scale: Option<f64>,
     pub(crate) words: Vec<Word>,
+    pub(crate) leaves: Vec<String>,
 }
 
 pub(crate) fn stated(text: &str) -> Option<f64> {
@@ -94,6 +96,22 @@ fn ratios<'m>(marks: impl Iterator<Item = &'m Mark>) -> Vec<f64> {
 fn away(own: Area, p: P2) -> f64 {
     let gap = |low: f64, high: f64, at: f64| (low - at).max(at - high).max(0.0);
     gap(own.low.x, own.high.x, p.x).hypot(gap(own.low.y, own.high.y, p.y))
+}
+
+fn beside(words: &[Word], lead: &Lead) -> Option<(usize, f64)> {
+    let real = words
+        .iter()
+        .enumerate()
+        .filter(|(_, word)| !word.paper && !word.text.is_empty());
+    let (index, _, word) = real
+        .map(|(index, word)| {
+            let far = word.at.to(lead.end).min(word.at.to(lead.knee));
+            (index, far, word)
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .filter(|(_, far, word)| *far < 6.0 * word.height)?;
+    let area = word.area();
+    Some((index, away(area, lead.end).min(away(area, lead.knee))))
 }
 
 fn nearest(views: &[Seen], p: P2) -> Option<(usize, f64)> {
@@ -154,6 +172,32 @@ impl Page {
         Ok(page)
     }
 
+    pub fn leaf(path: &Path, name: &str) -> Result<Self, String> {
+        let doc = ink::open(path).map_err(|err| err.to_string())?;
+        let leaves = leaves(&doc)?;
+        let own = leaves
+            .iter()
+            .find(|leaf| leaf.name.eq_ignore_ascii_case(name));
+        let Some(own) = own else {
+            let names: Vec<&str> = leaves.iter().map(|leaf| leaf.name.as_str()).collect();
+            let fix = if names.is_empty() {
+                "leave out --layout: the file is one sheet".to_owned()
+            } else {
+                format!("use one of {}", names.join(", "))
+            };
+            return Err(format!(
+                "{} has no sheet of its own named {name}\n    fix: {fix}\n",
+                path.display()
+            ));
+        };
+        Self::from_doc(path, &own.doc).map_err(|err| format!("{err}\n"))
+    }
+
+    #[must_use]
+    pub fn leaves(&self) -> &[String] {
+        &self.leaves
+    }
+
     pub(crate) fn from_doc(path: &Path, doc: &acadrust::CadDocument) -> Result<Self, Broken> {
         let drawing = ink::sketch(doc);
         let page = Self::from_drawing(path, drawing);
@@ -183,8 +227,17 @@ impl Page {
     }
 
     pub(crate) fn bare(path: &Path) -> Result<Self, Broken> {
-        let drawing = ink::read(path)?;
-        Ok(Self::from_drawing(path, drawing))
+        if path
+            .extension()
+            .is_some_and(|end| end.eq_ignore_ascii_case("pdf"))
+        {
+            return Ok(Self::from_drawing(path, crate::pdf::read(path)?));
+        }
+        let doc = ink::open(path)?;
+        let mut page = Self::from_drawing(path, ink::sketch(&doc));
+        let leaves = leaves(&doc).unwrap_or_default();
+        page.leaves = leaves.into_iter().map(|leaf| leaf.name).collect();
+        Ok(page)
     }
 
     fn from_drawing(path: &Path, mut drawing: Drawing) -> Self {
@@ -218,6 +271,7 @@ impl Page {
             views,
             scale,
             words: Vec::new(),
+            leaves: Vec::new(),
         };
         page.sort();
         page
@@ -267,20 +321,20 @@ impl Page {
         }
         let mut told: Vec<usize> = Vec::new();
         let leads = self.drawing.leads.clone();
-        for lead in &leads {
+        let near: Vec<Option<(usize, f64)>> = leads
+            .iter()
+            .map(|lead| beside(&self.drawing.words, lead).filter(|_| lead.text.is_none()))
+            .collect();
+        for (lead, own) in leads.iter().zip(&near) {
             let words = &self.drawing.words;
-            let near = words
-                .iter()
-                .enumerate()
-                .filter(|(_, word)| !word.paper && !word.text.is_empty())
-                .map(|(index, word)| {
-                    let far = word.at.to(lead.end).min(word.at.to(lead.knee));
-                    (index, far, word.height)
-                })
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .filter(|(_, far, height)| *far < 6.0 * height);
+            let own = own.filter(|(index, far)| {
+                let other = near.iter().flatten().filter(|one| one.0 == *index);
+                let first = other.map(|one| one.1).fold(f64::INFINITY, f64::min);
+                let high = words.get(*index).map_or(0.0, |word| word.height);
+                *far < 0.5_f64.mul_add(high, first)
+            });
             let text = lead.text.clone().or_else(|| {
-                let (index, ..) = near?;
+                let (index, _) = own?;
                 told.push(index);
                 words.get(index).map(|word| word.text.clone())
             });

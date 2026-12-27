@@ -9,6 +9,7 @@ part valve {
   in body_h = 60 mm
   in port_d = 20 mm
   in seal_d = 24 mm
+  in seal_section = 3 mm
 
   material = "316L"
   dossier = { layout = "compliance" }
@@ -17,6 +18,7 @@ part valve {
     general = "ISO 2768-mK",
     roughness = "Ra 1.6",
     views = ["front", "section_front", "right"],
+    medium = [{ kind = "liquid", mode = "fill", of = "passage", high = port_d / 2, vented = false }],
     marks = [{ face = "body.bottom", datum = "A" }],
   }
 
@@ -27,7 +29,7 @@ part valve {
   branch = hole { d = 14 mm, depth = body_h / 2 }
   join branch in body.top { centred = true }
 
-  gland = o_ring_groove { d = seal_d, section = 3 mm }
+  gland = o_ring_face_groove { d = seal_d, section = seal_section }
   join gland in body.left { centred = true }
 
   mounts = hole { d = 9 mm, depth = body_h }
@@ -35,4 +37,5 @@ part valve {
 
   check (body_h - port_d) / 2 >= 8 mm, "wall around pressure bore must resist hoop stress"
   check body_w - port_d >= 20 mm, "side wall must clear cross port"
+  check seal_d - port_d >= 3 mm, "o-ring groove must leave a land between it and the port bore"
 }

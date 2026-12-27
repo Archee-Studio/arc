@@ -37,11 +37,14 @@ struct Run {
     high: f64,
 }
 
-fn covered(runs: &[Run], level: f64, spots: &[f64]) -> bool {
-    spots.iter().all(|spot| {
-        runs.iter()
-            .any(|own| near(own.level, level) && own.low <= *spot && *spot <= own.high)
-    })
+fn at_level(runs: &[Run], level: f64) -> Vec<Run> {
+    let held = runs.iter().filter(|own| near(own.level, level));
+    held.copied().collect()
+}
+
+fn covered(runs: &[Run], spots: &[f64]) -> bool {
+    let held = |spot: &f64| runs.iter().any(|own| own.low <= *spot && *spot <= own.high);
+    spots.iter().all(held)
 }
 
 fn levels(runs: &[Run], from: f64, to: f64) -> Vec<f64> {
@@ -206,23 +209,29 @@ impl Frame {
     pub(super) fn rings(&self, all: &[&Flat]) -> Vec<Ring> {
         let (along, across) = self.runs(all);
         let mut out = Vec::new();
+        let sides: Vec<(f64, [Vec<Run>; 2])> = levels(&across, self.radius, 2.0 * self.half)
+            .into_iter()
+            .map(|half| (half, [-half, half].map(|level| at_level(&across, level))))
+            .filter(|(_, sides)| sides.iter().all(|own| !own.is_empty()))
+            .collect();
         for outer in levels(&along, self.half + self.radius, 2.0 * self.half) {
             let inner = 2.0f64.mul_add(self.half, -outer);
             if inner <= 0.0 {
                 continue;
             }
+            let rims = [-outer, -inner, inner, outer].map(|level| at_level(&along, level));
+            if rims.iter().any(Vec::is_empty) {
+                continue;
+            }
             let wall = (outer - inner) * SHARE;
             let spots = [inner + wall, outer - wall];
-            for half in levels(&across, self.radius, outer) {
-                let faced = [-1.0, 1.0].into_iter().all(|side| {
-                    covered(&across, side * half, &spots)
-                        && covered(&across, side * half, &spots.map(|spot| -spot))
-                });
+            for (half, sides) in sides.iter().filter(|(half, _)| *half <= outer) {
+                let half = *half;
+                let faced = sides
+                    .iter()
+                    .all(|own| covered(own, &spots) && covered(own, &spots.map(|spot| -spot)));
                 let ends = [-half * ALONG, 0.0, half * ALONG];
-                let held = [-outer, -inner, inner, outer]
-                    .into_iter()
-                    .all(|level| covered(&along, level, &ends));
-                if faced && held {
+                if faced && rims.iter().all(|own| covered(own, &ends)) {
                     out.push(Ring {
                         inner,
                         outer,

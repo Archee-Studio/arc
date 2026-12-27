@@ -1,0 +1,6 @@
+Power, speed and torque of each shaft
+Power, speed and torque of each shaft at the highest load
+Shaft
+Power
+Speed
+Torque

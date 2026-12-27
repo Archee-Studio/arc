@@ -51,7 +51,8 @@ fn read(entity: &EntityType, out: &mut Vec<Said>) {
     };
     match entity {
         EntityType::Insert(own) => {
-            let titled = own.block_name.eq_ignore_ascii_case(crate::paper::TITLE);
+            let name = own.block_name.to_ascii_uppercase();
+            let titled = super::sign::same_base(&name, crate::paper::TITLE);
             let kind = if titled { Kind::Field } else { Kind::Mark };
             for field in &own.attributes {
                 put(kind, &field.tag, field.value.clone());

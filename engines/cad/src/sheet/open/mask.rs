@@ -13,7 +13,7 @@ const BOW_STEPS: u32 = 48;
 const EPS_X: f64 = 1e-5;
 const EPS_SEG: f64 = 1e-7;
 const MIN_SEG: f64 = 1e-4;
-const PROBE: f64 = 1e-3;
+pub(super) const PROBE: f64 = 1e-3;
 const DEDUP: f64 = 1e-3;
 
 fn sample_outline(outline: &Outline) -> Vec<(f64, f64)> {
@@ -516,7 +516,7 @@ fn segs_cross(a: P2, b: P2, c: P2, d: P2) -> bool {
     (-PROBE..=1.0 + PROBE).contains(&t) && (-PROBE..=1.0 + PROBE).contains(&u)
 }
 
-fn interacts(cur: &[Vec<P2>], mask: &[P2]) -> bool {
+pub(super) fn interacts(cur: &[Vec<P2>], mask: &[P2]) -> bool {
     let Some(mb) = Box2::around(mask.iter().copied()) else {
         return false;
     };
@@ -545,7 +545,7 @@ fn boxes_touch(a: Box2, b: Box2) -> bool {
         && b.low.y <= a.high.y + PROBE
 }
 
-fn split_against(segs: &[(P2, P2)], other: &[(P2, P2)]) -> Vec<(P2, P2)> {
+pub(super) fn split_against(segs: &[(P2, P2)], other: &[(P2, P2)]) -> Vec<(P2, P2)> {
     let mut out = Vec::new();
     let mut splits = Vec::new();
     for &(a, b) in segs {

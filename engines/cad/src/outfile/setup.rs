@@ -194,23 +194,15 @@ fn dot(doc: &mut CadDocument) -> Made<Handle> {
     Ok(owner)
 }
 
-fn styles(doc: &mut CadDocument, sheet: &Sheet) -> Made<()> {
-    let file = sheet.look.font.as_str();
-    let mut font = match file.strip_suffix(".ttf") {
-        Some("arial") => TextStyle::with_truetype(STYLE, "Arial"),
-        Some(name) => TextStyle::with_truetype(STYLE, name),
-        None => TextStyle::new(STYLE),
-    };
-    file.clone_into(&mut font.font_file);
-    doc.text_styles.add(font).map_err(|err| failed(&err))?;
-    let text_handle = doc
-        .text_styles
+fn text_style(doc: &CadDocument) -> Handle {
+    doc.text_styles
         .get(STYLE)
-        .map_or(Handle::NULL, |s| s.handle);
-    let point = dot(doc)?;
-    let dim_scale = 1.0 / sheet.scale;
-    let dim_sep = if sheet.look.comma { 44 } else { 46 };
-    for (name, lead) in [(STYLE, Handle::NULL), (DOTTED, point)] {
+        .map_or(Handle::NULL, |s| s.handle)
+}
+
+fn measures(doc: &mut CadDocument, sheet: &Sheet, names: [(&str, Handle); 2]) -> Made<()> {
+    let text_handle = text_style(doc);
+    for (name, lead) in names {
         let mut style = DimStyle::new(name);
         style.dimtxt = sheet.text;
         style.dimasz = sheet.arrow;
@@ -222,16 +214,63 @@ fn styles(doc: &mut CadDocument, sheet: &Sheet) -> Made<()> {
         style.dimtih = false;
         style.dimtoh = false;
         style.dimtfill = 1;
-        style.dimscale = dim_scale;
+        style.dimscale = 1.0 / sheet.scale;
         style.dimlfac = 1.0;
         style.dimdec = 2;
         style.dimzin = 8;
         style.dimldrblk = lead;
-        style.dimdsep = dim_sep;
+        style.dimdsep = if sheet.look.comma { 44 } else { 46 };
         STYLE.clone_into(&mut style.dimtxsty);
         style.dimtxsty_handle = text_handle;
         doc.dim_styles.add(style).map_err(|err| failed(&err))?;
     }
+    Ok(())
+}
+
+pub(super) fn measured_as(doc: &mut CadDocument, sheet: &Sheet) -> Made<(String, String)> {
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let sep = if sheet.look.comma { 44 } else { 46 };
+    let mut count = 1_usize;
+    loop {
+        let tail = if count == 1 {
+            String::new()
+        } else {
+            format!("_{count}")
+        };
+        let names = (format!("{STYLE}{tail}"), format!("{DOTTED}{tail}"));
+        let Some(known) = doc.dim_styles.get(&names.0) else {
+            let point = doc
+                .dim_styles
+                .get(DOTTED)
+                .map_or(Handle::NULL, |s| s.dimldrblk);
+            let made = [(names.0.as_str(), Handle::NULL), (names.1.as_str(), point)];
+            measures(doc, sheet, made)?;
+            return Ok(names);
+        };
+        if same(known.dimscale, 1.0 / sheet.scale)
+            && same(known.dimtxt, sheet.text)
+            && same(known.dimasz, sheet.arrow)
+            && known.dimdsep == sep
+        {
+            return Ok(names);
+        }
+        count += 1;
+    }
+}
+
+fn styles(doc: &mut CadDocument, sheet: &Sheet) -> Made<()> {
+    let file = sheet.look.font.as_str();
+    let mut font = match file.strip_suffix(".ttf") {
+        Some("arial") => TextStyle::with_truetype(STYLE, "Arial"),
+        Some(name) => TextStyle::with_truetype(STYLE, name),
+        None => TextStyle::new(STYLE),
+    };
+    file.clone_into(&mut font.font_file);
+    doc.text_styles.add(font).map_err(|err| failed(&err))?;
+    let point = dot(doc)?;
+    measures(doc, sheet, [(STYLE, Handle::NULL), (DOTTED, point)])?;
+    let text_handle = text_style(doc);
+    let dim_scale = 1.0 / sheet.scale;
     let dim_handle = doc.dim_styles.get(STYLE).map_or(Handle::NULL, |s| s.handle);
     let header = &mut doc.header;
     STYLE.clone_into(&mut header.current_text_style_name);
@@ -282,7 +321,7 @@ const fn corner(x: f64, y: f64) -> Vector3 {
 
 pub(super) fn set_layout_props(
     layout: &mut acadrust::objects::Layout,
-    name: &str,
+    (name, paper): (&str, &str),
     wide: f64,
     high: f64,
 ) {
@@ -291,9 +330,9 @@ pub(super) fn set_layout_props(
     layout.max_extents = (wide, high, 0.0);
     layout.paper_width = wide;
     layout.paper_height = high;
-    if matches!(name, "A0" | "A1" | "A2" | "A3" | "A4" | "A5") {
-        layout.paper_size = format!("ISO_{name}_({wide:.2}_x_{high:.2}_MM)");
-    } else if let Some(letter) = name.strip_prefix("ANSI ") {
+    if matches!(paper, "A0" | "A1" | "A2" | "A3" | "A4" | "A5") {
+        layout.paper_size = format!("ISO_{paper}_({wide:.2}_x_{high:.2}_MM)");
+    } else if let Some(letter) = paper.strip_prefix("ANSI ") {
         layout.paper_size = format!(
             "ANSI_{letter}_({:.2}_x_{:.2}_Inches)",
             wide / 25.4,
@@ -352,7 +391,7 @@ pub(super) fn page(doc: &mut CadDocument, sheet: &Sheet, drawn: Option<Box2>) ->
             }
             ObjectType::Layout(layout) if layout.name == "Layout1" => {
                 owner = layout.block_record;
-                set_layout_props(layout, name, wide, high);
+                set_layout_props(layout, (name, name), wide, high);
             }
             _ => {}
         }

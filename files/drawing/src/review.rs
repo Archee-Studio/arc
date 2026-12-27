@@ -2,11 +2,13 @@ mod blend;
 mod block;
 mod call;
 mod count;
+mod even;
 mod frame;
 pub(crate) mod look;
 pub(crate) mod more;
 mod pair;
 mod part;
+mod pile;
 mod place;
 mod rows;
 mod size;
@@ -16,6 +18,7 @@ mod words;
 
 use std::path::Path;
 
+use acadrust::CadDocument;
 use arc_cad::P2;
 use serde::Serialize;
 
@@ -24,6 +27,7 @@ use crate::edits::{Changes, changes_of};
 use crate::ink;
 use crate::label::labels;
 use crate::page::{Page, spot};
+use crate::plot::{Leaf, leaves};
 pub(crate) use block::label as title_label;
 use look::Look;
 use more::More;
@@ -39,6 +43,8 @@ pub enum Sure {
 pub struct Finding {
     pub kind: &'static str,
     pub sure: Sure,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sheet: String,
     pub view: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub at: Option<[f64; 2]>,
@@ -68,6 +74,7 @@ impl Finding {
         Self {
             kind,
             sure,
+            sheet: String::new(),
             view: "sheet".to_owned(),
             at: at.map(|p| [round(p.x), round(p.y)]),
             on: String::new(),
@@ -98,9 +105,14 @@ impl Finding {
         } else {
             format!(".{}", self.on)
         };
+        let sheet = if self.sheet.is_empty() {
+            String::new()
+        } else {
+            format!("{}: ", self.sheet)
+        };
         match at {
-            Some(at) => format!("{}{on} at {at}", self.view),
-            None => format!("{}{on}", self.view),
+            Some(at) => format!("{sheet}{}{on} at {at}", self.view),
+            None => format!("{sheet}{}{on}", self.view),
         }
     }
 }
@@ -134,10 +146,24 @@ fn lines(page: &Page, more: &More) -> Vec<String> {
     out
 }
 
-pub fn review(path: &Path) -> Result<Review, Broken> {
-    let doc = ink::open(path)?;
-    let page = Page::from_doc(path, &doc)?;
-    let more = More::from_doc(&doc);
+struct Looked {
+    findings: Vec<Finding>,
+    unchecked: Vec<String>,
+    counts: [usize; COUNTED.len()],
+}
+
+const COUNTED: [&str; 6] = [
+    "view",
+    "size",
+    "callout",
+    "tolerance frame",
+    "datum",
+    "text",
+];
+
+fn looked(path: &Path, doc: &CadDocument) -> Result<Looked, Broken> {
+    let page = Page::from_doc(path, doc)?;
+    let more = More::from_doc(doc);
     let marked = frame::marked(&page, &more);
     let mut looks = look::looks(&page);
     for look in &mut looks {
@@ -162,7 +188,7 @@ pub fn review(path: &Path) -> Result<Review, Broken> {
         .filter(|own| own.kind == "loose size")
         .map(|own| own.view.clone())
         .collect();
-    let labels = labels(&doc);
+    let labels = labels(doc);
     let listed = part::listed(&labels, &lines);
     if listed {
         findings.retain(|own| own.kind != "views disagree");
@@ -176,6 +202,9 @@ pub fn review(path: &Path) -> Result<Review, Broken> {
         place::check(&looks, &lines, &slack, &mut findings);
         place::single(&looks, &lines, &mut findings);
     }
+    if !listed {
+        pile::check(&page, &mut findings);
+    }
     frame::check(&marked, &mut findings);
     let paper = block::check(&page, &looks, &more, (&lines, listed), &mut findings);
     if !paper.titled {
@@ -186,7 +215,7 @@ pub fn review(path: &Path) -> Result<Review, Broken> {
     }
     words::check(&page, &more, paper.zoom, &mut findings);
     rows::check(&page, &looks, paper.zoom, &mut findings);
-    let size = ink::factor(&doc);
+    let size = ink::factor(doc);
     part::check(
         (&labels, size),
         (&page, &lines),
@@ -209,16 +238,82 @@ pub fn review(path: &Path) -> Result<Review, Broken> {
             unchecked.push(format!("{count} {}", kind.to_lowercase()));
         }
     }
+    Ok(Looked {
+        findings,
+        unchecked,
+        counts: [
+            looks.len(),
+            sizes,
+            calls,
+            marked.frames.len(),
+            marked.datums.len(),
+            more.plates.len(),
+        ],
+    })
+}
+
+fn gathered(path: &Path, leaves: &[Leaf]) -> Looked {
+    let mut out = Looked {
+        findings: Vec::new(),
+        unchecked: Vec::new(),
+        counts: [0; COUNTED.len()],
+    };
+    let mut open: Vec<(String, Vec<&str>)> = Vec::new();
+    for leaf in leaves {
+        let own = match looked(path, &leaf.doc) {
+            Ok(own) => own,
+            Err(err) => {
+                out.unchecked.push(format!("{}: {err}", leaf.name));
+                continue;
+            }
+        };
+        out.findings
+            .extend(own.findings.into_iter().map(|one| Finding {
+                sheet: leaf.name.clone(),
+                ..one
+            }));
+        for (sum, count) in out.counts.iter_mut().zip(own.counts) {
+            *sum += count;
+        }
+        for say in own.unchecked {
+            match open.iter_mut().find(|(known, _)| *known == say) {
+                Some((_, names)) => names.push(&leaf.name),
+                None => open.push((say, vec![leaf.name.as_str()])),
+            }
+        }
+    }
+    out.unchecked.extend(open.into_iter().map(|(say, names)| {
+        if names.len() == leaves.len() {
+            say
+        } else {
+            format!("{}: {say}", names.join(", "))
+        }
+    }));
+    out
+}
+
+pub fn review(path: &Path) -> Result<Review, Broken> {
+    let doc = ink::open(path)?;
+    let leaves = leaves(&doc).unwrap_or_default();
+    let found = if leaves.is_empty() {
+        looked(path, &doc)?
+    } else {
+        gathered(path, &leaves)
+    };
+    let Looked {
+        mut findings,
+        mut unchecked,
+        counts,
+    } = found;
+    pile::printed(&doc, &mut findings);
     unchecked.push("strength, fits, whether the part does its job".to_owned());
     findings.sort_by_key(|own| own.sure == Sure::Likely);
-    let checked = vec![
-        many(looks.len(), "view"),
-        many(sizes, "size"),
-        many(calls, "callout"),
-        many(marked.frames.len(), "tolerance frame"),
-        many(marked.datums.len(), "datum"),
-        many(more.plates.len(), "text"),
-    ];
+    let sheets = (!leaves.is_empty()).then(|| many(leaves.len(), "sheet"));
+    let counted = COUNTED.iter().zip(counts);
+    let checked = sheets
+        .into_iter()
+        .chain(counted.map(|(word, count)| many(count, word)))
+        .collect();
     let since = changes_of(&doc);
     unchecked.push(if since.is_some() {
         "lines moved by hand since Arc drew it: only texts, sizes, fields and table cells are compared".to_owned()

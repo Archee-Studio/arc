@@ -248,7 +248,7 @@ fn shown<'a>(
             .filter(here)
             .filter_map(|spot| {
                 let plane = spot.piece(&camera, 0.0).plane?;
-                Some((plane, Some(spot.around)))
+                Some((plane, Some(spot.seen(&camera))))
             })
             .collect();
         let bent = route.as_ref().filter(|_| name == "section");

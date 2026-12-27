@@ -407,7 +407,7 @@ impl Parser<'_> {
                 }
                 let mut items = vec![first];
                 let mut tall = self.tall;
-                while self.eat(",") {
+                while self.item_break() {
                     if self.is("]") {
                         break;
                     }
@@ -445,6 +445,22 @@ impl Parser<'_> {
         }
     }
 
+    fn item_break(&mut self) -> bool {
+        let newline = |at: Option<usize>| {
+            at.and_then(|at| self.tokens.get(at))
+                .is_some_and(|token| token.kind == TokenKind::Newline)
+        };
+        let line_ended = newline(Some(self.at)) || newline(self.at.checked_sub(1));
+        if self.eat(",") {
+            return true;
+        }
+        line_ended
+            && !matches!(
+                self.peek(),
+                TokenKind::End | TokenKind::Mark("}" | ")" | "]")
+            )
+    }
+
     pub(super) fn list(&mut self, close: &str) -> Parsed<Vec<Expr>> {
         self.nest += 1;
         let mut items = Vec::new();
@@ -453,7 +469,7 @@ impl Parser<'_> {
             loop {
                 items.push(self.expr()?);
                 tall = tall.max(self.tall);
-                if !self.eat(",") || self.is(close) {
+                if !self.item_break() || self.is(close) {
                     break;
                 }
             }

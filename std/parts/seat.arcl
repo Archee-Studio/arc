@@ -23,7 +23,7 @@ part fit_choice {
     { name = "pulley on shaft", hole = "H7", shaft = if(load == "steady", "js6", "k6"), why = "centred, and still comes off with a puller; the key carries the torque" },
     { name = "rim on hub", hole = "H7", shaft = if(load == "heavy", "s6", "r6"), why = "the rim holds its torque by the press fit" },
     { name = "sleeve on shaft", hole = "E9", shaft = "k6", why = "the sleeve only keeps a distance and slides over a seat made for the bearing" },
-    { name = "cover in housing", hole = "H7", shaft = "h6", why = "centred by the bearing bore, and goes in by hand" },
+    { name = "cover in housing", hole = "H7", shaft = "h8", why = "centred by the bearing bore, and goes in by hand" },
     { name = "cartridge in housing", hole = "H7", shaft = "h6", why = "centred, and slides when the mesh is set with shims" },
   ]
   let row = pick(rows, "name", seat)

@@ -104,7 +104,14 @@ fn push_solid_faces(root_name: &str, node: &Node, bodies: &[Body], out: &mut Vec
         let center = world_pose.apply(local.at);
         let normal = world_pose.turn(local.x);
         out.push(FaceEntry {
-            snippet: format!("join <item> on {owner}.{name} {{ centred = true }}"),
+            snippet: if node.cut {
+                format!(
+                    "mark it with face = \"{}.{name}\" in the cad.marks of its part",
+                    node.name
+                )
+            } else {
+                format!("join <item> on {owner}.{name} {{ centred = true }}")
+            },
             face: name,
             owner: owner.clone(),
             normal: vec3(normal),
@@ -149,7 +156,7 @@ pub(crate) fn query_faces(file: &str, part: &str) -> Result<Vec<FaceEntry>, Stri
         push_solid_faces(&design.root.name, node, &bodies, &mut out);
     } else {
         for child in node.walk() {
-            if child.solid && !child.cut {
+            if child.solid {
                 push_solid_faces(&design.root.name, child, &bodies, &mut out);
             }
         }

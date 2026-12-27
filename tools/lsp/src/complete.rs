@@ -17,7 +17,7 @@ use crate::store::Store;
 use crate::text::Lines;
 use crate::view::{View, ruled};
 
-const KINDS_OF_VALUE: [&str; 19] = [
+const KINDS_OF_VALUE: [&str; 20] = [
     "length",
     "angle",
     "number",
@@ -35,6 +35,7 @@ const KINDS_OF_VALUE: [&str; 19] = [
     "time",
     "temperature",
     "velocity",
+    "acceleration",
     "volume",
     "any",
 ];

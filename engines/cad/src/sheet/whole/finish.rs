@@ -1,4 +1,5 @@
 use arc_design::{Node, Quantity, Value};
+use arc_solid::Shape;
 
 use super::add;
 use crate::limit::limits;
@@ -30,6 +31,29 @@ fn faces(node: &Node) -> Vec<(&'static str, bool, &Quantity)> {
     found.into_iter().filter_map(sized).collect()
 }
 
+fn lined(parent: &Node, node: &Node) -> Option<Quantity> {
+    let mut bore = parent.fact("bore").and_then(Value::number)?.clone();
+    let shape = &node.pieces.first().filter(|_| !node.cut)?.shape;
+    let Shape::Turn { outline, .. } = shape else {
+        return None;
+    };
+    let (low, _) = outline.bounds();
+    if node.of != "revolve" || low.1 <= 1e-6 || (bore.base / 2.0 - low.1).abs() > 1e-6 {
+        return None;
+    }
+    let class = parent.fact("bore_fit").and_then(Value::text);
+    bore.fit = bore.fit.or_else(|| class.map(Into::into));
+    Some(bore)
+}
+
+fn finished(ra: f64, face: String) -> Value {
+    Value::Record(vec![
+        ("ra".to_owned(), Value::Number(Quantity::plain(ra))),
+        ("machined".to_owned(), Value::Flag(true)),
+        ("face".to_owned(), Value::Text(face)),
+    ])
+}
+
 fn walk(node: &Node, path: &str, out: &mut Vec<Value>) {
     for (face, hole, size) in faces(node) {
         let Some(ra) = ra((hole, size)) else { continue };
@@ -38,11 +62,7 @@ fn walk(node: &Node, path: &str, out: &mut Vec<Value>) {
         } else {
             format!("{path}.{face}")
         };
-        out.push(Value::Record(vec![
-            ("ra".to_owned(), Value::Number(Quantity::plain(ra))),
-            ("machined".to_owned(), Value::Flag(true)),
-            ("face".to_owned(), Value::Text(face)),
-        ]));
+        out.push(finished(ra, face));
     }
     for child in node.nodes.iter().filter(|child| !child.poses.is_empty()) {
         let path = if path.is_empty() {
@@ -50,6 +70,9 @@ fn walk(node: &Node, path: &str, out: &mut Vec<Value>) {
         } else {
             format!("{path}.{}", child.name)
         };
+        if let Some(ra) = lined(node, child).and_then(|bore| ra((true, &bore))) {
+            out.push(finished(ra, format!("{path}.bore")));
+        }
         walk(child, &path, out);
     }
 }

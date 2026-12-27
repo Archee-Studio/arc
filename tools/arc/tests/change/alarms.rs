@@ -212,3 +212,165 @@ fn a_thread_said_in_two_callouts_does_not_count_its_drill_apart() {
     let text = arc(&["verify", &out]);
     assert!(told(&text, "count"), "{text}");
 }
+
+const KEYED: &str = "arc 0.1.0
+
+use std/gear
+use std/key
+
+part keyed {
+  body = gear { module = 4 mm, teeth = 80, width = 60 mm, bore = 80 mm @ H7 }
+  slot = hub_keyway { d = 80 mm, length = 60 mm }
+  join slot on body.rim
+}
+";
+
+#[test]
+fn a_chamfer_round_a_bore_cut_by_a_keyway_has_its_size_from_the_chamfer_note() {
+    let sheet = drawn("keyed", KEYED);
+    let text = arc(&["verify", &sheet]);
+    assert!(!told(&text, "no size"), "{text}");
+    let (ask, bare) = (spot("keyed_bare.arql"), spot("keyed_bare.dxf"));
+    let edit = "for t in text\n  where has(t.text, \"x 45\")\n  delete t";
+    fs::write(&ask, format!("arc 0.1.0\n\nchange bare {{\n  {edit}\n}}\n")).unwrap();
+    let text = arc(&["render", &sheet, "--change", &ask, "-o", &bare]);
+    assert!(fs::exists(&bare).unwrap(), "{text}");
+    let text = arc(&["verify", &bare]);
+    assert!(told(&text, "no size"), "{text}");
+}
+
+fn relieved(cut: &str) -> String {
+    format!(
+        "arc 0.1.0
+
+use std/undercut
+
+part shaft {{
+  cad = {{ views = [\"front\"], scale = 1 }}
+  left = cylinder {{ d = 40 mm, length = 40 mm, end_fillet = 1 mm }}
+  hub = cylinder {{ d = 50 mm, length = 65 mm, end_fillet = 1 mm }}
+  collar = cylinder {{ d = 62 mm, length = 12 mm }}
+  right = cylinder {{ d = 40 mm, length = 40 mm, start_fillet = 1 mm }}
+  join left, hub, collar, right
+{cut}}}
+"
+    )
+}
+
+#[test]
+fn a_fillet_an_undercut_took_away_is_not_counted_with_the_others() {
+    let cut =
+        "  relief = undercut { d = 40 mm, form = \"F\" }\n  join relief.runout on hub.start\n";
+    let sheet = drawn("relieved", &relieved(cut));
+    let own = fs::read_to_string(&sheet).unwrap();
+    assert!(own.contains("2x R1") && !own.contains("3x R1"), "R1 count");
+    let text = arc(&["verify", &sheet]);
+    assert!(!told(&text, "count"), "{text}");
+    let own = fs::read_to_string(drawn("filleted", &relieved(""))).unwrap();
+    assert!(own.contains("3x R1"), "R1 count without the undercut");
+}
+
+const WRAPPED: &str = "arc 0.1.0
+
+use std/bevel
+use std/key
+
+part wrapped {
+  body = bevel_gear { module = 4 mm, teeth = 24, mate = 60, width = 30 mm, bore = 40 mm @ H7 }
+  way = hub_keyway { d = 40 mm, length = body.opening.length }
+  join way on body.opening
+}
+";
+
+#[test]
+fn a_part_round_one_std_part_gives_each_of_its_sizes_once() {
+    let sheet = drawn("wrapped", WRAPPED);
+    let text = arc(&["verify", &sheet]);
+    assert!(!told(&text, "given twice"), "{text}");
+    let text = arc(&["read", &sheet, "dims"]);
+    assert!(text.contains("\u{2300}64"), "{text}");
+}
+
+fn posts(high: &str) -> String {
+    format!(
+        "arc 0.1.0
+
+part posts {{
+  cad = {{ views = [\"front\", \"top\"], scale = 1 }}
+  body = block {{ length = 160 mm, width = 60 mm, height = 12 mm }}
+  one = block {{ length = 20 mm, width = 60 mm, height = 30 mm }}
+  two = block {{ length = 20 mm, width = 60 mm, height = {high} mm }}
+  mid = block {{ length = 20 mm, width = 60 mm, height = 50 mm }}
+  join mid on body.top {{ left = 60 mm, back = 0 mm }}
+  join one on body.top {{ left = 20 mm, back = 0 mm }}
+  join two on body.top {{ left = 110 mm, back = 0 mm }}
+}}
+"
+    )
+}
+
+#[test]
+fn two_heights_a_hair_apart_get_one_size() {
+    let text = arc(&["verify", &drawn("posts", &posts("30.02"))]);
+    assert!(!told(&text, "given twice"), "{text}");
+    let own = fs::read_to_string(drawn("posts_apart", &posts("30.2"))).unwrap();
+    assert!(own.contains("30.2"), "two heights 0.2 mm apart");
+}
+
+const RIG: &str = "arc 0.1.0
+
+part base {
+  body = block { length = 200 mm, width = 120 mm, height = 80 mm }
+}
+
+part foot {
+  body = block { length = 33 mm, width = 90 mm, height = 60 mm }
+}
+
+part arm {
+  body = block { length = 120 mm, width = 40 mm, height = 30 mm }
+}
+
+part rig {
+  cad = { views = [\"front\", \"section_top\"], scale = 0.5 }
+  base = base { }
+  foot = foot { }
+  arm = arm { }
+  join foot on base.body.left { bottom = 0 mm, back = 15 mm }
+  join arm on base.body.top { left = 130 mm, back = 40 mm }
+}
+";
+
+#[test]
+fn a_section_of_a_machine_inside_a_sized_view_needs_no_overall_size() {
+    let sheet = drawn("rig", RIG);
+    let text = arc(&["verify", &sheet]);
+    assert!(text.contains("this is an assembly"), "{text}");
+    assert!(!told(&text, "no size"), "{text}");
+    let (ask, bare) = (spot("rig_bare.arql"), spot("rig_bare.dxf"));
+    let edit = "for s in size\n  where s.value == 283 mm\n  delete s";
+    fs::write(&ask, format!("arc 0.1.0\n\nchange bare {{\n  {edit}\n}}\n")).unwrap();
+    let text = arc(&["render", &sheet, "--change", &ask, "-o", &bare]);
+    assert!(fs::exists(&bare).unwrap(), "{text}");
+    let text = arc(&["verify", &bare]);
+    assert!(told(&text, "no size"), "{text}");
+}
+
+const CUP: &str = "arc 0.1.0
+
+use std/support
+
+part cup {
+  cad = { scale = 0.5, general = \"ISO 2768-mK\" }
+  cap = seal_cap { d = 55 mm, outside = 120 mm, seal_d = 32 mm, inset = 15 mm, over = 150 mm }
+}
+";
+
+#[test]
+fn a_diameter_no_circle_shows_is_not_given_at_another_circle() {
+    let sheet = drawn("cup", CUP);
+    let text = arc(&["verify", &sheet]);
+    assert!(!told(&text, "size") && !told(&text, "no size"), "{text}");
+    let text = arc(&["read", &sheet, "dims"]);
+    assert!(text.contains("⌀101.8"), "{text}");
+}

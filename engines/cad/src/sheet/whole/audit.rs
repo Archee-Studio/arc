@@ -355,8 +355,53 @@ fn dims_suppressed_gap(root: &Node, bodies: &[Body]) -> Option<Gap> {
     ))
 }
 
+fn meets(a: Box3, b: Box3) -> bool {
+    a.low.x < b.high.x - EPS
+        && a.high.x > b.low.x + EPS
+        && a.low.y < b.high.y - EPS
+        && a.high.y > b.low.y + EPS
+        && a.low.z < b.high.z - EPS
+        && a.high.z > b.low.z + EPS
+}
+
+fn idle_cut_gap(bodies: &[Body]) -> Option<Gap> {
+    let idle: Vec<&str> = bodies
+        .iter()
+        .flat_map(|body| {
+            let solid: Vec<Box3> = body
+                .leaves
+                .iter()
+                .filter(|leaf| !leaf.cut)
+                .map(|leaf| leaf.bounds)
+                .collect();
+            let lone = |leaf: &&arc_solid::Leaf| {
+                leaf.cut && !solid.is_empty() && !solid.iter().any(|b| meets(*b, leaf.bounds))
+            };
+            body.leaves
+                .iter()
+                .filter(lone)
+                .map(|leaf| leaf.path.as_str())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if idle.is_empty() {
+        return None;
+    }
+    Some(Gap::new(
+        Lack::Wrong,
+        format!(
+            "{} cuts nothing: it lies outside the material",
+            idle.join(", ")
+        ),
+        "join the cut `in` the face it should sink into; `on` stands it outside",
+    ))
+}
+
 pub(super) fn checks(root: &Node, bodies: &[Body]) -> Vec<Gap> {
     let mut out = Vec::new();
+    if let Some(gap) = idle_cut_gap(bodies) {
+        out.push(gap);
+    }
     if let Some(gap) = dims_suppressed_gap(root, bodies) {
         out.push(gap);
     }

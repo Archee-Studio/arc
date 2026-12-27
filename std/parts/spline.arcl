@@ -70,6 +70,8 @@ part spline {
   table = spline_size { size = size }
   d = table.d
   root = table.root
+  at_teeth = true
+  mark = "ISO 14 - " + size
 
   let half = table.width / 2
   let a = 180 deg / table.teeth
@@ -82,8 +84,10 @@ part spline {
   edge = revolve {
     outline = [[0 mm, d / 2 - chamfer], [chamfer + 1 mm, high], [0 mm, high]]
     cut = true
+    cad = { dims = false }
   }
   gaps = extrude {
+    cad = { dims = ["length"] }
     outline = [[-x, y], [0 mm, root^2 / 4 / y, root / 2], [x, y], [wide, top], [0 mm, 1.1 * high], [-wide, top]]
     length = length
     cut = true
@@ -99,12 +103,15 @@ part hub_spline {
   table = spline_size { size = size }
   d = table.d
   root = table.root
+  at_teeth = true
+  mark = "ISO 14 - " + size
 
   let half = table.width / 2
   let high = sqrt(d^2 - table.width^2) / 2
   let peak = d^2 / 4 / high
   bore = cylinder { d = root, length = length, cut = true }
   grooves = extrude {
+    cad = { dims = false }
     outline = [[-half, 0 mm], [half, 0 mm], [half, high], [0 mm, peak, d / 2], [-half, high]]
     length = length
     cut = true

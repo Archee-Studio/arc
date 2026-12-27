@@ -20,6 +20,7 @@ use crate::paper::{Dim, Item, TEXT, wide};
 
 const FAR: f64 = 20.0;
 const NEAR: f64 = 6.0;
+const HAIR: f64 = 0.03;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Frame {
@@ -58,6 +59,17 @@ impl Frame {
 
 pub(crate) fn crosses(size: &Size, x: f64) -> bool {
     matches!(size, Size::Span { around, .. } if around.low.x < x && around.high.x > x)
+}
+
+pub(crate) fn apart(one: &Size, two: &Size) -> bool {
+    let slice = |size: &Size| match size {
+        Size::Span {
+            around, cut: true, ..
+        } => Some((around.low.x, around.high.x)),
+        _ => None,
+    };
+    let pair = slice(one).zip(slice(two));
+    pair.is_some_and(|(one, two)| one.1 <= two.0 || two.1 <= one.0)
 }
 
 pub(crate) fn shows(size: &Size, camera: &Camera, view: &str) -> u8 {
@@ -134,10 +146,13 @@ impl Board<'_> {
         let way = P2::new(angle.cos().abs(), angle.sin().abs());
         let (s, t) = (a.dot(way), b.dot(way));
         let key = (label.to_owned(), s.min(t), s.max(t), way.x);
+        let plain = |label: &str| label.replace(',', ".").parse::<f64>().is_ok();
+        let hair = HAIR * self.frame.scale;
         let same = |known: &(String, f64, f64, f64)| {
-            known.0 == key.0
-                && (known.1 - key.1).abs() < 0.05
-                && (known.2 - key.2).abs() < 0.05
+            let near = if known.0 == key.0 { 0.05 } else { hair };
+            (known.0 == key.0 || plain(&known.0) && plain(label))
+                && (known.1 - key.1).abs() < near
+                && (known.2 - key.2).abs() < near
                 && (known.3 - key.3).abs() < 1e-6
         };
         if self.done.iter().any(same) {

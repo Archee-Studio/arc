@@ -64,7 +64,7 @@ The [newest release](https://github.com/Archee-Studio/arc/releases/latest) has i
 You need [Rust](https://rustup.rs), a C compiler and git. The repository names the version of Rust, and `rustup` fetches it.
 
 ```sh
-git clone --depth 1 --branch v0.1.1 https://github.com/Archee-Studio/arc
+git clone --depth 1 --branch v0.1.2 https://github.com/Archee-Studio/arc
 cd arc
 cargo build --release --locked --package arc
 ```
