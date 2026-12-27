@@ -120,7 +120,10 @@ impl<'a> Engine<'a> {
                     file,
                     start_span,
                     format!("there is no kind `{}`", cur_name),
-                    "use length, angle, number, text, flag, list, part, force, torque, stress, power, rate or a `type` refinement",
+                    match cur_name.as_str() {
+                        "speed" => "write `velocity` for metres per second or `rate` for turns per minute",
+                        _ => "use length, angle, number, text, flag, list, part, force, torque, stress, power, energy, rate, frequency, velocity, acceleration, mass, time, temperature, volume or a `type` refinement",
+                    },
                 );
             };
             if seen.contains(&(def_file, def_idx)) {

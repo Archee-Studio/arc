@@ -56,6 +56,7 @@ pub(crate) struct Seen {
     pub(crate) clashes: Vec<Clash>,
     pub(crate) crossed: Vec<Problem>,
     pub(crate) allowed: usize,
+    pub(crate) adrift: usize,
     pub(crate) notes: Vec<Note>,
     pub(crate) open: Vec<Unchecked>,
 }
@@ -715,6 +716,7 @@ pub(crate) fn look_in(design: &Design, bodies: &[Body], yard: &Yard<'_>) -> Seen
     unjudged.extend(ch_s);
     let found = pairs(design, bodies, &Judge::new(design, mated));
     let allowed = found.iter().filter(|pair| pair.hidden.is_some()).count();
+    let adrift = found_c.len();
     let mut notes = hidden(design, &found);
     for n in [extra_notes, open, near, located, found_c, bored] {
         notes.extend(n);
@@ -724,6 +726,7 @@ pub(crate) fn look_in(design: &Design, bodies: &[Body], yard: &Yard<'_>) -> Seen
         clashes: clashes.map(|pair| pair.clash).collect(),
         crossed,
         allowed,
+        adrift,
         notes,
         open: unjudged,
     }

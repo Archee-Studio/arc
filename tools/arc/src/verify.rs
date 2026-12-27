@@ -470,13 +470,17 @@ impl Findings<'_> {
             0 => String::new(),
             many => format!(" and {many} more that `overlap` hides"),
         };
+        let adrift = match self.seen.adrift {
+            0 => String::new(),
+            many => format!(", {many} float free"),
+        };
         if show.has(Only::Notes) {
             for note in headroom::dead_checks(self.file, self.design) {
                 note.show(&mut out);
             }
         }
         out.line(format_args!(
-            "{}: {} bodies placed{order}, {} clashes{allowed}, {}{open}, {}{idle}",
+            "{}: {} bodies placed{adrift}{order}, {} clashes{allowed}, {}{open}, {}{idle}",
             if self.pass() { "pass" } else { "fail" },
             self.bodies.len(),
             self.seen.clashes.len(),

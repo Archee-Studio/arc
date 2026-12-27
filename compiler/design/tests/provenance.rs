@@ -112,12 +112,9 @@ part cap {
 }
 ";
     let (_, chamfered_bodies) = built(chamfered);
-    assert!(
-        chamfered_bodies[0]
-            .leaves
-            .iter()
-            .any(|leaf| leaf.cut && leaf.kind == FeatureKind::Chamfer)
-    );
+    let trims = &chamfered_bodies[0].leaves[0].trims;
+    assert!(!trims.is_empty());
+    assert!(trims.iter().all(|trim| trim.kind == FeatureKind::Chamfer));
 
     let rounded_end = "\
 arc 0.1.0
@@ -127,12 +124,9 @@ part cap {
 }
 ";
     let (_, rounded_bodies) = built(rounded_end);
-    assert!(
-        rounded_bodies[0]
-            .leaves
-            .iter()
-            .any(|leaf| leaf.cut && leaf.kind == FeatureKind::Round)
-    );
+    let trims = &rounded_bodies[0].leaves[0].trims;
+    assert!(!trims.is_empty());
+    assert!(trims.iter().all(|trim| trim.kind == FeatureKind::Round));
 
     let drafted = "\
 arc 0.1.0
