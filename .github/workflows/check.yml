@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -47,3 +47,45 @@ jobs:
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: just check
+  windows:
+    needs: superseded
+    if: ${{ !cancelled() && needs.superseded.outputs.skip != 'true' }}
+    concurrency:
+      group: check-${{ github.ref }}-windows-${{ matrix.part }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: lints, run: "just lint" }
+          - { part: libraries, run: "cargo test --locked --workspace --exclude arc --no-fail-fast" }
+          - { part: change, run: "cargo test --locked --package arc --no-fail-fast --lib --bins --test change --test sheet" }
+          - { part: command, run: "cargo test --locked --package arc --no-fail-fast --test command --test language" }
+          - { part: machine, run: "cargo test --locked --package arc --no-fail-fast --test machine" }
+          - { part: project, run: "cargo test --locked --package arc --no-fail-fast --test deadlock --test packs --test project --test sight && cargo test --locked --package arc --doc" }
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: just
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.part }}
+      - run: ${{ matrix.run }}
+        shell: bash
+  windows-latest:
+    name: check (windows-latest)
+    needs: [superseded, windows]
+    if: ${{ always() && needs.superseded.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.windows.result }}
