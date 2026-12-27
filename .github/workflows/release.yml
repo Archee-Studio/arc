@@ -122,7 +122,7 @@ jobs:
       - shell: cmd
         run: |
           arc.exe init drive work\reducer || exit /b 1
-          arc.exe verify work\reducer | findstr /c:"512 checks pass" || exit /b 1
+          arc.exe verify work\reducer | findstr /c:"536 checks pass" || exit /b 1
           arc.exe render work\reducer\drive.arcl --to dxf,pdf,png,step -o work\out\drive || exit /b 1
           if not exist work\out\drive.pdf exit /b 1
       - run: rustup toolchain install
