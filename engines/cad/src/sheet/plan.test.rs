@@ -2,7 +2,7 @@ use super::place::{apart, collide, spot, within};
 use super::{Cell, arrange};
 use crate::clash::Page;
 use crate::flat::{Box2, Ink, P2, Path2, Stroke};
-use crate::paper::{Dim, Hatch, Item};
+use crate::paper::{Dim, Hatch, Item, Words};
 use crate::sheet::side::{Block, Span};
 use crate::standard::Margins;
 
@@ -188,7 +188,7 @@ fn spot_handles_infinite_bounds_without_looping() {
 fn span_includes_font_ascender_and_descender() {
     use crate::flat::Ink;
     use crate::norm::{GLYPH_ASC, GLYPH_DESC};
-    use crate::paper::{Anchor, STACK, Words};
+    use crate::paper::{Anchor, STACK};
 
     let h = 3.5;
     let plain = Words {
@@ -529,33 +529,46 @@ fn two_fit_texts_on_one_shaft_keep_air_between_them() {
     );
 }
 
-#[test]
-fn a_size_text_that_moves_along_its_line_stays_off_the_line() {
-    let dim = |label: &str, (from, to): (f64, f64), y: f64| {
-        Item::Dim(Dim {
-            a: P2::new(from, y),
-            b: P2::new(to, y),
-            line: P2::new(from, y),
-            turn: 0.0,
-            label: label.to_owned(),
-            value: to - from,
-            bare: false,
-            slide: 0.0,
-            spot: None,
-            layer: None,
+fn sized_beside(walls: &[(P2, P2)]) -> Words {
+    let mut items: Vec<Item> = walls
+        .iter()
+        .map(|(a, b)| {
+            Item::Stroke(Stroke {
+                ink: Ink::Outline,
+                path: Path2::Line(*a, *b),
+            })
         })
-    };
-    let post = Item::Stroke(Stroke {
-        ink: Ink::Outline,
-        path: Path2::Line(P2::new(30.0, -4.0), P2::new(30.0, 20.0)),
-    });
-    let mut items = vec![post, dim("\u{2300}60 H7/k6", (0.0, 60.0), 0.0)];
+        .collect();
+    items.push(Item::Dim(Dim {
+        a: P2::new(0.0, 0.0),
+        b: P2::new(60.0, 0.0),
+        line: P2::new(0.0, 0.0),
+        turn: 0.0,
+        label: "\u{2300}60 H7/k6".to_owned(),
+        value: 60.0,
+        bare: false,
+        slide: 0.0,
+        spot: None,
+        layer: None,
+    }));
     super::space_rows(&mut items, 3.5, rect(-100.0, -100.0, 200.0, 100.0));
     let moved = items.iter().find_map(|item| match item {
         Item::Dim(dim) => Some(dim.words()),
         _ => None,
     });
-    let words = moved.unwrap();
+    moved.unwrap()
+}
+
+#[test]
+fn a_size_text_that_moves_along_its_line_stays_off_the_line() {
+    let words = sized_beside(&[(P2::new(30.0, -4.0), P2::new(30.0, 20.0))]);
     assert!((words.at.x - 30.0).abs() > 5.0, "{words:?}");
     assert!((words.at.y - 1.0).abs() < 1e-6, "{words:?}");
+}
+
+#[test]
+fn a_size_text_goes_under_its_line_when_an_edge_runs_along_above_it() {
+    let edge = |y: f64| (P2::new(-90.0, y), P2::new(190.0, y));
+    let words = sized_beside(&[edge(3.0), edge(6.0), edge(9.0)]);
+    assert!(words.at.y + words.height < -0.9, "{words:?}");
 }

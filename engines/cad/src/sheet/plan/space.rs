@@ -265,15 +265,20 @@ fn texts(dim: &Dim, row: &DimRow) -> Vec<Dim> {
     let width = wide(&dim.label, dim.words().height) + 2.0;
     let span = row.ends.0.to(row.ends.1);
     let outside = dim.outside();
-    let mut out = Vec::new();
+    let words = dim.words();
+    let up = P2::new(words.turn.cos(), words.turn.sin()).left();
+    let beneath = -(words.height + 2.0) * row.out.dot(up);
+    let (mut out, mut under) = (Vec::new(), Vec::new());
     for k in -8..=8 {
         let slide = f64::from(k) * width / 2.0;
         if outside || slide.abs() <= span / 2.0 + width {
             for step in [0.0, 2.0, -2.0, 4.0] {
                 out.push(moved_text(dim, slide, row, step));
             }
+            under.push(moved_text(dim, slide, row, beneath));
         }
     }
+    out.append(&mut under);
     out
 }
 
