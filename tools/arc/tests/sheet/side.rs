@@ -317,3 +317,28 @@ fn a_place_said_too_little_or_too_much_gets_one_line_with_the_fix() {
         assert!(text.contains("1 problem\n"), "{name}\n{text}");
     }
 }
+
+#[test]
+fn the_notes_the_sheet_writes_itself_stand_line_under_line() {
+    let folder = crate::place::own(module_path!()).join("own_notes");
+    std::fs::create_dir_all(&folder).unwrap();
+    let text = "arc 0.1.0\n\npart pin {\n  cad = { general = \"ISO 2768-mK\", edges = [-0.3 mm, 0.3 mm] }\n  body = cylinder { d = 20 mm, length = 60 mm }\n}\n";
+    std::fs::write(folder.join("pin.arcl"), text).unwrap();
+    let drawn = Record::read(&folder)
+        .unwrap()
+        .draw("pin.arcl", None, Form::Svg);
+    let drawn = drawn.unwrap();
+    let heights: Vec<f64> = ["General tolerances ISO 2768-mK", "Units: mm"]
+        .iter()
+        .map(|wanted| {
+            let items = drawn.sheet.frame.iter().chain(&drawn.sheet.items);
+            let mut texts = items.filter_map(|item| match item {
+                Item::Words(text) if text.text == *wanted => Some(text.at.y),
+                _ => None,
+            });
+            texts.next().unwrap()
+        })
+        .collect();
+    let gap = heights[1] - heights[0];
+    assert!(gap > 3.0 && gap < 8.0, "{gap}");
+}

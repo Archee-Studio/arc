@@ -56,6 +56,10 @@ pub(crate) const CAD_SHEET_KEYS: [&str; 51] = [
     "margins",
 ];
 
+const MARKS: [&str; 8] = [
+    "length", "ordinate", "radius", "diameter", "pitch", "angle", "arc", "leader",
+];
+
 const EXTRA_SHEET_KEYS: [&str; 2] = ["units", "finish"];
 
 pub(crate) fn is_sheet_key(name: &str) -> bool {
@@ -181,6 +185,10 @@ fn rewrite_entry(name: &str, child: &Node, prefix: &str, value: &Value) -> Value
     }
 }
 
+fn marks(value: &Value) -> bool {
+    MARKS.iter().any(|name| value.field(name).is_some())
+}
+
 fn rewrite_value(name: &str, child: &Node, prefix: &str, value: &Value) -> Value {
     match name {
         "medium" | "oil" | "details" | "sheets" | "open" | "aux" | "dims" => match value {
@@ -194,6 +202,14 @@ fn rewrite_value(name: &str, child: &Node, prefix: &str, value: &Value) -> Value
         },
         _ => value.clone(),
     }
+}
+
+fn ruled(value: &Value) -> Option<Value> {
+    let Value::List(items) = value else {
+        return Some(value.clone());
+    };
+    let kept: Vec<Value> = items.iter().filter(|item| !marks(item)).cloned().collect();
+    (!kept.is_empty() || items.is_empty()).then_some(Value::List(kept))
 }
 
 pub(crate) fn merge_sheet_cad(root: &Node) -> Option<Value> {
@@ -225,9 +241,15 @@ pub(crate) fn merge_sheet_cad(root: &Node) -> Option<Value> {
             {
                 continue;
             }
+            let value = if key == "dims" {
+                ruled(value)
+            } else {
+                Some(value.clone())
+            };
+            let Some(value) = value else { continue };
             let copied = match prefix {
-                Some(prefix) => rewrite_value(key, child, prefix, value),
-                None => value.clone(),
+                Some(prefix) => rewrite_value(key, child, prefix, &value),
+                None => value,
             };
             merged.push((key.clone(), copied));
             changed = true;

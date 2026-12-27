@@ -93,18 +93,42 @@ part motor_rating {
   check frame != "", "no frame up to 200 gives this power with these poles; take 4 poles or another power"
 }
 
+part cage_torque {
+  about = "least starting and breakdown torque of an IEC cage motor over its rated torque"
+  in power: power
+  in poles = 4
+  in volts = 0.95
+
+  source = "IEC 60034-12, table 1, design N, as in WEG Specification of Electric Motors, table 4.1; torque falls with the square of the voltage, 5 percent low is zone A of IEC 60034-1; IEC 60034-1, clause 9.4: 1.6 times the rated torque for 15 s"
+  let signs = { power = "P_dc", poles = "2p", volts = "k_U", start = "k_start", most = "k_max" }
+  let rows = [
+    { to = 0.63 kW, s2 = 1.9, b2 = 2, s4 = 2, b4 = 2, s6 = 1.7, b6 = 1.7 }, { to = 1 kW, s2 = 1.8, b2 = 2, s4 = 1.9, b4 = 2, s6 = 1.7, b6 = 1.8 },
+    { to = 1.6 kW, s2 = 1.8, b2 = 2, s4 = 1.9, b4 = 2, s6 = 1.6, b6 = 1.9 }, { to = 2.5 kW, s2 = 1.7, b2 = 2, s4 = 1.8, b4 = 2, s6 = 1.6, b6 = 1.9 },
+    { to = 4 kW, s2 = 1.6, b2 = 2, s4 = 1.7, b4 = 2, s6 = 1.5, b6 = 1.9 }, { to = 6.3 kW, s2 = 1.5, b2 = 2, s4 = 1.6, b4 = 2, s6 = 1.5, b6 = 1.9 },
+    { to = 10 kW, s2 = 1.5, b2 = 2, s4 = 1.6, b4 = 2, s6 = 1.5, b6 = 1.8 }, { to = 16 kW, s2 = 1.4, b2 = 2, s4 = 1.5, b4 = 2, s6 = 1.4, b6 = 1.8 },
+    { to = 25 kW, s2 = 1.3, b2 = 1.9, s4 = 1.4, b4 = 1.9, s6 = 1.4, b6 = 1.8 }, { to = 40 kW, s2 = 1.2, b2 = 1.9, s4 = 1.3, b4 = 1.9, s6 = 1.3, b6 = 1.8 },
+  ]
+  let row = pick(rows, "to", power)
+  start = volts^2 * if(poles == 2, row.s2, if(poles == 4, row.s4, row.s6))
+  most = min(1.6, volts^2 * if(poles == 2, row.b2, if(poles == 4, row.b4, row.b6)))
+}
+
 part motor_choice {
-  about = "compares motors of 2, 4 and 6 poles for one drive and says which to take: power is what the load needs at the motor, speed that of the driven machine; low and high bound the whole ratio, the usual ranges of its steps multiplied (V-belt 3 to 5, chain 2 to 5, one gear pair 3 to 5, two pairs 8 to 40, one bevel pair 2 to 4, a worm 10 to 40); of those that fit, 4 poles come first (common and cheap), then 6, then 2; poles judges your own"
+  about = "compares motors of 2, 4 and 6 poles for one drive and says which to take: power is the mean load by heat (peak times the share of a load_cycle with power = 2), peak the highest load, which it must carry and start against and which sizes shafts and keys; speed is that of the driven machine; low and high bound the whole ratio, the usual ranges of its steps multiplied (V-belt 3 to 5, chain 2 to 5, a gear pair 3 to 5, two pairs 8 to 40, a bevel pair 2 to 4, a worm 10 to 40); of those that fit, 4 poles come first, then 6, then 2; poles judges your own"
   dossier = { chapter = "Motor and speed ratios", rank = -50 }
   in power: power
+  in peak = power
+  in start = 1
   in speed: rate
   in low: number
   in high: number
   in poles = first.poles
+  in most = pull.most
+  in start_most = pull.start
 
   source = "the whole ratio is the motor speed over the speed of the machine; frames and speeds as in motor_rating"
-  let signs = { power = "P_ct", speed = "n_lv", low = "u_min", high = "u_max", poles = "2p", ratio_two = "u_2p", ratio_four = "u_4p", ratio_six = "u_6p", ratio = "u_t" }
-  let notes = { ratio = "the whole ratio that belt, gears and worm must share; a faster motor is lighter but needs a larger ratio" }
+  let signs = { power = "P_tb", peak = "P_max", start = "k_mm", most = "[k_qt]", start_most = "[k_mm]", overload = "k_qt", starting = "k_start", speed = "n_lv", low = "u_min", high = "u_max", poles = "2p", ratio_two = "u_2p", ratio_four = "u_4p", ratio_six = "u_6p", ratio = "u_t" }
+  let notes = { power = "the steady load that heats the motor as much as the whole cycle does", peak = "the highest load of the cycle; it sizes the shafts, not the motor", overload = "how far the highest load stands over the rating while it lasts", ratio = "the whole ratio that belt, gears and worm must share; a faster motor is lighter but needs a larger ratio" }
   found = frame_row { power = power }
   let row = found.row
   ratio_two = row.fast / speed
@@ -118,8 +142,15 @@ part motor_choice {
   ]
   let first = pick(rows, "ok", 1)
   motor = motor_rating { power = power, poles = poles }
+  pull = cage_torque { power = motor.rated, poles = poles }
+  overload = peak / motor.rated
+  starting = start * overload
+  motor_load = { speed = motor.speed, power = peak }
   ratio = motor.speed / speed
-  why = "" + poles + " poles: ratio " + round(ratio, 0.1) + " of the usual " + round(low, 0.1) + " to " + round(high, 0.1) + "; 2 poles would need " + round(ratio_two, 0.1) + ", 4 poles " + round(ratio_four, 0.1) + ", 6 poles " + round(ratio_six, 0.1)
+  why = "" + motor.rated + " for a mean load of " + round(power / 1 kW, 0.01) + " kW; the peak load of " + round(peak / 1 kW, 0.01) + " kW is " + round(overload, 0.01) + " of the rating; " + poles + " poles: ratio " + round(ratio, 0.1) + " of the usual " + round(low, 0.1) + " to " + round(high, 0.1) + "; 2 poles would need " + round(ratio_two, 0.1) + ", 4 poles " + round(ratio_four, 0.1) + ", 6 poles " + round(ratio_six, 0.1)
+  check peak >= power, "the mean load cannot be above the peak load; power is the mean by heat, peak the highest"
+  check overload <= most, "the motor stalls or overheats while the peak load lasts; take the next larger motor"
+  check starting <= start_most, "the motor cannot start this load; take the next larger motor, or give start_most from the data of its maker"
   check ratio >= low and ratio <= high, "no motor speed brings the ratio into the usual range; add or drop a step"
 }
 

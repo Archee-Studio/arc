@@ -74,6 +74,20 @@ fn run_attempt(
         path.split_once('.')
             .map_or((Some(path), ""), |(head, rest)| (Some(head), rest))
     });
+    if let Some(asked) = part
+        && let Some(name) = head
+        && library.find(file, name).is_none()
+        && let Some(main) = loaded.and_then(|loaded| loaded.main())
+        && let Some(main) = library
+            .part((file, main))
+            .map(|part| part.name.text.clone())
+        && main != name
+    {
+        let whole = format!("{main}.{asked}");
+        if let Ok(done) = run_attempt(library, Some(&whole), ask, memo) {
+            return Ok(done);
+        }
+    }
     let target = match head {
         Some(name) => library.find(file, name),
         None => loaded

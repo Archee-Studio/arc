@@ -196,3 +196,30 @@ fn fields_and_names_slice_the_rows_in_one_call() {
         "{text}"
     );
 }
+
+#[test]
+fn a_step_inside_one_value_is_told_from_a_missing_one() {
+    let (code, text) = arc(&["read", "tests/parts/bracket.arcl", "bracket.cad.sheets"]);
+    assert_eq!(code, 2, "{text}");
+    assert!(text.contains("`bracket.cad` has no `sheets`"), "{text}");
+    assert!(text.contains("it holds views"), "{text}");
+    let (_, text) = arc(&["read", "tests/parts/bracket.arcl", "bracket.cad.views"]);
+    assert!(text.contains("read whole"), "{text}");
+}
+
+#[test]
+fn a_part_inside_the_design_is_built_by_its_short_name() {
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("short_name");
+    fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("drive.arcl");
+    fs::write(
+        &file,
+        "arc 0.1.0\npart disc {\n  in d: length\n  body = cylinder { d = d, length = 20 mm }\n}\npart drive {\n  wheel = disc { d = 90 mm }\n}\n",
+    )
+    .unwrap();
+    let file = file.to_str().unwrap();
+    let (code, text) = arc(&["verify", file, "--part", "wheel"]);
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = arc(&["verify", file, "--part", "wheels"]);
+    assert!(code != 0 && text.contains("wheels"), "{text}");
+}

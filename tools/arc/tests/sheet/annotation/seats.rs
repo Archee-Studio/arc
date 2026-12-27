@@ -348,3 +348,19 @@ part asm {
         made.notes
     );
 }
+
+#[test]
+fn a_window_shows_the_fit_of_every_seat_inside_its_outline() {
+    let text = format!(
+        "{SEATED}part base {{\n  body = block {{ length = 900 mm, width = 300 mm, height = 40 mm }}\n}}\npart stand {{\n  cad = {{ views = [\"front\", \"section_top\", \"left\"], open = [{{ of = \"b0\", view = \"front\", outline = [[-45 mm, -36 mm], [440 mm, -36 mm], [440 mm, 36 mm], [-45 mm, 36 mm]] }}] }}\n  base = base {{}}\n  b0 = bar {{ d = 30 mm }}\n  join b0.seat.start on base.body.top {{ at = 200 mm, across = 60 mm }}\n  r0 = ring {{ d = 30 mm }}\n  join r0.body on b0.seat {{ at = 20 mm }}\n  b1 = bar {{ d = 45 mm }}\n  join b1.seat.start on base.body.top {{ at = 580 mm, across = 60 mm }}\n  r1 = ring {{ d = 45 mm }}\n  join r1.body on b1.seat {{ at = 20 mm }}\n}}\n"
+    );
+    let record = Record::new([("stand.arcl".to_owned(), text)].into());
+    let made = record.draw("stand.arcl", None, Form::Svg).unwrap();
+    for label in ["\u{2300}30 k6", "\u{2300}45 k6"] {
+        assert!(
+            dims(&made).iter().any(|dim| dim.label.contains(label)),
+            "{label}: {:?}",
+            said(&made)
+        );
+    }
+}

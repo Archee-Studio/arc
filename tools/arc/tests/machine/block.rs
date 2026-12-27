@@ -237,9 +237,7 @@ fn a_split_housing_takes_two_or_three_shafts() {
     }
 }
 
-#[test]
-fn a_worm_over_a_gear_pair_fits_its_housing() {
-    let text = r#"part helical_wheel {
+const WORM_BOX: &str = r#"part helical_wheel {
   in teeth: number
   in width: length
   in bore: length
@@ -275,6 +273,10 @@ part full {
   join wheel on two.shaft.two { overlap = [one.shaft, wheel] }
 }
 "#;
+
+#[test]
+fn a_worm_over_a_gear_pair_fits_its_housing() {
+    let text = WORM_BOX;
     fits("full", "casing gear gearbox key rim wormgear", text);
     let moved = text.replace("side = 185 mm", "side = 180 mm");
     let (pass, said) = verify("full", "casing gear gearbox key rim wormgear", &moved);
@@ -349,5 +351,19 @@ fn plain_words_find_the_block() {
             .lines()
             .any(|line| line.starts_with(&format!("{wanted} {{")));
         assert!(pass && found, "{words}: {said}");
+    }
+}
+
+#[test]
+fn a_worm_shaft_holds_a_far_bearing_wider_than_its_pair_or_near_its_root() {
+    for (index, (pair, far)) in [("32308", "6212"), ("32308", "6213"), ("32308", "6214")]
+        .into_iter()
+        .enumerate()
+    {
+        let text = WORM_BOX.replace("32310", pair).replace("6310", far);
+        let name = format!("held{index}");
+        let (_, said) = verify(&name, "casing gear gearbox key rim wormgear", &text);
+        assert!(said.contains(" 0 clashes"), "{pair} {far}\n{said}");
+        assert!(!said.contains("has no stop"), "{pair} {far}\n{said}");
     }
 }

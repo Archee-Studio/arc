@@ -26,6 +26,7 @@ mod scan_probe;
 mod search;
 mod sig;
 mod strict;
+mod trips;
 mod unchecked;
 mod verify_intel;
 mod witness;

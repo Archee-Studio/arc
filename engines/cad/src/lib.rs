@@ -55,7 +55,9 @@ pub use grid::{Grid, Slot};
 pub use limit::general_limit;
 pub use lone::{lone, reach};
 pub use marks::given;
-pub use outfile::{Kind, Origin, Said, coded, dwg, dwg_set, dxf, dxf_set, entities, origin, said};
+pub use outfile::{
+    Kind, Leaf, Origin, Said, coded, dwg, dwg_set, dxf, dxf_set, entities, origin, said,
+};
 pub use paper::{
     Anchor, Dim, Drawing, Hatch, Item, Lead, Sheet, Sign, Spot, TEXT, Tag, Words, turned,
 };
@@ -64,13 +66,13 @@ pub use pick::{
     PickReport, pick_sheet,
 };
 pub use print::{
-    Crop, Font, Mark, Plot, Step, TALL, pdf, pdf_plot, png, png_crop, png_plot, png_sheet_crop,
-    svg_plot, svg_plot_colored, traced, zoom_plot_png, zoom_png,
+    Crop, Font, Mark, Plot, Step, TALL, pdf, pdf_plot, pdf_plots, pdf_set, png, png_crop, png_plot,
+    png_sheet_crop, svg_plot, svg_plot_colored, traced, zoom_plot_png, zoom_png,
 };
 pub use radius::Radius;
 pub use sheet::{
-    Around, Gap, Inputs, Lack, Note, Pass, Spin, compose, drive, gaps, handed, numbered, project,
-    regular_hex, shafts, tallied,
+    Around, ERROR, Gap, Inputs, Lack, Note, Pass, Spin, compose, drive, gaps, handed, numbered,
+    paged, project, regular_hex, shafts, tallied,
 };
 pub use signs::{CELL, GdtIssue, Stand, gdt_issues, stamp, symbol};
 pub use standard::{

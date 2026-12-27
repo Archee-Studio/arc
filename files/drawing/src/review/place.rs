@@ -1,16 +1,14 @@
-use std::f64::consts::PI;
-
 use arc_cad::{Ink, P2, Path2};
 
 use super::call::{around, touched};
 use super::look::{Axis, CLOSE, Call, Look, Round, same, shared};
 use super::value::{Sort, read};
-use super::{Finding, Sure};
+use super::{Finding, Sure, even};
 use crate::ink::Kind;
 use crate::page::short;
 
 #[derive(Default)]
-struct Web {
+pub(super) struct Web {
     spots: Vec<f64>,
     over: Vec<usize>,
 }
@@ -32,7 +30,7 @@ impl Web {
         own
     }
 
-    fn tie(&mut self, a: f64, b: f64) {
+    pub(super) fn tie(&mut self, a: f64, b: f64) {
         let (a, b) = (self.node(a), self.node(b));
         let (a, b) = (self.root(a), self.root(b));
         if let Some(slot) = self.over.get_mut(a) {
@@ -155,9 +153,14 @@ struct Plan<'l> {
     looks: &'l [Look<'l>],
     words: &'l [String],
     slack: &'l [String],
+    many: bool,
 }
 
 impl Plan<'_> {
+    fn span(&self, index: usize, axis: Axis) -> f64 {
+        self.looks.get(index).map_or(0.0, |look| look.span(axis))
+    }
+
     fn plain(&self, index: usize, axis: Axis) -> Web {
         let mut web = Web::default();
         let Some(first) = self.looks.get(index) else {
@@ -211,11 +214,7 @@ impl Plan<'_> {
     fn mirror(look: &Look<'_>, axis: Axis, web: &mut Web) {
         let wide = look.span(axis);
         let middle = wide / 2.0;
-        let lined = look.lines.iter().any(|(ink, path)| {
-            *ink == Ink::Center
-                && same(axis.of(path.at(0.0)), middle)
-                && same(axis.of(path.at(1.0)), middle)
-        });
+        let lined = even::lined(look, axis, middle);
         let levels = look.levels(axis);
         let even = levels.iter().all(|own| {
             let twin = wide - own;
@@ -224,6 +223,7 @@ impl Plan<'_> {
         if lined || even {
             web.tie(0.0, middle);
             web.tie(wide, middle);
+            even::edges(look, axis, web);
         }
         for own in levels.iter().filter(|_| even) {
             if web.tied(*own, wide - own) {
@@ -277,8 +277,10 @@ impl Plan<'_> {
             .flat_map(|call| call.said.of(Sort::Plain))
             .map(|own| own.size)
             .collect();
-        let cut = look.holes().any(|own| {
-            own.at.to(hole.at) < CLOSE
+        let cut = look.rounds.iter().any(|own| {
+            matches!(own.ink, Ink::Outline | Ink::Hidden)
+                && own.most()
+                && own.at.to(hole.at) < CLOSE
                 && given(self.looks, index, own)
                 && steps.iter().any(|by| same((own.r - hole.r).abs(), *by))
         });
@@ -310,7 +312,7 @@ impl Plan<'_> {
         let arcs = look
             .rounds
             .iter()
-            .filter(|own| !own.whole && own.ink == Ink::Outline && own.sweep > 1.01 * PI);
+            .filter(|own| !own.whole && own.ink == Ink::Outline && own.most());
         let mut bare: Vec<f64> = Vec::new();
         for hole in holes.iter().copied().chain(arcs) {
             let outer = same(2.0 * hole.r, look.span(Axis::X));
@@ -401,9 +403,10 @@ impl Plan<'_> {
             let Some(first) = group.first() else { continue };
             let twin = holes.iter().any(|own| {
                 let other = axis.of(own.at);
-                same(other, look.span(axis) - at)
-                    && same(own.r, first.r)
-                    && ends.iter().any(|end| web.tied(*end, other))
+                let facing = same(other, look.span(axis) - at)
+                    || same(axis.other().of(own.at), axis.other().of(first.at))
+                        && even::lined(look, axis, f64::midpoint(at, other));
+                facing && same(own.r, first.r) && ends.iter().any(|end| web.tied(*end, other))
             });
             let sure = if twin { Sure::Likely } else { Sure::Measured };
             let what = if group.len() == 1 { "hole" } else { "holes" };
@@ -448,6 +451,7 @@ impl Plan<'_> {
                 if !first || told.iter().any(|own| same(*own, wide)) {
                     continue;
                 }
+                let tied = |own: usize| self.plain(own, axis).tied(0.0, self.span(own, axis));
                 let mut web = self.plain(index, axis);
                 let sums = web.tied(0.0, wide) || self.written(wide) || self.elsewhere(index, wide);
                 let near = look
@@ -457,6 +461,7 @@ impl Plan<'_> {
                 if sums
                     || self.slack.iter().any(|own| own == look.name())
                     || near
+                    || self.many && even::carried(self.looks, index, axis, &tied)
                     || !(self.flat(look, axis)
                         || look.ends(axis, &|round| given(self.looks, index, round)))
                 {
@@ -510,6 +515,7 @@ pub(super) fn check(
         looks,
         words,
         slack,
+        many: false,
     };
     for index in 0..looks.len() {
         plan.holes(index, out);
@@ -527,6 +533,7 @@ pub(super) fn overall(
         looks,
         words,
         slack,
+        many: true,
     };
     plan.whole(out);
 }

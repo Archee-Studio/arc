@@ -272,8 +272,18 @@ impl Front<'_> {
         crate::wrap::sheet_hint(self.root, name)
     }
 
-    fn state(&self, line: String, stack: &mut Stack, wrong: &mut Vec<String>) {
-        let text = notes(&Value::List(vec![Value::Text(line)]), 140.0, None, wrong);
+    fn state(&self, lines: Vec<String>, stack: &mut Stack, wrong: &mut Vec<String>) {
+        let mut texts = lines
+            .into_iter()
+            .map(|line| notes(&Value::Text(line), 140.0, None, wrong));
+        let Some(first) = texts.next() else {
+            return;
+        };
+        let text = texts.fold(first, |mut all, one| {
+            all.width = all.width.max(one.width);
+            all.lines.extend(one.lines);
+            all
+        });
         let place = if self.rows.is_empty() { 3 } else { 4 };
         stack.put(place, text.size(), |at, items| text.draw(at, items));
     }
@@ -411,6 +421,7 @@ impl Front<'_> {
         if let Some((spot, laid)) = iso::tolerance_table(self.root, tongue, wrong) {
             stack.put(spot, laid.size(), |at, items| laid.draw(at, items));
         }
+        let mut lines = Vec::new();
         if let Some(value) = self.hint("general") {
             let text = value.text().unwrap_or("");
             let told = self.hint("notes").is_some_and(|notes| says(notes, text))
@@ -419,21 +430,19 @@ impl Front<'_> {
                 wrong.push("cad.general is a text, such as \"ISO 2768-mK\"".to_owned());
             } else if !told {
                 let head = tongue.say("General tolerances");
-                self.state(format!("{head} {text}"), &mut stack, wrong);
+                lines.push(format!("{head} {text}"));
             }
         }
         let units = tongue.say("Units");
-        self.state(
-            format!("{units}: {}", title::unit_label(self.root)),
-            &mut stack,
-            wrong,
-        );
+        lines.push(format!("{units}: {}", title::unit_label(self.root)));
         if let Some(value) = self.hint("edges") {
             match edges(value, tongue) {
-                Some(line) => self.state(line, &mut stack, wrong),
+                Some(line) => lines.push(line),
                 None => wrong.push("cad.edges is the ISO 13715 state of every other edge, outer then inner, such as [-0.3 mm, 0.3 mm]".to_owned()),
             }
         }
+        lines.reverse();
+        self.state(lines, &mut stack, wrong);
         if let Some(value) = self.hint("notes") {
             let beside = !self.rows.is_empty();
             let spot = place(value, if beside { 4 } else { 3 }, wrong);

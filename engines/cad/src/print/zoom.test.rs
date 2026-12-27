@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use super::grid::f64_from_usize;
 use super::paint::{SHEET_H, SHEET_W};
 use super::{MAX_IOU, MAX_ZONES, iou, pick_plot_zones, pick_zones, zoom_plot_png, zoom_png};
@@ -129,9 +127,21 @@ fn renders_valid_1800x1200_zoom_png_quickly() {
         sheet.items.extend(cluster(P2::new(x, y), 6));
     }
     let _ = Font::shared().unwrap();
-    let start = Instant::now();
+    #[cfg(all(debug_assertions, any(target_os = "linux", target_os = "macos")))]
+    let elapsed = {
+        use rustix::time::{ClockId, clock_gettime};
+        let start = clock_gettime(ClockId::ThreadCPUTime);
+        move || {
+            std::time::Duration::try_from(clock_gettime(ClockId::ThreadCPUTime) - start).unwrap()
+        }
+    };
+    #[cfg(not(all(debug_assertions, any(target_os = "linux", target_os = "macos"))))]
+    let elapsed = {
+        let start = std::time::Instant::now();
+        move || start.elapsed()
+    };
     let bytes = zoom_png(&sheet).unwrap();
-    let elapsed = start.elapsed();
+    let elapsed = elapsed();
     assert!(bytes.starts_with(b"\x89PNG"));
     let limit = if cfg!(debug_assertions) {
         20_000

@@ -30,6 +30,7 @@ use super::pull;
 use super::stale;
 use super::stray;
 use super::teeth;
+use super::through;
 use super::topo;
 use super::train;
 use super::unchecked;
@@ -110,6 +111,8 @@ pub(crate) fn check(
     let judged = judged_res?;
     let mut broken = engine::problems(&design, &runs, &strays);
     broken.extend(pull::lost(&design));
+    broken.extend(junction::dry(&design, &bodies));
+    broken.extend(through::blind(&design, &bodies));
     broken.extend(project.lock_problems());
     let (spec_problems, spec_unchecked) = project.check_specs_on(&design);
     broken.extend(spec_problems);

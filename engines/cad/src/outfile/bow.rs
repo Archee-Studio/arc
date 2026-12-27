@@ -1,7 +1,7 @@
 use acadrust::EntityType;
 use acadrust::entities::{Dimension, DimensionArc};
 
-use super::{Made, STYLE, Writer, block, measured};
+use super::{Made, Writer, block, measured};
 use crate::angle::Angle;
 use crate::flat::{Ink, P2};
 
@@ -43,7 +43,7 @@ impl Writer {
             super::coded(&angle.label)
         };
         made.base.user_text = Some(made.base.text.clone());
-        STYLE.clone_into(&mut made.base.style_name);
+        self.style.clone_into(&mut made.base.style_name);
         made.base.block_name = name;
         made.base.actual_measurement = super::tidy(real);
         let made = EntityType::Dimension(Box::new(Dimension::Arc(made)));

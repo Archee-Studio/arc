@@ -3,6 +3,7 @@
 mod balance;
 mod block;
 mod broken;
+mod built;
 mod calc;
 mod choice_proof;
 mod ecad;
@@ -25,5 +26,6 @@ mod proof;
 mod reason;
 mod robotics;
 mod shop;
+mod shoulder;
 mod solid;
 mod steps;

@@ -17,14 +17,11 @@ A format has one of three levels.
 | `files/drawing` | DXF, DWG | keeps | `arc read`, `arc verify`, `arc render --change` |
 | `files/drawing` | PDF with lines in it | lifts one part | `arc read` |
 | `files/scan` | STL, OBJ, PLY, XYZ | lifts | `arc read`, `arc scan` |
-| `files/scan` | E57 | lifts the outline of a room | `arc scan lidar` |
 | `files/model` | STEP | looks | `arc inspect`, `arc render --to glb` |
-| `files/model` | Parasolid, JT, Rhino, OpenSCAD | looks | `arc read` |
-| `files/simulation` | Nastran, Ansys, Gmsh, CGNS, Modelica, SDF, QIF | looks | `arc read` |
+| `files/simulation` | Nastran, Ansys, Gmsh | looks | `arc read` |
 | `files/circuit` | KiCad board | lifts a case around the board | `arc read` |
-| `files/circuit` | IPC-2581, SPICE | looks | `arc read` |
 
-Drawings are the part we trust most. The simulation, circuit and solid model readers have only met small files, so expect gaps with a file from a real project, and send us the ones that fail. SolidWorks and MATLAB have a module here that no command uses yet.
+Drawings are the part we trust most. The simulation, circuit and solid model readers have only met small files, so expect gaps with a file from a real project, and send us the ones that fail. For SolidWorks, Parasolid, JT, Rhino and OpenSCAD, save the part as STEP first.
 
 ## What Arc writes today
 

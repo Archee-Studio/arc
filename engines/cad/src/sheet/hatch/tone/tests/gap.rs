@@ -414,3 +414,29 @@ fn small_scale_assembly_gap_and_nested_solid_get_contrasting_angles() {
     let h1 = nested_colored[1].hatches(vec![rect(30.0, 30.0, 70.0, 70.0)], (1.0, HATCH));
     assert!(!solve::same_angle(h0[0].turn, h1[0].turn));
 }
+
+#[test]
+fn a_region_with_holes_is_black_only_when_it_is_thin_everywhere() {
+    use crate::norm::HATCH;
+    use crate::section::Loop;
+    use crate::sheet::hatch::Tone;
+
+    let metal = Tone {
+        slim: 40.0,
+        ..Tone::default()
+    };
+    let gaps = |loops: Vec<Loop>| -> Vec<f64> {
+        let hatches = metal.hatches(loops, (1.0, HATCH));
+        hatches.iter().map(|hatch| hatch.gap).collect()
+    };
+    let shell = || vec![rect(0.0, 0.0, 90.0, 60.0), rect(1.2, 1.2, 88.8, 58.8)];
+    assert_eq!(gaps(shell()), vec![0.0]);
+    let slots = (0..14).map(|at| {
+        let from = f64::from(at).mul_add(6.0, 11.0);
+        rect(from, 1.2, from + 4.8, 58.8)
+    });
+    let ribbed: Vec<Loop> = std::iter::once(rect(0.0, 0.0, 96.0, 60.0))
+        .chain(slots)
+        .collect();
+    assert!(gaps(ribbed).iter().all(|gap| *gap > 0.0));
+}

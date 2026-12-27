@@ -1,6 +1,6 @@
 use arc_design::{Design, Library, Value, design};
 
-use super::{MONO, columns, neat, roman, shafts, table};
+use super::{columns, neat, shafts, table};
 use crate::figure::Figure;
 use crate::sheet::table::Table;
 use crate::tongue::Tongue;
@@ -98,7 +98,7 @@ fn four_stage_drive_prefers_monotonic_operating_torque_over_inflated_candidates(
     assert_eq!(found.len(), 4);
     for pair in found.windows(2) {
         assert!(
-            pair[1].power() <= pair[0].power() * MONO,
+            pair[1].power() <= pair[0].power(),
             "power increased: {} -> {}",
             pair[0].power(),
             pair[1].power()
@@ -110,12 +110,7 @@ fn four_stage_drive_prefers_monotonic_operating_torque_over_inflated_candidates(
 }
 
 #[test]
-fn roman_formats_beyond_eight_stages_and_derives_endpoint_labels() {
-    assert_eq!(roman(1), "I");
-    assert_eq!(roman(8), "VIII");
-    assert_eq!(roman(9), "IX");
-    assert_eq!(roman(12), "XII");
-    assert_eq!(roman(14), "XIV");
+fn input_and_load_nodes_give_endpoint_labels() {
     let text = "arc 0.1.0\n\npart step {\n  in speed = 1 rpm\n  in torque = 1 Nm\n}\n\npart drive {\n  in power = 10 kW\n  in speed = 1000 rpm\n  torque = power / speed * 1 rad\n  input = step { speed = speed, torque = torque }\n  load = step { speed = speed / 2, torque = torque * 2 }\n}\n";
     let labels: Vec<String> = columns(&read(text).root)
         .into_iter()
@@ -130,7 +125,11 @@ fn vietnamese_power_table_translates_all_endpoint_and_row_headers() {
     let root = read(text).root;
     let tongue = Tongue::of(&root);
     let cols = columns(&root);
-    let raw = table(&cols, &Value::Record(Vec::new()), Figure::of(&root));
+    let raw = table(
+        (&cols, false),
+        &Value::Record(Vec::new()),
+        Figure::of(&root),
+    );
     let mut wrong = Vec::new();
     let known = |_: &str| None;
     let built = Table::read(&raw, (&known, tongue), &mut wrong);

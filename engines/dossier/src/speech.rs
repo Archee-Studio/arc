@@ -205,7 +205,15 @@ impl Speech {
             });
             found.unwrap_or_else(|| piece.to_owned())
         });
-        pieces.collect::<Vec<_>>().join(", ")
+        let whole = pieces.collect::<Vec<_>>().join(", ");
+        let words = whole.split_inclusive([' ', '=']).map(|word| {
+            if word.starts_with(|one: char| one.is_ascii_digit()) {
+                self.decimals(word)
+            } else {
+                word.to_owned()
+            }
+        });
+        words.collect()
     }
 
     pub(super) fn say(self, text: &str) -> String {
@@ -282,8 +290,14 @@ impl Speech {
 
     pub(super) fn label(self, node: &Node, name: &str, value: &Value) -> String {
         let name = name.rsplit('.').next().unwrap_or(name);
-        let known = self.known(&format!("{}.{name}", node.of));
-        known.map_or_else(|| self.field(name, value), str::to_owned)
+        let known = || self.known(&format!("{}.{name}", node.of));
+        let labels = node.facts.iter().find(|fact| fact.name == "labels");
+        let own = labels.and_then(|fact| Some((fact, fact.value.field(name)?.text()?)));
+        match own {
+            Some((fact, own)) if fact.file.starts_with("std/") => known().unwrap_or(own).to_owned(),
+            Some((_, own)) => own.to_owned(),
+            None => known().map_or_else(|| self.field(name, value), str::to_owned),
+        }
     }
 
     fn field(self, name: &str, value: &Value) -> String {
@@ -330,6 +344,24 @@ impl Speech {
             return self.fill(&format!("{{}} {rest}"), &all);
         }
         self.fill(&form, &names)
+    }
+
+    pub(super) fn retold(self, text: &str, pieces: &[String]) -> String {
+        let told = pieces.iter().fold(text.to_owned(), |told, piece| {
+            let bare = piece.trim();
+            let known = self.known(&format!("{bare} [why]"));
+            let known = known.or_else(|| self.known(bare));
+            known.map_or_else(|| told.clone(), |known| self.swap(&told, bare, known))
+        });
+        self.decimals(&told)
+    }
+
+    pub(super) fn homed(self, name: &str) -> String {
+        let said = self.home(name);
+        if self.foreign && said == plain(name) {
+            return String::new();
+        }
+        said
     }
 
     pub(super) fn home(self, name: &str) -> String {

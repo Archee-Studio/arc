@@ -437,7 +437,11 @@ pub(super) fn write_zoom(
     }
     let flat_notes = drawn.iter().flat_map(|drawn| &drawn.notes);
     for note in flat_notes.chain(made.iter().flat_map(|(_, notes)| notes)) {
-        text.line(format_args!("note: {note}"));
+        if note.starts_with(arc_cad::ERROR) {
+            text.line(format_args!("{note}"));
+        } else {
+            text.line(format_args!("note: {note}"));
+        }
     }
     let failed = reported.checks.iter().filter(|check| !check.pass).count();
     if failed > 0 {

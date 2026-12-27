@@ -27,6 +27,7 @@ pub(crate) use policy::Policy;
 pub(crate) mod single;
 mod slim;
 mod teeth;
+mod through;
 mod topo;
 mod witness;
 
@@ -482,6 +483,7 @@ impl Findings<'_> {
             tally(held, checks.len(), "check"),
             tally(kept, verdicts.len(), "rule test"),
         ));
+        train::quote(self.design, &mut out);
         if show.policy.headroom {
             headroom::show_ranked(self.design, verdicts, &mut out);
         } else if self.pass() {

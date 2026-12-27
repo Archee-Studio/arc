@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use arc_cad::{
-    Crop, compose, dwg, dxf, pdf, pdf_plot, png, png_crop, png_plot, svg, svg_plot,
+    Crop, compose, dwg, dxf, pdf, pdf_plot, pdf_plots, png, png_crop, png_plot, svg, svg_plot,
     svg_plot_colored, zoom_plot_png, zoom_png,
 };
 use arc_cad::{Inputs, Note, Sheet};
@@ -24,6 +24,7 @@ mod dossier;
 mod package;
 pub(crate) mod parts;
 mod place;
+mod set;
 mod sim;
 mod sim_pack;
 mod source;
@@ -36,6 +37,7 @@ pub(crate) use dossier::{Dossier, source as report};
 pub(crate) use package::{Order as Wanted, package};
 pub(crate) use parts::{item, owed, parts};
 pub(crate) use place::{Order, alone, cropped, into};
+pub(crate) use set::set;
 pub use sim::{SimError, mjcf_xml, urdf_xml, xml_escape};
 pub use sim_pack::{
     JointSpec, SimPack, SrdfGroup, box_inertia, build_sim_pack, build_sim_pack_from_chain,
@@ -217,8 +219,16 @@ pub(crate) fn picture(
     let plotted = arc_drawing::plot(Path::new(file), view)?;
     let (files, zoom_bytes, said) = match plotted {
         Some(plotted) => {
+            let all = if view.is_none() && to.contains(&Form::Pdf) && !plotted.others.is_empty() {
+                arc_drawing::plots(Path::new(file))?
+            } else {
+                Vec::new()
+            };
             let files = encode_many(to, |form| {
                 Ok(match form {
+                    Form::Pdf if all.len() > 1 => {
+                        pdf_plots(&all.iter().map(|own| &own.plot).collect::<Vec<_>>())?
+                    }
                     Form::Pdf => pdf_plot(&plotted.plot)?,
                     Form::Png => png_plot(&plotted.plot)?,
                     _ => svg_plot(&plotted.plot)?.into_bytes(),
@@ -227,7 +237,12 @@ pub(crate) fn picture(
             let zoomed = zoom
                 .map(|_| zoom_plot_png(&plotted.plot, &[]))
                 .transpose()?;
-            (files, zoomed, told(&plotted))
+            let said = if all.len() > 1 && to == [Form::Pdf] {
+                pages(&all)
+            } else {
+                told(&plotted)
+            };
+            (files, zoomed, said)
         }
         None => {
             let sheet = lift::page(file)?.picture(view)?;
@@ -349,6 +364,21 @@ pub fn sheet_scene(file: &Path, view: Option<&str>) -> Result<SheetScene, String
     })
 }
 
+fn pages(all: &[arc_drawing::Plotted]) -> String {
+    let named = all.iter().map(|own| format!("{} ({})", own.name, own.size));
+    let mut text = format!(
+        "{} sheets: {}\n",
+        all.len(),
+        named.collect::<Vec<_>>().join(", ")
+    );
+    for own in all {
+        for note in &own.notes {
+            text.line(format_args!("note: {}: {note}", own.name));
+        }
+    }
+    text
+}
+
 fn told(plotted: &arc_drawing::Plotted) -> String {
     let mut text = format!("sheet {}, {}\n", plotted.name, plotted.size);
     for note in &plotted.notes {
@@ -461,6 +491,7 @@ fn folder(root: &str, export: Export<'_>, out: Option<&str>) -> Outcome {
     let mut found = record.judge(&rule_sources);
     found.problems.extend(project.lock_problems());
     let mut text = String::new();
+    let mut whole = true;
     for (name, design) in &found.designs {
         let export = if shaped(&design.root) {
             export
@@ -476,7 +507,9 @@ fn folder(root: &str, export: Export<'_>, out: Option<&str>) -> Outcome {
                 .map_err(|err| format!("{} cannot be made: {err}\n", spot.display()))?;
         }
         let spot = spot.map(|spot| spot.to_string_lossy().into_owned());
-        text.push_str(&render(&file, export, None, None, spot)?.0);
+        let (told, ok) = render(&file, export, None, None, spot)?;
+        whole &= ok;
+        text.push_str(&told);
     }
     if text.is_empty() {
         return Err(format!(
@@ -490,7 +523,7 @@ fn folder(root: &str, export: Export<'_>, out: Option<&str>) -> Outcome {
             found.problems.len()
         ));
     }
-    Ok((text, drawn))
+    Ok((text, drawn && whole))
 }
 
 pub(crate) fn render(
@@ -529,7 +562,13 @@ pub(crate) fn render_zoom(
         bodies: &bodies,
         report: &design,
     };
-    Ok((write_zoom(file, export, solved, part, out, zoom)?, true))
+    let text = write_zoom(file, export, solved, part, out, zoom)?;
+    let ok = complete(&text);
+    Ok((text, ok))
+}
+
+pub(crate) fn complete(text: &str) -> bool {
+    !text.lines().any(|line| line.starts_with(arc_cad::ERROR))
 }
 
 pub(crate) fn faults(design: &Design) -> Vec<arc_design::Fault> {

@@ -165,10 +165,10 @@ fn webbed_std_gear_sheet_has_single_draft_callout_and_even_hole_diameter() {
                 Item::Angle(angle) if angle.label.contains('7') => {
                     drafts.push(angle.label.clone());
                 }
-                Item::Radius(radius) if radius.label.contains("6x") => {
+                Item::Radius(radius) if radius.label.contains("4x") => {
                     holes.push(radius.label.clone());
                 }
-                Item::Dim(dim) if dim.label.contains("6x") => {
+                Item::Dim(dim) if dim.label.contains("4x") => {
                     holes.push(dim.label.clone());
                 }
                 Item::Words(words)
@@ -190,8 +190,8 @@ fn webbed_std_gear_sheet_has_single_draft_callout_and_even_hole_diameter() {
         "expected exactly one 7° draft angle label on sheet, got {sheet_drafts:?}"
     );
     assert!(
-        hole_labels.iter().any(|text| text.contains("98")),
-        "expected rounded even lightening-hole diameter 98 in {hole_labels:?}"
+        hole_labels.iter().any(|text| text.contains("104")),
+        "expected rounded even lightening-hole diameter 104 in {hole_labels:?}"
     );
     assert!(
         !hole_labels

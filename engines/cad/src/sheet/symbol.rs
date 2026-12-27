@@ -159,14 +159,7 @@ pub(super) fn apply_symbols(root: &Node, bodies: &[Body], views: &mut [View]) {
                 && let Some(end_val) = placed.symbol.field("end")
                 && let Some(xf) = end_xform(placed.axis_pose, &view.camera)
             {
-                let visible = bodies.len() <= 1
-                    || view.traces.iter().any(|(name, _)| {
-                        let base = name.split('#').next().unwrap_or("");
-                        base == placed.path
-                            || base
-                                .strip_prefix(placed.path.as_str())
-                                .is_some_and(|rest| rest.starts_with('.'))
-                    });
+                let visible = bodies.len() <= 1 || placed.faces(&view.traces, &view.camera);
                 if visible {
                     let made = eval_items(end_val, xf);
                     if !made.is_empty() {

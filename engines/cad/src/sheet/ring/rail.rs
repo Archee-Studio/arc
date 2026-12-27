@@ -1,5 +1,6 @@
 use super::index::Index;
 use super::row::{MIN_GAP, axis_span, clear_along, spread_for};
+use super::untangle::met;
 use super::{Field, Pick, Side, Spot, crossed};
 use crate::clash::Rule;
 use crate::flat::{Box2, Ink};
@@ -135,6 +136,14 @@ fn try_flatten_side(
         let space = single_form.space(spot.center, side);
         neighbors.iter().any(|other| space.meets(*other))
     }) {
+        return None;
+    }
+    let now: Vec<_> = ordered.iter().map(|pick| pick.leader()).collect();
+    let then: Vec<_> = spots
+        .iter()
+        .map(|spot| (spot.tip, single_form.end(spot.center, spot.tip)))
+        .collect();
+    if met(&then).len() > met(&now).len() {
         return None;
     }
     let others = other_leaders(all_picks, side);

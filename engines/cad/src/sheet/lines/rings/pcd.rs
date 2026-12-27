@@ -10,6 +10,8 @@ const AXIS_TOL: f64 = 1e-3;
 const PCD_TOL: f64 = 0.05;
 const PCD_MIN_R: f64 = 2.0;
 const MIN_RING_COUNT: usize = 3;
+const MOST_PLACES: f64 = 48.0;
+const ANGLE_TOL: f64 = 0.01;
 const RECT_GAP_RATIO: f64 = 1.03;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -95,6 +97,16 @@ fn perp_dist(a: V3, b: V3, axis: V3) -> f64 {
     (delta - axis * delta.dot(axis)).size()
 }
 
+fn even(gaps: &[f64], least: f64) -> bool {
+    let places = (TAU / least).round();
+    if !(3.0..=MOST_PLACES).contains(&places) {
+        return false;
+    }
+    let pitch = TAU / places;
+    gaps.iter()
+        .all(|gap| (gap - (gap / pitch).round() * pitch).abs() < ANGLE_TOL)
+}
+
 fn fit_circle(points: &[P2]) -> Option<(P2, f64)> {
     if points.len() < MIN_RING_COUNT {
         return None;
@@ -149,7 +161,7 @@ fn fit_circle(points: &[P2]) -> Option<(P2, f64)> {
     }
     let min_gap = gaps.iter().copied().fold(f64::INFINITY, f64::min);
     let max_gap = gaps.iter().copied().fold(0.0_f64, f64::max);
-    if TAU - max_gap <= FRAC_PI_3 {
+    if TAU - max_gap <= FRAC_PI_3 || !even(&gaps, min_gap) {
         return None;
     }
     if points.len() == 4

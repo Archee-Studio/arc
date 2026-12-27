@@ -394,3 +394,87 @@ fn the_list_and_the_numbers_are_checked_against_each_other() {
     );
     assert!(!said.contains("has no row"), "{said}");
 }
+
+const TIED: &str = r#"arc 0.1.0
+
+part low {
+  name = "Low"
+  body = block { length = 60 mm, width = 30 mm, height = 20 mm }
+}
+part mid {
+  name = "Mid"
+  body = block { length = 40 mm, width = 30 mm, height = 20 mm }
+}
+part top {
+  name = "Top"
+  body = block { length = 20 mm, width = 30 mm, height = 20 mm }
+}
+
+part tied {
+  low = low {}
+  mid = mid {}
+  top = top {}
+  join mid on low.body.top
+  join top on mid.body.top
+  cad = { views = ["front"], numbers = NUMBERS, together = [["low", "mid"]] }
+}
+"#;
+
+fn verified(file: &str) -> String {
+    let run = Command::new(env!("CARGO_BIN_EXE_arc"))
+        .args(["verify", file])
+        .output()
+        .unwrap();
+    String::from_utf8([run.stdout, run.stderr].concat()).unwrap()
+}
+
+fn pile(doc: &CadDocument) -> (Vector3, Vec<Leader>) {
+    let mut piles = doc.entities().filter_map(|own| match own {
+        EntityType::Insert(own) if own.attributes.len() == 2 => Some(own.insert_point),
+        _ => None,
+    });
+    let leads = doc.entities().filter_map(|own| match own {
+        EntityType::Leader(own) => Some(own.clone()),
+        _ => None,
+    });
+    (piles.next().unwrap(), leads.collect())
+}
+
+#[test]
+fn numbers_stacked_on_one_leader_are_each_read() {
+    for form in ["shelf", "circle"] {
+        let (file, out) = (
+            spot(&format!("tied_{form}.arcl")),
+            spot(&format!("tied_{form}.dxf")),
+        );
+        fs::write(&file, TIED.replace("NUMBERS", &format!("\"{form}\""))).unwrap();
+        let made = Command::new(env!("CARGO_BIN_EXE_arc"))
+            .args(["render", &file, "-o", &out])
+            .output()
+            .unwrap();
+        assert!(made.status.success(), "{made:?}");
+        let said = verified(&out);
+        assert!(!said.contains("have no number"), "{form}: {said}");
+        assert!(!said.contains("has no row"), "{form}: {said}");
+        let edit = "for a in attribute\n  where a.tag == \"NUMBER2\"\n  check count == 1\n  set a { text = \"9\" }";
+        let (code, said, wrong) = run(&out, edit);
+        assert_eq!(code, 0, "{said}");
+        let said = verified(&wrong);
+        assert!(
+            said.contains("1 of 3 parts in the list have no number on a view: 3 Mid"),
+            "{form}: {said}"
+        );
+        assert!(said.contains("number 9 points at a part"), "{form}: {said}");
+        let edit = "for b in balloon\n  check count == 2\n  move b { by = [0 mm, 7 mm] }";
+        let (code, said, moved) = run(&out, edit);
+        assert_eq!(code, 0, "{said}");
+        let (old, new) = (pile(&open(&out)), pile(&open(&moved)));
+        assert!((new.0.y - old.0.y - 7.0).abs() < 1e-6, "{old:?} {new:?}");
+        for (a, b) in old.1.iter().zip(&new.1) {
+            let (tip, end) = (a.vertices[0], a.vertices[a.vertices.len() - 1]);
+            let last = b.vertices[b.vertices.len() - 1];
+            assert!((tip.y - b.vertices[0].y).abs() < 1e-6, "{a:?} {b:?}");
+            assert!((last.y - end.y - 7.0).abs() < 1.5, "{a:?} {b:?}");
+        }
+    }
+}

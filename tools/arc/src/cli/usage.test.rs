@@ -282,3 +282,19 @@ fn elsewhere_never_suggests_unparseable_combined_flags() {
     );
     assert_eq!(from_verify.lines().count(), 2, "{from_verify}");
 }
+
+#[test]
+fn a_query_with_a_part_flag_is_shown_its_own_way_to_say_it() {
+    let said = fix("query faces design/drive.arcl --part wheel");
+    assert!(
+        said.contains("`arc query faces design/drive.arcl wheel`"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_package_call_runs_and_names_what_it_left_out() {
+    let (ran, note) = again("render design/a.arcl --to pdf,dxf --package -o outputs");
+    assert!(ran.contains("--package") && !ran.contains("--to"), "{ran}");
+    assert!(note.contains("second call"), "{note}");
+}

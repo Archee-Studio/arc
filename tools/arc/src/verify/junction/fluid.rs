@@ -65,7 +65,7 @@ fn box_corners(bounds: Box3) -> [V3; 8] {
     ]
 }
 
-fn parse_up(value: Option<&Value>) -> V3 {
+pub(super) fn parse_up(value: Option<&Value>) -> V3 {
     let Some(Value::List(items)) = value else {
         return V3::Z;
     };

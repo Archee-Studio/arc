@@ -116,19 +116,17 @@ part end_cap {
   reach = shim + inset - play
   check reach >= 3 mm, "the spigot is too short to centre the cover; set the bearing deeper"
 
-  let r_out = fit(outside, "h8") / 2
   let r_bore = sides.bore_d / 2
   let r_root = min(r_bore, max(2 mm, r_bore - max(1.5 mm, 0.1 * reach)))
-  let foot = min(0.5 mm, reach / 6)
-  let fillet = min(2 mm, (reach - foot) * 0.4, r_root * 0.4)
+  let fillet = min(2 mm, reach * 0.4, r_root * 0.4)
   plate = cylinder { d = size.flange_d, length = thick }
-  rim = revolve {
-    outline = [
-      [0 mm, 0 mm], [foot, 0 mm], [foot, r_root, fillet],
-      [reach, r_bore], [reach, r_out], [0 mm, r_out]
-    ]
+  rim = cylinder { d = fit(outside, "h8"), length = reach }
+  hollow = revolve {
+    outline = [[0 mm, 0 mm], [0 mm, r_root, fillet], [reach, r_bore], [reach, 0 mm]]
+    cut = true
   }
   join plate, rim
+  join hollow on rim
   groove = tube { d = outside + 2 mm, bore = outside - 1 mm, length = 2 mm, cut = true }
   join groove on rim
   holes = cylinder { d = screw.hole_d, length = thick, cut = true }
@@ -158,20 +156,18 @@ part seal_cap {
   check reach >= 3 mm, "the spigot is too short to centre the cover; set the bearing deeper"
   check lip.outside + 6 mm <= size.circle - screw.hole_d, "the seal pocket runs into the screw holes"
 
-  let r_out = fit(outside, "h8") / 2
   let r_bore = sides.bore_d / 2
   let r_open = seal_d / 2 + 1 mm
   let r_root = min(r_bore, max(r_open + 1 mm, r_bore - max(1.5 mm, 0.1 * reach)))
-  let foot = min(0.5 mm, reach / 6)
-  let fillet = max(0 mm, min(2 mm, (reach - foot) * 0.4, (r_root - r_open) * 0.4))
+  let fillet = max(0 mm, min(2 mm, reach * 0.4, (r_root - r_open) * 0.4))
   plate = cylinder { d = size.flange_d, length = thick }
-  rim = revolve {
-    outline = [
-      [0 mm, r_open], [foot, r_open], [foot, r_root, fillet],
-      [reach, r_bore], [reach, r_out], [0 mm, r_out]
-    ]
+  rim = cylinder { d = fit(outside, "h8"), length = reach }
+  hollow = revolve {
+    outline = [[0 mm, 0 mm], [0 mm, r_root, fillet], [reach, r_bore], [reach, 0 mm]]
+    cut = true
   }
   join plate, rim
+  join hollow on rim
   groove = tube { d = outside + 2 mm, bore = outside - 1 mm, length = 2 mm, cut = true }
   join groove on rim
   pocket = cylinder { d = fit(lip.outside, "H8"), length = lip.width, cut = true }

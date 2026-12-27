@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use arc_design::{Node, Shift};
+use arc_design::{Node, Shift, Value};
 use arc_solid::{Box3, Pose, V3};
 
 use super::{Base, Size, Tape};
@@ -116,4 +116,13 @@ impl Tape<'_> {
         let own = own.into_iter().map(|(_, size)| size).collect();
         self.sizes.extend(gathered(own));
     }
+}
+
+pub(super) fn starts_through(child: &Node, shift: &Shift) -> bool {
+    let through = child.hint("cad", "thru").and_then(Value::flag) == Some(true);
+    let along = |pose: &Pose| {
+        let way = shift.to - shift.from;
+        way.cross(pose.x.unit()).size() < 1e-6 * way.size().max(1.0)
+    };
+    child.cut && through && child.poses.first().is_some_and(along)
 }

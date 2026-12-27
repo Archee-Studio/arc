@@ -404,3 +404,23 @@ fn is_sig_read_preserves_sig_json_and_does_not_hijack_other_summary_flags() {
     }
     assert!(!is_sig_read(&verb_examples, SummaryMode::Summary));
 }
+
+#[test]
+fn a_workspace_file_reads_as_its_own_source() {
+    let dir = tempfile::tempdir().expect("dir");
+    let file = dir.path().join("own.arcl");
+    std::fs::write(&file, "arc 0.1.0\npart a {\n  in d = 1 mm\n}\n").expect("write");
+    let path = file.to_string_lossy().into_owned();
+    let (text, good) = super::own::source(&path, Some("2:3"), &[])
+        .expect("a workspace file")
+        .expect("read");
+    assert!(good);
+    assert_eq!(text, "part a {\n  in d = 1 mm\n");
+    assert!(super::own::source("std/none.arcl", None, &[]).is_none());
+}
+
+#[test]
+fn the_read_tool_prefix_is_not_part_of_the_path() {
+    assert_eq!(resolve_design_path("arc:design/a.arcl"), "design/a.arcl");
+    assert_eq!(resolve_design_path("arc:std/worm.arcl"), "std/worm.arcl");
+}

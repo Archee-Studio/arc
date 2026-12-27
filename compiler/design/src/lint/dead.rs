@@ -9,7 +9,7 @@ use super::{LintCode, LintFinding, Severity, collect_members_flat, has_free_path
 use crate::eval::evaluate;
 use crate::library::{Library, beside};
 
-const SPECIAL_LETS: &[&str] = &["signs"];
+const SPECIAL_LETS: &[&str] = &["signs", "labels"];
 
 fn collect_refs<'a>(expr: &'a Expr, roots: &mut BTreeSet<&'a str>) {
     match &expr.kind {

@@ -127,3 +127,14 @@ fn a_slot_just_wider_than_its_bore_is_drawn() {
     let made = drawn("key", slot);
     assert_eq!((count(&made, "4"), count(&made, "14")), (1, 1));
 }
+
+#[test]
+fn the_leaders_of_a_small_stepped_shaft_do_not_cross() {
+    let text = "use std/gearbox\n\npart small {\n  line = line_shaft { d = 35 mm, hub_d = 40 mm, hub = 40 mm, step_d = 46 mm, collar = 8 mm, next = 0 mm, next_d = 1 mm, back_length = 42 mm, front_length = 72 mm, front_out = true, back_out = false, end_d = 30 mm, end_length = 80 mm }\n}\n";
+    let drawn = drawn("small_stepped", text);
+    let notes: Vec<String> = drawn.notes.iter().map(|note| note.0.clone()).collect();
+    let crossed = notes
+        .iter()
+        .filter(|note| note.starts_with("the leaders of"));
+    assert_eq!(crossed.count(), 0, "{notes:?}");
+}

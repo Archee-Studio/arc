@@ -64,3 +64,24 @@ fn dotted_cad_mutation_suggests_cad_sheets() {
         "{reports:?}"
     );
 }
+
+#[test]
+fn list_items_on_their_own_lines_need_no_commas() {
+    let src = Source::new(
+        "t.arcl",
+        "arc 0.1.0\npart a {\n  cad = {\n    sheets = [\n      { of = \"x\", name = \"A\" }\n      { of = \"y\", name = \"B\" },\n      \"c\"\n    ]\n  }\n  n = f(1\n    2)\n}\n",
+    );
+    let (file, reports) = parse(&src);
+    assert!(reports.is_empty(), "{reports:?}");
+    assert_eq!(file.parts[0].members.len(), 2);
+}
+
+#[test]
+fn a_list_missing_its_bracket_still_reports_the_bracket() {
+    let (_, reports) = parse(&Source::new(
+        "t.arcl",
+        "arc 0.1.0\npart a {\n  v = [1, 2\n}\n",
+    ));
+    assert!(!reports.is_empty(), "{reports:?}");
+    assert!(reports[0].message.contains("expected `]`"), "{reports:?}");
+}

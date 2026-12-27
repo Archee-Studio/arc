@@ -6,7 +6,7 @@ use super::pitch::{reach, round_the_axis};
 use super::{Base, CLOSE, Call, Role, Seat, Size, Tape, bevel, loose, near, recess, times};
 use crate::marks::plate::{self, Plate};
 use crate::marks::say::Written;
-use crate::marks::{edge, steps, trace};
+use crate::marks::{apart, edge, steps, trace};
 use crate::thread::Thread;
 
 pub(super) fn spans_host(body: Option<&Body>, from: V3, to: V3) -> bool {
@@ -156,15 +156,13 @@ impl<'d> Tape<'d> {
                         distinct(pick, low)
                     })
                 };
-                for y in ys.into_iter().filter(|_| !flat) {
-                    let a = V3::new(0.0, low.0, low.1);
-                    let label = self.label(seat.node, "width", &Quantity::length(y));
-                    self.span(seat, "outline", (a, a + V3::Y * y), label);
-                }
-                for z in zs.into_iter().filter(|_| !flat) {
-                    let a = V3::new(0.0, low.0, low.1);
-                    let label = self.label(seat.node, "height", &Quantity::length(z));
-                    self.span(seat, "outline", (a, a + V3::Z * z), label);
+                for (list, way, name) in [(ys, V3::Y, "width"), (zs, V3::Z, "height")] {
+                    for &at in list.iter().filter(|_| !flat) {
+                        let from = edge::inner(&list, at);
+                        let a = V3::new(0.0, low.0, low.1) + way * from;
+                        let label = self.label(seat.node, name, &Quantity::length(at - from));
+                        self.span(seat, "outline", (a, a + way * (at - from)), label);
+                    }
                 }
                 let ends = (V3::default(), V3::X * *length);
                 let label = self.label(seat.node, "length", &Quantity::length(*length));
@@ -365,9 +363,11 @@ impl<'d> Tape<'d> {
                         ..shift.size.clone()
                     };
                     let label = self.label(child, shift.name, &size);
-                    if shift.name == "at"
-                        && !has_bound(&label)
-                        && recess::covers(&self.recess, pose.apply(start), pose.apply(shift.to))
+                    let along = shift.name == "at" && !has_bound(&label);
+                    let (from, to) = (pose.apply(start), pose.apply(shift.to));
+                    if along
+                        && (loose::starts_through(child, shift)
+                            || recess::covers(&self.recess, from, to))
                     {
                         continue;
                     }
@@ -500,6 +500,7 @@ fn dedup_spans(sizes: &mut Vec<Size>) {
                     pbase.role != Role::Ring
                         && (pbase.role == base.role || has_bound(plabel) != has_bound(label))
                         && (*pv - value).abs() < CLOSE
+                        && !apart(existing, &size)
                         && same_axial_span((*pa, *pb), (a, b))
                 } else {
                     false

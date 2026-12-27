@@ -168,6 +168,20 @@ fn rows(project: &LoadedProject) -> Vec<Row> {
 }
 
 pub(crate) fn bare(folder: &str) -> String {
+    let drawn = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| {
+            entry.path().extension().is_some_and(|end| {
+                end.eq_ignore_ascii_case("dxf") || end.eq_ignore_ascii_case("dwg")
+            })
+        });
+    if drawn {
+        return format!(
+            "`{folder}` holds drawings and no .arcl file\n    fix: check a drawing by its name: `arc verify {folder}/NAME.dxf`\n"
+        );
+    }
     format!(
         "`{folder}` holds no .arcl file\n    fix: `arc init --kind bracket` writes a starter; `arc init --list` names the others\n"
     )

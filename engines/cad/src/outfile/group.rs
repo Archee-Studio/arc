@@ -3,10 +3,12 @@ use std::collections::{BTreeMap, HashSet};
 use acadrust::objects::{Group, ObjectType};
 use acadrust::{CadDocument, Handle};
 
+use super::setup::weight;
 use super::tie::react;
-use crate::flat::{Box2, P2, Path2};
+use crate::flat::{Box2, Ink, P2, Path2};
 use crate::merge::{near, runs_on};
 use crate::paper::Drawing;
+use crate::standard::Look;
 
 fn plain(name: &str) -> String {
     let word = |c: char| if c.is_ascii_alphanumeric() { c } else { '_' };
@@ -37,7 +39,11 @@ pub(super) struct Held {
 
 const SAME: f64 = 1e-6;
 
-pub(super) fn groups(doc: &mut CadDocument, parts: &[Drawing], held: &Held) {
+fn named(doc: &CadDocument, shelf: Handle, name: &str) -> bool {
+    matches!(doc.objects.get(&shelf), Some(ObjectType::Dictionary(names)) if names.get(name).is_some())
+}
+
+pub(super) fn groups(doc: &mut CadDocument, parts: &[Drawing], held: &Held, look: &Look) {
     let mut found: Vec<Vec<Handle>> = vec![Vec::new(); parts.len()];
     let mut shared: HashSet<Handle> = HashSet::new();
     let mut rooms: Vec<(usize, Box2, &Path2)> = Vec::new();
@@ -92,17 +98,30 @@ pub(super) fn groups(doc: &mut CadDocument, parts: &[Drawing], held: &Held) {
         if let Some(layer) = &part.layer {
             for handle in &entities {
                 if let Some(entity) = doc.get_entity_mut(*handle) {
-                    layer.clone_into(&mut entity.common_mut().layer);
+                    let common = entity.common_mut();
+                    let ink = Ink::ALL.into_iter().chain(Ink::RARE);
+                    if let Some(pen) = ink
+                        .map(|ink| look.pen(ink))
+                        .find(|pen| pen.name == common.layer)
+                    {
+                        common.line_weight = weight(pen.width);
+                        pen.line.clone_into(&mut common.linetype);
+                    }
+                    layer.clone_into(&mut common.layer);
                 }
             }
         }
         entities.retain(|handle| !shared.contains(handle));
         let view = views.entry(&part.part).or_default();
         *view += 1;
+        let base = plain(&part.part);
+        while named(doc, shelf, &format!("{base}_{view}")) {
+            *view += 1;
+        }
         if entities.is_empty() {
             continue;
         }
-        let name = format!("{}_{view}", plain(&part.part));
+        let name = format!("{base}_{view}");
         let handle = doc.allocate_handle();
         for entity in &entities {
             react(doc, *entity, handle);

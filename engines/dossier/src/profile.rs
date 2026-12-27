@@ -29,19 +29,10 @@ fn material_text(node: &Node) -> String {
         .to_owned()
 }
 
-fn sheet_number(node: &Node) -> Option<&str> {
-    node.hint("cad", "title")?
-        .field("number")?
-        .text()
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-}
-
 fn bom(book: &mut Book<'_, '_>, inputs: &Inputs<'_>) {
     let (design, speech) = (book.page.design, book.page.speech);
     let path = Path::new(inputs.file).with_extension("");
     let stem = path.file_name().unwrap_or_default().to_string_lossy();
-    let root_number = sheet_number(&design.root);
     let mut rows = Vec::new();
     let mut has_mass = false;
     if inputs.sheets.made.is_empty() {
@@ -49,7 +40,7 @@ fn bom(book: &mut Book<'_, '_>, inputs: &Inputs<'_>) {
         let mass = mass_text(&design.root, speech);
         if !material.is_empty() || !mass.is_empty() {
             has_mass = !mass.is_empty();
-            let sheet = sheet_label(Some(&design.root), root_number, 0, &stem, speech);
+            let sheet = sheet_label(&design.root, 0, &stem, speech);
             rows.push((speech.title(&design.root), material, mass, sheet));
         }
     } else {
@@ -69,7 +60,7 @@ fn bom(book: &mut Book<'_, '_>, inputs: &Inputs<'_>) {
                 .unwrap_or_else(|| node.map_or_else(String::new, material_text));
             let mass = node.map_or_else(String::new, |one| mass_text(one, speech));
             has_mass |= !mass.is_empty();
-            let sheet = sheet_label(node, root_number, idx + 1, name, speech);
+            let sheet = sheet_label(&design.root, idx + 1, name, speech);
             rows.push((title, material, mass, sheet));
         }
     }

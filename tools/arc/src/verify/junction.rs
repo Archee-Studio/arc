@@ -1,3 +1,4 @@
+mod bath;
 mod fluid;
 #[cfg(test)]
 #[path = "junction.test.rs"]
@@ -12,6 +13,7 @@ use arc_design::{Design, Node, Value};
 use arc_solid::{Body, Leaf, Pose, Shape, V3};
 
 use crate::ask::note::{Note, base_path, node_map};
+pub(crate) use bath::dry;
 use thread::NutSeat;
 
 pub(super) const PARALLEL: f64 = 1e-3;

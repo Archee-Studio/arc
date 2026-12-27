@@ -177,3 +177,19 @@ fn dims_suppressed_gap_truth_table() {
         }
     }
 }
+
+#[test]
+fn flags_a_cut_that_lies_outside_its_material() {
+    let mut body = box_body("part.body", 100.0, 40.0, 40.0);
+    let far = Pose::new(V3::new(500.0, 0.0, 0.0), V3::X, V3::Y);
+    let mut cut = Leaf::new("part.cavity".to_owned(), rect_shape(20.0, 10.0, 10.0), far);
+    cut.cut = true;
+    body.leaves.push(cut);
+    let gap = super::idle_cut_gap(&[body]).expect("an idle cut");
+    assert!(
+        gap.what.contains("part.cavity cuts nothing"),
+        "{}",
+        gap.what
+    );
+    assert!(super::idle_cut_gap(&[hollow_body("part.hull", 100.0, 40.0, 40.0)]).is_none());
+}

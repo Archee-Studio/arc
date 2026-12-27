@@ -1,5 +1,6 @@
 mod blend;
 mod edge;
+mod join;
 mod mask;
 mod spot;
 mod unmask;
@@ -41,6 +42,7 @@ pub(super) struct Piece {
     breaks: Vec<Path2>,
     target: String,
     masks: Vec<Vec<P2>>,
+    given: Vec<Vec<P2>>,
 }
 
 fn part(seen: &Glimpse, held: &dyn Fn(P2) -> bool) -> Glimpse {
@@ -89,6 +91,7 @@ impl Piece {
             breaks: Vec::new(),
             target: String::new(),
             masks: Vec::new(),
+            given: Vec::new(),
         }
     }
 
@@ -216,6 +219,9 @@ impl Piece {
     }
 
     pub(super) fn holds(&self, p: P2) -> bool {
+        if mask::covers(&self.given, p) {
+            return false;
+        }
         if self.reach.is_some() || self.parity {
             return within(&self.ring, self.reach, p) && !self.veiled(p);
         }
@@ -461,7 +467,7 @@ impl Made {
 }
 
 pub(super) use blend::blend;
-use blend::blend_with;
+use blend::{blend_with, held};
 
 pub(super) fn mend(
     plain: Made,
@@ -484,11 +490,13 @@ pub(super) fn mend(
         cut: plain.cut,
         tips: plain.tips,
         strokes: Vec::new(),
-        traces: [made.traces.as_slice(), &plain.traces].concat(),
+        traces: Vec::new(),
     };
     piece.patch(&mut out.tips, &made.tips);
     let inside = |p: P2| piece.holds(p);
     let outside = |p: P2| !piece.holds(p);
+    out.traces.extend(held(&made.traces, &inside));
+    out.traces.extend(held(&plain.traces, &outside));
     let mut keep = |path: &Path2, ink: Ink, held: &dyn Fn(P2) -> bool| {
         let parts = clipped(path, held).into_iter();
         out.strokes.extend(parts.map(|path| Stroke { ink, path }));
@@ -561,10 +569,19 @@ pub(super) fn cover(
             out
         })
         .collect();
-    let mut out = blend_with(&pieces, take);
-    out.traces.extend_from_slice(&plain.traces);
+    let joined = join::joined(pieces);
+    let active_sets: Vec<&Vec<bool>> = joined
+        .iter()
+        .filter_map(|(index, _)| active_sets.get(*index))
+        .collect();
+    let (first, pieces): (Vec<usize>, Vec<Piece>) = joined.into_iter().unzip();
+    let mut out = blend_with(&pieces, &|index, piece| {
+        take(first.get(index).copied().unwrap_or(index), piece)
+    });
+    let bare = |p: P2| !pieces.iter().any(|piece| piece.holds(p));
+    out.traces.extend(held(&plain.traces, &bare));
     for (known, plain) in out.tips.iter_mut().zip(&plain.tips) {
-        let rest = part(plain, &|p| !pieces.iter().any(|piece| piece.holds(p)));
+        let rest = part(plain, &bare);
         known.area += rest.area;
         known.spots.extend(rest.spots);
     }

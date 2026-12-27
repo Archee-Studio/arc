@@ -2,6 +2,7 @@ use std::f64::consts::TAU;
 
 use arc_solid::Body;
 
+use super::blend::held;
 use super::edge::{self, AxisRule};
 use super::{Made, Piece, mask, spot};
 use crate::camera::Camera;
@@ -255,7 +256,7 @@ pub(in crate::sheet) fn unmask(
         cut,
         tips: plain.tips,
         strokes: Vec::new(),
-        traces: [exterior.traces.as_slice(), &plain.traces].concat(),
+        traces: Vec::new(),
     };
     piece.patch(&mut out.tips, &exterior.tips);
     let keep_plain = |p: P2| {
@@ -265,6 +266,15 @@ pub(in crate::sheet) fn unmask(
                 && !on_paths(&owned, p))
     };
     let inside = |p: P2| piece.holds(p);
+    out.traces.extend(held(&exterior.traces, &inside));
+    for trace in &plain.traces {
+        if stroke_excluded(&trace.1, &owned, &excluded) {
+            out.traces.push(trace.clone());
+        } else {
+            out.traces
+                .extend(held(std::slice::from_ref(trace), &keep_plain));
+        }
+    }
     for stroke in &plain.strokes {
         if stroke_excluded(&stroke.path, &owned, &excluded) {
             out.strokes.push(stroke.clone());

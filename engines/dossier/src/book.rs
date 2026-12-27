@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::drawing::Drawing;
 use super::page::Page;
 use super::piece::{Cell, Piece, Role, Run, Table};
@@ -13,6 +15,7 @@ pub(super) struct Book<'p, 'd> {
     section: usize,
     tables: usize,
     figures: usize,
+    pub(super) signs: BTreeMap<String, String>,
 }
 
 const CUTS: [&str; 12] = [
@@ -143,6 +146,7 @@ impl<'p, 'd> Book<'p, 'd> {
         Self {
             page,
             pieces: Vec::new(),
+            signs: BTreeMap::new(),
             docs: Vec::new(),
             chapter: 0,
             folded: false,

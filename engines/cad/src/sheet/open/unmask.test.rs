@@ -433,3 +433,68 @@ fn unmask_preserves_excluded_key_seated_in_shaft_pocket() {
         "unmasked shaft stroke should still be clipped"
     );
 }
+
+#[test]
+fn an_uncut_part_is_known_only_inside_its_own_patch() {
+    let outline = Outline::polygon(&[(-15.0, 10.0), (15.0, 10.0), (15.0, 40.0), (-15.0, 40.0)]);
+    let wheel = Body {
+        path: "wheel".to_owned(),
+        leaves: vec![Leaf::new(
+            "wheel.body",
+            Shape::Turn {
+                outline,
+                sweep: TAU,
+            },
+            Pose::default(),
+        )],
+    };
+    let camera = Camera::named("front").unwrap();
+    let plane = Plane {
+        at: V3::default(),
+        toward: camera.toward,
+    };
+    let corners = vec![
+        P2::new(0.0, -45.0),
+        P2::new(20.0, -45.0),
+        P2::new(20.0, 45.0),
+        P2::new(0.0, 45.0),
+    ];
+    let reach = Box2::around(corners.iter().copied());
+    let piece = Piece::with_corners(
+        Some(plane),
+        corners.clone(),
+        corners,
+        reach,
+        camera,
+        Vec::new(),
+        "wheel".to_owned(),
+    );
+    let long = Path2::Line(P2::new(-40.0, 25.0), P2::new(40.0, 25.0));
+    let made = |name: &str| Made {
+        strokes: vec![Stroke {
+            ink: Ink::Outline,
+            path: long.clone(),
+        }],
+        cut: Vec::new(),
+        traces: vec![(name.into(), long.clone())],
+        tips: Vec::new(),
+    };
+    let out = unmask(
+        made("inner"),
+        &piece,
+        (&[wheel], &[true]),
+        (&camera, plane),
+        &made("wheel"),
+        1.0,
+    );
+    let reach = |name: &str| -> f64 {
+        let own = out
+            .traces
+            .iter()
+            .filter(|(owner, _)| owner.as_ref() == name);
+        own.map(|(_, path)| path.length()).sum()
+    };
+    assert!(reach("wheel") > 1.0, "{}", reach("wheel"));
+    assert!(reach("wheel") < 79.0, "{}", reach("wheel"));
+    assert!((reach("wheel") + reach("inner") - 80.0).abs() < 0.5);
+}

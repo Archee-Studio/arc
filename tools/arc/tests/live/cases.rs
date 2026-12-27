@@ -91,7 +91,7 @@ fn a_parts_list_moves_turns_copies_goes_and_comes_back() {
             .unwrap();
         let placed = |bytes: &[u8], handle: &str| {
             let mut doc = read(bytes, ext);
-            arc_lift::pictured(&mut doc);
+            arc_drawing::pictured(&mut doc);
             let found = shown(&doc).into_iter().find(|own| hex(own) == handle)?;
             let EntityType::Table(own) = found else {
                 panic!("{found:?}");

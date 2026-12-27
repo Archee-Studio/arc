@@ -599,3 +599,32 @@ fn unrelated_breakout_does_not_erase_bath_level_lines_and_ledger_explains_reason
         front_gaps[0]
     );
 }
+
+#[test]
+fn a_room_filled_to_its_top_has_no_level_line() {
+    let level = super::Medium {
+        of: "room".to_owned(),
+        room: Box3 {
+            low: V3::new(-100.0, -50.0, -80.0),
+            high: V3::new(100.0, 50.0, 20.0),
+        },
+        kind: MediumKind::Liquid,
+        mode: DrawMode::Fill,
+        up: V3::Z,
+        high: 20.0,
+        words: vec![(20.0, "Liquid level".to_owned(), true)],
+        views: None,
+    };
+    let camera = Camera::named("front").unwrap();
+    let lines = level.lines_in(&camera, &[], &[], None, super::LevelInk::Thin);
+    assert!(lines.is_empty());
+    let half = super::Medium {
+        high: -20.0,
+        ..level
+    };
+    assert!(
+        !half
+            .lines_in(&camera, &[], &[], None, super::LevelInk::Thin)
+            .is_empty()
+    );
+}

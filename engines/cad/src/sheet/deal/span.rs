@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
@@ -5,13 +6,15 @@ use arc_solid::{Box3, V3};
 
 use super::super::mate::is_fit_class;
 use super::View;
-use crate::flat::{P2, Path2, Stroke};
-use crate::marks::{Base, Role, Size, Written, shows};
+use crate::flat::{P2, Path2, Stroke, bounds};
+use crate::marks::{Base, Role, Size, Written, crosses, shows};
 use crate::paper::STACK;
 use crate::sheet::draft::round_bbox;
 
 pub(super) const NEAR: f64 = 0.02;
 const CLOSE: f64 = 1e-3;
+pub(super) const DRAWN: f64 = 1e-2;
+const LOOSE: f64 = 0.005;
 
 fn is_fit_word(word: &str) -> bool {
     if word.is_empty() {
@@ -264,6 +267,30 @@ pub(in crate::sheet) fn uncovered(extra: Vec<Size>, existing: &[Size]) -> Vec<Si
         .collect()
 }
 
+pub(in crate::sheet) fn sliced(sizes: &[Size]) -> Vec<Size> {
+    let cut = |size: &&Size| matches!(size, Size::Span { cut: true, base, .. } if base.role != Role::Ring);
+    let mut out: Vec<Size> = sizes.iter().filter(cut).cloned().collect();
+    out.sort_by_key(|size| match size {
+        Size::Span { label, .. } => Reverse(label_rank(label)),
+        _ => Reverse(0),
+    });
+    out
+}
+
+pub(in crate::sheet) fn repeated(views: &mut [View], sizes: &[Size]) {
+    for view in views {
+        let Some(at) = view.at else { continue };
+        for size in sizes {
+            let seen = crosses(size, at)
+                && within(view, size, DRAWN)
+                && shows(size, &view.camera, &view.name) > 0;
+            if seen && !view.sizes.iter().any(|known| same_span(known, size)) {
+                view.sizes.push(size.clone());
+            }
+        }
+    }
+}
+
 pub(super) fn dedup(sizes: &mut Vec<Size>) {
     let mut keep: Vec<Size> = Vec::with_capacity(sizes.len());
     let mut index = SpanIndex::default();
@@ -383,6 +410,65 @@ fn same(size: &Size, wanted: f64) -> bool {
     matches!(size, Size::Span { value, .. } | Size::Round { value, .. } if (value - wanted).abs() < NEAR)
 }
 
+pub(super) fn removed(view: &View, size: &Size) -> bool {
+    let Size::Span { around, .. } = size else {
+        return false;
+    };
+    let mut full = view.planes.iter().filter(|(_, part)| part.is_none());
+    full.any(|(plane, _)| plane.clears(around))
+}
+
+pub(super) fn unringed(view: &View, size: &Size) -> bool {
+    let Size::Round {
+        from, to, r, label, ..
+    } = size
+    else {
+        return false;
+    };
+    let at = view.camera.flat(*from);
+    let ring = |path: &Path2| match path {
+        Path2::Arc { center, radius, .. } => center.to(at) < NEAR && (radius - r).abs() < NEAR,
+        _ => false,
+    };
+    let bare = label.rsplit("x ").next();
+    bare.is_some_and(|own| own.starts_with('\u{2300}'))
+        && view.camera.flat(*to).to(at) < NEAR
+        && !view.strokes.iter().any(|stroke| ring(&stroke.path))
+}
+
+pub(super) fn loose(size: &Size) -> f64 {
+    match size {
+        Size::Span { value, .. } => DRAWN.max(value * LOOSE),
+        _ => DRAWN,
+    }
+}
+
+pub(super) fn within(view: &View, size: &Size, spare: f64) -> bool {
+    let Size::Span {
+        a, b, cut: false, ..
+    } = size
+    else {
+        return true;
+    };
+    let (a, b) = (view.camera.flat(*a), view.camera.flat(*b));
+    let slack = |from: f64, to: f64| {
+        if (from - to).abs() < 1e-6 {
+            f64::MAX
+        } else {
+            spare
+        }
+    };
+    let (wide, high) = (slack(a.x, b.x), slack(a.y, b.y));
+    bounds(&view.strokes).is_some_and(|area| {
+        [a, b].iter().all(|p| {
+            p.x > area.low.x - wide
+                && p.x < area.high.x + wide
+                && p.y > area.low.y - high
+                && p.y < area.high.y + high
+        })
+    })
+}
+
 pub(in crate::sheet) fn whole(views: &mut [View], reach: &Box3, written: &Written) -> Vec<String> {
     let mut lost = Vec::new();
     let size = reach.size();
@@ -416,6 +502,7 @@ pub(in crate::sheet) fn whole(views: &mut [View], reach: &Box3, written: &Writte
                     && !view.name.starts_with("partial ")
                     && view.at.is_none()
                     && view.fold.is_none()
+                    && within(view, &size, loose(&size))
             })
             .map(|view| (shows(&size, &view.camera, &view.name), view))
             .filter(|(score, _)| *score > 0)

@@ -4,8 +4,8 @@ use acadrust::entities::{Viewport, ViewportStatusFlags};
 use acadrust::objects::ObjectType;
 use acadrust::{CadDocument, DwgWriter, DxfWriter, EntityType, Handle, Vector2, Vector3};
 
-use super::setup::{layers, lines, set_layout_props, start};
-use super::{Made, Writer, dedup, dwg, dxf, group, order, origin};
+use super::setup::{layers, lines, measured_as, set_layout_props, start};
+use super::{Grid, Made, Writer, dwg, dxf, group, order, origin};
 use crate::flat::{Box2, P2};
 use crate::paper::{Drawing, Item, Sheet, turned};
 
@@ -13,15 +13,35 @@ const fn corner(x: f64, y: f64) -> Vector3 {
     Vector3::new(x, y, 0.0)
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Leaf<'s> {
+    pub name: &'s str,
+    pub sheet: &'s Sheet,
+}
+
+const GAP: f64 = 100.0;
+
 fn unique_name(raw: &str, used: &mut Vec<String>) -> String {
-    let base = if raw.trim().is_empty() {
-        "Sheet"
-    } else {
-        raw.trim()
+    let banned = |c: char| {
+        if "<>/\\\":;?*|,=`".contains(c) {
+            '_'
+        } else {
+            c
+        }
     };
-    let mut candidate = base.to_owned();
+    let base: String = raw.trim().chars().map(banned).take(200).collect();
+    let base = if base.is_empty() {
+        "Sheet".to_owned()
+    } else {
+        base
+    };
+    let mut candidate = base.clone();
     let mut suffix = 2_usize;
-    while used.contains(&candidate) {
+    while candidate.eq_ignore_ascii_case("Model")
+        || used
+            .iter()
+            .any(|own| own.to_lowercase() == candidate.to_lowercase())
+    {
         candidate = format!("{base}_{suffix}");
         suffix += 1;
     }
@@ -82,7 +102,7 @@ fn attach_layout(
                     }
                     ObjectType::Layout(layout) if layout.name == "Layout1" => {
                         handle = layout.block_record;
-                        set_layout_props(layout, name, wide, high);
+                        set_layout_props(layout, (name, &sheet.name), wide, high);
                     }
                     _ => {}
                 }
@@ -103,7 +123,7 @@ fn attach_layout(
             if let Some(ObjectType::Layout(layout)) = doc.objects.get_mut(&layout_handle) {
                 br_handle = layout.block_record;
                 vp1_handle = layout.viewport;
-                set_layout_props(layout, name, wide, high);
+                set_layout_props(layout, (name, &sheet.name), wide, high);
             }
             if let Some(EntityType::Viewport(vp)) = doc.get_entity_mut(vp1_handle) {
                 (vp.center, vp.view_center) = (middle, middle);
@@ -140,34 +160,21 @@ fn dxf_comment(bytes: &mut Vec<u8>, source: &str) {
     }
 }
 
-fn build_set(sheets: &[Sheet]) -> Made<CadDocument> {
-    let Some(first) = sheets.first() else {
+fn build_set(leaves: &[Leaf<'_>]) -> Made<CadDocument> {
+    let Some(first) = leaves.first().map(|leaf| leaf.sheet) else {
         return Err("cannot export an empty sheet set".to_owned());
     };
-    if sheets.len() == 1 {
-        return super::build(first);
-    }
     let mut doc = start(first)?;
-    for sheet in sheets.iter().skip(1) {
-        lines(&mut doc, &sheet.look)?;
-        layers(&mut doc, sheet)?;
+    for leaf in leaves.iter().skip(1) {
+        lines(&mut doc, &leaf.sheet.look)?;
+        layers(&mut doc, leaf.sheet)?;
     }
-    let mut writer = Writer {
-        doc,
-        grid: super::Grid::default(),
-        blocks: 0,
-        tables: 0,
-        kept: Vec::new(),
-        size: 1.0 / first.scale,
-        look: first.look.clone(),
-        held: group::Held::default(),
-        steer: super::Steer::default(),
-    };
+    let mut writer = Writer::new(doc, first);
     let mut used = Vec::new();
     let mut offset_x = 0.0_f64;
     let mut overall: Option<Box2> = None;
-    let mut source: Option<String> = None;
-    for (idx, sheet) in sheets.iter().enumerate() {
+    for (idx, leaf) in leaves.iter().enumerate() {
+        let sheet = leaf.sheet;
         let size = 1.0 / sheet.scale;
         let model_w = sheet.width * size;
         let model_h = sheet.height * size;
@@ -178,48 +185,27 @@ fn build_set(sheets: &[Sheet]) -> Made<CadDocument> {
             .map(|item| turned(item, 0.0, by))
             .collect();
         writer.size = size;
+        writer.line = first.scale / sheet.scale;
+        writer.arrow = sheet.arrow;
+        (writer.style, writer.dotted) = measured_as(&mut writer.doc, sheet)?;
         writer.look = sheet.look.clone();
         writer.held = group::Held::default();
-        writer.grid = super::Grid::default();
-        let steps = dedup::plan(&shifted, size);
-        let skip_parens = order::skip_redundant_parens(&shifted);
-        let last = |item: &Item| matches!(item, Item::Dim(_) | Item::Hatch(_));
-        for ((item, (skip, role)), drop_paren) in shifted.iter().zip(&steps).zip(&skip_parens) {
-            if !last(item) && !skip && !drop_paren {
-                match item {
-                    Item::Stroke(stroke) => writer.stroke(stroke, None, *role)?,
-                    _ => writer.item(item, None)?,
-                }
-            }
-        }
-        for item in shifted.iter().filter(|item| last(item)) {
-            writer.item(item, None)?;
-        }
-        let parts = shifted_parts(&sheet.parts, by);
-        group::groups(&mut writer.doc, &parts, &writer.held);
-        let name = unique_name(&sheet.name, &mut used);
+        writer.grid = Grid::default();
+        writer.model(&shifted, &shifted_parts(&sheet.parts, by))?;
+        let name = unique_name(leaf.name, &mut used);
         let slot = if idx == 0 {
             LayoutSlot::First
         } else {
             LayoutSlot::Extra
         };
         let owner = attach_layout(&mut writer.doc, sheet, &name, offset_x, slot)?;
-        writer.size = 1.0;
-        let skip_frame = order::skip_redundant_parens(&sheet.frame);
-        for (item, drop_paren) in sheet.frame.iter().zip(&skip_frame) {
-            if !drop_paren {
-                writer.item(item, Some(owner))?;
-            }
-        }
+        writer.frame(sheet, owner)?;
         let span = Box2 {
             low: P2::new(offset_x, 0.0),
             high: P2::new(offset_x + model_w, model_h),
         };
         overall = Some(overall.map_or(span, |acc| acc.joined(span)));
-        if source.is_none() {
-            source.clone_from(&sheet.source);
-        }
-        offset_x += model_w + 100.0_f64.max(model_w * 0.1);
+        offset_x = ((span.high.x + GAP.max(model_w * 0.1)) / GAP).ceil() * GAP;
     }
     if let Some(area) = overall {
         writer.doc.header.model_space_extents_min = corner(area.low.x, area.low.y);
@@ -238,19 +224,23 @@ fn build_set(sheets: &[Sheet]) -> Made<CadDocument> {
     writer.doc.header.paper_space_extents_max = corner(first.width, first.height);
     writer.doc.header.paper_space_limits_max = Vector2::new(first.width, first.height);
     order::apply_draw_order(&mut writer.doc);
-    origin::keep(&mut writer.doc, source.as_deref());
+    origin::keep(&mut writer.doc, source(leaves));
     Ok(writer.doc)
 }
 
-pub fn dxf_set(sheets: &[Sheet]) -> Result<Vec<u8>, String> {
-    if let [single] = sheets {
-        return dxf(single);
+fn source<'s>(leaves: &[Leaf<'s>]) -> Option<&'s str> {
+    leaves.iter().find_map(|leaf| leaf.sheet.source.as_deref())
+}
+
+pub fn dxf_set(leaves: &[Leaf<'_>]) -> Result<Vec<u8>, String> {
+    if let [single] = leaves {
+        return dxf(single.sheet);
     }
-    let doc = build_set(sheets)?;
+    let doc = build_set(leaves)?;
     let body = DxfWriter::new(&doc)
         .write_to_vec()
         .map_err(|err| err.to_string())?;
-    let Some(source) = sheets.iter().find_map(|s| s.source.as_deref()) else {
+    let Some(source) = source(leaves) else {
         return Ok(body);
     };
     let mut out = Vec::with_capacity(source.len() + 16 + body.len());
@@ -259,12 +249,12 @@ pub fn dxf_set(sheets: &[Sheet]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-pub fn dwg_set(sheets: &[Sheet]) -> Result<Vec<u8>, String> {
-    if let [single] = sheets {
-        return dwg(single);
+pub fn dwg_set(leaves: &[Leaf<'_>]) -> Result<Vec<u8>, String> {
+    if let [single] = leaves {
+        return dwg(single.sheet);
     }
-    let mut doc = build_set(sheets)?;
-    if let Some(source) = sheets.iter().find_map(|s| s.source.as_deref()) {
+    let mut doc = build_set(leaves)?;
+    if let Some(source) = source(leaves) {
         source.clone_into(&mut doc.summary_info.keywords);
     }
     let mut out = Cursor::new(Vec::new());

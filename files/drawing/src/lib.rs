@@ -39,7 +39,7 @@ pub use page::{Page, Row};
 pub use pdf::page_count;
 pub use plot::{
     CloseUp, Opening, Picture, Plotted, Space, Stacked, close_up, frame_width, lined, picture,
-    plot, scene, scene_of, space, stacked, worded,
+    plot, plots, scene, scene_of, space, stacked, worded,
 };
 pub use probe::{Entry, Probe, ask as probe};
 pub use put::{Piece, Placed, Stuck, put};

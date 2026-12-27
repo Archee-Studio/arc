@@ -219,14 +219,13 @@ fn one_card(shelf: &Shelf, part: &Part) -> String {
 }
 
 fn filter_card(file: &str, names: &[String], text: &str, like: &[String]) -> Outcome {
-    let terms = crate::show::read::match_terms(like);
+    let terms = crate::show::read::Words::new(like);
     if terms.is_empty() {
         return Ok((text.to_owned(), true));
     }
     let mut out = String::new();
     for line in text.lines() {
-        let lower = line.to_lowercase();
-        if terms.iter().any(|term| lower.contains(term.as_str())) {
+        if terms.hit(line) {
             out.line(format_args!("{line}"));
         }
     }

@@ -5,7 +5,7 @@ use arc_drawing::{Balloon, Frame, Hold, areas, labels};
 
 use crate::change::act::{only, taken};
 use crate::change::give::Given;
-use crate::change::text::balloon::{closed, place};
+use crate::change::text::balloon::{closed, place, stack};
 use crate::change::want::{self, Done};
 
 const REACH: f64 = 60.0;
@@ -151,7 +151,10 @@ pub(in crate::change) fn align(
     });
     let labels = labels(doc);
     let holds: Vec<Hold> = labels.balloons.iter().map(|own| own.hold).collect();
-    let (groups, areas) = groups(doc, chosen);
+    let (chosen, tied): (Vec<Handle>, Vec<Handle>) = chosen
+        .iter()
+        .partition(|key| stack(&labels.balloons, **key).is_empty());
+    let (groups, areas) = groups(doc, &chosen);
     let others = labels
         .balloons
         .iter()
@@ -164,6 +167,13 @@ pub(in crate::change) fn align(
     };
     let mut held: Vec<Frame> = others.map(|own| box_of(own, own.at)).collect();
     let mut said: Vec<String> = closed(&labels).into_iter().collect();
+    said.extend(tied.iter().map(|key| {
+        let own: Vec<String> = stack(&labels.balloons, *key)
+            .iter()
+            .map(|own| own.number.to_string())
+            .collect();
+        format!("numbers {} stay: they share one leader", own.join(", "))
+    }));
     for group in groups {
         let Some(first) = group.own.first() else {
             continue;

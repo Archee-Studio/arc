@@ -2,7 +2,7 @@
 
 Choose once, in this order, then write it. Arc does line types, scale, hatch, arrows, counts and layout; `arc --skill sheet` has every hint, including `Steer` (`view`, `side`, `layer`) on `cad.marks`, `cad.dims` and `cad.layer` to steer annotations without raw coordinates. Then the last look.
 
-`arc render FILE --part frame.post --to dxf,pdf -o outputs/post.dxf` writes one installed part's DXF and its PDF from one solve: take the instance path from `arc read FILE`, and the title and table from that instance. The report: `arc --skill calc dossier`. Check the exported pages against the brief; refresh affected files after edits.
+`arc render FILE --part frame.post --to dxf,pdf -o outputs/post.dxf` writes one installed part's DXF and its PDF from one solve: take the instance path from `arc read FILE`, and the title and table from that instance. A set, such as "the detail drawings" in one file: `arc render FILE --part drive.shaft,drive.wheel.rim --to dxf,pdf -o details.dxf` gives a layout and a PDF page per part, numbered `1/2`, `2/2`; never merge DXF files by script. The report: `arc --skill calc dossier`. Check the exported pages against the brief; refresh affected files after edits.
 
 ## 1. Who reads it, and what must they decide
 
@@ -144,5 +144,6 @@ Places are drawing units as stored in the file; every row has its layer, layout 
 | units, limits, layouts, paper, counts | `arc read SHEET.dxf extents` |
 | views, sizes and notes inside a view | `arc read SHEET.dxf views`, `view1`, `view1@40,20,5` |
 | the whole sheet with a handle on everything: views, groups by name, sizes and the edges they end on, leaders, parts list rows | `arc read SHEET.dxf sheet`, then `sheet.part=NAME`, `sheet.layer=NAME`, `sheet@X,Y,R`, `sheet.handles=2A,2B`; `--layout Model` for another layout |
+| one sheet of a set by itself | `arc read SET.dxf views --layout NAME`; `arc verify SET.dxf` checks every sheet, `arc render SET.dxf --to pdf` prints every sheet |
 | how a region looks | `arc render SHEET.dxf --view view1@40,20,30 --to png` |
 | page count or text of the PDF | the PDF is plotted from the DXF: read the DXF |

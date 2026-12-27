@@ -9,7 +9,8 @@ use acadrust::entities::EntityType;
 use acadrust::objects::ObjectType;
 use acadrust::{CadDocument, DxfReader, DxfVersion, DxfWriter, LineWeight};
 use arc_cad::{
-    Anchor, Ink, Item, Sheet, Words, compose, dwg, dwg_set, dxf, dxf_set, origin, pdf, png, svg,
+    Anchor, Ink, Item, Leaf, Sheet, Words, compose, dwg, dwg_set, dxf, dxf_set, origin, pdf,
+    pdf_set, png, svg,
 };
 use arc_design::{Design, Library, bodies, design};
 use arc_solid::Body;
@@ -222,18 +223,54 @@ fn multi_layout_sheet_set_roundtrips_dxf_and_dwg() {
         anchor: Anchor::Left,
         ink: Ink::Text,
     }));
-    let sheets = [s1.clone(), s2];
+    let sheets = [("A3", &s1), ("A4", &s2)].map(|(name, sheet)| Leaf { name, sheet });
     let (dxf_b, dwg_b) = (dxf_set(&sheets).unwrap(), dwg_set(&sheets).unwrap());
     assert!(dwg_b.starts_with(b"AC1032"));
-    assert_eq!(
-        dxf_set(std::slice::from_ref(&s1)).unwrap(),
-        dxf(&s1).unwrap()
-    );
-    assert!(
-        dwg_set(std::slice::from_ref(&s1))
-            .unwrap()
-            .starts_with(b"AC1032")
-    );
+    assert_eq!(dxf_set(&sheets[..1]).unwrap(), dxf(&s1).unwrap());
+    assert!(dwg_set(&sheets[..1]).unwrap().starts_with(b"AC1032"));
     check_layouts("DXF", &read_dxf(dxf_b));
     check_layouts("DWG", &read_dwg(dwg_b));
+}
+
+#[test]
+fn a_set_keeps_the_scale_of_every_sheet() {
+    let part = "part one {\n  body = block { length = SIZE mm, width = 40 mm, height = 30 mm }\n  cad = { title = { number = \"S-1\" } }\n}\n";
+    let sheets = ["60", "2000"].map(|size| {
+        let (built, made) = load(&part.replace("SIZE", size));
+        compose(&built, &made, &|| Vec::new()).0
+    });
+    let [near, far] = &sheets;
+    assert!((near.scale - far.scale).abs() > 0.1);
+    let leaves = [("one", near), ("two", far)].map(|(name, sheet)| Leaf { name, sheet });
+    let set = dxf_set(&leaves).unwrap();
+    for doc in [read_dxf(set), read_dwg(dwg_set(&leaves).unwrap())] {
+        let mut found: Vec<f64> = Vec::new();
+        for own in doc.model_space_entities() {
+            if let EntityType::Dimension(own) = own {
+                let style = doc.dim_styles.get(&own.base().style_name).unwrap();
+                found.push(style.dimscale);
+            }
+        }
+        for sheet in &sheets {
+            let wanted = 1.0 / sheet.scale;
+            assert!(
+                found.iter().any(|own| (own - wanted).abs() < 1e-6),
+                "{found:?} {wanted}"
+            );
+        }
+        let mut names: Vec<&str> = doc
+            .objects
+            .values()
+            .filter_map(|own| match own {
+                ObjectType::Layout(own) if own.name != "Model" => Some(own.name.as_str()),
+                _ => None,
+            })
+            .collect();
+        names.sort_unstable();
+        assert_eq!(names, ["one", "two"]);
+    }
+    let sheets = [near, far];
+    let pdf = pdf_set(&sheets).unwrap();
+    let boxes = String::from_utf8_lossy(&pdf).matches("/MediaBox").count();
+    assert_eq!(boxes, 2);
 }

@@ -284,16 +284,38 @@ pub fn pdf_plot(sheet: &Plot) -> Result<Vec<u8>, String> {
     pdf_plot_colored(sheet, &[])
 }
 
+pub fn pdf_plots(sheets: &[&Plot]) -> Result<Vec<u8>, String> {
+    let bare: Vec<Page<'_>> = sheets.iter().map(|sheet| (*sheet, [].as_slice())).collect();
+    paged(&bare)
+}
+
+pub fn pdf_set(sheets: &[&Sheet]) -> Result<Vec<u8>, String> {
+    let plots: Vec<Plot> = sheets.iter().map(|sheet| Plot::of(sheet)).collect();
+    let tints = sheets.iter().map(|sheet| sheet.look.shade_tints());
+    let pages: Vec<Page<'_>> = plots.iter().zip(tints).collect();
+    paged(&pages)
+}
+
 pub(crate) fn pdf_plot_colored(sheet: &Plot, tints: &[[f32; 3]]) -> Result<Vec<u8>, String> {
-    let font = Font::shared()?;
-    let mut used = BTreeMap::new();
-    let content = drawn(sheet, tints, font, &mut used).finish();
-    let mut pdf = Pdf::new();
-    let [root, tree, page, ink, about] = [1, 2, 3, 4, 5].map(Ref::new);
-    let fonts = [6, 7, 8, 9, 10].map(Ref::new);
-    let ocgs = [11, 12, 13, 14].map(Ref::new);
-    write_catalog(&mut pdf, root, tree, ocgs);
-    pdf.pages(tree).kids([page]).count(1);
+    paged(&[(sheet, tints)])
+}
+
+type Page<'p> = (&'p Plot, &'p [[f32; 3]]);
+
+fn page_refs(count: usize) -> Vec<[Ref; 2]> {
+    let first = [Ref::new(3), Ref::new(4)];
+    let mut more = Ref::new(15);
+    let rest = (1..count).map(|_| [more.bump(), more.bump()]);
+    std::iter::once(first).chain(rest).collect()
+}
+
+fn leaf(
+    pdf: &mut Pdf,
+    sheet: &Plot,
+    tree: Ref,
+    [page, ink]: [Ref; 2],
+    (font, ocgs): (Ref, [Ref; 4]),
+) {
     let size = |side: f64| small(side * POINT);
     let bounds = Rect::new(0.0, 0.0, size(sheet.width), size(sheet.height));
     let mut one = pdf.page(page);
@@ -304,7 +326,7 @@ pub(crate) fn pdf_plot_colored(sheet: &Plot, tints: &[[f32; 3]]) -> Result<Vec<u
         .contents(ink);
     {
         let mut resources = one.resources();
-        resources.fonts().pair(Name(b"F"), fonts[0]);
+        resources.fonts().pair(Name(b"F"), font);
         let mut props = resources.insert(Name(b"Properties")).dict();
         for (ocg_ref, (name, _)) in ocgs.iter().zip(LAYERS) {
             props.pair(name, *ocg_ref);
@@ -313,13 +335,40 @@ pub(crate) fn pdf_plot_colored(sheet: &Plot, tints: &[[f32; 3]]) -> Result<Vec<u
         resources.finish();
     }
     one.finish();
+}
+
+fn paged(pages: &[Page<'_>]) -> Result<Vec<u8>, String> {
+    let Some((sheet, _)) = pages.first() else {
+        return Err("a PDF needs a sheet\n".to_owned());
+    };
+    let font = Font::shared()?;
+    let mut used = BTreeMap::new();
+    let contents: Vec<_> = pages
+        .iter()
+        .map(|(sheet, tints)| drawn(sheet, tints, font, &mut used).finish())
+        .collect();
+    let mut pdf = Pdf::new();
+    let [root, tree, about] = [1, 2, 5].map(Ref::new);
+    let fonts = [6, 7, 8, 9, 10].map(Ref::new);
+    let ocgs = [11, 12, 13, 14].map(Ref::new);
+    let refs = page_refs(pages.len());
+    write_catalog(&mut pdf, root, tree, ocgs);
+    let count = i32::try_from(pages.len()).map_err(|err| format!("{err}\n"))?;
+    pdf.pages(tree)
+        .kids(refs.iter().map(|[page, _]| *page))
+        .count(count);
+    for ((sheet, _), refs) in pages.iter().zip(&refs) {
+        leaf(&mut pdf, sheet, tree, *refs, (fonts[0], ocgs));
+    }
     for (ocg_ref, (_, label)) in ocgs.iter().zip(LAYERS) {
         let mut dict = pdf.indirect(*ocg_ref).dict();
         dict.pair(Name(b"Type"), Name(b"OCG"));
         dict.pair(Name(b"Name"), TextStr(label));
         dict.finish();
     }
-    pdf.stream(ink, &content);
+    for (content, [_, ink]) in contents.iter().zip(&refs) {
+        pdf.stream(*ink, content);
+    }
     let title = sheet
         .source
         .as_deref()

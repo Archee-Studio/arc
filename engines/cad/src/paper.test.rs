@@ -1,4 +1,4 @@
-use super::{Anchor, STACK, Words, fit_dash, halo_width};
+use super::{Anchor, Dim, STACK, Spot, Words, fit_dash, halo_width};
 use crate::flat::{Ink, P2};
 
 #[test]
@@ -115,4 +115,67 @@ fn wide_accounts_for_slashed_o_and_vietnamese_uppercase_and_unpaired_stack() {
     };
     let joined: String = broken.split().into_iter().map(|w| w.text).collect();
     assert!(joined.contains("+0.02"), "got {joined:?}");
+}
+
+#[test]
+fn a_size_text_set_far_from_its_arrows_stays_joined_by_the_line() {
+    let at = |x: f64, y: f64| P2::new(x, y);
+    let dim = Dim {
+        a: at(100.0, 0.0),
+        b: at(108.0, 0.0),
+        line: at(0.0, 10.0),
+        turn: 0.0,
+        label: "20 N9/h9".to_owned(),
+        value: 8.0,
+        bare: false,
+        slide: 0.0,
+        spot: Some(Box::new(Spot {
+            starts: (at(100.0, 0.0), at(108.0, 0.0)),
+            ends: Some((at(97.0, 10.0), at(111.0, 10.0))),
+            text: Some(at(40.0, 10.0)),
+            turn: None,
+            out: Some(true),
+            past: 1.0,
+            height: 3.5,
+            arrow: 2.5,
+        })),
+        layer: None,
+    };
+    let reach = dim
+        .lines()
+        .iter()
+        .map(|(from, to)| from.x.min(to.x))
+        .fold(f64::MAX, f64::min);
+    assert!(reach < 40.0, "{reach}");
+}
+
+#[test]
+fn a_size_text_set_beside_a_vertical_line_gets_a_lead_to_it() {
+    let at = |x: f64, y: f64| P2::new(x, y);
+    let dim = Dim {
+        a: at(100.0, 0.0),
+        b: at(100.0, 8.0),
+        line: at(90.0, 0.0),
+        turn: std::f64::consts::FRAC_PI_2,
+        label: "8 JS9/h9".to_owned(),
+        value: 8.0,
+        bare: false,
+        slide: 0.0,
+        spot: Some(Box::new(Spot {
+            starts: (at(100.0, 0.0), at(100.0, 8.0)),
+            ends: None,
+            text: Some(at(30.0, 4.0)),
+            turn: Some(0.0),
+            out: Some(true),
+            past: 1.0,
+            height: 3.5,
+            arrow: 2.5,
+        })),
+        layer: None,
+    };
+    let lead = dim
+        .lines()
+        .into_iter()
+        .any(|(from, to)| from.x.min(to.x) < 60.0 && from.x.max(to.x) > 80.0);
+    assert!(lead);
 }

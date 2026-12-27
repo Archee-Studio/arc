@@ -2,7 +2,7 @@ use super::place::{apart, collide, spot, within};
 use super::{Cell, arrange};
 use crate::clash::Page;
 use crate::flat::{Box2, Ink, P2, Path2, Stroke};
-use crate::paper::{Dim, Item};
+use crate::paper::{Dim, Hatch, Item};
 use crate::sheet::side::{Block, Span};
 use crate::standard::Margins;
 
@@ -455,4 +455,107 @@ fn space_rows_steps_past_a_text_plate_instead_of_crossing_it() {
             "dim line crossed obstacle plate: {item:?}"
         );
     }
+}
+
+#[test]
+fn two_fit_texts_on_one_shaft_keep_air_between_them() {
+    let ring = |area: Box2| {
+        let (low, high) = (area.low, area.high);
+        [low, P2::new(high.x, low.y), high, P2::new(low.x, high.y)]
+            .map(|p| (p, 0.0))
+            .to_vec()
+    };
+    let hatch = |area: Box2| {
+        Item::Hatch(Hatch {
+            loops: vec![ring(area)],
+            turn: std::f64::consts::FRAC_PI_4,
+            gap: 2.5,
+            cross: false,
+            phase: 0.0,
+            origin: P2::default(),
+        })
+    };
+    let line = |x: f64, ink: Ink| {
+        Item::Stroke(Stroke {
+            ink,
+            path: Path2::Line(P2::new(x, -14.0), P2::new(x, 18.0)),
+        })
+    };
+    let dim = |label: &str, (from, to): (f64, f64), (y, start): (f64, f64), slide: f64| {
+        Item::Dim(Dim {
+            a: P2::new(from, start),
+            b: P2::new(to, start),
+            line: P2::new(from, y),
+            turn: 0.0,
+            label: label.to_owned(),
+            value: to - from,
+            bare: false,
+            slide,
+            spot: None,
+            layer: None,
+        })
+    };
+    let mut near = Vec::new();
+    for tenth in (80..=120).step_by(2) {
+        let up = f64::from(tenth) / 10.0;
+        let mut items = vec![
+            hatch(rect(-60.0, -20.0, 0.0, 20.0)),
+            hatch(rect(52.0, -20.0, 112.0, 20.0)),
+            line(19.6, Ink::Outline),
+            line(32.4, Ink::Outline),
+            line(26.0, Ink::Center),
+            dim("\u{2300}130 H7/k6", (0.0, 52.0), (0.0, -1.0), 46.4),
+            dim("32 N9/h9", (19.6, 32.4), (up, up + 6.0), 0.0),
+            dim("32 JS9/h9", (19.6, 32.4), (-11.5, -12.5), 0.0),
+        ];
+        super::space_rows(&mut items, 3.5, rect(-100.0, -100.0, 200.0, 100.0));
+        let mut page = Page::default();
+        for item in &items {
+            if let Item::Dim(dim) = item {
+                page.add(&Item::Words(dim.words()));
+            }
+        }
+        let mut rest = page.plates.as_slice();
+        while let [one, others @ ..] = rest {
+            if others.iter().any(|other| one.meets_with(other, -0.5)) {
+                near.push(up);
+            }
+            rest = others;
+        }
+    }
+    assert!(
+        near.is_empty(),
+        "texts touch with rows this far apart: {near:?}"
+    );
+}
+
+#[test]
+fn a_size_text_that_moves_along_its_line_stays_off_the_line() {
+    let dim = |label: &str, (from, to): (f64, f64), y: f64| {
+        Item::Dim(Dim {
+            a: P2::new(from, y),
+            b: P2::new(to, y),
+            line: P2::new(from, y),
+            turn: 0.0,
+            label: label.to_owned(),
+            value: to - from,
+            bare: false,
+            slide: 0.0,
+            spot: None,
+            layer: None,
+        })
+    };
+    let post = Item::Stroke(Stroke {
+        ink: Ink::Outline,
+        path: Path2::Line(P2::new(30.0, -4.0), P2::new(30.0, 20.0)),
+    });
+    let mut items = vec![post, dim("\u{2300}60 H7/k6", (0.0, 60.0), 0.0)];
+    super::space_rows(&mut items, 3.5, rect(-100.0, -100.0, 200.0, 100.0));
+    let moved = items.iter().find_map(|item| match item {
+        Item::Dim(dim) => Some(dim.words()),
+        _ => None,
+    });
+    let words = moved.unwrap();
+    assert!((words.at.x - 30.0).abs() > 5.0, "{words:?}");
+    assert!((words.at.y - 1.0).abs() < 1e-6, "{words:?}");
 }

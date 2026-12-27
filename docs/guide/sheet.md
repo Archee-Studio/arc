@@ -10,13 +10,13 @@ Order: complete sheet first, then layout. `arc verify` ends with `sheets:` listi
 
 - The first shape's axis runs left-right.
 - A single piece shows each size once: holes from the edge or face your numbers start at, then pitch. `arc search dimension` or `arc search left view` shows the hint to change it.
-- An assembly shows overall size, centre distances, shaft height, foot holes, shaft ends, the fit where two parts meet (`40 mm H7` on `40 mm k6` gives `⌀40 H7/k6`), part numbers and a parts list, cut open where an outside view hides a part or fit. `cad = { dims = ["across"] }` on it or a part adds the other distances.
-- `--part stool.seat` draws one piece, `--parts --out out` the assembly and every made part, the same sheets.
+- An assembly shows overall size, centre distances, shaft height, foot holes, shaft ends, the fit where two parts meet (`40 mm H7` on `40 mm k6` gives `⌀40 H7/k6`), part numbers and a parts list, cut open where an outside view hides a part or fit. `cad = { dims = ["across"] }` on it or a part adds the other distances. A missing overall size or round fit on an assembly is an `error:` line: the files are written, and `arc render` exits 1.
+- `--part stool.seat` draws one piece, `--parts --out out` the assembly and every made part, the same sheets; `--part a,b,c -o set.dxf` those parts as one file.
 - A thin plate is drawn on its face, thickness as the note `t = 8`. Equal copies get one size and a count.
 
 ## Part sheets
 
-`arc render FILE --parts --out out` is the one call for a full set. Each made part, also one from `std`, gets a finished sheet; bought parts (those with a `code`) get none.
+`arc render FILE --parts --out out` is the one call for all sheets, a file each; `--part a,b --to dxf,pdf -o set.dxf` puts chosen parts in one DXF (a layout each) and one PDF (a page each). Each made part, also one from `std`, gets a finished sheet; bought parts (those with a `code`) get none.
 
 Canonical `cad.sheets` recipe (prefer `of`, `heat`, `title = { number }`; aliases `part`/`treatment`/`number` work, duplicates emit `Gap`):
 
@@ -27,7 +27,6 @@ cad = {
     of = "line.wheel", name = "Output gear", material = "C45", accuracy = "8"
     heat = "240 to 280 HB", scale = 0.5, sheet = "A2", views = ["section"]
     details = [{ of = "body", view = "right", r = 85 mm, scale = 0.5, boundary = "none" }]
-    title = { number = "01" }
     marks = [{ datum = "A", face = "body.bore" }, { ra = 0.8, machined = true, face = "body.bore" }]
     dims = [{ diameter = "body", say = "<> H7" }]
     tables = [{ title = "NOTES", place = "top right", rows = [["Module", "4 mm"]] }]
@@ -36,9 +35,10 @@ cad = {
 }
 ```
 
-- From the assembly, unless the part says otherwise: standard, language, general tolerance, roughness, style, project and signatures, and the drawing number: the assembly's `HGTC-17-07-00` makes the sheet of the third made part `HGTC-17-07-03` (`arc render FILE --parts` order).
+- From the assembly, unless the part says otherwise: standard, language, general tolerance, roughness, style, project and signatures, and the drawing number: the assembly's `HGTC-17-07-00` makes the sheet of the third made part `HGTC-17-07-03` (`arc render FILE --parts` order). Type `title = { number }` only for a number you were given; a made-up one contradicts the parts list.
 - From the part: limits beside each fit, Ra on each fitted face, key slot limits, the tooth data table of a gear, bevel gear, worm or worm wheel, hardness and accuracy grade its strength sum used, radius and draft of a std casting, material, its count and mass where the title block has a place.
-- What no value gives is listed with its fix, never made up. Write it once on the assembly: `cad = { sheets = [{ of = "line.shaft", name = "Input shaft", heat = "241 to 286 HB", accuracy = "8", title = { number = "01" } }] }`; a row takes any sheet hint (unique `name` per part).
+- A part sheet counts on from the assembly number by its place in the parts list; a bare count such as `01` gives way to it, a full number of your own stays.
+- What no value gives is listed with its fix, never made up. Write it once on the assembly: `cad = { sheets = [{ of = "line.shaft", name = "Input shaft", heat = "241 to 286 HB", accuracy = "8" }] }`; a row takes any sheet hint (unique `name` per part).
 - Your own `cad` wins: `limits = false`, `heat = false`, `teeth = { place = "top left" }`. A part you shape yourself states `kind` (`cast`, `turned`, `toothed`...) to get what that kind owes. Heat treatment comes from the part's `heat = treatment { name = "C45", state = "tempered" }` (`std/material`; `state` left out takes the usual one of the grade), before the hardness of a strength sum; std shafts take theirs from `steel` and `state` of `shaft_plan` or `worm_hold`, the same steel their sums use.
 
 ---
@@ -142,7 +142,7 @@ part wheel {
 - Hole chart: `tables = [{ title = "HOLES", holes = "top" }]` lists each round hole facing that view with X and Y from the part's lower left corner, its name beside it. Depths go in a section or note.
 - `standard = "TCVN"` brings its title block and a bottom-up parts list with a bought part's code in its own column, continued beside the title block when full.
 - Fill the block only with facts you were given: `cad = { title = { project = "...", name = "...", number = "...", drawn = ["A. Name", "20.12"], checked = "B. Name", approved = "...", organisation = "...", quantity = 1, mass = 12, page = 1, pages = 3 } }`; `guided` replaces `checked`. Gaps stay empty: never make up a name, date or mass. Your own part gets `code = "..."`.
-- For multi-shaft assemblies, pair `cad.tables` (`SPECIFICATIONS` with live power/ratio/speed/torque rows from `plan`) with numbered `cad.notes` (burr removal, bearing play/shims, oil level & running-in); never hardcode calculated numbers.
+- For multi-shaft assemblies, let the shaft table come by itself and add numbered `cad.notes` (burr removal, bearing play/shims, oil level & running-in); never hardcode calculated numbers.
 
 ## Language
 

@@ -75,11 +75,11 @@ part inline_shaft {
     d = d, hub_d = hub_d, hub = hub, step_d = step_d, collar = collar, next = 0 mm, next_d = hub_d
     back_length = hub_at + 2 mm - out, front_length = max(inner_at + width - hub_end, 2 mm)
     front_out = false, back_out = true, end_d = end_d, end_length = end_length
-    keys = keys, end_keys = end_keys, key_d = key_d, spline = spline, end_spline = end_spline, fit = fit, material = sized.steel, state = sized.state
+    keys = keys, end_keys = end_keys, spline = spline, end_spline = end_spline, fit = fit, material = sized.steel, state = sized.state
   }
-  key = key { d = hub_d, length = shaft.key_length, by = key_d }
+  key = key { d = hub_d, length = shaft.key_length }
   join key in shaft.one.side { at = shaft.key_at, lift = key.proud, count = keys }
-  end_key = key { d = end_d, length = shaft.end_key_length, open = "near", by = key_d }
+  end_key = key { d = end_d, length = shaft.end_key_length, open = "near" }
   join end_key in shaft.back_end.side { lift = end_key.proud, count = end_keys }
   let clamp = min(outside - 2 mm, max(sides.shaft_d, step_d))
   ring = oil_ring { bore = d, hub_d = sides.shaft_d, clamp_d = clamp, outside = outside, length = oil + from, recess = oil, wet = housing.fluid }

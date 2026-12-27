@@ -1,5 +1,60 @@
 arc 0.1.0
 
+part gear_blank {
+  about = "the turned blank of a gear without its teeth, as an outline for revolve: hub, web in the middle and rim, both recesses open to their side with 7 deg of draft and rounded corners, and 4 lightening holes right through the web when there is room, two of them in each plane a section cuts; solid where a recess would be deeper than it is wide"
+  in module: length
+  in width: length
+  in root_d: length
+  in bore: length
+  in hub_d: length
+  in hub_length = width
+  in chamfer = 0 mm
+  in solid = false
+
+  source = "usual proportions of a forged or cast wheel: rim of 3 modules under the teeth, web of 0.3 of the width, 7 deg of draft"
+  let signs = { module = "m", width = "b", root_d = "d_f", bore = "d", hub_d = "d_h", hub_length = "l_h", web = "c", hole_d = "d_0", hole_r = "r_0" }
+  let slope = tan(7 deg)
+  let rim_try = root_d - 2 * max(8 mm, 3 * module)
+  let web_try = max(10 mm, round(0.3 * width, 1 mm))
+  let r_in = hub_d / 2 + max(0 mm, (hub_length - web_try) / 2 * slope)
+  let r_out = rim_try / 2 - max(0 mm, (width - web_try) / 2 * slope)
+  recessed = not solid and root_d - hub_d >= 10 * module and web_try < width and rim_try > hub_d and r_out - r_in >= max(4 mm, (width - web_try) / 2)
+
+  let mid = (r_in + r_out) / 2
+  let hole_try = floor(min(0.5 * (r_out - r_in), 0.65 * 2 * max(mid, 1 mm) * sin(pi / 4)), 2 mm)
+  let pierced = recessed and hole_try >= 20 mm
+  let hub = if(recessed or hub_d < root_d, hub_d, (bore + 2 * chamfer + root_d) / 2)
+  let rim = if(recessed, rim_try, root_d)
+  web = if(recessed, web_try, width)
+  web_at = (width - web) / 2
+  holes = if(pierced, 4, 0)
+  hole_d = if(pierced, hole_try, 0 mm)
+  hole_r = if(pierced, mid, (hub + rim) / 4)
+
+  let auto = if(recessed, 2 mm, if(module >= 2 mm, min(2 mm, floor(0.25 * module, 0.5 mm)), 0 mm))
+  edge = if(chamfer > 0 mm, chamfer, min(auto, max(0 mm, min(hub_length / 2, (hub - bore) / 2) - 0.5 mm)))
+  check 2 * edge < hub_length and bore + 2 * edge < hub, "chamfer too large for hub"
+
+  let x0 = (width - hub_length) / 2
+  let x1 = x0 + hub_length
+  let w0 = web_at
+  let w1 = w0 + web
+  let lean = if(recessed, slope, 0)
+  let left = max(0 mm, w0 - x0) * lean
+  let right = max(0 mm, x1 - w1) * lean
+  let under = w0 * lean
+  let cap = max(0 mm, (rim / 2 - under - hub / 2 - max(left, right)) * tan(if(recessed, 41.5 deg, 45 deg)) * 0.45)
+  let round_rim = if(recessed, min(4 mm, cap, (width - web) / 3), 0 mm)
+  let round_left = if(recessed and w0 > x0, min(4 mm, cap, (w0 - x0) / 3), 0 mm)
+  let round_right = if(recessed and x1 > w1, min(4 mm, cap, (x1 - w1) / 3), 0 mm)
+  outline = [
+    [x0, bore / 2 + edge], [x0 + edge, bore / 2], [x1 - edge, bore / 2], [x1, bore / 2 + edge],
+    [x1, hub / 2], [w1, hub / 2 + right, round_right], [w1, rim / 2 - under, round_rim], [width, rim / 2],
+    [width, root_d / 2], [0 mm, root_d / 2], [0 mm, rim / 2], [w0, rim / 2 - under, round_rim],
+    [w0, hub / 2 + left, round_left], [x0, hub / 2]
+  ]
+}
+
 part gear {
   about = "a toothed wheel, drawn as its tip, pitch and root circles, with true teeth in STEP, STL and GLB; a helix and its mate have opposite signs; large gears (pitch_d >= 180 mm) build a webbed blank with hub, drafted web, fillets and lightening holes unless solid = true; for a key, join a hub_keyway on it; bore_fit is the class of the bore on its shaft"
   in module: length
@@ -23,31 +78,11 @@ part gear {
 
   check root_d > bore, "the bore cuts the teeth off"
 
-  let hub_d = 1.6 * bore
-  let rim_id = root_d - 5 * module
-  let radial_room = (rim_id - hub_d) / 2
-  let webbed = (not solid) and pitch_d >= 180 mm and bore > 0 mm and radial_room >= 20 mm and width >= 24 mm
+  let hub_d = ceil(1.6 * bore, 1 mm)
+  blank = gear_blank { module = module, width = width, root_d = root_d, bore = fit(bore, bore_fit), hub_d = hub_d, chamfer = bore_chamfer, solid = solid or pitch_d < 180 mm or width < 24 mm }
+  let webbed = blank.recessed
+  let marked = not solid and pitch_d >= 180 mm and width >= 24 mm
   let edge_chamfer = if(chamfer > 0 mm, chamfer, if(webbed, 2 mm, 0 mm))
-  let mouth_chamfer = if(bore_chamfer > 0 mm, bore_chamfer, if(webbed, 2 mm, 0 mm))
-  let web_t = max(10 mm, 0.30 * width)
-  let recess = (width - web_t) / 2
-  let max_draft = if(webbed, atan(max(0 mm, radial_room * 0.35) / max(recess, 1 mm)), 0 deg)
-  let draft = if(webbed, min(7 deg, max_draft), 0 deg)
-  let r_p_in = if(webbed, hub_d / 2, 10 mm)
-  let r_p_out = if(webbed, rim_id / 2, 20 mm)
-  let r_p_in_web = if(webbed, r_p_in + recess * tan(draft), 10 mm)
-  let r_p_out_web = if(webbed, r_p_out - recess * tan(draft), 20 mm)
-  let p_deep = if(webbed, recess, 5 mm)
-  let p_w = if(webbed, width, 20 mm)
-  let f_web = if(webbed, min(8 mm, p_deep * 0.45, (r_p_out_web - r_p_in_web) / 4), 0 mm)
-  let f_end = if(webbed, min(4 mm, p_deep / 4, (r_p_out_web - r_p_in_web) / 6), 0 mm)
-  let has_holes = webbed and pitch_d >= 200 mm and radial_room >= 60 mm
-  let hole_count = if(not has_holes, 0, if(pitch_d >= 450 mm, 6, 4))
-  let hole_r = if(has_holes, (hub_d + rim_id) / 4, 20 mm)
-  let hole_d = if(has_holes, floor(min(0.45 * radial_room, 0.55 * 2 * hole_r * sin(pi / max(hole_count, 1))), 2 mm), 1 mm)
-  let hole_len = if(has_holes, web_t, 5 mm)
-  let hole_at = if(has_holes, recess, 0 mm)
-  let f_hole = if(has_holes, min(4 mm, web_t / 4, hole_d / 6), 0 mm)
   let cyl_tol = if(bore <= 50 mm, 0.015 mm, if(bore <= 120 mm, 0.025 mm, 0.03 mm))
   let rad_runout = if(pitch_d <= 200 mm, 0.03 mm, if(pitch_d <= 400 mm, 0.04 mm, 0.05 mm))
   let face_runout = if(pitch_d <= 200 mm, 0.025 mm, if(pitch_d <= 400 mm, 0.03 mm, 0.04 mm))
@@ -55,7 +90,7 @@ part gear {
   cad = {
     circles = [pitch_d]
     kind = "toothed"
-    marks = if(webbed, [
+    marks = if(marked, [
       { datum = "A", face = "rim.bore" },
       { tolerance = "cylindricity", value = cyl_tol, face = "rim.bore" },
       { ra = 0.8, machined = true, face = "rim.bore" },
@@ -66,28 +101,18 @@ part gear {
       { ra = 1.6, machined = true, face = "rim.start" },
       { ra = 1.6, machined = true, face = "rim.end" },
     ], [])
+    views = if(webbed and pitch_d >= 300 mm, ["section_front"], ["section", "right"])
+    details = if(webbed and pitch_d >= 300 mm, [
+      { of = "rim", view = "right", r = max(0.9 * bore, 55 mm), scale = 0.5, boundary = "none" },
+    ], [])
   }
 
-  rim = tube {
-    d = root_d
-    bore = fit(bore, bore_fit)
-    length = width
-    start_mouth = mouth_chamfer
-    end_mouth = mouth_chamfer
-    cad = { dims = ["bore", "d", "chamfer"] }
+  rim = revolve {
+    cad = { dims = ["outline", "chamfer", "fillet", "draft"] }
+    outline = blank.outline
   }
-  pocket_l = revolve {
-    cut = true
-    outline = [[0 mm, r_p_in, f_end], [p_deep, r_p_in_web, f_web], [p_deep, r_p_out_web, f_web], [0 mm, r_p_out]]
-  }
-  pocket_r = revolve {
-    cut = true
-    outline = [[p_w - p_deep, r_p_in_web, f_web], [p_w, r_p_in, f_end], [p_w, r_p_out], [p_w - p_deep, r_p_out_web, f_web]]
-  }
-  join pocket_l on rim { count = if(webbed, 1, 0) }
-  join pocket_r on rim { count = if(webbed, 1, 0) }
-  light = cylinder { d = hole_d, length = hole_len, start_fillet = f_hole, end_fillet = f_hole, cut = true, cad = { dims = ["d"] } }
-  join light on rim { at = hole_at, across = hole_r, count = hole_count }
+  light = cylinder { d = max(blank.hole_d, 1 mm), length = blank.web + 4 mm, cut = true, cad = { thru = true, dims = ["d"] } }
+  join light on rim { at = blank.web_at - 2 mm, across = blank.hole_r, around = 90 deg, count = blank.holes }
   crown = tube {
     d = tip_d
     bore = root_d
@@ -177,12 +202,12 @@ part webbed_gear {
     mesh = { section = involute(module, teeth, 0, helix), count = teeth, twist = 2 * width * tan(helix) / pitch_d * 1 rad }
   }
   join crown on body
-  light = cylinder { d = max(hole_d, 1 mm), length = web + 4 mm, cut = true, cad = { dims = ["d"] } }
+  light = cylinder { d = max(hole_d, 1 mm), length = web + 4 mm, cut = true, cad = { thru = true, dims = ["d"] } }
   join light on body { at = w0 - min(0 mm, x0) - 2 mm, across = hole_r, count = holes }
 }
 
 part gear_wheel {
-  about = "a spur or helical gear blank sized for its diameter: recessed web with cast draft, fillets and 4 to 6 lightening holes when large beside its bore, solid when small like a pinion; exposes body.bore, body.start, body.end and crown.side with ISO marks and default chamfer; for a key, join a hub_keyway on body and place keyway marks (Ra 3.2, symmetry, parallelism) on it"
+  about = "a spur or helical gear blank sized for its diameter: recessed web with cast draft, fillets and 4 lightening holes when large beside its bore, solid when small like a pinion; exposes body.bore, body.start, body.end and crown.side with ISO marks and default chamfer; for a key, join a hub_keyway on body and place keyway marks (Ra 3.2, symmetry, parallelism) on it"
   in module: length
   in teeth: number
   in width: length
@@ -204,53 +229,8 @@ part gear_wheel {
 
   check root_d > bore, "the bore cuts the teeth off"
 
-  let rim_t = max(8 mm, 3 * module)
-  let rim_try = root_d - 2 * rim_t
-  let web_try = max(10 mm, round(0.3 * width, 1 mm))
-  let draft_try = 7 deg
-  let d_rim_try = max(0 mm, (width - web_try) / 2 * tan(draft_try))
-  let d_hub_try = max(0 mm, (hub_length - web_try) / 2 * tan(draft_try))
-  let r_in = hub_d / 2 + d_hub_try
-  let r_out = rim_try / 2 - d_rim_try
-  let web_h_try = r_out - r_in
-  let recessed = root_d - hub_d >= 10 * module and web_try < width and rim_try > hub_d and web_h_try >= 4 mm
-
-  let hole_r_try = (r_in + r_out) / 2
-  let hole_n = if(hole_r_try >= 90 mm, 6, 4)
-  let hole_d_try = floor(min(0.5 * web_h_try, 0.65 * 2 * hole_r_try * sin(pi / hole_n)), 1 mm)
-  let has_holes = recessed and hole_d_try >= 20 mm
-
-  let solid_hub_d = if(hub_d < root_d, hub_d, (fit(bore, bore_fit) + 2 * chamfer + root_d) / 2)
-  let use_hub_d = if(recessed, hub_d, solid_hub_d)
-  let use_rim_d = if(recessed, rim_try, root_d)
-  let use_web = if(recessed, web_try, width)
-  let use_draft = if(recessed, draft_try, 0 deg)
-  let use_fillet = if(recessed, 4 mm, 0 mm)
-  let use_holes = if(has_holes, hole_n, 0)
-  let use_hole_d = if(has_holes, hole_d_try, 0 mm)
-  let use_hole_r = if(has_holes, hole_r_try, (use_hub_d + use_rim_d) / 4)
-
-  let room_ch = max(0 mm, min(hub_length / 2 - 0.5 mm, (use_hub_d - fit(bore, bore_fit)) / 2 - 0.5 mm))
-  let auto_ch = if(recessed, 2 mm, if(module >= 2 mm, min(2 mm, floor(0.25 * module, 0.5 mm)), 0 mm))
-  let use_chamfer = if(chamfer > 0 mm, chamfer, min(auto_ch, room_ch))
-
-  let x0 = (width - hub_length) / 2
-  let x1 = x0 + hub_length
-  let w0 = (width - use_web) / 2
-  let w1 = w0 + use_web
-  let r_bore = fit(bore, bore_fit) / 2
-  let r_hub = use_hub_d / 2
-  let r_rim = use_rim_d / 2
-  let r_root = root_d / 2
-  let d_left = max(0 mm, (w0 - x0) * tan(use_draft))
-  let d_right = max(0 mm, (x1 - w1) * tan(use_draft))
-  let d_rim = max(0 mm, ((width - use_web) / 2) * tan(use_draft))
-  let web_h = (r_rim - d_rim) - (r_hub + max(d_left, d_right))
-  check 2 * use_chamfer < hub_length and fit(bore, bore_fit) + 2 * use_chamfer < use_hub_d, "chamfer too large for hub"
-  let f_cap = max(0 mm, web_h * tan((90 deg - use_draft) / 2) * 0.45)
-  let f_rim = if(use_web < width, min(use_fillet, f_cap, (width - use_web) / 3), 0 mm)
-  let f_l = if(w0 > x0, min(use_fillet, f_cap, (w0 - x0) / 3), 0 mm)
-  let f_r = if(x1 > w1, min(use_fillet, f_cap, (x1 - w1) / 3), 0 mm)
+  blank = gear_blank { module = module, width = width, root_d = root_d, bore = fit(bore, bore_fit), hub_d = hub_d, hub_length = hub_length, chamfer = chamfer }
+  let recessed = blank.recessed
 
   let cyl_tol = if(bore <= 50 mm, 0.015 mm, if(bore <= 120 mm, 0.025 mm, 0.03 mm))
   let rad_runout = if(pitch_d <= 200 mm, 0.03 mm, if(pitch_d <= 400 mm, 0.04 mm, 0.05 mm))
@@ -271,6 +251,7 @@ part gear_wheel {
       { ra = 1.6, machined = true, face = "body.start" },
       { ra = 1.6, machined = true, face = "body.end" },
     ], [])
+    views = if(recessed and pitch_d >= 300 mm, ["section_front"], ["section", "right"])
     details = if(recessed and pitch_d >= 300 mm, [
       { of = "body", view = "right", r = max(0.9 * bore, 55 mm), scale = 0.5, boundary = "none" },
     ], [])
@@ -278,25 +259,20 @@ part gear_wheel {
 
   body = revolve {
     cad = { dims = ["outline", "chamfer", "fillet", "draft"] }
-    outline = [
-      [x0, r_bore + use_chamfer], [x0 + use_chamfer, r_bore], [x1 - use_chamfer, r_bore], [x1, r_bore + use_chamfer],
-      [x1, r_hub], [w1, r_hub + d_right, f_r], [w1, r_rim - d_rim, f_rim], [width, r_rim],
-      [width, r_root], [0 mm, r_root], [0 mm, r_rim], [w0, r_rim - d_rim, f_rim],
-      [w0, r_hub + d_left, f_l], [x0, r_hub]
-    ]
+    outline = blank.outline
   }
   crown = tube {
     d = tip_d
     bore = root_d
     length = width
-    start_chamfer = use_chamfer
-    end_chamfer = use_chamfer
+    start_chamfer = blank.edge
+    end_chamfer = blank.edge
     cad = { hatch = false, slant = helix, dims = ["d", "length", "chamfer"] }
     mesh = { section = involute(module, teeth, 0, helix), count = teeth, twist = 2 * width * tan(helix) / pitch_d * 1 rad }
   }
   join crown on body
-  light = cylinder { d = max(use_hole_d, 1 mm), length = use_web + 4 mm, cut = true, cad = { dims = ["d"] } }
-  join light on body { at = w0 - min(0 mm, x0) - 2 mm, across = use_hole_r, count = use_holes }
+  light = cylinder { d = max(blank.hole_d, 1 mm), length = blank.web + 4 mm, cut = true, cad = { thru = true, dims = ["d"] } }
+  join light on body { at = blank.web_at - min(0 mm, (width - hub_length) / 2) - 2 mm, across = blank.hole_r, around = 90 deg, count = blank.holes }
 }
 
 part toothed {

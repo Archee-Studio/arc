@@ -364,7 +364,10 @@ pub(super) fn plain(verb: Verb, detail: Detail) -> Outcome {
                 (design, bodies),
                 writes,
             )
-            .map(|text| (text, true)),
+            .map(|text| {
+                let ok = render::complete(&text);
+                (text, ok)
+            }),
             _ => render::render(&file, writes.export, None, param_path, out.clone()),
         };
         done.unwrap_or_else(|told| (told, false))

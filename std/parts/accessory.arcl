@@ -210,3 +210,31 @@ part plug_ring {
   material = "copper"
   ring = tube { d = 1.5 * d, bore = d + 0.5 mm, length = thick }
 }
+
+part window_gasket {
+  in opening: length
+  in inside: length
+  dossier = { why = "the gasket keeps the oil and dust from passing under the cover" }
+
+  name = "Gasket " + opening / 1 mm + " x " + inside / 1 mm
+  material = "NBR"
+  size = inspection_size { opening = opening }
+  adjusts = true
+  sheet = block { length = size.length, width = size.width, height = 2 mm }
+  room = block { length = size.long, width = min(size.wide, inside), height = 2 mm, cut = true }
+  join room in sheet.top { centred = true }
+  let d = if(size.screw == "M6", 6.6 mm, if(size.screw == "M8", 9 mm, 11 mm))
+  holes = hole { d = d, depth = 2 mm }
+  ends = hole { d = d, depth = 2 mm }
+  join holes in sheet.top { at = size.long_at, across = [-size.across / 2, size.across / 2] }
+  join ends in sheet.top { at = size.end_at }
+}
+
+part spacer_sleeve {
+  in d: length
+  in bore: length
+  in length: length
+  name = "Spacer " + bore / 1 mm + " x " + length / 1 mm
+  material = "C45"
+  body = tube { d = d, bore = bore, length = length }
+}

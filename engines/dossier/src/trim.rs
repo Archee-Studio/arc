@@ -4,6 +4,8 @@ use arc_syntax::{Expr, ExprKind, Op, Path, Source, expression};
 use super::graph::Graph;
 use super::sum::sum;
 
+const GUARD: f64 = 0.001;
+
 pub(super) fn parsed(text: &str) -> Option<Expr> {
     expression(&Source::new("", text)).0
 }
@@ -74,6 +76,23 @@ impl Trim<'_, '_> {
         }
     }
 
+    fn unguard(&self, args: &mut Vec<Expr>) {
+        let base = |one: &Expr| {
+            let value = sum(self.graph, self.scope, one)?;
+            value.number().map(|number| number.base)
+        };
+        let bases: Vec<Option<f64>> = args.iter().map(base).collect();
+        let largest = bases.iter().flatten().copied().fold(f64::MIN, f64::max);
+        let known = bases.iter().all(Option::is_some);
+        args.retain(|one| {
+            let guard = match &one.kind {
+                ExprKind::Number { value, .. } => *value > 0.0 && *value <= GUARD,
+                _ => false,
+            };
+            !(guard && known && base(one).is_some_and(|own| own < largest))
+        });
+    }
+
     fn live(&self, expr: &Expr) -> Expr {
         let kind = match &expr.kind {
             ExprKind::Binary(op, a, b) => return self.pair(*op, a, b, expr),
@@ -87,6 +106,9 @@ impl Trim<'_, '_> {
                 let mut args: Vec<Expr> = args.iter().map(|one| self.live(one)).collect();
                 if name.text == "max" && args.len() > 1 && args.iter().any(|one| !self.nil(one)) {
                     args.retain(|one| !self.nil(one));
+                }
+                if name.text == "max" {
+                    self.unguard(&mut args);
                 }
                 if let (true, [one]) = (name.text == "max", args.as_slice()) {
                     return one.clone();

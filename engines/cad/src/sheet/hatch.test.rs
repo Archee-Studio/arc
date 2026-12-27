@@ -123,7 +123,7 @@ fn keep_extra_blocks_fourth_view_when_explicit_three_with_open_collapses_scale()
 }
 
 #[test]
-fn descendant_open_and_explicit_section_front_guard_against_fourth_view() {
+fn a_window_that_shows_every_seat_guards_against_a_fourth_view() {
     use arc_solid::V3;
     let load = |src: &str| {
         let lib = arc_design::Library::load("test", &|_| Some(src.to_owned())).unwrap();
@@ -132,30 +132,29 @@ fn descendant_open_and_explicit_section_front_guard_against_fourth_view() {
     let nested_open = load(
         "arc 0.1.0\n\npart inner {\n  cad = { open = [{ of = \"body\", view = \"front\" }] }\n  body = block { length = 40 mm, width = 40 mm, height = 40 mm }\n}\n\npart asm {\n  cad = { views = [\"section\", \"front\", \"left\"] }\n  box = inner {}\n}\n",
     );
+    let seats_inside = [(V3::new(10.0, 0.0, 10.0), V3::X)];
+    let seats_far = [(V3::new(300.0, 0.0, 300.0), V3::X)];
+    let axles = [];
     assert!(super::has_resolved_open(
         &nested_open,
         &["section", "front", "left"]
     ));
     assert!(!super::keep_extra(&nested_open, 0.5, 0.25));
-    assert!(super::suppress_extra(
+    assert!(!super::suppress_extra_for(
         &nested_open,
         &["section", "front", "left"],
-        None
+        Some(true),
+        &seats_inside,
+        &axles
     ));
-    assert!(!super::suppress_extra(
-        &nested_open,
-        &["section", "front", "left"],
-        Some(true)
-    ));
-    assert!(!super::suppress_extra(
+    assert!(!super::suppress_extra_for(
         &nested_open,
         &["front", "left"],
-        None
+        None,
+        &seats_inside,
+        &axles
     ));
 
-    let seats_inside = [(V3::new(10.0, 0.0, 10.0), V3::X)];
-    let seats_far = [(V3::new(300.0, 0.0, 300.0), V3::X)];
-    let axles = [];
     assert!(super::suppress_extra_for(
         &nested_open,
         &["section_top", "front", "left"],
@@ -174,11 +173,6 @@ fn descendant_open_and_explicit_section_front_guard_against_fourth_view() {
     let broken_open = load(
         "arc 0.1.0\n\npart asm {\n  cad = { views = [\"section_top\", \"front\", \"left\"], open = [{ of = \"missing\", view = \"front\" }] }\n  body = block { length = 40 mm, width = 40 mm, height = 40 mm }\n}\n",
     );
-    assert!(!super::suppress_extra(
-        &broken_open,
-        &["section_top", "front", "left"],
-        None
-    ));
     assert!(!super::suppress_extra_for(
         &broken_open,
         &["section_top", "front", "left"],
@@ -199,10 +193,12 @@ fn descendant_open_and_explicit_section_front_guard_against_fourth_view() {
     let both_front = load(
         "arc 0.1.0\n\npart asm {\n  cad = { views = [\"section_front\", \"front\", \"left\"] }\n}\n",
     );
-    assert!(super::suppress_extra(
+    assert!(!super::suppress_extra_for(
         &both_front,
         &["section_front", "front", "left"],
-        None
+        None,
+        &seats_inside,
+        &axles
     ));
 }
 
@@ -231,4 +227,37 @@ proptest::proptest! {
             }
         }
     }
+}
+
+#[test]
+fn a_seat_no_cut_reaches_is_mended_by_the_view_or_window_that_shows_it() {
+    use arc_solid::V3;
+    let round = |from: V3, to: V3| crate::marks::Size::Round {
+        from,
+        to,
+        r: 20.0,
+        label: "\u{2300}40 k6".to_owned(),
+        value: 40.0,
+        hole: false,
+        at: None,
+        twins: Vec::new(),
+        path: "box.pin.seat".to_owned(),
+        own: true,
+    };
+    let deep = round(V3::new(0.0, -10.0, 0.0), V3::new(0.0, 10.0, 0.0));
+    let names = ["front", "section_front", "left"];
+    let said = super::mend("box", &names, std::slice::from_ref(&deep), &[]);
+    assert_eq!(said, "add the view `section_top` to cad.views");
+    let names = ["front", "section", "section_top"];
+    let said = super::mend("box", &names, &[deep], &[]);
+    assert_eq!(
+        said,
+        "add { of = \"pin.seat\", view = \"left\" } to cad.open"
+    );
+    let long = round(V3::new(-10.0, 80.0, 0.0), V3::new(10.0, 80.0, 0.0));
+    let said = super::mend("box", &names, &[long], &[]);
+    assert_eq!(
+        said,
+        "add { of = \"pin.seat\", view = \"front\" } to cad.open"
+    );
 }
