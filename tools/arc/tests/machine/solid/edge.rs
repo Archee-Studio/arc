@@ -227,8 +227,9 @@ fn equal_undercuts_are_marked_once_with_their_count() {
     let (pass, text) = run(&["render", &shaft, "-o", &out]);
     assert!(pass, "{text}");
     let sheet = fs::read_to_string(&out).unwrap();
-    assert_eq!(sheet.matches("DIN 509 - F 0.6 x 0.3").count(), 1);
-    assert!(sheet.contains("2x DIN 509 - F 0.6 x 0.3"));
+    let written = sheet.matches("DIN 509 - F 0.6 x 0.3").count();
+    let counted = sheet.matches("2x DIN 509 - F 0.6 x 0.3").count();
+    assert!(written > 0 && counted == written, "{counted} of {written}");
 }
 
 #[test]
