@@ -26,5 +26,5 @@ What we know is wrong or missing in 0.1.0. If you find something that is not her
 ## Platforms
 
 - Arc is made on a Mac with an Apple chip. The tests also pass on Linux.
-- On Windows Arc checks and draws a real gearbox, but part of our own tests do not run there yet. Arc inside an editor has not been tried on Windows.
+- **Do not trust 0.1.0 on Windows.** With a path written with `\`, it can check the wrong part and still say it passed. We took that program down. [install.md](install.md#windows) has more.
 - There is no build for Windows on ARM or for Macs with an Intel chip.

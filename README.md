@@ -6,7 +6,7 @@
 brew install archee-studio/tap/arc
 ```
 
-Windows, Debian, Ubuntu and Fedora are [just as short](docs/install.md). Or give this to your agent:
+Debian, Ubuntu and Fedora are [just as short](docs/install.md). Or give this to your agent:
 
 ```text
 Install Arc on this computer: https://github.com/Archee-Studio/arc
