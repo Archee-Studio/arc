@@ -7,7 +7,7 @@ arc verify plate.arcl
 arc verify plate.arcl --to dxf,pdf,png     # check + write
 arc read plate.arcl                        # tree & positions
 arc read std/gear.arcl                     # cards (`std` lists all)
-arc card --llm                             # live cheat sheet
+arc read std --card --llm                             # live cheat sheet
 arc fix plate.arcl                         # auto-import, fix, fmt
 arc render plate.arcl --to dxf,pdf,png     # --parts, --dossier pdf
 arc diff old.arcl new.arcl [--json|--md]   # semantic diff
@@ -307,7 +307,7 @@ rule nothing_assumed {
 
 A whole machine starts with what it must do and what is still open. Write that down first.
 
-1. `arc card --llm` / `arc search --idiom` first; cards: `arc read std/FILE PART` or `--kit`.
+1. `arc read std --card --llm` / `arc search --idiom` first; cards: `arc read std/FILE PART` or `--kit`.
 2. Write parts (header params, `export seal`), joins, `Arc.toml`, `spec.arql`.
 3. `arc fix FILE` and `arc verify FILE --fast --only fail`; `arc fmt --fix` canonicalizes.
 4. `arc read FILE a.d b.width` (`--why` formulas, `--steps` order, `--cost` price); `arc diff OLD NEW [--json|--md]` compares designs; `arc verify FILE --drawing SHEET.dxf` catches stale sheets.

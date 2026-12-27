@@ -17,7 +17,7 @@ pin.arcl:9 pin: wall too thin
 
 A number can move when it stands alone after a name, such as `in d = 20 mm`. Numbers inside a list or a formula stay. Whole plain numbers move in whole steps. The search takes about 2 s and says so when it stops; `--json` has all of it in `failures`.
 
-`arc verify --fast` runs parse, type, formula and rule checks without 3D meshing; `arc check --agent FILE` gives a compact one-call digest, `arc inspect FILE --ascii|--bounds|--mating` shows geometry/mating, `arc query faces FILE PART` lists joinable faces, `arc eval EXPR` tests expressions/fits, `arc fix FILE` applies safe machine fixes, and `arc fmt --fix` canonicalizes legacy syntax (`cut = true`, `fit()`, `0 mm`). Search recipes with `arc search --idiom`, live cards with `arc card --llm` / `--examples`, doctests with `arc doc --test`, and `std/*.arql` packs with `arc search WORDS`.
+`arc verify --fast` runs parse, type, formula and rule checks without 3D meshing; `arc check --agent FILE` gives a compact one-call digest, `arc inspect FILE --ascii|--bounds|--mating` shows geometry/mating, `arc query faces FILE PART` lists joinable faces, `arc eval EXPR` tests expressions/fits, `arc fix FILE` applies safe machine fixes, and `arc fmt --fix` canonicalizes legacy syntax (`cut = true`, `fit()`, `0 mm`). Search recipes with `arc search --idiom`, live cards with `arc read std --card --llm` / `--examples`, doctests with `arc doc --test`, and `std/*.arql` packs with `arc search WORDS`.
 
 ## Does it go together
 

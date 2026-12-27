@@ -33,7 +33,6 @@ impl Cli {
             Verb::Diff(args) => args.brief(),
             Verb::Init(_)
             | Verb::Breaking(_)
-            | Verb::New(_)
             | Verb::Pack(_)
             | Verb::Test(_)
             | Verb::Snapshot(_)
@@ -48,7 +47,6 @@ impl Cli {
             | Verb::Spec(_)
             | Verb::Fix(_)
             | Verb::Doc(_)
-            | Verb::Card(_)
             | Verb::Explain(_)
             | Verb::Eval(_)
             | Verb::Patch(_)

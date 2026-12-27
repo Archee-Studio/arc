@@ -318,3 +318,15 @@ fn a_package_call_runs_and_names_what_it_left_out() {
     assert!(ran.contains("--package") && !ran.contains("--to"), "{ran}");
     assert!(note.contains("second call"), "{note}");
 }
+
+#[test]
+fn a_command_that_moved_answers_with_one_line_saying_what_to_type() {
+    let new = super::moved(&args("new plate demo")).unwrap();
+    assert!(new.contains("arc init KIND DIR"), "{new}");
+    assert!(new.contains("arc init --list"), "{new}");
+    assert_eq!(new.lines().count(), 1, "{new}");
+    let card = super::moved(&args("card --llm")).unwrap();
+    assert!(card.contains("arc read std --card"), "{card}");
+    assert_eq!(card.lines().count(), 1, "{card}");
+    assert!(super::moved(&args("read std")).is_none());
+}

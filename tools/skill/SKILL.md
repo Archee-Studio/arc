@@ -11,7 +11,7 @@ A machine is a folder of `.arcl` files. `arc` works out where every part goes, c
 
 ## Work in this order
 
-1. Start: `arc init plate design`. `arc init --list` names every starter.
+1. Start: `arc init plate design`. `arc init --list` names every starter. `arc help all` lists every command.
 2. Find a part or a sum: `arc search tapped hole`. Then `arc read std/screw.arcl tapped_hole` shows what it needs.
 3. Write one part, then check it: `arc verify design --only fail`.
 4. Read back what you made: `arc read design/plate.arcl` shows where everything landed.

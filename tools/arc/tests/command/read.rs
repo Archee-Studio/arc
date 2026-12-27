@@ -13,6 +13,17 @@ fn arc(args: &[&str]) -> (i32, String) {
     (done.status.code().unwrap(), text)
 }
 
+fn at_root(args: &[&str]) -> (i32, String) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let done = Command::new(env!("CARGO_BIN_EXE_arc"))
+        .current_dir(root)
+        .args(args)
+        .output()
+        .unwrap();
+    let text = String::from_utf8([done.stdout, done.stderr].concat()).unwrap();
+    (done.status.code().unwrap(), text)
+}
+
 fn rows(args: &[&str]) -> (i32, Vec<Value>) {
     let (code, text) = arc(args);
     (
@@ -222,4 +233,38 @@ fn a_part_inside_the_design_is_built_by_its_short_name() {
     assert_eq!(code, 0, "{text}");
     let (code, text) = arc(&["verify", file, "--part", "wheels"]);
     assert!(code != 0 && text.contains("wheels"), "{text}");
+}
+
+#[test]
+fn a_match_finds_the_library_part_whose_table_holds_the_row() {
+    for file in ["std/bearing.arcl", "std/parts/bearing.arcl"] {
+        for like in ["6310|6311|6410", "6310\\|6311", "6310"] {
+            let (code, text) = at_root(&["read", file, "--compact", "--match", like]);
+            assert_eq!(code, 0, "{file} {like}: {text}");
+            assert!(text.starts_with("bearing_size="), "{file} {like}: {text}");
+            assert!(!text.contains("no row says"), "{file} {like}: {text}");
+        }
+    }
+    let (_, text) = arc(&[
+        "read",
+        "std/bearing.arcl",
+        "--compact",
+        "--match",
+        "no_such_row_9",
+    ]);
+    assert!(text.contains("no row says"), "{text}");
+}
+
+#[test]
+fn a_grep_style_bar_in_a_match_is_an_or() {
+    let (code, text) = arc(&[
+        "read",
+        "std/bearing.arcl",
+        "--match",
+        "angular_size\\|thrust_size",
+    ]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("angular_size"), "{text}");
+    assert!(text.contains("thrust_size"), "{text}");
+    assert!(!text.contains("no row says"), "{text}");
 }

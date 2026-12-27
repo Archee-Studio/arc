@@ -16,6 +16,8 @@ fn shape(item: &str) -> Option<Regex> {
 
 impl Words {
     pub(crate) fn new(like: &[String]) -> Self {
+        let like: Vec<String> = like.iter().map(|item| item.replace("\\|", "|")).collect();
+        let like = like.as_slice();
         let whole = like.join(",");
         let joined = like.len() > 1 && like.iter().any(|item| shape(item).is_none());
         if joined && let Some(one) = shape(&whole) {

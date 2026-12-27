@@ -50,10 +50,10 @@ part assembly(span = 120 mm, hole_d = 11 mm) {
 
 ## Core commands
 
-- `arc init drive design` (`--list`) | `arc doc --test`
+- `arc init drive design` (`--list`) | `arc doc --test` | `arc help all` lists every command
 - `arc check --agent FILE` | `arc fix FILE`
 - `arc verify FILE --fast --only fail` | `--params o.json` | `--solve p=lo..hi`
 - `arc test --sweep p=v1,v2` (no file cloning)
 - `arc read FILE a.b --fields path,value,unit --compact` | `arc read std --sig`
-- `arc --skill PAGE --summary` | `arc card --llm` | `arc search --idiom`
+- `arc --skill PAGE --summary` | `arc read std --card --llm` | `arc search --idiom`
 - `arc render design/main.arcl --to dxf,pdf,png --parts --dossier pdf -o outputs`

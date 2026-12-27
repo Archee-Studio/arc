@@ -11,7 +11,7 @@ fn llm_card_is_live_and_fits_token_budget() {
     assert!(text.contains("edition 0.2"), "{text}");
     assert!(text.contains("export seal"), "{text}");
     assert!(text.contains("arc fix"), "{text}");
-    assert!(text.contains("arc card --examples"), "{text}");
+    assert!(text.contains("arc read std --card --examples"), "{text}");
     assert!(text.contains("arc search --idiom"), "{text}");
     assert!(text.contains("arc doc --test"), "{text}");
     for (unit_name, _) in units() {

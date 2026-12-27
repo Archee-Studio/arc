@@ -265,16 +265,6 @@ fn direct(slot: &mut Option<Verb>) -> Option<Result<(String, bool), Stop>> {
         Verb::Spec(args) => super::gate::run_spec(args).map_err(Stop::from),
         Verb::Fix(args) => super::fix::run(args).map_err(Stop::from),
         Verb::Doc(args) => super::doctest::run(args).map_err(Stop::from),
-        Verb::Card(args) if args.llm => Ok((with_top_recipes(card::llm()), true)),
-        Verb::Card(args) if args.examples => Ok((card::examples(), true)),
-        Verb::Card(args) => {
-            let target = args.file.as_deref().unwrap_or("std");
-            if target == "std" && args.paths.is_empty() {
-                Ok((card::overview(), true))
-            } else {
-                card::card_view(target, &args.paths, &[]).map_err(Stop::from)
-            }
-        }
         Verb::Explain(args) => super::explain::run(args).map_err(Stop::from),
         Verb::Eval(args) => super::eval::run(args).map_err(Stop::from),
         Verb::Patch(args) => super::patch::run(args).map_err(Stop::from),
@@ -547,7 +537,6 @@ fn plain(cli: Cli) -> Outcome {
         }
         Some(verb @ Verb::Render { .. }) => render::drawing(verb),
         Some(Verb::Init(args)) => init::run(args),
-        Some(Verb::New(args)) => super::new::run(args),
         Some(Verb::Pack(args)) => super::pack::run(args),
         Some(Verb::Test(args)) => super::test::run(args),
         Some(Verb::Snapshot(args)) => super::snapshot::run(args),
@@ -566,7 +555,6 @@ fn plain(cli: Cli) -> Outcome {
             | Verb::Spec(_)
             | Verb::Fix(_)
             | Verb::Doc(_)
-            | Verb::Card(_)
             | Verb::Explain(_)
             | Verb::Eval(_)
             | Verb::Patch(_)
