@@ -28,6 +28,7 @@ const ALIKE: [(&str, &str); 17] = [
     ("list", "search"),
     ("new", "init"),
 ];
+const SEARCHED: [&str; 4] = ["library", "std", "language", "all"];
 const PAGES: [&str; 3] = ["docs", "guide", "skill"];
 const DETACH: [&str; 4] = ["--background", "--bg", "--detach", "--async"];
 
@@ -190,6 +191,31 @@ fn sourced(args: &[String], verb: usize, bad: &str) -> Option<Mend> {
     Some(Mend::Again { args: rest, note })
 }
 
+fn scoped(args: &[String], verb: usize, bad: &str) -> Option<Mend> {
+    if bad != "--scope" || args.get(verb).map(String::as_str) != Some("search") {
+        return None;
+    }
+    let at = args.iter().position(|arg| flag(arg) == bad)?;
+    let inline = args.get(at)?.split_once('=').map(|(_, value)| value);
+    let value = inline.or_else(|| args.get(at + 1).map(String::as_str));
+    let count = if inline.is_some() || value.is_none() {
+        1
+    } else {
+        2
+    };
+    let mut rest = args.to_vec();
+    rest.drain(at..at + count);
+    let covers = "`arc search` has no `--scope`; it looks through the std library and the language";
+    if value.is_none_or(|value| SEARCHED.contains(&value)) {
+        let note = format!("note: {covers}; ran `{}`\n", line(&rest));
+        return Some(Mend::Again { args: rest, note });
+    }
+    Some(Mend::Fix(format!(
+        "{covers}, not your own files\n    fix: `{}`, or `arc read <folder>` for what your files are for\n",
+        line(&rest)
+    )))
+}
+
 fn strip_invalid_for(args: &[String], owner: &Command, keep_flag: &str) -> Vec<String> {
     let mut out = Vec::new();
     let known = longs(owner);
@@ -321,6 +347,7 @@ fn unknown_flag(args: &[String], top: &Command, err: &clap::Error, bad: &str) ->
     if let Some(verb) = verb {
         let found = before_verb(args, top, verb, bad)
             .or_else(|| sourced(args, verb, bad))
+            .or_else(|| scoped(args, verb, bad))
             .or_else(|| elsewhere(args, top, verb, bad));
         if let Some(found) = found {
             return found;

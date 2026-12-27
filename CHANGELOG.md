@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A drawing PDF is titled with its own number and name. The line that names the design it came from is now in the Keywords field.
+- Equal relief groove notes on a sheet are written once, with their count.
+- `arc search` runs when it is given `--scope library`.
+
 ## 0.1.1
 
 - **Windows.** Arc 0.1.0 could check the wrong part when a path was written with `\`, and still say it passed. If you used it on Windows, check your designs again. Arc now reads `/` and `\` the same way, has enough memory for large machines, and works inside an editor there. Every change is tested on Windows from now on.
