@@ -1,0 +1,55 @@
+name: packages
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: packages
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils createrepo-c
+      - run: printf '%s\n' "$PACKAGES_KEY" | gpg --batch --quiet --import
+        env:
+          PACKAGES_KEY: ${{ secrets.PACKAGES_KEY }}
+      - run: sh .github/packages/repository.sh site
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: rm -rf site/apt/pool site/rpm/pool
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+  publish:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+  try:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        image: ["debian:12", "ubuntu:22.04", "fedora:latest"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker run --rm --volume "$PWD:/arc:ro" --env FROM=packages "$IMAGE" sh /arc/.github/packages/install.sh
+        env:
+          IMAGE: ${{ matrix.image }}

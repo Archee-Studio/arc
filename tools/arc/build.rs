@@ -23,6 +23,12 @@ fn files(root: &Path, folder: &Path, found: &mut Vec<(String, PathBuf)>) -> Resu
 }
 
 fn main() -> Result<(), io::Error> {
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|name| name == "msvc") {
+        writeln!(
+            io::stdout().lock(),
+            "cargo:rustc-link-arg-bins=/STACK:8388608"
+        )?;
+    }
     let home = var("CARGO_MANIFEST_DIR")?.join("../../std/templates");
     writeln!(
         io::stdout().lock(),
