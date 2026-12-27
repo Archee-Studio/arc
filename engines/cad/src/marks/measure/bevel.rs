@@ -3,7 +3,8 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use arc_design::{Bevel, Node, Value, bevel};
 use arc_solid::{Edge, Pose, Shape, V3};
 
-use super::{CLOSE, Call, Seat, Tape};
+use super::{CLOSE, Call, Seat, Tape, times};
+use crate::marks::Size;
 use crate::marks::trace::{round, tidy};
 
 const SAME: f64 = 1e-4;

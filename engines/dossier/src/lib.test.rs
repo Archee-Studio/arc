@@ -701,6 +701,7 @@ part rig {
     let graph = Graph::new(&design);
     let reach = super::reach::Reach::new(&graph, &[], &design.root, Vec::new(), &[]);
     let mut signs = super::sign::Signs::default();
+    let mut used = Default::default();
     for node in &design.root.nodes {
         let fact = node
             .facts
@@ -711,6 +712,7 @@ part rig {
             (node.path.clone(), "outside".to_owned()),
             node,
             ("outside", &fact.value),
+            &mut used,
         );
     }
     let written = |words, text: &str| {
