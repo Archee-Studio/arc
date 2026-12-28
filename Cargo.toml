@@ -261,3 +261,9 @@ opt-level = 3
 
 [profile.release.package.acadrust]
 opt-level = "s"
+
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 256
+incremental = true
