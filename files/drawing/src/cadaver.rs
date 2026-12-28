@@ -83,13 +83,11 @@ fn open_acadrust_doc(bytes: &[u8]) -> Result<AcadDocument, String> {
                     DwgReadOptions::failsafe(),
                 )
                 .read();
-                recovered
-                    .map_err(|second| format!("{first} (failsafe recovery failed: {second})"))
+                recovered.map_err(|second| format!("{first} (failsafe recovery failed: {second})"))
             }
         }
     } else {
-        let strict = DxfReader::from_reader(Cursor::new(bytes.to_vec()))
-            .and_then(DxfReader::read);
+        let strict = DxfReader::from_reader(Cursor::new(bytes.to_vec())).and_then(DxfReader::read);
         match strict {
             Ok(doc) => Ok(doc),
             Err(first) => {
@@ -100,8 +98,7 @@ fn open_acadrust_doc(bytes: &[u8]) -> Result<AcadDocument, String> {
                 let recovered = DxfReader::from_reader(Cursor::new(bytes.to_vec()))
                     .map(|reader| reader.with_configuration(config))
                     .and_then(DxfReader::read);
-                recovered
-                    .map_err(|second| format!("{first} (failsafe recovery failed: {second})"))
+                recovered.map_err(|second| format!("{first} (failsafe recovery failed: {second})"))
             }
         }
     }
@@ -146,7 +143,11 @@ fn extend_hatch(hatch: &Hatch, bbox: &mut Option<Bbox>) {
                     extend_point(bbox, Vector3::new(line.end.x, line.end.y, 0.0));
                 }
                 BoundaryEdge::CircularArc(arc) => {
-                    extend_ring(bbox, Vector3::new(arc.center.x, arc.center.y, 0.0), arc.radius);
+                    extend_ring(
+                        bbox,
+                        Vector3::new(arc.center.x, arc.center.y, 0.0),
+                        arc.radius,
+                    );
                 }
                 BoundaryEdge::EllipticArc(arc) => {
                     let r = arc.major_axis_endpoint.x.hypot(arc.major_axis_endpoint.y);
@@ -200,7 +201,10 @@ fn extend_entity(entity: &EntityType, bbox: &mut Option<Bbox>) {
         }
         EntityType::LwPolyline(own) => {
             for v in &own.vertices {
-                extend_point(bbox, Vector3::new(v.location.x, v.location.y, own.elevation));
+                extend_point(
+                    bbox,
+                    Vector3::new(v.location.x, v.location.y, own.elevation),
+                );
             }
         }
         EntityType::Spline(own) => {

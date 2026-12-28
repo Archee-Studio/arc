@@ -48,10 +48,8 @@ fn synthetic_doc(version: DxfVersion, scale: f64, include_dim: bool) -> Done<Cad
         doc.add_entity(EntityType::Line(line))?;
     }
 
-    let mut circle = Circle::from_center_radius(
-        Vector3::new(30.0 * scale, 40.0 * scale, 0.0),
-        12.0 * scale,
-    );
+    let mut circle =
+        Circle::from_center_radius(Vector3::new(30.0 * scale, 40.0 * scale, 0.0), 12.0 * scale);
     circle.common.layer = "HOLES".to_owned();
     doc.add_entity(EntityType::Circle(circle))?;
 
@@ -280,10 +278,7 @@ fn shadow_compare_env_files() -> Done<()> {
     };
     for raw in list.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         let path = std::path::Path::new(raw);
-        let name = path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or(raw);
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or(raw);
         let bytes = std::fs::read(path)?;
         let diff = shadow_compare(&bytes)?;
         let svg_len = render_svg(&bytes).map(|b| b.len()).unwrap_or(0);
