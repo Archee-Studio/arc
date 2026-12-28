@@ -40,7 +40,7 @@ The documents say what we decided. Follow them, and change them in the same pull
 
 | Repository | How it connects |
 | --- | --- |
-| [vellum](https://github.com/Archee-Studio/vellum) | will read and write DWG and DXF for it |
+| [cadaver](https://github.com/Archee-Studio/cadaver) | will read and write DWG and DXF for it |
 | [gearbox](https://github.com/Archee-Studio/gearbox) | the first real machine written in it, with every sum |
 | [archee-studio](https://github.com/Archee-Studio/archee-studio) | the app, whose agents write machines in it |
 | [linesman](https://github.com/Archee-Studio/linesman) | tests whether agents can draw proper mechanical work |
