@@ -182,14 +182,10 @@ pub(crate) fn build() -> Option<&'static str> {
     static BUILD: OnceLock<Option<String>> = OnceLock::new();
     BUILD
         .get_or_init(|| {
-            let exe = std::env::current_exe().ok()?;
-            let meta = fs::metadata(&exe).ok()?;
-            let at = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+            let exe = fs::File::open(std::env::current_exe().ok()?).ok()?;
             let mut hash = blake3::Hasher::new();
+            hash.update_reader(exe).ok()?;
             field(&mut hash, arc_syntax::VERSION.as_bytes());
-            field(&mut hash, exe.to_string_lossy().as_bytes());
-            hash.update(&meta.len().to_le_bytes());
-            hash.update(&at.as_nanos().to_le_bytes());
             let std = share();
             for (name, text) in std
                 .parts
