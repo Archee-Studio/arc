@@ -280,6 +280,7 @@ dependencies = [
  "arc-mesh",
  "arc-solid",
  "arc-syntax",
+ "cadaver-rs",
  "flate2",
  "serde",
  "serde_json",
@@ -639,6 +640,21 @@ name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
+
+[[package]]
+name = "cadaver-rs"
+version = "0.0.3"
+source = "git+https://github.com/Archee-Studio/cadaver?rev=2bee29ee85dd6714e210f170d00e2ccdf25ad2a0#2bee29ee85dd6714e210f170d00e2ccdf25ad2a0"
+dependencies = [
+ "cadaver-sys",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cadaver-sys"
+version = "0.0.3"
+source = "git+https://github.com/Archee-Studio/cadaver?rev=2bee29ee85dd6714e210f170d00e2ccdf25ad2a0#2bee29ee85dd6714e210f170d00e2ccdf25ad2a0"
 
 [[package]]
 name = "cc"

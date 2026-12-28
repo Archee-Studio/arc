@@ -1,4 +1,6 @@
 mod angle;
+#[cfg(feature = "cadaver-backend")]
+pub mod cadaver;
 mod edits;
 mod groove;
 mod holes;

@@ -7,6 +7,9 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+cadaver-backend = ["dep:cadaver-rs"]
+
 [dependencies]
 acadrust.workspace = true
 arc-geom = { workspace = true, features = ["snapshot", "wire", "dom"] }
@@ -15,11 +18,17 @@ arc-design.workspace = true
 arc-mesh.workspace = true
 arc-solid.workspace = true
 arc-syntax.workspace = true
+cadaver-rs = { git = "https://github.com/Archee-Studio/cadaver", rev = "2bee29ee85dd6714e210f170d00e2ccdf25ad2a0", optional = true }
 flate2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 unicode-normalization.workspace = true
+
+[[test]]
+name = "cadaver_shadow"
+path = "tests/cadaver_shadow.rs"
+required-features = ["cadaver-backend"]
 
 [lints]
 workspace = true
