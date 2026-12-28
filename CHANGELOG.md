@@ -22,6 +22,7 @@ What drawing whole gear reducers taught us.
 - **Drawing titles.** The title of a drawing PDF is its number and name. The line that names the design it came from is in the Keywords field.
 - **Relief grooves** that are equal are written once on a sheet, with their count.
 - **`arc search --scope library`** runs.
+- **Kept drawings** are used again when the `arc` program is copied or moved. Before, each copy drew everything once more.
 - **`atan2(y, x)`** and the kind `acceleration`.
 - **Starters** no longer lock sizes nobody asked for in `contract.json`.
 - [What Arc reads](docs/files.md) listed formats it does not read. It is right now.
