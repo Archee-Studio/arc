@@ -1,20 +1,16 @@
-mod dxf;
-mod project;
-mod sheet;
-mod svg;
-
 use arc_air::Digest;
 use arc_mesh::{MeshError, TriMesh};
 use thiserror::Error;
 
-pub use crate::plain::dxf::encode_dxf;
-pub use crate::plain::project::{ProjectedView, Seg2D, ViewDir, project_mesh, try_project_mesh};
-pub use crate::plain::sheet::{
+pub use crate::codec::plain_dxf::encode_dxf;
+pub use crate::codec::plain_svg::encode_svg;
+pub use crate::layout::plain::{
     IsoScale, ProjectionKind, Rect2D, SheetSize, TitleBlock, pick_iso_scale,
 };
-pub use crate::plain::svg::encode_svg;
+pub use crate::project::plain::{ProjectedView, Seg2D, ViewDir, project_mesh, try_project_mesh};
 
-use crate::plain::sheet::{ViewExtents, compute_border_and_title, compute_three_view_boxes};
+pub(crate) use crate::layout::plain as sheet;
+use crate::layout::plain::{ViewExtents, compute_border_and_title, compute_three_view_boxes};
 
 #[derive(Debug, Error)]
 pub enum PlainError {

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::check::Told;
+use crate::layout::check::Told;
 use crate::ink::angle::Angle;
 use crate::ink::flat::{Ink, P2, Path2, Stroke};
 use crate::ink::grid::Grid;
@@ -8,8 +8,8 @@ pub(crate) use crate::ink::norm::TEXT;
 pub(crate) use crate::ink::norm::{ARROW, ROW, ROWS};
 use crate::ink::radius::{Radius, middle};
 use crate::layout::sheet::Gap;
-pub(crate) use crate::rules::standard::Look;
-pub(crate) use crate::view::section::Loop;
+pub(crate) use crate::layout::rules::standard::Look;
+pub(crate) use crate::project::view::section::Loop;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Anchor {
@@ -298,7 +298,7 @@ pub(crate) struct Drawing {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Sheet {
+pub struct Sheet {
     pub(crate) name: String,
     pub(crate) width: f64,
     pub(crate) height: f64,

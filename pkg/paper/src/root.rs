@@ -3,7 +3,7 @@ use arc_syntax::{ItemKind, PartDecl, PartMember, Span, parse};
 
 use crate::Reader;
 use crate::error::PaperError;
-use crate::name::snake;
+use crate::lower::text::snake;
 
 const STEPS: usize = 10_000_000;
 

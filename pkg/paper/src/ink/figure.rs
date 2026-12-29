@@ -1,7 +1,7 @@
-use arc_paper_design::{Node, Quantity, Value};
-use arc_paper_syntax::{Dims, Unit, unit};
+use crate::lower::{Node, Quantity, Value};
+use crate::lower::{Dims, Unit, unit};
 
-pub(crate) use crate::rules::tongue::Tongue;
+pub(crate) use crate::layout::rules::tongue::Tongue;
 
 const LONG: usize = 5;
 const FIGURES: usize = 4;
@@ -212,7 +212,7 @@ pub(crate) struct Figure {
 
 impl Figure {
     pub(crate) fn of(root: &Node) -> Self {
-        let style = crate::rules::wrap::sheet_hint(root, "style");
+        let style = crate::layout::rules::wrap::sheet_hint(root, "style");
         let comma = style.and_then(|style| style.field("comma"));
         Self {
             tongue: Tongue::of(root),

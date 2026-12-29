@@ -1,8 +1,0 @@
-arc 0.1.0
-
-part ansi {
-  cad = {
-    extends = "ASME"
-    adoption = "IDT"
-  }
-}

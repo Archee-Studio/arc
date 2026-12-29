@@ -1,4 +1,4 @@
-pub(crate) use crate::check::clash::Page;
+pub(crate) use crate::layout::check::clash::Page;
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 pub(crate) use crate::ink::paper::{ARROW, Dim, Item, Spot, TEXT, wide};
 

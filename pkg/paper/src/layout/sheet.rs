@@ -1,66 +1,66 @@
-use crate::hatch;
+use crate::project::hatch;
 use crate::layout::deal;
 use crate::layout::draft;
 use crate::layout::pack;
 use crate::layout::plan;
-use crate::part::axle;
-use crate::part::mate;
-use crate::part::mount;
-use crate::table::block;
-use crate::table::ledger;
-use crate::table::title;
-use crate::view::axis;
-use crate::view::detail;
-use crate::view::facing;
-use crate::view::lines;
-use crate::view::middle;
-use crate::view::short;
-use crate::view::side;
-use crate::view::unshown;
-use crate::view::whole;
+use crate::project::part::axle;
+use crate::project::part::mate;
+use crate::project::part::mount;
+use crate::layout::table::block;
+use crate::layout::table::ledger;
+use crate::layout::table::title;
+use crate::project::view::axis;
+use crate::project::view::detail;
+use crate::project::view::facing;
+use crate::project::view::lines;
+use crate::project::view::middle;
+use crate::project::view::short;
+use crate::project::view::side;
+use crate::project::view::unshown;
+use crate::project::view::whole;
 
 use std::sync::Arc;
 
-use arc_paper_design::Design;
+use crate::lower::Design;
 use arc_solid::{Body, Box3, Shape, V3};
 
-pub(crate) use crate::check::clash::clashes;
-use crate::check::{Told, faults as faulted};
+pub(crate) use crate::layout::check::clash::clashes;
+use crate::layout::check::{Told, faults as faulted};
 pub(crate) use crate::ink::flat::{Box2, P2, Stroke, bounds};
 pub(crate) use crate::ink::paper::{ROWS, Sheet};
 pub(crate) use crate::layout::draft::Inputs;
 use crate::layout::order::Order;
 use crate::layout::pack::{Pack, Room};
-pub(crate) use crate::marks::dead::live;
-pub(crate) use crate::marks::{
+pub(crate) use crate::layout::marks::dead::live;
+pub(crate) use crate::layout::marks::{
     Plate, Size, Sketch, Style, Written, aside, chain, far, held, measure,
 };
-pub(crate) use crate::part::own::settled;
-use crate::part::thread;
-pub(crate) use crate::part::thread::Thread;
-pub(crate) use crate::rules::standard::{Look, Margins, commas, ruled};
-pub(crate) use crate::rules::tongue::Tongue;
-pub(crate) use crate::rules::wrap::sheet_hint;
-use crate::signs::{Mark, read};
-pub(crate) use crate::table::block::clamp_sheet;
-pub(crate) use crate::view::camera::Camera;
-pub(crate) use crate::view::detail::clipped;
-pub(crate) use crate::view::look::{Memo, look};
-pub(crate) use crate::view::look::{Pass, project};
-pub(crate) use crate::view::sight::{Glimpse, Plane, Trace};
+pub(crate) use crate::project::part::own::settled;
+use crate::project::part::thread;
+pub(crate) use crate::project::part::thread::Thread;
+pub(crate) use crate::layout::rules::standard::{Look, Margins, commas, ruled};
+pub(crate) use crate::layout::rules::tongue::Tongue;
+pub(crate) use crate::layout::rules::wrap::sheet_hint;
+use crate::layout::signs::{Mark, read};
+pub(crate) use crate::layout::table::block::clamp_sheet;
+pub(crate) use crate::project::view::camera::Camera;
+pub(crate) use crate::project::view::detail::clipped;
+pub(crate) use crate::project::view::look::{Memo, look};
+pub(crate) use crate::project::view::look::{Pass, project};
+pub(crate) use crate::project::view::sight::{Glimpse, Plane, Trace};
 
 pub(crate) use crate::layout::plan::{Cell, SHEETS};
 pub(crate) use crate::layout::plan::{extent, span};
-pub(crate) use crate::signs::note::Note;
-pub(crate) use crate::signs::note::SIZE_LEFT_OUT;
-pub(crate) use crate::view::whole::{Gap, tallied};
+pub(crate) use crate::layout::signs::note::Note;
+pub(crate) use crate::layout::signs::note::SIZE_LEFT_OUT;
+pub(crate) use crate::project::view::whole::{Gap, tallied};
 
 pub(crate) struct View {
     pub(crate) name: String,
     pub(crate) camera: Camera,
     pub(crate) strokes: Vec<Stroke>,
     pub(crate) shades: Vec<(Vec<P2>, f64, [f32; 3])>,
-    pub(crate) cut: Vec<(hatch::Tone, Vec<crate::view::section::Loop>)>,
+    pub(crate) cut: Vec<(hatch::Tone, Vec<crate::project::view::section::Loop>)>,
     pub(crate) centers: Vec<lines::Center>,
     pub(crate) sizes: Vec<Size>,
     pub(crate) title: Option<String>,

@@ -34,10 +34,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Clippy
-        run: cargo clippy --workspace --exclude arc-paper-design --exclude arc-paper-syntax --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Test workspace
-        run: cargo test --workspace --exclude arc-paper-design --exclude arc-paper-syntax
+        run: cargo test --workspace
 
       - name: Check docs
         run: cargo run -p arc-dev -- check-docs

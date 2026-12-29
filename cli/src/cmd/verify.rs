@@ -11,7 +11,9 @@ use arc_units::{Dims, Quantity, parse_unit};
 
 use crate::args::GlobalOpts;
 use crate::error::{DriveError, EXIT_FAIL};
-use crate::files::{collect_arcl_files, join_path, read_utf8, resolve_primary_arcl};
+use crate::files::{
+    collect_arcl_files, join_path, read_source_with_embedded, read_utf8, resolve_primary_arcl,
+};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
 pub use crate::verify::geom::{VerifyOpts, cmd_verify};
@@ -221,7 +223,7 @@ pub fn cmd_test(fs: &dyn Fs, paths: &[String], filter: Option<&str>, seed: u64, 
             if fail_fast { break; }
             continue;
         }
-        let read = |p: &str| read_utf8(fs, p).ok();
+        let read = |p: &str| read_source_with_embedded(fs, p);
         let prog = match Program::load(file, &read) { Ok(p) => p, Err(err) => { pfail = true; let _w = writeln!(&mut errs, "{file}: error[EVAL]: {err}"); if fail_fast { break; } continue; } };
         for item in &parsed.file.items {
             let ItemKind::Test(t) = &item.kind else { continue; };
@@ -294,6 +296,16 @@ mod tests {
         fs.write_atomic("t.arcl", src.as_bytes()).map_err(|e| e.to_string())?;
         let out = cmd_test(&fs, &["t.arcl".to_owned()], None, 0, None, false, &jo()).map_err(|e| e.to_string())?;
         if out.exit_code != EXIT_FAIL || !out.stdout.contains("\"passed\":1,\"failed\":2") { return Err(out.stdout); }
+        Ok(())
+    }
+
+    #[test]
+    fn test_resolves_embedded_std_and_norms() -> Result<(), String> {
+        let mut fs = MemFs::new();
+        let src = "arcl 0.1.0\nuse std.mcad.fasteners.key.{key_for, key_width}\nuse pkg.norms.iso.iso.{IsoTolClass}\ntest \"std_key\" {\n invariant key_width(key_for(40 mm)) == 12 mm, \"key\"\n}\n";
+        fs.write_atomic("design/verify.arcl", src.as_bytes()).map_err(|e| e.to_string())?;
+        let out = cmd_test(&fs, &["design/verify.arcl".to_owned()], None, 0, None, false, &jo()).map_err(|e| e.to_string())?;
+        if out.exit_code != 0 || !out.stdout.contains("\"passed\":1,\"failed\":0") { return Err(format!("{}{}", out.stdout, out.stderr)); }
         Ok(())
     }
 }

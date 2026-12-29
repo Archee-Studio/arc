@@ -1,9 +1,0 @@
-arc 0.1.0
-
-part bs {
-  cad = {
-    extends = "ISO"
-    adoption = "IDT"
-    projection = "first"
-  }
-}

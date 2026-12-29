@@ -26,6 +26,7 @@ arc-lsp.workspace = true
 arc-mcad.workspace = true
 arc-mcp.workspace = true
 arc-mesh.workspace = true
+arc-norms.workspace = true
 arc-playground = { path = "../pkg/playground", version = "0.1.0" }
 arc-resolve.workspace = true
 arc-prove.workspace = true
@@ -33,6 +34,7 @@ arc-provenance.workspace = true
 arc-robotics.workspace = true
 arc-sim.workspace = true
 arc-solve.workspace = true
+arc-std.workspace = true
 arc-syntax.workspace = true
 arc-sys-fs.workspace = true
 arc-sys-io.workspace = true

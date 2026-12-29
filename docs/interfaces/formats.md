@@ -46,7 +46,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 
 `pkg/paper` turns the 3D model of an `.arcl` file into a formal sheet. It is the only drawing engine:
 
-- **Sheet:** `model` reads the design; `Drawing` holds the views, sections, sizes, tables, title block, paper and scale, and writes SVG, DXF, PDF and PNG. The engine is in `pkg/paper/vendor`.
+- **Sheet:** `model` reads the design; `Drawing` holds the views, sections, sizes, tables, title block, paper and scale, and writes SVG, DXF, PDF and PNG.
 - **Zoom:** `zoom` crops an SVG sheet to a named part or view (`arc build --focus`).
 - **Plain views:** `plain` draws three simple views from a bare mesh, for designs that have no sheet.
 

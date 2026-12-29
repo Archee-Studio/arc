@@ -1,16 +1,16 @@
-use arc_paper_design::{Moved, Value};
+use crate::lower::{Moved, Value};
 use arc_solid::{Body, Box3, V3};
 
 pub(crate) use crate::ink::flat::{P2, Path2};
 use crate::layout::order::Order;
 use crate::layout::sheet::{Note, Pass, View, project};
-use crate::marks::{
+use crate::layout::marks::{
     Base, Form, Frame, Input, Scene, Size, Sketch, Written, filled, reading_with, shifted, spots,
     spots_with, told,
 };
-use crate::part::thread;
-pub(crate) use crate::rules::steer::{CutKind, DimRule, Side, SpanAxis, SpanFact, Steer, ViewRole};
-pub(crate) use crate::view::lines::Center;
+use crate::project::part::thread;
+pub(crate) use crate::layout::rules::steer::{CutKind, DimRule, Side, SpanAxis, SpanFact, Steer, ViewRole};
+pub(crate) use crate::project::view::lines::Center;
 
 fn even(value: f64) -> f64 {
     let half = 2.0 * value;
@@ -110,7 +110,7 @@ pub(crate) fn is_round_span(round: &Size, span: &Size, reach: &Box3, near: f64) 
             base,
             label,
             ..
-        } if base.role == crate::marks::Role::Own
+        } if base.role == crate::layout::marks::Role::Own
             && !base.stated
             && base.seen == [0; 6]
             && plain_num(label)
@@ -232,7 +232,7 @@ fn notes_say(notes: Option<&Value>, label: &str) -> bool {
         return false;
     };
     let comma = label.replace('.', ",");
-    crate::view::side::texts(notes).into_iter().any(|line| {
+    crate::project::view::side::texts(notes).into_iter().any(|line| {
         let lower = line.to_lowercase();
         let kind = lower.contains("thick") || lower.contains("t =") || lower.contains("t=");
         kind && (has_num(&lower, label) || has_num(&lower, &comma))
@@ -474,7 +474,7 @@ pub(crate) fn sketch(
     kept
 }
 
-pub(crate) fn steer_sizes(root: &arc_paper_design::Node, views: &mut [View], count: usize) {
+pub(crate) fn steer_sizes(root: &crate::lower::Node, views: &mut [View], count: usize) {
     let limit = if count > 1 { 1 } else { usize::MAX };
     let mut rules = Vec::new();
     for node in root.walk().take(limit) {

@@ -1,54 +1,46 @@
-pub mod cadaver;
-mod check;
-mod emit;
-pub mod engine;
+pub mod codec;
 mod error;
-mod facts;
-mod hatch;
 mod ink;
-mod layout;
-pub mod lint_2d;
-mod marks;
-mod mass;
-mod name;
-pub mod native_2d;
-mod part;
-mod parts;
+pub mod layout;
+mod lower;
 pub mod plain;
+pub mod project;
+mod root;
 #[cfg(test)]
 mod safety_tests;
-mod root;
-mod rules;
-mod signs;
-mod table;
-mod view;
-mod write;
-pub mod zoom;
 
+use std::collections::BTreeMap;
+
+use arc_air::{AirPacket, SolvedPhase};
 use arc_mesh::{Broken, Skin, skin_of};
-use arc_paper_design::{Design, Library, Node, design as design_part};
-use arc_paper_syntax::Report;
 use arc_solid::Body;
+use arc_units::Quantity as UnitQty;
 
-pub use crate::cadaver::CadaverEngine;
-use crate::emit::emit;
-pub use crate::engine::{
-    BuiltinCadEngine, DRAWING_BACKEND_ENV, DrawingAudit, DrawingBackend, DrawingDiff,
-    DrawingEngine, DrawingFormat, DrawingParity, resolve_backend, select_drawing_engine,
+pub use crate::codec::acadrust::AcadrustCodec;
+pub use crate::codec::cadaver::CadaverCodec;
+pub use crate::codec::{
+    CadCodec, DRAWING_BACKEND_ENV, DrawingAudit, DrawingBackend, DrawingDiff, DrawingFormat,
+    DrawingParity, resolve_backend, select_codec,
 };
 pub use crate::error::PaperError;
-pub use crate::facts::Known;
-pub use crate::lint_2d::{
+pub use crate::ink::paper::Sheet;
+pub use crate::layout::lint_2d::{
     Lint2dFinding, Lint2dKind, Lint2dPolicy, Lint2dReport, Lint2dSeverity,
 };
-pub use crate::native_2d::{LineInk, NativeSheet2D};
-pub use crate::parts::{GearToothHint, SolidPart};
-pub(crate) use crate::ink::paper::Sheet;
+pub use crate::layout::native_2d::{LineInk, NativeSheet2D};
+pub use crate::layout::{lint_2d, native_2d, zoom};
+pub use crate::project::facts::Known;
+pub use crate::project::parts::{GearToothHint, SolidPart};
+
+pub use crate::codec::acadrust::AcadrustCodec as BuiltinCadEngine;
+pub use crate::codec::cadaver::CadaverCodec as CadaverEngine;
+pub use crate::codec::CadCodec as DrawingEngine;
+pub use crate::codec::select_codec as select_drawing_engine;
+
+pub(crate) use crate::codec::print::TALL;
+pub(crate) use crate::layout::rules::standard::place;
 pub(crate) use crate::layout::sheet::{compose, tallied};
-pub(crate) use crate::rules::standard::place;
-pub(crate) use crate::write::outfile::dxf;
-pub(crate) use crate::write::print::{TALL, pdf, png};
-pub(crate) use crate::write::svg::svg;
+use crate::lower::{Design, Node, SolvedOverlay, lower_evaluated};
 
 const LIBRARY: [&str; 2] = ["std.paper.", "std.mcad.shape."];
 
@@ -81,21 +73,6 @@ pub struct Model {
     warned: Vec<String>,
 }
 
-fn held_sheet(design: &Design) -> Option<String> {
-    let has_sheet = |node: &Node| node.hint("cad", "sheet").is_some();
-    if has_sheet(&design.root) {
-        return None;
-    }
-    let mut held = design
-        .root
-        .walk()
-        .filter(|node| node.path.matches('.').count() == 1 && has_sheet(node));
-    match (held.next(), held.next()) {
-        (Some(only), None) => Some(only.path.clone()),
-        _ => None,
-    }
-}
-
 fn warnings(design: &Design) -> Vec<String> {
     let text = |node: &Node| Some(node.fact("warning")?.text()?.to_owned());
     let mut said: Vec<String> = design.root.walk().filter_map(text).collect();
@@ -103,27 +80,39 @@ fn warnings(design: &Design) -> Vec<String> {
     said
 }
 
-fn told(reports: &[Report]) -> PaperError {
-    let line = |report: &Report| format!("{}: {}", report.file, report.message);
-    PaperError::Design(reports.iter().map(line).collect::<Vec<_>>().join("\n"))
+fn overlay_from_solved_air(packet: &AirPacket<SolvedPhase>) -> Result<SolvedOverlay, PaperError> {
+    let decoded = arc_solve::decode_solved_vals(packet)
+        .map_err(|err| PaperError::Design(err.to_string()))?;
+    let mut overlay = BTreeMap::new();
+    for var in decoded.vars {
+        let qty = UnitQty::new(var.value, var.dims, false)
+            .map_err(|err| PaperError::Design(err.to_string()))?;
+        let _ = overlay.insert(var.name, qty);
+    }
+    Ok(overlay)
 }
 
 pub fn model(path: &str, read: Reader<'_>) -> Result<Model, PaperError> {
+    model_with_overlay(path, read, None)
+}
+
+pub fn model_with_solved_air(
+    path: &str,
+    read: Reader<'_>,
+    solved: &AirPacket<SolvedPhase>,
+) -> Result<Model, PaperError> {
+    let overlay = overlay_from_solved_air(solved)?;
+    model_with_overlay(path, read, Some(&overlay))
+}
+
+fn model_with_overlay(
+    path: &str,
+    read: Reader<'_>,
+    overlay: Option<&SolvedOverlay>,
+) -> Result<Model, PaperError> {
     let part = root::evaluate(path, read)?;
-    let text = emit(&part)?;
-    let shelf = |file: &str| (file == emit::FILE).then(|| text.body.clone());
-    let library = Library::load(emit::FILE, &shelf).map_err(|reports| told(&reports))?;
-    let make = |held: Option<&str>| {
-        let (mut design, bodies) = design_part(&library, held).map_err(|reports| told(&reports))?;
-        emit::rename(&mut design.root, &text.kinds);
-        Ok::<_, PaperError>((design, bodies))
-    };
-    let (design, bodies) = make(None)?;
+    let (design, bodies) = lower_evaluated(&part, overlay)?;
     let warned = warnings(&design);
-    let (design, bodies) = match held_sheet(&design) {
-        Some(held) => make(Some(&held))?,
-        None => (design, bodies),
-    };
     if bodies.is_empty() {
         return Err(PaperError::Empty(path.to_owned()));
     }
@@ -137,12 +126,12 @@ pub fn model(path: &str, read: Reader<'_>) -> Result<Model, PaperError> {
 impl Model {
     #[must_use]
     pub fn facts(&self) -> Vec<(String, Known)> {
-        facts::all(&self.design.root)
+        project::facts::all(&self.design.root)
     }
 
     #[must_use]
     pub fn poses(&self) -> Vec<(String, Vec<[f64; 9]>)> {
-        facts::poses(&self.design.root)
+        project::facts::poses(&self.design.root)
     }
 
     pub fn skins(&self) -> Result<Vec<(String, Skin)>, PaperError> {
@@ -155,7 +144,7 @@ impl Model {
     }
 
     pub fn solid_parts(&self) -> Result<Vec<SolidPart>, PaperError> {
-        parts::solid_parts(&self.design.root, &self.bodies)
+        project::parts::solid_parts(&self.design.root, &self.bodies)
     }
 
     #[must_use]
@@ -165,7 +154,7 @@ impl Model {
 
     #[must_use]
     pub fn draw(mut self) -> Drawing {
-        mass::fill(&mut self.design, &self.bodies);
+        project::mass::fill(&mut self.design, &self.bodies);
         let (sheet, notes) = compose(&self.design, &self.bodies, &Vec::new);
         let clash = self
             .design
@@ -187,23 +176,16 @@ impl Model {
 
 impl Drawing {
     pub fn dxf(&self) -> Result<Vec<u8>, PaperError> {
-        dxf(&self.sheet).map_err(|err| PaperError::Write(err.to_string()))
+        AcadrustCodec::new().encode(&self.sheet, DrawingFormat::Dxf)
     }
 
     pub fn dxf_with_engine(&self, backend: DrawingBackend) -> Result<Vec<u8>, PaperError> {
-        let raw = self.dxf()?;
         match backend {
-            DrawingBackend::Builtin => Ok(raw),
-            DrawingBackend::Cadaver => {
-                let engine = select_drawing_engine(DrawingBackend::Cadaver)?;
-                engine.transcode_dxf_bytes(&raw, DrawingFormat::Dxf)
-            }
+            DrawingBackend::Builtin => AcadrustCodec::new().encode(&self.sheet, DrawingFormat::Dxf),
+            DrawingBackend::Cadaver => select_codec(DrawingBackend::Cadaver)?.encode(&self.sheet, DrawingFormat::Dxf),
             DrawingBackend::Auto => match DrawingBackend::from_env() {
-                DrawingBackend::Cadaver => {
-                    let engine = select_drawing_engine(DrawingBackend::Cadaver)?;
-                    engine.transcode_dxf_bytes(&raw, DrawingFormat::Dxf)
-                }
-                DrawingBackend::Builtin | DrawingBackend::Auto => Ok(raw),
+                DrawingBackend::Cadaver => select_codec(DrawingBackend::Cadaver)?.encode(&self.sheet, DrawingFormat::Dxf),
+                DrawingBackend::Builtin | DrawingBackend::Auto => AcadrustCodec::new().encode(&self.sheet, DrawingFormat::Dxf),
             },
         }
     }
@@ -217,28 +199,7 @@ impl Drawing {
         format: DrawingFormat,
         backend: DrawingBackend,
     ) -> Result<Vec<u8>, PaperError> {
-        match resolve_backend(backend) {
-            DrawingBackend::Builtin => {
-                let version = format.dxf_version().ok_or_else(|| {
-                    PaperError::Write(format!(
-                        "format `{}` is not supported by builtin engine; use `--drawing-backend cadaver`",
-                        format.as_cli_arg()
-                    ))
-                })?;
-                crate::write::outfile::dwg(&self.sheet, version)
-                    .map_err(PaperError::Write)
-            }
-            DrawingBackend::Cadaver => {
-                let dxf_bytes = self.dxf()?;
-                let engine = select_drawing_engine(DrawingBackend::Cadaver)?;
-                engine.transcode_dxf_bytes(&dxf_bytes, format)
-            }
-            DrawingBackend::Auto => {
-                let dxf_bytes = self.dxf()?;
-                let engine = select_drawing_engine(DrawingBackend::Auto)?;
-                engine.transcode_dxf_bytes(&dxf_bytes, format)
-            }
-        }
+        select_codec(backend)?.encode(&self.sheet, format)
     }
 
     #[must_use]
@@ -247,15 +208,15 @@ impl Drawing {
     }
 
     pub fn pdf(&self) -> Result<Vec<u8>, PaperError> {
-        pdf(&self.sheet).map_err(|err| PaperError::Write(err.to_string()))
+        AcadrustCodec::new().encode_pdf(&self.sheet)
     }
 
     pub fn png(&self) -> Result<Vec<u8>, PaperError> {
-        png(&self.sheet).map_err(|err| PaperError::Write(err.to_string()))
+        AcadrustCodec::new().encode_png(&self.sheet)
     }
 
     #[must_use]
     pub fn svg(&self) -> String {
-        svg(&self.sheet)
+        AcadrustCodec::new().encode_svg(&self.sheet)
     }
 }
