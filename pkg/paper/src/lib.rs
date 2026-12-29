@@ -167,7 +167,9 @@ impl Model {
     pub fn draw(mut self) -> Drawing {
         project::mass::fill(&mut self.design, &self.bodies);
         let (sheet, notes) = compose(&self.design, &self.bodies, &Vec::new);
-        let clash = self
+        let meant = self.shared();
+        let clash = project::parts::run_into(&self.design.root, &self.bodies, &meant);
+        let shared = self
             .design
             .overlaps
             .iter()
@@ -179,6 +181,7 @@ impl Model {
                 .iter()
                 .map(|text| format!("warning: {text}"))
                 .chain(notes.into_iter().map(|note| note.0))
+                .chain(shared)
                 .chain(clash)
                 .collect(),
         }

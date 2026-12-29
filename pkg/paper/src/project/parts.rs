@@ -1,14 +1,17 @@
 use arc_kernel::mesh::{Skin, skin_of};
 use arc_machine::Node;
-use arc_kernel::solid::Body;
+use arc_kernel::solid::{Body, overlap};
 
 use crate::error::PaperError;
+use crate::project::part::thread;
+use crate::project::view::sight::listed;
 
 mod teeth;
 
 pub use self::teeth::{BevelToothHint, GearToothHint};
 
 const DEFAULT_MATERIAL: &str = "Steel";
+const RUN_INTO: f64 = 0.5;
 
 #[derive(Debug, Clone)]
 pub struct SolidPart {
@@ -47,6 +50,37 @@ pub(crate) fn solid_parts(root: &Node, bodies: &[Body]) -> Result<Vec<SolidPart>
         });
     }
     Ok(out)
+}
+
+pub(crate) fn run_into(root: &Node, bodies: &[Body], stated: &[Vec<String>]) -> Vec<String> {
+    let threads = thread::read(root).0;
+    let holds = |name: &String, body: &Body| listed(std::slice::from_ref(name), &body.path);
+    let screwed = |body: &Body| {
+        let own = |item: &thread::Thread| !item.hole && listed(std::slice::from_ref(&body.path), &item.path);
+        threads.iter().any(own)
+    };
+    let meant = |a: &Body, b: &Body| {
+        stated.iter().any(|group| {
+            let spot = |body: &Body| group.iter().position(|name| holds(name, body));
+            matches!((spot(a), spot(b)), (Some(one), Some(two)) if one != two)
+        })
+    };
+    let plain = |body: &Body| body.path.split('#').next().unwrap_or_default().to_owned();
+    let mut out = Vec::new();
+    for (index, a) in bodies.iter().enumerate() {
+        for b in bodies.iter().skip(index + 1) {
+            let text = format!("{} and {} run into each other", plain(a), plain(b));
+            if !out.contains(&text)
+                && !screwed(a)
+                && !screwed(b)
+                && !meant(a, b)
+                && overlap(a, b, RUN_INTO).is_some()
+            {
+                out.push(text);
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

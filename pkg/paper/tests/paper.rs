@@ -133,3 +133,31 @@ fn a_view_too_large_for_its_sheet_is_drawn_smaller() {
     assert!(notes.contains("1:1 does not fit the A4"), "{notes}");
     assert!(drawing.is_ok_and(|sheet| sheet.faults().is_empty()));
 }
+
+const LAP: &str = r#"use std.mcad.shape.{tube}
+
+part Hub() {
+    body = tube(d: 90 mm, bore: 40 mm, length: 49 mm)
+    lip = tube(d: 90 mm, bore: 40 mm, length: 1 mm)
+    join lip on body.end
+}
+
+part Collar() {
+    body = tube(d: 60 mm, bore: 40 mm, length: 30 mm)
+}
+
+pub part Lap() {
+    hub = Hub()
+    collar = Collar()
+    join collar.start on hub.body.end
+}
+"#;
+
+#[test]
+fn two_parts_that_run_into_each_other_are_named() {
+    let read = |_: &str| Some(LAP.to_owned());
+    let drawing = model("lap.arcl", &read).map(arc_paper::Model::draw);
+    let notes = drawing.map(|sheet| sheet.notes).unwrap_or_default();
+    let told = "lap.hub and lap.collar run into each other";
+    assert!(notes.iter().any(|note| note == told), "{notes:?}");
+}
