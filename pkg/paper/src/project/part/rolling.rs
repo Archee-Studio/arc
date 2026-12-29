@@ -11,7 +11,6 @@ const ABOVE: f64 = 0.02;
 const FLAT: f64 = 1e-3;
 const ON_AXIS: f64 = 1.0;
 
-const CENTER_EXT: f64 = 1.25;
 const END_RATIO: f64 = 0.94;
 const RIM: f64 = 0.02;
 
@@ -243,6 +242,7 @@ pub(crate) struct Sight<'a> {
     pub(crate) keep: &'a [bool],
     pub(crate) camera: Camera,
     pub(crate) plane: Option<Plane>,
+    pub(crate) over: f64,
 }
 
 impl Sight<'_> {
@@ -305,14 +305,14 @@ impl Sight<'_> {
                         || (c, (half_x * END_RATIO / cos_s.max(0.2)).min(half_r / sin_s.max(0.05))),
                         |own| (roll.pose.at + axis * own.x_mid + rad * (sign * own.r_mid), own.length * 0.5),
                     );
-                    let span = dir * (half * CENTER_EXT);
+                    let span = dir * (half + self.over);
                     out.push(Stroke {
                         ink: Ink::Center,
                         path: Path2::Line(self.camera.flat(middle - span), self.camera.flat(middle + span)),
                     });
                 }
                 Kind::Cylinder => {
-                    let span = axis * (half_x * 1.28);
+                    let span = axis * (half_x + self.over);
                     out.push(Stroke {
                         ink: Ink::Center,
                         path: Path2::Line(self.camera.flat(c - span), self.camera.flat(c + span)),

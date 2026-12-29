@@ -1,4 +1,5 @@
 mod bevel;
+mod front;
 mod pcd;
 mod pitch;
 mod throat;
@@ -301,6 +302,7 @@ fn walk_circles(
     seen: &mut Vec<(P2, f64)>,
     out: &mut Vec<Center>,
 ) {
+    let start = out.len();
     let node_phantom = node.hint("cad", "phantom").and_then(Value::flag);
     let kind = Kind::stated(node);
     let explicit: Vec<f64> = match node.hint("cad", "circles") {
@@ -450,6 +452,15 @@ fn walk_circles(
                     }
                 }
             }
+        }
+    }
+
+    if out.len() > start && ctx.strokes.is_some() && matches!(ctx.held, Held::All) {
+        let local = crate::layout::marks::reach(node, &Pose::default());
+        let turn = ctx.turns.resolve(node, pose, local, None).map(|turn| turn.bounds);
+        if let Some(bounds) = turn.or_else(|| local.map(|own| own.moved(pose))) {
+            let made = out.split_off(start);
+            out.extend(front::clear(ctx.bodies, ctx.camera, &bounds, made));
         }
     }
 

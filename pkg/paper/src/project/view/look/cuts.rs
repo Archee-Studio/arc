@@ -27,6 +27,7 @@ use crate::project::view::window;
 
 pub(crate) const DEEP: f64 = 0.3;
 const CLEAR: f64 = 0.7;
+const AXLE: f64 = 2.0;
 pub(crate) const UNNAMED: &str = "SECTION";
 
 pub(crate) fn body_material(root: &Node, body: &Body) -> Option<String> {
@@ -190,6 +191,7 @@ impl Shot<'_> {
             keep,
             camera,
             plane,
+            over: AXLE / scale,
         };
         roll_sight.clear(self.rollings, &mut seen.strokes);
         seen.strokes.extend(roll_sight.seen(self.rollings));

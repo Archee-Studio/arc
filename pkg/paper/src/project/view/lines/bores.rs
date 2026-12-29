@@ -26,6 +26,20 @@ fn cylinder_radius(outline: &Outline) -> Option<f64> {
     flat_top.then_some(r)
 }
 
+pub(crate) fn cone(outline: &Outline) -> bool {
+    outline.vertices.len() == 3
+        && outline.edges().all(|edge| edge.bulge.abs() < 1e-6)
+        && !outline
+            .edges()
+            .any(|edge| (edge.a.1 - edge.b.1).abs() < 1e-6 && edge.a.1 > NEAR)
+        && outline
+            .vertices
+            .iter()
+            .filter(|v| v.y.abs() <= NEAR)
+            .count()
+            >= 2
+}
+
 fn entry_point(cut: &Leaf, host: &Leaf, camera: &Camera) -> Option<(V3, f64)> {
     let Shape::Turn {
         outline: cut_out,

@@ -32,9 +32,11 @@ const OVER_PART: f64 = 0.15;
 const MAX_RATIO: f64 = 0.35;
 const TINY_OVER: f64 = 0.5;
 const MIN_STUB: f64 = 4.0;
-const MARK_PART: f64 = 0.25;
-const MARK_MIN: f64 = 1.0;
-const MARK_MAX: f64 = 2.5;
+const MARK_PART: f64 = 0.35;
+const MARK_MIN: f64 = 1.5;
+const MARK_MAX: f64 = 3.0;
+const ROOM: f64 = 1.4;
+const WHOLE: f64 = 20.0;
 const CUT_GAP: f64 = 2.0;
 const BAND: f64 = 0.004;
 const CUT_LONG: f64 = 6.0;
@@ -113,28 +115,12 @@ fn trimmed(body: &Body, camera: &Camera, ends: (V3, V3), r: f64) -> [f64; 4] {
     }
 }
 
-fn cone(outline: &Outline) -> bool {
-    outline.vertices.len() == 3
-        && outline.edges().all(|edge| edge.bulge.abs() < 1e-6)
-        && !outline
-            .edges()
-            .any(|edge| (edge.a.1 - edge.b.1).abs() < 1e-6 && edge.a.1 > NEAR)
-        && outline
-            .vertices
-            .iter()
-            .filter(|v| v.y.abs() <= NEAR)
-            .count()
-            >= 2
-}
-
-fn drawn(outline: &Outline, (a, b): (P2, P2), strokes: &[Stroke]) -> Option<f64> {
+fn drawn((outline, hole): (&Outline, bool), (a, b): (P2, P2), strokes: &[Stroke]) -> Option<f64> {
     if a.to(b) < 1e-6 {
+        let room = if hole { ROOM } else { 1.0 };
         let round = |r: f64, at: P2| {
-            at.to(a) < NEAR
-                && outline
-                    .vertices
-                    .iter()
-                    .any(|vertex| (vertex.y - r).abs() < NEAR)
+            let mut wide = outline.vertices.iter().map(|v| v.y);
+            at.to(a) < NEAR && wide.any(|y| r > y - NEAR && r < y * room + NEAR)
         };
         let rounds = strokes.iter().filter_map(|stroke| match stroke.path {
             Path2::Arc {
@@ -223,13 +209,13 @@ pub(crate) fn centers_clipped(
             let a = leaf.pose.apply(V3::X * low.0);
             let b = leaf.pose.apply(V3::X * high.0);
             let flat = camera.flat(a).to(camera.flat(b));
-            if flat >= 1e-6 && leaf.cut && cone(outline) {
+            if flat >= 1e-6 && leaf.cut && bores::cone(outline) {
                 continue;
             }
             let shown = flat < 1e-6 || (flat - (b - a).size()).abs() < 1e-6;
             let ends = (camera.flat(a), camera.flat(b));
-            let radius = drawn(outline, ends, strokes)
-                .filter(|_| own.is_none_or(|own| drawn(outline, ends, own).is_some()))
+            let radius = drawn((outline, leaf.cut), ends, strokes)
+                .filter(|_| own.is_none_or(|own| drawn((outline, leaf.cut), ends, own).is_some()))
                 .or_else(|| foot(ground, leaf).then_some(high.1));
             if shown && let Some(r) = radius {
                 let center = straight(camera, a, b, r);
@@ -562,13 +548,14 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
         extended.push(Seg {
             a: tip(seg.a, -1.0, seg.ends.0),
             b: tip(seg.b, 1.0, seg.ends.1),
-            ends: (End::Flush, End::Flush),
+            ends: seg.ends,
         });
     }
     for seg in merge_segs(extended) {
         let path = Path2::Line(seg.a, seg.b);
+        let brief = seg.ends == (End::Mark, End::Mark) && path.length() * frame.scale < WHOLE;
         items.push(Item::Stroke(Stroke {
-            ink: Ink::Center,
+            ink: if brief { Ink::Thin } else { Ink::Center },
             path: frame.path(&path),
         }));
     }
