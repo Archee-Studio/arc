@@ -459,3 +459,14 @@ fn apply_range_edit_and_raw_string_scan_edge_cases() {
         fail_test("let x missing");
     }
 }
+
+#[test]
+fn rename_rewrites_every_use_in_the_open_file() {
+    let mut server = LspServer::new();
+    let open = r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///r.arcl","version":1,"text":"arcl 0.1.0\npub part P() {\n    let wall = 2 mm\n    let skin = wall * 2\n}\n"}}}"#;
+    let _opened = server.dispatch_message(open);
+    let rename = r#"{"jsonrpc":"2.0","id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///r.arcl"},"position":{"line":2,"character":9},"newName":"web"}}"#;
+    let reply = server.dispatch_message(rename).unwrap_or_default();
+    assert!(reply.contains("let web = 2 mm"), "{reply}");
+    assert!(reply.contains("let skin = web * 2"), "{reply}");
+}

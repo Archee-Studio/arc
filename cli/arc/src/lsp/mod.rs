@@ -5,6 +5,7 @@ mod format_ast;
 mod framing;
 mod hover;
 mod json;
+mod rename;
 mod semantic_catalog;
 mod semantic_help;
 mod semantic_scan;
