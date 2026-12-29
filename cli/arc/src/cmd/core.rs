@@ -2,7 +2,8 @@ use std::fmt::Write as _;
 
 use arc_compiler::air::{SemVer, verify_file_digest};
 use arc_compiler::check::compile_unit;
-use arc_compiler::link::{WorkspacePolicy, link_units};
+use arc_compiler::link::{WorkspacePolicy, link_machine};
+use arc_machine::{Machine, MachineError, machine};
 use arc_compiler::syntax::{format_file, parse};
 use arc_sys::fs::Fs;
 
@@ -141,6 +142,14 @@ pub fn cmd_fmt(
     }))
 }
 
+fn solved(fs: &dyn Fs, path: &str) -> Result<Option<Machine>, DriveError> {
+    match machine(path, &|file| read_utf8(fs, file).ok(), None) {
+        Ok(made) => Ok(Some(made)),
+        Err(MachineError::Empty(_)) => Ok(None),
+        Err(err) => Err(arc_paper::PaperError::from(err).into()),
+    }
+}
+
 pub fn cmd_link(
     fs: &mut dyn Fs,
     unit_paths: &[String],
@@ -162,7 +171,11 @@ pub fn cmd_link(
     }
     let refs: Vec<&[u8]> = unit_buffers.iter().map(Vec::as_slice).collect();
     let policy = WorkspacePolicy::default();
-    let linked = link_units(&refs, &policy)?;
+    let solved = match unit_paths {
+        [only] if !only.ends_with(".air") => solved(fs, only)?,
+        _ => None,
+    };
+    let linked = link_machine(&refs, &policy, solved.as_ref().map(Machine::pack))?;
     let world_hex = linked.world_digest.to_string();
 
     if let Some(dest) = out_path {
@@ -187,6 +200,10 @@ pub fn cmd_link(
         linked.metrics.conservation_nets,
         linked.metrics.folded_duplicates,
     );
+    let _w = match &solved {
+        Some(made) => writeln!(&mut text, "  machine={} part(s)", made.bodies.len()),
+        None => writeln!(&mut text, "  no machine: one design with a solid gives one"),
+    };
     if let Some(dest) = out_path {
         let _w = writeln!(&mut text, "  wrote {dest} ({} bytes)", linked.packet.bytes.len());
     }

@@ -46,6 +46,7 @@ A little-endian binary file with 8-byte alignment. The header is 128 bytes and c
 | hot, `0x01` to `0x04` | names, types, interface, needs and grants | the linker, which reads nothing else |
 | warm, `0x10` to `0x15` | equations, rules, port nets, geometry steps, origins | later steps |
 | cold, `0x20` to `0x24` | solved values, solids, meshes, fields, proofs | the last phase only |
+| the machine, `0x25` | every part: place, material, sizes with limits, joins, reasons, placing order | `Machine::from_air` in `pkg/machine` |
 | spans, `0x30` | places in the source | error messages; outside every digest except the file's |
 
 `compiler/src/air/header.rs` is the exact layout.
