@@ -140,32 +140,33 @@ pub part GreaseNipple(size: GreaseNippleSize = .M10x1 per "DIN 71412:2005#4", he
 }
 
 /// An oil ring between a bearing and a gear: a T with its hub on the shaft. It starts at the bearing; wall is the distance from there to the inner wall, and the rim follows from it.
-pub part oil_ring(d: Length, hub: Length, seat: Length, length: Length, wall: Length, out: Length = 2 mm, rim: Length = 6 mm, grooves: Count = 3, gap: Length = 0.4 mm, title: Text = "Oil ring", metal: Text = "CT3") {
-    about = "an oil ring from bearing to gear; its grooved rim stands one third past the inner wall and two thirds inside the bore of the seat"
+pub part oil_ring(d: Length, hub: Length, seat: Length, length: Length, wall: Length, out: Length = 2 mm, rim: Length = 6 mm, teeth: Count = 3, edge: Length = 0.5 mm, gap: Length = 0.4 mm, title: Text = "Oil ring", metal: Text = "CT3") {
+    about = "an oil ring from bearing to gear; its rim of three or four sharp teeth stands a third or a quarter past the inner wall and the rest inside the bore of the seat"
     name = title
     material = metal
     outside = seat - 2 * gap
     rim_end = wall + out
     rim_start = rim_end - rim
-    pitch = rim / grooves
+    pitch = rim / teeth
     let half = pitch / 2
     let tip = outside / 2
     let root = tip - half / tan(30 deg)
     let bore = d / 2
     let ch = 0.5 mm
     require rim >= 6 mm && rim <= 9 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the rim of an oil ring is 6 to 9 mm wide"
-    require grooves >= 2 && grooves <= 3 per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring has two or three grooves"
+    require teeth >= 3 && teeth <= 4 per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring has two or three grooves between its teeth"
     require pitch >= 2 mm && pitch <= 3 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the grooves of an oil ring stand 2 to 3 mm apart"
     require abs(gap - 0.4 mm) <= 0.05 mm per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring runs 0.4 mm off the bore of its seat"
     require out >= 1 mm && out <= 2 mm per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring stands 1 to 2 mm past the inner wall"
-    require abs(3 * out - rim) <= 0.05 mm, "one third of the rim stands past the inner wall and two thirds inside the bore"
+    require 3 * out <= rim + 0.05 mm && 4 * out >= rim - 0.05 mm, "a third of the rim, or a quarter of a wide one, stands past the inner wall and the rest inside the bore"
     require length - rim_end >= 2.999 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub of an oil ring runs at least 3 mm past the rim towards the gear, so the oil flies off the rim and the gear leans on the hub alone"
     require rim_start >= 2.999 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub of an oil ring runs at least 3 mm past the rim towards the bearing, so the rim clears the outer ring"
     require hub > d && hub < 2 * root per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub is as high as the shoulder of the shaft"
     require hub < seat - (seat - d) / 3, "the hub does not touch the outer ring of the bearing"
-    let two = [[0 mm, bore + ch], [ch, bore], [length - ch, bore], [length, bore + ch], [length, hub / 2], [rim_end, hub / 2], [rim_end, tip], [rim_end - half, root], [rim_end - pitch, tip], [rim_start + half, root], [rim_start, tip], [rim_start, hub / 2], [0 mm, hub / 2]]
-    let three = [[0 mm, bore + ch], [ch, bore], [length - ch, bore], [length, bore + ch], [length, hub / 2], [rim_end, hub / 2], [rim_end, tip], [rim_end - half, root], [rim_end - pitch, tip], [rim_end - 3 * half, root], [rim_end - 2 * pitch, tip], [rim_start + half, root], [rim_start, tip], [rim_start, hub / 2], [0 mm, hub / 2]]
-    body = revolve(outline: if grooves == 2 { two } else { three })
+    let last = rim_end - (teeth - 1) * pitch
+    let three = [[0 mm, bore + ch], [ch, bore], [length - ch, bore], [length, bore + ch], [length, hub / 2 - edge], [length - edge, hub / 2], [rim_end, hub / 2], [rim_end, tip], [rim_end - half, root], [rim_end - pitch, tip], [rim_end - 3 * half, root], [last, tip], [last - half, root], [rim_start, tip], [rim_start, hub / 2], [edge, hub / 2], [0 mm, hub / 2 - edge]]
+    let four = [[0 mm, bore + ch], [ch, bore], [length - ch, bore], [length, bore + ch], [length, hub / 2 - edge], [length - edge, hub / 2], [rim_end, hub / 2], [rim_end, tip], [rim_end - half, root], [rim_end - pitch, tip], [rim_end - 3 * half, root], [rim_end - 2 * pitch, tip], [rim_end - 5 * half, root], [last, tip], [last - half, root], [rim_start, tip], [rim_start, hub / 2], [edge, hub / 2], [0 mm, hub / 2 - edge]]
+    body = revolve(outline: if teeth == 3 { three } else { four })
 }
 
 test "sight_glass_od_exceeds_aperture" (d: Length in 12 mm..80 mm) per "GOST 12851:1967#4" {
