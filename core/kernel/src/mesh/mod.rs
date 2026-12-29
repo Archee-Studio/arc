@@ -15,7 +15,7 @@ pub use error::MeshError;
 pub use solid::brep::{Brep, Edge, Face, Line, Shell, brep};
 pub use solid::skin::{Detail, Skin, skin};
 pub use solid::surface::Surface;
-pub use solid::whole::{Broken, Weight, skin_of, weigh, whole};
+pub use solid::whole::{Broken, Weight, carved, skin_of, weigh, whole};
 pub use spatial::lbvh::{DistanceHit, Lbvh, MeshClash, RayHit};
 pub use tri::boolean::is_point_inside_mesh;
 pub use tri::mesh::{validate_watertight, TriMesh, WatertightReport};

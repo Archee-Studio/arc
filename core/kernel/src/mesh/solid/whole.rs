@@ -132,6 +132,23 @@ impl Shelf {
         }
         closed(&found)
     }
+
+    fn gap(&mut self, gap: &Skin, origin: V3) -> Result<Manifold<f64>, String> {
+        let first = self.surfaces.len();
+        let back = V3::default() - origin;
+        let mut found = gap.clone();
+        for p in &mut found.points {
+            *p = *p + back;
+        }
+        for on in &mut found.on {
+            *on += first;
+        }
+        for surface in &mut found.surfaces {
+            surface.shift(back);
+        }
+        self.surfaces.append(&mut found.surfaces);
+        closed(&found)
+    }
 }
 
 fn flat(made: &Manifold<f64>) -> (Vec<V3>, Vec<[usize; 3]>) {
@@ -204,6 +221,7 @@ fn built(
     body: &Body,
     detail: Detail,
     origin: V3,
+    gaps: &[Skin],
 ) -> Result<(Manifold<f64>, Vec<Surface>), Broken> {
     let local = shifted_body(body, V3::default() - origin);
     let broken = |why: String| Broken {
@@ -238,6 +256,10 @@ fn built(
         .collect();
     for batch in disjoint_batches(&cuts) {
         made = subtract_batch(&mut shelf, made, &batch, detail).map_err(broken)?;
+    }
+    for gap in gaps {
+        let gap = shelf.gap(gap, origin).map_err(broken)?;
+        made = compute_boolean(&made, &gap, OpType::Subtract).map_err(broken)?;
     }
     Ok((made, shelf.surfaces))
 }
@@ -310,8 +332,12 @@ fn subtract_batch(
 }
 
 pub fn whole(body: &Body, detail: Detail) -> Result<Skin, Broken> {
+    carve(body, detail, &[])
+}
+
+fn carve(body: &Body, detail: Detail, gaps: &[Skin]) -> Result<Skin, Broken> {
     let origin = body_origin(body);
-    let (made, surfaces) = built(body, detail, origin)?;
+    let (made, surfaces) = built(body, detail, origin, gaps)?;
     let known: FastMap<u64, usize> = (0..surfaces.len())
         .map(|index| (number(index).to_bits(), index))
         .collect();
@@ -488,12 +514,20 @@ pub fn weigh(body: &Body) -> Result<Weight, Broken> {
     Ok(whole(body, detail)?.weight())
 }
 
-pub fn skin_of(body: &Body) -> Result<Skin, Broken> {
+fn close_to(body: &Body) -> Detail {
     let span = body.bounds().map_or(1.0, |bounds| bounds.size().size());
-    let detail = Detail {
+    Detail {
         sag: (span * 1e-4).clamp(1e-4, 0.05),
         fair: true,
-    };
+    }
+}
+
+pub fn carved(body: &Body, gaps: &[Skin]) -> Result<Skin, Broken> {
+    carve(body, close_to(body), gaps)
+}
+
+pub fn skin_of(body: &Body) -> Result<Skin, Broken> {
+    let detail = close_to(body);
     if let [leaf] = body.leaves.as_slice()
         && !leaf.cut
         && leaf.trims.is_empty()
