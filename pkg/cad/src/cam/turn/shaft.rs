@@ -100,6 +100,10 @@ fn seats(part: &Part<'_>, front: &Pose, ra_um: Option<f64>) -> Vec<Seat> {
         let leaves = part.body.leaves.iter().filter(|leaf| leaf.path == path);
         for leaf in leaves {
             let Some((from, to)) = along(leaf, front) else { continue };
+            let middle = front.undo(leaf.pose.at);
+            if middle.y.hypot(middle.z) > 1e-4 {
+                continue;
+            }
             let radius = size.value.base / 2.0;
             let (upper, lower) = (upper / 2.0, lower / 2.0);
             out.push(Seat { from, to, radius, upper, lower, ra_um });

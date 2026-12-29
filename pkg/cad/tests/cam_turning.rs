@@ -61,6 +61,7 @@ fn a_coaxial_output_shaft_is_turned_from_bar_in_two_settings() -> Result<(), Fai
         assert!((job.stock_radius - 52.5).abs() < 1e-9);
         let plan = plan_turning(job)?;
         let check = check_turning(&plan, job)?;
+        assert!(check.hollow.is_empty());
         assert_eq!(check.corners.iter().filter(|left| left.most_mm > 0.2).count(), 2 + usize::from(plan.name.ends_with('1')));
         let code = emit_lathe(&plan, 10_000.0)?;
         for op in &plan.ops {

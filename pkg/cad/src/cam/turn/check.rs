@@ -21,6 +21,7 @@ pub struct TurnCheck {
     pub nearest_mm: f64,
     pub corners: Vec<Left>,
     pub not_round: Vec<(f64, f64)>,
+    pub hollow: Vec<(f64, f64)>,
 }
 
 struct Stock {
@@ -189,12 +190,16 @@ pub fn check_turning(plan: &TurnPlan, job: &TurnJob<'_>) -> Result<TurnCheck, Ca
             most_mm: left.most_mm,
         });
     }
-    let odd = stock.at.iter().filter(|u| **u > 0.0 && !job.section.round_at(**u));
-    let odd = gather(odd.map(|u| (*u, 0.0)).collect());
+    let where_so = |so: &dyn Fn(f64) -> bool| {
+        let found = stock.at.iter().filter(|u| **u > 0.0 && so(**u));
+        let runs = gather(found.map(|u| (*u, 0.0)).collect());
+        runs.into_iter().map(|one| (one.from, one.to)).collect::<Vec<_>>()
+    };
     Ok(TurnCheck {
         places: stock.at.len(),
         nearest_mm: nearest,
         corners,
-        not_round: odd.into_iter().map(|one| (one.from, one.to)).collect(),
+        not_round: where_so(&|u| !job.section.round_at(u)),
+        hollow: where_so(&|u| job.section.hollow_at(u)),
     })
 }

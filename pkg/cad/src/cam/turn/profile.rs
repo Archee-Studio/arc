@@ -72,6 +72,12 @@ impl Section<'_> {
         high - low < 1e-3
     }
 
+    #[must_use]
+    pub fn hollow_at(&self, u: f64) -> bool {
+        let core = Self { side: Side::Inside, ..self.clone() };
+        self.side == Side::Outside && core.heights(u).any(|height| height < -1e-6)
+    }
+
     fn heights(&self, u: f64) -> impl Iterator<Item = f64> + '_ {
         let from = self.front.apply(V3::new(u, 0.0, 0.0));
         (0..RAYS).map(move |ray| {
