@@ -1,9 +1,9 @@
 use crate::ink::angle::Angle;
 use crate::ink::flat::{Ink, P2, Path2, Stroke};
 use crate::ink::paper::{Anchor, Hatch, Item, Sheet, Spot, Words};
-use crate::write::outfile::{coded, dxf};
-use crate::write::print::page::Plot;
-use crate::write::svg::svg;
+use crate::codec::dxf::{coded, dxf};
+use crate::codec::print::page::Plot;
+use crate::codec::svg::svg;
 
 #[test]
 fn nan_hatch_gap_falls_back_to_solid_fill() {
@@ -211,7 +211,7 @@ fn plot_hatch_non_finite_turn_and_png_nan_height_are_safe() {
         height: f64::NAN,
         ..Plot::default()
     };
-    let bytes = crate::write::print::png::png_plot_colored(&nan_h, &[]);
+    let bytes = crate::codec::print::png::png_plot_colored(&nan_h, &[]);
     assert!(bytes.is_ok());
 }
 

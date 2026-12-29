@@ -6,10 +6,10 @@ use std::sync::Arc;
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke, bounds};
 pub(crate) use crate::ink::norm::{GLYPH_ASC, GLYPH_DESC};
 pub(crate) use crate::ink::paper::{ARROW, Anchor, Item, Sheet, TEXT, turned, wide};
-pub(crate) use crate::rules::standard::{Look, Margins};
-pub(crate) use crate::view::facing::Fold;
-pub(crate) use crate::view::side::{Block, Span};
-pub(crate) use crate::view::sight::Trace;
+pub(crate) use crate::layout::rules::standard::{Look, Margins};
+pub(crate) use crate::project::view::facing::Fold;
+pub(crate) use crate::project::view::side::{Block, Span};
+pub(crate) use crate::project::view::sight::Trace;
 
 pub(crate) const SCALES: [f64; 13] = [
     10.0, 5.0, 2.0, 1.0, 0.5, 0.4, 0.25, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005,
@@ -59,9 +59,9 @@ pub(crate) struct Cell {
 pub(crate) fn choices_for(
     scale: Option<f64>,
     sheet: Option<&str>,
-    units: crate::rules::standard::UnitSystem,
+    units: crate::layout::rules::standard::UnitSystem,
 ) -> Vec<(Paper, f64)> {
-    let (primary, extra) = if units == crate::rules::standard::UnitSystem::Imperial {
+    let (primary, extra) = if units == crate::layout::rules::standard::UnitSystem::Imperial {
         (INCH.as_slice(), SHEETS.as_slice())
     } else {
         (SHEETS.as_slice(), INCH.as_slice())

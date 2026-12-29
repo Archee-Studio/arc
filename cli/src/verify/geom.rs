@@ -2,9 +2,10 @@ use std::fmt::Write as _;
 
 use arc_geom::seat_solver::SeatSolution;
 use arc_geom::{BrepArena, Transform3, Vec3};
+use arc_mcad::skin_to_trimesh;
 use arc_mesh::{
-    AssemblyOrderReport, ClashReport, MotionClashFinding, TessOptions, check_assembly_clashes,
-    check_motion_clashes, solve_assembly_order, tessellate_solid,
+    AssemblyBody, AssemblyOrderReport, ClashReport, MotionClashFinding, TessOptions,
+    check_assembly_clashes, check_motion_clashes, solve_assembly_order, tessellate_solid,
 };
 use arc_syntax::parse;
 use arc_sys_fs::Fs;
@@ -23,6 +24,22 @@ pub struct VerifyOpts {
     pub steps: usize,
     pub clearance_mm: f64,
     pub max_bodies: Option<usize>,
+}
+
+fn load_paper_bodies(fs: &dyn Fs, file: &str) -> Result<Vec<AssemblyBody>, DriveError> {
+    let model = crate::sheet::load(fs, file)?;
+    let mut out = Vec::new();
+    for (name, skin) in model.skins()? {
+        let mesh = skin_to_trimesh(&name, &skin, 1e-3)?;
+        out.push(AssemblyBody {
+            name,
+            part_type: String::new(),
+            mesh,
+            pose: Transform3::IDENTITY,
+            bends: false,
+        });
+    }
+    Ok(out)
 }
 
 pub fn cmd_verify(
@@ -57,7 +74,13 @@ pub fn cmd_verify(
     let solid = arena.make_box(&pkg, Vec3::new(0.1, 0.1, 0.05), Transform3::IDENTITY)?;
     let fallback_mesh = tessellate_solid(&arena, solid, TessOptions::default())?;
     let scene = extract_scene_from_source(&pkg, &file, &source, &fallback_mesh)?;
-    let bodies = scene.to_assembly_bodies();
+    let mut bodies = scene.to_assembly_bodies();
+    if bodies.is_empty()
+        && arc_paper::drawable(&source)
+        && let Ok(loaded) = load_paper_bodies(fs, &file)
+    {
+        bodies = loaded;
+    }
     let tol_m = opts.clearance_mm * 1e-3;
 
     let mut clash_report: Option<ClashReport> = None;

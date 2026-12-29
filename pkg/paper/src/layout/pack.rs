@@ -7,16 +7,16 @@ use crate::layout::plan;
 use crate::layout::plan::{Cell, GAPS, Paper, SCALES, arrange, arrange_scored};
 use crate::layout::sheet::Note;
 use crate::layout::sheet::View;
-use crate::marks::{Frame, Style, Written};
-pub(crate) use crate::part::ring::Form;
-pub(crate) use crate::rules::standard::Margins;
-pub(crate) use crate::rules::tongue::Tongue;
-use crate::table::block;
-pub(crate) use crate::table::block::{Count, RingMemo, Tag};
-pub(crate) use crate::view::camera::Camera;
-pub(crate) use crate::view::facing::Fold;
-pub(crate) use crate::view::share::share_lpt;
-pub(crate) use crate::view::side::{Beside, Front, Span};
+use crate::layout::marks::{Frame, Style, Written};
+pub(crate) use crate::project::part::ring::Form;
+pub(crate) use crate::layout::rules::standard::Margins;
+pub(crate) use crate::layout::rules::tongue::Tongue;
+use crate::layout::table::block;
+pub(crate) use crate::layout::table::block::{Count, RingMemo, Tag};
+pub(crate) use crate::project::view::camera::Camera;
+pub(crate) use crate::project::view::facing::Fold;
+pub(crate) use crate::project::view::share::share_lpt;
+pub(crate) use crate::project::view::side::{Beside, Front, Span};
 use arc_solid::Box3;
 
 pub(crate) struct Pack<'p> {
@@ -33,7 +33,7 @@ pub(crate) struct Pack<'p> {
     pub(crate) count: &'p Count,
     pub(crate) asm: bool,
     pub(crate) rings: &'p RingMemo,
-    pub(crate) fills: Option<&'p crate::view::level::FillSet<'p>>,
+    pub(crate) fills: Option<&'p crate::project::view::level::FillSet<'p>>,
 }
 
 pub(crate) struct Packed {

@@ -1,26 +1,26 @@
-use arc_paper_design::{CAD_HINTS, Node, Value, cad_hint_spec, deprecation_message};
+use crate::lower::{CAD_HINTS, Node, Value, cad_hint_spec, deprecation_message};
 use arc_solid::{Body, Leaf, Shape};
 
 pub(crate) use crate::ink::norm::Number;
 use crate::layout::sheet::Note;
-use crate::marks::Plate;
-pub(crate) use crate::part::ring::{Form, Stand};
-pub(crate) use crate::table::block::{Count, Row};
-pub(crate) use crate::view::camera::VIEWS;
-pub(crate) use crate::view::open::Side;
+use crate::layout::marks::Plate;
+pub(crate) use crate::project::part::ring::{Form, Stand};
+pub(crate) use crate::layout::table::block::{Count, Row};
+pub(crate) use crate::project::view::camera::VIEWS;
+pub(crate) use crate::project::view::open::Side;
 
 pub(crate) struct Order<'d> {
     pub(crate) root: &'d Node,
     pub(crate) plate: Option<Plate>,
     pub(crate) notes: Vec<Note>,
-    pub(crate) told: Vec<crate::check::Told>,
+    pub(crate) told: Vec<crate::layout::check::Told>,
     pub(crate) owed: Vec<crate::layout::sheet::Gap>,
     pub(crate) more: Option<String>,
 }
 
 impl<'d> Order<'d> {
     pub(crate) fn hint(&self, name: &str) -> Option<&'d Value> {
-        crate::rules::wrap::sheet_hint(self.root, name)
+        crate::layout::rules::wrap::sheet_hint(self.root, name)
     }
 
     pub(crate) fn length(&self, name: &str) -> Option<f64> {

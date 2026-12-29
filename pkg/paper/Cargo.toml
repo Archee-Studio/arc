@@ -5,14 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-arc-paper-design = { path = "vendor/design", version = "0.1.0" }
-arc-paper-syntax = { path = "vendor/syntax", version = "0.1.0" }
 arc-air.workspace = true
 arc-geom.workspace = true
 arc-eval.workspace = true
 arc-mesh.workspace = true
 arc-norms.workspace = true
 arc-solid.workspace = true
+arc-solve.workspace = true
 arc-std.workspace = true
 arc-syntax.workspace = true
 arc-units.workspace = true

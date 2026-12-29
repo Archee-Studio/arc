@@ -11,7 +11,7 @@ use arc_sim::fea::{
 };
 
 use crate::error::PlaygroundError;
-use crate::scene::gear_mesh::build_part_mesh;
+use crate::scene::gear_mesh::{build_part_mesh, compute_mesh_phases};
 
 const METERS_PER_MM: f64 = 1e-3;
 const CM3_PER_M3: f64 = 1e6;
@@ -90,8 +90,9 @@ pub fn encode_model_glb(model: &Model) -> Result<Vec<u8>, PlaygroundError> {
     let mut surface_reports = Vec::with_capacity(total_parts);
     let mut bodies = Vec::with_capacity(total_parts);
 
-    for part in &solid_parts {
-        let mesh = build_part_mesh(part, METERS_PER_MM)?;
+    let phases = compute_mesh_phases(&solid_parts);
+    for (part, &phase_rad) in solid_parts.iter().zip(&phases) {
+        let mesh = build_part_mesh(part, phase_rad, METERS_PER_MM)?;
         let report = analyze_surface_mesh(&mesh);
         bodies.push(AssemblyBody {
             name: part.path.clone(),

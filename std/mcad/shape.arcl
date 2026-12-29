@@ -32,7 +32,11 @@ pub part extrude(outline: Outline, length: Length, start_round: Length = 0 mm, e
 }
 
 /// A flat outline spun around the axis; each corner is along, out and an optional radius.
-pub part revolve(outline: Outline, view: Text = "", cad: Cad = Cad {}) {
+pub part revolve(outline: Outline, sweep: Angle = 360 deg, view: Text = "", cad: Cad = Cad {}) requires sweep > 0 deg && sweep <= 360 deg, "a revolve sweep must be in (0, 360] deg" {
+}
+
+/// A round bar or pipe swept along a 3D path of [x, y, z] corners with optional bore and bend radius.
+pub part sweep(path: Outline, d: Length, bore: Length = 0 mm, bend: Length = 0 mm, cad: Cad = Cad {}) requires d > 0 mm && bore >= 0 mm && bore < d && bend >= 0 mm, "a sweep needs a positive outside diameter and bore < d" {
 }
 
 /// A radius on the edges where the named faces meet.

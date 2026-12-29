@@ -1,18 +1,18 @@
-pub(crate) use crate::check::clash::open;
+pub(crate) use crate::layout::check::clash::open;
 pub(crate) use crate::ink::anchor::anchor;
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, bounds};
 pub(crate) use crate::ink::paper::{Anchor, Item, Words};
-use crate::marks::{Frame, Size, Style, Written, annotate, annotate_assembly as ann_asm};
-pub(crate) use crate::rules::tongue::Tongue;
-use crate::signs::{Mark, seat};
+use crate::layout::marks::{Frame, Size, Style, Written, annotate, annotate_assembly as ann_asm};
+pub(crate) use crate::layout::rules::tongue::Tongue;
+use crate::layout::signs::{Mark, seat};
 
-use crate::hatch::clear;
+use crate::project::hatch::clear;
 use crate::layout::plan;
 use crate::layout::sheet::{Cell, View};
-use crate::part::ring;
-use crate::table::block;
-pub(crate) use crate::table::block::{Reach, RingMemo, balloons_cached};
-use crate::view::{facing, level, lines};
+use crate::project::part::ring;
+use crate::layout::table::block;
+pub(crate) use crate::layout::table::block::{Reach, RingMemo, balloons_cached};
+use crate::project::view::{facing, level, lines};
 
 pub(crate) struct Pen<'p> {
     pub(crate) style: Style,

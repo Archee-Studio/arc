@@ -2,10 +2,10 @@ use std::collections::BTreeMap;
 
 pub(crate) use crate::ink::flat::{Box2, P2};
 pub(crate) use crate::ink::paper::Drawing;
-pub(crate) use crate::rules::standard::Margins;
+pub(crate) use crate::layout::rules::standard::Margins;
 
 use crate::layout::plan::{BOM_GAP, Cell, Fold, NEAR, OUTER_PAD, STEP};
-pub(crate) use crate::view::side::{Block, Span};
+pub(crate) use crate::project::view::side::{Block, Span};
 
 pub(crate) fn origins(cells: &[(i32, f64, f64)], gap: f64) -> (Vec<(i32, f64)>, f64) {
     let mut keys: Vec<i32> = cells.iter().map(|cell| cell.0).collect();

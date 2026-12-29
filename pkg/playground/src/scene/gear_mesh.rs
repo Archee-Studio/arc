@@ -1,3 +1,5 @@
+mod phase;
+
 use std::f64::consts::{PI, TAU};
 
 use arc_geom::{TopoId, Vec3};
@@ -7,21 +9,22 @@ use arc_mesh::TriMesh;
 use arc_paper::{GearToothHint, SolidPart};
 
 use crate::error::PlaygroundError;
+pub(crate) use phase::compute_mesh_phases;
 
 const FLANK_SAMPLES: usize = 4;
 const PRESSURE_ANGLE_DEG: f64 = 20.0;
-const EPS: f64 = 1e-6;
+pub(super) const EPS: f64 = 1e-6;
 
 #[derive(Debug, Clone, Copy)]
-struct LocalFrame {
-    origin: Vec3,
-    x: Vec3,
-    y: Vec3,
-    z: Vec3,
+pub(super) struct LocalFrame {
+    pub(super) origin: Vec3,
+    pub(super) x: Vec3,
+    pub(super) y: Vec3,
+    pub(super) z: Vec3,
 }
 
 impl LocalFrame {
-    fn from_hint(hint: &GearToothHint) -> Option<Self> {
+    pub(super) fn from_hint(hint: &GearToothHint) -> Option<Self> {
         let [ox, oy, oz] = hint.axis_origin;
         let [dx, dy, dz] = hint.axis_dir;
         let [xx, xy, xz] = hint.axis_x;
@@ -82,16 +85,24 @@ fn clamped_count(value: f64, lo: usize, hi: usize) -> usize {
     hi
 }
 
-fn transform_mesh_in_place(mesh: &mut TriMesh, frame: LocalFrame, scale_m: f64) -> bool {
+fn transform_mesh_in_place(
+    mesh: &mut TriMesh,
+    frame: LocalFrame,
+    phase_rad: f64,
+    scale_m: f64,
+) -> bool {
     let len = mesh.xs.len();
-    if len != mesh.ys.len() || len != mesh.zs.len() || len == 0 {
+    if len != mesh.ys.len() || len != mesh.zs.len() || len == 0 || !phase_rad.is_finite() {
         return false;
     }
+    let (sin_p, cos_p) = phase_rad.sin_cos();
     let mut new_xs = Vec::with_capacity(len);
     let mut new_ys = Vec::with_capacity(len);
     let mut new_zs = Vec::with_capacity(len);
     for ((&lx, &ly), &lz) in mesh.xs.iter().zip(&mesh.ys).zip(&mesh.zs) {
-        let p = frame.to_world_m(lx, ly, lz, scale_m);
+        let rx = lx * cos_p - ly * sin_p;
+        let ry = lx * sin_p + ly * cos_p;
+        let p = frame.to_world_m(rx, ry, lz, scale_m);
         if !p.is_finite() {
             return false;
         }
@@ -105,9 +116,10 @@ fn transform_mesh_in_place(mesh: &mut TriMesh, frame: LocalFrame, scale_m: f64) 
     true
 }
 
-fn build_involute_gear_world(
+pub(super) fn build_involute_gear_world(
     hint: &GearToothHint,
     frame: LocalFrame,
+    phase_rad: f64,
     scale_m: f64,
 ) -> Option<TriMesh> {
     if !hint.module_mm.is_finite()
@@ -159,7 +171,7 @@ fn build_involute_gear_world(
         flank_samples: FLANK_SAMPLES,
     };
     let mut mesh = generate_involute_3d_mesh(&spec, axial_slices).ok()?;
-    if mesh.triangle_count() == 0 || !transform_mesh_in_place(&mut mesh, frame, scale_m) {
+    if mesh.triangle_count() == 0 || !transform_mesh_in_place(&mut mesh, frame, phase_rad, scale_m) {
         return None;
     }
     Some(mesh)
@@ -324,6 +336,7 @@ fn fuse_worm_with_base(
 
 pub(crate) fn build_part_mesh(
     part: &SolidPart,
+    phase_rad: f64,
     scale_m: f64,
 ) -> Result<TriMesh, PlaygroundError> {
     let base = skin_to_trimesh(&part.path, &part.skin, scale_m)?;
@@ -340,7 +353,7 @@ pub(crate) fn build_part_mesh(
         };
         return Ok(fuse_worm_with_base(&base, &thread, frame, root_r, face_w, scale_m).unwrap_or(base));
     }
-    Ok(build_involute_gear_world(hint, frame, scale_m).unwrap_or(base))
+    Ok(build_involute_gear_world(hint, frame, phase_rad, scale_m).unwrap_or(base))
 }
 
 #[cfg(test)]
@@ -367,7 +380,7 @@ mod tests {
             axis_x: [0.0, 0.0, 1.0],
         };
         let frame = LocalFrame::from_hint(&hint).ok_or_else(|| "invalid frame".to_owned())?;
-        let mesh = build_involute_gear_world(&hint, frame, 1e-3)
+        let mesh = build_involute_gear_world(&hint, frame, 0.0, 1e-3)
             .ok_or_else(|| "gear mesh returned None".to_owned())?;
         if mesh.triangle_count() < 100 || mesh.vertex_count() < 100 {
             return Err("gear mesh unexpectedly small".to_owned());

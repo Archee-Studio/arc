@@ -11,6 +11,14 @@ pub fn read_utf8(fs: &dyn Fs, path: &str) -> Result<String, DriveError> {
         .map_err(|err| DriveError::Io(format!("invalid UTF-8 in `{path}`: {err}")))
 }
 
+pub(crate) fn read_source_with_embedded(fs: &dyn Fs, path: &str) -> Option<String> {
+    read_utf8(fs, path).ok().or_else(|| {
+        arc_std::text(path)
+            .or_else(|| arc_norms::text(path))
+            .map(str::to_owned)
+    })
+}
+
 pub fn read_bytes(fs: &dyn Fs, path: &str) -> Result<Vec<u8>, DriveError> {
     if !fs.exists(path)? {
         return Err(DriveError::MissingFile(path.to_owned()));

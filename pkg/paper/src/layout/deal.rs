@@ -2,7 +2,7 @@ mod span;
 
 use std::f64::consts::TAU;
 
-use arc_paper_design::Node;
+use crate::lower::Node;
 use arc_solid::{Body, Box3, Pose, V3};
 
 use crate::layout::deal::span::{NEAR, dedup, noted, on};
@@ -13,9 +13,9 @@ pub(crate) use crate::ink::paper::STACK;
 pub(crate) use crate::ink::surface::{faced, gap, rim, touches};
 use crate::layout::draft::{is_round_span, round_pair, span_on};
 use crate::layout::sheet::View;
-pub(crate) use crate::marks::dead::RING;
-use crate::marks::{Frame, Role, Size, crosses, shows};
-pub(crate) use crate::view::lines::Center;
+pub(crate) use crate::layout::marks::dead::RING;
+use crate::layout::marks::{Frame, Role, Size, crosses, shows};
+pub(crate) use crate::project::view::lines::Center;
 
 const TICK: f64 = 0.5;
 
@@ -361,7 +361,7 @@ pub(crate) fn seated(views: &mut [View], fits: Vec<Size>, turn: f64) -> Vec<Stri
         }
     }
     for view in views.iter_mut() {
-        crate::part::mate::prune_covered_rounds(&mut view.sizes);
+        crate::project::part::mate::prune_covered_rounds(&mut view.sizes);
     }
     lost
 }
@@ -446,7 +446,7 @@ pub(crate) fn hand_out(
         }
     }
     for view in views.iter_mut() {
-        crate::part::mate::prune_covered_rounds(&mut view.sizes);
+        crate::project::part::mate::prune_covered_rounds(&mut view.sizes);
     }
     (lost, gone)
 }

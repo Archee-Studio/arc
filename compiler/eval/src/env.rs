@@ -19,7 +19,7 @@ impl Default for EvalConfig {
     fn default() -> Self {
         Self {
             max_depth: 64,
-            max_steps: 100_000,
+            max_steps: 2_000_000,
             fail_on_invariant: false,
         }
     }

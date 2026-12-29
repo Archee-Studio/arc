@@ -1,10 +1,10 @@
 check: clippy test docs audit arcl
 
 clippy:
-    cargo clippy --workspace --exclude arc-paper-design --exclude arc-paper-syntax --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets -- -D warnings
 
 test:
-    cargo test --workspace --exclude arc-paper-design --exclude arc-paper-syntax
+    cargo test --workspace
 
 audit:
     cargo run -p arc-dev -- audit-size

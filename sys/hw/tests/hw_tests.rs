@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use arc_sys_hw::{
     CACHE_LINE_BYTES, CpuFallbackDevice, DeterministicPool, GpuCapability, GpuDevice, HwError,
-    HwProfile, SimdTier, SoaVec3Mut, SoaVec3Ref, aabb_min_max_soa, add_scaled_soa, dot_soa,
+    HwProfile, SoaVec3Mut, SoaVec3Ref, aabb_min_max_soa, add_scaled_soa, dot_soa,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -60,7 +60,7 @@ fn hw_profile_detects_cores_cache_line_and_simd_tier() -> TestResult {
     )?;
     #[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
     check(
-        profile.simd_tier == SimdTier::Neon,
+        profile.simd_tier == arc_sys_hw::SimdTier::Neon,
         "aarch64 with neon must detect SimdTier::Neon",
     )?;
     Ok(())

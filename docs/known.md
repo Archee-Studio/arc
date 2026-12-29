@@ -10,7 +10,6 @@ What we know is wrong or incomplete in Arc today. If you find something that is 
 
 ## Drawings
 
-- `pkg/paper` still uses an internal vendor bridge (`pkg/paper/vendor/`) for solid placement during drafting; removing it completely is tracked for the next release.
 - On dense sheets, the sign placer can occasionally allow a leader-vs-leader crossing; `arc gate --stage paper --json` reports exact `(x, y)` coordinates in `lint_2d.findings`.
 - Always inspect a drawing visually before sending it to a workshop.
 

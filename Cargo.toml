@@ -26,8 +26,6 @@ members = [
     "std",
     "pkg/norms",
     "pkg/paper",
-    "pkg/paper/vendor/design",
-    "pkg/paper/vendor/syntax",
     "pkg/cam",
     "pkg/mcad",
     "pkg/robotics",
@@ -120,9 +118,6 @@ cast_possible_truncation = "warn"
 cast_sign_loss = "warn"
 
 [profile.dev.package.arc-paper]
-opt-level = 3
-
-[profile.dev.package.arc-paper-design]
 opt-level = 3
 
 [profile.dev.package.arc-mesh]

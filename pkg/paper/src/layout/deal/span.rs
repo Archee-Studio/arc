@@ -7,8 +7,8 @@ pub(crate) use crate::ink::flat::{P2, Path2, Stroke};
 pub(crate) use crate::ink::paper::STACK;
 use crate::layout::deal::View;
 use crate::layout::draft::round_bbox;
-use crate::marks::{Base, Role, Size, Written, shows};
-pub(crate) use crate::part::mate::is_fit_class;
+use crate::layout::marks::{Base, Role, Size, Written, shows};
+pub(crate) use crate::project::part::mate::is_fit_class;
 
 pub(crate) const NEAR: f64 = 0.02;
 const CLOSE: f64 = 1e-3;
