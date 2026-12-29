@@ -1,3 +1,5 @@
+pub(crate) mod subset;
+
 use ttf_parser::{Face, GlyphId, OutlineBuilder};
 
 use crate::codec::print::page::Step;
@@ -5,7 +7,7 @@ pub(crate) use crate::ink::flat::P2;
 pub(crate) use crate::ink::paper::{Anchor, Words};
 
 pub(crate) const DATA: &[u8] = include_bytes!("../../../font/ArcLettering.ttf");
-pub(crate) const TALL: f64 = 1.37;
+pub(crate) const TALL: f64 = 1.0 / 0.7;
 
 #[derive(Debug)]
 pub(crate) struct Font {
@@ -16,6 +18,7 @@ pub(crate) struct Line {
     pub(crate) start: P2,
     pub(crate) way: P2,
     pub(crate) size: f64,
+    pub(crate) lean: f64,
     pub(crate) glyphs: Vec<(char, GlyphId, f64)>,
 }
 
@@ -46,11 +49,6 @@ impl Font {
     }
 
     pub(crate) fn glyph(&self, letter: char) -> GlyphId {
-        let letter = if letter == '\u{2300}' {
-            '\u{d8}'
-        } else {
-            letter
-        };
         self.face.glyph_index(letter).unwrap_or_default()
     }
 
@@ -58,7 +56,12 @@ impl Font {
         f64::from(self.face.glyph_hor_advance(glyph).unwrap_or(0)) / self.units()
     }
 
-    pub(crate) fn line(&self, words: &Words) -> Line {
+    pub(crate) fn wide(&self, text: &str, height: f64) -> f64 {
+        let along = |letter| self.advance(self.glyph(letter));
+        text.chars().map(along).sum::<f64>() * height * TALL
+    }
+
+    pub(crate) fn line(&self, words: &Words, lean: f64) -> Line {
         let size = words.height * TALL;
         let glyphs: Vec<_> = words
             .text
@@ -79,6 +82,7 @@ impl Font {
             start: words.at.along(way, -back),
             way,
             size,
+            lean: lean.tan(),
             glyphs,
         }
     }
@@ -119,7 +123,7 @@ impl Font {
     }
 
     pub(crate) fn glyph_box(&self, words: &Words) -> Option<(P2, P2, P2)> {
-        let line = self.line(words);
+        let line = self.line(words, 0.0);
         let [lx, ly, hx, hy] = self.line_bounds(&line)?;
         let up = line.way.left();
         let at = line
@@ -135,7 +139,10 @@ impl Font {
         let pad = (0.10 * height).clamp(0.25, 0.40);
         let (lx, ly, hx, hy) = (lx - pad, ly - pad, hx + pad, hy + pad);
         let up = line.way.left();
-        let at = |x: f64, y: f64| line.start.along(line.way, x).along(up, y);
+        let at = |x: f64, y: f64| {
+            let along = y.mul_add(line.lean, x);
+            line.start.along(line.way, along).along(up, y)
+        };
         Some([
             Step::Move(at(lx, ly)),
             Step::Line(at(hx, ly)),
@@ -148,11 +155,12 @@ impl Font {
 
 impl Pen<'_> {
     fn spot(&self, x: f32, y: f32) -> P2 {
-        let along = f64::from(x).mul_add(self.unit, self.along);
+        let up = f64::from(y) * self.unit;
+        let along = up.mul_add(self.line.lean, f64::from(x).mul_add(self.unit, self.along));
         self.line
             .start
             .along(self.line.way, along)
-            .along(self.line.way.left(), f64::from(y) * self.unit)
+            .along(self.line.way.left(), up)
     }
 }
 

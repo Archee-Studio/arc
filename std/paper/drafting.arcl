@@ -3,10 +3,10 @@ pub part Line(name: Text, colour: Count, width: Length, dash: List<Length> = [])
 }
 
 /// A drafting standard as the values a sheet reads.
-pub part Standard(code: Text, projection: Text, decimal: Text, general: Text, margins: List<Length>, hatch: List<Length>, text: Length, arrow: Length, pitch: Length, outline: Line, hidden: Line, centre: Line, thin: Line, hatching: Line, size: Line, letters: Line, frame: Line) {
+pub part Standard(code: Text, projection: Text, decimal: Text, general: Text, margins: List<Length>, hatch: List<Length>, text: Length, arrow: Length, pitch: Length, font: Text, lean: Angle, outline: Line, hidden: Line, centre: Line, thin: Line, hatching: Line, size: Line, letters: Line, frame: Line) {
 }
 
-/// What a sheet needs from the drafting standard around it. Margins are left, top, right, bottom; hatch is the spacing of the first and the second metal.
+/// What a sheet needs from the drafting standard around it. Margins are left, top, right, bottom; hatch is the spacing of the first and the second metal; font is the letter file a CAD program looks for and lean is how far the letters lean.
 pub trait Drafting {
     code: Text
     projection: Text
@@ -17,6 +17,8 @@ pub trait Drafting {
     text: Length
     arrow: Length
     pitch: Length
+    font: Text
+    lean: Angle
     outline: Line
     hidden: Line
     centre: Line
@@ -28,7 +30,7 @@ pub trait Drafting {
 }
 
 /// The drafting standard that is provided around this call.
-pub fn drafting() -> Standard needs { Drafting } { Standard { code: code, projection: projection, decimal: decimal, general: general, margins: margins, hatch: hatch, text: text, arrow: arrow, pitch: pitch, outline: outline, hidden: hidden, centre: centre, thin: thin, hatching: hatching, size: size, letters: letters, frame: frame } }
+pub fn drafting() -> Standard needs { Drafting } { Standard { code: code, projection: projection, decimal: decimal, general: general, margins: margins, hatch: hatch, text: text, arrow: arrow, pitch: pitch, font: font, lean: lean, outline: outline, hidden: hidden, centre: centre, thin: thin, hatching: hatching, size: size, letters: letters, frame: frame } }
 
 pub layer Iso: Drafting {
     code = "ISO"
@@ -40,6 +42,8 @@ pub layer Iso: Drafting {
     text = 3.5 mm
     arrow = 3 mm
     pitch = 10 mm
+    font = "isocpeur.ttf"
+    lean = 0 deg
     outline = Line { name: "OUTLINE", colour: 7, width: 0.5 mm }
     hidden = Line { name: "HIDDEN", colour: 4, width: 0.25 mm, dash: [3, 0.75] mm }
     centre = Line { name: "CENTER", colour: 1, width: 0.25 mm, dash: [12, 1.5, 1.5, 1.5] mm }
@@ -55,14 +59,16 @@ pub layer Tcvn: Drafting {
     projection = "first"
     decimal = ","
     general = "H14, h14, ±IT14/2"
-    margins = [20, 5, 5, 5] mm
+    margins = [20, 10, 10, 10] mm
     hatch = [2.5 mm, 2.5 mm / 1.4]
     text = 3.5 mm
-    arrow = 3 mm
+    arrow = 3.5 mm
     pitch = 10 mm
+    font = "isocpeur.ttf"
+    lean = 15 deg
     outline = Line { name: "Duong_dam", colour: 7, width: 0.5 mm }
-    hidden = Line { name: "Duong_dut", colour: 6, width: 0.25 mm, dash: [3, 0.75] mm }
-    centre = Line { name: "Duong_tam", colour: 1, width: 0.25 mm, dash: [12, 1.5, 1.5, 1.5] mm }
+    hidden = Line { name: "Duong_dut", colour: 6, width: 0.25 mm, dash: [4.2, 1] mm }
+    centre = Line { name: "Duong_tam", colour: 1, width: 0.25 mm, dash: [8.4, 1, 2.1, 1] mm }
     thin = Line { name: "Duong_manh", colour: 3, width: 0.25 mm }
     hatching = Line { name: "HATCH", colour: 3, width: 0.25 mm }
     size = Line { name: "Kich_thuoc", colour: 3, width: 0.25 mm }
@@ -80,6 +86,8 @@ pub layer Asme: Drafting {
     text = 3.5 mm
     arrow = 3 mm
     pitch = 10 mm
+    font = "isocpeur.ttf"
+    lean = 0 deg
     outline = Line { name: "OUTLINE", colour: 7, width: 0.6 mm }
     hidden = Line { name: "HIDDEN", colour: 4, width: 0.3 mm, dash: [3.2, 1.6] mm }
     centre = Line { name: "CENTER", colour: 1, width: 0.3 mm, dash: [19, 1.6, 3.2, 1.6] mm }

@@ -87,6 +87,9 @@ pub(super) fn profile(record: &Value) -> Value {
     some(&mut out, "margins", margins);
     some(&mut out, "style", Some(Value::Record(style)));
     some(&mut out, "layers", Some(Value::Record(layers)));
+    for name in ["font", "lean"] {
+        some(&mut out, name, record.field(name).cloned());
+    }
     let general = record.field("general").cloned();
     let general = general.map(|general| Value::Record(vec![("general".to_owned(), general)]));
     some(&mut out, "defaults", general);

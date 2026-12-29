@@ -41,7 +41,6 @@ use crate::project::part::thread;
 pub(crate) use crate::project::part::thread::Thread;
 pub(crate) use crate::layout::rules::standard::{Look, Margins, commas, ruled};
 pub(crate) use crate::layout::rules::tongue::Tongue;
-pub(crate) use crate::layout::rules::wrap::sheet_hint;
 use crate::layout::signs::{Mark, read};
 pub(crate) use crate::layout::table::block::clamp_sheet;
 pub(crate) use crate::project::view::camera::Camera;
@@ -97,10 +96,6 @@ pub(crate) fn compose(design: &Design, bodies: &[Body], inputs: Inputs<'_>) -> (
     let (design, bodies) = live.as_ref().map_or((design, bodies), |(design, bodies)| {
         (design, bodies.as_slice())
     });
-    let custom_layers = sheet_hint(&design.root, "layers").is_some()
-        || sheet_hint(&design.root, "standard")
-            .and_then(|value| value.field("layers"))
-            .is_some();
     let mut unknown = Vec::new();
     let mut design = ruled(design, &mut unknown);
     whole::fill(&mut design.root, bodies.len());
@@ -152,9 +147,6 @@ pub(crate) fn compose(design: &Design, bodies: &[Body], inputs: Inputs<'_>) -> (
         commas(&mut sheet.frame);
     }
     let mut look = look;
-    if !custom_layers && bodies.len() > 1 && sheet.scale <= 0.5 + 1e-9 {
-        look.tighten_dense();
-    }
     look.set_shade_tints(sheet.look.shade_tints().to_vec());
     sheet.look = look;
     (sheet, notes)

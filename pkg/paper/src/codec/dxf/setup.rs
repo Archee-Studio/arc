@@ -166,11 +166,11 @@ fn dot(doc: &mut CadDocument) -> Made<Handle> {
 fn styles(doc: &mut CadDocument, sheet: &Sheet) -> Made<()> {
     let file = sheet.look.font.as_str();
     let mut font = match file.strip_suffix(".ttf") {
-        Some("arial") => TextStyle::with_truetype(STYLE, "Arial"),
-        Some(name) => TextStyle::with_truetype(STYLE, name),
+        Some(name) => TextStyle::with_truetype(STYLE, &name.to_uppercase()),
         None => TextStyle::new(STYLE),
     };
     file.clone_into(&mut font.font_file);
+    font.oblique_angle = sheet.look.lean;
     doc.text_styles.add(font).map_err(|err| failed(&err))?;
     let point = dot(doc)?;
     for (name, lead) in [(STYLE, Handle::NULL), (DOTTED, point)] {

@@ -5,7 +5,8 @@ use pdf_writer::types::{
 };
 use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 
-use crate::codec::print::font::{DATA, Font};
+use crate::codec::print::font::Font;
+use crate::codec::print::font::subset::subset;
 use crate::codec::print::page::{Mark, Plot, Step, straight_len};
 use crate::codec::print::{dedup, f64_to_f32};
 pub(crate) use crate::ink::flat::P2;
@@ -91,14 +92,15 @@ fn drawn(
             out.fill_even_odd();
         }
         Mark::Text(words, halo) => {
-            let line = font.line(words);
+            let line = font.line(words, sheet.lean);
             let mut codes = Vec::new();
             for (letter, glyph, _) in &line.glyphs {
                 used.insert(glyph.0, (*letter, font.advance(*glyph)));
                 codes.extend(glyph.0.to_be_bytes());
             }
             let (way, at) = (line.way, line.start);
-            let place = [way.x, way.y, -way.y, way.x, at.x, at.y].map(small);
+            let up = way.left().along(way, line.lean);
+            let place = [way.x, way.y, up.x, up.y, at.x, at.y].map(small);
             out.save_state();
             if *halo && let Some(quad) = font.mask_steps(&line, words.height) {
                 out.set_fill_gray(1.0);
@@ -176,7 +178,7 @@ fn embed(pdf: &mut Pdf, font: &Font, ids: [Ref; 5], used: &BTreeMap<u16, (char, 
         .italic_angle(0.0)
         .ascent(size(font.face.ascender()))
         .descent(size(font.face.descender()))
-        .cap_height(size(font.face.capital_height().unwrap_or(730)))
+        .cap_height(size(font.face.capital_height().unwrap_or(700)))
         .stem_v(80.0)
         .font_file2(data);
     let mut map = UnicodeCmap::<u16>::new(Name(b"Arc"), CODES);
@@ -184,7 +186,7 @@ fn embed(pdf: &mut Pdf, font: &Font, ids: [Ref; 5], used: &BTreeMap<u16, (char, 
         map.pair(*glyph, *letter);
     }
     pdf.cmap(codes, &map.finish());
-    pdf.stream(data, DATA);
+    pdf.stream(data, &subset(&used.keys().copied().collect()));
 }
 
 pub(crate) fn pdf(sheets: &[&Sheet]) -> Result<Vec<u8>, String> {

@@ -1,6 +1,7 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Arguments;
 
+use crate::codec::print::{Font, TALL, subset};
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, line_coord};
 pub(crate) use crate::ink::paper::{
     ARROW, Anchor, Item, Look, Loop, Sheet, Words, fit_dash, halo_width,
@@ -60,7 +61,7 @@ fn poly_key(shade: u32, ink: Ink, path: &Path2) -> Option<PolyKey> {
 fn skipped(items: &[&Item]) -> Vec<bool> {
     let mut skip = vec![false; items.len()];
     let mut seen: BTreeMap<LineKey, (usize, u8)> = BTreeMap::new();
-    let mut seen_poly: std::collections::BTreeSet<PolyKey> = std::collections::BTreeSet::new();
+    let mut seen_poly: BTreeSet<PolyKey> = BTreeSet::new();
     let mut shade = 0_u32;
     for (idx, item) in items.iter().enumerate() {
         match item {
@@ -183,8 +184,8 @@ const fn class(ink: Ink) -> &'static str {
     }
 }
 
-fn words(words: &Words, high: f64) -> String {
-    words.split().iter().map(|one| word(one, high)).collect()
+fn words(words: &Words, lean: f64, high: f64) -> String {
+    words.split().iter().map(|one| word(one, lean, high)).collect()
 }
 
 fn finite_p2(p: P2) -> bool {
@@ -218,7 +219,7 @@ fn finite_path(data: &Path2) -> bool {
     }
 }
 
-fn word(words: &Words, high: f64) -> String {
+fn word(words: &Words, lean: f64, high: f64) -> String {
     if !finite_p2(words.at) || !words.height.is_finite() || !words.turn.is_finite() {
         return String::new();
     }
@@ -234,11 +235,16 @@ fn word(words: &Words, high: f64) -> String {
         .collect();
     let text = arc_sys::io::xml::escape_xml(&text);
     let (x, y) = (words.at.x, high - words.at.y);
-    let size = words.height * 1.35;
+    let size = words.height * TALL;
     let halo = halo_width(words.height);
     let turn = -words.turn.to_degrees();
+    let lean = if lean.abs() > 1e-9 {
+        format!(" translate({:.3} 0) skewX({:.2})", y * lean.tan(), -lean.to_degrees())
+    } else {
+        String::new()
+    };
     format!(
-        "<text x=\"{x:.3}\" y=\"{y:.3}\" font-size=\"{size:.3}\" stroke-width=\"{halo:.3}\" text-anchor=\"{anchor}\" transform=\"rotate({turn:.2} {x:.3} {y:.3})\">{text}</text>\n"
+        "<text x=\"{x:.3}\" y=\"{y:.3}\" font-size=\"{size:.3}\" stroke-width=\"{halo:.3}\" text-anchor=\"{anchor}\" transform=\"rotate({turn:.2} {x:.3} {y:.3}){lean}\">{text}</text>\n"
     )
 }
 
@@ -302,7 +308,7 @@ fn put(
                 out.line(format_args!("<path class=\"{class}\" d=\"{data}\"/>"));
             }
         }
-        Item::Words(text) => out.push_str(&words(text, high)),
+        Item::Words(text) => out.push_str(&words(text, look.lean, high)),
         Item::Dim(dim) => {
             for (a, b) in dim.lines() {
                 if finite_p2(a) && finite_p2(b) {
@@ -313,7 +319,7 @@ fn put(
             for (tip, from) in dim.arrows() {
                 out.push_str(&arrow(tip, from, dim.head(), high));
             }
-            out.push_str(&words(&dim.words(), high));
+            out.push_str(&words(&dim.words(), look.lean, high));
         }
         Item::Lead(lead) => {
             for pair in lead.points.windows(2) {
@@ -433,6 +439,48 @@ fn put(
     }
 }
 
+fn letters(items: &[Item], out: &mut BTreeSet<char>) {
+    for item in items {
+        match item {
+            Item::Words(words) => out.extend(words.text.chars()),
+            Item::Dim(dim) => out.extend(dim.label.chars()),
+            Item::Angle(angle) => letters(&angle.parts(), out),
+            Item::Radius(radius) => letters(&radius.parts(), out),
+            Item::Sign(sign) => letters(&sign.placed(), out),
+            _ => {}
+        }
+    }
+}
+
+fn coded(data: &[u8]) -> String {
+    const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for part in data.chunks(3) {
+        let mut bytes = part.iter().copied().chain([0, 0]);
+        let word = (0..3).fold(0_u32, |word, _| (word << 8) | u32::from(bytes.next().unwrap_or(0)));
+        for step in 0..4_usize {
+            let index = usize::try_from((word >> (18 - 6 * step)) & 63).unwrap_or(0);
+            let sign = SIGNS.get(index).filter(|_| step <= part.len());
+            out.push(sign.map_or('=', |sign| char::from(*sign)));
+        }
+    }
+    out
+}
+
+fn face(sheet: &Sheet) -> String {
+    let mut used = BTreeSet::new();
+    letters(&sheet.frame, &mut used);
+    letters(&sheet.items, &mut used);
+    let Some(font) = Font::shared().ok().filter(|_| !used.is_empty()) else {
+        return String::new();
+    };
+    let glyphs = used.into_iter().map(|letter| font.glyph(letter).0).collect();
+    format!(
+        "@font-face{{font-family:'Arc Lettering';src:url(data:font/ttf;base64,{})}}",
+        coded(&subset(&glyphs))
+    )
+}
+
 #[must_use]
 pub(crate) fn svg(sheet: &Sheet) -> String {
     let wide = if sheet.width.is_finite() && sheet.width > 0.0 {
@@ -454,8 +502,9 @@ pub(crate) fn svg(sheet: &Sheet) -> String {
     let (outline, frame) = (width(Ink::Outline), width(Ink::Frame));
     let (thin, hidden, center) = (width(Ink::Thin), dash(Ink::Hidden), dash(Ink::Center));
     let halo = halo_width(sheet.text);
+    let face = face(sheet);
     let mut out = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{wide:.2}mm\" height=\"{high:.2}mm\" viewBox=\"0 0 {wide:.2} {high:.2}\">\n<style>path{{fill:none;stroke:#000;stroke-width:{thin};stroke-linecap:round}}.o{{stroke-width:{outline}}}.f{{stroke-width:{frame}}}.h{{stroke-dasharray:{hidden};stroke-linecap:butt;stroke-linejoin:miter}}.c{{stroke-dasharray:{center};stroke-linecap:butt;stroke-linejoin:miter}}.a{{fill:#000;stroke:none}}text{{font-family:Arial,Helvetica,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:{halo:.3};stroke-linejoin:round}}</style>\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{wide:.2}mm\" height=\"{high:.2}mm\" viewBox=\"0 0 {wide:.2} {high:.2}\">\n<style>{face}path{{fill:none;stroke:#000;stroke-width:{thin};stroke-linecap:round}}.o{{stroke-width:{outline}}}.f{{stroke-width:{frame}}}.h{{stroke-dasharray:{hidden};stroke-linecap:butt;stroke-linejoin:miter}}.c{{stroke-dasharray:{center};stroke-linecap:butt;stroke-linejoin:miter}}.a{{fill:#000;stroke:none}}text{{font-family:'Arc Lettering',ISOCPEUR,Arial,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:{halo:.3};stroke-linejoin:round}}</style>\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n"
     );
     let items: Vec<&Item> = sheet.frame.iter().chain(&sheet.items).collect();
     let skip = skipped(&items);

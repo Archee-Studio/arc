@@ -66,7 +66,6 @@ fn iso() -> Value {
         ("defaults", r([("basic_rack", t("ISO 53"))])),
         ("zones", b(true)),
         ("picture", b(true)),
-        ("font", t("arial.ttf")),
         ("style", r([
             ("gap", n(20.0 / 7.0)),
             ("number", r([

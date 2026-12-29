@@ -61,6 +61,7 @@ impl Writer {
             made.horizontal_alignment = along(tag.words.anchor);
             made.height = tag.words.height;
             STYLE.clone_into(&mut made.text_style);
+            made.oblique_angle = self.look.lean;
             self.put(EntityType::AttributeDefinition(made), tag.words.ink, owner)?;
         }
         self.steer.layer = prev_layer;
@@ -110,6 +111,7 @@ impl Writer {
                     value.height = tag.words.height * self.size;
                     value.rotation = tag.words.turn;
                     STYLE.clone_into(&mut value.text_style);
+                    value.oblique_angle = self.look.lean;
                     self.steer
                         .layer_for(&self.look, tag.words.ink)
                         .clone_into(&mut value.common.layer);

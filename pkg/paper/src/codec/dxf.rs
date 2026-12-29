@@ -181,6 +181,7 @@ impl Writer {
             .with_height(words.height * self.size)
             .with_rotation(words.turn);
         STYLE.clone_into(&mut text.style);
+        text.oblique_angle = self.look.lean;
         text.horizontal_alignment = match words.anchor {
             Anchor::Left => TextHorizontalAlignment::Left,
             Anchor::Middle => TextHorizontalAlignment::Center,

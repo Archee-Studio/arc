@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::codec::print::Font;
 use crate::layout::check::Told;
 use crate::ink::angle::Angle;
 use crate::ink::flat::{Ink, P2, Path2, Stroke};
@@ -383,15 +384,7 @@ pub(crate) fn fit_dash(length: f64, dash: &[f64]) -> (Vec<f64>, f64) {
 }
 
 fn plain(text: &str, height: f64) -> f64 {
-    text.chars().fold(0.0, |sum, c| {
-        sum + height
-            * match c {
-                'i' | 'l' | 'j' | '.' | ',' | ' ' | '\'' | ':' | '|' | '/' => 0.42,
-                'M' | 'W' | 'm' | 'w' | '\u{2300}' => 1.2,
-                'A'..='Z' => 0.95,
-                _ => 0.78,
-            }
-    })
+    Font::shared().map_or(0.0, |font| font.wide(text, height))
 }
 
 enum Run<'t> {

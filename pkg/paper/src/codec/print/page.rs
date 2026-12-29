@@ -36,6 +36,7 @@ pub(crate) struct Plot {
     pub(crate) source: Option<String>,
     pub(crate) about: Vec<String>,
     pub(crate) smooth: bool,
+    pub(crate) lean: f64,
 }
 
 impl Plot {
@@ -48,6 +49,7 @@ impl Plot {
             source: sheet.source.clone(),
             about: Vec::new(),
             smooth: false,
+            lean: sheet.look.lean,
         }
     }
 }

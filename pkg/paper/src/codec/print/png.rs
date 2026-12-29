@@ -158,6 +158,7 @@ struct Painter<'a> {
     join: Join,
     pens: Vec<(Pen, BezPath)>,
     font: &'a Font,
+    lean: f64,
     tints: &'a [[f32; 3]],
     shade_idx: usize,
 }
@@ -237,7 +238,7 @@ impl Painter<'_> {
             Mark::Area(steps) => self.fill(steps, BLACK, Fill::NonZero),
             Mark::EvenOdd(steps) => self.fill(steps, BLACK, Fill::EvenOdd),
             Mark::Text(words, halo) => {
-                let line = self.font.line(words);
+                let line = self.font.line(words, self.lean);
                 let steps = self.font.outline(&line);
                 if !self.view.sees(&steps, self.view.scale) {
                     return;
@@ -303,6 +304,7 @@ pub(crate) fn render_rgba(sheet: &Plot, view: View, tints: &[[f32; 3]]) -> Resul
         },
         pens: Vec::new(),
         font,
+        lean: sheet.lean,
         tints,
         shade_idx: 0,
     };

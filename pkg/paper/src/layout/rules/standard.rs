@@ -291,6 +291,8 @@ pub(crate) struct Look {
     pens: Vec<(Ink, Pen)>,
     spare: Pen,
     pub(crate) font: String,
+    #[serde(default)]
+    pub(crate) lean: f64,
     pub(crate) comma: bool,
     #[serde(default = "default_margins")]
     pub(crate) margins: Margins,
@@ -374,6 +376,7 @@ impl Look {
         }
         let given = |name: &str| layers.and_then(|value| value.field(name));
         let font = cad.field("font").and_then(Value::text);
+        let lean = cad.field("lean").and_then(Value::number).map(|q| q.base);
         let comma = cad.field("style").and_then(|style| style.field("comma"));
         let projection = match cad.field("projection").and_then(Value::text) {
             Some(text) => Projection::parse(text),
@@ -385,7 +388,8 @@ impl Look {
                 .map(|(ink, name)| (ink, pen(ink, given(name))))
                 .collect(),
             spare: pen(Ink::Thin, None),
-            font: font.unwrap_or("arial.ttf").to_owned(),
+            font: font.unwrap_or("isocpeur.ttf").to_owned(),
+            lean: lean.filter(|lean| lean.abs() < 1.0).unwrap_or(0.0),
             comma: comma.and_then(Value::flag) == Some(true),
             margins: Margins::of(cad),
             projection,
@@ -416,21 +420,6 @@ impl Look {
     pub(crate) fn pen(&self, ink: Ink) -> &Pen {
         let found = self.pens.iter().find(|(known, _)| *known == ink);
         found.map_or(&self.spare, |(_, pen)| pen)
-    }
-
-    pub(crate) fn tighten_dense(&mut self) {
-        let step = |w: f64| match w {
-            w if (0.65..=0.75).contains(&w) => 0.5,
-            w if (0.55..0.65).contains(&w) => 0.4,
-            w if (0.45..0.55).contains(&w) => 0.35,
-            w if (0.28..0.35).contains(&w) => 0.2,
-            w if (0.22..0.28).contains(&w) => 0.18,
-            _ => w,
-        };
-        for (_, pen) in &mut self.pens {
-            pen.width = step(pen.width);
-        }
-        self.spare.width = step(self.spare.width);
     }
 }
 

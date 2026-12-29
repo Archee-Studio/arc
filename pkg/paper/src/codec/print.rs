@@ -4,6 +4,7 @@ pub(crate) mod page;
 mod pdf;
 pub(crate) mod png;
 
+pub(crate) use crate::codec::print::font::subset::subset;
 pub(crate) use crate::codec::print::font::{Font, TALL};
 pub(crate) use crate::codec::print::pdf::pdf;
 pub(crate) use crate::codec::print::png::png;
