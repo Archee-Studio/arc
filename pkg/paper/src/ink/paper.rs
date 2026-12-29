@@ -336,7 +336,7 @@ impl Sheet {
 }
 
 pub(crate) const STACK: char = '\u{1f}';
-const MARK: f64 = 4.5;
+const MARK: f64 = 2.5;
 const SMALL: f64 = 0.6;
 const RISE: f64 = 1.35;
 const LOW: f64 = 0.0;

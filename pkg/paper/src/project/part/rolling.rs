@@ -11,7 +11,7 @@ const ABOVE: f64 = 0.02;
 const FLAT: f64 = 1e-3;
 const ON_AXIS: f64 = 1.0;
 
-const CENTER_EXT: f64 = 1.12;
+const CENTER_EXT: f64 = 1.05;
 const CAGE_RATIO: f64 = 0.92;
 const END_RATIO: f64 = 0.94;
 
@@ -354,33 +354,43 @@ impl Sight<'_> {
                             });
                         }
                     } else {
-                        let span = (half_x / cos_safe) * CENTER_EXT;
+                        let raw = span_r - len_x * slope.tan();
+                        let cos_2s = (2.0 * slope).cos();
+                        let thick = if raw > 0.0 && cos_2s > 0.1 {
+                            (raw * cos_s / cos_2s).min(span_r * 0.85)
+                        } else {
+                            span_r * 0.32 * cos_s
+                        };
+                        let cage = (thick * 0.5) * CAGE_RATIO;
+                        let max_x = half_x * END_RATIO;
+                        let max_r = half_r * END_RATIO;
+                        let limit_x = (max_x - cage * sin_s).max(0.0) / cos_safe;
+                        let limit_r = if sin_s > 1e-4 {
+                            (max_r - cage * cos_s).max(0.0) / sin_s
+                        } else {
+                            limit_x
+                        };
+                        let half_len = limit_x.min(limit_r).max(0.0);
+                        let span = half_len * CENTER_EXT;
                         let p0 = self.camera.flat(c - dir * span);
                         let p1 = self.camera.flat(c + dir * span);
                         out.push(Stroke {
                             ink: Ink::Center,
                             path: Path2::Line(p0, p1),
                         });
-                        let raw = span_r - len_x * slope.tan();
-                        let cos_2s = (2.0 * slope).cos();
-                        let thick = if raw > 0.0 && cos_2s > 0.1 {
-                            (raw * cos_s / cos_2s).min(span_r)
-                        } else {
-                            span_r * 0.25 * cos_s
-                        };
-                        let half_t = thick * 0.5;
-                        let cage = half_t * CAGE_RATIO;
-                        let end_x = half_x * 0.96;
-                        for side_sign in [-1.0, 1.0] {
-                            let offset = side_sign * cage;
-                            let s0 = (-end_x - offset * sin_s) / cos_safe;
-                            let s1 = (end_x - offset * sin_s) / cos_safe;
-                            let base = c + perp * offset;
-                            let c0 = self.camera.flat(base + dir * s0);
-                            let c1 = self.camera.flat(base + dir * s1);
+                        let c0_lo = self.camera.flat(c - dir * half_len - perp * cage);
+                        let c1_lo = self.camera.flat(c + dir * half_len - perp * cage);
+                        let c1_hi = self.camera.flat(c + dir * half_len + perp * cage);
+                        let c0_hi = self.camera.flat(c - dir * half_len + perp * cage);
+                        for (a, b) in [
+                            (c0_lo, c1_lo),
+                            (c1_lo, c1_hi),
+                            (c1_hi, c0_hi),
+                            (c0_hi, c0_lo),
+                        ] {
                             out.push(Stroke {
                                 ink: Ink::Thin,
-                                path: Path2::Line(c0, c1),
+                                path: Path2::Line(a, b),
                             });
                         }
                     }
@@ -410,16 +420,46 @@ impl Sight<'_> {
                     let br = self.camera.flat(c + u - v);
                     let tl = self.camera.flat(c - u + v);
                     let tr = self.camera.flat(c + u + v);
-                    out.push(Stroke {
-                        ink: Ink::Thin,
-                        path: Path2::Line(bl, tr),
-                    });
-                    out.push(Stroke {
-                        ink: Ink::Thin,
-                        path: Path2::Line(tl, br),
-                    });
-                    let spring_r = half_x.min(half_r) * 0.24;
-                    let spring_c = self.camera.flat(c - rad * (sign * half_r * 0.42));
+                    let spring_r = half_x.min(half_r) * 0.18;
+                    let spring_c = self.camera.flat(c - rad * (sign * half_r * 0.52));
+                    let gap = spring_r * 1.15;
+                    let push_clipped = |a: crate::ink::flat::P2, b: crate::ink::flat::P2, out: &mut Vec<Stroke>| {
+                        let dx = b.x - a.x;
+                        let dy = b.y - a.y;
+                        let len_sq = dx.mul_add(dx, dy * dy);
+                        if len_sq < 1e-12 {
+                            return;
+                        }
+                        let fx = a.x - spring_c.x;
+                        let fy = a.y - spring_c.y;
+                        let b_coef = 2.0 * fx.mul_add(dx, fy * dy);
+                        let c_coef = fx.mul_add(fx, fy * fy) - gap * gap;
+                        let disc = b_coef.mul_add(b_coef, -4.0 * len_sq * c_coef);
+                        if disc <= 0.0 {
+                            out.push(Stroke {
+                                ink: Ink::Thin,
+                                path: Path2::Line(a, b),
+                            });
+                            return;
+                        }
+                        let root = disc.sqrt();
+                        let t0 = ((-b_coef - root) / (2.0 * len_sq)).clamp(0.0, 1.0);
+                        let t1 = ((-b_coef + root) / (2.0 * len_sq)).clamp(0.0, 1.0);
+                        if t0 > 1e-3 {
+                            out.push(Stroke {
+                                ink: Ink::Thin,
+                                path: Path2::Line(a, a.mix(b, t0)),
+                            });
+                        }
+                        if t1 < 1.0 - 1e-3 {
+                            out.push(Stroke {
+                                ink: Ink::Thin,
+                                path: Path2::Line(a.mix(b, t1), b),
+                            });
+                        }
+                    };
+                    push_clipped(bl, tr, out);
+                    push_clipped(tl, br, out);
                     out.push(Stroke {
                         ink: Ink::Thin,
                         path: Path2::Arc {

@@ -105,6 +105,7 @@ pub(crate) fn drawn(
         let put = |d: &[Item], r| balloons_cached(&wishes, pen.form, d, r, Some(pen.rings));
         desk.either(room, (&|d| put(d, Reach::Part), &|d| put(d, Reach::Sizes)))
     };
+    crate::layout::marks::nest_view_dims(&mut items, area);
     if let Some(title) = &view.title {
         let text = pen.tongue.say(title);
         let at = P2::new(

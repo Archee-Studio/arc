@@ -27,7 +27,8 @@ const SLIDES: u32 = 80;
 const RISES: u32 = 8;
 const STEP: f64 = 3.0;
 const OUT: f64 = 5.0;
-const LEADER_COST: f64 = 40.0;
+const LEADER_COST: f64 = 24.0;
+const NEAR_MARGIN: f64 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MediumKind {
@@ -176,9 +177,11 @@ pub(crate) fn label(center: &Center, frame: &Frame, around: Box2) -> Option<Labe
     let mid = a.mix(b, 0.5);
     let seg_lo = a.x.min(b.x).max(around.low.x + 1.0);
     let seg_hi = a.x.max(b.x).min(around.high.x - 1.0);
+    let near_lo = (seg_lo - NEAR_MARGIN).max(around.low.x + 1.0);
+    let near_hi = (seg_hi + NEAR_MARGIN).min(around.high.x - 1.0);
     let scopes = [
         (seg_lo, seg_hi, 0.0),
-        (around.low.x + 1.0, around.high.x - 1.0, 20.0),
+        (near_lo, near_hi, 14.0),
     ];
     for (lo_bound, hi_bound, scope_cost) in scopes {
         for (rows, late) in [(&whole[..], 0.0), (&halves(text)[..], 12.0)] {

@@ -9,15 +9,16 @@ use crate::project::view::open::spot::matches_prefix;
 const AXIS_TOL: f64 = 0.1;
 const PARALLEL_TOL: f64 = 1e-2;
 const FULL_TURN_TOL: f64 = 1e-3;
-const BEND: u32 = 48;
+const BEND: u32 = 96;
 const SAMPLES: u32 = 96;
 const BISECT_ITERS: u32 = 16;
 const OUTSIDE_NUDGE: f64 = 0.05;
 const AMP_PAPER_MIN: f64 = 0.45;
 const AMP_PAPER_MAX: f64 = 1.50;
 const AMP_RATIO: f64 = 0.035;
-const WAVE_MIN_PAPER_LEN: f64 = 2.0;
-const MIN_SPAN_PAPER: f64 = 1.0;
+const WAVE_MIN_PAPER_LEN: f64 = 1.6;
+const MIN_BREAK_PAPER_LEN: f64 = 0.35;
+const MIN_SPAN_PAPER: f64 = 0.4;
 const HALF_WAVE_PAPER_LEN: f64 = 22.0;
 const MIN_HALF_WAVES: f64 = 2.0;
 const MAX_HALF_WAVES: f64 = 8.0;
@@ -399,14 +400,18 @@ pub(crate) fn shape_with(
                     } else {
                         a.mix(b, t_hi)
                     };
-                    let pts = wave_edge(sa, sb, flip, eff);
-                    if sa.to(sb) * eff < WAVE_MIN_PAPER_LEN {
+                    let span_paper = sa.to(sb) * eff;
+                    if span_paper < WAVE_MIN_PAPER_LEN {
                         ring.push(sa);
                         if t_hi < 1.0 - 1e-6 {
                             ring.push(sb);
                         }
+                        if span_paper >= MIN_BREAK_PAPER_LEN {
+                            breaks.push(Path2::Line(sa, sb));
+                        }
                         continue;
                     }
+                    let pts = wave_edge(sa, sb, flip, eff);
                     ring.extend_from_slice(&pts);
                     if t_hi < 1.0 - 1e-6 {
                         ring.push(sb);

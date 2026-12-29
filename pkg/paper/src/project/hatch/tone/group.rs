@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::lower::{Node, Value};
+use crate::lower::{Node, Quantity, Value};
 use arc_kernel::solid::Body;
 
 pub(crate) fn pitch_rank(scale_i: usize) -> usize {
@@ -52,6 +52,68 @@ pub(crate) fn body_rings(root: &Node, bodies: &[Body]) -> Vec<Option<usize>> {
             let parent = ring_parent(root, body)?;
             let next_id = ring_ids.len();
             Some(*ring_ids.entry(parent).or_insert(next_id))
+        })
+        .collect()
+}
+
+fn length_fact(node: &Node, names: &[&str]) -> Option<f64> {
+    let dims = Quantity::length(0.0).dims;
+    names.iter().find_map(|name| {
+        node.fact(name)
+            .and_then(Value::number)
+            .filter(|q| q.dims == dims && q.base.is_finite() && q.base > 0.0)
+            .map(|q| q.base)
+    })
+}
+
+fn node_gear_reach(node: &Node) -> Option<f64> {
+    let module = length_fact(node, &["module", "m", "m_n", "m_e"]);
+    let tip = length_fact(node, &["tip_d", "throat_d"]);
+    let root = length_fact(node, &["root_d"]);
+    let pitch = length_fact(node, &["pitch_d"]);
+    let kind_gear = matches!(
+        node.hint("cad", "kind").and_then(Value::text),
+        Some("toothed" | "worm" | "worm wheel" | "bevel")
+    );
+    let is_gear = kind_gear
+        || pitch.is_some()
+        || (module.is_some() && (tip.is_some() || root.is_some() || node.fact("teeth").is_some()))
+        || node.hint("cad", "teeth").is_some()
+        || node.hint("cad", "bevel").is_some();
+    if !is_gear {
+        return None;
+    }
+    let radial = tip
+        .zip(root)
+        .map(|(t, r)| ((t - r) * 0.5).max(0.0))
+        .unwrap_or(0.0);
+    let from_mod = module.map_or(0.0, |m| m * 2.5);
+    Some(radial.max(from_mod).clamp(8.0, 28.0))
+}
+
+fn leaf_gear_reach(root: &Node, leaf_path: &str) -> Option<f64> {
+    let mut cur = leaf_path.split('#').next().unwrap_or("");
+    for _ in 0..3 {
+        if let Some(reach) = node_at(root, cur).and_then(node_gear_reach) {
+            return Some(reach);
+        }
+        let Some((parent, _)) = cur.rsplit_once('.') else {
+            break;
+        };
+        cur = parent;
+    }
+    None
+}
+
+pub(crate) fn body_gear_reach(root: &Node, bodies: &[Body]) -> Vec<f64> {
+    bodies
+        .iter()
+        .map(|body| {
+            body.leaves
+                .iter()
+                .filter(|leaf| !leaf.cut && !leaf.fill)
+                .filter_map(|leaf| leaf_gear_reach(root, &leaf.path))
+                .fold(0.0, f64::max)
         })
         .collect()
 }

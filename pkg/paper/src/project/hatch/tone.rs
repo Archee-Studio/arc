@@ -379,11 +379,50 @@ fn bridge_solid(raw_adj: &[Vec<usize>], solid_flags: &[bool]) -> Vec<Vec<usize>>
     adj
 }
 
+fn add_gear_edges(regions: &[Region], adj: &mut [Vec<usize>], reaches: &[f64]) {
+    let gears: Vec<(usize, f64, Box2)> = regions
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, region)| {
+            let reach = reaches.get(region.body).copied().unwrap_or(0.0);
+            let box2 = region.box2?;
+            (reach > 0.0).then_some((idx, reach, box2))
+        })
+        .collect();
+    for (pos, &(i, ri, ba)) in gears.iter().enumerate() {
+        let Some(reg_i) = regions.get(i) else {
+            continue;
+        };
+        for &(j, rj, bb) in gears.iter().skip(pos + 1) {
+            let tol = ri + rj;
+            if !overlaps(ba, bb, tol) {
+                continue;
+            }
+            let Some(reg_j) = regions.get(j) else {
+                continue;
+            };
+            if regions_touch(reg_i, reg_j, tol) {
+                if let Some(row) = adj.get_mut(i)
+                    && !row.contains(&j)
+                {
+                    row.push(j);
+                }
+                if let Some(row) = adj.get_mut(j)
+                    && !row.contains(&i)
+                {
+                    row.push(i);
+                }
+            }
+        }
+    }
+}
+
 fn color_cut_styled(
     entries: &[(usize, Vec<Loop>)],
     rings: &[Option<usize>],
     styles: &HashMap<usize, BodyStyle>,
     scale: f64,
+    reaches: &[f64],
 ) -> Vec<(usize, usize)> {
     let regions = build_regions(entries);
     let solid_flags: Vec<bool> = regions
@@ -397,7 +436,8 @@ fn color_cut_styled(
             thin::is_solid_region(&region.loops, kind, scale, SOLID, SOFT_SOLID)
         })
         .collect();
-    let raw_adj = adjacency(&regions, solve::touch_eps(scale));
+    let mut raw_adj = adjacency(&regions, solve::touch_eps(scale));
+    add_gear_edges(&regions, &mut raw_adj, reaches);
     let adj = bridge_solid(&raw_adj, &solid_flags);
     let bodies: Vec<usize> = regions.iter().map(|r| r.body).collect();
     let (group_of, groups, group_ring) = group::build_groups(&bodies, rings);
@@ -463,6 +503,7 @@ pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View]) {
         size.map_or(0.0, |size| size.x.min(size.y).min(size.z))
     };
     let rings = group::body_rings(root, bodies);
+    let reaches = group::body_gear_reach(root, bodies);
     let meta: Vec<(f64, bool)> = bodies
         .iter()
         .map(|body| (slim(body), is_soft_material(root, body)))
@@ -490,12 +531,14 @@ pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View]) {
                 )
             })
             .collect();
-        let color_map: HashMap<usize, usize> = color_cut_styled(&grouped, &rings, &styles, scale)
-            .into_iter()
-            .collect();
+        let color_map: HashMap<usize, usize> =
+            color_cut_styled(&grouped, &rings, &styles, scale, &reaches)
+                .into_iter()
+                .collect();
         for (body_idx, loops) in grouped {
             let (body_slim, cross) = meta.get(body_idx).copied().unwrap_or((0.0, false));
             let ring = rings.get(body_idx).copied().flatten();
+            let gear_reach = reaches.get(body_idx).copied().unwrap_or(0.0);
             let step = color_map.get(&body_idx).copied().unwrap_or(0);
             let tone = Tone {
                 body: body_idx,
@@ -503,6 +546,7 @@ pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View]) {
                 slim: body_slim,
                 cross,
                 ring,
+                gear_reach,
             };
             view.cut.push((tone, loops));
         }
@@ -515,12 +559,16 @@ pub(crate) fn recolor(cut: &[(Tone, Vec<Loop>)], scale: f64) -> Vec<Tone> {
     }
     let max_body = cut.iter().map(|(tone, _)| tone.body).max().unwrap_or(0);
     let mut rings = vec![None; max_body.saturating_add(1)];
+    let mut reaches = vec![0.0; max_body.saturating_add(1)];
     let mut styles: HashMap<usize, BodyStyle> = HashMap::new();
     let entries: Vec<(usize, Vec<Loop>)> = cut
         .iter()
         .map(|(tone, loops)| {
             if let Some(slot) = rings.get_mut(tone.body) {
                 *slot = tone.ring;
+            }
+            if let Some(slot) = reaches.get_mut(tone.body) {
+                *slot = tone.gear_reach;
             }
             styles.insert(
                 tone.body,
@@ -532,9 +580,10 @@ pub(crate) fn recolor(cut: &[(Tone, Vec<Loop>)], scale: f64) -> Vec<Tone> {
             (tone.body, loops.clone())
         })
         .collect();
-    let color_map: HashMap<usize, usize> = color_cut_styled(&entries, &rings, &styles, scale)
-        .into_iter()
-        .collect();
+    let color_map: HashMap<usize, usize> =
+        color_cut_styled(&entries, &rings, &styles, scale, &reaches)
+            .into_iter()
+            .collect();
     cut.iter()
         .map(|(tone, _)| Tone {
             step: color_map.get(&tone.body).copied().unwrap_or(tone.step),

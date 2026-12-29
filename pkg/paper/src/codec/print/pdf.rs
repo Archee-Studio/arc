@@ -72,7 +72,7 @@ fn drawn(
             } else {
                 (dash.as_slice(), 0.0)
             };
-            let cap = if active.is_empty() {
+            let cap = if active.is_empty() && *width > 0.2 {
                 LineCapStyle::RoundCap
             } else {
                 LineCapStyle::ButtCap

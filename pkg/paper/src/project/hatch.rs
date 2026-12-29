@@ -220,6 +220,7 @@ pub(crate) struct Tone {
     slim: f64,
     cross: bool,
     ring: Option<usize>,
+    gear_reach: f64,
 }
 
 pub(crate) fn fine_factor(slim: f64, scale: f64) -> f64 {
@@ -238,6 +239,7 @@ impl Tone {
             slim: 0.0,
             cross: false,
             ring: None,
+            gear_reach: 0.0,
         };
         cut.into_iter()
             .map(|(body, loops)| (tone(body), loops))

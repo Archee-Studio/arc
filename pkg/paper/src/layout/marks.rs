@@ -38,5 +38,6 @@ pub(crate) use crate::layout::marks::plate::Plate;
 pub(crate) use crate::layout::marks::say::Written;
 pub(crate) use crate::layout::marks::spread::{Scene, Sketch, reading_with, shifted, spots, spots_with};
 pub(crate) use crate::layout::marks::style::Style;
+pub(crate) use crate::layout::marks::tidy::nest_view_dims;
 pub(crate) use crate::layout::marks::told::told;
 pub(crate) use crate::layout::marks::unplaced::{aside, held};

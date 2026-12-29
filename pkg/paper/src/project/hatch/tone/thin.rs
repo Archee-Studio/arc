@@ -154,26 +154,12 @@ pub(crate) fn split_thin(loops: Vec<Loop>, rule: ThinRule) -> (Vec<Loop>, Vec<Lo
         return (Vec::new(), Vec::new());
     }
     let infos = inspect(&loops);
-    let mut flags = vec![false; loops.len()];
-    for group in island_indices(&infos) {
-        if group_is_thin(&group, &infos, rule) {
-            for idx in group {
-                if let Some(flag) = flags.get_mut(idx) {
-                    *flag = true;
-                }
-            }
-        }
+    let islands = island_indices(&infos);
+    if islands.iter().all(|group| group_is_thin(group, &infos, rule)) {
+        (loops, Vec::new())
+    } else {
+        (Vec::new(), loops)
     }
-    let mut thin = Vec::new();
-    let mut thick = Vec::new();
-    for (item, is_thin) in loops.into_iter().zip(flags) {
-        if is_thin {
-            thin.push(item);
-        } else {
-            thick.push(item);
-        }
-    }
-    (thin, thick)
 }
 
 fn is_round_island(group_len: usize, area: f64, perim: f64) -> bool {

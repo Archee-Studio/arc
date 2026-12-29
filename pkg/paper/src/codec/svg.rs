@@ -39,9 +39,28 @@ fn line_key(shade: u32, path: &Path2) -> Option<LineKey> {
     (start != end).then_some((shade, start, end))
 }
 
+type PolyKey = (u32, u8, Vec<(u64, u64)>);
+
+fn poly_key(shade: u32, ink: Ink, path: &Path2) -> Option<PolyKey> {
+    let Path2::Poly(points) = path else {
+        return None;
+    };
+    if points.len() < 2 {
+        return None;
+    }
+    let mut fwd = Vec::with_capacity(points.len());
+    for p in points {
+        fwd.push((line_coord(p.x)?, line_coord(p.y)?));
+    }
+    let rev: Vec<(u64, u64)> = fwd.iter().copied().rev().collect();
+    let canonical = if fwd <= rev { fwd } else { rev };
+    Some((shade, ink.rank(), canonical))
+}
+
 fn skipped(items: &[&Item]) -> Vec<bool> {
     let mut skip = vec![false; items.len()];
     let mut seen: BTreeMap<LineKey, (usize, u8)> = BTreeMap::new();
+    let mut seen_poly: std::collections::BTreeSet<PolyKey> = std::collections::BTreeSet::new();
     let mut shade = 0_u32;
     for (idx, item) in items.iter().enumerate() {
         match item {
@@ -49,6 +68,14 @@ fn skipped(items: &[&Item]) -> Vec<bool> {
                 shade = shade.saturating_add(1);
             }
             Item::Stroke(stroke) => {
+                if let Some(pkey) = poly_key(shade, stroke.ink, &stroke.path) {
+                    if !seen_poly.insert(pkey)
+                        && let Some(flag) = skip.get_mut(idx)
+                    {
+                        *flag = true;
+                    }
+                    continue;
+                }
                 let Some(key) = line_key(shade, &stroke.path) else {
                     continue;
                 };
@@ -400,7 +427,7 @@ fn put(
             } else {
                 format!("rotate({turn})")
             };
-            out.line(format_args!("<defs><pattern id=\"p{patterns}\" width=\"{gap}\" height=\"{gap}\" patternUnits=\"userSpaceOnUse\" patternTransform=\"{transform}\"><path d=\"M0 0H{gap}{cross}\" style=\"stroke-width:{hatch_width}\"/></pattern></defs><path d=\"{data}\" style=\"fill:url(#p{patterns});fill-rule:evenodd;stroke:none\"/>"
+            out.line(format_args!("<defs><pattern id=\"p{patterns}\" width=\"{gap}\" height=\"{gap}\" patternUnits=\"userSpaceOnUse\" patternTransform=\"{transform}\"><path d=\"M0 0H{gap}{cross}\" style=\"stroke-width:{hatch_width};stroke-linecap:butt\"/></pattern></defs><path d=\"{data}\" style=\"fill:url(#p{patterns});fill-rule:evenodd;stroke:none\"/>"
                 ));
         }
     }
@@ -428,7 +455,7 @@ pub(crate) fn svg(sheet: &Sheet) -> String {
     let (thin, hidden, center) = (width(Ink::Thin), dash(Ink::Hidden), dash(Ink::Center));
     let halo = halo_width(sheet.text);
     let mut out = format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{wide:.2}mm\" height=\"{high:.2}mm\" viewBox=\"0 0 {wide:.2} {high:.2}\">\n<style>path{{fill:none;stroke:#000;stroke-width:{thin};stroke-linecap:round}}.o{{stroke-width:{outline}}}.f{{stroke-width:{frame}}}.h{{stroke-dasharray:{hidden};stroke-linecap:butt;stroke-linejoin:miter}}.c{{stroke-dasharray:{center};stroke-linecap:butt;stroke-linejoin:miter}}.a{{fill:#000;stroke:none}}text{{font-family:Arial,Helvetica,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:{halo:.3}}}</style>\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{wide:.2}mm\" height=\"{high:.2}mm\" viewBox=\"0 0 {wide:.2} {high:.2}\">\n<style>path{{fill:none;stroke:#000;stroke-width:{thin};stroke-linecap:round}}.o{{stroke-width:{outline}}}.f{{stroke-width:{frame}}}.h{{stroke-dasharray:{hidden};stroke-linecap:butt;stroke-linejoin:miter}}.c{{stroke-dasharray:{center};stroke-linecap:butt;stroke-linejoin:miter}}.a{{fill:#000;stroke:none}}text{{font-family:Arial,Helvetica,sans-serif;paint-order:stroke;stroke:#fff;stroke-width:{halo:.3};stroke-linejoin:round}}</style>\n<rect width=\"100%\" height=\"100%\" fill=\"#fff\"/>\n"
     );
     let items: Vec<&Item> = sheet.frame.iter().chain(&sheet.items).collect();
     let skip = skipped(&items);

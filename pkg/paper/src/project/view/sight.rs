@@ -300,14 +300,10 @@ fn draw(
         };
         if on_plane {
             faces.push(path);
-            continue;
+        } else if state != State::Meshed || path.length() >= 1.2 {
+            let ink = if state == State::Visible { Ink::Outline } else { Ink::Hidden };
+            strokes.push(Stroke { ink, path });
         }
-        let ink = if state == State::Visible {
-            Ink::Outline
-        } else {
-            Ink::Hidden
-        };
-        strokes.push(Stroke { ink, path });
     }
     (strokes, faces)
 }
