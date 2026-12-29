@@ -14,7 +14,7 @@ Domain-free mathematical, geometric, and numerical substrate depending only on `
 | Module | Path | Owns |
 | --- | --- | --- |
 | `units` | `core/kernel/src/units` | Exact SI-8 `Dims([i16; 8])` (`[L, M, T, I, Θ, N, J, angle]`, `DIM_STEP = 6`), checked mul/div/pow/root, affine temperature (`degC`/`degF` vs `K`), compound unit parser |
-| `math` | `core/kernel/src/math` | Outward-rounded `Interval` (`next_down`/`next_up`), correlation-preserving `Affine`, forward/sparse `Dual` AD, deterministic seeded `Tape`/`Pcg32`/`SplitMix64` PRNG + noise, Tarjan SCC / BLT causalization, bracketed Newton-Raphson |
+| `math` | `core/kernel/src/math` | Outward-rounded `Interval` (`next_down`/`next_up`), correlation-preserving `Affine`, forward `Dual` AD, deterministic seeded `Tape`, Tarjan SCC / BLT causalization, bracketed Newton-Raphson |
 | `geom` | `core/kernel/src/geom` | `Vec3`, `Aabb3`, `Transform3`, arena-backed B-Rep topology (`SolidId`, `FaceId`, `EdgeId`, `VertexId`), analytic curves/profiles, NURBS curves/surfaces, loft/sweep, `fillet3d`, composable spatial fields & SDFs (`field.rs`), exact analytic mass/inertia, BLAKE3 persistent `TopoId` (`topo`, `topo/name.rs`) |
 | `solid` | `core/kernel/src/solid` | Exact-tolerance (`NEAR`) 3D solid primitives (`Body`, `Leaf`, `Trim`, `overlap`, `touch`, `leaves_disjoint`), `Curve`/`FeatureKind`/`TaggedCurve`, `Outline`/`Edge`/`Vertex`, `Shape`, planar `slice`, `trace`, `Shade`/`Last`, `Box3`/`Pose`/`V3` |
 | `mesh` | `core/kernel/src/mesh` | Conformal watertight surface tessellator tagging every triangle with its B-Rep `TopoId`, manifold validator, 3D Linear BVH (`Lbvh`), boolean operations, and assembly clash/order |
