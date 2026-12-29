@@ -72,6 +72,7 @@ pub(crate) fn pointed(tags: &[Tag], views: &mut [View], bodies: &[Body]) {
     }
 }
 
+const GLIMPSE: f64 = 0.3;
 const CROWD: f64 = 0.4;
 const FIRST: f64 = 0.35;
 const FULL: f64 = 24.0;
@@ -95,7 +96,7 @@ pub(crate) fn deal(tags: Vec<Tag>, views: &[Seat<'_>]) -> (Vec<Vec<Tag>>, Vec<us
             .zip(&areas)
             .zip(&dealt)
             .enumerate()
-            .filter(|(_, ((_, area), _))| **area > 0.0)
+            .filter(|(_, ((_, area), _))| **area > GLIMPSE * most)
             .map(|(index, ((view, area), held))| {
                 let held = held.iter().fold(0.0, |count, _| count + 1.0);
                 let crowd = held / count * total / view.round.max(1e-9);

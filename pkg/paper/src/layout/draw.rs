@@ -102,7 +102,10 @@ pub(crate) fn drawn(
     let mut items = if wishes.is_empty() {
         desk.settle(room, &|_| Vec::new())
     } else {
-        let put = |d: &[Item], r| balloons_cached(&wishes, pen.form, d, r, Some(pen.rings));
+        let outside = pen.asm && !crate::layout::deal::cuts(view);
+        let put = |d: &[Item], r| {
+            balloons_cached(&wishes, pen.form, d, (r, outside), Some(pen.rings))
+        };
         desk.either(room, (&|d| put(d, Reach::Part), &|d| put(d, Reach::Sizes)))
     };
     crate::layout::marks::nest_view_dims(&mut items, area);

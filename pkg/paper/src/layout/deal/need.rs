@@ -41,6 +41,20 @@ pub(crate) fn needed(sizes: Vec<Size>, tails: &[Ends], reach: &Box3) -> Vec<Size
         _ => None,
     };
     let pitches: Vec<Ends> = sizes.iter().filter_map(pitch).collect();
+    let base = |size: &Size| match size {
+        Size::Span {
+            a,
+            b,
+            value,
+            cut: false,
+            base,
+            ..
+        } => (base.centres == (false, false) && floor((*a, *b), reach)).then_some(*value),
+        _ => None,
+    };
+    let bases = sizes.iter().filter_map(base);
+    let long = bases.clone().fold(0.0, f64::max);
+    let two = bases.clone().any(|value| value < long - LEVEL);
     let kept = |size: &Size| {
         let Size::Span {
             a, b, cut, base, ..
@@ -55,7 +69,7 @@ pub(crate) fn needed(sizes: Vec<Size>, tails: &[Ends], reach: &Box3) -> Vec<Size
         match (floor(own, reach), base.centres) {
             _ if *cut => false,
             (true, (true, true)) => !pitches.iter().any(|other| inside(own, *other)),
-            (true, (false, false)) => true,
+            (true, (false, false)) => !two || (*b - *a).size() < long - LEVEL,
             (true, _) | (false, (false, false)) => false,
             (false, _) => true,
         }
@@ -102,6 +116,11 @@ mod tests {
             floor(92.5, 697.5, (true, true)),
             floor(45.0, 745.0, (false, false)),
             at(
+                V3::new(45.0, 0.0, 0.0),
+                V3::new(45.0, 474.0, 0.0),
+                (false, false),
+            ),
+            at(
                 V3::new(200.0, 90.0, 255.0),
                 V3::new(450.0, 90.0, 255.0),
                 (true, true),
@@ -131,6 +150,6 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(kept, [605.0, 700.0, 250.0, 255.0, 55.0]);
+        assert_eq!(kept, [605.0, 474.0, 250.0, 255.0, 55.0]);
     }
 }

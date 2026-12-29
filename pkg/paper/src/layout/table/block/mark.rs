@@ -1,3 +1,5 @@
+mod rank;
+
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -11,9 +13,10 @@ pub(crate) use crate::ink::paper::{ARROW, Anchor, Item, Lead, Sheet, Sign, TEXT,
 pub(crate) use crate::layout::plan::Cell;
 use crate::layout::marks::Frame;
 pub(crate) use crate::project::part::ring::{
-    COINCIDENT_OVERLAP, Field, Form, HatchRegion, Spot, Stand, Tip, Wish, inset_frame,
+    COINCIDENT_OVERLAP, Field, Form, HatchRegion, Side, Spot, Stand, Tip, Wish, inset_frame,
     ring_hatched, ring_in,
 };
+use crate::layout::table::block::mark::rank::{Ground, ranked, taken};
 use crate::layout::table::block::{BESIDE, MOST, NAMES, PART, Tag};
 pub(crate) use crate::project::view::sight::Glimpse;
 
@@ -348,7 +351,7 @@ pub(crate) fn balloons_cached(
     wishes: &[Wish],
     form: Form,
     drawn: &[Item],
-    reach: Reach,
+    (reach, outside): (Reach, bool),
     memo: Option<&RingMemo>,
 ) -> Vec<Item> {
     if wishes.is_empty() {
@@ -422,6 +425,14 @@ pub(crate) fn balloons_cached(
     if shut == [true; 4] {
         shut = [false; 4];
     }
+    if let [top, right, left, bottom] = &mut shut
+        && outside
+        && !(*top && *right && *left)
+    {
+        *bottom = true;
+        *right |= !(*top && *left) && taken(Side::Right, area, form, &dims);
+        *left |= !(*top && *right) && taken(Side::Left, area, form, &dims);
+    }
     let outline_segs: Vec<(P2, P2)> = outlines.iter().map(|rule| (rule.a, rule.b)).collect();
     let field = Field {
         area,
@@ -439,7 +450,14 @@ pub(crate) fn balloons_cached(
     if spots.is_empty() {
         return Vec::new();
     }
-    spots
+    let ground = Ground {
+        area,
+        form,
+        texts: &sizes.plates,
+        rules: &rules,
+        dims: &dims,
+    };
+    ranked(spots, &ground)
         .iter()
         .map(|spot| marked(form, spot))
         .collect()

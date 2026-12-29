@@ -248,7 +248,7 @@ fn laid(view: &View, size: &Size) -> bool {
         })
 }
 
-fn cuts(view: &View) -> bool {
+pub(crate) fn cuts(view: &View) -> bool {
     view.planes.iter().any(|(_, around)| around.is_none())
 }
 
