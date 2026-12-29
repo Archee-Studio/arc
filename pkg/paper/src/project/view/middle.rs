@@ -7,6 +7,7 @@ use crate::project::view::camera::Camera;
 use crate::project::view::lines::Center;
 
 const BEYOND: f64 = 4.0;
+const ON: f64 = 0.3;
 
 struct Middle {
     even: Even,
@@ -47,6 +48,16 @@ fn line(even: &Even, camera: &Camera) -> Option<(P2, P2)> {
     Some((at.along(way, low - BEYOND), at.along(way, high + BEYOND)))
 }
 
+fn carries(centers: &[Center], a: P2, b: P2) -> bool {
+    let way = a.way(b);
+    let side = |p: P2| P2::new(p.x - a.x, p.y - a.y).dot(way.left()).abs();
+    centers.iter().any(|center| match center {
+        Center::Cross(p, _) => side(*p) < ON,
+        Center::Path(Path2::Line(p, q)) => side(*p) < ON && side(*q) < ON,
+        _ => false,
+    })
+}
+
 pub(crate) fn middles(root: &Node, views: &mut [View]) {
     let mut found = Vec::new();
     gather(root, &Pose::default(), &mut found);
@@ -59,7 +70,9 @@ pub(crate) fn middles(root: &Node, views: &mut [View]) {
             |view: &&mut View| view.name != "iso" && bounds(&view.strokes).is_some() && faces(view);
         let mut open = views.iter_mut().filter(fit);
         let drawn = open.find_map(|view| Some((line(&one.even, &view.camera)?, view)));
-        if let Some(((a, b), view)) = drawn {
+        if let Some(((a, b), view)) = drawn
+            && carries(&view.centers, a, b)
+        {
             view.centers.push(Center::Path(Path2::Line(a, b)));
         }
     }
