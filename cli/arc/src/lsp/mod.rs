@@ -21,6 +21,7 @@ pub use complete::{CompletionItem, CompletionKind, complete_at_doc};
 pub use desk::{Place, path_of, uri_of};
 pub use doc::{DocStore, OpenDoc};
 pub use error::{FrameError, JsonError, LspError};
+pub(crate) use format_ast::fmt_param;
 pub use framing::{DecodedFrame, decode_frame, encode_frame, read_exact_frame, read_frame, write_frame};
 pub use hover::{HoverInfo, hover_at_doc};
 pub use json::{JsonValue, parse_json};

@@ -149,7 +149,7 @@ fn a_file_is_checked_against_the_open_text_of_the_files_it_uses() {
 fn a_file_of_500_lines_is_checked_within_the_limit() {
     let (head, body) = SHAFT.split_once('\n').unwrap_or_default();
     let mut text = head.to_owned();
-    for at in 0..40 {
+    for at in 0..50 {
         let named = body.replace("Shaft", &format!("Shaft{at}"));
         text.push_str(&named.replace("shear(", &format!("shear{at}(")));
     }

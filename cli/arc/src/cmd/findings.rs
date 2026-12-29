@@ -4,6 +4,7 @@ use arc_compiler::lint::{
     LintConfig, LintReport, LintRuleId, RatchetBudget, compare_ratchet, lint_named_file,
     pin_norm_edition, settle_assumption,
 };
+use arc_compiler::syntax::{format_file, parse};
 use arc_sys::fs::Fs;
 use arc_sys::io::Severity;
 
@@ -117,13 +118,18 @@ pub(crate) fn apply_fixes(
     let settle = [&fix.binding, &fix.origin];
     let pin_asked = pin.iter().any(|v| v.is_some());
     let settle_asked = settle.iter().any(|v| v.is_some());
-    if !pin_asked && !settle_asked {
-        return Err(missing("--body, --code and --edition, or --binding and --origin"));
-    }
     let mut done = Fixed { text: String::new(), json: Vec::new() };
     for file in files {
         let mut source = read_utf8(fs, file)?;
         let mut passes = Vec::new();
+        if !pin_asked && !settle_asked {
+            let parsed = parse(&source);
+            if parsed.errors.is_empty() {
+                let neat = format_file(&parsed.file);
+                passes.push(("format", usize::from(neat != source)));
+                source = neat;
+            }
+        }
         if pin_asked {
             let (Some(body), Some(code), Some(edition)) = (&fix.body, &fix.code, &fix.edition) else {
                 return Err(missing("--body, --code and --edition together"));

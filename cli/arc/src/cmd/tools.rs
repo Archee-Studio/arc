@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, Write as _};
 
 use arc_compiler::air::SemVer;
 use arc_compiler::session::{DiskStore, HostConfig, ObjectStore, StoreKey, default_cache_root, workspace_key_hex};
@@ -306,20 +306,17 @@ pub fn cmd_lsp() -> Result<CliOutput, DriveError> {
 pub fn cmd_mcp() -> Result<CliOutput, DriveError> {
     let server = McpServer::with_builtins()
         .map_err(|err| DriveError::Io(format!("mcp init error: {err}")))?;
-    let stdin = io::stdin();
-    let mut out = String::new();
-    for line_res in stdin.lock().lines() {
-        let line = line_res.map_err(|err| DriveError::Io(format!("mcp read error: {err}")))?;
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
+    let mut writer = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line.map_err(|err| DriveError::Io(format!("mcp read error: {err}")))?;
+        let Some(reply) = Some(line.trim()).filter(|raw| !raw.is_empty()).and_then(|raw| server.handle_json(raw)) else {
             continue;
-        }
-        if let Some(reply) = server.handle_json(trimmed) {
-            out.push_str(&reply);
-            out.push('\n');
-        }
+        };
+        writeln!(writer, "{reply}")
+            .and_then(|()| writer.flush())
+            .map_err(|err| DriveError::Io(format!("mcp write error: {err}")))?;
     }
-    Ok(CliOutput::ok(out))
+    Ok(CliOutput::ok(String::new()))
 }
 
 pub fn cmd_guide(topic: Option<&str>, global: &GlobalOpts) -> Result<CliOutput, DriveError> {

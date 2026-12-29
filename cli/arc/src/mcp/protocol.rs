@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use crate::mcp::error::{McpError, RpcError};
 use crate::mcp::json::{JsonVal, encode_canonical, parse_json};
-use crate::mcp::tools::register_builtin_tools;
+use crate::mcp::playground::register_playground_tools;
+use crate::mcp::tools::TOOLS;
 
 pub const MCP_PROTOCOL_VERSION: &str = "2024-11-05";
 pub const SERVER_NAME: &str = "arc-mcp";
@@ -63,6 +64,7 @@ impl ToolDef {
 pub struct ToolOutput {
     pub text: String,
     pub structured: JsonVal,
+    pub pictures: Vec<String>,
     pub is_error: bool,
 }
 
@@ -73,6 +75,7 @@ impl ToolOutput {
         Ok(Self {
             text,
             structured,
+            pictures: Vec::new(),
             is_error: false,
         })
     }
@@ -83,6 +86,7 @@ impl ToolOutput {
         Ok(Self {
             text,
             structured,
+            pictures: Vec::new(),
             is_error: true,
         })
     }
@@ -92,11 +96,22 @@ impl ToolOutput {
             ("type", JsonVal::Str("text".to_owned())),
             ("text", JsonVal::Str(self.text.clone())),
         ]);
-        JsonVal::obj_from([
-            ("content", JsonVal::Arr(vec![content_item])),
-            ("isError", JsonVal::Bool(self.is_error)),
-            ("structuredContent", self.structured.clone()),
-        ])
+        let mut content = vec![content_item];
+        content.extend(self.pictures.iter().map(|one| {
+            JsonVal::obj_from([
+                ("data", JsonVal::Str(one.clone())),
+                ("mimeType", JsonVal::from("image/png")),
+                ("type", JsonVal::from("image")),
+            ])
+        }));
+        let mut out = BTreeMap::from([
+            ("content".to_owned(), JsonVal::Arr(content)),
+            ("isError".to_owned(), JsonVal::Bool(self.is_error)),
+        ]);
+        if self.structured.as_obj().is_some() {
+            let _ = out.insert("structuredContent".to_owned(), self.structured.clone());
+        }
+        JsonVal::Obj(out)
     }
 }
 
@@ -138,7 +153,7 @@ impl McpServer {
 
     pub fn with_builtins() -> Result<Self, McpError> {
         let mut server = Self::new();
-        register_builtin_tools(&mut server)?;
+        register_playground_tools(&mut server)?;
         Ok(server)
     }
 
@@ -147,7 +162,7 @@ impl McpServer {
             tools: BTreeMap::new(),
             workspace_root: Some(root),
         };
-        register_builtin_tools(&mut server)?;
+        register_playground_tools(&mut server)?;
         Ok(server)
     }
 
@@ -202,7 +217,10 @@ impl McpServer {
     }
 
     pub fn tool_names(&self) -> Vec<&str> {
-        self.tools.keys().map(String::as_str).collect()
+        let mut out: Vec<&str> = self.tools.keys().map(String::as_str).collect();
+        out.extend(TOOLS.iter().map(|one| one.name));
+        out.sort_unstable();
+        out
     }
 
     pub fn handle_json(&self, raw: &str) -> Option<String> {
@@ -271,7 +289,8 @@ impl McpServer {
     }
 
     fn build_tools_list(&self) -> JsonVal {
-        let items: Vec<JsonVal> = self.tools.values().map(|entry| entry.def.to_json()).collect();
+        let own = TOOLS.iter().map(|one| one.def().to_json());
+        let items = own.chain(self.tools.values().map(|entry| entry.def.to_json())).collect();
         JsonVal::obj_from([("tools", JsonVal::Arr(items))])
     }
 
@@ -286,10 +305,6 @@ impl McpServer {
                 "tools/call requires string field 'name'",
             ));
         };
-        let Some(entry) = self.tools.get(name) else {
-            return Err(RpcError::invalid_params(format!("unknown tool: {name}")));
-        };
-
         let empty_args = BTreeMap::new();
         let args = match params_obj.get("arguments") {
             None | Some(JsonVal::Null) => &empty_args,
@@ -301,6 +316,12 @@ impl McpServer {
             }
         };
 
+        if let Some(tool) = TOOLS.iter().find(|one| one.name == name) {
+            return Ok(tool.run(&self.resolve_workspace_root()?, args)?.to_json());
+        }
+        let Some(entry) = self.tools.get(name) else {
+            return Err(RpcError::invalid_params(format!("unknown tool: {name}")));
+        };
         let output = match entry.handler {
             HandlerKind::Pure(handler) => handler(args)?,
             HandlerKind::Workspace(handler) => {

@@ -8,7 +8,8 @@ use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
 use crate::error::DriveError;
-use crate::files::{collect_arcl_files, read_utf8};
+use crate::files::{collect_arcl_files, read_source_with_embedded};
+use crate::lsp::fmt_param;
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
 #[derive(Clone, Copy, Debug)]
@@ -118,16 +119,24 @@ fn collect_part_show(part: &str, members: &[PartMember], info: &mut SymbolInfo) 
     }
 }
 
+fn inputs_told(inputs: &[String]) -> String {
+    if inputs.is_empty() {
+        return "no inputs".to_owned();
+    }
+    let lines: Vec<String> = inputs.iter().map(|one| format!("\n    {one}")).collect();
+    format!("inputs:{}", lines.concat())
+}
+
 fn inspect_item(item: &Item, symbol: &str) -> Option<SymbolInfo> {
     let mut info = match &item.kind {
         ItemKind::Part(p) if p.name == symbol => {
             let mut info = SymbolInfo {
                 kind: "part",
                 name: p.name.clone(),
-                params: p.params.iter().map(|x| x.name.clone()).collect(),
+                params: p.params.iter().map(fmt_param).collect(),
                 ..SymbolInfo::default()
             };
-            info.sig_line = format!("params: ({})", info.params.join(", "));
+            info.sig_line = inputs_told(&info.params);
             if let Some(o) = &p.origin {
                 push_origin(&p.name, o, &mut info.provenance, &mut info.norm_refs);
             }
@@ -153,10 +162,10 @@ fn inspect_item(item: &Item, symbol: &str) -> Option<SymbolInfo> {
             let mut info = SymbolInfo {
                 kind: "fn",
                 name: f.name.clone(),
-                params: f.params.iter().map(|x| x.name.clone()).collect(),
+                params: f.params.iter().map(fmt_param).collect(),
                 ..SymbolInfo::default()
             };
-            info.sig_line = format!("params: ({})", info.params.join(", "));
+            info.sig_line = inputs_told(&info.params);
             if let Some(o) = &f.origin {
                 push_origin(&f.name, o, &mut info.provenance, &mut info.norm_refs);
             }
@@ -335,25 +344,31 @@ pub fn cmd_show(
     }
     let ShowOpts { sig, ports, provenance, callers, docs } = opts;
     let inputs = path.map_or_else(Vec::new, |p| vec![p.to_owned()]);
-    let files = collect_arcl_files(fs, &inputs)?;
+    let mut files = collect_arcl_files(fs, &inputs)?;
+    if path.is_none() {
+        files.extend(arc_std::home(symbol).map(|home| format!("{}.arcl", home.replace('.', "/"))));
+    }
     let show_all = !sig && !ports && !provenance && !callers && !docs;
 
     for file in &files {
-        let source = read_utf8(fs, file)?;
+        let Some(source) = read_source_with_embedded(fs, file) else {
+            continue;
+        };
         let parsed = parse(&source);
         for item in &parsed.file.items {
             if let Some(info) = inspect_item(item, symbol) {
                 if global.format == OutputFormat::Json {
+                    let inputs_j: Vec<String> = info.params.iter().map(|s| json_escape(s)).collect();
                     let ports_j: Vec<String> = info.ports.iter().map(|s| json_escape(s)).collect();
                     let prov_j: Vec<String> =
                         info.provenance.iter().map(|s| json_escape(s)).collect();
                     let docs_j: Vec<String> = info.docs.iter().map(|s| json_escape(s)).collect();
                     return Ok(CliOutput::ok(format!(
-                        "{{\"ok\":true,\"symbol\":{},\"kind\":{},\"file\":{},\"params\":{},\"ports\":[{}],\"provenance\":[{}],\"docs\":[{}],\"norm_refs\":{}}}\n",
+                        "{{\"ok\":true,\"symbol\":{},\"kind\":{},\"file\":{},\"inputs\":[{}],\"ports\":[{}],\"provenance\":[{}],\"docs\":[{}],\"norm_refs\":{}}}\n",
                         json_escape(&info.name),
                         json_escape(info.kind),
                         json_escape(file),
-                        info.params.len(),
+                        inputs_j.join(","),
                         ports_j.join(","),
                         prov_j.join(","),
                         docs_j.join(","),

@@ -104,8 +104,4 @@ pub enum McpError {
     Json(#[from] JsonError),
     #[error("duplicate tool registration: {0}")]
     DuplicateTool(String),
-    #[error("invalid frame: {0}")]
-    InvalidFrame(String),
-    #[error("io codec error: {0}")]
-    IoCodec(String),
 }

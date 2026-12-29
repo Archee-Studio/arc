@@ -31,14 +31,15 @@ Every command takes `--json`, `--format=tty|compact|json`, `--workspace`, `--loc
 - `arc guide` prints how to write a part, with every shape and its inputs.
 - `arc lsp` speaks the Language Server Protocol, `arc mcp` the Model Context Protocol, both over standard input and output.
 
+Each agent tool is the command of the same name: the same inputs, by the names of its flags, and the same answer as with `--json`.
+
 | Agent tool | Does |
 | --- | --- |
-| `arc_check` `arc_parse` `arc_fmt` | check, parse or format source |
-| `arc_test` | evaluates the rules of a part, with other inputs if you give them |
-| `arc_sig` `arc_catalog` | list public names |
-| `arc_norm_ref` | reads a standard citation |
-| `arc_workload` | says which [levels](first-principles.md#levels) a design uses |
-| `arc_skill` | returns a guide page |
+| `arc_check` | says what is wrong; with `fix` alone it formats the file |
+| `arc_build` | writes files and returns the picture |
+| `arc_test` | runs tests, proofs and the checks of the assembly |
+| `arc_show` | finds a part, in the files or in `std`, and shows its inputs |
+| `arc_guide` | returns a guide page |
 | `arc_playground_knob` `arc_playground_list` | make and list sliders for `arc run` |
 
 ## In this repository

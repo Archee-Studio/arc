@@ -1,268 +1,247 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 
-use arc_compiler::provenance::parse_norm_ref;
-use arc_compiler::syntax::{Item, ItemKind, ParseError, Span as SyntaxSpan, format_file, parse};
-use arc_sys::io::{Diagnostic, Severity, Span as IoSpan};
+use arc_sys::fs::{Fs, NativeFs};
 
-use crate::mcp::analysis::reject_unknown;
-use crate::mcp::error::{McpError, RpcError};
-use crate::mcp::json::JsonVal;
-use crate::mcp::protocol::{McpServer, ToolDef, ToolOutput};
+use crate::mcp::error::RpcError;
+use crate::mcp::json::{JsonVal, parse_json};
+use crate::mcp::protocol::{ToolDef, ToolOutput};
+use crate::run_cli;
 
-pub fn register_builtin_tools(server: &mut McpServer) -> Result<(), McpError> {
-    server.register_tool(
-        ToolDef {
-            name: "arc_fmt".to_owned(),
-            description: "Format .arcl source canonically via arc-syntax".to_owned(),
-            input_schema: schema_source_only(),
-        },
-        tool_arc_fmt,
-    )?;
-    server.register_tool(
-        ToolDef {
-            name: "arc_norm_ref".to_owned(),
-            description: "Parse and canonicalize engineering standard citations".to_owned(),
-            input_schema: schema_norm_ref(),
-        },
-        tool_arc_norm_ref,
-    )?;
-    server.register_tool(
-        ToolDef {
-            name: "arc_parse".to_owned(),
-            description: "Parse .arcl source and return green hash, outline, and errors"
-                .to_owned(),
-            input_schema: schema_parse(),
-        },
-        tool_arc_parse,
-    )?;
-    crate::mcp::analysis::register_analysis_tools(server)?;
-    crate::mcp::catalog::register_catalog_tools(server)?;
-    crate::mcp::playground::register_playground_tools(server)?;
-    crate::mcp::skill::register_skill_tools(server)?;
-    crate::mcp::workload::register_workload_tools(server)?;
-    Ok(())
+const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Takes {
+    Names,
+    Name,
+    Switch,
+    Text,
+    Number,
 }
 
-fn schema_parse() -> JsonVal {
-    let props = JsonVal::obj_from([
-        ("file", JsonVal::obj_from([("type", JsonVal::from("string"))])),
-        (
-            "source",
-            JsonVal::obj_from([("type", JsonVal::from("string"))]),
-        ),
-    ]);
-    JsonVal::obj_from([
-        ("additionalProperties", JsonVal::Bool(false)),
-        ("properties", props),
-        ("required", JsonVal::Arr(vec![JsonVal::from("source")])),
-        ("type", JsonVal::from("object")),
-    ])
+#[derive(Debug)]
+struct Input {
+    key: &'static str,
+    flag: &'static str,
+    takes: Takes,
+    says: &'static str,
 }
 
-fn schema_source_only() -> JsonVal {
-    let props = JsonVal::obj_from([(
-        "source",
-        JsonVal::obj_from([("type", JsonVal::from("string"))]),
-    )]);
-    JsonVal::obj_from([
-        ("additionalProperties", JsonVal::Bool(false)),
-        ("properties", props),
-        ("required", JsonVal::Arr(vec![JsonVal::from("source")])),
-        ("type", JsonVal::from("object")),
-    ])
+const fn input(key: &'static str, flag: &'static str, takes: Takes, says: &'static str) -> Input {
+    Input { key, flag, takes, says }
 }
 
-fn schema_norm_ref() -> JsonVal {
-    let props = JsonVal::obj_from([(
-        "ref",
-        JsonVal::obj_from([("type", JsonVal::from("string"))]),
-    )]);
-    JsonVal::obj_from([
-        ("additionalProperties", JsonVal::Bool(false)),
-        ("properties", props),
-        ("required", JsonVal::Arr(vec![JsonVal::from("ref")])),
-        ("type", JsonVal::from("object")),
-    ])
+#[derive(Debug)]
+pub(crate) struct Tool {
+    pub(crate) name: &'static str,
+    verb: &'static str,
+    says: &'static str,
+    inputs: &'static [Input],
 }
 
-fn optional_str<'a>(
-    args: &'a BTreeMap<String, JsonVal>,
-    field: &str,
-) -> Result<Option<&'a str>, RpcError> {
-    match args.get(field) {
-        None => Ok(None),
-        Some(JsonVal::Str(s)) => Ok(Some(s.as_str())),
-        Some(_) => Err(RpcError::invalid_params(format!(
-            "argument '{field}' must be a string"
-        ))),
-    }
+pub(crate) const TOOLS: [Tool; 5] = [
+    Tool {
+        name: "arc_build",
+        verb: "build",
+        says: "Build a .arcl file into drawings, solids and data, and return the picture. Without `emit` or `into` it makes a png.",
+        inputs: &[
+            input("path", "", Takes::Names, "the .arcl file"),
+            input("emit", "--emit", Takes::Text, "formats, separated by commas, such as png,pdf,step"),
+            input("into", "--into", Takes::Text, "one output file; its ending says the format"),
+            input("out-dir", "--out-dir", Takes::Text, "folder for the output"),
+            input("release", "--release", Takes::Switch, "refuse a drawing with faults"),
+            input("focus", "--focus", Takes::Text, "zoom the picture on one part"),
+            input("focus-width", "--focus-width", Takes::Number, "width of the zoomed picture in pixels"),
+            input("profile", "--profile", Takes::Text, "dev or release"),
+            input("drawing-backend", "--drawing-backend", Takes::Text, "builtin, cadaver or auto"),
+        ],
+    },
+    Tool {
+        name: "arc_check",
+        verb: "check",
+        says: "Read .arcl files and say what is wrong, with line and column: names, inputs, units, layers, citations. Run it after every edit.",
+        inputs: &[
+            input("path", "", Takes::Names, "files or folders"),
+            input("strict-release", "--strict-release", Takes::Switch, "also refuse guesses and undated citations"),
+            input("package-check", "--package-check", Takes::Switch, "check each folder as one package"),
+            input("explain", "--explain", Takes::Text, "explain one error code instead"),
+            input("ratchet", "--ratchet", Takes::Text, "file with the number of findings allowed"),
+            input("fix", "--fix", Takes::Switch, "rewrite the files: alone it formats them"),
+            input("dry-run", "--dry-run", Takes::Switch, "with fix: change nothing, say what would change"),
+            input("body", "--body", Takes::Text, "with fix: the body of a standard, such as ISO"),
+            input("code", "--code", Takes::Text, "with fix: the number of the standard"),
+            input("edition", "--edition", Takes::Text, "with fix: the year to write in its citations"),
+            input("binding", "--binding", Takes::Text, "with fix: the name whose guess is settled"),
+            input("origin", "--origin", Takes::Text, "with fix: where its value comes from now"),
+        ],
+    },
+    Tool {
+        name: "arc_guide",
+        verb: "guide",
+        says: "Read one page of the Arc guide. Without a topic it lists the topics; start with `part`.",
+        inputs: &[input("topic", "", Takes::Name, "the topic")],
+    },
+    Tool {
+        name: "arc_show",
+        verb: "show",
+        says: "Find a part, function or type in the files or in std and show its inputs, or map a file or folder.",
+        inputs: &[
+            input("name", "", Takes::Name, "a name such as `cylinder`, or a file or folder to map"),
+            input("path", "", Takes::Name, "where to look for the name"),
+            input("sig", "--sig", Takes::Switch, "only its inputs"),
+            input("ports", "--ports", Takes::Switch, "its ports"),
+            input("provenance", "--provenance", Takes::Switch, "where its values come from"),
+            input("callers", "--callers", Takes::Switch, "how often it is used"),
+            input("docs", "--docs", Takes::Switch, "its description"),
+            input("deps", "--deps", Takes::Switch, "map: what each file uses"),
+            input("assumptions", "--assumptions", Takes::Switch, "map: the guesses"),
+            input("outline", "--outline", Takes::Switch, "map: the declarations"),
+        ],
+    },
+    Tool {
+        name: "arc_test",
+        verb: "test",
+        says: "Run the tests and proofs of .arcl files. With one file it also checks clashes, assembly order and motion.",
+        inputs: &[
+            input("path", "", Takes::Names, "files or folders"),
+            input("filter", "--filter", Takes::Text, "only tests whose name holds this text"),
+            input("seed", "--seed", Takes::Number, "seed of the generated values"),
+            input("replay", "--replay", Takes::Text, "token of a failed run, to run it again"),
+            input("x", "-x", Takes::Switch, "stop at the first failure"),
+            input("export-lean", "--export-lean", Takes::Text, "folder for the proofs in Lean"),
+            input("strict-assumptions", "--strict-assumptions", Takes::Switch, "fail on guesses"),
+            input("fea", "--fea", Takes::Switch, "also compute strength"),
+            input("clearance-mm", "--clearance-mm", Takes::Number, "least gap between parts"),
+            input("max-bodies", "--max-bodies", Takes::Number, "most solids to compare"),
+        ],
+    },
+];
+
+fn typed(name: &str) -> JsonVal {
+    JsonVal::obj_from([("type", JsonVal::from(name))])
 }
 
-fn require_str<'a>(
-    args: &'a BTreeMap<String, JsonVal>,
-    field: &str,
-) -> Result<&'a str, RpcError> {
-    args.get(field)
-        .and_then(JsonVal::as_str)
-        .ok_or_else(|| RpcError::invalid_params(format!("missing string argument '{field}'")))
-}
-
-fn tool_arc_parse(args: &BTreeMap<String, JsonVal>) -> Result<ToolOutput, RpcError> {
-    reject_unknown(args, &["source", "file"])?;
-    let source = require_str(args, "source")?;
-    let file = optional_str(args, "file")?.unwrap_or("<memory>");
-    let parsed = parse(source);
-    let green_hash = format!("{:016x}", parsed.green.green_hash());
-    let items: Vec<JsonVal> = parsed
-        .file
-        .items
-        .iter()
-        .map(|item| item_to_json(item, source))
-        .collect();
-    let item_count = i64::try_from(items.len()).unwrap_or(i64::MAX);
-    let errors: Vec<JsonVal> = parsed
-        .errors
-        .iter()
-        .map(|err| diagnostic_to_json(&parse_error_to_diag(err, source, file)))
-        .collect();
-    let ok = errors.is_empty();
-    let body = JsonVal::obj_from([
-        ("errors", JsonVal::Arr(errors)),
-        ("green_hash", JsonVal::Str(green_hash)),
-        ("item_count", JsonVal::Int(item_count)),
-        ("items", JsonVal::Arr(items)),
-        ("ok", JsonVal::Bool(ok)),
-        ("width", JsonVal::Int(i64::from(parsed.green.width()))),
-    ]);
-    if ok {
-        ToolOutput::ok(body)
-    } else {
-        ToolOutput::err(body)
-    }
-}
-
-fn tool_arc_fmt(args: &BTreeMap<String, JsonVal>) -> Result<ToolOutput, RpcError> {
-    reject_unknown(args, &["source"])?;
-    let source = require_str(args, "source")?;
-    let parsed = parse(source);
-    if !parsed.is_ok() {
-        let errors: Vec<JsonVal> = parsed
-            .errors
-            .iter()
-            .map(|err| diagnostic_to_json(&parse_error_to_diag(err, source, "<memory>")))
-            .collect();
-        let body = JsonVal::obj_from([
-            ("errors", JsonVal::Arr(errors)),
-            ("ok", JsonVal::Bool(false)),
-        ]);
-        return ToolOutput::err(body);
-    }
-    let formatted = format_file(&parsed.file);
-    let green_hash = format!("{:016x}", parsed.green.green_hash());
-    let changed = formatted != source;
-    let body = JsonVal::obj_from([
-        ("changed", JsonVal::Bool(changed)),
-        ("formatted", JsonVal::Str(formatted)),
-        ("green_hash", JsonVal::Str(green_hash)),
-        ("ok", JsonVal::Bool(true)),
-    ]);
-    ToolOutput::ok(body)
-}
-
-fn tool_arc_norm_ref(args: &BTreeMap<String, JsonVal>) -> Result<ToolOutput, RpcError> {
-    reject_unknown(args, &["ref"])?;
-    let raw = require_str(args, "ref")?;
-    match parse_norm_ref(raw) {
-        Ok(norm) => {
-            let (family_body, family_code) = norm.family_key();
-            let edition = norm.edition.clone().map_or(JsonVal::Null, JsonVal::Str);
-            let clause = norm.clause.clone().map_or(JsonVal::Null, JsonVal::Str);
-            let body = JsonVal::obj_from([
-                ("body", JsonVal::Str(norm.body.clone())),
-                ("canonical", JsonVal::Str(norm.canonical_id())),
-                ("clause", clause),
-                ("code", JsonVal::Str(norm.code.clone())),
-                ("dated", JsonVal::Bool(norm.is_dated())),
-                ("edition", edition),
-                ("family_body", JsonVal::Str(family_body)),
-                ("family_code", JsonVal::Str(family_code)),
-                ("ok", JsonVal::Bool(true)),
-            ]);
-            ToolOutput::ok(body)
+impl Input {
+    fn schema(&self) -> JsonVal {
+        let mut one = match self.takes {
+            Takes::Names => typed("array"),
+            Takes::Name | Takes::Text => typed("string"),
+            Takes::Switch => typed("boolean"),
+            Takes::Number => typed("number"),
+        };
+        if let JsonVal::Obj(map) = &mut one {
+            let _ = map.insert("description".to_owned(), JsonVal::from(self.says));
+            if self.takes == Takes::Names {
+                let _ = map.insert("items".to_owned(), typed("string"));
+            }
         }
-        Err(err) => {
-            let body = JsonVal::obj_from([
-                ("error", JsonVal::Str(err.to_string())),
-                ("input", JsonVal::Str(raw.to_owned())),
-                ("ok", JsonVal::Bool(false)),
-            ]);
-            ToolOutput::err(body)
+        one
+    }
+
+    fn write(&self, value: &JsonVal, flags: &mut Vec<String>, names: &mut Vec<String>) -> Result<(), RpcError> {
+        let wrong = |what: &str| Err(RpcError::invalid_params(format!("`{}` takes {what}", self.key)));
+        let mut flag = |text: String| flags.push(format!("{}={text}", self.flag));
+        match (self.takes, value) {
+            (_, JsonVal::Null) | (Takes::Switch, JsonVal::Bool(false)) => {}
+            (Takes::Switch, JsonVal::Bool(true)) => flags.push(self.flag.to_owned()),
+            (Takes::Names | Takes::Name, JsonVal::Str(one)) => names.push(one.clone()),
+            (Takes::Names, JsonVal::Arr(all)) => {
+                for one in all {
+                    match one {
+                        JsonVal::Str(one) => names.push(one.clone()),
+                        _ => return wrong("a list of texts"),
+                    }
+                }
+            }
+            (Takes::Text, JsonVal::Str(text)) => flag(text.clone()),
+            (Takes::Number, JsonVal::Int(number)) => flag(number.to_string()),
+            (Takes::Number, JsonVal::Float(number)) => flag(number.to_string()),
+            (Takes::Names, _) => return wrong("a list of texts"),
+            (Takes::Name | Takes::Text, _) => return wrong("a text"),
+            (Takes::Switch, _) => return wrong("true or false"),
+            (Takes::Number, _) => return wrong("a number"),
+        }
+        Ok(())
+    }
+}
+
+impl Tool {
+    pub(crate) fn def(&self) -> ToolDef {
+        let inputs = self.inputs.iter().map(|one| (one.key.to_owned(), one.schema()));
+        ToolDef {
+            name: self.name.to_owned(),
+            description: self.says.to_owned(),
+            input_schema: JsonVal::obj_from([
+                ("additionalProperties", JsonVal::Bool(false)),
+                ("properties", JsonVal::Obj(inputs.collect())),
+                ("type", JsonVal::from("object")),
+            ]),
         }
     }
-}
 
-fn item_to_json(item: &Item, source: &str) -> JsonVal {
-    let (kind, name) = item_kind_and_name(&item.kind);
-    let span = span_to_json(item.span, source);
-    JsonVal::obj_from([
-        ("is_pub", JsonVal::Bool(item.is_pub())),
-        ("kind", JsonVal::from(kind)),
-        ("name", name.map_or(JsonVal::Null, JsonVal::Str)),
-        ("span", span),
-    ])
-}
+    pub(crate) fn command(&self, given: &BTreeMap<String, JsonVal>) -> Result<Vec<String>, RpcError> {
+        if let Some(key) = given.keys().find(|key| !self.inputs.iter().any(|one| one.key == *key)) {
+            let known: Vec<&str> = self.inputs.iter().map(|one| one.key).collect();
+            let known = known.join("`, `");
+            return Err(RpcError::invalid_params(format!("`{}` has no `{key}`; it takes `{known}`", self.name)));
+        }
+        let (mut flags, mut names) = (Vec::new(), Vec::new());
+        for one in self.inputs {
+            if let Some(value) = given.get(one.key) {
+                one.write(value, &mut flags, &mut names)?;
+            }
+        }
+        if self.verb == "build" && !given.contains_key("emit") && !given.contains_key("into") {
+            flags.push("--emit=png".to_owned());
+        }
+        let mut out = vec!["--json".to_owned(), self.verb.to_owned()];
+        out.extend(flags);
+        out.push("--".to_owned());
+        out.extend(names);
+        Ok(out)
+    }
 
-fn item_kind_and_name(kind: &ItemKind) -> (&'static str, Option<String>) {
-    match kind {
-        ItemKind::Use(d) => ("use", Some(d.path.segments.join("."))),
-        ItemKind::Package(d) => ("package", d.name.clone()),
-        ItemKind::Workspace(d) => ("workspace", d.name.clone()),
-        ItemKind::Part(d) => ("part", Some(d.name.clone())),
-        ItemKind::Port(d) => ("port", Some(d.name.clone())),
-        ItemKind::Fn(d) => ("fn", Some(d.name.clone())),
-        ItemKind::Type(d) => ("type", Some(d.name.clone())),
-        ItemKind::Enum(d) => ("enum", Some(d.name.clone())),
-        ItemKind::Trait(d) => ("trait", Some(d.name.clone())),
-        ItemKind::Layer(d) => ("layer", Some(d.name.clone())),
-        ItemKind::Test(d) => ("test", Some(d.name.clone())),
+    pub(crate) fn run(&self, root: &Path, given: &BTreeMap<String, JsonVal>) -> Result<ToolOutput, RpcError> {
+        let command = self.command(given)?;
+        let mut fs = NativeFs::new(root).map_err(|err| RpcError::internal_error(err.to_string()))?;
+        let answer = run_cli(&command, &mut fs);
+        let structured = parse_json(&answer.stdout).unwrap_or(JsonVal::Null);
+        let pictures = pictures(&fs, &structured);
+        let text = if answer.stdout.is_empty() { answer.stderr } else { answer.stdout };
+        Ok(ToolOutput {
+            text,
+            structured,
+            pictures,
+            is_error: answer.exit_code != 0,
+        })
     }
 }
 
-fn span_to_json(span: SyntaxSpan, source: &str) -> JsonVal {
-    let (line, col) = span.line_col(source);
-    JsonVal::obj_from([
-        ("col", JsonVal::Int(i64::from(col))),
-        ("end", JsonVal::Int(i64::from(span.end))),
-        ("line", JsonVal::Int(i64::from(line))),
-        ("start", JsonVal::Int(i64::from(span.start))),
-    ])
+fn pictures(fs: &dyn Fs, answer: &JsonVal) -> Vec<String> {
+    let made = answer.get("artifacts").and_then(JsonVal::as_arr).unwrap_or_default();
+    made.iter()
+        .filter_map(|one| one.get_str("path"))
+        .filter(|path| path.ends_with(".png"))
+        .filter_map(|path| Some(base64(&fs.read(path).ok()?)))
+        .collect()
 }
 
-fn parse_error_to_diag(err: &ParseError, source: &str, file: &str) -> Diagnostic {
-    let (line, col) = err.span.line_col(source);
-    let start = usize::try_from(err.span.start).unwrap_or(source.len());
-    let end = usize::try_from(err.span.end).unwrap_or(source.len());
-    let io_span = IoSpan::new(file, start, end, line, col);
-    Diagnostic::new(Severity::Error, "E_PARSE", err.message.clone()).with_span(io_span)
+fn base64(bytes: &[u8]) -> String {
+    let letter = |bits: u32| {
+        let at = usize::try_from(bits & 63).unwrap_or(0);
+        char::from(LETTERS.get(at).copied().unwrap_or(b'A'))
+    };
+    let mut out = String::with_capacity(bytes.len().div_ceil(3).saturating_mul(4));
+    for three in bytes.chunks(3) {
+        let at = |index: usize| u32::from(three.get(index).copied().unwrap_or(0));
+        let word = (at(0) << 16) | (at(1) << 8) | at(2);
+        out.push(letter(word >> 18));
+        out.push(letter(word >> 12));
+        out.push(if three.len() > 1 { letter(word >> 6) } else { '=' });
+        out.push(if three.len() > 2 { letter(word) } else { '=' });
+    }
+    out
 }
 
-fn diagnostic_to_json(diag: &Diagnostic) -> JsonVal {
-    let span_val = diag.span.as_ref().map_or(JsonVal::Null, |sp| {
-        JsonVal::obj_from([
-            ("col", JsonVal::Int(i64::from(sp.col))),
-            ("end", JsonVal::Int(i64::try_from(sp.end).unwrap_or(i64::MAX))),
-            ("file", JsonVal::Str(sp.file.clone())),
-            ("line", JsonVal::Int(i64::from(sp.line))),
-            (
-                "start",
-                JsonVal::Int(i64::try_from(sp.start).unwrap_or(i64::MAX)),
-            ),
-        ])
-    });
-    JsonVal::obj_from([
-        ("code", JsonVal::Str(diag.code.clone())),
-        ("message", JsonVal::Str(diag.message.clone())),
-        ("severity", JsonVal::from(diag.severity.as_str())),
-        ("span", span_val),
-    ])
-}
+#[cfg(test)]
+mod tests;
