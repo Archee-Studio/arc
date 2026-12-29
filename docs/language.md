@@ -192,6 +192,7 @@ Say where on the face in braces, one option per line:
 | `front` `back` `left` `right` `top` `bottom` | distance from that side of the host to the centre of a round thing. A side that points the same way as the face is refused, and the message lists the ones that work |
 | `at`, `across` | on `start` and `end`: distance from the middle. On a side face: `at` counts from the start, `across` from the middle |
 | `lift` | off the face |
+| `round = 4 mm` | the two are cast in one piece and meet with that round, also on the floor of a cut |
 | `r`, `count`, `around` | a ring: its radius, how many, the angle of the first |
 | `grid = [3, 2]`, `step = [30 mm, 20 mm]` | rows and columns, spread evenly around the place `at` names |
 | `mirror = "xz"` | a second copy on the other side of that plane |

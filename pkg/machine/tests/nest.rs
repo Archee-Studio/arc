@@ -125,3 +125,21 @@ fn metal_joined_in_a_cut_stands_in_it_in_any_order() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn a_boss_meets_the_floor_of_a_rounded_room_with_a_round() -> Result<(), String> {
+    let room = ("height: 65 mm)", "height: 65 mm, round: 10 mm, start_round: 10 mm, end_round: 10 mm)");
+    let read = |name: &str| {
+        let text = fs::read_to_string(format!("{DATA}{name}")).ok()?;
+        let foot = "join boss in room.bottom { centred = true, round = 4 mm }";
+        Some(text.replace(room.0, room.1).replace("join boss in room.bottom { centred = true }", foot))
+    };
+    let pillow = machine("pillow.arcl", &read, None).map_err(|err| err.to_string())?;
+    let span = pillow.bodies.first().and_then(arc_kernel::solid::Body::bounds);
+    let floor = span.map_or(0.0, |span| span.low.z) + 15.0;
+    assert!(filled(&pillow, "pillow", (95.5, 0.0, floor + 0.5)));
+    assert!(!filled(&pillow, "pillow", (98.0, 0.0, floor + 2.0)));
+    assert!(filled(&pillow, "pillow", (16.0, 0.0, floor + 1.0)));
+    assert!(!filled(&pillow, "pillow", (26.0, 0.0, floor + 1.0)));
+    Ok(())
+}

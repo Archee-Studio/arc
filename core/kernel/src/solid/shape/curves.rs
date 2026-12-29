@@ -199,7 +199,6 @@ impl Shape {
         outline
             .edges()
             .enumerate()
-            .filter(|(_, edge)| edge.round().is_some())
             .map(|(index, edge)| {
                 tagged(
                     flat(&edge, cut(0.5 * length)),

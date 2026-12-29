@@ -294,3 +294,22 @@ fn a_wide_cut_that_takes_only_small_bosses_is_drawn() {
     assert!(sheet.contains(">60<"), "the height of the joint is on the sheet");
     assert!(!sheet.contains(">35<"), "metal above the joint is still drawn");
 }
+
+#[test]
+fn a_room_with_rounds_and_a_boss_is_one_clean_dashed_line() {
+    let sheet = drawn("oil_room", include_str!("data/oil_room.arcl"));
+    assert!(sheet.contains(">R4<"), "the round at the foot of the boss is on the sheet");
+    let dashed: Vec<&str> = sheet.lines().filter(|line| line.contains("class=\"h\"")).collect();
+    assert!(dashed.iter().any(|line| line.contains('A')), "the rounds of the room are dashed arcs");
+    for line in dashed {
+        let path = line.split(" d=\"M").nth(1).and_then(|rest| rest.split('"').next());
+        let spots: Vec<f64> = path
+            .unwrap_or_default()
+            .split(['L', ' '])
+            .filter_map(|word| word.parse().ok())
+            .collect();
+        if let [a, b, c, d] = spots.as_slice() {
+            assert!((a - c).hypot(b - d) > 0.3, "a speck: {line}");
+        }
+    }
+}

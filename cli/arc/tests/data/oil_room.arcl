@@ -1,0 +1,18 @@
+use std.mcad.shape.{block, cylinder}
+
+use std.paper.sheet.{Cad}
+
+pub part OilRoom() {
+    cad = Cad { views: ["front", "left", "top", "section"], hidden: false }
+    let dash = Cad { hidden: true }
+    walls = block(length: 160 mm, width: 100 mm, height: 80 mm, round: 8 mm, end_round: 6 mm)
+    room = cut(block(length: 130 mm, width: 70 mm, height: 65 mm, round: 10 mm, start_round: 10 mm, end_round: 10 mm, cad: dash))
+    boss = cylinder(d: 30 mm, length: 20 mm)
+    bore = cut(cylinder(d: 12 mm, length: 60 mm))
+    join room in walls.top { centred = true }
+    join boss in room.bottom {
+        round = 4 mm
+        centred = true
+    }
+    join bore in boss.end { centred = true }
+}

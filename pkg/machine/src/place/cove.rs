@@ -28,6 +28,7 @@ pub(super) struct Cove {
 struct One {
     child: usize,
     body: Body,
+    cut: bool,
 }
 
 struct Pair<'o> {
@@ -49,12 +50,13 @@ impl Placed {
     }
 }
 
-fn posed(raws: &[RawPiece], pose: &Pose) -> Vec<Leaf> {
-    let leaves = raws.iter().map(|raw| {
+fn posed(raws: &[RawPiece], pose: &Pose, cut: bool) -> Vec<Leaf> {
+    let leaves = raws.iter().filter(|raw| !(cut && raw.hollow)).map(|raw| {
         let leaf = Leaf::new(String::new(), raw.shape.clone(), pose.then(&raw.pose))
             .with_kind(raw.kind)
-            .with_edge_kinds(raw.edge_kinds.clone());
-        if raw.hollow { leaf.hole() } else { leaf }
+            .with_edge_kinds(raw.edge_kinds.clone())
+            .trimmed(&raw.trims);
+        if cut || raw.hollow { leaf.hole() } else { leaf }
     });
     leaves.collect()
 }
@@ -66,11 +68,14 @@ fn part(leaves: Vec<Leaf>) -> Body {
     }
 }
 
-fn rims(own: &Body, host: &Body) -> Vec<Vec<Rim>> {
+fn rims(own: &Body, host: &One) -> Vec<Vec<Rim>> {
     let mut faces: Vec<Pose> = Vec::new();
-    for leaf in host.leaves.iter().filter(|leaf| !leaf.cut) {
+    for leaf in host.body.leaves.iter().filter(|leaf| leaf.cut == host.cut) {
         for plane in planes(&leaf.shape) {
-            let plane = leaf.pose.then(&plane);
+            let mut plane = leaf.pose.then(&plane);
+            if host.cut {
+                plane = Pose::new(plane.at, -plane.x, plane.y);
+            }
             let same = |face: &Pose| {
                 (face.x - plane.x).size() < 1e-9 && plane.x.dot(face.at - plane.at).abs() < 1e-9
             };
@@ -99,7 +104,7 @@ fn filled(pairs: &[Pair<'_>], r: f64) -> Result<Made, Short> {
     for pair in pairs {
         let site = Site {
             own: &pair.own.body,
-            host: &pair.host.body,
+            host: if pair.host.cut { &pair.rest } else { &pair.host.body },
             rest: &pair.rest,
             r,
         };
@@ -130,7 +135,9 @@ impl Placer<'_> {
             let Some(child) = placed.children.get(index) else {
                 continue;
             };
-            if self.raws(child.id)?.iter().any(|raw| !raw.trims.is_empty()) {
+            let room = index == cove.host && self.cuts(child.id)? == Some(true);
+            let leans = |raw: &RawPiece| raw.trims.iter().any(|trim| trim.kind == FeatureKind::Draft);
+            if !room && self.raws(child.id)?.iter().any(leans) {
                 return Ok(Some(Wrong::new(
                     format!(
                         "`round` cannot follow the leaning walls of `{}` yet",
@@ -140,9 +147,9 @@ impl Placer<'_> {
                 )));
             }
             let entry = self.entry(child.id)?;
-            let what = if !entry.solid && !entry.fused {
+            let what = if !entry.solid && !entry.fused && !room {
                 "is a part of its own"
-            } else if self.cuts(child.id)? == Some(true) {
+            } else if !room && self.cuts(child.id)? == Some(true) {
                 "takes material away"
             } else {
                 continue;
@@ -162,7 +169,11 @@ impl Placer<'_> {
         let mut out = Vec::new();
         for (index, child) in placed.children.iter().enumerate() {
             let entry = self.entry(child.id)?;
-            if !(entry.solid || entry.fused) || self.cuts(child.id)? != Some(false) {
+            let cut = self.cuts(child.id)? == Some(true);
+            if cut && !placed.coves.iter().any(|cove| cove.host == index) {
+                continue;
+            }
+            if !(entry.solid || entry.fused) {
                 continue;
             }
             if entry.fused {
@@ -172,6 +183,7 @@ impl Placer<'_> {
                     out.push(One {
                         child: index,
                         body: part(lumps.into_iter().map(|lump| lump.leaf).collect()),
+                        cut,
                     });
                 }
                 continue;
@@ -179,7 +191,8 @@ impl Placer<'_> {
             let raws = self.raws(child.id)?;
             out.extend(child.poses.iter().map(|pose| One {
                 child: index,
-                body: part(posed(&raws, pose)),
+                body: part(posed(&raws, pose, cut)),
+                cut,
             }));
         }
         Ok(out)
@@ -237,15 +250,14 @@ fn joined(placed: &Placed, ones: &[One], cove: &Cove) -> Result<Made, Wrong> {
     let ways = [(cove.mover, cove.host), (cove.host, cove.mover)];
     let ways = ways.into_iter().flat_map(|(child, other)| {
         let own = ones.iter().enumerate();
-        own.filter(move |(_, one)| one.child == child)
+        own.filter(move |(_, one)| one.child == child && !one.cut)
             .map(move |(index, own)| (index, own, other))
     });
     for (index, own, other) in ways {
         let near = own.body.bounds();
         for host in ones.iter().filter(|one| one.child == other) {
-            let meets = near
-                .zip(host.body.bounds())
-                .is_some_and(|(a, b)| a.meets(&b, 1e-6));
+            let mut leaves = host.body.leaves.iter();
+            let meets = near.is_some_and(|near| leaves.any(|leaf| near.meets(&leaf.bounds, 1e-6)));
             if !meets {
                 continue;
             }
@@ -255,7 +267,7 @@ fn joined(placed: &Placed, ones: &[One], cove: &Cove) -> Result<Made, Wrong> {
                 own,
                 host,
                 rest: part(rest.collect()),
-                rims: rims(&own.body, &host.body),
+                rims: rims(&own.body, host),
             });
         }
     }

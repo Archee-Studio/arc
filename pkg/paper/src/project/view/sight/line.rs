@@ -2,6 +2,7 @@ use arc_kernel::solid::{Body, Box3, Curve, Leaf, V3, seams};
 
 pub(crate) use crate::ink::flat::{P2, Path2};
 use crate::project::view::sight::Plane;
+use crate::project::view::sight::ring::NEAR;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -45,36 +46,26 @@ pub(crate) fn curves(
     only: Option<&Plane>,
 ) -> (Vec<Line>, usize) {
     let mut out = Vec::new();
-    let mut side_count = 0_usize;
+    let mut side_count = 0;
     if let Some(leaf) = body.leaves.get(index) {
-        let edges = leaf.edges();
-        side_count += edges.len();
-        out.extend(edges.into_iter().map(edge));
-        if !leaf.path.is_empty() {
-            let end_on = leaf.fill.then(|| leaf.profile(toward));
-            let sils = leaf.silhouettes(toward);
-            side_count += sils.len();
-            out.extend(
-                sils.into_iter()
-                    .chain(end_on.into_iter().flatten())
-                    .map(|curve| Line {
-                        curve,
-                        outline: true,
-                        kind: Kind::Plain,
-                    }),
-            );
-        } else {
-            side_count += leaf.silhouettes(toward).len();
-        }
-        let kept =
-            |other: &Leaf| only.is_none_or(|plane| reaches(plane, (&leaf.bounds, &other.bounds)));
         let shells = body_shells.get(index).map_or(&[][..], Vec::as_slice);
-        for (at, shell) in shells.iter().enumerate() {
-            out.extend(shell.edges().into_iter().map(edge));
+        out.extend(sides(leaf, toward));
+        let (own, spared): (Vec<_>, Vec<_>) =
+            shells.iter().partition(|shell| shell.path == leaf.path);
+        for shell in own {
+            out.extend(sides(shell, toward));
             out.extend(seams(leaf, shell).into_iter().map(edge));
+        }
+        side_count = out.len();
+        for shell in spared {
+            out.extend(seams(leaf, shell).into_iter().map(edge));
+        }
+        for (at, shell) in shells.iter().enumerate() {
             let rest = shells.iter().skip(at + 1);
             out.extend(rest.flat_map(|other| seams(shell, other)).map(edge));
         }
+        let kept =
+            |other: &Leaf| only.is_none_or(|plane| reaches(plane, (&leaf.bounds, &other.bounds)));
         for (other_idx, other) in body.leaves.iter().enumerate().skip(index + 1) {
             if !kept(other) {
                 continue;
@@ -92,6 +83,21 @@ pub(crate) fn curves(
         }
     }
     (out, side_count)
+}
+
+fn sides(leaf: &Leaf, toward: V3) -> Vec<Line> {
+    let mut out: Vec<Line> = leaf.edges().into_iter().map(edge).collect();
+    if leaf.path.is_empty() {
+        return out;
+    }
+    let round = leaf.silhouettes(toward).into_iter().chain(leaf.profile(toward));
+    out.extend(round.map(|curve| Line {
+        curve,
+        outline: true,
+        kind: Kind::Plain,
+    }));
+    out.retain(|line| line.curve.length() > NEAR);
+    out
 }
 
 const fn edge(curve: Curve) -> Line {

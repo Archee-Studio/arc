@@ -276,7 +276,7 @@ fn draw(
         last: Last::default(),
         hidden: scene.hidden,
         bores: scene.bores,
-        cast: body.leaves.iter().any(|leaf| leaf.fill),
+        cast: body.leaves.iter().any(|leaf| leaf.fill || !leaf.trims.is_empty()),
         teeth,
     };
     let mut strokes = Vec::new();

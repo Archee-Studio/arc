@@ -3,12 +3,12 @@ mod outline;
 
 use std::f64::consts::TAU;
 
-use arc_kernel::solid::{FeatureKind, Outline, Pose, Shape, V3, Vertex, compact_kinds};
+use arc_kernel::solid::{FeatureKind, Outline, Pose, Shape, Trim, V3, Vertex, compact_kinds};
 
 use super::bevel::Bevel;
 use super::corner::cornered;
 use super::draft::drafted;
-use super::trim::{Trim, trims};
+use super::trim::{self, trims};
 use super::{Kind, Raw};
 use crate::value::{Value, Wrong};
 use bar::bar;
@@ -129,21 +129,22 @@ pub(super) fn pushed(
     (outline, edge_kinds): (Outline, Vec<FeatureKind>),
     length: f64,
 ) -> Result<Vec<Raw>, Wrong> {
-    let lean = drafted(sizes, &outline, length)?;
+    let mut lean = drafted(sizes, &outline, length)?;
     let ends = ends(sizes)?;
     let [(start_end, start_round), (last_end, last_round)] = ends;
     let mut cuts = Vec::new();
     for ((size, round), last) in [((start_end, start_round), false), ((last_end, last_round), true)]
     {
         if size.along > 0.0 {
-            cuts.extend(trims(&outline, length, Trim { size, round, last })?);
+            cuts.extend(trims(&outline, length, trim::Trim { size, round, last })?);
         }
     }
-    if !cuts.is_empty() && sizes.cut() {
-        return Err(Wrong::new(
-            "a cut with flat sides cannot have rounded or chamfered ends",
-            "leave them out, or cut twice",
-        ));
+    if sizes.cut() {
+        lean.extend(cuts.drain(..).map(|raw| Trim {
+            shape: raw.shape,
+            pose: raw.pose,
+            kind: raw.kind,
+        }));
     }
     if start_end.along + last_end.along > length + 1e-9 {
         return Err(Wrong::new(
