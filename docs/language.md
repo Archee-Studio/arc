@@ -213,6 +213,28 @@ Say where on the face in braces, one option per line:
 - A fit belongs to the size, and the drawing prints it with its limits: `d: 80 mm @ H7`.
 - A `Mark` with only `ra` holds for every other surface.
 
+## Strength
+
+`sim = Sim { ... }` in a part says what holds it and what acts on it. `arc test --fea FILE` answers with the greatest stress, the greatest movement and the reserve before the material yields.
+
+```arcl
+use std.mcad.shape.{block, cylinder}
+use std.sim.{Sim, Load}
+
+pub part Lug() {
+    material = "S355"
+    body = block(length: 200 mm, width: 50 mm, height: 5 mm)
+    hole = cut(cylinder(d: 10 mm, length: 5 mm))
+    join hole in body.top { centred = true }
+    sim = Sim { supports: ["body.start"], loads: [Load { on: "body.end", force: [10 kN, 0 N, 0 N] }] }
+}
+```
+
+- `supports` names the faces that are held: they do not lift and do not slide as a whole.
+- `Load` takes `on`, the face, and `force` (the total, along the part's x, y and z), `pressure` or `torque` (around the axis of the face).
+- `material` must name a grade Arc knows, such as `C45`. Without it the answer is `not run`.
+- The part is solved on two meshes. When they disagree by more than 5 % the answer is `not run`, and says so.
+
 ## Packages
 
 `package.arcl` names a package. `workspace.arcl` lists the packages that belong together.
