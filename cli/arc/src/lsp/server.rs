@@ -3,16 +3,16 @@ use std::path::PathBuf;
 
 use arc_sys::io::{Diagnostic, Severity};
 
-use crate::lsp::complete::{CompletionItem, complete_at_doc};
-use crate::lsp::desk::path_of;
+use crate::lsp::complete::{CompletionItem, complete};
+use crate::lsp::desk::{path_of, uri_of};
 use crate::lsp::doc::{DocStore, OpenDoc};
 use crate::lsp::error::{FrameError, LspError};
 use crate::lsp::framing::{read_frame, write_frame};
-use crate::lsp::hover::{HoverInfo, hover_at_doc};
+use crate::lsp::hover::{HoverInfo, hover};
 use crate::lsp::json::{JsonValue, obj, parse_json};
-use crate::lsp::semantic_help::{DefinitionLocation, definition_at_doc};
 use crate::lsp::symbols::SymbolEntry;
 use crate::lsp::text::{LineIndex, Position, SymbolSpan};
+use crate::lsp::uses::{Use, definition};
 
 const PROTOCOL_VERSION: &str = "0.1.0";
 
@@ -53,16 +53,20 @@ impl LspServer {
         self.shutdown_requested
     }
 
-    pub fn hover_at(&self, uri: &str, line: u32, col: u32) -> Result<Option<HoverInfo>, LspError> {
-        Ok(hover_at_doc(self.open_doc(uri)?, line, col))
+    fn hover_at(&self, uri: &str, at: Position) -> Result<Option<JsonValue>, LspError> {
+        let doc = self.open_doc(uri)?;
+        let found = hover(&self.docs.desk(doc), doc, doc.line_index.offset_at_clamped(at.line, at.col));
+        Ok(found.map(|info| hover_to_json(&info, SymbolSpan::from_syntax(info.span, &doc.line_index))))
     }
 
-    pub fn complete_at(&self, uri: &str, line: u32, col: u32) -> Result<Vec<CompletionItem>, LspError> {
-        Ok(complete_at_doc(self.open_doc(uri)?, line, col))
+    fn complete_at(&self, uri: &str, at: Position) -> Result<Vec<CompletionItem>, LspError> {
+        let doc = self.open_doc(uri)?;
+        Ok(complete(&self.docs.desk(doc), doc, doc.line_index.offset_at_clamped(at.line, at.col)))
     }
 
-    pub fn definition_at(&self, uri: &str, line: u32, col: u32) -> Result<Option<DefinitionLocation>, LspError> {
-        Ok(definition_at_doc(&self.docs, self.open_doc(uri)?, line, col))
+    fn definition_at(&self, uri: &str, at: Position) -> Result<Option<Use>, LspError> {
+        let doc = self.open_doc(uri)?;
+        Ok(definition(&self.docs.desk(doc), doc, doc.line_index.offset_at_clamped(at.line, at.col)))
     }
 
     pub(super) fn open_doc(&self, uri: &str) -> Result<&crate::lsp::doc::OpenDoc, LspError> {
@@ -152,6 +156,7 @@ impl LspServer {
             ("textDocument/completion", Some(req_id)) => {
                 Some(self.handle_completion(req_id, params))
             }
+            ("textDocument/references", Some(req_id)) => Some(self.handle_references(req_id, params)),
             ("textDocument/rename", Some(req_id)) => Some(self.handle_rename(req_id, params)),
             ("textDocument/formatting", Some(req_id)) => {
                 Some(self.handle_formatting(req_id, params))
@@ -275,8 +280,8 @@ impl LspServer {
         let Some((uri, pos)) = extract_text_position(params) else {
             return error_response(req_id, -32602, "missing textDocument.uri or position");
         };
-        match self.hover_at(uri, pos.line, pos.col) {
-            Ok(Some(info)) => ok_response(req_id, hover_to_json(&info)),
+        match self.hover_at(uri, pos) {
+            Ok(Some(info)) => ok_response(req_id, info),
             Ok(None) => ok_response(req_id, JsonValue::Null),
             Err(err) => error_response(req_id, -32001, &err.to_string()),
         }
@@ -286,8 +291,8 @@ impl LspServer {
         let Some((uri, pos)) = extract_text_position(params) else {
             return error_response(req_id, -32602, "missing textDocument.uri or position");
         };
-        match self.definition_at(uri, pos.line, pos.col) {
-            Ok(Some(loc)) => ok_response(req_id, obj(vec![("uri", JsonValue::Str(loc.uri)), ("range", span_to_json(loc.span))])),
+        match self.definition_at(uri, pos) {
+            Ok(Some(loc)) => ok_response(req_id, obj(vec![("uri", JsonValue::Str(uri_of(&loc.file))), ("range", span_to_json(loc.span))])),
             Ok(None) => ok_response(req_id, JsonValue::Null),
             Err(err) => error_response(req_id, -32001, &err.to_string()),
         }
@@ -297,7 +302,7 @@ impl LspServer {
         let Some((uri, pos)) = extract_text_position(params) else {
             return error_response(req_id, -32602, "missing textDocument.uri or position");
         };
-        match self.complete_at(uri, pos.line, pos.col) {
+        match self.complete_at(uri, pos) {
             Ok(items) => {
                 let list = items
                     .iter()
@@ -369,14 +374,14 @@ fn initialize_result() -> JsonValue {
         ("documentSymbolProvider", JsonValue::Bool(true)),
         ("hoverProvider", JsonValue::Bool(true)),
         ("definitionProvider", JsonValue::Bool(true)),
+        ("referencesProvider", JsonValue::Bool(true)),
         (
             "completionProvider",
             obj(vec![(
                 "triggerCharacters",
                 JsonValue::Array(vec![
                     JsonValue::Str(".".to_owned()),
-                    JsonValue::Str(":".to_owned()),
-                    JsonValue::Str("/".to_owned()),
+                    JsonValue::Str("(".to_owned()),
                 ]),
             )]),
         ),
@@ -437,7 +442,7 @@ pub(super) fn range_to_json(start: Position, end: Position) -> JsonValue {
     ])
 }
 
-fn span_to_json(span: SymbolSpan) -> JsonValue {
+pub(super) fn span_to_json(span: SymbolSpan) -> JsonValue {
     range_to_json(
         Position::new(span.line, span.col),
         Position::new(span.end_line, span.end_col),
@@ -457,7 +462,7 @@ fn symbol_to_json(entry: &SymbolEntry) -> JsonValue {
     ])
 }
 
-fn hover_to_json(info: &HoverInfo) -> JsonValue {
+fn hover_to_json(info: &HoverInfo, span: SymbolSpan) -> JsonValue {
     obj(vec![
         (
             "contents",
@@ -466,7 +471,7 @@ fn hover_to_json(info: &HoverInfo) -> JsonValue {
                 ("value", JsonValue::Str(info.markdown.clone())),
             ]),
         ),
-        ("range", span_to_json(info.span)),
+        ("range", span_to_json(span)),
     ])
 }
 

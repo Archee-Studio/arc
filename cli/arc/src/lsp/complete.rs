@@ -1,39 +1,22 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use arc_compiler::check::JOIN_WORDS;
+use arc_compiler::syntax::{ItemKind, KEYWORDS, TokenKind};
+use arc_machine::faces_of;
+use arc_sys::fs::Fs as _;
+
+use crate::lsp::desk::Desk;
 use crate::lsp::doc::OpenDoc;
-use crate::lsp::symbols::SymbolKind;
-
-const ARCL_KEYWORDS: &[&str] = &[
-    "else",
-    "enum",
-    "false",
-    "fn",
-    "for",
-    "if",
-    "in",
-    "join",
-    "layer",
-    "let",
-    "match",
-    "needs",
-    "part",
-    "per",
-    "port",
-    "provide",
-    "pub",
-    "require",
-    "self",
-    "test",
-    "trait",
-    "true",
-    "type",
-    "use",
-];
+use crate::lsp::lens::{Lens, name_of};
+use crate::lsp::symbols::{SymbolEntry, SymbolKind};
+use crate::lsp::words::{Frame, Role, Words};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CompletionKind {
     Keyword,
     Module,
+    Face,
+    Option,
     Symbol(SymbolKind),
 }
 
@@ -41,20 +24,16 @@ impl CompletionKind {
     pub const fn lsp_code(self) -> u32 {
         match self {
             Self::Keyword => 14,
-            Self::Module => 9,
+            Self::Module | Self::Symbol(SymbolKind::Layer) => 9,
             Self::Symbol(SymbolKind::Part) => 7,
-            Self::Symbol(SymbolKind::Port) => 10,
-            Self::Symbol(SymbolKind::Fn) => 3,
+            Self::Symbol(SymbolKind::Fn | SymbolKind::Test) => 3,
             Self::Symbol(SymbolKind::Type) => 22,
             Self::Symbol(SymbolKind::Enum) => 13,
             Self::Symbol(SymbolKind::EnumVariant) => 20,
-            Self::Symbol(SymbolKind::Trait) => 8,
-            Self::Symbol(SymbolKind::Layer) => 9,
-            Self::Symbol(SymbolKind::Rule) => 6,
-            Self::Symbol(SymbolKind::Norm) => 8,
-            Self::Symbol(SymbolKind::Test) => 3,
-            Self::Symbol(SymbolKind::Field) => 5,
-            Self::Symbol(SymbolKind::Param | SymbolKind::Binding | SymbolKind::Unknown) => 6,
+            Self::Symbol(SymbolKind::Trait | SymbolKind::Norm) => 8,
+            Self::Option | Self::Symbol(SymbolKind::Port | SymbolKind::Param) => 10,
+            Self::Face | Self::Symbol(SymbolKind::Field) => 5,
+            Self::Symbol(SymbolKind::Rule | SymbolKind::Binding | SymbolKind::Unknown) => 6,
         }
     }
 }
@@ -66,251 +45,190 @@ pub struct CompletionItem {
     pub detail: String,
 }
 
-enum Context {
-    MemberOf(String),
-    Ports,
-    Layers,
-    Types,
-    General,
+struct Offer<'a> {
+    prefix: &'a str,
+    items: BTreeMap<String, CompletionItem>,
+    order: Vec<String>,
 }
 
-pub fn complete_at_doc(doc: &OpenDoc, line: u32, col: u32) -> Vec<CompletionItem> {
-    if let Some(items) = crate::lsp::semantic_help::complete_std_import(doc, line, col) {
-        return items;
+impl Offer<'_> {
+    fn add(&mut self, label: &str, kind: CompletionKind, detail: &str) {
+        let named = label.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+        if !named || !label.starts_with(self.prefix) || self.items.contains_key(label) {
+            return;
+        }
+        self.order.push(label.to_owned());
+        let item = CompletionItem { label: label.to_owned(), kind, detail: detail.to_owned() };
+        let _ = self.items.insert(label.to_owned(), item);
     }
-    if let Some(items) = crate::lsp::semantic_help::complete_cad_hints(doc, line, col) {
-        return items;
-    }
-    let before = doc.line_index.prefix_before(&doc.text, line, col);
-    let prefix = trailing_ident(before);
-    let head = before
-        .get(..before.len().saturating_sub(prefix.len()))
-        .unwrap_or("")
-        .trim_end();
-    let ctx = classify_context(head);
-    let mut items = Vec::new();
-    let mut seen = BTreeSet::new();
 
-    match ctx {
-        Context::MemberOf(owner) => {
-            if owner == "self" {
-                if let Some(part) = doc.symbols.find_enclosing_part(line, col) {
-                    for child in &part.children {
-                        push_item(
-                            &mut items,
-                            &mut seen,
-                            child.name.clone(),
-                            CompletionKind::Symbol(child.kind),
-                            child.signature.clone(),
-                            prefix,
-                        );
-                    }
-                }
-            } else {
-                for sym in doc.symbols.find_by_name(&owner) {
-                    for child in &sym.children {
-                        push_item(
-                            &mut items,
-                            &mut seen,
-                            child.name.clone(),
-                            CompletionKind::Symbol(child.kind),
-                            child.signature.clone(),
-                            prefix,
-                        );
-                    }
-                }
-            }
-        }
-        Context::Ports => {
-            if let Some(part) = doc.symbols.find_enclosing_part(line, col) {
-                for child in &part.children {
-                    if child.kind == SymbolKind::Port {
-                        push_item(
-                            &mut items,
-                            &mut seen,
-                            child.name.clone(),
-                            CompletionKind::Symbol(SymbolKind::Port),
-                            child.signature.clone(),
-                            prefix,
-                        );
-                    }
-                }
-            }
-            for port in doc.symbols.ports() {
-                push_item(
-                    &mut items,
-                    &mut seen,
-                    port.name.clone(),
-                    CompletionKind::Symbol(SymbolKind::Port),
-                    port.signature.clone(),
-                    prefix,
-                );
-            }
-        }
-        Context::Layers => {
-            for layer in doc.symbols.layers() {
-                push_item(
-                    &mut items,
-                    &mut seen,
-                    layer.name.clone(),
-                    CompletionKind::Symbol(SymbolKind::Layer),
-                    layer.signature.clone(),
-                    prefix,
-                );
-            }
-            for sym in doc.symbols.top_level() {
-                if sym.kind == SymbolKind::Trait {
-                    push_item(
-                        &mut items,
-                        &mut seen,
-                        sym.name.clone(),
-                        CompletionKind::Symbol(SymbolKind::Trait),
-                        sym.signature.clone(),
-                        prefix,
-                    );
-                }
-            }
-            for part in doc.symbols.top_level() {
-                for need in &part.needs {
-                    push_item(
-                        &mut items,
-                        &mut seen,
-                        need.clone(),
-                        CompletionKind::Symbol(SymbolKind::Layer),
-                        format!("required layer {need}"),
-                        prefix,
-                    );
-                }
-            }
-        }
-        Context::Types => {
-            for sym in doc.symbols.top_level() {
-                if matches!(
-                    sym.kind,
-                    SymbolKind::Type
-                        | SymbolKind::Enum
-                        | SymbolKind::Trait
-                        | SymbolKind::Port
-                        | SymbolKind::Part
-                ) {
-                    push_item(
-                        &mut items,
-                        &mut seen,
-                        sym.name.clone(),
-                        CompletionKind::Symbol(sym.kind),
-                        sym.signature.clone(),
-                        prefix,
-                    );
-                }
-            }
-        }
-        Context::General => {
-            for sym in doc.symbols.top_level() {
-                push_item(
-                    &mut items,
-                    &mut seen,
-                    sym.name.clone(),
-                    CompletionKind::Symbol(sym.kind),
-                    sym.signature.clone(),
-                    prefix,
-                );
-            }
-            if let Some(enclosing) = doc
-                .symbols
-                .find_enclosing_part(line, col)
-                .or_else(|| doc.symbols.find_enclosing_item(line, col))
-            {
-                for child in &enclosing.children {
-                    push_item(
-                        &mut items,
-                        &mut seen,
-                        child.name.clone(),
-                        CompletionKind::Symbol(child.kind),
-                        child.signature.clone(),
-                        prefix,
-                    );
-                }
-            }
-            for kw in ARCL_KEYWORDS {
-                push_item(
-                    &mut items,
-                    &mut seen,
-                    (*kw).to_owned(),
-                    CompletionKind::Keyword,
-                    "keyword".to_owned(),
-                    prefix,
-                );
-            }
+    fn entry(&mut self, one: &SymbolEntry) {
+        self.add(&one.name, CompletionKind::Symbol(one.kind), &one.signature);
+    }
+
+    fn faces(&mut self, shape: &str) {
+        for face in faces_of(shape) {
+            let name = face.split([',', ' ']).next().unwrap_or(face);
+            self.add(name, CompletionKind::Face, &format!("face of a {shape}"));
         }
     }
 
-    items
+    fn done(mut self) -> Vec<CompletionItem> {
+        self.order.iter().filter_map(|label| self.items.remove(label)).collect()
+    }
 }
 
-fn push_item(
-    items: &mut Vec<CompletionItem>,
-    seen: &mut BTreeSet<String>,
-    label: String,
-    kind: CompletionKind,
-    detail: String,
-    prefix: &str,
-) {
-    if !prefix.is_empty() && !label.starts_with(prefix) {
+fn inputs<'e>(entry: &'e SymbolEntry) -> impl Iterator<Item = &'e SymbolEntry> {
+    entry.children.iter().filter(|one| one.kind == SymbolKind::Param)
+}
+
+fn variants(lens: &Lens<'_>, frame: &Frame, offer: &mut Offer<'_>, dot: bool) {
+    let Some((call, label)) = frame.call.as_ref().zip(frame.label.as_ref()) else {
+        return;
+    };
+    let Some(found) = lens.find(call) else {
+        return;
+    };
+    let input = found.entry.iter().flat_map(inputs).find(|one| one.name == *label);
+    let kind = input.and_then(|one| one.signature.split_once(": ")).map(|(_, kind)| kind.split(' ').next().unwrap_or(kind));
+    let Some(kind) = kind else {
+        return;
+    };
+    let near = if found.path == lens.path { lens.find(kind) } else { Lens::new(lens.desk, &found.path, &found.text).find(kind) };
+    for one in near.iter().filter_map(|one| one.entry.as_ref()).flat_map(|one| &one.children) {
+        if one.kind == SymbolKind::EnumVariant {
+            let label = if dot { one.name.clone() } else { format!(".{}", one.name) };
+            offer.add(&label, CompletionKind::Symbol(SymbolKind::EnumVariant), kind);
+        }
+    }
+}
+
+fn members(lens: &Lens<'_>, owner: &str, offset: u32, joining: bool, offer: &mut Offer<'_>) {
+    let kind = lens.kind_of(owner, offset);
+    let shape = kind.unwrap_or(owner);
+    if joining {
+        offer.faces(shape);
+    }
+    if let Some(entry) = lens.find(shape).as_ref().and_then(|found| found.entry.as_ref()) {
+        entry.children.iter().for_each(|one| offer.entry(one));
+    }
+    offer.faces(shape);
+}
+
+fn folders(desk: &Desk<'_>, typed: &[&str], offer: &mut Offer<'_>) {
+    let folder = typed.join("/");
+    let head = if folder.is_empty() { String::new() } else { format!("{folder}/") };
+    let mut names = BTreeSet::new();
+    for path in arc_std::paths() {
+        let next = path.strip_prefix(&head).and_then(|rest| rest.split('/').next());
+        names.extend(next.map(str::to_owned));
+    }
+    let place = if folder.is_empty() { "." } else { &folder };
+    names.extend(desk.list(place).unwrap_or_default().into_iter().filter(|name| {
+        name.ends_with(".arcl") || desk.is_dir(&format!("{head}{name}")).unwrap_or(false)
+    }));
+    for name in names.iter().filter(|name| !name.starts_with('.')) {
+        let name = name.strip_suffix(".arcl").unwrap_or(name);
+        offer.add(name, CompletionKind::Module, &format!("{head}{name}"));
+    }
+}
+
+fn exports(lens: &Lens<'_>, path: &[&str], offer: &mut Offer<'_>) {
+    let text = format!("{}.arcl", path.join("/"));
+    let Some(source) = crate::files::read_source_with_embedded(lens.desk, &text) else {
+        return;
+    };
+    let other = Lens::new(lens.desk, &text, &source);
+    for item in other.file.items.iter().filter(|item| item.is_pub()) {
+        if let Some(entry) = name_of(item).and_then(|name| other.find(name)).as_ref().and_then(|one| one.entry.as_ref()) {
+            offer.entry(entry);
+        }
+    }
+}
+
+fn anything(lens: &Lens<'_>, offset: u32, joining: bool, offer: &mut Offer<'_>) {
+    let item = lens.enclosing(offset);
+    let own = item.and_then(name_of).and_then(|name| lens.find(name));
+    if let Some(entry) = own.as_ref().and_then(|found| found.entry.as_ref()) {
+        entry.children.iter().for_each(|one| offer.entry(one));
+    }
+    for word in &lens.words.all {
+        let inside = item.is_none_or(|item| item.span.start <= word.span.start && word.span.end <= item.span.end);
+        if inside && word.role == Role::Declared {
+            offer.add(lens.words.text(word), CompletionKind::Symbol(SymbolKind::Binding), "");
+        }
+    }
+    if joining {
         return;
     }
-    if seen.insert(label.clone()) {
-        items.push(CompletionItem {
-            label,
-            kind,
-            detail,
-        });
-    }
-}
-
-fn has_unclosed_block(head: &str, opener: &str) -> bool {
-    let Some(idx) = head.rfind(opener) else {
-        return false;
-    };
-    let after = head
-        .get(idx.saturating_add(opener.len())..)
-        .unwrap_or("");
-    !after.contains('}')
-}
-
-fn classify_context(head: &str) -> Context {
-    if let Some(before_dot) = head.strip_suffix('.') {
-        let owner = trailing_ident(before_dot);
-        if !owner.is_empty() {
-            return Context::MemberOf(owner.to_owned());
+    let tops = lens.file.items.iter().filter(|one| !matches!(one.kind, ItemKind::Test(_))).filter_map(name_of);
+    let used = lens.program().and_then(|program| program.modules.first()).map(|own| own.uses.keys());
+    for name in tops.chain(used.into_iter().flatten()) {
+        if let Some(entry) = lens.find(name).as_ref().and_then(|found| found.entry.as_ref()) {
+            offer.entry(entry);
         }
     }
-    let joins = head.trim_start().strip_prefix("join");
-    if joins.is_some_and(|rest| rest.is_empty() || (rest.starts_with(' ') && rest.ends_with(','))) {
-        return Context::Ports;
+    for (word, _) in KEYWORDS {
+        offer.add(word, CompletionKind::Keyword, "");
     }
-    if head.ends_with("->") {
-        return Context::Types;
-    }
-    if has_unclosed_block(head, "needs {") || has_unclosed_block(head, "provide {") {
-        return Context::Layers;
-    }
-    if head.ends_with(':') {
-        return Context::Types;
-    }
-    Context::General
 }
 
-fn trailing_ident(s: &str) -> &str {
-    let bytes = s.as_bytes();
-    let mut start = bytes.len();
-    while start > 0 {
-        let prev = bytes.get(start.saturating_sub(1)).copied();
-        match prev {
-            Some(b) if b.is_ascii_alphanumeric() || b == b'_' => {
-                start = start.saturating_sub(1);
+pub(crate) fn complete(desk: &Desk<'_>, doc: &OpenDoc, offset: usize) -> Vec<CompletionItem> {
+    let lens = Lens::new(desk, &doc.place.path, &doc.text);
+    let whole = doc.text.get(..offset).unwrap_or(&doc.text);
+    let start = whole.trim_end_matches(|c: char| c.is_ascii_alphanumeric() || c == '_').len();
+    let prefix = whole.get(start..).unwrap_or_default();
+    let mut offer = Offer { prefix, items: BTreeMap::new(), order: Vec::new() };
+    let before = Words::read(whole.get(..start).unwrap_or_default());
+    let place = u32::try_from(start).unwrap_or(u32::MAX);
+    let frame = before.around.last().cloned().unwrap_or_default();
+    let last = |back: usize| before.all.len().checked_sub(back).and_then(|at| before.all.get(at));
+    let line = whole.rsplit('\n').next().unwrap_or_default().trim_start();
+    if let Some(path) = line.strip_prefix("use ") {
+        let (path, group) = path.split_once('{').map_or((path, false), |(path, _)| (path, true));
+        let mut typed: Vec<&str> = path.split('.').filter(|one| !one.is_empty()).collect();
+        if group {
+            exports(&lens, &typed, &mut offer);
+        } else {
+            if !path.ends_with('.') {
+                let _ = typed.pop();
             }
-            _ => break,
+            folders(desk, &typed, &mut offer);
+            exports(&lens, &typed, &mut offer);
+        }
+        return offer.done();
+    }
+    let kind = last(1).map(|word| word.kind);
+    if kind == Some(TokenKind::Dot) {
+        match last(2) {
+            Some(owner) if owner.kind == TokenKind::Ident => {
+                members(&lens, before.text(owner), place, frame.joining, &mut offer);
+            }
+            Some(owner) if owner.kind == TokenKind::SelfKw => {
+                let own = lens.enclosing(place).and_then(name_of).and_then(|name| lens.find(name));
+                let entry = own.as_ref().and_then(|found| found.entry.as_ref());
+                entry.iter().flat_map(|one| &one.children).for_each(|one| offer.entry(one));
+            }
+            _ => variants(&lens, &frame, &mut offer, true),
+        }
+        return offer.done();
+    }
+    if frame.label.is_none() && frame.join {
+        for word in JOIN_WORDS.iter().filter(|word| !frame.given.iter().any(|one| one == *word)) {
+            offer.add(word, CompletionKind::Option, "place of the join");
+        }
+        return offer.done();
+    }
+    let called = frame.call.as_ref().and_then(|call| lens.find(call));
+    if let (None, Some(entry)) = (&frame.label, called.as_ref().and_then(|found| found.entry.as_ref())) {
+        for one in inputs(entry).filter(|one| !frame.given.contains(&one.name)) {
+            offer.entry(one);
+        }
+        if entry.kind == SymbolKind::Part {
+            return offer.done();
         }
     }
-    s.get(start..).unwrap_or("")
+    variants(&lens, &frame, &mut offer, false);
+    anything(&lens, place, frame.joining, &mut offer);
+    offer.done()
 }

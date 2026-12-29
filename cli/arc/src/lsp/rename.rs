@@ -1,46 +1,61 @@
-use arc_compiler::lint::{RewriteError, rename_ident_tokens};
-use arc_compiler::syntax::{TokenKind, lex};
+use std::collections::BTreeMap;
 
-use crate::lsp::doc::OpenDoc;
 use crate::lsp::json::{JsonValue, obj};
-use crate::lsp::server::{LspServer, error_response, extract_text_position, ok_response, range_to_json};
-use crate::lsp::text::Position;
+use crate::lsp::server::{LspServer, error_response, extract_text_position, ok_response, span_to_json};
+use crate::lsp::uri_of;
+use crate::lsp::uses::{Use, is_name, target_at, uses};
 
-fn rename_at(doc: &OpenDoc, pos: Position, new_name: &str) -> Result<Option<String>, RewriteError> {
-    let offset = doc.line_index.offset_at_clamped(pos.line, pos.col);
-    let old = lex(&doc.text).into_iter().find(|tok| {
-        let start = usize::try_from(tok.span.start).unwrap_or(usize::MAX);
-        let end = usize::try_from(tok.span.end).unwrap_or(0);
-        tok.kind == TokenKind::Ident && start <= offset && offset <= end
-    });
-    let Some(old) = old.map(|tok| tok.span.slice(&doc.text)) else {
-        return Ok(None);
-    };
-    Ok(Some(rename_ident_tokens(&doc.text, old, new_name)?.rewritten))
+fn places(all: &[Use]) -> Vec<JsonValue> {
+    let place = |one: &Use| obj(vec![("uri", JsonValue::Str(uri_of(&one.file))), ("range", span_to_json(one.span))]);
+    all.iter().map(place).collect()
 }
 
 impl LspServer {
-    pub(super) fn handle_rename(&self, req_id: JsonValue, params: Option<&JsonValue>) -> String {
+    pub(super) fn handle_references(&self, req_id: JsonValue, params: Option<&JsonValue>) -> String {
         let Some((uri, pos)) = extract_text_position(params) else {
             return error_response(req_id, -32602, "missing textDocument.uri or position");
-        };
-        let Some(new_name) = params.and_then(|p| p.get_str("newName")) else {
-            return error_response(req_id, -32602, "missing newName");
         };
         let doc = match self.open_doc(uri) {
             Ok(doc) => doc,
             Err(err) => return error_response(req_id, -32001, &err.to_string()),
         };
-        match rename_at(doc, pos, new_name) {
-            Ok(Some(text)) => {
-                let edit = obj(vec![
-                    ("range", range_to_json(Position::new(1, 1), doc.line_index.end_position())),
-                    ("newText", JsonValue::Str(text)),
-                ]);
-                ok_response(req_id, obj(vec![("changes", obj(vec![(uri, JsonValue::Array(vec![edit]))]))]))
-            }
-            Ok(None) => ok_response(req_id, JsonValue::Null),
-            Err(err) => error_response(req_id, -32602, &err.to_string()),
+        let context = params.and_then(|one| one.get("context")).and_then(|one| one.get("includeDeclaration"));
+        let whole = !matches!(context, Some(JsonValue::Bool(false)));
+        let desk = self.docs().desk(doc);
+        let target = target_at(&desk, doc, doc.line_index.offset_at_clamped(pos.line, pos.col));
+        let mut found = target.map_or_else(Vec::new, |target| uses(&desk, doc, &target));
+        found.retain(|one| whole || !one.declares);
+        ok_response(req_id, JsonValue::Array(places(&found)))
+    }
+
+    pub(super) fn handle_rename(&self, req_id: JsonValue, params: Option<&JsonValue>) -> String {
+        let Some((uri, pos)) = extract_text_position(params) else {
+            return error_response(req_id, -32602, "missing textDocument.uri or position");
+        };
+        let Some(name) = params.and_then(|p| p.get_str("newName")) else {
+            return error_response(req_id, -32602, "missing newName");
+        };
+        if !is_name(name) {
+            return error_response(req_id, -32602, &format!("`{name}` cannot be a name"));
         }
+        let doc = match self.open_doc(uri) {
+            Ok(doc) => doc,
+            Err(err) => return error_response(req_id, -32001, &err.to_string()),
+        };
+        let desk = self.docs().desk(doc);
+        let Some(target) = target_at(&desk, doc, doc.line_index.offset_at_clamped(pos.line, pos.col)) else {
+            return ok_response(req_id, JsonValue::Null);
+        };
+        let found = uses(&desk, doc, &target);
+        if !found.iter().any(|one| one.declares) {
+            return error_response(req_id, -32602, "this name comes from outside the open folder");
+        }
+        let mut edits: BTreeMap<String, Vec<JsonValue>> = BTreeMap::new();
+        for one in &found {
+            let edit = obj(vec![("range", span_to_json(one.span)), ("newText", JsonValue::Str(name.to_owned()))]);
+            edits.entry(uri_of(&one.file)).or_default().push(edit);
+        }
+        let changes = edits.iter().map(|(uri, all)| (uri.as_str(), JsonValue::Array(all.clone()))).collect();
+        ok_response(req_id, obj(vec![("changes", obj(changes))]))
     }
 }

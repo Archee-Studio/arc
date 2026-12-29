@@ -88,6 +88,11 @@ impl<'a> Desk<'a> {
         }
     }
 
+    pub(crate) fn paths(&self) -> Vec<String> {
+        let here = self.open.values().filter(|doc| doc.place.folder == self.folder);
+        here.map(|doc| doc.place.path.clone()).collect()
+    }
+
     fn opened(&self, path: &str) -> Option<&OpenDoc> {
         let whole = self.folder.join(normalize_path(path).ok()?);
         self.open.values().find(|doc| doc.place.whole() == whole)

@@ -259,3 +259,106 @@ fn a_column_counts_as_the_editor_counts() -> Outcome {
     assert_eq!(edit("abc", (1, 3), (1, 1), "x"), None);
     Ok(())
 }
+
+fn spot(file: &str, text: &str, needle: &str) -> Result<String, String> {
+    let (head, rest) = needle.split_once('|').ok_or("the needle marks the cursor with |")?;
+    let byte = text.find(&format!("{head}{rest}")).ok_or("needle not found")?.saturating_add(head.len());
+    let at = LineIndex::build(text).position_at(u32::try_from(byte).map_err(|err| err.to_string())?);
+    let (line, character) = at.to_lsp();
+    Ok(format!(
+        r#""textDocument":{{"uri":"{}"}},"position":{{"line":{line},"character":{character}}}"#,
+        Editor::uri(file)
+    ))
+}
+
+fn offered(text: &str, needle: &str) -> Result<Vec<String>, String> {
+    let mut editor = Editor::new();
+    let _ = editor.open("part.arcl", text);
+    let list = editor.ask("textDocument/completion", &format!("{{{}}}", spot("part.arcl", text, needle)?))?;
+    let all = list.as_array().unwrap_or_default();
+    Ok(all.iter().filter_map(|one| one.get_str("label")).map(str::to_owned).collect())
+}
+
+#[test]
+fn completion_offers_what_fits_at_the_cursor() -> Outcome {
+    let text = |body: &str| {
+        format!("use std.mcad.shape.{{cylinder}}\nuse std.mcad.fasteners.bolt.{{bolt}}\nuse shaft.{{Shaft}}\n\npub part Pin(d: Length = 8 mm) {{\n    body = cylinder(d: d, length: 9 mm)\n    {body}\n}}\n")
+    };
+    let cases = [
+        ("tip = cylinder(d: 3 mm, |)", vec!["length", "start_chamfer"], vec!["d", "join"]),
+        ("tip = Shaft(|", vec!["seat", "hub_seat"], vec!["join"]),
+        ("tip = Shaft(hub|", vec!["hub_seat"], vec!["seat"]),
+        ("tip = bolt(size: |", vec![".M8"], vec!["length"]),
+        ("join tip on body.|", vec!["start", "end", "side", "length"], vec!["join"]),
+        ("join tip in body.end {\n        centred = true\n        |\n    }", vec!["at", "r", "count"], vec!["centred", "body"]),
+        ("axle = Shaft()\n    require axle.|", vec!["seat", "nose"], vec!["bore"]),
+        ("wide = |", vec!["body", "d", "cylinder", "Shaft", "if"], vec!["length"]),
+    ];
+    for (body, has, lacks) in cases {
+        let marked = text(body);
+        let labels = offered(&marked.replace('|', ""), body)?;
+        for one in has {
+            assert!(labels.iter().any(|label| label == one), "{body}: no `{one}` in {labels:?}");
+        }
+        for one in lacks {
+            assert!(!labels.iter().any(|label| label == one), "{body}: `{one}` in {labels:?}");
+        }
+    }
+    assert!(offered("use std.mcad.\n", "use std.mcad.|")?.contains(&"shape".to_owned()));
+    assert!(offered("use std.mcad.shape.{cyl", "use std.mcad.shape.{cyl|")?.contains(&"cylinder".to_owned()));
+    assert!(offered("use \n", "use |")?.contains(&"shaft".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn hover_tells_inputs_and_citations() -> Outcome {
+    let mut editor = Editor::new();
+    let text = HUB.replace("40 mm)", "40 mm per \"ISO 286-2:2010#4.1\")");
+    let _ = editor.open("hub.arcl", &text);
+    for (needle, wanted) in [
+        ("let shaft = Sh|aft", "- `hub_seat: Length = 40 mm`"),
+        ("bo|re: bore", "bore: Length"),
+        ("shaft.hub_s|eat", "hub_seat: Length = 40 mm"),
+        ("ISO 286|-2", "edition: 2010"),
+    ] {
+        let found = editor.ask("textDocument/hover", &format!("{{{}}}", spot("hub.arcl", &text, needle)?))?;
+        let told = found.get("contents").and_then(|one| one.get_str("value")).unwrap_or_default();
+        assert!(told.contains(wanted), "{needle}: {told}");
+    }
+    Ok(())
+}
+
+fn placed(one: &JsonValue) -> Option<(String, i64, i64)> {
+    let start = one.get("range")?.get("start")?;
+    let file = one.get_str("uri")?.rsplit('/').next()?.to_owned();
+    Some((file, start.get_i64("line")?.saturating_add(1), start.get_i64("character")?.saturating_add(1)))
+}
+
+#[test]
+fn a_name_is_followed_to_its_declaration_and_to_every_use() -> Outcome {
+    let mut editor = Editor::new();
+    let _ = editor.open("hub.arcl", HUB);
+    let go = editor.ask("textDocument/definition", &format!("{{{}}}", spot("hub.arcl", HUB, "let shaft = Sh|aft")?))?;
+    assert_eq!(placed(&go), Some(("shaft.arcl".to_owned(), 4, 10)));
+    let go = editor.ask("textDocument/definition", &format!("{{{}}}", spot("hub.arcl", HUB, "shaft.hub_s|eat")?))?;
+    assert_eq!(placed(&go), Some(("shaft.arcl".to_owned(), 4, 38)));
+
+    let find = |editor: &mut Editor, needle: &str| -> Result<Vec<String>, String> {
+        let context = r#""context":{"includeDeclaration":true}"#;
+        let found = editor.ask("textDocument/references", &format!("{{{},{context}}}", spot("hub.arcl", HUB, needle)?))?;
+        let all = found.as_array().unwrap_or_default().iter().filter_map(placed);
+        Ok(all.map(|(file, line, _)| format!("{file}:{line}")).collect())
+    };
+    assert_eq!(find(&mut editor, "let shaft = Sh|aft")?, ["hub.arcl:1", "hub.arcl:11", "shaft.arcl:4"]);
+    assert_eq!(find(&mut editor, "shaft.hub_s|eat")?, ["hub.arcl:13", "shaft.arcl:4", "shaft.arcl:6"]);
+    assert_eq!(find(&mut editor, "let sh|aft")?, ["hub.arcl:11", "hub.arcl:13"]);
+    assert_eq!(find(&mut editor, "hub.bo|re")?, ["hub.arcl:6", "hub.arcl:7", "hub.arcl:13"]);
+
+    let rename = |new: &str| Ok::<_, String>(format!("{{{},\"newName\":\"{new}\"}}", spot("hub.arcl", HUB, "shaft.hub_s|eat")?));
+    let edits = editor.ask("textDocument/rename", &rename("nose_d")?)?.to_json_string();
+    assert_eq!(edits.matches("\"nose_d\"").count(), 3, "{edits}");
+    assert!(editor.ask("textDocument/rename", &rename("join")?).is_err());
+    let std = format!("{{{},\"newName\":\"pipe\"}}", spot("hub.arcl", HUB, "tu|be(")?);
+    assert!(editor.ask("textDocument/rename", &std).is_err());
+    Ok(())
+}
