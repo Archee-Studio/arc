@@ -1,7 +1,7 @@
 pub(crate) mod block;
 mod draw;
 pub(crate) mod ledger;
-mod parts;
+pub(crate) mod parts;
 pub(crate) mod tally;
 pub(crate) mod title;
 

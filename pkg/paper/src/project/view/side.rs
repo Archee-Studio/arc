@@ -55,6 +55,7 @@ pub(crate) struct Front<'d> {
     pub(crate) rows: Vec<Row<'d>>,
     pub(crate) from: usize,
     pub(crate) many: bool,
+    pub(crate) tall: f64,
 }
 
 struct Text {
@@ -387,7 +388,6 @@ impl Front<'_> {
         let title_size = stack.title.map_or((0.0, 0.0), |title| {
             (title.high.x - title.low.x, title.high.y - title.low.y)
         });
-        let _footprint = self.bom_footprint((top.y - base, top.y - low.y), title_size);
         let rooms = (top.y - base, top.y - low.y);
         let lists = self.list((rooms, title_size.0), (tongue, figure), wrong);
         let mut lists = lists.into_iter();

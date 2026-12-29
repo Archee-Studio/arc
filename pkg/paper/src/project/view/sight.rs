@@ -1,3 +1,4 @@
+mod face;
 mod line;
 pub(crate) mod poly;
 mod ring;
@@ -559,12 +560,7 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
             if crate::project::view::section::closed(faces) {
                 continue;
             }
-            let last = Last::default();
-            let open = |p: P2| {
-                let p = right * p.x + up * p.y + toward * toward.dot(plane.at);
-                body.contains(p - toward * SKIN) && !shade.blocks(p, None, &last)
-            };
-            *faces = crate::project::view::section::rims(faces, &over, &open);
+            face::mend(scene, (&shade, body, plane), &over, (faces, &mut seen.strokes));
         }
     }
     if let Some(plane) = scene.plane {

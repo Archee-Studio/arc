@@ -1,20 +1,20 @@
 mod picture;
+mod size;
 
-pub(crate) use crate::ink::flat::{Box2, Ink, P2, bounds};
+pub(crate) use crate::ink::flat::{Ink, bounds};
 pub(crate) use crate::ink::paper::{Anchor, Item, Sheet};
 use crate::layout::draw::{Pen, drawn};
 use crate::layout::plan;
-use crate::layout::plan::{Cell, GAPS, Paper, SCALES, arrange, arrange_scored};
-use crate::layout::sheet::Note;
+use crate::layout::plan::{Cell, GAPS, Paper, SCALES, arrange_scored};
 use crate::layout::sheet::View;
 use crate::layout::marks::{Frame, Style, Written};
 pub(crate) use crate::project::part::ring::Form;
 pub(crate) use crate::layout::rules::standard::Margins;
 pub(crate) use crate::layout::rules::tongue::Tongue;
 use crate::layout::table::block;
+use crate::layout::table::parts::SHORT_LISTS;
 pub(crate) use crate::layout::table::block::{Count, RingMemo, Tag};
 pub(crate) use crate::project::view::camera::Camera;
-pub(crate) use crate::project::view::facing::Fold;
 pub(crate) use crate::project::view::share::share_lpt;
 pub(crate) use crate::project::view::side::{Beside, Front, Span};
 use arc_kernel::solid::Box3;
@@ -60,6 +60,7 @@ const ALONG: [f64; 3] = [48.0, 80.0, 120.0];
 const SHRINK: [f64; 4] = [1.0, 0.8, 0.65, 0.5];
 
 type Made = (Cell, Vec<String>);
+type Split = (Vec<String>, (Sheet, bool, f64));
 type Placed<'p> = (Vec<Cell>, Vec<usize>, Option<Front<'p>>);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -174,6 +175,40 @@ impl Pack<'_> {
         (cells, order, front)
     }
 
+    fn split(
+        &self,
+        front: &Front<'_>,
+        cells: &[Cell],
+        (size, scale, gap): (Paper, f64, f64),
+        columns: usize,
+    ) -> Option<Split> {
+        let mut last = columns;
+        for tall in SHORT_LISTS {
+            let front = Front {
+                tall,
+                ..front.clone()
+            };
+            let mut count = last;
+            for beside in [Beside::AboveBom, Beside::Left] {
+                let mut wrong = Vec::new();
+                let blocks = front.blocks_with(size, scale, beside, &mut wrong);
+                count = blocks.iter().filter(|b| b.span == Span::Bom).count();
+                if count <= last {
+                    break;
+                }
+                let made = arrange_scored(cells, (scale, gap), Some((size, blocks)), self.margins);
+                if made.1 {
+                    wrong.push(format!(
+                        "the parts list stands in {count} columns, so that it covers no view"
+                    ));
+                    return Some((wrong, made));
+                }
+            }
+            last = last.max(count);
+        }
+        None
+    }
+
     fn sheet(
         &self,
         (scale, gap): (f64, f64),
@@ -191,7 +226,8 @@ impl Pack<'_> {
                 let mut wrong = Vec::new();
                 let (mut sheet, fits, loss) = if let Some(front) = front.as_ref() {
                     let blocks = front.blocks_with(size, scale, Beside::AboveBom, &mut wrong);
-                    let multi_bom = blocks.iter().filter(|b| b.span == Span::Bom).count() > 1;
+                    let columns = blocks.iter().filter(|b| b.span == Span::Bom).count();
+                    let multi_bom = columns > 1;
                     let primary =
                         arrange_scored(cells, (scale, gap), Some((size, blocks)), self.margins);
                     let left = multi_bom.then_some(Beside::Left);
@@ -210,6 +246,12 @@ impl Pack<'_> {
                             wrong = alt_wrong;
                             best = alt;
                         }
+                    }
+                    if !best.1
+                        && let Some((said, split)) =
+                            self.split(front, cells, (size, scale, gap), columns)
+                    {
+                        (wrong, best) = (said, split);
                     }
                     best
                 } else {
@@ -380,150 +422,5 @@ impl Pack<'_> {
             order: (0..self.count.all).collect(),
             cells: Vec::new(),
         })
-    }
-
-    pub(crate) fn room(&self, packed: &Packed, ghost: &Ghost) -> bool {
-        let scale = packed.sheet.scale;
-        let Some(paper) = plan::paper(&packed.sheet.name) else {
-            return false;
-        };
-        let pads = self
-            .views
-            .iter()
-            .zip(&packed.cells)
-            .filter_map(|(view, cell)| {
-                let raw = bounds(&self.frame(view, scale).strokes(&view.strokes))?;
-                let low = P2::new(raw.low.x - cell.area.low.x, raw.low.y - cell.area.low.y);
-                let high = P2::new(cell.area.high.x - raw.high.x, cell.area.high.y - raw.high.y);
-                Some((low, high))
-            });
-        let most = |a: P2, b: P2| P2::new(a.x.max(b.x), a.y.max(b.y));
-        let (low, high) = pads.fold((P2::default(), P2::default()), |(a, b), (c, d)| {
-            (most(a, c), most(b, d))
-        });
-        let frame = Frame {
-            camera: ghost.camera,
-            scale,
-            turn: self.turn,
-        };
-        let Some(raw) = Box2::around(ghost.reach.corners().map(|p| frame.flat(p))) else {
-            return false;
-        };
-        let area = Box2 {
-            low: P2::new(raw.low.x - low.x, raw.low.y - low.y),
-            high: P2::new(raw.high.x + high.x, raw.high.y + high.y),
-        };
-        let mut cells = packed.cells.clone();
-        let last = cells.iter().map(|cell| cell.at.1).max().unwrap_or(0);
-        let taken = cells.iter().any(|cell| cell.at == ghost.cell);
-        let at = if taken { (0, last + 1) } else { ghost.cell };
-        let items = Vec::new();
-        cells.push(Cell {
-            at,
-            fold: None,
-            area,
-            items,
-            shades: Vec::new(),
-            parts: Vec::new(),
-            axes: Vec::new(),
-            faces: Vec::new(),
-            spare: Vec::new(),
-        });
-        let ats: Vec<(i32, i32)> = cells.iter().map(|cell| cell.at).collect();
-        plan::layouts(&ats).iter().any(|ats| {
-            let (cells, _, front) = self.placed(&cells, ats);
-            GAPS.into_iter().any(|gap| {
-                let mut wrong = Vec::new();
-                let wanted = front
-                    .as_ref()
-                    .map(|front| (paper, front.blocks(paper, scale, &mut wrong)));
-                arrange(&cells, (scale, gap), wanted, self.margins).1
-            })
-        })
-    }
-
-    fn raw_fits(&self, paper: Paper, scale: f64) -> bool {
-        if self.front.is_none()
-            || self
-                .views
-                .iter()
-                .any(|v| matches!(v.fold, Some(Fold::Along(..))))
-        {
-            return true;
-        }
-        let empty = Box2 {
-            low: P2::default(),
-            high: P2::default(),
-        };
-        let cells: Vec<Cell> = self
-            .views
-            .iter()
-            .filter(|view| view.name != "iso" || self.views.len() == 1)
-            .map(|view| {
-                let area = bounds(&self.frame(view, scale).strokes(&view.strokes)).unwrap_or(empty);
-                Cell {
-                    at: view.cell,
-                    fold: view.fold,
-                    area,
-                    items: Vec::new(),
-                    shades: Vec::new(),
-                    parts: Vec::new(),
-                    axes: Vec::new(),
-                    faces: Vec::new(),
-                    spare: Vec::new(),
-                }
-            })
-            .collect();
-        let min_gap = GAPS.into_iter().fold(f64::INFINITY, f64::min);
-        let ats: Vec<(i32, i32)> = cells.iter().map(|c| c.at).collect();
-        plan::layouts(&ats).iter().any(|layout| {
-            let mut next = cells.clone();
-            for (cell, at) in next.iter_mut().zip(layout) {
-                cell.at = *at;
-            }
-            arrange_scored(
-                &next,
-                (scale, min_gap),
-                Some((paper, Vec::new())),
-                self.margins,
-            )
-            .1
-        })
-    }
-
-    pub(crate) fn sized(
-        &self,
-        choices: &[(Paper, f64)],
-        sheet: &Sheet,
-        (fits, fixed): (bool, Option<f64>),
-    ) -> Option<Note> {
-        let name = &sheet.name;
-        let size = choices.iter().find(|own| own.0.0 == *name).copied();
-        let other = fixed.zip(size).and_then(|(scale, (paper, _))| {
-            plan::other(scale, &|wanted| {
-                if (wanted / scale - 1.0).abs() < 1e-6 {
-                    fits
-                } else {
-                    self.raw_fits(paper, wanted)
-                        && self.lay_inner(&[(paper, wanted)], FitMode::TightOnly).fits
-                }
-            })
-        });
-        let say = match (fits, fixed.zip(other)) {
-            (true, Some((scale, other))) => format!(
-                "{} leaves room on the {name}; {} fits it too: write cad.scale = {other}, or leave scale out",
-                block::ratio(scale),
-                block::ratio(other)
-            ),
-            (false, Some((_, other))) => format!(
-                "the drawing is larger than the {name}; {} fits: write cad.scale = {other}, or leave scale out",
-                block::ratio(other)
-            ),
-            (false, None) => {
-                "the drawing is larger than the sheet; set cad.scale or cad.sheet".to_owned()
-            }
-            (true, None) => return None,
-        };
-        Some(Note(say))
     }
 }

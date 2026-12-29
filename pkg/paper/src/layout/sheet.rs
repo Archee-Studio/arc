@@ -8,6 +8,7 @@ use crate::project::part::mate;
 use crate::project::part::mount;
 use crate::layout::table::block;
 use crate::layout::table::ledger;
+use crate::layout::table::parts::TALL_LIST;
 use crate::layout::table::title;
 use crate::project::view::axis;
 use crate::project::view::detail;
@@ -373,6 +374,7 @@ fn lay(
             })
             .count()
             > 1,
+        tall: TALL_LIST,
     };
     let mut wrong = Vec::new();
     let tongue = Tongue::read(&design.root, &mut wrong);
@@ -420,7 +422,7 @@ fn lay(
         fills: (!fills.is_empty()).then_some(&fills),
         rows: &ROWS,
     };
-    let packed = pack.lay(&choices);
+    let (packed, resized) = pack.settle(&choices, fixed);
     let room = ghost.map(|ghost| {
         let at =
             plan::paper(&packed.sheet.name).filter(|_| packed.fits && pack.room(&packed, &ghost));
@@ -429,9 +431,7 @@ fn lay(
     });
     let (mut sheet, fits, wrong, numbers) = (packed.sheet, packed.fits, packed.wrong, packed.order);
     order.notes.extend(wrong.into_iter().map(Note));
-    order
-        .notes
-        .extend(pack.sized(&choices, &sheet, (fits, fixed)));
+    order.notes.extend(resized);
     let place = |old: &usize| numbers.iter().position(|own| own + 1 == *old);
     let mut places: Vec<usize> = unseen.iter().filter_map(place).collect();
     places.sort_unstable();

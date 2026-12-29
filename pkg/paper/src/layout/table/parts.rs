@@ -14,13 +14,14 @@ const COLUMNS: [(&str, &str, f64); 4] = [
     ("MATERIAL", "material", 45.0),
 ];
 const SPARE: [&str; 2] = ["code", "note"];
-const MAX_COL_HEIGHT_RATIO: f64 = 0.68;
+pub(crate) const TALL_LIST: f64 = 0.68;
+pub(crate) const SHORT_LISTS: [f64; 2] = [0.5, 0.35];
 const BOM_BOTTOM_PAD: f64 = 2.0;
 const BOM_COL_GAP: f64 = 4.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum WrapMode {
-    Split,
+    Split(f64),
     Single,
 }
 
@@ -79,11 +80,11 @@ pub(crate) fn bom_footprint(
         count.count().max(1)
     };
     let (near, far) = match wrap {
-        WrapMode::Split => {
+        WrapMode::Split(share) => {
             let used_title = (full - first).max(title_h).max(0.0);
             let usable_first = (first - BOM_BOTTOM_PAD).max(0.0);
             let usable_full = (full - BOM_BOTTOM_PAD).max(0.0);
-            let single_cap = (full * MAX_COL_HEIGHT_RATIO - used_title)
+            let single_cap = (full * share - used_title)
                 .max(0.0)
                 .min(usable_first);
             let single_limit = fits(single_cap);
@@ -91,7 +92,7 @@ pub(crate) fn bom_footprint(
                 (total, total)
             } else {
                 let first_limit = single_limit;
-                let full_limit = fits(usable_full.min(full * MAX_COL_HEIGHT_RATIO));
+                let full_limit = fits(usable_full.min(full * share));
                 split_columns(total, first_limit, full_limit)
             }
         }
@@ -221,48 +222,6 @@ impl Front<'_> {
             .flatten()
     }
 
-    pub(crate) fn bom_footprint(
-        &self,
-        (first, full): (f64, f64),
-        (title_w, title_h): (f64, f64),
-    ) -> BomFootprint {
-        let custom = self.hint("parts");
-        if self.rows.is_empty() || custom.and_then(Value::flag) == Some(false) {
-            return bom_footprint(
-                0,
-                0.0,
-                0.0,
-                (first, full),
-                (title_w, title_h),
-                WrapMode::Single,
-            );
-        }
-        let columns = columns(custom.and_then(|value| value.field("columns")));
-        let size = |name: &str, usual: f64| {
-            let own = custom.and_then(|value| value.field(name));
-            own.and_then(Value::number).map_or(usual, |q| q.base)
-        };
-        let row = size("row", 6.5);
-        let col_width = columns.iter().filter_map(|column| column.width).sum();
-        let wrap = if custom
-            .and_then(|value| value.field("continue"))
-            .and_then(Value::flag)
-            .unwrap_or(true)
-        {
-            WrapMode::Split
-        } else {
-            WrapMode::Single
-        };
-        bom_footprint(
-            self.rows.len(),
-            row,
-            col_width,
-            (first, full),
-            (title_w, title_h),
-            wrap,
-        )
-    }
-
     pub(crate) fn list(
         &self,
         ((first, full), flush): ((f64, f64), f64),
@@ -332,7 +291,7 @@ impl Front<'_> {
             .and_then(Value::flag)
             .unwrap_or(true)
         {
-            WrapMode::Split
+            WrapMode::Split(self.tall)
         } else {
             WrapMode::Single
         };

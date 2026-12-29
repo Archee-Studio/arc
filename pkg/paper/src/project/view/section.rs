@@ -1,8 +1,9 @@
+mod cross;
 mod walk;
 
 use std::f64::consts::TAU;
 
-pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
+pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 pub(crate) use crate::ink::merge::{merge, near};
 use crate::project::view::fit::bend;
 
@@ -74,19 +75,28 @@ pub(crate) fn tidy(faces: &[Path2], drawn: &[Stroke], mend: bool) -> Vec<Path2> 
         return held;
     }
     let lost = |path: &&Path2| {
-        let covered = |own: &Stroke| {
-            [0.25, 0.5, 0.75]
-                .iter()
-                .all(|t| near(&own.path, path.at(*t)))
-        };
-        path.length() > GAP && !held.iter().any(|own| same(own, path)) && !drawn.iter().any(covered)
+        path.length() > GAP && !held.iter().any(|own| same(own, path)) && !covered(path, drawn)
     };
     let more: Vec<Path2> = all.iter().filter(lost).cloned().collect();
     held.extend(more);
     held
 }
 
+fn covered(path: &Path2, drawn: &[Stroke]) -> bool {
+    let mut stops = [0.25, 0.5, 0.75].iter();
+    stops.all(|t| drawn.iter().any(|own| own.ink == Ink::Outline && near(&own.path, path.at(*t))))
+}
+
+pub(crate) fn undrawn(faces: &[Path2], drawn: &[Stroke]) -> Vec<Path2> {
+    let bare = |path: &&Path2| path.length() > GAP && !covered(path, drawn);
+    faces.iter().filter(bare).cloned().collect()
+}
+
 fn pieces(faces: &[Path2]) -> Vec<Path2> {
+    parts(faces, &|_| Vec::new())
+}
+
+fn parts(faces: &[Path2], more: &dyn Fn(&[Path2]) -> Vec<P2>) -> Vec<Path2> {
     let strokes: Vec<Stroke> = faces
         .iter()
         .map(|path| Stroke {
@@ -98,7 +108,8 @@ fn pieces(faces: &[Path2]) -> Vec<Path2> {
     let mut merged: Vec<Path2> = merge(&strokes).into_iter().map(|s| s.path).collect();
     let all = merged.clone();
     merged.retain(|path| !all.iter().any(|other| crumb(path, other)));
-    for path in split(merged) {
+    let stops = more(&merged);
+    for path in split(merged, &stops) {
         if !out.iter().any(|known| same(known, &path)) {
             out.push(path);
         }
@@ -118,17 +129,38 @@ fn same(a: &Path2, b: &Path2) -> bool {
         && ((close(0.0, 0.0) && close(1.0, 1.0)) || (close(0.0, 1.0) && close(1.0, 0.0)))
 }
 
+fn rim(path: &Path2, open: &dyn Fn(P2) -> bool) -> bool {
+    let side = path.at(0.49).way(path.at(0.51)).left();
+    let middle = path.at(0.5);
+    open(middle.along(side, ASIDE)) != open(middle.along(side, -ASIDE))
+}
+
 pub(crate) fn rims(faces: &[Path2], over: &[Path2], open: &dyn Fn(P2) -> bool) -> Vec<Path2> {
     let mut all = faces.to_vec();
     all.extend(over.iter().cloned());
     let mut out = pieces(&all);
-    out.retain(|path| {
-        let (p, q) = (path.at(0.49), path.at(0.51));
-        let side = p.way(q).left();
-        let middle = path.at(0.5);
-        open(middle.along(side, ASIDE)) != open(middle.along(side, -ASIDE))
-    });
+    out.retain(|path| rim(path, open));
     out
+}
+
+pub(crate) fn redrawn(
+    own: &[Path2],
+    over: &[Path2],
+    open: &dyn Fn(P2) -> bool,
+) -> Option<Vec<Path2>> {
+    let area = Box2::around(own.iter().flat_map(ring))?;
+    let near = |path: &&Path2| Box2::around(ring(path)).is_some_and(|own| own.meets(area));
+    let over = over.iter().filter(near);
+    let all: Vec<Path2> = own.iter().chain(over).flat_map(cross::plain).collect();
+    let mut out = parts(&all, &cross::crossings);
+    out.retain(|path| rim(path, open));
+    (!out.is_empty() && closed(&out)).then_some(out)
+}
+
+fn ring(path: &Path2) -> [P2; 9] {
+    std::array::from_fn(|step| {
+        path.at(u32::try_from(step).map_or(0.0, f64::from) / 8.0)
+    })
 }
 
 pub(crate) fn loops(faces: &[Path2]) -> Vec<Loop> {
@@ -214,10 +246,11 @@ fn prune(paths: &mut Vec<Path2>) {
     }
 }
 
-fn split(paths: Vec<Path2>) -> Vec<Path2> {
+fn split(paths: Vec<Path2>, more: &[P2]) -> Vec<Path2> {
     let ends: Vec<P2> = paths
         .iter()
         .flat_map(|path| [path.at(0.0), path.at(1.0)])
+        .chain(more.iter().copied())
         .collect();
     let mut out = Vec::new();
     for path in paths {

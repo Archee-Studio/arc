@@ -8,7 +8,7 @@ const APPROVED: [(&str, &str, &str, usize); 2] = [
     (
         "assembly",
         "golden",
-        "f3b0a8e1561dd4d8a830fcef264f76772cbd3a4186eb05ad0ce480d4f56393a2",
+        "f6e87204d5c3094ed2c985249f7685b0eca106d1ca4f4b5ae6856f416bf9acfa",
         300_000,
     ),
     (
