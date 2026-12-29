@@ -78,6 +78,15 @@ pub enum CheckError {
     },
     #[error("provenance error: {detail} at {span:?}")]
     Provenance { detail: String, span: Span },
+    #[error("`{caller}` uses `{what}`, which needs `{wanted}`: {}", ways_out(.wanted, .layers))]
+    MissingLayer {
+        file: Box<str>,
+        caller: Box<str>,
+        what: Box<str>,
+        wanted: String,
+        layers: Vec<String>,
+        span: Span,
+    },
     #[error("air encoding error: {detail}")]
     Air { detail: String },
 }
@@ -98,9 +107,20 @@ impl CheckError {
             | Self::InvalidPortDirection { span, .. }
             | Self::InvalidPortConnection { span, .. }
             | Self::InvalidNormRef { span, .. }
+            | Self::MissingLayer { span, .. }
             | Self::Provenance { span, .. } => Some(*span),
             Self::DuplicateSymbol { second, .. } => Some(*second),
             Self::Air { .. } => None,
         }
+    }
+}
+
+pub(crate) fn ways_out(wanted: &str, layers: &[String]) -> String {
+    match layers {
+        [] => format!("add `{wanted}` to the `needs` of the caller; no layer offers it yet"),
+        [first, ..] => format!(
+            "wrap the call in `provide {{ {first} }} {{ ... }}` or add `{wanted}` to the `needs` of the caller; layers that fit: {}",
+            layers.join(", ")
+        ),
     }
 }

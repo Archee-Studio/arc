@@ -1,31 +1,17 @@
 pub(crate) mod expr;
+pub mod walk;
 
 use crate::syntax::span::Span;
 
 pub use crate::syntax::ast::expr::{
-    BinaryOp, Expr, FitSpec, LambdaParam, MatchArm, Pattern, QuantifierKind, RecordPatternField,
+    BinaryOp, Expr, FitSpec, LambdaParam, MatchArm, Pattern, RecordPatternField,
     StructFieldInit, ToleranceSpec, TypeExpr, UnaryOp, UnitExp, UnitExpr, UnitFactor, UnitOp,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct File {
-    pub header: Option<Header>,
     pub module_docs: Vec<String>,
     pub items: Vec<Item>,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Header {
-    pub version: SemVer,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SemVer {
-    pub major: u32,
-    pub minor: u32,
-    pub patch: u32,
     pub span: Span,
 }
 
@@ -115,7 +101,6 @@ pub enum ItemKind {
     Use(UseDecl),
     Package(ManifestDecl),
     Workspace(ManifestDecl),
-    Unit(UnitDecl),
     Part(PartDecl),
     Port(PortDecl),
     Fn(FnDecl),
@@ -123,9 +108,6 @@ pub enum ItemKind {
     Enum(EnumDecl),
     Trait(TraitDecl),
     Layer(LayerDecl),
-    Invariant(InvariantDecl),
-    Prop(PropDecl),
-    Spec(SpecDecl),
     Test(TestDecl),
 }
 
@@ -140,14 +122,12 @@ pub struct UseDecl {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UseTarget {
     Plain,
-    Alias(String),
     Group(Vec<UseItem>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UseItem {
     pub name: String,
-    pub alias: Option<String>,
     pub span: Span,
 }
 
@@ -183,13 +163,6 @@ pub struct ManifestField {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnitDecl {
-    pub name: String,
-    pub value: Expr,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Param {
     pub name: String,
     pub ty: TypeExpr,
@@ -219,14 +192,6 @@ pub struct Contract {
     pub span: Span,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConnectEndpoint {
-    pub path: Path,
-    pub index: Option<Expr>,
-    pub anchor: Option<String>,
-    pub span: Span,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JoinKind {
     Chain,
@@ -253,9 +218,9 @@ pub struct PartDecl {
     pub name: String,
     pub type_params: Vec<TypeParam>,
     pub params: Vec<Param>,
+    pub origin: Option<Origin>,
     pub needs: Option<NeedsClause>,
     pub contracts: Vec<Contract>,
-    pub decreases: Option<Expr>,
     pub members: Vec<PartMember>,
     pub span: Span,
 }
@@ -268,7 +233,6 @@ pub enum PartMember {
         span: Span,
     },
     Let {
-        is_proof: bool,
         name: String,
         pattern: Option<Pattern>,
         ty: Option<TypeExpr>,
@@ -282,36 +246,11 @@ pub enum PartMember {
         args: Vec<Expr>,
         span: Span,
     },
-    Solve {
+    Unknown {
         name: String,
         ty: TypeExpr,
         domain: Option<Expr>,
-        guess: Option<Expr>,
-        span: Span,
-    },
-    Eq {
-        lhs: Expr,
-        rhs: Expr,
-        within: Option<Expr>,
-        span: Span,
-    },
-    Rel {
-        expr: Expr,
-        span: Span,
-    },
-    Minimize {
-        expr: Expr,
-        condition: Option<Expr>,
-        span: Span,
-    },
-    Maximize {
-        expr: Expr,
-        condition: Option<Expr>,
-        span: Span,
-    },
-    Connect {
-        from: ConnectEndpoint,
-        targets: Vec<ConnectEndpoint>,
+        origin: Option<Origin>,
         span: Span,
     },
     Join {
@@ -322,22 +261,10 @@ pub enum PartMember {
         entries: Vec<JoinGroupEntry>,
         span: Span,
     },
-    Invariant {
+    Require {
         expr: Expr,
         origin: Option<Origin>,
         message: Option<String>,
-        span: Span,
-    },
-    Case {
-        name: String,
-        members: Vec<PartMember>,
-        span: Span,
-    },
-    Sweep {
-        var: String,
-        range: Expr,
-        step: Option<Expr>,
-        members: Vec<PartMember>,
         span: Span,
     },
     If {
@@ -380,9 +307,9 @@ pub struct FnDecl {
     pub type_params: Vec<TypeParam>,
     pub params: Vec<Param>,
     pub ret_ty: Option<TypeExpr>,
+    pub origin: Option<Origin>,
     pub needs: Option<NeedsClause>,
     pub contracts: Vec<Contract>,
-    pub decreases: Option<Expr>,
     pub body: Expr,
     pub span: Span,
 }
@@ -407,6 +334,7 @@ pub struct EnumDecl {
 pub struct TraitDecl {
     pub name: String,
     pub type_params: Vec<TypeParam>,
+    pub origin: Option<Origin>,
     pub fields: Vec<TraitField>,
     pub span: Span,
 }
@@ -436,6 +364,7 @@ pub enum TraitField {
 pub struct LayerDecl {
     pub name: String,
     pub trait_path: Path,
+    pub origin: Option<Origin>,
     pub bindings: Vec<LayerBinding>,
     pub span: Span,
 }
@@ -454,25 +383,7 @@ pub enum LayerBinding {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InvariantDecl {
-    pub name: String,
-    pub params: Vec<Param>,
-    pub origin: Option<Origin>,
-    pub body: Expr,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PropDecl {
-    pub name: String,
-    pub params: Vec<PropParam>,
-    pub origin: Option<Origin>,
-    pub body: Expr,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PropParam {
+pub struct TestParam {
     pub name: String,
     pub ty: TypeExpr,
     pub domain: Option<Expr>,
@@ -480,27 +391,10 @@ pub struct PropParam {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpecDecl {
-    pub name: String,
-    pub header_origin: Option<Origin>,
-    pub origin: Option<Origin>,
-    pub invariants: Vec<SpecInvariant>,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpecInvariant {
-    pub expr: Expr,
-    pub origin: Option<Origin>,
-    pub message: Option<String>,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestDecl {
     pub name: String,
-    pub params: Vec<Param>,
-    pub expect_fail: bool,
+    pub params: Vec<TestParam>,
+    pub origin: Option<Origin>,
     pub body: Vec<Stmt>,
     pub span: Span,
 }
@@ -508,7 +402,6 @@ pub struct TestDecl {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stmt {
     Let {
-        is_proof: bool,
         name: String,
         pattern: Option<Pattern>,
         ty: Option<TypeExpr>,
@@ -516,32 +409,10 @@ pub enum Stmt {
         origin: Option<Origin>,
         span: Span,
     },
-    Eq {
-        lhs: Expr,
-        rhs: Expr,
-        within: Option<Expr>,
-        span: Span,
-    },
-    Rel {
-        expr: Expr,
-        span: Span,
-    },
-    Connect {
-        from: ConnectEndpoint,
-        targets: Vec<ConnectEndpoint>,
-        span: Span,
-    },
-    Invariant {
+    Require {
         expr: Expr,
         origin: Option<Origin>,
         message: Option<String>,
-        span: Span,
-    },
-    Solve {
-        name: String,
-        ty: TypeExpr,
-        domain: Option<Expr>,
-        guess: Option<Expr>,
         span: Span,
     },
     Expr {

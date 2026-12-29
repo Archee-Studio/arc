@@ -7,8 +7,6 @@ Arc uses a **Terraform provider model** for physical engineering: core `.arcl` c
 `package.arcl` declares one package's identity, dependencies, and requested capability grants:
 
 ```arcl
-arcl 0.1.0
-
 package {
     name: "turbopump"
     version: "0.1.0"
@@ -21,8 +19,6 @@ package {
 `workspace.arcl` lists workspace members and is the **only** place capability grants can be approved:
 
 ```arcl
-arcl 0.1.0
-
 workspace turbopump_workspace {
     name: "turbopump_workspace"
     version: "0.1.0"
@@ -37,7 +33,7 @@ workspace turbopump_workspace {
 ```
 
 - **First-class norm packs (`std/norms`, `std/src/{crosswalk,materials,norms}.rs`):** bundles 50 dated pure-`.arcl` standard-pack files across `ISO` (`std/norms/iso`), `TCVN` (`std/norms/tcvn`), `ASME` (`std/norms/asme`), `IEC` (`std/norms/iec`), and `IPC` (`std/norms/ipc`).
-- **Scalable `std/` and kits:** `std/` organizes pure `.arcl` modules across 11 domains: `core/{ports,norm,budget,reliability,solver,dimension}`, `env/{ambient,fluid,shop,code}`, `math/{mechanics,elec,opt}`, `physics/{body,cloth,contact,electromag,field,fluid,thermal,waves}`, `control/feedback`, `mcad/{material,mechanisms,mesh,shape,tolerance,bearings,drives,fasteners,seals}`, `ecad/{circuit,pcb}`, `robotics/{kinematics,safety,actuators,drives}`, `cam/process`, `bim/structure`, and `paper/sheet`. First-party hardware kits live under `std/kits/gearbox/{calc,shafts,housing,sheet}` (`grants: []`).
+- **Scalable `std/` and kits:** `std/` organizes pure `.arcl` modules across 5 domains: `core/{ports,norm,budget,reliability,solver,dimension}`, `env/{ambient,fluid,shop,code}`, `mcad/{material,mechanisms,mesh,shape,tolerance,bearings,drives,fasteners,seals}`, `cam/process`, and `paper/{sheet,drafting}`. First-party hardware kits live under `std/kits/gearbox/{calc,shafts,housing,sheet}` (`grants: []`).
 - Dependency sources encoded canonically in `DepSource`: `path:<rel>`, `registry:<semver>`, `git:<url>@<rev>`.
 - Visibility: `pub(pkg)` stays package-private and excluded from `.air` `seal_id`; `pub use` re-exports facade items.
 
@@ -82,14 +78,13 @@ Dependencies cannot escalate silently. Every requested bit must be explicitly ap
 3. Resolve every `needs` requirement to a unique `provide` layer (`MissingEffectProvider` / `AmbiguousEffectProvider`).
 4. Validate cross-package port connections and build conservation nets (`0x13 PORT_NETS`).
 5. Fold identical bodies across packages (ICF) and hash deterministic `world_digest`.
-6. Classify interface changes into `Patch` / `Minor` / `Major` ECO diffs (`arc link --eco OLD.air`).
 
 ## Format Model (Import / Export / Emit)
 
 Three verbs separate lossy import, metadata-preserving export, and deterministic compilation:
 
 - `arc import <FILE> [-o OUT.arcl] [--dry-run] [--report]` — explicit `ImportReport` listing imported and skipped entities.
-- `arc export <FILE> [--in-place] [--format EXT] [-o OUT]` — preserves untouched foreign metadata with `--in-place`.
+- `arc build <FILE> --into OUT` — writes or updates one external file, format taken from its name.
 - `arc build --emit <LIST>` — deterministic BLAKE3-stamped views from `Air<Solved>`.
 
 | Domain (`pkg/*`, `std/norms/*`) | Primary Formats |
@@ -99,10 +94,7 @@ Three verbs separate lossy import, metadata-preserving export, and deterministic
 | 3D Meshes (`pkg/cad/src/mcad`) | `.glb`, `.stl`, `.obj`/`.mtl`, `.gltf`, `.usd`/`.usda`/`.usdc` |
 | Scanning & Additive (`pkg/cad/src/mcad`) | `.3mf`, `.brep`/`.brp`/`.ply`, `.e57`, `.qif` |
 | CAM / CNC (`pkg/cad/src/cam`) | `.gcode`/`.nc`/`.tap` (plus `sheet_metal` unfolding) |
-| Electronics / PCB (`pkg/cad/src/ecad`) | `.gbr`, `.drl`/`.xln`, `.kicad_pcb`/`.kicad_sch`, `.ipc2581`, `.cir`/`.sp` |
 | CAE / FEA / CFD (`pkg/sim`) | `.msh`, `.bdf`/`.nas`, `.cdb`/`.ans`, `.vtk`/`.vtu`, `.cgns`, `.m`/`.mat` |
-| Robotics (`pkg/cad/src/robotics`) | `.urdf`/`.xacro`, `.mjcf`, `.sdf`, `.mo` |
-| Civil / BIM (`pkg/cad/src/bim`) | `.ifc` |
 | Norm Packs (`std/norms`) | 50 pure `.arcl` files: `ISO`, `TCVN`, `ASME`, `IEC`, `IPC` |
 | IR, Compute & Docs (`compiler/src/back/emit`) | `.air`, `.wat`/`.wasm`, `.typ` |
 

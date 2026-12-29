@@ -75,8 +75,7 @@ impl Visitor<'_> {
                 self.visit_expr(upper);
                 self.visit_expr(lower);
             }
-            Expr::Cast { expr: body, .. }
-            | Expr::FactoredUnit { expr: body, .. }
+            Expr::FactoredUnit { expr: body, .. }
             | Expr::Anchor { target: body, .. }
             | Expr::Provide { body, .. }
             | Expr::Unary { expr: body, .. }
@@ -110,9 +109,6 @@ impl Visitor<'_> {
                 }
             }
             Expr::For {
-                iter, filter, body, ..
-            }
-            | Expr::Quantifier {
                 iter, filter, body, ..
             } => {
                 self.visit_expr(iter);
@@ -189,29 +185,12 @@ impl Visitor<'_> {
                 self.visit_origin_opt(name, origin.as_ref());
                 self.visit_expr(value);
             }
-            Stmt::Eq {
-                lhs, rhs, within, ..
-            } => {
-                self.visit_expr(lhs);
-                self.visit_expr(rhs);
-                self.visit_expr_opt(within.as_ref());
-            }
-            Stmt::Invariant { expr, origin, .. } => {
+            Stmt::Require { expr, origin, .. } => {
                 self.visit_expr(expr);
                 self.visit_origin_opt("", origin.as_ref());
             }
-            Stmt::Rel { expr, .. } | Stmt::Expr { expr, .. } => {
+            Stmt::Expr { expr, .. } => {
                 self.visit_expr(expr);
-            }
-            Stmt::Solve { domain, guess, .. } => {
-                self.visit_expr_opt(domain.as_ref());
-                self.visit_expr_opt(guess.as_ref());
-            }
-            Stmt::Connect { from, targets, .. } => {
-                self.visit_expr_opt(from.index.as_ref());
-                for t in targets {
-                    self.visit_expr_opt(t.index.as_ref());
-                }
             }
         }
     }
@@ -250,37 +229,20 @@ impl Visitor<'_> {
                     self.visit_expr(arg);
                 }
             }
-            PartMember::Solve { domain, guess, .. } => {
-                self.visit_expr_opt(domain.as_ref());
-                self.visit_expr_opt(guess.as_ref());
-            }
-            PartMember::Eq {
-                lhs, rhs, within, ..
+            PartMember::Unknown {
+                name,
+                domain,
+                origin,
+                ..
             } => {
-                self.visit_expr(lhs);
-                self.visit_expr(rhs);
-                self.visit_expr_opt(within.as_ref());
+                self.visit_origin_opt(name, origin.as_ref());
+                self.visit_expr_opt(domain.as_ref());
             }
-            PartMember::Invariant { expr, origin, .. } => {
+            PartMember::Require { expr, origin, .. } => {
                 self.visit_expr(expr);
                 self.visit_origin_opt("", origin.as_ref());
             }
-            PartMember::Rel { expr, .. } | PartMember::Expr { expr, .. } => self.visit_expr(expr),
-            PartMember::Minimize {
-                expr, condition, ..
-            }
-            | PartMember::Maximize {
-                expr, condition, ..
-            } => {
-                self.visit_expr(expr);
-                self.visit_expr_opt(condition.as_ref());
-            }
-            PartMember::Connect { from, targets, .. } => {
-                self.visit_expr_opt(from.index.as_ref());
-                for t in targets {
-                    self.visit_expr_opt(t.index.as_ref());
-                }
-            }
+            PartMember::Expr { expr, .. } => self.visit_expr(expr),
             PartMember::Join {
                 targets,
                 hosts,
@@ -302,23 +264,6 @@ impl Visitor<'_> {
                     for opt in &entry.options {
                         self.visit_expr(&opt.value);
                     }
-                }
-            }
-            PartMember::Case { members, .. } => {
-                for inner in members {
-                    self.visit_member(inner);
-                }
-            }
-            PartMember::Sweep {
-                range,
-                step,
-                members,
-                ..
-            } => {
-                self.visit_expr(range);
-                self.visit_expr_opt(step.as_ref());
-                for inner in members {
-                    self.visit_member(inner);
                 }
             }
             PartMember::If {
@@ -348,7 +293,7 @@ impl Visitor<'_> {
             ItemKind::Part(part) => {
                 self.visit_params(&part.params);
                 self.visit_contracts(&part.contracts);
-                self.visit_expr_opt(part.decreases.as_ref());
+                self.visit_origin_opt(&part.name, part.origin.as_ref());
                 for member in &part.members {
                     self.visit_member(member);
                 }
@@ -356,36 +301,27 @@ impl Visitor<'_> {
             ItemKind::Fn(func) => {
                 self.visit_params(&func.params);
                 self.visit_contracts(&func.contracts);
-                self.visit_expr_opt(func.decreases.as_ref());
+                self.visit_origin_opt(&func.name, func.origin.as_ref());
                 self.visit_expr(&func.body);
             }
-            ItemKind::Unit(unit) => self.visit_expr(&unit.value),
             ItemKind::Test(test) => {
-                self.visit_params(&test.params);
+                self.visit_origin_opt(&test.name, test.origin.as_ref());
+                for param in &test.params {
+                    self.visit_expr_opt(param.domain.as_ref());
+                }
                 for stmt in &test.body {
                     self.visit_stmt(stmt);
                 }
             }
-            ItemKind::Invariant(inv) => {
-                self.visit_origin_opt(&inv.name, inv.origin.as_ref());
-                self.visit_params(&inv.params);
-                self.visit_expr(&inv.body);
-            }
-            ItemKind::Prop(prop) => {
-                self.visit_origin_opt(&prop.name, prop.origin.as_ref());
-                for param in &prop.params {
-                    self.visit_expr_opt(param.domain.as_ref());
-                }
-                self.visit_expr(&prop.body);
-            }
             ItemKind::Layer(layer) => {
+                self.visit_origin_opt(&layer.name, layer.origin.as_ref());
                 for binding in &layer.bindings {
                     match binding {
                         LayerBinding::Value { value, .. } => self.visit_expr(value),
                         LayerBinding::Method { decl, .. } => {
                             self.visit_params(&decl.params);
                             self.visit_contracts(&decl.contracts);
-                            self.visit_expr_opt(decl.decreases.as_ref());
+                            self.visit_origin_opt(&decl.name, decl.origin.as_ref());
                             self.visit_expr(&decl.body);
                         }
                     }
@@ -397,6 +333,7 @@ impl Visitor<'_> {
                 }
             }
             ItemKind::Trait(tr) => {
+                self.visit_origin_opt(&tr.name, tr.origin.as_ref());
                 for field in &tr.fields {
                     if let TraitField::Method {
                         params,
@@ -410,14 +347,6 @@ impl Visitor<'_> {
                 }
             }
             ItemKind::Type(ty) => self.visit_expr_opt(ty.refinement.as_ref()),
-            ItemKind::Spec(spec) => {
-                self.visit_origin_opt(&spec.name, spec.header_origin.as_ref());
-                self.visit_origin_opt(&spec.name, spec.origin.as_ref());
-                for inv in &spec.invariants {
-                    self.visit_expr(&inv.expr);
-                    self.visit_origin_opt("", inv.origin.as_ref());
-                }
-            }
             ItemKind::Package(manifest) | ItemKind::Workspace(manifest) => {
                 for field in &manifest.fields {
                     self.visit_expr(&field.value);

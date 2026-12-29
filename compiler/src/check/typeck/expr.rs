@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::syntax::{Expr, QuantifierKind, UnaryOp};
+use crate::syntax::{Expr, FnDecl, Span, TraitDecl, TraitField, TypeExpr, UnaryOp};
 
 use crate::check::error::CheckError;
 use crate::check::hir::Ty;
@@ -8,13 +8,48 @@ use crate::check::typeck::Checker;
 use crate::check::typeck::builtins::is_builtin_const;
 use crate::check::typeck::join::{check_descriptor_field, check_join_options};
 use crate::check::typeck::ops::{
-    bind_pattern, check_asym_tol_value, check_binary_op, check_bool_cond, check_cast_ty,
+    bind_pattern, check_asym_tol_value, check_binary_op, check_bool_cond,
     check_fit_value, check_tol_value, unify_pair,
 };
-use crate::check::typeck::types::resolve_type_expr;
+use crate::check::typeck::types::resolve_type_expr_with_params;
 use crate::check::typeck::units::unit_expr_to_ty_with_table;
 
 impl Checker<'_> {
+    fn fn_value(&self, decl: &FnDecl) -> Result<Ty, CheckError> {
+        let generic: BTreeSet<String> = decl.type_params.iter().map(|one| one.name.clone()).collect();
+        let read = |ty: &TypeExpr| resolve_type_expr_with_params(ty, self.table, &generic);
+        let params: Result<Vec<Ty>, CheckError> =
+            decl.params.iter().map(|param| read(&param.ty)).collect();
+        let ret = decl.ret_ty.as_ref().map_or(Ok(Ty::Unknown), read)?;
+        Ok(Ty::Fn {
+            params: params?,
+            ret: Box::new(ret),
+        })
+    }
+
+    fn check_trait_field(
+        &self,
+        root: &str,
+        decl: &TraitDecl,
+        name: &str,
+        span: Span,
+    ) -> Result<Ty, CheckError> {
+        for field in &decl.fields {
+            match field {
+                TraitField::Field { name: known, ty, .. } if known == name => {
+                    return self.resolve_type(ty);
+                }
+                TraitField::Method { name: known, .. } if known == name => return Ok(Ty::Unknown),
+                _ => {}
+            }
+        }
+        Err(CheckError::UnresolvedSymbol {
+            kind: "trait field",
+            name: format!("{root}.{name}"),
+            span,
+        })
+    }
+
     pub(crate) fn check_expr(
         &mut self,
         file: &str,
@@ -37,30 +72,14 @@ impl Checker<'_> {
                     Ok(ty.clone())
                 } else if is_builtin_const(name) {
                     Ok(Ty::Qty(arc_kernel::units::Dims::DIMENSIONLESS))
-                } else if let Some(inv_ref) = self.table.lookup_invariant(name) {
-                    let mut params = Vec::with_capacity(inv_ref.decl.params.len());
-                    for p in &inv_ref.decl.params {
-                        params.push(resolve_type_expr(&p.ty, self.table)?);
-                    }
-                    Ok(Ty::Fn {
-                        params,
-                        ret: Box::new(Ty::Bool),
-                    })
+                } else if let Some(known) = self.table.fns.get(name) {
+                    self.fn_value(&known.decl)
                 } else {
                     Ok(Ty::Unknown)
                 }
             }
             Expr::Paren { inner, .. } => self.check_expr(file, label, inner, env),
             Expr::Anchor { target, .. } => self.check_expr(file, label, target, env),
-            Expr::Cast {
-                expr: inner,
-                target_unit,
-                span,
-            } => {
-                let ety = self.check_expr(file, label, inner, env)?;
-                let target_ty = unit_expr_to_ty_with_table(target_unit, self.table, *span)?;
-                check_cast_ty(&ety, &target_ty, *span)
-            }
             Expr::Fit { value, span, .. } => {
                 let vty = self.check_expr(file, label, value, env)?;
                 check_fit_value(&vty, *span)?;
@@ -141,7 +160,13 @@ impl Checker<'_> {
                 let lhs_ty = self.check_expr(file, label, lhs, env)?;
                 self.check_pipe(file, label, lhs_ty, rhs, env, *span)
             }
-            Expr::Field { target, .. } => {
+            Expr::Field { target, name, span } => {
+                if let Expr::Ident { name: root, .. } = target.as_ref()
+                    && !env.contains_key(root)
+                    && let Some(offer) = self.table.traits.get(root)
+                {
+                    return self.check_trait_field(root, &offer.decl, name, *span);
+                }
                 let _ = self.check_expr(file, label, target, env)?;
                 Ok(Ty::Unknown)
             }
@@ -290,33 +315,6 @@ impl Checker<'_> {
                 let body_ty = self.check_expr(file, label, body, &local)?;
                 Ok(Ty::List(Box::new(body_ty)))
             }
-            Expr::Quantifier {
-                kind,
-                var,
-                iter,
-                filter,
-                body,
-                span,
-            } => {
-                let iter_ty = self.check_expr(file, label, iter, env)?;
-                let elem_ty = match iter_ty {
-                    Ty::Range(inner) | Ty::List(inner) => *inner,
-                    _ => Ty::Unknown,
-                };
-                let mut local = env.clone();
-                local.insert(var.clone(), elem_ty);
-                if let Some(f) = filter {
-                    let fty = self.check_expr(file, label, f, &local)?;
-                    check_bool_cond(&fty, "where", *span)?;
-                }
-                let body_ty = self.check_expr(file, label, body, &local)?;
-                let ctx = match kind {
-                    QuantifierKind::Forall => "forall",
-                    QuantifierKind::Exists => "exists",
-                };
-                check_bool_cond(&body_ty, ctx, *span)?;
-                Ok(Ty::Bool)
-            }
             Expr::Lambda { params, body, .. } => {
                 let mut local = env.clone();
                 let mut ptys = Vec::with_capacity(params.len());
@@ -344,7 +342,7 @@ impl Checker<'_> {
         expr: &Expr,
         unit_ty: &Ty,
         env: &BTreeMap<String, Ty>,
-        span: crate::syntax::Span,
+        span: Span,
     ) -> Result<Ty, CheckError> {
         let unit_dims = unit_ty.dims().unwrap_or(arc_kernel::units::Dims::DIMENSIONLESS);
         match expr {
@@ -399,7 +397,7 @@ impl Checker<'_> {
         expr: &Expr,
         unit_dims: arc_kernel::units::Dims,
         env: &BTreeMap<String, Ty>,
-        span: crate::syntax::Span,
+        span: Span,
     ) -> Result<(), CheckError> {
         let ty = self.check_expr(file, label, expr, env)?;
         match ty {

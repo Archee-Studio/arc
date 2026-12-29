@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 use std.core.norm.FitCategory
@@ -58,7 +56,7 @@ pub layer asme_b4_1_1967: NormStandard {
 
 pub fn b41_mil_to_mm(mils: Ratio) -> Length { mils * 0.0254 mm }
 
-pub fn b41_size_scale(nominal: Length) -> Ratio requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" ensures result >= 0.6 && result <= 2.2 { if nominal <= 6.1 mm { 0.6 } else if nominal <= 10.2 mm { 0.75 } else if nominal <= 18.0 mm { 0.9 } else if nominal <= 30.2 mm { 1.0 } else if nominal <= 50.0 mm { 1.25 } else if nominal <= 80.0 mm { 1.6 } else { 2.0 } }
+pub fn b41_size_scale(nominal: Length) -> Ratio require nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" require result >= 0.6 && result <= 2.2 { if nominal <= 6.1 mm { 0.6 } else if nominal <= 10.2 mm { 0.75 } else if nominal <= 18.0 mm { 0.9 } else if nominal <= 30.2 mm { 1.0 } else if nominal <= 50.0 mm { 1.25 } else if nominal <= 80.0 mm { 1.6 } else { 2.0 } }
 
 pub fn b41_fit_family(fit: B41FitClass) -> B41FitFamily { match fit {
     .Rc1 => .RunningClearance
@@ -105,7 +103,7 @@ pub fn b41_fit_category(fit: B41FitClass) -> FitCategory { match b41_fit_family(
     .ForceShrink => .Interference
 } }
 
-pub fn b41_min_clearance(nominal: Length, fit: B41FitClass) -> Length requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" {
+pub fn b41_min_clearance(nominal: Length, fit: B41FitClass) -> Length require nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" {
     let s = b41_size_scale(nominal)
     b41_mil_to_mm(s * match fit {
         .Rc1 => 0.3
@@ -145,7 +143,7 @@ pub fn b41_min_clearance(nominal: Length, fit: B41FitClass) -> Length requires n
     })
 }
 
-pub fn b41_max_clearance(nominal: Length, fit: B41FitClass) -> Length requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" {
+pub fn b41_max_clearance(nominal: Length, fit: B41FitClass) -> Length require nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" {
     let s = b41_size_scale(nominal)
     b41_mil_to_mm(s * match fit {
         .Rc1 => 0.9
@@ -185,41 +183,40 @@ pub fn b41_max_clearance(nominal: Length, fit: B41FitClass) -> Length requires n
     })
 }
 
-pub fn b41_max_interference(nominal: Length, fit: B41FitClass) -> Length requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" ensures result >= 0 mm {
+pub fn b41_max_interference(nominal: Length, fit: B41FitClass) -> Length require nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" require result >= 0 mm {
     let c_min = b41_min_clearance(nominal, fit)
     if c_min < 0 mm { 0 mm - c_min } else { 0 mm }
 }
 
-pub fn b41_actual_min_clearance(hole_min: Length, shaft_max: Length) -> Length requires hole_min > 0 mm, "hole lower limit must be positive" requires shaft_max > 0 mm, "shaft upper limit must be positive" { hole_min - shaft_max }
+pub fn b41_actual_min_clearance(hole_min: Length, shaft_max: Length) -> Length require hole_min > 0 mm, "hole lower limit must be positive" require shaft_max > 0 mm, "shaft upper limit must be positive" { hole_min - shaft_max }
 
-pub fn b41_actual_max_clearance(hole_max: Length, shaft_min: Length) -> Length requires hole_max > 0 mm, "hole upper limit must be positive" requires shaft_min > 0 mm, "shaft lower limit must be positive" { hole_max - shaft_min }
+pub fn b41_actual_max_clearance(hole_max: Length, shaft_min: Length) -> Length require hole_max > 0 mm, "hole upper limit must be positive" require shaft_min > 0 mm, "shaft lower limit must be positive" { hole_max - shaft_min }
 
-pub fn b41_is_within_fit(nominal: Length, fit: B41FitClass, hole_min: Length, hole_max: Length, shaft_min: Length, shaft_max: Length) -> Bool requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" requires hole_max >= hole_min, "hole upper limit must be at least lower limit" requires shaft_max >= shaft_min, "shaft upper limit must be at least lower limit" {
+pub fn b41_is_within_fit(nominal: Length, fit: B41FitClass, hole_min: Length, hole_max: Length, shaft_min: Length, shaft_max: Length) -> Bool require nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" require hole_max >= hole_min, "hole upper limit must be at least lower limit" require shaft_max >= shaft_min, "shaft upper limit must be at least lower limit" {
     let c_min = b41_actual_min_clearance(hole_min, shaft_max)
     let c_max = b41_actual_max_clearance(hole_max, shaft_min)
     c_min >= b41_min_clearance(nominal, fit) && c_max <= b41_max_clearance(nominal, fit)
 }
 
-pub invariant b41_clearance_ordered(nominal: Length, fit: B41FitClass) per "ASME B4.1:1967-R2020#Table-1" { b41_max_clearance(nominal, fit) > b41_min_clearance(nominal, fit) }
+pub fn b41_clearance_ordered(nominal: Length, fit: B41FitClass) -> Bool per "ASME B4.1:1967-R2020#Table-1" { b41_max_clearance(nominal, fit) > b41_min_clearance(nominal, fit) }
 
-pub invariant b41_rc4_positive_clearance(nominal: Length) per asme_b4_1_1967.clause("Table-1") { b41_min_clearance(nominal, .Rc4) > 0 mm }
+pub fn b41_rc4_positive_clearance(nominal: Length) -> Bool per asme_b4_1_1967.clause("Table-1") { b41_min_clearance(nominal, .Rc4) > 0 mm }
 
-pub invariant b41_lc1_non_negative_clearance(nominal: Length) per "ASME B4.1:1967-R2020#Table-2" { b41_min_clearance(nominal, .Lc1) >= 0 mm }
+pub fn b41_lc1_non_negative_clearance(nominal: Length) -> Bool per "ASME B4.1:1967-R2020#Table-2" { b41_min_clearance(nominal, .Lc1) >= 0 mm }
 
-pub invariant b41_lt3_is_transition(nominal: Length) per "ASME B4.1:1967-R2020#Table-3" { b41_min_clearance(nominal, .Lt3) < 0 mm && b41_max_clearance(nominal, .Lt3) > 0 mm }
+pub fn b41_lt3_is_transition(nominal: Length) -> Bool per "ASME B4.1:1967-R2020#Table-3" { b41_min_clearance(nominal, .Lt3) < 0 mm && b41_max_clearance(nominal, .Lt3) > 0 mm }
 
-pub invariant b41_ln2_is_interference(nominal: Length) per "ASME B4.1:1967-R2020#Table-4" { b41_max_clearance(nominal, .Ln2) < 0 mm }
+pub fn b41_ln2_is_interference(nominal: Length) -> Bool per "ASME B4.1:1967-R2020#Table-4" { b41_max_clearance(nominal, .Ln2) < 0 mm }
 
-pub invariant b41_fn5_is_interference(nominal: Length) per "ASME B4.1:1967-R2020#Table-5" { b41_max_clearance(nominal, .Fn5) < 0 mm && b41_max_interference(nominal, .Fn5) > 0 mm }
+pub fn b41_fn5_is_interference(nominal: Length) -> Bool per "ASME B4.1:1967-R2020#Table-5" { b41_max_clearance(nominal, .Fn5) < 0 mm && b41_max_interference(nominal, .Fn5) > 0 mm }
 
-pub prop b41_max_ge_min_rc4(nominal: Length in 1 mm..120 mm) per "ASME B4.1:1967-R2020#Table-1" { b41_max_clearance(nominal, .Rc4) > b41_min_clearance(nominal, .Rc4) }
+test "b41_max_ge_min_rc4" (nominal: Length in 1 mm..120 mm) per "ASME B4.1:1967-R2020#Table-1" { b41_max_clearance(nominal, .Rc4) > b41_min_clearance(nominal, .Rc4) }
 
-pub prop b41_fn5_interference_negative(nominal: Length in 1 mm..120 mm) per "ASME B4.1:1967-R2020#Table-5" { b41_max_clearance(nominal, .Fn5) < 0 mm }
+test "b41_fn5_interference_negative" (nominal: Length in 1 mm..120 mm) per "ASME B4.1:1967-R2020#Table-5" { b41_max_clearance(nominal, .Fn5) < 0 mm }
 
-pub spec AsmeB41FitSpec per "ASME B4.1:1967-R2020#Table-1" {
-    per asme_b4_1_1967.clause("Table-1")
-    invariant nominal_dia >= 1 mm per "ASME B4.1:1967-R2020#Table-1", "preferred inch fit lower range"
-    invariant nominal_dia <= 120 mm per "ASME B4.1:1967-R2020#Table-1", "preferred inch fit upper range"
-    invariant rc_min_clearance > 0 mm per "ASME B4.1:1967-R2020#Table-1", "running fit maintains positive clearance"
-    invariant fn_max_clearance < 0 mm per "ASME B4.1:1967-R2020#Table-5", "force fit maintains negative clearance"
+pub part AsmeB41FitSpec(nominal_dia: Length, rc_min_clearance: Length, fn_max_clearance: Length) per "ASME B4.1:1967-R2020#Table-1" {
+    require nominal_dia >= 1 mm per "ASME B4.1:1967-R2020#Table-1", "preferred inch fit lower range"
+    require nominal_dia <= 120 mm per "ASME B4.1:1967-R2020#Table-1", "preferred inch fit upper range"
+    require rc_min_clearance > 0 mm per "ASME B4.1:1967-R2020#Table-1", "running fit maintains positive clearance"
+    require fn_max_clearance < 0 mm per "ASME B4.1:1967-R2020#Table-5", "force fit maintains negative clearance"
 }

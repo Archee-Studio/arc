@@ -7,9 +7,7 @@ use arc_cli::mcp::{INVALID_PARAMS, JsonVal, McpServer, encode_canonical, parse_j
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
-const VALID_PUMP: &str = r#"arcl 0.1.0
-
-pub enum PumpStage {
+const VALID_PUMP: &str = r#"pub enum PumpStage {
     Inducer
     Impeller
 }
@@ -24,20 +22,20 @@ pub fn specific_head(pressure: Pressure, density: Density) -> Energy {
     pressure / density * 1 kg
 }
 
-pub type PositiveFlow = MassFlow where self > 0 kg/s
+pub type PositiveFlow = MassFlow require self > 0 kg/s
 
 pub part LoxPump(
-    flow: MassFlow = 42 kg/s given "cycle deck"
+    flow: MassFlow = 42 kg/s per given("cycle deck")
     head: Pressure = 28 MPa per "NASA-STD-5012B:2019#4.2"
 ) {
     port inlet: FluidPort
     let min_head: Pressure = 10 MPa
-    invariant flow > 0 kg/s, "positive flow"
-    invariant head >= min_head, "head floor"
+    require flow > 0 kg/s, "positive flow"
+    require head >= min_head, "head floor"
 }
 
 part InternalHelper(x: Length = 1 mm) {
-    invariant x > 0 mm, "positive"
+    require x > 0 mm, "positive"
 }
 "#;
 
@@ -115,9 +113,7 @@ fn arc_check_reports_dim_and_parse_errors() {
     let tmp = TempDir::new("check-err");
     let server = make_server_in(tmp.path.clone());
 
-    let dim_bad = r#"arcl 0.1.0
-
-pub part BadDim(p: Pressure = 10 MPa, d: Length = 5 mm) {
+    let dim_bad = r#"pub part BadDim(p: Pressure = 10 MPa, d: Length = 5 mm) {
     let wrong: Pressure = p + d
 }
 "#;
@@ -142,7 +138,7 @@ pub part BadDim(p: Pressure = 10 MPa, d: Length = 5 mm) {
         Some("error")
     );
 
-    let parse_bad = "arcl 0.1.0\npub part {\n";
+    let parse_bad = "pub part {\n";
     let resp_parse = call_tool(
         &server,
         3,
@@ -209,13 +205,11 @@ fn arc_check_workspace_path_and_traversal_guard() {
 fn arc_verify_pass_and_param_override_failure() {
     let tmp = TempDir::new("verify");
     let file_path = tmp.path.join("vessel.arcl");
-    let vessel = r#"arcl 0.1.0
-
-pub part Vessel(pressure: Pressure = 10 MPa, wall: Length = 8 mm) {
+    let vessel = r#"pub part Vessel(pressure: Pressure = 10 MPa, wall: Length = 8 mm) {
     let radius: Length = 50 mm
     let sigma: Pressure = pressure * radius / wall
-    invariant sigma <= 100 MPa, "hoop stress limit"
-    invariant wall >= 4 mm, "min wall"
+    require sigma <= 100 MPa, "hoop stress limit"
+    require wall >= 4 mm, "min wall"
 }
 "#;
     assert!(fs::write(&file_path, vessel).is_ok());
@@ -284,7 +278,7 @@ pub part Vessel(pressure: Pressure = 10 MPa, wall: Length = 8 mm) {
         &server,
         13,
         "arc_verify",
-        JsonVal::obj_from([("source", JsonVal::from("arcl 0.1.0\npub unit bar = 100 kPa\n"))]),
+        JsonVal::obj_from([("source", JsonVal::from("pub type bar = 100 kPa\n"))]),
     );
     let np_sc = no_part
         .get("result")
@@ -360,8 +354,8 @@ fn arc_sig_compacts_public_api_and_reads_repo_modules() {
         .and_then(|r| r.get("structuredContent"));
     assert_eq!(norm_sc.and_then(|s| s.get_bool("ok")), Some(true));
     let norm_text = norm_sc.and_then(|s| s.get_str("signature")).unwrap_or("");
-    assert!(norm_text.contains("pub spec IsoBearingsSpec"));
-    assert!(norm_text.contains("in 50 kN..200 kN"));
+    assert!(norm_text.contains("pub part IsoBearingsSpec"));
+    assert!(norm_text.contains("dyn_c: Force"));
     let iso_refs = norm_sc.and_then(|s| s.get_arr("norm_refs")).unwrap_or(&[]);
     assert!(iso_refs.iter().any(|v| v.as_str() == Some("ISO 281:2007#5.2")));
 
@@ -369,7 +363,7 @@ fn arc_sig_compacts_public_api_and_reads_repo_modules() {
         &server,
         23,
         "arc_sig",
-        JsonVal::obj_from([("source", JsonVal::from("arcl 0.1.0\npub fn {\n"))]),
+        JsonVal::obj_from([("source", JsonVal::from("pub fn {\n"))]),
     );
     assert_eq!(
         bad_sig.get("result").and_then(|r| r.get_bool("isError")),
@@ -381,9 +375,7 @@ fn arc_sig_compacts_public_api_and_reads_repo_modules() {
 fn arc_verify_catches_seat_conflict_and_passes_when_linked() {
     let tmp = TempDir::new("verify-seat");
     let server = make_server_in(tmp.path.clone());
-    let src = r#"arcl 0.1.0
-
-pub part Gearbox(housing_width: Length = 260 mm, shaft_span: Length = 260 mm) {
+    let src = r#"pub part Gearbox(housing_width: Length = 260 mm, shaft_span: Length = 260 mm) {
     let housing = Housing(housing_width)
     let shaft = Shaft(shaft_span)
     let bearing_left = BearingLeft()

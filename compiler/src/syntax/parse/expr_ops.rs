@@ -64,7 +64,7 @@ impl Parser<'_> {
                             None
                         };
                         arg_names.push(arg_name);
-                        args.push(self.parse_expr(true));
+                        args.push(self.parse_sourced_expr());
                         if !self.eat_list_sep() {
                             break;
                         }

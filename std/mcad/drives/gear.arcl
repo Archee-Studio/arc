@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.mcad.shape.{Teeth, cylinder, involute, revolve, tube}
 
 use std.paper.sheet.{Cad, Mark}
@@ -12,9 +10,9 @@ pub enum GearHand {
     RightHand
 }
 
-pub type GearModule = Length where self >= 0.5 mm && self <= 25 mm
+pub type GearModule = Length require self >= 0.5 mm && self <= 25 mm
 
-pub type GearHelix = Angle where self >= 0 deg && self <= 45 deg
+pub type GearHelix = Angle require self >= 0 deg && self <= 45 deg
 
 pub port GearToothMesh {
     direction: PortDirection = .Bidirectional
@@ -27,34 +25,34 @@ pub port GearToothMesh {
 
 pub fn gear_normal_pressure_angle() -> Angle { 20 deg }
 
-pub fn gear_transverse_module(m: GearModule, beta: GearHelix) -> Length ensures result >= m { m / cos(beta) }
+pub fn gear_transverse_module(m: GearModule, beta: GearHelix) -> Length require result >= m { m / cos(beta) }
 
-pub fn gear_pitch_dia(m: GearModule, z: Count, beta: GearHelix) -> Length requires z >= 1, "tooth count must be positive" ensures result > 0 mm { m * z / cos(beta) }
+pub fn gear_pitch_dia(m: GearModule, z: Count, beta: GearHelix) -> Length require z >= 1, "tooth count must be positive" require result > 0 mm { m * z / cos(beta) }
 
-pub fn gear_tip_dia(m: GearModule, z: Count, beta: GearHelix) -> Length requires z >= 1, "tooth count must be positive" ensures result > gear_pitch_dia(m, z, beta) { gear_pitch_dia(m, z, beta) + 2 * m }
+pub fn gear_tip_dia(m: GearModule, z: Count, beta: GearHelix) -> Length require z >= 1, "tooth count must be positive" require result > gear_pitch_dia(m, z, beta) { gear_pitch_dia(m, z, beta) + 2 * m }
 
-pub fn gear_root_dia(m: GearModule, z: Count, beta: GearHelix) -> Length requires z >= 6, "tooth count must clear root circle" ensures result > 0 mm && result < gear_pitch_dia(m, z, beta) { gear_pitch_dia(m, z, beta) - 2.5 * m }
+pub fn gear_root_dia(m: GearModule, z: Count, beta: GearHelix) -> Length require z >= 6, "tooth count must clear root circle" require result > 0 mm && result < gear_pitch_dia(m, z, beta) { gear_pitch_dia(m, z, beta) - 2.5 * m }
 
-pub fn gear_transverse_pressure_angle(beta: GearHelix) -> Angle ensures result >= 20 deg { atan(tan(gear_normal_pressure_angle()) / cos(beta)) }
+pub fn gear_transverse_pressure_angle(beta: GearHelix) -> Angle require result >= 20 deg { atan(tan(gear_normal_pressure_angle()) / cos(beta)) }
 
-pub fn gear_base_dia(m: GearModule, z: Count, beta: GearHelix) -> Length requires z >= 1, "tooth count must be positive" ensures result > 0 mm { gear_pitch_dia(m, z, beta) * cos(gear_transverse_pressure_angle(beta)) }
+pub fn gear_base_dia(m: GearModule, z: Count, beta: GearHelix) -> Length require z >= 1, "tooth count must be positive" require result > 0 mm { gear_pitch_dia(m, z, beta) * cos(gear_transverse_pressure_angle(beta)) }
 
-pub fn gear_center_distance(m: GearModule, z1: Count, z2: Count, beta: GearHelix) -> Length requires z1 >= 1 && z2 >= 1, "positive mating tooth counts" ensures result > 0 mm { 0.5 * m * (z1 + z2) / cos(beta) }
+pub fn gear_center_distance(m: GearModule, z1: Count, z2: Count, beta: GearHelix) -> Length require z1 >= 1 && z2 >= 1, "positive mating tooth counts" require result > 0 mm { 0.5 * m * (z1 + z2) / cos(beta) }
 
-pub fn gear_min_teeth_undercut(beta: GearHelix) -> Ratio ensures result > 0 && result <= 17.0 { 17 * cos(beta) ^ 3 }
+pub fn gear_min_teeth_undercut(beta: GearHelix) -> Ratio require result > 0 && result <= 17.0 { 17 * cos(beta) ^ 3 }
 
-pub fn gear_tangential_force(torque: Torque, pitch_d: Length) -> Force requires torque >= 0 Nm && pitch_d > 0 mm, "non-negative torque and positive pitch diameter" ensures result >= 0 N { 2 * torque * (1 rad) / pitch_d }
+pub fn gear_tangential_force(torque: Torque, pitch_d: Length) -> Force require torque >= 0 Nm && pitch_d > 0 mm, "non-negative torque and positive pitch diameter" require result >= 0 N { 2 * torque * (1 rad) / pitch_d }
 
-pub fn gear_axial_force(ft: Force, beta: GearHelix) -> Force requires ft >= 0 N, "tangential load must be non-negative" ensures result >= 0 N { ft * tan(beta) }
+pub fn gear_axial_force(ft: Force, beta: GearHelix) -> Force require ft >= 0 N, "tangential load must be non-negative" require result >= 0 N { ft * tan(beta) }
 
-pub fn gear_radial_force(ft: Force, beta: GearHelix) -> Force requires ft >= 0 N, "tangential load must be non-negative" ensures result >= 0 N { ft * tan(gear_normal_pressure_angle()) / cos(beta) }
+pub fn gear_radial_force(ft: Force, beta: GearHelix) -> Force require ft >= 0 N, "tangential load must be non-negative" require result >= 0 N { ft * tan(gear_normal_pressure_angle()) / cos(beta) }
 
-pub fn gear_pitch_velocity(pitch_d: Length, omega: AngularVelocity) -> Velocity requires pitch_d > 0 mm && omega >= 0 rad/s, "positive pitch diameter and non-negative speed" ensures result >= 0 m/s { 0.5 * pitch_d * omega / (1 rad) }
+pub fn gear_pitch_velocity(pitch_d: Length, omega: AngularVelocity) -> Velocity require pitch_d > 0 mm && omega >= 0 rad/s, "positive pitch diameter and non-negative speed" require result >= 0 m/s { 0.5 * pitch_d * omega / (1 rad) }
 
 /// Simplified tooth-root bending stress ft * y_form / (b * m) using ISO 6336 / DIN 3990 tooth form factor Y_F (numerator, ~2.1-3.2), not Shigley/AGMA Lewis factor Y (denominator).
-pub fn gear_lewis_stress(ft: Force, b: Length, m: GearModule, y_form: Ratio) -> Stress requires ft >= 0 N && b > 0 mm && y_form > 0, "positive tooth geometry and form factor" ensures result >= 0 MPa { ft * y_form / (b * m) }
+pub fn gear_lewis_stress(ft: Force, b: Length, m: GearModule, y_form: Ratio) -> Stress require ft >= 0 N && b > 0 mm && y_form > 0, "positive tooth geometry and form factor" require result >= 0 MPa { ft * y_form / (b * m) }
 
-pub part HelicalGear(m: GearModule = 4 mm per "ISO 53-1:1998#4", z: Count = 24 given "number of gear teeth", beta: GearHelix = 15 deg given "helix angle", hand: GearHand = .RightHand given "helix hand direction", b: Length = 48 mm given "gear face width", bore_d: Length = 35 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque: Torque = 320 Nm given "nominal transmitted torque", omega: AngularVelocity = 900 rpm given "nominal shaft speed", y_form: Ratio = 2.6 per "AGMA 2001-D04:2004", allow_bending: Stress = 240 MPa given "allowable tooth root bending stress") requires z >= 17, "ISO 53 undercut guard requires at least 17 teeth" requires b > 0 mm && bore_d > 0 mm, "positive face width and bore diameter" {
+pub part HelicalGear(m: GearModule = 4 mm per "ISO 53-1:1998#4", z: Count = 24 per given("number of gear teeth"), beta: GearHelix = 15 deg per given("helix angle"), hand: GearHand = .RightHand per given("helix hand direction"), b: Length = 48 mm per given("gear face width"), bore_d: Length = 35 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque: Torque = 320 Nm per given("nominal transmitted torque"), omega: AngularVelocity = 900 rpm per given("nominal shaft speed"), y_form: Ratio = 2.6 per "AGMA 2001-D04:2004", allow_bending: Stress = 240 MPa per given("allowable tooth root bending stress")) require z >= 17, "ISO 53 undercut guard requires at least 17 teeth" require b > 0 mm && bore_d > 0 mm, "positive face width and bore diameter" {
     let pitch_d: Length = gear_pitch_dia(m, z, beta)
     let tip_d: Length = gear_tip_dia(m, z, beta)
     let root_d: Length = gear_root_dia(m, z, beta)
@@ -68,26 +66,26 @@ pub part HelicalGear(m: GearModule = 4 mm per "ISO 53-1:1998#4", z: Count = 24 g
     let rim_wall: Length = 0.5 * (root_d - bore_d)
     port shaft_bore: Rotational(torque, omega, bore_d)
     port mesh: GearToothMesh(.Bidirectional, ft, v_pitch, m, beta, b)
-    invariant z >= 17 && z >= min_z per "ISO 53-1:1998#4", "involute tooth count clears undercut threshold"
-    invariant tip_d == pitch_d + 2 * m && root_d == pitch_d - 2.5 * m per "ISO 53-1:1998#4", "ISO 53 standard addendum and dedendum circles"
-    invariant tip_d > pitch_d && pitch_d > base_d && pitch_d > root_d, "gear reference circles remain ordered"
-    invariant bore_d < root_d && rim_wall >= 2.0 * m, "hub rim wall below root circle resists rim cracking"
-    invariant (hand == .Spur && beta == 0 deg) || (hand != .Spur && beta >= 0 deg), "helix hand matches helix angle"
-    invariant fa >= 0 N && fr >= 0 N && sigma_f <= allow_bending per "AGMA 2001-D04:2004", "Lewis tooth root bending stress stays within allowable"
+    require z >= 17 && z >= min_z per "ISO 53-1:1998#4", "involute tooth count clears undercut threshold"
+    require tip_d == pitch_d + 2 * m && root_d == pitch_d - 2.5 * m per "ISO 53-1:1998#4", "ISO 53 standard addendum and dedendum circles"
+    require tip_d > pitch_d && pitch_d > base_d && pitch_d > root_d, "gear reference circles remain ordered"
+    require bore_d < root_d && rim_wall >= 2.0 * m, "hub rim wall below root circle resists rim cracking"
+    require (hand == .Spur && beta == 0 deg) || (hand != .Spur && beta >= 0 deg), "helix hand matches helix angle"
+    require fa >= 0 N && fr >= 0 N && sigma_f <= allow_bending per "AGMA 2001-D04:2004", "Lewis tooth root bending stress stays within allowable"
 }
 
-pub invariant gear_circles_ordered(m: GearModule, z: Count, beta: GearHelix) { gear_tip_dia(m, z, beta) > gear_pitch_dia(m, z, beta) && gear_pitch_dia(m, z, beta) > gear_root_dia(m, z, beta) }
+pub fn gear_circles_ordered(m: GearModule, z: Count, beta: GearHelix) -> Bool { gear_tip_dia(m, z, beta) > gear_pitch_dia(m, z, beta) && gear_pitch_dia(m, z, beta) > gear_root_dia(m, z, beta) }
 
-pub prop gear_helical_pitch_exceeds_spur(m: GearModule in 2 mm..10 mm, z: Count in 17..80, beta: GearHelix in 5 deg..35 deg) { gear_pitch_dia(m, z, beta) > gear_pitch_dia(m, z, 0 deg) }
+test "gear_helical_pitch_exceeds_spur" (m: GearModule in 2 mm..10 mm, z: Count in 17..80, beta: GearHelix in 5 deg..35 deg) { gear_pitch_dia(m, z, beta) > gear_pitch_dia(m, z, 0 deg) }
 
-pub prop gear_center_distance_symmetric(m: GearModule in 2 mm..8 mm, z1: Count in 17..40, z2: Count in 20..80) { gear_center_distance(m, z1, z2, 15 deg) == gear_center_distance(m, z2, z1, 15 deg) }
+test "gear_center_distance_symmetric" (m: GearModule in 2 mm..8 mm, z1: Count in 17..40, z2: Count in 20..80) { gear_center_distance(m, z1, z2, 15 deg) == gear_center_distance(m, z2, z1, 15 deg) }
 
 test "ISO 2203 helical gear geometry and undercut check" {
     let g = HelicalGear(m: 4 mm, z: 24, beta: 15 deg, hand: .RightHand, b: 48 mm, bore_d: 35 mm, torque: 320 Nm, omega: 900 rpm, y_form: 2.6, allow_bending: 240 MPa)
-    invariant g.z >= 17, "undercut guard satisfied"
-    invariant gear_pitch_dia(4 mm, 24, 0 deg) == 96 mm, "spur pitch diameter equals m * z"
-    invariant gear_tip_dia(4 mm, 24, 0 deg) == 104 mm, "spur tip diameter equals d + 2m"
-    invariant gear_root_dia(4 mm, 24, 0 deg) == 86 mm, "spur root diameter equals d - 2.5m"
+    require g.z >= 17, "undercut guard satisfied"
+    require gear_pitch_dia(4 mm, 24, 0 deg) == 96 mm, "spur pitch diameter equals m * z"
+    require gear_tip_dia(4 mm, 24, 0 deg) == 104 mm, "spur tip diameter equals d + 2m"
+    require gear_root_dia(4 mm, 24, 0 deg) == 86 mm, "spur root diameter equals d - 2.5m"
 }
 
 /// A toothed wheel with true involute teeth; a large one gets a webbed blank with hub and lightening holes.
@@ -101,7 +99,7 @@ pub part gear(module: Length, teeth: Count, width: Length, bore: Length, bore_fi
     shift = 0
     tooth_height = (tip_d - root_d) / 2
     tooth_thickness = pi * module / 2
-    invariant root_d > bore, "the bore cuts the teeth off"
+    require root_d > bore, "the bore cuts the teeth off"
     let hub_d = 1.6 * bore
     let rim_id = root_d - 5 * module
     let radial_room = (rim_id - hub_d) / 2
@@ -137,7 +135,7 @@ pub part gear(module: Length, teeth: Count, width: Length, bore: Length, bore_fi
         "H8" => bore @ H8
         _ => bore
     }, length: width, start_mouth: mouth_chamfer, end_mouth: mouth_chamfer, cad: Cad { dims: ["bore", "d", "chamfer"] })
-    invariant bore_fit == "H6" || bore_fit == "H7" || bore_fit == "H8", "the bore fit is H6, H7 or H8"
+    require bore_fit == "H6" || bore_fit == "H7" || bore_fit == "H8", "the bore fit is H6, H7 or H8"
     pocket_l = cut(revolve(outline: [[0 mm, r_p_in, f_end], [p_deep, r_p_in_web, f_web], [p_deep, r_p_out_web, f_web], [0 mm, r_p_out]]))
     pocket_r = cut(revolve(outline: [[p_w - p_deep, r_p_in_web, f_web], [p_w, r_p_in, f_end], [p_w, r_p_out], [p_w - p_deep, r_p_out_web, f_web]]))
     join pocket_l on rim {

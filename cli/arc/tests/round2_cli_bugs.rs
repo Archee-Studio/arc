@@ -30,7 +30,7 @@ fn usage_errors_respect_json_and_format_json() {
     assert_eq!(fmt_invalid.exit_code, EXIT_USAGE);
     assert!(fmt_invalid.stdout.contains("\"ok\":false"), "{}", fmt_invalid.stdout);
 
-    let exp_fmt = run_cli(&args(&["export", "missing.arcl", "--format", "json"]), &mut fs);
+    let exp_fmt = run_cli(&args(&["build", "missing.arcl", "--into", "out.json"]), &mut fs);
     assert_eq!(exp_fmt.exit_code, EXIT_USAGE);
     assert!(exp_fmt.stdout.is_empty(), "{}", exp_fmt.stdout);
     assert!(!exp_fmt.stderr.is_empty());
@@ -50,7 +50,7 @@ fn parse_cli_preserves_verb_flag_values_and_double_dash() {
     };
     assert!(matches!(
         pf.command,
-        Command::Test { filter: Some(ref f), .. } if f == "--json"
+        Command::Test(ref t) if t.filter.as_deref() == Some("--json")
     ));
 
     let parsed_explain = parse_cli(&args(&["check", "--explain", "-h"]));
@@ -113,18 +113,16 @@ fn join_path_preserves_root_slash() {
 #[test]
 fn manifest_matching_ignores_partial_suffix_filenames() {
     let mut fs = MemFs::new();
-    let lib = r#"arcl 0.1.0
-pub port PumpDuct {
+    let lib = r#"pub port PumpDuct {
     domain: Fluid,
     dir: In,
     effort: Pressure,
     flow: MassFlow,
 }
 "#;
-    let user = r#"arcl 0.1.0
-pub part Rotor(p: Pressure = 2 MPa given "spec") {
+    let user = r#"pub part Rotor(p: Pressure = 2 MPa per given("spec")) {
     port inlet: PumpDuct
-    invariant p > 0 MPa, "pos"
+    require p > 0 MPa, "pos"
 }
 "#;
     assert!(fs.write_atomic("ws/pump_package.arcl", lib.as_bytes()).is_ok());
@@ -150,10 +148,10 @@ pub part Rotor(p: Pressure = 2 MPa given "spec") {
 #[test]
 fn export_in_place_ignores_dots_in_parent_directory() {
     let mut fs = MemFs::new();
-    let src = "arcl 0.1.0\n\npub part P() {\n    let d = 10 mm\n}\n";
+    let src = "pub part P() {\n    let d = 10 mm\n}\n";
     assert!(fs.write_atomic("dir.v1/model", src.as_bytes()).is_ok());
 
-    let res = run_cli(&args(&["export", "dir.v1/model", "--in-place"]), &mut fs);
+    let res = run_cli(&args(&["build", "dir.v1/model", "--into", "dir.v1/model"]), &mut fs);
     assert_eq!(res.exit_code, EXIT_OK, "stderr: {}", res.stderr);
     assert!(res.stdout.contains("(step,"), "{}", res.stdout);
 }
@@ -174,7 +172,7 @@ fn pkg_and_cache_validate_action_before_fs_or_store() {
     assert_eq!(bad_cache.exit_code, EXIT_USAGE);
     assert!(bad_cache.stderr.contains("unknown `cache` subcommand"), "{}", bad_cache.stderr);
 
-    let manifest = "arcl 0.1.0\n\npackage {\n    name = \"ver_pkg\",\n    version = \"1.2.3.4\",\n    deps = [],\n}\n";
+    let manifest = "package {\n    name = \"ver_pkg\",\n    version = \"1.2.3.4\",\n    deps = [],\n}\n";
     assert!(fs.write_atomic("vws/package.arcl", manifest.as_bytes()).is_ok());
     let info = run_cli(&args(&["pkg", "info", "vws", "--json"]), &mut fs);
     assert_eq!(info.exit_code, EXIT_OK, "stderr: {}", info.stderr);
@@ -184,9 +182,9 @@ fn pkg_and_cache_validate_action_before_fs_or_store() {
 #[test]
 fn verify_json_on_zero_stress_or_minimal_is_valid_json() {
     let mut fs = MemFs::new();
-    let src = "arcl 0.1.0\n\npub part BadSyntax( {\n";
+    let src = "pub part BadSyntax( {\n";
     assert!(fs.write_atomic("bad.arcl", src.as_bytes()).is_ok());
-    let res = run_cli(&args(&["verify", "bad.arcl", "--json"]), &mut fs);
+    let res = run_cli(&args(&["test", "bad.arcl", "--json"]), &mut fs);
     assert_eq!(res.exit_code, EXIT_FAIL);
     assert!(res.stdout.contains("\"ok\":false"), "{}", res.stdout);
     assert!(!res.stdout.contains("NaN"));
@@ -196,7 +194,7 @@ fn verify_json_on_zero_stress_or_minimal_is_valid_json() {
 #[test]
 fn build_emit_typst_and_latex_work_on_drawable_design() {
     let mut fs = MemFs::new();
-    let src = "arcl 0.1.0\n\nuse std.mcad.shape.box\n\npub part Housing(wall: Length = 4 mm given \"spec\") {\n    invariant wall >= 2 mm, \"min wall\"\n}\n";
+    let src = "use std.mcad.shape.box\n\npub part Housing(wall: Length = 4 mm per given(\"spec\")) {\n    require wall >= 2 mm, \"min wall\"\n}\n";
     assert!(fs.write_atomic("drawn.arcl", src.as_bytes()).is_ok());
     let out = run_cli(
         &args(&["build", "drawn.arcl", "--emit", "typst,latex", "-o", "out"]),

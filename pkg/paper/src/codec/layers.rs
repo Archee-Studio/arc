@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn tcvn_dxf_emits_named_coloured_layers() -> Result<(), PaperError> {
-        let src = "arcl 0.1.0\n\nuse std.mcad.shape.{cylinder, tube}\nuse std.paper.sheet.{Cad}\n\npub part Flange(outer: Length = 80 mm, bore: Length = 24 mm) {\n    disc = tube(d: outer, bore: bore, length: 16 mm)\n    hole = cut(cylinder(d: 10 mm, length: 16 mm))\n    join hole on disc { across = 26 mm, count = 4 }\n    cad = Cad { sheet: \"A3\", standard: \"TCVN\", language: \"en\", views: [\"front\", \"top\"] }\n}\n";
+        let src = "use std.mcad.shape.{cylinder, tube}\nuse std.paper.sheet.{Cad}\n\npub part Flange(outer: Length = 80 mm, bore: Length = 24 mm) {\n    disc = tube(d: outer, bore: bore, length: 16 mm)\n    hole = cut(cylinder(d: 10 mm, length: 16 mm))\n    join hole on disc { across = 26 mm, count = 4 }\n    cad = Cad { sheet: \"A3\", standard: \"TCVN\", language: \"en\", views: [\"front\", \"top\"] }\n}\n";
         let read = |_: &str| Some(src.to_owned());
         let bytes = crate::model("tcvn_flange.arcl", &read)?.draw().dxf()?;
         let doc = read_doc_bytes(&bytes)?;

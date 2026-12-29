@@ -56,7 +56,7 @@ impl LspServer {
         Ok(definition_at_doc(&self.docs, self.open_doc(uri)?, line, col))
     }
 
-    fn open_doc(&self, uri: &str) -> Result<&crate::lsp::doc::OpenDoc, LspError> {
+    pub(super) fn open_doc(&self, uri: &str) -> Result<&crate::lsp::doc::OpenDoc, LspError> {
         self.docs.get(uri).ok_or_else(|| LspError::DocumentNotOpen { uri: uri.to_owned() })
     }
 
@@ -135,6 +135,7 @@ impl LspServer {
             ("textDocument/completion", Some(req_id)) => {
                 Some(self.handle_completion(req_id, params))
             }
+            ("textDocument/rename", Some(req_id)) => Some(self.handle_rename(req_id, params)),
             ("textDocument/formatting", Some(req_id)) => {
                 Some(self.handle_formatting(req_id, params))
             }
@@ -349,6 +350,7 @@ fn initialize_result() -> JsonValue {
             )]),
         ),
         ("documentFormattingProvider", JsonValue::Bool(true)),
+        ("renameProvider", JsonValue::Bool(true)),
     ]);
     let info = obj(vec![
         ("name", JsonValue::Str("arc-lsp".to_owned())),
@@ -382,7 +384,7 @@ fn extract_lsp_pos(val: &JsonValue) -> Option<Position> {
     Some(Position::from_lsp(line, character))
 }
 
-fn extract_text_position(params: Option<&JsonValue>) -> Option<(&str, Position)> {
+pub(super) fn extract_text_position(params: Option<&JsonValue>) -> Option<(&str, Position)> {
     let p = params?;
     let uri = p.get("textDocument")?.get_str("uri")?;
     let pos = extract_lsp_pos(p.get("position")?)?;
@@ -397,7 +399,7 @@ fn pos_to_json(pos: Position) -> JsonValue {
     ])
 }
 
-fn range_to_json(start: Position, end: Position) -> JsonValue {
+pub(super) fn range_to_json(start: Position, end: Position) -> JsonValue {
     obj(vec![
         ("start", pos_to_json(start)),
         ("end", pos_to_json(end)),
@@ -490,7 +492,7 @@ fn publish_diagnostics_json(uri: &str, diags: &[Diagnostic], doc: Option<&OpenDo
     .to_json_string()
 }
 
-fn ok_response(id: JsonValue, result: JsonValue) -> String {
+pub(super) fn ok_response(id: JsonValue, result: JsonValue) -> String {
     obj(vec![
         ("jsonrpc", JsonValue::Str("2.0".to_owned())),
         ("id", id),
@@ -499,7 +501,7 @@ fn ok_response(id: JsonValue, result: JsonValue) -> String {
     .to_json_string()
 }
 
-fn error_response(id: JsonValue, code: i64, message: &str) -> String {
+pub(super) fn error_response(id: JsonValue, code: i64, message: &str) -> String {
     obj(vec![
         ("jsonrpc", JsonValue::Str("2.0".to_owned())),
         ("id", id),

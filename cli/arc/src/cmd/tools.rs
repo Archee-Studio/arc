@@ -16,6 +16,7 @@ use arc_sys::fs::Fs;
 use crate::args::GlobalOpts;
 use crate::error::DriveError;
 use crate::files::{collect_arcl_files, is_manifest_file, join_path, pkg_name_from_path, read_utf8};
+use crate::cmd::skill::{cmd_skill, skill_page};
 use crate::guide::guide_topic;
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
@@ -321,7 +322,11 @@ pub fn cmd_mcp() -> Result<CliOutput, DriveError> {
 }
 
 pub fn cmd_guide(topic: Option<&str>, global: &GlobalOpts) -> Result<CliOutput, DriveError> {
-    let text = guide_topic(topic)?;
+    let text = match guide_topic(topic) {
+        Ok(text) => text,
+        Err(err) if skill_page(topic).is_none() => return Err(err),
+        Err(_) => return cmd_skill(topic, global),
+    };
     if global.format == OutputFormat::Json {
         Ok(CliOutput::ok(format!(
             "{{\"ok\":true,\"topic\":{},\"text\":{}}}\n",

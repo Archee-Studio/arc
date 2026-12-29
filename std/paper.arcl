@@ -1,0 +1,15 @@
+/// A drawing on paper. Views, marks, tables and notes that are written replace the ones the engine would choose.
+pub part Paper(size: Text = "", standard: Text = "", language: Text = "en", scale: Ratio = 1, title: List<List<Text>> = [], views: List<View> = [], marks: List<Mark> = [], tables: List<Table> = [], notes: List<Text> = []) {
+}
+
+/// One view: of a part, from a side or square to a face, cut or not. With `at`, `r` or `outline` it is a window on the view from the same side; `whole` lists parts the cut leaves alone; `paper` puts it on a page of its own.
+pub part View(of: Text = "", from: Text = "", cut: List<Text> = [], scale: Ratio = 0, paper: Text = "", at: Length = 0 mm, r: Length = 0 mm, outline: List<List<Length>> = [], whole: List<Text> = []) {
+}
+
+/// Something said on a view: a datum, a form tolerance, a surface finish, a size, or the level of a liquid. A finish without a face holds for every other surface.
+pub part Mark(of: Text = "", face: Text = "", faces: List<Text> = [], datum: Text = "", tolerance: Text = "", value: Length = 0 mm, to: Text = "", ra: Ratio = 0, rz: Ratio = 0, machined: Bool = false, sizes: List<Text> = [], diameter: Text = "", form: Text = "", medium: Text = "", low: Length = 0 mm, high: Length = 0 mm, view: Text = "", side: Text = "") {
+}
+
+/// A table of plain rows. A cell that is itself a list of two is split by a diagonal.
+pub part Table(place: Text, title: Text = "", widths: List<Length> = [], row: Length = 7 mm, rows: List<List<Text>> = []) {
+}

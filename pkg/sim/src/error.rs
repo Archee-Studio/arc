@@ -11,12 +11,6 @@ pub enum SimError {
         backend: &'static str,
         hint: String,
     },
-    #[error("xml parse error at line {line}: {detail}")]
-    XmlParse { line: usize, detail: String },
-    #[error("invalid mjcf model: {detail}")]
-    MjcfInvalid { detail: String },
-    #[error("invalid spice contract: {detail}")]
-    SpiceInvalid { detail: String },
     #[error("invalid simulation spec field '{field}': {detail}")]
     InvalidSpec { field: &'static str, detail: String },
     #[error("non-finite value in '{field}': {value}")]

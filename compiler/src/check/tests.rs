@@ -7,9 +7,7 @@ use arc_kernel::units::Dims;
 
 use crate::check::{CheckError, SymbolTable, Ty, compile_unit, resolve_type_str};
 
-const TURBOPUMP_SRC: &str = r#"arcl 0.1.0
-
-trait FluidEnv {
+const TURBOPUMP_SRC: &str = r#"trait FluidEnv {
     density: density,
     inlet_pressure: pressure,
 }
@@ -39,8 +37,8 @@ pub part turbopump_stage(stages: u32, mdot: mass_flow, head: pressure) needs { F
     let shaft_clearance: length = 0.25 mm per "ISO 286-2:2010#Table-1"
     let stage_flow: mass_flow = mdot + 42 kg / s
     let stage_head: pressure = head + 28 MPa
-    eq stage_flow == mdot + 42 kg / s
-    eq stage_head == head + 28 MPa
+    require stage_flow == mdot + 42 kg / s
+    require stage_head == head + 28 MPa
     if stages > 1 {
         let next = turbopump_stage { stages: stages - 1, mdot: mdot, head: head }
     }
@@ -48,9 +46,7 @@ pub part turbopump_stage(stages: u32, mdot: mass_flow, head: pressure) needs { F
 "#;
 
 const TURBOPUMP_REFORMATTED_PREFIX: &str = "\n\n\n";
-const TURBOPUMP_REFORMATTED_BODY: &str = r#"arcl 0.1.0
-
-trait FluidEnv {
+const TURBOPUMP_REFORMATTED_BODY: &str = r#"trait FluidEnv {
     density: density,
     inlet_pressure: pressure,
 }
@@ -84,17 +80,15 @@ pub part turbopump_stage(
     let shaft_clearance: length = 0.25 mm per "ISO 286-2:2010#Table-1"
     let stage_flow: mass_flow = mdot + 42 kg / s
     let stage_head: pressure = head + 28 MPa
-    eq stage_flow == mdot + 42 kg / s
-    eq stage_head == head + 28 MPa
+    require stage_flow == mdot + 42 kg / s
+    require stage_head == head + 28 MPa
     if stages > 1 {
         let next = turbopump_stage { stages: stages - 1, mdot: mdot, head: head }
     }
 }
 "#;
 
-const CRYO_INJECTOR_SRC: &str = r#"arcl 0.1.0
-
-trait PropellantProps {
+const CRYO_INJECTOR_SRC: &str = r#"trait PropellantProps {
     bulk_temp: temperature,
 }
 
@@ -109,14 +103,12 @@ pub part cryo_injector(mdot: mass_flow, area: area, rho: density) needs { Propel
     port lox_in: LoxFeed
     let nozzle_vel: velocity = mdot / (rho * area)
     let dyn_head: pressure = rho * nozzle_vel * nozzle_vel
-    eq dyn_head == 0.5 * rho * nozzle_vel * nozzle_vel
-    invariant nozzle_vel > 5 m / s per "NASA-STD-5012B#4.3.1", "minimum injector velocity"
+    require dyn_head == 0.5 * rho * nozzle_vel * nozzle_vel
+    require nozzle_vel > 5 m / s per "NASA-STD-5012B#4.3.1", "minimum injector velocity"
 }
 "#;
 
-const FLIGHT_PCB_SRC: &str = r#"arcl 0.1.0
-
-pub port BusOut {
+const FLIGHT_PCB_SRC: &str = r#"pub port BusOut {
     domain: Electrical,
     dir: Out,
     effort: voltage,
@@ -134,19 +126,19 @@ pub part power_reg(v_in: voltage, r_sense: resistance) {
     port supply_out: BusOut
     let trace_clearance: length = 1.2 mm per "IPC-2221B#6.2"
     let sense_current: current = v_in / r_sense
-    eq sense_current * r_sense == v_in
+    require sense_current * r_sense == v_in
 }
 
 pub part mcu_core(v_rail: voltage, i_load: current) {
     port rail_in: BusIn
     let core_power: power = v_rail * i_load
-    eq core_power == v_rail * i_load
+    require core_power == v_rail * i_load
 }
 
 pub part flight_controller_pcb(v_bus: voltage, r_sense: resistance, i_load: current) {
     let reg = power_reg { v_in: v_bus, r_sense: r_sense }
     let mcu = mcu_core { v_rail: v_bus, i_load: i_load }
-    connect reg.supply_out -> mcu.rail_in
+    join reg.supply_out, mcu.rail_in
 }
 "#;
 
@@ -280,9 +272,7 @@ fn resolves_compound_unit_and_named_physical_types() {
 
 #[test]
 fn rejects_si8_dimension_mismatch_with_exact_span_and_dims() {
-    let src = r#"arcl 0.1.0
-
-pub part bad_mixer() {
+    let src = r#"pub part bad_mixer() {
     let impossible = 42 kg / s + 28 MPa
 }
 "#;
@@ -304,9 +294,7 @@ pub part bad_mixer() {
 
 #[test]
 fn rejects_unguarded_and_non_decreasing_recursive_parts() {
-    let unguarded = r#"arcl 0.1.0
-
-pub part infinite_stage(stages: u32) {
+    let unguarded = r#"pub part infinite_stage(stages: u32) {
     let next = infinite_stage { stages: stages - 1 }
 }
 "#;
@@ -316,9 +304,7 @@ pub part infinite_stage(stages: u32) {
         Err(CheckError::UnguardedRecursion { ref part, .. }) if part == "infinite_stage"
     ));
 
-    let non_dec = r#"arcl 0.1.0
-
-pub part stuck_stage(stages: u32) {
+    let non_dec = r#"pub part stuck_stage(stages: u32) {
     if stages > 1 {
         let next = stuck_stage { stages: stages }
     }
@@ -333,9 +319,7 @@ pub part stuck_stage(stages: u32) {
 
 #[test]
 fn rejects_invalid_per_citation_and_unknown_needs_trait() {
-    let bad_per = r#"arcl 0.1.0
-
-pub part shaft_spec() {
+    let bad_per = r#"pub part shaft_spec() {
     let tol: length = 0.05 mm per "INVALID"
 }
 "#;
@@ -345,9 +329,7 @@ pub part shaft_spec() {
         Err(CheckError::InvalidNormRef { ref citation, .. }) if citation == "INVALID"
     ));
 
-    let bad_trait = r#"arcl 0.1.0
-
-pub part valve() needs { MissingFluidEnv } {
+    let bad_trait = r#"pub part valve() needs { MissingFluidEnv } {
     let dp: pressure = 1.5 MPa
 }
 "#;
@@ -360,9 +342,7 @@ pub part valve() needs { MissingFluidEnv } {
 
 #[test]
 fn rejects_duplicate_symbol_and_incompatible_port_connect() {
-    let dup = r#"arcl 0.1.0
-
-pub part impeller() {
+    let dup = r#"pub part impeller() {
     let d: length = 120 mm
 }
 
@@ -376,9 +356,7 @@ pub part impeller() {
         Err(CheckError::DuplicateSymbol { ref name, .. }) if name == "impeller"
     ));
 
-    let bad_connect = r#"arcl 0.1.0
-
-pub port FluidOut {
+    let bad_connect = r#"pub port FluidOut {
     domain: Fluid,
     dir: Out,
     effort: pressure,
@@ -403,7 +381,7 @@ pub part motor_half() {
 pub part bad_rig() {
     let p = pump_half {}
     let m = motor_half {}
-    connect p.p_out -> m.e_in
+    join p.p_out, m.e_in
 }
 "#;
     let err2 = compile_unit("bad_conn", SemVer::new(0, 1, 0), &[("c.arcl", bad_connect)]);
@@ -412,10 +390,8 @@ pub part bad_rig() {
 
 #[test]
 fn rejects_qty_scalar_cmp_eq_and_qty_bool_arithmetic() {
-    let bad_cmp = r#"arcl 0.1.0
-
-pub part flow_check() {
-    invariant 42 kg / s > 5
+    let bad_cmp = r#"pub part flow_check() {
+    require 42 kg / s > 5
 }
 "#;
     let e1 = compile_unit("bc", SemVer::new(0, 1, 0), &[("bc.arcl", bad_cmp)]);
@@ -429,10 +405,8 @@ pub part flow_check() {
         })
     ));
 
-    let bad_eq = r#"arcl 0.1.0
-
-pub part pressure_eq() {
-    eq 28 MPa == 28
+    let bad_eq = r#"pub part pressure_eq() {
+    require 28 MPa == 28
 }
 "#;
     let e2 = compile_unit("be", SemVer::new(0, 1, 0), &[("be.arcl", bad_eq)]);
@@ -446,9 +420,7 @@ pub part pressure_eq() {
         })
     ));
 
-    let bad_bool = r#"arcl 0.1.0
-
-pub part bool_add() {
+    let bad_bool = r#"pub part bool_add() {
     let x = 42 kg / s + true
 }
 "#;
@@ -458,9 +430,7 @@ pub part bool_add() {
 
 #[test]
 fn layer_method_sees_typed_sibling_value_bindings() {
-    let ok_src = r#"arcl 0.1.0
-
-pub trait SafetyCode {
+    let ok_src = r#"pub trait SafetyCode {
     yield_factor: Ratio,
     fn margin_ok(stress: Stress, allowable: Stress) -> Bool
 }
@@ -475,9 +445,7 @@ pub layer DefaultSafetyCode: SafetyCode {
     let ok = compile_unit("safe_ok", SemVer::new(0, 1, 0), &[("safe.arcl", ok_src)]);
     assert!(ok.is_ok(), "unexpected error: {ok:?}");
 
-    let bad_src = r#"arcl 0.1.0
-
-pub trait SafetyCode {
+    let bad_src = r#"pub trait SafetyCode {
     yield_factor: Ratio,
     fn margin_ok(stress: Stress, allowable: Stress) -> Bool
 }
@@ -495,9 +463,7 @@ pub layer BadSafetyCode: SafetyCode {
 
 #[test]
 fn termination_respects_named_args_in_part_calls() {
-    let valid_src = r#"arcl 0.1.0
-
-pub part stage(count: u32, scale: f64) {
+    let valid_src = r#"pub part stage(count: u32, scale: f64) {
     if count > 0 {
         let next = stage(scale: scale, count: count - 1)
     }
@@ -506,9 +472,7 @@ pub part stage(count: u32, scale: f64) {
     let ok = compile_unit("named_ok", SemVer::new(0, 1, 0), &[("ok.arcl", valid_src)]);
     assert!(ok.is_ok(), "unexpected error: {ok:?}");
 
-    let invalid_src = r#"arcl 0.1.0
-
-pub part inf_stage(count: u32, other: u32) {
+    let invalid_src = r#"pub part inf_stage(count: u32, other: u32) {
     if count > 0 {
         let next = inf_stage(other: count - 1, count: count)
     }
@@ -523,9 +487,7 @@ pub part inf_stage(count: u32, other: u32) {
 
 #[test]
 fn check_call_matches_named_arguments_to_declared_params() {
-    let valid_src = r#"arcl 0.1.0
-
-pub fn energy(mass: mass, vel: velocity) -> energy {
+    let valid_src = r#"pub fn energy(mass: mass, vel: velocity) -> energy {
     0.5 * mass * vel * vel
 }
 
@@ -536,9 +498,7 @@ pub fn check_valid() -> energy {
     let ok = compile_unit("call_ok", SemVer::new(0, 1, 0), &[("ok.arcl", valid_src)]);
     assert!(ok.is_ok(), "unexpected error: {ok:?}");
 
-    let bad_src = r#"arcl 0.1.0
-
-pub fn energy(mass: mass, vel: velocity) -> energy {
+    let bad_src = r#"pub fn energy(mass: mass, vel: velocity) -> energy {
     0.5 * mass * vel * vel
 }
 
@@ -549,9 +509,7 @@ pub fn check_bad() -> energy {
     let err = compile_unit("call_bad", SemVer::new(0, 1, 0), &[("bad.arcl", bad_src)]);
     assert!(matches!(err, Err(CheckError::DimensionMismatch { op: "call", .. })));
 
-    let pipe_ok = r#"arcl 0.1.0
-
-pub fn mix(len: length, mass: mass, time: time) -> velocity {
+    let pipe_ok = r#"pub fn mix(len: length, mass: mass, time: time) -> velocity {
     len / time
 }
 
@@ -562,9 +520,7 @@ pub fn check_pipe_ok() -> velocity {
     let pok = compile_unit("pipe_ok", SemVer::new(0, 1, 0), &[("pok.arcl", pipe_ok)]);
     assert!(pok.is_ok(), "unexpected error: {pok:?}");
 
-    let pipe_bad = r#"arcl 0.1.0
-
-pub fn mix(len: length, mass: mass, time: time) -> velocity {
+    let pipe_bad = r#"pub fn mix(len: length, mass: mass, time: time) -> velocity {
     len / time
 }
 
@@ -578,10 +534,8 @@ pub fn check_pipe_bad() -> velocity {
 
 #[test]
 fn unit_decl_supports_negative_and_fractional_exponents() {
-    let src = r#"arcl 0.1.0
-
-unit WaveNumber = (1 m)^(-1)
-unit RootLength = (1 m)^(1/2)
+    let src = r#"type WaveNumber = (1 m)^(-1)
+type RootLength = (1 m)^(1/2)
 
 pub fn check_units() -> Bool {
     let k: WaveNumber = 2 / (1 m)

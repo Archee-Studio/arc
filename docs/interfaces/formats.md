@@ -2,24 +2,24 @@
 id: formats
 version: 0.1.0
 owns: [compiler/src/back/emit, pkg/cad, pkg/paper, pkg/sim, pkg/playground, std/norms]
-topics: [formats, codecs, import, export, emit, step, dxf, dwg, glb, gerber, spice, urdf, mjcf, gcode, nastran, gmsh, ansys, vtk, ifc]
+topics: [formats, codecs, import, export, emit, step, dxf, dwg, glb, gcode, nastran, gmsh, ansys, vtk]
 ---
 
 # Engineering Formats Atlas 0.1.0
 
-Arc maps engineering formats across physical-systems history (1956 MIT APT to `.air 0.1.0`) into one strict DAG: primary formats that drive fabrication, simulation, robotics, and review, alongside legacy, proprietary, and specialized formats. Every codec lives in a leaf `pkg/*` crate—never inside `core/sys`, `core/kernel`, or `compiler`.
+Arc maps engineering formats across physical-systems history (1956 MIT APT to `.air 0.1.0`) into one strict DAG: primary formats that drive fabrication, simulation, and review, alongside legacy, proprietary, and specialized formats. Every codec lives in a leaf `pkg/*` crate—never inside `core/sys`, `core/kernel`, or `compiler`.
 
 ## Three Operations
 
 - **`import`** (`arc import`) — translates an external file into `.arcl` / IR with an explicit `ImportReport` listing every entity imported and skipped (never silent loss); `--dry-run` summarizes container metadata without writing.
-- **`export`** (`arc export`) — writes or updates an external format for a downstream tool (`--in-place` preserves untouched foreign metadata).
+- **`into`** (`arc build --into FILE`) — writes or updates one external file for a downstream tool, format taken from its name.
 - **`emit`** (`arc build --emit`) — compiles deterministic, BLAKE3-stamped downstream views from `Air<Solved>` via `arc-sys` (`core/sys/src/fs`).
 
 ## Why One `.arcl` + `.air` Replaces Siloed Formats
 
 1. **Live physical truth vs dead snapshots.** Legacy CAD/EDA/CAM files freeze one numeric instance after equations, tolerances, and normative citations are thrown away. `.arcl` keeps SI-8 dimensions, `Interval<Q>` bounds, `per` citations, and `invariant`/`prop` proofs live in `.air 0.1.0` and compiles every format as a downstream view.
-2. **One multi-physics graph vs incompatible silos.** Mechanical B-Rep (STEP), circuits (SPICE/Gerber/IPC-2581), solvers (NASTRAN/ANSYS/Gmsh), robotics (URDF/MJCF/Modelica), and civil BIM (IFC) cannot share typed effort-flow ports. Arc links them in one conservation-checked graph with persistent BLAKE3 `TopoId`s.
-3. **Hot-Tier incremental linking vs monolithic rewrites.** Legacy containers force full-file reparses on any edit. `.air 0.1.0` splits public `seal_id` (`0x01..0x04`) from private bodies (`body_id`), delivering sub-millisecond incremental relinks and exact ECO diffs.
+2. **One multi-physics graph vs incompatible silos.** Mechanical B-Rep (STEP), machining (G-code) and solvers (NASTRAN/ANSYS/Gmsh) cannot share typed effort-flow ports. Arc links them in one conservation-checked graph with persistent BLAKE3 `TopoId`s.
+3. **Hot-Tier incremental linking vs monolithic rewrites.** Legacy containers force full-file reparses on any edit. `.air 0.1.0` splits public `seal_id` (`0x01..0x04`) from private bodies (`body_id`), delivering sub-millisecond incremental relinks.
 
 ## Domain Format Map
 
@@ -110,22 +110,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 
 `pkg/cad/src/cam` also includes sheet-metal unfolding (`sheet_metal` and `flat_pattern`), 2D `nesting`, and `trochoidal` clearing planners.
 
-### 6. Electronics, PCB Fabrication & EDA (`pkg/cad/src/ecad`)
-
-| Ext | Format / Spec | Era | Ops |
-| --- | --- | --- | --- |
-| **`.gbr`** | [Ucamco Gerber](https://www.ucamco.com/en/gerber) RS-274X / X2 | 1980 | `emit` |
-| **`.drl`, `.xln`** | Excellon NC Drill | 1979 | `emit` |
-| **`.kicad_pcb`, `.kicad_sch`** | [KiCad](https://www.kicad.org/) S-Expression | 2013 | `import+export+emit` |
-| **`.ipc2581`** | [IPC-2581](https://www.ipc2581.com/) Rev C Fab | 2004 | `import+emit` |
-| **`.cir`, `.sp`** | UC Berkeley SPICE Netlist | 1973 | `import+emit` |
-| `.odb`, `.tgz` | ODB++ PCB Manufacturing | 1995 | `bridge` |
-| `.edif` | EIA-548 Schematic Interchange | 1985 | `import` |
-| `.ibis` | IEEE 1497 I/O Buffer Model | 1993 | `import` |
-| `.s2p`, `.snp` | Touchstone RF S-Parameters | 1984 | `import` |
-| `.gds`, `.lef`, `.def` | Calma GDSII / IC Physical | 1971 | `import+emit` |
-
-### 7. CAE, FEA, CFD & Scientific Simulation (`pkg/sim`)
+### 6. CAE, FEA, CFD & Scientific Simulation (`pkg/sim`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -142,37 +127,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 
 `pkg/sim` pairs these adapters (`fea`, `calculix`, `mujoco`, `spice`, `solvers`) with a built-in pure-Rust quadratic tet solver (`c3d10`), structural FEA (`fea`), and modal frequency response (`modal_frf`).
 
-### 8. Robotics, Multibody Dynamics & Systems (`pkg/cad/src/robotics`)
-
-| Ext | Format / Spec | Era | Ops |
-| --- | --- | --- | --- |
-| **`.urdf`, `.xacro`** | [ROS URDF](https://wiki.ros.org/urdf) | 2009 | `import+emit` |
-| **`.mjcf`** | [MuJoCo](https://mujoco.readthedocs.io/) MJCF XML | 2012 | `emit` |
-| **`.sdf`** | [Open Robotics SDFormat](http://sdformat.org/) | 2011 | `import+emit` |
-| **`.mo`** | [Modelica](https://modelica.org/) Acausal DAE | 1997 | `import+emit` |
-| `.fmu` | FMI 2.0 / 3.0 Co-Simulation | 2010 | `emit` |
-| `.srdf` | MoveIt Semantic Robot | 2012 | `emit` |
-| `.slx`, `.mdl` | Simulink Block Diagrams | 1990 | `bridge` |
-| `.sysml` | OMG SysML v2 Systems | 2023 | `import+emit` |
-| `.mcap` | Foxglove / ROS 2 Telemetry | 2022 | `import` |
-| `.bvh`, `.trc` | Kinematic Motion Capture | 1995 | `import` |
-
-### 9. Civil, Architecture, BIM & Geospatial (`pkg/cad/src/bim`)
-
-| Ext | Format / Spec | Era | Ops |
-| --- | --- | --- | --- |
-| **`.ifc`** | [buildingSMART](https://www.buildingsmart.org/) ISO 16739 IFC4 | 1997 | `import+emit` |
-| `.rvt`, `.rfa` | Autodesk Revit BIM | 2000 | `bridge` |
-| `.bcf`, `.bcfzip` | BIM Collaboration Format | 2009 | `import+emit` |
-| `.gbxml` | Green Building Energy XML | 2000 | `import` |
-| `.citygml`, `.cityjson` | OGC 3D City Models | 2008 | `import+emit` |
-| `.landxml` | Civil Alignment & Grading | 2000 | `import` |
-| `.shp`, `.gpkg` | Esri Shapefile / OGC GeoPackage | 1998 | `import` |
-| `.geojson` | RFC 7946 Geospatial JSON | 2008 | `import+emit` |
-| `.kml`, `.kmz` | OGC Keyhole Markup | 2005 | `import` |
-| `.cobie` | NBIMS Facility Handover | 2007 | `emit` |
-
-### 10. IR, Compute, Proofs, BOM & Dossiers (`compiler/src/back/emit`)
+### 7. IR, Compute, Proofs, BOM & Dossiers (`compiler/src/back/emit`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -187,15 +142,15 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.lean` | [Lean 4](https://lean-lang.org/) Proof Certificates | 2021 | `emit` |
 | `.h5`, `.nc` | HDF5 / NetCDF Field Archives | 1989 | `import+emit` |
 
-### 11. Interactive Playground (`pkg/playground`)
+### 8. Interactive Playground (`pkg/playground`)
 
-`pkg/playground` embeds a self-contained, zero-CDN loopback HTTP server launched via `arc playground [FILE] [--port N] [--knobs DIR]` (default `127.0.0.1:4173`). It serves:
+`pkg/playground` embeds a self-contained, zero-CDN loopback HTTP server launched via `arc run [FILE] [--port N] [--knobs DIR]` (default `127.0.0.1:4173`). It serves:
 
 - **Viewer & Arc Texture:** interactive GLB scene with `Metal` and `CAD` modes, self-hosted typography, and toggleable Arc Texture surface rendering.
 - **Live agent-driven sliders:** discovers `.knobs.json` specs (editable by agents via MCP `arc_playground_knob` and listed via `arc_playground_list`) and rebuilds parametric previews on slider change.
 - **Loopback endpoints:** `GET /health`, `GET /knobs`, `GET /model`, `GET /live` (SSE reload), `POST /check`, `POST /full`, `POST /edges`, and `POST /glb`.
 
-### 12. Normative Standard Packs (`std/norms`, `std/src/norms.rs`)
+### 9. Normative Standard Packs (`std/norms`, `std/src/norms.rs`)
 
 `std/norms` lives inside `arc-std` (`std`) and ships 50 dated pure-`.arcl` standard-pack files behind explicit `NormRef` provenance citations, backed by `std/src/{crosswalk,materials,norms}.rs`:
 

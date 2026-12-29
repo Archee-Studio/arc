@@ -8,7 +8,6 @@ pub enum NormDomain {
     PipingPressure,
     Safety,
     Electrical,
-    Pcb,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,12 +36,6 @@ pub enum NormTopic {
     IpEnclosures,
     VoltageAndPower,
     BatteriesAndSensors,
-    PcbDesignAndDrc,
-    TraceAmpacity,
-    PcbFlex,
-    PcbHighSpeed,
-    PcbAssembly,
-    PcbClearanceAndCreepage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +57,6 @@ const ISO: NormPack = NormPack::Iso;
 const TCVN: NormPack = NormPack::Tcvn;
 const ASME: NormPack = NormPack::Asme;
 const IEC: NormPack = NormPack::Iec;
-const IPC: NormPack = NormPack::Ipc;
 
 const fn r(
     pack: NormPack,
@@ -164,12 +156,11 @@ const ENTRIES: &[CrosswalkEntry] = &[
         r(ASME, "ASME BPVC-VIII-1", "std/norms/asme/bpvc_viii.arcl", "ASME boiler and pressure vessel code"),
     ]),
     e(NormTopic::RobotSafety, NormDomain::Safety, &[
-        r(ISO, "ISO 10218-1", "std/norms/iso/robotics.arcl", "ISO industrial robot safety"),
         r(TCVN, "TCVN 13700", "std/norms/tcvn/bridges.arcl", "TCVN industrial robot safety"),
         r(ASME, "ANSI/RIA R15.06", "std/norms/asme/bridges.arcl", "ANSI/RIA industrial robot safety"),
     ]),
     e(NormTopic::MachineSafety, NormDomain::Safety, &[
-        r(ISO, "ISO 13849-1", "std/norms/iso/robotics_ext.arcl", "ISO safety-related control parts"),
+        r(ISO, "ISO 13849-1", "std/norms/iso/machine_safety.arcl", "ISO safety-related control parts"),
         r(TCVN, "TCVN 4244", "std/norms/tcvn/cranes_conveyors.arcl", "TCVN lifting equipment safety"),
         r(IEC, "IEC 60204-1", "std/norms/iec/machine_safety.arcl", "IEC electrical machine safety"),
     ]),
@@ -179,7 +170,6 @@ const ENTRIES: &[CrosswalkEntry] = &[
     ]),
     e(NormTopic::InsulationCoordination, NormDomain::Electrical, &[
         r(IEC, "IEC 60664-1", "std/norms/iec/insulation.arcl", "IEC insulation coordination"),
-        r(IPC, "IPC-2221B", "std/norms/ipc/clearance.arcl", "IPC PCB conductor spacing"),
     ]),
     e(NormTopic::IpEnclosures, NormDomain::Electrical, &[
         r(IEC, "IEC 60529", "std/norms/iec/enclosure_ip.arcl", "IEC enclosure ingress protection"),
@@ -190,24 +180,6 @@ const ENTRIES: &[CrosswalkEntry] = &[
     ]),
     e(NormTopic::BatteriesAndSensors, NormDomain::Electrical, &[
         r(IEC, "IEC 62133-2", "std/norms/iec/batteries_sensors.arcl", "IEC secondary cells and sensors"),
-    ]),
-    e(NormTopic::PcbDesignAndDrc, NormDomain::Pcb, &[
-        r(IPC, "IPC-7351B", "std/norms/ipc/land_patterns.arcl", "IPC land patterns and PCB design"),
-    ]),
-    e(NormTopic::TraceAmpacity, NormDomain::Pcb, &[
-        r(IPC, "IPC-2152", "std/norms/ipc/trace_ampacity.arcl", "IPC trace current-carrying capacity"),
-    ]),
-    e(NormTopic::PcbFlex, NormDomain::Pcb, &[
-        r(IPC, "IPC-2223", "std/norms/ipc/flex_bend.arcl", "IPC flexible board design"),
-    ]),
-    e(NormTopic::PcbHighSpeed, NormDomain::Pcb, &[
-        r(IPC, "IPC-2141A", "std/norms/ipc/high_speed_thermal.arcl", "IPC controlled impedance and thermal"),
-    ]),
-    e(NormTopic::PcbAssembly, NormDomain::Pcb, &[
-        r(IPC, "IPC-A-610H", "std/norms/ipc/assembly_soldering.arcl", "IPC electronic assembly acceptability"),
-    ]),
-    e(NormTopic::PcbClearanceAndCreepage, NormDomain::Pcb, &[
-        r(IPC, "IPC-2221B:2012", "std/norms/ipc/ipc.arcl", "IPC PCB clearance, creepage, and CTI rules"),
     ]),
 ];
 
@@ -278,7 +250,7 @@ mod tests {
     use crate::norms::{FIRST_CLASS_PACKS, NormPack, all, text};
 
     use super::{
-        ASME, IEC, IPC, ISO, NormDomain, NormTopic, TCVN, all_entries, equivalents, find_by_code,
+        ASME, IEC, ISO, NormDomain, NormTopic, TCVN, all_entries, equivalents, find_by_code,
         resolve, resolve_source, topics_in_domain, translate_code,
     };
 
@@ -324,7 +296,6 @@ mod tests {
             NormDomain::PipingPressure,
             NormDomain::Safety,
             NormDomain::Electrical,
-            NormDomain::Pcb,
         ];
         let mut total_topics = 0usize;
         for domain in domains {
@@ -351,10 +322,7 @@ mod tests {
             ("ASME Y14.3", ISO, "ISO 128-20"),
             ("ISO 1101", ASME, "ASME Y14.5"),
             ("ASME Y14.5", ISO, "ISO 1101"),
-            ("ISO 10218-1", TCVN, "TCVN 13700"),
             ("TCVN 13700", ASME, "ANSI/RIA R15.06"),
-            ("IEC 60664-1", IPC, "IPC-2221B"),
-            ("ipc-2221b", IEC, "IEC 60664-1"),
             ("IEC 61000-4-2", TCVN, "QCVN 09:2019"),
             ("QCVN 09:2019", IEC, "IEC 61000-4-2"),
         ];
@@ -382,9 +350,9 @@ mod tests {
         assert_eq!(find_by_code("   "), None);
         assert_eq!(find_by_code("UNKNOWN 999"), None);
         assert_eq!(translate_code("UNKNOWN 999", NormPack::Iso), None);
-        assert_eq!(resolve(NormTopic::TraceAmpacity, ISO), None);
-        assert_eq!(translate_code("IPC-2152", ASME), None);
-        assert_eq!(resolve_source(NormTopic::TraceAmpacity, ISO), None);
+        assert_eq!(resolve(NormTopic::BatteriesAndSensors, ISO), None);
+        assert_eq!(translate_code("IEC 62133-2", ASME), None);
+        assert_eq!(resolve_source(NormTopic::BatteriesAndSensors, ISO), None);
     }
 
     #[test]

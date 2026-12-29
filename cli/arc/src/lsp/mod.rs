@@ -5,6 +5,7 @@ mod format_ast;
 mod framing;
 mod hover;
 mod json;
+mod rename;
 mod semantic_catalog;
 mod semantic_help;
 mod semantic_scan;
@@ -30,7 +31,7 @@ pub use hover::{HoverInfo, hover_at_doc};
 pub use json::{JsonValue, parse_json};
 pub use semantic_help::{
     CAD_HINTS, CadHintDoc, DefinitionLocation, STD_MCAD_MODULES, STD_PAPER_MODULES,
-    STD_ROBOTICS_MODULES, StdModuleDoc,
+    StdModuleDoc,
 };
 pub use server::LspServer;
 pub use symbols::{OriginTag, ProvenanceInfo, SymbolEntry, SymbolIndex, SymbolKind};

@@ -112,7 +112,7 @@ mod tests {
     #[test]
     fn delegates_single_and_multifile_to_mcp_ast_classifier() -> Result<(), String> {
         let pure = classify_source_workload(
-            "arcl 0.1.0\nuse std.paper.sheet.{Cad}\npub part Drawing() {}\n",
+            "use std.paper.sheet.{Cad}\npub part Drawing() {}\n",
         );
         check(pure.max_dim == WorkloadDim::Dim2, "expected Dim2")?;
         check(pure.is_pure_2d_or_below(), "expected pure 2D")?;
@@ -124,11 +124,11 @@ mod tests {
         let fs = MemFs::from_entries(vec![
             (
                 "kit/entry.arcl".to_owned(),
-                b"arcl 0.1.0\nuse sub.gear.{Gear}\npub part Top() {}\n".to_vec(),
+                b"use sub.gear.{Gear}\npub part Top() {}\n".to_vec(),
             ),
             (
                 "kit/sub/gear.arcl".to_owned(),
-                b"arcl 0.1.0\nuse entry.{Top}\nuse std.mcad.shape.{Cylinder}\nuse std.paper.sheet.{Cad}\npub part Gear() {}\n".to_vec(),
+                b"use entry.{Top}\nuse std.mcad.shape.{Cylinder}\nuse std.paper.sheet.{Cad}\npub part Gear() {}\n".to_vec(),
             ),
         ])
         .map_err(|e| e.to_string())?;

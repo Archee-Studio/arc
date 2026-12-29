@@ -137,6 +137,6 @@ pub(crate) fn deprecated_cad_hint(
 pub(crate) fn deprecation_message(name: &str) -> Option<String> {
     let (since, into, note, _) = deprecated_cad_hint(name)?;
     Some(format!(
-        "cad.{name} is deprecated since {since}; use cad.{into} ({note}) \u{2014} run arc verify --fix"
+        "cad.{name} is deprecated since {since}; use cad.{into} ({note}) \u{2014} run arc check --fix"
     ))
 }

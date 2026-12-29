@@ -4,13 +4,13 @@ What we know is wrong or incomplete in Arc today. If you find something that is 
 
 ## Checks and proofs
 
-- A pass is not a substitute for engineering sign-off. Review every `assumed` provenance tag (`arc lint --strict-release`) and inspect the emitted drawings before cutting metal.
-- `arc prove` lowers bounded arithmetic inequalities (`<=`, `<`, `>=`, `>`, `+`, `-`, `*`, `/`, `^ 2`, `sqrt`, `min`, `max`) to outward-rounded interval branch-and-bound. Properties using function calls, enums, trig, or `let` blocks report `unsupported` instead of claiming a proof.
+- A pass is not a substitute for engineering sign-off. Review every `assumed` provenance tag (`arc check --strict-release`) and inspect the emitted drawings before cutting metal.
+- `arc test` lowers bounded arithmetic inequalities (`<=`, `<`, `>=`, `>`, `+`, `-`, `*`, `/`, `^ 2`, `sqrt`, `min`, `max`) to outward-rounded interval branch-and-bound. Properties using function calls, enums, trig, or `let` blocks report `unsupported` instead of claiming a proof.
 - Cross-file `ARC-L003` edition conflict checking and full AIR provenance DAG edges are still being expanded.
 
 ## Drawings
 
-- On dense sheets, the sign placer can occasionally allow a leader-vs-leader crossing; `arc gate --stage paper --json` reports exact `(x, y)` coordinates in `lint_2d.findings`.
+- On dense sheets, the sign placer can occasionally allow a leader-vs-leader crossing; `arc build --release --emit svg` reports the exact `(x, y)` of each refusal.
 - Always inspect a drawing visually before sending it to a workshop.
 
 ## Solvers

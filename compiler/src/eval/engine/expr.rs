@@ -62,12 +62,23 @@ impl Evaluator {
             let prev_hint = scope.next_child_hint.take();
             scope.visiting.insert(name.to_owned());
             scope.next_child_hint = Some(name.to_owned());
+            let nearer = scope
+                .active_layers
+                .split_off(scope.given_layers.min(scope.active_layers.len()));
             let result = self.eval_expr(scope, &expr);
+            scope.active_layers.extend(nearer);
             scope.next_child_hint = prev_hint;
             scope.visiting.remove(name);
             let value = result?;
             let _ = scope.memo.insert(name.to_owned(), value.clone());
             return Ok(value);
+        }
+        if scope.unknowns.contains_key(name) {
+            return Err(EvalError::Unsolved {
+                part: scope.path.clone(),
+                name: name.to_owned(),
+                why: "it is read before an equation settles it".to_owned(),
+            });
         }
         if let Some((layer, expr)) = self.lookup_layer_value(scope, name) {
             let visit_key = format!("layer::{}::{}::{name}", layer.home, layer.name);
@@ -126,9 +137,6 @@ impl Evaluator {
                 lower,
                 ..
             } => self.eval_asym_tolerance(scope, base, upper, lower),
-            Expr::Cast {
-                expr, target_unit, ..
-            } => self.eval_cast(scope, expr, target_unit),
             Expr::Anchor { target, anchor, .. } => self.eval_anchor(scope, target, anchor),
             Expr::Range {
                 start,
@@ -162,14 +170,6 @@ impl Evaluator {
                 body,
                 ..
             } => self.eval_for(scope, var, pattern.as_ref(), iter, filter.as_deref(), body),
-            Expr::Quantifier {
-                kind,
-                var,
-                iter,
-                filter,
-                body,
-                ..
-            } => self.eval_quantifier(scope, *kind, var, iter, filter.as_deref(), body),
             Expr::Fit { value, fit, .. } => {
                 let size = self.eval_expr(scope, value)?.as_qty()?;
                 Ok(Value::Fitted {
@@ -322,7 +322,7 @@ impl Evaluator {
                 Stmt::Expr { expr, .. } => {
                     let _ = self.eval_expr(&mut block_scope, expr)?;
                 }
-                Stmt::Invariant { expr, message, .. } => {
+                Stmt::Require { expr, message, .. } => {
                     let passed = self.eval_expr(&mut block_scope, expr)?.as_bool()?;
                     if !passed {
                         return Err(EvalError::InvariantFailed {
@@ -331,7 +331,6 @@ impl Evaluator {
                         });
                     }
                 }
-                Stmt::Eq { .. } | Stmt::Rel { .. } | Stmt::Connect { .. } | Stmt::Solve { .. } => {}
             }
         }
         if let Some(tail_expr) = tail {

@@ -1,17 +1,10 @@
 use crate::syntax::{
-    ConnectEndpoint, Expr, LayerBinding, Origin, OriginTarget, PartMember, Stmt, TraitField,
+    Expr, LayerBinding, Origin, OriginTarget, PartMember, Stmt, TraitField,
 };
 
 use crate::check::error::CheckError;
 use crate::check::resolve::SymbolTable;
 use crate::check::typeck::join::is_builtin_struct_target;
-
-fn validate_endpoint_refs(ep: &ConnectEndpoint, table: &SymbolTable) -> Result<(), CheckError> {
-    if let Some(ref idx) = ep.index {
-        validate_expr_refs(idx, table)?;
-    }
-    Ok(())
-}
 
 fn validate_origin_refs(origin: Option<&Origin>, table: &SymbolTable) -> Result<(), CheckError> {
     let Some(o) = origin else {
@@ -30,9 +23,6 @@ fn validate_origin_refs(origin: Option<&Origin>, table: &SymbolTable) -> Result<
 }
 
 pub(crate) fn validate_references(table: &SymbolTable) -> Result<(), CheckError> {
-    for entry in table.units.values() {
-        validate_expr_refs(&entry.decl.value, table)?;
-    }
     for entry in table.ports.values() {
         for f in &entry.decl.fields {
             if let Some(ref d) = f.default {
@@ -62,9 +52,7 @@ pub(crate) fn validate_references(table: &SymbolTable) -> Result<(), CheckError>
             validate_origin_refs(c.origin.as_ref(), table)?;
             validate_expr_refs(&c.expr, table)?;
         }
-        if let Some(ref dec) = entry.decl.decreases {
-            validate_expr_refs(dec, table)?;
-        }
+        validate_origin_refs(entry.decl.origin.as_ref(), table)?;
         validate_part_member_refs(&entry.decl.members, table)?;
     }
     for entry in table.fns.values() {
@@ -76,6 +64,7 @@ pub(crate) fn validate_references(table: &SymbolTable) -> Result<(), CheckError>
         }
     }
     for entry in table.traits.values() {
+        validate_origin_refs(entry.decl.origin.as_ref(), table)?;
         for f in &entry.decl.fields {
             if let TraitField::Method {
                 params,
@@ -103,6 +92,7 @@ pub(crate) fn validate_references(table: &SymbolTable) -> Result<(), CheckError>
                 span: entry.decl.trait_path.span,
             });
         }
+        validate_origin_refs(entry.decl.origin.as_ref(), table)?;
         for b in &entry.decl.bindings {
             match b {
                 LayerBinding::Value { value, .. } => validate_expr_refs(value, table)?,
@@ -110,28 +100,13 @@ pub(crate) fn validate_references(table: &SymbolTable) -> Result<(), CheckError>
             }
         }
     }
-    for entry in table.invariants.values() {
-        validate_origin_refs(entry.decl.origin.as_ref(), table)?;
-        validate_expr_refs(&entry.decl.body, table)?;
-    }
-    for entry in table.props.values() {
-        validate_origin_refs(entry.decl.origin.as_ref(), table)?;
-        for p in &entry.decl.params {
+    for (_, test) in &table.tests {
+        validate_origin_refs(test.origin.as_ref(), table)?;
+        for p in &test.params {
             if let Some(ref d) = p.domain {
                 validate_expr_refs(d, table)?;
             }
         }
-        validate_expr_refs(&entry.decl.body, table)?;
-    }
-    for entry in table.specs.values() {
-        validate_origin_refs(entry.decl.header_origin.as_ref(), table)?;
-        validate_origin_refs(entry.decl.origin.as_ref(), table)?;
-        for inv in &entry.decl.invariants {
-            validate_origin_refs(inv.origin.as_ref(), table)?;
-            validate_expr_refs(&inv.expr, table)?;
-        }
-    }
-    for (_, test) in &table.tests {
         for s in &test.body {
             validate_stmt_refs(s, table)?;
         }
@@ -161,9 +136,7 @@ fn validate_fn_refs(decl: &crate::syntax::FnDecl, table: &SymbolTable) -> Result
         validate_origin_refs(c.origin.as_ref(), table)?;
         validate_expr_refs(&c.expr, table)?;
     }
-    if let Some(ref dec) = decl.decreases {
-        validate_expr_refs(dec, table)?;
-    }
+    validate_origin_refs(decl.origin.as_ref(), table)?;
     validate_expr_refs(&decl.body, table)
 }
 
@@ -189,38 +162,16 @@ fn validate_part_member_refs(members: &[PartMember], table: &SymbolTable) -> Res
                 validate_origin_refs(origin.as_ref(), table)?;
                 validate_expr_refs(value, table)?;
             }
-            PartMember::Solve { domain, guess, .. } => {
+            PartMember::Unknown { domain, origin, .. } => {
                 if let Some(d) = domain {
                     validate_expr_refs(d, table)?;
                 }
-                if let Some(g) = guess {
-                    validate_expr_refs(g, table)?;
-                }
+                validate_origin_refs(origin.as_ref(), table)?;
             }
-            PartMember::Eq {
-                lhs, rhs, within, ..
-            } => {
-                validate_expr_refs(lhs, table)?;
-                validate_expr_refs(rhs, table)?;
-                if let Some(w) = within {
-                    validate_expr_refs(w, table)?;
-                }
-            }
-            PartMember::Minimize {
-                expr, condition, ..
-            }
-            | PartMember::Maximize {
-                expr, condition, ..
-            } => {
-                validate_expr_refs(expr, table)?;
-                if let Some(c) = condition {
-                    validate_expr_refs(c, table)?;
-                }
-            }
-            PartMember::Rel { expr, .. } | PartMember::Expr { expr, .. } => {
+            PartMember::Expr { expr, .. } => {
                 validate_expr_refs(expr, table)?;
             }
-            PartMember::Invariant { expr, origin, .. } => {
+            PartMember::Require { expr, origin, .. } => {
                 validate_origin_refs(origin.as_ref(), table)?;
                 validate_expr_refs(expr, table)?;
             }
@@ -247,21 +198,6 @@ fn validate_part_member_refs(members: &[PartMember], table: &SymbolTable) -> Res
                     }
                 }
             }
-            PartMember::Case { members, .. } => {
-                validate_part_member_refs(members, table)?;
-            }
-            PartMember::Sweep {
-                range,
-                step,
-                members,
-                ..
-            } => {
-                validate_expr_refs(range, table)?;
-                if let Some(s) = step {
-                    validate_expr_refs(s, table)?;
-                }
-                validate_part_member_refs(members, table)?;
-            }
             PartMember::If {
                 cond,
                 then_members,
@@ -271,12 +207,6 @@ fn validate_part_member_refs(members: &[PartMember], table: &SymbolTable) -> Res
                 validate_expr_refs(cond, table)?;
                 validate_part_member_refs(then_members, table)?;
                 validate_part_member_refs(else_members, table)?;
-            }
-            PartMember::Connect { from, targets, .. } => {
-                validate_endpoint_refs(from, table)?;
-                for t in targets {
-                    validate_endpoint_refs(t, table)?;
-                }
             }
         }
     }
@@ -289,36 +219,10 @@ fn validate_stmt_refs(stmt: &Stmt, table: &SymbolTable) -> Result<(), CheckError
             validate_origin_refs(origin.as_ref(), table)?;
             validate_expr_refs(value, table)
         }
-        Stmt::Eq {
-            lhs, rhs, within, ..
-        } => {
-            validate_expr_refs(lhs, table)?;
-            validate_expr_refs(rhs, table)?;
-            if let Some(w) = within {
-                validate_expr_refs(w, table)?;
-            }
-            Ok(())
-        }
-        Stmt::Rel { expr, .. } | Stmt::Expr { expr, .. } => validate_expr_refs(expr, table),
-        Stmt::Invariant { expr, origin, .. } => {
+        Stmt::Expr { expr, .. } => validate_expr_refs(expr, table),
+        Stmt::Require { expr, origin, .. } => {
             validate_origin_refs(origin.as_ref(), table)?;
             validate_expr_refs(expr, table)
-        }
-        Stmt::Solve { domain, guess, .. } => {
-            if let Some(d) = domain {
-                validate_expr_refs(d, table)?;
-            }
-            if let Some(g) = guess {
-                validate_expr_refs(g, table)?;
-            }
-            Ok(())
-        }
-        Stmt::Connect { from, targets, .. } => {
-            validate_endpoint_refs(from, table)?;
-            for t in targets {
-                validate_endpoint_refs(t, table)?;
-            }
-            Ok(())
         }
     }
 }
@@ -377,7 +281,6 @@ fn validate_expr_refs(expr: &Expr, table: &SymbolTable) -> Result<(), CheckError
         }
         Expr::Unary { expr: inner, .. }
         | Expr::Fit { value: inner, .. }
-        | Expr::Cast { expr: inner, .. }
         | Expr::Anchor { target: inner, .. }
         | Expr::Field { target: inner, .. }
         | Expr::Paren { inner, .. }
@@ -463,9 +366,6 @@ fn validate_expr_refs(expr: &Expr, table: &SymbolTable) -> Result<(), CheckError
             Ok(())
         }
         Expr::For {
-            iter, filter, body, ..
-        }
-        | Expr::Quantifier {
             iter, filter, body, ..
         } => {
             validate_expr_refs(iter, table)?;

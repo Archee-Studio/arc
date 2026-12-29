@@ -1,4 +1,5 @@
 mod infer;
+mod layer;
 mod schema;
 mod tables;
 
@@ -13,6 +14,7 @@ pub(crate) use crate::layout::rules::standard::infer::{
     ChainError, PaperKind, Projection, StandardId, StandardProvenance, StandardSignals, UnitSystem,
     infer, resolve_chain_from,
 };
+pub(crate) use crate::layout::rules::standard::layer::told;
 use crate::layout::rules::standard::schema::{STANDARDS, lookup_spec, suggest};
 
 pub(crate) use crate::ink::figure::{Figure, decimals};
@@ -24,7 +26,15 @@ use crate::layout::rules::wrap::{merge_sheet_cad, sheet_hint};
 const FIRST: &str = "ISO";
 const PLAIN: &str = "Continuous";
 
-static READY: LazyLock<BTreeMap<&'static str, Value>> = LazyLock::new(tables::tables);
+static READY: LazyLock<BTreeMap<&'static str, Value>> = LazyLock::new(|| {
+    let mut all = tables::tables();
+    for (code, drafted) in &*layer::KNOWN {
+        if let Some(own) = all.get_mut(code.as_str()) {
+            *own = laid(own, drafted);
+        }
+    }
+    all
+});
 
 static USUAL: LazyLock<Look> = LazyLock::new(|| {
     let first = READY.get(FIRST);

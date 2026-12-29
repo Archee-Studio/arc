@@ -16,18 +16,14 @@ fn check_err(pkg: &str, sources: &[(&str, &str)]) -> CheckError {
 
 #[test]
 fn affine_temperature_add_fails() {
-    let src = r#"arcl 0.1.0
-
-pub part p() {
+    let src = r#"pub part p() {
     let bad = 20 degC + 20 degC
 }
 "#;
     let err = check_err("affine_add", &[("main.arcl", src)]);
     assert!(matches!(err, CheckError::TypeMismatch { .. }));
 
-    let annot_src = r#"arcl 0.1.0
-
-pub part p() {
+    let annot_src = r#"pub part p() {
     let a: Temperature = 20 degC
     let b: Temperature = 25 degC
     let bad = a + b
@@ -39,9 +35,7 @@ pub part p() {
 
 #[test]
 fn affine_temperature_mul_div_pow_neg_fail() {
-    let mul_src = r#"arcl 0.1.0
-
-pub part p() {
+    let mul_src = r#"pub part p() {
     let bad = 20 degC * 2
 }
 "#;
@@ -50,9 +44,7 @@ pub part p() {
         CheckError::TypeMismatch { .. }
     ));
 
-    let lmul_src = r#"arcl 0.1.0
-
-pub part p() {
+    let lmul_src = r#"pub part p() {
     let bad = 2 * 20 degC
 }
 "#;
@@ -61,9 +53,7 @@ pub part p() {
         CheckError::TypeMismatch { .. }
     ));
 
-    let div_src = r#"arcl 0.1.0
-
-pub part p() {
+    let div_src = r#"pub part p() {
     let bad = 20 degC / 2
 }
 "#;
@@ -72,9 +62,7 @@ pub part p() {
         CheckError::TypeMismatch { .. }
     ));
 
-    let pow_unit_src = r#"arcl 0.1.0
-
-pub part p() {
+    let pow_unit_src = r#"pub part p() {
     let bad = 20 degC ^ 2
 }
 "#;
@@ -83,9 +71,7 @@ pub part p() {
         CheckError::UnknownUnit { .. }
     ));
 
-    let pow_src = r#"arcl 0.1.0
-
-pub part p() {
+    let pow_src = r#"pub part p() {
     let t = 20 degC
     let bad = t ^ 2
 }
@@ -95,9 +81,7 @@ pub part p() {
         CheckError::TypeMismatch { .. }
     ));
 
-    let neg_src = r#"arcl 0.1.0
-
-pub part p() {
+    let neg_src = r#"pub part p() {
     let t = 20 degC
     let bad = -t
 }
@@ -107,9 +91,7 @@ pub part p() {
         CheckError::TypeMismatch { .. }
     ));
 
-    let sub_from_linear_src = r#"arcl 0.1.0
-
-pub part p() {
+    let sub_from_linear_src = r#"pub part p() {
     let bad = 5 K - 20 degC
 }
 "#;
@@ -121,9 +103,7 @@ pub part p() {
 
 #[test]
 fn affine_temperature_diff_shift_and_compare_succeed() {
-    let src = r#"arcl 0.1.0
-
-pub part p() {
+    let src = r#"pub part p() {
     let delta = 20 degC - 10 degC
     let doubled_delta = delta * 2
     let shifted = 20 degC + 5 K
@@ -131,10 +111,10 @@ pub part p() {
     let cooled = shifted - 2 K
     let neg_lit = -30 degC
     let t_ann: Temperature = cooled
-    invariant doubled_delta > 0 K
-    invariant shifted_rev > neg_lit
-    invariant t_ann >= 20 degC
-    invariant 20 degC > 10 degC
+    require doubled_delta > 0 K
+    require shifted_rev > neg_lit
+    require t_ann >= 20 degC
+    require 20 degC > 10 degC
 }
 "#;
     check_ok("affine_ok", &[("main.arcl", src)]);
@@ -142,9 +122,7 @@ pub part p() {
 
 #[test]
 fn affine_temperature_shift_stays_affine() {
-    let src = r#"arcl 0.1.0
-
-pub part p() {
+    let src = r#"pub part p() {
     let shifted = 20 degC + 5 K
     let bad = shifted * 2
 }

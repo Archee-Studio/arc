@@ -30,7 +30,7 @@ fn assert_qty(val: &Value, expected_base: f64, expected_dims: Dims, eps: f64) {
 
 #[test]
 fn polymorphic_linear_zero_comparisons_and_arithmetic() {
-    let empty = "arcl 0.1.0\n";
+    let empty = "";
     assert_eq!(eval_ok(empty, "0 N == 0"), Value::Bool(true));
     assert_eq!(eval_ok(empty, "0 == 0 N"), Value::Bool(true));
     assert_eq!(eval_ok(empty, "10 N == 0"), Value::Bool(false));
@@ -60,7 +60,7 @@ fn polymorphic_linear_zero_comparisons_and_arithmetic() {
 
 #[test]
 fn factored_units_scale_ranges_lists_and_nested_coords() {
-    let empty = "arcl 0.1.0\n";
+    let empty = "";
     let flow = eval_ok(empty, "38..46 kg/s");
     assert!(matches!(
         flow,
@@ -123,8 +123,6 @@ fn factored_units_scale_ranges_lists_and_nested_coords() {
 #[test]
 fn grouped_join_and_inline_placed_expr_evaluate() {
     let src = r#"//! Ergonomic syntax eval fixture.
-arcl 0.1.0
-
 part ring(tall: Length) {
     height = tall
 }
@@ -174,7 +172,7 @@ part housing() {
 
 #[test]
 fn exact_rationals_and_rational_powers() {
-    let empty = "arcl 0.1.0\n";
+    let empty = "";
     assert_eq!(
         eval_ok(empty, "10 / 3"),
         Value::Rational { num: 10, den: 3 }
@@ -285,7 +283,7 @@ fn exact_rationals_and_rational_powers() {
 
 #[test]
 fn builtin_constants_and_si8_math_functions() {
-    let empty = "arcl 0.1.0\n";
+    let empty = "";
     let pi = core::f64::consts::PI;
     let tau = core::f64::consts::TAU;
     let e = core::f64::consts::E;

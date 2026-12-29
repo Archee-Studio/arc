@@ -17,7 +17,7 @@ One pure compiler crate (`arc-compiler`) organized into `front/`, `mid/`, and `b
 | 2. Store & Query | `compiler/src/cache` (re-exported as `session`) | `~/.cache/arc/0.1.0/` BLAKE3 store, `Stage<R>` red-green early cutoff | [Salsa](https://salsa-rs.github.io/salsa/), [Blood](https://github.com/anomalyco/blood) |
 | 3. Provenance | `compiler/src/provenance` | `given`/`measured`/`assumed`/`per` `NormRef` DAG, `0x15` codec | [W3C PROV](https://www.w3.org/TR/prov-dm/), [RFC 5141](https://www.rfc-editor.org/rfc/rfc5141) |
 | 4. Resolve & Check | `compiler/src/resolve`, `compiler/src/check` | Symbols, ports, recursive termination, SI-8, refinements, `needs`/`provide` | [Flux](https://arxiv.org/abs/2207.04034), [Koka](https://dl.acm.org/doi/10.1145/3473576) |
-| 5. Lint | `compiler/src/lint` | Static rules (`ARC-L001`..`ARC-L008`), rewrites, ratchets | — |
+| 5. Lint | `compiler/src/lint` | Static rules (`ARC-L002`..`ARC-L008`), rewrites, ratchets | — |
 | 6. Eval & Air | `compiler/src/eval`, `compiler/src/air` | Evaluate & lower checked HIR -> sealed `Air<Unit>` (`.air` 0.1.0) | [MLIR Bytecode](https://mlir.llvm.org/docs/BytecodeFormat/) |
 | 7. Link | `compiler/src/link` | Hot-Tier linking, port conservation nets, ICF -> `Air<Linked>` | [ThinLTO](https://research.google/pubs/thinlto-scalable-and-incremental-lto/), [mold](https://github.com/rui314/mold) |
 | 8. Solve & Sim | `compiler/src/solve` (+ `pkg/sim`) | BLT causalization, 2D `gcs`, optimization (`opt`), Monte Carlo stackup (`stackup_mc`), multi-physics fixed point -> `Air<Solved>` | [Rumoca](https://arxiv.org/abs/2606.14998) |
@@ -33,6 +33,6 @@ One pure compiler crate (`arc-compiler`) organized into `front/`, `mid/`, and `b
 ## CLI Surface (`cli/arc`, `cli/dev`)
 
 - **Project:** `arc new`, `arc load`, `arc pkg`, `arc cache`, `arc fmt`, `arc doc`
-- **Verify:** `arc check`, `arc test`, `arc prove`, `arc verify`, `arc lint`, `arc rewrite`
-- **Build & Inspect:** `arc build [--emit ...]`, `arc gate`, `arc playground`, `arc map`, `arc show`, `arc diff`, `arc import`, `arc export`, `arc lsp`, `arc mcp`
+- **Verify:** `arc check`, `arc test`
+- **Build & Inspect:** `arc build [--emit ...]`, `arc run`, `arc show`, `arc diff`, `arc import`, `arc lsp`, `arc mcp`
 - **Dev tooling (`cli/dev`):** `arc-dev audit-size --staged`, `gen-sig`, `check-docs`, `check-examples`

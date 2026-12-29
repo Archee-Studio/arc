@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 
 use arc_compiler::syntax::{
-    Contract, EnumDecl, File, FnDecl, InvariantDecl, Item, ItemKind, LayerDecl, Param, PartDecl,
-    PortDecl, PropDecl, SpecDecl, TraitDecl, TraitField, TypeDecl, TypeParam, UnitDecl,
+    Contract, EnumDecl, File, FnDecl, Item, ItemKind, LayerDecl, NeedsClause, Param, PartDecl,
+    PortDecl, TraitDecl, TraitField, TypeDecl, TypeParam,
 };
 
 use crate::mcp::sig_fmt::{
     collect_item_norm_refs, collect_part_sig_details, extract_unit_hint, format_path,
-    push_compact_expr, push_inline_origin, push_norm_texts, push_type,
+    push_inline_origin, push_norm_texts, push_type,
 };
 
 pub(crate) struct SigReport {
@@ -52,12 +52,8 @@ fn format_pub_item(item: &Item) -> Option<String> {
         ItemKind::Port(d) => Some(format_port_sig(d)),
         ItemKind::Type(d) => Some(format_type_sig(d)),
         ItemKind::Enum(d) => Some(format_enum_sig(d)),
-        ItemKind::Unit(d) => Some(format_unit_sig(d)),
         ItemKind::Trait(d) => Some(format_trait_sig(d)),
         ItemKind::Layer(d) => Some(format_layer_sig(d)),
-        ItemKind::Invariant(d) => Some(format_invariant_sig(d)),
-        ItemKind::Prop(d) => Some(format_prop_sig(d)),
-        ItemKind::Spec(d) => Some(format_spec_sig(d)),
         ItemKind::Use(_) | ItemKind::Package(_) | ItemKind::Workspace(_) | ItemKind::Test(_) => {
             None
         }
@@ -72,6 +68,10 @@ fn format_part_sig(d: &PartDecl) -> String {
     let mut ports = Vec::new();
     let mut part_norms = BTreeSet::new();
     collect_part_sig_details(&d.members, &mut ports, &mut part_norms);
+    if let Some(ref org) = d.origin {
+        push_norm_texts(org, &mut part_norms);
+    }
+    push_needs(&mut out, d.needs.as_ref());
     if !ports.is_empty() {
         out.push_str(" { ");
         out.push_str(&ports.join(", "));
@@ -95,6 +95,10 @@ fn format_fn_sig(d: &FnDecl) -> String {
         out.push_str(" -> ");
         push_type(&mut out, ret);
     }
+    if let Some(ref org) = d.origin {
+        push_inline_origin(&mut out, org);
+    }
+    push_needs(&mut out, d.needs.as_ref());
     push_contract_norms(&mut out, &d.contracts);
     out
 }
@@ -140,10 +144,6 @@ fn format_enum_sig(d: &EnumDecl) -> String {
     out
 }
 
-fn format_unit_sig(d: &UnitDecl) -> String {
-    format!("pub unit {}", d.name)
-}
-
 fn format_trait_sig(d: &TraitDecl) -> String {
     let mut out = String::from("pub trait ");
     out.push_str(&d.name);
@@ -185,60 +185,13 @@ fn format_layer_sig(d: &LayerDecl) -> String {
     format!("pub layer {}: {}", d.name, format_path(&d.trait_path))
 }
 
-fn format_invariant_sig(d: &InvariantDecl) -> String {
-    let mut out = String::from("pub invariant ");
-    out.push_str(&d.name);
-    push_params(&mut out, &d.params);
-    if let Some(ref org) = d.origin {
-        push_inline_origin(&mut out, org);
+fn push_needs(out: &mut String, needs: Option<&NeedsClause>) {
+    if let Some(clause) = needs {
+        let names: Vec<String> = clause.items.iter().map(format_path).collect();
+        out.push_str(" needs { ");
+        out.push_str(&names.join(", "));
+        out.push_str(" }");
     }
-    out
-}
-
-fn format_prop_sig(d: &PropDecl) -> String {
-    let mut out = String::from("pub prop ");
-    out.push_str(&d.name);
-    out.push('(');
-    for (idx, param) in d.params.iter().enumerate() {
-        if idx > 0 {
-            out.push_str(", ");
-        }
-        out.push_str(&param.name);
-        out.push_str(": ");
-        push_type(&mut out, &param.ty);
-        if let Some(ref dom) = param.domain {
-            out.push_str(" in ");
-            push_compact_expr(&mut out, dom);
-        }
-    }
-    out.push(')');
-    if let Some(ref org) = d.origin {
-        push_inline_origin(&mut out, org);
-    }
-    out
-}
-
-fn format_spec_sig(d: &SpecDecl) -> String {
-    let mut out = String::from("pub spec ");
-    out.push_str(&d.name);
-    let mut refs = BTreeSet::new();
-    if let Some(ref org) = d.header_origin {
-        push_norm_texts(org, &mut refs);
-    }
-    if let Some(ref org) = d.origin {
-        push_norm_texts(org, &mut refs);
-    }
-    for inv in &d.invariants {
-        if let Some(ref org) = inv.origin {
-            push_norm_texts(org, &mut refs);
-        }
-    }
-    for r in refs {
-        out.push_str(" per \"");
-        out.push_str(&r);
-        out.push('"');
-    }
-    out
 }
 
 fn push_type_params(out: &mut String, params: &[TypeParam]) {

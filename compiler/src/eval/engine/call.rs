@@ -1,4 +1,4 @@
-use crate::syntax::{Expr, FnDecl, InvariantDecl, MatchArm, Param, Pattern, QuantifierKind};
+use crate::syntax::{Expr, FnDecl, MatchArm, Param, Pattern};
 use arc_kernel::units::Quantity;
 
 use crate::eval::env::{LayerRef, Scope};
@@ -43,7 +43,9 @@ impl Evaluator {
                 if let Expr::Ident {
                     name: layer_name, ..
                 } = target.as_ref()
-                    && let Some(layer) = self.active_layer(scope, layer_name)
+                    && let Some(layer) = self
+                        .active_layer(scope, layer_name)
+                        .or_else(|| self.layer_offering(scope, layer_name))
                     && let Some(method) = self.layer_method(&layer, name)
                 {
                     let args = bind_args(name, &method.params, args, arg_names)?;
@@ -86,10 +88,6 @@ impl Evaluator {
         if let Some((home, fn_decl)) = self.find_fn(scope.home, name) {
             let args = bind_args(name, &fn_decl.params, args, arg_names)?;
             return self.call_bound(scope, home, None, &fn_decl, args);
-        }
-        if let Some((home, inv_decl)) = self.find_invariant(scope.home, name) {
-            let args = bind_args(name, &inv_decl.params, args, arg_names)?;
-            return self.call_invariant_bound(scope, home, &inv_decl, args);
         }
         if let Some((home, part_decl)) = self.find_part(scope.home, name) {
             let args = bind_args(name, &part_decl.params, args, arg_names)?;
@@ -172,22 +170,10 @@ impl Evaluator {
         decl: &FnDecl,
         args: Vec<Option<Value>>,
     ) -> Result<Value, EvalError> {
+        self.meet_needs(caller, home, &decl.name, decl.needs.as_ref())?;
         let mut fn_scope =
             self.prepare_call_scope(caller, home, pinned, &decl.name, &decl.params, args)?;
         self.eval_expr(&mut fn_scope, &decl.body)
-    }
-
-    pub(crate) fn call_invariant_bound(
-        &mut self,
-        caller: &Scope,
-        home: usize,
-        decl: &InvariantDecl,
-        args: Vec<Option<Value>>,
-    ) -> Result<Value, EvalError> {
-        let mut inv_scope =
-            self.prepare_call_scope(caller, home, None, &decl.name, &decl.params, args)?;
-        let passed = self.eval_expr(&mut inv_scope, &decl.body)?.as_bool()?;
-        Ok(Value::Bool(passed))
     }
 
     pub(crate) fn eval_match(
@@ -313,43 +299,6 @@ impl Evaluator {
         }
         scope.next_child_hint = prev_hint;
         Ok(Value::List(results))
-    }
-
-    pub(crate) fn eval_quantifier(
-        &mut self,
-        scope: &mut Scope,
-        kind: QuantifierKind,
-        var: &str,
-        iter: &Expr,
-        filter: Option<&Expr>,
-        body: &Expr,
-    ) -> Result<Value, EvalError> {
-        let prev_hint = scope.next_child_hint.take();
-        let items = self.collect_iter_items(scope, iter)?;
-        for item in items {
-            self.tick()?;
-            let mut iter_scope = scope.clone();
-            let _ = iter_scope.locals.insert(var.to_owned(), item);
-            if let Some(filter_expr) = filter
-                && !self.eval_expr(&mut iter_scope, filter_expr)?.as_bool()?
-            {
-                continue;
-            }
-            let cond = self.eval_expr(&mut iter_scope, body)?.as_bool()?;
-            match kind {
-                QuantifierKind::Forall if !cond => {
-                    scope.next_child_hint = prev_hint;
-                    return Ok(Value::Bool(false));
-                }
-                QuantifierKind::Exists if cond => {
-                    scope.next_child_hint = prev_hint;
-                    return Ok(Value::Bool(true));
-                }
-                _ => {}
-            }
-        }
-        scope.next_child_hint = prev_hint;
-        Ok(Value::Bool(matches!(kind, QuantifierKind::Forall)))
     }
 }
 

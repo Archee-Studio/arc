@@ -125,42 +125,6 @@ impl Evaluator {
         )?)?))
     }
 
-    pub(crate) fn eval_cast(
-        &mut self,
-        scope: &mut Scope,
-        expr: &Expr,
-        target_unit: &UnitExpr,
-    ) -> Result<Value, EvalError> {
-        let prev_hint = scope.next_child_hint.take();
-        let val = self.eval_expr(scope, expr);
-        scope.next_child_hint = prev_hint;
-        let val = val?;
-        let unit_str = unit_expr_to_string(target_unit);
-        let unit = parse_unit(&unit_str)?;
-        let qty = match val {
-            Value::Qty(q) => q,
-            Value::Int(n) => Quantity::dimensionless(i64_to_f64(n)?)?,
-            Value::Rational { num, den } => Quantity::dimensionless(rational_to_f64(num, den)?)?,
-            other => {
-                return Err(EvalError::TypeMismatch {
-                    expected: "quantity or int",
-                    actual: other.kind_name(),
-                });
-            }
-        };
-        if qty.dims != unit.dims {
-            return Err(EvalError::Unit(UnitError::DimensionMismatch {
-                expected: unit.dims,
-                actual: qty.dims,
-            }));
-        }
-        Ok(Value::Qty(Quantity::new(
-            qty.base,
-            qty.dims,
-            unit.is_affine(),
-        )?))
-    }
-
     pub(crate) fn eval_factored_unit(
         &mut self,
         scope: &mut Scope,
@@ -258,7 +222,9 @@ impl Evaluator {
             if self.has_variant(scope.home, target_name, name) {
                 return Ok(Value::Variant(name.to_owned()));
             }
-            if let Some(layer) = self.active_layer(scope, target_name)
+            if let Some(layer) = self
+                .active_layer(scope, target_name)
+                .or_else(|| self.layer_offering(scope, target_name))
                 && let Some(expr) = self.layer_value(&layer, name)
             {
                 let visit_key = format!("layer::{}::{}::{name}", layer.home, layer.name);

@@ -52,10 +52,6 @@ pub enum DriveError {
     Paper(#[from] arc_paper::PaperError),
     #[error("cam error: {0}")]
     Cam(#[from] arc_cad::cam::CamError),
-    #[error("pcb error: {0}")]
-    Pcb(#[from] arc_cad::ecad::pcb::PcbError),
-    #[error("robot error: {0}")]
-    Robot(#[from] arc_cad::robotics::RoboticsError),
     #[error("provenance error: {0}")]
     Provenance(#[from] arc_compiler::provenance::ProvenanceError),
     #[error("unit error: {0}")]
@@ -95,8 +91,6 @@ impl DriveError {
             | Self::Zoom(_)
             | Self::Paper(_)
             | Self::Cam(_)
-            | Self::Pcb(_)
-            | Self::Robot(_)
             | Self::Provenance(_)
             | Self::Unit(_) => EXIT_FAIL,
         }

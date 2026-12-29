@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use calc.duty.{Duty}
 
 use choices.{Choices}
@@ -59,8 +57,8 @@ pub part WormHelicalReducer(duty: Duty, choices: Choices) {
         left = 0
         front = -6 mm
     }
-    invariant layout.oil_low < layout.oil_high, "oil_bath_band"
-    invariant layout.body_width > 0 mm && layout.boss3_x > layout.boss2_x, "housing_span"
+    require layout.oil_low < layout.oil_high, "oil_bath_band"
+    require layout.body_width > 0 mm && layout.boss3_x > layout.boss2_x, "housing_span"
     let lug_x0 = layout.lug_bolt_x[0]
     let lug_x1 = layout.lug_bolt_x[1]
     let lug_x2 = layout.lug_bolt_x[2]

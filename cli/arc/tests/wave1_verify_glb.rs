@@ -23,9 +23,7 @@ fn glb_json_chunk(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes.get(start..end).unwrap_or(&[])).into_owned()
 }
 
-const CRANK_ROD_PISTON_CLASH: &str = r#"arcl 0.1.0
-
-pub part SliderCrank() {
+const CRANK_ROD_PISTON_CLASH: &str = r#"pub part SliderCrank() {
     let crank_radius = 45 mm
     let rod_length = 150 mm
     let block_body = extrude(profile: [[100, 60], [170, 60], [170, 120], [100, 120]] mm, height: 60 mm, material: "GX15", finish: "cast")
@@ -47,22 +45,18 @@ pub part SliderCrank() {
         axis = [0, 1, 0]
         range = [0, 90] mm
     }
-    invariant true, "valid"
+    require true, "valid"
 }
 "#;
 
-const CLEAR_BRACKET: &str = r#"arcl 0.1.0
-
-pub part Bracket() {
+const CLEAR_BRACKET: &str = r#"pub part Bracket() {
     let base_body = extrude(profile: [[0, 0], [120, 0], [120, 40], [0, 40]] mm, height: 20 mm, material: "Al6061-T6", finish: "anodized")
-    invariant true, "valid"
+    require true, "valid"
 }
 "#;
 
-const MINIMAL_PART: &str = r#"arcl 0.1.0
-
-pub part MinimalValve(p: Pressure = 10 MPa given "spec") {
-    invariant p > 0 MPa, "positive"
+const MINIMAL_PART: &str = r#"pub part MinimalValve(p: Pressure = 10 MPa per given("spec")) {
+    require p > 0 MPa, "positive"
 }
 "#;
 
@@ -122,7 +116,7 @@ fn verify_detects_swept_motion_clash_and_reports_exact_angle() {
     fs.write_atomic("crank.arcl", CRANK_ROD_PISTON_CLASH.as_bytes())
         .unwrap_or(());
 
-    let human = run_cli(&args(&["verify", "crank.arcl", "--steps", "37"]), &mut fs);
+    let human = run_cli(&args(&["test", "crank.arcl", "--steps", "37"]), &mut fs);
     assert_eq!(human.exit_code, EXIT_FAIL, "stdout: {}", human.stdout);
     assert!(human.stdout.contains("clash: 0 interference(s)"), "{}", human.stdout);
     assert!(human.stdout.contains("MOTION_CLASH"), "{}", human.stdout);
@@ -136,7 +130,7 @@ fn verify_detects_swept_motion_clash_and_reports_exact_angle() {
     );
 
     let json = run_cli(
-        &args(&["verify", "crank.arcl", "--steps", "37", "--json"]),
+        &args(&["test", "crank.arcl", "--steps", "37", "--json"]),
         &mut fs,
     );
     assert_eq!(json.exit_code, EXIT_FAIL, "stdout: {}", json.stdout);
@@ -154,8 +148,8 @@ fn verify_fea_says_not_run_and_why() {
         ("valve.arcl", MINIMAL_PART, "no solid body"),
     ] {
         fs.write_atomic(name, source.as_bytes()).unwrap_or(());
-        let human = run_cli(&args(&["verify", name, "--fea"]), &mut fs);
-        let json = run_cli(&args(&["verify", name, "--fea", "--json"]), &mut fs);
+        let human = run_cli(&args(&["test", name, "--fea"]), &mut fs);
+        let json = run_cli(&args(&["test", name, "--fea", "--json"]), &mut fs);
         assert!(human.stdout.contains("fea: not run"), "{}", human.stdout);
         assert!(json.stdout.contains("\"status\":\"not run\""), "{}", json.stdout);
         for said in [&human.stdout, &json.stdout] {
@@ -173,7 +167,7 @@ fn verify_reports_not_run_for_model_without_solids() {
     fs.write_atomic("valve.arcl", MINIMAL_PART.as_bytes())
         .unwrap_or(());
 
-    let human = run_cli(&args(&["verify", "valve.arcl"]), &mut fs);
+    let human = run_cli(&args(&["test", "valve.arcl"]), &mut fs);
     assert_eq!(human.exit_code, EXIT_OK, "stderr: {}", human.stderr);
     assert!(human.stdout.contains("clash: not run"), "{}", human.stdout);
     assert!(human.stdout.contains("motion: not run"), "{}", human.stdout);

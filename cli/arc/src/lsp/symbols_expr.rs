@@ -22,7 +22,6 @@ pub(crate) fn collect_expr_provenance(expr: &Expr, out: &mut Vec<ProvenanceInfo>
             collect_expr_provenance(expr, out);
         }
         Expr::Fit { value, .. }
-        | Expr::Cast { expr: value, .. }
         | Expr::FactoredUnit { expr: value, .. }
         | Expr::Anchor { target: value, .. }
         | Expr::Unary { expr: value, .. }
@@ -112,9 +111,6 @@ pub(crate) fn collect_expr_provenance(expr: &Expr, out: &mut Vec<ProvenanceInfo>
         }
         Expr::For {
             iter, filter, body, ..
-        }
-        | Expr::Quantifier {
-            iter, filter, body, ..
         } => {
             collect_expr_provenance(iter, out);
             if let Some(filter_expr) = filter {
@@ -163,7 +159,7 @@ pub(crate) fn collect_stmt_provenance(stmt: &Stmt, out: &mut Vec<ProvenanceInfo>
             }
             collect_expr_provenance(value, out);
         }
-        Stmt::Invariant {
+        Stmt::Require {
             expr,
             origin,
             message,
@@ -175,35 +171,8 @@ pub(crate) fn collect_stmt_provenance(stmt: &Stmt, out: &mut Vec<ProvenanceInfo>
             }
             collect_expr_provenance(expr, out);
         }
-        Stmt::Eq {
-            lhs, rhs, within, ..
-        } => {
-            collect_expr_provenance(lhs, out);
-            collect_expr_provenance(rhs, out);
-            if let Some(w) = within {
-                collect_expr_provenance(w, out);
-            }
-        }
-        Stmt::Rel { expr, .. } | Stmt::Expr { expr, .. } => {
+        Stmt::Expr { expr, .. } => {
             collect_expr_provenance(expr, out);
-        }
-        Stmt::Solve { domain, guess, .. } => {
-            if let Some(dom) = domain {
-                collect_expr_provenance(dom, out);
-            }
-            if let Some(g) = guess {
-                collect_expr_provenance(g, out);
-            }
-        }
-        Stmt::Connect { from, targets, .. } => {
-            if let Some(ref idx) = from.index {
-                collect_expr_provenance(idx, out);
-            }
-            for t in targets {
-                if let Some(ref idx) = t.index {
-                    collect_expr_provenance(idx, out);
-                }
-            }
         }
     }
 }

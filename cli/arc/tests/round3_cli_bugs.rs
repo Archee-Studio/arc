@@ -8,88 +8,40 @@ fn args(items: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn rewrite_accepts_equals_flag_syntax() {
+fn check_fix_accepts_equals_flag_syntax() {
     let parsed = parse_cli(&args(&[
-        "rewrite",
+        "check",
         "seal.arcl",
-        "--pass=pin-norm",
+        "--fix",
         "--body=ISO",
         "--code=286-2",
         "--edition=2010",
+        "--binding=wall",
+        "--origin=given \"spec\"",
         "--dry-run",
     ]));
     let Ok(cli) = parsed else {
         assert!(parsed.is_ok(), "unexpected parse error: {parsed:?}");
         return;
     };
-    assert!(matches!(
-        cli.command,
-        Command::Rewrite {
-            ref file,
-            ref pass,
-            body: Some(ref body),
-            code: Some(ref code),
-            edition: Some(ref edition),
-            dry_run: true,
-            apply: false,
-            ..
-        } if file == "seal.arcl"
-            && pass == "pin-norm"
-            && body == "ISO"
-            && code == "286-2"
-            && edition == "2010"
-    ));
-
-    let renamed = parse_cli(&args(&[
-        "rewrite",
-        "a.arcl",
-        "--pass=rename",
-        "--from=old_name",
-        "--to=new_name",
-        "--apply",
-    ]));
-    let Ok(rcli) = renamed else {
-        assert!(renamed.is_ok(), "unexpected parse error: {renamed:?}");
+    let Command::Check { paths, fix: Some(fix), .. } = cli.command else {
+        assert!(matches!(cli.command, Command::Check { fix: Some(_), .. }));
         return;
     };
-    assert!(matches!(
-        rcli.command,
-        Command::Rewrite {
-            ref pass,
-            from: Some(ref from),
-            to: Some(ref to),
-            apply: true,
-            ..
-        } if pass == "rename" && from == "old_name" && to == "new_name"
-    ));
-
-    let settled = parse_cli(&args(&[
-        "rewrite",
-        "a.arcl",
-        "--pass=settle-assumption",
-        "--binding=wall",
-        "--origin=given \"spec\"",
-    ]));
-    let Ok(scli) = settled else {
-        assert!(settled.is_ok(), "unexpected parse error: {settled:?}");
-        return;
-    };
-    assert!(matches!(
-        scli.command,
-        Command::Rewrite {
-            ref pass,
-            binding: Some(ref binding),
-            origin: Some(ref origin),
-            ..
-        } if pass == "settle-assumption" && binding == "wall" && origin == "given \"spec\""
-    ));
+    assert_eq!(paths, ["seal.arcl"]);
+    assert_eq!(fix.body.as_deref(), Some("ISO"));
+    assert_eq!(fix.code.as_deref(), Some("286-2"));
+    assert_eq!(fix.edition.as_deref(), Some("2010"));
+    assert_eq!(fix.binding.as_deref(), Some("wall"));
+    assert_eq!(fix.origin.as_deref(), Some("given \"spec\""));
+    assert!(fix.dry_run);
 }
 
 #[test]
 fn pkg_info_and_lock_scope_to_positional_path_and_reject_extras() {
     let mut fs = MemFs::new();
-    let m1 = "arcl 0.1.0\n\npackage {\n    name = \"alpha\",\n    version = \"0.1.0\",\n    deps = [],\n}\n";
-    let m2 = "arcl 0.1.0\n\npackage {\n    name = \"beta\",\n    version = \"0.2.0\",\n    deps = [],\n}\n";
+    let m1 = "package {\n    name = \"alpha\",\n    version = \"0.1.0\",\n    deps = [],\n}\n";
+    let m2 = "package {\n    name = \"beta\",\n    version = \"0.2.0\",\n    deps = [],\n}\n";
     assert!(fs.write_atomic("ws1/package.arcl", m1.as_bytes()).is_ok());
     assert!(fs.write_atomic("ws2/package.arcl", m2.as_bytes()).is_ok());
 
@@ -134,18 +86,16 @@ fn new_workspace_sanitizes_hyphenated_ident_and_escapes_name() {
 #[test]
 fn check_and_collect_deduplicate_dot_slash_and_mixed_paths() {
     let mut fs = MemFs::new();
-    let lib = r#"arcl 0.1.0
-pub port FlowPort {
+    let lib = r#"pub port FlowPort {
     domain: Fluid,
     dir: In,
     effort: Pressure,
     flow: MassFlow,
 }
 "#;
-    let user = r#"arcl 0.1.0
-pub part Valve(p: Pressure = 2 MPa given "spec") {
+    let user = r#"pub part Valve(p: Pressure = 2 MPa per given("spec")) {
     port inlet: FlowPort
-    invariant p > 0 MPa, "pos"
+    require p > 0 MPa, "pos"
 }
 "#;
     assert!(fs.write_atomic("ws/lib.arcl", lib.as_bytes()).is_ok());

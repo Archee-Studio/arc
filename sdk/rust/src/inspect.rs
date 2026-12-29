@@ -179,14 +179,10 @@ fn collect_members(
                     record_origin(org, &format!("{owner}.{name}"), assumptions, norm_refs);
                 }
             }
-            PartMember::Invariant { origin, .. } => {
+            PartMember::Require { origin, .. } => {
                 if let Some(org) = origin {
                     record_origin(org, &format!("{owner}.invariant"), assumptions, norm_refs);
                 }
-            }
-            PartMember::Case { members: inner, .. }
-            | PartMember::Sweep { members: inner, .. } => {
-                collect_members(owner, inner, ports, assumptions, norm_refs);
             }
             PartMember::If {
                 then_members,
@@ -196,12 +192,7 @@ fn collect_members(
                 collect_members(owner, then_members, ports, assumptions, norm_refs);
                 collect_members(owner, else_members, ports, assumptions, norm_refs);
             }
-            PartMember::Solve { .. }
-            | PartMember::Eq { .. }
-            | PartMember::Rel { .. }
-            | PartMember::Minimize { .. }
-            | PartMember::Maximize { .. }
-            | PartMember::Connect { .. }
+            PartMember::Unknown { .. }
             | PartMember::Join { .. }
             | PartMember::Expr { .. } => {}
         }
@@ -225,6 +216,9 @@ pub(crate) fn run_map(name: &str, source: &str) -> Result<MapOutput, ApiError> {
         match &item.kind {
             ItemKind::Part(p) => {
                 parts.push(p.name.clone());
+                if let Some(org) = &p.origin {
+                    record_origin(org, &p.name, &mut assumptions, &mut norm_refs);
+                }
                 for prm in &p.params {
                     if let Some(org) = &prm.origin {
                         record_origin(
@@ -249,6 +243,9 @@ pub(crate) fn run_map(name: &str, source: &str) -> Result<MapOutput, ApiError> {
             }
             ItemKind::Port(pd) => ports.push(pd.name.clone()),
             ItemKind::Fn(f) => {
+                if let Some(org) = &f.origin {
+                    record_origin(org, &f.name, &mut assumptions, &mut norm_refs);
+                }
                 for prm in &f.params {
                     if let Some(org) = &prm.origin {
                         record_origin(
@@ -270,63 +267,18 @@ pub(crate) fn run_map(name: &str, source: &str) -> Result<MapOutput, ApiError> {
                     }
                 }
             }
-            ItemKind::Invariant(inv) => {
-                if let Some(org) = &inv.origin {
-                    record_origin(
-                        org,
-                        &format!("invariant {}", inv.name),
-                        &mut assumptions,
-                        &mut norm_refs,
-                    );
-                }
-            }
-            ItemKind::Prop(prop) => {
-                if let Some(org) = &prop.origin {
-                    record_origin(
-                        org,
-                        &format!("prop {}", prop.name),
-                        &mut assumptions,
-                        &mut norm_refs,
-                    );
-                }
-            }
-            ItemKind::Spec(spec) => {
-                if let Some(org) = &spec.header_origin {
-                    record_origin(
-                        org,
-                        &format!("spec {}", spec.name),
-                        &mut assumptions,
-                        &mut norm_refs,
-                    );
-                }
-                if let Some(org) = &spec.origin {
-                    record_origin(
-                        org,
-                        &format!("spec {}", spec.name),
-                        &mut assumptions,
-                        &mut norm_refs,
-                    );
-                }
-                for inv in &spec.invariants {
-                    if let Some(org) = &inv.origin {
-                        record_origin(
-                            org,
-                            &format!("{}.invariant", spec.name),
-                            &mut assumptions,
-                            &mut norm_refs,
-                        );
-                    }
-                }
-            }
             ItemKind::Use(_)
             | ItemKind::Package(_)
             | ItemKind::Workspace(_)
-            | ItemKind::Unit(_)
             | ItemKind::Type(_)
             | ItemKind::Enum(_)
             | ItemKind::Trait(_)
-            | ItemKind::Layer(_)
-            | ItemKind::Test(_) => {}
+            | ItemKind::Layer(_) => {}
+            ItemKind::Test(t) => {
+                if let Some(org) = &t.origin {
+                    record_origin(org, &format!("test {}", t.name), &mut assumptions, &mut norm_refs);
+                }
+            }
         }
     }
 

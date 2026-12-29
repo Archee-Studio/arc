@@ -1,35 +1,14 @@
 pub use crate::mcp::skill::{SKILL_PAGE_NAMES, skill_page};
 
-use crate::args::{Command, GlobalOpts};
+use crate::args::GlobalOpts;
 use crate::error::DriveError;
 use crate::render::{CliOutput, OutputFormat, json_escape};
-
-pub(crate) fn parse_skill(args: &[String]) -> Result<Command, DriveError> {
-    let mut page = None;
-    let mut after_dd = false;
-    for arg in args {
-        if !after_dd && arg == "--" {
-            after_dd = true;
-        } else if !after_dd && arg.starts_with('-') {
-            return Err(DriveError::Usage(format!(
-                "unknown flag `{arg}` for `skill`"
-            )));
-        } else if page.is_none() {
-            page = Some(arg.clone());
-        } else {
-            return Err(DriveError::Usage(format!(
-                "unexpected positional `{arg}` for `skill`"
-            )));
-        }
-    }
-    Ok(Command::Skill { page })
-}
 
 pub fn cmd_skill(page: Option<&str>, global: &GlobalOpts) -> Result<CliOutput, DriveError> {
     let Some((canon, text)) = skill_page(page) else {
         let bad = page.unwrap_or("index");
         return Err(DriveError::Usage(format!(
-            "unknown skill page `{bad}` (expected index|pipeline|paper|std|solvers|quick|full)"
+            "unknown guide topic `{bad}` (run `arc guide list`)"
         )));
     };
     if global.format == OutputFormat::Json {

@@ -1,6 +1,6 @@
 # Archee Arc
 
-Arc compiles physical systems from one `.arcl 0.1.0` source of truth into verified IR (`.air 0.1.0`) and downstream engineering views (`2d`, `3d`, `cam`, `pcb`, `robot`, `cae`, `bim`, `wasm`, `doc`).
+Arc compiles physical systems from one `.arcl 0.1.0` source of truth into verified IR (`.air 0.1.0`) and downstream engineering views (`2d`, `3d`, `cam`, `cae`, `wasm`, `doc`).
 
 ## Architecture DAG
 
@@ -11,9 +11,9 @@ Strict one-way dependencies across 11 Rust workspace crates, zero domain nouns i
 - `core/sys` (`arc-sys`): `fs` (`Fs`, `MemFs`, `NativeFs`, `TrackedFs`), `hw` (`HwProfile`, `DeterministicPool`), `io` (canonical `json`, `hash`, `xml`, `wire`, `diag`) for native + `wasm32`.
 - `core/kernel` (`arc-kernel`): `units` (exact SI-8, `DIM_STEP = 6`), `math`, `geom`, `solid`, `mesh`, `physics` primitives (domain proofs live in `pkg/cad/{cam,mcad}`).
 - `compiler` (`arc-compiler`): pure pipeline with `syntax, provenance, resolve, check, lint, cache`, `eval, air, link`, `solve, prove, emit`; zero `pkg/*` deps.
-- `std` (`arc-std`): pure `.arcl` library across 11 domains (`std/{bim,cam,control,core,ecad,env,math,mcad,paper,physics,robotics}`), first-class norm packs `std/norms/{iso,tcvn,asme,iec,ipc}`, Rust shelf `std/src/{crosswalk,materials,norms}.rs`, and first-party pure `.arcl` hardware kits `std/kits/gearbox/{calc,shafts,housing,sheet}` (`grants: []`).
+- `std` (`arc-std`): pure `.arcl` library across 5 domains (`std/{cam,core,env,mcad,paper}`), first-class norm packs `std/norms/{iso,tcvn,asme,iec,ipc}`, Rust shelf `std/src/{crosswalk,materials,norms}.rs`, and first-party pure `.arcl` hardware kits `std/kits/gearbox/{calc,shafts,housing,sheet}` (`grants: []`).
 - `pkg/paper` (`arc-paper`): `lower`, `project`, `layout`, `codec` (`CadaverCodec` primary + `AcadrustCodec` fallback), `ink`.
-- `pkg/cad` (`arc-cad`): `mcad`, `ecad`, `cam`, `bim`, `robotics`.
+- `pkg/cad` (`arc-cad`): `mcad`, `cam`.
 - `pkg/sim` (`arc-sim`): `fea`, `calculix`, `mujoco`, `spice`, `solvers`.
 - `pkg/playground` (`arc-playground`): self-contained loopback interactive 3D viewer.
 - `sdk/`: `sdk/rust` (`arc-sdk`, unified host facade + client bindings), `sdk/python`, `sdk/blood`.
@@ -25,8 +25,8 @@ Strict one-way dependencies across 11 Rust workspace crates, zero domain nouns i
 Run `arc` with workspace-relative paths (`core/sys/src/fs` rejects absolute paths outside cwd):
 
 - **Inner loop (`.arcl`):** `arc check path/to/file.arcl`, `arc test path/to/file.arcl`
-- **Finish gate (`.arcl`):** `arc fmt --check path/to/file.arcl`, `arc lint --strict-release path/to/file.arcl`, `arc prove path/to/file.arcl`, `arc build --emit ir,bom,step path/to/file.arcl`
-- **Inspect:** `arc map --deps --ports --assumptions`, `arc show --sig --ports --provenance SYM`, `arc guide list`
+- **Finish gate (`.arcl`):** `arc fmt --check path/to/file.arcl`, `arc check --strict-release path/to/file.arcl`, `arc test path/to/file.arcl`, `arc build --release --emit ir,bom,step path/to/file.arcl`
+- **Inspect:** `arc show --deps --ports --assumptions`, `arc show --sig --ports --provenance SYM`, `arc guide list`
 - **Compiler (Rust):** `cargo test --workspace`
 - **Mirror (Blood 0):** `blood check && blood test && blood lint`
 - **Skill sigs:** `arc-dev gen-sig`

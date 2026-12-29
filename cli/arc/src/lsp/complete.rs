@@ -4,52 +4,30 @@ use crate::lsp::doc::OpenDoc;
 use crate::lsp::symbols::SymbolKind;
 
 const ARCL_KEYWORDS: &[&str] = &[
-    "arcl",
-    "as",
-    "assumed",
-    "case",
-    "connect",
     "else",
-    "ensures",
     "enum",
-    "eq",
-    "exists",
     "false",
     "fn",
     "for",
-    "forall",
-    "given",
     "if",
     "in",
-    "invariant",
     "join",
     "layer",
     "let",
     "match",
-    "maximize",
-    "measured",
-    "minimize",
     "needs",
-    "package",
     "part",
     "per",
     "port",
-    "prop",
     "provide",
     "pub",
-    "rel",
-    "requires",
+    "require",
     "self",
-    "solve",
-    "spec",
     "test",
     "trait",
     "true",
     "type",
-    "unit",
     "use",
-    "where",
-    "workspace",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -68,16 +46,15 @@ impl CompletionKind {
             Self::Symbol(SymbolKind::Port) => 10,
             Self::Symbol(SymbolKind::Fn) => 3,
             Self::Symbol(SymbolKind::Type) => 22,
-            Self::Symbol(SymbolKind::Unit) => 11,
             Self::Symbol(SymbolKind::Enum) => 13,
             Self::Symbol(SymbolKind::EnumVariant) => 20,
             Self::Symbol(SymbolKind::Trait) => 8,
             Self::Symbol(SymbolKind::Layer) => 9,
-            Self::Symbol(SymbolKind::Invariant | SymbolKind::Prop) => 6,
-            Self::Symbol(SymbolKind::Spec) => 8,
+            Self::Symbol(SymbolKind::Rule) => 6,
+            Self::Symbol(SymbolKind::Norm) => 8,
             Self::Symbol(SymbolKind::Test) => 3,
             Self::Symbol(SymbolKind::Field) => 5,
-            Self::Symbol(SymbolKind::Param | SymbolKind::Binding | SymbolKind::Solve) => 6,
+            Self::Symbol(SymbolKind::Param | SymbolKind::Binding | SymbolKind::Unknown) => 6,
         }
     }
 }
@@ -300,11 +277,6 @@ fn has_unclosed_block(head: &str, opener: &str) -> bool {
     !after.contains('}')
 }
 
-fn contains_word(s: &str, word: &str) -> bool {
-    s.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-        .any(|tok| tok == word)
-}
-
 fn classify_context(head: &str) -> Context {
     if let Some(before_dot) = head.strip_suffix('.') {
         let owner = trailing_ident(before_dot);
@@ -312,13 +284,11 @@ fn classify_context(head: &str) -> Context {
             return Context::MemberOf(owner.to_owned());
         }
     }
-    if trailing_ident(head) == "connect" {
+    let joins = head.trim_start().strip_prefix("join");
+    if joins.is_some_and(|rest| rest.is_empty() || (rest.starts_with(' ') && rest.ends_with(','))) {
         return Context::Ports;
     }
-    if let Some(before_arrow) = head.strip_suffix("->") {
-        if contains_word(before_arrow, "connect") {
-            return Context::Ports;
-        }
+    if head.ends_with("->") {
         return Context::Types;
     }
     if has_unclosed_block(head, "needs {") || has_unclosed_block(head, "provide {") {

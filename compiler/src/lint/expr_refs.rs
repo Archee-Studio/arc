@@ -1,4 +1,4 @@
-use crate::syntax::{ConnectEndpoint, Expr, Origin, OriginTarget, Path, Pattern, Stmt, TypeExpr};
+use crate::syntax::{Expr, Origin, OriginTarget, Path, Pattern, Stmt, TypeExpr};
 
 pub(crate) fn is_empty_block(expr: &Expr) -> bool {
     matches!(expr, Expr::Block { stmts, tail: None, .. } if stmts.is_empty())
@@ -7,13 +7,6 @@ pub(crate) fn is_empty_block(expr: &Expr) -> bool {
 pub(crate) fn collect_path_root<'a>(path: &'a Path, out: &mut Vec<&'a str>) {
     if let Some(first) = path.segments.first() {
         out.push(first.as_str());
-    }
-}
-
-pub(crate) fn collect_connect_endpoint_refs<'a>(ep: &'a ConnectEndpoint, out: &mut Vec<&'a str>) {
-    collect_path_root(&ep.path, out);
-    if let Some(idx) = &ep.index {
-        collect_expr_refs(idx, out);
     }
 }
 
@@ -71,6 +64,7 @@ pub(crate) fn collect_type_refs<'a>(ty: &'a TypeExpr, out: &mut Vec<&'a str>) {
                 collect_type_refs(item, out);
             }
         }
+        TypeExpr::Measure { value, .. } => collect_expr_refs(value, out),
         TypeExpr::Unit { .. } | TypeExpr::Error { .. } => {}
     }
 }
@@ -100,37 +94,10 @@ pub(crate) fn collect_stmt_refs<'a>(stmt: &'a Stmt, out: &mut Vec<&'a str>) {
                 collect_origin_refs(o, out);
             }
         }
-        Stmt::Eq {
-            lhs, rhs, within, ..
-        } => {
-            collect_expr_refs(lhs, out);
-            collect_expr_refs(rhs, out);
-            if let Some(w) = within {
-                collect_expr_refs(w, out);
-            }
-        }
-        Stmt::Rel { expr, .. } => collect_expr_refs(expr, out),
-        Stmt::Connect { from, targets, .. } => {
-            collect_connect_endpoint_refs(from, out);
-            for target in targets {
-                collect_connect_endpoint_refs(target, out);
-            }
-        }
-        Stmt::Invariant { expr, origin, .. } => {
+        Stmt::Require { expr, origin, .. } => {
             collect_expr_refs(expr, out);
             if let Some(o) = origin {
                 collect_origin_refs(o, out);
-            }
-        }
-        Stmt::Solve {
-            ty, domain, guess, ..
-        } => {
-            collect_type_refs(ty, out);
-            if let Some(d) = domain {
-                collect_expr_refs(d, out);
-            }
-            if let Some(g) = guess {
-                collect_expr_refs(g, out);
             }
         }
         Stmt::Expr { expr, .. } => collect_expr_refs(expr, out),
@@ -152,8 +119,7 @@ pub(crate) fn collect_expr_refs<'a>(expr: &'a Expr, out: &mut Vec<&'a str>) {
             collect_expr_refs(upper, out);
             collect_expr_refs(lower, out);
         }
-        Expr::Cast { expr: inner, .. }
-        | Expr::FactoredUnit { expr: inner, .. }
+        Expr::FactoredUnit { expr: inner, .. }
         | Expr::Anchor { target: inner, .. }
         | Expr::Unary { expr: inner, .. }
         | Expr::Paren { inner, .. } => collect_expr_refs(inner, out),
@@ -202,18 +168,12 @@ pub(crate) fn collect_expr_refs<'a>(expr: &'a Expr, out: &mut Vec<&'a str>) {
         Expr::Block { stmts, tail, .. } => {
             let mut bound = Vec::new();
             for stmt in stmts {
-                match stmt {
-                    Stmt::Let {
-                        name, pattern, ..
-                    } => {
-                        if let Some(pat) = pattern {
-                            collect_pattern_binds(pat, &mut bound);
-                        } else if !name.is_empty() {
-                            bound.push(name.as_str());
-                        }
+                if let Stmt::Let { name, pattern, .. } = stmt {
+                    if let Some(pat) = pattern {
+                        collect_pattern_binds(pat, &mut bound);
+                    } else if !name.is_empty() {
+                        bound.push(name.as_str());
                     }
-                    Stmt::Solve { name, .. } => bound.push(name.as_str()),
-                    _ => {}
                 }
             }
             let mut inner = Vec::new();
@@ -286,25 +246,6 @@ pub(crate) fn collect_expr_refs<'a>(expr: &'a Expr, out: &mut Vec<&'a str>) {
             collect_expr_refs(body, &mut inner);
             for name in inner {
                 if !bound.contains(&name) {
-                    out.push(name);
-                }
-            }
-        }
-        Expr::Quantifier {
-            var,
-            iter,
-            filter,
-            body,
-            ..
-        } => {
-            collect_expr_refs(iter, out);
-            let mut inner = Vec::new();
-            if let Some(f) = filter {
-                collect_expr_refs(f, &mut inner);
-            }
-            collect_expr_refs(body, &mut inner);
-            for name in inner {
-                if name != var.as_str() {
                     out.push(name);
                 }
             }

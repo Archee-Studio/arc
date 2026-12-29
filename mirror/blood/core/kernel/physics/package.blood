@@ -1,5 +1,0 @@
-Package {
-    name: "arc_physics_blood"
-    version: "0.1.0"
-    caps: []
-}

@@ -146,17 +146,6 @@ pub const STD_MCAD_MODULES: &[StdModuleDoc] = &[
     StdModuleDoc { path: "std/mcad/worm", name: "worm", summary: "Worm shafts and mating worm wheels." },
 ];
 
-pub const STD_ROBOTICS_MODULES: &[StdModuleDoc] = &[
-    StdModuleDoc { path: "std/robotics/actuator", name: "actuator", summary: "Integrated robotic joint actuators." },
-    StdModuleDoc { path: "std/robotics/ballscrew", name: "ballscrew", summary: "Precision ball screws and preloaded nuts." },
-    StdModuleDoc { path: "std/robotics/bldc", name: "bldc", summary: "Brushless DC motors and torque constants." },
-    StdModuleDoc { path: "std/robotics/cycloidal", name: "cycloidal", summary: "Cycloidal pin-wheel speed reducers." },
-    StdModuleDoc { path: "std/robotics/harmonic", name: "harmonic", summary: "Strain-wave harmonic gear reducers." },
-    StdModuleDoc { path: "std/robotics/linear_rail", name: "linear_rail", summary: "Profiled linear guide rails and carriages." },
-    StdModuleDoc { path: "std/robotics/tendon", name: "tendon", summary: "Cable and tendon drive transmissions." },
-    StdModuleDoc { path: "std/robotics/wrist_flange", name: "wrist_flange", summary: "Standardized robot wrist tool flanges." },
-];
-
 pub const STD_PAPER_MODULES: &[StdModuleDoc] = &[
     StdModuleDoc { path: "std/paper/sheet", name: "sheet", summary: "Drawing sheets: views, sizes, marks, notes, tables and the title block." },
 ];
@@ -169,7 +158,6 @@ pub(crate) fn find_std_module(namespace: &str, name: &str) -> Option<&'static St
     let catalog = match namespace {
         "mcad" => STD_MCAD_MODULES,
         "paper" => STD_PAPER_MODULES,
-        "robotics" => STD_ROBOTICS_MODULES,
         _ => return None,
     };
     catalog.iter().find(|m| m.name == name)

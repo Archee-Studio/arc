@@ -18,12 +18,10 @@ pub enum ViewKind {
     Draw2d,
     Model3d,
     Cam,
-    Pcb,
-    Robot,
 }
 
 impl ViewKind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 7] = [
         Self::Ir,
         Self::Doc,
         Self::Bom,
@@ -31,8 +29,6 @@ impl ViewKind {
         Self::Draw2d,
         Self::Model3d,
         Self::Cam,
-        Self::Pcb,
-        Self::Robot,
     ];
 
     #[must_use]
@@ -45,8 +41,6 @@ impl ViewKind {
             Self::Draw2d => "2d",
             Self::Model3d => "3d",
             Self::Cam => "cam",
-            Self::Pcb => "pcb",
-            Self::Robot => "robot",
         }
     }
 }

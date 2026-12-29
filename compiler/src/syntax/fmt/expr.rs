@@ -1,5 +1,5 @@
 use crate::syntax::ast::{
-    BinaryOp, Expr, JoinKind, QuantifierKind, TypeExpr, UnaryOp, UnitExp, UnitExpr, UnitOp,
+    BinaryOp, Expr, JoinKind, TypeExpr, UnaryOp, UnitExp, UnitExpr, UnitOp,
 };
 use crate::syntax::fmt::{write_origin, write_path};
 use crate::syntax::fmt::part::fmt_stmt;
@@ -98,6 +98,7 @@ pub(crate) fn fmt_type(out: &mut String, ty: &TypeExpr) {
             }
             out.push(')');
         }
+        TypeExpr::Measure { value, .. } => fmt_expr(out, value, 0),
         TypeExpr::Unit { .. } => out.push_str("()"),
         TypeExpr::Error { .. } => out.push_str("<error>"),
     }
@@ -161,15 +162,6 @@ pub(crate) fn fmt_expr(out: &mut String, expr: &Expr, indent: usize) {
             out.push_str(" / ");
             fmt_signed_bound(out, lower, indent);
             out.push(')');
-        }
-        Expr::Cast {
-            expr: inner,
-            target_unit,
-            ..
-        } => {
-            fmt_expr(out, inner, indent);
-            out.push_str(" as ");
-            fmt_unit(out, target_unit);
         }
         Expr::Anchor { target, anchor, .. } => {
             fmt_expr(out, target, indent);
@@ -401,29 +393,7 @@ pub(crate) fn fmt_expr(out: &mut String, expr: &Expr, indent: usize) {
             out.push_str(" in ");
             fmt_expr(out, iter, indent);
             if let Some(flt) = filter {
-                out.push_str(" where ");
-                fmt_expr(out, flt, indent);
-            }
-            out.push(' ');
-            fmt_expr(out, body, indent);
-        }
-        Expr::Quantifier {
-            kind,
-            var,
-            iter,
-            filter,
-            body,
-            ..
-        } => {
-            match kind {
-                QuantifierKind::Forall => out.push_str("forall "),
-                QuantifierKind::Exists => out.push_str("exists "),
-            }
-            out.push_str(var);
-            out.push_str(" in ");
-            fmt_expr(out, iter, indent);
-            if let Some(flt) = filter {
-                out.push_str(" where ");
+                out.push_str(" if ");
                 fmt_expr(out, flt, indent);
             }
             out.push(' ');

@@ -42,18 +42,18 @@ pub(crate) fn parse_playground(args: &[String]) -> Result<Command, DriveError> {
             knobs = Some(v.to_owned());
         } else if !after_dd && arg.starts_with('-') {
             return Err(DriveError::Usage(format!(
-                "unknown flag `{arg}` for `playground`"
+                "unknown flag `{arg}` for `run`"
             )));
         } else if file.is_none() {
             file = Some(arg.clone());
         } else {
             return Err(DriveError::Usage(format!(
-                "unexpected positional `{arg}` for `playground`"
+                "unexpected positional `{arg}` for `run`"
             )));
         }
         i = i.saturating_add(1);
     }
-    Ok(Command::Playground { file, port, knobs })
+    Ok(Command::Run { file, port, knobs })
 }
 
 fn parse_port(raw: &str) -> Result<u16, DriveError> {

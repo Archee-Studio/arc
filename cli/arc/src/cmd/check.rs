@@ -2,16 +2,17 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
-use arc_compiler::check::{CheckError, CompiledUnit, compile_unit};
-use arc_compiler::lint::{LintConfig, lint_named_file};
+use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, layer_gaps};
+use arc_compiler::lint::{LintConfig, LintReport};
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
-use arc_sys::io::Severity;
 
-use crate::args::GlobalOpts;
+use crate::args::{FixArgs, GlobalOpts};
+use crate::cmd::findings::{Findings, apply_fixes};
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{
-    collect_arcl_files, is_manifest_file, join_path, norm_rel_path, pkg_name_from_path, read_utf8,
+    collect_arcl_files, is_manifest_file, join_path, norm_rel_path, pkg_name_from_path,
+    read_source_with_embedded, read_utf8,
 };
 use crate::guide::explain_code;
 use crate::render::{CliOutput, OutputFormat, json_escape};
@@ -113,6 +114,7 @@ struct CheckState<'a> {
     global: &'a GlobalOpts,
     lint_cfg: LintConfig,
     failed: bool,
+    findings: Findings,
     entries_json: Vec<String>,
     out: String,
     errs: String,
@@ -129,17 +131,22 @@ impl<'a> CheckState<'a> {
             global,
             lint_cfg,
             failed: false,
+            findings: Findings::default(),
             entries_json: Vec::new(),
             out: String::new(),
             errs: String::new(),
         }
     }
 
-    fn record_unit(&mut self, file: &str, pkg: &str, unit: &CompiledUnit, source: &str, siblings: usize) {
-        let lint_rep = lint_named_file(file, source, &self.lint_cfg);
-        if lint_rep.has_errors() {
+    fn lint(&mut self, file: &str, source: &str) -> LintReport {
+        let report = self.findings.add(file, source, &self.lint_cfg, self.global, &mut self.out, &mut self.errs);
+        if report.has_errors() {
             self.failed = true;
         }
+        report
+    }
+
+    fn record_unit(&mut self, file: &str, pkg: &str, unit: &CompiledUnit, lint_rep: &LintReport, siblings: usize) {
         let seal_hex = unit.seal_id.to_string();
         let body_hex = unit.body_id.to_string();
         let file_hex = unit.file_digest.to_string();
@@ -179,18 +186,23 @@ impl<'a> CheckState<'a> {
                 lint_rep.warning_count,
             );
         }
-        if lint_rep.has_errors() {
-            for f in &lint_rep.findings {
-                if f.diagnostic.severity == Severity::Error {
-                    let _w = writeln!(
-                        &mut self.errs,
-                        "{file}: error[{}]: {}",
-                        f.rule.code(),
-                        f.diagnostic.message
-                    );
-                }
+    }
+
+    fn has_layer_gaps(&mut self, fs: &dyn Fs, file: &str, source: &str) -> bool {
+        let gaps = layer_gaps(file, &|path| read_source_with_embedded(fs, path));
+        for gap in &gaps {
+            let (line, col) = gap.span().map_or((1, 1), |span| span.line_col(source));
+            let _w = writeln!(&mut self.errs, "{file}:{line}:{col}: error[LAYER]: {gap}");
+            if self.global.format == OutputFormat::Json {
+                self.entries_json.push(format!(
+                    "{{\"file\":{},\"ok\":false,\"error\":{}}}",
+                    json_escape(file),
+                    json_escape(&gap.to_string())
+                ));
             }
         }
+        self.failed |= !gaps.is_empty();
+        !gaps.is_empty()
     }
 
     fn check_package_group(
@@ -218,7 +230,14 @@ impl<'a> CheckState<'a> {
                     );
                 }
             }
+            let _ = self.has_layer_gaps(fs, file, &source);
             loaded.push((file.clone(), source));
+        }
+        let (mut lint_errors, mut lint_warnings) = (0_usize, 0_usize);
+        for (file, source) in &loaded {
+            let rep = self.lint(file, source);
+            lint_errors = lint_errors.saturating_add(rep.error_count);
+            lint_warnings = lint_warnings.saturating_add(rep.warning_count);
         }
         if parse_failed {
             if self.global.format == OutputFormat::Json {
@@ -239,26 +258,6 @@ impl<'a> CheckState<'a> {
             .collect();
         match compile_unit(&pkg, SemVer::new(0, 1, 0), &refs) {
             Ok(unit) => {
-                let mut lint_errors = 0_usize;
-                let mut lint_warnings = 0_usize;
-                for (file, source) in &loaded {
-                    let rep = lint_named_file(file, source, &self.lint_cfg);
-                    lint_errors = lint_errors.saturating_add(rep.error_count);
-                    lint_warnings = lint_warnings.saturating_add(rep.warning_count);
-                    if rep.has_errors() {
-                        self.failed = true;
-                        for f in &rep.findings {
-                            if f.diagnostic.severity == Severity::Error {
-                                let _w = writeln!(
-                                    &mut self.errs,
-                                    "{file}: error[{}]: {}",
-                                    f.rule.code(),
-                                    f.diagnostic.message
-                                );
-                            }
-                        }
-                    }
-                }
                 let seal_hex = unit.seal_id.to_string();
                 let body_hex = unit.body_id.to_string();
                 let file_hex = unit.file_digest.to_string();
@@ -306,31 +305,55 @@ impl<'a> CheckState<'a> {
         Ok(())
     }
 
-    fn finish(self) -> CliOutput {
+    fn finish(
+        mut self,
+        fs: &dyn Fs,
+        ratchet: Option<&str>,
+        fixes: &[String],
+    ) -> Result<CliOutput, DriveError> {
+        let ratchet_ok = match ratchet {
+            Some(path) => self.findings.within(fs, path)?,
+            None => true,
+        };
+        self.failed |= !ratchet_ok;
+        let (errors, warnings) = (self.findings.errors, self.findings.warnings);
+        let code = if self.failed { EXIT_FAIL } else { 0 };
         if self.global.format == OutputFormat::Json {
             let json = format!(
-                "{{\"ok\":{},\"units\":[{}]}}\n",
+                "{{\"ok\":{},\"units\":[{}],\"errors\":{errors},\"warnings\":{warnings},\"ratchet_ok\":{ratchet_ok},\"findings\":[{}],\"fixes\":[{}]}}\n",
                 !self.failed,
-                self.entries_json.join(",")
+                self.entries_json.join(","),
+                self.findings.json.join(","),
+                fixes.join(",")
             );
-            return CliOutput::fail(if self.failed { EXIT_FAIL } else { 0 }, json, self.errs);
+            return Ok(CliOutput::fail(code, json, self.errs));
         }
-        if self.failed {
-            CliOutput::fail(EXIT_FAIL, self.out, self.errs)
-        } else {
-            CliOutput::ok(self.out)
+        if ratchet.is_some() {
+            let _w = writeln!(&mut self.out, "ratchet: {}", if ratchet_ok { "pass" } else { "regressed" });
         }
+        if errors > 0 || warnings > 0 {
+            let _w = writeln!(&mut self.out, "check summary: {errors} errors, {warnings} warnings");
+        }
+        Ok(CliOutput::fail(code, self.out, self.errs))
     }
 }
 
+#[derive(Debug)]
+pub struct CheckOpts<'a> {
+    pub paths: &'a [String],
+    pub strict_release: bool,
+    pub package_check: bool,
+    pub explain: Option<&'a str>,
+    pub ratchet: Option<&'a str>,
+    pub fix: Option<&'a FixArgs>,
+}
+
 pub fn cmd_check(
-    fs: &dyn Fs,
-    paths: &[String],
-    strict_release: bool,
-    package_check: bool,
-    explain: Option<&str>,
+    fs: &mut dyn Fs,
+    opts: CheckOpts<'_>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
+    let CheckOpts { paths, strict_release, package_check, explain, ratchet, fix } = opts;
     if let Some(code) = explain {
         let text = explain_code(code)?;
         if global.format == OutputFormat::Json {
@@ -348,7 +371,18 @@ pub fn cmd_check(
         return Err(DriveError::MissingFile("no .arcl files to check".to_owned()));
     }
 
+    let fixed = match fix {
+        Some(fix) => Some(apply_fixes(fs, &files, fix)?),
+        None => None,
+    };
+    let fixes = fixed.as_ref().map_or_else(Vec::new, |f| f.json.clone());
+
     let mut state = CheckState::new(strict_release, global);
+    if global.format != OutputFormat::Json
+        && let Some(done) = &fixed
+    {
+        state.out.push_str(&done.text);
+    }
     if package_check {
         let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for file in &files {
@@ -360,12 +394,13 @@ pub fn cmd_check(
         for (dir, group) in &groups {
             state.check_package_group(fs, dir, group)?;
         }
-        return Ok(state.finish());
+        return state.finish(fs, ratchet, &fixes);
     }
 
     for file in &files {
         let source = read_utf8(fs, file)?;
         let parsed = parse(&source);
+        let lint = state.lint(file, &source);
         if !parsed.errors.is_empty() {
             state.failed = true;
             for e in &parsed.errors {
@@ -385,15 +420,18 @@ pub fn cmd_check(
             }
             continue;
         }
+        if state.has_layer_gaps(fs, file, &source) {
+            continue;
+        }
         let pkg = pkg_name_from_path(file);
         match compile_unit(&pkg, SemVer::new(0, 1, 0), &[(file.as_str(), source.as_str())]) {
-            Ok(unit) => state.record_unit(file, &pkg, &unit, &source, 0),
+            Ok(unit) => state.record_unit(file, &pkg, &unit, &lint, 0),
             Err(err) => {
                 if matches!(err, CheckError::UnresolvedSymbol { .. })
                     && let Some((unit, sib_count)) =
                         try_compile_with_siblings(fs, &pkg, file, &source, &files)
                 {
-                    state.record_unit(file, &pkg, &unit, &source, sib_count);
+                    state.record_unit(file, &pkg, &unit, &lint, sib_count);
                     continue;
                 }
                 state.failed = true;
@@ -409,5 +447,5 @@ pub fn cmd_check(
         }
     }
 
-    Ok(state.finish())
+    state.finish(fs, ratchet, &fixes)
 }

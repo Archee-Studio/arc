@@ -7,7 +7,7 @@ use crate::check::hir::Ty;
 use crate::check::typeck::Checker;
 use crate::check::typeck::join::check_join_options;
 use crate::check::typeck::ops::{
-    bind_pattern, check_binding_type, check_bool_cond, check_dim_pair, check_dim_pair_exprs,
+    bind_pattern, check_binding_type, check_bool_cond,
     check_domain_compat,
 };
 
@@ -34,7 +34,6 @@ impl Checker<'_> {
                     )?;
                 }
                 PartMember::Let {
-                    is_proof: _,
                     name,
                     pattern,
                     ty,
@@ -101,11 +100,11 @@ impl Checker<'_> {
                         env.insert(name.clone(), Ty::Port(pname.clone()));
                     }
                 }
-                PartMember::Solve {
+                PartMember::Unknown {
                     name,
                     ty,
                     domain,
-                    guess,
+                    origin,
                     span,
                 } => {
                     let resolved = self.resolve_type(ty)?;
@@ -113,63 +112,22 @@ impl Checker<'_> {
                         let dty = self.check_expr(file, name, d, env)?;
                         check_domain_compat(&resolved, &dty, *span)?;
                     }
-                    if let Some(g) = guess {
-                        let gty = self.check_expr(file, name, g, env)?;
-                        check_dim_pair_exprs("guess", &resolved, &gty, None, Some(g), *span)?;
+                    if let Some(o) = origin {
+                        self.record_origin(file, &format!("{part_name}.{name}"), o, env)?;
                     }
                     env.insert(name.clone(), resolved);
                 }
-                PartMember::Eq {
-                    lhs,
-                    rhs,
-                    within,
-                    span,
-                } => {
-                    let lt = self.check_expr(file, part_name, lhs, env)?;
-                    let rt = self.check_expr(file, part_name, rhs, env)?;
-                    check_dim_pair_exprs("==", &lt, &rt, Some(lhs), Some(rhs), *span)?;
-                    if let Some(w) = within {
-                        let wty = self.check_expr(file, part_name, w, env)?;
-                        check_dim_pair_exprs("within", &lt, &wty, Some(lhs), Some(w), *span)?;
-                    }
-                }
-                PartMember::Minimize {
-                    expr,
-                    condition,
-                    span,
-                }
-                | PartMember::Maximize {
-                    expr,
-                    condition,
-                    span,
-                } => {
-                    let _ = self.check_expr(file, part_name, expr, env)?;
-                    if let Some(cond) = condition {
-                        let cty = self.check_expr(file, part_name, cond, env)?;
-                        check_bool_cond(&cty, "where", *span)?;
-                    }
-                }
-                PartMember::Rel { expr, .. } | PartMember::Expr { expr, .. } => {
+                PartMember::Expr { expr, .. } => {
                     let _ = self.check_expr(file, part_name, expr, env)?;
                 }
-                PartMember::Invariant {
+                PartMember::Require {
                     expr, origin, span, ..
                 } => {
                     if let Some(o) = origin {
                         self.record_origin(file, part_name, o, env)?;
                     }
                     let ity = self.check_expr(file, part_name, expr, env)?;
-                    check_bool_cond(&ity, "invariant", *span)?;
-                }
-                PartMember::Connect { from, targets, .. } => {
-                    if let Some(ref idx) = from.index {
-                        let _ = self.check_expr(file, part_name, idx, env)?;
-                    }
-                    for t in targets {
-                        if let Some(ref idx) = t.index {
-                            let _ = self.check_expr(file, part_name, idx, env)?;
-                        }
-                    }
+                    check_bool_cond(&ity, "require", *span)?;
                 }
                 PartMember::Join {
                     targets,
@@ -202,30 +160,6 @@ impl Checker<'_> {
                         }
                         check_join_options(&entry.options, &entry_opt_tys)?;
                     }
-                }
-                PartMember::Case { members, .. } => {
-                    let mut ce = env.clone();
-                    self.check_part_members(file, part_name, members, &mut ce, ports, child_parts)?;
-                }
-                PartMember::Sweep {
-                    var,
-                    range,
-                    step,
-                    members,
-                    span,
-                } => {
-                    let rty = self.check_expr(file, part_name, range, env)?;
-                    let elem_ty = match rty {
-                        Ty::Range(inner) | Ty::List(inner) => *inner,
-                        other => other,
-                    };
-                    if let Some(st) = step {
-                        let sty = self.check_expr(file, part_name, st, env)?;
-                        check_dim_pair("step", &elem_ty, &sty, *span)?;
-                    }
-                    let mut se = env.clone();
-                    se.insert(var.clone(), elem_ty);
-                    self.check_part_members(file, part_name, members, &mut se, ports, child_parts)?;
                 }
                 PartMember::If {
                     cond,

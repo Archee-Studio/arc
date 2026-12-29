@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum MotorEfficiencyClass {
@@ -84,7 +82,7 @@ pub layer iec_60947_4_1_std: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn motor_ie_efficiency_min(cls: MotorEfficiencyClass, poles: MotorPoleCount, p_rated: Power) -> Ratio requires p_rated >= 0.75 kW, "IEC 60034-30-1 scope starts at 0.75 kW" ensures result >= 0.70 && result < 1.0 {
+pub fn motor_ie_efficiency_min(cls: MotorEfficiencyClass, poles: MotorPoleCount, p_rated: Power) -> Ratio require p_rated >= 0.75 kW, "IEC 60034-30-1 scope starts at 0.75 kW" require result >= 0.70 && result < 1.0 {
     let base_4p = match cls {
         .IE1 => if p_rated < 1.5 kW { 0.721 } else if p_rated < 4.0 kW { 0.772 } else if p_rated < 7.5 kW { 0.831 } else if p_rated < 15.0 kW { 0.860 } else if p_rated < 30.0 kW { 0.887 } else if p_rated < 55.0 kW { 0.907 } else if p_rated < 90.0 kW { 0.921 } else { 0.931 }
         .IE2 => if p_rated < 1.5 kW { 0.796 } else if p_rated < 4.0 kW { 0.828 } else if p_rated < 7.5 kW { 0.866 } else if p_rated < 15.0 kW { 0.887 } else if p_rated < 30.0 kW { 0.906 } else if p_rated < 55.0 kW { 0.923 } else if p_rated < 90.0 kW { 0.935 } else { 0.942 }
@@ -99,31 +97,31 @@ pub fn motor_ie_efficiency_min(cls: MotorEfficiencyClass, poles: MotorPoleCount,
     base_4p + pole_adj
 }
 
-pub fn insulation_temp_rise_limit(cls: MotorInsulationClass) -> Temp ensures result >= 80 K { match cls {
+pub fn insulation_temp_rise_limit(cls: MotorInsulationClass) -> Temp require result >= 80 K { match cls {
     .ClassB => 80 K
     .ClassF => 105 K
     .ClassH => 125 K
 } }
 
-pub fn insulation_hotspot_limit(cls: MotorInsulationClass) -> Temp ensures result >= 403.15 K { match cls {
+pub fn insulation_hotspot_limit(cls: MotorInsulationClass) -> Temp require result >= 403.15 K { match cls {
     .ClassB => 403.15 K
     .ClassF => 428.15 K
     .ClassH => 453.15 K
 } }
 
-pub fn insulation_hotspot_allowance(cls: MotorInsulationClass) -> Temp ensures result >= 10 K { match cls {
+pub fn insulation_hotspot_allowance(cls: MotorInsulationClass) -> Temp require result >= 10 K { match cls {
     .ClassB => 10 K
     .ClassF => 10 K
     .ClassH => 15 K
 } }
 
-pub fn ambient_derated_temp_rise(cls: MotorInsulationClass, t_ambient: Temp) -> Temp requires t_ambient >= 233.15 K && t_ambient <= 373.15 K, "ambient temperature within motor operating range" ensures result >= 20 K {
+pub fn ambient_derated_temp_rise(cls: MotorInsulationClass, t_ambient: Temp) -> Temp require t_ambient >= 233.15 K && t_ambient <= 373.15 K, "ambient temperature within motor operating range" require result >= 20 K {
     let base = insulation_temp_rise_limit(cls)
     let excess = if t_ambient > 313.15 K { t_ambient - 313.15 K } else { 0 K }
     max(20 K, base - excess)
 }
 
-pub fn duty_thermal_factor(duty: MotorDutyType, cdf: Ratio) -> Ratio requires cdf >= 0.15 && cdf <= 1.0, "cyclic duration factor within 15 to 100 percent" ensures result >= 0.90 { match duty {
+pub fn duty_thermal_factor(duty: MotorDutyType, cdf: Ratio) -> Ratio require cdf >= 0.15 && cdf <= 1.0, "cyclic duration factor within 15 to 100 percent" require result >= 0.90 { match duty {
     .S1 => 1.0
     .S2 => 1.15
     .S3 => sqrt(1.0 / cdf)
@@ -141,111 +139,110 @@ pub fn duty_continuous_allowed(duty: MotorDutyType) -> Bool { match duty {
     .S6 => true
 } }
 
-pub fn motor_pole_pairs(poles: MotorPoleCount) -> Ratio ensures result >= 1.0 { match poles {
+pub fn motor_pole_pairs(poles: MotorPoleCount) -> Ratio require result >= 1.0 { match poles {
     .P2 => 1.0
     .P4 => 2.0
     .P6 => 3.0
 } }
 
-pub fn motor_sync_speed(freq: Frequency, poles: MotorPoleCount) -> AngularVelocity requires freq >= 10 Hz && freq <= 400 Hz, "supply frequency within AC machine range" ensures result > 0 rad/s { (2.0 * pi * (1 rad) * freq) / motor_pole_pairs(poles) }
+pub fn motor_sync_speed(freq: Frequency, poles: MotorPoleCount) -> AngularVelocity require freq >= 10 Hz && freq <= 400 Hz, "supply frequency within AC machine range" require result > 0 rad/s { (2.0 * pi * (1 rad) * freq) / motor_pole_pairs(poles) }
 
-pub fn motor_slip(omega_sync: AngularVelocity, omega_rotor: AngularVelocity) -> Ratio requires omega_sync > 0 rad/s, "synchronous speed must be positive" requires omega_rotor >= 0 rad/s && omega_rotor <= omega_sync, "rotor speed between stall and synchronous" ensures result >= 0.0 && result <= 1.0 { (omega_sync - omega_rotor) / omega_sync }
+pub fn motor_slip(omega_sync: AngularVelocity, omega_rotor: AngularVelocity) -> Ratio require omega_sync > 0 rad/s, "synchronous speed must be positive" require omega_rotor >= 0 rad/s && omega_rotor <= omega_sync, "rotor speed between stall and synchronous" require result >= 0.0 && result <= 1.0 { (omega_sync - omega_rotor) / omega_sync }
 
-pub fn motor_rated_torque(p_mech: Power, omega_rotor: AngularVelocity) -> Torque requires p_mech >= 0 W, "shaft mechanical power must be non-negative" requires omega_rotor > 0 rad/s, "rotor angular speed must be positive" ensures result >= 0 Nm { p_mech / omega_rotor }
+pub fn motor_rated_torque(p_mech: Power, omega_rotor: AngularVelocity) -> Torque require p_mech >= 0 W, "shaft mechanical power must be non-negative" require omega_rotor > 0 rad/s, "rotor angular speed must be positive" require result >= 0 Nm { p_mech / omega_rotor }
 
-pub fn motor_input_power(p_mech: Power, efficiency: Ratio) -> Power requires p_mech >= 0 W, "shaft mechanical power must be non-negative" requires efficiency > 0.0 && efficiency <= 1.0, "efficiency must be in (0, 1]" ensures result >= p_mech { p_mech / efficiency }
+pub fn motor_input_power(p_mech: Power, efficiency: Ratio) -> Power require p_mech >= 0 W, "shaft mechanical power must be non-negative" require efficiency > 0.0 && efficiency <= 1.0, "efficiency must be in (0, 1]" require result >= p_mech { p_mech / efficiency }
 
-pub fn motor_line_current_3ph(p_mech: Power, v_line: Voltage, efficiency: Ratio, power_factor: Ratio) -> Current requires p_mech >= 0 W, "mechanical power must be non-negative" requires v_line > 0 V, "line-to-line voltage must be positive" requires efficiency > 0.0 && efficiency <= 1.0, "efficiency must be in (0, 1]" requires power_factor > 0.0 && power_factor <= 1.0, "power factor must be in (0, 1]" ensures result >= 0 A { p_mech / (sqrt(3.0) * v_line * efficiency * power_factor) }
+pub fn motor_line_current_3ph(p_mech: Power, v_line: Voltage, efficiency: Ratio, power_factor: Ratio) -> Current require p_mech >= 0 W, "mechanical power must be non-negative" require v_line > 0 V, "line-to-line voltage must be positive" require efficiency > 0.0 && efficiency <= 1.0, "efficiency must be in (0, 1]" require power_factor > 0.0 && power_factor <= 1.0, "power factor must be in (0, 1]" require result >= 0 A { p_mech / (sqrt(3.0) * v_line * efficiency * power_factor) }
 
-pub fn motor_service_factor_power(p_rated: Power, service_factor: Ratio) -> Power requires p_rated >= 0 W, "rated power must be non-negative" requires service_factor >= 1.0 && service_factor <= 1.5, "service factor within machine design bounds" ensures result >= p_rated { p_rated * service_factor }
+pub fn motor_service_factor_power(p_rated: Power, service_factor: Ratio) -> Power require p_rated >= 0 W, "rated power must be non-negative" require service_factor >= 1.0 && service_factor <= 1.5, "service factor within machine design bounds" require result >= p_rated { p_rated * service_factor }
 
-pub fn mains_nominal_voltage(sys: MainsNominalSystem) -> Voltage ensures result >= 230 V { match sys {
+pub fn mains_nominal_voltage(sys: MainsNominalSystem) -> Voltage require result >= 230 V { match sys {
     .V230Single => 230 V
     .V400Three => 400 V
     .V690Three => 690 V
 } }
 
-pub fn mains_voltage_min(sys: MainsNominalSystem) -> Voltage ensures result >= 207 V { mains_nominal_voltage(sys) * 0.90 }
+pub fn mains_voltage_min(sys: MainsNominalSystem) -> Voltage require result >= 207 V { mains_nominal_voltage(sys) * 0.90 }
 
-pub fn mains_voltage_max(sys: MainsNominalSystem) -> Voltage ensures result >= 253 V { mains_nominal_voltage(sys) * 1.10 }
+pub fn mains_voltage_max(sys: MainsNominalSystem) -> Voltage require result >= 253 V { mains_nominal_voltage(sys) * 1.10 }
 
-pub fn breaker_magnetic_trip_low(curve: BreakerTripCurve, i_n: Current) -> Current requires i_n > 0 A, "rated breaker current must be positive" ensures result >= 3.0 * i_n { match curve {
+pub fn breaker_magnetic_trip_low(curve: BreakerTripCurve, i_n: Current) -> Current require i_n > 0 A, "rated breaker current must be positive" require result >= 3.0 * i_n { match curve {
     .TypeB => 3.0 * i_n
     .TypeC => 5.0 * i_n
     .TypeD => 10.0 * i_n
 } }
 
-pub fn breaker_magnetic_trip_high(curve: BreakerTripCurve, i_n: Current) -> Current requires i_n > 0 A, "rated breaker current must be positive" ensures result >= 5.0 * i_n { match curve {
+pub fn breaker_magnetic_trip_high(curve: BreakerTripCurve, i_n: Current) -> Current require i_n > 0 A, "rated breaker current must be positive" require result >= 5.0 * i_n { match curve {
     .TypeB => 5.0 * i_n
     .TypeC => 10.0 * i_n
     .TypeD => 20.0 * i_n
 } }
 
-pub fn overload_min_trip_time_7_2x(cls: OverloadTripClass) -> Time ensures result >= 2 s { match cls {
+pub fn overload_min_trip_time_7_2x(cls: OverloadTripClass) -> Time require result >= 2 s { match cls {
     .Class10A => 2 s
     .Class10 => 4 s
     .Class20 => 6 s
     .Class30 => 9 s
 } }
 
-pub fn overload_max_trip_time_7_2x(cls: OverloadTripClass) -> Time ensures result >= 10 s { match cls {
+pub fn overload_max_trip_time_7_2x(cls: OverloadTripClass) -> Time require result >= 10 s { match cls {
     .Class10A => 10 s
     .Class10 => 10 s
     .Class20 => 20 s
     .Class30 => 30 s
 } }
 
-pub fn breaker_ics_min_ratio(is_industrial_heavy: Bool) -> Ratio ensures result >= 0.5 { if is_industrial_heavy { 0.75 } else { 0.50 } }
+pub fn breaker_ics_min_ratio(is_industrial_heavy: Bool) -> Ratio require result >= 0.5 { if is_industrial_heavy { 0.75 } else { 0.50 } }
 
-pub invariant motor_meets_ie_efficiency(eff: Ratio, cls: MotorEfficiencyClass, poles: MotorPoleCount, p_rated: Power) per "IEC 60034-30-1:2014#Table-6" { eff >= motor_ie_efficiency_min(cls, poles, p_rated) && eff <= 1.0 }
+pub fn motor_meets_ie_efficiency(eff: Ratio, cls: MotorEfficiencyClass, poles: MotorPoleCount, p_rated: Power) -> Bool per "IEC 60034-30-1:2014#Table-6" { eff >= motor_ie_efficiency_min(cls, poles, p_rated) && eff <= 1.0 }
 
-pub invariant motor_temp_rise_within_class(delta_t: Temp, cls: MotorInsulationClass) per "IEC 60034-1:2022#Table-7" { delta_t >= 0 K && delta_t <= insulation_temp_rise_limit(cls) }
+pub fn motor_temp_rise_within_class(delta_t: Temp, cls: MotorInsulationClass) -> Bool per "IEC 60034-1:2022#Table-7" { delta_t >= 0 K && delta_t <= insulation_temp_rise_limit(cls) }
 
-pub invariant motor_hotspot_within_class(t_hotspot: Temp, cls: MotorInsulationClass) per "IEC 60034-1:2022#Table-7" { t_hotspot <= insulation_hotspot_limit(cls) }
+pub fn motor_hotspot_within_class(t_hotspot: Temp, cls: MotorInsulationClass) -> Bool per "IEC 60034-1:2022#Table-7" { t_hotspot <= insulation_hotspot_limit(cls) }
 
-pub invariant motor_rise_derated_ambient(delta_t: Temp, cls: MotorInsulationClass, t_ambient: Temp) per "IEC 60034-1:2022#8.10" { delta_t >= 0 K && delta_t <= ambient_derated_temp_rise(cls, t_ambient) }
+pub fn motor_rise_derated_ambient(delta_t: Temp, cls: MotorInsulationClass, t_ambient: Temp) -> Bool per "IEC 60034-1:2022#8.10" { delta_t >= 0 K && delta_t <= ambient_derated_temp_rise(cls, t_ambient) }
 
-pub invariant motor_service_factor_band(sf: Ratio) per "IEC 60034-1:2022#5.2" { sf >= 1.0 && sf <= 1.25 }
+pub fn motor_service_factor_band(sf: Ratio) -> Bool per "IEC 60034-1:2022#5.2" { sf >= 1.0 && sf <= 1.25 }
 
-pub invariant motor_slip_operating_band(omega_sync: AngularVelocity, omega_rotor: AngularVelocity) per "IEC 60034-1:2022#9.4" {
+pub fn motor_slip_operating_band(omega_sync: AngularVelocity, omega_rotor: AngularVelocity) -> Bool per "IEC 60034-1:2022#9.4" {
     let s = motor_slip(omega_sync, omega_rotor)
     s >= 0.0 && s <= 0.15
 }
 
-pub invariant motor_torque_meets_load(t_load: Torque, p_mech: Power, omega_rotor: AngularVelocity) per "IEC 60034-1:2022#9.3" { t_load >= 0 Nm && t_load <= motor_rated_torque(p_mech, omega_rotor) }
+pub fn motor_torque_meets_load(t_load: Torque, p_mech: Power, omega_rotor: AngularVelocity) -> Bool per "IEC 60034-1:2022#9.3" { t_load >= 0 Nm && t_load <= motor_rated_torque(p_mech, omega_rotor) }
 
-pub invariant motor_duty_s1_or_s6_continuous(duty: MotorDutyType) per "IEC 60034-1:2022#4.2" { duty_continuous_allowed(duty) }
+pub fn motor_duty_s1_or_s6_continuous(duty: MotorDutyType) -> Bool per "IEC 60034-1:2022#4.2" { duty_continuous_allowed(duty) }
 
-pub invariant mains_voltage_tolerance_iec_60038(v_actual: Voltage, sys: MainsNominalSystem) per "IEC 60038:2009#Table-1" { v_actual >= mains_voltage_min(sys) && v_actual <= mains_voltage_max(sys) }
+pub fn mains_voltage_tolerance_iec_60038(v_actual: Voltage, sys: MainsNominalSystem) -> Bool per "IEC 60038:2009#Table-1" { v_actual >= mains_voltage_min(sys) && v_actual <= mains_voltage_max(sys) }
 
-pub invariant breaker_icu_clears_fault(i_cu: Current, i_sc_prospective: Current) per "IEC 60947-2:2016#4.3.6.2" { i_cu >= i_sc_prospective && i_sc_prospective >= 0 A }
+pub fn breaker_icu_clears_fault(i_cu: Current, i_sc_prospective: Current) -> Bool per "IEC 60947-2:2016#4.3.6.2" { i_cu >= i_sc_prospective && i_sc_prospective >= 0 A }
 
-pub invariant breaker_ics_meets_ratio(i_cs: Current, i_cu: Current, is_industrial_heavy: Bool) per "IEC 60947-2:2016#4.3.6.3" { i_cu > 0 A && i_cs >= i_cu * breaker_ics_min_ratio(is_industrial_heavy) && i_cs <= i_cu }
+pub fn breaker_ics_meets_ratio(i_cs: Current, i_cu: Current, is_industrial_heavy: Bool) -> Bool per "IEC 60947-2:2016#4.3.6.3" { i_cu > 0 A && i_cs >= i_cu * breaker_ics_min_ratio(is_industrial_heavy) && i_cs <= i_cu }
 
-pub invariant breaker_magnetic_trip_band(i_trip: Current, curve: BreakerTripCurve, i_n: Current) per "IEC 60947-2:2016#8.3.3.3" { i_trip >= breaker_magnetic_trip_low(curve, i_n) && i_trip <= breaker_magnetic_trip_high(curve, i_n) }
+pub fn breaker_magnetic_trip_band(i_trip: Current, curve: BreakerTripCurve, i_n: Current) -> Bool per "IEC 60947-2:2016#8.3.3.3" { i_trip >= breaker_magnetic_trip_low(curve, i_n) && i_trip <= breaker_magnetic_trip_high(curve, i_n) }
 
-pub invariant overload_trip_time_in_class(t_trip: Time, cls: OverloadTripClass) per "IEC 60947-4-1:2018#Table-2" { t_trip >= overload_min_trip_time_7_2x(cls) && t_trip <= overload_max_trip_time_7_2x(cls) }
+pub fn overload_trip_time_in_class(t_trip: Time, cls: OverloadTripClass) -> Bool per "IEC 60947-4-1:2018#Table-2" { t_trip >= overload_min_trip_time_7_2x(cls) && t_trip <= overload_max_trip_time_7_2x(cls) }
 
-pub invariant contactor_thermal_current_margin(i_th: Current, i_motor_flc: Current) per "IEC 60947-4-1:2018#5.7.4" { i_motor_flc >= 0 A && i_th >= i_motor_flc * 1.15 }
+pub fn contactor_thermal_current_margin(i_th: Current, i_motor_flc: Current) -> Bool per "IEC 60947-4-1:2018#5.7.4" { i_motor_flc >= 0 A && i_th >= i_motor_flc * 1.15 }
 
-pub prop ie4_exceeds_ie3_4pole(p_rated: Power in 0.75 kW..110 kW) { motor_ie_efficiency_min(.IE4, .P4, p_rated) > motor_ie_efficiency_min(.IE3, .P4, p_rated) }
+test "ie4_exceeds_ie3_4pole" (p_rated: Power in 0.75 kW..110 kW) { motor_ie_efficiency_min(.IE4, .P4, p_rated) > motor_ie_efficiency_min(.IE3, .P4, p_rated) }
 
-pub prop ie3_exceeds_ie2_4pole(p_rated: Power in 0.75 kW..110 kW) { motor_ie_efficiency_min(.IE3, .P4, p_rated) > motor_ie_efficiency_min(.IE2, .P4, p_rated) }
+test "ie3_exceeds_ie2_4pole" (p_rated: Power in 0.75 kW..110 kW) { motor_ie_efficiency_min(.IE3, .P4, p_rated) > motor_ie_efficiency_min(.IE2, .P4, p_rated) }
 
-pub prop insulation_rise_monotonic(is_top: Bool) { if is_top { insulation_temp_rise_limit(.ClassH) > insulation_temp_rise_limit(.ClassF) } else { insulation_temp_rise_limit(.ClassF) > insulation_temp_rise_limit(.ClassB) } }
+test "insulation_rise_monotonic" (is_top: Bool) { if is_top { insulation_temp_rise_limit(.ClassH) > insulation_temp_rise_limit(.ClassF) } else { insulation_temp_rise_limit(.ClassF) > insulation_temp_rise_limit(.ClassB) } }
 
-pub prop mains_band_symmetric_ten_percent(is_high: Bool) {
+test "mains_band_symmetric_ten_percent" (is_high: Bool) {
     let nom = mains_nominal_voltage(.V400Three)
     if is_high { mains_voltage_max(.V400Three) == nom * 1.10 } else { mains_voltage_min(.V400Three) == nom * 0.90 }
 }
 
-pub prop overload_class_monotonic(is_top: Bool) { if is_top { overload_max_trip_time_7_2x(.Class30) > overload_max_trip_time_7_2x(.Class20) } else { overload_max_trip_time_7_2x(.Class20) > overload_max_trip_time_7_2x(.Class10) } }
+test "overload_class_monotonic" (is_top: Bool) { if is_top { overload_max_trip_time_7_2x(.Class30) > overload_max_trip_time_7_2x(.Class20) } else { overload_max_trip_time_7_2x(.Class20) > overload_max_trip_time_7_2x(.Class10) } }
 
-pub spec IecPowerMotorsSpec per "IEC 60034-1:2022#4.1" {
-    per iec_60034_1_std.clause("4.1")
-    invariant ie3_7_5kw >= 0.904 per "IEC 60034-30-1:2014#Table-6", "IE3 4-pole 7.5 kW minimum efficiency"
-    invariant class_f_rise <= 105 K per "IEC 60034-1:2022#Table-7", "Class F winding temperature rise limit"
-    invariant mains_400v_min >= 360 V per "IEC 60038:2009#Table-1", "400 V mains lower tolerance minus 10 percent"
-    invariant mains_400v_max <= 440 V per "IEC 60038:2009#Table-1", "400 V mains upper tolerance plus 10 percent"
-    invariant class_10_trip <= 10 s per "IEC 60947-4-1:2018#Table-2", "Class 10 overload max trip time at 7.2x"
+pub part IecPowerMotorsSpec(ie3_7_5kw: Ratio, class_f_rise: Temp, mains_400v_min: Voltage, mains_400v_max: Voltage, class_10_trip: Time) per "IEC 60034-1:2022#4.1" {
+    require ie3_7_5kw >= 0.904 per "IEC 60034-30-1:2014#Table-6", "IE3 4-pole 7.5 kW minimum efficiency"
+    require class_f_rise <= 105 K per "IEC 60034-1:2022#Table-7", "Class F winding temperature rise limit"
+    require mains_400v_min >= 360 V per "IEC 60038:2009#Table-1", "400 V mains lower tolerance minus 10 percent"
+    require mains_400v_max <= 440 V per "IEC 60038:2009#Table-1", "400 V mains upper tolerance plus 10 percent"
+    require class_10_trip <= 10 s per "IEC 60947-4-1:2018#Table-2", "Class 10 overload max trip time at 7.2x"
 }

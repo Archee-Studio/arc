@@ -1,0 +1,91 @@
+/// One kind of line: its DXF layer, colour number, width and dash pattern.
+pub part Line(name: Text, colour: Count, width: Length, dash: List<Length> = []) {
+}
+
+/// A drafting standard as the values a sheet reads.
+pub part Standard(code: Text, projection: Text, decimal: Text, general: Text, margins: List<Length>, hatch: List<Length>, text: Length, arrow: Length, pitch: Length, outline: Line, hidden: Line, centre: Line, thin: Line, hatching: Line, size: Line, letters: Line, frame: Line) {
+}
+
+/// What a sheet needs from the drafting standard around it. Margins are left, top, right, bottom; hatch is the spacing of the first and the second metal.
+pub trait Drafting {
+    code: Text
+    projection: Text
+    decimal: Text
+    general: Text
+    margins: List<Length>
+    hatch: List<Length>
+    text: Length
+    arrow: Length
+    pitch: Length
+    outline: Line
+    hidden: Line
+    centre: Line
+    thin: Line
+    hatching: Line
+    size: Line
+    letters: Line
+    frame: Line
+}
+
+/// The drafting standard that is provided around this call.
+pub fn drafting() -> Standard needs { Drafting } { Standard { code: code, projection: projection, decimal: decimal, general: general, margins: margins, hatch: hatch, text: text, arrow: arrow, pitch: pitch, outline: outline, hidden: hidden, centre: centre, thin: thin, hatching: hatching, size: size, letters: letters, frame: frame } }
+
+pub layer Iso: Drafting {
+    code = "ISO"
+    projection = "first"
+    decimal = "."
+    general = "ISO 2768-mK"
+    margins = [10, 10, 10, 10] mm
+    hatch = [2.5 mm, 2.5 mm / 1.4]
+    text = 3.5 mm
+    arrow = 3 mm
+    pitch = 10 mm
+    outline = Line { name: "OUTLINE", colour: 7, width: 0.5 mm }
+    hidden = Line { name: "HIDDEN", colour: 4, width: 0.25 mm, dash: [3, 0.75] mm }
+    centre = Line { name: "CENTER", colour: 1, width: 0.25 mm, dash: [12, 1.5, 1.5, 1.5] mm }
+    thin = Line { name: "THIN", colour: 7, width: 0.25 mm }
+    hatching = Line { name: "HATCH", colour: 8, width: 0.18 mm }
+    size = Line { name: "DIM", colour: 3, width: 0.25 mm }
+    letters = Line { name: "TEXT", colour: 7, width: 0.25 mm }
+    frame = Line { name: "FRAME", colour: 7, width: 0.7 mm }
+}
+
+pub layer Tcvn: Drafting {
+    code = "TCVN"
+    projection = "first"
+    decimal = ","
+    general = "H14, h14, ±IT14/2"
+    margins = [20, 5, 5, 5] mm
+    hatch = [2.5 mm, 2.5 mm / 1.4]
+    text = 3.5 mm
+    arrow = 3 mm
+    pitch = 10 mm
+    outline = Line { name: "Duong_dam", colour: 7, width: 0.5 mm }
+    hidden = Line { name: "Duong_dut", colour: 6, width: 0.25 mm, dash: [3, 0.75] mm }
+    centre = Line { name: "Duong_tam", colour: 1, width: 0.25 mm, dash: [12, 1.5, 1.5, 1.5] mm }
+    thin = Line { name: "Duong_manh", colour: 3, width: 0.25 mm }
+    hatching = Line { name: "HATCH", colour: 3, width: 0.25 mm }
+    size = Line { name: "Kich_thuoc", colour: 3, width: 0.25 mm }
+    letters = Line { name: "Chu", colour: 7, width: 0.25 mm }
+    frame = Line { name: "Khung_ten", colour: 7, width: 0.7 mm }
+}
+
+pub layer Asme: Drafting {
+    code = "ASME"
+    projection = "third"
+    decimal = "."
+    general = "ASME Y14.5"
+    margins = [10, 10, 10, 10] mm
+    hatch = [2.5 mm, 2.5 mm / 1.4]
+    text = 3.5 mm
+    arrow = 3 mm
+    pitch = 10 mm
+    outline = Line { name: "OUTLINE", colour: 7, width: 0.6 mm }
+    hidden = Line { name: "HIDDEN", colour: 4, width: 0.3 mm, dash: [3.2, 1.6] mm }
+    centre = Line { name: "CENTER", colour: 1, width: 0.3 mm, dash: [19, 1.6, 3.2, 1.6] mm }
+    thin = Line { name: "THIN", colour: 7, width: 0.3 mm }
+    hatching = Line { name: "HATCH", colour: 8, width: 0.18 mm }
+    size = Line { name: "DIM", colour: 3, width: 0.3 mm }
+    letters = Line { name: "TEXT", colour: 7, width: 0.25 mm }
+    frame = Line { name: "FRAME", colour: 7, width: 0.7 mm }
+}

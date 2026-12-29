@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 pub enum PortDirection {
     Inlet,
     Outlet,
@@ -13,18 +11,18 @@ pub enum FluidPhase {
     Supercritical,
 }
 
-pub type PositiveLength = Length where self > 0 m
-pub type PositiveArea = Area where self > 0 m2
-pub type PositivePressure = Pressure where self > 0 Pa
+pub type PositiveLength = Length require self > 0 m
+pub type PositiveArea = Area require self > 0 m2
+pub type PositivePressure = Pressure require self > 0 Pa
 /// Non-negative mass flow (>= 0) to allow zero-flow idle port defaults.
-pub type PositiveMassFlow = MassFlow where self >= 0 kg/s
+pub type PositiveMassFlow = MassFlow require self >= 0 kg/s
 /// Non-negative voltage (>= 0) to allow unpowered idle rail defaults.
-pub type PositiveVoltage = Voltage where self >= 0 V
+pub type PositiveVoltage = Voltage require self >= 0 V
 /// Non-negative current (>= 0) to allow idle rail defaults.
-pub type PositiveCurrent = Current where self >= 0 A
-pub type PositiveResistance = Resistance where self > 0 Ohm
-pub type PositiveTemp = Temp where self > 0 K
-pub type UnitRatio = Ratio where self >= 0 && self <= 1
+pub type PositiveCurrent = Current require self >= 0 A
+pub type PositiveResistance = Resistance require self > 0 Ohm
+pub type PositiveTemp = Temp require self > 0 K
+pub type UnitRatio = Ratio require self >= 0 && self <= 1
 
 pub port Rotational {
     torque: Torque = 0 Nm,
@@ -94,10 +92,10 @@ pub port SignalBus {
     direction: PortDirection = .Bidirectional,
 }
 
-pub invariant compatible_pressure_rating(p_src: Pressure, p_dst: Pressure) {
+pub fn compatible_pressure_rating(p_src: Pressure, p_dst: Pressure) -> Bool {
     p_src > 0 Pa && p_dst >= p_src
 }
 
-pub invariant compatible_voltage_rail(v_src: Voltage, v_dst: Voltage, tol: Ratio) {
+pub fn compatible_voltage_rail(v_src: Voltage, v_dst: Voltage, tol: Ratio) -> Bool {
     tol >= 0 && tol <= 1 && v_src >= v_dst * (1 - tol) && v_src <= v_dst * (1 + tol)
 }

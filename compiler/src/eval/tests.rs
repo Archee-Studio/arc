@@ -18,8 +18,6 @@ fn collect_paths_and_ids(part: &EvaluatedPart, paths: &mut Vec<String>, ids: &mu
 #[test]
 fn lox_turbopump_three_stages_expands_recursively_with_deterministic_topo_ids() {
     let source = r#"
-arcl 0.1.0
-
 fn tip_velocity(omega: AngularVelocity, radius: Length) -> Velocity {
     omega * radius / 1 rad
 }
@@ -29,7 +27,7 @@ part Turbopump(stages: Int, omega: AngularVelocity, radius: Length) {
     max_tip_speed = 250 m/s
     stage_index = stages
     pressure_gain = stages * 4.5 MPa
-    invariant tip_speed < max_tip_speed, "impeller tip speed within alloy limit"
+    require tip_speed < max_tip_speed, "impeller tip speed within alloy limit"
     if stages > 1 {
         next = Turbopump(stages - 1, omega, radius)
     }
@@ -83,13 +81,11 @@ part Turbopump(stages: Int, omega: AngularVelocity, radius: Length) {
 #[test]
 fn lox_turbopump_order_independent_dag_and_invariant_failure() {
     let source = r#"
-arcl 0.1.0
-
 part TurbopumpStage(omega_rad_s: AngularVelocity, tip_radius: Length) {
     safe_margin = limit - tip_speed
     tip_speed = omega_rad_s * tip_radius / 1 rad
     limit = 220 m/s
-    invariant tip_speed < limit, "tip speed exceeds safe limit"
+    require tip_speed < limit, "tip speed exceeds safe limit"
 }
 "#;
     let omega = Value::Qty(Quantity::new(4000.0, Dims::ANGULAR_VELOCITY, false).unwrap_or(Quantity {
@@ -127,8 +123,6 @@ part TurbopumpStage(omega_rad_s: AngularVelocity, tip_radius: Length) {
 #[test]
 fn humanoid_arm_six_dof_recursive_kinematic_chain() {
     let source = r#"
-arcl 0.1.0
-
 part KinematicJoint(dof: Int, link_length: Length) {
     joint_index = dof
     length = link_length
@@ -136,7 +130,7 @@ part KinematicJoint(dof: Int, link_length: Length) {
     if dof > 1 {
         next = KinematicJoint(dof - 1, link_length * 0.9)
     }
-    invariant link_length > 0.05 m, "link length above actuator minimum"
+    require link_length > 0.05 m, "link length above actuator minimum"
 }
 "#;
     let link_len = Value::Qty(Quantity::new(0.32, Dims::LENGTH, false).unwrap_or(Quantity {
@@ -168,8 +162,6 @@ part KinematicJoint(dof: Int, link_length: Length) {
 #[test]
 fn pure_fn_calls_and_provide_cryo_lox_layer_lookup() {
     let source = r#"
-arcl 0.1.0
-
 trait CryoPropellant {
     density: Density
     temp: Temperature
@@ -228,8 +220,6 @@ fn lox_explicit_layer() -> Temperature {
 #[test]
 fn for_comprehensions_match_and_tolerance_intervals() {
     let source = r#"
-arcl 0.1.0
-
 enum Material {
     Inconel718,
     Ti6Al4V,
@@ -244,7 +234,7 @@ fn yield_strength(mat: Material) -> Pressure {
 }
 
 fn odd_stage_radii() -> List {
-    for i in 1..=5 where i != 2 {
+    for i in 1..=5 if i != 2 {
         i * 10 mm
     }
 }
@@ -272,8 +262,6 @@ fn odd_stage_radii() -> List {
 #[test]
 fn rejects_cyclic_bindings_and_runaway_recursion() {
     let cyclic_source = r#"
-arcl 0.1.0
-
 part CyclicTurbopump() {
     a = b + 1
     b = a + 1
@@ -284,8 +272,6 @@ part CyclicTurbopump() {
     assert!(matches!(cyclic, Err(EvalError::CyclicBinding { .. })));
 
     let runaway_source = r#"
-arcl 0.1.0
-
 part RunawayPump(stage: Int) {
     next = RunawayPump(stage + 1)
 }
@@ -309,8 +295,6 @@ part RunawayPump(stage: Int) {
     assert!(matches!(starved, Err(EvalError::StepLimit { .. })));
 
     let three_cycle_source = r#"
-arcl 0.1.0
-
 part ThreeCycleTurbopump() {
     head = pressure + 1
     pressure = flow + 1
@@ -324,8 +308,6 @@ part ThreeCycleTurbopump() {
 #[test]
 fn rejects_si8_dimension_mismatch() {
     let source = r#"
-arcl 0.1.0
-
 fn bad_sum() -> Length {
     12 m + 4 kg
 }
@@ -338,8 +320,6 @@ fn bad_sum() -> Length {
 #[test]
 fn qualified_layer_method_pins_receiver_layer_with_shadowed_field() {
     let source = r#"
-arcl 0.1.0
-
 trait Scale {
     factor: Int
     derived: Int
@@ -404,8 +384,6 @@ fn read_both() -> List {
 #[test]
 fn evaluates_hex_integer_literals() {
     let source = r#"
-arcl 0.1.0
-
 fn flags() -> Int {
     0xFF_00 + 0x0a
 }

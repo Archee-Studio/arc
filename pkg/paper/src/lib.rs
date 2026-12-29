@@ -3,6 +3,7 @@ mod error;
 mod ink;
 pub mod layout;
 mod lower;
+mod pages;
 pub mod plain;
 pub mod project;
 mod root;
@@ -108,7 +109,8 @@ fn model_with_overlay(
     overlay: Option<&SolvedOverlay>,
 ) -> Result<Model, PaperError> {
     let part = root::evaluate(path, read)?;
-    let (design, bodies) = lower_evaluated(&part, overlay)?;
+    let (mut design, bodies) = lower_evaluated(&part, overlay)?;
+    project::view::planes::settle(&mut design.root, &bodies).map_err(PaperError::Design)?;
     let warned = warnings(&design);
     if bodies.is_empty() {
         return Err(PaperError::Empty(path.to_owned()));
@@ -154,6 +156,10 @@ impl Model {
     #[must_use]
     pub fn warnings(&self) -> &[String] {
         &self.warned
+    }
+
+    pub fn pages(&self) -> Result<Vec<(String, Self)>, PaperError> {
+        pages::pages(self)
     }
 
     #[must_use]
@@ -220,7 +226,15 @@ impl Drawing {
     }
 
     pub fn pdf(&self) -> Result<Vec<u8>, PaperError> {
-        AcadrustCodec::new().encode_pdf(&self.sheet)
+        self.pdf_with(&[])
+    }
+
+    pub fn pdf_with(&self, more: &[&Self]) -> Result<Vec<u8>, PaperError> {
+        let sheets: Vec<&Sheet> = std::iter::once(self)
+            .chain(more.iter().copied())
+            .map(|drawing| &drawing.sheet)
+            .collect();
+        codec::print::pdf(&sheets).map_err(PaperError::Write)
     }
 
     pub fn png(&self) -> Result<Vec<u8>, PaperError> {

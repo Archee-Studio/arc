@@ -17,37 +17,37 @@ const PAGE_INDEX: &str = concat!(
     "  Stage 1: 2D Paper & Datums   parse, SI-8 check, lint (0 errors), sheet, lint_2d report\n",
     "  Stage 2: 3D Solid Lift       B-Rep, manifold mesh quality, clash, motion, assembly order\n",
     "  Stage 3: Sim & Manufacturing ProblemIr -> SolverRegistry -> cert, proofs, CAM/DWG/STEP/URDF\n\n",
-    "GATE COMMAND:\n",
-    "  arc gate <FILE> [--stage paper|solid|verify|all] [--json]\n\n",
-    "SKILL PAGES (`arc skill <PAGE>` or `arc_skill` MCP tool):\n",
+    "GATE COMMANDS:\n",
+    "  arc check <FILE> && arc build <FILE> --release --emit svg && arc test <FILE>\n\n",
+    "SKILL PAGES (`arc guide <PAGE>` or `arc_skill` MCP tool):\n",
     "  index     This overview (default)\n",
     "  pipeline  Exact L1-Paper -> L2-Solid -> L3-Verify discipline & exit gates\n",
     "  paper     2D drafting, datums, fits, sections, cutaways, DWG/DXF & --drawing-backend\n",
-    "  std       11-domain first-principles std/ map + 5 norm packs (ISO/TCVN/ASME/IEC/IPC)\n",
+    "  std       std/ map + norm packs (ISO/TCVN/ASME/IEC)\n",
     "  solvers   ProblemIr -> SolverRegistry -> VerificationCertificate (6 canonical forms)\n",
     "  quick     Compact syntax + CLI cheat card\n",
     "  full      Complete embedded skills/arc/SKILL.md document\n\n",
     "RULE #1 FOR AGENTS:\n",
-    "  Never jump straight to 3D or FEA on an unchecked drawing. Run `arc gate <FILE>`\n",
+    "  Never jump straight to 3D or FEA on an unchecked drawing. Run `arc build <FILE> --release`\n",
     "  after edits; fix Stage 1 before Stage 2, and Stage 2 before Stage 3.\n",
 );
 
 const PAGE_PIPELINE: &str = concat!(
     "arc 0.1.0 Pipeline: L1-Paper -> L2-Solid -> L3-Verify\n\n",
-    "STAGE 1: L1-Paper (`--stage paper`)\n",
-    "  1. Parse .arcl 0.1.0 syntax (header, balanced declarations, spans).\n",
+    "STAGE 1: L1-Paper (`arc check`, `arc build --release`)\n",
+    "  1. Parse .arcl syntax (balanced declarations, spans).\n",
     "  2. Check SI-8 units, torque vs energy (rad^-1), affine temps, ports, lower .air.\n",
-    "  3. Lint engineering rules ARC-L001..ARC-L008 (0 errors required).\n",
+    "  3. Lint engineering rules ARC-L002..ARC-L008 (0 errors required).\n",
     "  4. If drawable (`std.paper.*` or `std.mcad.shape.*`), load model, draw 2D sheet,\n",
     "     and judge it: a drawing past the frame, a table over a view, text over text,\n",
     "     or a leader through a text makes the sheet bad.\n",
     "  Gate: stop before Stage 2 if parse, SI-8 check, lint, or the sheet fails.\n\n",
-    "STAGE 2: L2-Solid (`--stage solid`)\n",
+    "STAGE 2: L2-Solid (`arc test <FILE>`)\n",
     "  Runs Stage 1 first, then checks watertight manifold solids, static clashes,\n",
     "  swept motion clashes, disassembly order, and seat conflicts.\n\n",
-    "STAGE 3: L3-Verify (`--stage verify`, default `all` runs 1 -> 2 -> 3)\n",
-    "  Runs Stages 1 and 2 first, then `arc test`, `arc prove`,\n",
-    "  and artifact emit (`step`, `stl`, `glb`, `svg`, `dxf`, `dwg`, `pdf`, `png`, `gcode`, `urdf`).\n",
+    "STAGE 3: L3-Verify (`arc test <FILE> --fea`, then `arc build --emit`)\n",
+    "  After Stages 1 and 2: tests, proofs, strength (says `not run` without loads),\n",
+    "  and artifact emit (`step`, `stl`, `glb`, `svg`, `dxf`, `dwg`, `pdf`, `png`).\n",
 );
 
 const PAGE_PAPER: &str = concat!(
@@ -58,29 +58,23 @@ const PAGE_PAPER: &str = concat!(
     "  3. Specify ISO fits with `@` and dated `per`: `40 mm @ H7/k6 per \"ISO 286-2:2010#Table-1\"`.\n",
     "  4. Add sections & cutaways with `Open`, `Split`, and enlargements with `Detail`.\n",
     "  5. Keep zero overlap across views, dimensions, callouts, and parts.\n",
-    "  6. Verify sheet loading and `lint_2d` notes via `arc gate <FILE> --stage paper`.\n\n",
+    "  6. Verify sheet loading and `lint_2d` notes via `arc build <FILE> --release --emit svg`.\n\n",
     "OUTPUT & SWITCHABLE DRAWING BACKEND (`ARC_DRAWING_BACKEND`):\n",
     "  arc build <FILE> --emit svg,dxf,dwg,pdf,png [--drawing-backend builtin|cadaver|auto]\n",
-    "  arc export <FILE> --format dwg|dxf -o out.dwg [--drawing-backend builtin|cadaver|auto]\n",
+    "  arc build <FILE> --into out.dwg [--drawing-backend builtin|cadaver|auto]\n",
     "  `builtin` uses the in-process Rust DXF/DWG backend; `cadaver` invokes the `cadaver` CLI.\n",
     "  Select backend per command with `--drawing-backend` or globally via `ARC_DRAWING_BACKEND`.\n",
 );
 
 const PAGE_STD: &str = concat!(
-    "arc 0.1.0 First-Principles `std/` (11 Domains) + 5 Norm Packs\n\n",
-    "11 `std/` DOMAINS:\n",
+    "arc 0.1.0 First-Principles `std/` (5 Domains) + 4 Norm Packs\n\n",
+    "5 `std/` DOMAINS:\n",
     "  1. core      std/core/{ports,norm,budget,reliability,solver,dimension}.arcl\n",
     "  2. env       std/env/{ambient,fluid,shop,code}.arcl\n",
-    "  3. math      std/math/{mechanics,elec,opt}.arcl\n",
-    "  4. physics   std/physics/{body,cloth,contact,electromag,field,fluid,thermal,waves}.arcl\n",
-    "  5. control   std/control/feedback.arcl\n",
-    "  6. mcad      std/mcad/{shape,material,mechanisms,mesh,tolerance}.arcl + {bearings,drives,fasteners,seals}/\n",
-    "  7. ecad      std/ecad/{circuit,pcb}.arcl\n",
-    "  8. robotics  std/robotics/{kinematics,safety}.arcl + {actuators,drives}/\n",
-    "  9. cam       std/cam/process.arcl\n",
-    " 10. bim       std/bim/structure.arcl\n",
-    " 11. paper     std/paper/sheet.arcl\n\n",
-    "Norm packs (std/norms/): ISO, TCVN, ASME, IEC, IPC\n",
+    "  3. mcad      std/mcad/{shape,material,mechanisms,mesh,tolerance}.arcl + {bearings,drives,fasteners,seals}/\n",
+    "  4. cam       std/cam/process.arcl\n",
+    "  5. paper     std/paper/{sheet,drafting}.arcl\n\n",
+    "Norm packs (std/norms/): ISO, TCVN, ASME, IEC\n",
 );
 
 const PAGE_SOLVERS: &str = concat!(
@@ -97,17 +91,18 @@ const PAGE_SOLVERS: &str = concat!(
 );
 
 const PAGE_QUICK: &str = concat!(
-    "arcl 0.1.0 Quick Cheat Card\n",
-    "Header:   arcl 0.1.0  (required; ARC-L001)\n",
+    "Arc Quick Cheat Card\n",
+    "Rules:    require c after a header, in a body, or after a type; `result` names the output\n",
     "SI-8:     40 mm | 28 MPa | 42 kg/s | 3351 rad/s | 90 K | 2450 Nm (J/rad != J)\n",
     "Tol/Fit:  40 mm +- 0.05 mm | 40 mm @ H7/k6 per \"ISO 286-2:2010#Table-1\"\n",
-    "Origins:  given \"...\" | measured \"...\" | assumed \"...\" (ARC-L002) | per \"BODY:YEAR#CL\"\n",
-    "Verbs:    join a in b { ... } | connect a -> b | rel coaxial(a, b)\n",
-    "Solve:    solve d: Length in 24 mm..=80 mm  +  eq lhs == rhs  (ARC-L006 if unused)\n",
-    "CLI:      arc gate <FILE> [--stage paper|solid|verify|all] [--json]\n",
-    "          arc build <FILE> --emit svg,dxf,dwg,pdf,png,step,stl,glb,gcode,urdf,bom,ir\n",
+    "Origins:  per given(\"...\") | per measured(\"...\") | per assumed(\"...\") (ARC-L002) | per \"BODY:YEAR#CL\"\n",
+    "Verbs:    join a in b { ... } | join self.inlet, self.outlet\n",
+    "Unknown:  d: Length in 24 mm..=80 mm  +  require lhs == rhs  (ARC-L006 if unused)\n",
+    "Layers:   part P() needs { FluidEnv } reads FluidEnv.density; provide { Water20C } { P() }\n",
+    "CLI:      arc check <FILE> | arc test <FILE> [--fea] | arc build <FILE> --release\n",
+    "          arc build <FILE> --emit svg,dxf,dwg,pdf,png,step,stl,glb,bom,ir\n",
     "          arc build <FILE> --drawing-backend builtin|cadaver|auto\n",
-    "          arc skill [index|pipeline|paper|std|solvers|quick|full]\n",
+    "          arc guide [index|pipeline|paper|std|solvers|quick|full]\n",
 );
 
 pub(crate) fn register_skill_tools(server: &mut McpServer) -> Result<(), McpError> {
@@ -115,7 +110,7 @@ pub(crate) fn register_skill_tools(server: &mut McpServer) -> Result<(), McpErro
         ToolDef {
             name: "arc_skill".to_owned(),
             description:
-                "Return self-teaching Arc .arcl 0.1.0 skill documentation page for agent onboarding"
+                "Return self-teaching Arc skill documentation page for agent onboarding"
                     .to_owned(),
             input_schema: schema_skill(),
         },

@@ -1,9 +1,0 @@
-arcl 0.1.0
-
-package {
-    name: "pkg.ipc"
-    version: "0.1.0"
-    grants: []
-    deps: ["std"]
-    description: "Electronics PCB and insulation coordination citations (IPC-2221B:2012, IEC 60664-1:2020)"
-}

@@ -17,8 +17,6 @@ struct WorkloadSignals {
     has_dim4: bool,
     has_paper: bool,
     has_mcad_solid: bool,
-    has_cam: bool,
-    has_ecad: bool,
     labels: BTreeSet<&'static str>,
 }
 
@@ -77,13 +75,6 @@ impl WorkloadSignals {
         } else if self.has_dim1 && self.has_dim4 && !self.has_dim2 && !self.has_dim3 {
             p = p.with_bridge(DimBridge::lift(Dim1, Dim4, "datum_to_sim", "spatial_geometry_and_time_state"));
         }
-        if self.has_ecad && (self.has_mcad_solid || self.has_paper) {
-            let dim = if self.has_dim3 { Dim3 } else if self.has_dim2 { Dim2 } else { Dim1 };
-            p = p.with_bridge(DimBridge::cross_domain(dim, "ecad_mcad_coupling", "electrical_and_mechanical_interfaces"));
-        }
-        if self.has_cam && self.has_mcad_solid {
-            p = p.with_bridge(DimBridge::cross_domain(Dim3, "solid_to_cam", "toolpaths_and_machining_setups"));
-        }
         (p, self.labels.into_iter().collect())
     }
 }
@@ -129,15 +120,11 @@ pub fn classify_files(files: &[&File]) -> (WorkloadProfile, Vec<&'static str>) {
                 ItemKind::Part(part) => scan_members(&part.members, &mut signals),
                 ItemKind::Package(_)
                 | ItemKind::Workspace(_)
-                | ItemKind::Unit(_)
                 | ItemKind::Fn(_)
                 | ItemKind::Type(_)
                 | ItemKind::Enum(_)
                 | ItemKind::Trait(_)
                 | ItemKind::Layer(_)
-                | ItemKind::Invariant(_)
-                | ItemKind::Prop(_)
-                | ItemKind::Spec(_)
                 | ItemKind::Test(_) => {}
             }
         }
@@ -171,33 +158,18 @@ fn scan_use_path(segments: &[String], signals: &mut WorkloadSignals) {
     if joined.starts_with("std.paper") {
         signals.has_paper = true;
         signals.mark_dim2("use:std.paper");
-    } else if joined.starts_with("std.ecad.pcb") {
-        signals.has_ecad = true;
-        signals.mark_dim2("use:std.ecad.pcb");
-    } else if joined.starts_with("std.ecad") {
-        signals.has_ecad = true;
-        signals.mark_dim1("use:std.ecad");
     } else if joined.starts_with("std.mcad.shape") || joined.starts_with("std.mcad.mesh") {
         signals.has_mcad_solid = true;
         signals.mark_dim3("use:std.mcad.solid");
-    } else if joined.starts_with("std.bim") {
-        signals.has_mcad_solid = true;
-        signals.mark_dim3("use:std.bim");
     } else if joined.starts_with("std.cam") {
-        signals.has_cam = true;
         signals.mark_dim3("use:std.cam");
-    } else if joined.starts_with("std.physics") {
-        signals.mark_dim4("use:std.physics");
-    } else if joined.starts_with("std.robotics") {
-        signals.mark_dim4("use:std.robotics");
     } else if joined.starts_with("std.core.solver") {
         signals.mark_dim4("use:std.core.solver");
     } else if joined.starts_with("std.core.norm")
         || joined.starts_with("std.core.budget")
         || joined.starts_with("std.core.reliability")
-        || joined.starts_with("std.control")
     {
-        signals.mark_dim1("use:std.stackup_or_control");
+        signals.mark_dim1("use:std.stackup");
     } else if joined.starts_with("std.mcad") {
         signals.mark_dim1("use:std.mcad");
     }
@@ -209,14 +181,10 @@ fn scan_members(members: &[PartMember], signals: &mut WorkloadSignals) {
             PartMember::Attributed { member: inner, .. } => {
                 scan_members(std::slice::from_ref(inner), signals);
             }
-            PartMember::Solve { .. }
-            | PartMember::Eq { .. }
-            | PartMember::Minimize { .. }
-            | PartMember::Maximize { .. } => signals.mark_dim1("solve_eq"),
-            PartMember::Connect { .. } | PartMember::Port { .. } => {
+            PartMember::Unknown { .. } => signals.mark_dim1("solve_eq"),
+            PartMember::Port { .. } => {
                 signals.mark_dim1("port_connect");
             }
-            PartMember::Rel { .. } => signals.mark_dim3("rel_predicate"),
             PartMember::Join { .. } => {
                 signals.has_mcad_solid = true;
                 signals.mark_dim3("join_spatial");
@@ -225,9 +193,7 @@ fn scan_members(members: &[PartMember], signals: &mut WorkloadSignals) {
                 scan_expr(value, signals);
             }
             PartMember::Assign { value, .. } => scan_expr(value, signals),
-            PartMember::Invariant { expr, .. } => scan_expr(expr, signals),
-            PartMember::Case { members: inner, .. }
-            | PartMember::Sweep { members: inner, .. } => scan_members(inner, signals),
+            PartMember::Require { expr, .. } => scan_expr(expr, signals),
             PartMember::If {
                 then_members,
                 else_members,
@@ -399,24 +365,24 @@ mod tests {
 
     #[test]
     fn workload_classifies_dim0_to_dim4_and_bridges() -> Result<(), String> {
-        let d0 = run("arcl 0.1.0\npub fn double(x: Length) -> Length { 2 * x }\n")?;
+        let d0 = run("pub fn double(x: Length) -> Length { 2 * x }\n")?;
         check(d0.get_str("primary_dim") == Some("Dim0"), "dim0 primary")?;
         check(d0.get_bool("is_pure_2d_or_below") == Some(true), "dim0 <= 2d")?;
 
         let d1 = run(
-            "arcl 0.1.0\npub part Shaft() {\n    solve d: Length in 10 mm..50 mm\n    eq d == 20 mm\n}\n",
+            "pub part Shaft() {\n    d: Length in 10 mm..50 mm\n    require d == 20 mm\n}\n",
         )?;
         check(d1.get_str("primary_dim") == Some("Dim1"), "dim1 primary")?;
         check(d1.get_bool("is_pure_2d_or_below") == Some(true), "dim1 <= 2d")?;
 
-        let d2 = run("arcl 0.1.0\nuse std.paper.sheet.{Cad}\npub part Drawing() {}\n")?;
+        let d2 = run("use std.paper.sheet.{Cad}\npub part Drawing() {}\n")?;
         check(d2.get_str("primary_dim") == Some("Dim2"), "dim2 primary")?;
         check(d2.get_str("max_dim") == Some("Dim2"), "dim2 max")?;
         check(d2.get_bool("is_pure_2d_or_below") == Some(true), "dim2 <= 2d")?;
         check(d2.get_bool("is_cross_dimensional") == Some(false), "pure dim2")?;
 
         let lift23 = run(
-            "arcl 0.1.0\nuse std.paper.sheet.{Cad}\nuse std.mcad.shape.{Cylinder}\npub part Valve() {}\n",
+            "use std.paper.sheet.{Cad}\nuse std.mcad.shape.{Cylinder}\npub part Valve() {}\n",
         )?;
         check(lift23.get_str("primary_dim") == Some("Dim2"), "lift23 primary")?;
         check(lift23.get_str("max_dim") == Some("Dim3"), "lift23 max")?;
@@ -437,14 +403,14 @@ mod tests {
         )?;
 
         let lift34 = run(
-            "arcl 0.1.0\nuse std.mcad.shape.{Cylinder}\nuse std.physics.contact.{Body}\npub part Arm() {}\n",
+            "use std.mcad.shape.{Cylinder}\nuse std.core.solver.{ProblemForm}\npub part Arm() {}\n",
         )?;
         check(lift34.get_str("primary_dim") == Some("Dim3"), "lift34 primary")?;
         check(lift34.get_str("max_dim") == Some("Dim4"), "lift34 max")?;
         check(lift34.get_bool("requires_4d") == Some(true), "lift34 requires 4d")?;
 
         let mut bad_args = BTreeMap::new();
-        bad_args.insert("source".to_owned(), JsonVal::from("arcl 0.1.0\npub part {\n"));
+        bad_args.insert("source".to_owned(), JsonVal::from("pub part {\n"));
         let bad = tool_arc_workload(Path::new("."), &bad_args).map_err(|e| e.message)?;
         check(bad.is_error, "parse error returns tool error")?;
         Ok(())

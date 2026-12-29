@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection, Rotational}
 
 pub enum WormProfile {
@@ -9,7 +7,7 @@ pub enum WormProfile {
     ZK
 }
 
-pub type WormModule = Length where self >= 1 mm && self <= 25 mm
+pub type WormModule = Length require self >= 1 mm && self <= 25 mm
 
 pub port WormMesh {
     direction: PortDirection = .Bidirectional
@@ -19,35 +17,35 @@ pub port WormMesh {
     sliding_speed: Velocity = 0 m/s
 }
 
-pub fn worm_ref_dia(m: WormModule, q: Ratio) -> Length requires q >= 6 && q <= 25, "ISO 10828 diametral quotient range" ensures result > 0 mm { m * q }
+pub fn worm_ref_dia(m: WormModule, q: Ratio) -> Length require q >= 6 && q <= 25, "ISO 10828 diametral quotient range" require result > 0 mm { m * q }
 
-pub fn worm_lead_angle(z1: Count, q: Ratio) -> Angle requires z1 >= 1 && z1 <= 6, "standard worm thread start count" requires q >= 6 && q <= 25, "ISO 10828 diametral quotient range" ensures result > 0 deg && result < 45 deg { atan(z1 / q) }
+pub fn worm_lead_angle(z1: Count, q: Ratio) -> Angle require z1 >= 1 && z1 <= 6, "standard worm thread start count" require q >= 6 && q <= 25, "ISO 10828 diametral quotient range" require result > 0 deg && result < 45 deg { atan(z1 / q) }
 
-pub fn worm_tip_dia(m: WormModule, q: Ratio) -> Length requires q >= 6 && q <= 25, "ISO 10828 diametral quotient range" ensures result > worm_ref_dia(m, q) { worm_ref_dia(m, q) + 2 * m }
+pub fn worm_tip_dia(m: WormModule, q: Ratio) -> Length require q >= 6 && q <= 25, "ISO 10828 diametral quotient range" require result > worm_ref_dia(m, q) { worm_ref_dia(m, q) + 2 * m }
 
-pub fn worm_root_dia(m: WormModule, q: Ratio) -> Length requires q >= 6 && q <= 25, "ISO 10828 diametral quotient range" ensures result > 0 mm && result < worm_ref_dia(m, q) { worm_ref_dia(m, q) - 2.4 * m }
+pub fn worm_root_dia(m: WormModule, q: Ratio) -> Length require q >= 6 && q <= 25, "ISO 10828 diametral quotient range" require result > 0 mm && result < worm_ref_dia(m, q) { worm_ref_dia(m, q) - 2.4 * m }
 
-pub fn worm_axial_pitch(m: WormModule) -> Length ensures result > 0 mm { pi * m }
+pub fn worm_axial_pitch(m: WormModule) -> Length require result > 0 mm { pi * m }
 
-pub fn worm_lead(m: WormModule, z1: Count) -> Length requires z1 >= 1, "positive thread starts" ensures result > 0 mm { pi * m * z1 }
+pub fn worm_lead(m: WormModule, z1: Count) -> Length require z1 >= 1, "positive thread starts" require result > 0 mm { pi * m * z1 }
 
-pub fn wheel_ref_dia(m: WormModule, z2: Count) -> Length requires z2 >= 20, "minimum worm wheel tooth count" ensures result > 0 mm { m * z2 }
+pub fn wheel_ref_dia(m: WormModule, z2: Count) -> Length require z2 >= 20, "minimum worm wheel tooth count" require result > 0 mm { m * z2 }
 
-pub fn wheel_tip_dia(m: WormModule, z2: Count) -> Length requires z2 >= 20, "minimum worm wheel tooth count" ensures result > wheel_ref_dia(m, z2) { wheel_ref_dia(m, z2) + 2 * m }
+pub fn wheel_tip_dia(m: WormModule, z2: Count) -> Length require z2 >= 20, "minimum worm wheel tooth count" require result > wheel_ref_dia(m, z2) { wheel_ref_dia(m, z2) + 2 * m }
 
-pub fn wheel_root_dia(m: WormModule, z2: Count) -> Length requires z2 >= 20, "minimum worm wheel tooth count" ensures result > 0 mm && result < wheel_ref_dia(m, z2) { wheel_ref_dia(m, z2) - 2.4 * m }
+pub fn wheel_root_dia(m: WormModule, z2: Count) -> Length require z2 >= 20, "minimum worm wheel tooth count" require result > 0 mm && result < wheel_ref_dia(m, z2) { wheel_ref_dia(m, z2) - 2.4 * m }
 
-pub fn wheel_throat_radius(m: WormModule, q: Ratio) -> Length requires q >= 6 && q <= 25, "ISO 10828 diametral quotient range" ensures result > 0 mm { 0.5 * worm_ref_dia(m, q) - m }
+pub fn wheel_throat_radius(m: WormModule, q: Ratio) -> Length require q >= 6 && q <= 25, "ISO 10828 diametral quotient range" require result > 0 mm { 0.5 * worm_ref_dia(m, q) - m }
 
-pub fn worm_center_dist(m: WormModule, q: Ratio, z2: Count) -> Length requires q >= 6 && q <= 25, "ISO 10828 diametral quotient range" requires z2 >= 20, "minimum worm wheel tooth count" ensures result > 0 mm { 0.5 * m * (q + z2) }
+pub fn worm_center_dist(m: WormModule, q: Ratio, z2: Count) -> Length require q >= 6 && q <= 25, "ISO 10828 diametral quotient range" require z2 >= 20, "minimum worm wheel tooth count" require result > 0 mm { 0.5 * m * (q + z2) }
 
 /// Worm gear mesh efficiency from lead and friction angles (DIN 3996 / ISO/TR 14521).
-pub fn worm_mesh_efficiency(lead_angle: Angle, friction_angle: Angle) -> Ratio requires lead_angle > 0 deg && lead_angle < 45 deg, "valid lead angle" requires friction_angle > 0 deg && friction_angle < 25 deg, "valid friction angle" ensures result > 0 && result < 1 { tan(lead_angle) / tan(lead_angle + friction_angle) }
+pub fn worm_mesh_efficiency(lead_angle: Angle, friction_angle: Angle) -> Ratio require lead_angle > 0 deg && lead_angle < 45 deg, "valid lead angle" require friction_angle > 0 deg && friction_angle < 25 deg, "valid friction angle" require result > 0 && result < 1 { tan(lead_angle) / tan(lead_angle + friction_angle) }
 
 /// Flank sliding velocity at the worm reference cylinder (DIN 3996 / ISO/TR 14521).
-pub fn worm_sliding_velocity(d1: Length, omega: AngularVelocity, lead_angle: Angle) -> Velocity requires d1 > 0 mm && omega >= 0 rad/s, "positive worm diameter and non-negative speed" requires lead_angle > 0 deg && lead_angle < 45 deg, "valid lead angle" ensures result >= 0 m/s { 0.5 * d1 * omega / (cos(lead_angle) * (1 rad)) }
+pub fn worm_sliding_velocity(d1: Length, omega: AngularVelocity, lead_angle: Angle) -> Velocity require d1 > 0 mm && omega >= 0 rad/s, "positive worm diameter and non-negative speed" require lead_angle > 0 deg && lead_angle < 45 deg, "valid lead angle" require result >= 0 m/s { 0.5 * d1 * omega / (cos(lead_angle) * (1 rad)) }
 
-pub part WormShaft(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 per "ISO 10828:2012#5", q: Ratio = 11 per "DIN 3975-1:2017#4", profile: WormProfile = .ZI per "ISO 10828:2012#5", thread_len: Length = 84 mm given "threaded worm length", shaft_d: Length = 30 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque_in: Torque = 95 Nm given "input worm torque", omega_in: AngularVelocity = 1450 rpm given "input shaft speed", z2_mate: Count = 39 per "DIN 3975-1:2017#4") requires z1 >= 1 && z1 <= 6, "standard worm start count" requires q >= 6 && q <= 25, "standard diametral quotient" {
+pub part WormShaft(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 per "ISO 10828:2012#5", q: Ratio = 11 per "DIN 3975-1:2017#4", profile: WormProfile = .ZI per "ISO 10828:2012#5", thread_len: Length = 84 mm per given("threaded worm length"), shaft_d: Length = 30 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque_in: Torque = 95 Nm per given("input worm torque"), omega_in: AngularVelocity = 1450 rpm per given("input shaft speed"), z2_mate: Count = 39 per "DIN 3975-1:2017#4") require z1 >= 1 && z1 <= 6, "standard worm start count" require q >= 6 && q <= 25, "standard diametral quotient" {
     let d1: Length = worm_ref_dia(m, q)
     let da1: Length = worm_tip_dia(m, q)
     let df1: Length = worm_root_dia(m, q)
@@ -57,12 +55,12 @@ pub part WormShaft(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 pe
     let v_s: Velocity = worm_sliding_velocity(d1, omega_in, gamma)
     port drive: Rotational(torque_in, omega_in, shaft_d)
     port mesh: WormMesh(.Bidirectional, m, gamma, a_w, v_s)
-    invariant da1 > d1 && d1 > df1 && df1 > shaft_d, "worm root circle clears shaft journal"
-    invariant thread_len >= 2 * px, "threaded worm length spans full mesh zone"
-    invariant v_s <= 15 m/s per ["DIN 3996:2019", "ISO/TR 14521:2010"], "worm flank sliding velocity within bronze limit"
+    require da1 > d1 && d1 > df1 && df1 > shaft_d, "worm root circle clears shaft journal"
+    require thread_len >= 2 * px, "threaded worm length spans full mesh zone"
+    require v_s <= 15 m/s per ["DIN 3996:2019", "ISO/TR 14521:2010"], "worm flank sliding velocity within bronze limit"
 }
 
-pub part WormWheel(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 per "ISO 10828:2012#5", q: Ratio = 11 per "DIN 3975-1:2017#4", z2: Count = 39 per "DIN 3975-1:2017#4", face_width: Length = 52 mm per "DIN 3975-1:2017#4", bore_d: Length = 65 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque_out: Torque = 1480 Nm given "output wheel torque", omega_out: AngularVelocity = 74.36 rpm given "output wheel speed", friction_angle: Angle = 3.5 deg per "DIN 3996:2019") requires z2 >= 20, "minimum worm wheel teeth" requires face_width > 0 mm, "positive face width" {
+pub part WormWheel(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 per "ISO 10828:2012#5", q: Ratio = 11 per "DIN 3975-1:2017#4", z2: Count = 39 per "DIN 3975-1:2017#4", face_width: Length = 52 mm per "DIN 3975-1:2017#4", bore_d: Length = 65 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque_out: Torque = 1480 Nm per given("output wheel torque"), omega_out: AngularVelocity = 74.36 rpm per given("output wheel speed"), friction_angle: Angle = 3.5 deg per "DIN 3996:2019") require z2 >= 20, "minimum worm wheel teeth" require face_width > 0 mm, "positive face width" {
     let d1: Length = worm_ref_dia(m, q)
     let da1: Length = worm_tip_dia(m, q)
     let d2: Length = wheel_ref_dia(m, z2)
@@ -76,17 +74,17 @@ pub part WormWheel(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 pe
     let v_s: Velocity = worm_sliding_velocity(d1, omega_out * ratio, gamma)
     port output_bore: Rotational(torque_out, omega_out, bore_d)
     port mesh: WormMesh(.Bidirectional, m, gamma, a_w, v_s)
-    invariant da2 > d2 && d2 > df2 && df2 > bore_d, "wheel root circle clears hub bore"
-    invariant throat_r > 0 mm && throat_r < 0.5 * d1 per "DIN 3975-1:2017#4", "concave wheel throat radius matches mating worm"
-    invariant face_width <= 0.75 * da1, "wheel face width stays within worm tip envelope"
-    invariant a_w > 0.5 * d2 && eta > 0.5 per "DIN 3996:2019", "positive center distance and mesh efficiency"
+    require da2 > d2 && d2 > df2 && df2 > bore_d, "wheel root circle clears hub bore"
+    require throat_r > 0 mm && throat_r < 0.5 * d1 per "DIN 3975-1:2017#4", "concave wheel throat radius matches mating worm"
+    require face_width <= 0.75 * da1, "wheel face width stays within worm tip envelope"
+    require a_w > 0.5 * d2 && eta > 0.5 per "DIN 3996:2019", "positive center distance and mesh efficiency"
 }
 
-pub invariant worm_center_matches_radii(m: WormModule, q: Ratio, z2: Count) { worm_center_dist(m, q, z2) > 0.5 * wheel_ref_dia(m, z2) }
+pub fn worm_center_matches_radii(m: WormModule, q: Ratio, z2: Count) -> Bool { worm_center_dist(m, q, z2) > 0.5 * wheel_ref_dia(m, z2) }
 
-pub prop worm_lead_grows_with_starts(q: Ratio in 8..18) { worm_lead_angle(2, q) > worm_lead_angle(1, q) }
+test "worm_lead_grows_with_starts" (q: Ratio in 8..18) { worm_lead_angle(2, q) > worm_lead_angle(1, q) }
 
-pub prop worm_efficiency_unit_band(q: Ratio in 8..16, rho: Angle in 2 deg..8 deg) {
+test "worm_efficiency_unit_band" (q: Ratio in 8..16, rho: Angle in 2 deg..8 deg) {
     let e = worm_mesh_efficiency(worm_lead_angle(2, q), rho)
     e > 0 && e < 1
 }
@@ -96,6 +94,6 @@ test "ISO 10828 worm shaft and mating worm wheel" {
     let ww = WormWheel(m: 6 mm, z1: 2, q: 11, z2: 39, face_width: 52 mm, bore_d: 65 mm, torque_out: 1480 Nm, omega_out: 74.36 rpm, friction_angle: 3.5 deg)
     let a_w = worm_center_dist(ws.m, ws.q, ww.z2)
     let r_th = wheel_throat_radius(6 mm, 11)
-    invariant a_w > 149.99 mm && a_w < 150.01 mm, "worm stage center distance is 150 mm"
-    invariant r_th > 26.99 mm && r_th < 27.01 mm, "throat radius equals 0.5 * d1 - m"
+    require a_w > 149.99 mm && a_w < 150.01 mm, "worm stage center distance is 150 mm"
+    require r_th > 26.99 mm && r_th < 27.01 mm, "throat radius equals 0.5 * d1 - m"
 }

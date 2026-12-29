@@ -3,6 +3,8 @@ pub(crate) mod fit;
 pub(crate) mod hints;
 pub(crate) mod kind;
 pub(crate) mod model;
+pub(crate) mod own;
+pub(crate) mod paper;
 pub(crate) mod place;
 pub(crate) mod text;
 pub(crate) mod tooth;
@@ -12,7 +14,7 @@ pub(crate) mod value;
 use arc_compiler::eval::EvaluatedPart;
 use arc_kernel::solid::Body;
 
-pub(crate) use convert::SolvedOverlay;
+pub(crate) use convert::{SolvedOverlay, plain_part};
 pub(crate) use fit::limits_um;
 pub(crate) use hints::{CAD_HINTS, cad_hint_spec, deprecation_message};
 pub(crate) use kind::{Bevel, Path, Trace, bevel, edge, face, line, spot, trace, traces};

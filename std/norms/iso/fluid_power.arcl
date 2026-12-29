@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum IsoHydPressureSeries {
@@ -39,7 +37,7 @@ pub enum IsoCleanlinessTarget {
     GeneralSystem
 }
 
-pub unit IsoFlowRate = 1 m^3 / 1 s
+pub type IsoFlowRate = 1 m^3 / 1 s
 
 pub layer iso_4413_2010: NormStandard {
     body = "ISO"
@@ -62,7 +60,7 @@ pub layer iso_4406_2021: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn iso_4413_nominal_pressure(series: IsoHydPressureSeries) -> Pressure ensures result >= 6.3 MPa && result <= 40 MPa { match series {
+pub fn iso_4413_nominal_pressure(series: IsoHydPressureSeries) -> Pressure require result >= 6.3 MPa && result <= 40 MPa { match series {
     .Pn6_3 => 6.3 MPa
     .Pn10 => 10 MPa
     .Pn16 => 16 MPa
@@ -71,69 +69,69 @@ pub fn iso_4413_nominal_pressure(series: IsoHydPressureSeries) -> Pressure ensur
     .Pn40 => 40 MPa
 } }
 
-pub fn iso_4413_max_line_velocity(line: IsoLineKind) -> Velocity ensures result >= 1.2 m/s && result <= 6.0 m/s { match line {
+pub fn iso_4413_max_line_velocity(line: IsoLineKind) -> Velocity require result >= 1.2 m/s && result <= 6.0 m/s { match line {
     .Suction => 1.2 m/s
     .Return => 3.0 m/s
     .Pressure => 6.0 m/s
 } }
 
-pub fn iso_4413_line_velocity(flow: IsoFlowRate, inner_dia: Length) -> Velocity requires flow >= 0 m^3/s && inner_dia > 0 mm, "valid volumetric flow and pipe bore" ensures result >= 0 m/s { 4 * flow / (pi * inner_dia ^ 2) }
+pub fn iso_4413_line_velocity(flow: IsoFlowRate, inner_dia: Length) -> Velocity require flow >= 0 m^3/s && inner_dia > 0 mm, "valid volumetric flow and pipe bore" require result >= 0 m/s { 4 * flow / (pi * inner_dia ^ 2) }
 
-pub fn iso_4413_line_velocity_ok(flow: IsoFlowRate, inner_dia: Length, line: IsoLineKind) -> Bool requires flow >= 0 m^3/s && inner_dia > 0 mm, "valid volumetric flow and pipe bore" { iso_4413_line_velocity(flow, inner_dia) <= iso_4413_max_line_velocity(line) }
+pub fn iso_4413_line_velocity_ok(flow: IsoFlowRate, inner_dia: Length, line: IsoLineKind) -> Bool require flow >= 0 m^3/s && inner_dia > 0 mm, "valid volumetric flow and pipe bore" { iso_4413_line_velocity(flow, inner_dia) <= iso_4413_max_line_velocity(line) }
 
-pub fn iso_4413_min_line_dia(flow: IsoFlowRate, line: IsoLineKind) -> Length requires flow > 0 m^3/s, "volumetric flow must be positive" ensures result > 0 mm { sqrt(4 * flow / (pi * iso_4413_max_line_velocity(line))) }
+pub fn iso_4413_min_line_dia(flow: IsoFlowRate, line: IsoLineKind) -> Length require flow > 0 m^3/s, "volumetric flow must be positive" require result > 0 mm { sqrt(4 * flow / (pi * iso_4413_max_line_velocity(line))) }
 
-pub fn iso_4413_bore_area(bore_dia: Length) -> Area requires bore_dia > 0 mm, "cylinder bore must be positive" ensures result > 0 mm^2 { 0.25 * pi * bore_dia ^ 2 }
+pub fn iso_4413_bore_area(bore_dia: Length) -> Area require bore_dia > 0 mm, "cylinder bore must be positive" require result > 0 mm^2 { 0.25 * pi * bore_dia ^ 2 }
 
-pub fn iso_4413_annulus_area(bore_dia: Length, rod_dia: Length) -> Area requires bore_dia > rod_dia && rod_dia > 0 mm, "bore diameter must exceed rod diameter" ensures result > 0 mm^2 { 0.25 * pi * (bore_dia ^ 2 - rod_dia ^ 2) }
+pub fn iso_4413_annulus_area(bore_dia: Length, rod_dia: Length) -> Area require bore_dia > rod_dia && rod_dia > 0 mm, "bore diameter must exceed rod diameter" require result > 0 mm^2 { 0.25 * pi * (bore_dia ^ 2 - rod_dia ^ 2) }
 
-pub fn iso_4413_cylinder_push_force(pressure: Pressure, bore_dia: Length, mech_eff: Ratio) -> Force requires pressure >= 0 MPa && bore_dia > 0 mm, "valid pressure and bore diameter" requires mech_eff > 0 && mech_eff <= 1.0, "mechanical efficiency within unit interval" ensures result >= 0 N { pressure * iso_4413_bore_area(bore_dia) * mech_eff }
+pub fn iso_4413_cylinder_push_force(pressure: Pressure, bore_dia: Length, mech_eff: Ratio) -> Force require pressure >= 0 MPa && bore_dia > 0 mm, "valid pressure and bore diameter" require mech_eff > 0 && mech_eff <= 1.0, "mechanical efficiency within unit interval" require result >= 0 N { pressure * iso_4413_bore_area(bore_dia) * mech_eff }
 
-pub fn iso_4413_cylinder_pull_force(pressure: Pressure, bore_dia: Length, rod_dia: Length, mech_eff: Ratio) -> Force requires pressure >= 0 MPa && bore_dia > rod_dia && rod_dia > 0 mm, "valid pressure and cylinder diameters" requires mech_eff > 0 && mech_eff <= 1.0, "mechanical efficiency within unit interval" ensures result >= 0 N { pressure * iso_4413_annulus_area(bore_dia, rod_dia) * mech_eff }
+pub fn iso_4413_cylinder_pull_force(pressure: Pressure, bore_dia: Length, rod_dia: Length, mech_eff: Ratio) -> Force require pressure >= 0 MPa && bore_dia > rod_dia && rod_dia > 0 mm, "valid pressure and cylinder diameters" require mech_eff > 0 && mech_eff <= 1.0, "mechanical efficiency within unit interval" require result >= 0 N { pressure * iso_4413_annulus_area(bore_dia, rod_dia) * mech_eff }
 
-pub fn iso_4413_rod_second_moment(rod_dia: Length) -> SecondMomentArea requires rod_dia > 0 mm, "rod diameter must be positive" ensures result > 0 mm^4 { pi * rod_dia ^ 4 / 64 }
+pub fn iso_4413_rod_second_moment(rod_dia: Length) -> SecondMomentArea require rod_dia > 0 mm, "rod diameter must be positive" require result > 0 mm^4 { pi * rod_dia ^ 4 / 64 }
 
-pub fn iso_4413_buckling_k_factor(cond: IsoRodEndCondition) -> Ratio ensures result >= 0.5 && result <= 2.0 { match cond {
+pub fn iso_4413_buckling_k_factor(cond: IsoRodEndCondition) -> Ratio require result >= 0.5 && result <= 2.0 { match cond {
     .FixedFixed => 0.5
     .FixedPinned => 0.7
     .PinnedPinned => 1.0
     .FixedFree => 2.0
 } }
 
-pub fn iso_4413_euler_buckling_load(youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition) -> Force requires youngs > 0 GPa && rod_dia > 0 mm && stroke_len > 0 mm, "positive cylinder rod buckling inputs" ensures result > 0 N {
+pub fn iso_4413_euler_buckling_load(youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition) -> Force require youngs > 0 GPa && rod_dia > 0 mm && stroke_len > 0 mm, "positive cylinder rod buckling inputs" require result > 0 N {
     let l_eff: Length = iso_4413_buckling_k_factor(cond) * stroke_len
     let i_rod: SecondMomentArea = iso_4413_rod_second_moment(rod_dia)
     pi ^ 2 * youngs * i_rod / (l_eff ^ 2)
 }
 
-pub fn iso_4413_buckling_safety(youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force) -> Ratio requires youngs > 0 GPa && rod_dia > 0 mm && stroke_len > 0 mm && axial_load > 0 N, "positive buckling and load inputs" ensures result > 0 { iso_4413_euler_buckling_load(youngs, rod_dia, stroke_len, cond) / axial_load }
+pub fn iso_4413_buckling_safety(youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force) -> Ratio require youngs > 0 GPa && rod_dia > 0 mm && stroke_len > 0 mm && axial_load > 0 N, "positive buckling and load inputs" require result > 0 { iso_4413_euler_buckling_load(youngs, rod_dia, stroke_len, cond) / axial_load }
 
 pub fn iso_4413_min_buckling_sf() -> Ratio { 3.5 }
 
-pub fn iso_4413_buckling_ok(youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force) -> Bool requires youngs > 0 GPa && rod_dia > 0 mm && stroke_len > 0 mm && axial_load > 0 N, "positive buckling and load inputs" { iso_4413_buckling_safety(youngs, rod_dia, stroke_len, cond, axial_load) >= iso_4413_min_buckling_sf() }
+pub fn iso_4413_buckling_ok(youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force) -> Bool require youngs > 0 GPa && rod_dia > 0 mm && stroke_len > 0 mm && axial_load > 0 N, "positive buckling and load inputs" { iso_4413_buckling_safety(youngs, rod_dia, stroke_len, cond, axial_load) >= iso_4413_min_buckling_sf() }
 
-pub fn iso_4413_bulk_modulus(fluid: IsoFluidType) -> Stress ensures result >= 1.6 GPa && result <= 2.2 GPa { match fluid {
+pub fn iso_4413_bulk_modulus(fluid: IsoFluidType) -> Stress require result >= 1.6 GPa && result <= 2.2 GPa { match fluid {
     .MineralOil => 1.6 GPa
     .WaterGlycol => 2.1 GPa
     .SyntheticEster => 1.8 GPa
     .HighWaterBase => 2.2 GPa
 } }
 
-pub fn iso_4413_fluid_compression(volume: Volume, delta_p: Pressure, bulk_modulus: Stress) -> Volume requires volume > 0 m^3 && delta_p >= 0 MPa && bulk_modulus > 0 GPa, "valid compressibility parameters" ensures result >= 0 m^3 { volume * delta_p / bulk_modulus }
+pub fn iso_4413_fluid_compression(volume: Volume, delta_p: Pressure, bulk_modulus: Stress) -> Volume require volume > 0 m^3 && delta_p >= 0 MPa && bulk_modulus > 0 GPa, "valid compressibility parameters" require result >= 0 m^3 { volume * delta_p / bulk_modulus }
 
-pub fn iso_4413_hydraulic_power(pressure: Pressure, flow: IsoFlowRate) -> Power requires pressure >= 0 MPa && flow >= 0 m^3/s, "non-negative pressure and flow" ensures result >= 0 W { pressure * flow }
+pub fn iso_4413_hydraulic_power(pressure: Pressure, flow: IsoFlowRate) -> Power require pressure >= 0 MPa && flow >= 0 m^3/s, "non-negative pressure and flow" require result >= 0 W { pressure * flow }
 
-pub fn iso_4413_relief_pressure_cap(nominal_p: Pressure) -> Pressure requires nominal_p > 0 MPa, "nominal pressure must be positive" ensures result > nominal_p { 1.15 * nominal_p }
+pub fn iso_4413_relief_pressure_cap(nominal_p: Pressure) -> Pressure require nominal_p > 0 MPa, "nominal pressure must be positive" require result > nominal_p { 1.15 * nominal_p }
 
 pub fn iso_4414_max_operating_pressure() -> Pressure { 1.0 MPa }
 
-pub fn iso_4414_burst_pressure_min(design_p: Pressure) -> Pressure requires design_p > 0 MPa, "design pressure must be positive" ensures result > design_p { 4.0 * design_p }
+pub fn iso_4414_burst_pressure_min(design_p: Pressure) -> Pressure require design_p > 0 MPa, "design pressure must be positive" require result > design_p { 4.0 * design_p }
 
-pub fn iso_4414_pneumatic_force(pressure: Pressure, bore_dia: Length, eff: Ratio) -> Force requires pressure >= 0 MPa && bore_dia > 0 mm && eff > 0 && eff <= 1.0, "valid pneumatic cylinder inputs" ensures result >= 0 N { pressure * iso_4413_bore_area(bore_dia) * eff }
+pub fn iso_4414_pneumatic_force(pressure: Pressure, bore_dia: Length, eff: Ratio) -> Force require pressure >= 0 MPa && bore_dia > 0 mm && eff > 0 && eff <= 1.0, "valid pneumatic cylinder inputs" require result >= 0 N { pressure * iso_4413_bore_area(bore_dia) * eff }
 
-pub fn iso_4414_pressure_ok(operating_p: Pressure) -> Bool requires operating_p >= 0 MPa, "non-negative operating pressure" { operating_p <= iso_4414_max_operating_pressure() }
+pub fn iso_4414_pressure_ok(operating_p: Pressure) -> Bool require operating_p >= 0 MPa, "non-negative operating pressure" { operating_p <= iso_4414_max_operating_pressure() }
 
-pub fn iso_4406_limit_4um(target: IsoCleanlinessTarget) -> Count ensures result >= 15 && result <= 20 { match target {
+pub fn iso_4406_limit_4um(target: IsoCleanlinessTarget) -> Count require result >= 15 && result <= 20 { match target {
     .ServoValve => 15
     .ProportionalValve => 17
     .PistonPump => 18
@@ -141,7 +139,7 @@ pub fn iso_4406_limit_4um(target: IsoCleanlinessTarget) -> Count ensures result 
     .GeneralSystem => 20
 } }
 
-pub fn iso_4406_limit_6um(target: IsoCleanlinessTarget) -> Count ensures result >= 13 && result <= 18 { match target {
+pub fn iso_4406_limit_6um(target: IsoCleanlinessTarget) -> Count require result >= 13 && result <= 18 { match target {
     .ServoValve => 13
     .ProportionalValve => 15
     .PistonPump => 16
@@ -149,7 +147,7 @@ pub fn iso_4406_limit_6um(target: IsoCleanlinessTarget) -> Count ensures result 
     .GeneralSystem => 18
 } }
 
-pub fn iso_4406_limit_14um(target: IsoCleanlinessTarget) -> Count ensures result >= 10 && result <= 15 { match target {
+pub fn iso_4406_limit_14um(target: IsoCleanlinessTarget) -> Count require result >= 10 && result <= 15 { match target {
     .ServoValve => 10
     .ProportionalValve => 12
     .PistonPump => 13
@@ -159,27 +157,27 @@ pub fn iso_4406_limit_14um(target: IsoCleanlinessTarget) -> Count ensures result
 
 pub fn iso_4406_cleanliness_ok(c4: Count, c6: Count, c14: Count, target: IsoCleanlinessTarget) -> Bool { c4 <= iso_4406_limit_4um(target) && c6 <= iso_4406_limit_6um(target) && c14 <= iso_4406_limit_14um(target) }
 
-pub invariant iso_4413_velocities_ordered() per "ISO 4413:2010#5.4" { iso_4413_max_line_velocity(.Suction) < iso_4413_max_line_velocity(.Return) && iso_4413_max_line_velocity(.Return) < iso_4413_max_line_velocity(.Pressure) }
+pub fn iso_4413_velocities_ordered() -> Bool per "ISO 4413:2010#5.4" { iso_4413_max_line_velocity(.Suction) < iso_4413_max_line_velocity(.Return) && iso_4413_max_line_velocity(.Return) < iso_4413_max_line_velocity(.Pressure) }
 
-pub invariant iso_4413_pressures_ordered() per "ISO 4413:2010#5.4" { iso_4413_nominal_pressure(.Pn6_3) < iso_4413_nominal_pressure(.Pn10) && iso_4413_nominal_pressure(.Pn10) < iso_4413_nominal_pressure(.Pn16) && iso_4413_nominal_pressure(.Pn16) < iso_4413_nominal_pressure(.Pn25) && iso_4413_nominal_pressure(.Pn25) < iso_4413_nominal_pressure(.Pn31_5) && iso_4413_nominal_pressure(.Pn31_5) < iso_4413_nominal_pressure(.Pn40) }
+pub fn iso_4413_pressures_ordered() -> Bool per "ISO 4413:2010#5.4" { iso_4413_nominal_pressure(.Pn6_3) < iso_4413_nominal_pressure(.Pn10) && iso_4413_nominal_pressure(.Pn10) < iso_4413_nominal_pressure(.Pn16) && iso_4413_nominal_pressure(.Pn16) < iso_4413_nominal_pressure(.Pn25) && iso_4413_nominal_pressure(.Pn25) < iso_4413_nominal_pressure(.Pn31_5) && iso_4413_nominal_pressure(.Pn31_5) < iso_4413_nominal_pressure(.Pn40) }
 
-pub invariant iso_4413_buckling_sf_min(sf: Ratio) per "ISO 4413:2010#5.4.5" { sf >= 3.5 }
+pub fn iso_4413_buckling_sf_min(sf: Ratio) -> Bool per "ISO 4413:2010#5.4.5" { sf >= 3.5 }
 
-pub invariant iso_4406_limits_descending(target: IsoCleanlinessTarget) per "ISO 4406:2021#4" { iso_4406_limit_4um(target) > iso_4406_limit_6um(target) && iso_4406_limit_6um(target) > iso_4406_limit_14um(target) }
+pub fn iso_4406_limits_descending(target: IsoCleanlinessTarget) -> Bool per "ISO 4406:2021#4" { iso_4406_limit_4um(target) > iso_4406_limit_6um(target) && iso_4406_limit_6um(target) > iso_4406_limit_14um(target) }
 
-pub invariant iso_4413_bulk_modulus_positive(fluid: IsoFluidType) per "ISO 4413:2010#5.4" { iso_4413_bulk_modulus(fluid) > 0 GPa }
+pub fn iso_4413_bulk_modulus_positive(fluid: IsoFluidType) -> Bool per "ISO 4413:2010#5.4" { iso_4413_bulk_modulus(fluid) > 0 GPa }
 
-pub prop push_exceeds_pull(p: Pressure in 5 MPa..30 MPa) per "ISO 4413:2010#5.4.5" { iso_4413_cylinder_push_force(p, 80 mm, 0.92) > iso_4413_cylinder_pull_force(p, 80 mm, 45 mm, 0.92) }
+test "push_exceeds_pull" (p: Pressure in 5 MPa..30 MPa) per "ISO 4413:2010#5.4.5" { iso_4413_cylinder_push_force(p, 80 mm, 0.92) > iso_4413_cylinder_pull_force(p, 80 mm, 45 mm, 0.92) }
 
-pub prop longer_stroke_lowers_buckling(stroke: Length in 200 mm..1500 mm) per "ISO 4413:2010#5.4.5" { iso_4413_euler_buckling_load(210 GPa, 40 mm, 2 * stroke, .PinnedPinned) < iso_4413_euler_buckling_load(210 GPa, 40 mm, stroke, .PinnedPinned) }
+test "longer_stroke_lowers_buckling" (stroke: Length in 200 mm..1500 mm) per "ISO 4413:2010#5.4.5" { iso_4413_euler_buckling_load(210 GPa, 40 mm, 2 * stroke, .PinnedPinned) < iso_4413_euler_buckling_load(210 GPa, 40 mm, stroke, .PinnedPinned) }
 
-pub prop pneumatic_burst_above_design(p: Pressure in 0.2 MPa..1.0 MPa) per "ISO 4414:2010#5.4" { iso_4414_burst_pressure_min(p) >= 4 * p }
+test "pneumatic_burst_above_design" (p: Pressure in 0.2 MPa..1.0 MPa) per "ISO 4414:2010#5.4" { iso_4414_burst_pressure_min(p) >= 4 * p }
 
-pub prop relief_cap_above_nominal(p: Pressure in 6.3 MPa..40 MPa) per "ISO 4413:2010#5.4.3" { iso_4413_relief_pressure_cap(p) > p }
+test "relief_cap_above_nominal" (p: Pressure in 6.3 MPa..40 MPa) per "ISO 4413:2010#5.4.3" { iso_4413_relief_pressure_cap(p) > p }
 
-pub spec IsoFluidPowerSpec per "ISO 4413:2010#5.4" {
-    invariant iso_4413_line_velocity_ok(flow, inner_dia, line) per "ISO 4413:2010#5.4", "hydraulic line velocity cap"
-    invariant iso_4413_buckling_ok(youngs, rod_dia, stroke_len, cond, axial_load) per "ISO 4413:2010#5.4.5", "cylinder rod Euler buckling margin"
-    invariant iso_4414_pressure_ok(operating_p) per "ISO 4414:2010#5.4", "pneumatic operating pressure limit"
-    invariant iso_4406_cleanliness_ok(c4, c6, c14, target) per "ISO 4406:2021#4", "fluid cleanliness code limit"
+pub part IsoFluidPowerSpec(flow: IsoFlowRate, inner_dia: Length, line: IsoLineKind, youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force, operating_p: Pressure, c4: Count, c6: Count, c14: Count, target: IsoCleanlinessTarget) per "ISO 4413:2010#5.4" {
+    require iso_4413_line_velocity_ok(flow, inner_dia, line) per "ISO 4413:2010#5.4", "hydraulic line velocity cap"
+    require iso_4413_buckling_ok(youngs, rod_dia, stroke_len, cond, axial_load) per "ISO 4413:2010#5.4.5", "cylinder rod Euler buckling margin"
+    require iso_4414_pressure_ok(operating_p) per "ISO 4414:2010#5.4", "pneumatic operating pressure limit"
+    require iso_4406_cleanliness_ok(c4, c6, c14, target) per "ISO 4406:2021#4", "fluid cleanliness code limit"
 }

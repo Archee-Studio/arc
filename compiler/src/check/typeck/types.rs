@@ -141,10 +141,6 @@ fn resolve_type_str_depth(
         }
         return resolve_type_expr_depth(&alias.decl.ty, table, &inner_params, depth.saturating_add(1));
     }
-    if let Some(unit_alias) = table.units.get(trimmed) {
-        return eval_unit_decl_dims(&unit_alias.decl.value, table, depth.saturating_add(1))
-            .map(Ty::Qty);
-    }
     if table.imported.contains_key(trimmed) {
         return Ok(Ty::Unknown);
     }
@@ -179,6 +175,9 @@ fn resolve_type_expr_depth(
 ) -> Result<Ty, CheckError> {
     match ty {
         TypeExpr::Unit { .. } => Ok(Ty::Unit),
+        TypeExpr::Measure { value, .. } => {
+            eval_unit_decl_dims(value, table, depth.saturating_add(1)).map(Ty::Qty)
+        }
         TypeExpr::Error { .. } => Ok(Ty::Unknown),
         TypeExpr::Part { params, ret, .. } | TypeExpr::Fn { params, ret, .. } => {
             let mut ps = Vec::with_capacity(params.len());

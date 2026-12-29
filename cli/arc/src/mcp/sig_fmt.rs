@@ -21,14 +21,10 @@ pub(crate) fn collect_part_sig_details(
             }
             PartMember::Let { origin, .. }
             | PartMember::Assign { origin, .. }
-            | PartMember::Invariant { origin, .. } => {
+            | PartMember::Require { origin, .. } => {
                 if let Some(org) = origin {
                     push_norm_texts(org, norms);
                 }
-            }
-            PartMember::Case { members: inner, .. }
-            | PartMember::Sweep { members: inner, .. } => {
-                collect_part_sig_details(inner, ports, norms);
             }
             PartMember::If {
                 then_members,
@@ -38,12 +34,7 @@ pub(crate) fn collect_part_sig_details(
                 collect_part_sig_details(then_members, ports, norms);
                 collect_part_sig_details(else_members, ports, norms);
             }
-            PartMember::Solve { .. }
-            | PartMember::Eq { .. }
-            | PartMember::Rel { .. }
-            | PartMember::Minimize { .. }
-            | PartMember::Maximize { .. }
-            | PartMember::Connect { .. }
+            PartMember::Unknown { .. }
             | PartMember::Join { .. }
             | PartMember::Expr { .. } => {}
         }
@@ -87,6 +78,9 @@ fn canonical_norm_or_raw(raw: &str) -> String {
 pub(crate) fn collect_item_norm_refs(item: &Item, out: &mut BTreeSet<String>) {
     match &item.kind {
         ItemKind::Part(d) => {
+            if let Some(ref org) = d.origin {
+                push_norm_texts(org, out);
+            }
             for p in &d.params {
                 if let Some(ref org) = p.origin {
                     push_norm_texts(org, out);
@@ -101,6 +95,9 @@ pub(crate) fn collect_item_norm_refs(item: &Item, out: &mut BTreeSet<String>) {
             collect_part_sig_details(&d.members, &mut ports, out);
         }
         ItemKind::Fn(d) => {
+            if let Some(ref org) = d.origin {
+                push_norm_texts(org, out);
+            }
             for p in &d.params {
                 if let Some(ref org) = p.origin {
                     push_norm_texts(org, out);
@@ -112,39 +109,20 @@ pub(crate) fn collect_item_norm_refs(item: &Item, out: &mut BTreeSet<String>) {
                 }
             }
         }
-        ItemKind::Invariant(d) => {
-            if let Some(ref org) = d.origin {
-                push_norm_texts(org, out);
-            }
-        }
-        ItemKind::Prop(d) => {
-            if let Some(ref org) = d.origin {
-                push_norm_texts(org, out);
-            }
-        }
-        ItemKind::Spec(d) => {
-            if let Some(ref org) = d.header_origin {
-                push_norm_texts(org, out);
-            }
-            if let Some(ref org) = d.origin {
-                push_norm_texts(org, out);
-            }
-            for inv in &d.invariants {
-                if let Some(ref org) = inv.origin {
-                    push_norm_texts(org, out);
-                }
-            }
-        }
         ItemKind::Use(_)
         | ItemKind::Package(_)
         | ItemKind::Workspace(_)
-        | ItemKind::Unit(_)
         | ItemKind::Port(_)
         | ItemKind::Type(_)
         | ItemKind::Enum(_)
         | ItemKind::Trait(_)
         | ItemKind::Layer(_)
-        | ItemKind::Test(_) => {}
+        => {}
+        ItemKind::Test(d) => {
+            if let Some(ref org) = d.origin {
+                push_norm_texts(org, out);
+            }
+        }
     }
 }
 
@@ -154,6 +132,7 @@ pub(crate) fn format_path(path: &Path) -> String {
 
 pub(crate) fn push_type(out: &mut String, ty: &TypeExpr) {
     match ty {
+        TypeExpr::Measure { value, .. } => push_compact_expr(out, value),
         TypeExpr::Path { path, args, .. } => {
             out.push_str(&format_path(path));
             if !args.is_empty() {

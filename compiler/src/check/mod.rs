@@ -1,5 +1,6 @@
 pub mod error;
 pub mod hir;
+mod layers;
 pub mod lower;
 pub mod resolve;
 mod termination;
@@ -10,6 +11,7 @@ pub use hir::{
     CheckedUnit, CompiledUnit, ProvenanceEntry, ResolvedPart, ResolvedPort, ResolvedSymbol,
     SpanRecord, Ty, units_to_air_dims,
 };
+pub use layers::layer_gaps;
 pub use lower::{check_unit, compile_unit};
 pub use resolve::{SymbolTable, resolve_files};
 pub use typeck::check_resolved;

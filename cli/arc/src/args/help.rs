@@ -1,29 +1,51 @@
+use crate::error::DriveError;
+
+const MOVED: [(&str, &str); 11] = [
+    ("lint", "arc check"),
+    ("rewrite", "arc check --fix"),
+    ("prove", "arc test"),
+    ("verify", "arc test"),
+    ("link", "arc build --emit air"),
+    ("export", "arc build --into FILE"),
+    ("gate", "arc build --release"),
+    ("playground", "arc run"),
+    ("map", "arc show"),
+    ("skill", "arc guide"),
+    ("--skill", "arc guide"),
+];
+
+pub(crate) fn is_moved(old: &str) -> bool {
+    MOVED.iter().any(|(name, _)| *name == old)
+}
+
+pub(crate) fn moved(old: &str) -> DriveError {
+    let new = MOVED
+        .iter()
+        .find(|(name, _)| *name == old)
+        .map_or("arc --help", |(_, new)| *new);
+    DriveError::Usage(format!("`arc {old}` is now `{new}`"))
+}
+
 #[must_use]
 pub fn help_short() -> &'static str {
     concat!(
-        "arc 0.1.0 - compiler and verification toolchain for physical systems\n\n",
+        "arc 0.1.0 - compiler and checker for physical systems\n\n",
         "Usage: arc [OPTIONS] <COMMAND> [ARGS]\n\n",
         "Commands:\n",
-        "  new       Create a package, library, or workspace\n",
-        "  check, c  Parse, typecheck SI-8 units, verify ports, lower .air\n",
-        "  build, b  Compile, link, solve, and emit views (--emit LIST --focus Q)\n",
-        "  diff      Compare two .arcl revisions (--strict --json)\n",
-        "  link      Link .air/.arcl units, check conservation, diff ECO\n",
-        "  test, t   Run test blocks and prop property checks\n",
-        "  prove     Run interval B&B proofs and optional Lean 4 export\n",
-        "  verify    Run clash, swept-motion, assembly-order, and --fea checks\n",
-        "  gate      Run 2D-paper -> 3D-solid -> verify pipeline gate (--stage S)\n",
-        "  skill     Self-teaching pages (index|pipeline|paper|std|solvers|quick)\n",
-        "  lint      Run engineering and provenance lints\n",
-        "  fmt       Format .arcl files canonically (--check)\n",
-        "  map       Print package, part, port, and assumption map\n",
-        "  show      Inspect one symbol (--sig --ports --provenance --docs)\n",
-        "  playground Launch local web playground ([FILE] [--port N] [--knobs DIR])\n",
-        "  pkg       Inspect packages and lockfiles (lock|why|info)\n\n",
-        "Global options:\n",
-        "  --workspace           --json               --format=MODE\n",
-        "  --locked              --frozen             -q, --quiet\n",
-        "  -h, --help            --help-all           -V, --version  --skill [PAGE]\n",
+        "  new        create a package, library, or workspace (--lib, --workspace)\n",
+        "  check, c   type check and lint (--fix, --strict-release, --explain)\n",
+        "  test, t    tests, proofs, and assembly checks (--fea, --export-lean, -x)\n",
+        "  build, b   emit drawings, solids, and data (--emit, --into, --release)\n",
+        "  run        open the local 3D viewer ([FILE] [--port N])\n",
+        "  diff       compare two revisions (--strict)\n",
+        "  show       map a package, or inspect one symbol (--sig, --provenance)\n",
+        "  fmt        format .arcl files (--check)\n",
+        "  import     turn an external file into .arcl (--dry-run)\n",
+        "  pkg        inspect packages and lockfiles (lock, why, info)\n\n",
+        "Options:\n",
+        "  --workspace   --json   --format=MODE   --locked   --frozen   -q, --quiet\n",
+        "  -h, --help    --help-all   -V, --version\n\n",
+        "More: arc <command> -h, arc --help-all, arc guide\n",
     )
 }
 
@@ -31,14 +53,11 @@ pub fn help_short() -> &'static str {
 pub fn help_all() -> String {
     format!(
         concat!(
-            "{}\nAdvanced & Interop commands:\n",
-            "  import    Import external engineering files into .arcl (--dry-run --report)\n",
-            "  export    Export or update an external format (--in-place --format|--to EXT --focus Q -o OUT)\n",
-            "  rewrite   Semantic AST/CST rewrites (pin-norm|settle-assumption|rename)\n",
-            "  cache     Inspect or prune content-addressed cache (stat|prune)\n",
-            "  lsp       Start Language Server Protocol over stdio\n",
-            "  mcp       Start Model Context Protocol server over stdio\n",
-            "  guide     Built-in reference (cli|syntax|units|formats|per|list)\n",
+            "{}\nHidden commands:\n",
+            "  guide      built-in reference and agent pages\n",
+            "  lsp        language server over stdio\n",
+            "  mcp        Model Context Protocol server over stdio\n",
+            "  cache      inspect or prune the build cache (stat, prune)\n",
         ),
         help_short()
     )
@@ -48,28 +67,35 @@ pub fn help_all() -> String {
 pub fn help_verb(verb: &str) -> &'static str {
     match verb {
         "new" => "Usage: arc new [PATH] [--lib | --workspace] [--name PKG]\n",
-        "check" | "c" => "Usage: arc check [PATH...] [--strict-release] [--package-check] [--explain CODE]\n",
-        "build" | "b" => "Usage: arc build [PATH] [--emit LIST] [-o DIR] [--profile dev|release] [--focus QUERY] [--focus-width PX] [--drawing-backend builtin|cadaver|auto]\n",
+        "check" | "c" => concat!(
+            "Usage: arc check [PATH...] [--strict-release] [--package-check] [--explain CODE] [--ratchet FILE]\n",
+            "       arc check PATH... --fix [--dry-run] --body B --code C --edition YEAR\n",
+            "       arc check PATH... --fix [--dry-run] --binding NAME --origin ORIGIN\n",
+        ),
+        "test" | "t" => concat!(
+            "Usage: arc test [PATH...] [--filter STR] [--seed N] [--replay TOKEN] [-x]\n",
+            "       [--export-lean DIR] [--strict-assumptions]\n",
+            "       [--fea] [--steps N] [--clearance-mm X] [--max-bodies N]\n",
+            "Clash, assembly-order, and motion checks run when one file is named, or with a flag from the last line.\n",
+        ),
+        "build" | "b" => concat!(
+            "Usage: arc build [PATH] [--emit LIST] [-o DIR] [--release] [--profile dev|release]\n",
+            "       [--into FILE] [--focus QUERY] [--focus-width PX] [--drawing-backend builtin|cadaver|auto]\n",
+            "       arc build UNITS... --emit air [-o OUT.air]\n",
+        ),
+        "run" => "Usage: arc run [FILE] [--port N] [--knobs DIR]\n",
         "diff" => "Usage: arc diff <BEFORE.arcl> <AFTER.arcl> [--strict] [--json]\n",
-        "link" => "Usage: arc link <UNITS...> [-o OUT.air] [--eco OLD.air]\n",
-        "test" | "t" => "Usage: arc test [PATH...] [--filter STR] [--seed N] [--replay TOKEN] [-x]\n",
-        "prove" => "Usage: arc prove [PATH] [--export-lean DIR] [--strict-assumptions]\n",
-        "verify" => "Usage: arc verify [PATH] [--fea] [--steps N] [--clearance-mm X] [--max-bodies N]\n",
-        "gate" => "Usage: arc gate <FILE> [--stage paper|solid|verify|all] [--json]\n",
-        "skill" => "Usage: arc skill [index|pipeline|paper|std|solvers|quick] (or arc --skill [PAGE])\n",
-        "lint" => "Usage: arc lint [PATH...] [--strict-release] [--ratchet FILE]\n",
+        "show" => concat!(
+            "Usage: arc show [PATH...] [--deps] [--ports] [--assumptions] [--outline] [--docs]\n",
+            "       arc show <SYM> [PATH] [--sig] [--ports] [--provenance] [--callers] [--docs]\n",
+        ),
         "fmt" => "Usage: arc fmt [PATH...] [--check]\n",
-        "map" => "Usage: arc map [PATH...] [--deps] [--ports] [--assumptions] [--outline] [--docs]\n",
-        "show" => "Usage: arc show [--sig] [--ports] [--provenance] [--callers] [--docs] <SYM> [PATH]\n",
         "import" => "Usage: arc import <FILE> [-o OUT.arcl] [--dry-run] [--report]\n",
-        "export" => "Usage: arc export <FILE> [--in-place] [--format|--to EXT] [-o OUT] [--focus QUERY] [--focus-width PX] [--drawing-backend builtin|cadaver|auto]\n",
-        "rewrite" => "Usage: arc rewrite <FILE> --pass pin-norm|settle-assumption|rename [PASS_OPTS] [--apply|--dry-run]\n",
         "pkg" => "Usage: arc pkg lock|info [PATH] | why <TARGET> [PATH]\n",
-        "playground" => "Usage: arc playground [FILE] [--port N] [--knobs DIR]\n",
-        "cache" => "Usage: arc cache stat|prune [--max-gb N] [--dry-run]\n",
+        "guide" => "Usage: arc guide [TOPIC|list]\n",
         "lsp" => "Usage: arc lsp [--stdio]\n",
         "mcp" => "Usage: arc mcp [--stdio]\n",
-        "guide" => "Usage: arc guide [cli|syntax|units|formats|per|list]\n",
+        "cache" => "Usage: arc cache stat|prune [--max-gb N] [--dry-run]\n",
         _ => help_short(),
     }
 }

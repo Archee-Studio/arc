@@ -1,33 +1,25 @@
 use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
-use arc_cad::cam::{
-    Allowance, FaceMillSpec, MaterialCuttingSpec, StockBox, Tool, ToolKind, Toolpath, emit_gcode,
-    plan_face_milling, solve_cutting_params,
-};
 use arc_compiler::check::compile_unit;
-use arc_cad::ecad::pcb::{
-    Board, BoardOutline, CopperLayer, DrcRules, LayerClass, Net, Stackup, emit_copper_gerber,
-    emit_excellon, emit_kicad_pcb, emit_outline_gerber,
-};
+use arc_compiler::lint::{LintConfig, lint_named_file};
+use arc_sys::io::Severity;
 use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, SolvedParam, ViewKind};
-use arc_kernel::geom::{Aabb3, Transform3, Vec3};
 use arc_compiler::link::{WorkspacePolicy, link_units};
 use arc_cad::mcad::{
     dummy_box_solid_with_extent, emit_3mf_model, emit_iges, emit_ply_ascii, emit_step_solid,
     encode_obj, encode_stl_binary,
 };
 use arc_kernel::mesh::TessOptions;
-use arc_cad::robotics::{
-    GeomPlacement, Inertial, Joint, JointKind, JointLimits, Link, RobotModel, VisualGeom,
-    emit_mjcf, emit_sdf, emit_urdf,
-};
 use arc_compiler::solve::{Equation, EquationSystem, SolveExpr, solve_system};
 use arc_sys::fs::Fs;
 use arc_kernel::units::Dims;
 
-use crate::args::GlobalOpts;
-use crate::error::DriveError;
+use crate::args::{BuildArgs, GlobalOpts};
+use crate::cmd::core::cmd_link;
+use crate::cmd::inspect::{ExportOpts, cmd_export};
+use crate::cmd::judge::judge;
+use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{join_path, pkg_name_from_path, read_utf8, resolve_primary_arcl};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 use crate::scene::focus_2d::{FocusOpts, apply_focus_to_svg, focus_drawing, try_render_2d_svg};
@@ -40,6 +32,88 @@ pub struct BuildOpts<'a> {
     pub profile: &'a str,
     pub focus: FocusOpts<'a>,
     pub drawing_backend: Option<&'a str>,
+    pub release: bool,
+}
+
+pub fn cmd_build_args(
+    fs: &mut dyn Fs,
+    args: &BuildArgs,
+    global: &GlobalOpts,
+) -> Result<CliOutput, DriveError> {
+    let emit: Vec<String> = args.emit.iter().map(|t| canonical_target(t)).collect();
+    let focus = FocusOpts { query: args.focus.as_deref(), width_px: args.focus_width };
+    let path = args.units.first().map(String::as_str);
+    if emit.iter().any(|t| t == "air") {
+        return build_air(fs, args, global);
+    }
+    if let Some(dest) = args.into.as_deref() {
+        let name = dest.rsplit('/').next().unwrap_or(dest);
+        let format = emit
+            .first()
+            .map(String::as_str)
+            .or_else(|| name.rsplit_once('.').map(|(_, e)| e))
+            .map_or_else(|| "step".to_owned(), str::to_ascii_lowercase);
+        let file = resolve_primary_arcl(fs, path)?;
+        let warnings = if args.release || is_sheet_target(&format) {
+            sheet_reasons(fs, &file, &read_utf8(fs, &file)?)?
+        } else {
+            Vec::new()
+        };
+        if args.release && !warnings.is_empty() {
+            return Ok(refused(&file, &warnings, global));
+        }
+        let mut out = cmd_export(
+            fs,
+            ExportOpts {
+                file: &file,
+                dest,
+                format_ext: &format,
+                focus,
+                drawing_backend: args.drawing_backend.as_deref(),
+            },
+            global,
+        )?;
+        for reason in warnings {
+            let _w = writeln!(&mut out.stderr, "warning: {reason}");
+        }
+        return Ok(out);
+    }
+    cmd_build(
+        fs,
+        BuildOpts {
+            path,
+            emit_list: &emit,
+            out_dir: args.out_dir.as_deref().unwrap_or("target/arc"),
+            profile: &args.profile,
+            focus,
+            drawing_backend: args.drawing_backend.as_deref(),
+            release: args.release,
+        },
+        global,
+    )
+}
+
+fn canonical_target(raw: &str) -> String {
+    match raw.to_ascii_lowercase().as_str() {
+        "stp" => "step".to_owned(),
+        "igs" => "iges".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+fn build_air(
+    fs: &mut dyn Fs,
+    args: &BuildArgs,
+    global: &GlobalOpts,
+) -> Result<CliOutput, DriveError> {
+    let dest = match args.out_dir.as_deref() {
+        Some(file) if file.ends_with(".air") => file.to_owned(),
+        dir => {
+            let first = args.units.first().map_or("unit", String::as_str);
+            join_path(dir.unwrap_or("target/arc"), &format!("{}.air", pkg_name_from_path(first)))
+        }
+    };
+    cmd_link(fs, &args.units, Some(&dest), global)
 }
 
 pub fn cmd_build(
@@ -47,7 +121,7 @@ pub fn cmd_build(
     opts: BuildOpts<'_>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
-    let BuildOpts { path, emit_list, out_dir, profile, focus, drawing_backend } = opts;
+    let BuildOpts { path, emit_list, out_dir, profile, focus, drawing_backend, release } = opts;
     let backend = crate::sheet::parse_backend(drawing_backend)?;
     let file = resolve_primary_arcl(fs, path)?;
     let source = read_utf8(fs, &file)?;
@@ -55,6 +129,16 @@ pub fn cmd_build(
     let unit = compile_unit(&pkg, SemVer::new(0, 1, 0), &[(file.as_str(), source.as_str())])?;
     let unit_bytes = unit.packet.bytes.clone();
     let linked = link_units(&[unit_bytes.as_slice()], &WorkspacePolicy::default())?;
+
+    let writes_sheet = emit_list.iter().any(|t| is_sheet_target(t));
+    let warnings = if release || writes_sheet {
+        sheet_reasons(fs, &file, &source)?
+    } else {
+        Vec::new()
+    };
+    if release && !warnings.is_empty() {
+        return Ok(refused(&file, &warnings, global));
+    }
 
     let mut sys = EquationSystem::new();
     sys.add_var("scale_ref", Dims::LENGTH, 0.01, 10.0);
@@ -109,13 +193,10 @@ pub fn cmd_build(
             "dossier" | "doc" => core_views.push(ViewKind::Doc),
             "wat" | "wasm" => core_views.push(ViewKind::Wasm),
             "typst" | "latex" => dossier_targets.push(target.as_str()),
-            "stl" | "obj" | "glb" | "step" | "iges" | "3mf" | "ply"
-            | "gcode" | "gerber" | "excellon" | "kicad" | "urdf" | "sdf" | "mjcf" => {
+            "stl" | "obj" | "glb" | "step" | "iges" | "3mf" | "ply" => {
                 extra_targets.push(target.as_str());
             }
-            "svg" | "dxf" | "dxf-binary" | "dxf-r12"
-            | "dwg" | "dwg-r2018" | "dwg-r2013" | "dwg-r2010" | "dwg-r2007" | "dwg-r2004" | "dwg-r2000"
-            | "pdf" | "png" => sheets.push(target.as_str()),
+            other if is_sheet_target(other) => sheets.push(other),
             other => {
                 return Err(DriveError::Usage(format!(
                     "unsupported --emit target `{other}`"
@@ -145,8 +226,17 @@ pub fn cmd_build(
             record(fs, &format!("{pkg}.svg"), svg.as_bytes())?;
             notes = sheet_notes;
         } else {
-            let drawing = crate::sheet::load(fs, &file)?.draw();
+            let model = crate::sheet::load(fs, &file)?;
+            let more: Vec<(String, arc_paper::Drawing)> = model
+                .pages()?
+                .into_iter()
+                .map(|(name, page)| (name, page.draw()))
+                .collect();
+            let drawing = model.draw();
             let mut sheet_notes = drawing.notes.clone();
+            for (name, page) in &more {
+                sheet_notes.extend(page.notes.iter().map(|note| format!("{name}: {note}")));
+            }
             for kind in sheets {
                 if kind == "svg" && focus.query.is_some() {
                     let (svg, zoom) = focus_drawing(&drawing, focus)?;
@@ -159,11 +249,24 @@ pub fn cmd_build(
                     record(fs, &format!("{pkg}.svg"), svg.as_bytes())?;
                 } else {
                     let ext = crate::sheet::sheet_extension(kind);
-                    let bytes = crate::sheet::encode_with_engine(&drawing, kind, backend)?;
+                    let bytes = if kind == "pdf" {
+                        let pages: Vec<&arc_paper::Drawing> =
+                            more.iter().map(|(_, page)| page).collect();
+                        drawing.pdf_with(&pages)?
+                    } else {
+                        crate::sheet::encode_with_engine(&drawing, kind, backend)?
+                    };
                     record(fs, &format!("{pkg}.{ext}"), &bytes)?;
                     if arc_paper::DrawingFormat::parse_emit_target(kind).is_some() {
                         let resolved = arc_paper::resolve_backend(backend);
                         sheet_notes.push(format!("drawing_backend={}", resolved.as_str()));
+                    }
+                }
+                if kind != "pdf" {
+                    let ext = crate::sheet::sheet_extension(kind);
+                    for (name, page) in &more {
+                        let bytes = crate::sheet::encode_with_engine(page, kind, backend)?;
+                        record(fs, &format!("{pkg}.{name}.{ext}"), &bytes)?;
                     }
                 }
             }
@@ -233,42 +336,6 @@ pub fn cmd_build(
                     let ply = emit_ply_ascii(&mesh)?;
                     record(fs, &format!("{pkg}.ply"), ply.as_bytes())?;
                 }
-                "gcode" => {
-                    let gcode = emit_default_gcode(&pkg, solved_len)?;
-                    record(fs, &format!("{pkg}.gcode"), gcode.as_bytes())?;
-                }
-                "gerber" => {
-                    let board = sample_board(&pkg)?;
-                    let outline = emit_outline_gerber(&board)?;
-                    let copper = emit_copper_gerber(&board, "F.Cu")?;
-                    record(fs, "edge_cuts.gbr", outline.as_bytes())?;
-                    record(fs, "F.Cu.gbr", copper.as_bytes())?;
-                }
-                "excellon" => {
-                    let board = sample_board(&pkg)?;
-                    let drl = emit_excellon(&board)?;
-                    record(fs, "drill.drl", drl.as_bytes())?;
-                }
-                "kicad" => {
-                    let board = sample_board(&pkg)?;
-                    let kicad = emit_kicad_pcb(&board)?;
-                    record(fs, &format!("{pkg}.kicad_pcb"), kicad.as_bytes())?;
-                }
-                "urdf" => {
-                    let model = sample_robot(&pkg, solved_len)?;
-                    let urdf = emit_urdf(&model)?;
-                    record(fs, &format!("{pkg}.urdf"), urdf.as_bytes())?;
-                }
-                "sdf" => {
-                    let model = sample_robot(&pkg, solved_len)?;
-                    let sdf = emit_sdf(&model)?;
-                    record(fs, &format!("{pkg}.sdf"), sdf.as_bytes())?;
-                }
-                "mjcf" => {
-                    let model = sample_robot(&pkg, solved_len)?;
-                    let mjcf = emit_mjcf(&model)?;
-                    record(fs, &format!("{pkg}.mjcf"), mjcf.as_bytes())?;
-                }
                 _ => {}
             }
         }
@@ -286,10 +353,11 @@ pub fn cmd_build(
             })
             .collect();
         return Ok(CliOutput::ok(format!(
-            "{{\"ok\":true,\"profile\":{},\"world_digest\":{},\"artifacts\":[{}]}}\n",
+            "{{\"ok\":true,\"profile\":{},\"world_digest\":{},\"artifacts\":[{}],\"warnings\":[{}]}}\n",
             json_escape(profile),
             json_escape(&linked.world_digest.to_string()),
-            items.join(",")
+            items.join(","),
+            json_list(&warnings)
         )));
     }
     let mut out = format!(
@@ -304,117 +372,52 @@ pub fn cmd_build(
     for note in notes {
         let _w = writeln!(&mut out, "  note: {note}");
     }
-    Ok(CliOutput::ok(out))
+    let mut errs = String::new();
+    for reason in warnings {
+        let _w = writeln!(&mut errs, "warning: {reason}");
+    }
+    Ok(CliOutput::fail(0, out, errs))
 }
 
-fn emit_default_gcode(pkg: &str, scale_m: f64) -> Result<String, DriveError> {
-    let span_mm = (scale_m * 1000.0).max(10.0);
-    let bounds = Aabb3::try_new(Vec3::new(0.0, 0.0, -5.0), Vec3::new(span_mm, span_mm, 0.0))?;
-    let stock = StockBox::from_part_aabb(bounds, Allowance::new(2.0, 2.0, 0.0)?)?;
-    let tool = Tool::new(Tool {
-        number: 1,
-        kind: ToolKind::Endmill,
-        diameter_mm: 6.0,
-        flutes: 4,
-        flute_length_mm: 18.0,
-        max_rpm: 12_000.0,
-        surface_speed_m_min: 180.0,
-        chip_load_mm: 0.05,
-    })?;
-    let op = plan_face_milling(
-        "face",
-        FaceMillSpec {
-            stock,
-            stepover_mm: 4.0,
-            stepdown_mm: 1.0,
-            safe_z: 10.0,
-            lead_in_mm: 2.0,
-            tool,
-            params: solve_cutting_params(
-                &tool,
-                1.0,
-                4.0,
-                &MaterialCuttingSpec::new("Al6061-T6", 700.0, 15.0, 0.85)?,
-            )?,
-        },
-    )?;
-    let toolpath = Toolpath::new(pkg, 10.0, vec![op])?;
-    let prog = emit_gcode(&toolpath, 3_000.0)?;
-    Ok(prog.gcode)
+fn is_sheet_target(target: &str) -> bool {
+    matches!(
+        target,
+        "svg" | "dxf" | "dxf-binary" | "dxf-r12"
+            | "dwg" | "dwg-r2018" | "dwg-r2013" | "dwg-r2010" | "dwg-r2007" | "dwg-r2004" | "dwg-r2000"
+            | "pdf" | "png"
+    )
 }
 
-fn sample_board(pkg: &str) -> Result<Board, DriveError> {
-    Ok(Board {
-        name: pkg.to_owned(),
-        version: "0.1.0".to_owned(),
-        outline: BoardOutline::rect(0.0, 0.0, 40.0, 30.0)?,
-        stackup: Stackup {
-            copper_layers: vec![CopperLayer {
-                name: "F.Cu".to_owned(),
-                index: 0,
-                is_internal: false,
-                copper_oz: 1.0,
-                layer_class: LayerClass::ExternalUncoated,
-            }],
-            dielectrics: Vec::new(),
-        },
-        nets: vec![Net {
-            name: "GND".to_owned(),
-            peak_voltage_v: 5.0,
-            max_current_a: 1.0,
-            temp_rise_c: 10.0,
-            min_width_override_mm: None,
-        }],
-        components: Vec::new(),
-        vias: Vec::new(),
-        traces: Vec::new(),
-        diff_pairs: Vec::new(),
-        rules: DrcRules::ipc_class3(),
-    })
+fn sheet_reasons(fs: &dyn Fs, file: &str, source: &str) -> Result<Vec<String>, DriveError> {
+    let mut reasons: Vec<String> = lint_named_file(file, source, &LintConfig::new())
+        .findings
+        .iter()
+        .filter(|f| f.diagnostic.severity == Severity::Error)
+        .map(|f| format!("{}: {}", f.rule.code(), f.diagnostic.message))
+        .collect();
+    if arc_paper::drawable(source) {
+        reasons.extend(judge(&crate::sheet::load(fs, file)?.draw()));
+    }
+    Ok(reasons)
 }
 
-fn sample_robot(pkg: &str, scale_m: f64) -> Result<RobotModel, DriveError> {
-    let len = scale_m.max(0.1);
-    let links = vec![
-        Link {
-            name: "base".to_owned(),
-            inertial: Some(Inertial::solid_box(1.0, Vec3::new(len, len, len), Vec3::ZERO)?),
-            visual: Some(GeomPlacement {
-                origin: Transform3::IDENTITY,
-                geom: VisualGeom::Box {
-                    size: Vec3::new(len, len, len),
-                },
-            }),
-            collision: None,
-        },
-        Link {
-            name: "arm".to_owned(),
-            inertial: Some(Inertial::cylinder(0.5, len * 0.2, len, Vec3::ZERO)?),
-            visual: Some(GeomPlacement {
-                origin: Transform3::IDENTITY,
-                geom: VisualGeom::Cylinder {
-                    radius: len * 0.2,
-                    length: len,
-                },
-            }),
-            collision: None,
-        },
-    ];
-    let joints = vec![Joint {
-        name: "j1".to_owned(),
-        kind: JointKind::Revolute,
-        parent: "base".to_owned(),
-        child: "arm".to_owned(),
-        origin: Transform3::IDENTITY,
-        axis: Vec3::UNIT_Z,
-        secondary_axis: None,
-        limits: Some(JointLimits {
-            lower: -1.5,
-            upper: 1.5,
-            effort_nm: 10.0,
-            velocity_rad_s: 2.0,
-        }),
-        actuator: None,
-    }];
-    Ok(RobotModel::serial(pkg, links, joints))
+fn json_list(items: &[String]) -> String {
+    items.iter().map(|s| json_escape(s)).collect::<Vec<_>>().join(",")
+}
+
+fn refused(file: &str, reasons: &[String], global: &GlobalOpts) -> CliOutput {
+    let mut errs = String::new();
+    for reason in reasons {
+        let _w = writeln!(&mut errs, "error: sheet refused: {reason}");
+    }
+    let out = if global.format == OutputFormat::Json {
+        format!(
+            "{{\"ok\":false,\"file\":{},\"reasons\":[{}]}}\n",
+            json_escape(file),
+            json_list(reasons)
+        )
+    } else {
+        String::new()
+    };
+    CliOutput::fail(EXIT_FAIL, out, errs)
 }

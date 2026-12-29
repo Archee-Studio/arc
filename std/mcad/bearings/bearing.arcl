@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection, Rotational}
 
 pub enum DeepGrooveCode {
@@ -67,7 +65,7 @@ pub port BearingHousingSeat {
     radial_load: Force = 0 N
 }
 
-pub fn dgb_bore_d(c: DeepGrooveCode) -> Length ensures result > 0 mm { match c {
+pub fn dgb_bore_d(c: DeepGrooveCode) -> Length require result > 0 mm { match c {
     .B6205 => 25 mm
     .B6206 => 30 mm
     .B6207 => 35 mm
@@ -84,7 +82,7 @@ pub fn dgb_bore_d(c: DeepGrooveCode) -> Length ensures result > 0 mm { match c {
     .B6310 => 50 mm
 } }
 
-pub fn dgb_outer_d(c: DeepGrooveCode) -> Length ensures result > 0 mm { match c {
+pub fn dgb_outer_d(c: DeepGrooveCode) -> Length require result > 0 mm { match c {
     .B6205 => 52 mm
     .B6206 => 62 mm
     .B6207 => 72 mm
@@ -101,7 +99,7 @@ pub fn dgb_outer_d(c: DeepGrooveCode) -> Length ensures result > 0 mm { match c 
     .B6310 => 110 mm
 } }
 
-pub fn dgb_width(c: DeepGrooveCode) -> Length ensures result > 0 mm { match c {
+pub fn dgb_width(c: DeepGrooveCode) -> Length require result > 0 mm { match c {
     .B6205 => 15 mm
     .B6206 => 16 mm
     .B6207 => 17 mm
@@ -118,7 +116,7 @@ pub fn dgb_width(c: DeepGrooveCode) -> Length ensures result > 0 mm { match c {
     .B6310 => 27 mm
 } }
 
-pub fn dgb_dyn_c(c: DeepGrooveCode) -> Force ensures result > 0 N { match c {
+pub fn dgb_dyn_c(c: DeepGrooveCode) -> Force require result > 0 N { match c {
     .B6205 => 14.8 kN
     .B6206 => 20.3 kN
     .B6207 => 27.0 kN
@@ -135,7 +133,7 @@ pub fn dgb_dyn_c(c: DeepGrooveCode) -> Force ensures result > 0 N { match c {
     .B6310 => 65.0 kN
 } }
 
-pub fn dgb_stat_c0(c: DeepGrooveCode) -> Force ensures result > 0 N { match c {
+pub fn dgb_stat_c0(c: DeepGrooveCode) -> Force require result > 0 N { match c {
     .B6205 => 7.8 kN
     .B6206 => 11.2 kN
     .B6207 => 15.3 kN
@@ -152,7 +150,7 @@ pub fn dgb_stat_c0(c: DeepGrooveCode) -> Force ensures result > 0 N { match c {
     .B6310 => 38.0 kN
 } }
 
-pub fn acb_bore_d(c: AngularContactCode) -> Length ensures result > 0 mm { match c {
+pub fn acb_bore_d(c: AngularContactCode) -> Length require result > 0 mm { match c {
     .B7206 => 30 mm
     .B7207 => 35 mm
     .B7208 => 40 mm
@@ -169,7 +167,7 @@ pub fn acb_bore_d(c: AngularContactCode) -> Length ensures result > 0 mm { match
     .B46122 => 110 mm
 } }
 
-pub fn acb_outer_d(c: AngularContactCode) -> Length ensures result > 0 mm { match c {
+pub fn acb_outer_d(c: AngularContactCode) -> Length require result > 0 mm { match c {
     .B7206 => 62 mm
     .B7207 => 72 mm
     .B7208 => 80 mm
@@ -186,7 +184,7 @@ pub fn acb_outer_d(c: AngularContactCode) -> Length ensures result > 0 mm { matc
     .B46122 => 170 mm
 } }
 
-pub fn acb_width(c: AngularContactCode) -> Length ensures result > 0 mm { match c {
+pub fn acb_width(c: AngularContactCode) -> Length require result > 0 mm { match c {
     .B7206 => 16 mm
     .B7207 => 17 mm
     .B7208 => 18 mm
@@ -203,12 +201,12 @@ pub fn acb_width(c: AngularContactCode) -> Length ensures result > 0 mm { match 
     .B46122 => 28 mm
 } }
 
-pub fn acb_contact_angle(c: AngularContactCode) -> Angle ensures result > 0 deg { match c {
+pub fn acb_contact_angle(c: AngularContactCode) -> Angle require result > 0 deg { match c {
     .B46122 => 26 deg
     _ => 40 deg
 } }
 
-pub fn acb_dyn_c(c: AngularContactCode) -> Force ensures result > 0 N { match c {
+pub fn acb_dyn_c(c: AngularContactCode) -> Force require result > 0 N { match c {
     .B7206 => 24.0 kN
     .B7207 => 31.0 kN
     .B7208 => 36.5 kN
@@ -225,7 +223,7 @@ pub fn acb_dyn_c(c: AngularContactCode) -> Force ensures result > 0 N { match c 
     .B46122 => 82.5 kN
 } }
 
-pub fn acb_stat_c0(c: AngularContactCode) -> Force ensures result > 0 N { match c {
+pub fn acb_stat_c0(c: AngularContactCode) -> Force require result > 0 N { match c {
     .B7206 => 15.6 kN
     .B7207 => 20.8 kN
     .B7208 => 26.0 kN
@@ -242,7 +240,7 @@ pub fn acb_stat_c0(c: AngularContactCode) -> Force ensures result > 0 N { match 
     .B46122 => 72.0 kN
 } }
 
-pub fn trb_bore_d(c: TaperedRollerCode) -> Length ensures result > 0 mm { match c {
+pub fn trb_bore_d(c: TaperedRollerCode) -> Length require result > 0 mm { match c {
     .T30205 => 25 mm
     .T30206 => 30 mm
     .T30207 => 35 mm
@@ -257,7 +255,7 @@ pub fn trb_bore_d(c: TaperedRollerCode) -> Length ensures result > 0 mm { match 
     .T30310 => 50 mm
 } }
 
-pub fn trb_outer_d(c: TaperedRollerCode) -> Length ensures result > 0 mm { match c {
+pub fn trb_outer_d(c: TaperedRollerCode) -> Length require result > 0 mm { match c {
     .T30205 => 52 mm
     .T30206 => 62 mm
     .T30207 => 72 mm
@@ -272,7 +270,7 @@ pub fn trb_outer_d(c: TaperedRollerCode) -> Length ensures result > 0 mm { match
     .T30310 => 110 mm
 } }
 
-pub fn trb_width(c: TaperedRollerCode) -> Length ensures result > 0 mm { match c {
+pub fn trb_width(c: TaperedRollerCode) -> Length require result > 0 mm { match c {
     .T30205 => 16.25 mm
     .T30206 => 17.25 mm
     .T30207 => 18.25 mm
@@ -287,7 +285,7 @@ pub fn trb_width(c: TaperedRollerCode) -> Length ensures result > 0 mm { match c
     .T30310 => 29.25 mm
 } }
 
-pub fn trb_contact_angle(c: TaperedRollerCode) -> Angle ensures result > 0 deg { match c {
+pub fn trb_contact_angle(c: TaperedRollerCode) -> Angle require result > 0 deg { match c {
     .T30209 => 14.8 deg
     .T30210 => 15.3 deg
     .T30305 => 11.3 deg
@@ -299,7 +297,7 @@ pub fn trb_contact_angle(c: TaperedRollerCode) -> Angle ensures result > 0 deg {
     _ => 14.0 deg
 } }
 
-pub fn trb_dyn_c(c: TaperedRollerCode) -> Force ensures result > 0 N { match c {
+pub fn trb_dyn_c(c: TaperedRollerCode) -> Force require result > 0 N { match c {
     .T30205 => 31.9 kN
     .T30206 => 41.3 kN
     .T30207 => 52.3 kN
@@ -314,7 +312,7 @@ pub fn trb_dyn_c(c: TaperedRollerCode) -> Force ensures result > 0 N { match c {
     .T30310 => 130.0 kN
 } }
 
-pub fn trb_stat_c0(c: TaperedRollerCode) -> Force ensures result > 0 N { match c {
+pub fn trb_stat_c0(c: TaperedRollerCode) -> Force require result > 0 N { match c {
     .T30205 => 36.0 kN
     .T30206 => 44.0 kN
     .T30207 => 56.0 kN
@@ -329,7 +327,7 @@ pub fn trb_stat_c0(c: TaperedRollerCode) -> Force ensures result > 0 N { match c
     .T30310 => 150.0 kN
 } }
 
-pub fn crb_bore_d(c: CylindricalRollerCode) -> Length ensures result > 0 mm { match c {
+pub fn crb_bore_d(c: CylindricalRollerCode) -> Length require result > 0 mm { match c {
     .NU205 => 25 mm
     .NU206 => 30 mm
     .NU207 => 35 mm
@@ -338,7 +336,7 @@ pub fn crb_bore_d(c: CylindricalRollerCode) -> Length ensures result > 0 mm { ma
     .NU210 => 50 mm
 } }
 
-pub fn crb_outer_d(c: CylindricalRollerCode) -> Length ensures result > 0 mm { match c {
+pub fn crb_outer_d(c: CylindricalRollerCode) -> Length require result > 0 mm { match c {
     .NU205 => 52 mm
     .NU206 => 62 mm
     .NU207 => 72 mm
@@ -347,7 +345,7 @@ pub fn crb_outer_d(c: CylindricalRollerCode) -> Length ensures result > 0 mm { m
     .NU210 => 90 mm
 } }
 
-pub fn crb_width(c: CylindricalRollerCode) -> Length ensures result > 0 mm { match c {
+pub fn crb_width(c: CylindricalRollerCode) -> Length require result > 0 mm { match c {
     .NU205 => 15 mm
     .NU206 => 16 mm
     .NU207 => 17 mm
@@ -356,7 +354,7 @@ pub fn crb_width(c: CylindricalRollerCode) -> Length ensures result > 0 mm { mat
     .NU210 => 20 mm
 } }
 
-pub fn crb_dyn_c(c: CylindricalRollerCode) -> Force ensures result > 0 N { match c {
+pub fn crb_dyn_c(c: CylindricalRollerCode) -> Force require result > 0 N { match c {
     .NU205 => 29.2 kN
     .NU206 => 44.0 kN
     .NU207 => 56.1 kN
@@ -365,7 +363,7 @@ pub fn crb_dyn_c(c: CylindricalRollerCode) -> Force ensures result > 0 N { match
     .NU210 => 73.7 kN
 } }
 
-pub fn crb_stat_c0(c: CylindricalRollerCode) -> Force ensures result > 0 N { match c {
+pub fn crb_stat_c0(c: CylindricalRollerCode) -> Force require result > 0 N { match c {
     .NU205 => 27.5 kN
     .NU206 => 36.5 kN
     .NU207 => 48.0 kN
@@ -374,66 +372,66 @@ pub fn crb_stat_c0(c: CylindricalRollerCode) -> Force ensures result > 0 N { mat
     .NU210 => 69.5 kN
 } }
 
-pub fn bearing_l10h(dyn_c: Force, equiv_p: Force, omega: AngularVelocity, exp_p: Ratio) -> Time requires dyn_c > 0 N && equiv_p > 0 N && omega > 0 rad/s && exp_p >= 3.0 && exp_p <= 4.0, "valid ISO 281 life inputs" ensures result > 0 s { ((dyn_c / equiv_p) ^ exp_p) * 1_000_000 * tau * (1 rad) / omega }
+pub fn bearing_l10h(dyn_c: Force, equiv_p: Force, omega: AngularVelocity, exp_p: Ratio) -> Time require dyn_c > 0 N && equiv_p > 0 N && omega > 0 rad/s && exp_p >= 3.0 && exp_p <= 4.0, "valid ISO 281 life inputs" require result > 0 s { ((dyn_c / equiv_p) ^ exp_p) * 1_000_000 * tau * (1 rad) / omega }
 
-pub fn bearing_thermal_growth(span: Length, delta_t: Temp, alpha_per_k: Ratio) -> Length requires span >= 0 mm && alpha_per_k > 0, "valid thermal span" { alpha_per_k * span * (delta_t / (1 K)) }
+pub fn bearing_thermal_growth(span: Length, delta_t: Temp, alpha_per_k: Ratio) -> Length require span >= 0 mm && alpha_per_k > 0, "valid thermal span" { alpha_per_k * span * (delta_t / (1 K)) }
 
-pub fn bearing_residual_float(axial_float: Length, span: Length, delta_t: Temp) -> Length requires span >= 0 mm, "non-negative span" { axial_float - bearing_thermal_growth(span, delta_t, 0.0000115) }
+pub fn bearing_residual_float(axial_float: Length, span: Length, delta_t: Temp) -> Length require span >= 0 mm, "non-negative span" { axial_float - bearing_thermal_growth(span, delta_t, 0.0000115) }
 
-pub part DeepGrooveBearing(code: DeepGrooveCode = .B6207 per "ISO 15:2017#4", torque: Torque = 120 Nm given "torque", omega: AngularVelocity = 1500 rpm given "speed", p_dyn: Force = 3.2 kN given "dynamic load", p_stat: Force = 4.0 kN given "static load", span: Length = 220 mm given "span", delta_t: Temp = 50 dK given "temp rise", float_gap: Length = 0.8 mm given "float", life_min: Time = 10000 h per "ISO 281:2007#5.2") requires p_dyn > 0 N && p_stat > 0 N, "positive loads" {
+pub part DeepGrooveBearing(code: DeepGrooveCode = .B6207 per "ISO 15:2017#4", torque: Torque = 120 Nm per given("torque"), omega: AngularVelocity = 1500 rpm per given("speed"), p_dyn: Force = 3.2 kN per given("dynamic load"), p_stat: Force = 4.0 kN per given("static load"), span: Length = 220 mm per given("span"), delta_t: Temp = 50 dK per given("temp rise"), float_gap: Length = 0.8 mm per given("float"), life_min: Time = 10000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
     let bore_d: Length = dgb_bore_d(code)
     let outer_d: Length = dgb_outer_d(code)
     let width: Length = dgb_width(code)
     port shaft_seat: Rotational(torque, omega, bore_d)
     port housing_seat: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
-    invariant outer_d > bore_d && width > 0 mm per "ISO 15:2017#4", "ISO 15 envelope valid"
-    invariant bearing_l10h(dgb_dyn_c(code), p_dyn, omega, 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
-    invariant dgb_stat_c0(code) / p_stat >= 1.0 per "ISO 76:2006#5", "static safety floor ok"
-    invariant bearing_residual_float(float_gap, span, delta_t) >= 0.2 mm per "ISO 15:2017#4", "thermal float ok"
+    require outer_d > bore_d && width > 0 mm per "ISO 15:2017#4", "ISO 15 envelope valid"
+    require bearing_l10h(dgb_dyn_c(code), p_dyn, omega, 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
+    require dgb_stat_c0(code) / p_stat >= 1.0 per "ISO 76:2006#5", "static safety floor ok"
+    require bearing_residual_float(float_gap, span, delta_t) >= 0.2 mm per "ISO 15:2017#4", "thermal float ok"
 }
 
-pub part AngularContactBearing(code: AngularContactCode = .B7210 per "ISO 15:2017#4", torque: Torque = 350 Nm given "torque", omega: AngularVelocity = 1200 rpm given "speed", p_dyn: Force = 5.5 kN given "dynamic load", p_stat: Force = 7.0 kN given "static load", span: Length = 280 mm given "span", delta_t: Temp = 55 dK given "temp rise", float_gap: Length = 1.0 mm given "float", life_min: Time = 10000 h per "ISO 281:2007#5.2") requires p_dyn > 0 N && p_stat > 0 N, "positive loads" {
+pub part AngularContactBearing(code: AngularContactCode = .B7210 per "ISO 15:2017#4", torque: Torque = 350 Nm per given("torque"), omega: AngularVelocity = 1200 rpm per given("speed"), p_dyn: Force = 5.5 kN per given("dynamic load"), p_stat: Force = 7.0 kN per given("static load"), span: Length = 280 mm per given("span"), delta_t: Temp = 55 dK per given("temp rise"), float_gap: Length = 1.0 mm per given("float"), life_min: Time = 10000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
     let bore_d: Length = acb_bore_d(code)
     let outer_d: Length = acb_outer_d(code)
     let width: Length = acb_width(code)
     port shaft_seat: Rotational(torque, omega, bore_d)
     port housing_seat: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
-    invariant outer_d > bore_d && acb_contact_angle(code) >= 25 deg per "ISO 15:2017#4", "ACB envelope valid"
-    invariant bearing_l10h(acb_dyn_c(code), p_dyn, omega, 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
-    invariant acb_stat_c0(code) / p_stat >= 1.0 per "ISO 76:2006#5", "static safety floor ok"
-    invariant bearing_residual_float(float_gap, span, delta_t) >= 0.2 mm per "ISO 15:2017#4", "thermal float ok"
+    require outer_d > bore_d && acb_contact_angle(code) >= 25 deg per "ISO 15:2017#4", "ACB envelope valid"
+    require bearing_l10h(acb_dyn_c(code), p_dyn, omega, 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
+    require acb_stat_c0(code) / p_stat >= 1.0 per "ISO 76:2006#5", "static safety floor ok"
+    require bearing_residual_float(float_gap, span, delta_t) >= 0.2 mm per "ISO 15:2017#4", "thermal float ok"
 }
 
-pub part TaperedRollerBearing(code: TaperedRollerCode = .T30208 per "ISO 355:2019#4", torque: Torque = 480 Nm given "torque", omega: AngularVelocity = 900 rpm given "speed", p_dyn: Force = 9.0 kN given "dynamic load", p_stat: Force = 14.0 kN given "static load", span: Length = 320 mm given "span", delta_t: Temp = 60 dK given "temp rise", float_gap: Length = 1.2 mm given "float", life_min: Time = 15000 h per "ISO 281:2007#5.2") requires p_dyn > 0 N && p_stat > 0 N, "positive loads" {
+pub part TaperedRollerBearing(code: TaperedRollerCode = .T30208 per "ISO 355:2019#4", torque: Torque = 480 Nm per given("torque"), omega: AngularVelocity = 900 rpm per given("speed"), p_dyn: Force = 9.0 kN per given("dynamic load"), p_stat: Force = 14.0 kN per given("static load"), span: Length = 320 mm per given("span"), delta_t: Temp = 60 dK per given("temp rise"), float_gap: Length = 1.2 mm per given("float"), life_min: Time = 15000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
     let bore_d: Length = trb_bore_d(code)
     let outer_d: Length = trb_outer_d(code)
     let width: Length = trb_width(code)
     let alpha: Angle = trb_contact_angle(code)
     port shaft_seat: Rotational(torque, omega, bore_d)
     port housing_seat: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
-    invariant outer_d > bore_d && alpha >= 10 deg && alpha <= 20 deg per "ISO 355:2019#4", "ISO 355 envelope valid"
-    invariant bearing_l10h(trb_dyn_c(code), p_dyn, omega, 10 / 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
-    invariant trb_stat_c0(code) / p_stat >= 1.5 per "ISO 76:2006#5", "static safety floor ok"
-    invariant bearing_residual_float(float_gap, span, delta_t) >= 0.25 mm per "ISO 15:2017#4", "thermal float ok"
+    require outer_d > bore_d && alpha >= 10 deg && alpha <= 20 deg per "ISO 355:2019#4", "ISO 355 envelope valid"
+    require bearing_l10h(trb_dyn_c(code), p_dyn, omega, 10 / 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
+    require trb_stat_c0(code) / p_stat >= 1.5 per "ISO 76:2006#5", "static safety floor ok"
+    require bearing_residual_float(float_gap, span, delta_t) >= 0.25 mm per "ISO 15:2017#4", "thermal float ok"
 }
 
-pub invariant dgb_outer_exceeds_bore(c: DeepGrooveCode) per "ISO 15:2017#4" { dgb_outer_d(c) > dgb_bore_d(c) }
+pub fn dgb_outer_exceeds_bore(c: DeepGrooveCode) -> Bool per "ISO 15:2017#4" { dgb_outer_d(c) > dgb_bore_d(c) }
 
-pub invariant crb_outer_exceeds_bore(c: CylindricalRollerCode) per "ISO 15:2017#4" { crb_outer_d(c) > crb_bore_d(c) }
+pub fn crb_outer_exceeds_bore(c: CylindricalRollerCode) -> Bool per "ISO 15:2017#4" { crb_outer_d(c) > crb_bore_d(c) }
 
-pub prop thermal_growth_monotonic(span: Length in 100 mm..600 mm, dt: Temp in 10 dK..80 dK) per "ISO 15:2017#4" { bearing_thermal_growth(span + 50 mm, dt, 0.0000115) > bearing_thermal_growth(span, dt, 0.0000115) }
+test "thermal_growth_monotonic" (span: Length in 100 mm..600 mm, dt: Temp in 10 dK..80 dK) per "ISO 15:2017#4" { bearing_thermal_growth(span + 50 mm, dt, 0.0000115) > bearing_thermal_growth(span, dt, 0.0000115) }
 
 test "standard rolling bearings catalog check" {
     let b1 = DeepGrooveBearing(code: .B6207, torque: 120 Nm, omega: 1500 rpm, p_dyn: 3.2 kN, p_stat: 4.0 kN, span: 220 mm, delta_t: 50 dK, float_gap: 0.8 mm, life_min: 10000 h)
     let b2 = AngularContactBearing(code: .B46122, torque: 600 Nm, omega: 600 rpm, p_dyn: 10.0 kN, p_stat: 15.0 kN, span: 300 mm, delta_t: 50 dK, float_gap: 1.0 mm, life_min: 10000 h)
     let b3 = TaperedRollerBearing(code: .T30208, torque: 480 Nm, omega: 900 rpm, p_dyn: 9.0 kN, p_stat: 14.0 kN, span: 320 mm, delta_t: 60 dK, float_gap: 1.2 mm, life_min: 15000 h)
-    invariant dgb_bore_d(b1.code) == 35 mm && dgb_outer_d(b1.code) == 72 mm, "6207 envelope exact"
-    invariant acb_bore_d(b2.code) == 110 mm && acb_outer_d(b2.code) == 170 mm && acb_width(b2.code) == 28 mm, "46122 envelope exact"
-    invariant trb_bore_d(b3.code) == 40 mm && trb_outer_d(b3.code) == 80 mm, "30208 envelope exact"
-    invariant crb_bore_d(.NU208) == 40 mm && crb_outer_d(.NU208) == 80 mm && crb_dyn_c(.NU208) == 60.5 kN, "NU208 catalog exact"
+    require dgb_bore_d(b1.code) == 35 mm && dgb_outer_d(b1.code) == 72 mm, "6207 envelope exact"
+    require acb_bore_d(b2.code) == 110 mm && acb_outer_d(b2.code) == 170 mm && acb_width(b2.code) == 28 mm, "46122 envelope exact"
+    require trb_bore_d(b3.code) == 40 mm && trb_outer_d(b3.code) == 80 mm, "30208 envelope exact"
+    require crb_bore_d(.NU208) == 40 mm && crb_outer_d(.NU208) == 80 mm && crb_dyn_c(.NU208) == 60.5 kN, "NU208 catalog exact"
 }
 
-pub fn trb_cone_width(c: TaperedRollerCode) -> Length ensures result > 0 mm { match c {
+pub fn trb_cone_width(c: TaperedRollerCode) -> Length require result > 0 mm { match c {
     .T30205 => 15 mm
     .T30206 => 16 mm
     .T30207 => 17 mm
@@ -448,7 +446,7 @@ pub fn trb_cone_width(c: TaperedRollerCode) -> Length ensures result > 0 mm { ma
     .T30310 => 27 mm
 } }
 
-pub fn trb_cup_width(c: TaperedRollerCode) -> Length ensures result > 0 mm { match c {
+pub fn trb_cup_width(c: TaperedRollerCode) -> Length require result > 0 mm { match c {
     .T30205 => 13 mm
     .T30206 => 14 mm
     .T30207 => 15 mm

@@ -34,28 +34,7 @@ pub(crate) fn walk_members(
                     bindings.insert(name.clone(), value.clone());
                 }
             }
-            PartMember::Eq {
-                lhs, rhs, within, ..
-            } => {
-                walk_expr(part, lhs, table, guards, bindings, is_rec, call_edges)?;
-                walk_expr(part, rhs, table, guards, bindings, is_rec, call_edges)?;
-                if let Some(w) = within {
-                    walk_expr(part, w, table, guards, bindings, is_rec, call_edges)?;
-                }
-            }
-            PartMember::Minimize {
-                expr, condition, ..
-            }
-            | PartMember::Maximize {
-                expr, condition, ..
-            } => {
-                walk_expr(part, expr, table, guards, bindings, is_rec, call_edges)?;
-                if let Some(c) = condition {
-                    walk_expr(part, c, table, guards, bindings, is_rec, call_edges)?;
-                }
-            }
-            PartMember::Rel { expr, .. }
-            | PartMember::Invariant { expr, .. }
+            PartMember::Require { expr, .. }
             | PartMember::Expr { expr, .. } => {
                 walk_expr(part, expr, table, guards, bindings, is_rec, call_edges)?;
             }
@@ -90,23 +69,6 @@ pub(crate) fn walk_members(
                     }
                 }
             }
-            PartMember::Case { members, .. } => {
-                let mut cb = bindings.clone();
-                walk_members(part, members, table, guards, &mut cb, is_rec, call_edges)?;
-            }
-            PartMember::Sweep {
-                range,
-                step,
-                members,
-                ..
-            } => {
-                walk_expr(part, range, table, guards, bindings, is_rec, call_edges)?;
-                if let Some(s) = step {
-                    walk_expr(part, s, table, guards, bindings, is_rec, call_edges)?;
-                }
-                let mut sb = bindings.clone();
-                walk_members(part, members, table, guards, &mut sb, is_rec, call_edges)?;
-            }
             PartMember::If {
                 cond,
                 then_members,
@@ -130,22 +92,9 @@ pub(crate) fn walk_members(
                     walk_expr(part, a, table, guards, bindings, is_rec, call_edges)?;
                 }
             }
-            PartMember::Solve { domain, guess, .. } => {
+            PartMember::Unknown { domain, .. } => {
                 if let Some(d) = domain {
                     walk_expr(part, d, table, guards, bindings, is_rec, call_edges)?;
-                }
-                if let Some(g) = guess {
-                    walk_expr(part, g, table, guards, bindings, is_rec, call_edges)?;
-                }
-            }
-            PartMember::Connect { from, targets, .. } => {
-                if let Some(ref idx) = from.index {
-                    walk_expr(part, idx, table, guards, bindings, is_rec, call_edges)?;
-                }
-                for t in targets {
-                    if let Some(ref idx) = t.index {
-                        walk_expr(part, idx, table, guards, bindings, is_rec, call_edges)?;
-                    }
                 }
             }
         }
@@ -243,35 +192,7 @@ fn walk_expr(
                             local.insert(name.clone(), value.clone());
                         }
                     }
-                    Stmt::Eq {
-                        lhs, rhs, within, ..
-                    } => {
-                        walk_expr(part, lhs, table, guards, &local, is_rec, call_edges)?;
-                        walk_expr(part, rhs, table, guards, &local, is_rec, call_edges)?;
-                        if let Some(w) = within {
-                            walk_expr(part, w, table, guards, &local, is_rec, call_edges)?;
-                        }
-                    }
-                    Stmt::Solve { domain, guess, .. } => {
-                        if let Some(d) = domain {
-                            walk_expr(part, d, table, guards, &local, is_rec, call_edges)?;
-                        }
-                        if let Some(g) = guess {
-                            walk_expr(part, g, table, guards, &local, is_rec, call_edges)?;
-                        }
-                    }
-                    Stmt::Connect { from, targets, .. } => {
-                        if let Some(ref idx) = from.index {
-                            walk_expr(part, idx, table, guards, &local, is_rec, call_edges)?;
-                        }
-                        for t in targets {
-                            if let Some(ref idx) = t.index {
-                                walk_expr(part, idx, table, guards, &local, is_rec, call_edges)?;
-                            }
-                        }
-                    }
-                    Stmt::Rel { expr: e, .. }
-                    | Stmt::Invariant { expr: e, .. }
+                    Stmt::Require { expr: e, .. }
                     | Stmt::Expr { expr: e, .. } => {
                         walk_expr(part, e, table, guards, &local, is_rec, call_edges)?;
                     }
@@ -287,7 +208,6 @@ fn walk_expr(
         | Expr::Paren { inner: body, .. }
         | Expr::Unary { expr: body, .. }
         | Expr::Fit { value: body, .. }
-        | Expr::Cast { expr: body, .. }
         | Expr::Anchor { target: body, .. }
         | Expr::Field { target: body, .. }
         | Expr::FactoredUnit { expr: body, .. }
@@ -346,9 +266,6 @@ fn walk_expr(
             Ok(())
         }
         Expr::For {
-            iter, filter, body, ..
-        }
-        | Expr::Quantifier {
             iter, filter, body, ..
         } => {
             walk_expr(part, iter, table, guards, bindings, is_rec, call_edges)?;

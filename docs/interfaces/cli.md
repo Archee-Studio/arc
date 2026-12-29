@@ -15,27 +15,20 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 | --- | --- |
 | `cargo` | Package/workspace scoping (`-p`, `--workspace`, `--manifest-path`), reproducibility locks (`--locked`, `--offline`, `--frozen`), verbosity (`-q`, `-v`), diagnostic docs (`--explain CODE`), single-letter aliases (`b`, `c`, `t`, `r`), clean subcommands (`new`, `check`, `test`, `build`, `doc`, `clean`, `pkg`/`add`/`remove`). |
 | `rustc` | Explicit multi-artifact `--emit=KIND[=PATH]` list, strict `--deny`/`--warn` lint levels, deterministic exit codes, structured JSON diagnostic envelopes (`--error-format=json`). |
-| `blood` | Compact 1-screen `--help` vs `--help-all` split; uniform global flags (`--json`, `--format=tty\|compact\|json`, `-q/--quiet`); agent-native codebase verbs (`map`, `show`, `guide`, `rewrite --apply`, `lint --fix --dry-run`); reproducible property testing (`--seed`, `--fuzz`, `--replay TOKEN`, `-x`, `--failed`). |
+| `blood` | Compact 1-screen `--help` vs `--help-all` split; uniform global flags (`--json`, `--format=tty\|compact\|json`, `-q/--quiet`); agent-native codebase verbs (`show`, `guide`, `check --fix --dry-run`); reproducible property testing (`--seed`, `--fuzz`, `--replay TOKEN`, `-x`, `--failed`). |
 
 ## Everyday Verbs (`arc --help`)
 
 | Verb | Alias | Purpose | Key Flags |
 | --- | --- | --- | --- |
 | `arc new` | | Create a package, library, or workspace | `[PATH]`, `--lib`, `--workspace`, `--name` |
-| `arc check` | `c` | Parse, resolve, SI-8 typecheck, port & termination check, lower `.air` | `[PATH\|PART...]`, `--strict-release`, `--explain CODE` |
-| `arc build` | `b` | Compile, link, solve, and emit compiled views | `[PART]`, `--emit LIST`, `-o DIR`, `--profile dev\|release`, `--drawing-backend builtin\|cadaver\|auto` |
-| `arc gate` | | Run staged engineering gates (`paper`, `solid`, `verify`, `all`) | `<FILE>`, `--stage paper\|solid\|verify\|all`, `--json` |
-| `arc skill` | | Print self-teaching agent skill page (alias: `arc --skill [PAGE]`) | `[index\|pipeline\|paper\|std\|solvers\|quick\|full]` |
+| `arc check` | `c` | Type check and lint together; `--fix` applies the safe rewrites (pin `per` editions, settle assumptions) | `[PATH...]`, `--strict-release`, `--package-check`, `--explain CODE`, `--ratchet FILE`, `--fix`, `--dry-run` |
+| `arc build` | `b` | Compile, link, solve, and emit views; `--release` refuses a sheet that fails and says why | `[PATH]`, `--emit LIST`, `-o DIR`, `--release`, `--into FILE`, `--drawing-backend builtin\|cadaver\|auto` |
 | `arc diff` | | Compare BOM lines and tolerance PMI between two `.arcl` files | `<BEFORE.arcl> <AFTER.arcl>`, `--strict`, `--json` |
-| `arc link` | | Hot-Tier zero-copy link, conservation nets, ICF, ECO diff | `<UNITS...>`, `--eco OLD.air`, `-o OUT.air` |
-| `arc playground` | | Serve interactive loopback 3D viewer with live sliders & Arc Texture | `[FILE]`, `--port N` (default `4173`), `--knobs DIR` |
-| `arc test` | `t` | Run `test` blocks and `prop` property checks | `[FILTER]`, `-x`, `--failed`, `--seed N`, `--fuzz N\|Ns`, `--replay TOKEN` |
-| `arc prove` | | Run formal interval B&B proofs & emit Lean 4 certificates | `[PART]`, `--export-lean DIR`, `--strict-assumptions` |
-| `arc verify` | | Run clash, motion and assembly-order checks; `--fea` says `not run` until a design can state loads and supports | `[PATH]`, `--fea`, `--steps N`, `--clearance-mm X`, `--max-bodies N` |
-| `arc lint` | | Engineering, provenance, and assumption-ratchet lints | `--strict-release`, `--ratchet FILE`, `--fix`, `--dry-run` |
+| `arc run` | | Serve interactive loopback 3D viewer with live sliders & Arc Texture | `[FILE]`, `--port N` (default `4173`), `--knobs DIR` |
+| `arc test` | `t` | Tests, then proofs, then clash, assembly-order, and motion checks of the named assembly; reports passed, failed, and not run | `[PATH...]`, `--filter STR`, `--seed N`, `--replay TOKEN`, `-x`, `--fea`, `--export-lean DIR`, `--strict-assumptions`, `--steps N`, `--clearance-mm X`, `--max-bodies N` |
 | `arc fmt` | | Canonical lossless `.arcl` formatter | `[PATH...]`, `--check` |
-| `arc map` | | Workspace dependency graph, parts, ports, and provenance outline | `[PATH\|GLOB...]`, `--deps`, `--ports`, `--assumptions`, `--outline` |
-| `arc show` | | Inspect one symbol: source, signature, ports, callers, or `per` chain | `SYM...`, `--sig`, `--ports`, `--callers`, `--provenance` |
+| `arc show` | | With no name: map parts, ports, and provenance. With a name: inspect one symbol | `[PATH...]`, `--deps`, `--ports`, `--assumptions`, `--outline` / `SYM`, `--sig`, `--callers`, `--provenance` |
 | `arc pkg` | | Dependency & lockfile manager (`add\|remove\|update\|lock\|fetch\|why\|info\|vendor`) | `--path`, `--rev`, `--hash`, `--grant CAP`, `--offline`, `--dry-run` |
 
 ## Advanced & Interop Verbs (`arc --help-all`)
@@ -43,8 +36,6 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 | Verb | Purpose | Key Flags |
 | --- | --- | --- |
 | `arc import` | Import external engineering files into `.arcl` with explicit `ImportReport` (`--dry-run` summarizes without writing) | `<FILE>`, `-o OUT.arcl`, `--dry-run`, `--report` |
-| `arc export` | Export or update an external engineering format (`--in-place` preserves untouched foreign metadata) | `<FILE>`, `--in-place`, `--format EXT`, `-o OUT`, `--drawing-backend builtin\|cadaver\|auto` |
-| `arc rewrite` | Semantic AST/CST rewrites (pin `per` editions, settle assumptions, rename) | `--pass NAME`, `--apply`, `--dry-run`, `--allow-dirty` |
 | `arc cache` | Inspect or prune `~/.cache/arc/0.1.0/` content-addressed store | `stat \| prune --max-gb N [--dry-run]` |
 | `arc lsp` | Start Language Server Protocol over stdio (`Content-Length` JSON-RPC 2.0) | `--stdio` |
 | `arc mcp` | Start Model Context Protocol agent server over stdio | `--stdio` |
@@ -54,7 +45,7 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 
 `arc build --emit <comma-list>` accepts any subset of views registered by `compiler/src/back/emit` and `pkg/*`:
 
-`ir` (`.air`), `bom` (`.csv`, `.json`), `dossier`/`doc` (`.md`), `typst` (`.typ`), `latex` (`.tex`), `wat`/`wasm` (`.wat`), `stl`, `obj`, `glb`, `step`, `iges`, `3mf`, `ply`, `svg`, `dxf`, `dwg` (backend: `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`), `pdf`, `png`, `gcode`, `gerber`, `excellon`, `kicad`, `urdf`, `sdf`, `mjcf`.
+`ir` (`.air`), `bom` (`.csv`, `.json`), `dossier`/`doc` (`.md`), `typst` (`.typ`), `latex` (`.tex`), `wat`/`wasm` (`.wat`), `stl`, `obj`, `glb`, `step`, `iges`, `3mf`, `ply`, `svg`, `dxf`, `dwg` (backend: `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`), `pdf`, `png`.
 
 ## MCP Tools (`arc mcp`, 10 Tools)
 
@@ -62,12 +53,12 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 
 | Tool | Purpose |
 | --- | --- |
-| `arc_parse` | Parse `.arcl 0.1.0` source and return green hash, outline, and diagnostics |
-| `arc_fmt` | Canonically format `.arcl 0.1.0` source via `compiler/src/front/syntax` |
+| `arc_parse` | Parse `.arcl` source and return green hash, outline, and diagnostics |
+| `arc_fmt` | Canonically format `.arcl` source via `compiler/src/front/syntax` |
 | `arc_norm_ref` | Parse and canonicalize engineering standard citations (`body`, `code`, `edition`, `clause`) |
 | `arc_check` | Parse, type-check, and lint `.arcl` source or a workspace file |
 | `arc_sig` | Extract compact public API signature and norm refs from `.arcl` source or a file |
-| `arc_verify` | Evaluate root part invariants in memory with optional numeric param overrides |
+| `arc_verify` | Evaluate the rules of the root part in memory with optional numeric param overrides |
 | `arc_skill` | Return self-teaching Arc agent skill page (`index\|pipeline\|paper\|std\|solvers\|quick\|full`) |
 | `arc_workload` | Classify `.arcl` source into `WorkloadDim` (`Dim0..Dim4`), pure-2D flag, and active `DimBridge`s |
 | `arc_playground_knob` | Create or upsert a live slider knob and/or power-law rule in a workspace `.knobs.json` file |

@@ -11,19 +11,18 @@ Brutally honest list of mistakes that fail `check`, `units`, `lint`, `link`, or 
 | Multiplying, dividing, or raising an affine temperature | `UnitError::AffineMulDiv` | Convert to absolute `K` before scaling or ratios. |
 | Mixing affine and linear quantities of temperature | `UnitError::MixedAffineLinear` | Keep absolute `K` and temperature deltas distinct. |
 | Taking an inexact root (`sqrt(m)` or `m^(1/3)`) | `UnitError::NonExactRoot` (exponent not divisible by `DIM_STEP = 6`) | Check dimensions; only even/exact rational exponents represent valid SI-8 dimensions. |
-| Confusing `..` and `..=` on boundary checks | Half-open `lo..hi` excludes `hi`, while `lo..=hi` includes `hi` | Use `..=` when the upper bound must be reachable in `solve` domains or `match` patterns. |
+| Confusing `..` and `..=` on boundary checks | Half-open `lo..hi` excludes `hi`, while `lo..=hi` includes `hi` | Use `..=` when the upper bound must be reachable in unknown ranges or `match` patterns. |
 | Passing negative tolerance or `lo > hi` interval | `InvalidPortTolerance` or contract failure | Ensure `tol >= 0` and `upper >= lower` before building intervals. |
-| Using `eq` on ports or `connect` for spatial mates | Wrong semantics: `connect` enforces effort-flow conservation; `join` places geometry | Use `join a in b` for spatial placement, `rel` for geometric predicates, `connect a -> b` for conservation nets. |
+| Using `require a == b` on ports or `join a, b` for spatial mates | Wrong semantics: a plain `join` list enforces effort-flow conservation; `on`/`in` places geometry | Use `join a in b` for placement, `require coaxial(a, b)` for geometric rules, `join a, b` for ports. |
 | Writing a port `domain` or `direction` outside the allowed set | `InvalidPortDomain` / `InvalidPortDirection` | Use `Mechanical`, `Fluid`, `Thermal`, `Electrical`, `Signal` and `In`, `Out`, `Bidirectional` (aliases `inlet`/`outlet`/`inout`/`bidi` accepted). |
 | Connecting ports with mismatched domain, SI-8 dims, or directions | `InvalidPortConnection`, `PortDomainMismatch`, `PortDimensionMismatch`, or `PortDirectionMismatch` | Match both `effort` and `flow` SI-8 dimensions and compatible flow directions. |
 | Unguarded or non-decreasing recursive `part` | `UnguardedRecursion` or `NonDecreasingRecursion` | Guard recursion with `if n > 1 { ... }` and pass a strictly decreasing measure (`n - 1`). |
-| Leaving a `solve` variable without `in lo..hi` or without `eq`/`rel`/`invariant` | `ARC-L006` (`UnconstrainedSolveVar`) | Always provide both a finite domain bound and at least one referencing constraint. |
-| Leaving an unused `let` binding inside a `part` or `test` | `ARC-L004` (`UnusedPrivateBinding`) | Reference the binding in an `eq`/`invariant`/`connect`, remove it, or prefix with `_`. |
-| Repeating `connect a -> b` in the same scope | `ARC-L005` (`DuplicateConnection`) | Keep a single `connect a -> b` per port pair. |
-| Using `assumed "..."` in release builds | `ARC-L002` promoted to error under `--strict-release` and `--strict-assumptions` | Replace with `given`, `measured`, or dated `per`, or run `arc rewrite --pass settle-assumption`. |
+| Leaving an unknown without `in lo..hi` or without a `require` that names it | `ARC-L006` (`UnconstrainedSolveVar`) | Always provide both a finite domain bound and at least one referencing constraint. |
+| Leaving an unused `let` binding inside a `part` or `test` | `ARC-L004` (`UnusedPrivateBinding`) | Reference the binding in a `require` or `join`, remove it, or prefix with `_`. |
+| Repeating `join a, b` in the same scope | `ARC-L005` (`DuplicateConnection`) | Keep a single `join a, b` per port pair. |
+| Using `per assumed("...")` in release builds | `ARC-L002` promoted to error under `--strict-release` and `--strict-assumptions` | Replace with `per given`, `per measured`, or a dated clause, or run `arc rewrite --pass settle-assumption`. |
 | Undated or mixed-edition `per "ISO 286-2"` citations | `ARC-L003` (`UndatedNormCitation`) promoted to error under `--strict-release` | Include `<BODY> <CODE>:<YYYY>#<CLAUSE>` and keep one edition per standard family in a file. |
-| Omitting `arcl 0.1.0` on line 1 | `ARC-L001` (`MissingHeader`) | Start every `.arcl` file with `arcl 0.1.0`. |
-| Empty `spec` or `invariant { }` block | `ARC-L007` (`EmptyInvariantBlock`) | Include at least one executable constraint expression. |
+| Empty `Bool` fn or `test` | `ARC-L007` (`EmptyInvariantBlock`) | Include a boolean expression. |
 | Passing an absolute path outside cwd to `arc` | Exit `2`: `filesystem error: path escape rejected` | Run `arc` from the workspace root using relative paths. |
 | Writing `needs { LocalLayer }` instead of `needs { LocalTrait }` | `CheckError::UnresolvedSymbol` (`unresolved trait`) | Reference the declared `trait` in `needs { ... }` and pass the concrete `layer` in `provide { ... }`. |
 | Omitting the type name on a `port` field default (`domain: .Fluid = .Fluid`) | Parse error (`expected type expression`) | Declare an `enum` or type name first: `domain: Domain = .Fluid`. |

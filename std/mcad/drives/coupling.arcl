@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection, Rotational}
 
 pub enum CouplingType {
@@ -26,7 +24,7 @@ pub port CouplingHub {
     radial_limit: Length = 0.25 mm
 }
 
-pub fn coupling_od(size: CouplingSize) -> Length ensures result >= 50 mm && result <= 200 mm { match size {
+pub fn coupling_od(size: CouplingSize) -> Length require result >= 50 mm && result <= 200 mm { match size {
     .S50 => 50 mm
     .S65 => 65 mm
     .S80 => 80 mm
@@ -36,7 +34,7 @@ pub fn coupling_od(size: CouplingSize) -> Length ensures result >= 50 mm && resu
     .S200 => 200 mm
 } }
 
-pub fn coupling_min_bore(size: CouplingSize) -> Length ensures result >= 8 mm && result <= 40 mm { match size {
+pub fn coupling_min_bore(size: CouplingSize) -> Length require result >= 8 mm && result <= 40 mm { match size {
     .S50 => 8 mm
     .S65 => 12 mm
     .S80 => 14 mm
@@ -46,7 +44,7 @@ pub fn coupling_min_bore(size: CouplingSize) -> Length ensures result >= 8 mm &&
     .S200 => 40 mm
 } }
 
-pub fn coupling_max_bore(size: CouplingSize) -> Length ensures result >= 22 mm && result <= 95 mm { match size {
+pub fn coupling_max_bore(size: CouplingSize) -> Length require result >= 22 mm && result <= 95 mm { match size {
     .S50 => 22 mm
     .S65 => 28 mm
     .S80 => 38 mm
@@ -56,7 +54,7 @@ pub fn coupling_max_bore(size: CouplingSize) -> Length ensures result >= 22 mm &
     .S200 => 95 mm
 } }
 
-pub fn coupling_rated_torque(size: CouplingSize) -> Torque ensures result >= 40 Nm && result <= 2400 Nm { match size {
+pub fn coupling_rated_torque(size: CouplingSize) -> Torque require result >= 40 Nm && result <= 2400 Nm { match size {
     .S50 => 40 Nm
     .S65 => 95 Nm
     .S80 => 180 Nm
@@ -66,7 +64,7 @@ pub fn coupling_rated_torque(size: CouplingSize) -> Torque ensures result >= 40 
     .S200 => 2400 Nm
 } }
 
-pub fn coupling_max_rpm(size: CouplingSize) -> AngularVelocity ensures result >= 3000 rpm && result <= 12000 rpm { match size {
+pub fn coupling_max_rpm(size: CouplingSize) -> AngularVelocity require result >= 3000 rpm && result <= 12000 rpm { match size {
     .S50 => 12000 rpm
     .S65 => 9500 rpm
     .S80 => 7500 rpm
@@ -76,7 +74,7 @@ pub fn coupling_max_rpm(size: CouplingSize) -> AngularVelocity ensures result >=
     .S200 => 3000 rpm
 } }
 
-pub fn coupling_bolt_count(size: CouplingSize) -> Count ensures result >= 4 && result <= 8 { match size {
+pub fn coupling_bolt_count(size: CouplingSize) -> Count require result >= 4 && result <= 8 { match size {
     .S50 => 4
     .S65 => 4
     .S80 => 4
@@ -86,9 +84,9 @@ pub fn coupling_bolt_count(size: CouplingSize) -> Count ensures result >= 4 && r
     .S200 => 8
 } }
 
-pub fn coupling_pcd(size: CouplingSize) -> Length ensures result > 0 mm && result < coupling_od(size) { 0.72 * coupling_od(size) }
+pub fn coupling_pcd(size: CouplingSize) -> Length require result > 0 mm && result < coupling_od(size) { 0.72 * coupling_od(size) }
 
-pub fn coupling_bolt_dia(size: CouplingSize) -> Length ensures result >= 6 mm && result <= 16 mm { match size {
+pub fn coupling_bolt_dia(size: CouplingSize) -> Length require result >= 6 mm && result <= 16 mm { match size {
     .S50 => 6 mm
     .S65 => 6 mm
     .S80 => 8 mm
@@ -98,25 +96,25 @@ pub fn coupling_bolt_dia(size: CouplingSize) -> Length ensures result >= 6 mm &&
     .S200 => 16 mm
 } }
 
-pub fn coupling_angular_limit(kind: CouplingType) -> Angle ensures result >= 0.05 deg && result <= 1.0 deg { match kind {
+pub fn coupling_angular_limit(kind: CouplingType) -> Angle require result >= 0.05 deg && result <= 1.0 deg { match kind {
     .RigidFlange => 0.05 deg
     .ElasticJaw => 1.0 deg
     .ElasticPin => 0.5 deg
 } }
 
-pub fn coupling_radial_limit(kind: CouplingType) -> Length ensures result >= 0.02 mm && result <= 0.25 mm { match kind {
+pub fn coupling_radial_limit(kind: CouplingType) -> Length require result >= 0.02 mm && result <= 0.25 mm { match kind {
     .RigidFlange => 0.02 mm
     .ElasticJaw => 0.25 mm
     .ElasticPin => 0.2 mm
 } }
 
-pub fn coupling_bolt_shear_stress(torque: Torque, pcd: Length, bolt_count: Count, bolt_d: Length) -> Stress requires torque >= 0 Nm && pcd > 0 mm && bolt_count >= 2 && bolt_d > 0 mm, "valid torque and bolt circle geometry" ensures result >= 0 MPa {
+pub fn coupling_bolt_shear_stress(torque: Torque, pcd: Length, bolt_count: Count, bolt_d: Length) -> Stress require torque >= 0 Nm && pcd > 0 mm && bolt_count >= 2 && bolt_d > 0 mm, "valid torque and bolt circle geometry" require result >= 0 MPa {
     let f_bolt: Force = 2 * torque * (1 rad) / (pcd * bolt_count)
     let area_bolt: Area = 0.25 * pi * bolt_d ^ 2
     f_bolt / area_bolt
 }
 
-pub part ShaftCoupling(kind: CouplingType = .ElasticPin per "DIN 740-1:1986#4", size: CouplingSize = .S100 per "DIN 740-1:1986#4", bore_d: Length = 35 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque: Torque = 220 Nm given "nominal transmitted torque", service_factor: Ratio = 1.4 per "DIN 740-1:1986#4", omega: AngularVelocity = 1500 rpm given "nominal shaft speed", misalign_ang: Angle = 0.2 deg given "operating angular misalignment", misalign_rad: Length = 0.1 mm given "operating radial misalignment", allow_bolt_shear: Stress = 120 MPa per "DIN 740-1:1986#4") requires torque >= 0 Nm && service_factor >= 1.0 && omega >= 0 rpm, "valid load and speed inputs" requires misalign_ang >= 0 deg && misalign_rad >= 0 mm, "non-negative misalignments" {
+pub part ShaftCoupling(kind: CouplingType = .ElasticPin per "DIN 740-1:1986#4", size: CouplingSize = .S100 per "DIN 740-1:1986#4", bore_d: Length = 35 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque: Torque = 220 Nm per given("nominal transmitted torque"), service_factor: Ratio = 1.4 per "DIN 740-1:1986#4", omega: AngularVelocity = 1500 rpm per given("nominal shaft speed"), misalign_ang: Angle = 0.2 deg per given("operating angular misalignment"), misalign_rad: Length = 0.1 mm per given("operating radial misalignment"), allow_bolt_shear: Stress = 120 MPa per "DIN 740-1:1986#4") require torque >= 0 Nm && service_factor >= 1.0 && omega >= 0 rpm, "valid load and speed inputs" require misalign_ang >= 0 deg && misalign_rad >= 0 mm, "non-negative misalignments" {
     let od: Length = coupling_od(size)
     let b_min: Length = coupling_min_bore(size)
     let b_max: Length = coupling_max_bore(size)
@@ -132,23 +130,23 @@ pub part ShaftCoupling(kind: CouplingType = .ElasticPin per "DIN 740-1:1986#4", 
     port input_shaft: Rotational(torque, omega, bore_d)
     port output_shaft: Rotational(torque, omega, bore_d)
     port hub: CouplingHub(.Bidirectional, t_rated, od, ang_lim, rad_lim)
-    invariant bore_d >= b_min && bore_d <= b_max && od > bore_d per "DIN 740-1:1986#4", "bore diameter fits within coupling hub envelope"
-    invariant t_design <= t_rated && omega <= rpm_max per "DIN 740-1:1986#4", "design torque and speed stay within coupling rating"
-    invariant misalign_ang <= ang_lim && misalign_rad <= rad_lim per "DIN 740-1:1986#4", "shaft misalignment stays within coupling limits"
-    invariant tau_bolt <= allow_bolt_shear per "DIN 740-1:1986#4", "bolt-circle shear stress stays within allowable"
+    require bore_d >= b_min && bore_d <= b_max && od > bore_d per "DIN 740-1:1986#4", "bore diameter fits within coupling hub envelope"
+    require t_design <= t_rated && omega <= rpm_max per "DIN 740-1:1986#4", "design torque and speed stay within coupling rating"
+    require misalign_ang <= ang_lim && misalign_rad <= rad_lim per "DIN 740-1:1986#4", "shaft misalignment stays within coupling limits"
+    require tau_bolt <= allow_bolt_shear per "DIN 740-1:1986#4", "bolt-circle shear stress stays within allowable"
 }
 
-pub invariant coupling_bore_ordered(size: CouplingSize) per "DIN 740-1:1986#4" { coupling_min_bore(size) < coupling_max_bore(size) && coupling_max_bore(size) < coupling_od(size) }
+pub fn coupling_bore_ordered(size: CouplingSize) -> Bool per "DIN 740-1:1986#4" { coupling_min_bore(size) < coupling_max_bore(size) && coupling_max_bore(size) < coupling_od(size) }
 
-pub invariant coupling_pcd_inside_od(size: CouplingSize) per "DIN 740-1:1986#4" { coupling_pcd(size) > coupling_max_bore(size) && coupling_pcd(size) < coupling_od(size) }
+pub fn coupling_pcd_inside_od(size: CouplingSize) -> Bool per "DIN 740-1:1986#4" { coupling_pcd(size) > coupling_max_bore(size) && coupling_pcd(size) < coupling_od(size) }
 
-pub prop coupling_bolt_shear_grows_with_torque(t: Torque in 50 Nm..400 Nm) per "DIN 740-1:1986#4" { coupling_bolt_shear_stress(t + 20 Nm, 72 mm, 6, 8 mm) > coupling_bolt_shear_stress(t, 72 mm, 6, 8 mm) }
+test "coupling_bolt_shear_grows_with_torque" (t: Torque in 50 Nm..400 Nm) per "DIN 740-1:1986#4" { coupling_bolt_shear_stress(t + 20 Nm, 72 mm, 6, 8 mm) > coupling_bolt_shear_stress(t, 72 mm, 6, 8 mm) }
 
 test "DIN 740-1 elastic pin coupling torque, misalignment, and bolt shear" {
     let c = ShaftCoupling(kind: .ElasticPin, size: .S100, bore_d: 35 mm, torque: 220 Nm, service_factor: 1.4, omega: 1500 rpm, misalign_ang: 0.2 deg, misalign_rad: 0.1 mm, allow_bolt_shear: 120 MPa)
     let pcd = coupling_pcd(c.size)
     let tau = coupling_bolt_shear_stress(c.torque * c.service_factor, pcd, coupling_bolt_count(c.size), coupling_bolt_dia(c.size))
-    invariant abs(pcd - 72.0 mm) < 0.000001 mm, "S100 bolt circle diameter is 72 mm"
-    invariant abs(tau - 28.367895 MPa) < 0.000001 MPa, "bolt-circle shear stress matches closed form"
-    invariant coupling_angular_limit(.ElasticJaw) > coupling_angular_limit(.ElasticPin) && coupling_angular_limit(.ElasticPin) > coupling_angular_limit(.RigidFlange), "misalignment hierarchy preserved"
+    require abs(pcd - 72.0 mm) < 0.000001 mm, "S100 bolt circle diameter is 72 mm"
+    require abs(tau - 28.367895 MPa) < 0.000001 MPa, "bolt-circle shear stress matches closed form"
+    require coupling_angular_limit(.ElasticJaw) > coupling_angular_limit(.ElasticPin) && coupling_angular_limit(.ElasticPin) > coupling_angular_limit(.RigidFlange), "misalignment hierarchy preserved"
 }

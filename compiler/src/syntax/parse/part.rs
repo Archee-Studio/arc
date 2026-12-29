@@ -1,4 +1,4 @@
-use crate::syntax::ast::{Contract, ContractKind, Expr, NeedsClause, Param, PartDecl, PartMember};
+use crate::syntax::ast::{Contract, ContractKind, NeedsClause, Origin, Param, PartDecl, PartMember};
 use crate::syntax::green::SyntaxKind;
 use crate::syntax::parser::Parser;
 use crate::syntax::span::Span;
@@ -11,17 +11,18 @@ impl Parser<'_> {
         let (name, _) = self.expect_ident().unwrap_or_default();
         let type_params = self.parse_type_params();
         let params = self.parse_param_list();
+        let origin = self.parse_origin_opt();
         let needs = self.parse_needs_opt();
-        let (contracts, decreases) = self.parse_contracts_and_decreases();
+        let contracts = self.parse_contracts();
         let (members, end) = self.parse_part_member_block();
         self.green.finish_node();
         PartDecl {
             name,
             type_params,
             params,
+            origin,
             needs,
             contracts,
-            decreases,
             members,
             span: kw.span.join(end),
         }
@@ -92,44 +93,56 @@ impl Parser<'_> {
         })
     }
 
-    pub(crate) fn parse_contracts_and_decreases(&mut self) -> (Vec<Contract>, Option<Expr>) {
-        let mut contracts = Vec::new();
-        let mut decreases = None;
-        loop {
-            if self.at_contextual("decreases") {
-                decreases = self.parse_decreases_opt();
-                continue;
-            }
-            let kind = match self.peek_kind() {
-                TokenKind::Requires => ContractKind::Requires,
-                TokenKind::Ensures => ContractKind::Ensures,
-                _ => break,
-            };
-            self.start_node(SyntaxKind::Contract);
-            let kw = self.bump();
-            let expr = self.parse_expr(false);
-            let mut end = expr.span();
-            let origin = self.parse_origin_opt();
-            if let Some(ref o) = origin {
-                end = o.span;
-            }
-            let message = if self.eat(TokenKind::Comma).is_some() {
-                let (m, sp) = self.expect_string().unwrap_or_else(|| (String::new(), end));
-                end = sp;
-                Some(m)
+    pub(crate) fn parse_contract(&mut self) -> Contract {
+        let kw = self.bump();
+        self.parse_contract_after(kw.span)
+    }
+
+    pub(crate) fn parse_contract_after(&mut self, start: Span) -> Contract {
+        self.start_node(SyntaxKind::Contract);
+        let from = self.pos;
+        let expr = self.parse_expr(false);
+        let promise = self.names_result(from);
+        let (origin, message, end) = self.parse_rule_tail(expr.span());
+        self.green.finish_node();
+        Contract {
+            kind: if promise {
+                ContractKind::Ensures
             } else {
-                None
-            };
-            self.green.finish_node();
-            contracts.push(Contract {
-                kind,
-                expr,
-                origin,
-                message,
-                span: kw.span.join(end),
-            });
+                ContractKind::Requires
+            },
+            expr,
+            origin,
+            message,
+            span: start.join(end),
         }
-        (contracts, decreases)
+    }
+
+    fn names_result(&self, from: usize) -> bool {
+        let used = self.tokens.get(from..self.pos).unwrap_or_default();
+        let mut before = None;
+        used.iter().filter(|tok| !tok.kind.is_trivia()).any(|tok| {
+            let field = before.replace(tok.kind) == Some(TokenKind::Dot);
+            !field && tok.kind == TokenKind::Ident && self.text(tok.span) == "result"
+        })
+    }
+
+    pub(crate) fn parse_rule_tail(
+        &mut self,
+        mut end: Span,
+    ) -> (Option<Origin>, Option<String>, Span) {
+        let origin = self.parse_origin_opt();
+        if let Some(ref o) = origin {
+            end = o.span;
+        }
+        let message = if self.eat(TokenKind::Comma).is_some() {
+            let (m, sp) = self.expect_string().unwrap_or_else(|| (String::new(), end));
+            end = sp;
+            Some(m)
+        } else {
+            None
+        };
+        (origin, message, end)
     }
 
     fn parse_part_member(&mut self) -> Option<PartMember> {
@@ -146,82 +159,31 @@ impl Parser<'_> {
         }
         self.start_node(SyntaxKind::PartMember);
         let member = match self.peek_kind() {
-            TokenKind::Ident
-                if self.at_contextual("proof") && self.peek_nth_kind(1) == TokenKind::Let =>
-            {
-                let proof_kw = self.bump();
-                Some(self.parse_part_let(true, proof_kw.span))
-            }
             TokenKind::Let => {
                 let start = self.peek_token().span;
-                Some(self.parse_part_let(false, start))
+                Some(self.parse_part_let(start))
             }
             TokenKind::Port => Some(self.parse_part_port()),
-            TokenKind::Solve => Some(self.parse_part_solve()),
-            TokenKind::Eq => Some(self.parse_part_eq()),
-            TokenKind::Rel => {
-                let kw = self.bump();
-                let expr = self.parse_expr(true);
-                let end = expr.span();
-                Some(PartMember::Rel {
-                    expr,
-                    span: kw.span.join(end),
-                })
-            }
-            TokenKind::Minimize => Some(self.parse_objective(true)),
-            TokenKind::Maximize => Some(self.parse_objective(false)),
-            TokenKind::Connect => {
-                let (from, targets, span) = self.parse_connect_clause();
-                Some(PartMember::Connect {
-                    from,
-                    targets,
-                    span,
-                })
-            }
             TokenKind::Join => Some(self.parse_part_join()),
-            TokenKind::Invariant => Some(self.parse_part_invariant()),
-            TokenKind::Case => {
+            TokenKind::Require => {
                 let kw = self.bump();
-                let (name, _) = self.expect_ident().unwrap_or_default();
-                let (members, end) = self.parse_part_member_block();
-                Some(PartMember::Case {
-                    name,
-                    members,
-                    span: kw.span.join(end),
-                })
-            }
-            TokenKind::Ident
-                if self.at_contextual("sweep") && self.peek_nth_kind(1) == TokenKind::Ident =>
-            {
-                Some(self.parse_part_sweep())
+                Some(self.parse_part_require(kw.span))
             }
             TokenKind::If => Some(self.parse_part_if_member()),
             TokenKind::Ident
                 if matches!(self.peek_nth_kind(1), TokenKind::Colon | TokenKind::Assign) =>
             {
-                let (name, start) = self.expect_ident().unwrap_or_default();
-                let ty = if self.eat(TokenKind::Colon).is_some() {
-                    Some(self.parse_type_expr())
-                } else {
-                    None
-                };
-                let _ = self.expect(TokenKind::Assign);
-                let value = self.parse_expr(true);
-                let mut end = value.span();
-                let origin = self.parse_origin_opt();
-                if let Some(ref o) = origin {
-                    end = o.span;
-                }
-                Some(PartMember::Assign {
-                    name,
-                    ty,
-                    value,
-                    origin,
-                    span: start.join(end),
-                })
+                Some(self.parse_part_field())
             }
             TokenKind::RBrace | TokenKind::Eof => None,
             _ => {
+                if let Some((word, span)) = self.eat_retired() {
+                    self.green.finish_node();
+                    return match word.as_str() {
+                        "invariant" | "eq" | "rel" => Some(self.parse_part_require(span)),
+                        _ => self.parse_part_member(),
+                    };
+                }
                 let expr = self.parse_expr(true);
                 let span = expr.span();
                 Some(PartMember::Expr { expr, span })
@@ -231,7 +193,64 @@ impl Parser<'_> {
         member
     }
 
-    fn parse_part_let(&mut self, is_proof: bool, start: Span) -> PartMember {
+    fn parse_part_require(&mut self, start: Span) -> PartMember {
+        let expr = self.parse_expr(true);
+        let (origin, message, end) = self.parse_rule_tail(expr.span());
+        PartMember::Require {
+            expr,
+            origin,
+            message,
+            span: start.join(end),
+        }
+    }
+
+    fn parse_part_field(&mut self) -> PartMember {
+        let (name, start) = self.expect_ident().unwrap_or_default();
+        let ty = if self.eat(TokenKind::Colon).is_some() {
+            Some(self.parse_type_expr())
+        } else {
+            None
+        };
+        if let Some(ref known) = ty
+            && !self.at(TokenKind::Assign)
+        {
+            let mut end = known.span();
+            let domain = if self.eat(TokenKind::In).is_some() {
+                let range = self.parse_expr(true);
+                end = range.span();
+                Some(range)
+            } else {
+                None
+            };
+            let origin = self.parse_origin_opt();
+            if let Some(ref o) = origin {
+                end = o.span;
+            }
+            return PartMember::Unknown {
+                name,
+                ty: known.clone(),
+                domain,
+                origin,
+                span: start.join(end),
+            };
+        }
+        let _ = self.expect(TokenKind::Assign);
+        let value = self.parse_expr(true);
+        let mut end = value.span();
+        let origin = self.parse_origin_opt();
+        if let Some(ref o) = origin {
+            end = o.span;
+        }
+        PartMember::Assign {
+            name,
+            ty,
+            value,
+            origin,
+            span: start.join(end),
+        }
+    }
+
+    fn parse_part_let(&mut self, start: Span) -> PartMember {
         let _ = self.bump();
         let (name, pattern) = self.parse_binding_target();
         let ty = if self.eat(TokenKind::Colon).is_some() {
@@ -247,7 +266,6 @@ impl Parser<'_> {
             end = o.span;
         }
         PartMember::Let {
-            is_proof,
             name,
             pattern,
             ty,
@@ -279,129 +297,6 @@ impl Parser<'_> {
             name,
             path,
             args,
-            span: kw.span.join(end),
-        }
-    }
-
-    fn parse_part_solve(&mut self) -> PartMember {
-        let kw = self.bump();
-        let (name, _) = self.expect_ident().unwrap_or_default();
-        let _ = self.expect(TokenKind::Colon);
-        let ty = self.parse_type_expr();
-        let mut end = ty.span();
-        let domain = if self.eat(TokenKind::In).is_some() {
-            let e = self.parse_expr(true);
-            end = e.span();
-            Some(e)
-        } else {
-            None
-        };
-        let guess = if self.at_contextual("guess") && !self.has_newline_before_next() {
-            let _ = self.bump();
-            let g = self.parse_expr(true);
-            end = g.span();
-            Some(g)
-        } else {
-            None
-        };
-        PartMember::Solve {
-            name,
-            ty,
-            domain,
-            guess,
-            span: kw.span.join(end),
-        }
-    }
-
-    fn parse_part_eq(&mut self) -> PartMember {
-        let kw = self.bump();
-        let lhs = self.parse_expr_no_eq();
-        let _ = self.expect(TokenKind::EqEq);
-        let rhs = self.parse_expr(true);
-        let mut end = rhs.span();
-        let within = if self.at_contextual("within") && !self.has_newline_before_next() {
-            let _ = self.bump();
-            let w = self.parse_expr(true);
-            end = w.span();
-            Some(w)
-        } else {
-            None
-        };
-        PartMember::Eq {
-            lhs,
-            rhs,
-            within,
-            span: kw.span.join(end),
-        }
-    }
-
-    fn parse_objective(&mut self, is_min: bool) -> PartMember {
-        let kw = self.bump();
-        let expr = self.parse_expr(true);
-        let mut end = expr.span();
-        let condition = if self.eat(TokenKind::Where).is_some() {
-            let c = self.parse_expr(true);
-            end = c.span();
-            Some(c)
-        } else {
-            None
-        };
-        let span = kw.span.join(end);
-        if is_min {
-            PartMember::Minimize {
-                expr,
-                condition,
-                span,
-            }
-        } else {
-            PartMember::Maximize {
-                expr,
-                condition,
-                span,
-            }
-        }
-    }
-
-    fn parse_part_invariant(&mut self) -> PartMember {
-        let kw = self.bump();
-        let expr = self.parse_expr(true);
-        let mut end = expr.span();
-        let origin = self.parse_origin_opt();
-        if let Some(ref o) = origin {
-            end = o.span;
-        }
-        let message = if self.eat(TokenKind::Comma).is_some() {
-            let (m, sp) = self.expect_string().unwrap_or_default();
-            end = sp;
-            Some(m)
-        } else {
-            None
-        };
-        PartMember::Invariant {
-            expr,
-            origin,
-            message,
-            span: kw.span.join(end),
-        }
-    }
-
-    fn parse_part_sweep(&mut self) -> PartMember {
-        let kw = self.bump();
-        let (var, _) = self.expect_ident().unwrap_or_default();
-        let _ = self.expect(TokenKind::In);
-        let range = self.parse_expr(false);
-        let step = if self.at_contextual("step") && !self.has_newline_before_next() {
-            let _ = self.bump();
-            Some(self.parse_expr(false))
-        } else {
-            None
-        };
-        let (members, end) = self.parse_part_member_block();
-        PartMember::Sweep {
-            var,
-            range,
-            step,
-            members,
             span: kw.span.join(end),
         }
     }
@@ -466,16 +361,9 @@ const fn part_member_span(m: &PartMember) -> Span {
         PartMember::Attributed { span, .. }
         | PartMember::Let { span, .. }
         | PartMember::Port { span, .. }
-        | PartMember::Solve { span, .. }
-        | PartMember::Eq { span, .. }
-        | PartMember::Rel { span, .. }
-        | PartMember::Minimize { span, .. }
-        | PartMember::Maximize { span, .. }
-        | PartMember::Connect { span, .. }
+        | PartMember::Unknown { span, .. }
         | PartMember::Join { span, .. }
-        | PartMember::Invariant { span, .. }
-        | PartMember::Case { span, .. }
-        | PartMember::Sweep { span, .. }
+        | PartMember::Require { span, .. }
         | PartMember::If { span, .. }
         | PartMember::Assign { span, .. }
         | PartMember::Expr { span, .. } => *span,

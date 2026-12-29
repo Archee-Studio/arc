@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 package {
     name: "pkg.iec"
     version: "0.1.0"

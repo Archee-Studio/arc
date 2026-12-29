@@ -4,11 +4,10 @@ use arc_sys::io::{Diagnostic, Severity, VecSink};
 
 use crate::lint::LintError;
 
-pub(crate) const RULE_COUNT: usize = 8;
+pub(crate) const RULE_COUNT: usize = 7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LintRuleId {
-    MissingHeader,
     UnsettledAssumption,
     UndatedNormCitation,
     UnusedPrivateBinding,
@@ -20,7 +19,6 @@ pub enum LintRuleId {
 
 impl LintRuleId {
     pub const ALL: [Self; RULE_COUNT] = [
-        Self::MissingHeader,
         Self::UnsettledAssumption,
         Self::UndatedNormCitation,
         Self::UnusedPrivateBinding,
@@ -32,7 +30,6 @@ impl LintRuleId {
 
     pub const fn code(self) -> &'static str {
         match self {
-            Self::MissingHeader => "ARC-L001",
             Self::UnsettledAssumption => "ARC-L002",
             Self::UndatedNormCitation => "ARC-L003",
             Self::UnusedPrivateBinding => "ARC-L004",
@@ -45,21 +42,19 @@ impl LintRuleId {
 
     pub const fn index(self) -> usize {
         match self {
-            Self::MissingHeader => 0,
-            Self::UnsettledAssumption => 1,
-            Self::UndatedNormCitation => 2,
-            Self::UnusedPrivateBinding => 3,
-            Self::DuplicateConnection => 4,
-            Self::UnconstrainedSolveVar => 5,
-            Self::EmptyInvariantBlock => 6,
-            Self::MagicFloatApprox => 7,
+            Self::UnsettledAssumption => 0,
+            Self::UndatedNormCitation => 1,
+            Self::UnusedPrivateBinding => 2,
+            Self::DuplicateConnection => 3,
+            Self::UnconstrainedSolveVar => 4,
+            Self::EmptyInvariantBlock => 5,
+            Self::MagicFloatApprox => 6,
         }
     }
 
     pub const fn default_level(self) -> RuleLevel {
         match self {
-            Self::MissingHeader
-            | Self::UnsettledAssumption
+            Self::UnsettledAssumption
             | Self::UndatedNormCitation
             | Self::UnusedPrivateBinding
             | Self::DuplicateConnection
@@ -71,7 +66,6 @@ impl LintRuleId {
 
     pub fn from_code(code: &str) -> Result<Self, LintError> {
         match code {
-            "ARC-L001" => Ok(Self::MissingHeader),
             "ARC-L002" => Ok(Self::UnsettledAssumption),
             "ARC-L003" => Ok(Self::UndatedNormCitation),
             "ARC-L004" => Ok(Self::UnusedPrivateBinding),
@@ -167,27 +161,25 @@ impl LintConfig {
 
 pub(crate) const fn slot_get<T: Copy>(slots: &[T; RULE_COUNT], rule: LintRuleId) -> T {
     match rule {
-        LintRuleId::MissingHeader => slots[0],
-        LintRuleId::UnsettledAssumption => slots[1],
-        LintRuleId::UndatedNormCitation => slots[2],
-        LintRuleId::UnusedPrivateBinding => slots[3],
-        LintRuleId::DuplicateConnection => slots[4],
-        LintRuleId::UnconstrainedSolveVar => slots[5],
-        LintRuleId::EmptyInvariantBlock => slots[6],
-        LintRuleId::MagicFloatApprox => slots[7],
+        LintRuleId::UnsettledAssumption => slots[0],
+        LintRuleId::UndatedNormCitation => slots[1],
+        LintRuleId::UnusedPrivateBinding => slots[2],
+        LintRuleId::DuplicateConnection => slots[3],
+        LintRuleId::UnconstrainedSolveVar => slots[4],
+        LintRuleId::EmptyInvariantBlock => slots[5],
+        LintRuleId::MagicFloatApprox => slots[6],
     }
 }
 
 pub(crate) const fn slot_get_mut<T>(slots: &mut [T; RULE_COUNT], rule: LintRuleId) -> &mut T {
     match rule {
-        LintRuleId::MissingHeader => &mut slots[0],
-        LintRuleId::UnsettledAssumption => &mut slots[1],
-        LintRuleId::UndatedNormCitation => &mut slots[2],
-        LintRuleId::UnusedPrivateBinding => &mut slots[3],
-        LintRuleId::DuplicateConnection => &mut slots[4],
-        LintRuleId::UnconstrainedSolveVar => &mut slots[5],
-        LintRuleId::EmptyInvariantBlock => &mut slots[6],
-        LintRuleId::MagicFloatApprox => &mut slots[7],
+        LintRuleId::UnsettledAssumption => &mut slots[0],
+        LintRuleId::UndatedNormCitation => &mut slots[1],
+        LintRuleId::UnusedPrivateBinding => &mut slots[2],
+        LintRuleId::DuplicateConnection => &mut slots[3],
+        LintRuleId::UnconstrainedSolveVar => &mut slots[4],
+        LintRuleId::EmptyInvariantBlock => &mut slots[5],
+        LintRuleId::MagicFloatApprox => &mut slots[6],
     }
 }
 
