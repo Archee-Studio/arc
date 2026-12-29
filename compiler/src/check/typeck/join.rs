@@ -7,6 +7,7 @@ use arc_kernel::units::Dims;
 use crate::check::error::CheckError;
 use crate::check::near::{listed, meant};
 use crate::check::say;
+use crate::check::typeck::words::join_setting;
 use crate::check::typeck::Checker;
 use crate::check::typeck::inputs::taught;
 use crate::check::hir::Ty;
@@ -68,6 +69,7 @@ impl Checker<'_> {
             }
             let ty = self.check_expr(file, label, &option.value, env)?;
             self.keep(check_option_unit(option, &ty))?;
+            self.keep(join_setting(name, &option.value).map_or(Ok(()), Err))?;
             tys.push(ty);
         }
         check_join_options(options, &tys)

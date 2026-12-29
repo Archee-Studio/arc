@@ -130,7 +130,7 @@ fn paper_settings_are_inputs_too() {
         "`Mark` has no `diametr`; did you mean `diameter`?",
     );
     one(
-        "paper = Paper { tables: [Table { place: \"right\", rows: [], widht: 3 mm }] }",
+        "paper = Paper { tables: [Table { place: \"top right\", rows: [], widht: 3 mm }] }",
         "`Table` has no `widht`; did you mean `widths`?",
     );
 }
@@ -209,4 +209,27 @@ fn an_unknown_fit_class_is_named() {
     one("size = 40 mm @ zz99", "ISO 286 has no fit class `zz99`; it knows c d e f g h js k");
     one("size = 40 mm @ H7/kk6", "ISO 286 has no fit class `kk6`");
     assert_eq!(inside("size = 40 mm @ H7/k6"), Vec::<String>::new());
+}
+
+#[test]
+fn a_misspelled_setting_is_refused_with_the_right_words() {
+    one(r#"paper = Paper { standard: "Tcvm" }"#, "`standard` of `Paper` cannot be `Tcvm`; did you mean `TCVN`?");
+    one(r#"paper = Paper { size: "A33" }"#, "`size` of `Paper` cannot be `A33`; did you mean `A3`?");
+    one(r#"paper = Paper { language: "enn" }"#, "did you mean `en`?");
+    one(r#"paper = Paper { views: [View { from: "frnt" }] }"#, "did you mean `front`?");
+    one(r#"paper = Paper { marks: [Mark { tolerance: "flatnes", value: 0.02 mm }] }"#, "did you mean `flatness`?");
+    one(r#"paper = Paper { tables: [Table { place: "top rigth" }] }"#, "did you mean `top right`?");
+    let right = r#"paper = Paper { standard: "iso", size: "A2", language: "vi", views: [View { from: "cover.top" }] }"#;
+    assert_eq!(inside(right), Vec::<String>::new());
+    assert_eq!(inside(r#"paper = Paper { standard: "uploads/ours.dwg" }"#), Vec::<String>::new());
+}
+
+#[test]
+fn a_misspelled_setting_of_a_join_is_refused() {
+    let join = |option: &str| {
+        format!("bar = cylinder(d: 40 mm, length: 60 mm)\n    cap = cylinder(d: 60 mm, length: 10 mm)\n    join cap on bar.end {{\n        {option}\n    }}")
+    };
+    one(&join(r#"facing = "outt""#), "`facing` of a join cannot be `outt`; did you mean `out`?");
+    one(&join(r#"fit = "zz9""#), "ISO 286 has no fit class `zz9`");
+    assert_eq!(inside(&join(r#"fit = "H7/k6""#)), Vec::<String>::new());
 }

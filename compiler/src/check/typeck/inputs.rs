@@ -224,7 +224,8 @@ impl Checker<'_> {
             return self.keep(fault.map_or(Ok(()), Err));
         }
         if !clash(&input.ty, &one.ty, one.expr) {
-            return Ok(());
+            let fault = self.setting(of, &input.name, one.expr);
+            return self.keep(fault.map_or(Ok(()), Err));
         }
         let message = format!(
             "`{}` of `{of}` is {}; this is {}",
