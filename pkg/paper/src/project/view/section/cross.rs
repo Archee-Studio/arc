@@ -3,6 +3,9 @@ use crate::ink::flat::{Box2, P2, Path2, bows};
 const FLAT: f64 = 1e-12;
 const PAD: f64 = 1e-3;
 const STEPS: u32 = 48;
+const TRUE: f64 = 1e-4;
+const TURN: f64 = 0.3;
+const RUNS: usize = 4;
 
 fn bound(path: &Path2) -> Option<Box2> {
     match path {
@@ -89,6 +92,53 @@ fn chords(points: &[P2]) -> Vec<Path2> {
     pairs.collect()
 }
 
+fn run(points: &[P2]) -> usize {
+    let mut end = 1;
+    while let (Some(a), Some(b)) = (points.first(), points.get(end + 1)) {
+        let side = a.way(*b).left();
+        let off = |p: &P2| P2::new(p.x - a.x, p.y - a.y).dot(side).abs();
+        if points.iter().take(end + 1).any(|p| off(p) > TRUE) {
+            break;
+        }
+        end += 1;
+    }
+    end
+}
+
+fn sides(points: &[P2]) -> Option<Vec<(P2, P2)>> {
+    let mut out = Vec::new();
+    let mut left = points;
+    while !left.is_empty() {
+        let end = run(left);
+        if end < 2 || out.len() == RUNS {
+            return None;
+        }
+        out.push((*left.first()?, *left.get(end)?));
+        left = left.get(end + 1..)?;
+    }
+    Some(out)
+}
+
+pub(crate) fn cornered(path: &Path2) -> Vec<Path2> {
+    let whole = || vec![path.clone()];
+    let Path2::Poly(points) = path else {
+        return whole();
+    };
+    let Some(sides) = sides(points).filter(|sides| sides.len() > 1) else {
+        return whole();
+    };
+    let corner = |pair: &[(P2, P2)]| match *pair {
+        [a, b] if a.0.way(a.1).dot(b.0.way(b.1)).abs() < TURN.cos() => lines(a, b),
+        _ => None,
+    };
+    let Some(corners) = sides.windows(2).map(corner).collect::<Option<Vec<P2>>>() else {
+        return whole();
+    };
+    let ends = (points.first().copied(), points.last().copied());
+    let stops: Vec<P2> = ends.0.into_iter().chain(corners).chain(ends.1).collect();
+    chords(&stops)
+}
+
 pub(crate) fn plain(path: &Path2) -> Vec<Path2> {
     match path {
         Path2::Line(..) | Path2::Arc { .. } => vec![path.clone()],
@@ -128,6 +178,33 @@ mod tests {
         sides
             .map(|(a, b)| Path2::Line(P2::new(a.0, a.1), P2::new(b.0, b.1)))
             .collect()
+    }
+
+    #[test]
+    fn a_trace_around_a_corner_is_two_straight_sides() {
+        let step = |index: i32| f64::from(index) * 0.13;
+        let flat = (0..20).map(|index| P2::new(-2.5 + step(index), 0.0));
+        let slope = (1..15).map(|index| P2::new(step(index), step(index)));
+        let trace = Path2::Poly(flat.chain(slope).collect());
+        let sides = super::cornered(&trace);
+        assert_eq!(sides.len(), 2);
+        assert!(sides.iter().all(|side| matches!(side, Path2::Line(..))));
+        assert!(
+            sides
+                .iter()
+                .any(|side| side.at(1.0).to(P2::new(0.0, 0.0)) < 1e-6)
+        );
+    }
+
+    #[test]
+    fn a_round_trace_stays_one_curve() {
+        let turn = |index: i32| f64::from(index) * 0.05;
+        let trace = Path2::Poly(
+            (0..30)
+                .map(|i| P2::new(9.0 * turn(i).cos(), 9.0 * turn(i).sin()))
+                .collect(),
+        );
+        assert_eq!(super::cornered(&trace).len(), 1);
     }
 
     #[test]

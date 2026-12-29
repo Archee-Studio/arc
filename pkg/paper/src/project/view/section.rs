@@ -99,9 +99,10 @@ fn pieces(faces: &[Path2]) -> Vec<Path2> {
 fn parts(faces: &[Path2], more: &dyn Fn(&[Path2]) -> Vec<P2>) -> Vec<Path2> {
     let strokes: Vec<Stroke> = faces
         .iter()
+        .flat_map(cross::cornered)
         .map(|path| Stroke {
             ink: Ink::Outline,
-            path: path.clone(),
+            path,
         })
         .collect();
     let mut out: Vec<Path2> = Vec::new();

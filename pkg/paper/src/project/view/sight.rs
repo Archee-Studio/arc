@@ -296,15 +296,14 @@ fn draw(
         outline: line.outline && !on_plane,
         kind: line.kind,
     };
+    let uncut = scene.plane.is_none();
     for (from, to, state) in eye.runs(&line) {
         let Some(path) = project(curve, &scene.camera, from, to) else {
             continue;
         };
-        if on_plane {
-            if state != State::Meshed {
-                faces.push(path);
-            }
-        } else if state != State::Meshed || path.length() >= 1.2 {
+        if on_plane && state != State::Meshed {
+            faces.push(path);
+        } else if state != State::Meshed || (path.length() >= COVERED && (on_plane || uncut)) {
             let ink = if state == State::Visible { Ink::Outline } else { Ink::Hidden };
             strokes.push(Stroke { ink, path });
         }
@@ -312,6 +311,7 @@ fn draw(
     (strokes, faces)
 }
 
+const COVERED: f64 = 1.2;
 const GRID: u16 = 24;
 const SPOTS: usize = 24;
 const REACH: usize = 2;
