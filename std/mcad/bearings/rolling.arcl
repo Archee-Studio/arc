@@ -1,6 +1,6 @@
 use std.mcad.bearings.bearing.{AngularContactCode, DeepGrooveCode, TaperedRollerCode, acb_bore_d, acb_outer_d, acb_width, dgb_bore_d, dgb_outer_d, dgb_width, trb_bore_d, trb_cone_width, trb_cup_width, trb_outer_d, trb_width}
 
-use std.mcad.shape.{revolve}
+use std.mcad.shape.{Outline, revolve}
 
 use std.paper.sheet.{Cad}
 
@@ -53,6 +53,77 @@ pub fn trb_number(c: TaperedRollerCode) -> Text { match c {
     .T30310 => "30310"
 } }
 
+/// The inner ring of a deep groove ball bearing, cut along its axis.
+pub fn ball_inner(d: Length, outside: Length, width: Length, corner: Length) -> Outline {
+    let wall = (outside - d) / 2
+    let low = d / 2
+    let mid = low + wall / 2
+    let ball = 0.325 * wall
+    let step = wall / 6
+    let half = sqrt(ball * ball - step * step)
+    let b = width / 2
+    let r = min(min(corner, 0.12 * wall), 0.2 * width)
+    [[0 mm, low, r], [width, low, r], [width, mid - step, r / 2], [b + half, mid - step], [b, mid - ball * ball / step, ball], [b - half, mid - step], [0 mm, mid - step, r / 2]]
+}
+
+/// The outer ring of a deep groove ball bearing, cut along its axis.
+pub fn ball_outer(d: Length, outside: Length, width: Length, corner: Length) -> Outline {
+    let wall = (outside - d) / 2
+    let high = outside / 2
+    let mid = high - wall / 2
+    let ball = 0.325 * wall
+    let step = wall / 6
+    let half = sqrt(ball * ball - step * step)
+    let b = width / 2
+    let r = min(min(corner, 0.12 * wall), 0.2 * width)
+    [[0 mm, mid + step, r / 2], [b - half, mid + step], [b, mid + ball * ball / step, ball], [b + half, mid + step], [width, mid + step, r / 2], [width, high, r], [0 mm, high, r]]
+}
+
+/// The circle a ball draws in a cut, one ball radius from where the ring of balls starts.
+pub fn ball_circle(d: Length, outside: Length) -> Outline {
+    let ball = 0.1625 * (outside - d)
+    let mid = (d + outside) / 4
+    [[0 mm, mid - ball, ball], [2 * ball, mid - ball, ball], [2 * ball, mid + ball, ball], [0 mm, mid + ball, ball]]
+}
+
+/// A deep groove ball bearing of any size.
+pub part ball_bearing(d: Length, outside: Length, width: Length, corner: Length = 1.5 mm, title: Text = "Ball bearing", number: Text = "") require outside > d && d > 0 mm && width > 0.33 * (outside - d), "a ball bearing is wider than its balls" {
+    about = "a deep groove ball bearing by its bore, outside diameter and width"
+    name = title
+    code = number
+    material = "100Cr6"
+    cad = Cad { carries: "both" }
+    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: ball_inner(d, outside, width, corner))
+    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: ball_outer(d, outside, width, corner))
+    balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball" }, outline: ball_circle(d, outside))
+    join outer on inner
+    join balls on inner {
+        at = width / 2 - 0.1625 * (outside - d)
+    }
+}
+
+/// A cylindrical roller bearing whose outer ring slides, form N.
+pub part roller_bearing(d: Length, outside: Length, width: Length, corner: Length = 1.5 mm, title: Text = "Cylindrical roller bearing", number: Text = "") require outside > d && d > 0 mm && width > 0 mm, "a roller bearing needs a bore, a wall and a width" {
+    about = "a cylindrical roller bearing, form N, by its bore, outside diameter and width"
+    name = title
+    code = number
+    material = "100Cr6"
+    cad = Cad { carries: "radial" }
+    let wall = (outside - d) / 2
+    let low = d / 2
+    let high = outside / 2
+    let from = 0.235 * width
+    let to = width - from
+    let r = min(min(corner, 0.12 * wall), 0.2 * width)
+    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: [[0 mm, low, r], [width, low, r], [width, low + 0.34 * wall], [to, low + 0.34 * wall], [to, low + 0.3 * wall], [from, low + 0.3 * wall], [from, low + 0.34 * wall], [0 mm, low + 0.34 * wall]])
+    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: [[0 mm, high - 0.26 * wall], [from, high - 0.34 * wall], [to, high - 0.34 * wall], [width, high - 0.26 * wall], [width, high, r], [0 mm, high, r]])
+    rollers = revolve(cad: Cad { hatch: false, dims: false, rolling: "cylinder" }, outline: [[0 mm, low + 0.3 * wall], [to - from, low + 0.3 * wall], [to - from, high - 0.34 * wall], [0 mm, high - 0.34 * wall]])
+    join outer on inner
+    join rollers on inner {
+        at = from
+    }
+}
+
 /// The sizes of a deep groove ball bearing.
 pub part bearing_size(size: DeepGrooveCode) {
     about = "sizes of a deep groove ball bearing, 62 and 63 series"
@@ -69,34 +140,12 @@ pub part bearing(size: DeepGrooveCode, corner: Length = 1.5 mm) {
     name = "Bearing ${dgb_number(size)}"
     code = dgb_number(size)
     cad = Cad { carries: "both" }
-    let wall = (table.outside - table.d) / 2
-    let mid = (table.outside + table.d) / 4
-    let ball = 0.32 * wall
-    let b = table.width / 2
-    let w = table.width
-    let low = table.d / 2
-    let high = table.outside / 2
-    let ring = 0.3 * wall
-    let half = 0.25 * wall
-    let deep = 0.511 * wall
-    let r_s = min(min(corner, ring * 0.4), b * 0.4)
-    let r_land = min(min(corner * 0.5, ring * 0.25), (b - half) * 0.4)
-    let side = b - ball
-    let cage_x0 = 0.25 * side
-    let cage_len = 0.6 * side
-    let cage_t = 0.06 * wall
-    let cage_r0 = mid - cage_t / 2
-    let cage_r1 = mid + cage_t / 2
-    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: [[0 mm, low, r_s], [w, low, r_s], [w, low + ring, r_land], [b + half, low + ring], [b, mid - deep, ball], [b - half, low + ring], [0 mm, low + ring, r_land]])
-    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: [[0 mm, high - ring, r_land], [b - half, high - ring], [b, mid + deep, ball], [b + half, high - ring], [w, high - ring, r_land], [w, high, r_s], [0 mm, high, r_s]])
-    balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball" }, outline: [[b - ball, mid - ball, ball], [b + ball, mid - ball, ball], [b + ball, mid + ball, ball], [b - ball, mid + ball, ball]])
-    cage = revolve(cad: Cad { hatch: false, dims: false }, outline: [[0 mm, cage_r0], [cage_len, cage_r0], [cage_len, cage_r1], [0 mm, cage_r1]])
+    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: ball_inner(table.d, table.outside, table.width, corner))
+    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: ball_outer(table.d, table.outside, table.width, corner))
+    balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball" }, outline: ball_circle(table.d, table.outside))
     join outer on inner
     join balls on inner {
-        at = b - ball
-    }
-    join cage on inner {
-        at = [cage_x0, w - cage_x0 - cage_len]
+        at = table.width / 2 - 0.1625 * (table.outside - table.d)
     }
 }
 
