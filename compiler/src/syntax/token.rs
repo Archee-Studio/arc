@@ -82,6 +82,33 @@ pub enum TokenKind {
     Eof,
 }
 
+pub const KEYWORDS: [(&str, TokenKind); 24] = [
+    ("use", TokenKind::Use),
+    ("pub", TokenKind::Pub),
+    ("part", TokenKind::Part),
+    ("port", TokenKind::Port),
+    ("fn", TokenKind::Fn),
+    ("type", TokenKind::Type),
+    ("enum", TokenKind::Enum),
+    ("trait", TokenKind::Trait),
+    ("layer", TokenKind::Layer),
+    ("let", TokenKind::Let),
+    ("test", TokenKind::Test),
+    ("require", TokenKind::Require),
+    ("needs", TokenKind::Needs),
+    ("provide", TokenKind::Provide),
+    ("if", TokenKind::If),
+    ("else", TokenKind::Else),
+    ("match", TokenKind::Match),
+    ("for", TokenKind::For),
+    ("in", TokenKind::In),
+    ("self", TokenKind::SelfKw),
+    ("per", TokenKind::Per),
+    ("true", TokenKind::True),
+    ("false", TokenKind::False),
+    ("join", TokenKind::Join),
+];
+
 impl TokenKind {
     pub const fn is_trivia(self) -> bool {
         matches!(
@@ -158,33 +185,7 @@ impl TokenKind {
     }
 
     pub fn lookup_keyword(text: &str) -> Option<Self> {
-        match text {
-            "use" => Some(Self::Use),
-            "pub" => Some(Self::Pub),
-            "part" => Some(Self::Part),
-            "port" => Some(Self::Port),
-            "fn" => Some(Self::Fn),
-            "type" => Some(Self::Type),
-            "enum" => Some(Self::Enum),
-            "trait" => Some(Self::Trait),
-            "layer" => Some(Self::Layer),
-            "let" => Some(Self::Let),
-            "test" => Some(Self::Test),
-            "require" => Some(Self::Require),
-            "needs" => Some(Self::Needs),
-            "provide" => Some(Self::Provide),
-            "if" => Some(Self::If),
-            "else" => Some(Self::Else),
-            "match" => Some(Self::Match),
-            "for" => Some(Self::For),
-            "in" => Some(Self::In),
-            "self" => Some(Self::SelfKw),
-            "per" => Some(Self::Per),
-            "true" => Some(Self::True),
-            "false" => Some(Self::False),
-            "join" => Some(Self::Join),
-            _ => None,
-        }
+        KEYWORDS.iter().find(|(word, _)| *word == text).map(|(_, kind)| *kind)
     }
 
     pub const fn as_u16(self) -> u16 {

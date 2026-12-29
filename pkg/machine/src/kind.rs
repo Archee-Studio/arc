@@ -274,6 +274,11 @@ pub(crate) fn blends(kind: &str) -> bool {
     matches!(kind, "fillet" | "chamfer")
 }
 
+#[must_use]
+pub fn faces_of(name: &str) -> &'static [&'static str] {
+    kind(name).map_or(&[], |known| known.faces)
+}
+
 pub(crate) fn kind(name: &str) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.name == name)
 }

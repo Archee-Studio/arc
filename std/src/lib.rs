@@ -12,6 +12,10 @@ pub fn text(path: &str) -> Option<&'static str> {
     norms::text(path)
 }
 
+pub fn paths() -> impl Iterator<Item = &'static str> {
+    SHELF.iter().chain(norms::SHELF).map(|(path, _)| *path)
+}
+
 #[must_use]
 pub fn home(name: &str) -> Option<String> {
     let declares = |line: &str| {

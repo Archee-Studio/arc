@@ -26,4 +26,4 @@ pub use green::{
 pub use lexer::{Lexer, StringSegment, lex, parse_interpolated_segments, structural_token_hash};
 pub use parser::{parse, parse_expr_str};
 pub use span::Span;
-pub use token::{Token, TokenKind};
+pub use token::{KEYWORDS, Token, TokenKind};
