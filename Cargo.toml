@@ -76,3 +76,6 @@ opt-level = 3
 
 [profile.dev.package.arc-kernel]
 opt-level = 3
+
+[profile.dev.package.arc-sim]
+opt-level = 3

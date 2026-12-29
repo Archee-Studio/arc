@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 arc-kernel.workspace = true
+arc-machine.workspace = true
 arc-std.workspace = true
 arc-sys.workspace = true
 blake3.workspace = true

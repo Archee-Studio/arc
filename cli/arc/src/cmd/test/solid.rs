@@ -2,8 +2,10 @@ use std::fmt::Write as _;
 
 use arc_kernel::geom::seat_solver::SeatSolution;
 use arc_kernel::geom::Transform3;
+use arc_kernel::solid::V3;
 use arc_cad::mcad::{skin_to_trimesh, skins};
 use arc_machine::MachineError;
+use arc_sim::solid::{Found, Strength, strengths};
 use arc_kernel::mesh::{
     AssemblyBody, AssemblyOrderReport, ClashFinding, ClashReport, check_assembly_clashes,
     solve_assembly_order,
@@ -26,16 +28,17 @@ pub(crate) struct SolidOpts {
 
 const NO_BODY: &str = "no solid bodies";
 const NO_MOTION: &str = "a join cannot state a movement yet";
-const NO_CASE: &str = "the design states no load and no support, so there is nothing to solve";
+const NO_CASE: &str = "the design states no load and no support; write `sim = Sim { ... }` in the part";
 
 #[derive(Default)]
 struct Loaded {
     bodies: Vec<AssemblyBody>,
     shared: Vec<Vec<String>>,
     missing: String,
+    strength: Vec<Strength>,
 }
 
-fn load_bodies(fs: &dyn Fs, file: &str) -> Result<Loaded, DriveError> {
+fn load_bodies(fs: &dyn Fs, file: &str, fea: bool) -> Result<Loaded, DriveError> {
     let machine = match crate::sheet::machine(fs, file) {
         Ok(machine) => machine,
         Err(DriveError::Machine(why)) => {
@@ -47,6 +50,7 @@ fn load_bodies(fs: &dyn Fs, file: &str) -> Result<Loaded, DriveError> {
         }
         Err(other) => return Err(other),
     };
+    let strength = if fea { strengths(&machine) } else { Vec::new() };
     let bodies = skins(&machine.bodies)?
         .into_iter()
         .map(|(name, skin)| {
@@ -64,6 +68,7 @@ fn load_bodies(fs: &dyn Fs, file: &str) -> Result<Loaded, DriveError> {
         bodies,
         shared: machine.design.shared.into_iter().chain(pairs).collect(),
         missing: String::new(),
+        strength,
     })
 }
 
@@ -112,7 +117,7 @@ pub(crate) fn check_geometry(
         });
     }
 
-    let Loaded { bodies, shared, missing } = load_bodies(fs, file)?;
+    let Loaded { bodies, shared, missing, strength } = load_bodies(fs, file, opts.fea)?;
     let tol_m = opts.clearance_mm * 1e-3;
 
     let mut clash_report: Option<ClashReport> = None;
@@ -138,9 +143,14 @@ pub(crate) fn check_geometry(
         order_report = Some(order);
     }
 
-    let strength = opts
-        .fea
-        .then_some(if bodies.is_empty() { missing.as_str() } else { NO_CASE });
+    let strength = match strength.as_slice() {
+        [] if !opts.fea => Err("pass --fea"),
+        [] if bodies.is_empty() => Err(missing.as_str()),
+        [] => Err(NO_CASE),
+        found => Ok(found),
+    };
+    let judged: Vec<Tally> = strength.unwrap_or_default().iter().map(judge).collect();
+    failed |= judged.iter().any(|tally| matches!(tally, Tally::Failed(_)));
 
     let seat_solution = solve_seats_for_source(&source)?;
     if let Some(ref sol) = seat_solution
@@ -159,6 +169,7 @@ pub(crate) fn check_geometry(
         order: order_report.as_ref(),
         strength,
         seats: seat_solution.as_ref(),
+        fea: opts.fea,
     };
 
     let no_bodies = || Tally::NotRun(missing.clone());
@@ -167,8 +178,9 @@ pub(crate) fn check_geometry(
         ("assembly order", view.order.map_or_else(no_bodies, |o| tally(o.blocked.is_empty()))),
         ("motion", Tally::NotRun(NO_MOTION.to_owned())),
     ];
-    if let Some(why) = view.strength {
-        checks.push(("strength", Tally::NotRun(why.to_owned())));
+    match strength {
+        Err(why) if opts.fea => checks.push(("strength", Tally::NotRun(why.to_owned()))),
+        _ => checks.extend(judged.into_iter().map(|tally| ("strength", tally))),
     }
     if let Some(sol) = view.seats {
         checks.push(("seats", tally(sol.pass)));
@@ -185,6 +197,76 @@ pub(crate) fn check_geometry(
     })
 }
 
+fn judge(each: &Strength) -> Tally {
+    match &each.found {
+        Err(why) => Tally::NotRun(format!("{}: {why}", each.part)),
+        Ok(found) => match found.doubt() {
+            Some(why) => Tally::NotRun(format!("{}: {why}", each.part)),
+            None if found.reserve() < 1.0 => Tally::Failed(format!(
+                "{}: {:.0} MPa is over the limit of {:.0} MPa",
+                each.part, found.fine.stress_mpa, found.limit_mpa
+            )),
+            None => Tally::Passed,
+        },
+    }
+}
+
+fn say_strength(part: &str, found: &Found) -> String {
+    let fine = &found.fine;
+    let (at, to) = (fine.stress_at, fine.moved_at);
+    let mut out = format!(
+        "  fea {part}: greatest stress {:.1} MPa on {} at [{:.1}, {:.1}, {:.1}] mm\n    greatest movement {:.4} mm at [{:.1}, {:.1}, {:.1}] mm\n    reserve {:.2} against {:.0} MPa, where {} yields\n    {} elements; {} elements give a stress {:+.1} % away\n",
+        fine.stress_mpa,
+        if found.on.is_empty() { "the inside".to_owned() } else { found.on.join(" and ") },
+        at.x,
+        at.y,
+        at.z,
+        fine.moved_mm,
+        to.x,
+        to.y,
+        to.z,
+        found.reserve(),
+        found.limit_mpa,
+        found.material,
+        fine.elements,
+        found.coarse.elements,
+        (found.coarse.stress_mpa / fine.stress_mpa - 1.0) * 100.0,
+    );
+    if let Some(why) = found.doubt() {
+        let _w = writeln!(&mut out, "    not settled: {why}");
+    }
+    out
+}
+
+fn strength_json(each: &Strength) -> String {
+    let part = json_escape(&each.part);
+    let found = match &each.found {
+        Ok(found) => found,
+        Err(why) => return format!("{{\"part\":{part},\"status\":\"not run\",\"reason\":{}}}", json_escape(why)),
+    };
+    let (status, why) = match judge(each) {
+        Tally::Passed => ("ok", String::new()),
+        Tally::Failed(why) => ("fail", why),
+        Tally::NotRun(why) => ("not run", why),
+    };
+    let place = |p: V3| format!("[{},{},{}]", json_f64(p.x), json_f64(p.y), json_f64(p.z));
+    let on = found.on.iter().map(|path| json_escape(path)).collect::<Vec<_>>().join(",");
+    format!(
+        "{{\"part\":{part},\"status\":\"{status}\",\"reason\":{},\"stress_mpa\":{},\"stress_at_mm\":{},\"on\":[{on}],\"moved_mm\":{},\"moved_at_mm\":{},\"limit_mpa\":{},\"material\":{},\"reserve\":{},\"elements\":[{},{}],\"mesh_change_percent\":{}}}",
+        json_escape(&why),
+        json_f64(found.fine.stress_mpa),
+        place(found.fine.stress_at),
+        json_f64(found.fine.moved_mm),
+        place(found.fine.moved_at),
+        json_f64(found.limit_mpa),
+        json_escape(found.material),
+        json_f64(found.reserve()),
+        found.coarse.elements,
+        found.fine.elements,
+        json_f64(found.apart()),
+    )
+}
+
 struct SolidReport<'a> {
     file: &'a str,
     ok: bool,
@@ -193,8 +275,9 @@ struct SolidReport<'a> {
     clash: Option<&'a ClashReport>,
     allowed: &'a [ClashFinding],
     order: Option<&'a AssemblyOrderReport>,
-    strength: Option<&'a str>,
+    strength: Result<&'a [Strength], &'a str>,
     seats: Option<&'a SeatSolution>,
+    fea: bool,
 }
 
 fn render_human(v: &SolidReport<'_>) -> String {
@@ -267,11 +350,21 @@ fn render_human(v: &SolidReport<'_>) -> String {
         let _w = writeln!(&mut out, "  assembly_order: not run ({})", v.missing);
     }
 
-    let _w = writeln!(
-        &mut out,
-        "  fea: not run ({})",
-        v.strength.unwrap_or("pass --fea")
-    );
+    match v.strength {
+        Err(why) => {
+            let _w = writeln!(&mut out, "  fea: not run ({why})");
+        }
+        Ok(all) => {
+            for each in all {
+                match &each.found {
+                    Ok(found) => out.push_str(&say_strength(&each.part, found)),
+                    Err(why) => {
+                        let _w = writeln!(&mut out, "  fea {}: not run ({why})", each.part);
+                    }
+                }
+            }
+        }
+    }
 
     if let Some(sol) = v.seats {
         let _w = writeln!(
@@ -375,10 +468,11 @@ fn render_json(v: &SolidReport<'_>) -> String {
             )
         },
     );
-    let fea_json = v.strength.map_or_else(
-        || "null".to_owned(),
-        |why| format!("{{\"status\":\"not run\",\"reason\":{}}}", json_escape(why)),
-    );
+    let fea_json = match v.strength {
+        Ok(all) => format!("[{}]", all.iter().map(strength_json).collect::<Vec<_>>().join(",")),
+        Err(_) if !v.fea => "null".to_owned(),
+        Err(why) => format!("{{\"status\":\"not run\",\"reason\":{}}}", json_escape(why)),
+    };
     let seats_json = v.seats.map_or_else(
         || "null".to_owned(),
         |sol| {

@@ -1,0 +1,7 @@
+/// What a part must carry when it works. A held face does not lift and does not slide as a whole; it is free to get thinner.
+pub part Sim(supports: List<Text> = [], loads: List<Load> = []) {
+}
+
+/// What acts on a face: a total force along the part's x, y and z, a pressure onto the face, or a torque around the face's axis.
+pub part Load(on: Text = "", force: List<Force> = [], pressure: Pressure = 0 MPa, torque: Torque = 0 Nm) {
+}

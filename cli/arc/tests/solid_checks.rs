@@ -165,6 +165,41 @@ fn verify_fea_says_not_run_and_why() {
 }
 
 #[test]
+fn a_part_with_a_load_and_a_support_is_answered_or_says_what_is_missing() {
+    let arm = r#"use std.mcad.shape.{block}
+use std.sim.{Sim, Load}
+
+pub part Arm() {
+    material = "C45"
+    body = block(length: 60 mm, width: 20 mm, height: 20 mm)
+    sim = Sim { supports: ["body.start"], loads: [Load { on: "body.end", force: [0 N, 0 N, -1 kN] }] }
+}
+"#;
+    let run = |old: &str, new: &str| {
+        let mut fs = MemFs::new();
+        assert!(fs.write_atomic("arm.arcl", arm.replace(old, new).as_bytes()).is_ok());
+        run_cli(&args(&["test", "arm.arcl", "--fea"]), &mut fs)
+    };
+    let good = run("", "");
+    assert_eq!(good.exit_code, EXIT_OK, "{}{}", good.stdout, good.stderr);
+    for word in ["[ok] strength", "greatest stress", "greatest movement", "reserve", "on arm.body"] {
+        assert!(good.stdout.contains(word), "{}", good.stdout);
+    }
+    let over = run("-1 kN", "-20 kN");
+    assert_eq!(over.exit_code, EXIT_FAIL, "{}", over.stdout);
+    assert!(over.stdout.contains("over the limit"), "{}", over.stdout);
+    for (old, new, why) in [
+        ("\"C45\"", "\"S690\"", "the limit of `S690` is unknown"),
+        ("\"C45\"", "\"steel\"", "the limit of `steel` is unknown"),
+        ("[\"body.start\"]", "[]", "no support"),
+        ("body.end", "body.edge", "`body.edge` is not a face"),
+    ] {
+        let out = run(old, new);
+        assert!(out.stdout.contains("[not run] strength") && out.stdout.contains(why), "{}", out.stdout);
+    }
+}
+
+#[test]
 fn verify_reports_not_run_for_model_without_solids() {
     let mut fs = shop();
     let human = run_cli(&args(&["test", "valve.arcl"]), &mut fs);

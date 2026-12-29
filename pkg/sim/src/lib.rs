@@ -2,6 +2,7 @@ mod calculix;
 mod error;
 pub mod fea;
 pub mod modal_frf;
+pub mod solid;
 
 pub use calculix::c3d10;
 pub use calculix::frd::parse_calculix_frd;

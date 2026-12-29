@@ -70,6 +70,7 @@ dependencies = [
  "arc-paper",
  "arc-playground",
  "arc-sdk",
+ "arc-sim",
  "arc-std",
  "arc-sys",
  "blake3",
@@ -170,6 +171,7 @@ name = "arc-sim"
 version = "0.1.0"
 dependencies = [
  "arc-kernel",
+ "arc-machine",
  "arc-std",
  "arc-sys",
  "blake3",
