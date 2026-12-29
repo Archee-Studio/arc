@@ -300,6 +300,7 @@ pub(crate) fn unmask(
         tips: plain.tips,
         strokes: Vec::new(),
         traces: [exterior.traces.as_slice(), &plain.traces].concat(),
+        windows: plain.windows,
     };
     piece.patch(&mut out.tips, &exterior.tips);
     let keep_plain = |p: P2| {

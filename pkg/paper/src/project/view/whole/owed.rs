@@ -192,7 +192,7 @@ impl Owed {
                     Gap::new(
                         Lack::Oil,
                         "no oil level marked",
-                        "add medium = [{ of = \"PART.room\", kind = \"oil\", high = -150 mm, low = -180 mm }] inside cad = { ... }, or medium = false for a drive that runs dry",
+                        "add medium = [{ kind = \"oil\", high = -150 mm, low = -180 mm }] inside cad = { ... }, or medium = false for a drive that runs dry",
                     )
                 })
             }

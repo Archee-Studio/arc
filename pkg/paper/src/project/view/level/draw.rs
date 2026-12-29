@@ -1,9 +1,9 @@
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 pub(crate) use crate::ink::paper::Item;
 use crate::layout::marks::Frame;
-pub(crate) use crate::layout::rules::standard::StandardId;
 use crate::project::view::detail::sifted;
-use crate::project::view::level::{DrawMode, FINE, Medium, MediumKind, axis_span};
+use crate::project::view::level::pool::Span;
+use crate::project::view::level::{DrawMode, Medium, MediumKind};
 
 const TRI_H: f64 = 3.0;
 const SHELF_EXT: f64 = 2.5;
@@ -11,6 +11,9 @@ const RIPPLE_GAP: f64 = 1.2;
 const RIPPLE_RATIOS: [f64; 3] = [1.0, 2.0 / 3.0, 1.0 / 3.0];
 const BATH_STEP: f64 = 3.2;
 const BATH_CLEAR: f64 = 1.2;
+const BATH_FLOOR: f64 = 0.9;
+const STUMP: f64 = 1.0;
+const FINE: u32 = 240;
 const MIN_SEG_PAPER: f64 = 0.75;
 
 fn safe_scale(scale: f64) -> f64 {
@@ -21,65 +24,21 @@ fn safe_scale(scale: f64) -> f64 {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LevelInk {
-    Thin,
-    Hidden,
-}
-
-impl LevelInk {
-    pub(crate) const fn for_standard(standard: StandardId) -> Self {
-        match standard {
-            StandardId::Tcvn | StandardId::Gost => Self::Hidden,
-            _ => Self::Thin,
-        }
-    }
-
-    pub(crate) const fn stroke(self) -> Ink {
-        match self {
-            Self::Thin => Ink::Thin,
-            Self::Hidden => Ink::Hidden,
-        }
-    }
-}
-
 pub(crate) fn draw_center(
-    from: P2,
-    to: P2,
+    (from, to): (P2, P2),
     mode: DrawMode,
-    style: LevelInk,
-    free: Option<&dyn Fn(P2) -> bool>,
     frame: &Frame,
     items: &mut Vec<Item>,
 ) {
-    let ink = if mode == DrawMode::Bath {
-        style.stroke()
-    } else {
-        Ink::Thin
-    };
-    let clipped = match free {
-        Some(pred) => sifted(&Path2::Line(from, to), FINE, pred),
-        None => vec![Path2::Line(from, to)],
-    };
-    if clipped.is_empty() {
-        return;
-    }
-    let mut widest: Option<(f64, P2, P2)> = None;
-    for seg in clipped {
-        let path = frame.path(&seg);
-        let (a, b) = (path.at(0.0), path.at(1.0));
-        let span = a.to(b);
-        if widest.is_none_or(|(best, _, _)| span > best) {
-            widest = Some((span, a, b));
-        }
-        items.push(Item::Stroke(Stroke { ink, path }));
-    }
+    let path = frame.path(&Path2::Line(from, to));
+    let (a, b) = (path.at(0.0), path.at(1.0));
+    items.push(Item::Stroke(Stroke {
+        ink: mode.ink(),
+        path,
+    }));
     if mode != DrawMode::Surface {
         return;
     }
-    let Some((_, a, b)) = widest else {
-        return;
-    };
     let mid = a.mix(b, 0.5);
     let half_w = TRI_H / 3.0_f64.sqrt();
     let left = P2::new(mid.x - half_w, mid.y + TRI_H);
@@ -102,59 +61,66 @@ pub(crate) fn draw_center(
     }
 }
 
-fn bath_ripples(
-    medium: &Medium,
-    from: f64,
-    to: f64,
+fn heights(levels: &[f64], floor: f64, scale: f64) -> Vec<f64> {
+    let step = BATH_STEP / scale;
+    let mut levels = levels.to_vec();
+    levels.sort_by(|a, b| b.total_cmp(a));
+    let mut out = Vec::new();
+    for pair in levels.windows(2) {
+        let [high, low] = *pair else { continue };
+        let gap = high - low;
+        let count = (gap / step).round().max(1.0);
+        let every = gap / count;
+        if every < BATH_CLEAR / scale {
+            continue;
+        }
+        out.extend(
+            std::iter::successors(Some(high - every), |y| Some(y - every))
+                .take_while(|y| *y > low + every / 2.0),
+        );
+    }
+    let Some(lowest) = levels.last() else {
+        return out;
+    };
+    out.extend(
+        std::iter::successors(Some(lowest - step), |y| Some(y - step)).take_while(|y| *y > floor),
+    );
+    out
+}
+
+fn bath(
+    levels: &[f64],
+    floor: f64,
     scale: f64,
-    style: LevelInk,
+    spans: &dyn Fn(f64) -> Vec<Span>,
     free: &dyn Fn(P2) -> bool,
     out: &mut Vec<Stroke>,
 ) {
     let s = safe_scale(scale);
-    let (floor, _) = axis_span(medium.room, medium.up);
-    let step = BATH_STEP / s;
-    let (dash_len, stride) = (step, 2.0 * step);
-    let min_seg = MIN_SEG_PAPER / s;
-    let levels = bath_callouts(medium, style);
-    let near = |y: f64| {
-        levels
-            .iter()
-            .any(|(level, ..)| (level - y).abs() < BATH_CLEAR / s)
-    };
-    let mut y = medium.high - step;
-    let mut row_idx = 0u32;
-    while y > floor + BATH_CLEAR / s {
-        if near(y) {
-            row_idx += 1;
-            y -= step;
-            continue;
-        }
-        let row = Path2::Line(P2::new(from, y), P2::new(to, y));
-        let phase = if row_idx.is_multiple_of(2) {
-            0.0
-        } else {
-            stride * 0.5
-        };
-        for seg in sifted(&row, FINE, free) {
-            if let Path2::Line(a, b) = seg {
-                let (lo, hi) = (a.x.min(b.x), a.x.max(b.x));
-                let mut x = ((lo - phase) / stride).floor() * stride + phase;
-                while x < hi {
-                    let s0 = x.max(lo);
-                    let s1 = (x + dash_len).min(hi);
-                    if s1 - s0 > min_seg {
-                        out.push(Stroke {
-                            ink: Ink::Thin,
-                            path: Path2::Line(P2::new(s0, y), P2::new(s1, y)),
-                        });
-                    }
-                    x += stride;
+    let dash = BATH_STEP / s;
+    let stride = 2.0 * dash;
+    for (row, y) in heights(levels, floor, s).into_iter().enumerate() {
+        let phase = if row.is_multiple_of(2) { 0.0 } else { dash };
+        for (low, high) in spans(y) {
+            let mut x = ((low - phase) / stride).floor() * stride + phase;
+            while x < high {
+                let (from, to) = (x.max(low), (x + dash).min(high));
+                x += stride;
+                if to - from < STUMP / s {
+                    continue;
+                }
+                let bare = |by: f64| {
+                    let probe = [0.1, 0.5, 0.9].map(|t| P2::new((to - from).mul_add(t, from), y + by));
+                    probe.into_iter().any(free)
+                };
+                if bare(-BATH_FLOOR / s) {
+                    out.push(Stroke {
+                        ink: Ink::Thin,
+                        path: Path2::Line(P2::new(from, y), P2::new(to, y)),
+                    });
                 }
             }
         }
-        row_idx += 1;
-        y -= step;
     }
 }
 
@@ -384,76 +350,40 @@ fn fill_horizontal(
     }
 }
 
-pub(crate) fn emit(
-    medium: &Medium,
-    from: f64,
-    to: f64,
-    scale: f64,
-    style: LevelInk,
-    free: &dyn Fn(P2) -> bool,
-    out: &mut Vec<Stroke>,
-) {
-    let (floor, _) = axis_span(medium.room, medium.up);
-    match medium.mode {
-        DrawMode::Bath => bath_ripples(medium, from, to, scale, style, free, out),
-        DrawMode::Surface => {
-            let top = Path2::Line(P2::new(from, medium.high), P2::new(to, medium.high));
-            out.extend(sifted(&top, FINE, free).into_iter().map(|path| Stroke {
-                ink: Ink::Thin,
-                path,
-            }));
-        }
-        DrawMode::Fill => {
-            let top = Path2::Line(P2::new(from, medium.high), P2::new(to, medium.high));
-            out.extend(sifted(&top, FINE, free).into_iter().map(|path| Stroke {
-                ink: Ink::Thin,
-                path,
-            }));
-            match medium.kind {
-                MediumKind::Granular => {
-                    fill_stipple(floor, medium.high, from, to, scale, free, out)
-                }
-                MediumKind::Soil => fill_soil(floor, medium.high, from, to, scale, free, out),
-                MediumKind::Concrete => {
-                    fill_concrete(floor, medium.high, from, to, scale, free, out)
-                }
-                MediumKind::Gas => fill_gas(floor, medium.high, from, to, scale, free, out),
-                MediumKind::SolidFill => fill_solid(floor, medium.high, from, to, scale, free, out),
-                MediumKind::Oil
-                | MediumKind::Water
-                | MediumKind::Coolant
-                | MediumKind::Fuel
-                | MediumKind::Liquid => {
-                    fill_horizontal(floor, medium.high, from, to, scale, free, out)
-                }
-            }
-        }
-    }
+pub(crate) struct Wet<'a> {
+    pub(crate) low: P2,
+    pub(crate) high: P2,
+    pub(crate) scale: f64,
+    pub(crate) spans: &'a dyn Fn(f64) -> Vec<Span>,
+    pub(crate) free: &'a dyn Fn(P2) -> bool,
 }
 
-pub(crate) fn bath_callouts(medium: &Medium, style: LevelInk) -> Vec<(f64, String, bool)> {
-    let (floor, _) = axis_span(medium.room, medium.up);
-    let (hi_head, lo_head) = match style {
-        LevelInk::Hidden => ("Mức dầu cao nhất", "Mức dầu thấp nhất"),
-        LevelInk::Thin => ("Max oil level", "Min oil level"),
-    };
-    let mut out = Vec::new();
-    let has_hi = medium.words.iter().any(|(_, _, above)| *above);
-    let has_lo = medium.words.iter().any(|(_, _, above)| !*above);
-    for (y, text, above) in &medium.words {
-        if text.trim().is_empty() {
-            let head = if *above { hi_head } else { lo_head };
-            out.push((*y, head.to_owned(), *above));
-        } else {
-            out.push((*y, text.clone(), *above));
+pub(crate) fn emit(medium: &Medium, wet: &Wet<'_>, out: &mut Vec<Stroke>) {
+    let Wet {
+        low,
+        high,
+        scale,
+        spans,
+        free,
+    } = *wet;
+    let (floor, from, to, top) = (low.y, low.x, high.x, medium.high);
+    match medium.mode {
+        DrawMode::Surface => {}
+        DrawMode::Bath => {
+            let levels: Vec<f64> = medium.words.iter().map(|(at, _)| *at).collect();
+            bath(&levels, floor, scale, spans, free, out);
         }
+        DrawMode::Fill => match medium.kind {
+            MediumKind::Granular => fill_stipple(floor, top, from, to, scale, free, out),
+            MediumKind::Soil => fill_soil(floor, top, from, to, scale, free, out),
+            MediumKind::Concrete => fill_concrete(floor, top, from, to, scale, free, out),
+            MediumKind::Gas => fill_gas(floor, top, from, to, scale, free, out),
+            MediumKind::SolidFill => fill_solid(floor, top, from, to, scale, free, out),
+            MediumKind::Oil
+            | MediumKind::Water
+            | MediumKind::Coolant
+            | MediumKind::Fuel
+            | MediumKind::Liquid => fill_horizontal(floor, top, from, to, scale, free, out),
+        },
     }
-    if !has_hi {
-        out.push((medium.high, hi_head.to_owned(), true));
-    }
-    if !has_lo {
-        let lo_y = floor + (medium.high - floor) * 0.7;
-        out.push((lo_y, lo_head.to_owned(), false));
-    }
-    out
 }

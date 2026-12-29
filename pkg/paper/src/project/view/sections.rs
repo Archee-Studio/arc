@@ -508,11 +508,9 @@ fn section(job: &Job, ctx: &Context<'_>, pad: f64) -> Built {
         (made, bodies, keep, None, None)
     };
     let shown = ctx.media.iter().any(|medium| medium.shows(&name));
-    let fill = shown.then(|| level::FillJob {
-        view: name.clone(),
-        camera,
-        plane: piece.is_none().then_some(plane),
-        pieces: piece.into_iter().collect(),
+    let fill = shown.then(|| {
+        let cut = (piece.is_none().then_some(plane), piece.into_iter().collect());
+        level::FillJob::new(&name, &camera, cut, (ctx.media, ctx.shot.bodies), ctx.scale)
     });
     let strokes = settled(&made.strokes);
     let strokes = match limit {
@@ -531,10 +529,13 @@ fn section(job: &Job, ctx: &Context<'_>, pad: f64) -> Built {
     };
     let seen = (&camera, strokes.as_slice());
     let centers = lines::centers_clipped(shot.root, &bodies, seen, held, &clip);
-    let centers = match limit {
+    let mut centers = match limit {
         Some(limit) => clip_centers(centers, limit),
         None => centers,
     };
+    if let Some(fill) = &fill {
+        centers.extend(fill.lines(ctx.media, ctx.shot.bodies));
+    }
     Built {
         view: view(job, name, ctx.spare, made, (strokes, centers)),
         used,

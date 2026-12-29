@@ -50,8 +50,8 @@ pub part Detail(of: Text, view: Text, r: Length, scale: Ratio = 1, boundary: Tex
 pub part Open(of: Text = "", mode: Text = "", view: Text = "", half: Text = "", span: Ratio = 0.5, pad: Length = 2 mm, at: Length = 0 mm, r: Length = 0 mm, margin: Length = 0 mm, slice: List<Text> = [], outline: List<List<Length>> = [], exclude: List<Text> = []) {
 }
 
-/// The liquid or gas shown inside a part.
-pub part Medium(of: Text = "", kind: Text = "", mode: Text = "", low: Length = 0 mm, high: Length = 0 mm, views: List<Text> = []) {
+/// The liquid or gas in the empty space of the part that names it, up to its highest level.
+pub part Medium(kind: Text = "", mode: Text = "", low: Length = 0 mm, high: Length = 0 mm, views: List<Text> = []) {
 }
 
 /// A part drawn on a sheet of its own.

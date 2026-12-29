@@ -1,9 +1,12 @@
+use std::sync::OnceLock;
+
 use arc_machine::{Node, Value};
-use arc_kernel::solid::{Box3, V3};
+use arc_kernel::solid::V3;
 
 pub(crate) use crate::layout::rules::tongue::Tongue;
-use crate::project::view::detail::{lost, spot};
-use crate::project::view::level::{DrawMode, Medium, MediumKind, axis_span};
+use crate::project::view::detail::spot;
+use crate::project::view::level::pool::ends;
+use crate::project::view::level::{DrawMode, Medium, MediumKind};
 
 fn parse_up(value: Option<&Value>, source: &str) -> Result<V3, String> {
     let Some(value) = value else {
@@ -88,24 +91,6 @@ fn owner_rel<'a>(root: &Node, owner: &'a Node) -> &'a str {
         .map_or("", |rest| rest.trim_start_matches('.'))
 }
 
-fn resolve_room(root: &Node, owner: &Node, path: &str) -> Result<(Box3, String), String> {
-    let rel = owner_rel(root, owner);
-    let full = if rel.is_empty() {
-        path.to_owned()
-    } else {
-        format!("{rel}.{path}")
-    };
-    if let Some(room) = spot(root, &full) {
-        return Ok((room, full));
-    }
-    if !rel.is_empty()
-        && let Some(room) = spot(root, path)
-    {
-        return Ok((room, path.to_owned()));
-    }
-    Err(lost(owner, path))
-}
-
 fn parse_one(
     root: &Node,
     owner: &Node,
@@ -139,43 +124,26 @@ fn parse_one(
         }
     };
     let up = parse_up(value.field("up"), source)?;
-    let path = value.field("of").and_then(Value::text);
-    let Some(path) = path else {
-        return Err(format!(
-            "{source} names the room that holds it and a level along `up`: {{ of = \"base.room\", kind = \"water\", high = 120 mm }}"
-        ));
-    };
-    let (room, qualified) = resolve_room(root, owner, path)
-        .map_err(|fix| format!("{source} asks for `{path}`, which is not here; {fix}"))?;
-    let (floor, ceil) = axis_span(room, up);
     let Some(high) = number("high") else {
         return Err(format!(
-            "{source} requires `high` along `up` for `{path}` ({floor}..{ceil} mm)"
+            "{source} needs the highest level: {{ kind = \"{}\", high = 120 mm, low = 100 mm }}",
+            kind.noun()
         ));
     };
     let low = number("low");
-    let eps = if mode == DrawMode::Fill { 1e-6 } else { 0.0 };
-    if let Some(low_at) = low {
-        let valid = if mode == DrawMode::Fill {
-            floor - eps <= low_at && low_at <= high && high <= ceil + eps
-        } else {
-            floor < low_at && low_at <= high && high < ceil
-        };
-        if !valid {
+    let rel = owner_rel(root, owner);
+    let own = spot(root, rel);
+    if let Some(own) = &own {
+        let (floor, top) = ends(own, up);
+        let held = floor < high && high <= top && low.is_none_or(|low| floor < low && low <= high);
+        if !held {
+            let levels = low.map_or_else(
+                || format!("at {high} mm"),
+                |low| format!("between {low} and {high} mm"),
+            );
+            let name = if rel.is_empty() { "the design" } else { rel };
             return Err(format!(
-                "the {} of {source} stands between {low_at} and {high} mm, and `{path}` runs from {floor} to {ceil} mm",
-                kind.noun()
-            ));
-        }
-    } else {
-        let valid = if mode == DrawMode::Fill {
-            floor - eps < high && high <= ceil + eps
-        } else {
-            floor < high && high < ceil
-        };
-        if !valid {
-            return Err(format!(
-                "the {} of {source} stands at {high} mm, and `{path}` runs from {floor} to {ceil} mm",
+                "the {} of {source} stands {levels}, and {name} runs from {floor} to {top} mm",
                 kind.noun()
             ));
         }
@@ -191,8 +159,8 @@ fn parse_one(
             .and_then(Value::text)
             .map_or_else(|| default_label(&tongue, kind, "lowest"), str::to_owned);
         vec![
-            (high, hi_word, true),
-            (low_at, lo_word, false),
+            (high, hi_word),
+            (low_at, lo_word),
         ]
     } else {
         let word = value
@@ -200,18 +168,19 @@ fn parse_one(
             .or_else(|| value.field("highest"))
             .and_then(Value::text)
             .map_or_else(|| default_label(&tongue, kind, "label"), str::to_owned);
-        vec![(high, word, true)]
+        vec![(high, word)]
     };
     let views = parse_views(value.field("views"));
     Ok(Medium {
-        of: qualified,
-        room,
+        owner: owner.path.clone(),
+        own: own.filter(|_| !rel.is_empty()),
         kind,
         mode,
         up,
         high,
         words,
         views,
+        room: OnceLock::new(),
     })
 }
 
@@ -221,85 +190,48 @@ pub(crate) fn read(root: &Node) -> Result<Vec<Medium>, String> {
     }
     let mut out: Vec<Medium> = Vec::new();
     for owner in root.walk() {
-        let is_root = owner.path == root.path;
-        let medium_source = if is_root {
-            "cad.medium".to_owned()
-        } else {
-            format!("{}.cad.medium", owner.path)
+        let above = |known: &Medium| {
+            let rest = owner.path.strip_prefix(known.owner.as_str());
+            rest.is_some_and(|rest| rest.starts_with('.'))
         };
-        let oil_source = if is_root {
-            "cad.oil".to_owned()
-        } else {
-            format!("{}.cad.oil", owner.path)
-        };
-        let node_start = out.len();
-        if let Some(value) = owner.hint("cad", "medium") {
-            match value {
-                Value::Flag(false) => continue,
-                Value::Flag(true) => {
-                    return Err(format!(
-                        "{medium_source} takes a record or list of chambers: [{{ of = \"room\", kind = \"water\", high = 120 mm }}]"
-                    ));
-                }
-                Value::List(items) => {
-                    for item in items {
-                        let parsed = parse_one(
-                            root,
-                            owner,
-                            item,
-                            &medium_source,
-                            MediumKind::Liquid,
-                            Origin::Medium,
-                        )?;
-                        if is_root || !out.iter().any(|existing| existing.of == parsed.of) {
-                            out.push(parsed);
-                        }
-                    }
-                }
-                Value::Record(_) => {
-                    let parsed = parse_one(
-                        root,
-                        owner,
-                        value,
-                        &medium_source,
-                        MediumKind::Liquid,
-                        Origin::Medium,
-                    )?;
-                    if is_root || !out.iter().any(|existing| existing.of == parsed.of) {
-                        out.push(parsed);
-                    }
-                }
-                _ => {
-                    return Err(format!(
-                        "{medium_source} takes a record, a list of records, or false"
-                    ));
-                }
-            }
+        if out.iter().any(above) {
+            continue;
         }
-        if let Some(value) = owner.hint("cad", "oil")
-            && value.flag().is_none()
-        {
-            let item = parse_one(
-                root,
-                owner,
-                value,
-                &oil_source,
-                MediumKind::Oil,
-                Origin::OilAlias,
-            )?;
-            if out
-                .iter()
-                .skip(node_start)
-                .any(|existing| existing.of == item.of)
-            {
+        let source = |key: &str| {
+            if owner.path == root.path {
+                format!("cad.{key}")
+            } else {
+                format!("{}.cad.{key}", owner.path)
+            }
+        };
+        let given = [
+            ("medium", MediumKind::Liquid, Origin::Medium),
+            ("oil", MediumKind::Oil, Origin::OilAlias),
+        ]
+        .into_iter()
+        .find_map(|(key, kind, origin)| Some((owner.hint("cad", key)?, key, kind, origin)));
+        let Some((value, key, kind, origin)) = given else {
+            continue;
+        };
+        let source = source(key);
+        let items = match value {
+            Value::Flag(false) => continue,
+            Value::List(items) => items.as_slice(),
+            Value::Record(_) => std::slice::from_ref(value),
+            _ => {
                 return Err(format!(
-                    "both {medium_source} and {oil_source} target `{}`; keep only cad.medium",
-                    item.of
+                    "{source} takes the levels: {{ kind = \"water\", high = 120 mm, low = 100 mm }}, or false"
                 ));
             }
-            if is_root || !out.iter().any(|existing| existing.of == item.of) {
-                out.push(item);
-            }
+        };
+        if items.len() > 1 {
+            return Err(format!(
+                "{source} names {} liquids for one room; write each one on the part that holds it",
+                items.len()
+            ));
+        }
+        for item in items {
+            out.push(parse_one(root, owner, item, &source, kind, origin)?);
         }
     }
     Ok(out)

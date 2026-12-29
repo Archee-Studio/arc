@@ -92,10 +92,7 @@ pub(crate) fn drawn(
         }));
     }
     let around = areas(&items);
-    let labels = view
-        .centers
-        .iter()
-        .filter_map(|center| level::label(center, frame, around));
+    let labels = level::label(&view.centers, frame, around).into_iter();
     let wishes = block::wishes(tags, &view.tips, frame, &items);
     let desk = clear::Desk::new(items, labels.collect());
     let room = (inner, pen.style.pitch);

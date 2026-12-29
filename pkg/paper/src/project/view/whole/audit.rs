@@ -235,53 +235,6 @@ fn opaque_assembly_gap(root: &Node, bodies: &[Body]) -> Option<Gap> {
     ))
 }
 
-fn medium_targets(root: &Node) -> Vec<&str> {
-    let mut out = Vec::new();
-    for key in ["medium", "oil"] {
-        let Some(value) = crate::layout::rules::wrap::sheet_hint(root, key) else {
-            continue;
-        };
-        let entries: &[Value] = match value {
-            Value::Flag(false) => continue,
-            Value::List(items) => items.as_slice(),
-            other => std::slice::from_ref(other),
-        };
-        for entry in entries {
-            if entry.flag() == Some(false) {
-                continue;
-            }
-            if let Some(of) = entry.field("of").and_then(Value::text) {
-                out.push(of);
-            }
-        }
-    }
-    out
-}
-
-pub(crate) fn medium_hidden_gap(root: &Node) -> Option<Gap> {
-    let media = medium_targets(root);
-    if media.is_empty() {
-        return None;
-    }
-    let Some(false) = has_section_view(root) else {
-        return None;
-    };
-    let (opens, has_poly) = open_targets(root);
-    if has_poly {
-        return None;
-    }
-    let hidden = media
-        .into_iter()
-        .find(|cavity| !opens.iter().any(|target| target_covers(target, cavity)))?;
-    Some(Gap::new(
-        Lack::Oil,
-        format!("declared cad.medium cavity `{hidden}` is hidden behind closed views"),
-        format!(
-            "add a \"section\" view or cad.open = [{{ of = \"{hidden}\", view = \"front\" }}] to expose the cavity"
-        ),
-    ))
-}
-
 fn has_slant(node: &Node) -> bool {
     node.walk().any(|one| {
         one.hint("cad", "slant")
@@ -364,9 +317,6 @@ pub(crate) fn checks(root: &Node, bodies: &[Body]) -> Vec<Gap> {
         out.push(gap);
     }
     if let Some(gap) = opaque_assembly_gap(root, bodies) {
-        out.push(gap);
-    }
-    if let Some(gap) = medium_hidden_gap(root) {
         out.push(gap);
     }
     if let Some(gap) = missing_slant_gap(root) {

@@ -147,8 +147,6 @@ fn shown<'a>(
         spots = peeked(order, bodies, (&names, &fixed, axles), spots);
     }
     let media = order.told(level::read(order.root)).unwrap_or_default();
-    let level_ink =
-        level::LevelInk::for_standard(crate::layout::rules::standard::resolve(order.root).standard);
     let scale = order
         .length("scale")
         .filter(|s| s.is_finite() && *s > 0.0)
@@ -287,20 +285,14 @@ fn shown<'a>(
             (made, own.clone(), Some((saved, own, local_plain)))
         };
         let cut_plane = plane.filter(|_| cut && bent.is_none());
-        let pieces: Vec<Piece> = if !cut && media.iter().any(|m| m.shows(name)) {
-            spots
-                .iter()
-                .filter(|spot| spot.shows(name))
-                .map(|spot| spot.piece(&camera, 0.0))
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let fill_job = media.iter().any(|m| m.shows(name)).then(|| level::FillJob {
-            view: name.to_owned(),
-            camera,
-            plane: cut_plane,
-            pieces: pieces.clone(),
+        let fill_job = (name != "iso" && media.iter().any(|m| m.shows(name))).then(|| {
+            let pieces = match bent {
+                Some(route) => open::stepped(route, reach, &camera),
+                None if name == "half" => open::half(reach, &camera, side),
+                None => made.windows.clone(),
+            };
+            let cut = (cut_plane, pieces);
+            level::FillJob::new(name, &camera, cut, (&media, bodies), scale)
         });
         let held = plane
             .filter(|_| bent.is_none())
@@ -310,16 +302,8 @@ fn shown<'a>(
         let clip = lines::Clip::build(bodies, &keep, &made.cut, (plane, &local_pieces), &camera)
             .knowing(&made.traces, &made.cut);
         let mut centers = lines::centers_clipped(root, bodies, sight, held, &clip);
-        if name != "iso" {
-            for m in media.iter().filter(|m| m.shows(name)) {
-                if !cut {
-                    centers.extend(m.lines_in(&camera, bodies, &pieces, None, level_ink));
-                } else if bent.is_none()
-                    && matches!(m.mode, level::DrawMode::Surface | level::DrawMode::Bath)
-                {
-                    centers.extend(m.lines_in(&camera, bodies, &[], plane, level_ink));
-                }
-            }
+        if let Some(job) = &fill_job {
+            centers.extend(job.lines(&media, bodies));
         }
         if let Some(route) = route.as_ref().filter(|_| name == "top") {
             centers.push(lines::steps(route, reach, mark));
@@ -468,9 +452,10 @@ fn shown<'a>(
             }
         }
     }
+    level::once(views.iter_mut().map(|view| &mut view.centers));
     hatch::color_views(order.root, bodies, &mut views);
     (
         views,
-        level::FillSet::new(media, bodies, level_ink, fill_jobs),
+        level::FillSet::new(media, bodies, fill_jobs),
     )
 }

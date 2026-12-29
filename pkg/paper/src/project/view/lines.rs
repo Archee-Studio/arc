@@ -82,9 +82,8 @@ pub(crate) enum Center {
         from: P2,
         to: P2,
         text: String,
-        above: bool,
+        open: [bool; 2],
         mode: crate::project::view::level::DrawMode,
-        style: crate::project::view::level::LevelInk,
     },
 }
 
@@ -491,10 +490,9 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                 from,
                 to,
                 mode,
-                style,
                 ..
             } => {
-                crate::project::view::level::draw_center(*from, *to, *mode, *style, None, frame, &mut items);
+                crate::project::view::level::draw_center((*from, *to), *mode, frame, &mut items);
             }
             Center::Trace {
                 at,

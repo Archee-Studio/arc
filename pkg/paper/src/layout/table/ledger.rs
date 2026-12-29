@@ -156,8 +156,8 @@ pub(crate) fn media(root: &Node, items: &[Item], written: &Written) -> Vec<Gap> 
         if !pairs.iter().any(|(words, _)| drawn(words)) {
             out.push(Gap::new(
                 Lack::Oil,
-                format!("the {noun} levels are not drawn: no chosen view looks across the room"),
-                "add a `front` or `section_front` view",
+                format!("the {noun} levels are not drawn: no view is cut open where the {noun} stands"),
+                "add a `section_front` view, or lay the room open in the view `front` with cad.open",
             ));
             continue;
         }

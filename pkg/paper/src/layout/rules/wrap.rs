@@ -151,7 +151,7 @@ fn rewrite_entry(name: &str, child: &Node, prefix: &str, value: &Value) -> Value
     match (name, value) {
         ("open" | "aux", Value::Text(raw)) => Value::Text(prefix_path(child, prefix, raw)),
         (
-            "medium" | "oil" | "details" | "sheets" | "open" | "aux" | "dims",
+            "details" | "sheets" | "open" | "aux" | "dims",
             Value::Record(fields),
         ) => {
             let rewritten = fields
@@ -159,7 +159,7 @@ fn rewrite_entry(name: &str, child: &Node, prefix: &str, value: &Value) -> Value
                 .map(|(key, val)| {
                     let is_path = matches!(
                         (name, key.as_str()),
-                        ("medium" | "oil" | "details" | "sheets" | "aux", "of")
+                        ("details" | "sheets" | "aux", "of")
                             | ("open", "of" | "exclude" | "slice")
                             | ("dims", "of" | "from" | "to" | "hide")
                     );
@@ -179,7 +179,7 @@ fn rewrite_entry(name: &str, child: &Node, prefix: &str, value: &Value) -> Value
 
 fn rewrite_value(name: &str, child: &Node, prefix: &str, value: &Value) -> Value {
     match name {
-        "medium" | "oil" | "details" | "sheets" | "open" | "aux" | "dims" => match value {
+        "details" | "sheets" | "open" | "aux" | "dims" => match value {
             Value::List(items) => Value::List(
                 items
                     .iter()

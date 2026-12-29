@@ -214,6 +214,10 @@ impl Piece {
         deep > self.slack
     }
 
+    pub(crate) fn bare(&self, p: P2) -> bool {
+        self.holds(p) && !mask::covers(&self.masks, p)
+    }
+
     fn veiled(&self, p: P2) -> bool {
         let Some(plane) = self.plane.filter(|_| !self.veil.is_empty()) else {
             return false;
@@ -432,6 +436,7 @@ pub(crate) struct Made {
     pub(crate) traces: Vec<Trace>,
     pub(crate) cut: Vec<(usize, Vec<Loop>)>,
     pub(crate) tips: Vec<Glimpse>,
+    pub(crate) windows: Vec<Piece>,
 }
 
 impl Made {
@@ -442,6 +447,7 @@ impl Made {
             strokes: seen.strokes,
             traces: seen.traces,
             tips: seen.tips,
+            windows: Vec::new(),
         }
     }
 }
@@ -471,6 +477,7 @@ pub(crate) fn mend(
         tips: plain.tips,
         strokes: Vec::new(),
         traces: [made.traces.as_slice(), &plain.traces].concat(),
+        windows: plain.windows,
     };
     piece.patch(&mut out.tips, &made.tips);
     let inside = |p: P2| piece.holds(p);
@@ -564,6 +571,7 @@ pub(crate) fn cover(
             path,
         }));
     }
+    out.windows.clone_from(&pieces);
     let areas: Vec<Option<Box2>> = bodies
         .iter()
         .map(|body| Box2::around(body.bounds()?.corners().map(|p| camera.flat(p))))

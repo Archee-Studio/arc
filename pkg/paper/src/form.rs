@@ -294,7 +294,7 @@ fn marks(given: &Value, fields: &mut Fields) -> Vec<Told> {
         } else if has("medium") {
             let mut one = copied(
                 &mark,
-                &[("of", "of"), ("medium", "kind"), ("low", "low"), ("high", "high")],
+                &[("medium", "kind"), ("low", "low"), ("high", "high")],
             );
             one.push(word("mode", "bath"));
             one.push(("views".to_owned(), Value::List(outside.clone())));
