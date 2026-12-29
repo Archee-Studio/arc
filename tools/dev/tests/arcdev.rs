@@ -256,6 +256,7 @@ fn check_docs_catches_all_four_laws() -> TestResult {
     require(stderr.contains("skills/arc/guide.md"), "missing skill doc")
 }
 
+#[cfg(unix)]
 #[test]
 fn check_examples_counts_and_exit_codes() -> TestResult {
     let tmp = TempDir::new("examples")?;

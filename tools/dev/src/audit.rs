@@ -56,11 +56,11 @@ pub fn audit_size(root: &Path, max_tokens: usize) -> Result<AuditReport, ArcDevE
 
     let mut sized: Vec<FileSize> = Vec::with_capacity(files.len());
     for file in files {
-        let meta = std::fs::metadata(&file).map_err(|source| ArcDevError::Io {
+        let raw = std::fs::read(&file).map_err(|source| ArcDevError::Io {
             path: file.display().to_string(),
             source,
         })?;
-        let bytes = usize::try_from(meta.len()).unwrap_or(usize::MAX);
+        let bytes = raw.iter().filter(|&&b| b != b'\r').count();
         sized.push(FileSize {
             path: rel_display(root, &file),
             bytes,
