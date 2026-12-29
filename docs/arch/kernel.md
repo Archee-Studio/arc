@@ -2,7 +2,7 @@
 id: kernel
 version: 0.1.0
 owns: [core/kernel]
-topics: [si-8, units, interval, affine, dual, ad, tape, blt, brep, topo-id, mesh, lbvh, physics, fea, cfd, modal, prove]
+topics: [si-8, units, interval, affine, dual, ad, tape, blt, brep, topo-id, mesh, lbvh, physics, modal, prove]
 ---
 
 # Kernel (`core/kernel`, `arc-kernel`)
@@ -18,7 +18,7 @@ Domain-free mathematical, geometric, and numerical substrate depending only on `
 | `geom` | `core/kernel/src/geom` | `Vec3`, `Aabb3`, `Transform3`, arena-backed B-Rep topology (`SolidId`, `FaceId`, `EdgeId`, `VertexId`), analytic curves/profiles, NURBS curves/surfaces, loft/sweep, `fillet3d`, composable spatial fields & SDFs (`field.rs`), exact analytic mass/inertia, BLAKE3 persistent `TopoId` (`topo`, `topo/name.rs`) |
 | `solid` | `core/kernel/src/solid` | Exact-tolerance (`NEAR`) 3D solid primitives (`Body`, `Leaf`, `Trim`, `overlap`, `touch`, `leaves_disjoint`), `Curve`/`FeatureKind`/`TaggedCurve`, `Outline`/`Edge`/`Vertex`, `Shape`, planar `slice`, `trace`, `Shade`/`Last`, `Box3`/`Pose`/`V3` |
 | `mesh` | `core/kernel/src/mesh` | Conformal watertight surface tessellator tagging every triangle with its B-Rep `TopoId`, manifold validator, 3D Linear BVH (`Lbvh`), boolean operations, and assembly clash/order |
-| `physics` | `core/kernel/src/physics` | Domain-free sparse CSR linear algebra (`PCG`), generalized effort-flow conservation networks, 3D structural FEA, modal natural frequencies, steady/transient thermal diffusion, 1D fluid/compressible laws, `collision`, `xpbd`, and `cert.rs` verification certificates |
+| `physics` | `core/kernel/src/physics` | Domain-free sparse CSR linear algebra (`PCG`), generalized effort-flow conservation networks, modal natural frequencies, steady/transient thermal diffusion, and `cert.rs` verification certificates |
 
 ## Core Invariants
 
