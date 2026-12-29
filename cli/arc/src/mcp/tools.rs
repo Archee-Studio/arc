@@ -36,6 +36,7 @@ pub fn register_builtin_tools(server: &mut McpServer) -> Result<(), McpError> {
         tool_arc_parse,
     )?;
     crate::mcp::analysis::register_analysis_tools(server)?;
+    crate::mcp::catalog::register_catalog_tools(server)?;
     crate::mcp::playground::register_playground_tools(server)?;
     crate::mcp::skill::register_skill_tools(server)?;
     crate::mcp::workload::register_workload_tools(server)?;

@@ -7,7 +7,7 @@ topics: [si-8, units, interval, affine, dual, ad, tape, blt, brep, topo-id, mesh
 
 # Kernel (`core/kernel`, `arc-kernel`)
 
-Domain-free mathematical, geometric, and numerical substrate depending only on `arc-sys` (`core/sys`). Zero ISO/TCVN/ASME/IEC/IPC tables, zero CAD/EDA file codecs (`STEP`, `DXF`, `GLB`, `Gerber`, `URDF`), and zero manufacturing/DFM proofs (`sheet_metal` lives in `engines/cad/src/cam`; `reach`, `cast_proof`, and `dfm_proofs` live in `engines/cad/src/mcad`).
+Domain-free mathematical, geometric, and numerical substrate depending only on `arc-sys` (`core/sys`). Zero ISO/TCVN/ASME/IEC/IPC tables, zero CAD/EDA file codecs (`STEP`, `DXF`, `GLB`, `Gerber`, `URDF`), and zero manufacturing/DFM proofs (`sheet_metal` lives in `pkg/cad/src/cam`; `reach`, `cast_proof`, and `dfm_proofs` live in `pkg/cad/src/mcad`).
 
 ## Modules
 

@@ -1,6 +1,8 @@
 arcl 0.1.0
 
 use std.core.ports.{PortDirection, Rotational}
+use std.mcad.shape.{cylinder, revolve, tube}
+use std.paper.sheet.{Cad}
 
 /// Tooth trace geometry for right-angle bevel gear pairs.
 pub enum BevelToothForm {
@@ -149,4 +151,83 @@ test "right-angle bevel pitch cones, face width bound, and tooth forces" {
     invariant bevel_speed_ratio(18, 36) == 2, "speed ratio is 2"
     invariant abs(bevel_tangential_force(120 Nm, 60 mm) - 4000 N) < 0.01 N, "tangential force equals 2T/d"
     invariant abs(bevel_radial_force(4000 N, 20 deg, 45 deg) - bevel_axial_force(4000 N, 20 deg, 45 deg)) < 0.01 N, "equal radial and axial at 45 deg"
+}
+
+/// A straight bevel gear with an exact conical blank, unhatched tooth crown, bore fit and optional rear hub.
+pub part bevel_gear(
+    module: Length,
+    teeth: Count,
+    mate: Count,
+    width: Length,
+    bore: Length,
+    bore_fit: Text = "H7",
+    pressure_angle: Angle = 20 deg,
+    hub_d: Length = 0 mm,
+    hub_length: Length = 0 mm,
+    bore_chamfer: Length = 0 mm,
+) requires module > 0 mm && teeth >= 8 && mate >= 8 && width > 0 mm && bore > 0 mm && pressure_angle > 0 deg && pressure_angle < 45 deg && hub_d >= 0 mm && hub_length >= 0 mm && bore_chamfer >= 0 mm, "a bevel gear needs positive module, teeth >= 8, mate >= 8, width and bore" {
+    about = "a straight bevel gear with an exact revolved conical blank, unhatched tooth crown, ISO 286 bore fit and optional rear hub"
+    name = "Bevel gear ${module / (1 mm)} x ${teeth}"
+    pitch_d = module * teeth
+    cone = atan(teeth / mate)
+    cone_distance = 0.5 * hypot(pitch_d, module * mate)
+    tip_cone = cone + atan(module / cone_distance)
+    root_cone = cone - atan(1.25 * module / cone_distance)
+    tip_d = pitch_d + 2 * module * cos(cone)
+    root_d = pitch_d - 2.5 * module * cos(cone)
+    tooth_height = 2.25 * module
+    let ha = module
+    let hf = 1.25 * module
+    let r_a_heel = tip_d / 2
+    let r_f_heel = root_d / 2
+    let x_f_heel = 0 mm
+    let x_p_heel = hf * sin(cone)
+    let x_a_heel = (ha + hf) * sin(cone)
+    let x_apex = x_p_heel + cone_distance * cos(cone)
+    let scale = (cone_distance - width) / cone_distance
+    let x_f_toe = x_apex - (x_apex - x_f_heel) * scale
+    let x_a_toe = x_apex - (x_apex - x_a_heel) * scale
+    let r_f_toe = r_f_heel * scale
+    let r_a_toe = r_a_heel * scale
+    let r_in = bore / 2 - min(2 mm, bore / 4)
+    let eff_hub_d = if hub_d > 0 mm { hub_d } else { max(bore + 2 mm, 1.6 * bore) }
+    invariant width < cone_distance, "face width must be less than outer cone distance"
+    invariant bore_fit == "H6" || bore_fit == "H7" || bore_fit == "H8", "the bore fit is H6, H7 or H8"
+    invariant root_d > bore && r_f_toe > bore / 2, "the bore clears the root cone at heel and toe"
+    invariant r_a_toe > r_f_toe && x_a_toe > x_a_heel && x_f_toe > x_f_heel, "bevel tooth crown remains well-formed"
+    invariant hub_length == 0 mm || eff_hub_d > bore, "the hub outer diameter clears the bore"
+    cad = Cad { circles: [pitch_d], kind: "bevel" }
+    rim = revolve(outline: [[x_f_heel, r_in], [x_f_heel, r_f_heel], [x_f_toe, r_f_toe], [x_f_toe, r_in]])
+    crown = revolve(cad: Cad { hatch: false }, outline: [[x_f_heel, r_f_heel], [x_a_heel, r_a_heel], [x_a_toe, r_a_toe], [x_f_toe, r_f_toe]])
+    bore_cut = cut(cylinder(d: match bore_fit {
+        "H6" => bore @ H6
+        "H7" => bore @ H7
+        "H8" => bore @ H8
+        _ => bore
+    }, length: x_f_toe, start_chamfer: bore_chamfer, end_chamfer: bore_chamfer, cad: Cad { dims: ["d"] }))
+    hub = tube(d: eff_hub_d, bore: match bore_fit {
+        "H6" => bore @ H6
+        "H7" => bore @ H7
+        "H8" => bore @ H8
+        _ => bore
+    }, length: max(1 mm, hub_length), start_mouth: bore_chamfer, cad: Cad { dims: ["d"] })
+    join crown on rim
+    join bore_cut in rim.start
+    join hub on rim {
+        at = -hub_length
+        count = if hub_length > 0 mm { 1 } else { 0 }
+    }
+}
+
+test "bevel_gear solid geometry and mating cone angles" {
+    let p = bevel_gear(module: 4 mm, teeth: 18, mate: 36, width: 24 mm, bore: 24 mm, bore_chamfer: 1.5 mm)
+    let g = bevel_gear(module: 4 mm, teeth: 36, mate: 18, width: 24 mm, bore: 40 mm, hub_length: 18 mm, bore_chamfer: 2 mm)
+    invariant abs(p.cone + g.cone - 90 deg) < 0.001 deg, "mating pitch cone angles sum to 90 deg"
+    invariant abs(p.cone_distance - g.cone_distance) < 0.001 mm, "mating gears share outer cone distance"
+    invariant abs(p.pitch_d - 72 mm) < 0.001 mm && abs(g.pitch_d - 144 mm) < 0.001 mm, "outer pitch diameters match m * z"
+    invariant p.tip_cone > p.cone && p.cone > p.root_cone, "pinion cone angles are ordered"
+    invariant g.tip_cone > g.cone && g.cone > g.root_cone, "gear cone angles are ordered"
+    invariant p.tip_d > p.pitch_d && p.pitch_d > p.root_d, "pinion outer diameters are ordered"
+    invariant g.tip_d > g.pitch_d && g.pitch_d > g.root_d, "gear outer diameters are ordered"
+    invariant p.cad.kind == "bevel" && g.cad.kind == "bevel", "bevel cad kind is set"
 }

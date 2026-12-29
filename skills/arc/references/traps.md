@@ -41,4 +41,4 @@ By design (Terraform provider model), core `.arcl`, `core/sys`, `core/kernel`, a
 - No ambient filesystem, network, clock, or randomness calls inside `.arcl`.
 - No mutable variables, `return` statements, explicit lifetimes, borrow checking, or opaque proc macros.
 - No OOP inheritance hierarchies or global singletons (use `trait` + `layer` + `needs`/`provide`).
-- No built-in "CAD engine" or "EDA engine" inside `compiler` — every format codec lives in a leaf `engines/*` crate.
+- No built-in "CAD engine" or "EDA engine" inside `compiler` — every format codec lives in a leaf `pkg/*` crate.

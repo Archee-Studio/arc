@@ -105,6 +105,7 @@ fn tools_list_is_canonical_and_sorted() {
     assert_eq!(
         names,
         vec![
+            "arc_catalog",
             "arc_check",
             "arc_fmt",
             "arc_norm_ref",

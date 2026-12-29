@@ -4,10 +4,10 @@ members = [
     "core/kernel",
     "compiler",
     "std",
-    "engines/paper",
-    "engines/cad",
-    "engines/sim",
-    "engines/playground",
+    "pkg/paper",
+    "pkg/cad",
+    "pkg/sim",
+    "pkg/playground",
     "sdk/rust",
     "cli/arc",
     "cli/dev",
@@ -25,10 +25,10 @@ arc-sys = { path = "core/sys", version = "0.1.0" }
 arc-kernel = { path = "core/kernel", version = "0.1.0" }
 arc-compiler = { path = "compiler", version = "0.1.0" }
 arc-std = { path = "std", version = "0.1.0" }
-arc-paper = { path = "engines/paper", version = "0.1.0" }
-arc-cad = { path = "engines/cad", version = "0.1.0" }
-arc-sim = { path = "engines/sim", version = "0.1.0" }
-arc-playground = { path = "engines/playground", version = "0.1.0" }
+arc-paper = { path = "pkg/paper", version = "0.1.0" }
+arc-cad = { path = "pkg/cad", version = "0.1.0" }
+arc-sim = { path = "pkg/sim", version = "0.1.0" }
+arc-playground = { path = "pkg/playground", version = "0.1.0" }
 arc-sdk = { path = "sdk/rust", version = "0.1.0" }
 blake3 = "1.8.5"
 thiserror = "2"

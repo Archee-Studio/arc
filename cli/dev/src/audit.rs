@@ -11,7 +11,7 @@ const AUDIT_DIRS: &[&str] = &[
     "core",
     "compiler",
     "std",
-    "engines",
+    "pkg",
     "cli",
     "sdk",
     "mirror",

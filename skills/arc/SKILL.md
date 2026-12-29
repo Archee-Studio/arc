@@ -63,7 +63,7 @@ arc skill [index|pipeline|paper|std|solvers|quick|full]     # alias: arc --skill
 4. **Four-Origin Provenance:** `given "..."`, `measured "..."`, `assumed "..."` (`ARC-L002` under `--strict-release`), or dated `per "..."` / `per mod.clause("...")` (`ARC-L003`).
 5. **Terraform Provider Model:** Zero domain nouns in core `.arcl`. Callers bind `needs { ... }` lexically with `provide { ... } { ... }`; `grants` default to empty.
 
-**`ProblemIr -> SolverRegistry -> VerificationCertificate`** (`engines/sim/src/solver_ir.rs`, `std/core/solver.arcl`):
+**`ProblemIr -> SolverRegistry -> VerificationCertificate`** (`pkg/sim/src/solver_ir.rs`, `std/core/solver.arcl`):
 - 6 canonical forms: `Algebraic`, `Elliptic`, `Eigen`, `DynamicsContact`, `ConservationFlow`, `ProofOpt`.
 - Untrusted research or external solvers, AI surrogate, and GPU backends implement `SolverBackend` (`trusted: false`). `verify_candidate` checks true residual & conservation error before sealing a BLAKE3 `VerificationCertificate` (`arc.physics.cert.0.1.0`); failures automatically fall back to deterministic classical solvers (`used_fallback: true`, e.g. `arc.builtin.pcg`).
 
