@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::lower::{Quantity, Value};
+use arc_machine::{Quantity, Value};
 
 fn r<const N: usize>(fields: [(&str, Value); N]) -> Value {
     Value::Record(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
@@ -240,7 +240,7 @@ pub(crate) fn tables() -> BTreeMap<&'static str, Value> {
 #[cfg(test)]
 mod tests {
     use crate::layout::rules::standard::resolve_profile;
-    use crate::lower::Value;
+    use arc_machine::Value;
 
     #[test]
     fn tcvn_profile_uses_course_layer_names_and_keeps_iso_default() {

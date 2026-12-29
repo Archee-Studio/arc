@@ -1,6 +1,6 @@
 use crate::{place, tallied};
 use arc_kernel::mesh::weigh;
-use crate::lower::{Design, Node, Value};
+use arc_machine::{Design, Node, Value};
 use arc_kernel::solid::Body;
 
 const DENSITY: [i16; 5] = [-18, 6, 0, 0, 0];

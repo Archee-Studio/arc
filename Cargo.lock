@@ -103,6 +103,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "arc-machine"
+version = "0.1.0"
+dependencies = [
+ "arc-compiler",
+ "arc-kernel",
+ "arc-std",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "arc-paper"
 version = "0.1.0"
 dependencies = [
@@ -110,6 +121,7 @@ dependencies = [
  "arc-cad",
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-std",
  "arc-sys",
  "blake3",

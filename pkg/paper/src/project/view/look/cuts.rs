@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Box3, Shape, V3};
 
 use crate::project::hatch;

@@ -1,4 +1,4 @@
-use crate::lower::Quantity;
+use arc_machine::Quantity;
 use arc_kernel::solid::V3;
 
 use crate::layout::marks::measure::{Seat, Size, Tape, times};

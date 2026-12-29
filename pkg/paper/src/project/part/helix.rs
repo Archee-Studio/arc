@@ -1,4 +1,4 @@
-use crate::lower::{Node, Quantity};
+use arc_machine::{Node, Quantity};
 use arc_kernel::solid::{Body, Pose, Shape, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
@@ -96,7 +96,7 @@ fn read_one(node: &Node) -> Result<Option<Helix>, String> {
     };
     let worm = node
         .hint("cad", "kind")
-        .and_then(crate::lower::Value::text)
+        .and_then(arc_machine::Value::text)
         .is_some_and(|k| k == "worm");
     let root_r = if low.1 > FLAT && low.1 < high.1 - FLAT {
         low.1

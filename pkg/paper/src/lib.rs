@@ -1,21 +1,18 @@
 pub mod codec;
 mod error;
+mod form;
 mod ink;
 pub mod layout;
-mod lower;
 mod pages;
 pub mod plain;
 pub mod project;
-mod root;
 #[cfg(test)]
 mod safety_tests;
-
-use std::collections::BTreeMap;
 
 use arc_compiler::air::{AirPacket, SolvedPhase};
 use arc_kernel::mesh::{Broken, Skin, skin_of};
 use arc_kernel::solid::Body;
-use arc_kernel::units::Quantity as UnitQty;
+use arc_machine::{Design, Machine, Node, Reader, machine};
 
 pub use crate::codec::acadrust::AcadrustCodec;
 pub use crate::codec::cadaver::CadaverCodec;
@@ -38,7 +35,6 @@ use crate::layout::check::verdict::verdict;
 use crate::layout::zoom::ZoomRegion;
 pub(crate) use crate::layout::rules::standard::place;
 pub(crate) use crate::layout::sheet::{compose, tallied};
-use crate::lower::{Design, Node, SolvedOverlay, lower_evaluated};
 
 const LIBRARY: [&str; 2] = ["std.paper.", "std.mcad.shape."];
 
@@ -55,8 +51,6 @@ pub fn drawable(source: &str) -> bool {
         .map(str::trim_start)
         .any(|path| LIBRARY.iter().any(|home| path.starts_with(home)) || beside(path))
 }
-
-pub type Reader<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 #[derive(Debug)]
 pub struct Drawing {
@@ -78,20 +72,20 @@ fn warnings(design: &Design) -> Vec<String> {
     said
 }
 
-fn overlay_from_solved_air(packet: &AirPacket<SolvedPhase>) -> Result<SolvedOverlay, PaperError> {
-    let decoded = arc_compiler::solve::decode_solved_vals(packet)
-        .map_err(|err| PaperError::Design(err.to_string()))?;
-    let mut overlay = BTreeMap::new();
-    for var in decoded.vars {
-        let qty = UnitQty::new(var.value, var.dims, false)
-            .map_err(|err| PaperError::Design(err.to_string()))?;
-        let _ = overlay.insert(var.name, qty);
+fn held(design: &Design) -> Option<Design> {
+    let has_sheet = |node: &Node| node.hint("cad", "sheet").is_some();
+    if has_sheet(&design.root) {
+        return None;
     }
-    Ok(overlay)
+    let mut held = design.root.nodes.iter().filter(|node| has_sheet(node));
+    match (held.next(), held.next()) {
+        (Some(only), None) => design.part(&only.name),
+        _ => None,
+    }
 }
 
 pub fn model(path: &str, read: Reader<'_>) -> Result<Model, PaperError> {
-    model_with_overlay(path, read, None)
+    drawn(machine(path, read, None)?)
 }
 
 pub fn model_with_solved_air(
@@ -99,22 +93,21 @@ pub fn model_with_solved_air(
     read: Reader<'_>,
     solved: &AirPacket<SolvedPhase>,
 ) -> Result<Model, PaperError> {
-    let overlay = overlay_from_solved_air(solved)?;
-    model_with_overlay(path, read, Some(&overlay))
+    drawn(machine(path, read, Some(solved))?)
 }
 
-fn model_with_overlay(
-    path: &str,
-    read: Reader<'_>,
-    overlay: Option<&SolvedOverlay>,
-) -> Result<Model, PaperError> {
-    let part = root::evaluate(path, read)?;
-    let (mut design, bodies) = lower_evaluated(&part, overlay)?;
+pub fn drawn(machine: Machine) -> Result<Model, PaperError> {
+    let Machine {
+        mut design,
+        mut bodies,
+    } = machine;
+    form::papers(&mut design.root)?;
+    if let Some(only) = held(&design) {
+        design = only;
+        bodies = design.bodies()?;
+    }
     project::view::planes::settle(&mut design.root, &bodies).map_err(PaperError::Design)?;
     let warned = warnings(&design);
-    if bodies.is_empty() {
-        return Err(PaperError::Empty(path.to_owned()));
-    }
     Ok(Model {
         design,
         bodies,

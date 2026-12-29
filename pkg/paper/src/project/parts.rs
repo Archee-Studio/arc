@@ -1,5 +1,5 @@
 use arc_kernel::mesh::{Skin, skin_of};
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::Body;
 
 use crate::error::PaperError;
@@ -76,7 +76,7 @@ pub(crate) fn solid_parts(root: &Node, bodies: &[Body]) -> Result<Vec<SolidPart>
 
 #[cfg(test)]
 mod tests {
-    use crate::lower::{Node, Value};
+    use arc_machine::{Node, Value};
 
     use super::{DEFAULT_MATERIAL, inherit_text, leaf_segment};
 

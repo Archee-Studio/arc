@@ -1,4 +1,4 @@
-use crate::lower::{Moved, Value};
+use arc_machine::{Moved, Value};
 use arc_kernel::solid::{Body, Box3, V3};
 
 pub(crate) use crate::ink::flat::{P2, Path2};
@@ -474,7 +474,7 @@ pub(crate) fn sketch(
     kept
 }
 
-pub(crate) fn steer_sizes(root: &crate::lower::Node, views: &mut [View], count: usize) {
+pub(crate) fn steer_sizes(root: &arc_machine::Node, views: &mut [View], count: usize) {
     let limit = if count > 1 { 1 } else { usize::MAX };
     let mut rules = Vec::new();
     for node in root.walk().take(limit) {

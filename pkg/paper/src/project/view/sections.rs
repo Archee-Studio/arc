@@ -5,7 +5,7 @@ use arc_kernel::solid::{Body, Box3, Pose, Shape, V3};
 use crate::ink::flat::{Box2, P2, Stroke};
 use crate::layout::order::Order;
 use crate::layout::sheet::{Note, View, letter, settled};
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use crate::project::hatch::{self, Tone};
 use crate::project::view::camera::Camera;
 use crate::project::view::detail::{clipped, found, lost, spot};

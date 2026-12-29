@@ -7,7 +7,7 @@ use super::{
 };
 use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 use crate::layout::sheet::View;
-use crate::lower::{Node, Piece as LowerPiece, Quantity, Value};
+use arc_machine::{Node, Piece as LowerPiece, Quantity, Value};
 use crate::project::view::camera::Camera;
 use crate::project::view::lines::Center;
 

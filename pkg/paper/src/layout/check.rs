@@ -2,7 +2,7 @@ pub(crate) mod clash;
 mod layout;
 pub(crate) mod verdict;
 
-use crate::lower::{Quantity, Value};
+use arc_machine::{Quantity, Value};
 use serde::Serialize;
 
 use crate::layout::check::clash::Plate;

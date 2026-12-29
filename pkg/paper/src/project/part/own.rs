@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::lower::Node;
+use arc_machine::Node;
 use arc_kernel::solid::{Body, V3};
 
 use crate::project::hatch;

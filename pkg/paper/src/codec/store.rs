@@ -1,11 +1,11 @@
-use crate::lower::Value;
+use arc_machine::Value;
 use serde::{Deserialize, Deserializer};
 
 pub(crate) use crate::ink::flat::P2;
 pub(crate) use crate::ink::grid::Grid;
 pub(crate) use crate::ink::paper::{Item, Lead, Sign, Tag, Words};
 use crate::layout::check::Told;
-use crate::lower::intern;
+use arc_machine::intern;
 
 #[derive(Deserialize)]
 struct KeptTag {

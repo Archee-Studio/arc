@@ -1,4 +1,4 @@
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Known {

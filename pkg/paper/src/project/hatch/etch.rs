@@ -1,4 +1,4 @@
-use crate::lower::{Node, Path, Value, line};
+use arc_machine::{Node, Path, Value, line};
 use arc_kernel::solid::{Body, Curve, Edge, Pose, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 mod vi;
 
@@ -71,7 +71,7 @@ impl Tongue {
 
     pub(crate) fn unit(word: &str) -> Option<&'static str> {
         let mut pairs = READY.values().flatten();
-        let named = |key: &str| crate::lower::unit(key).is_some();
+        let named = |key: &str| arc_machine::unit(key).is_some();
         let found = pairs.find(|(key, own)| **own == word && named(key));
         found.map(|(key, _)| key.as_str())
     }

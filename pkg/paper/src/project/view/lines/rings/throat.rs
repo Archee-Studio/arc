@@ -1,4 +1,4 @@
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::V3;
 
 pub(crate) use crate::ink::flat::Path2;

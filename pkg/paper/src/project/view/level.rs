@@ -2,7 +2,7 @@ mod draw;
 mod fill;
 mod parse;
 
-use crate::lower::Node;
+use arc_machine::Node;
 use arc_kernel::solid::{Body, Box3, V3};
 
 pub(crate) use crate::project::hatch::clear::Label;

@@ -2,6 +2,7 @@ pub(crate) mod check;
 pub(crate) mod deal;
 mod draft;
 mod draw;
+pub(crate) mod hints;
 pub mod lint_2d;
 pub(crate) mod marks;
 pub mod native_2d;

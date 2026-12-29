@@ -1,0 +1,235 @@
+mod body;
+
+use arc_kernel::geom::TopoId;
+use arc_kernel::solid::{Body, Box3, FeatureKind, Pose, Shape, Trim, V3};
+use serde::{Deserialize, Deserializer, Serialize};
+
+use super::text::intern;
+use crate::error::MachineError;
+use super::value::{Quantity, Value};
+
+pub use body::bodies;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shift {
+    pub name: &'static str,
+    pub size: Quantity,
+    pub from: V3,
+    pub to: V3,
+    pub stated: bool,
+    pub middle: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Even {
+    pub from: V3,
+    pub to: V3,
+    pub middle: V3,
+    pub host: Box3,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Moved {
+    pub name: String,
+    pub by: f64,
+    pub design: Design,
+    pub bodies: Vec<Body>,
+}
+
+#[derive(Deserialize)]
+struct ShiftWire {
+    name: String,
+    size: Quantity,
+    from: V3,
+    to: V3,
+    stated: bool,
+    middle: bool,
+}
+
+impl<'de> Deserialize<'de> for Shift {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let moved = ShiftWire::deserialize(from)?;
+        Ok(Self {
+            name: intern(moved.name),
+            size: moved.size,
+            from: moved.from,
+            to: moved.to,
+            stated: moved.stated,
+            middle: moved.middle,
+        })
+    }
+}
+
+impl Serialize for Shift {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let size = Value::Number(self.size.clone());
+        serializer.collect_map([(self.name, size)])
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Fact {
+    pub name: String,
+    pub value: Value,
+    pub input: bool,
+    pub hidden: bool,
+}
+
+impl Fact {
+    #[must_use]
+    pub fn new(name: String, value: Value, input: bool, hidden: bool) -> Self {
+        Self {
+            name,
+            value,
+            input,
+            hidden,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Piece {
+    pub shape: Shape,
+    pub pose: Pose,
+    pub cut: bool,
+    pub trims: Vec<Trim>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Round {
+    pub size: f64,
+    pub pieces: Vec<Piece>,
+    pub kind: FeatureKind,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seat {
+    pub hosts: Vec<String>,
+    pub lifted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub name: String,
+    pub path: String,
+    pub of: String,
+    pub solid: bool,
+    pub cut: bool,
+    pub facts: Vec<Fact>,
+    pub poses: Vec<Pose>,
+    pub pieces: Vec<Piece>,
+    pub piece_kinds: Vec<FeatureKind>,
+    pub piece_edge_kinds: Vec<Vec<FeatureKind>>,
+    pub host: Option<String>,
+    pub seat: Seat,
+    pub sunk: Option<Pose>,
+    pub loose: bool,
+    pub shifts: Vec<Shift>,
+    pub evens: Vec<Even>,
+    pub rounds: Vec<Round>,
+    pub rests: Vec<String>,
+    pub role: Option<String>,
+    pub topo_id: Option<TopoId>,
+    pub paper: Option<Value>,
+    pub gone: Vec<String>,
+    pub nodes: Vec<Self>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Design {
+    pub root: Node,
+    pub overlaps: Vec<(String, String)>,
+    pub shared: Vec<Vec<String>>,
+}
+
+pub type Fields = Vec<(String, Value)>;
+
+pub fn put(fields: &mut Fields, name: &str, value: Value) {
+    match fields.iter_mut().find(|(known, _)| known == name) {
+        Some((_, known)) => *known = value,
+        None => fields.push((name.to_owned(), value)),
+    }
+}
+
+impl Design {
+    pub fn bodies(&self) -> Result<Vec<Body>, MachineError> {
+        bodies(&self.root)
+            .map_err(|(message, fix)| MachineError::Design(format!("{message}; {fix}")))
+    }
+
+    #[must_use]
+    pub fn part(&self, rest: &str) -> Option<Self> {
+        let mut root = self.root.find(rest)?.clone();
+        root.poses = vec![Pose::default()];
+        root.host = None;
+        Some(Self {
+            root,
+            overlaps: self.overlaps.clone(),
+            shared: self.shared.clone(),
+        })
+    }
+}
+
+impl Node {
+    #[must_use]
+    pub fn fact(&self, name: &str) -> Option<&Value> {
+        self.facts
+            .iter()
+            .find(|fact| fact.name == name)
+            .map(|fact| &fact.value)
+    }
+
+    #[must_use]
+    pub fn told(of: &str, path: String, facts: Vec<(&str, Value)>) -> Self {
+        let made = facts
+            .into_iter()
+            .map(|(name, value)| Fact::new(name.to_owned(), value, false, false))
+            .collect();
+        Self {
+            name: path.clone(),
+            path,
+            of: of.to_owned(),
+            solid: true,
+            cut: false,
+            facts: made,
+            poses: vec![Pose::default()],
+            pieces: Vec::new(),
+            piece_kinds: Vec::new(),
+            piece_edge_kinds: Vec::new(),
+            host: None,
+            seat: Seat::default(),
+            sunk: None,
+            loose: false,
+            shifts: Vec::new(),
+            evens: Vec::new(),
+            rounds: Vec::new(),
+            rests: Vec::new(),
+            role: None,
+            topo_id: None,
+            paper: None,
+            gone: Vec::new(),
+            nodes: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn hint(&self, engine: &str, name: &str) -> Option<&Value> {
+        self.fact(engine)?.field(name)
+    }
+
+    #[must_use]
+    pub fn find(&self, path: &str) -> Option<&Self> {
+        if path.is_empty() {
+            return Some(self);
+        }
+        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+        self.nodes
+            .iter()
+            .find(|node| node.name == first)
+            .and_then(|node| node.find(rest))
+    }
+
+    pub fn walk(&self) -> Box<dyn Iterator<Item = &Self> + '_> {
+        Box::new(std::iter::once(self).chain(self.nodes.iter().flat_map(Self::walk)))
+    }
+}

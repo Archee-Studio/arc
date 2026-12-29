@@ -6,7 +6,7 @@ mod owed;
 mod pass;
 mod teeth;
 
-use crate::lower::{Fact, Node, Value};
+use arc_machine::{Fact, Node, Value};
 use arc_kernel::solid::Body;
 
 pub(crate) use crate::project::view::whole::drive::drive;

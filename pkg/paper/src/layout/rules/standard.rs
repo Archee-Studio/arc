@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
-use crate::lower::{Design, Fact, Node, Value};
+use arc_machine::{Design, Fact, Node, Value};
 
 pub(crate) use crate::layout::rules::standard::infer::{
     ChainError, PaperKind, Projection, StandardId, StandardProvenance, StandardSignals, UnitSystem,

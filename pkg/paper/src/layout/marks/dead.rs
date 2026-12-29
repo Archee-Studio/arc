@@ -1,4 +1,4 @@
-use crate::lower::{Design, Node, Shift};
+use arc_machine::{Design, Node, Shift};
 use arc_kernel::solid::{Body, Leaf, Pose, Shape, V3};
 
 use crate::layout::marks::round_the_axis;

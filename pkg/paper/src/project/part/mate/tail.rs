@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use crate::lower::{Node, Quantity};
+use arc_machine::{Node, Quantity};
 use arc_kernel::solid::{Body, Box3, V3};
 
 use crate::layout::marks::{Size, Written};

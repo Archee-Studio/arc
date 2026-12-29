@@ -1,4 +1,4 @@
-use crate::lower::{Node, Value, edge};
+use arc_machine::{Node, Value, edge};
 use arc_kernel::solid::{Pose, Shape, V3};
 
 pub(crate) use crate::project::view::camera::Camera;

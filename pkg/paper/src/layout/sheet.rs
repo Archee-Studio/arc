@@ -22,7 +22,7 @@ use crate::project::view::whole;
 
 use std::sync::Arc;
 
-use crate::lower::Design;
+use arc_machine::Design;
 use arc_kernel::solid::{Body, Box3, Shape, V3};
 
 pub(crate) use crate::layout::check::clash::clashes;

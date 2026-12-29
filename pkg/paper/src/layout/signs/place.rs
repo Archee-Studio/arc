@@ -1,4 +1,4 @@
-use crate::lower::Value;
+use arc_machine::Value;
 use arc_kernel::solid::V3;
 
 pub(crate) use crate::ink::flat::P2;

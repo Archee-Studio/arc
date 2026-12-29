@@ -1,7 +1,7 @@
 mod iso;
 mod stack;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 pub(crate) use crate::ink::figure::Figure;
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};

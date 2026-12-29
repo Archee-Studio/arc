@@ -7,8 +7,8 @@ pub(crate) mod title;
 
 use std::collections::BTreeSet;
 
-use crate::lower::Value;
-use crate::lower::intern;
+use arc_machine::Value;
+use arc_machine::intern;
 
 pub(crate) use crate::ink::figure::Figure;
 pub(crate) use crate::ink::paper::{Anchor, TEXT, wide};

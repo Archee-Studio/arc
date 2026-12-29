@@ -3,9 +3,8 @@ use arc_kernel::solid::Pose;
 use crate::Model;
 use crate::error::PaperError;
 use crate::layout::rules::wrap::merge_sheet_cad;
-use crate::lower::model::bodies;
-use crate::lower::paper::{Fields, apply_views, cad, put};
-use crate::lower::{Design, Node, Value};
+use crate::form::{apply_views, cad};
+use arc_machine::{Design, Fields, Node, Value, put};
 use crate::project::view::planes::settle;
 
 const SHARED: [&str; 5] = ["standard", "language", "limits", "general", "roughness"];
@@ -93,8 +92,7 @@ fn page(model: &Model, sheet: &Value, row: &Value, at: (usize, usize)) -> Result
         overlaps: Vec::new(),
         shared: Vec::new(),
     };
-    let solids = bodies(&design.root)
-        .map_err(|(message, fix)| PaperError::Design(format!("{message}; {fix}")))?;
+    let solids = design.bodies()?;
     if solids.is_empty() {
         return Err(missing(format!("`{of}` has no solid")));
     }

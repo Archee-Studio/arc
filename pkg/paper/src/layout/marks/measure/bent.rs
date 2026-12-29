@@ -1,6 +1,6 @@
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
-use crate::lower::Value;
+use arc_machine::Value;
 use arc_kernel::solid::{Box3, Shape, V3};
 
 use crate::layout::marks::measure::{Seat, Size, Tape};

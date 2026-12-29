@@ -1,6 +1,6 @@
 mod bevel;
 
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Leaf, Shape, V3};
 
 pub use self::bevel::BevelToothHint;
@@ -464,7 +464,7 @@ pub(super) fn extract_gear_teeth(root: &Node, body: &Body) -> Option<GearToothHi
 
 #[cfg(test)]
 mod tests {
-    use crate::lower::{Node, Quantity, Value};
+    use arc_machine::{Node, Quantity, Value};
     use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, V3, Vertex};
 
     use super::extract_gear_teeth;

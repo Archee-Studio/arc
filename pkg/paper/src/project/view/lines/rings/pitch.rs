@@ -1,4 +1,4 @@
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 
 pub(crate) const DEDUP_TOL: f64 = 0.5;
 

@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Box3, Leaf, Pose, Shape, V3};
 
 use crate::layout::marks::measure::{Base, FACES, Role, Size};

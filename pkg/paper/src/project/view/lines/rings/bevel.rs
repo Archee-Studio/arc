@@ -1,6 +1,6 @@
 use std::f64::consts::FRAC_PI_2;
 
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Box3, Outline, Shape, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
@@ -304,7 +304,7 @@ pub(crate) fn emit(
 mod tests {
     use std::f64::consts::TAU;
 
-    use crate::lower::{Node, Quantity, Value};
+    use arc_machine::{Node, Quantity, Value};
     use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, Vertex};
 
     use crate::project::view::camera::Camera;

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::lower::Node;
+use arc_machine::Node;
 use arc_kernel::solid::{Body, Pose, Shape, V3};
 
 pub(crate) use crate::ink::flat::{P2, Path2};

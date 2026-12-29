@@ -1,4 +1,4 @@
-use crate::lower::{Quantity, Value};
+use arc_machine::{Quantity, Value};
 
 pub(crate) use crate::ink::paper::STACK;
 use crate::layout::marks::measure::plain;

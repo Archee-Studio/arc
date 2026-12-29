@@ -1,4 +1,4 @@
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 const MAX_DEPTH: usize = 16;
 

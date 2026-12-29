@@ -1,4 +1,4 @@
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 use crate::project::part::thread::table::{
     COARSE, INCH_MM, UNC_TPI, UNEF_TPI, UNF_TPI, lookup_npt, lookup_pipe, lookup_tpi,

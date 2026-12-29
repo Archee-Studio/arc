@@ -63,7 +63,7 @@ pub(crate) fn general_limit(class: char, mm: f64) -> Option<f64> {
 }
 
 pub(crate) fn limits(size: f64, class: &str) -> Option<(f64, f64)> {
-    crate::lower::limits_um(size, class)
+    arc_machine::limits_um(size, class)
 }
 
 pub(crate) fn pair(upper: f64, lower: f64) -> String {

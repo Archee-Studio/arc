@@ -7,7 +7,7 @@ mod pitch;
 mod recess;
 mod screw;
 
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Box3, Pose, V3};
 
 use crate::layout::marks::limit;
