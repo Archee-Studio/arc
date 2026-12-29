@@ -215,7 +215,9 @@ pub fn plain_washer_clears_bolt(size: WasherSize) -> Bool per "ISO 7089:2000#4" 
 
 pub fn spring_washer_clears_bolt(size: WasherSize) -> Bool per "DIN 127:1987#4" { spring_washer_id(size) > washer_bolt_dia(size) && spring_washer_od(size) > spring_washer_id(size) }
 
-test "plain_washer_exceeds_spring_od" (size: WasherSize) per "ISO 7089:2000#4" { plain_washer_od(size) > spring_washer_od(size) }
+test "plain_washer_exceeds_spring_od" (size: WasherSize) per "ISO 7089:2000#4" {
+    plain_washer_od(size) > spring_washer_od(size)
+}
 
 test "M10 ISO 7089 plain and DIN 127 spring washers" {
     let pw = PlainWasher(size: .M10, clamp_force: 22 kN, allow_bearing: 300 MPa)
@@ -224,15 +226,43 @@ test "M10 ISO 7089 plain and DIN 127 spring washers" {
     require spring_washer_id(sw.size) == 10.2 mm && spring_washer_split_angle() == 60 deg, "DIN 127 M10 bore and split angle exact"
 }
 
-/// A split spring lock washer in the DIN 127 form.
+/// Outside diameter, bore and thickness of the narrower spring washer of GOST 6402, normal section: as wide as it is thick.
+pub fn slim_washer_thick(size: WasherSize) -> Length { match size {
+    .M3 => 0.8 mm
+    .M4 => 1.0 mm
+    .M5 => 1.2 mm
+    .M6 => 1.4 mm
+    .M8 => 2.0 mm
+    .M10 => 2.5 mm
+    .M12 => 3.0 mm
+    .M14 => 3.2 mm
+    .M16 => 3.5 mm
+    .M18 => 4.0 mm
+    .M20 => 4.5 mm
+    .M22 => 5.0 mm
+    .M24 => 5.5 mm
+    .M27 => 6.0 mm
+    .M30 => 6.5 mm
+    .M33 => 7.0 mm
+    .M36 => 8.0 mm
+} }
+
+pub fn slim_washer_od(size: WasherSize) -> Length require result > spring_washer_id(size) { spring_washer_id(size) + 2 * slim_washer_thick(size) }
+
+test "slim_washer_inside_the_nut" (size: WasherSize) per "GOST 6402-70" {
+    slim_washer_od(size) < spring_washer_od(size) + 0.1 mm
+}
+
+/// A split spring lock washer; its slit shows from the front.
 pub part spring_washer(size: WasherSize, standard: Text = "DIN 127") {
-    about = "a split spring lock washer; standard is DIN 127 (form B, M3 to M36)"
-    require standard == "DIN 127", "the standard of a spring washer is DIN 127"
+    about = "a split spring lock washer; standard is DIN 127 (form B) or GOST 6402 (normal, narrower than the nut), M3 to M36"
+    require standard == "DIN 127" || standard == "GOST 6402", "the standard of a spring washer is DIN 127 or GOST 6402"
+    let slim = standard == "GOST 6402"
     name = "Spring washer ${size}"
     code = "${size}"
-    d = spring_washer_od(size) per "DIN 127:1987#4"
     bore = spring_washer_id(size) per "DIN 127:1987#4"
-    thick = spring_washer_thick(size) per "DIN 127:1987#4"
+    d = if slim { slim_washer_od(size) } else { spring_washer_od(size) }
+    thick = if slim { slim_washer_thick(size) } else { spring_washer_thick(size) }
     cad = Cad { whole: true }
     let lean = thick / 2 + 0.1 mm
     let rise = lean
@@ -241,6 +271,6 @@ pub part spring_washer(size: WasherSize, standard: Text = "DIN 127") {
     split = cut(extrude(cad: Cad { dims: false }, outline: [[lean, -rise - half], [lean, half - rise], [-lean, rise + half], [-lean, rise - half]], length: (d - bore) / 2 + min(bore / 4, 1 mm)))
     join split in ring.side {
         at = thick / 2
-        around = 135 deg
+        around = 90 deg
     }
 }

@@ -10,6 +10,7 @@ pub(crate) use crate::project::view::sight::{Plane, project};
 
 const RING_STEPS: u32 = 32;
 const MAX_RINGS: f64 = 28.0;
+const RUN_OUT: f64 = 1.732_050_807_568_877_2;
 
 pub(crate) struct Look<'a> {
     pub(crate) bodies: &'a [Body],
@@ -140,8 +141,14 @@ impl<'a> Look<'a> {
             for x in [*from, *to] {
                 let rim = x < thread.mouth.0 + SAME || x > thread.mouth.1 - SAME;
                 if !rim && !filled.iter().any(|(a, b)| *a < x && x < *b) {
-                    let end_ink = if thread.hole { Ink::Outline } else { Ink::Thin };
-                    line(at(x, -thread.major), at(x, thread.major), end_ink, deep);
+                    line(at(x, -thread.major), at(x, thread.major), Ink::Outline, deep);
+                }
+            }
+            let run = RUN_OUT * (thread.major - thread.minor);
+            if !thread.hole && from - run > thread.mouth.0 + SAME {
+                for side in [1.0, -1.0] {
+                    let (a, b) = (side * thread.minor, side * thread.major);
+                    line(at(*from, a), at(from - run, b), Ink::Thin, flank);
                 }
             }
         }

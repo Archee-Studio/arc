@@ -1,7 +1,7 @@
 use std::f64::consts::TAU;
 
 use arc_machine::{Node, Value};
-use arc_kernel::solid::{Body, Pose, Shape};
+use arc_kernel::solid::{Body, Pose, Shape, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 use crate::project::part::fastener::{ABOVE, FLAT, Sight, Trace};
@@ -13,6 +13,7 @@ const MAX_SHIFT_SPAN: f64 = 0.55;
 const SLASH_COT: f64 = 0.577_350_269_189_625_8;
 const MIN_R: f64 = 0.2;
 const MIN_THICK: f64 = 0.05;
+const FACING: f64 = 0.6;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Split {
@@ -20,6 +21,21 @@ pub(crate) struct Split {
     pose: Pose,
     ends: (f64, f64),
     r_out: f64,
+    slit: Option<V3>,
+}
+
+fn slit(parent: &Node, ring: &Node) -> Option<V3> {
+    let split = read_one(ring)?;
+    let [seat] = ring.poses.as_slice() else {
+        return None;
+    };
+    let seat = seat.then(&split.pose);
+    parent.nodes.iter().filter(|child| child.cut).find_map(|child| {
+        let piece = child.pieces.first()?;
+        let out = child.poses.first()?.then(&piece.pose).at - seat.at;
+        let out = out - seat.x * seat.x.dot(out);
+        (out.size() > MIN_R).then(|| out.unit())
+    })
 }
 
 fn read_one(node: &Node) -> Option<Split> {
@@ -46,6 +62,7 @@ fn read_one(node: &Node) -> Option<Split> {
         pose: piece.pose,
         ends: (low.0, high.0),
         r_out: high.1,
+        slit: None,
     })
 }
 
@@ -61,7 +78,13 @@ fn walk(node: &Node, poses: &[Pose], out: &mut Vec<Split>) {
             .iter()
             .flat_map(|pose| child.poses.iter().map(|inner| pose.then(inner)))
             .collect();
+        let start = out.len();
         walk(child, &placed, out);
+        if let Some(way) = slit(node, child) {
+            for (split, pose) in out.iter_mut().skip(start).zip(poses) {
+                split.slit = Some(pose.apply(way) - pose.at);
+            }
+        }
     }
 }
 
@@ -85,7 +108,7 @@ fn owners<'a>(bodies: &'a [Body], split: &Split) -> Vec<&'a str> {
         .collect()
 }
 
-fn axes(axis: arc_kernel::solid::V3, right: arc_kernel::solid::V3, up: arc_kernel::solid::V3) -> Option<(P2, P2)> {
+fn axes(axis: V3, right: V3, up: V3) -> Option<(P2, P2)> {
     let ax = P2::new(axis.dot(right), axis.dot(up));
     let len = ax.x.hypot(ax.y);
     if len < 1e-6 {
@@ -329,6 +352,9 @@ pub(crate) fn apply(
             r_out: split.r_out,
         };
         strip_cut_ticks(sight, split, &frame, strokes, traces);
+        if split.slit.is_some_and(|way| way.dot(toward) < FACING) {
+            continue;
+        }
         if emitted
             .iter()
             .any(|(c, ua)| c.to(center) < 0.05 && ua.dot(u_axis).abs() > 1.0 - 1e-3)

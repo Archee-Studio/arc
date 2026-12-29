@@ -179,9 +179,13 @@ pub fn bolt_head_clears_shank(size: BoltSize) -> Bool per "ISO 4014:2022#4" { bo
 
 pub fn bolt_minor_below_nominal(size: BoltSize) -> Bool per "ISO 724:1993#4" { bolt_minor_dia(size) < bolt_nominal_dia(size) }
 
-test "bolt_thread_bounded_by_length" (len: Length in 20 mm..300 mm) per "ISO 4014:2022#4" { bolt_thread_length(.M12, len) <= len && bolt_thread_length(.M12, len) > 0 mm }
+test "bolt_thread_bounded_by_length" (len: Length in 20 mm..300 mm) per "ISO 4014:2022#4" {
+    bolt_thread_length(.M12, len) <= len && bolt_thread_length(.M12, len) > 0 mm
+}
 
-test "bolt_proof_load_increases_with_grade" (size: BoltSize) per "ISO 898-1:2013#Table-3" { bolt_proof_load(size, .Class10_9) > bolt_proof_load(size, .Class8_8) && bolt_proof_load(size, .Class8_8) > bolt_proof_load(size, .Class5_8) }
+test "bolt_proof_load_increases_with_grade" (size: BoltSize) per "ISO 898-1:2013#Table-3" {
+    bolt_proof_load(size, .Class10_9) > bolt_proof_load(size, .Class8_8) && bolt_proof_load(size, .Class8_8) > bolt_proof_load(size, .Class5_8)
+}
 
 test "M10x40 ISO 4014 hex bolt geometry and preload" {
     let b = HexBolt(size: .M10, grade: .Class8_8, length: 40 mm, fully_threaded: false, preload: 22 kN)
@@ -253,6 +257,19 @@ pub fn bolt_clearance_hole(size: BoltSize) -> Length require result > bolt_nomin
 
 pub fn bolt_tap_minor_dia(size: BoltSize) -> Length require result > 0 mm && result < bolt_nominal_dia(size) { round((bolt_nominal_dia(size) - 1.082532 * bolt_pitch(size)) / (1 um)) * 1 um }
 
+/// The next length of the standard row that is not shorter than the asked one.
+pub fn bolt_row_length(length: Length) -> Length require length > 0 mm, "a bolt has a length" require result >= length {
+    let step: Length = if length <= 130 mm { 5 mm } else if length <= 200 mm { 10 mm } else { 20 mm }
+    max(10 mm, ceil(length / step - 0.000001) * step)
+}
+
+/// Length of a bolt through `grip` and a spring washer of thickness `washer` into a nut, so that its end stands at least 0.3 of the diameter past the nut.
+pub fn bolt_length_through(size: BoltSize, grip: Length, washer: Length = 0 mm) -> Length require grip > 0 mm, "a bolt clamps something" { bolt_row_length(grip + washer + nut_height_max(bolt_nut_size(size)) + 0.3 * bolt_nominal_dia(size)) }
+
+test "a bolt end stands out by 0.3 of the diameter and one step of the row at most" (size: BoltSize, grip: Length in 10 mm..90 mm) per "ISO 888:2012" {
+    bolt_length_through(size, grip) - grip - nut_height_max(bolt_nut_size(size)) <= 0.3 * bolt_nominal_dia(size) + 10 mm
+}
+
 /// Bolt, nut and washer sizes of one thread; hole is the clearance hole, inner the washer bore, minor_d the thread root.
 pub part thread_size(size: BoltSize) {
     about = "bolt, nut and washer sizes for threads M3 to M36; hole is the clearance hole, inner the washer bore, minor_d the thread root"
@@ -268,15 +285,15 @@ pub part thread_size(size: BoltSize) {
     minor_d = bolt_tap_minor_dia(size) per "ISO 724:1993"
 }
 
-/// A hexagon bolt.
-pub part bolt(size: BoltSize, length: Length) {
-    about = "a hexagon bolt, M3 to M36"
+/// A hexagon bolt; full is threaded up to the head, title is its name in the parts list.
+pub part bolt(size: BoltSize, length: Length, full: Bool = false, title: Text = "Bolt") {
+    about = "a hexagon bolt, M3 to M36; full is threaded up to the head"
     table = thread_size(size: size)
-    name = "Bolt ${size} x ${length / (1 mm)}"
+    name = "${title} ${size} x ${length / (1 mm)}"
     code = "${size}x${length / (1 mm)}"
     pitch = table.pitch
     minor_d = table.minor_d
-    thread = bolt_thread_length(size, length) per "ISO 4014:2022#4"
+    thread = if full { length - 2 * table.pitch } else { bolt_thread_length(size, length) }
     cad = Cad { whole: true }
     head = extrude(outline: hex(table.across), length: table.head, cad: Cad { hex: table.across })
     shank = cylinder(d: table.d, length: length, end_chamfer: table.d / 10)
