@@ -10,6 +10,7 @@ pub mod project;
 mod safety_tests;
 
 use arc_compiler::air::{AirPacket, SolvedPhase};
+use arc_compiler::emit::BomLine;
 use arc_kernel::mesh::{Broken, Skin, skin_of};
 use arc_kernel::solid::Body;
 use arc_machine::{Design, Machine, Node, Reader, machine};
@@ -41,6 +42,11 @@ const LIBRARY: [&str; 2] = ["std.paper.", "std.mcad.shape."];
 fn beside(path: &str) -> bool {
     path.split_once('.')
         .is_some_and(|(_, names)| names.starts_with('{'))
+}
+
+#[must_use]
+pub fn parts_list(machine: &Machine) -> Vec<BomLine> {
+    crate::layout::table::block::parts(&machine.design.root, &machine.bodies)
 }
 
 #[must_use]
@@ -100,6 +106,7 @@ pub fn drawn(machine: Machine) -> Result<Model, PaperError> {
     let Machine {
         mut design,
         mut bodies,
+        ..
     } = machine;
     form::papers(&mut design.root)?;
     if let Some(only) = held(&design) {

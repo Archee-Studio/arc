@@ -4,7 +4,7 @@ use emit_common as common;
 use arc_compiler::air::{Digest, Dims, verify_file_digest};
 use arc_compiler::emit::{
     Artifact, ArtifactSet, EmitError, EmitInput, EmitRegistry, SolvedParam, ViewKind, WatExpr,
-    WatFunction, aggregate_bom,
+    WatFunction, BomLine,
 };
 use arc_sys::fs::{Fs, MemFs};
 
@@ -51,6 +51,7 @@ fn emits_deterministic_bit_identical_artifacts_to_memfs() -> TestResult {
         design_name: "lox_turbopump_assembly",
         packages: &fix_a.packages,
         linked: &fix_a.linked,
+        parts: &bolts(),
         solved_params: &fix_a.solved_params,
         wat_functions: &fix_a.wat_functions,
     };
@@ -58,6 +59,7 @@ fn emits_deterministic_bit_identical_artifacts_to_memfs() -> TestResult {
         design_name: "lox_turbopump_assembly",
         packages: &fix_b.packages,
         linked: &fix_b.linked,
+        parts: &bolts(),
         solved_params: &fix_b.solved_params,
         wat_functions: &fix_b.wat_functions,
     };
@@ -126,63 +128,38 @@ fn emits_deterministic_bit_identical_artifacts_to_memfs() -> TestResult {
     Ok(())
 }
 
+fn bolts() -> Vec<BomLine> {
+    let line = |number, name: &str, qty, material: &str| BomLine {
+        number,
+        name: name.to_owned(),
+        qty,
+        material: material.to_owned(),
+        bodies: vec![format!("Pump.{number}")],
+    };
+    vec![line(1, "Bearing housing, left", 1, "G25"), line(2, "Hex bolt M8x30", 48, "8.8")]
+}
+
 #[test]
-fn bom_folds_48_bolts_and_64_caps_accurately() -> TestResult {
+fn the_parts_list_writes_the_lines_it_is_given() -> TestResult {
     let fix = build_fixture(false)?;
-    let lines = aggregate_bom(&fix.linked.folded_bodies);
-    check(lines.len() == 4, "expected 4 folded BOM lines")?;
-
-    let bolt_line = lines
-        .iter()
-        .find(|line| line.representative_name == "flange_bolt_00")
-        .ok_or("missing flange_bolt_00 BOM line")?;
-    check(bolt_line.qty == 48, "expected 48 flange bolts folded to 1 line")?;
-    check(
-        bolt_line.packages == vec!["turbopump".to_owned()],
-        "unexpected bolt package list",
-    )?;
-
-    let cap_line = lines
-        .iter()
-        .find(|line| line.representative_name == "c_decouple_00")
-        .ok_or("missing c_decouple_00 BOM line")?;
-    check(cap_line.qty == 64, "expected 64 decoupling caps folded to 1 line")?;
-
-    let registry = EmitRegistry::with_builtins();
     let input = EmitInput {
         design_name: "lox_turbopump_assembly",
         packages: &fix.packages,
         linked: &fix.linked,
+        parts: &bolts(),
         solved_params: &fix.solved_params,
         wat_functions: &fix.wat_functions,
     };
     let mut fs = MemFs::new();
-    let _set = registry.emit_to_fs(&[ViewKind::Bom], &input, &mut fs, "")?;
-
+    let _set = EmitRegistry::with_builtins().emit_to_fs(&[ViewKind::Bom], &input, &mut fs, "")?;
     let csv = String::from_utf8(fs.read("bom/bom.csv")?)?;
     check(
-        csv.starts_with("body_digest,representative_name,qty,packages\n"),
-        "unexpected CSV header",
+        csv == "number,name,qty,material,bodies\n1,\"Bearing housing, left\",1,G25,Pump.1\n2,Hex bolt M8x30,48,8.8,Pump.2\n",
+        &csv,
     )?;
-    check(
-        csv.contains(",flange_bolt_00,48,turbopump\n"),
-        "CSV missing folded 48 flange bolts",
-    )?;
-    check(
-        csv.contains(",c_decouple_00,64,flight_controller_pcb\n"),
-        "CSV missing folded 64 decoupling caps",
-    )?;
-
     let json = String::from_utf8(fs.read("bom/bom.json")?)?;
-    check(
-        json.contains("\"total_instances\": 114"),
-        "JSON missing total_instances 114",
-    )?;
-    check(
-        json.contains("\"folded_duplicates\": 110"),
-        "JSON missing folded_duplicates 110",
-    )?;
-    Ok(())
+    check(json.contains("\"total_instances\": 49"), &json)?;
+    check(json.contains("\"unique_lines\": 2"), &json)
 }
 
 #[test]
@@ -193,6 +170,7 @@ fn dossier_and_wat_contain_complete_engineering_outputs() -> TestResult {
         design_name: "lox_turbopump_assembly",
         packages: &fix.packages,
         linked: &fix.linked,
+        parts: &bolts(),
         solved_params: &fix.solved_params,
         wat_functions: &fix.wat_functions,
     };
@@ -249,6 +227,7 @@ fn rejects_unregistered_views_bad_paths_and_invalid_wat_inputs() -> TestResult {
         design_name: "lox_turbopump_assembly",
         packages: &fix.packages,
         linked: &fix.linked,
+        parts: &bolts(),
         solved_params: &fix.solved_params,
         wat_functions: &fix.wat_functions,
     };
@@ -302,6 +281,7 @@ fn rejects_unregistered_views_bad_paths_and_invalid_wat_inputs() -> TestResult {
         design_name: "lox_turbopump_assembly",
         packages: &fix.packages,
         linked: &fix.linked,
+        parts: &bolts(),
         solved_params: &bad_params,
         wat_functions: &[],
     };
@@ -323,6 +303,7 @@ fn rejects_unregistered_views_bad_paths_and_invalid_wat_inputs() -> TestResult {
         design_name: "lox_turbopump_assembly",
         packages: &fix.packages,
         linked: &fix.linked,
+        parts: &bolts(),
         solved_params: &nan_params,
         wat_functions: &[],
     };
@@ -343,6 +324,7 @@ fn rejects_unregistered_views_bad_paths_and_invalid_wat_inputs() -> TestResult {
         design_name: "lox_turbopump_assembly",
         packages: &fix.packages,
         linked: &fix.linked,
+        parts: &bolts(),
         solved_params: &[],
         wat_functions: &oob_fns,
     };

@@ -179,14 +179,16 @@ pub struct EmitInput<'a> {
     pub design_name: &'a str,
     pub packages: &'a [PackageSummary],
     pub linked: &'a LinkedOutput,
+    pub parts: &'a [BomLine],
     pub solved_params: &'a [SolvedParam],
     pub wat_functions: &'a [WatFunction],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BomLine {
-    pub body_digest: Digest,
-    pub representative_name: String,
+    pub number: usize,
+    pub name: String,
     pub qty: usize,
-    pub packages: Vec<String>,
+    pub material: String,
+    pub bodies: Vec<String>,
 }

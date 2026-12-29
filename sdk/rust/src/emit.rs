@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use arc_compiler::air::{Digest, EffectProvide, SemVer};
 use arc_compiler::check::compile_unit;
-use arc_paper::drawn;
-use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, ViewKind};
-use arc_compiler::link::{WorkspacePolicy, link_units};
+use arc_paper::{drawn, parts_list};
+use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, SolvedParam, ViewKind};
+use arc_compiler::link::{WorkspacePolicy, link_machine, link_units};
+use arc_kernel::units::Dims;
 use arc_cad::mcad::{skins, write_solids};
 use arc_machine::{Machine, machine};
 use arc_sys::fs::Fs;
@@ -86,6 +87,37 @@ fn ambient_emit_policy(needs: &[String], provides: &[(String, String)]) -> Works
     }
 }
 
+#[must_use]
+pub fn sizes(machine: &Machine) -> Vec<SolvedParam> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for node in machine.design.root.walk() {
+        for fact in node.facts.iter().filter(|fact| !fact.hidden) {
+            let Some(size) = fact.value.number().filter(|size| size.base.is_finite()) else {
+                continue;
+            };
+            let [length, mass, time, heat, angle] = size.dims;
+            let plain = |name: &str| {
+                name.replace(|letter: char| !letter.is_ascii_alphanumeric(), "_").to_ascii_lowercase()
+            };
+            let own = format!("{}.{}", node.path, fact.name);
+            let mut name = own.clone();
+            let mut turn = 2_usize;
+            while !seen.insert(plain(&name)) {
+                name = format!("{own}.{turn}");
+                turn = turn.saturating_add(1);
+            }
+            out.push(SolvedParam {
+                name,
+                value: size.base,
+                unit: size.unit.clone().unwrap_or_default(),
+                dims: Dims([length, mass, time, 0, heat, 0, 0, angle]),
+            });
+        }
+    }
+    out
+}
+
 fn shaped(
     name: &str,
     machine: Machine,
@@ -142,7 +174,17 @@ pub(crate) fn run_emit_views<F: Fs>(
     let unit = compile_unit(name, SemVer::new(0, 1, 0), &[(file_name.as_str(), source)])?;
     let unit_bytes = unit.packet.bytes.clone();
     let policy = ambient_emit_policy(&unit.checked.needs, &unit.checked.provides);
-    let linked = link_units(&[unit_bytes.as_slice()], &policy)?;
+    let read = |path: &str| {
+        if path == file_name {
+            return Some(source.to_owned());
+        }
+        String::from_utf8(fs.read(path).ok()?).ok()
+    };
+    let solved = machine(&file_name, &read, None);
+    let pack = solved.as_ref().ok().map(Machine::pack);
+    let linked = link_machine(&[unit_bytes.as_slice()], &policy, pack)?;
+    let parts = solved.as_ref().map(parts_list).unwrap_or_default();
+    let sizes = solved.as_ref().map(sizes).unwrap_or_default();
 
     let pkg_summary = PackageSummary {
         name: name.to_owned(),
@@ -154,7 +196,8 @@ pub(crate) fn run_emit_views<F: Fs>(
         design_name: name,
         packages: &[pkg_summary],
         linked: &linked,
-        solved_params: &[],
+        parts: &parts,
+        solved_params: &sizes,
         wat_functions: &[],
     };
 
@@ -162,13 +205,7 @@ pub(crate) fn run_emit_views<F: Fs>(
     let mut seen = BTreeSet::new();
     let mut artifacts = Vec::new();
     let made: BTreeMap<EmitView, Vec<u8>> = if views.iter().any(|view| core_view_kind(*view).is_none()) {
-        let read = |path: &str| {
-            if path == file_name {
-                return Some(source.to_owned());
-            }
-            String::from_utf8(fs.read(path).ok()?).ok()
-        };
-        shaped(name, machine(&file_name, &read, None)?, views)?
+        shaped(name, solved?, views)?
     } else {
         BTreeMap::new()
     };

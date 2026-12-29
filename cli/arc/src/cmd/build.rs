@@ -4,8 +4,9 @@ use arc_compiler::air::SemVer;
 use arc_compiler::lint::{LintConfig, lint_named_file};
 use arc_sys::io::Severity;
 use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, ViewKind};
-use arc_compiler::link::{WorkspacePolicy, link_units};
+use arc_compiler::link::{WorkspacePolicy, link_machine};
 use arc_cad::mcad::SOLID_FORMATS;
+use arc_machine::{Machine, MachineError};
 use arc_sys::fs::Fs;
 
 use crate::args::{BuildArgs, GlobalOpts};
@@ -121,7 +122,17 @@ pub fn cmd_build(
     let pkg = pkg_name_from_path(&file);
     let unit = compile_file(fs, &pkg, &file, &source)?;
     let unit_bytes = unit.packet.bytes.clone();
-    let linked = link_units(&[unit_bytes.as_slice()], &WorkspacePolicy::default())?;
+    let solved = crate::sheet::machine(fs, &file);
+    if emit_list.iter().any(|t| t == "bom")
+        && let Err(DriveError::Machine(why)) = &solved
+        && !matches!(why, MachineError::Empty(_))
+    {
+        return Err(DriveError::Refused(format!("no parts list: {why}")));
+    }
+    let pack = solved.as_ref().ok().map(Machine::pack);
+    let linked = link_machine(&[unit_bytes.as_slice()], &WorkspacePolicy::default(), pack)?;
+    let parts = solved.as_ref().map(arc_paper::parts_list).unwrap_or_default();
+    let sizes = solved.as_ref().map(arc_sdk::sizes).unwrap_or_default();
 
     let writes_sheet = emit_list.iter().any(|t| is_sheet_target(t));
     let warnings = if release || writes_sheet {
@@ -143,11 +154,13 @@ pub fn cmd_build(
         design_name: &pkg,
         packages: &[pkg_summary],
         linked: &linked,
-        solved_params: &[],
+        parts: &parts,
+        solved_params: &sizes,
         wat_functions: &[],
     };
 
     let mut notes: Vec<String> = Vec::new();
+    let unsolved = solved.as_ref().err().map(|why| format!("{why}: the parts list is empty and the digest covers the source only"));
     let mut written: Vec<(String, usize, String)> = Vec::new();
     let mut record = |fs_ref: &mut dyn Fs, name: &str, bytes: &[u8]| -> Result<(), DriveError> {
         let dest = join_path(out_dir, name);
@@ -311,7 +324,7 @@ pub fn cmd_build(
         let short = dig.get(..12).unwrap_or(&dig);
         let _w = writeln!(&mut out, "  {p} ({len} bytes, blake3:{short})");
     }
-    for note in notes {
+    for note in notes.into_iter().chain(unsolved) {
         let _w = writeln!(&mut out, "  note: {note}");
     }
     let mut errs = String::new();

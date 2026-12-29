@@ -71,6 +71,34 @@ fn two_designs_give_two_files_in_every_solid_format() {
 }
 
 #[test]
+fn the_parts_list_and_the_digest_come_from_the_solved_machine() {
+    let mut fs = shop();
+    let holder = |bore: u32| {
+        format!("use shapes.{{Holder}}\n\npub part Cell() {{\n    left = Holder(bore: {bore} mm)\n    right = Holder(bore: {bore} mm)\n    join right on left\n}}\n")
+    };
+    let shapes = "use std.mcad.shape.{block}\n\npub part Holder(bore: Length = 20 mm) {\n    name = \"Holder\"\n    material = \"C45\"\n    base = block(60 mm, bore, 20 mm)\n}\n";
+    assert!(fs.write_atomic("shapes.arcl", shapes.as_bytes()).is_ok());
+    let mut said = Vec::new();
+    for (at, bore) in [("a", 20), ("b", 24), ("c", 20)] {
+        assert!(fs.write_atomic("cell.arcl", holder(bore).as_bytes()).is_ok());
+        let out = run_cli(&args(&["build", "cell.arcl", "--emit", "ir,bom,wat,dossier", "-o", at]), &mut fs);
+        assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
+        let digest = out.stdout.lines().find_map(|line| line.split("world_digest=").nth(1));
+        said.push(digest.unwrap_or_default().to_owned());
+    }
+    let read = |path: &str| String::from_utf8_lossy(&fs.read(path).unwrap_or_default()).into_owned();
+    let csv = read("a/bom/bom.csv");
+    assert!(csv.contains("1,Holder,2,C45,"), "{csv}");
+    assert!(read("a/bom/bom.json").contains("\"total_instances\": 2"));
+    for file in ["ir/design.air", "wasm/design.wat", "doc/dossier.md", "bom/bom.json"] {
+        assert_ne!(read(&format!("a/{file}")), read(&format!("b/{file}")), "{file}");
+        assert_eq!(read(&format!("a/{file}")), read(&format!("c/{file}")), "{file}");
+    }
+    assert_eq!(said.first(), said.get(2));
+    assert_ne!(said.first(), said.get(1));
+}
+
+#[test]
 fn a_design_with_no_solid_says_so_and_writes_nothing() {
     let mut fs = shop();
     for format in SOLID_FORMATS {

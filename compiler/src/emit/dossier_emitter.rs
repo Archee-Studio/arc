@@ -1,6 +1,5 @@
 use crate::air::PortDomain;
 
-use crate::emit::bom_emitter::aggregate_bom;
 use crate::emit::error::EmitError;
 use crate::emit::format::{format_canonical_f64, format_dims};
 use crate::emit::registry::ViewEmitter;
@@ -102,7 +101,6 @@ fn render_dossier_md(input: &EmitInput<'_>) -> String {
     }
 
     let m = &input.linked.metrics;
-    let lines = aggregate_bom(&input.linked.folded_bodies);
     out.push_str("## ICF Deduplication\n\n");
     out.push_str(&format!(
         "- Total Body Instances: `{}`\n",
@@ -116,17 +114,16 @@ fn render_dossier_md(input: &EmitInput<'_>) -> String {
         "- Folded Duplicates Saved: `{}`\n",
         m.folded_duplicates
     ));
-    if !lines.is_empty() {
-        out.push('\n');
-        out.push_str("| Representative | Qty | Packages | Body Digest |\n");
+    out.push_str("\n## Parts\n\n");
+    if input.parts.is_empty() {
+        out.push_str("_No solid parts._\n");
+    } else {
+        out.push_str("| No | Name | Qty | Material |\n");
         out.push_str("| --- | --- | --- | --- |\n");
-        for line in &lines {
+        for line in input.parts {
             out.push_str(&format!(
-                "| `{}` | `{}` | `{}` | `{}` |\n",
-                line.representative_name,
-                line.qty,
-                line.packages.join(", "),
-                line.body_digest
+                "| {} | {} | {} | {} |\n",
+                line.number, line.name, line.qty, line.material
             ));
         }
     }

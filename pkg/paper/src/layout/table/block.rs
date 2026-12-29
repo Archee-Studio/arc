@@ -1,5 +1,6 @@
 mod mark;
 
+use arc_compiler::emit::BomLine;
 use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Shape, V3};
 
@@ -253,6 +254,29 @@ pub(crate) fn list<'d>(root: &'d Node, bodies: &[Body]) -> (Vec<Row<'d>>, Vec<Ta
     }
     let rows = rows.into_iter().map(|(.., row)| row).collect();
     (rows, tags, lost)
+}
+
+pub(crate) fn parts(root: &Node, bodies: &[Body]) -> Vec<BomLine> {
+    let (rows, tags, _) = list(root, bodies);
+    rows.into_iter()
+        .zip(tags)
+        .enumerate()
+        .map(|(index, (row, tag))| {
+            let paths = tag.bodies.iter().filter_map(|body| bodies.get(*body));
+            let paths: Vec<String> = paths.map(|body| body.path.clone()).collect();
+            let above = || root.stated(paths.first()?, "material");
+            BomLine {
+                number: index + 1,
+                name: row.name,
+                qty: row.count,
+                material: Some(row.material)
+                    .filter(|own| !own.is_empty())
+                    .or_else(above)
+                    .unwrap_or_default(),
+                bodies: paths,
+            }
+        })
+        .collect()
 }
 
 fn asked(order: &mut Order<'_>) -> Vec<Vec<String>> {
