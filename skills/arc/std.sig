@@ -1,4 +1,4 @@
-# arc-dev gen-sig std (2578 symbols) @generated
+# arc-dev gen-sig std (2589 symbols) @generated
 # query: rg -i 'WORD' skills/arc/std.sig
 std.bim.structure.Level(name: Text = "L1", elevation: Length = 0 m, floor_to_floor: Length = 3.6 m)
 std.bim.structure.StructuralBay(span_x: Length = 6 m, span_y: Length = 6 m, dead_load: Pressure = 4.5 kPa, live_load: Pressure = 2.5 kPa, load_factor_dead: Ratio = 1.2, load_factor_live: Ratio = 1.6)
@@ -2306,6 +2306,13 @@ std.norms.tcvn.welds_castings.tcvn_1656_draft_angle_ok(draft: Angle, wall_height
 std.norms.tcvn.welds_castings.tcvn_1691_throat_below_leg(leg_h: Length in 3 mm..25 mm) per tcvn_1691_1975.clause("3.2")
 std.norms.tcvn.welds_castings.tcvn_1656_steel_shrinks_more_than_iron(nominal: Length in 10 mm..1000 mm) per tcvn_1656_1975.clause("2.1")
 std.norms.tcvn.welds_castings.TcvnWeldsAndCastingsSpec per tcvn_1691_1975.clause("3.2")
+std.paper.drafting.Line(name: Text, colour: Count, width: Length, dash: List<Length> = [])
+std.paper.drafting.Standard(code: Text, projection: Text, decimal: Text, general: Text, margins: List<Length>, hatch: List<Length>, text: Length, arrow: Length, pitch: Length, outline: Line, hidden: Line, centre: Line, thin: Line, hatching: Line, size: Line, letters: Line, frame: Line)
+std.paper.drafting.Drafting
+std.paper.drafting.drafting() -> Standard
+std.paper.drafting.Iso: Drafting
+std.paper.drafting.Tcvn: Drafting
+std.paper.drafting.Asme: Drafting
 std.paper.sheet.Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", projection: Text = "", units: Text = "", views: List<Text> = [], aux: List<Aux> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, margins: Margins = Margins {}, zones: Bool = false, picture: Bool = false, title: Title = Title {}, corner: List<Text> = [], heading: Text = "", tables: List<Table> = [], tolerance_table: Text = "", iso2768: Text = "", notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", finish: Text = "", edges: List<Length> = [], accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, phantom: Bool = true, thru: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Bool = false, mend: Bool = true, circles: List<Length> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, section_path: List<List<Length>> = [], half: Text = "", short: List<List<Length>> = [], open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false)
 std.paper.sheet.Margins(left: Length = 10 mm, top: Length = 10 mm, right: Length = 10 mm, bottom: Length = 10 mm)
 std.paper.sheet.Aux(of: Text = "", whole: Bool = false, moved: Bool = false)
@@ -2322,6 +2329,10 @@ std.paper.sheet.Open(of: Text = "", mode: Text = "", view: Text = "", half: Text
 std.paper.sheet.Medium(of: Text = "", kind: Text = "", mode: Text = "", low: Length = 0 mm, high: Length = 0 mm, views: List<Text> = [])
 std.paper.sheet.SheetOf(of: Text, accuracy: Text = "")
 std.paper.sheet.Split(split: List<Text> = [])
+std.paper.Paper(size: Text = "", standard: Text = "", language: Text = "en", scale: Ratio = 1, title: List<List<Text>> = [], views: List<View> = [], marks: List<Mark> = [], tables: List<Table> = [], notes: List<Text> = [])
+std.paper.View(of: Text = "", from: Text = "", cut: List<Text> = [], scale: Ratio = 0, paper: Text = "", at: Length = 0 mm, r: Length = 0 mm, outline: List<List<Length>> = [], whole: List<Text> = [])
+std.paper.Mark(of: Text = "", face: Text = "", faces: List<Text> = [], datum: Text = "", tolerance: Text = "", value: Length = 0 mm, to: Text = "", ra: Ratio = 0, rz: Ratio = 0, machined: Bool = false, sizes: List<Text> = [], diameter: Text = "", form: Text = "", medium: Text = "", low: Length = 0 mm, high: Length = 0 mm, view: Text = "", side: Text = "")
+std.paper.Table(place: Text, title: Text = "", widths: List<Length> = [], row: Length = 7 mm, rows: List<List<Text>> = [])
 std.physics.body.BodyKind {Rigid, Deformable, Cloth, Fluid}
 std.physics.body.Constitutive
 std.physics.body.ContinuumBody(kind: BodyKind = .Rigid, mass: Mass = 1 kg, youngs_modulus: Pressure = 205 GPa, poisson: Ratio = 0.29, yield_strength: Pressure = 360 MPa, density: Density = 7850 kg/m3, damping: Ratio = 0.02)
