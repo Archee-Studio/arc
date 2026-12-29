@@ -351,8 +351,12 @@ pub(crate) fn apply(
             half_t,
             r_out: split.r_out,
         };
+        let facing = split.slit.map(|way| way.dot(toward));
+        if facing.is_some_and(|facing| facing > FACING) {
+            continue;
+        }
         strip_cut_ticks(sight, split, &frame, strokes, traces);
-        if split.slit.is_some_and(|way| way.dot(toward) < FACING) {
+        if facing.is_some_and(|facing| facing > -FACING) {
             continue;
         }
         if emitted

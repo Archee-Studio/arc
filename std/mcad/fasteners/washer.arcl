@@ -266,11 +266,11 @@ pub part spring_washer(size: WasherSize, standard: Text = "DIN 127") {
     cad = Cad { whole: true }
     let lean = thick / 2 + 0.1 mm
     let rise = lean
-    let half = 0.2 * thick
+    let half = 0.45 * thick
     ring = tube(d: d, bore: bore, length: thick, cad: Cad { split: true })
     split = cut(extrude(cad: Cad { dims: false }, outline: [[lean, -rise - half], [lean, half - rise], [-lean, rise + half], [-lean, rise - half]], length: (d - bore) / 2 + min(bore / 4, 1 mm)))
     join split in ring.side {
         at = thick / 2
-        around = 90 deg
+        around = 0 deg
     }
 }
