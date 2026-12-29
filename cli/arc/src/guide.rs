@@ -3,7 +3,7 @@ use crate::error::DriveError;
 pub fn explain_code(code: &str) -> Result<&'static str, DriveError> {
     match code {
         "ARC-L002" => Ok("ARC-L002 UnsettledAssumption\nAn `assumed` origin is acceptable during exploration but blocked under `--strict-release` and `--strict-assumptions`.\nFix: replace `per assumed(\"...\")` with `per given(\"...\")`, `per measured(\"...\")`, or a dated `per` citation, or run `arc check --fix --binding NAME --origin ORIGIN`."),
-        "ARC-L003" => Ok("ARC-L003 UndatedNormCitation\nNormative `per` citations must include an explicit edition year (first-class packs: ISO, TCVN, ASME, IEC).\nFix: run `arc check --fix --body ISO --code 286-2 --edition 2010` (or ASME, TCVN, IEC, IPC)."),
+        "ARC-L003" => Ok("ARC-L003 UndatedNormCitation\nNormative `per` citations must include an explicit edition year (first-class packs: ISO, TCVN, ASME, IEC).\nFix: run `arc check --fix --body ISO --code 286-2 --edition 2010` (or ASME, TCVN, IEC)."),
         "ARC-L004" => Ok("ARC-L004 UnusedPrivateBinding\nA local `let` binding is never referenced in its enclosing scope.\nFix: remove the binding, prefix it with `_`, or use it in a `require` or a port."),
         "ARC-L005" => Ok("ARC-L005 DuplicateConnection\nThe same port pair is connected more than once inside a part.\nFix: keep a single `join a, b` statement."),
         "ARC-L006" => Ok("ARC-L006 UnconstrainedSolveVar\nA field without a value is an unknown, and no `require` names it.\nFix: add the `require` that determines it, or give the field a value."),
@@ -13,152 +13,81 @@ pub fn explain_code(code: &str) -> Result<&'static str, DriveError> {
     }
 }
 
+const START: &str = "\
+Arc turns an .arcl file into a drawing, a solid and checks.
+
+Start with a complete part you can copy:
+  arc guide part      one part with its drawing, and the inputs of every shape, join and view
+
+Then:
+  arc check part.arcl
+  arc build part.arcl --release --emit png,pdf,step -o out
+  arc test part.arcl
+
+More:
+  arc guide syntax    the language: words, rules, unknowns, tests, layers, packages
+  arc guide units     quantities, tolerances and fits
+  arc guide per       where a number comes from
+  arc guide cli       commands, exit codes, agent tools
+  arc guide formats   files Arc writes and reads
+  arc guide known     what is wrong or incomplete
+  arc guide full      the agent skill
+";
+
+const PART: &str = include_str!("../../../docs/first-drawing.md");
+const CLI: &str = include_str!("../../../docs/cli.md");
+const FORMATS: &str = include_str!("../../../docs/formats.md");
+const KNOWN: &str = include_str!("../../../docs/known.md");
+
+const SYNTAX: &str = concat!(
+    include_str!("../../../docs/language.md"),
+    "\n## Formatting\n\n",
+    "`arc fmt` writes one entry per line, newline-separated (Option B), without trailing commas.\n",
+    "`bore#anchor` names a face or an axis by its TopoId, which survives a change of size.\n",
+);
+
+const UNITS: &str = "\
+Quantities:   40 mm, 28 MPa, 42 kg/s, 3351 rad/s, 90.19 K, 2450 Nm, 30 deg
+Units:        m/s, kg/s, W/m^2, m^(1/2)
+Ranges:       38..46 kg/s, 2 mm..=12 mm
+Tolerances:   40 mm +- 0.05 mm, 40 mm (+0.05 mm / -0.02 mm)
+Fits:         40 mm @ H7, 40 mm @ H7/k6 per \"ISO 286-2:2010#Table-1\"
+Own unit:     type SpringRate = 1 N / 1 mm
+
+Types: Length, Area, Angle, Mass, Force, Pressure, Stress, Power, Temp, MassFlow, AngularVelocity,
+Ratio, Count, Text, Bool, List<T>.
+
+Every dimension is exact, and the radian counts: torque (Nm) is energy (J) per radian.
+  tip speed     0.5 * d * omega / (1 rad)
+  shaft shear   16 * t * (1 rad) / (pi * d^3)
+Temperatures in degC can be subtracted, not added.
+";
+
+const PER: &str = "\
+Where a number comes from. `per` follows a value, a rule or a declaration.
+
+  per given(\"customer, rev 4\")            an input from outside
+  per measured(\"rig 12\", n: 5)            a measurement
+  per assumed(\"until the first test\")     a guess (ARC-L002)
+  per \"ISO 286-2:2010#Table-1\"            a clause of a standard, with its year (ARC-L003)
+
+Standards in std/norms: ISO, TCVN, ASME, IEC. Others such as DIN, EN and NASA-STD can be cited too.
+
+`arc check --strict-release` and `arc test --strict-assumptions` refuse guesses and citations without a year.
+Add a year:       arc check FILE --fix --body ISO --code 286-2 --edition 2010
+Settle a guess:   arc check FILE --fix --binding NAME --origin ORIGIN
+";
+
 pub fn guide_topic(topic: Option<&str>) -> Result<&'static str, DriveError> {
     match topic.unwrap_or("list") {
-        "list" => Ok(concat!(
-            "Arc built-in guides (`arc guide <TOPIC>`):\n",
-            "  cli      Subcommands, global flags, package workflow, and exit codes\n",
-            "  syntax   .arcl: 23 words, operators, rules, tests, layers\n",
-            "  units    SI-8 dimensions, unit expressions, tolerances, ranges, and fits\n",
-            "  formats  engineering format atlas and import/export/emit model\n",
-            "  per      Provenance origins and first-class norm packs (ISO/TCVN/ASME/IEC)\n",
-            "  index pipeline paper std solvers quick full   agent pages\n",
-        )),
-        "cli" => Ok(concat!(
-            "arc 0.1.0 CLI Guide\n\n",
-            "Everyday workflow:\n",
-            "  arc new my_part [--lib|--workspace] [--name PKG]\n",
-            "  arc check [PATH...] [--strict-release] [--package-check] [--explain CODE] [--ratchet FILE]\n",
-            "  arc check PATH... --fix [--dry-run] --body B --code C --edition YEAR | --binding N --origin O\n",
-            "  arc test [PATH...] [--filter STR] [--seed N] [--replay TOKEN] [-x]\n",
-            "           [--export-lean DIR] [--strict-assumptions] [--fea] [--steps N] [--clearance-mm X] [--max-bodies N]\n",
-            "  arc build [PATH] [--emit LIST] [-o DIR] [--release] [--into FILE] [--focus QUERY] [--focus-width PX]\n",
-            "  arc build UNITS... --emit air [-o OUT.air]\n",
-            "  arc run [FILE] [--port N] [--knobs DIR]\n",
-            "  arc diff <BEFORE.arcl> <AFTER.arcl> [--strict] [--json]\n",
-            "  arc show [PATH...] [--deps] [--ports] [--assumptions] [--outline] [--docs]\n",
-            "  arc show <SYM> [PATH] [--sig] [--ports] [--provenance] [--callers] [--docs]\n",
-            "  arc fmt [PATH...] [--check]\n",
-            "  arc import <FILE> [-o OUT.arcl] [--dry-run] [--report]\n",
-            "  arc pkg lock|why|info [PATH] [TARGET]\n\n",
-            "Hidden (`arc --help-all`):\n",
-            "  arc guide [TOPIC|list] | arc lsp [--stdio] | arc mcp [--stdio]\n",
-            "  arc cache stat|prune [--max-gb N] [--dry-run]\n",
-            "  arc-dev gen-sig <std|pkg|kits> [--root DIR] [--out PATH]\n\n",
-            "Standard library (`std/`) layout (5 domains):\n",
-            "  core, env, mcad, cam, paper\n\n",
-            "First-class norm packs (`std/norms/`):\n",
-            "  iso (ISO, ISO/TS, ISO/TR), tcvn (TCVN, QCVN), asme (ASME), iec (IEC)\n\n",
-            "First-party hardware kits (`std/kits/gearbox/`):\n",
-            "  calc, shafts, housing, sheet (pure .arcl, zero Rust, grants: [])\n\n",
-            "Package/layer model (Terraform-style):\n",
-            "  workspace.arcl declares members and root-approved `grants`.\n",
-            "  package.arcl declares name, version, deps, and requested `grants`.\n",
-            "  `arc pkg lock` writes digest-locked arc.lock (--locked/--frozen verify).\n\n",
-            "Exit codes: 0 ok, 1 compiler/lint/fmt-drift/test/proof failure, 2 usage/IO/lockfile error.\n",
-        )),
-        "syntax" => Ok(concat!(
-            "arc 0.1.0 Syntax Guide\n\n",
-            "23 words:\n",
-            "  Files (2):         use, pub\n",
-            "  Declarations (6):  part, fn, type, enum, trait, layer\n",
-            "  Values, links (2): let, join\n",
-            "  Rules, needs (4):  require, needs, provide, test\n",
-            "  Choices (6):       if, else, match, for, in, self\n",
-            "  Sources (3):       per, true, false\n",
-            "  `port` stays until the ports move into parts.\n\n",
-            "Operators:\n",
-            "  Logic/cmp: &&  ||  !  ==  !=  <  <=  >  >=\n",
-            "  Math:      +  -  *  /  ^\n",
-            "  Ranges/fn: ..  ..=  ->  =>  |>\n",
-            "  Physical:  @ (fit)  +- (tolerance)  # (`bore#anchor`, a TopoId)\n",
-            "  Punctuation: % (percent tol/mod), = (binding/default)\n\n",
-            "One word for every rule:\n",
-            "  `require` after a header   what the caller must give\n",
-            "  `require` with `result`    what the part or fn promises\n",
-            "  `require` in a body        what must hold there\n",
-            "  `type Wall = Length require self >= 2 mm`\n",
-            "  `x: Length in 1 mm..9 mm`  a field without a value is an unknown\n",
-            "  `test \"grows\" (x: Length in 1 mm..9 mm) { ... }` runs on generated input\n\n",
-            "Joins:\n",
-            "  `join a, b`, `join a on host`, `join a in host`, `join self.inlet, self.outlet`\n\n",
-            "Formatting (Option B, newline-separated):\n",
-            "  `arc fmt` emits block entries (manifests, ports, enums, traits, layers,\n",
-            "  match arms, part members, test statements) one per line with no trailing commas.\n",
-            "  Doc comments use `///` and are surfaced by `arc show --docs`.\n\n",
-            "Terraform-style package & layer model:\n",
-            "  workspace.arcl lists members + approved grants; package.arcl lists deps + grants.\n",
-            "  trait FluidEnv { ... } defines a capability interface.\n",
-            "  layer Water20C: FluidEnv { ... } provides a concrete digest-pinned implementation.\n",
-            "  part P(...) needs { FluidEnv } reads FluidEnv.density; a caller lists the same needs or\n",
-            "  chooses with provide { Water20C } { P(...) }. The nearest choice wins.\n",
-            "  `arc build --emit air` resolves unique providers and folds identical bodies (ICF).\n",
-            "  `std/` layout (5 domains): core, env, mcad, cam, paper.\n",
-            "  First-class norm packs: std/norms/{iso,tcvn,asme,iec}.\n\n",
-            "Example:\n",
-            "  use std.ports.{Duct, Rotational}\n",
-            "  pub type Wall = Length require self >= 2.0 mm\n",
-            "  pub enum SealType {\n",
-            "    Labyrinth\n",
-            "    MechanicalFace\n",
-            "  }\n",
-            "  /// Cryogenic isolation valve.\n",
-            "  pub part Valve(p: Pressure = 10 MPa per given(\"spec\")) needs { FluidEnv } {\n",
-            "    port inlet: Duct(p, flow, 90 K)\n",
-            "    port outlet: Duct(p, flow, 90 K)\n",
-            "    t: Wall in 2 mm..=12 mm\n",
-            "    require p * r / t == 690 MPa\n",
-            "    join inlet, outlet\n",
-            "  }\n",
-        )),
-        "units" => Ok(concat!(
-            "arc 0.1.0 SI-8 Units Guide\n\n",
-            "Dimensions: [L, M, T, I, Theta, N, J, angle] (fixed-point DIM_STEP = 6)\n",
-            "Type aliases accept PascalCase and lowercase: Length/length, MassFlow/mass_flow,\n",
-            "  Pressure/pressure, Stress/stress, AngularVelocity/angular_velocity, Temp/temp.\n",
-            "Custom units: type SpringRate = 1 N / 1 mm\n",
-            "Examples: 40 mm, 28 MPa, 42 kg/s, 3351 rad/s, 90.19 K, 2450 Nm, 500 kHz, 4.7 uH\n",
-            "Unit expressions: m/s, kg/s, W/m^2, m^(1/2)\n",
-            "Ranges: 38..46 kg/s, 2 mm..=12 mm\n",
-            "Tolerances: 40 mm +- 0.05 mm, 4.7 uH +- 10%\n",
-            "Asymmetric tolerances: 40 mm (+0.05 mm / -0.02 mm)\n",
-            "ISO Fits: 40 mm @ H7/k6 per \"ISO 286-2:2010#Table-1\"\n",
-        )),
-        "formats" => Ok(concat!(
-            "arc 0.1.0 Formats Guide (import / into / emit)\n\n",
-            "Three-verb model:\n",
-            "  import  (`arc import`)       external file -> .arcl with explicit ImportReport (--dry-run summarizes)\n",
-            "  into    (`arc build --into`) write or update one external file, format from its name\n",
-            "  emit    (`arc build --emit`) deterministic BLAKE3-stamped views from solved .air\n\n",
-            "Shipped `arc build --emit` targets:\n",
-            "  Core: ir (.air), bom (.csv/.json), dossier|doc (.md/.json), typst (.typ), latex (.tex), wat|wasm (.wat)\n",
-            "  3D:   stl, obj, glb, step, iges, 3mf, ply\n",
-            "  2D:   svg, dxf, dwg, pdf, png\n\n",
-            "Shipped `arc import` formats:\n",
-            "  STEP (.step/.stp), IGES (.igs/.iges), 3MF (.3mf), PLY (.ply), XYZ (.xyz)\n\n",
-            "Shipped `arc build --into` formats:\n",
-            "  STEP (.step/.stp), IGES (.igs/.iges), 3MF (.3mf), PLY (.ply)\n",
-        )),
-        "per" => Ok(concat!(
-            "arc 0.1.0 Provenance (`per`) Guide\n\n",
-            "Four origins:\n",
-            "  per given(\"source\")       external design input\n",
-            "  per measured(\"report\")    bench or CMM measurement\n",
-            "  per assumed(\"rationale\")  temporary assumption (ARC-L002)\n",
-            "  per \"BODY CODE:YEAR#CL\"    dated normative citation (RFC 5141 / W3C PROV)\n",
-            "  per mod.clause(\"CL\")       typed NormRef expression\n\n",
-            "First-class norm packs (`std/norms/`):\n",
-            "  ISO   std/norms/iso   e.g. \"ISO 286-2:2010#Table-1\"  (aliases: ISO/TS, ISO/TR)\n",
-            "  TCVN  std/norms/tcvn  e.g. \"TCVN 2261:1977#4\"        (alias: QCVN)\n",
-            "  ASME  std/norms/asme  e.g. \"ASME Y14.5:2018#3\"\n",
-            "  IEC   std/norms/iec   e.g. \"IEC 60034-1:2022#4\"\n",
-            "Other bodies (DIN, EN, GB/T, NASA-STD) also parse validly as non-first-class refs.\n\n",
-            "Release gates:\n",
-            "  --strict-release (check) and --strict-assumptions (test) reject\n",
-            "  unsettled `assumed` (ARC-L002) and undated `per` citations (ARC-L003).\n\n",
-            "Pin undated citations with:\n",
-            "  arc check <FILE> --fix --body <BODY> --code <CODE> --edition <YEAR>\n",
-        )),
+        "list" => Ok(START),
+        "part" | "shapes" | "joins" | "paper" => Ok(PART),
+        "syntax" => Ok(SYNTAX),
+        "units" => Ok(UNITS),
+        "per" => Ok(PER),
+        "cli" => Ok(CLI),
+        "formats" => Ok(FORMATS),
+        "known" => Ok(KNOWN),
         other => Err(DriveError::Usage(format!("unknown guide topic `{other}` (run `arc guide list`)"))),
     }
 }

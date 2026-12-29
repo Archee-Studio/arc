@@ -7,7 +7,7 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 - A pass is not an engineer's signature. Look at the drawing, and at every value marked `per assumed`.
 - `arc check` reads types and units but does not work the numbers out. A rule that is broken shows in `arc build`.
 - `arc test --fea` says `not run`: a design cannot state its loads.
-- A shaft in a bore of the same size is reported as a clash.
+- A size with a fit counts as its nominal size in a rule. It has no `.min` and `.max`.
 - `arc diff` compares parts lists and tolerances. It does not see a changed size inside a shape.
 - Proofs cover plain arithmetic, `sqrt`, `min` and `max`. A test that calls a function is `unsupported`. The Lean export writes the statement and leaves the proof open.
 
