@@ -465,6 +465,7 @@ fn laid(job: &Job, name: &str, ctx: &Context<'_>, used: &mut [bool]) -> Made {
         Made::new(see(&Scene {
             bodies,
             whole: &kept(bodies, keep, Some(plane)),
+            ahead: &[],
             camera,
             plane: Some(plane),
             hidden: false,

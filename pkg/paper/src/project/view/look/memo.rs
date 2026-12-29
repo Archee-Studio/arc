@@ -50,6 +50,7 @@ struct Kept {
 pub(crate) struct Cut {
     pub(crate) plane: Option<Plane>,
     pub(crate) keep: Vec<bool>,
+    pub(crate) whole: Vec<bool>,
     pub(crate) bodies: Vec<Body>,
 }
 

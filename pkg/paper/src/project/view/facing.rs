@@ -340,6 +340,7 @@ fn faced(
     let seen = see(&Scene {
         bodies,
         whole: &vec![false; bodies.len()],
+        ahead: &[],
         camera,
         plane: None,
         hidden: false,

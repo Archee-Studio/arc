@@ -9,7 +9,7 @@ use arc_kernel::solid::{Body, Box3, Curve, Last, Leaf, Near, Shade, Shape, V3, s
 
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 use super::camera::Camera;
-use super::keep::{bare, halves, sunk};
+use super::keep::{bare, halves, seated};
 use super::share::{share, share_lpt};
 use super::teeth::Teeth;
 
@@ -251,6 +251,7 @@ pub(crate) fn project(curve: &Curve, camera: &Camera, from: f64, to: f64) -> Opt
 pub(crate) struct Scene<'a> {
     pub(crate) bodies: &'a [Body],
     pub(crate) whole: &'a [bool],
+    pub(crate) ahead: &'a [bool],
     pub(crate) camera: Camera,
     pub(crate) plane: Option<Plane>,
     pub(crate) hidden: bool,
@@ -380,16 +381,6 @@ pub(crate) fn glimpse(index: usize, body: &Body, shade: &Shade<'_>, camera: &Cam
     }
 }
 
-fn seated(scene: &Scene<'_>, body: &Body, plane: &Plane) -> bool {
-    let mut hosts = scene.bodies.iter().zip(scene.whole);
-    hosts.any(|(host, whole)| {
-        *whole
-            && !std::ptr::eq(host, body)
-            && host.bounds().is_some_and(|bounds| !plane.clears(&bounds))
-            && sunk(body, host)
-    })
-}
-
 pub(crate) fn listed(rooms: &[String], path: &str) -> bool {
     rooms.iter().any(|room| {
         path.strip_prefix(room.as_str())
@@ -401,7 +392,8 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
     let teeth = Teeth::new(scene.bodies, scene.plain);
     let mut all = Vec::new();
     let mut cuts = Vec::new();
-    for (body, whole) in scene.bodies.iter().zip(scene.whole) {
+    for (index, (body, whole)) in scene.bodies.iter().zip(scene.whole).enumerate() {
+        let ahead = scene.ahead.get(index) == Some(&true);
         let half = scene
             .plane
             .filter(|_| !whole)
@@ -414,7 +406,7 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
         };
         let gone = |plane: Plane| {
             let missed = front(plane) || (scene.only_cut && behind(plane));
-            missed && !(*whole && seated(scene, body, &plane))
+            missed && !ahead && !(*whole && seated(scene, body, &plane))
         };
         if half.is_none() && ((scene.only_cut && !whole) || scene.plane.is_some_and(gone)) {
             all.push(Body {

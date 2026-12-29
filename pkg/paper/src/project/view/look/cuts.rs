@@ -17,7 +17,7 @@ pub(crate) use crate::project::part::rolling::Rolling;
 use crate::project::part::thread;
 pub(crate) use crate::project::part::thread::{Look, Thread};
 use crate::project::view::camera::Camera;
-use crate::project::view::keep::{auto_sliced, eased, kept, opened};
+use crate::project::view::keep::{astride, auto_sliced, eased, kept, opened};
 use crate::project::view::lines;
 use crate::project::view::look::memo::{Cut, Key, Plain};
 use crate::project::view::open;
@@ -140,6 +140,7 @@ impl Shot<'_> {
         let mut seen = see(&Scene {
             bodies,
             whole: keep,
+            ahead: self.excluded,
             camera,
             plane,
             hidden,
@@ -239,6 +240,7 @@ impl Shot<'_> {
         let mut seen = see(&Scene {
             bodies: &bodies,
             whole: &keep,
+            ahead: &[],
             camera: self.camera,
             plane: None,
             hidden: false,
@@ -487,9 +489,14 @@ pub(crate) fn cover_view(
         scale,
         &|index, piece| {
             let plane = piece.plane;
+            let across = plane.map_or_else(
+                || vec![false; bodies.len()],
+                |plane| astride(bodies, fixed, &camera, plane, &|p| piece.holds(p)),
+            );
             let excluded: Vec<bool> = bodies
                 .iter()
-                .map(|body| piece.excludes(&body.path))
+                .zip(across)
+                .map(|(body, across)| across || piece.excludes(&body.path))
                 .collect();
             let keep = piece_keeps.get(index).map_or(base_keep, Vec::as_slice);
             let piece_shot = Shot {
@@ -504,6 +511,7 @@ pub(crate) fn cover_view(
             let cut = Cut {
                 plane,
                 keep: keep.to_vec(),
+                whole: excluded.clone(),
                 bodies: narrowed,
             };
             plain.borrow_mut().cut(key, cut, |bodies| {

@@ -1,8 +1,8 @@
-use arc_kernel::solid::{Body, Box3, Leaf, Outline, Pose, Shape, V3};
+use arc_kernel::solid::{Body, Box3, Leaf, Outline, Pose, Shape, V3, touch};
 
 pub(crate) use crate::ink::flat::{P2, Path2};
 use crate::project::view::camera::Camera;
-use crate::project::view::sight::Plane;
+use crate::project::view::sight::{Plane, Scene};
 
 const EVEN: f64 = 0.2;
 const BALL: f64 = 0.02;
@@ -120,9 +120,8 @@ pub(crate) fn eased(
 ) -> Option<Vec<Body>> {
     let bars: Vec<(&Leaf, f64)> = bodies
         .iter()
-        .zip(kept)
-        .filter(|(body, kept)| **kept && threaded(body))
-        .flat_map(|(body, _)| body.leaves.iter().filter(|leaf| !leaf.cut))
+        .filter(|body| threaded(body))
+        .flat_map(|body| body.leaves.iter().filter(|leaf| !leaf.cut))
         .filter(|leaf| matches!(leaf.shape, Shape::Turn { .. }))
         .map(|leaf| (leaf, leaf.shape.outline().bounds().1.1))
         .collect();
@@ -141,7 +140,8 @@ pub(crate) fn eased(
         (r + gap > wide).then_some(r + gap)
     };
     let mut out: Option<Vec<Body>> = None;
-    for (at, (body, _)) in bodies.iter().zip(kept).enumerate().filter(|(_, (_, kept))| !**kept) {
+    let hosts = bodies.iter().zip(kept).enumerate();
+    for (at, (body, _)) in hosts.filter(|(_, (body, kept))| !**kept && !threaded(body)) {
         for (spot, leaf) in body.leaves.iter().enumerate() {
             let Shape::Turn { outline, sweep } = &leaf.shape else {
                 continue;
@@ -214,6 +214,39 @@ pub(crate) fn opened(bodies: &[Body], marked: &[bool], path: &str) -> Vec<bool> 
     pairs.map(|(body, marked)| *marked && holds(body)).collect()
 }
 
+pub(crate) fn astride(
+    bodies: &[Body],
+    fixed: &[bool],
+    camera: &Camera,
+    plane: Plane,
+    holds: &dyn Fn(P2) -> bool,
+) -> Vec<bool> {
+    let ahead: Vec<bool> = bodies
+        .iter()
+        .zip(fixed)
+        .map(|(body, fixed)| *fixed && body.bounds().is_some_and(|b| plane.clears(&b)))
+        .collect();
+    let crossed = |body: &Body| {
+        body.bounds().is_some_and(|b| {
+            let inside = b.corners().into_iter().filter(|p| holds(camera.flat(*p))).count();
+            (1..8).contains(&inside)
+        })
+    };
+    let mut out: Vec<bool> = bodies
+        .iter()
+        .zip(&ahead)
+        .map(|(body, ahead)| *ahead && crossed(body))
+        .collect();
+    let first: Vec<&Body> = bodies.iter().zip(&out).filter(|(_, own)| **own).map(|(body, _)| body).collect();
+    if first.is_empty() {
+        return out;
+    }
+    for ((body, own), ahead) in bodies.iter().zip(&mut out).zip(&ahead) {
+        *own |= *ahead && first.iter().any(|other| touch(other, body, SKIN));
+    }
+    out
+}
+
 pub(crate) fn auto_sliced(bodies: &[Body], fixed: &[bool], path: &str) -> Vec<bool> {
     let named: Vec<&Body> = bodies
         .iter()
@@ -265,6 +298,16 @@ pub(crate) fn sunk(piece: &Body, host: &Body) -> bool {
                 piece.contains(p) && solid(p)
             })
         })
+    })
+}
+
+pub(crate) fn seated(scene: &Scene<'_>, body: &Body, plane: &Plane) -> bool {
+    let mut hosts = scene.bodies.iter().zip(scene.whole);
+    hosts.any(|(host, whole)| {
+        *whole
+            && !std::ptr::eq(host, body)
+            && host.bounds().is_some_and(|bounds| !plane.clears(&bounds))
+            && sunk(body, host)
     })
 }
 

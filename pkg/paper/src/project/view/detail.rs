@@ -233,6 +233,7 @@ pub(crate) fn partial(root: &Node, bodies: &[Body], views: &mut Vec<View>) -> Ve
         let seen = see(&Scene {
             bodies,
             whole: &whole,
+            ahead: &[],
             camera,
             plane: None,
             hidden: false,
