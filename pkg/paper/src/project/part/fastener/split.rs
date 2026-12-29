@@ -340,10 +340,10 @@ pub(crate) fn apply(
             let flat = right * p.x + up * p.y;
             sight.open(flat + toward * (deep - toward.dot(flat)))
         };
-        let half_run = half_t * SLASH_COT;
+        let half_run = -half_t * SLASH_COT;
         let gap = thick * GAP_FACTOR;
-        let max_shift = (split.r_out * MAX_SHIFT_SPAN - gap - half_run).max(0.0);
-        let shift = -(split.r_out * SHIFT_FACTOR).min(max_shift);
+        let max_shift = (split.r_out * MAX_SHIFT_SPAN - gap + half_run).max(0.0);
+        let shift = (split.r_out * SHIFT_FACTOR).min(max_shift);
         let mut drew = false;
         for off in [shift - gap, shift + gap] {
             let a = P2::new(

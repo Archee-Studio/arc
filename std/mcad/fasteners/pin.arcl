@@ -1,4 +1,4 @@
-use std.mcad.shape.{cone}
+use std.mcad.shape.{revolve}
 
 use std.paper.sheet.{Cad}
 
@@ -56,5 +56,8 @@ pub part taper_pin(d: Length, length: Length) {
     code = "${d / (1 mm)}x${length / (1 mm)}"
     thick_d = taper_pin_large_dia(d, length) per "ISO 2339:1986#4"
     cad = Cad { whole: true }
-    body = cone(d: thick_d, d_end: d, length: length)
+    let ch = 0.15 * d
+    let thin = d / 2
+    let thick = thick_d / 2
+    body = revolve(outline: [[0 mm, 0 mm], [length, 0 mm], [length, thin - ch], [length - ch, thin + 0.01 * ch], [ch, thick - 0.01 * ch], [0 mm, thick - ch]])
 }
