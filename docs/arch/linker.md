@@ -2,7 +2,7 @@
 id: linker
 version: 0.1.0
 owns: [compiler/src/link, package.arcl, workspace.arcl]
-topics: [link, seal_id, eco, port-nets, conservation, icf, grants, needs, provide, world_digest]
+topics: [link, seal_id, port-nets, conservation, icf, grants, needs, provide, world_digest]
 ---
 
 # Linker (`compiler/src/link`)
@@ -19,8 +19,7 @@ topics: [link, seal_id, eco, port-nets, conservation, icf, grants, needs, provid
 6. **Identical Body Folding (ICF):** folds identical `body_digest` instances across packages into one canonical body + transforms (`mold` ICF pattern).
 7. **Deterministic `world_digest` & `Air<Linked>` emit:** hashes sorted `(package, seal_id, body_id)`, resolved layers, and conservation nets (`arc.link.world.0.1.0`) and writes `0x13 PORT_NETS`.
 
-## Invalidation & ECO Classification
+## Invalidation
 
 - **`0x30 SPANS` edit:** `seal_id` and `body_id` unchanged -> zero re-link, zero re-solve.
 - **Private body edit:** `body_id` changes, `seal_id` unchanged -> downstream packages skip re-link.
-- **Public ABI edit:** `seal_id` changes -> `diff_interfaces` (exhaustive struct destructuring over `PortSignature` and `ExportedSymbol`) emits typed `EcoChange`s classifying `Patch` / `Minor` / `Major` ECO.

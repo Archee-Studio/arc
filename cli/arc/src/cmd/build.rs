@@ -1,8 +1,6 @@
 use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
-use arc_cad::ecad::pcb::{emit_copper_gerber, emit_excellon, emit_kicad_pcb, emit_outline_gerber};
-use arc_cad::robotics::{emit_mjcf, emit_sdf, emit_urdf};
 use arc_compiler::check::compile_unit;
 use arc_compiler::lint::{LintConfig, lint_named_file};
 use arc_sys::io::Severity;
@@ -21,7 +19,6 @@ use crate::args::{BuildArgs, GlobalOpts};
 use crate::cmd::core::cmd_link;
 use crate::cmd::inspect::{ExportOpts, cmd_export};
 use crate::cmd::judge::judge;
-use crate::cmd::samples::{emit_default_gcode, sample_board, sample_robot};
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{join_path, pkg_name_from_path, read_utf8, resolve_primary_arcl};
 use crate::render::{CliOutput, OutputFormat, json_escape};
@@ -116,7 +113,7 @@ fn build_air(
             join_path(dir.unwrap_or("target/arc"), &format!("{}.air", pkg_name_from_path(first)))
         }
     };
-    cmd_link(fs, &args.units, Some(&dest), args.eco.as_deref(), global)
+    cmd_link(fs, &args.units, Some(&dest), global)
 }
 
 pub fn cmd_build(
@@ -196,8 +193,7 @@ pub fn cmd_build(
             "dossier" | "doc" => core_views.push(ViewKind::Doc),
             "wat" | "wasm" => core_views.push(ViewKind::Wasm),
             "typst" | "latex" => dossier_targets.push(target.as_str()),
-            "stl" | "obj" | "glb" | "step" | "iges" | "3mf" | "ply"
-            | "gcode" | "gerber" | "excellon" | "kicad" | "urdf" | "sdf" | "mjcf" => {
+            "stl" | "obj" | "glb" | "step" | "iges" | "3mf" | "ply" => {
                 extra_targets.push(target.as_str());
             }
             other if is_sheet_target(other) => sheets.push(other),
@@ -339,42 +335,6 @@ pub fn cmd_build(
                 "ply" => {
                     let ply = emit_ply_ascii(&mesh)?;
                     record(fs, &format!("{pkg}.ply"), ply.as_bytes())?;
-                }
-                "gcode" => {
-                    let gcode = emit_default_gcode(&pkg, solved_len)?;
-                    record(fs, &format!("{pkg}.gcode"), gcode.as_bytes())?;
-                }
-                "gerber" => {
-                    let board = sample_board(&pkg)?;
-                    let outline = emit_outline_gerber(&board)?;
-                    let copper = emit_copper_gerber(&board, "F.Cu")?;
-                    record(fs, "edge_cuts.gbr", outline.as_bytes())?;
-                    record(fs, "F.Cu.gbr", copper.as_bytes())?;
-                }
-                "excellon" => {
-                    let board = sample_board(&pkg)?;
-                    let drl = emit_excellon(&board)?;
-                    record(fs, "drill.drl", drl.as_bytes())?;
-                }
-                "kicad" => {
-                    let board = sample_board(&pkg)?;
-                    let kicad = emit_kicad_pcb(&board)?;
-                    record(fs, &format!("{pkg}.kicad_pcb"), kicad.as_bytes())?;
-                }
-                "urdf" => {
-                    let model = sample_robot(&pkg, solved_len)?;
-                    let urdf = emit_urdf(&model)?;
-                    record(fs, &format!("{pkg}.urdf"), urdf.as_bytes())?;
-                }
-                "sdf" => {
-                    let model = sample_robot(&pkg, solved_len)?;
-                    let sdf = emit_sdf(&model)?;
-                    record(fs, &format!("{pkg}.sdf"), sdf.as_bytes())?;
-                }
-                "mjcf" => {
-                    let model = sample_robot(&pkg, solved_len)?;
-                    let mjcf = emit_mjcf(&model)?;
-                    record(fs, &format!("{pkg}.mjcf"), mjcf.as_bytes())?;
                 }
                 _ => {}
             }

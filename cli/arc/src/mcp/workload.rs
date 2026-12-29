@@ -17,8 +17,6 @@ struct WorkloadSignals {
     has_dim4: bool,
     has_paper: bool,
     has_mcad_solid: bool,
-    has_cam: bool,
-    has_ecad: bool,
     labels: BTreeSet<&'static str>,
 }
 
@@ -76,13 +74,6 @@ impl WorkloadSignals {
             p = p.with_bridge(DimBridge::lift(Dim2, Dim4, "paper_to_sim", "solid_geometry_and_time_state"));
         } else if self.has_dim1 && self.has_dim4 && !self.has_dim2 && !self.has_dim3 {
             p = p.with_bridge(DimBridge::lift(Dim1, Dim4, "datum_to_sim", "spatial_geometry_and_time_state"));
-        }
-        if self.has_ecad && (self.has_mcad_solid || self.has_paper) {
-            let dim = if self.has_dim3 { Dim3 } else if self.has_dim2 { Dim2 } else { Dim1 };
-            p = p.with_bridge(DimBridge::cross_domain(dim, "ecad_mcad_coupling", "electrical_and_mechanical_interfaces"));
-        }
-        if self.has_cam && self.has_mcad_solid {
-            p = p.with_bridge(DimBridge::cross_domain(Dim3, "solid_to_cam", "toolpaths_and_machining_setups"));
         }
         (p, self.labels.into_iter().collect())
     }
@@ -171,33 +162,18 @@ fn scan_use_path(segments: &[String], signals: &mut WorkloadSignals) {
     if joined.starts_with("std.paper") {
         signals.has_paper = true;
         signals.mark_dim2("use:std.paper");
-    } else if joined.starts_with("std.ecad.pcb") {
-        signals.has_ecad = true;
-        signals.mark_dim2("use:std.ecad.pcb");
-    } else if joined.starts_with("std.ecad") {
-        signals.has_ecad = true;
-        signals.mark_dim1("use:std.ecad");
     } else if joined.starts_with("std.mcad.shape") || joined.starts_with("std.mcad.mesh") {
         signals.has_mcad_solid = true;
         signals.mark_dim3("use:std.mcad.solid");
-    } else if joined.starts_with("std.bim") {
-        signals.has_mcad_solid = true;
-        signals.mark_dim3("use:std.bim");
     } else if joined.starts_with("std.cam") {
-        signals.has_cam = true;
         signals.mark_dim3("use:std.cam");
-    } else if joined.starts_with("std.physics") {
-        signals.mark_dim4("use:std.physics");
-    } else if joined.starts_with("std.robotics") {
-        signals.mark_dim4("use:std.robotics");
     } else if joined.starts_with("std.core.solver") {
         signals.mark_dim4("use:std.core.solver");
     } else if joined.starts_with("std.core.norm")
         || joined.starts_with("std.core.budget")
         || joined.starts_with("std.core.reliability")
-        || joined.starts_with("std.control")
     {
-        signals.mark_dim1("use:std.stackup_or_control");
+        signals.mark_dim1("use:std.stackup");
     } else if joined.starts_with("std.mcad") {
         signals.mark_dim1("use:std.mcad");
     }
@@ -437,7 +413,7 @@ mod tests {
         )?;
 
         let lift34 = run(
-            "arcl 0.1.0\nuse std.mcad.shape.{Cylinder}\nuse std.physics.contact.{Body}\npub part Arm() {}\n",
+            "arcl 0.1.0\nuse std.mcad.shape.{Cylinder}\nuse std.core.solver.{ProblemForm}\npub part Arm() {}\n",
         )?;
         check(lift34.get_str("primary_dim") == Some("Dim3"), "lift34 primary")?;
         check(lift34.get_str("max_dim") == Some("Dim4"), "lift34 max")?;

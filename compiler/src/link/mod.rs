@@ -2,14 +2,12 @@ use std::collections::BTreeMap;
 
 use crate::air::{Connection, EffectProvide, GrantSet};
 
-pub mod eco;
 mod encode;
 pub mod error;
 pub mod linker;
 pub mod model;
 mod ports;
 
-pub use eco::{ChangeKind, EcoChange, EcoImpact, EcoReport, SubjectKind, diff_interfaces};
 pub use error::{LinkError, PortDimMismatch, PortDomainError};
 pub use linker::link_units;
 pub use model::{

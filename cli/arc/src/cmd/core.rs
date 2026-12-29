@@ -1,8 +1,8 @@
 use std::fmt::Write as _;
 
-use arc_compiler::air::{SemVer, decode_unit_hot, verify_file_digest};
+use arc_compiler::air::{SemVer, verify_file_digest};
 use arc_compiler::check::compile_unit;
-use arc_compiler::link::{WorkspacePolicy, diff_interfaces, link_units};
+use arc_compiler::link::{WorkspacePolicy, link_units};
 use arc_compiler::syntax::{format_file, parse};
 use arc_sys::fs::Fs;
 
@@ -145,7 +145,6 @@ pub fn cmd_link(
     fs: &mut dyn Fs,
     unit_paths: &[String],
     out_path: Option<&str>,
-    eco_path: Option<&str>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
     let mut unit_buffers: Vec<Vec<u8>> = Vec::with_capacity(unit_paths.len());
@@ -170,22 +169,9 @@ pub fn cmd_link(
         fs.write_atomic(dest, &linked.packet.bytes)?;
     }
 
-    let eco_summary = if let (Some(old_file), Some(first_buf)) = (eco_path, unit_buffers.first()) {
-        let old_bytes = read_bytes(fs, old_file)?;
-        let old_unit = decode_unit_hot(&old_bytes)?;
-        let new_unit = decode_unit_hot(first_buf)?;
-        let report = diff_interfaces(&old_unit.interface, &new_unit.interface, old_unit.seal_id, new_unit.seal_id);
-        Some(format!("{:?} ({} changes)", report.impact, report.changes.len()))
-    } else {
-        None
-    };
-
     if global.format == OutputFormat::Json {
-        let eco_json = eco_summary
-            .as_deref()
-            .map_or_else(|| "null".to_owned(), json_escape);
         let json = format!(
-            "{{\"ok\":true,\"world_digest\":{},\"packages\":{},\"ports\":{},\"nets\":{},\"folded_duplicates\":{},\"eco\":{eco_json}}}\n",
+            "{{\"ok\":true,\"world_digest\":{},\"packages\":{},\"ports\":{},\"nets\":{},\"folded_duplicates\":{}}}\n",
             json_escape(&world_hex),
             linked.metrics.packages,
             linked.metrics.total_ports,
@@ -203,9 +189,6 @@ pub fn cmd_link(
     );
     if let Some(dest) = out_path {
         let _w = writeln!(&mut text, "  wrote {dest} ({} bytes)", linked.packet.bytes.len());
-    }
-    if let Some(eco) = eco_summary {
-        let _w = writeln!(&mut text, "  eco: {eco}");
     }
     Ok(CliOutput::ok(text))
 }

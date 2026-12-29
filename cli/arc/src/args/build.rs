@@ -12,7 +12,6 @@ pub struct BuildArgs {
     pub focus_width: u32,
     pub drawing_backend: Option<String>,
     pub into: Option<String>,
-    pub eco: Option<String>,
     pub release: bool,
 }
 
@@ -24,7 +23,6 @@ pub(crate) fn parse_build(args: &[String]) -> Result<Command, DriveError> {
     let mut focus_width = DEFAULT_FOCUS_WIDTH_PX;
     let mut drawing_backend = None;
     let mut into = None;
-    let mut eco = None;
     let mut release = false;
     let mut units = Vec::new();
     let mut after_dd = false;
@@ -63,12 +61,10 @@ pub(crate) fn parse_build(args: &[String]) -> Result<Command, DriveError> {
             && let Some(v) = arg.strip_prefix("--focus-width=")
         {
             focus_width = parse_focus_width(v)?;
-        } else if !after_dd && (arg == "--drawing-backend" || arg == "--cad-engine") {
+        } else if !after_dd && arg == "--drawing-backend" {
             drawing_backend = Some(next_val(args, &mut i, arg)?);
         } else if !after_dd
-            && let Some(v) = arg
-                .strip_prefix("--drawing-backend=")
-                .or_else(|| arg.strip_prefix("--cad-engine="))
+            && let Some(v) = arg.strip_prefix("--drawing-backend=")
         {
             drawing_backend = Some(v.to_owned());
         } else if !after_dd && arg == "--into" {
@@ -77,12 +73,6 @@ pub(crate) fn parse_build(args: &[String]) -> Result<Command, DriveError> {
             && let Some(v) = arg.strip_prefix("--into=")
         {
             into = Some(v.to_owned());
-        } else if !after_dd && arg == "--eco" {
-            eco = Some(next_val(args, &mut i, arg)?);
-        } else if !after_dd
-            && let Some(v) = arg.strip_prefix("--eco=")
-        {
-            eco = Some(v.to_owned());
         } else if !after_dd && arg == "--release" {
             release = true;
             profile = "release".to_owned();
@@ -104,8 +94,6 @@ pub(crate) fn parse_build(args: &[String]) -> Result<Command, DriveError> {
         if units.is_empty() {
             return Err(DriveError::Usage("`--emit air` requires at least one unit path".to_owned()));
         }
-    } else if eco.is_some() {
-        return Err(DriveError::Usage("`--eco` needs `--emit air`".to_owned()));
     } else if let Some(extra) = units.get(1) {
         return Err(DriveError::Usage(format!("unexpected positional `{extra}` for `build`")));
     }
@@ -124,7 +112,6 @@ pub(crate) fn parse_build(args: &[String]) -> Result<Command, DriveError> {
         focus_width,
         drawing_backend,
         into,
-        eco,
         release,
     }))
 }

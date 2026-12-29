@@ -38,12 +38,9 @@ use std.env.ambient.EarthSeaLevel
 use std.env.fluid.Water20C
 use std.env.shop.Cnc5Axis
 use std.env.code.NormStandard
-use std.math.mechanics.{hoop_stress, shaft_shear}
 use std.mcad.drives.gear
 use std.mcad.bearings.bearing
 use std.mcad.fasteners.bolt
-use std.robotics.actuators.actuator
-use std.robotics.safety
 use pkg.iso.iso_286_2_2010 as iso
 ```
 

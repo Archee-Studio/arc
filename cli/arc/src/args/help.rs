@@ -81,7 +81,7 @@ pub fn help_verb(verb: &str) -> &'static str {
         "build" | "b" => concat!(
             "Usage: arc build [PATH] [--emit LIST] [-o DIR] [--release] [--profile dev|release]\n",
             "       [--into FILE] [--focus QUERY] [--focus-width PX] [--drawing-backend builtin|cadaver|auto]\n",
-            "       arc build UNITS... --emit air [-o OUT.air] [--eco OLD.air]\n",
+            "       arc build UNITS... --emit air [-o OUT.air]\n",
         ),
         "run" => "Usage: arc run [FILE] [--port N] [--knobs DIR]\n",
         "diff" => "Usage: arc diff <BEFORE.arcl> <AFTER.arcl> [--strict] [--json]\n",

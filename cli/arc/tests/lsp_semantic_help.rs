@@ -1,6 +1,6 @@
 use arc_cli::lsp::{
     CAD_HINTS, CompletionKind, JsonValue, LineIndex, LspServer, OriginTag, STD_MCAD_MODULES,
-    STD_ROBOTICS_MODULES, parse_json,
+    parse_json,
 };
 
 fn find_line_col(src: &str, needle: &str) -> Option<(u32, u32)> {
@@ -198,13 +198,12 @@ pub part Other() {
 }
 
 #[test]
-fn completion_for_std_parts_robots_and_cad_hints_is_sorted() {
+fn completion_for_std_parts_and_cad_hints_is_sorted() {
     let src = concat!(
         "arcl 0.1.0\n",
         "use std/\n",
         "use std/mcad/\n",
         "use std/mcad/b\n",
-        "use std/robotics/\n",
         "use std/paper/\n",
         "pub part X() {\n",
         "    cad = Cad {\n",
@@ -221,7 +220,7 @@ fn completion_for_std_parts_robots_and_cad_hints_is_sorted() {
     assert!(matches!(
         root_items,
         Ok(ref list)
-            if list.iter().map(|i| i.label.as_str()).collect::<Vec<_>>() == vec!["mcad", "paper", "robotics"]
+            if list.iter().map(|i| i.label.as_str()).collect::<Vec<_>>() == vec!["mcad", "paper"]
                 && list.iter().all(|i| i.kind == CompletionKind::Module)
     ));
 
@@ -261,25 +260,7 @@ fn completion_for_std_parts_robots_and_cad_hints_is_sorted() {
             if list.iter().map(|i| i.label.as_str()).collect::<Vec<_>>() == vec!["bearing", "belt", "bolt"]
     ));
 
-    let expected_robots = vec![
-        "actuator",
-        "ballscrew",
-        "bldc",
-        "cycloidal",
-        "harmonic",
-        "linear_rail",
-        "tendon",
-        "wrist_flange",
-    ];
-    let robots_items = server.complete_at(uri, 5, 18);
-    assert!(matches!(
-        robots_items,
-        Ok(ref list)
-            if list.iter().map(|i| i.label.as_str()).collect::<Vec<_>>() == expected_robots
-                && list.len() == STD_ROBOTICS_MODULES.len()
-    ));
-
-    let paper_items = server.complete_at(uri, 6, 15);
+    let paper_items = server.complete_at(uri, 5, 15);
     assert!(matches!(
         paper_items,
         Ok(ref list) if list.iter().map(|i| i.label.as_str()).collect::<Vec<_>>() == vec!["sheet"]
@@ -298,7 +279,7 @@ fn completion_for_std_parts_robots_and_cad_hints_is_sorted() {
         .unwrap_or_default();
     assert_eq!(labels, expected_parts);
 
-    let cad_all = server.complete_at(uri, 9, 9);
+    let cad_all = server.complete_at(uri, 8, 9);
     assert!(matches!(
         cad_all,
         Ok(ref list) if list.len() == CAD_HINTS.len()
@@ -308,7 +289,7 @@ fn completion_for_std_parts_robots_and_cad_hints_is_sorted() {
             })
     ));
 
-    let cad_sl = server.complete_at(uri, 10, 11);
+    let cad_sl = server.complete_at(uri, 9, 11);
     assert!(matches!(
         cad_sl,
         Ok(ref list)

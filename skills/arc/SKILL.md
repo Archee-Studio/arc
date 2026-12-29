@@ -67,18 +67,12 @@ arc guide [index|pipeline|paper|std|solvers|quick|full]
 - 6 canonical forms: `Algebraic`, `Elliptic`, `Eigen`, `DynamicsContact`, `ConservationFlow`, `ProofOpt`.
 - Untrusted research or external solvers, AI surrogate, and GPU backends implement `SolverBackend` (`trusted: false`). `verify_candidate` checks true residual & conservation error before sealing a BLAKE3 `VerificationCertificate` (`arc.physics.cert.0.1.0`); failures automatically fall back to deterministic classical solvers (`used_fallback: true`, e.g. `arc.builtin.pcg`).
 
-## 10-Domain First-Principles `std/` + 5 Norm Packs
+## `std/`: 4 Domains, Environment Layers, 5 Norm Packs
 
 1. **`core`** (`ports`, `norm`, `budget`, `reliability`, `solver`, `dimension`) — SI-8 ports, GD&T/fits, `SolverForm`, `VerificationPolicy`, dimensional realms.
-2. **`control`** (`feedback`) — feedback loops, stability margins, control contracts.
-3. **`physics`** (`body`, `cloth`, `contact`, `electromag`, `field`, `fluid`, `thermal`, `waves`) — continuum laws.
-4. **`math`** (`mechanics`, `elec`, `opt`) — first-principles equations & optimization.
-5. **`mcad`** (`shape`, `material`, `mesh`, `tolerance`, `bearings/`, `drives/`, `fasteners/`, `seals/`).
-6. **`ecad`** (`circuit`, `pcb`) — KCL/KVL/Ohm/Joule, `Rail`/`SignalBus`, PCB stackup/DRC.
-7. **`robotics`** (`kinematics`, `safety`, `actuators/`, `drives/`) — SE(3) frames, ISO/TS 15066.
-8. **`cam`** (`process`) — setups, tools, feeds/speeds, G-code process specs.
-9. **`bim`** (`structure`) — structural members, grids, envelopes, civil load paths.
-10. **`paper`** (`sheet`) — `Cad`, `Title`, `Table`, `Dim`, `Mark`, `Detail`, `Open`, `Medium`, `Split` + DWG/DXF drafting (`--emit dwg`, switchable `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`, zero overlap, fits, sections, cutaways).
+2. **`mcad`** (`shape`, `material`, `mesh`, `tolerance`, `bearings/`, `drives/`, `fasteners/`, `seals/`).
+3. **`cam`** (`process`) — setups, tools, feeds/speeds, G-code process specs.
+4. **`paper`** (`sheet`) — `Cad`, `Title`, `Table`, `Dim`, `Mark`, `Detail`, `Open`, `Medium`, `Split` + DWG/DXF drafting (`--emit dwg`, switchable `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`, zero overlap, fits, sections, cutaways).
 
 Environment layers: `std/env/{ambient,fluid,shop,code}.arcl`. Norm packs (`std/norms/`, 50 `.arcl` files): **`ISO`**, **`TCVN`**, **`ASME`**, **`IEC`**, **`IPC`**.
 
@@ -96,8 +90,6 @@ Environment layers: `std/env/{ambient,fluid,shop,code}.arcl`. Norm packs (`std/n
   - Functions: `worst_case_span`, `rss_stackup_2`, `mmc_bonus`, `mmc_bonus_shaft`, `effective_tol`, `classify_fit`
 - **`std.env`** (`std/env/{ambient,fluid,shop,code}.arcl`)
   - `EarthSeaLevel`, `EarthGravity`, `Water20C`, `MineralOilIsoVg46`, `Cnc5Axis`, `DefaultDrawingCode`, `DefaultSafetyCode`
-- **`std.math`** (`std/math/{mechanics,elec,opt}.arcl`)
-  - `tip_speed`, `hoop_stress`, `shaft_shear`, `slenderness_ratio`, `safety_factor`, `min_wall_thin_shell`, `ohms_power`, `buck_duty_cycle`, `inductor_ripple_current`
 <!-- END GENERATED: guide-std -->
 
 ## Deep References

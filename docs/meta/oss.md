@@ -2,7 +2,7 @@
 title: Open-Source Foundations & Ecosystem Credits
 version: 0.1.0
 owns: [Cargo.toml, pkg, sdk, cli, mirror/blood]
-topics: [oss, credits, rust, blood, opentofu, kani, mujoco, calculix, gmsh, ezdxf, open3d, ngspice, kicad]
+topics: [oss, credits, rust, blood, opentofu, kani, mujoco, calculix, gmsh, ezdxf, open3d, ngspice]
 ---
 
 # Open-Source Foundations & Ecosystem Credits
@@ -39,27 +39,24 @@ Arc stands on decades of open-source systems programming, formal verification, c
 
 | Project | Role in Arc | License | Link |
 | --- | --- | --- | --- |
-| **MuJoCo** | Native `MJCF` compilation target (`pkg/cad/src/robotics`) and live rigid-body, contact, closed-loop, and tendon simulation bridge (`pkg/sim/src/mujoco`, `sdk/python`) | Apache-2.0 | [google-deepmind/mujoco](https://github.com/google-deepmind/mujoco) |
+| **MuJoCo** | Live rigid-body, contact, closed-loop, and tendon simulation bridge (`pkg/sim/src/mujoco`, `sdk/python`) | Apache-2.0 | [google-deepmind/mujoco](https://github.com/google-deepmind/mujoco) |
 | **CalculiX (`ccx`)** | 3D solid linear static FEA `.inp` / `.frd` solver adapter paired with Arc's built-in pure-Rust Tet4/Tet10 solver (`pkg/sim/src/calculix`) | GPL-2.0 | [Dhondtguido/CalculiX](https://github.com/Dhondtguido/CalculiX) |
 | **Gmsh** | `.msh` tetrahedral/hexahedral mesh import/export and element quality inspection (`pkg/sim/src/fea`) | GPL-2.0 | [gmsh.info](https://gmsh.info) |
 | **VTK / ParaView** | `.vtk` unstructured grid and field visualization interchange (`pkg/sim/src/fea`) | BSD-3-Clause | [vtk.org](https://vtk.org) |
 | **OpenFOAM** | CFD mesh and boundary-condition interoperability target (`pkg/sim`) | GPL-3.0 | [openfoam.org](https://openfoam.org) |
-| **URDF / SDF (Gazebo)** | Open robotics kinematics and dynamics interchange emitted by `pkg/cad/src/robotics` | Apache-2.0 | [sdformat.org](http://sdformat.org) |
 
 ## Electronics, EDA & PCB
 
 | Project | Role in Arc | License | Link |
 | --- | --- | --- | --- |
-| **KiCad** | `.kicad_sch` schematic and `.kicad_pcb` board S-expression exchange (`pkg/cad/src/ecad`) | GPL-3.0 | [kicad.org](https://www.kicad.org) |
-| **ngspice** | SPICE netlist and DC/AC/transient circuit simulation bridge (`pkg/cad/src/ecad`, `pkg/sim/src/spice`) | BSD-3-Clause | [ngspice.sourceforge.io](https://ngspice.sourceforge.io) |
-| **IPC-2581 / Gerber X2 / Excellon** | Open PCB fabrication, drill, and assembly exchange formats (`pkg/cad/src/ecad`) | Open Spec | [ipc2581.com](https://www.ipc2581.com) |
+| **ngspice** | SPICE netlist and DC/AC/transient circuit simulation bridge (`pkg/sim/src/spice`) | BSD-3-Clause | [ngspice.sourceforge.io](https://ngspice.sourceforge.io) |
 
 ## Open Standards & Agent Architecture
 
 | Project / Spec | Role in Arc | License / Body | Link |
 | --- | --- | --- | --- |
 | **ISO / ASME / TCVN / IPC** | Pure `.arcl` norm packs under `std/norms/` governing fits, GD&T, drafting, tolerances, and PCB clearances | ISO / ASME / TCVN / IPC | [iso.org](https://www.iso.org) |
-| **glTF 2.0 / STEP AP242 / 3MF / IFC 4.3** | Open 3D PBR/animated, B-Rep/PMI, additive, and BIM interchange formats (`pkg/cad/src/{mcad,bim}`) | Khronos / ISO / 3MF / buildingSMART | [khronos.org/gltf](https://www.khronos.org/gltf/) |
+| **glTF 2.0 / STEP AP242 / 3MF** | Open 3D PBR/animated, B-Rep/PMI, and additive interchange formats (`pkg/cad/src/mcad`) | Khronos / ISO / 3MF | [khronos.org/gltf](https://www.khronos.org/gltf/) |
 | **Model Context Protocol (MCP) & LSP** | Standard agent and editor server protocols built into `cli/arc/src/{mcp,lsp}` | MIT | [modelcontextprotocol.io](https://modelcontextprotocol.io) |
 
 ## Licensing Boundary

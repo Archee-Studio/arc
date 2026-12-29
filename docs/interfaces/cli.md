@@ -23,7 +23,7 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 | --- | --- | --- | --- |
 | `arc new` | | Create a package, library, or workspace | `[PATH]`, `--lib`, `--workspace`, `--name` |
 | `arc check` | `c` | Type check and lint together; `--fix` applies the safe rewrites (pin `per` editions, settle assumptions) | `[PATH...]`, `--strict-release`, `--package-check`, `--explain CODE`, `--ratchet FILE`, `--fix`, `--dry-run` |
-| `arc build` | `b` | Compile, link, solve, and emit views; `--release` refuses a sheet that fails and says why | `[PATH]`, `--emit LIST`, `-o DIR`, `--release`, `--into FILE`, `--eco OLD.air`, `--drawing-backend builtin\|cadaver\|auto` |
+| `arc build` | `b` | Compile, link, solve, and emit views; `--release` refuses a sheet that fails and says why | `[PATH]`, `--emit LIST`, `-o DIR`, `--release`, `--into FILE`, `--drawing-backend builtin\|cadaver\|auto` |
 | `arc diff` | | Compare BOM lines and tolerance PMI between two `.arcl` files | `<BEFORE.arcl> <AFTER.arcl>`, `--strict`, `--json` |
 | `arc run` | | Serve interactive loopback 3D viewer with live sliders & Arc Texture | `[FILE]`, `--port N` (default `4173`), `--knobs DIR` |
 | `arc test` | `t` | Tests, then proofs, then clash, assembly-order, and motion checks of the named assembly; reports passed, failed, and not run | `[PATH...]`, `--filter STR`, `--seed N`, `--replay TOKEN`, `-x`, `--fea`, `--export-lean DIR`, `--strict-assumptions`, `--steps N`, `--clearance-mm X`, `--max-bodies N` |
@@ -45,7 +45,7 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 
 `arc build --emit <comma-list>` accepts any subset of views registered by `compiler/src/back/emit` and `pkg/*`:
 
-`ir` (`.air`), `bom` (`.csv`, `.json`), `dossier`/`doc` (`.md`), `typst` (`.typ`), `latex` (`.tex`), `wat`/`wasm` (`.wat`), `stl`, `obj`, `glb`, `step`, `iges`, `3mf`, `ply`, `svg`, `dxf`, `dwg` (backend: `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`), `pdf`, `png`, `gcode`, `gerber`, `excellon`, `kicad`, `urdf`, `sdf`, `mjcf`.
+`ir` (`.air`), `bom` (`.csv`, `.json`), `dossier`/`doc` (`.md`), `typst` (`.typ`), `latex` (`.tex`), `wat`/`wasm` (`.wat`), `stl`, `obj`, `glb`, `step`, `iges`, `3mf`, `ply`, `svg`, `dxf`, `dwg` (backend: `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`), `pdf`, `png`.
 
 ## MCP Tools (`arc mcp`, 10 Tools)
 

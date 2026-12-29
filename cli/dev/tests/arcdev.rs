@@ -84,14 +84,6 @@ fn gen_sig_std_real_repo() -> TestResult {
     require(out1.stdout == out2.stdout, "gen-sig std must be deterministic")?;
 
     let text = String::from_utf8_lossy(&out1.stdout);
-    require(
-        text.contains("std.math.mechanics.hoop_stress(pressure: Pressure, inner_radius: Length, wall_thickness: Length) -> Stress"),
-        "missing hoop_stress",
-    )?;
-    require(
-        text.contains("std.physics.fluid.reynolds_number(rho: Density, velocity: Velocity, char_len: Length, viscosity: Viscosity) -> Ratio"),
-        "missing reynolds_number",
-    )?;
     require(text.contains("std.env.ambient.EarthSeaLevel: Ambient"), "missing EarthSeaLevel")?;
     require(text.contains("std.core.ports.PositiveLength = Length where self > 0 m"), "missing PositiveLength")?;
     require(text.contains("std.core.ports.Rotational"), "missing Rotational")?;
@@ -99,8 +91,7 @@ fn gen_sig_std_real_repo() -> TestResult {
         text.contains("std.core.norm.FitCategory {Clearance, Transition, Interference}"),
         "missing FitCategory",
     )?;
-    require(text.contains("std.core.ports.compatible_pressure_rating("), "missing invariant")?;
-    require(text.contains("std.math.mechanics.hoop_scales_linearly("), "missing prop")
+    require(text.contains("std.core.ports.compatible_pressure_rating("), "missing invariant")
 }
 
 #[test]

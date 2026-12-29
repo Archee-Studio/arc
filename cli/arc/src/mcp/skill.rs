@@ -46,7 +46,7 @@ const PAGE_PIPELINE: &str = concat!(
     "  swept motion clashes, disassembly order, and seat conflicts.\n\n",
     "STAGE 3: L3-Verify (`arc test <FILE> --fea`, then `arc build --emit`)\n",
     "  After Stages 1 and 2: FEA, tests, proofs,\n",
-    "  and artifact emit (`step`, `stl`, `glb`, `svg`, `dxf`, `dwg`, `pdf`, `png`, `gcode`, `urdf`).\n",
+    "  and artifact emit (`step`, `stl`, `glb`, `svg`, `dxf`, `dwg`, `pdf`, `png`).\n",
 );
 
 const PAGE_PAPER: &str = concat!(
@@ -66,19 +66,13 @@ const PAGE_PAPER: &str = concat!(
 );
 
 const PAGE_STD: &str = concat!(
-    "arc 0.1.0 First-Principles `std/` (11 Domains) + 5 Norm Packs\n\n",
-    "11 `std/` DOMAINS:\n",
+    "arc 0.1.0 First-Principles `std/` (5 Domains) + 5 Norm Packs\n\n",
+    "5 `std/` DOMAINS:\n",
     "  1. core      std/core/{ports,norm,budget,reliability,solver,dimension}.arcl\n",
     "  2. env       std/env/{ambient,fluid,shop,code}.arcl\n",
-    "  3. math      std/math/{mechanics,elec,opt}.arcl\n",
-    "  4. physics   std/physics/{body,cloth,contact,electromag,field,fluid,thermal,waves}.arcl\n",
-    "  5. control   std/control/feedback.arcl\n",
-    "  6. mcad      std/mcad/{shape,material,mechanisms,mesh,tolerance}.arcl + {bearings,drives,fasteners,seals}/\n",
-    "  7. ecad      std/ecad/{circuit,pcb}.arcl\n",
-    "  8. robotics  std/robotics/{kinematics,safety}.arcl + {actuators,drives}/\n",
-    "  9. cam       std/cam/process.arcl\n",
-    " 10. bim       std/bim/structure.arcl\n",
-    " 11. paper     std/paper/sheet.arcl\n\n",
+    "  3. mcad      std/mcad/{shape,material,mechanisms,mesh,tolerance}.arcl + {bearings,drives,fasteners,seals}/\n",
+    "  4. cam       std/cam/process.arcl\n",
+    "  5. paper     std/paper/{sheet,drafting}.arcl\n\n",
     "Norm packs (std/norms/): ISO, TCVN, ASME, IEC, IPC\n",
 );
 
@@ -104,7 +98,7 @@ const PAGE_QUICK: &str = concat!(
     "Verbs:    join a in b { ... } | connect a -> b | rel coaxial(a, b)\n",
     "Solve:    solve d: Length in 24 mm..=80 mm  +  eq lhs == rhs  (ARC-L006 if unused)\n",
     "CLI:      arc check <FILE> | arc test <FILE> [--fea] | arc build <FILE> --release\n",
-    "          arc build <FILE> --emit svg,dxf,dwg,pdf,png,step,stl,glb,gcode,urdf,bom,ir\n",
+    "          arc build <FILE> --emit svg,dxf,dwg,pdf,png,step,stl,glb,bom,ir\n",
     "          arc build <FILE> --drawing-backend builtin|cadaver|auto\n",
     "          arc guide [index|pipeline|paper|std|solvers|quick|full]\n",
 );

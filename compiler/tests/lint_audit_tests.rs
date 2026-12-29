@@ -4,8 +4,6 @@ const STD_ENV_AMBIENT: &str = include_str!("../../std/env/ambient.arcl");
 const STD_ENV_FLUID: &str = include_str!("../../std/env/fluid.arcl");
 const STD_ENV_SHOP: &str = include_str!("../../std/env/shop.arcl");
 const STD_ENV_CODE: &str = include_str!("../../std/env/code.arcl");
-const STD_MATH_MECH: &str = include_str!("../../std/math/mechanics.arcl");
-const STD_MATH_ELEC: &str = include_str!("../../std/math/elec.arcl");
 const STD_PORTS: &str = include_str!("../../std/core/ports.arcl");
 const STD_NORM: &str = include_str!("../../std/core/norm.arcl");
 const STD_PKG: &str = include_str!("../../std/package.arcl");
@@ -36,8 +34,6 @@ fn all_std_and_manifest_files_lint_clean_with_zero_structural_findings() {
         ("std/env/fluid.arcl", STD_ENV_FLUID),
         ("std/env/shop.arcl", STD_ENV_SHOP),
         ("std/env/code.arcl", STD_ENV_CODE),
-        ("std/math/mechanics.arcl", STD_MATH_MECH),
-        ("std/math/elec.arcl", STD_MATH_ELEC),
         ("std/core/ports.arcl", STD_PORTS),
         ("std/core/norm.arcl", STD_NORM),
         ("std/package.arcl", STD_PKG),

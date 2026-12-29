@@ -2,7 +2,7 @@
 id: first-principles
 version: 0.1.0
 owns: [core/kernel, std, engines]
-topics: [si-8, dimensions, determinism, math, mesh, physics, solvers, fields, control, norms, emit, mcad, ecad, robotics, layers]
+topics: [si-8, dimensions, determinism, math, mesh, physics, solvers, fields, norms, emit, mcad, layers]
 ---
 
 # Arc 0.1.0 — First-Principles Architecture Reference
@@ -121,7 +121,7 @@ A mesh discretizes continuous B-Rep or SDF fields into an indexed manifold graph
 
 ---
 
-## 5. CAE & Physics (`core/kernel/src/physics`, `pkg/sim`, `std/physics/`)
+## 5. CAE & Physics (`core/kernel/src/physics`, `pkg/sim`)
 
 Every continuum and multi-body solver specializes **one universal conservation equation**:
 
@@ -131,37 +131,30 @@ $$M\ddot{u} + C\dot{u} + K(u)u = F_{\text{ext}}$$
 | --- | --- | --- |
 | **Static FEA** | $M = 0, C = 0 \implies K u = F_{\text{ext}}$ | `core/kernel/src/physics/fea.rs`, `pkg/sim/src/{fea,calculix}` |
 | **Modal Analysis** | $C = 0, F = 0 \implies (K - \omega^2 M)\phi = 0$ | `core/kernel/src/physics/modal.rs`, `pkg/sim/src/modal_frf.rs` |
-| **Thermal Diffusion** | $M = 0 \implies C_{\text{th}}\dot{T} + K_{\text{th}}T = Q_{\text{ext}}$ | `core/kernel/src/physics/thermal.rs`, `std/physics/thermal.arcl` |
-| **Conservation Nets** | $A^T G A \cdot e = f_{\text{src}}$ (effort/flow) | `core/kernel/src/physics/{network,fluid}.rs`, `std/physics/fluid.arcl` |
-| **XPBD / Cloth / Contact** | Implicit $C(x) = 0$, $\alpha = \tilde{\alpha}/\Delta t^2$ | `std/physics/`, `core/kernel/src/physics/{collision,xpbd}.rs` |
+| **Thermal Diffusion** | $M = 0 \implies C_{\text{th}}\dot{T} + K_{\text{th}}T = Q_{\text{ext}}$ | `core/kernel/src/physics/thermal.rs` |
+| **Conservation Nets** | $A^T G A \cdot e = f_{\text{src}}$ (effort/flow) | `core/kernel/src/physics/{network,fluid}.rs` |
+| **XPBD / Cloth / Contact** | Implicit $C(x) = 0$, $\alpha = \tilde{\alpha}/\Delta t^2$ | `core/kernel/src/physics/{collision,xpbd}.rs` |
 
 Four pillars run in order: **Boundary/Collision** (`TopoId` anchors, `Lbvh` pairs) -> **Constitutive Material** (`E, nu, rho, k, sig_y`) -> **Solver** (CSR+PCG / Direct / Lanczos / XPBD) -> **Verification** (residual bound, safety factor, BLAKE3 certificate). Binding BCs to persistent `TopoId` anchors prevents parameter edits from shifting loads or fixtures.
 
 ---
 
-## 6. MCAD, ECAD & Robotics
+## 6. MCAD
 
 - **MCAD (`std/mcad/`, `pkg/cad/src/mcad`)**: separates continuous B-Rep (`shape.arcl`), constitutive properties (`material.arcl`), tessellation policy (`mesh.arcl`), and stackups (`tolerance.arcl`: worst-case `Interval<Q>`, RSS $3\sigma$, seeded `Pcg32` MC).
-- **ECAD (`std/ecad/`, `pkg/cad/src/ecad`)**: couples lumped KCL/KVL/Ohm/Joule MNA + ngspice (`solve_dc_op`, `Rail`, `SignalBus`) with PCB stackup DRC, IPC-2152 temp rise, and $Z_0(w, h, \varepsilon_r)$. Joule loss $I^2 R$ drives `ThermalFace` BCs directly.
-- **Robotics (`std/robotics/`, `pkg/cad/src/robotics`)**: `Frame6Dof(SE3) -> RevoluteJoint -> RigidLink -> Frame6Dof(SE3) -> ISO/TS 15066` safety gate. Core sizing laws in `kinematics.arcl`: $\tau_g = m g \ell / (1\text{ rad})$, $P = \tau\omega$, $\tau_m = \tau_{\text{load}} / (N\eta)$, $v_{\text{tip}} = \omega r / (1\text{ rad})$. Emits verified URDF / MJCF / SDF.
 
 ---
 
-## 7. Control, Multi-Physics, CAM, BIM, Norms & Emit Capabilities
+## 7. Norms & Emit Capabilities
 
 Every cross-cutting discipline shares the same SI-8, `TopoId`, and determinism contracts:
 
 | Layer | File / Module | First-Principles Contract |
 | --- | --- | --- |
-| **Control & Signals** | `std/control/feedback.arcl` | PID / LQR / state-space loops, stability margins, discrete sample time `dt` |
-| **Thermal Physics** | `std/physics/thermal.arcl` | Fourier conduction, Newton convection, Stefan-Boltzmann radiation |
-| **Fluid Physics** | `std/physics/fluid.arcl` | Continuity, Darcy-Weisbach head loss, Reynolds regime, dynamic pressure |
-| **CAM Process** | `std/cam/process.arcl` | Chip load, MRR, spindle power, feed/speed limits, stock allowance |
-| **BIM Structure** | `std/bim/structure.arcl` | Load paths, section moduli, beam deflection, limit-state checks |
 | **Cross-Standard Norms** | `std/src/crosswalk.rs` | ISO / ASME / IEC / IPC / TCVN clause mapping with typed edition tags |
 | **Emit Capabilities** | `compiler/src/back/emit/capability.rs` | Exhaustive `EmitFormat -> TargetCapability` registry over 9 `ArtifactFamily` values |
 
-**Target Capability Registry (`compiler/src/back/emit/capability.rs`)**: `capability_of(EmitFormat)` is an exhaustive `match` forcing every output format across `Geometry3D`, `Drawing2D`, `Manufacturing`, `Electronics`, `Robotics`, `Simulation`, `Documentation`, `Executable`, and `Interchange` to declare its `extension`, `deterministic_digest`, `preserves_si_units`, `preserves_topo_ids`, and `human_readable` contract at compile time.
+**Target Capability Registry (`compiler/src/back/emit/capability.rs`)**: `capability_of(EmitFormat)` is an exhaustive `match` forcing every output format across `Geometry3D`, `Drawing2D`, `Manufacturing`, `Simulation`, `Documentation`, `Executable`, and `Interchange` to declare its `extension`, `deterministic_digest`, `preserves_si_units`, `preserves_topo_ids`, and `human_readable` contract at compile time.
 
 ---
 
@@ -195,7 +188,7 @@ Strict one-way DAG across 11 Rust crates (`core/sys -> core/kernel -> compiler -
                                           v
   +==================================================================================+
   | pkg/    arc-paper (lower, project, layout, codec, ink)                       |
-  |             arc-cad (mcad, ecad, cam, bim, robotics)                             |
+  |             arc-cad (mcad, cam)                                                   |
   |             arc-sim (fea, calculix, mujoco, spice, solvers) | arc-playground     |
   +==================================================================================+
                                           |
@@ -211,4 +204,4 @@ Strict one-way DAG across 11 Rust crates (`core/sys -> core/kernel -> compiler -
 | **No Upward Imports** | `core/sys -> core/kernel -> compiler -> std -> pkg/* -> {sdk/rust, cli/{arc,dev}}` is strictly acyclic. |
 | **No Domain Nouns Below `std/`** | Bolts, gears, PCBs, joints, and ISO/IPC tables exist only in `std/` and `pkg/`. |
 | **No Ambient Nondeterminism** | Zero OS clocks, wall randomness, or untracked FS reads in `core/kernel` or `compiler`. |
-| **One Source, Many Views** | Every STEP, GLB, SVG, Gerber, SPICE, URDF/MJCF, WASM, and Dossier compiles from `Air<Solved>`. |
+| **One Source, Many Views** | Every STEP, GLB, SVG, WASM, and Dossier compiles from `Air<Solved>`. |

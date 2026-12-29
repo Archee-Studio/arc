@@ -3,9 +3,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-const STD_DOMAINS: [&str; 11] = [
-    "bim", "cam", "control", "core", "ecad", "env", "math", "mcad", "paper", "physics", "robotics",
-];
+const STD_DOMAINS: [&str; 5] = ["cam", "core", "env", "mcad", "paper"];
 const NORM_PACKS: [&str; 5] = ["iso", "tcvn", "asme", "iec", "ipc"];
 
 fn var(name: &str) -> Result<PathBuf, io::Error> {

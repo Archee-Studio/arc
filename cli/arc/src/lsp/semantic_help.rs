@@ -5,7 +5,7 @@ use crate::lsp::complete::{CompletionItem, CompletionKind};
 use crate::lsp::doc::{DocStore, OpenDoc};
 use crate::lsp::hover::HoverInfo;
 pub use crate::lsp::semantic_catalog::{
-    CAD_HINTS, CadHintDoc, STD_MCAD_MODULES, STD_PAPER_MODULES, STD_ROBOTICS_MODULES, StdModuleDoc,
+    CAD_HINTS, CadHintDoc, STD_MCAD_MODULES, STD_PAPER_MODULES, StdModuleDoc,
 };
 use crate::lsp::semantic_catalog::{find_cad_hint, find_std_module};
 use crate::lsp::semantic_scan::{
@@ -65,7 +65,6 @@ pub(crate) fn complete_std_import(
             for (label, detail) in [
                 ("mcad", "standard mechanical parts catalog (std/mcad/)"),
                 ("paper", "drawing sheet records (std/paper/)"),
-                ("robotics", "standard robotics modules catalog (std/robotics/)"),
             ] {
                 if label.starts_with(rest) {
                     items.push(CompletionItem {
@@ -83,7 +82,6 @@ pub(crate) fn complete_std_import(
             let catalog = match ns {
                 "mcad" => STD_MCAD_MODULES,
                 "paper" => STD_PAPER_MODULES,
-                "robotics" => STD_ROBOTICS_MODULES,
                 _ => return Some(Vec::new()),
             };
             for entry in catalog {

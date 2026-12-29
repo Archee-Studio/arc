@@ -7,7 +7,6 @@ pub mod inspect;
 mod judge;
 pub mod playground;
 mod prove;
-mod samples;
 pub mod show;
 pub mod skill;
 pub mod test;

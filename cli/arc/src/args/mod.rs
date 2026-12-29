@@ -153,7 +153,7 @@ fn verb_flag_takes_value(verb: &str, arg: &str) -> bool {
         "build" | "b" => matches!(
             arg,
             "--emit" | "-o" | "--out-dir" | "--profile" | "--focus" | "--focus-width"
-                | "--drawing-backend" | "--cad-engine" | "--into" | "--eco"
+                | "--drawing-backend" | "--into"
         ),
         "test" | "t" => matches!(
             arg,

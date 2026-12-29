@@ -7,8 +7,6 @@ pub enum ArtifactFamily {
     Geometry3D,
     Drawing2D,
     Manufacturing,
-    Electronics,
-    Robotics,
     Simulation,
     Documentation,
     Executable,
@@ -16,12 +14,10 @@ pub enum ArtifactFamily {
 }
 
 impl ArtifactFamily {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 7] = [
         Self::Geometry3D,
         Self::Drawing2D,
         Self::Manufacturing,
-        Self::Electronics,
-        Self::Robotics,
         Self::Simulation,
         Self::Documentation,
         Self::Executable,
@@ -34,8 +30,6 @@ impl ArtifactFamily {
             Self::Geometry3D => "geometry_3d",
             Self::Drawing2D => "drawing_2d",
             Self::Manufacturing => "manufacturing",
-            Self::Electronics => "electronics",
-            Self::Robotics => "robotics",
             Self::Simulation => "simulation",
             Self::Documentation => "documentation",
             Self::Executable => "executable",
@@ -74,18 +68,11 @@ pub enum EmitFormat {
     Pdf,
     Png,
     Gcode,
-    Gerber,
-    Excellon,
-    KicadPcb,
-    Spice,
-    Urdf,
-    Sdf,
-    Mjcf,
     CalculixInp,
 }
 
 impl EmitFormat {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 23] = [
         Self::Air,
         Self::IrSummaryJson,
         Self::BomCsv,
@@ -108,13 +95,6 @@ impl EmitFormat {
         Self::Pdf,
         Self::Png,
         Self::Gcode,
-        Self::Gerber,
-        Self::Excellon,
-        Self::KicadPcb,
-        Self::Spice,
-        Self::Urdf,
-        Self::Sdf,
-        Self::Mjcf,
         Self::CalculixInp,
     ];
 
@@ -143,13 +123,6 @@ impl EmitFormat {
             Self::Pdf => "pdf",
             Self::Png => "png",
             Self::Gcode => "gcode",
-            Self::Gerber => "gerber",
-            Self::Excellon => "excellon",
-            Self::KicadPcb => "kicad_pcb",
-            Self::Spice => "spice",
-            Self::Urdf => "urdf",
-            Self::Sdf => "sdf",
-            Self::Mjcf => "mjcf",
             Self::CalculixInp => "calculix_inp",
         }
     }
@@ -165,8 +138,6 @@ impl EmitFormat {
             | Self::Ply => Some(ViewKind::Model3d),
             Self::Svg | Self::Dxf | Self::Dwg | Self::Pdf | Self::Png => Some(ViewKind::Draw2d),
             Self::Gcode => Some(ViewKind::Cam),
-            Self::Gerber | Self::Excellon | Self::KicadPcb | Self::Spice => Some(ViewKind::Pcb),
-            Self::Urdf | Self::Sdf | Self::Mjcf => Some(ViewKind::Robot),
             Self::CalculixInp => None,
         }
     }
@@ -212,13 +183,11 @@ const fn cap(
 #[must_use]
 pub const fn capability_of(format: EmitFormat) -> TargetCapability {
     use ArtifactFamily::{
-        Documentation, Drawing2D, Electronics, Executable, Geometry3D, Interchange, Manufacturing,
-        Robotics, Simulation,
+        Documentation, Drawing2D, Executable, Geometry3D, Interchange, Manufacturing, Simulation,
     };
     use EmitFormat::{
-        Air, BomCsv, BomJson, CalculixInp, DossierMd, Dwg, Dxf, Excellon, Gcode, Gerber, Glb, Iges,
-        IrSummaryJson, KicadPcb, Latex, Mjcf, Obj, Pdf, Ply, Png, Sdf, Spice, Step, Stl, Svg,
-        ThreeMf, Typst, Urdf, Wasm, Wat,
+        Air, BomCsv, BomJson, CalculixInp, DossierMd, Dwg, Dxf, Gcode, Glb, Iges, IrSummaryJson,
+        Latex, Obj, Pdf, Ply, Png, Step, Stl, Svg, ThreeMf, Typst, Wasm, Wat,
     };
     match format {
         Air => cap(format, Interchange, "air", true, true, true, false),
@@ -243,13 +212,6 @@ pub const fn capability_of(format: EmitFormat) -> TargetCapability {
         Pdf => cap(format, Drawing2D, "pdf", true, false, false, false),
         Png => cap(format, Drawing2D, "png", true, false, false, false),
         Gcode => cap(format, Manufacturing, "gcode", true, false, false, true),
-        Gerber => cap(format, Electronics, "gbr", true, false, false, true),
-        Excellon => cap(format, Electronics, "drl", true, false, false, true),
-        KicadPcb => cap(format, Electronics, "kicad_pcb", true, false, false, true),
-        Spice => cap(format, Electronics, "sp", true, true, false, true),
-        Urdf => cap(format, Robotics, "urdf", true, true, false, true),
-        Sdf => cap(format, Robotics, "sdf", true, true, false, true),
-        Mjcf => cap(format, Robotics, "mjcf", true, true, false, true),
         CalculixInp => cap(format, Simulation, "inp", true, true, true, true),
     }
 }
@@ -329,7 +291,7 @@ mod tests {
                 && step.format.view_kind() == Some(ViewKind::Model3d),
             "step",
         )?;
-        check(EmitFormat::ALL.len() == 30, "all len 30")?;
+        check(EmitFormat::ALL.len() == 23, "all len 23")?;
         let dwg = capability_of(EmitFormat::Dwg);
         check(
             dwg.family == ArtifactFamily::Drawing2D
