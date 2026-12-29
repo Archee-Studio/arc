@@ -36,6 +36,7 @@ const MARK_PART: f64 = 0.35;
 const MARK_MIN: f64 = 1.5;
 const MARK_MAX: f64 = 3.0;
 const ROOM: f64 = 1.4;
+const DISC: f64 = 0.25;
 const WHOLE: f64 = 20.0;
 const CUT_GAP: f64 = 2.0;
 const BAND: f64 = 0.004;
@@ -211,7 +212,8 @@ pub(crate) fn centers_clipped(
             if flat >= 1e-6 && leaf.cut && bores::cone(outline) {
                 continue;
             }
-            let shown = flat < 1e-6 || (flat - (b - a).size()).abs() < 1e-6;
+            let disc = flat >= 1e-6 && flat < high.1 * DISC;
+            let shown = flat < 1e-6 || ((flat - (b - a).size()).abs() < 1e-6 && !disc);
             let ends = (camera.flat(a), camera.flat(b));
             let radius = drawn((outline, leaf.cut), ends, strokes)
                 .filter(|_| own.is_none_or(|own| drawn((outline, leaf.cut), ends, own).is_some()))
