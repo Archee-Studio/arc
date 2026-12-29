@@ -2,12 +2,12 @@ mod build;
 mod help;
 mod ops;
 pub mod verbs;
-mod verify;
+mod test;
 
 pub use build::BuildArgs;
 pub use help::{help_all, help_short, help_verb};
 pub use ops::FixArgs;
-pub use verify::TestArgs;
+pub use test::TestArgs;
 
 use crate::error::DriveError;
 use crate::render::OutputFormat;

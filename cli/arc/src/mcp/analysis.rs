@@ -12,7 +12,7 @@ use crate::mcp::json::JsonVal;
 use crate::mcp::playground_fs::WorkspaceFs;
 use crate::mcp::protocol::{McpServer, ToolDef, ToolOutput};
 use crate::mcp::sig::extract_signature;
-use crate::mcp::verify::tool_arc_verify;
+use crate::mcp::test::tool_arc_test;
 
 const MEMORY_FILE: &str = "<memory>.arcl";
 
@@ -37,13 +37,13 @@ pub(crate) fn register_analysis_tools(server: &mut McpServer) -> Result<(), McpE
     )?;
     server.register_workspace_tool(
         ToolDef {
-            name: "arc_verify".to_owned(),
+            name: "arc_test".to_owned(),
             description:
                 "Evaluate the rules of the root part in memory with optional numeric param overrides"
                     .to_owned(),
             input_schema: schema_source_or_path(true),
         },
-        tool_arc_verify,
+        tool_arc_test,
     )?;
     Ok(())
 }

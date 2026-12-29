@@ -11,7 +11,10 @@ use crate::cmd::prove::{PropRow, prove_prop, props};
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{collect_arcl_files, read_source_with_embedded, read_utf8, resolve_primary_arcl};
 use crate::render::{CliOutput, OutputFormat, json_escape};
-use crate::verify::geom::{Tally, VerifyOpts, check_geometry};
+
+mod solid;
+
+use solid::{Tally, SolidOpts, check_geometry};
 
 const DEFAULT_STEPS: usize = 37;
 
@@ -138,7 +141,7 @@ impl Run {
     }
 
     fn run_geometry(&mut self, fs: &dyn Fs, file: &str, args: &TestArgs, global: &GlobalOpts) {
-        let opts = VerifyOpts {
+        let opts = SolidOpts {
             fea: args.fea,
             steps: args.steps.unwrap_or(DEFAULT_STEPS),
             clearance_mm: args.clearance_mm.unwrap_or(0.0),

@@ -13,7 +13,7 @@ use crate::mcp::json::JsonVal;
 use crate::mcp::protocol::ToolOutput;
 use crate::mcp::sig_fmt::extract_unit_hint;
 
-pub(crate) fn tool_arc_verify(
+pub(crate) fn tool_arc_test(
     root: &Path,
     args: &BTreeMap<String, JsonVal>,
 ) -> Result<ToolOutput, RpcError> {
@@ -23,7 +23,7 @@ pub(crate) fn tool_arc_verify(
     let parsed = parse(&source);
     if let Some(first_err) = parsed.errors.first() {
         let (line, col) = first_err.span.line_col(&source);
-        return verify_err_output(
+        return failed_output(
             "",
             &format!("{file_label}:{line}:{col}"),
             "parse_error",
@@ -31,7 +31,7 @@ pub(crate) fn tool_arc_verify(
         );
     }
     let Some(root_part) = find_root_part(&parsed.file) else {
-        return verify_err_output(
+        return failed_output(
             "",
             &file_label,
             "no_part",
@@ -60,7 +60,7 @@ pub(crate) fn tool_arc_verify(
             match evaluator.eval_expr(&mut scope, default_expr) {
                 Ok(v) => v,
                 Err(err) => {
-                    return verify_err_output(
+                    return failed_output(
                         &root_part.name,
                         &format!("{}.{}", root_part.name, param.name),
                         "eval_error",
@@ -69,7 +69,7 @@ pub(crate) fn tool_arc_verify(
                 }
             }
         } else {
-            return verify_err_output(
+            return failed_output(
                 &root_part.name,
                 &format!("{}.{}", root_part.name, param.name),
                 "missing_param",
@@ -83,7 +83,7 @@ pub(crate) fn tool_arc_verify(
     let evaluated = match eval_part(&parsed.file, &root_part.name, &eval_args, &config) {
         Ok(part) => part,
         Err(err) => {
-            return verify_err_output(
+            return failed_output(
                 &root_part.name,
                 &root_part.name,
                 "eval_error",
@@ -279,7 +279,7 @@ fn is_span_check_rec(rec: &EvaluatedPart) -> bool {
                     && rec.fields.contains_key("member_b_host")))
 }
 
-fn verify_err_output(
+fn failed_output(
     part: &str,
     at: &str,
     cause: &str,

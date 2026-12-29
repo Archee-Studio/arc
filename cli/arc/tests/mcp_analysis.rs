@@ -202,7 +202,7 @@ fn arc_check_workspace_path_and_traversal_guard() {
 }
 
 #[test]
-fn arc_verify_pass_and_param_override_failure() {
+fn arc_test_pass_and_param_override_failure() {
     let tmp = TempDir::new("verify");
     let file_path = tmp.path.join("vessel.arcl");
     let vessel = r#"pub part Vessel(pressure: Pressure = 10 MPa, wall: Length = 8 mm) {
@@ -218,7 +218,7 @@ fn arc_verify_pass_and_param_override_failure() {
     let pass_resp = call_tool(
         &server,
         10,
-        "arc_verify",
+        "arc_test",
         JsonVal::obj_from([("path", JsonVal::from("vessel.arcl"))]),
     );
     let pass_res = pass_resp.get("result");
@@ -235,7 +235,7 @@ fn arc_verify_pass_and_param_override_failure() {
     let fail_resp = call_tool(
         &server,
         11,
-        "arc_verify",
+        "arc_test",
         JsonVal::obj_from([
             (
                 "params",
@@ -263,7 +263,7 @@ fn arc_verify_pass_and_param_override_failure() {
     let bad_param = call_tool(
         &server,
         12,
-        "arc_verify",
+        "arc_test",
         JsonVal::obj_from([
             ("params", JsonVal::obj_from([("nope", JsonVal::Int(1))])),
             ("source", JsonVal::from(vessel)),
@@ -277,7 +277,7 @@ fn arc_verify_pass_and_param_override_failure() {
     let no_part = call_tool(
         &server,
         13,
-        "arc_verify",
+        "arc_test",
         JsonVal::obj_from([("source", JsonVal::from("pub type bar = 100 kPa\n"))]),
     );
     let np_sc = no_part
@@ -372,7 +372,7 @@ fn arc_sig_compacts_public_api_and_reads_repo_modules() {
 }
 
 #[test]
-fn arc_verify_catches_seat_conflict_and_passes_when_linked() {
+fn arc_test_catches_seat_conflict_and_passes_when_linked() {
     let tmp = TempDir::new("verify-seat");
     let server = make_server_in(tmp.path.clone());
     let src = r#"pub part Gearbox(housing_width: Length = 260 mm, shaft_span: Length = 260 mm) {
@@ -421,7 +421,7 @@ part BearingLeft() {
     let bad = call_tool(
         &server,
         30,
-        "arc_verify",
+        "arc_test",
         JsonVal::obj_from([
             ("params", JsonVal::obj_from([("housing_width", JsonVal::Int(286))])),
             ("source", JsonVal::from(src)),
@@ -442,7 +442,7 @@ part BearingLeft() {
     let ok = call_tool(
         &server,
         31,
-        "arc_verify",
+        "arc_test",
         JsonVal::obj_from([
             (
                 "params",

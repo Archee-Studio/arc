@@ -11,7 +11,7 @@ mod sig;
 mod sig_fmt;
 pub mod skill;
 mod tools;
-mod verify;
+mod test;
 pub mod workload;
 
 #[cfg(test)]

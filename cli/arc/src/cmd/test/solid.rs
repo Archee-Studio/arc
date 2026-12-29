@@ -18,7 +18,7 @@ use crate::scene::extract_scene_from_source;
 use crate::scene::focus_2d::solve_seats_for_source;
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct VerifyOpts {
+pub(crate) struct SolidOpts {
     pub fea: bool,
     pub steps: usize,
     pub clearance_mm: f64,
@@ -79,7 +79,7 @@ fn tally(clean: bool) -> Tally {
 pub(crate) fn check_geometry(
     fs: &dyn Fs,
     file: &str,
-    opts: VerifyOpts,
+    opts: SolidOpts,
     global: &GlobalOpts,
 ) -> Result<Geometry, DriveError> {
     let source = read_utf8(fs, file)?;
@@ -163,7 +163,7 @@ pub(crate) fn check_geometry(
         failed = true;
     }
 
-    let view = VerifyReport {
+    let view = SolidReport {
         file,
         ok: !failed,
         body_count: bodies.len(),
@@ -198,9 +198,9 @@ pub(crate) fn check_geometry(
     }
 
     let text = if global.format == OutputFormat::Json {
-        render_verify_json(&view)
+        render_json(&view)
     } else {
-        render_verify_human(&view)
+        render_human(&view)
     };
     Ok(Geometry {
         output: CliOutput::fail(if failed { EXIT_FAIL } else { EXIT_OK }, text, String::new()),
@@ -208,7 +208,7 @@ pub(crate) fn check_geometry(
     })
 }
 
-struct VerifyReport<'a> {
+struct SolidReport<'a> {
     file: &'a str,
     ok: bool,
     body_count: usize,
@@ -222,9 +222,9 @@ struct VerifyReport<'a> {
     seats: Option<&'a SeatSolution>,
 }
 
-fn render_verify_human(v: &VerifyReport<'_>) -> String {
+fn render_human(v: &SolidReport<'_>) -> String {
     let mut out = format!(
-        "verify {}: {} solid body(s), {} joint(s)\n",
+        "solid {}: {} solid body(s), {} joint(s)\n",
         v.file, v.body_count, v.joint_count
     );
     if let Some(rep) = v.clash {
@@ -349,7 +349,7 @@ fn json_f64(v: f64) -> String {
     format!("{norm:.6}")
 }
 
-fn render_verify_json(v: &VerifyReport<'_>) -> String {
+fn render_json(v: &SolidReport<'_>) -> String {
     let clashes_json = v.clash.map_or_else(String::new, |rep| {
         rep.clashes
             .iter()

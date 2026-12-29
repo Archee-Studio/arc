@@ -108,7 +108,7 @@ fn tools_list_is_canonical_and_sorted() {
             "arc_playground_list",
             "arc_sig",
             "arc_skill",
-            "arc_verify",
+            "arc_test",
             "arc_workload"
         ]
     );

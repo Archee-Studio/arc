@@ -9,7 +9,6 @@ pub mod guide;
 pub mod render;
 mod scene;
 mod sheet;
-mod verify;
 pub mod workload;
 
 use arc_sys::fs::Fs;

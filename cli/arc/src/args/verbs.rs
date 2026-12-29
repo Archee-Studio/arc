@@ -8,7 +8,7 @@ pub fn parse_verb(verb: &str, args: &[String]) -> Result<Command, DriveError> {
         "check" | "c" => parse_check(args),
         "build" | "b" => crate::args::build::parse_build(args),
         "diff" => crate::cmd::diff::parse_diff(args),
-        "test" | "t" => crate::args::verify::parse_test(args),
+        "test" | "t" => crate::args::test::parse_test(args),
         "fmt" => parse_fmt(args),
         "show" => parse_show(args),
         "import" => parse_import(args),

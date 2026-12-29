@@ -10,7 +10,7 @@ pub(crate) mod pattern;
 pub(crate) mod retired;
 pub(crate) mod stmt;
 pub(crate) mod ty;
-pub(crate) mod verify;
+pub(crate) mod layer;
 
 use crate::syntax::ast::{Expr, Path};
 use crate::syntax::error::{ParseError, ParseOutput};
