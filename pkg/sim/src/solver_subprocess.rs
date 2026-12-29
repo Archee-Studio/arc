@@ -130,10 +130,11 @@ mod tests {
     use crate::solver_backends::{
         BUILTIN_EIGEN_KIND, BUILTIN_FLOW_KIND, EigenSystem, FlowNetworkSystem,
     };
+    #[cfg(unix)]
+    use crate::solver_ir::{BuiltInEllipticSolver, SOLVER_WIRE_FORMAT, to_hex};
     use crate::solver_ir::{
-        BuiltInEllipticSolver, CandidateSolution, EllipticSystem, ProblemForm, ProblemIr,
-        ProblemPayload, SOLVER_WIRE_FORMAT, SolverBackend, SolverRegistry, decode_problem_wire,
-        encode_problem_wire, to_hex, verify_candidate,
+        CandidateSolution, EllipticSystem, ProblemForm, ProblemIr, ProblemPayload, SolverBackend,
+        SolverRegistry, decode_problem_wire, encode_problem_wire, verify_candidate,
     };
 
     fn ok(c: bool, m: &str) -> Result<(), String> { if c { Ok(()) } else { Err(m.into()) } }
