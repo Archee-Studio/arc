@@ -208,10 +208,10 @@ pub(crate) fn centers_clipped(
         .map(|(index, body)| (body, clip.drawn_of(index, body)))
         .collect();
     let leaves = kept.iter().flat_map(|(body, own)| {
-        let own = own.as_deref().unwrap_or(strokes);
+        let own = own.as_deref();
         body.leaves.iter().map(move |leaf| (*body, own, leaf))
     });
-    for (body, strokes, leaf) in leaves.filter(|(_, _, leaf)| !leaf.fill) {
+    for (body, own, leaf) in leaves.filter(|(_, _, leaf)| !leaf.fill) {
         let Shape::Turn { outline, sweep } = &leaf.shape else {
             continue;
         };
@@ -227,7 +227,9 @@ pub(crate) fn centers_clipped(
                 continue;
             }
             let shown = flat < 1e-6 || (flat - (b - a).size()).abs() < 1e-6;
-            let radius = drawn(outline, (camera.flat(a), camera.flat(b)), strokes)
+            let ends = (camera.flat(a), camera.flat(b));
+            let radius = drawn(outline, ends, strokes)
+                .filter(|_| own.is_none_or(|own| drawn(outline, ends, own).is_some()))
                 .or_else(|| foot(ground, leaf).then_some(high.1));
             if shown && let Some(r) = radius {
                 let center = straight(camera, a, b, r);
