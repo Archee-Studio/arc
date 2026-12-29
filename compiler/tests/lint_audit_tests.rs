@@ -7,18 +7,14 @@ const STD_ENV_CODE: &str = include_str!("../../std/env/code.arcl");
 const STD_PORTS: &str = include_str!("../../std/core/ports.arcl");
 const STD_NORM: &str = include_str!("../../std/core/norm.arcl");
 const STD_PKG: &str = include_str!("../../std/package.arcl");
-const SAMPLE_PKG: &str = r#"arcl 0.1.0
-
-package {
+const SAMPLE_PKG: &str = r#"package {
     name: "sample.unit"
     version: "0.1.0"
     grants: []
     deps: ["std", "pkg.iso"]
 }
 "#;
-const SAMPLE_WS: &str = r#"arcl 0.1.0
-
-workspace sample_ws {
+const SAMPLE_WS: &str = r#"workspace sample_ws {
     name: "sample_ws"
     version: "0.1.0"
     grants: []
@@ -44,7 +40,6 @@ fn all_std_and_manifest_files_lint_clean_with_zero_structural_findings() {
     for (name, src) in files {
         let rep = lint_named_file(name, src, &config);
         assert_eq!(rep.parse_error_count, 0, "{name} parse errors");
-        assert_eq!(rep.count_of(LintRuleId::MissingHeader), 0, "{name} header");
         assert_eq!(
             rep.count_of(LintRuleId::UnsettledAssumption),
             0,
@@ -75,42 +70,40 @@ fn all_std_and_manifest_files_lint_clean_with_zero_structural_findings() {
 
 #[test]
 fn catches_undated_assumed_and_edition_conflicts_across_all_positions() {
-    let src = r#"arcl 0.1.0
-pub part NestedAudit(
+    let src = r#"pub part NestedAudit(
     p_def: Pressure = 1 MPa per "ISO 286-2:2010#Table-1",
-    p_ass: Pressure = 2 MPa assumed "param estimate",
+    p_ass: Pressure = 2 MPa per assumed("param estimate"),
     p_und: Pressure = 3 MPa per "TCVN 5575#7.4.1",
 ) {
-    let a: Pressure = p_def assumed "let estimate"
+    let a: Pressure = p_def per assumed("let estimate")
     let b: Pressure = p_ass per "ISO 286-2#Table-2"
-    invariant a + b + p_und > 0 MPa per "ISO 286-2:2022#Table-3", "nested conflict"
+    require a + b + p_und > 0 MPa per "ISO 286-2:2022#Table-3", "nested conflict"
     if a > 0 MPa {
-        let c: Pressure = 4 MPa assumed "then estimate"
+        let c: Pressure = 4 MPa per assumed("then estimate")
         let d: Pressure = c per "ASME BPVC-VIII-1#UG-27"
-        invariant d > 0 MPa per "ISO 286-2:2018#Table-4", "then conflict"
+        require d > 0 MPa per "ISO 286-2:2018#Table-4", "then conflict"
     } else {
-        let e: Pressure = 5 MPa assumed "else estimate"
-        invariant e > 0 MPa per "TCVN 2737#10.2", "else undated"
+        let e: Pressure = 5 MPa per assumed("else estimate")
+        require e > 0 MPa per "TCVN 2737#10.2", "else undated"
     }
 }
 
-pub invariant top_inv(x: Pressure = 1 MPa assumed "inv param") per "EN 1993-1-1#6.3" {
+pub fn top_inv(x: Pressure = 1 MPa per assumed("inv param")) -> Bool per "EN 1993-1-1#6.3" {
     x > 0 MPa
 }
 
-pub prop top_prop(x: Pressure in 1 MPa..2 MPa) per "ISO 286-2:2024#Table-5" {
+test "top_prop" (x: Pressure in 1 MPa..2 MPa) per "ISO 286-2:2024#Table-5" {
     x > 0 MPa
 }
 
-pub spec AuditSpec per "TCVN 5575:2012#7.4.1" {
-    per "TCVN 5575:2024#7.4.2"
-    invariant x > 0 MPa per "IPC-2221B#6.1", "spec inv undated"
+pub part AuditSpec(x: Pressure) per "TCVN 5575:2012#7.4.1" {
+    require x > 0 MPa per "IPC-2221B#6.1", "spec inv undated"
 }
 "#;
     let rep = lint_file(src, &LintConfig::new());
     assert_eq!(rep.parse_error_count, 0);
     assert_eq!(rep.count_of(LintRuleId::UnsettledAssumption), 5);
-    assert_eq!(rep.count_of(LintRuleId::UndatedNormCitation), 10);
+    assert_eq!(rep.count_of(LintRuleId::UndatedNormCitation), 9);
 
     for f in &rep.findings {
         let span = f.diagnostic.span.as_ref();
@@ -123,17 +116,17 @@ pub spec AuditSpec per "TCVN 5575:2012#7.4.1" {
 }
 
 #[test]
-fn l001_through_l007_emit_non_zero_spans_and_targeted_fixes() {
-    let src = r#"pub part SpanCheck(x: Pressure = 1 MPa assumed "tbd") {
+fn l002_through_l007_emit_non_zero_spans_and_targeted_fixes() {
+    let src = r#"pub part SpanCheck(x: Pressure = 1 MPa per assumed("tbd")) {
     port a: Duct(x, 1 kg/s, 300 K)
     port b: Duct(x, 1 kg/s, 300 K)
     let unused_val: Pressure = 2 MPa per "ISO 286-2#Table-1"
-    solve free_len: Length
-    connect a -> b
-    connect a -> b
-    invariant {}
+    free_len: Length
+    join a, b
+    join a, b
+    require {}
 }
-pub invariant empty_top(v: Pressure) {}
+pub fn empty_top(v: Pressure) -> Bool {}
 "#;
     let rep = lint_file(src, &LintConfig::new());
     assert_eq!(rep.parse_error_count, 0);
@@ -167,33 +160,22 @@ pub invariant empty_top(v: Pressure) {}
         .findings
         .iter()
         .filter(|f| f.rule == LintRuleId::EmptyInvariantBlock)
-        .find(|f| f.diagnostic.message.contains("invariant"))
+        .find(|f| f.diagnostic.message.contains("empty"))
         .and_then(|f| f.diagnostic.fix.as_ref());
     assert!(empty_top_fix.is_some());
     if let Some(fx) = empty_top_fix {
         assert_eq!(fx.replacement, "{ true }");
         assert_eq!(fx.span.end.saturating_sub(fx.span.start), 2);
     }
-
-    let missing_hdr_fix = rep
-        .findings
-        .iter()
-        .find(|f| f.rule == LintRuleId::MissingHeader)
-        .and_then(|f| f.diagnostic.fix.as_ref());
-    assert!(missing_hdr_fix.is_some());
-    if let Some(fx) = missing_hdr_fix {
-        assert_eq!((fx.span.start, fx.span.end), (0, 0));
-    }
 }
 
 #[test]
 fn solve_var_in_then_branch_is_not_satisfied_by_else_branch() {
-    let src = r#"arcl 0.1.0
-pub part BranchSolve(flag: Bool = true) {
+    let src = r#"pub part BranchSolve(flag: Bool = true) {
     if flag {
-        solve x: Length in 0 m..1 m
+        x: Length in 0 m..1 m
     } else {
-        eq x == 0.5 m
+        require x == 0.5 m
     }
 }
 "#;
@@ -204,11 +186,10 @@ pub part BranchSolve(flag: Bool = true) {
 
 #[test]
 fn binding_referenced_only_in_per_expr_is_marked_used() {
-    let src = r#"arcl 0.1.0
-pub part PerRef(ref_std: NormStandard) {
+    let src = r#"pub part PerRef(ref_std: NormStandard) {
     let local_std = ref_std
     let x: Length = 10 mm per local_std.clause("7.4.1")
-    invariant x > 0 mm, "positive"
+    require x > 0 mm, "positive"
 }
 "#;
     let rep = lint_file(src, &LintConfig::new());
@@ -218,8 +199,7 @@ pub part PerRef(ref_std: NormStandard) {
 
 #[test]
 fn audits_multi_citation_origin_meta_new_members_and_exprs() {
-    let src = r#"arcl 0.1.0
-pub unit bar = 100 kPa
+    let src = r#"pub type bar = 100 kPa
 pub trait HasOut {
     type Output
     fn scale(x: Length) -> Length { x }
@@ -230,38 +210,32 @@ pub layer DefaultOut: HasOut {
 pub part NewFeatures(a: Length = 10 mm, b: Length = 20 mm) {
     let meta_note = "verified"
     let p: Pressure = 101 kPa per ["ISO 286-2:2010#Table-1", "TCVN 5575#7.4.1", "ISO 286-2:2022#Table-2"] @ "sha256:abc"
-    let p_meta: Pressure = 101 kPa per "ISO 286-2:2010#Table-1" (note: meta_note)
+    let p_meta: Pressure = 101 kPa per given("ISO 286-2:2010#Table-1", note: meta_note)
     let raw_s = r"hello"
     let asym: Length = 20 mm (+0.1/-0.2)
-    let cast_p = p as kPa
+    let cast_p = p
     let anch = asym#top
     let tol = 0.05 mm
     let g0 = 5 mm
     let _unused_check = raw_s
-    solve x: Length in 1 mm..10 mm guess g0
-    eq x == a within tol
-    minimize x where x > 0 mm
-    maximize asym where anch > 0 mm
+    x: Length in 1 mm..10 mm
+    require g0 > 0 mm
+    require x == a && tol > 0 mm
+    require asym > 0 mm && anch > 0 mm
     port p_in: Duct(p, 1 kg/s, 300 K)
     port p_out: Duct(p, 1 kg/s, 300 K)
-    connect p_in#top -> [p_out#a, p_out#b]
-    connect p_in#top -> p_out#a
+    join p_in#top, p_out#a
+    join p_in#top, p_out#a
     @bom(group: meta_note)
     join p_in, p_out on asym { clearance = tol }
-    case nominal {
-        let local_c = b
-        invariant local_c > 0 mm, "case ok"
-    }
-    sweep k in 1..3 step 1 {
-        invariant k > 0, "sweep ok"
-    }
+    require b > 0 mm, "used"
     let m = match k_val(x) {
         { val: v } if v > 0 mm => v,
         0.0..=1.0 => 1 mm,
         _ => a,
     }
-    let q = forall i in 0..3 { i >= 0 }
-    invariant cast_p > 0 kPa && p_meta > 0 kPa && m >= 0 mm && q, "all used"
+    let q = all(for i in 0..3 { i >= 0 })
+    require cast_p > 0 kPa && p_meta > 0 kPa && m >= 0 mm && q, "all used"
 }
 "#;
     let rep = lint_file(src, &LintConfig::new());
@@ -286,7 +260,6 @@ pub part NewFeatures(a: Length = 10 mm, b: Length = 20 mm) {
 #[test]
 fn visits_grouped_join_entries_placed_and_factored_unit() {
     let src = r#"//! Module summary for ergonomic syntax.
-arcl 0.1.0
 pub part ErgoAssembly() {
     let base_a = 10 mm
     let base_b = 20 mm
@@ -296,7 +269,7 @@ pub part ErgoAssembly() {
     let placed_len = [inner_len, 1] mm
     let placed_item = mk(base_a) on host {
         preload = {
-            let p_inner = preload_val assumed "placed opt guess"
+            let p_inner = preload_val per assumed("placed opt guess")
             p_inner
         }
     }
@@ -309,8 +282,8 @@ pub part ErgoAssembly() {
         }
     }
     let placed_val_used = 4 N
-    let bad = [10, 2] mm assumed "factored guess"
-    invariant placed_len != bad && placed_item != bad, "ok"
+    let bad = [10, 2] mm per assumed("factored guess")
+    require placed_len != bad && placed_item != bad, "ok"
 }
 "#;
     let rep = lint_file(src, &LintConfig::new());
@@ -322,8 +295,7 @@ pub part ErgoAssembly() {
 
 #[test]
 fn l008_flags_repeating_rationals_and_pi_without_flagging_measured_constants() {
-    let src = r#"arcl 0.1.0
-pub part MagicCheck() {
+    let src = r#"pub part MagicCheck() {
     let exp_taper: Ratio = 3.3333333333333335
     let two_thirds: Ratio = 0.6666666666666666
     let one_sixth: Ratio = 0.16666666666666666
@@ -336,7 +308,7 @@ pub part MagicCheck() {
     let tiny: Ratio = 0.000195
     let mass_g: Ratio = 479.02
     let eff: Ratio = 0.960294
-    invariant exp_taper + two_thirds + one_sixth + one_seventh + one_ninth + pi_approx + pi_short10 + g_std + p_atm + tiny + mass_g + eff > 0, "ok"
+    require exp_taper + two_thirds + one_sixth + one_seventh + one_ninth + pi_approx + pi_short10 + g_std + p_atm + tiny + mass_g + eff > 0, "ok"
 }
 "#;
     let rep = lint_file(src, &LintConfig::new());
@@ -366,15 +338,14 @@ pub part MagicCheck() {
 
 #[test]
 fn block_and_branch_shadows_do_not_leak_and_fixes_stay_valid() {
-    let block_src = r#"arcl 0.1.0
-pub part BlockShadow() {
+    let block_src = r#"pub part BlockShadow() {
     let x = 10
     let y = {
         let x = 20
         x + 1
     }
-    solve z: Length in 0 m..1 m
-    invariant y > 0 && {
+    z: Length in 0 m..1 m
+    require y > 0 && {
         let z = 0.5 m
         z > 0 m
     }, "ok"
@@ -385,12 +356,11 @@ pub part BlockShadow() {
     assert_eq!(block_rep.count_of(LintRuleId::UnusedPrivateBinding), 1);
     assert_eq!(block_rep.count_of(LintRuleId::UnconstrainedSolveVar), 1);
 
-    let branch_src = r#"arcl 0.1.0
-pub part BranchShadow(flag: Bool = true) {
-    solve x: Length in 0 m..1 m
+    let branch_src = r#"pub part BranchShadow(flag: Bool = true) {
+    x: Length in 0 m..1 m
     if flag {
         let x: Length = 0.5 m
-        eq x == 0.5 m
+        require x == 0.5 m
     }
 }
 "#;
@@ -398,11 +368,10 @@ pub part BranchShadow(flag: Bool = true) {
     assert_eq!(branch_rep.parse_error_count, 0);
     assert_eq!(branch_rep.count_of(LintRuleId::UnconstrainedSolveVar), 1);
 
-    let solve_fix_src = r#"arcl 0.1.0
-pub part SolveFixes() {
-    solve a: Length in 2 mm..14 mm
-    solve b: Length guess 5 mm
-    eq b == 10 mm
+    let solve_fix_src = r#"pub part SolveFixes() {
+    a: Length in 2 mm..14 mm
+    b: Length
+    require b == 10 mm
 }
 "#;
     let solve_rep = lint_file(solve_fix_src, &LintConfig::new());
@@ -412,7 +381,7 @@ pub part SolveFixes() {
         .iter()
         .find(|f| f.rule == LintRuleId::UnconstrainedSolveVar && f.diagnostic.message.contains("`a`"))
         .and_then(|f| f.diagnostic.fix.as_ref());
-    assert!(fix_a.is_some_and(|fx| fx.replacement.contains("solve a: Length in 2 mm..14 mm")));
+    assert!(fix_a.is_some_and(|fx| fx.replacement.contains("a: Length in 2 mm..14 mm")));
     let fix_b = solve_rep
         .findings
         .iter()
@@ -420,13 +389,12 @@ pub part SolveFixes() {
         .and_then(|f| f.diagnostic.fix.as_ref());
     assert!(fix_b.is_some_and(|fx| fx.replacement == " in 0..1"));
 
-    let connect_src = r#"arcl 0.1.0
-pub part MultiConnect() {
+    let connect_src = r#"pub part MultiConnect() {
     port a: Duct(1 MPa, 1 kg/s, 300 K)
     port b: Duct(1 MPa, 1 kg/s, 300 K)
     port c: Duct(1 MPa, 1 kg/s, 300 K)
-    connect a -> b
-    connect a -> [b, c]
+    join a, b, c
+    join a, b, c
 }
 "#;
     let conn_rep = lint_file(connect_src, &LintConfig::new());
@@ -436,13 +404,12 @@ pub part MultiConnect() {
         .iter()
         .find(|f| f.rule == LintRuleId::DuplicateConnection)
         .and_then(|f| f.diagnostic.fix.as_ref());
-    assert!(conn_fix.is_some_and(|fx| fx.replacement == "connect a -> c"));
+    assert!(conn_fix.is_some_and(|fx| fx.replacement.is_empty()));
 
-    let ident_src = r#"arcl 0.1.0
-pub part IdentFix(s: Pair) {
-    proof let proof = 1
+    let ident_src = r#"pub part IdentFix(s: Pair) {
+    let proof = 1
     let { x: y, z: x } = s
-    invariant y > 0, "ok"
+    require y > 0, "ok"
 }
 "#;
     let ident_rep = lint_file(ident_src, &LintConfig::new());
@@ -465,12 +432,11 @@ pub part IdentFix(s: Pair) {
         .and_then(|f| f.diagnostic.fix.as_ref());
     assert!(x_fix.is_some_and(|fx| ident_src.find("z: x").map(|p| p + 3) == Some(fx.span.start)));
 
-    let prec_src = r#"arcl 0.1.0
-pub part MagicPrec() {
+    let prec_src = r#"pub part MagicPrec() {
     let a = 1 / 0.3333333333333333
     let b = 2 ^ 0.6666666666666666
     let c = 0.6666666666666666 ^ 2
-    invariant a + b + c > 0, "ok"
+    require a + b + c > 0, "ok"
 }
 "#;
     let prec_rep = lint_file(prec_src, &LintConfig::new());
@@ -483,10 +449,9 @@ pub part MagicPrec() {
         .collect();
     assert_eq!(precs, vec!["(1 / 3)", "(2 / 3)", "(2 / 3)"]);
 
-    let attr_src = r#"arcl 0.1.0
-@note(val: 0.3333333333333333)
+    let attr_src = r#"@note(val: 0.3333333333333333)
 pub part TopAttr() {
-    invariant true, "ok"
+    require true, "ok"
 }
 "#;
     let attr_rep = lint_file(attr_src, &LintConfig::new());

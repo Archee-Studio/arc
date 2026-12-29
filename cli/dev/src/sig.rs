@@ -13,10 +13,6 @@ const VALID_KINDS: &[&str] = &[
     "enum",
     "trait",
     "layer",
-    "unit",
-    "invariant",
-    "prop",
-    "spec",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -244,7 +240,7 @@ fn find_top_level_keyword(header: &str, keyword: &str) -> Option<usize> {
 
 fn strip_fn_contracts(header: &str) -> String {
     let mut cut = header.len();
-    for kw in ["requires", "ensures", "needs", "provide"] {
+    for kw in ["require", "needs"] {
         if let Some(idx) = find_top_level_keyword(header, kw)
             && idx < cut
         {
@@ -400,7 +396,7 @@ pub fn scan_module_sigs(
             });
         };
 
-        let allow_no_brace = matches!(kind, "type" | "unit");
+        let allow_no_brace = kind == "type";
         let has_brace = scanner.read_header(path, allow_no_brace)?;
         let raw_header = scanner.slice(header_start, scanner.pos);
 
@@ -411,7 +407,7 @@ pub fn scan_module_sigs(
                 detail: format!("pub type '{name}' is missing '='"),
             });
         }
-        if matches!(kind, "fn" | "prop" | "invariant") && !raw_header.contains('(') {
+        if kind == "fn" && !raw_header.contains('(') {
             return Err(ArcDevError::MalformedPubDecl {
                 path: path.to_owned(),
                 line: name_line,

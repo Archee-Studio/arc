@@ -35,9 +35,9 @@ const PAGE_INDEX: &str = concat!(
 const PAGE_PIPELINE: &str = concat!(
     "arc 0.1.0 Pipeline: L1-Paper -> L2-Solid -> L3-Verify\n\n",
     "STAGE 1: L1-Paper (`arc check`, `arc build --release`)\n",
-    "  1. Parse .arcl 0.1.0 syntax (header, balanced declarations, spans).\n",
+    "  1. Parse .arcl syntax (balanced declarations, spans).\n",
     "  2. Check SI-8 units, torque vs energy (rad^-1), affine temps, ports, lower .air.\n",
-    "  3. Lint engineering rules ARC-L001..ARC-L008 (0 errors required).\n",
+    "  3. Lint engineering rules ARC-L002..ARC-L008 (0 errors required).\n",
     "  4. If drawable (`std.paper.*` or `std.mcad.shape.*`), load model, draw 2D sheet,\n",
     "     and report sheet notes plus `lint_2d` overlap findings.\n",
     "  Gate: stop before Stage 2 if parse, SI-8 check, lint, or sheet load fails.\n\n",
@@ -90,13 +90,14 @@ const PAGE_SOLVERS: &str = concat!(
 );
 
 const PAGE_QUICK: &str = concat!(
-    "arcl 0.1.0 Quick Cheat Card\n",
-    "Header:   arcl 0.1.0  (required; ARC-L001)\n",
+    "Arc Quick Cheat Card\n",
+    "Rules:    require c after a header, in a body, or after a type; `result` names the output\n",
     "SI-8:     40 mm | 28 MPa | 42 kg/s | 3351 rad/s | 90 K | 2450 Nm (J/rad != J)\n",
     "Tol/Fit:  40 mm +- 0.05 mm | 40 mm @ H7/k6 per \"ISO 286-2:2010#Table-1\"\n",
-    "Origins:  given \"...\" | measured \"...\" | assumed \"...\" (ARC-L002) | per \"BODY:YEAR#CL\"\n",
-    "Verbs:    join a in b { ... } | connect a -> b | rel coaxial(a, b)\n",
-    "Solve:    solve d: Length in 24 mm..=80 mm  +  eq lhs == rhs  (ARC-L006 if unused)\n",
+    "Origins:  per given(\"...\") | per measured(\"...\") | per assumed(\"...\") (ARC-L002) | per \"BODY:YEAR#CL\"\n",
+    "Verbs:    join a in b { ... } | join self.inlet, self.outlet\n",
+    "Unknown:  d: Length in 24 mm..=80 mm  +  require lhs == rhs  (ARC-L006 if unused)\n",
+    "Layers:   part P() needs { FluidEnv } reads FluidEnv.density; provide { Water20C } { P() }\n",
     "CLI:      arc check <FILE> | arc test <FILE> [--fea] | arc build <FILE> --release\n",
     "          arc build <FILE> --emit svg,dxf,dwg,pdf,png,step,stl,glb,bom,ir\n",
     "          arc build <FILE> --drawing-backend builtin|cadaver|auto\n",
@@ -108,7 +109,7 @@ pub(crate) fn register_skill_tools(server: &mut McpServer) -> Result<(), McpErro
         ToolDef {
             name: "arc_skill".to_owned(),
             description:
-                "Return self-teaching Arc .arcl 0.1.0 skill documentation page for agent onboarding"
+                "Return self-teaching Arc skill documentation page for agent onboarding"
                     .to_owned(),
             input_schema: schema_skill(),
         },

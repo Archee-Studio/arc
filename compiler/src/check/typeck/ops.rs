@@ -183,52 +183,6 @@ pub(crate) fn check_asym_tol_value(
     Ok(())
 }
 
-pub(crate) fn check_cast_ty(
-    expr_ty: &Ty,
-    target_ty: &Ty,
-    span: Span,
-) -> Result<Ty, CheckError> {
-    let (target_dims, target_affine) = match target_ty {
-        Ty::Qty(d) => (*d, false),
-        Ty::AffineQty(d) => (*d, true),
-        other => {
-            return Err(CheckError::TypeMismatch {
-                expected: "unit type".to_owned(),
-                found: other.display_name(),
-                span,
-            });
-        }
-    };
-    match expr_ty {
-        Ty::Qty(ed) | Ty::AffineQty(ed) if *ed != target_dims => Err(CheckError::DimensionMismatch {
-            op: "as",
-            lhs: *ed,
-            rhs: target_dims,
-            span,
-        }),
-        Ty::Qty(_) if target_affine => Err(CheckError::TypeMismatch {
-            expected: "affine temperature".to_owned(),
-            found: expr_ty.display_name(),
-            span,
-        }),
-        Ty::Qty(_) | Ty::AffineQty(_) | Ty::Unknown => Ok(target_ty.clone()),
-        other if other.is_numeric_scalar() && target_dims == Dims::DIMENSIONLESS => {
-            Ok(target_ty.clone())
-        }
-        other if other.is_numeric_scalar() => Err(CheckError::DimensionMismatch {
-            op: "as",
-            lhs: Dims::DIMENSIONLESS,
-            rhs: target_dims,
-            span,
-        }),
-        other => Err(CheckError::TypeMismatch {
-            expected: target_ty.display_name(),
-            found: other.display_name(),
-            span,
-        }),
-    }
-}
-
 pub(crate) fn unify_pair(
     op: &'static str,
     acc: Ty,

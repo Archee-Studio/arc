@@ -2,9 +2,7 @@ use arc_sdk::{ArcSession, EmitView};
 use arc_cad::mcad::{GLB_CHUNK_HEADER_SIZE, GLB_CHUNK_JSON, GLB_HEADER_SIZE, validate_glb};
 use arc_sys::fs::Fs;
 
-const CRANK_SRC: &str = r#"arcl 0.1.0
-
-pub part SliderCrank() {
+const CRANK_SRC: &str = r#"pub part SliderCrank() {
     let crank_radius = 45 mm
     let rod_length = 150 mm
     let block_body = extrude(profile: [[0, 0], [120, 0], [120, 180], [0, 180]] mm, height: 90 mm, material: "GX15", finish: "cast")
@@ -14,7 +12,7 @@ pub part SliderCrank() {
         axis = [0, 0, 1]
         range = [0 deg, 360 deg]
     }
-    invariant true, "valid"
+    require true, "valid"
 }
 "#;
 

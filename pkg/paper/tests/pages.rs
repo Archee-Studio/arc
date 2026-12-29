@@ -1,8 +1,6 @@
 use arc_paper::{Drawing, Model, PaperError, model};
 
-const HEAD: &str = "arcl 0.1.0
-
-use std.mcad.shape.{cylinder, revolve, tube}
+const HEAD: &str = "use std.mcad.shape.{cylinder, revolve, tube}
 
 use std.paper.drafting.{Asme, Drafting, Iso, Tcvn, drafting}
 
@@ -30,9 +28,7 @@ SHEET
 }
 ";
 
-const PIN: &str = "arcl 0.1.0
-
-use std.mcad.shape.{cylinder}
+const PIN: &str = "use std.mcad.shape.{cylinder}
 
 use std.paper.{Paper, View}
 
@@ -42,9 +38,7 @@ pub part Pin() {
 }
 ";
 
-const PLATE: &str = "arcl 0.1.0
-
-use std.mcad.shape.{block, cylinder}
+const PLATE: &str = "use std.mcad.shape.{block, cylinder}
 
 use std.paper.drafting.{Drafting, Iso, Line, drafting}
 

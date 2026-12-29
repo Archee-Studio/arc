@@ -3,7 +3,7 @@ pub mod egraph_cad;
 mod error;
 mod expr;
 mod gcs;
-mod linear;
+pub(crate) mod linear;
 pub mod opt;
 mod sketch2d;
 mod solver;

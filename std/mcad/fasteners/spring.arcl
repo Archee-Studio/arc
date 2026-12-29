@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{AxialLoad, PortDirection}
 
 pub enum SpringEndType {
@@ -16,9 +14,9 @@ pub enum SpringMaterial {
     Stainless302
 }
 
-pub unit SpringRate = 1 N / 1 mm
+pub type SpringRate = 1 N / 1 mm
 
-pub type SpringIndex = Ratio where self >= 4 && self <= 16
+pub type SpringIndex = Ratio require self >= 4 && self <= 16
 
 pub port SpringSeat {
     direction: PortDirection = .Bidirectional
@@ -28,55 +26,55 @@ pub port SpringSeat {
     free_len: Length = 75 mm
 }
 
-pub fn spring_shear_modulus(mat: SpringMaterial) -> Stress ensures result >= 70.0 GPa && result <= 81.5 GPa { match mat {
+pub fn spring_shear_modulus(mat: SpringMaterial) -> Stress require result >= 70.0 GPa && result <= 81.5 GPa { match mat {
     .MusicWire => 81.5 GPa
     .OilTempered => 81.5 GPa
     .ChromeVanadium => 81.5 GPa
     .Stainless302 => 70.0 GPa
 } }
 
-pub fn spring_allow_shear(mat: SpringMaterial) -> Stress ensures result >= 480 MPa && result <= 720 MPa { match mat {
+pub fn spring_allow_shear(mat: SpringMaterial) -> Stress require result >= 480 MPa && result <= 720 MPa { match mat {
     .MusicWire => 720 MPa
     .OilTempered => 650 MPa
     .ChromeVanadium => 700 MPa
     .Stainless302 => 480 MPa
 } }
 
-pub fn spring_index(d_wire: Length, d_mean: Length) -> Ratio requires d_wire > 0 mm && d_mean > d_wire, "mean coil diameter must exceed wire diameter" ensures result > 1.0 { d_mean / d_wire }
+pub fn spring_index(d_wire: Length, d_mean: Length) -> Ratio require d_wire > 0 mm && d_mean > d_wire, "mean coil diameter must exceed wire diameter" require result > 1.0 { d_mean / d_wire }
 
-pub fn spring_wahl_factor(c: SpringIndex) -> Ratio ensures result > 1.0 && result < 2.0 { (4 * c - 1) / (4 * c - 4) + 0.615 / c }
+pub fn spring_wahl_factor(c: SpringIndex) -> Ratio require result > 1.0 && result < 2.0 { (4 * c - 1) / (4 * c - 4) + 0.615 / c }
 
-pub fn spring_rate(g: Stress, d_wire: Length, d_mean: Length, n_active: Ratio) -> SpringRate requires g > 0 GPa && d_wire > 0 mm && d_mean > d_wire && n_active >= 2.0, "positive shear modulus, diameters, and active coils" ensures result > 0 N/mm { g * d_wire ^ 4 / (8 * d_mean ^ 3 * n_active) }
+pub fn spring_rate(g: Stress, d_wire: Length, d_mean: Length, n_active: Ratio) -> SpringRate require g > 0 GPa && d_wire > 0 mm && d_mean > d_wire && n_active >= 2.0, "positive shear modulus, diameters, and active coils" require result > 0 N/mm { g * d_wire ^ 4 / (8 * d_mean ^ 3 * n_active) }
 
-pub fn spring_total_coils(n_active: Ratio, end_type: SpringEndType) -> Ratio requires n_active >= 2.0, "at least two active coils required" ensures result >= n_active { match end_type {
+pub fn spring_total_coils(n_active: Ratio, end_type: SpringEndType) -> Ratio require n_active >= 2.0, "at least two active coils required" require result >= n_active { match end_type {
     .OpenNotGround => n_active
     .OpenGround => n_active + 1.0
     .ClosedNotGround => n_active + 2.0
     .ClosedGround => n_active + 2.0
 } }
 
-pub fn spring_solid_height(d_wire: Length, n_active: Ratio, end_type: SpringEndType) -> Length requires d_wire > 0 mm && n_active >= 2.0, "positive wire diameter and active coils" ensures result > d_wire { match end_type {
+pub fn spring_solid_height(d_wire: Length, n_active: Ratio, end_type: SpringEndType) -> Length require d_wire > 0 mm && n_active >= 2.0, "positive wire diameter and active coils" require result > d_wire { match end_type {
     .OpenNotGround => (n_active + 1.0) * d_wire
     .OpenGround => n_active * d_wire
     .ClosedNotGround => (n_active + 3.0) * d_wire
     .ClosedGround => (n_active + 2.0) * d_wire
 } }
 
-pub fn spring_deflection(load: Force, rate: SpringRate) -> Length requires load >= 0 N && rate > 0 N/mm, "non-negative load and positive spring rate" ensures result >= 0 mm { load / rate }
+pub fn spring_deflection(load: Force, rate: SpringRate) -> Length require load >= 0 N && rate > 0 N/mm, "non-negative load and positive spring rate" require result >= 0 mm { load / rate }
 
-pub fn spring_uncorrected_shear(load: Force, d_wire: Length, d_mean: Length) -> Stress requires load >= 0 N && d_wire > 0 mm && d_mean > d_wire, "valid load and coil diameters" ensures result >= 0 MPa { 8 * load * d_mean / (pi * d_wire ^ 3) }
+pub fn spring_uncorrected_shear(load: Force, d_wire: Length, d_mean: Length) -> Stress require load >= 0 N && d_wire > 0 mm && d_mean > d_wire, "valid load and coil diameters" require result >= 0 MPa { 8 * load * d_mean / (pi * d_wire ^ 3) }
 
-pub fn spring_wahl_shear(load: Force, d_wire: Length, d_mean: Length) -> Stress requires load >= 0 N && d_wire > 0 mm && d_mean > d_wire, "valid load and coil diameters" requires d_mean / d_wire >= 4 && d_mean / d_wire <= 16, "spring index within DIN EN 13906-1 range 4..16" ensures result >= 0 MPa {
+pub fn spring_wahl_shear(load: Force, d_wire: Length, d_mean: Length) -> Stress require load >= 0 N && d_wire > 0 mm && d_mean > d_wire, "valid load and coil diameters" require d_mean / d_wire >= 4 && d_mean / d_wire <= 16, "spring index within DIN EN 13906-1 range 4..16" require result >= 0 MPa {
     let c: SpringIndex = spring_index(d_wire, d_mean)
     let k_w: Ratio = spring_wahl_factor(c)
     k_w * spring_uncorrected_shear(load, d_wire, d_mean)
 }
 
-pub fn spring_solid_force(rate: SpringRate, free_len: Length, solid_h: Length) -> Force requires rate > 0 N/mm && free_len > solid_h && solid_h > 0 mm, "free length must exceed solid height" ensures result > 0 N { rate * (free_len - solid_h) }
+pub fn spring_solid_force(rate: SpringRate, free_len: Length, solid_h: Length) -> Force require rate > 0 N/mm && free_len > solid_h && solid_h > 0 mm, "free length must exceed solid height" require result > 0 N { rate * (free_len - solid_h) }
 
-pub fn spring_buckling_ratio(free_len: Length, d_mean: Length) -> Ratio requires free_len > 0 mm && d_mean > 0 mm, "positive free length and mean diameter" ensures result > 0 { free_len / d_mean }
+pub fn spring_buckling_ratio(free_len: Length, d_mean: Length) -> Ratio require free_len > 0 mm && d_mean > 0 mm, "positive free length and mean diameter" require result > 0 { free_len / d_mean }
 
-pub part HelicalCompressionSpring(d_wire: Length = 3.0 mm per "DIN EN 13906-1:2013#5", d_mean: Length = 24.0 mm per "DIN EN 13906-1:2013#5", n_active: Ratio = 10.0 per "DIN EN 13906-1:2013#5", free_len: Length = 75.0 mm per "DIN EN 13906-1:2013#5", end_type: SpringEndType = .ClosedGround per "DIN EN 13906-1:2013#5", material: SpringMaterial = .MusicWire per "DIN EN 13906-1:2013#5", working_load: Force = 180 N given "maximum working axial load") requires d_wire > 0 mm && d_mean > d_wire, "mean diameter must exceed wire diameter" requires n_active >= 2.0 && working_load >= 0 N, "valid coil count and non-negative load" {
+pub part HelicalCompressionSpring(d_wire: Length = 3.0 mm per "DIN EN 13906-1:2013#5", d_mean: Length = 24.0 mm per "DIN EN 13906-1:2013#5", n_active: Ratio = 10.0 per "DIN EN 13906-1:2013#5", free_len: Length = 75.0 mm per "DIN EN 13906-1:2013#5", end_type: SpringEndType = .ClosedGround per "DIN EN 13906-1:2013#5", material: SpringMaterial = .MusicWire per "DIN EN 13906-1:2013#5", working_load: Force = 180 N per given("maximum working axial load")) require d_wire > 0 mm && d_mean > d_wire, "mean diameter must exceed wire diameter" require n_active >= 2.0 && working_load >= 0 N, "valid coil count and non-negative load" {
     let g: Stress = spring_shear_modulus(material)
     let allow_tau: Stress = spring_allow_shear(material)
     let c_idx: Ratio = spring_index(d_wire, d_mean)
@@ -94,19 +92,19 @@ pub part HelicalCompressionSpring(d_wire: Length = 3.0 mm per "DIN EN 13906-1:20
     let wire_area: Area = 0.25 * pi * d_wire ^ 2
     port load_port: AxialLoad(working_load, 0 m/s, f_work, 0 Nm, wire_area)
     port seat: SpringSeat(.Bidirectional, working_load, f_work, d_outer, free_len)
-    invariant c_idx >= 4.0 && c_idx <= 16.0 per "DIN EN 13906-1:2013#5", "spring index stays within DIN EN 13906-1 range"
-    invariant k_w > 1.0 && n_total >= n_active per "DIN EN 13906-1:2013#5", "Wahl curvature factor amplifies coil stress"
-    invariant d_outer > d_mean && d_mean > d_inner && d_inner > 0 mm per "DIN EN 13906-1:2013#5", "coil diameters strictly ordered"
-    invariant free_len > h_solid && len_work > h_solid per "DIN EN 13906-1:2013#5", "working length clears solid height"
-    invariant tau_w <= allow_tau && tau_solid <= 1.25 * allow_tau per "DIN EN 13906-1:2013#5", "Wahl shear stress stays within material limit"
-    invariant slenderness <= 4.0 per "DIN EN 13906-1:2013#5", "free length to mean diameter guards against buckling"
+    require c_idx >= 4.0 && c_idx <= 16.0 per "DIN EN 13906-1:2013#5", "spring index stays within DIN EN 13906-1 range"
+    require k_w > 1.0 && n_total >= n_active per "DIN EN 13906-1:2013#5", "Wahl curvature factor amplifies coil stress"
+    require d_outer > d_mean && d_mean > d_inner && d_inner > 0 mm per "DIN EN 13906-1:2013#5", "coil diameters strictly ordered"
+    require free_len > h_solid && len_work > h_solid per "DIN EN 13906-1:2013#5", "working length clears solid height"
+    require tau_w <= allow_tau && tau_solid <= 1.25 * allow_tau per "DIN EN 13906-1:2013#5", "Wahl shear stress stays within material limit"
+    require slenderness <= 4.0 per "DIN EN 13906-1:2013#5", "free length to mean diameter guards against buckling"
 }
 
-pub invariant spring_wahl_exceeds_unity(c: SpringIndex) per "DIN EN 13906-1:2013#5" { spring_wahl_factor(c) > 1.0 }
+pub fn spring_wahl_exceeds_unity(c: SpringIndex) -> Bool per "DIN EN 13906-1:2013#5" { spring_wahl_factor(c) > 1.0 }
 
-pub prop spring_rate_drops_with_coils(n: Ratio in 4.0..20.0) per "DIN EN 13906-1:2013#5" { spring_rate(81.5 GPa, 3.0 mm, 24.0 mm, n + 1.0) < spring_rate(81.5 GPa, 3.0 mm, 24.0 mm, n) }
+test "spring_rate_drops_with_coils" (n: Ratio in 4.0..20.0) per "DIN EN 13906-1:2013#5" { spring_rate(81.5 GPa, 3.0 mm, 24.0 mm, n + 1.0) < spring_rate(81.5 GPa, 3.0 mm, 24.0 mm, n) }
 
-pub prop spring_wahl_decreases_with_index(c: SpringIndex in 4.0..14.0) per "DIN EN 13906-1:2013#5" { spring_wahl_factor(c + 1.0) < spring_wahl_factor(c) }
+test "spring_wahl_decreases_with_index" (c: SpringIndex in 4.0..14.0) per "DIN EN 13906-1:2013#5" { spring_wahl_factor(c + 1.0) < spring_wahl_factor(c) }
 
 test "DIN EN 13906-1 helical compression spring rate and Wahl stress" {
     let s = HelicalCompressionSpring(d_wire: 3.0 mm, d_mean: 24.0 mm, n_active: 10.0, free_len: 75.0 mm, end_type: .ClosedGround, material: .MusicWire, working_load: 180 N)
@@ -114,8 +112,8 @@ test "DIN EN 13906-1 helical compression spring rate and Wahl stress" {
     let k_w = spring_wahl_factor(c_idx)
     let k_rate = spring_rate(spring_shear_modulus(s.material), s.d_wire, s.d_mean, s.n_active)
     let h_solid = spring_solid_height(s.d_wire, s.n_active, s.end_type)
-    invariant abs(c_idx - 8.0) < 0.000001, "spring index is 8.0"
-    invariant abs(k_w - 1.1840178571428572) < 0.000001, "Wahl curvature factor matches closed form"
-    invariant abs(k_rate - 5.96923828125 N/mm) < 0.000001 N/mm, "spring rate equals G*d^4/(8*D^3*N)"
-    invariant abs(h_solid - 36.0 mm) < 0.000001 mm, "closed ground solid height equals (N+2)*d"
+    require abs(c_idx - 8.0) < 0.000001, "spring index is 8.0"
+    require abs(k_w - 1.1840178571428572) < 0.000001, "Wahl curvature factor matches closed form"
+    require abs(k_rate - 5.96923828125 N/mm) < 0.000001 N/mm, "spring rate equals G*d^4/(8*D^3*N)"
+    require abs(h_solid - 36.0 mm) < 0.000001 mm, "closed ground solid height equals (N+2)*d"
 }

@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 /// Dimensional realm of a design or solver contract.
 pub enum DimensionRealm {
     Dim0,
@@ -93,11 +91,11 @@ pub part WorkloadContract(
 ) {
     cross_dim: Bool = dim_rank(max_dim) > dim_rank(primary)
     pure_2d: Bool = is_pure_2d_or_below(max_dim)
-    invariant dim_rank(max_dim) >= dim_rank(primary), "max_dim must be at least primary"
-    invariant !requires_3d(max_dim) || allow_3d_lift, "3D or higher requires allow_3d_lift"
-    invariant !requires_4d(max_dim) || allow_4d_sim, "4D simulation requires allow_4d_sim"
-    invariant cross_dim || dim_rank(max_dim) == dim_rank(primary), "non-cross-dim must keep primary == max_dim"
-    invariant pure_2d || requires_3d(max_dim), "contract is either pure 2D or requires 3D"
+    require dim_rank(max_dim) >= dim_rank(primary), "max_dim must be at least primary"
+    require !requires_3d(max_dim) || allow_3d_lift, "3D or higher requires allow_3d_lift"
+    require !requires_4d(max_dim) || allow_4d_sim, "4D simulation requires allow_4d_sim"
+    require cross_dim || dim_rank(max_dim) == dim_rank(primary), "non-cross-dim must keep primary == max_dim"
+    require pure_2d || requires_3d(max_dim), "contract is either pure 2D or requires 3D"
 }
 
 /// Declarative contract for a cross-dimensional bridge with fidelity witness.
@@ -111,48 +109,48 @@ pub part DimBridgeContract(
 ) {
     lossless: Bool = bridge_is_lossless(fidelity)
     verified: Bool = witness_passed(residual, tolerance)
-    invariant tolerance > 0, "tolerance must be positive"
-    invariant residual >= 0, "residual must be non-negative"
-    invariant verified, "residual must not exceed tolerance"
-    invariant fidelity == expected_bridge_fidelity(from_dim, to_dim), "fidelity must match realm transition"
-    invariant direction == expected_bridge_direction(from_dim, to_dim), "direction must match realm ordering"
-    invariant !lossless || from_dim == to_dim, "lossless bridge requires matching dimensional realms"
+    require tolerance > 0, "tolerance must be positive"
+    require residual >= 0, "residual must be non-negative"
+    require verified, "residual must not exceed tolerance"
+    require fidelity == expected_bridge_fidelity(from_dim, to_dim), "fidelity must match realm transition"
+    require direction == expected_bridge_direction(from_dim, to_dim), "direction must match realm ordering"
+    require !lossless || from_dim == to_dim, "lossless bridge requires matching dimensional realms"
 }
 
 /// Guard enforcing a non-negative bridge witness residual within tolerance.
-pub invariant bridge_witness_ok(residual: Ratio, tolerance: Ratio) {
+pub fn bridge_witness_ok(residual: Ratio, tolerance: Ratio) -> Bool {
     residual >= 0 && tolerance > 0 && residual <= tolerance
 }
 
 test "dimension realms, bridges, and workload contracts" {
-    invariant dim_rank(.Dim0) == 0 && dim_rank(.Dim1) == 1 && dim_rank(.Dim2) == 2 && dim_rank(.Dim3) == 3 && dim_rank(.Dim4) == 4, "dim_rank maps Dim0..Dim4 to 0..4"
-    invariant !requires_3d(.Dim0) && !requires_3d(.Dim1) && !requires_3d(.Dim2) && requires_3d(.Dim3) && requires_3d(.Dim4), "requires_3d for Dim3..Dim4"
-    invariant !requires_4d(.Dim2) && !requires_4d(.Dim3) && requires_4d(.Dim4), "requires_4d for Dim4 only"
-    invariant is_pure_2d_or_below(.Dim0) && is_pure_2d_or_below(.Dim1) && is_pure_2d_or_below(.Dim2), "Dim0..Dim2 pure 2D or below"
-    invariant !is_pure_2d_or_below(.Dim3) && !is_pure_2d_or_below(.Dim4), "Dim3..Dim4 exceed 2D"
-    invariant bridge_is_lossless(.Exact) && !bridge_is_lossless(.Enriched) && !bridge_is_lossless(.LossyProjection), "only Exact is lossless"
-    invariant expected_bridge_fidelity(.Dim2, .Dim3) == .Enriched, "Dim2->Dim3 enriched"
-    invariant expected_bridge_fidelity(.Dim3, .Dim2) == .LossyProjection, "Dim3->Dim2 lossy"
-    invariant expected_bridge_fidelity(.Dim2, .Dim2) == .Exact, "same-dim exact"
-    invariant expected_bridge_direction(.Dim2, .Dim3) == .Lift, "Dim2->Dim3 lifts"
-    invariant expected_bridge_direction(.Dim3, .Dim2) == .Project, "Dim3->Dim2 projects"
-    invariant expected_bridge_direction(.Dim2, .Dim2) == .CrossDomain, "same-dim crosses domain"
-    invariant witness_passed(0, 1e-6) && witness_passed(1e-6, 1e-6), "witness passes within tol"
-    invariant !witness_passed(2e-6, 1e-6) && !witness_passed(-1e-7, 1e-6) && !witness_passed(0, 0), "witness rejects invalid bounds"
+    require dim_rank(.Dim0) == 0 && dim_rank(.Dim1) == 1 && dim_rank(.Dim2) == 2 && dim_rank(.Dim3) == 3 && dim_rank(.Dim4) == 4, "dim_rank maps Dim0..Dim4 to 0..4"
+    require !requires_3d(.Dim0) && !requires_3d(.Dim1) && !requires_3d(.Dim2) && requires_3d(.Dim3) && requires_3d(.Dim4), "requires_3d for Dim3..Dim4"
+    require !requires_4d(.Dim2) && !requires_4d(.Dim3) && requires_4d(.Dim4), "requires_4d for Dim4 only"
+    require is_pure_2d_or_below(.Dim0) && is_pure_2d_or_below(.Dim1) && is_pure_2d_or_below(.Dim2), "Dim0..Dim2 pure 2D or below"
+    require !is_pure_2d_or_below(.Dim3) && !is_pure_2d_or_below(.Dim4), "Dim3..Dim4 exceed 2D"
+    require bridge_is_lossless(.Exact) && !bridge_is_lossless(.Enriched) && !bridge_is_lossless(.LossyProjection), "only Exact is lossless"
+    require expected_bridge_fidelity(.Dim2, .Dim3) == .Enriched, "Dim2->Dim3 enriched"
+    require expected_bridge_fidelity(.Dim3, .Dim2) == .LossyProjection, "Dim3->Dim2 lossy"
+    require expected_bridge_fidelity(.Dim2, .Dim2) == .Exact, "same-dim exact"
+    require expected_bridge_direction(.Dim2, .Dim3) == .Lift, "Dim2->Dim3 lifts"
+    require expected_bridge_direction(.Dim3, .Dim2) == .Project, "Dim3->Dim2 projects"
+    require expected_bridge_direction(.Dim2, .Dim2) == .CrossDomain, "same-dim crosses domain"
+    require witness_passed(0, 1e-6) && witness_passed(1e-6, 1e-6), "witness passes within tol"
+    require !witness_passed(2e-6, 1e-6) && !witness_passed(-1e-7, 1e-6) && !witness_passed(0, 0), "witness rejects invalid bounds"
 
     let paper = WorkloadContract(primary: .Dim2, max_dim: .Dim2, allow_3d_lift: false, allow_4d_sim: false)
     let lift_scope = WorkloadContract(primary: .Dim2, max_dim: .Dim3, allow_3d_lift: true, allow_4d_sim: false)
     let sim_scope = WorkloadContract(primary: .Dim3, max_dim: .Dim4, allow_3d_lift: true, allow_4d_sim: true)
-    invariant paper.primary == .Dim2 && paper.max_dim == .Dim2 && !paper.allow_3d_lift && paper.pure_2d && !paper.cross_dim, "pure 2D paper contract"
-    invariant lift_scope.cross_dim && !lift_scope.pure_2d && lift_scope.allow_3d_lift, "Dim2->Dim3 lift contract"
-    invariant sim_scope.cross_dim && !sim_scope.pure_2d && sim_scope.allow_3d_lift && sim_scope.allow_4d_sim, "Dim3->Dim4 sim contract"
+    require paper.primary == .Dim2 && paper.max_dim == .Dim2 && !paper.allow_3d_lift && paper.pure_2d && !paper.cross_dim, "pure 2D paper contract"
+    require lift_scope.cross_dim && !lift_scope.pure_2d && lift_scope.allow_3d_lift, "Dim2->Dim3 lift contract"
+    require sim_scope.cross_dim && !sim_scope.pure_2d && sim_scope.allow_3d_lift && sim_scope.allow_4d_sim, "Dim3->Dim4 sim contract"
 
     let lift_b = DimBridgeContract(from_dim: .Dim2, to_dim: .Dim3, direction: .Lift, fidelity: .Enriched, residual: 1e-7, tolerance: 1e-6)
     let proj_b = DimBridgeContract(from_dim: .Dim3, to_dim: .Dim2, direction: .Project, fidelity: .LossyProjection, residual: 5e-7, tolerance: 1e-6)
     let dom_b = DimBridgeContract(from_dim: .Dim2, to_dim: .Dim2, direction: .CrossDomain, fidelity: .Exact, residual: 0, tolerance: 1e-6)
     let sim_b = DimBridgeContract(from_dim: .Dim3, to_dim: .Dim4, direction: .Lift, fidelity: .Enriched, residual: 2e-7, tolerance: 1e-6)
-    invariant lift_b.from_dim == .Dim2 && lift_b.to_dim == .Dim3 && lift_b.direction == .Lift && lift_b.fidelity == .Enriched && !lift_b.lossless && lift_b.verified, "Dim2->Dim3 lift bridge"
-    invariant proj_b.from_dim == .Dim3 && proj_b.to_dim == .Dim2 && proj_b.direction == .Project && proj_b.fidelity == .LossyProjection && !proj_b.lossless && proj_b.verified, "Dim3->Dim2 projection bridge"
-    invariant dom_b.direction == .CrossDomain && dom_b.fidelity == .Exact && dom_b.lossless && dom_b.verified, "CrossDomain exact bridge"
-    invariant sim_b.from_dim == .Dim3 && sim_b.to_dim == .Dim4 && sim_b.direction == .Lift && !sim_b.lossless && sim_b.verified, "Dim3->Dim4 sim bridge"
+    require lift_b.from_dim == .Dim2 && lift_b.to_dim == .Dim3 && lift_b.direction == .Lift && lift_b.fidelity == .Enriched && !lift_b.lossless && lift_b.verified, "Dim2->Dim3 lift bridge"
+    require proj_b.from_dim == .Dim3 && proj_b.to_dim == .Dim2 && proj_b.direction == .Project && proj_b.fidelity == .LossyProjection && !proj_b.lossless && proj_b.verified, "Dim3->Dim2 projection bridge"
+    require dom_b.direction == .CrossDomain && dom_b.fidelity == .Exact && dom_b.lossless && dom_b.verified, "CrossDomain exact bridge"
+    require sim_b.from_dim == .Dim3 && sim_b.to_dim == .Dim4 && sim_b.direction == .Lift && !sim_b.lossless && sim_b.verified, "Dim3->Dim4 sim bridge"
 }

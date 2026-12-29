@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 /// One kind of line: its DXF layer, colour number, width and dash pattern.
 pub part Line(name: Text, colour: Count, width: Length, dash: List<Length> = []) {
 }

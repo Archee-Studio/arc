@@ -1,4 +1,4 @@
-use crate::syntax::{Expr, PartDecl, PartMember};
+use crate::syntax::{Expr, JoinKind, PartDecl, PartMember};
 
 use crate::lint::expr_refs::{
     collect_expr_refs, collect_origin_refs, collect_pattern_binds, collect_type_refs,
@@ -48,8 +48,8 @@ impl<'a> LintCtx<'a> {
     pub(crate) fn visit_part(&mut self, part: &PartDecl) {
         self.check_params(&part.params);
         self.check_contracts(&part.contracts);
-        if let Some(dec) = &part.decreases {
-            self.visit_expr(dec);
+        if let Some(origin) = &part.origin {
+            self.check_origin(origin);
         }
         let mut scopes: Vec<Vec<BindingEntry>> = vec![Vec::new()];
         let mut connections: Vec<Vec<ConnKey>> = vec![Vec::new()];
@@ -104,16 +104,11 @@ impl<'a> LintCtx<'a> {
     fn walk_member_branch(
         &mut self,
         members: &[PartMember],
-        prebound: Option<BindingEntry>,
         scopes: &mut Vec<Vec<BindingEntry>>,
         connections: &mut Vec<Vec<ConnKey>>,
         constraint_refs: &mut Vec<String>,
     ) {
-        let mut scope = Vec::new();
-        if let Some(entry) = prebound {
-            scope.push(entry);
-        }
-        scopes.push(scope);
+        scopes.push(Vec::new());
         connections.push(Vec::new());
         let mut branch_solves = Vec::new();
         let mut local_refs = Vec::new();
@@ -198,11 +193,11 @@ impl<'a> LintCtx<'a> {
                     self.visit_expr_mark(arg, scopes);
                 }
             }
-            PartMember::Solve {
+            PartMember::Unknown {
                 name,
                 ty,
                 domain,
-                guess,
+                origin,
                 span,
             } => {
                 let mut refs = Vec::new();
@@ -211,9 +206,9 @@ impl<'a> LintCtx<'a> {
                     self.visit_expr(d);
                     collect_expr_refs(d, &mut refs);
                 }
-                if let Some(g) = guess {
-                    self.visit_expr(g);
-                    collect_expr_refs(g, &mut refs);
+                if let Some(o) = origin {
+                    self.check_origin(o);
+                    collect_origin_refs(o, &mut refs);
                 }
                 mark_used(scopes, &refs);
                 solves.push(SolveEntry {
@@ -224,43 +219,17 @@ impl<'a> LintCtx<'a> {
                     constrained: false,
                 });
             }
-            PartMember::Eq {
-                lhs, rhs, within, ..
-            } => {
-                self.visit_constraint_expr(lhs, scopes, constraint_refs);
-                self.visit_constraint_expr(rhs, scopes, constraint_refs);
-                if let Some(w) = within {
-                    self.visit_constraint_expr(w, scopes, constraint_refs);
-                }
-            }
-            PartMember::Rel { expr, .. } => {
-                self.visit_constraint_expr(expr, scopes, constraint_refs);
-            }
-            PartMember::Minimize {
-                expr, condition, ..
-            }
-            | PartMember::Maximize {
-                expr, condition, ..
-            } => {
-                self.visit_expr_mark(expr, scopes);
-                if let Some(cond) = condition {
-                    self.visit_expr_mark(cond, scopes);
-                }
-            }
-            PartMember::Connect {
-                from,
-                targets,
-                span,
-            } => {
-                self.check_connect(from, targets, *span, scopes, connections);
-            }
             PartMember::Join {
                 targets,
+                kind,
                 hosts,
                 options,
                 entries,
-                ..
+                span,
             } => {
+                if *kind == JoinKind::Chain && options.is_empty() {
+                    self.check_repeated_join(targets, *span, connections);
+                }
                 for t in targets {
                     self.visit_expr_mark(t, scopes);
                 }
@@ -277,7 +246,7 @@ impl<'a> LintCtx<'a> {
                     }
                 }
             }
-            PartMember::Invariant {
+            PartMember::Require {
                 expr,
                 origin,
                 span,
@@ -289,29 +258,8 @@ impl<'a> LintCtx<'a> {
                     collect_origin_refs(o, &mut orefs);
                     mark_used(scopes, &orefs);
                 }
-                self.check_empty_invariant_expr(expr, *span, "invariant");
+                self.check_empty_rule(expr, *span);
                 self.visit_constraint_expr(expr, scopes, constraint_refs);
-            }
-            PartMember::Case { members, .. } => {
-                self.walk_member_branch(members, None, scopes, connections, constraint_refs);
-            }
-            PartMember::Sweep {
-                var,
-                range,
-                step,
-                members,
-                span,
-            } => {
-                self.visit_expr_mark(range, scopes);
-                if let Some(s) = step {
-                    self.visit_expr_mark(s, scopes);
-                }
-                let pre = BindingEntry {
-                    name: var.clone(),
-                    span: *span,
-                    used: true,
-                };
-                self.walk_member_branch(members, Some(pre), scopes, connections, constraint_refs);
             }
             PartMember::If {
                 cond,
@@ -320,11 +268,10 @@ impl<'a> LintCtx<'a> {
                 ..
             } => {
                 self.visit_expr_mark(cond, scopes);
-                self.walk_member_branch(then_members, None, scopes, connections, constraint_refs);
+                self.walk_member_branch(then_members, scopes, connections, constraint_refs);
                 if !else_members.is_empty() {
                     self.walk_member_branch(
                         else_members,
-                        None,
                         scopes,
                         connections,
                         constraint_refs,

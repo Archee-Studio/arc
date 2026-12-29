@@ -5,9 +5,7 @@ use arc_compiler::eval::{EvalConfig, eval_program};
 
 use crate::lower::{Value, plain_part};
 
-const PROBE: &str = "arcl 0.1.0
-
-use std.paper.drafting.{Asme, Iso, Tcvn, drafting}
+const PROBE: &str = "use std.paper.drafting.{Asme, Iso, Tcvn, drafting}
 
 pub part Known() {
     iso = provide { Iso } { drafting() }

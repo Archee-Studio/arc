@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum ShcsSizeB183 {
@@ -71,9 +69,9 @@ pub layer sae_hs795_2017: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn b183_in_to_mm(inches: Ratio) -> Length requires inches > 0, "inch value must be positive" ensures result > 0 mm { inches * 25.4 mm }
+pub fn b183_in_to_mm(inches: Ratio) -> Length require inches > 0, "inch value must be positive" require result > 0 mm { inches * 25.4 mm }
 
-pub fn b183_nominal_dia_in(sz: ShcsSizeB183) -> Ratio ensures result >= 0.112 && result <= 1.0 { match sz {
+pub fn b183_nominal_dia_in(sz: ShcsSizeB183) -> Ratio require result >= 0.112 && result <= 1.0 { match sz {
     .No4 => 0.112
     .No6 => 0.138
     .No8 => 0.164
@@ -89,7 +87,7 @@ pub fn b183_nominal_dia_in(sz: ShcsSizeB183) -> Ratio ensures result >= 0.112 &&
     .In1 => 1.0
 } }
 
-pub fn b183_head_dia_max_in(sz: ShcsSizeB183) -> Ratio ensures result >= 0.183 && result <= 1.5 { match sz {
+pub fn b183_head_dia_max_in(sz: ShcsSizeB183) -> Ratio require result >= 0.183 && result <= 1.5 { match sz {
     .No4 => 0.183
     .No6 => 0.226
     .No8 => 0.27
@@ -105,7 +103,7 @@ pub fn b183_head_dia_max_in(sz: ShcsSizeB183) -> Ratio ensures result >= 0.183 &
     .In1 => 1.5
 } }
 
-pub fn b183_counterbore_dia_in(sz: ShcsSizeB183) -> Ratio ensures result >= 0.219 && result <= 1.562 { match sz {
+pub fn b183_counterbore_dia_in(sz: ShcsSizeB183) -> Ratio require result >= 0.219 && result <= 1.562 { match sz {
     .No4 => 0.219
     .No6 => 0.266
     .No8 => 0.312
@@ -121,7 +119,7 @@ pub fn b183_counterbore_dia_in(sz: ShcsSizeB183) -> Ratio ensures result >= 0.21
     .In1 => 1.562
 } }
 
-pub fn b183_clearance_hole_in(sz: ShcsSizeB183, fit: HoleFitClass) -> Ratio ensures result >= 0.12 && result <= 1.062 { match fit {
+pub fn b183_clearance_hole_in(sz: ShcsSizeB183, fit: HoleFitClass) -> Ratio require result >= 0.12 && result <= 1.062 { match fit {
     .CloseFit => match sz {
         .No4 => 0.12
         .No6 => 0.1495
@@ -154,17 +152,17 @@ pub fn b183_clearance_hole_in(sz: ShcsSizeB183, fit: HoleFitClass) -> Ratio ensu
     }
 } }
 
-pub fn b183_nominal_dia_mm(sz: ShcsSizeB183) -> Length ensures result > 0 mm { b183_in_to_mm(b183_nominal_dia_in(sz)) }
+pub fn b183_nominal_dia_mm(sz: ShcsSizeB183) -> Length require result > 0 mm { b183_in_to_mm(b183_nominal_dia_in(sz)) }
 
-pub fn b183_head_dia_mm(sz: ShcsSizeB183) -> Length ensures result > 0 mm { b183_in_to_mm(b183_head_dia_max_in(sz)) }
+pub fn b183_head_dia_mm(sz: ShcsSizeB183) -> Length require result > 0 mm { b183_in_to_mm(b183_head_dia_max_in(sz)) }
 
-pub fn b183_head_height_mm(sz: ShcsSizeB183) -> Length ensures result > 0 mm { b183_in_to_mm(b183_nominal_dia_in(sz)) }
+pub fn b183_head_height_mm(sz: ShcsSizeB183) -> Length require result > 0 mm { b183_in_to_mm(b183_nominal_dia_in(sz)) }
 
-pub fn b183_counterbore_dia_mm(sz: ShcsSizeB183) -> Length ensures result > 0 mm { b183_in_to_mm(b183_counterbore_dia_in(sz)) }
+pub fn b183_counterbore_dia_mm(sz: ShcsSizeB183) -> Length require result > 0 mm { b183_in_to_mm(b183_counterbore_dia_in(sz)) }
 
-pub fn b183_clearance_hole_mm(sz: ShcsSizeB183, fit: HoleFitClass) -> Length ensures result > 0 mm { b183_in_to_mm(b183_clearance_hole_in(sz, fit)) }
+pub fn b183_clearance_hole_mm(sz: ShcsSizeB183, fit: HoleFitClass) -> Length require result > 0 mm { b183_in_to_mm(b183_clearance_hole_in(sz, fit)) }
 
-pub fn aws_electrode_fexx(el: WeldElectrode) -> Stress ensures result >= 414 MPa && result <= 690 MPa { match el {
+pub fn aws_electrode_fexx(el: WeldElectrode) -> Stress require result >= 414 MPa && result <= 690 MPa { match el {
     .E60XX => 414 MPa
     .E70XX => 483 MPa
     .E80XX => 552 MPa
@@ -172,38 +170,38 @@ pub fn aws_electrode_fexx(el: WeldElectrode) -> Stress ensures result >= 414 MPa
     .E100XX => 690 MPa
 } }
 
-pub fn aws_fillet_allowable_shear(el: WeldElectrode) -> Stress ensures result > 0 MPa { 0.3 * aws_electrode_fexx(el) }
+pub fn aws_fillet_allowable_shear(el: WeldElectrode) -> Stress require result > 0 MPa { 0.3 * aws_electrode_fexx(el) }
 
-pub fn aws_fillet_throat(leg: Length) -> Length requires leg > 0 mm, "fillet leg size must be positive" ensures result > 0 mm && result < leg { 0.707 * leg }
+pub fn aws_fillet_throat(leg: Length) -> Length require leg > 0 mm, "fillet leg size must be positive" require result > 0 mm && result < leg { 0.707 * leg }
 
-pub fn aws_fillet_shear_stress(load: Force, leg: Length, weld_len: Length) -> Stress requires load >= 0 N, "weld load must be non-negative" requires leg > 0 mm, "fillet leg must be positive" requires weld_len > 0 mm, "effective weld length must be positive" ensures result >= 0 MPa { load / (aws_fillet_throat(leg) * weld_len) }
+pub fn aws_fillet_shear_stress(load: Force, leg: Length, weld_len: Length) -> Stress require load >= 0 N, "weld load must be non-negative" require leg > 0 mm, "fillet leg must be positive" require weld_len > 0 mm, "effective weld length must be positive" require result >= 0 MPa { load / (aws_fillet_throat(leg) * weld_len) }
 
-pub fn aws_min_fillet_leg(thickest_plate: Length) -> Length requires thickest_plate > 0 mm, "plate thickness must be positive" ensures result >= 3.2 mm && result <= 8.0 mm { if thickest_plate <= 6.4 mm { 3.2 mm } else if thickest_plate <= 12.7 mm { 4.8 mm } else if thickest_plate <= 19.0 mm { 6.4 mm } else { 8.0 mm } }
+pub fn aws_min_fillet_leg(thickest_plate: Length) -> Length require thickest_plate > 0 mm, "plate thickness must be positive" require result >= 3.2 mm && result <= 8.0 mm { if thickest_plate <= 6.4 mm { 3.2 mm } else if thickest_plate <= 12.7 mm { 4.8 mm } else if thickest_plate <= 19.0 mm { 6.4 mm } else { 8.0 mm } }
 
-pub fn aws_cjp_allowable_shear(base_yield: Stress) -> Stress requires base_yield > 0 MPa, "base metal yield strength must be positive" ensures result > 0 MPa && result < base_yield { 0.4 * base_yield }
+pub fn aws_cjp_allowable_shear(base_yield: Stress) -> Stress require base_yield > 0 MPa, "base metal yield strength must be positive" require result > 0 MPa && result < base_yield { 0.4 * base_yield }
 
-pub fn bpvc_ix_max_qualified_t(test_coupon_t: Length) -> Length requires test_coupon_t >= 1.5 mm, "test coupon thickness must be at least 1.5 mm" ensures result >= test_coupon_t { if test_coupon_t <= 19.0 mm { 2.0 * test_coupon_t } else { 200.0 mm } }
+pub fn bpvc_ix_max_qualified_t(test_coupon_t: Length) -> Length require test_coupon_t >= 1.5 mm, "test coupon thickness must be at least 1.5 mm" require result >= test_coupon_t { if test_coupon_t <= 19.0 mm { 2.0 * test_coupon_t } else { 200.0 mm } }
 
-pub fn spring_index(mean_d: Length, wire_d: Length) -> Ratio requires mean_d > 0 mm && wire_d > 0 mm, "spring diameters must be positive" ensures result > 0 { mean_d / wire_d }
+pub fn spring_index(mean_d: Length, wire_d: Length) -> Ratio require mean_d > 0 mm && wire_d > 0 mm, "spring diameters must be positive" require result > 0 { mean_d / wire_d }
 
-pub fn spring_wahl_factor(c: Ratio) -> Ratio requires c > 1.0, "spring index must exceed 1" ensures result > 1.0 { (4.0 * c - 1.0) / (4.0 * c - 4.0) + 0.615 / c }
+pub fn spring_wahl_factor(c: Ratio) -> Ratio require c > 1.0, "spring index must exceed 1" require result > 1.0 { (4.0 * c - 1.0) / (4.0 * c - 4.0) + 0.615 / c }
 
-pub fn spring_bergstrasser_factor(c: Ratio) -> Ratio requires c > 1.0, "spring index must exceed 1" ensures result > 1.0 { (4.0 * c + 2.0) / (4.0 * c - 3.0) }
+pub fn spring_bergstrasser_factor(c: Ratio) -> Ratio require c > 1.0, "spring index must exceed 1" require result > 1.0 { (4.0 * c + 2.0) / (4.0 * c - 3.0) }
 
-pub fn spring_shear_stress(load: Force, mean_d: Length, wire_d: Length) -> Stress requires load >= 0 N, "spring force must be non-negative" requires mean_d > wire_d && wire_d > 0 mm, "mean coil diameter must exceed wire diameter" ensures result >= 0 MPa {
+pub fn spring_shear_stress(load: Force, mean_d: Length, wire_d: Length) -> Stress require load >= 0 N, "spring force must be non-negative" require mean_d > wire_d && wire_d > 0 mm, "mean coil diameter must exceed wire diameter" require result >= 0 MPa {
     let c = spring_index(mean_d, wire_d)
     let kw = spring_wahl_factor(c)
     kw * 8.0 * load * mean_d / (pi * (wire_d ^ 3))
 }
 
-pub fn spring_total_coils(active_coils: Ratio, ends: SpringEndType) -> Ratio requires active_coils > 0, "active coils must be positive" ensures result >= active_coils { match ends {
+pub fn spring_total_coils(active_coils: Ratio, ends: SpringEndType) -> Ratio require active_coils > 0, "active coils must be positive" require result >= active_coils { match ends {
     .Plain => active_coils
     .PlainGround => active_coils + 1.0
     .Squared => active_coils + 2.0
     .SquaredGround => active_coils + 2.0
 } }
 
-pub fn spring_solid_height(active_coils: Ratio, wire_d: Length, ends: SpringEndType) -> Length requires active_coils > 0, "active coils must be positive" requires wire_d > 0 mm, "wire diameter must be positive" ensures result > 0 mm {
+pub fn spring_solid_height(active_coils: Ratio, wire_d: Length, ends: SpringEndType) -> Length require active_coils > 0, "active coils must be positive" require wire_d > 0 mm, "wire diameter must be positive" require result > 0 mm {
     let mult = match ends {
         .Plain => active_coils + 1.0
         .PlainGround => active_coils
@@ -213,53 +211,50 @@ pub fn spring_solid_height(active_coils: Ratio, wire_d: Length, ends: SpringEndT
     mult * wire_d
 }
 
-pub fn spring_deflection(load: Force, mean_d: Length, wire_d: Length, active_coils: Ratio, shear_mod: Stress) -> Length requires load >= 0 N, "spring load must be non-negative" requires mean_d > 0 mm && wire_d > 0 mm, "spring diameters must be positive" requires active_coils > 0, "active coils must be positive" requires shear_mod > 0 MPa, "shear modulus must be positive" ensures result >= 0 mm { 8.0 * load * (mean_d ^ 3) * active_coils / (shear_mod * (wire_d ^ 4)) }
+pub fn spring_deflection(load: Force, mean_d: Length, wire_d: Length, active_coils: Ratio, shear_mod: Stress) -> Length require load >= 0 N, "spring load must be non-negative" require mean_d > 0 mm && wire_d > 0 mm, "spring diameters must be positive" require active_coils > 0, "active coils must be positive" require shear_mod > 0 MPa, "shear modulus must be positive" require result >= 0 mm { 8.0 * load * (mean_d ^ 3) * active_coils / (shear_mod * (wire_d ^ 4)) }
 
-pub fn spring_slenderness(free_len: Length, mean_d: Length) -> Ratio requires free_len > 0 mm && mean_d > 0 mm, "spring free length and diameter must be positive" ensures result > 0 { free_len / mean_d }
+pub fn spring_slenderness(free_len: Length, mean_d: Length) -> Ratio require free_len > 0 mm && mean_d > 0 mm, "spring free length and diameter must be positive" require result > 0 { free_len / mean_d }
 
-pub fn spring_shut_clearance(free_len: Length, deflection: Length, solid_h: Length) -> Length requires free_len > 0 mm && deflection >= 0 mm && solid_h > 0 mm, "valid spring lengths" { (free_len - deflection) - solid_h }
+pub fn spring_shut_clearance(free_len: Length, deflection: Length, solid_h: Length) -> Length require free_len > 0 mm && deflection >= 0 mm && solid_h > 0 mm, "valid spring lengths" { (free_len - deflection) - solid_h }
 
-pub invariant b183_counterbore_clears_head(sz: ShcsSizeB183) per asme_b18_3_2012.clause("Table-1A") { b183_counterbore_dia_mm(sz) > b183_head_dia_mm(sz) }
+pub fn b183_counterbore_clears_head(sz: ShcsSizeB183) -> Bool per asme_b18_3_2012.clause("Table-1A") { b183_counterbore_dia_mm(sz) > b183_head_dia_mm(sz) }
 
-pub invariant b183_normal_ge_close_hole(sz: ShcsSizeB183) per "ASME B18.3:2012#Table-1A" { b183_clearance_hole_mm(sz, .NormalFit) > b183_clearance_hole_mm(sz, .CloseFit) }
+pub fn b183_normal_ge_close_hole(sz: ShcsSizeB183) -> Bool per "ASME B18.3:2012#Table-1A" { b183_clearance_hole_mm(sz, .NormalFit) > b183_clearance_hole_mm(sz, .CloseFit) }
 
-pub invariant aws_fillet_leg_ok(leg: Length, thickest_plate: Length) per aws_d1_1_2020.clause("Table-5.8") { leg >= aws_min_fillet_leg(thickest_plate) }
+pub fn aws_fillet_leg_ok(leg: Length, thickest_plate: Length) -> Bool per aws_d1_1_2020.clause("Table-5.8") { leg >= aws_min_fillet_leg(thickest_plate) }
 
-pub invariant aws_fillet_shear_ok(load: Force, leg: Length, weld_len: Length, el: WeldElectrode) per "AWS D1.1:2020#Table-2.3" { aws_fillet_shear_stress(load, leg, weld_len) <= aws_fillet_allowable_shear(el) }
+pub fn aws_fillet_shear_ok(load: Force, leg: Length, weld_len: Length, el: WeldElectrode) -> Bool per "AWS D1.1:2020#Table-2.3" { aws_fillet_shear_stress(load, leg, weld_len) <= aws_fillet_allowable_shear(el) }
 
-pub invariant bpvc_ix_thickness_qualified(prod_t: Length, test_coupon_t: Length) per asme_bpvc_ix_2023.clause("QW-451") { prod_t <= bpvc_ix_max_qualified_t(test_coupon_t) }
+pub fn bpvc_ix_thickness_qualified(prod_t: Length, test_coupon_t: Length) -> Bool per asme_bpvc_ix_2023.clause("QW-451") { prod_t <= bpvc_ix_max_qualified_t(test_coupon_t) }
 
-pub invariant spring_index_in_range(mean_d: Length, wire_d: Length) per sae_hs795_2017.clause("4.2") {
+pub fn spring_index_in_range(mean_d: Length, wire_d: Length) -> Bool per sae_hs795_2017.clause("4.2") {
     let c = spring_index(mean_d, wire_d)
     c >= 4.0 && c <= 12.0
 }
 
-pub invariant spring_no_solid_clash(free_len: Length, deflection: Length, active_coils: Ratio, wire_d: Length, ends: SpringEndType) per "SAE HS-795:2017#4.4" { spring_shut_clearance(free_len, deflection, spring_solid_height(active_coils, wire_d, ends)) > 0 mm }
+pub fn spring_no_solid_clash(free_len: Length, deflection: Length, active_coils: Ratio, wire_d: Length, ends: SpringEndType) -> Bool per "SAE HS-795:2017#4.4" { spring_shut_clearance(free_len, deflection, spring_solid_height(active_coils, wire_d, ends)) > 0 mm }
 
-pub invariant spring_buckling_ok(free_len: Length, mean_d: Length) per "SAE HS-795:2017#4.6" { spring_slenderness(free_len, mean_d) <= 4.0 }
+pub fn spring_buckling_ok(free_len: Length, mean_d: Length) -> Bool per "SAE HS-795:2017#4.6" { spring_slenderness(free_len, mean_d) <= 4.0 }
 
-pub prop b183_head_exceeds_nominal(sz: ShcsSizeB183) per "ASME B18.3:2012#Table-1A" { b183_head_dia_mm(sz) > b183_nominal_dia_mm(sz) }
+test "b183_head_exceeds_nominal" (sz: ShcsSizeB183) per "ASME B18.3:2012#Table-1A" { b183_head_dia_mm(sz) > b183_nominal_dia_mm(sz) }
 
-pub prop aws_e70_beats_e60(leg: Length in 3.2 mm..12 mm, weld_len: Length in 25 mm..200 mm) per "AWS D1.1:2020#Table-2.3" { aws_fillet_allowable_shear(.E70XX) > aws_fillet_allowable_shear(.E60XX) && aws_fillet_throat(leg) * weld_len > 0 mm^2 }
+test "aws_e70_beats_e60" (leg: Length in 3.2 mm..12 mm, weld_len: Length in 25 mm..200 mm) per "AWS D1.1:2020#Table-2.3" { aws_fillet_allowable_shear(.E70XX) > aws_fillet_allowable_shear(.E60XX) && aws_fillet_throat(leg) * weld_len > 0 mm^2 }
 
-pub prop spring_wahl_always_gt_one(c: Ratio in 4.0..12.0) per "SAE HS-795:2017#4.2" { spring_wahl_factor(c) > 1.0 }
+test "spring_wahl_always_gt_one" (c: Ratio in 4.0..12.0) per "SAE HS-795:2017#4.2" { spring_wahl_factor(c) > 1.0 }
 
-pub spec AsmeB183FastenerSpec per "ASME B18.3:2012#Table-1A" {
-    per asme_b18_3_2012.clause("Table-1A")
-    invariant counterbore_dia > head_dia per "ASME B18.3:2012#Table-1A", "counterbore clears SHCS head"
-    invariant hole_dia > nominal_dia per asme_b18_3_2012.clause("Table-1A"), "clearance hole exceeds shank"
+pub part AsmeB183FastenerSpec(counterbore_dia: Length, head_dia: Length, hole_dia: Length, nominal_dia: Length) per "ASME B18.3:2012#Table-1A" {
+    require counterbore_dia > head_dia per "ASME B18.3:2012#Table-1A", "counterbore clears SHCS head"
+    require hole_dia > nominal_dia per asme_b18_3_2012.clause("Table-1A"), "clearance hole exceeds shank"
 }
 
-pub spec AwsD11WeldSpec per "AWS D1.1:2020#Table-2.3" {
-    per aws_d1_1_2020.clause("Table-2.3")
-    invariant fillet_leg >= min_fillet_leg per aws_d1_1_2020.clause("Table-5.8"), "minimum fillet size for thickest plate"
-    invariant fillet_shear <= allowable_shear per "AWS D1.1:2020#Table-2.3", "fillet shear within 0.30 F_EXX"
-    invariant prod_thickness <= qualified_max_t per asme_bpvc_ix_2023.clause("QW-451"), "production thickness within PQR range"
+pub part AwsD11WeldSpec(fillet_leg: Length, min_fillet_leg: Length, fillet_shear: Pressure, allowable_shear: Pressure, prod_thickness: Length, qualified_max_t: Length) per "AWS D1.1:2020#Table-2.3" {
+    require fillet_leg >= min_fillet_leg per aws_d1_1_2020.clause("Table-5.8"), "minimum fillet size for thickest plate"
+    require fillet_shear <= allowable_shear per "AWS D1.1:2020#Table-2.3", "fillet shear within 0.30 F_EXX"
+    require prod_thickness <= qualified_max_t per asme_bpvc_ix_2023.clause("QW-451"), "production thickness within PQR range"
 }
 
-pub spec HelicalSpringSpec per "SAE HS-795:2017#4.2" {
-    per sae_hs795_2017.clause("4.2")
-    invariant spring_index >= 4.0 && spring_index <= 12.0 per "SAE HS-795:2017#4.2", "preferred helical spring index range"
-    invariant working_height > solid_height per "SAE HS-795:2017#4.4", "clearance to solid height clash"
-    invariant slenderness <= 4.0 per "SAE HS-795:2017#4.6", "free length to mean diameter buckling limit"
+pub part HelicalSpringSpec(spring_index: Ratio, working_height: Length, solid_height: Length, slenderness: Ratio) per "SAE HS-795:2017#4.2" {
+    require spring_index >= 4.0 && spring_index <= 12.0 per "SAE HS-795:2017#4.2", "preferred helical spring index range"
+    require working_height > solid_height per "SAE HS-795:2017#4.4", "clearance to solid height clash"
+    require slenderness <= 4.0 per "SAE HS-795:2017#4.6", "free length to mean diameter buckling limit"
 }

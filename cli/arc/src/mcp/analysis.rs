@@ -39,7 +39,7 @@ pub(crate) fn register_analysis_tools(server: &mut McpServer) -> Result<(), McpE
         ToolDef {
             name: "arc_verify".to_owned(),
             description:
-                "Evaluate root part invariants in memory with optional numeric param overrides"
+                "Evaluate the rules of the root part in memory with optional numeric param overrides"
                     .to_owned(),
             input_schema: schema_source_or_path(true),
         },
@@ -167,6 +167,7 @@ fn check_error_code(err: &CheckError) -> &'static str {
         | CheckError::InvalidPortDirection { .. }
         | CheckError::InvalidPortConnection { .. } => "E_CHECK_PORT",
         CheckError::InvalidNormRef { .. } => "E_CHECK_NORM",
+        CheckError::MissingLayer { .. } => "E_CHECK_LAYER",
         CheckError::Provenance { .. } => "E_CHECK_PROV",
         CheckError::Air { .. } => "E_CHECK_AIR",
     }
@@ -187,15 +188,11 @@ fn collect_ast_parts_ports(file: &File) -> (Vec<String>, Vec<String>) {
             ItemKind::Use(_)
             | ItemKind::Package(_)
             | ItemKind::Workspace(_)
-            | ItemKind::Unit(_)
             | ItemKind::Fn(_)
             | ItemKind::Type(_)
             | ItemKind::Enum(_)
             | ItemKind::Trait(_)
             | ItemKind::Layer(_)
-            | ItemKind::Invariant(_)
-            | ItemKind::Prop(_)
-            | ItemKind::Spec(_)
             | ItemKind::Test(_) => {}
         }
     }
@@ -211,10 +208,6 @@ fn collect_member_ports(owner: &str, members: &[PartMember], out: &mut BTreeSet<
             PartMember::Port { name, .. } => {
                 out.insert(format!("{owner}.{name}"));
             }
-            PartMember::Case { members: inner, .. }
-            | PartMember::Sweep { members: inner, .. } => {
-                collect_member_ports(owner, inner, out);
-            }
             PartMember::If {
                 then_members,
                 else_members,
@@ -225,13 +218,8 @@ fn collect_member_ports(owner: &str, members: &[PartMember], out: &mut BTreeSet<
             }
             PartMember::Let { .. }
             | PartMember::Assign { .. }
-            | PartMember::Invariant { .. }
-            | PartMember::Solve { .. }
-            | PartMember::Eq { .. }
-            | PartMember::Rel { .. }
-            | PartMember::Minimize { .. }
-            | PartMember::Maximize { .. }
-            | PartMember::Connect { .. }
+            | PartMember::Require { .. }
+            | PartMember::Unknown { .. }
             | PartMember::Join { .. }
             | PartMember::Expr { .. } => {}
         }

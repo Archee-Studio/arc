@@ -304,6 +304,21 @@ pub(crate) fn eval_builtin_call(name: &str, args: &[Value]) -> Result<Option<Val
                 Ok(Some(v.clone()))
             }
         }
+        "all" | "any" => {
+            let Value::List(items) = require_one(name, args)? else {
+                return Err(EvalError::TypeMismatch {
+                    expected: "list of rules",
+                    actual: "single value",
+                });
+            };
+            let held: Result<Vec<bool>, EvalError> = items.iter().map(Value::as_bool).collect();
+            let held = held?;
+            Ok(Some(Value::Bool(if name == "all" {
+                held.iter().all(|one| *one)
+            } else {
+                held.iter().any(|one| *one)
+            })))
+        }
         "len" => {
             let arg = require_one("len", args)?;
             let count = match arg {

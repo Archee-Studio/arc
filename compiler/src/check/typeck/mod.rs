@@ -141,8 +141,7 @@ impl<'a> Checker<'a> {
                     && !self.table.layers.contains_key(root)
                     && !self.table.imported.contains_key(root)
                     && !self.table.fns.contains_key(root)
-                    && !self.table.specs.contains_key(root)
-                    && !self.table.invariants.contains_key(root)
+                    && !self.table.parts.contains_key(root)
                     && !env.contains_key(root)
                 {
                     return Err(CheckError::InvalidNormRef {
@@ -200,8 +199,8 @@ impl<'a> Checker<'a> {
             params.push((p.name.clone(), pty));
         }
 
-        if let Some(ref dec) = part.decreases {
-            let _ = self.check_expr(file, &part.name, dec, &env)?;
+        if let Some(ref o) = part.origin {
+            self.record_origin(file, &part.name, o, &env)?;
         }
 
         let mut ports = BTreeMap::new();
@@ -219,11 +218,7 @@ impl<'a> Checker<'a> {
                 self.record_origin(file, &part.name, o, &env)?;
             }
             let cty = self.check_expr(file, &part.name, &c.expr, &env)?;
-            let kind = match c.kind {
-                ContractKind::Requires => "requires",
-                ContractKind::Ensures => "ensures",
-            };
-            check_bool_cond(&cty, kind, c.span)?;
+            check_bool_cond(&cty, "require", c.span)?;
         }
         let needs = part
             .needs
@@ -284,8 +279,8 @@ impl<'a> Checker<'a> {
             }
             env.insert(p.name.clone(), pty);
         }
-        if let Some(ref dec) = decl.decreases {
-            let _ = self.check_expr(file, name, dec, &env)?;
+        if let Some(ref o) = decl.origin {
+            self.record_origin(file, name, o, &env)?;
         }
         let body_ty = self.check_expr(file, name, &decl.body, &env)?;
         let ret_ty = match decl.ret_ty {
@@ -303,13 +298,13 @@ impl<'a> Checker<'a> {
             match c.kind {
                 ContractKind::Requires => {
                     let cty = self.check_expr(file, name, &c.expr, &env)?;
-                    check_bool_cond(&cty, "requires", c.span)?;
+                    check_bool_cond(&cty, "require", c.span)?;
                 }
                 ContractKind::Ensures => {
                     let mut eenv = env.clone();
                     eenv.insert("result".to_owned(), ret_ty.clone());
                     let cty = self.check_expr(file, name, &c.expr, &eenv)?;
-                    check_bool_cond(&cty, "ensures", c.span)?;
+                    check_bool_cond(&cty, "require", c.span)?;
                 }
             }
         }

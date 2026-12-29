@@ -1,8 +1,8 @@
 use std::fmt::Write as _;
 
-use arc_compiler::eval::{EvalConfig, Evaluator, Program, Scope, Value};
+use arc_compiler::eval::{EvalConfig, Program, run_test};
 use arc_compiler::lint::{LintConfig, lint_named_file};
-use arc_compiler::syntax::{Expr, File, ItemKind, parse};
+use arc_compiler::syntax::{File, ItemKind, parse};
 use arc_sys::fs::Fs;
 use arc_sys::io::Severity;
 
@@ -42,14 +42,22 @@ impl Run {
             || !self.assumption_errors.is_empty()
     }
 
+    fn sampled_ok(&self, p: &PropRow) -> bool {
+        self.tests.iter().any(|t| t.ok && t.file == p.file && t.name == p.prop)
+    }
+
     fn counts(&self) -> (usize, usize, usize) {
         let mut passed = self.tests.iter().filter(|t| t.ok).count();
         let mut failed = self.tests.len().saturating_sub(passed);
         let mut not_run = 0_usize;
         for p in &self.proofs {
             match p.outcome {
-                "proved" => passed = passed.saturating_add(1),
-                "counterexample" => failed = failed.saturating_add(1),
+                "proved" => {}
+                "counterexample" if self.sampled_ok(p) => {
+                    passed = passed.saturating_sub(1);
+                    failed = failed.saturating_add(1);
+                }
+                "counterexample" => {}
                 _ => not_run = not_run.saturating_add(1),
             }
         }
@@ -84,14 +92,9 @@ impl Run {
             if args.filter.as_deref().is_some_and(|f| !t.name.contains(f)) {
                 continue;
             }
-            let block = Expr::Block { stmts: t.body.clone(), tail: None, span: t.span };
-            let mut ev = Evaluator::of(prog.clone(), EvalConfig::default());
-            let mut sc = Scope::root(format!("{file}::{}", t.name));
-            let (ok, reason) = match ev.eval_expr(&mut sc, &block) {
-                Ok(Value::Bool(true)) => (true, String::new()),
-                Ok(Value::Bool(false)) => (false, "invariant evaluated to false".to_owned()),
-                Ok(v) => (false, format!("expected bool, got {}", v.kind_name())),
-                Err(e) => (false, e.to_string()),
+            let (ok, reason) = match run_test(&prog, t, &format!("{file}::{}", t.name), args.seed, EvalConfig::default()) {
+                Ok(()) => (true, String::new()),
+                Err(why) => (false, why),
             };
             self.tests.push(TestRow { file: file.to_owned(), name: t.name.clone(), ok, reason });
             if !ok && args.fail_fast {
@@ -303,16 +306,16 @@ mod tests {
     #[test]
     fn prove_honesty_and_empty() -> Result<(), String> {
         let mut fs = MemFs::new();
-        let src = "arcl 0.1.0\npub prop ok_p(w: Length in 1 mm..10 mm) { w > 0 mm }\npub prop bad_p(w: Length in 1 mm..10 mm) { w > 5 mm }\npub prop unk_s(w: Length in 0 mm..5 mm) { w > 0 mm }\npub prop u_call(x: Ratio in 0..1) { sin(x) <= 1 }\npub prop u_unb(x: Ratio) { x >= 0 }\npub prop u_dim(w: Length in 1 mm..10 mm) { w > 0 s }\n";
+        let src = "test \"ok_p\" (w: Length in 1 mm..10 mm) { w > 0 mm }\ntest \"bad_p\" (w: Length in 1 mm..10 mm) { w > 5 mm }\ntest \"unk_s\" (w: Length in 0 mm..5 mm) { w > 0 mm }\ntest \"u_call\" (x: Ratio in 0..1) { sin(x) <= 1 }\ntest \"u_unb\" (x: Ratio) { x >= 0 }\ntest \"u_dim\" (w: Length in 1 mm..10 mm) { w > 0 s }\n";
         fs.write_atomic("p.arcl", src.as_bytes()).map_err(|e| e.to_string())?;
         let out = test(&mut fs, &["p.arcl", "--export-lean", "lean"]);
         if out.exit_code != EXIT_FAIL { return Err(format!("exit {}", out.exit_code)); }
-        for n in ["\"ok_p\",\"outcome\":\"proved\"", "\"bad_p\",\"outcome\":\"counterexample\"", "\"unk_s\",\"outcome\":\"unknown\"", "\"u_call\",\"outcome\":\"unsupported\",\"boxes_checked\":0", "\"u_unb\",\"outcome\":\"unsupported\",\"boxes_checked\":0", "\"u_dim\",\"outcome\":\"unsupported\",\"boxes_checked\":0", "\"passed\":1,\"failed\":1,\"not_run\":7"] {
+        for n in ["\"ok_p\",\"outcome\":\"proved\"", "\"bad_p\",\"outcome\":\"counterexample\"", "\"unk_s\",\"outcome\":\"unknown\"", "\"u_call\",\"outcome\":\"unsupported\",\"boxes_checked\":0", "\"u_unb\",\"outcome\":\"unsupported\",\"boxes_checked\":0", "\"u_dim\",\"outcome\":\"unsupported\",\"boxes_checked\":0", "\"passed\":2,\"failed\":4,\"not_run\":7"] {
             if !out.stdout.contains(n) { return Err(format!("missing {n} in {}", out.stdout)); }
         }
         let lean = String::from_utf8(fs.read("lean/ok_p.lean").map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         if !lean.contains("(w : Real)") || !lean.contains("0.001") || !lean.contains("0.01") { return Err(lean); }
-        fs.write_atomic("e.arcl", b"arcl 0.1.0\npub part P() {}\n").map_err(|e| e.to_string())?;
+        fs.write_atomic("e.arcl", b"pub part P() {}\n").map_err(|e| e.to_string())?;
         let e = test(&mut fs, &["e.arcl"]);
         if e.exit_code != 0 || !e.stdout.contains("\"proofs\":[]") { return Err(e.stdout); }
         Ok(())
@@ -321,7 +324,7 @@ mod tests {
     #[test]
     fn test_lets_and_errors() -> Result<(), String> {
         let mut fs = MemFs::new();
-        let src = "arcl 0.1.0\ntest \"ok\" {\n let a = 2 mm\n let b = 3 mm\n invariant a + b == 5 mm, \"sum\"\n}\ntest \"err\" {\n invariant missing > 0, \"bad\"\n}\ntest \"nb\" {\n invariant 42, \"bad\"\n}\n";
+        let src = "test \"ok\" {\n let a = 2 mm\n let b = 3 mm\n require a + b == 5 mm, \"sum\"\n}\ntest \"err\" {\n require missing > 0, \"bad\"\n}\ntest \"nb\" {\n require 42, \"bad\"\n}\n";
         fs.write_atomic("t.arcl", src.as_bytes()).map_err(|e| e.to_string())?;
         let out = test(&mut fs, &["t.arcl"]);
         if out.exit_code != EXIT_FAIL || !out.stdout.contains("\"passed\":1,\"failed\":2") { return Err(out.stdout); }
@@ -331,7 +334,7 @@ mod tests {
     #[test]
     fn test_resolves_embedded_std_and_norms() -> Result<(), String> {
         let mut fs = MemFs::new();
-        let src = "arcl 0.1.0\nuse std.mcad.fasteners.key.{key_for, key_width}\nuse pkg.norms.iso.iso.{IsoTolClass}\ntest \"std_key\" {\n invariant key_width(key_for(40 mm)) == 12 mm, \"key\"\n}\n";
+        let src = "use std.mcad.fasteners.key.{key_for, key_width}\nuse pkg.norms.iso.iso.{IsoTolClass}\ntest \"std_key\" {\n require key_width(key_for(40 mm)) == 12 mm, \"key\"\n}\n";
         fs.write_atomic("design/verify.arcl", src.as_bytes()).map_err(|e| e.to_string())?;
         let out = test(&mut fs, &["design/verify.arcl"]);
         if out.exit_code != 0 || !out.stdout.contains("\"passed\":1,\"failed\":0") { return Err(format!("{}{}", out.stdout, out.stderr)); }
@@ -341,8 +344,8 @@ mod tests {
     #[test]
     fn several_files_leave_assembly_checks_not_run() -> Result<(), String> {
         let mut fs = MemFs::new();
-        fs.write_atomic("a.arcl", b"arcl 0.1.0\npub part A() {}\n").map_err(|e| e.to_string())?;
-        fs.write_atomic("b.arcl", b"arcl 0.1.0\npub part B() {}\n").map_err(|e| e.to_string())?;
+        fs.write_atomic("a.arcl", b"pub part A() {}\n").map_err(|e| e.to_string())?;
+        fs.write_atomic("b.arcl", b"pub part B() {}\n").map_err(|e| e.to_string())?;
         let out = test(&mut fs, &["a.arcl", "b.arcl"]);
         if out.exit_code != 0 || !out.stdout.contains("\"passed\":0,\"failed\":0,\"not_run\":3") { return Err(out.stdout); }
         Ok(())

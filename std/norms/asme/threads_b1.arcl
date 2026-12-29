@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum UnifiedSeries {
@@ -56,9 +54,9 @@ pub layer asme_b18_2_1_2012: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn inch_to_mm(inches: Ratio) -> Length requires inches > 0, "inch value must be positive" ensures result > 0 mm { inches * 25.4 mm }
+pub fn inch_to_mm(inches: Ratio) -> Length require inches > 0, "inch value must be positive" require result > 0 mm { inches * 25.4 mm }
 
-pub fn b11_major_dia_in(size: UnifiedSize) -> Ratio ensures result >= 0.112 && result <= 1.5 { match size {
+pub fn b11_major_dia_in(size: UnifiedSize) -> Ratio require result >= 0.112 && result <= 1.5 { match size {
     .No4 => 0.112
     .No6 => 0.138
     .No8 => 0.164
@@ -78,9 +76,9 @@ pub fn b11_major_dia_in(size: UnifiedSize) -> Ratio ensures result >= 0.112 && r
     .In1_1_2 => 1.5
 } }
 
-pub fn b11_major_dia_mm(size: UnifiedSize) -> Length ensures result > 0 mm { inch_to_mm(b11_major_dia_in(size)) }
+pub fn b11_major_dia_mm(size: UnifiedSize) -> Length require result > 0 mm { inch_to_mm(b11_major_dia_in(size)) }
 
-pub fn b11_tpi(size: UnifiedSize, series: UnifiedSeries) -> Ratio ensures result >= 6 && result <= 48 { match series {
+pub fn b11_tpi(size: UnifiedSize, series: UnifiedSeries) -> Ratio require result >= 6 && result <= 48 { match series {
     .Unc => match size {
         .No4 => 40
         .No6 => 32
@@ -121,17 +119,17 @@ pub fn b11_tpi(size: UnifiedSize, series: UnifiedSeries) -> Ratio ensures result
     }
 } }
 
-pub fn b11_tpi_to_pitch(tpi: Ratio) -> Length requires tpi > 0, "threads per inch must be positive" ensures result > 0 mm { 25.4 mm / tpi }
+pub fn b11_tpi_to_pitch(tpi: Ratio) -> Length require tpi > 0, "threads per inch must be positive" require result > 0 mm { 25.4 mm / tpi }
 
-pub fn b11_basic_height_h(pitch: Length) -> Length requires pitch > 0 mm, "thread pitch must be positive" ensures result > 0 mm { 0.5 * sqrt(3) * pitch }
+pub fn b11_basic_height_h(pitch: Length) -> Length require pitch > 0 mm, "thread pitch must be positive" require result > 0 mm { 0.5 * sqrt(3) * pitch }
 
-pub fn b11_basic_pitch_dia(major_dia: Length, pitch: Length) -> Length requires major_dia > 0 mm, "major diameter must be positive" requires pitch > 0 mm, "thread pitch must be positive" requires major_dia > pitch, "major diameter must exceed pitch" ensures result > 0 mm && result < major_dia { major_dia - 0.75 * b11_basic_height_h(pitch) }
+pub fn b11_basic_pitch_dia(major_dia: Length, pitch: Length) -> Length require major_dia > 0 mm, "major diameter must be positive" require pitch > 0 mm, "thread pitch must be positive" require major_dia > pitch, "major diameter must exceed pitch" require result > 0 mm && result < major_dia { major_dia - 0.75 * b11_basic_height_h(pitch) }
 
-pub fn b11_basic_minor_dia(major_dia: Length, pitch: Length) -> Length requires major_dia > 0 mm, "major diameter must be positive" requires pitch > 0 mm, "thread pitch must be positive" requires major_dia > 1.5 * pitch, "major diameter must exceed thread height" ensures result > 0 mm && result < major_dia { major_dia - 1.25 * b11_basic_height_h(pitch) }
+pub fn b11_basic_minor_dia(major_dia: Length, pitch: Length) -> Length require major_dia > 0 mm, "major diameter must be positive" require pitch > 0 mm, "thread pitch must be positive" require major_dia > 1.5 * pitch, "major diameter must exceed thread height" require result > 0 mm && result < major_dia { major_dia - 1.25 * b11_basic_height_h(pitch) }
 
-pub fn b11_tensile_stress_area(major_dia: Length, pitch: Length) -> Area requires major_dia > 0 mm, "major diameter must be positive" requires pitch > 0 mm, "thread pitch must be positive" requires major_dia > pitch, "major diameter must exceed pitch" ensures result > 0 m^2 { (pi / 4) * (major_dia - 0.9743 * pitch) ^ 2 }
+pub fn b11_tensile_stress_area(major_dia: Length, pitch: Length) -> Area require major_dia > 0 mm, "major diameter must be positive" require pitch > 0 mm, "thread pitch must be positive" require major_dia > pitch, "major diameter must exceed pitch" require result > 0 m^2 { (pi / 4) * (major_dia - 0.9743 * pitch) ^ 2 }
 
-pub fn b11_tap_drill_dia_75pct(major_dia: Length, pitch: Length) -> Length requires major_dia > 0 mm, "major diameter must be positive" requires pitch > 0 mm, "thread pitch must be positive" requires major_dia > 1.5 * pitch, "major diameter must exceed thread height" ensures result > 0 mm && result < major_dia { major_dia - 0.75 * 1.25 * b11_basic_height_h(pitch) }
+pub fn b11_tap_drill_dia_75pct(major_dia: Length, pitch: Length) -> Length require major_dia > 0 mm, "major diameter must be positive" require pitch > 0 mm, "thread pitch must be positive" require major_dia > 1.5 * pitch, "major diameter must exceed thread height" require result > 0 mm && result < major_dia { major_dia - 0.75 * 1.25 * b11_basic_height_h(pitch) }
 
 pub fn b11_is_external_class(cls: ThreadClass) -> Bool { match cls {
     .Class1A => true
@@ -144,7 +142,7 @@ pub fn b11_is_external_class(cls: ThreadClass) -> Bool { match cls {
 
 pub fn b11_is_internal_class(cls: ThreadClass) -> Bool { !b11_is_external_class(cls) }
 
-pub fn b11_class_tolerance_factor(cls: ThreadClass) -> Ratio ensures result >= 0.75 && result <= 1.5 { match cls {
+pub fn b11_class_tolerance_factor(cls: ThreadClass) -> Ratio require result >= 0.75 && result <= 1.5 { match cls {
     .Class1A => 1.5
     .Class2A => 1.0
     .Class3A => 0.75
@@ -162,7 +160,7 @@ pub fn b11_class_has_allowance(cls: ThreadClass) -> Bool { match cls {
     .Class3B => false
 } }
 
-pub fn b1821_hex_width_across_flats(size: UnifiedSize) -> Length ensures result > 0 mm { inch_to_mm(match size {
+pub fn b1821_hex_width_across_flats(size: UnifiedSize) -> Length require result > 0 mm { inch_to_mm(match size {
     .No4 => 0.25
     .No6 => 0.3125
     .No8 => 0.34375
@@ -182,7 +180,7 @@ pub fn b1821_hex_width_across_flats(size: UnifiedSize) -> Length ensures result 
     .In1_1_2 => 2.25
 }) }
 
-pub fn b1821_hex_head_height(size: UnifiedSize) -> Length ensures result > 0 mm { inch_to_mm(match size {
+pub fn b1821_hex_head_height(size: UnifiedSize) -> Length require result > 0 mm { inch_to_mm(match size {
     .No4 => 0.098
     .No6 => 0.114
     .No8 => 0.133
@@ -202,32 +200,31 @@ pub fn b1821_hex_head_height(size: UnifiedSize) -> Length ensures result > 0 mm 
     .In1_1_2 => 0.9375
 }) }
 
-pub fn b11_min_engagement_factor(substrate: EngagementSubstrate) -> Ratio ensures result >= 1.0 && result <= 1.5 { match substrate {
+pub fn b11_min_engagement_factor(substrate: EngagementSubstrate) -> Ratio require result >= 1.0 && result <= 1.5 { match substrate {
     .Steel => 1.0
     .CastIron => 1.25
     .Aluminum => 1.5
 } }
 
-pub fn b11_min_thread_engagement(major_dia: Length, substrate: EngagementSubstrate) -> Length requires major_dia > 0 mm, "major diameter must be positive" ensures result >= major_dia { major_dia * b11_min_engagement_factor(substrate) }
+pub fn b11_min_thread_engagement(major_dia: Length, substrate: EngagementSubstrate) -> Length require major_dia > 0 mm, "major diameter must be positive" require result >= major_dia { major_dia * b11_min_engagement_factor(substrate) }
 
-pub invariant b11_thread_order_valid(major_dia: Length, pitch: Length) per "ASME B1.1-2019#8.2" { b11_basic_minor_dia(major_dia, pitch) < b11_basic_pitch_dia(major_dia, pitch) && b11_basic_pitch_dia(major_dia, pitch) < major_dia }
+pub fn b11_thread_order_valid(major_dia: Length, pitch: Length) -> Bool per "ASME B1.1-2019#8.2" { b11_basic_minor_dia(major_dia, pitch) < b11_basic_pitch_dia(major_dia, pitch) && b11_basic_pitch_dia(major_dia, pitch) < major_dia }
 
-pub invariant b11_engagement_steel_ok(engaged_len: Length, major_dia: Length) per asme_b1_1_2019.clause("8.2") { engaged_len >= b11_min_thread_engagement(major_dia, .Steel) }
+pub fn b11_engagement_steel_ok(engaged_len: Length, major_dia: Length) -> Bool per asme_b1_1_2019.clause("8.2") { engaged_len >= b11_min_thread_engagement(major_dia, .Steel) }
 
-pub invariant b11_engagement_aluminum_ok(engaged_len: Length, major_dia: Length) per "ASME B1.1-2019#8.2" { engaged_len >= b11_min_thread_engagement(major_dia, .Aluminum) }
+pub fn b11_engagement_aluminum_ok(engaged_len: Length, major_dia: Length) -> Bool per "ASME B1.1-2019#8.2" { engaged_len >= b11_min_thread_engagement(major_dia, .Aluminum) }
 
-pub invariant b11_class_pair_compatible(ext_cls: ThreadClass, int_cls: ThreadClass) per asme_b1_1_2019.clause("6.2") { b11_is_external_class(ext_cls) && b11_is_internal_class(int_cls) }
+pub fn b11_class_pair_compatible(ext_cls: ThreadClass, int_cls: ThreadClass) -> Bool per asme_b1_1_2019.clause("6.2") { b11_is_external_class(ext_cls) && b11_is_internal_class(int_cls) }
 
-pub invariant b1821_hex_flats_exceeds_shank(size: UnifiedSize) per asme_b18_2_1_2012.clause("Table-1") { b1821_hex_width_across_flats(size) > b11_major_dia_mm(size) }
+pub fn b1821_hex_flats_exceeds_shank(size: UnifiedSize) -> Bool per asme_b18_2_1_2012.clause("Table-1") { b1821_hex_width_across_flats(size) > b11_major_dia_mm(size) }
 
-pub prop b11_unf_finer_than_unc(tpi_unc: Ratio in 6..40, delta: Ratio in 2..12) per "ASME B1.1-2019#Table-2" { b11_tpi_to_pitch(tpi_unc + delta) < b11_tpi_to_pitch(tpi_unc) }
+test "b11_unf_finer_than_unc" (tpi_unc: Ratio in 6..40, delta: Ratio in 2..12) per "ASME B1.1-2019#Table-2" { b11_tpi_to_pitch(tpi_unc + delta) < b11_tpi_to_pitch(tpi_unc) }
 
-pub prop b11_pitch_positive(tpi: Ratio in 6..48) per "ASME B1.1-2019#8.2" { b11_tpi_to_pitch(tpi) > 0 mm }
+test "b11_pitch_positive" (tpi: Ratio in 6..48) per "ASME B1.1-2019#8.2" { b11_tpi_to_pitch(tpi) > 0 mm }
 
-pub spec AsmeB11ThreadSpec per "ASME B1.1-2019#8.2" {
-    per asme_b1_1_2019.clause("8.2")
-    invariant pitch_dia < major_dia per "ASME B1.1-2019#8.2", "basic pitch diameter strictly below major"
-    invariant steel_engagement >= 1.0 * major_dia per asme_b1_1_2019.clause("8.2"), "minimum engagement in steel"
-    invariant aluminum_engagement >= 1.5 * major_dia per asme_b1_1_2019.clause("8.2"), "minimum engagement in aluminum"
-    invariant hex_flats > major_dia per asme_b18_2_1_2012.clause("Table-1"), "hex wrenching flats exceed nominal shank"
+pub part AsmeB11ThreadSpec(pitch_dia: Length, major_dia: Length, steel_engagement: Length, aluminum_engagement: Length, hex_flats: Length) per "ASME B1.1-2019#8.2" {
+    require pitch_dia < major_dia per "ASME B1.1-2019#8.2", "basic pitch diameter strictly below major"
+    require steel_engagement >= 1.0 * major_dia per asme_b1_1_2019.clause("8.2"), "minimum engagement in steel"
+    require aluminum_engagement >= 1.5 * major_dia per asme_b1_1_2019.clause("8.2"), "minimum engagement in aluminum"
+    require hex_flats > major_dia per asme_b18_2_1_2012.clause("Table-1"), "hex wrenching flats exceed nominal shank"
 }

@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.{DrawingCode, NormStandard}
 
 pub enum TcvnSheetFormat {
@@ -68,11 +66,11 @@ pub layer Tcvn3821Drawing: DrawingCode {
     fn format_call(feature: Text, value: Text) -> Text { "${feature} ${value}" }
 }
 
-pub fn tcvn_title_block_width() -> Length ensures result == 185 mm { 185 mm }
+pub fn tcvn_title_block_width() -> Length require result == 185 mm { 185 mm }
 
-pub fn tcvn_title_block_height() -> Length ensures result == 55 mm { 55 mm }
+pub fn tcvn_title_block_height() -> Length require result == 55 mm { 55 mm }
 
-pub fn tcvn_sheet_width(fmt: TcvnSheetFormat) -> Length ensures result >= 210 mm { match fmt {
+pub fn tcvn_sheet_width(fmt: TcvnSheetFormat) -> Length require result >= 210 mm { match fmt {
     .A0 => 1189 mm
     .A1 => 841 mm
     .A2 => 594 mm
@@ -80,7 +78,7 @@ pub fn tcvn_sheet_width(fmt: TcvnSheetFormat) -> Length ensures result >= 210 mm
     .A4 => 210 mm
 } }
 
-pub fn tcvn_sheet_height(fmt: TcvnSheetFormat) -> Length ensures result >= 297 mm { match fmt {
+pub fn tcvn_sheet_height(fmt: TcvnSheetFormat) -> Length require result >= 297 mm { match fmt {
     .A0 => 841 mm
     .A1 => 594 mm
     .A2 => 420 mm
@@ -88,31 +86,31 @@ pub fn tcvn_sheet_height(fmt: TcvnSheetFormat) -> Length ensures result >= 297 m
     .A4 => 297 mm
 } }
 
-pub fn tcvn_margin_left() -> Length ensures result == 20 mm { 20 mm }
+pub fn tcvn_margin_left() -> Length require result == 20 mm { 20 mm }
 
-pub fn tcvn_margin_other() -> Length ensures result == 5 mm { 5 mm }
+pub fn tcvn_margin_other() -> Length require result == 5 mm { 5 mm }
 
-pub fn tcvn_drawable_width(fmt: TcvnSheetFormat) -> Length ensures result >= 185 mm { tcvn_sheet_width(fmt) - tcvn_margin_left() - tcvn_margin_other() }
+pub fn tcvn_drawable_width(fmt: TcvnSheetFormat) -> Length require result >= 185 mm { tcvn_sheet_width(fmt) - tcvn_margin_left() - tcvn_margin_other() }
 
-pub fn tcvn_drawable_height(fmt: TcvnSheetFormat) -> Length ensures result >= 287 mm { tcvn_sheet_height(fmt) - 2 * tcvn_margin_other() }
+pub fn tcvn_drawable_height(fmt: TcvnSheetFormat) -> Length require result >= 287 mm { tcvn_sheet_height(fmt) - 2 * tcvn_margin_other() }
 
-pub fn tcvn_line_weight(role: TcvnLineRole) -> Length ensures result >= 0.25 mm && result <= 0.7 mm { match role {
+pub fn tcvn_line_weight(role: TcvnLineRole) -> Length require result >= 0.25 mm && result <= 0.7 mm { match role {
     .FrameBorder => 0.7 mm
     .VisibleOutline => 0.5 mm
     .HiddenOrDimThin => 0.25 mm
 } }
 
-pub fn tcvn_callout_shelf_height() -> Length ensures result == 7.0 mm { 7.0 mm }
+pub fn tcvn_callout_shelf_height() -> Length require result == 7.0 mm { 7.0 mm }
 
-pub fn tcvn_callout_lattice_pitch() -> Length ensures result == 30.0 mm { 30.0 mm }
+pub fn tcvn_callout_lattice_pitch() -> Length require result == 30.0 mm { 30.0 mm }
 
-pub fn tcvn_dim_first_offset() -> Length ensures result == 10.0 mm { 10.0 mm }
+pub fn tcvn_dim_first_offset() -> Length require result == 10.0 mm { 10.0 mm }
 
-pub fn tcvn_dim_row_step() -> Length ensures result == 10.0 mm { 10.0 mm }
+pub fn tcvn_dim_row_step() -> Length require result == 10.0 mm { 10.0 mm }
 
-pub fn tcvn_dim_offset_at_row(row_index: Ratio) -> Length requires row_index >= 1, "dimension row index starts at 1" ensures result >= 10.0 mm { tcvn_dim_first_offset() + (row_index - 1) * tcvn_dim_row_step() }
+pub fn tcvn_dim_offset_at_row(row_index: Ratio) -> Length require row_index >= 1, "dimension row index starts at 1" require result >= 10.0 mm { tcvn_dim_first_offset() + (row_index - 1) * tcvn_dim_row_step() }
 
-pub fn tcvn_letter_height(fmt: TcvnSheetFormat) -> Length ensures result >= 2.5 mm { match fmt {
+pub fn tcvn_letter_height(fmt: TcvnSheetFormat) -> Length require result >= 2.5 mm { match fmt {
     .A0 => 3.5 mm
     .A1 => 3.5 mm
     .A2 => 3.5 mm
@@ -131,13 +129,13 @@ pub fn tcvn_callout_is_compliant(style: TcvnCalloutStyle) -> Bool { match style 
     .CircleBalloon => false
 } }
 
-pub fn tcvn_2261_key_width(shaft_d: Length) -> Length requires shaft_d >= 6 mm && shaft_d <= 130 mm, "TCVN 2261 parallel key table range 6 to 130 mm" ensures result >= 2 mm && result <= 32 mm { if shaft_d <= 8 mm { 2 mm } else if shaft_d <= 10 mm { 3 mm } else if shaft_d <= 12 mm { 4 mm } else if shaft_d <= 17 mm { 5 mm } else if shaft_d <= 22 mm { 6 mm } else if shaft_d <= 30 mm { 8 mm } else if shaft_d <= 38 mm { 10 mm } else if shaft_d <= 44 mm { 12 mm } else if shaft_d <= 50 mm { 14 mm } else if shaft_d <= 58 mm { 16 mm } else if shaft_d <= 65 mm { 18 mm } else if shaft_d <= 75 mm { 20 mm } else if shaft_d <= 85 mm { 22 mm } else if shaft_d <= 95 mm { 25 mm } else if shaft_d <= 110 mm { 28 mm } else { 32 mm } }
+pub fn tcvn_2261_key_width(shaft_d: Length) -> Length require shaft_d >= 6 mm && shaft_d <= 130 mm, "TCVN 2261 parallel key table range 6 to 130 mm" require result >= 2 mm && result <= 32 mm { if shaft_d <= 8 mm { 2 mm } else if shaft_d <= 10 mm { 3 mm } else if shaft_d <= 12 mm { 4 mm } else if shaft_d <= 17 mm { 5 mm } else if shaft_d <= 22 mm { 6 mm } else if shaft_d <= 30 mm { 8 mm } else if shaft_d <= 38 mm { 10 mm } else if shaft_d <= 44 mm { 12 mm } else if shaft_d <= 50 mm { 14 mm } else if shaft_d <= 58 mm { 16 mm } else if shaft_d <= 65 mm { 18 mm } else if shaft_d <= 75 mm { 20 mm } else if shaft_d <= 85 mm { 22 mm } else if shaft_d <= 95 mm { 25 mm } else if shaft_d <= 110 mm { 28 mm } else { 32 mm } }
 
-pub fn tcvn_2261_key_height(shaft_d: Length) -> Length requires shaft_d >= 6 mm && shaft_d <= 130 mm, "TCVN 2261 parallel key table range 6 to 130 mm" ensures result >= 2 mm && result <= 18 mm { if shaft_d <= 8 mm { 2 mm } else if shaft_d <= 10 mm { 3 mm } else if shaft_d <= 12 mm { 4 mm } else if shaft_d <= 17 mm { 5 mm } else if shaft_d <= 22 mm { 6 mm } else if shaft_d <= 30 mm { 7 mm } else if shaft_d <= 38 mm { 8 mm } else if shaft_d <= 44 mm { 8 mm } else if shaft_d <= 50 mm { 9 mm } else if shaft_d <= 58 mm { 10 mm } else if shaft_d <= 65 mm { 11 mm } else if shaft_d <= 75 mm { 12 mm } else if shaft_d <= 85 mm { 14 mm } else if shaft_d <= 95 mm { 14 mm } else if shaft_d <= 110 mm { 16 mm } else { 18 mm } }
+pub fn tcvn_2261_key_height(shaft_d: Length) -> Length require shaft_d >= 6 mm && shaft_d <= 130 mm, "TCVN 2261 parallel key table range 6 to 130 mm" require result >= 2 mm && result <= 18 mm { if shaft_d <= 8 mm { 2 mm } else if shaft_d <= 10 mm { 3 mm } else if shaft_d <= 12 mm { 4 mm } else if shaft_d <= 17 mm { 5 mm } else if shaft_d <= 22 mm { 6 mm } else if shaft_d <= 30 mm { 7 mm } else if shaft_d <= 38 mm { 8 mm } else if shaft_d <= 44 mm { 8 mm } else if shaft_d <= 50 mm { 9 mm } else if shaft_d <= 58 mm { 10 mm } else if shaft_d <= 65 mm { 11 mm } else if shaft_d <= 75 mm { 12 mm } else if shaft_d <= 85 mm { 14 mm } else if shaft_d <= 95 mm { 14 mm } else if shaft_d <= 110 mm { 16 mm } else { 18 mm } }
 
-pub fn tcvn_2261_shaft_groove_depth(shaft_d: Length) -> Length requires shaft_d >= 6 mm && shaft_d <= 130 mm, "TCVN 2261 shaft keyway depth range 6 to 130 mm" ensures result >= 1.2 mm { if shaft_d <= 8 mm { 1.2 mm } else if shaft_d <= 10 mm { 1.8 mm } else if shaft_d <= 12 mm { 2.5 mm } else if shaft_d <= 17 mm { 3.0 mm } else if shaft_d <= 22 mm { 3.5 mm } else if shaft_d <= 30 mm { 4.0 mm } else if shaft_d <= 38 mm { 5.0 mm } else if shaft_d <= 44 mm { 5.0 mm } else if shaft_d <= 50 mm { 5.5 mm } else if shaft_d <= 58 mm { 6.0 mm } else if shaft_d <= 65 mm { 7.0 mm } else if shaft_d <= 75 mm { 7.5 mm } else if shaft_d <= 85 mm { 9.0 mm } else if shaft_d <= 95 mm { 9.0 mm } else if shaft_d <= 110 mm { 10.0 mm } else { 11.0 mm } }
+pub fn tcvn_2261_shaft_groove_depth(shaft_d: Length) -> Length require shaft_d >= 6 mm && shaft_d <= 130 mm, "TCVN 2261 shaft keyway depth range 6 to 130 mm" require result >= 1.2 mm { if shaft_d <= 8 mm { 1.2 mm } else if shaft_d <= 10 mm { 1.8 mm } else if shaft_d <= 12 mm { 2.5 mm } else if shaft_d <= 17 mm { 3.0 mm } else if shaft_d <= 22 mm { 3.5 mm } else if shaft_d <= 30 mm { 4.0 mm } else if shaft_d <= 38 mm { 5.0 mm } else if shaft_d <= 44 mm { 5.0 mm } else if shaft_d <= 50 mm { 5.5 mm } else if shaft_d <= 58 mm { 6.0 mm } else if shaft_d <= 65 mm { 7.0 mm } else if shaft_d <= 75 mm { 7.5 mm } else if shaft_d <= 85 mm { 9.0 mm } else if shaft_d <= 95 mm { 9.0 mm } else if shaft_d <= 110 mm { 10.0 mm } else { 11.0 mm } }
 
-pub fn tcvn_2261_hub_groove_depth(shaft_d: Length) -> Length requires shaft_d >= 6 mm && shaft_d <= 130 mm, "TCVN 2261 hub keyway depth range 6 to 130 mm" ensures result >= 1.0 mm { if shaft_d <= 8 mm { 1.0 mm } else if shaft_d <= 10 mm { 1.4 mm } else if shaft_d <= 12 mm { 1.8 mm } else if shaft_d <= 17 mm { 2.3 mm } else if shaft_d <= 22 mm { 2.8 mm } else if shaft_d <= 30 mm { 3.3 mm } else if shaft_d <= 38 mm { 3.3 mm } else if shaft_d <= 44 mm { 3.3 mm } else if shaft_d <= 50 mm { 3.8 mm } else if shaft_d <= 58 mm { 4.3 mm } else if shaft_d <= 65 mm { 4.4 mm } else if shaft_d <= 75 mm { 4.9 mm } else if shaft_d <= 85 mm { 5.4 mm } else if shaft_d <= 95 mm { 5.4 mm } else if shaft_d <= 110 mm { 6.4 mm } else { 7.4 mm } }
+pub fn tcvn_2261_hub_groove_depth(shaft_d: Length) -> Length require shaft_d >= 6 mm && shaft_d <= 130 mm, "TCVN 2261 hub keyway depth range 6 to 130 mm" require result >= 1.0 mm { if shaft_d <= 8 mm { 1.0 mm } else if shaft_d <= 10 mm { 1.4 mm } else if shaft_d <= 12 mm { 1.8 mm } else if shaft_d <= 17 mm { 2.3 mm } else if shaft_d <= 22 mm { 2.8 mm } else if shaft_d <= 30 mm { 3.3 mm } else if shaft_d <= 38 mm { 3.3 mm } else if shaft_d <= 44 mm { 3.3 mm } else if shaft_d <= 50 mm { 3.8 mm } else if shaft_d <= 58 mm { 4.3 mm } else if shaft_d <= 65 mm { 4.4 mm } else if shaft_d <= 75 mm { 4.9 mm } else if shaft_d <= 85 mm { 5.4 mm } else if shaft_d <= 95 mm { 5.4 mm } else if shaft_d <= 110 mm { 6.4 mm } else { 7.4 mm } }
 
 pub fn tcvn_2261_keyway_fit_tag(fit: TcvnKeywayFit) -> Text { match fit {
     .FreeN9h9 => "N9/h9"
@@ -145,38 +143,37 @@ pub fn tcvn_2261_keyway_fit_tag(fit: TcvnKeywayFit) -> Text { match fit {
     .TightP9h9 => "P9/h9"
 } }
 
-pub fn tcvn_2261_n9_width_tol(key_b: Length) -> Length requires key_b >= 2 mm && key_b <= 32 mm, "TCVN 2261 key width range 2 to 32 mm" ensures result >= 25 um { if key_b <= 3 mm { 25 um } else if key_b <= 6 mm { 30 um } else if key_b <= 10 mm { 36 um } else if key_b <= 18 mm { 43 um } else if key_b <= 30 mm { 52 um } else { 62 um } }
+pub fn tcvn_2261_n9_width_tol(key_b: Length) -> Length require key_b >= 2 mm && key_b <= 32 mm, "TCVN 2261 key width range 2 to 32 mm" require result >= 25 um { if key_b <= 3 mm { 25 um } else if key_b <= 6 mm { 30 um } else if key_b <= 10 mm { 36 um } else if key_b <= 18 mm { 43 um } else if key_b <= 30 mm { 52 um } else { 62 um } }
 
-pub fn tcvn_2261_js9_half_tol(key_b: Length) -> Length requires key_b >= 2 mm && key_b <= 32 mm, "TCVN 2261 key width range 2 to 32 mm" ensures result >= 12.5 um { tcvn_2261_n9_width_tol(key_b) / 2 }
+pub fn tcvn_2261_js9_half_tol(key_b: Length) -> Length require key_b >= 2 mm && key_b <= 32 mm, "TCVN 2261 key width range 2 to 32 mm" require result >= 12.5 um { tcvn_2261_n9_width_tol(key_b) / 2 }
 
-pub invariant tcvn_title_block_frame_exact(width: Length, height: Length) per "TCVN 3821:2008#4.1" { width == 185 mm && height == 55 mm }
+pub fn tcvn_title_block_frame_exact(width: Length, height: Length) -> Bool per "TCVN 3821:2008#4.1" { width == 185 mm && height == 55 mm }
 
-pub invariant tcvn_binding_margins_valid(left: Length, top: Length, right: Length, bottom: Length) per "TCVN 3821:2008#3.2" { left == 20 mm && top == 5 mm && right == 5 mm && bottom == 5 mm }
+pub fn tcvn_binding_margins_valid(left: Length, top: Length, right: Length, bottom: Length) -> Bool per "TCVN 3821:2008#3.2" { left == 20 mm && top == 5 mm && right == 5 mm && bottom == 5 mm }
 
-pub invariant tcvn_callout_shelf_dot_only(style: TcvnCalloutStyle, shelf_height: Length, lattice_pitch: Length) per "TCVN 3821:2008#5.3" { style == .ShelfDot && shelf_height == 7.0 mm && lattice_pitch == 30.0 mm }
+pub fn tcvn_callout_shelf_dot_only(style: TcvnCalloutStyle, shelf_height: Length, lattice_pitch: Length) -> Bool per "TCVN 3821:2008#5.3" { style == .ShelfDot && shelf_height == 7.0 mm && lattice_pitch == 30.0 mm }
 
-pub invariant tcvn_dim_spacing_valid(first_offset: Length, row_step: Length) per "TCVN 7583-1:2006#7.2" { first_offset >= 10.0 mm && row_step >= 10.0 mm }
+pub fn tcvn_dim_spacing_valid(first_offset: Length, row_step: Length) -> Bool per "TCVN 7583-1:2006#7.2" { first_offset >= 10.0 mm && row_step >= 10.0 mm }
 
-pub invariant tcvn_line_weight_hierarchy(frame_w: Length, outline_w: Length, thin_w: Length) per "TCVN 7583-1:2006#4.2" { frame_w == 0.7 mm && outline_w == 0.5 mm && thin_w == 0.25 mm }
+pub fn tcvn_line_weight_hierarchy(frame_w: Length, outline_w: Length, thin_w: Length) -> Bool per "TCVN 7583-1:2006#4.2" { frame_w == 0.7 mm && outline_w == 0.5 mm && thin_w == 0.25 mm }
 
-pub invariant tcvn_projection_first_angle(proj: TcvnProjectionMethod) per "TCVN 7583-1:2006#5.1" { proj == .FirstAngle }
+pub fn tcvn_projection_first_angle(proj: TcvnProjectionMethod) -> Bool per "TCVN 7583-1:2006#5.1" { proj == .FirstAngle }
 
-pub invariant tcvn_decimal_comma_enforced(sep: TcvnDecimalSep) per "TCVN 3821:2008#6.1" { sep == .Comma }
+pub fn tcvn_decimal_comma_enforced(sep: TcvnDecimalSep) -> Bool per "TCVN 3821:2008#6.1" { sep == .Comma }
 
-pub invariant tcvn_letter_height_min(height: Length) per "TCVN 7284-0:2003#4.1" { height >= 2.5 mm && height <= 20 mm }
+pub fn tcvn_letter_height_min(height: Length) -> Bool per "TCVN 7284-0:2003#4.1" { height >= 2.5 mm && height <= 20 mm }
 
-pub invariant tcvn_2261_keyway_clearance_sum(key_h: Length, t1: Length, t2: Length) per "TCVN 2261:1977#Table-1" { t1 + t2 > key_h }
+pub fn tcvn_2261_keyway_clearance_sum(key_h: Length, t1: Length, t2: Length) -> Bool per "TCVN 2261:1977#Table-1" { t1 + t2 > key_h }
 
-pub prop tcvn_key_groove_total_exceeds_height(shaft_d: Length in 6 mm..130 mm) per "TCVN 2261:1977#Table-1" { tcvn_2261_shaft_groove_depth(shaft_d) + tcvn_2261_hub_groove_depth(shaft_d) > tcvn_2261_key_height(shaft_d) }
+test "tcvn_key_groove_total_exceeds_height" (shaft_d: Length in 6 mm..130 mm) per "TCVN 2261:1977#Table-1" { tcvn_2261_shaft_groove_depth(shaft_d) + tcvn_2261_hub_groove_depth(shaft_d) > tcvn_2261_key_height(shaft_d) }
 
-pub prop tcvn_dim_offset_monotonic(row_index: Ratio in 1..10) per "TCVN 7583-1:2006#7.2" { tcvn_dim_offset_at_row(row_index + 1) - tcvn_dim_offset_at_row(row_index) == 10.0 mm }
+test "tcvn_dim_offset_monotonic" (row_index: Ratio in 1..10) per "TCVN 7583-1:2006#7.2" { abs(tcvn_dim_offset_at_row(row_index + 1) - tcvn_dim_offset_at_row(row_index) - 10.0 mm) < 0.000001 mm }
 
-pub spec Tcvn3821DraftingSpec per "TCVN 3821:2008#4.1" {
-    per tcvn_3821_2008.clause("4.1")
-    invariant title_w == 185 mm per "TCVN 3821:2008#4.1", "title block width"
-    invariant title_h == 55 mm per "TCVN 3821:2008#4.1", "title block height"
-    invariant left_margin == 20 mm per "TCVN 3821:2008#3.2", "left binding margin"
-    invariant shelf_h == 7.0 mm per "TCVN 3821:2008#5.3", "shelf-dot callout height"
-    invariant dim_step >= 10.0 mm per "TCVN 7583-1:2006#7.2", "dimension row step"
-    invariant outline_w == 0.5 mm per "TCVN 7583-1:2006#4.2", "visible outline line weight"
+pub part Tcvn3821DraftingSpec(title_w: Length, title_h: Length, left_margin: Length, shelf_h: Length, dim_step: Length, outline_w: Length) per "TCVN 3821:2008#4.1" {
+    require title_w == 185 mm per "TCVN 3821:2008#4.1", "title block width"
+    require title_h == 55 mm per "TCVN 3821:2008#4.1", "title block height"
+    require left_margin == 20 mm per "TCVN 3821:2008#3.2", "left binding margin"
+    require shelf_h == 7.0 mm per "TCVN 3821:2008#5.3", "shelf-dot callout height"
+    require dim_step >= 10.0 mm per "TCVN 7583-1:2006#7.2", "dimension row step"
+    require outline_w == 0.5 mm per "TCVN 7583-1:2006#4.2", "visible outline line weight"
 }

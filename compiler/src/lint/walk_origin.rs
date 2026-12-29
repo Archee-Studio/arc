@@ -157,11 +157,10 @@ impl<'a> LintCtx<'a> {
         }
     }
 
-    pub(crate) fn check_empty_invariant_expr(
+    pub(crate) fn check_empty_rule(
         &mut self,
         expr: &Expr,
         span: SyntaxSpan,
-        label: &str,
     ) {
         if crate::lint::expr_refs::is_empty_block(expr) {
             let fix = Fix::new(
@@ -172,7 +171,7 @@ impl<'a> LintCtx<'a> {
             self.emit(
                 LintRuleId::EmptyInvariantBlock,
                 span,
-                format!("empty {label} block enforces no constraint"),
+                "an empty block holds nothing to check".to_owned(),
                 Some(fix),
             );
         }

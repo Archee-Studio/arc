@@ -20,12 +20,10 @@ use crate::server::{PlaygroundOptions, start_background};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const SAMPLE_ARCL: &str = "\
-arcl 0.1.0
-
 pub part DeltaArm(upper: Length = 400 mm, radius: Length = 20 mm) {
     let limit: Length = 500 mm
-    invariant upper <= limit, \"upper arm exceeds reach limit\"
-    invariant radius >= 10 mm, \"radius too small\"
+    require upper <= limit, \"upper arm exceeds reach limit\"
+    require radius >= 10 mm, \"radius too small\"
 }
 ";
 
@@ -427,7 +425,7 @@ fn http_server_endpoints_and_security() -> TestResult {
 #[test]
 fn seat_conflict_and_edges_sweep() -> TestResult {
     let d = make_temp_dir("s")?;
-    let src = "arcl 0.1.0\npub part G(housing_width:Length=260 mm,ss:Length=260 mm){let h=H(housing_width)\nlet s=S(ss)\nlet b=B()\nlet c=SpanCheck{name:\"shaft II\",member_a:[\"h\",\"l\"],member_b:[\"h\",\"r\"],actual_span:ss}}\npart H(w:Length){anchored_offset=0 mm\ndatums=Datums{l:-w/2,r:w/2}}\npart S(l:Length){anchored_offset=0 mm\ndatums=Datums{l:-l/2}}\npart B(){seat_spec=Seat{kind:\"flush_on_face\",host:\"h\",face_datum:\"l\"}}";
+    let src = "pub part G(housing_width:Length=260 mm,ss:Length=260 mm){let h=H(housing_width)\nlet s=S(ss)\nlet b=B()\nlet c=SpanCheck{name:\"shaft II\",member_a:[\"h\",\"l\"],member_b:[\"h\",\"r\"],actual_span:ss}}\npart H(w:Length){anchored_offset=0 mm\ndatums=Datums{l:-w/2,r:w/2}}\npart S(l:Length){anchored_offset=0 mm\ndatums=Datums{l:-l/2}}\npart B(){seat_spec=Seat{kind:\"flush_on_face\",host:\"h\",face_datum:\"l\"}}";
     fs::write(d.join("g.arcl"), src)?;
     let spec = parse_knob_spec(r#"{"id":"g","name":"G","file":"g.arcl","knobs":[{"input":"housing_width","name":"W","unit":"mm","from":260,"to":308,"at":260,"step":1}]}"#, None)?;
     let e = PlaygroundEngine::new(d.clone());

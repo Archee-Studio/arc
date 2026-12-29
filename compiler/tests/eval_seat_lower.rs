@@ -2,9 +2,7 @@ use arc_compiler::eval::seat_lower::lower_and_solve_seats;
 use arc_compiler::eval::{EvalConfig, Value, eval_part_source};
 use arc_kernel::units::{Dims, Quantity};
 
-const GEARBOX_ARCL: &str = r#"arcl 0.1.0
-
-pub part Housing(w: Length) {
+const GEARBOX_ARCL: &str = r#"pub part Housing(w: Length) {
     width = w
     anchored_offset = 0 mm
     datums = Datums {
@@ -225,9 +223,7 @@ fn arcl_gearbox_nominal_and_widened_housing_lower_and_solve() -> Result<(), Stri
 
 #[test]
 fn arcl_clamping_ring_and_flat_span_check_fields_lower_cleanly() -> Result<(), String> {
-    let src = r#"arcl 0.1.0
-
-pub part Housing() {
+    let src = r#"pub part Housing() {
     anchored_offset = 0 mm
     datums = Datums {
         left: -130 mm,
@@ -295,9 +291,7 @@ pub part Root() {
 
 #[test]
 fn arcl_cyclic_seat_returns_error() -> Result<(), String> {
-    let src = r#"arcl 0.1.0
-
-pub part PartA() {
+    let src = r#"pub part PartA() {
     datums = Datums { f: 0 mm }
     seat_spec = Seat {
         kind: "flush_on_face",

@@ -235,7 +235,7 @@ fn collect_problems(part: &EvaluatedPart, checked: &mut usize, problems: &mut Ve
             let msg = match (&inv.message, &inv.origin) {
                 (Some(m), Some(o)) => format!("{m} ({o})"),
                 (Some(m), None) => m.clone(),
-                (None, Some(o)) => format!("invariant violated ({o})"),
+                (None, Some(o)) => format!("fn violated ({o}) -> Bool"),
                 (None, None) => "invariant violated".to_owned(),
             };
             problems.push(JsonVal::obj_from([

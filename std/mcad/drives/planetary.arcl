@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection, Rotational}
 
 /// Operating configuration for a simple planetary gearset.
@@ -20,17 +18,17 @@ pub port PlanetaryMesh {
 }
 
 /// Ring speed from Willis equation: omega_r = omega_c - (Z_s / Z_r) * (omega_s - omega_c).
-pub fn planetary_willis_ring_speed(omega_s: AngularVelocity, omega_c: AngularVelocity, z_s: Count, z_r: Count) -> AngularVelocity requires z_s >= 6 && z_r > z_s, "valid sun and ring teeth" {
+pub fn planetary_willis_ring_speed(omega_s: AngularVelocity, omega_c: AngularVelocity, z_s: Count, z_r: Count) -> AngularVelocity require z_s >= 6 && z_r > z_s, "valid sun and ring teeth" {
     omega_c - (omega_s - omega_c) * z_s / z_r
 }
 
 /// Ring-fixed carrier reduction ratio: 1 + Z_r / Z_s.
-pub fn planetary_carrier_ratio(z_s: Count, z_r: Count) -> Ratio requires z_s >= 6 && z_r > z_s, "valid sun and ring teeth" ensures result > 2 {
+pub fn planetary_carrier_ratio(z_s: Count, z_r: Count) -> Ratio require z_s >= 6 && z_r > z_s, "valid sun and ring teeth" require result > 2 {
     (z_s + z_r) / z_s
 }
 
 /// Internal ring teeth for coaxial meshing: Z_r = Z_s + 2 * Z_p.
-pub fn planetary_ring_teeth(z_s: Count, z_p: Count) -> Count requires z_s >= 6 && z_p >= 6, "minimum sun and planet teeth" ensures result > z_s {
+pub fn planetary_ring_teeth(z_s: Count, z_p: Count) -> Count require z_s >= 6 && z_p >= 6, "minimum sun and planet teeth" require result > z_s {
     z_s + 2 * z_p
 }
 
@@ -40,38 +38,38 @@ pub fn planetary_coaxial_ok(z_s: Count, z_p: Count, z_r: Count) -> Bool {
 }
 
 /// Checks equal-spacing assembly: (Z_s + Z_r) / N_p is an integer.
-pub fn planetary_assembly_ok(z_s: Count, z_r: Count, n_p: Count) -> Bool requires z_s >= 1 && z_r > z_s && n_p >= 2, "valid counts" {
+pub fn planetary_assembly_ok(z_s: Count, z_r: Count, n_p: Count) -> Bool require z_s >= 1 && z_r > z_s && n_p >= 2, "valid counts" {
     let spacing: Ratio = (z_s + z_r) / n_p
     floor(spacing) * n_p == z_s + z_r
 }
 
 /// Checks adjacent planet tip clearance: Z_p + 2 < (Z_s + Z_p) * sin(pi / N_p).
-pub fn planetary_planet_clearance_ok(z_s: Count, z_p: Count, n_p: Count) -> Bool requires z_s >= 6 && z_p >= 6 && n_p >= 2, "valid counts" {
+pub fn planetary_planet_clearance_ok(z_s: Count, z_p: Count, n_p: Count) -> Bool require z_s >= 6 && z_p >= 6 && n_p >= 2, "valid counts" {
     z_p + 2 < (z_s + z_p) * sin(pi / n_p)
 }
 
 /// Sun-to-planet center distance: 0.5 * m * (Z_s + Z_p).
-pub fn planetary_center_distance(m: Length, z_s: Count, z_p: Count) -> Length requires m > 0 mm && z_s >= 6 && z_p >= 6, "valid inputs" ensures result > 0 mm {
+pub fn planetary_center_distance(m: Length, z_s: Count, z_p: Count) -> Length require m > 0 mm && z_s >= 6 && z_p >= 6, "valid inputs" require result > 0 mm {
     0.5 * m * (z_s + z_p)
 }
 
 /// Static ring reaction torque: T_s * Z_r / Z_s.
-pub fn planetary_ring_torque(sun_torque: Torque, z_s: Count, z_r: Count) -> Torque requires sun_torque >= 0 Nm && z_s >= 6 && z_r > z_s, "valid inputs" ensures result >= 0 Nm {
+pub fn planetary_ring_torque(sun_torque: Torque, z_s: Count, z_r: Count) -> Torque require sun_torque >= 0 Nm && z_s >= 6 && z_r > z_s, "valid inputs" require result >= 0 Nm {
     sun_torque * z_r / z_s
 }
 
 /// Static ring-fixed carrier output torque: T_s * (1 + Z_r / Z_s).
-pub fn planetary_carrier_torque(sun_torque: Torque, z_s: Count, z_r: Count) -> Torque requires sun_torque >= 0 Nm && z_s >= 6 && z_r > z_s, "valid inputs" ensures result >= sun_torque {
+pub fn planetary_carrier_torque(sun_torque: Torque, z_s: Count, z_r: Count) -> Torque require sun_torque >= 0 Nm && z_s >= 6 && z_r > z_s, "valid inputs" require result >= sun_torque {
     sun_torque * (z_s + z_r) / z_s
 }
 
 /// Sun-mesh torque per planet with load-sharing factor >= 1.
-pub fn planetary_torque_per_planet(sun_torque: Torque, n_p: Count, share_factor: Ratio) -> Torque requires sun_torque >= 0 Nm && n_p >= 2 && share_factor >= 1, "valid inputs" ensures result >= 0 Nm {
+pub fn planetary_torque_per_planet(sun_torque: Torque, n_p: Count, share_factor: Ratio) -> Torque require sun_torque >= 0 Nm && n_p >= 2 && share_factor >= 1, "valid inputs" require result >= 0 Nm {
     sun_torque * share_factor / n_p
 }
 
 /// Tangential mesh force per planet at the sun pitch circle.
-pub fn planetary_planet_load_force(sun_torque: Torque, m: Length, z_s: Count, n_p: Count, share_factor: Ratio) -> Force requires sun_torque >= 0 Nm && m > 0 mm && z_s >= 6 && n_p >= 2 && share_factor >= 1, "valid inputs" ensures result >= 0 N {
+pub fn planetary_planet_load_force(sun_torque: Torque, m: Length, z_s: Count, n_p: Count, share_factor: Ratio) -> Force require sun_torque >= 0 Nm && m > 0 mm && z_s >= 6 && n_p >= 2 && share_factor >= 1, "valid inputs" require result >= 0 N {
     2 * sun_torque * (1 rad) * share_factor / (m * z_s * n_p)
 }
 
@@ -87,7 +85,7 @@ pub part PlanetaryGearset(
     sun_omega: AngularVelocity = 1200 rpm,
     bore_d: Length = 16 mm,
     share_factor: Ratio = 1.15,
-) requires m > 0 mm && z_s >= 6 && z_p >= 6 && z_r > z_s && n_p >= 2, "valid tooth and planet counts" requires sun_torque >= 0 Nm && sun_omega >= 0 rpm && bore_d > 0 mm && share_factor >= 1, "valid operating inputs" {
+) require m > 0 mm && z_s >= 6 && z_p >= 6 && z_r > z_s && n_p >= 2, "valid tooth and planet counts" require sun_torque >= 0 Nm && sun_omega >= 0 rpm && bore_d > 0 mm && share_factor >= 1, "valid operating inputs" {
     ratio: Ratio = planetary_carrier_ratio(z_s, z_r)
     carrier_omega: AngularVelocity = sun_omega / ratio
     ring_omega: AngularVelocity = planetary_willis_ring_speed(sun_omega, carrier_omega, z_s, z_r)
@@ -103,37 +101,37 @@ pub part PlanetaryGearset(
     port sun_input: Rotational(sun_torque, sun_omega, bore_d)
     port carrier_output: Rotational(t_carrier, carrier_omega, bore_d)
     port mesh: PlanetaryMesh(.Bidirectional, m, z_s, z_r, n_p, t_carrier)
-    invariant coaxial_ok && z_r == planetary_ring_teeth(z_s, z_p), "coaxial meshing Z_r = Z_s + 2 * Z_p"
-    invariant assembly_ok && clearance_ok, "equal spacing and planet clearance satisfied"
-    invariant center_dist > 0 mm && sun_root_d > bore_d, "sun root clears bore"
-    invariant mode == .RingFixed && abs(ring_omega) < 0.001 rad/s || mode != .RingFixed, "ring fixed under Willis kinematics"
-    invariant ratio > 2 && carrier_omega >= 0 rpm && abs(t_carrier - (sun_torque + t_ring)) < 0.001 Nm, "carrier torque balances sun and ring"
-    invariant t_planet >= 0 Nm && f_planet >= 0 N && t_planet * n_p >= sun_torque, "planet load split covers sun torque"
+    require coaxial_ok && z_r == planetary_ring_teeth(z_s, z_p), "coaxial meshing Z_r = Z_s + 2 * Z_p"
+    require assembly_ok && clearance_ok, "equal spacing and planet clearance satisfied"
+    require center_dist > 0 mm && sun_root_d > bore_d, "sun root clears bore"
+    require mode == .RingFixed && abs(ring_omega) < 0.001 rad/s || mode != .RingFixed, "ring fixed under Willis kinematics"
+    require ratio > 2 && carrier_omega >= 0 rpm && abs(t_carrier - (sun_torque + t_ring)) < 0.001 Nm, "carrier torque balances sun and ring"
+    require t_planet >= 0 Nm && f_planet >= 0 N && t_planet * n_p >= sun_torque, "planet load split covers sun torque"
 }
 
 /// Ring-fixed carrier ratio strictly exceeds 2 for coaxial tooth pairs.
-pub prop planetary_ratio_exceeds_two(z_s: Count in 12..30, z_p: Count in 12..30) {
+test "planetary_ratio_exceeds_two" (z_s: Count in 12..30, z_p: Count in 12..30) {
     planetary_carrier_ratio(z_s, planetary_ring_teeth(z_s, z_p)) > 2
 }
 
 /// Carrier output torque equals sun input torque plus ring reaction torque.
-pub prop planetary_carrier_torque_equals_sum(z_s: Count in 12..30, z_p: Count in 12..30) {
+test "planetary_carrier_torque_equals_sum" (z_s: Count in 12..30, z_p: Count in 12..30) {
     let z_r: Count = planetary_ring_teeth(z_s, z_p)
     abs(planetary_carrier_torque(20 Nm, z_s, z_r) - (20 Nm + planetary_ring_torque(20 Nm, z_s, z_r))) < 0.001 Nm
 }
 
 test "planetary Willis equation, assembly, clearance, and torque split" {
     let p = PlanetaryGearset(m: 2 mm, z_s: 18, z_p: 18, z_r: 54, n_p: 3, mode: .RingFixed, sun_torque: 30 Nm, sun_omega: 1200 rpm, bore_d: 16 mm, share_factor: 1.15)
-    invariant abs(p.ratio - 4) < 0.001 && abs(planetary_carrier_ratio(18, 54) - 4) < 0.001, "ratio is 4"
-    invariant abs(p.carrier_omega - 300 rpm) < 0.01 rpm, "carrier speed is 300 rpm"
-    invariant abs(p.ring_omega) < 0.001 rad/s && abs(planetary_willis_ring_speed(1200 rpm, 300 rpm, 18, 54)) < 0.001 rad/s, "ring speed is zero"
-    invariant planetary_coaxial_ok(18, 18, 54) && !planetary_coaxial_ok(18, 18, 52), "coaxial check exact"
-    invariant planetary_ring_teeth(18, 18) == 54, "ring teeth equal Z_s + 2 * Z_p"
-    invariant planetary_assembly_ok(18, 54, 3) && !planetary_assembly_ok(18, 54, 5), "assembly check exact"
-    invariant planetary_planet_clearance_ok(18, 18, 3) && !planetary_planet_clearance_ok(18, 18, 6), "clearance check exact"
-    invariant abs(planetary_center_distance(2 mm, 18, 18) - 36 mm) < 0.001 mm, "center distance is 36 mm"
-    invariant abs(planetary_ring_torque(30 Nm, 18, 54) - 90 Nm) < 0.001 Nm, "ring torque is 90 Nm"
-    invariant abs(planetary_carrier_torque(30 Nm, 18, 54) - 120 Nm) < 0.001 Nm, "carrier torque is 120 Nm"
-    invariant abs(planetary_torque_per_planet(30 Nm, 3, 1.0) - 10 Nm) < 0.001 Nm, "ideal torque split is 10 Nm"
-    invariant abs(planetary_planet_load_force(30 Nm, 2 mm, 18, 3, 1.0) - 555.556 N) < 0.01 N, "ideal force near 555.56 N"
+    require abs(p.ratio - 4) < 0.001 && abs(planetary_carrier_ratio(18, 54) - 4) < 0.001, "ratio is 4"
+    require abs(p.carrier_omega - 300 rpm) < 0.01 rpm, "carrier speed is 300 rpm"
+    require abs(p.ring_omega) < 0.001 rad/s && abs(planetary_willis_ring_speed(1200 rpm, 300 rpm, 18, 54)) < 0.001 rad/s, "ring speed is zero"
+    require planetary_coaxial_ok(18, 18, 54) && !planetary_coaxial_ok(18, 18, 52), "coaxial check exact"
+    require planetary_ring_teeth(18, 18) == 54, "ring teeth equal Z_s + 2 * Z_p"
+    require planetary_assembly_ok(18, 54, 3) && !planetary_assembly_ok(18, 54, 5), "assembly check exact"
+    require planetary_planet_clearance_ok(18, 18, 3) && !planetary_planet_clearance_ok(18, 18, 6), "clearance check exact"
+    require abs(planetary_center_distance(2 mm, 18, 18) - 36 mm) < 0.001 mm, "center distance is 36 mm"
+    require abs(planetary_ring_torque(30 Nm, 18, 54) - 90 Nm) < 0.001 Nm, "ring torque is 90 Nm"
+    require abs(planetary_carrier_torque(30 Nm, 18, 54) - 120 Nm) < 0.001 Nm, "carrier torque is 120 Nm"
+    require abs(planetary_torque_per_planet(30 Nm, 3, 1.0) - 10 Nm) < 0.001 Nm, "ideal torque split is 10 Nm"
+    require abs(planetary_planet_load_force(30 Nm, 2 mm, 18, 3, 1.0) - 555.556 N) < 0.01 N, "ideal force near 555.56 N"
 }

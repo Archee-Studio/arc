@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
-use arc_compiler::check::{CheckError, CompiledUnit, compile_unit};
+use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, layer_gaps};
 use arc_compiler::lint::{LintConfig, LintReport};
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
@@ -11,7 +11,8 @@ use crate::args::{FixArgs, GlobalOpts};
 use crate::cmd::findings::{Findings, apply_fixes};
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{
-    collect_arcl_files, is_manifest_file, join_path, norm_rel_path, pkg_name_from_path, read_utf8,
+    collect_arcl_files, is_manifest_file, join_path, norm_rel_path, pkg_name_from_path,
+    read_source_with_embedded, read_utf8,
 };
 use crate::guide::explain_code;
 use crate::render::{CliOutput, OutputFormat, json_escape};
@@ -187,6 +188,23 @@ impl<'a> CheckState<'a> {
         }
     }
 
+    fn has_layer_gaps(&mut self, fs: &dyn Fs, file: &str, source: &str) -> bool {
+        let gaps = layer_gaps(file, &|path| read_source_with_embedded(fs, path));
+        for gap in &gaps {
+            let (line, col) = gap.span().map_or((1, 1), |span| span.line_col(source));
+            let _w = writeln!(&mut self.errs, "{file}:{line}:{col}: error[LAYER]: {gap}");
+            if self.global.format == OutputFormat::Json {
+                self.entries_json.push(format!(
+                    "{{\"file\":{},\"ok\":false,\"error\":{}}}",
+                    json_escape(file),
+                    json_escape(&gap.to_string())
+                ));
+            }
+        }
+        self.failed |= !gaps.is_empty();
+        !gaps.is_empty()
+    }
+
     fn check_package_group(
         &mut self,
         fs: &dyn Fs,
@@ -212,6 +230,7 @@ impl<'a> CheckState<'a> {
                     );
                 }
             }
+            let _ = self.has_layer_gaps(fs, file, &source);
             loaded.push((file.clone(), source));
         }
         let (mut lint_errors, mut lint_warnings) = (0_usize, 0_usize);
@@ -399,6 +418,9 @@ pub fn cmd_check(
                     parsed.errors.len()
                 ));
             }
+            continue;
+        }
+        if state.has_layer_gaps(fs, file, &source) {
             continue;
         }
         let pkg = pkg_name_from_path(file);

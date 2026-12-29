@@ -244,7 +244,7 @@ fn utf16_positions_hover_and_incremental_edits_with_crlf_and_eof() {
     let prefix = idx.prefix_before(unicode_line, 1, pos.col);
     assert!(prefix.ends_with("pub part "));
 
-    let src = "arcl 0.1.0\r\npub part Gear(d: Length = 20 mm given \"⌀20°±0.1μm\") { let x: Length = 1 mm }\r\n";
+    let src = "pub part Gear(d: Length = 20 mm per given(\"⌀20°±0.1μm\")) { let x: Length = 1 mm }\r\n";
     let uri = "file:///unicode.arcl";
     let mut server = LspServer::new();
     let _ = server.docs_mut().open(uri, 1, src);
@@ -325,7 +325,7 @@ fn utf16_positions_hover_and_incremental_edits_with_crlf_and_eof() {
                     ("uri", JsonValue::Str(bad_uri.to_owned())),
                     ("languageId", JsonValue::Str("arcl".to_owned())),
                     ("version", JsonValue::Int(1)),
-                    ("text", JsonValue::Str("arcl 0.1.0\npub part B(x: Length = 1 mm per \"bad-ref\") {}\n".to_owned())),
+                    ("text", JsonValue::Str("pub part B(x: Length = 1 mm per \"bad-ref\") {}\n".to_owned())),
                 ]),
             )]),
         ),
@@ -463,9 +463,9 @@ fn apply_range_edit_and_raw_string_scan_edge_cases() {
 #[test]
 fn rename_rewrites_every_use_in_the_open_file() {
     let mut server = LspServer::new();
-    let open = r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///r.arcl","version":1,"text":"arcl 0.1.0\npub part P() {\n    let wall = 2 mm\n    let skin = wall * 2\n}\n"}}}"#;
+    let open = r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///r.arcl","version":1,"text":"pub part P() {\n    let wall = 2 mm\n    let skin = wall * 2\n}\n"}}}"#;
     let _opened = server.dispatch_message(open);
-    let rename = r#"{"jsonrpc":"2.0","id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///r.arcl"},"position":{"line":2,"character":9},"newName":"web"}}"#;
+    let rename = r#"{"jsonrpc":"2.0","id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///r.arcl"},"position":{"line":1,"character":9},"newName":"web"}}"#;
     let reply = server.dispatch_message(rename).unwrap_or_default();
     assert!(reply.contains("let web = 2 mm"), "{reply}");
     assert!(reply.contains("let skin = web * 2"), "{reply}");

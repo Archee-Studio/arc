@@ -15,11 +15,7 @@ fn line_of(source: &str, start: u32) -> usize {
 
 fn refused(part: &PartDecl) -> Option<Span> {
     part.members.iter().find_map(|member| match member {
-        PartMember::Solve { span, .. }
-        | PartMember::Minimize { span, .. }
-        | PartMember::Maximize { span, .. }
-        | PartMember::Case { span, .. }
-        | PartMember::Sweep { span, .. } => Some(*span),
+        PartMember::Unknown { span, .. } => Some(*span),
         _ => None,
     })
 }

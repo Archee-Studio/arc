@@ -5,9 +5,7 @@ fn args(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
 }
 
-const PURE_2D_PLATE: &str = r#"arcl 0.1.0
-
-part Plate2D(width: Length = 100 mm, height: Length = 80 mm, thickness: Length = 8 mm) {
+const PURE_2D_PLATE: &str = r#"part Plate2D(width: Length = 100 mm, height: Length = 80 mm, thickness: Length = 8 mm) {
     w = width
     h = height
     t = thickness
@@ -34,15 +32,13 @@ part MountingPlate(width: Length = 160 mm, height: Length = 100 mm, edge: Length
     hole_tl = Hole2D(edge, height - edge, 12 mm, false)
     hole_tr = Hole2D(width - edge, height - edge, 12 mm, false)
     width_dim = Dim2D(0 mm, 0 mm, width, 0 mm, -16 mm)
-    invariant width > 2 * edge, "plate wider than margins"
+    require width > 2 * edge, "plate wider than margins"
 }
 "#;
 
 fn seat_gearbox(housing_width_mm: u32, shaft_span_mm: u32) -> String {
     format!(
-        r#"arcl 0.1.0
-
-pub part Housing(w: Length) {{
+        r#"pub part Housing(w: Length) {{
     width = w
     anchored_offset = 0 mm
     datums = Datums {{

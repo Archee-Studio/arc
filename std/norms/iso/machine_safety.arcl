@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum IsoPerfLevel {
@@ -31,7 +29,7 @@ pub enum IsoSrpsCategory {
     Cat4
 }
 
-pub unit IsoPfh = 1 / 1 h
+pub type IsoPfh = 1 / 1 h
 
 pub layer iso_13849_1_2023: NormStandard {
     body = "ISO"
@@ -40,7 +38,7 @@ pub layer iso_13849_1_2023: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn iso_13849_pfh_max(pl: IsoPerfLevel) -> IsoPfh ensures result >= 0.0000001 / h && result <= 0.0001 / h { match pl {
+pub fn iso_13849_pfh_max(pl: IsoPerfLevel) -> IsoPfh require result >= 0.0000001 / h && result <= 0.0001 / h { match pl {
     .PLa => 0.0001 / h
     .PLb => 0.00001 / h
     .PLc => 0.000003 / h
@@ -48,7 +46,7 @@ pub fn iso_13849_pfh_max(pl: IsoPerfLevel) -> IsoPfh ensures result >= 0.0000001
     .PLe => 0.0000001 / h
 } }
 
-pub fn iso_13849_pfh_min(pl: IsoPerfLevel) -> IsoPfh ensures result >= 0.00000001 / h && result <= 0.00001 / h { match pl {
+pub fn iso_13849_pfh_min(pl: IsoPerfLevel) -> IsoPfh require result >= 0.00000001 / h && result <= 0.00001 / h { match pl {
     .PLa => 0.00001 / h
     .PLb => 0.000003 / h
     .PLc => 0.000001 / h
@@ -56,35 +54,35 @@ pub fn iso_13849_pfh_min(pl: IsoPerfLevel) -> IsoPfh ensures result >= 0.0000000
     .PLe => 0.00000001 / h
 } }
 
-pub fn iso_13849_pl_satisfied(pfh: IsoPfh, required: IsoPerfLevel) -> Bool requires pfh >= 0 / h, "non-negative failure probability per hour" { pfh < iso_13849_pfh_max(required) }
+pub fn iso_13849_pl_satisfied(pfh: IsoPfh, required: IsoPerfLevel) -> Bool require pfh >= 0 / h, "non-negative failure probability per hour" { pfh < iso_13849_pfh_max(required) }
 
-pub fn iso_13849_mttfd_min_years(level: IsoMttfdLevel) -> Ratio ensures result >= 3 && result <= 30 { match level {
+pub fn iso_13849_mttfd_min_years(level: IsoMttfdLevel) -> Ratio require result >= 3 && result <= 30 { match level {
     .Low => 3
     .Medium => 10
     .High => 30
 } }
 
-pub fn iso_13849_mttfd_max_years(level: IsoMttfdLevel) -> Ratio ensures result >= 10 && result <= 100 { match level {
+pub fn iso_13849_mttfd_max_years(level: IsoMttfdLevel) -> Ratio require result >= 10 && result <= 100 { match level {
     .Low => 10
     .Medium => 30
     .High => 100
 } }
 
-pub fn iso_13849_mttfd_classify(years: Ratio) -> IsoMttfdLevel requires years >= 3, "minimum MTTFd is 3 years" { if years < 10 { .Low } else if years < 30 { .Medium } else { .High } }
+pub fn iso_13849_mttfd_classify(years: Ratio) -> IsoMttfdLevel require years >= 3, "minimum MTTFd is 3 years" { if years < 10 { .Low } else if years < 30 { .Medium } else { .High } }
 
-pub fn iso_13849_mttfd_two_channel(m1_years: Ratio, m2_years: Ratio) -> Ratio requires m1_years > 0 && m2_years > 0, "positive channel MTTFd values" ensures result > 0 && result <= 100 {
+pub fn iso_13849_mttfd_two_channel(m1_years: Ratio, m2_years: Ratio) -> Ratio require m1_years > 0 && m2_years > 0, "positive channel MTTFd values" require result > 0 && result <= 100 {
     let raw: Ratio = (2 / 3) * (m1_years + m2_years - 1 / (1 / m1_years + 1 / m2_years))
     min(100, raw)
 }
 
-pub fn iso_13849_dc_ratio(level: IsoDcLevel) -> Ratio ensures result >= 0 && result <= 0.99 { match level {
+pub fn iso_13849_dc_ratio(level: IsoDcLevel) -> Ratio require result >= 0 && result <= 0.99 { match level {
     .None => 0.0
     .Low => 0.60
     .Medium => 0.90
     .High => 0.99
 } }
 
-pub fn iso_13849_dc_classify(dc_ratio: Ratio) -> IsoDcLevel requires dc_ratio >= 0 && dc_ratio <= 1.0, "diagnostic coverage within unit interval" { if dc_ratio < 0.60 { .None } else if dc_ratio < 0.90 { .Low } else if dc_ratio < 0.99 { .Medium } else { .High } }
+pub fn iso_13849_dc_classify(dc_ratio: Ratio) -> IsoDcLevel require dc_ratio >= 0 && dc_ratio <= 1.0, "diagnostic coverage within unit interval" { if dc_ratio < 0.60 { .None } else if dc_ratio < 0.90 { .Low } else if dc_ratio < 0.99 { .Medium } else { .High } }
 
 pub fn iso_13849_ccf_score_min() -> Count { 65 }
 
@@ -98,7 +96,7 @@ pub fn iso_13849_cat_min_dc(cat: IsoSrpsCategory) -> IsoDcLevel { match cat {
     .Cat4 => .High
 } }
 
-pub fn iso_13849_pl_rank(pl: IsoPerfLevel) -> Count ensures result >= 1 && result <= 5 { match pl {
+pub fn iso_13849_pl_rank(pl: IsoPerfLevel) -> Count require result >= 1 && result <= 5 { match pl {
     .PLa => 1
     .PLb => 2
     .PLc => 3
@@ -106,19 +104,19 @@ pub fn iso_13849_pl_rank(pl: IsoPerfLevel) -> Count ensures result >= 1 && resul
     .PLe => 5
 } }
 
-pub invariant iso_13849_pfh_decreasing() per "ISO 13849-1:2023#Table-2" { iso_13849_pfh_max(.PLa) > iso_13849_pfh_max(.PLb) && iso_13849_pfh_max(.PLb) > iso_13849_pfh_max(.PLc) && iso_13849_pfh_max(.PLc) > iso_13849_pfh_max(.PLd) && iso_13849_pfh_max(.PLd) > iso_13849_pfh_max(.PLe) }
+pub fn iso_13849_pfh_decreasing() -> Bool per "ISO 13849-1:2023#Table-2" { iso_13849_pfh_max(.PLa) > iso_13849_pfh_max(.PLb) && iso_13849_pfh_max(.PLb) > iso_13849_pfh_max(.PLc) && iso_13849_pfh_max(.PLc) > iso_13849_pfh_max(.PLd) && iso_13849_pfh_max(.PLd) > iso_13849_pfh_max(.PLe) }
 
-pub invariant iso_13849_dc_ordered() per "ISO 13849-1:2023#Table-6" { iso_13849_dc_ratio(.None) < iso_13849_dc_ratio(.Low) && iso_13849_dc_ratio(.Low) < iso_13849_dc_ratio(.Medium) && iso_13849_dc_ratio(.Medium) < iso_13849_dc_ratio(.High) }
+pub fn iso_13849_dc_ordered() -> Bool per "ISO 13849-1:2023#Table-6" { iso_13849_dc_ratio(.None) < iso_13849_dc_ratio(.Low) && iso_13849_dc_ratio(.Low) < iso_13849_dc_ratio(.Medium) && iso_13849_dc_ratio(.Medium) < iso_13849_dc_ratio(.High) }
 
-pub invariant iso_13849_mttfd_ordered() per "ISO 13849-1:2023#Table-4" { iso_13849_mttfd_max_years(.Low) == iso_13849_mttfd_min_years(.Medium) && iso_13849_mttfd_max_years(.Medium) == iso_13849_mttfd_min_years(.High) }
+pub fn iso_13849_mttfd_ordered() -> Bool per "ISO 13849-1:2023#Table-4" { iso_13849_mttfd_max_years(.Low) == iso_13849_mttfd_min_years(.Medium) && iso_13849_mttfd_max_years(.Medium) == iso_13849_mttfd_min_years(.High) }
 
-pub invariant iso_13849_ccf_floor(score: Count) per "ISO 13849-1:2023#Annex-F" { iso_13849_ccf_ok(score) }
+pub fn iso_13849_ccf_floor(score: Count) -> Bool per "ISO 13849-1:2023#Annex-F" { iso_13849_ccf_ok(score) }
 
-pub invariant iso_13849_pl_band_ordered(pl: IsoPerfLevel) per "ISO 13849-1:2023#Table-2" { iso_13849_pfh_min(pl) < iso_13849_pfh_max(pl) }
+pub fn iso_13849_pl_band_ordered(pl: IsoPerfLevel) -> Bool per "ISO 13849-1:2023#Table-2" { iso_13849_pfh_min(pl) < iso_13849_pfh_max(pl) }
 
-pub prop two_channel_mttfd_bounded(m1: Ratio in 5..120, m2: Ratio in 5..120) per "ISO 13849-1:2023#Annex-D" { iso_13849_mttfd_two_channel(m1, m2) <= 100 && iso_13849_mttfd_two_channel(m1, m2) > 0 }
+test "two_channel_mttfd_bounded" (m1: Ratio in 5..120, m2: Ratio in 5..120) per "ISO 13849-1:2023#Annex-D" { iso_13849_mttfd_two_channel(m1, m2) <= 100 && iso_13849_mttfd_two_channel(m1, m2) > 0 }
 
-pub spec IsoMachineSafetySpec per "ISO 13849-1:2023#Table-2" {
-    invariant iso_13849_pl_satisfied(pfh, required) per "ISO 13849-1:2023#Table-2", "SRP/CS performance level PFH bound"
-    invariant iso_13849_ccf_ok(ccf_score) per "ISO 13849-1:2023#Annex-F", "common cause failure score floor"
+pub part IsoMachineSafetySpec(pfh: IsoPfh, required: IsoPerfLevel, ccf_score: Count) per "ISO 13849-1:2023#Table-2" {
+    require iso_13849_pl_satisfied(pfh, required) per "ISO 13849-1:2023#Table-2", "SRP/CS performance level PFH bound"
+    require iso_13849_ccf_ok(ccf_score) per "ISO 13849-1:2023#Annex-F", "common cause failure score floor"
 }

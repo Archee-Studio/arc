@@ -5,6 +5,7 @@ mod kinematics;
 mod ops;
 mod program;
 mod rational;
+mod sample;
 pub mod seat_lower;
 mod solid_lower;
 mod text;
@@ -22,7 +23,8 @@ pub use kinematics::lower::{
     JointKindLower, JointLimit, extract_kinematics, extract_kinematics_from_source,
     sample_motion_poses,
 };
-pub use program::{Program, Reader};
+pub use sample::run_test;
+pub use program::{Home, Program, Reader};
 pub use solid_lower::{
     EvaluatedBody, EvaluatedSolidScene, SolidOpKind, extract_solid_scene,
     extract_solid_scene_from_source,

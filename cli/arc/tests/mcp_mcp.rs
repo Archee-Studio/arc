@@ -4,25 +4,19 @@ use arc_cli::mcp::{
     decode_wire_frame, encode_canonical, encode_line_frame, encode_wire_frame, parse_json,
 };
 
-const TURBOPUMP_SRC: &str = r#"arcl 0.1.0
-
-pub part LoxTurbopump(flow: MassFlow = 42 kg/s given "spec") {
+const TURBOPUMP_SRC: &str = r#"pub part LoxTurbopump(flow: MassFlow = 42 kg/s per given("spec")) {
     let head: Pressure = 28 MPa per "NASA-STD-5012B:2019#4.2"
-    invariant flow > 0 kg/s && head > 0 MPa, "ok"
+    require flow > 0 kg/s && head > 0 MPa, "ok"
 }
 "#;
-const TOWER_SRC: &str = r#"arcl 0.1.0
-
-pub part LaunchServiceTower(axial: Force = 680 kN given "spec") {
+const TOWER_SRC: &str = r#"pub part LaunchServiceTower(axial: Force = 680 kN per given("spec")) {
     let lam: f64 = 43.3 per "TCVN 5575:2012#7.4.1"
-    invariant axial > 0 kN && lam > 0, "ok"
+    require axial > 0 kN && lam > 0, "ok"
 }
 "#;
-const FLIGHT_PCB_SRC: &str = r#"arcl 0.1.0
-
-pub part FlightControllerPcb(v_in: Voltage = 28 V given "spec") {
+const FLIGHT_PCB_SRC: &str = r#"pub part FlightControllerPcb(v_in: Voltage = 28 V per given("spec")) {
     let clr: Length = 0.65 mm per "IPC-2221B:2012#Table-6-1"
-    invariant v_in > 0 V && clr >= 0.1 mm, "ok"
+    require v_in > 0 V && clr >= 0.1 mm, "ok"
 }
 "#;
 
@@ -138,7 +132,6 @@ fn arc_parse_turbopump_tower_and_pcb() {
         assert_eq!(result.and_then(|r| r.get_bool("isError")), Some(false));
         let sc = result.and_then(|r| r.get("structuredContent"));
         assert_eq!(sc.and_then(|s| s.get_bool("ok")), Some(true));
-        assert_eq!(sc.and_then(|s| s.get_str("header")), Some("0.1.0"));
         let hash = sc.and_then(|s| s.get_str("green_hash")).unwrap_or("");
         assert_eq!(hash.len(), 16);
         let items = sc.and_then(|s| s.get_arr("items")).unwrap_or(&[]);
@@ -147,7 +140,7 @@ fn arc_parse_turbopump_tower_and_pcb() {
         }));
     }
 
-    let unit_src = "arcl 0.1.0\n\npub unit bar = 100 kPa\nunit internal_gap = 1 mm\n";
+    let unit_src = "pub type bar = 100 kPa\ntype internal_gap = 1 mm\n";
     let unit_resp = call_tool(
         &server,
         13,
@@ -160,7 +153,7 @@ fn arc_parse_turbopump_tower_and_pcb() {
         .and_then(|s| s.get_arr("items"))
         .unwrap_or(&[]);
     assert_eq!(unit_items.len(), 2);
-    assert_eq!(unit_items.first().and_then(|i| i.get_str("kind")), Some("unit"));
+    assert_eq!(unit_items.first().and_then(|i| i.get_str("kind")), Some("type"));
     assert_eq!(unit_items.first().and_then(|i| i.get_str("name")), Some("bar"));
     assert_eq!(unit_items.first().and_then(|i| i.get_bool("is_pub")), Some(true));
     assert_eq!(unit_items.get(1).and_then(|i| i.get_bool("is_pub")), Some(false));
@@ -169,7 +162,7 @@ fn arc_parse_turbopump_tower_and_pcb() {
 #[test]
 fn arc_parse_reports_span_accurate_diagnostic() {
     let server = make_server();
-    let broken = "arcl 0.1.0\n\npub part BadTurbopump(\n    flow: MassFlow = \n) {\n}\n";
+    let broken = "pub part BadTurbopump(\n    flow: MassFlow = \n) {\n}\n";
     let resp = call_tool(
         &server,
         20,
@@ -190,13 +183,13 @@ fn arc_parse_reports_span_accurate_diagnostic() {
     assert_eq!(first.and_then(|e| e.get_str("severity")), Some("error"));
     let span = first.and_then(|e| e.get("span"));
     assert_eq!(span.and_then(|s| s.get_str("file")), Some("bad_pump.arcl"));
-    assert!(span.and_then(|s| s.get_i64("line")).unwrap_or(0) >= 4);
+    assert!(span.and_then(|s| s.get_i64("line")).unwrap_or(0) >= 3);
 }
 
 #[test]
 fn arc_fmt_preserves_green_hash_and_is_idempotent() {
     let server = make_server();
-    let messy = "arcl 0.1.0\n\npub   part  InducerStub(  flow: MassFlow = 42 kg/s   given \"cycle deck\" )  {\n   let   p: Pressure=2.1 MPa\n}\n";
+    let messy = "pub   part  InducerStub(  flow: MassFlow = 42 kg/s   per given(\"cycle deck\") )  {\n   let   p: Pressure=2.1 MPa\n}\n";
     let parse_before = call_tool(
         &server,
         30,
@@ -240,7 +233,7 @@ fn arc_fmt_preserves_green_hash_and_is_idempotent() {
         &server,
         33,
         "arc_fmt",
-        JsonVal::obj_from([("source", JsonVal::from("arcl 0.1.0\npub part {\n"))]),
+        JsonVal::obj_from([("source", JsonVal::from("pub part {\n"))]),
     );
     assert_eq!(
         bad_fmt.get("result").and_then(|r| r.get_bool("isError")),
@@ -384,7 +377,7 @@ fn json_rpc_error_codes() {
 
     let bad_file_type = call_expect_response(
         &server,
-        r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"arc_parse","arguments":{"source":"arcl 0.1.0","file":123}}}"#,
+        r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"arc_parse","arguments":{"source":"part A() {}","file":123}}}"#,
     );
     assert_eq!(
         bad_file_type.get("error").and_then(|e| e.get_i64("code")),

@@ -7,6 +7,7 @@ pub(crate) mod manifest;
 pub(crate) mod meta;
 pub(crate) mod part;
 pub(crate) mod pattern;
+pub(crate) mod retired;
 pub(crate) mod stmt;
 pub(crate) mod ty;
 pub(crate) mod verify;
@@ -198,15 +199,7 @@ impl<'a> Parser<'a> {
         if self.at(kind) {
             Some(self.bump())
         } else {
-            let found = self.peek_token();
-            self.error(
-                format!(
-                    "expected {}, found {}",
-                    kind.describe(),
-                    found.kind.describe()
-                ),
-                found.span,
-            );
+            self.expected(kind.describe());
             None
         }
     }

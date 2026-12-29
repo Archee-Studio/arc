@@ -53,7 +53,6 @@ impl RatchetBudget {
             .saturating_add(self.by_rule[4])
             .saturating_add(self.by_rule[5])
             .saturating_add(self.by_rule[6])
-            .saturating_add(self.by_rule[7])
     }
 }
 

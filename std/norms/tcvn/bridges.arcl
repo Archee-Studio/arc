@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.norm.StandardBridge
 
 pub enum TcvnBridgeId {
@@ -102,28 +100,27 @@ pub fn tcvn_bridge_target_code(id: TcvnBridgeId) -> Text { match id {
     .Qcvn09Iec61000 => "IEC 61000-3-2:2018"
 } }
 
-pub invariant tcvn_2244_lossless_iso_286(lossless_flag: Bool) per "TCVN 2244:1999#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn2244Iso286) }
+pub fn tcvn_2244_lossless_iso_286(lossless_flag: Bool) -> Bool per "TCVN 2244:1999#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn2244Iso286) }
 
-pub invariant tcvn_13700_lossless_iso_10218(lossless_flag: Bool) per "TCVN 13700:2023#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn13700Iso10218) }
+pub fn tcvn_13700_lossless_iso_10218(lossless_flag: Bool) -> Bool per "TCVN 13700:2023#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn13700Iso10218) }
 
-pub invariant tcvn_7583_delta_required(delta_flag: Bool) per "TCVN 7583-1:2006#1" { delta_flag == tcvn_bridge_requires_delta(.Tcvn7583Iso128) }
+pub fn tcvn_7583_delta_required(delta_flag: Bool) -> Bool per "TCVN 7583-1:2006#1" { delta_flag == tcvn_bridge_requires_delta(.Tcvn7583Iso128) }
 
-pub invariant tcvn_7284_lossless_iso_3098(lossless_flag: Bool) per "TCVN 7284-0:2003#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn7284Iso3098) }
+pub fn tcvn_7284_lossless_iso_3098(lossless_flag: Bool) -> Bool per "TCVN 7284-0:2003#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn7284Iso3098) }
 
-pub invariant tcvn_2261_lossless_iso_2491(lossless_flag: Bool) per "TCVN 2261:1977#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn2261Iso2491) }
+pub fn tcvn_2261_lossless_iso_2491(lossless_flag: Bool) -> Bool per "TCVN 2261:1977#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn2261Iso2491) }
 
-pub invariant qcvn_09_lossless_iec_61000(lossless_flag: Bool) per "QCVN 09:2019-BKHCN#1" { lossless_flag == tcvn_bridge_lossless(.Qcvn09Iec61000) }
+pub fn qcvn_09_lossless_iec_61000(lossless_flag: Bool) -> Bool per "QCVN 09:2019-BKHCN#1" { lossless_flag == tcvn_bridge_lossless(.Qcvn09Iec61000) }
 
-pub prop tcvn_bridge_delta_complement_7583() per "TCVN 7583-1:2006#1" { tcvn_bridge_requires_delta(.Tcvn7583Iso128) && !tcvn_bridge_lossless(.Tcvn7583Iso128) }
+test "tcvn_bridge_delta_complement_7583" per "TCVN 7583-1:2006#1" { tcvn_bridge_requires_delta(.Tcvn7583Iso128) && !tcvn_bridge_lossless(.Tcvn7583Iso128) }
 
-pub prop tcvn_bridge_identical_no_delta() per "TCVN 2244:1999#1" { tcvn_bridge_lossless(.Tcvn2244Iso286) && !tcvn_bridge_requires_delta(.Tcvn2244Iso286) }
+test "tcvn_bridge_identical_no_delta" per "TCVN 2244:1999#1" { tcvn_bridge_lossless(.Tcvn2244Iso286) && !tcvn_bridge_requires_delta(.Tcvn2244Iso286) }
 
-pub spec TcvnInternationalBridgeSpec per "TCVN 2244:1999#1" {
-    per "TCVN 2244:1999#1"
-    invariant iso286_lossless == true per "TCVN 2244:1999#1", "TCVN 2244 equals ISO 286"
-    invariant iso10218_lossless == true per "TCVN 13700:2023#1", "TCVN 13700 equals ISO 10218"
-    invariant iso128_lossless == false per "TCVN 7583-1:2006#1", "TCVN 7583 requires TCVN 3821 drafting deltas"
-    invariant iso3098_lossless == true per "TCVN 7284-0:2003#1", "TCVN 7284 equals ISO 3098"
-    invariant iso2491_lossless == true per "TCVN 2261:1977#1", "TCVN 2261 aligns with ISO 2491"
-    invariant iec61000_lossless == true per "QCVN 09:2019-BKHCN#1", "QCVN 09 harmonizes with IEC 61000"
+pub part TcvnInternationalBridgeSpec(iso286_lossless: Bool, iso10218_lossless: Bool, iso128_lossless: Bool, iso3098_lossless: Bool, iso2491_lossless: Bool, iec61000_lossless: Bool) per "TCVN 2244:1999#1" {
+    require iso286_lossless == true per "TCVN 2244:1999#1", "TCVN 2244 equals ISO 286"
+    require iso10218_lossless == true per "TCVN 13700:2023#1", "TCVN 13700 equals ISO 10218"
+    require iso128_lossless == false per "TCVN 7583-1:2006#1", "TCVN 7583 requires TCVN 3821 drafting deltas"
+    require iso3098_lossless == true per "TCVN 7284-0:2003#1", "TCVN 7284 equals ISO 3098"
+    require iso2491_lossless == true per "TCVN 2261:1977#1", "TCVN 2261 aligns with ISO 2491"
+    require iec61000_lossless == true per "QCVN 09:2019-BKHCN#1", "QCVN 09 harmonizes with IEC 61000"
 }

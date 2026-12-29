@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.mcad.fasteners.key.{key_for, key_of_width, key_section, key_stock}
 
 pub part KeySeat(place: Text, shaft_d: Length, hub: Length, setback: Length, torque: Torque, limit: Stress, given_width: Length = 0 mm, given_length: Length = 0 mm, given_at: Length = -1 mm) {
@@ -15,5 +13,5 @@ pub part KeySeat(place: Text, shaft_d: Length, hub: Length, setback: Length, tor
     code = "${width / (1 mm)}x${height / (1 mm)}x${length / (1 mm)}"
     pressure = 2 * torque * (1 rad) / (shaft_d * length * (height - depth))
     warning = if pressure > limit { "the key ${code} of the ${place} is pressed with ${round(pressure / (1 MPa))} MPa, more than the ${limit / (1 MPa)} MPa allowed" } else { "" }
-    invariant length <= hub, "a key is longer than its hub"
+    require length <= hub, "a key is longer than its hub"
 }

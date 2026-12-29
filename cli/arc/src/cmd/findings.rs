@@ -17,7 +17,7 @@ pub(crate) struct Findings {
     pub errors: usize,
     pub warnings: usize,
     pub json: Vec<String>,
-    counts: [usize; 8],
+    counts: [usize; 7],
     last: Option<LintReport>,
 }
 

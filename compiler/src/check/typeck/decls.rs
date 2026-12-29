@@ -10,24 +10,12 @@ use crate::check::resolve::SymbolTable;
 use crate::check::typeck::Checker;
 use crate::check::typeck::ops::{check_bool_cond, check_dim_pair, check_domain_compat};
 use crate::check::typeck::types::resolve_type_expr;
-use crate::check::typeck::units::eval_unit_decl_dims;
 
 impl Checker<'_> {
     pub(crate) fn check_types_traits_layers(
         &mut self,
         table: &SymbolTable,
     ) -> Result<Vec<(String, String)>, CheckError> {
-        let empty = BTreeMap::new();
-        for (name, entry) in &table.units {
-            self.spans.push(SpanRecord {
-                file: entry.file.clone(),
-                symbol: name.clone(),
-                span: entry.decl.span,
-            });
-            let _ = self.check_expr(&entry.file, name, &entry.decl.value, &empty)?;
-            let _ = eval_unit_decl_dims(&entry.decl.value, table, 0)?;
-        }
-
         for (name, entry) in &table.types {
             self.spans.push(SpanRecord {
                 file: entry.file.clone(),
@@ -41,7 +29,7 @@ impl Checker<'_> {
                     let mut env = BTreeMap::new();
                     env.insert("self".to_owned(), base_ty);
                     let rty = self.check_expr(&entry.file, name, r, &env)?;
-                    check_bool_cond(&rty, "where", r.span())?;
+                    check_bool_cond(&rty, "require", r.span())?;
                 }
                 Ok(())
             })();
@@ -50,6 +38,9 @@ impl Checker<'_> {
         }
 
         for (tname, entry) in &table.traits {
+            if let Some(ref o) = entry.decl.origin {
+                self.record_origin(&entry.file, tname, o, &BTreeMap::new())?;
+            }
             let prev_tp = self.push_type_params(&entry.decl.type_params);
             let res = (|| -> Result<(), CheckError> {
                 for field in &entry.decl.fields {
@@ -105,6 +96,9 @@ impl Checker<'_> {
             let local_trait = trait_key.and_then(|k| table.traits.get(k));
             provides.push((entry.decl.trait_path.segments.join("."), name.clone()));
             let empty_env = BTreeMap::new();
+            if let Some(ref o) = entry.decl.origin {
+                self.record_origin(&entry.file, name, o, &empty_env)?;
+            }
             let mut layer_env = BTreeMap::new();
             for b in &entry.decl.bindings {
                 if let LayerBinding::Value {
@@ -142,53 +136,18 @@ impl Checker<'_> {
     }
 
     pub(crate) fn check_verif_and_tests(&mut self, table: &SymbolTable) -> Result<(), CheckError> {
-        for (name, entry) in &table.invariants {
+        for (file, test) in &table.tests {
             let mut env = BTreeMap::new();
-            for p in &entry.decl.params {
-                env.insert(p.name.clone(), resolve_type_expr(&p.ty, table)?);
-            }
-            if let Some(ref o) = entry.decl.origin {
-                self.record_origin(&entry.file, name, o, &env)?;
-            }
-            let ity = self.check_expr(&entry.file, name, &entry.decl.body, &env)?;
-            check_bool_cond(&ity, "invariant", entry.decl.body.span())?;
-        }
-        for (name, entry) in &table.props {
-            let mut env = BTreeMap::new();
-            for p in &entry.decl.params {
+            for p in &test.params {
                 let pty = resolve_type_expr(&p.ty, table)?;
                 if let Some(ref d) = p.domain {
-                    let dty = self.check_expr(&entry.file, name, d, &env)?;
+                    let dty = self.check_expr(file, &test.name, d, &env)?;
                     check_domain_compat(&pty, &dty, p.span)?;
                 }
                 env.insert(p.name.clone(), pty);
             }
-            if let Some(ref o) = entry.decl.origin {
-                self.record_origin(&entry.file, name, o, &env)?;
-            }
-            let pty = self.check_expr(&entry.file, name, &entry.decl.body, &env)?;
-            check_bool_cond(&pty, "prop", entry.decl.body.span())?;
-        }
-        for (name, entry) in &table.specs {
-            let empty = BTreeMap::new();
-            if let Some(ref o) = entry.decl.header_origin {
-                self.record_origin(&entry.file, name, o, &empty)?;
-            }
-            if let Some(ref o) = entry.decl.origin {
-                self.record_origin(&entry.file, name, o, &empty)?;
-            }
-            for inv in &entry.decl.invariants {
-                if let Some(ref o) = inv.origin {
-                    self.record_origin(&entry.file, name, o, &empty)?;
-                }
-                let ity = self.check_expr(&entry.file, name, &inv.expr, &empty)?;
-                check_bool_cond(&ity, "invariant", inv.expr.span())?;
-            }
-        }
-        for (file, test) in &table.tests {
-            let mut env = BTreeMap::new();
-            for p in &test.params {
-                env.insert(p.name.clone(), resolve_type_expr(&p.ty, table)?);
+            if let Some(ref o) = test.origin {
+                self.record_origin(file, &test.name, o, &env)?;
             }
             for s in &test.body {
                 self.check_stmt(file, &test.name, s, &mut env)?;
@@ -240,16 +199,6 @@ pub(crate) fn collect_symbols(
             kind: SymbolKind::Enum,
             is_pub: entry.is_pub,
             dims: Dims::DIMENSIONLESS,
-            span: entry.decl.span,
-        });
-    }
-    for (name, entry) in &table.units {
-        let dims = eval_unit_decl_dims(&entry.decl.value, table, 0)?;
-        symbols.push(ResolvedSymbol {
-            name: name.clone(),
-            kind: SymbolKind::Const,
-            is_pub: entry.is_pub,
-            dims,
             span: entry.decl.span,
         });
     }

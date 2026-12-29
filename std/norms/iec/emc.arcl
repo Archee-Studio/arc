@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum EsdLevel {
@@ -75,21 +73,21 @@ pub layer iec_61000_6_std: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn esd_contact_voltage(level: EsdLevel) -> Voltage ensures result >= 2 kV { match level {
+pub fn esd_contact_voltage(level: EsdLevel) -> Voltage require result >= 2 kV { match level {
     .Level1 => 2 kV
     .Level2 => 4 kV
     .Level3 => 6 kV
     .Level4 => 8 kV
 } }
 
-pub fn esd_air_voltage(level: EsdLevel) -> Voltage ensures result >= 2 kV { match level {
+pub fn esd_air_voltage(level: EsdLevel) -> Voltage require result >= 2 kV { match level {
     .Level1 => 2 kV
     .Level2 => 4 kV
     .Level3 => 8 kV
     .Level4 => 15 kV
 } }
 
-pub fn eft_burst_voltage(level: EftLevel, emc_port: EmcPortType) -> Voltage ensures result >= 250 V { match emc_port {
+pub fn eft_burst_voltage(level: EftLevel, emc_port: EmcPortType) -> Voltage require result >= 250 V { match emc_port {
     .SignalLine => match level {
         .Level1 => 250 V
         .Level2 => 500 V
@@ -104,38 +102,38 @@ pub fn eft_burst_voltage(level: EftLevel, emc_port: EmcPortType) -> Voltage ensu
     }
 } }
 
-pub fn eft_repetition_freq(level: EftLevel) -> Frequency ensures result >= 5 kHz { match level {
+pub fn eft_repetition_freq(level: EftLevel) -> Frequency require result >= 5 kHz { match level {
     .Level1 => 5 kHz
     .Level2 => 5 kHz
     .Level3 => 5 kHz
     .Level4 => 100 kHz
 } }
 
-pub fn surge_voltage_line_to_earth(level: SurgeLevel) -> Voltage ensures result >= 500 V { match level {
+pub fn surge_voltage_line_to_earth(level: SurgeLevel) -> Voltage require result >= 500 V { match level {
     .Level1 => 500 V
     .Level2 => 1 kV
     .Level3 => 2 kV
     .Level4 => 4 kV
 } }
 
-pub fn surge_voltage_line_to_line(level: SurgeLevel) -> Voltage ensures result >= 250 V { match level {
+pub fn surge_voltage_line_to_line(level: SurgeLevel) -> Voltage require result >= 250 V { match level {
     .Level1 => 250 V
     .Level2 => 500 V
     .Level3 => 1 kV
     .Level4 => 2 kV
 } }
 
-pub fn conducted_emission_qp_dbuv(cls: EmissionClass, freq: Frequency) -> Ratio requires freq >= 150 kHz && freq <= 30 MHz, "CISPR 32 conducted band is 150 kHz to 30 MHz" ensures result >= 56.0 { match cls {
+pub fn conducted_emission_qp_dbuv(cls: EmissionClass, freq: Frequency) -> Ratio require freq >= 150 kHz && freq <= 30 MHz, "CISPR 32 conducted band is 150 kHz to 30 MHz" require result >= 56.0 { match cls {
     .ClassA => if freq < 500 kHz { 79.0 } else { 73.0 }
     .ClassB => if freq < 500 kHz { 66.0 } else if freq < 5 MHz { 56.0 } else { 60.0 }
 } }
 
-pub fn conducted_emission_avg_dbuv(cls: EmissionClass, freq: Frequency) -> Ratio requires freq >= 150 kHz && freq <= 30 MHz, "CISPR 32 conducted band is 150 kHz to 30 MHz" ensures result >= 46.0 { match cls {
+pub fn conducted_emission_avg_dbuv(cls: EmissionClass, freq: Frequency) -> Ratio require freq >= 150 kHz && freq <= 30 MHz, "CISPR 32 conducted band is 150 kHz to 30 MHz" require result >= 46.0 { match cls {
     .ClassA => if freq < 500 kHz { 66.0 } else { 60.0 }
     .ClassB => if freq < 500 kHz { 56.0 } else if freq < 5 MHz { 46.0 } else { 50.0 }
 } }
 
-pub fn radiated_emission_limit_dbuv_m(cls: EmissionClass, freq: Frequency) -> Ratio requires freq >= 30 MHz && freq <= 1 GHz, "CISPR 32 radiated band at 3 m is 30 MHz to 1 GHz" ensures result >= 40.0 { match cls {
+pub fn radiated_emission_limit_dbuv_m(cls: EmissionClass, freq: Frequency) -> Ratio require freq >= 30 MHz && freq <= 1 GHz, "CISPR 32 radiated band at 3 m is 30 MHz to 1 GHz" require result >= 40.0 { match cls {
     .ClassA => if freq < 230 MHz { 50.0 } else { 57.0 }
     .ClassB => if freq < 230 MHz { 40.0 } else { 47.0 }
 } }
@@ -145,44 +143,43 @@ pub fn default_emission_class(env: EmcEnvironment) -> EmissionClass { match env 
     .Industrial => .ClassA
 } }
 
-pub fn decoupling_cap_distance_max(edge_freq: Frequency) -> Length requires edge_freq > 0 Hz, "signal edge bandwidth must be positive" ensures result >= 1 mm { if edge_freq >= 500 MHz { 1.5 mm } else if edge_freq >= 100 MHz { 3.0 mm } else { 6.0 mm } }
+pub fn decoupling_cap_distance_max(edge_freq: Frequency) -> Length require edge_freq > 0 Hz, "signal edge bandwidth must be positive" require result >= 1 mm { if edge_freq >= 500 MHz { 1.5 mm } else if edge_freq >= 100 MHz { 3.0 mm } else { 6.0 mm } }
 
-pub invariant esd_contact_immunity(rating: Voltage, level: EsdLevel) per "IEC 61000-4-2:2008#Table-1" { rating >= esd_contact_voltage(level) }
+pub fn esd_contact_immunity(rating: Voltage, level: EsdLevel) -> Bool per "IEC 61000-4-2:2008#Table-1" { rating >= esd_contact_voltage(level) }
 
-pub invariant esd_air_immunity(rating: Voltage, level: EsdLevel) per "IEC 61000-4-2:2008#Table-1" { rating >= esd_air_voltage(level) }
+pub fn esd_air_immunity(rating: Voltage, level: EsdLevel) -> Bool per "IEC 61000-4-2:2008#Table-1" { rating >= esd_air_voltage(level) }
 
-pub invariant eft_burst_immunity(rating: Voltage, level: EftLevel, emc_port: EmcPortType) per "IEC 61000-4-4:2012#Table-1" { rating >= eft_burst_voltage(level, emc_port) }
+pub fn eft_burst_immunity(rating: Voltage, level: EftLevel, emc_port: EmcPortType) -> Bool per "IEC 61000-4-4:2012#Table-1" { rating >= eft_burst_voltage(level, emc_port) }
 
-pub invariant surge_immunity_le(rating: Voltage, level: SurgeLevel) per "IEC 61000-4-5:2014#Table-1" { rating >= surge_voltage_line_to_earth(level) }
+pub fn surge_immunity_le(rating: Voltage, level: SurgeLevel) -> Bool per "IEC 61000-4-5:2014#Table-1" { rating >= surge_voltage_line_to_earth(level) }
 
-pub invariant surge_immunity_ll(rating: Voltage, level: SurgeLevel) per "IEC 61000-4-5:2014#Table-1" { rating >= surge_voltage_line_to_line(level) }
+pub fn surge_immunity_ll(rating: Voltage, level: SurgeLevel) -> Bool per "IEC 61000-4-5:2014#Table-1" { rating >= surge_voltage_line_to_line(level) }
 
-pub invariant conducted_emission_qp_cap(measured_dbuv: Ratio, cls: EmissionClass, freq: Frequency) per "CISPR 32:2015#Table-A.10" { measured_dbuv <= conducted_emission_qp_dbuv(cls, freq) }
+pub fn conducted_emission_qp_cap(measured_dbuv: Ratio, cls: EmissionClass, freq: Frequency) -> Bool per "CISPR 32:2015#Table-A.10" { measured_dbuv <= conducted_emission_qp_dbuv(cls, freq) }
 
-pub invariant conducted_emission_avg_cap(measured_dbuv: Ratio, cls: EmissionClass, freq: Frequency) per "CISPR 32:2015#Table-A.10" { measured_dbuv <= conducted_emission_avg_dbuv(cls, freq) }
+pub fn conducted_emission_avg_cap(measured_dbuv: Ratio, cls: EmissionClass, freq: Frequency) -> Bool per "CISPR 32:2015#Table-A.10" { measured_dbuv <= conducted_emission_avg_dbuv(cls, freq) }
 
-pub invariant radiated_emission_cap(measured_dbuv_m: Ratio, cls: EmissionClass, freq: Frequency) per "CISPR 32:2015#Table-A.4" { measured_dbuv_m <= radiated_emission_limit_dbuv_m(cls, freq) }
+pub fn radiated_emission_cap(measured_dbuv_m: Ratio, cls: EmissionClass, freq: Frequency) -> Bool per "CISPR 32:2015#Table-A.4" { measured_dbuv_m <= radiated_emission_limit_dbuv_m(cls, freq) }
 
-pub invariant decoupling_placement_rule(cap_to_pin_dist: Length, edge_freq: Frequency) per "IEC 61000-6-2:2016#9.1" { cap_to_pin_dist <= decoupling_cap_distance_max(edge_freq) }
+pub fn decoupling_placement_rule(cap_to_pin_dist: Length, edge_freq: Frequency) -> Bool per "IEC 61000-6-2:2016#9.1" { cap_to_pin_dist <= decoupling_cap_distance_max(edge_freq) }
 
-pub invariant ground_return_loop_height(trace_to_plane_h: Length, trace_width: Length) per "IEC 61000-6-2:2016#9.2" { trace_to_plane_h <= 2.0 * trace_width }
+pub fn ground_return_loop_height(trace_to_plane_h: Length, trace_width: Length) -> Bool per "IEC 61000-6-2:2016#9.2" { trace_to_plane_h <= 2.0 * trace_width }
 
-pub invariant ground_stitch_via_pitch(pitch: Length) per "IEC 61000-6-2:2016#9.2" { pitch >= 1.0 mm && pitch <= 10.0 mm }
+pub fn ground_stitch_via_pitch(pitch: Length) -> Bool per "IEC 61000-6-2:2016#9.2" { pitch >= 1.0 mm && pitch <= 10.0 mm }
 
-pub prop class_b_stricter_than_class_a_conducted(freq: Frequency in 150 kHz..30 MHz) { conducted_emission_qp_dbuv(.ClassB, freq) < conducted_emission_qp_dbuv(.ClassA, freq) }
+test "class_b_stricter_than_class_a_conducted" (freq: Frequency in 150 kHz..30 MHz) { conducted_emission_qp_dbuv(.ClassB, freq) < conducted_emission_qp_dbuv(.ClassA, freq) }
 
-pub prop class_b_stricter_than_class_a_radiated(freq: Frequency in 30 MHz..1 GHz) { radiated_emission_limit_dbuv_m(.ClassB, freq) < radiated_emission_limit_dbuv_m(.ClassA, freq) }
+test "class_b_stricter_than_class_a_radiated" (freq: Frequency in 30 MHz..1 GHz) { radiated_emission_limit_dbuv_m(.ClassB, freq) < radiated_emission_limit_dbuv_m(.ClassA, freq) }
 
-pub prop esd_air_ge_contact(is_high: Bool) {
+test "esd_air_ge_contact" (is_high: Bool) {
     let lvl = if is_high { .Level4 } else { .Level2 }
     esd_air_voltage(lvl) >= esd_contact_voltage(lvl)
 }
 
-pub spec IecEmcComplianceSpec per "IEC 61000-6-2:2016#8.1" {
-    per iec_61000_6_std.clause("8.1")
-    invariant esd_contact >= 4 kV per "IEC 61000-4-2:2008#Table-1", "Level 2 contact discharge"
-    invariant esd_air >= 8 kV per "IEC 61000-4-2:2008#Table-1", "Level 3 air discharge"
-    invariant eft_mains >= 2 kV per "IEC 61000-4-4:2012#Table-1", "Level 3 AC/DC mains burst"
-    invariant surge_le >= 2 kV per "IEC 61000-4-5:2014#Table-1", "Level 3 line-to-earth surge"
-    invariant rad_3m_dbuv_m <= 47.0 per "CISPR 32:2015#Table-A.4", "Class B radiated cap above 230 MHz"
+pub part IecEmcComplianceSpec(esd_contact: Voltage, esd_air: Voltage, eft_mains: Voltage, surge_le: Voltage, rad_3m_dbuv_m: Ratio) per "IEC 61000-6-2:2016#8.1" {
+    require esd_contact >= 4 kV per "IEC 61000-4-2:2008#Table-1", "Level 2 contact discharge"
+    require esd_air >= 8 kV per "IEC 61000-4-2:2008#Table-1", "Level 3 air discharge"
+    require eft_mains >= 2 kV per "IEC 61000-4-4:2012#Table-1", "Level 3 AC/DC mains burst"
+    require surge_le >= 2 kV per "IEC 61000-4-5:2014#Table-1", "Level 3 line-to-earth surge"
+    require rad_3m_dbuv_m <= 47.0 per "CISPR 32:2015#Table-A.4", "Class B radiated cap above 230 MHz"
 }

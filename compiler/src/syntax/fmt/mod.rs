@@ -3,24 +3,15 @@ pub(crate) mod part;
 pub(crate) mod pattern;
 
 use crate::syntax::ast::{
-    Attribute, EnumDecl, File, FnDecl, InvariantDecl, Item, ItemKind, LayerBinding, LayerDecl,
-    ManifestDecl, Origin, OriginKind, OriginTarget, Path, PortDecl, PropDecl, SpecDecl, TestDecl,
-    TraitDecl, TraitField, TypeDecl, TypeParam, UnitDecl, UseDecl, UseTarget, Visibility,
+    Attribute, EnumDecl, File, FnDecl, Item, ItemKind, LayerBinding, LayerDecl,
+    ManifestDecl, Origin, OriginKind, OriginMetaField, OriginTarget, Path, PortDecl, TestDecl,
+    TraitDecl, TraitField, TypeDecl, TypeParam, UseDecl, UseTarget, Visibility,
 };
 use crate::syntax::fmt::expr::{fmt_expr, fmt_type, write_escaped_str};
 use crate::syntax::fmt::part::fmt_stmt;
 
 pub fn format_file(file: &File) -> String {
     let mut f = Formatter::new();
-    if let Some(ref header) = file.header {
-        f.push_str(&format!(
-            "arcl {}.{}.{}\n",
-            header.version.major, header.version.minor, header.version.patch
-        ));
-        if file.module_docs.is_empty() {
-            f.push('\n');
-        }
-    }
     for line in &file.module_docs {
         if line.is_empty() {
             f.push_str("//!\n");
@@ -148,7 +139,6 @@ impl Formatter {
             ItemKind::Use(d) => self.fmt_use(d),
             ItemKind::Package(d) => self.fmt_manifest("package", d),
             ItemKind::Workspace(d) => self.fmt_manifest("workspace", d),
-            ItemKind::Unit(d) => self.fmt_unit_decl(d),
             ItemKind::Part(d) => self.fmt_part(d),
             ItemKind::Port(d) => self.fmt_port(d),
             ItemKind::Fn(d) => self.fmt_fn(d),
@@ -156,9 +146,6 @@ impl Formatter {
             ItemKind::Enum(d) => self.fmt_enum(d),
             ItemKind::Trait(d) => self.fmt_trait(d),
             ItemKind::Layer(d) => self.fmt_layer(d),
-            ItemKind::Invariant(d) => self.fmt_invariant(d),
-            ItemKind::Prop(d) => self.fmt_prop(d),
-            ItemKind::Spec(d) => self.fmt_spec(d),
             ItemKind::Test(d) => self.fmt_test(d),
         }
     }
@@ -169,10 +156,6 @@ impl Formatter {
         write_path(&mut self.out, &d.path);
         match &d.target {
             UseTarget::Plain => {}
-            UseTarget::Alias(a) => {
-                self.push_str(" as ");
-                self.push_str(a);
-            }
             UseTarget::Group(items) => {
                 self.push_str(".{");
                 for (i, item) in items.iter().enumerate() {
@@ -180,10 +163,6 @@ impl Formatter {
                         self.push_str(", ");
                     }
                     self.push_str(&item.name);
-                    if let Some(ref alias) = item.alias {
-                        self.push_str(" as ");
-                        self.push_str(alias);
-                    }
                 }
                 self.push('}');
             }
@@ -257,13 +236,6 @@ impl Formatter {
         self.push('}');
     }
 
-    fn fmt_unit_decl(&mut self, d: &UnitDecl) {
-        self.push_str("unit ");
-        self.push_str(&d.name);
-        self.push_str(" = ");
-        fmt_expr(&mut self.out, &d.value, self.indent);
-    }
-
     fn fmt_port(&mut self, d: &PortDecl) {
         self.push_str("port ");
         self.push_str(&d.name);
@@ -294,14 +266,11 @@ impl Formatter {
             self.push_str(" -> ");
             fmt_type(&mut self.out, ret);
         }
+        self.fmt_origin(d.origin.as_ref());
         if let Some(ref needs) = d.needs {
             self.fmt_needs(needs);
         }
         self.fmt_contracts(&d.contracts);
-        if let Some(ref dec) = d.decreases {
-            self.push_str(" decreases ");
-            fmt_expr(&mut self.out, dec, self.indent);
-        }
         self.push(' ');
         fmt_expr(&mut self.out, &d.body, self.indent);
     }
@@ -313,7 +282,7 @@ impl Formatter {
         self.push_str(" = ");
         fmt_type(&mut self.out, &d.ty);
         if let Some(ref r) = d.refinement {
-            self.push_str(" where ");
+            self.push_str(" require ");
             fmt_expr(&mut self.out, r, self.indent);
         }
     }
@@ -337,6 +306,7 @@ impl Formatter {
         self.push_str("trait ");
         self.push_str(&d.name);
         self.fmt_type_params(&d.type_params);
+        self.fmt_origin(d.origin.as_ref());
         self.push_str(" {\n");
         self.indent += 1;
         for f in &d.fields {
@@ -394,6 +364,7 @@ impl Formatter {
         self.push_str(&d.name);
         self.push_str(": ");
         write_path(&mut self.out, &d.trait_path);
+        self.fmt_origin(d.origin.as_ref());
         self.push_str(" {\n");
         self.indent += 1;
         for b in &d.bindings {
@@ -416,86 +387,26 @@ impl Formatter {
         self.push('}');
     }
 
-    fn fmt_invariant(&mut self, d: &InvariantDecl) {
-        self.push_str("invariant ");
-        self.push_str(&d.name);
-        self.fmt_params(&d.params);
-        if let Some(ref o) = d.origin {
-            self.push(' ');
-            write_origin(&mut self.out, o, self.indent);
-        }
-        self.push(' ');
-        fmt_expr(&mut self.out, &d.body, self.indent);
-    }
-
-    fn fmt_prop(&mut self, d: &PropDecl) {
-        self.push_str("prop ");
-        self.push_str(&d.name);
-        self.push('(');
-        for (i, p) in d.params.iter().enumerate() {
-            if i > 0 {
-                self.push_str(", ");
-            }
-            self.push_str(&p.name);
-            self.push_str(": ");
-            fmt_type(&mut self.out, &p.ty);
-            if let Some(ref dom) = p.domain {
-                self.push_str(" in ");
-                fmt_expr(&mut self.out, dom, self.indent);
-            }
-        }
-        self.push(')');
-        if let Some(ref o) = d.origin {
-            self.push(' ');
-            write_origin(&mut self.out, o, self.indent);
-        }
-        self.push(' ');
-        fmt_expr(&mut self.out, &d.body, self.indent);
-    }
-
-    fn fmt_spec(&mut self, d: &SpecDecl) {
-        self.push_str("spec ");
-        self.push_str(&d.name);
-        if let Some(ref o) = d.header_origin {
-            self.push(' ');
-            write_origin(&mut self.out, o, self.indent);
-        }
-        self.push_str(" {\n");
-        self.indent += 1;
-        if let Some(ref o) = d.origin {
-            self.write_indent();
-            write_origin(&mut self.out, o, self.indent);
-            self.push('\n');
-        }
-        for inv in &d.invariants {
-            self.write_indent();
-            self.push_str("invariant ");
-            fmt_expr(&mut self.out, &inv.expr, self.indent);
-            if let Some(ref o) = inv.origin {
-                self.push(' ');
-                write_origin(&mut self.out, o, self.indent);
-            }
-            if let Some(ref msg) = inv.message {
-                self.push_str(", ");
-                write_escaped_str(&mut self.out, msg);
-            }
-            self.push('\n');
-        }
-        self.indent -= 1;
-        self.write_indent();
-        self.push('}');
-    }
-
     fn fmt_test(&mut self, d: &TestDecl) {
         self.push_str("test ");
         write_escaped_str(&mut self.out, &d.name);
         if !d.params.is_empty() {
-            self.push(' ');
-            self.fmt_params(&d.params);
+            self.push_str(" (");
+            for (i, p) in d.params.iter().enumerate() {
+                if i > 0 {
+                    self.push_str(", ");
+                }
+                self.push_str(&p.name);
+                self.push_str(": ");
+                fmt_type(&mut self.out, &p.ty);
+                if let Some(ref dom) = p.domain {
+                    self.push_str(" in ");
+                    fmt_expr(&mut self.out, dom, self.indent);
+                }
+            }
+            self.push(')');
         }
-        if d.expect_fail {
-            self.push_str(" expect_fail");
-        }
+        self.fmt_origin(d.origin.as_ref());
         self.push_str(" {\n");
         self.indent += 1;
         for s in &d.body {
@@ -519,12 +430,14 @@ pub(crate) fn write_path(out: &mut String, path: &Path) {
 }
 
 pub(crate) fn write_origin(out: &mut String, origin: &Origin, indent: usize) {
-    match origin.kind {
-        OriginKind::Given => out.push_str("given "),
-        OriginKind::Measured => out.push_str("measured "),
-        OriginKind::Assumed => out.push_str("assumed "),
-        OriginKind::Per => out.push_str("per "),
-    }
+    let said = match origin.kind {
+        OriginKind::Given => "given(",
+        OriginKind::Measured => "measured(",
+        OriginKind::Assumed => "assumed(",
+        OriginKind::Per => "",
+    };
+    out.push_str("per ");
+    out.push_str(said);
     match &origin.target {
         OriginTarget::Text(s) => write_escaped_str(out, s),
         OriginTarget::MultiText(items) => {
@@ -539,20 +452,31 @@ pub(crate) fn write_origin(out: &mut String, origin: &Origin, indent: usize) {
         }
         OriginTarget::Expr(e) => fmt_expr(out, e, indent),
     }
+    if !said.is_empty() {
+        for m in &origin.meta {
+            out.push_str(", ");
+            write_origin_meta(out, m, indent);
+        }
+        out.push(')');
+    }
     if let Some(ref digest) = origin.digest {
         out.push_str(" @ ");
         fmt_expr(out, digest, indent);
     }
-    if !origin.meta.is_empty() {
+    if said.is_empty() && !origin.meta.is_empty() {
         out.push_str(" (");
         for (i, m) in origin.meta.iter().enumerate() {
             if i > 0 {
                 out.push_str(", ");
             }
-            out.push_str(&m.key);
-            out.push_str(": ");
-            fmt_expr(out, &m.value, indent);
+            write_origin_meta(out, m, indent);
         }
         out.push(')');
     }
+}
+
+fn write_origin_meta(out: &mut String, m: &OriginMetaField, indent: usize) {
+    out.push_str(&m.key);
+    out.push_str(": ");
+    fmt_expr(out, &m.value, indent);
 }

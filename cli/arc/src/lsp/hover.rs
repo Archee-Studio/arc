@@ -80,13 +80,10 @@ pub fn hover_at_doc(doc: &OpenDoc, line: u32, col: u32) -> Option<HoverInfo> {
                     | SymbolKind::Port
                     | SymbolKind::Fn
                     | SymbolKind::Type
-                    | SymbolKind::Unit
                     | SymbolKind::Enum
                     | SymbolKind::Trait
                     | SymbolKind::Layer
-                    | SymbolKind::Spec
-                    | SymbolKind::Prop
-                    | SymbolKind::Invariant
+                    | SymbolKind::Rule
                     | SymbolKind::Test
             ) && sym.span.contains_pos(pos)
         })

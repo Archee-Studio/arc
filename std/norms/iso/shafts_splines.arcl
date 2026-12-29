@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum IsoSplinePressureAngle {
@@ -67,7 +65,7 @@ pub layer iso_21940_11_2016: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn iso_4156_pressure_angle_val(pa: IsoSplinePressureAngle) -> Angle ensures result >= 30 deg && result <= 45 deg { match pa {
+pub fn iso_4156_pressure_angle_val(pa: IsoSplinePressureAngle) -> Angle require result >= 30 deg && result <= 45 deg { match pa {
     .Pa30 => 30 deg
     .Pa37_5 => 37.5 deg
     .Pa45 => 45 deg
@@ -75,11 +73,11 @@ pub fn iso_4156_pressure_angle_val(pa: IsoSplinePressureAngle) -> Angle ensures 
 
 pub fn iso_4156_module_valid(module: Length) -> Bool { module >= 0.5 mm && module <= 10 mm }
 
-pub fn iso_4156_pitch_dia(module: Length, teeth: Count) -> Length requires module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" requires teeth >= 6, "minimum practical spline teeth" ensures result > 0 mm { module * teeth }
+pub fn iso_4156_pitch_dia(module: Length, teeth: Count) -> Length require module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" require teeth >= 6, "minimum practical spline teeth" require result > 0 mm { module * teeth }
 
-pub fn iso_4156_base_dia(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length requires module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" requires teeth >= 6, "minimum practical spline teeth" ensures result > 0 mm { module * teeth * cos(iso_4156_pressure_angle_val(pa)) }
+pub fn iso_4156_base_dia(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length require module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" require teeth >= 6, "minimum practical spline teeth" require result > 0 mm { module * teeth * cos(iso_4156_pressure_angle_val(pa)) }
 
-pub fn iso_4156_major_dia_ext(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length requires module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" requires teeth >= 6, "minimum practical spline teeth" ensures result > module * teeth {
+pub fn iso_4156_major_dia_ext(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length require module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" require teeth >= 6, "minimum practical spline teeth" require result > module * teeth {
     let add_fac: Ratio = match pa {
         .Pa30 => 1.0
         .Pa37_5 => 0.9
@@ -88,7 +86,7 @@ pub fn iso_4156_major_dia_ext(module: Length, teeth: Count, pa: IsoSplinePressur
     module * (teeth + add_fac)
 }
 
-pub fn iso_4156_minor_dia_ext(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length requires module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" requires teeth >= 6, "minimum practical spline teeth" ensures result > 0 mm {
+pub fn iso_4156_minor_dia_ext(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length require module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" require teeth >= 6, "minimum practical spline teeth" require result > 0 mm {
     let ded_fac: Ratio = match pa {
         .Pa30 => 1.5
         .Pa37_5 => 1.4
@@ -97,7 +95,7 @@ pub fn iso_4156_minor_dia_ext(module: Length, teeth: Count, pa: IsoSplinePressur
     module * (teeth - ded_fac)
 }
 
-pub fn iso_4156_major_dia_int(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length requires module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" requires teeth >= 6, "minimum practical spline teeth" ensures result > module * teeth {
+pub fn iso_4156_major_dia_int(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length require module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" require teeth >= 6, "minimum practical spline teeth" require result > module * teeth {
     let ded_fac: Ratio = match pa {
         .Pa30 => 1.5
         .Pa37_5 => 1.4
@@ -106,7 +104,7 @@ pub fn iso_4156_major_dia_int(module: Length, teeth: Count, pa: IsoSplinePressur
     module * (teeth + ded_fac)
 }
 
-pub fn iso_4156_minor_dia_int(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length requires module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" requires teeth >= 6, "minimum practical spline teeth" ensures result > 0 mm {
+pub fn iso_4156_minor_dia_int(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Length require module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" require teeth >= 6, "minimum practical spline teeth" require result > 0 mm {
     let add_fac: Ratio = match pa {
         .Pa30 => 1.0
         .Pa37_5 => 0.9
@@ -115,7 +113,7 @@ pub fn iso_4156_minor_dia_int(module: Length, teeth: Count, pa: IsoSplinePressur
     module * (teeth - add_fac)
 }
 
-pub fn iso_4156_working_height(module: Length, pa: IsoSplinePressureAngle) -> Length requires module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" ensures result > 0 mm {
+pub fn iso_4156_working_height(module: Length, pa: IsoSplinePressureAngle) -> Length require module >= 0.5 mm && module <= 10 mm, "ISO 4156 module range" require result > 0 mm {
     let h_fac: Ratio = match pa {
         .Pa30 => 1.0
         .Pa37_5 => 0.9
@@ -124,20 +122,20 @@ pub fn iso_4156_working_height(module: Length, pa: IsoSplinePressureAngle) -> Le
     h_fac * module
 }
 
-pub fn iso_4156_fit_grade_factor(fit: IsoSplineFitClass) -> Ratio ensures result >= 0.63 && result <= 2.5 { match fit {
+pub fn iso_4156_fit_grade_factor(fit: IsoSplineFitClass) -> Ratio require result >= 0.63 && result <= 2.5 { match fit {
     .Spline4H => 0.63
     .Spline5H => 1.0
     .Spline6H => 1.6
     .Spline7H => 2.5
 } }
 
-pub fn iso_4156_tooth_shear_stress(torque: Torque, pitch_dia: Length, teeth: Count, tooth_thick: Length, engage_len: Length, k_load: Ratio) -> Stress requires torque >= 0 Nm && pitch_dia > 0 mm, "valid torque and pitch diameter" requires teeth >= 6 && tooth_thick > 0 mm && engage_len > 0 mm, "positive spline geometry" requires k_load >= 1.0, "load distribution factor must be at least unity" ensures result >= 0 MPa { 2 * k_load * torque * (1 rad) / (pitch_dia * teeth * tooth_thick * engage_len) }
+pub fn iso_4156_tooth_shear_stress(torque: Torque, pitch_dia: Length, teeth: Count, tooth_thick: Length, engage_len: Length, k_load: Ratio) -> Stress require torque >= 0 Nm && pitch_dia > 0 mm, "valid torque and pitch diameter" require teeth >= 6 && tooth_thick > 0 mm && engage_len > 0 mm, "positive spline geometry" require k_load >= 1.0, "load distribution factor must be at least unity" require result >= 0 MPa { 2 * k_load * torque * (1 rad) / (pitch_dia * teeth * tooth_thick * engage_len) }
 
-pub fn iso_4156_flank_bearing_stress(torque: Torque, pitch_dia: Length, teeth: Count, working_height: Length, engage_len: Length, k_load: Ratio) -> Stress requires torque >= 0 Nm && pitch_dia > 0 mm, "valid torque and pitch diameter" requires teeth >= 6 && working_height > 0 mm && engage_len > 0 mm, "positive flank bearing geometry" requires k_load >= 1.0, "load distribution factor must be at least unity" ensures result >= 0 MPa { 2 * k_load * torque * (1 rad) / (pitch_dia * teeth * working_height * engage_len) }
+pub fn iso_4156_flank_bearing_stress(torque: Torque, pitch_dia: Length, teeth: Count, working_height: Length, engage_len: Length, k_load: Ratio) -> Stress require torque >= 0 Nm && pitch_dia > 0 mm, "valid torque and pitch diameter" require teeth >= 6 && working_height > 0 mm && engage_len > 0 mm, "positive flank bearing geometry" require k_load >= 1.0, "load distribution factor must be at least unity" require result >= 0 MPa { 2 * k_load * torque * (1 rad) / (pitch_dia * teeth * working_height * engage_len) }
 
-pub fn iso_4156_spline_safety(allow_stress: Stress, applied_stress: Stress) -> Ratio requires allow_stress > 0 MPa && applied_stress > 0 MPa, "positive stresses" ensures result > 0 { allow_stress / applied_stress }
+pub fn iso_4156_spline_safety(allow_stress: Stress, applied_stress: Stress) -> Ratio require allow_stress > 0 MPa && applied_stress > 0 MPa, "positive stresses" require result > 0 { allow_stress / applied_stress }
 
-pub fn iso_14_spline_count(size: IsoStraightSplineSize) -> Count ensures result == 6 || result == 8 { match size {
+pub fn iso_14_spline_count(size: IsoStraightSplineSize) -> Count require result == 6 || result == 8 { match size {
     .S8x32x38 => 8
     .S8x36x42 => 8
     .S8x42x48 => 8
@@ -145,7 +143,7 @@ pub fn iso_14_spline_count(size: IsoStraightSplineSize) -> Count ensures result 
     _ => 6
 } }
 
-pub fn iso_14_minor_dia(size: IsoStraightSplineSize) -> Length ensures result >= 11 mm && result <= 46 mm { match size {
+pub fn iso_14_minor_dia(size: IsoStraightSplineSize) -> Length require result >= 11 mm && result <= 46 mm { match size {
     .S6x11x14 => 11 mm
     .S6x13x16 => 13 mm
     .S6x16x20 => 16 mm
@@ -160,7 +158,7 @@ pub fn iso_14_minor_dia(size: IsoStraightSplineSize) -> Length ensures result >=
     .S8x46x54 => 46 mm
 } }
 
-pub fn iso_14_major_dia(size: IsoStraightSplineSize) -> Length ensures result >= 14 mm && result <= 54 mm { match size {
+pub fn iso_14_major_dia(size: IsoStraightSplineSize) -> Length require result >= 14 mm && result <= 54 mm { match size {
     .S6x11x14 => 14 mm
     .S6x13x16 => 16 mm
     .S6x16x20 => 20 mm
@@ -175,7 +173,7 @@ pub fn iso_14_major_dia(size: IsoStraightSplineSize) -> Length ensures result >=
     .S8x46x54 => 54 mm
 } }
 
-pub fn iso_14_key_width(size: IsoStraightSplineSize) -> Length ensures result >= 3 mm && result <= 9 mm { match size {
+pub fn iso_14_key_width(size: IsoStraightSplineSize) -> Length require result >= 3 mm && result <= 9 mm { match size {
     .S6x11x14 => 3 mm
     .S6x13x16 => 3.5 mm
     .S6x16x20 => 4 mm
@@ -190,18 +188,18 @@ pub fn iso_14_key_width(size: IsoStraightSplineSize) -> Length ensures result >=
     .S8x46x54 => 9 mm
 } }
 
-pub fn iso_14_mean_dia(size: IsoStraightSplineSize) -> Length ensures result > 0 mm { 0.5 * (iso_14_minor_dia(size) + iso_14_major_dia(size)) }
+pub fn iso_14_mean_dia(size: IsoStraightSplineSize) -> Length require result > 0 mm { 0.5 * (iso_14_minor_dia(size) + iso_14_major_dia(size)) }
 
-pub fn iso_14_radial_height(size: IsoStraightSplineSize) -> Length ensures result > 0 mm { 0.5 * (iso_14_major_dia(size) - iso_14_minor_dia(size)) }
+pub fn iso_14_radial_height(size: IsoStraightSplineSize) -> Length require result > 0 mm { 0.5 * (iso_14_major_dia(size) - iso_14_minor_dia(size)) }
 
-pub fn iso_14_bearing_stress(torque: Torque, size: IsoStraightSplineSize, engage_len: Length, k_load: Ratio) -> Stress requires torque >= 0 Nm && engage_len > 0 mm && k_load >= 1.0, "valid torque, engagement length, and load factor" ensures result >= 0 MPa {
+pub fn iso_14_bearing_stress(torque: Torque, size: IsoStraightSplineSize, engage_len: Length, k_load: Ratio) -> Stress require torque >= 0 Nm && engage_len > 0 mm && k_load >= 1.0, "valid torque, engagement length, and load factor" require result >= 0 MPa {
     let d_m: Length = iso_14_mean_dia(size)
     let z: Count = iso_14_spline_count(size)
     let h_eff: Length = iso_14_radial_height(size)
     2 * k_load * torque * (1 rad) / (d_m * z * h_eff * engage_len)
 }
 
-pub fn iso_21940_grade_velocity(grade: IsoBalanceGrade) -> Velocity ensures result >= 0.4 mm/s && result <= 40 mm/s { match grade {
+pub fn iso_21940_grade_velocity(grade: IsoBalanceGrade) -> Velocity require result >= 0.4 mm/s && result <= 40 mm/s { match grade {
     .G0_4 => 0.4 mm/s
     .G1 => 1.0 mm/s
     .G2_5 => 2.5 mm/s
@@ -210,58 +208,58 @@ pub fn iso_21940_grade_velocity(grade: IsoBalanceGrade) -> Velocity ensures resu
     .G40 => 40.0 mm/s
 } }
 
-pub fn iso_21940_permissible_e(grade: IsoBalanceGrade, omega: AngularVelocity) -> Length requires omega > 0 rad/s, "angular velocity must be positive" ensures result > 0 um { iso_21940_grade_velocity(grade) * (1 rad) / omega }
+pub fn iso_21940_permissible_e(grade: IsoBalanceGrade, omega: AngularVelocity) -> Length require omega > 0 rad/s, "angular velocity must be positive" require result > 0 um { iso_21940_grade_velocity(grade) * (1 rad) / omega }
 
-pub fn iso_21940_residual_force(rotor_mass: Mass, specific_unbalance: Length, omega: AngularVelocity) -> Force requires rotor_mass > 0 kg && specific_unbalance >= 0 um && omega >= 0 rad/s, "valid rotor balancing parameters" ensures result >= 0 N { rotor_mass * specific_unbalance * (omega / (1 rad)) ^ 2 }
+pub fn iso_21940_residual_force(rotor_mass: Mass, specific_unbalance: Length, omega: AngularVelocity) -> Force require rotor_mass > 0 kg && specific_unbalance >= 0 um && omega >= 0 rad/s, "valid rotor balancing parameters" require result >= 0 N { rotor_mass * specific_unbalance * (omega / (1 rad)) ^ 2 }
 
-pub fn iso_21940_permissible_force(grade: IsoBalanceGrade, rotor_mass: Mass, omega: AngularVelocity) -> Force requires rotor_mass > 0 kg && omega > 0 rad/s, "positive rotor mass and speed" ensures result > 0 N {
+pub fn iso_21940_permissible_force(grade: IsoBalanceGrade, rotor_mass: Mass, omega: AngularVelocity) -> Force require rotor_mass > 0 kg && omega > 0 rad/s, "positive rotor mass and speed" require result > 0 N {
     let e_per: Length = iso_21940_permissible_e(grade, omega)
     iso_21940_residual_force(rotor_mass, e_per, omega)
 }
 
-pub fn iso_21940_correction_mass(specific_unbalance: Length, rotor_mass: Mass, correction_radius: Length) -> Mass requires specific_unbalance >= 0 um && rotor_mass > 0 kg && correction_radius > 0 mm, "valid correction radius and rotor mass" ensures result >= 0 kg { rotor_mass * specific_unbalance / correction_radius }
+pub fn iso_21940_correction_mass(specific_unbalance: Length, rotor_mass: Mass, correction_radius: Length) -> Mass require specific_unbalance >= 0 um && rotor_mass > 0 kg && correction_radius > 0 mm, "valid correction radius and rotor mass" require result >= 0 kg { rotor_mass * specific_unbalance / correction_radius }
 
-pub fn iso_21940_unbalance_ok(actual_e: Length, grade: IsoBalanceGrade, omega: AngularVelocity) -> Bool requires actual_e >= 0 um && omega > 0 rad/s, "valid specific unbalance and speed" { actual_e <= iso_21940_permissible_e(grade, omega) }
+pub fn iso_21940_unbalance_ok(actual_e: Length, grade: IsoBalanceGrade, omega: AngularVelocity) -> Bool require actual_e >= 0 um && omega > 0 rad/s, "valid specific unbalance and speed" { actual_e <= iso_21940_permissible_e(grade, omega) }
 
-pub fn iso_shaft_torsional_shear(torque: Torque, outer_dia: Length) -> Stress requires torque >= 0 Nm && outer_dia > 0 mm, "non-negative torque and positive shaft diameter" ensures result >= 0 MPa { 16 * torque * (1 rad) / (pi * outer_dia ^ 3) }
+pub fn iso_shaft_torsional_shear(torque: Torque, outer_dia: Length) -> Stress require torque >= 0 Nm && outer_dia > 0 mm, "non-negative torque and positive shaft diameter" require result >= 0 MPa { 16 * torque * (1 rad) / (pi * outer_dia ^ 3) }
 
-pub fn iso_shaft_bending_stress(moment: Torque, outer_dia: Length) -> Stress requires moment >= 0 Nm && outer_dia > 0 mm, "non-negative moment and positive shaft diameter" ensures result >= 0 MPa { 32 * moment * (1 rad) / (pi * outer_dia ^ 3) }
+pub fn iso_shaft_bending_stress(moment: Torque, outer_dia: Length) -> Stress require moment >= 0 Nm && outer_dia > 0 mm, "non-negative moment and positive shaft diameter" require result >= 0 MPa { 32 * moment * (1 rad) / (pi * outer_dia ^ 3) }
 
-pub fn iso_shaft_hollow_polar_inertia(outer_dia: Length, inner_dia: Length) -> SecondMomentArea requires outer_dia > inner_dia && inner_dia >= 0 mm, "outer diameter must exceed inner diameter" ensures result > 0 mm^4 { pi * (outer_dia ^ 4 - inner_dia ^ 4) / 32 }
+pub fn iso_shaft_hollow_polar_inertia(outer_dia: Length, inner_dia: Length) -> SecondMomentArea require outer_dia > inner_dia && inner_dia >= 0 mm, "outer diameter must exceed inner diameter" require result > 0 mm^4 { pi * (outer_dia ^ 4 - inner_dia ^ 4) / 32 }
 
-pub fn iso_shaft_von_mises(sigma_b: Stress, tau_t: Stress) -> Stress requires sigma_b >= 0 MPa && tau_t >= 0 MPa, "non-negative stress magnitudes" ensures result >= 0 MPa { sqrt(sigma_b ^ 2 + 3 * tau_t ^ 2) }
+pub fn iso_shaft_von_mises(sigma_b: Stress, tau_t: Stress) -> Stress require sigma_b >= 0 MPa && tau_t >= 0 MPa, "non-negative stress magnitudes" require result >= 0 MPa { sqrt(sigma_b ^ 2 + 3 * tau_t ^ 2) }
 
-pub fn iso_shaft_von_mises_combined(moment: Torque, torque: Torque, outer_dia: Length, kt_bend: Ratio, kt_tors: Ratio) -> Stress requires moment >= 0 Nm && torque >= 0 Nm && outer_dia > 0 mm, "valid shaft loads and geometry" requires kt_bend >= 1.0 && kt_tors >= 1.0, "stress concentration factors at least unity" ensures result >= 0 MPa {
+pub fn iso_shaft_von_mises_combined(moment: Torque, torque: Torque, outer_dia: Length, kt_bend: Ratio, kt_tors: Ratio) -> Stress require moment >= 0 Nm && torque >= 0 Nm && outer_dia > 0 mm, "valid shaft loads and geometry" require kt_bend >= 1.0 && kt_tors >= 1.0, "stress concentration factors at least unity" require result >= 0 MPa {
     let sig_b: Stress = kt_bend * iso_shaft_bending_stress(moment, outer_dia)
     let tau_t: Stress = kt_tors * iso_shaft_torsional_shear(torque, outer_dia)
     iso_shaft_von_mises(sig_b, tau_t)
 }
 
-pub fn iso_shaft_angle_of_twist(torque: Torque, length: Length, shear_mod: Stress, outer_dia: Length) -> Angle requires torque >= 0 Nm && length > 0 mm && shear_mod > 0 GPa && outer_dia > 0 mm, "valid torsion stiffness parameters" ensures result >= 0 rad {
+pub fn iso_shaft_angle_of_twist(torque: Torque, length: Length, shear_mod: Stress, outer_dia: Length) -> Angle require torque >= 0 Nm && length > 0 mm && shear_mod > 0 GPa && outer_dia > 0 mm, "valid torsion stiffness parameters" require result >= 0 rad {
     let j_polar: SecondMomentArea = iso_shaft_hollow_polar_inertia(outer_dia, 0 mm)
     torque * length * (1 rad) ^ 2 / (shear_mod * j_polar)
 }
 
-pub fn iso_shaft_yield_safety(yield_stress: Stress, vm_stress: Stress) -> Ratio requires yield_stress > 0 MPa && vm_stress > 0 MPa, "positive stresses" ensures result > 0 { yield_stress / vm_stress }
+pub fn iso_shaft_yield_safety(yield_stress: Stress, vm_stress: Stress) -> Ratio require yield_stress > 0 MPa && vm_stress > 0 MPa, "positive stresses" require result > 0 { yield_stress / vm_stress }
 
-pub invariant iso_4156_diameters_ordered(module: Length, teeth: Count, pa: IsoSplinePressureAngle) per "ISO 4156-2:2021#6" { iso_4156_minor_dia_ext(module, teeth, pa) < iso_4156_pitch_dia(module, teeth) && iso_4156_pitch_dia(module, teeth) < iso_4156_major_dia_ext(module, teeth, pa) && iso_4156_minor_dia_int(module, teeth, pa) < iso_4156_pitch_dia(module, teeth) && iso_4156_pitch_dia(module, teeth) < iso_4156_major_dia_int(module, teeth, pa) }
+pub fn iso_4156_diameters_ordered(module: Length, teeth: Count, pa: IsoSplinePressureAngle) -> Bool per "ISO 4156-2:2021#6" { iso_4156_minor_dia_ext(module, teeth, pa) < iso_4156_pitch_dia(module, teeth) && iso_4156_pitch_dia(module, teeth) < iso_4156_major_dia_ext(module, teeth, pa) && iso_4156_minor_dia_int(module, teeth, pa) < iso_4156_pitch_dia(module, teeth) && iso_4156_pitch_dia(module, teeth) < iso_4156_major_dia_int(module, teeth, pa) }
 
-pub invariant iso_14_diameters_ordered(size: IsoStraightSplineSize) per "ISO 14:1982#Table-1" { iso_14_minor_dia(size) < iso_14_mean_dia(size) && iso_14_mean_dia(size) < iso_14_major_dia(size) }
+pub fn iso_14_diameters_ordered(size: IsoStraightSplineSize) -> Bool per "ISO 14:1982#Table-1" { iso_14_minor_dia(size) < iso_14_mean_dia(size) && iso_14_mean_dia(size) < iso_14_major_dia(size) }
 
-pub invariant iso_21940_grades_ordered() per "ISO 21940-11:2016#Table-1" { iso_21940_grade_velocity(.G0_4) < iso_21940_grade_velocity(.G1) && iso_21940_grade_velocity(.G1) < iso_21940_grade_velocity(.G2_5) && iso_21940_grade_velocity(.G2_5) < iso_21940_grade_velocity(.G6_3) && iso_21940_grade_velocity(.G6_3) < iso_21940_grade_velocity(.G16) && iso_21940_grade_velocity(.G16) < iso_21940_grade_velocity(.G40) }
+pub fn iso_21940_grades_ordered() -> Bool per "ISO 21940-11:2016#Table-1" { iso_21940_grade_velocity(.G0_4) < iso_21940_grade_velocity(.G1) && iso_21940_grade_velocity(.G1) < iso_21940_grade_velocity(.G2_5) && iso_21940_grade_velocity(.G2_5) < iso_21940_grade_velocity(.G6_3) && iso_21940_grade_velocity(.G6_3) < iso_21940_grade_velocity(.G16) && iso_21940_grade_velocity(.G16) < iso_21940_grade_velocity(.G40) }
 
-pub invariant iso_4156_module_bounds(module: Length) per "ISO 4156-1:2021#4" { iso_4156_module_valid(module) }
+pub fn iso_4156_module_bounds(module: Length) -> Bool per "ISO 4156-1:2021#4" { iso_4156_module_valid(module) }
 
-pub prop e_per_decreases_with_speed(omega: AngularVelocity in 300 rpm..6000 rpm) per "ISO 21940-11:2016#6" { iso_21940_permissible_e(.G6_3, 2 * omega) < iso_21940_permissible_e(.G6_3, omega) }
+test "e_per_decreases_with_speed" (omega: AngularVelocity in 300 rpm..6000 rpm) per "ISO 21940-11:2016#6" { iso_21940_permissible_e(.G6_3, 2 * omega) < iso_21940_permissible_e(.G6_3, omega) }
 
-pub prop spline_shear_grows_with_k_load(t: Torque in 50 Nm..2000 Nm) per "ISO 4156-1:2021#7" { iso_4156_tooth_shear_stress(t, 40 mm, 16, 3.8 mm, 40 mm, 1.5) > iso_4156_tooth_shear_stress(t, 40 mm, 16, 3.8 mm, 40 mm, 1.0) }
+test "spline_shear_grows_with_k_load" (t: Torque in 50 Nm..2000 Nm) per "ISO 4156-1:2021#7" { iso_4156_tooth_shear_stress(t, 40 mm, 16, 3.8 mm, 40 mm, 1.5) > iso_4156_tooth_shear_stress(t, 40 mm, 16, 3.8 mm, 40 mm, 1.0) }
 
-pub prop von_mises_at_least_bending(sig_b: Stress in 10 MPa..300 MPa, tau_t: Stress in 0 MPa..200 MPa) per "ISO 4156-1:2021#7" { iso_shaft_von_mises(sig_b, tau_t) >= sig_b }
+test "von_mises_at_least_bending" (sig_b: Stress in 10 MPa..300 MPa, tau_t: Stress in 0 MPa..200 MPa) per "ISO 4156-1:2021#7" { iso_shaft_von_mises(sig_b, tau_t) >= sig_b }
 
-pub prop twist_scales_with_length(len: Length in 50 mm..1000 mm) per "ISO 4156-1:2021#7" { iso_shaft_angle_of_twist(250 Nm, 2 * len, 80 GPa, 40 mm) > iso_shaft_angle_of_twist(250 Nm, len, 80 GPa, 40 mm) }
+test "twist_scales_with_length" (len: Length in 50 mm..1000 mm) per "ISO 4156-1:2021#7" { iso_shaft_angle_of_twist(250 Nm, 2 * len, 80 GPa, 40 mm) > iso_shaft_angle_of_twist(250 Nm, len, 80 GPa, 40 mm) }
 
-pub spec IsoShaftsSplinesSpec per "ISO 4156-1:2021#4" {
-    invariant iso_4156_module_valid(module) per "ISO 4156-1:2021#4", "involute spline module range"
-    invariant iso_21940_unbalance_ok(actual_e, grade, omega) per "ISO 21940-11:2016#6", "rotor residual unbalance limit"
-    invariant iso_shaft_yield_safety(yield_stress, vm_stress) >= 1.5 per "ISO 4156-1:2021#7", "combined bending-torsion safety floor"
+pub part IsoShaftsSplinesSpec(module: Length, actual_e: Length, grade: IsoBalanceGrade, omega: AngularVelocity, yield_stress: Stress, vm_stress: Stress) per "ISO 4156-1:2021#4" {
+    require iso_4156_module_valid(module) per "ISO 4156-1:2021#4", "involute spline module range"
+    require iso_21940_unbalance_ok(actual_e, grade, omega) per "ISO 21940-11:2016#6", "rotor residual unbalance limit"
+    require iso_shaft_yield_safety(yield_stress, vm_stress) >= 1.5 per "ISO 4156-1:2021#7", "combined bending-torsion safety floor"
 }

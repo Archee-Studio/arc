@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum OvervoltageCategory {
@@ -37,7 +35,7 @@ pub layer iec_60664_1_std: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn rated_impulse_voltage(v_nominal: Voltage, ov_cat: OvervoltageCategory) -> Voltage requires v_nominal >= 0 V, "nominal supply voltage must be non-negative" requires v_nominal <= 1000 V, "IEC 60664-1 Table F.1 covers up to 1000 V rms" ensures result >= 330 V { if v_nominal <= 50 V { match ov_cat {
+pub fn rated_impulse_voltage(v_nominal: Voltage, ov_cat: OvervoltageCategory) -> Voltage require v_nominal >= 0 V, "nominal supply voltage must be non-negative" require v_nominal <= 1000 V, "IEC 60664-1 Table F.1 covers up to 1000 V rms" require result >= 330 V { if v_nominal <= 50 V { match ov_cat {
     .CatI => 330 V
     .CatII => 500 V
     .CatIII => 800 V
@@ -69,9 +67,9 @@ pub fn rated_impulse_voltage(v_nominal: Voltage, ov_cat: OvervoltageCategory) ->
     .CatIV => 12000 V
 } } }
 
-pub fn altitude_correction_factor(altitude: Length) -> Ratio requires altitude >= 0 m, "altitude must be non-negative" requires altitude <= 7000 m, "IEC 60664-1 Table A.2 covers up to 7000 m" ensures result >= 1.0 { if altitude <= 2000 m { 1.0 } else if altitude <= 3000 m { 1.0 + 0.14 * ((altitude - 2000 m) / (1000 m)) } else if altitude <= 4000 m { 1.14 + 0.15 * ((altitude - 3000 m) / (1000 m)) } else if altitude <= 5000 m { 1.29 + 0.19 * ((altitude - 4000 m) / (1000 m)) } else if altitude <= 6000 m { 1.48 + 0.22 * ((altitude - 5000 m) / (1000 m)) } else { 1.70 + 0.27 * ((altitude - 6000 m) / (1000 m)) } }
+pub fn altitude_correction_factor(altitude: Length) -> Ratio require altitude >= 0 m, "altitude must be non-negative" require altitude <= 7000 m, "IEC 60664-1 Table A.2 covers up to 7000 m" require result >= 1.0 { if altitude <= 2000 m { 1.0 } else if altitude <= 3000 m { 1.0 + 0.14 * ((altitude - 2000 m) / (1000 m)) } else if altitude <= 4000 m { 1.14 + 0.15 * ((altitude - 3000 m) / (1000 m)) } else if altitude <= 5000 m { 1.29 + 0.19 * ((altitude - 4000 m) / (1000 m)) } else if altitude <= 6000 m { 1.48 + 0.22 * ((altitude - 5000 m) / (1000 m)) } else { 1.70 + 0.27 * ((altitude - 6000 m) / (1000 m)) } }
 
-pub fn min_air_clearance(v_impulse: Voltage, pollution: PollutionDegree) -> Length requires v_impulse >= 0 V, "impulse withstand voltage must be non-negative" ensures result >= 0.01 mm { if v_impulse <= 330 V { match pollution {
+pub fn min_air_clearance(v_impulse: Voltage, pollution: PollutionDegree) -> Length require v_impulse >= 0 V, "impulse withstand voltage must be non-negative" require result >= 0.01 mm { if v_impulse <= 330 V { match pollution {
     .PD1 => 0.01 mm
     .PD2 => 0.2 mm
     .PD3 => 0.8 mm
@@ -98,16 +96,16 @@ pub fn min_air_clearance(v_impulse: Voltage, pollution: PollutionDegree) -> Leng
     .PD4 => 1.6 mm
 } } else if v_impulse <= 4000 V { 3.0 mm } else if v_impulse <= 6000 V { 5.5 mm } else if v_impulse <= 8000 V { 8.0 mm } else if v_impulse <= 10000 V { 11.0 mm } else { 14.0 mm } }
 
-pub fn min_air_clearance_at_altitude(v_impulse: Voltage, pollution: PollutionDegree, altitude: Length) -> Length requires v_impulse >= 0 V, "impulse withstand voltage must be non-negative" requires altitude >= 0 m && altitude <= 7000 m, "altitude within Table A.2 bounds" ensures result >= min_air_clearance(v_impulse, pollution) { min_air_clearance(v_impulse, pollution) * altitude_correction_factor(altitude) }
+pub fn min_air_clearance_at_altitude(v_impulse: Voltage, pollution: PollutionDegree, altitude: Length) -> Length require v_impulse >= 0 V, "impulse withstand voltage must be non-negative" require altitude >= 0 m && altitude <= 7000 m, "altitude within Table A.2 bounds" require result >= min_air_clearance(v_impulse, pollution) { min_air_clearance(v_impulse, pollution) * altitude_correction_factor(altitude) }
 
-pub fn min_cti_rating(mat_group: MaterialGroup) -> Voltage ensures result >= 100 V { match mat_group {
+pub fn min_cti_rating(mat_group: MaterialGroup) -> Voltage require result >= 100 V { match mat_group {
     .GroupI => 600 V
     .GroupII => 400 V
     .GroupIIIa => 175 V
     .GroupIIIb => 100 V
 } }
 
-pub fn min_creepage_distance(v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) -> Length requires v_rms >= 0 V, "working rms voltage must be non-negative" requires v_rms <= 1000 V, "IEC 60664-1 Table F.5 base range up to 1000 V" ensures result >= 0.04 mm {
+pub fn min_creepage_distance(v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) -> Length require v_rms >= 0 V, "working rms voltage must be non-negative" require v_rms <= 1000 V, "IEC 60664-1 Table F.5 base range up to 1000 V" require result >= 0.04 mm {
     let base_pd2 = if v_rms <= 12.5 V { 0.09 mm } else if v_rms <= 25 V { 0.18 mm } else if v_rms <= 50 V { 0.6 mm } else if v_rms <= 100 V { 0.7 mm } else if v_rms <= 160 V { 0.8 mm } else if v_rms <= 250 V { 1.25 mm } else if v_rms <= 400 V { 2.0 mm } else if v_rms <= 630 V { 3.2 mm } else if v_rms <= 800 V { 4.0 mm } else { 5.0 mm }
     let pd_scaled = match pollution {
         .PD1 => base_pd2 * 0.45
@@ -124,50 +122,49 @@ pub fn min_creepage_distance(v_rms: Voltage, pollution: PollutionDegree, mat_gro
     pd_scaled * mat_factor
 }
 
-pub fn grade_clearance_multiplier(grade: InsulationGrade) -> Ratio ensures result >= 1.0 { match grade {
+pub fn grade_clearance_multiplier(grade: InsulationGrade) -> Ratio require result >= 1.0 { match grade {
     .Functional => 1.0
     .Basic => 1.0
     .Supplementary => 1.0
     .Reinforced => 2.0
 } }
 
-pub fn grade_creepage_multiplier(grade: InsulationGrade) -> Ratio ensures result >= 1.0 { match grade {
+pub fn grade_creepage_multiplier(grade: InsulationGrade) -> Ratio require result >= 1.0 { match grade {
     .Functional => 1.0
     .Basic => 1.0
     .Supplementary => 1.0
     .Reinforced => 2.0
 } }
 
-pub fn required_clearance(v_impulse: Voltage, pollution: PollutionDegree, altitude: Length, grade: InsulationGrade) -> Length requires v_impulse >= 0 V, "impulse withstand voltage must be non-negative" requires altitude >= 0 m && altitude <= 7000 m, "altitude within Table A.2 bounds" ensures result >= 0.01 mm { min_air_clearance_at_altitude(v_impulse, pollution, altitude) * grade_clearance_multiplier(grade) }
+pub fn required_clearance(v_impulse: Voltage, pollution: PollutionDegree, altitude: Length, grade: InsulationGrade) -> Length require v_impulse >= 0 V, "impulse withstand voltage must be non-negative" require altitude >= 0 m && altitude <= 7000 m, "altitude within Table A.2 bounds" require result >= 0.01 mm { min_air_clearance_at_altitude(v_impulse, pollution, altitude) * grade_clearance_multiplier(grade) }
 
-pub fn required_creepage(v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup, grade: InsulationGrade) -> Length requires v_rms >= 0 V && v_rms <= 1000 V, "working voltage within Table F.5 range" ensures result >= 0.04 mm { min_creepage_distance(v_rms, pollution, mat_group) * grade_creepage_multiplier(grade) }
+pub fn required_creepage(v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup, grade: InsulationGrade) -> Length require v_rms >= 0 V && v_rms <= 1000 V, "working voltage within Table F.5 range" require result >= 0.04 mm { min_creepage_distance(v_rms, pollution, mat_group) * grade_creepage_multiplier(grade) }
 
-pub invariant impulse_meets_category(rated_v_imp: Voltage, v_nominal: Voltage, ov_cat: OvervoltageCategory) per "IEC 60664-1:2020#Table-F.1" { rated_v_imp >= rated_impulse_voltage(v_nominal, ov_cat) }
+pub fn impulse_meets_category(rated_v_imp: Voltage, v_nominal: Voltage, ov_cat: OvervoltageCategory) -> Bool per "IEC 60664-1:2020#Table-F.1" { rated_v_imp >= rated_impulse_voltage(v_nominal, ov_cat) }
 
-pub invariant clearance_meets_iec_60664(clearance: Length, v_impulse: Voltage, pollution: PollutionDegree) per "IEC 60664-1:2020#Table-F.2" { clearance >= min_air_clearance(v_impulse, pollution) }
+pub fn clearance_meets_iec_60664(clearance: Length, v_impulse: Voltage, pollution: PollutionDegree) -> Bool per "IEC 60664-1:2020#Table-F.2" { clearance >= min_air_clearance(v_impulse, pollution) }
 
-pub invariant clearance_altitude_derated(clearance: Length, v_impulse: Voltage, pollution: PollutionDegree, altitude: Length) per "IEC 60664-1:2020#Table-A.2" { clearance >= min_air_clearance_at_altitude(v_impulse, pollution, altitude) }
+pub fn clearance_altitude_derated(clearance: Length, v_impulse: Voltage, pollution: PollutionDegree, altitude: Length) -> Bool per "IEC 60664-1:2020#Table-A.2" { clearance >= min_air_clearance_at_altitude(v_impulse, pollution, altitude) }
 
-pub invariant basic_insulation_clearance(clearance: Length, v_impulse: Voltage, pollution: PollutionDegree, altitude: Length) per "IEC 60664-1:2020#5.1.6" { clearance >= required_clearance(v_impulse, pollution, altitude, .Basic) }
+pub fn basic_insulation_clearance(clearance: Length, v_impulse: Voltage, pollution: PollutionDegree, altitude: Length) -> Bool per "IEC 60664-1:2020#5.1.6" { clearance >= required_clearance(v_impulse, pollution, altitude, .Basic) }
 
-pub invariant reinforced_insulation_clearance_2x(clearance: Length, v_impulse: Voltage, pollution: PollutionDegree, altitude: Length) per "IEC 60664-1:2020#5.1.6" { clearance >= 2.0 * required_clearance(v_impulse, pollution, altitude, .Basic) }
+pub fn reinforced_insulation_clearance_2x(clearance: Length, v_impulse: Voltage, pollution: PollutionDegree, altitude: Length) -> Bool per "IEC 60664-1:2020#5.1.6" { clearance >= 2.0 * required_clearance(v_impulse, pollution, altitude, .Basic) }
 
-pub invariant creepage_meets_iec_60664(creepage: Length, v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) per "IEC 60664-1:2020#Table-F.5" { creepage >= min_creepage_distance(v_rms, pollution, mat_group) }
+pub fn creepage_meets_iec_60664(creepage: Length, v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) -> Bool per "IEC 60664-1:2020#Table-F.5" { creepage >= min_creepage_distance(v_rms, pollution, mat_group) }
 
-pub invariant reinforced_insulation_creepage_2x(creepage: Length, v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) per "IEC 60664-1:2020#5.2.4" { creepage >= 2.0 * required_creepage(v_rms, pollution, mat_group, .Basic) }
+pub fn reinforced_insulation_creepage_2x(creepage: Length, v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) -> Bool per "IEC 60664-1:2020#5.2.4" { creepage >= 2.0 * required_creepage(v_rms, pollution, mat_group, .Basic) }
 
-pub invariant material_cti_valid(cti: Voltage, mat_group: MaterialGroup) per "IEC 60664-1:2020#4.8.1.3" { cti >= min_cti_rating(mat_group) }
+pub fn material_cti_valid(cti: Voltage, mat_group: MaterialGroup) -> Bool per "IEC 60664-1:2020#4.8.1.3" { cti >= min_cti_rating(mat_group) }
 
-pub prop reinforced_doubles_clearance(v_imp: Voltage in 330 V..8000 V, alt: Length in 0 m..5000 m) { required_clearance(v_imp, .PD2, alt, .Reinforced) >= 2.0 * required_clearance(v_imp, .PD2, alt, .Basic) }
+test "reinforced_doubles_clearance" (v_imp: Voltage in 330 V..8000 V, alt: Length in 0 m..5000 m) { required_clearance(v_imp, .PD2, alt, .Reinforced) >= 2.0 * required_clearance(v_imp, .PD2, alt, .Basic) }
 
-pub prop reinforced_doubles_creepage(v_rms: Voltage in 12 V..630 V) { required_creepage(v_rms, .PD2, .GroupIIIa, .Reinforced) >= 2.0 * required_creepage(v_rms, .PD2, .GroupIIIa, .Basic) }
+test "reinforced_doubles_creepage" (v_rms: Voltage in 12 V..630 V) { required_creepage(v_rms, .PD2, .GroupIIIa, .Reinforced) >= 2.0 * required_creepage(v_rms, .PD2, .GroupIIIa, .Basic) }
 
-pub prop altitude_factor_monotonic(alt: Length in 0 m..5000 m) { altitude_correction_factor(alt + 500 m) >= altitude_correction_factor(alt) }
+test "altitude_factor_monotonic" (alt: Length in 0 m..5000 m) { altitude_correction_factor(alt + 500 m) >= altitude_correction_factor(alt) }
 
-pub spec Iec60664InsulationSpec per "IEC 60664-1:2020#5.1" {
-    per iec_60664_1_std.clause("5.1")
-    invariant air_clearance >= 1.5 mm per "IEC 60664-1:2020#Table-F.2", "2.5 kV impulse PD2 minimum clearance"
-    invariant alt_factor >= 1.0 per "IEC 60664-1:2020#Table-A.2", "altitude correction above 2000 m"
-    invariant creepage_pd2 >= 2.5 mm per "IEC 60664-1:2020#Table-F.5", "250 V rms PD2 Group IIIa creepage"
-    invariant reinforced_ratio >= 2.0 per "IEC 60664-1:2020#5.2.4", "reinforced insulation doubles basic creepage"
+pub part Iec60664InsulationSpec(air_clearance: Length, alt_factor: Ratio, creepage_pd2: Length, reinforced_ratio: Ratio) per "IEC 60664-1:2020#5.1" {
+    require air_clearance >= 1.5 mm per "IEC 60664-1:2020#Table-F.2", "2.5 kV impulse PD2 minimum clearance"
+    require alt_factor >= 1.0 per "IEC 60664-1:2020#Table-A.2", "altitude correction above 2000 m"
+    require creepage_pd2 >= 2.5 mm per "IEC 60664-1:2020#Table-F.5", "250 V rms PD2 Group IIIa creepage"
+    require reinforced_ratio >= 2.0 per "IEC 60664-1:2020#5.2.4", "reinforced insulation doubles basic creepage"
 }

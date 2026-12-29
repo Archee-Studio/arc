@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use arc_compiler::prove::{Interval, ProofConfig, ProofExpr, ProofOutcome, export_lean4, prove_bound_with_report};
-use arc_compiler::syntax::{BinaryOp, Expr, File, ItemKind, PropDecl, UnaryOp, UnitExp, UnitExpr, UnitOp};
+use arc_compiler::syntax::{BinaryOp, Expr, File, ItemKind, Stmt, TestDecl, UnaryOp, UnitExp, UnitExpr, UnitOp};
 use arc_sys::fs::Fs;
 use arc_kernel::units::{Dims, Quantity, parse_unit};
 
@@ -106,10 +106,11 @@ fn lower_arith(expr: &Expr, vars: &BTreeMap<String, (usize, Dims)>) -> Result<(P
     }
 }
 
-fn lower_prop(p: &PropDecl) -> Result<Lowered, String> {
+fn lower_prop(p: &TestDecl) -> Result<Lowered, String> {
     let (mut names, mut bounds, mut map) = (Vec::with_capacity(p.params.len()), Vec::with_capacity(p.params.len()), BTreeMap::new());
     for (idx, param) in p.params.iter().enumerate() {
-        let Some(mut dom) = param.domain.as_ref() else { return Err(format!("unbounded `{}`", param.name)); };
+        let Some(domain) = param.domain.as_ref() else { return Err(format!("unbounded `{}`", param.name)); };
+        let mut dom = domain;
         while let Expr::Paren { inner, .. } = dom { dom = inner.as_ref(); }
         let Expr::Range { start, end, .. } = dom else { return Err(format!("unsupported domain `{}`", param.name)); };
         let (lo, hi) = (qty(start)?, qty(end)?);
@@ -120,7 +121,8 @@ fn lower_prop(p: &PropDecl) -> Result<Lowered, String> {
         bounds.push(iv);
         let _ = map.insert(param.name.clone(), (idx, dim));
     }
-    let mut body = &p.body;
+    let [Stmt::Expr { expr, .. } | Stmt::Require { expr, .. }] = p.body.as_slice() else { return Err("body is not one rule".to_owned()); };
+    let mut body = expr;
     loop {
         match body {
             Expr::Paren { inner, .. } | Expr::Origin { expr: inner, .. } => body = inner.as_ref(),
@@ -143,7 +145,7 @@ fn lower_prop(p: &PropDecl) -> Result<Lowered, String> {
 pub(crate) fn prove_prop(
     fs: &mut dyn Fs,
     file: &str,
-    p: &PropDecl,
+    p: &TestDecl,
     export_lean: Option<&str>,
     lean_files: &mut Vec<String>,
 ) -> Result<PropRow, DriveError> {
@@ -170,9 +172,9 @@ pub(crate) fn prove_prop(
     Ok(row(outcome, rep.boxes_checked, reason))
 }
 
-pub(crate) fn props(file: &File) -> impl Iterator<Item = &PropDecl> {
+pub(crate) fn props(file: &File) -> impl Iterator<Item = &TestDecl> {
     file.items.iter().filter_map(|item| match &item.kind {
-        ItemKind::Prop(p) => Some(p),
+        ItemKind::Test(p) if !p.params.is_empty() => Some(p),
         _ => None,
     })
 }

@@ -35,7 +35,7 @@ pub fn cmd_new(
         }
         let ws_path = join_path(path, "workspace.arcl");
         let ws = format!(
-            "arcl 0.1.0\n\nworkspace {ws_ident} {{\n    name: {pkg_lit},\n    version: \"0.1.0\",\n    grants: [],\n    members: [\"core\"],\n}}\n"
+            "workspace {ws_ident} {{\n    name: {pkg_lit},\n    version: \"0.1.0\",\n    grants: [],\n    members: [\"core\"],\n}}\n"
         );
         fs.write_atomic(&ws_path, ws.as_bytes())?;
         created.push(ws_path);
@@ -43,9 +43,9 @@ pub fn cmd_new(
         let pkg_path = join_path(&pkg_dir, "package.arcl");
         let src_path = join_path(&pkg_dir, "lib.arcl");
         let manifest = format!(
-            "arcl 0.1.0\n\npackage {{\n    name: {core_lit},\n    version: \"0.1.0\",\n    grants: [],\n    deps: [],\n}}\n"
+            "package {{\n    name: {core_lit},\n    version: \"0.1.0\",\n    grants: [],\n    deps: [],\n}}\n"
         );
-        let src = "arcl 0.1.0\n\npub type WallThickness = Length where self >= 1.0 mm\n";
+        let src = "pub type WallThickness = Length require self >= 1.0 mm\n";
         fs.write_atomic(&pkg_path, manifest.as_bytes())?;
         fs.write_atomic(&src_path, src.as_bytes())?;
         created.push(pkg_path);
@@ -53,16 +53,16 @@ pub fn cmd_new(
     } else {
         let pkg_path = join_path(path, "package.arcl");
         let manifest = format!(
-            "arcl 0.1.0\n\npackage {{\n    name: {pkg_lit},\n    version: \"0.1.0\",\n    grants: [],\n    deps: [],\n}}\n"
+            "package {{\n    name: {pkg_lit},\n    version: \"0.1.0\",\n    grants: [],\n    deps: [],\n}}\n"
         );
         fs.write_atomic(&pkg_path, manifest.as_bytes())?;
         created.push(pkg_path);
         let src_name = if lib { "lib.arcl".to_owned() } else { format!("{pkg}.arcl") };
         let src_path = join_path(path, &src_name);
         let src = if lib {
-            "arcl 0.1.0\n\npub type wall_thickness = length\n\npub fn hoop_ratio(p: pressure, r: length, t: length) -> pressure {\n    p * r / t\n}\n".to_owned()
+            "pub type wall_thickness = length\n\npub fn hoop_ratio(p: pressure, r: length, t: length) -> pressure {\n    p * r / t\n}\n".to_owned()
         } else {
-            "arcl 0.1.0\n\npub part Housing(\n    wall: length = 4 mm given \"initial wall target\",\n    outer_dia: length = 80 mm given \"envelope limit\",\n) {\n    invariant wall >= 2 mm, \"minimum wall thickness\"\n    invariant outer_dia > 2 * wall, \"positive inner bore\"\n}\n".to_owned()
+            "pub part Housing(\n    wall: length = 4 mm per given(\"initial wall target\"),\n    outer_dia: length = 80 mm per given(\"envelope limit\"),\n) {\n    require wall >= 2 mm, \"minimum wall thickness\"\n    require outer_dia > 2 * wall, \"positive inner bore\"\n}\n".to_owned()
         };
         fs.write_atomic(&src_path, src.as_bytes())?;
         created.push(src_path);

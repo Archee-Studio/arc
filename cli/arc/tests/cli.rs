@@ -38,9 +38,7 @@ fn help_and_version() {
 #[test]
 fn check_turbopump_human_and_json() {
     let mut mem = MemFs::new();
-    let stage = r#"arcl 0.1.0
-
-pub port FluidIn {
+    let stage = r#"pub port FluidIn {
     domain: Fluid,
     dir: In,
     effort: Pressure,
@@ -58,7 +56,7 @@ pub part turbopump_stage(mdot: MassFlow, head: Pressure) {
     port inlet: FluidIn
     port outlet: FluidOut
     let clearance: Length = 0.25 mm per "ISO 286-2:2010#Table-1"
-    eq head == head
+    require head == head
 }
 "#;
     mem.write_atomic("stage.arcl", stage.as_bytes()).unwrap_or(());
@@ -92,7 +90,7 @@ fn fmt_check_and_lint_on_memfs() {
     assert_eq!(lint.exit_code, EXIT_OK, "stderr: {}", lint.stderr);
     assert!(lint.stdout.contains("\"ok\":true"));
 
-    fs.write_atomic("messy.arcl", b"pub part Box(w:Length=2mm){invariant w>1mm}\n").unwrap_or(());
+    fs.write_atomic("messy.arcl", b"pub part Box(w:Length=2mm){require w>1mm}\n").unwrap_or(());
     let drift = run_cli(&args(&["fmt", "messy.arcl", "--check"]), &mut fs);
     assert_eq!(drift.exit_code, EXIT_FAIL);
 }
@@ -100,11 +98,10 @@ fn fmt_check_and_lint_on_memfs() {
 #[test]
 fn map_show_and_guide() {
     let mut mem = MemFs::new();
-    let pump_src = r#"arcl 0.1.0
-pub part LoxTurbopump(delta_p: Pressure = 14 MPa assumed "seal differential") {
+    let pump_src = r#"pub part LoxTurbopump(delta_p: Pressure = 14 MPa per assumed("seal differential")) {
     port suction: Duct
     port discharge: Duct
-    invariant delta_p > 0 MPa, "positive"
+    require delta_p > 0 MPa, "positive"
 }
 "#;
     mem.write_atomic("pump.arcl", pump_src.as_bytes()).unwrap_or(());
@@ -139,7 +136,7 @@ pub part LoxTurbopump(delta_p: Pressure = 14 MPa assumed "seal differential") {
 #[test]
 fn build_emits_into_memfs() {
     let mut fs = MemFs::new();
-    let src = "arcl 0.1.0\n\npub part Housing(wall: length = 4 mm given \"spec\") {\n    invariant wall >= 2 mm, \"min wall\"\n}\n";
+    let src = "pub part Housing(wall: length = 4 mm per given(\"spec\")) {\n    require wall >= 2 mm, \"min wall\"\n}\n";
     fs.write_atomic("housing.arcl", src.as_bytes()).unwrap_or(());
 
     let out = run_cli(
@@ -158,7 +155,7 @@ fn build_emits_into_memfs() {
 #[test]
 fn import_export_and_rewrite_flow() {
     let mut fs = MemFs::new();
-    let src = "arcl 0.1.0\n\npub part Seal(d: Length = 40 mm per \"ISO 286-2#Table-1\") {\n    invariant d >= 20 mm, \"min bore\"\n}\n";
+    let src = "pub part Seal(d: Length = 40 mm per \"ISO 286-2#Table-1\") {\n    require d >= 20 mm, \"min bore\"\n}\n";
     fs.write_atomic("seal.arcl", src.as_bytes()).unwrap_or(());
 
     let dry = run_cli(
@@ -196,12 +193,12 @@ fn import_export_and_rewrite_flow() {
 #[test]
 fn exit_codes_for_bad_units_and_usage() {
     let mut fs = MemFs::new();
-    let bad = "arcl 0.1.0\n\npub part Bad() {\n    let x: length = 10 s\n}\n";
+    let bad = "pub part Bad() {\n    let x: length = 10 s\n}\n";
     fs.write_atomic("bad.arcl", bad.as_bytes()).unwrap_or(());
     let fail = run_cli(&args(&["check", "bad.arcl"]), &mut fs);
     assert_eq!(fail.exit_code, EXIT_FAIL, "stdout: {} stderr: {}", fail.stdout, fail.stderr);
 
-    let bogus = "arcl 0.1.0\n\npub part Bogus() {\n    let x: length = 99 FooBogus\n}\n";
+    let bogus = "pub part Bogus() {\n    let x: length = 99 FooBogus\n}\n";
     fs.write_atomic("bogus.arcl", bogus.as_bytes()).unwrap_or(());
     let bogus_fail = run_cli(&args(&["check", "bogus.arcl"]), &mut fs);
     assert_eq!(bogus_fail.exit_code, EXIT_FAIL, "stdout: {} stderr: {}", bogus_fail.stdout, bogus_fail.stderr);
@@ -232,41 +229,36 @@ fn exit_codes_for_bad_units_and_usage() {
 #[test]
 fn map_show_all_decls_and_per_provenance() {
     let mut fs = MemFs::new();
-    let src = r#"arcl 0.1.0
-
-pub type Wall = Length where self >= 2 mm
-pub unit bar = 100 kPa
+    let src = r#"pub type Wall = Length require self >= 2 mm
+pub type bar = 100 kPa
 pub enum Mode { A, B }
 pub trait Env { temp: Temp }
 pub layer Cryo: Env { temp = 90 K }
 pub port Duct { effort: Pressure, flow: MassFlow }
 pub fn area(r: Length) -> Area { r * r }
-pub invariant wall_ok(w: Length) assumed "draft" { w >= 2 mm }
-pub prop positive(w: Length in 1 mm..10 mm) per "ISO 286-2:2010#Table-1" { w > 0 mm }
-pub spec MySpec per ["NASA-STD-5012B:2019#4.2", "ISO 286-2:2010#Table-1"] {
-    invariant w >= 2 mm assumed "tbd", "min wall"
+pub fn wall_ok(w: Length) -> Bool per assumed("draft") { w >= 2 mm }
+test "positive" (w: Length in 1 mm..10 mm) per "ISO 286-2:2010#Table-1" { w > 0 mm }
+pub part MySpec(w: Length) per ["NASA-STD-5012B:2019#4.2", "ISO 286-2:2010#Table-1"] {
+    require w >= 2 mm per assumed("tbd"), "min wall"
 }
 /// Nested fixture part.
-pub part Nested(x: Length = 4 mm given "spec", flag: bool = true) {
-    case nominal {
-        @tag("case")
-        port p_case: Duct
-        let c: Length = 2 mm assumed "case_guess"
-    }
+pub part Nested(x: Length = 4 mm per given("spec"), flag: bool = true) {
+    port p_case: Duct
+    let c: Length = 2 mm per assumed("draft")
     if flag {
         port p_in: Duct
-        let t: Length = 2 mm assumed "guess"
-        invariant t >= 1 mm assumed "inv_guess", "check"
+        let t: Length = 2 mm per assumed("guess")
+        require t >= 1 mm per assumed("inv_guess"), "check"
     } else {
         port p_alt: Duct
     }
 }
-pub part Clean(y: Length = 4 mm given "clean") {
-    let z: Length = 2 mm given "clean"
+pub part Clean(y: Length = 4 mm per given("clean")) {
+    let z: Length = 2 mm per given("clean")
 }
 test "smoke" {
-    let a = 1 mm assumed "temp"
-    invariant a > 0 mm, "ok"
+    let a = 1 mm per assumed("temp")
+    require a > 0 mm, "ok"
 }
 "#;
     fs.write_atomic("all.arcl", src.as_bytes()).unwrap_or(());
@@ -274,8 +266,8 @@ test "smoke" {
     let map = run_cli(&args(&["show", "all.arcl"]), &mut fs);
     assert_eq!(map.exit_code, EXIT_OK, "stderr: {}", map.stderr);
     for decl in [
-        "type Wall", "unit bar", "enum Mode", "trait Env", "layer Cryo", "port Duct", "fn area",
-        "invariant wall_ok", "prop positive", "spec MySpec", "part Nested", "test smoke",
+        "type Wall", "type bar", "enum Mode", "trait Env", "layer Cryo", "port Duct", "fn area",
+        "fn wall_ok", "test positive", "part MySpec", "part Nested", "test smoke",
     ] {
         assert!(map.stdout.contains(decl), "missing `{decl}` in: {}", map.stdout);
     }
@@ -284,15 +276,15 @@ test "smoke" {
     assert!(map.stdout.contains("Nested.p_in:Duct"));
     assert!(map.stdout.contains("Nested.p_alt:Duct"));
     assert!(map.stdout.contains("Nested.t"));
-    assert!(map.stdout.contains("Nested.invariant"));
-    assert!(map.stdout.contains("MySpec.invariant"));
-    assert!(map.stdout.contains("invariant wall_ok"));
+    assert!(map.stdout.contains("Nested.require"));
+    assert!(map.stdout.contains("MySpec.require"));
+    assert!(map.stdout.contains("assumptions: fn wall_ok, "));
     assert!(map.stdout.contains("smoke.a"));
 
     for (sym, kind) in [
-        ("Wall", "type"), ("bar", "unit"), ("Mode", "enum"), ("Env", "trait"), ("Cryo", "layer"),
-        ("Duct", "port"), ("area", "fn"), ("wall_ok", "invariant"), ("positive", "prop"),
-        ("MySpec", "spec"), ("Nested", "part"), ("smoke", "test"),
+        ("Wall", "type"), ("bar", "type"), ("Mode", "enum"), ("Env", "trait"), ("Cryo", "layer"),
+        ("Duct", "port"), ("area", "fn"), ("wall_ok", "fn"), ("positive", "test"),
+        ("MySpec", "part"), ("Nested", "part"), ("smoke", "test"),
     ] {
         let shown = run_cli(&args(&["show", sym, "all.arcl", "--json"]), &mut fs);
         assert_eq!(shown.exit_code, EXIT_OK, "show {sym} stderr: {}", shown.stderr);
@@ -329,11 +321,8 @@ fn guides_json_escape_import_and_pkg() {
     }
     let syn = run_cli(&args(&["guide", "syntax"]), &mut fs).stdout;
     for kw in [
-        "arcl", "use", "as", "pub", "package", "workspace", "part", "port", "fn", "type",
-        "enum", "trait", "layer", "unit", "let", "solve", "eq", "rel", "connect", "join",
-        "invariant", "prop", "spec", "test", "requires", "ensures", "needs", "provide", "if",
-        "else", "match", "for", "in", "where", "self", "case", "forall", "exists", "minimize",
-        "maximize", "given", "measured", "assumed", "per", "true", "false",
+        "use", "pub", "part", "port", "fn", "type", "enum", "trait", "layer", "let", "join", "require",
+        "needs", "provide", "test", "if", "else", "match", "for", "in", "self", "per", "true", "false",
     ] {
         assert!(syn.contains(kw), "syntax guide missing kw `{kw}`");
     }
@@ -352,12 +341,12 @@ fn guides_json_escape_import_and_pkg() {
     assert!(cli_g.contains("arc-dev gen-sig") && cli_g.contains("--docs"));
 
     let tricky = "a\"b\\c\nd.arcl";
-    fs.write_atomic(tricky, b"arcl 0.1.0\n\npub part X() {\n    let y: Length = 1 s\n}\n").unwrap_or(());
+    fs.write_atomic(tricky, b"pub part X() {\n    let y: Length = 1 s\n}\n").unwrap_or(());
     let j = run_cli(&args(&["check", tricky, "--json"]), &mut fs);
     assert_eq!(j.exit_code, EXIT_FAIL);
     assert!(j.stdout.contains("a\\\"b\\\\c\\nd.arcl"), "bad json escape: {}", j.stdout);
 
-    let seal = "arcl 0.1.0\n\npub part S() {\n    let d: Length = 10 mm given \"ok\"\n}\n";
+    let seal = "pub part S() {\n    let d: Length = 10 mm per given(\"ok\")\n}\n";
     fs.write_atomic("my-part.arcl", seal.as_bytes()).unwrap_or(());
     let exp = run_cli(&args(&["build", "my-part.arcl", "--emit", "STEP", "--into", "my-part.step"]), &mut fs);
     assert_eq!(exp.exit_code, EXIT_OK, "stderr: {}", exp.stderr);
@@ -366,7 +355,7 @@ fn guides_json_escape_import_and_pkg() {
     let chk = run_cli(&args(&["check", "my_part_in.arcl"]), &mut fs);
     assert_eq!(chk.exit_code, EXIT_OK, "stderr: {}", chk.stderr);
 
-    let manifest = "arcl 0.1.0\n\npackage {\n    display_name = \"fake\",\n    name = \"real_pkg\",\n    version = \"0.2.0\",\n    deps = [\"std\"],\n}\n";
+    let manifest = "package {\n    display_name = \"fake\",\n    name = \"real_pkg\",\n    version = \"0.2.0\",\n    deps = [\"std\"],\n}\n";
     fs.write_atomic("ws/package.arcl", manifest.as_bytes()).unwrap_or(());
     let info = run_cli(&args(&["pkg", "info", "ws", "--json"]), &mut fs);
     assert_eq!(info.exit_code, EXIT_OK, "stderr: {}", info.stderr);
@@ -380,7 +369,7 @@ fn guides_json_escape_import_and_pkg() {
 #[test]
 fn map_docs_human_and_json() {
     let mut fs = MemFs::new();
-    let src = "//! First doc line.\n//! Second doc line.\narcl 0.1.0\n\npub part P() {\n    let x = 1 mm\n}\n";
+    let src = "//! First doc line.\n//! Second doc line.\npub part P() {\n    let x = 1 mm\n}\n";
     fs.write_atomic("mod.arcl", src.as_bytes()).unwrap_or(());
 
     let human = run_cli(&args(&["show", "--docs", "mod.arcl"]), &mut fs);
@@ -418,7 +407,7 @@ fn old_commands_exit_2_and_name_the_new_one() {
 #[test]
 fn build_takes_air_and_guide_takes_the_agent_pages() {
     let mut fs = MemFs::new();
-    assert!(fs.write_atomic("a.arcl", b"arcl 0.1.0\npub part A() {}\n").is_ok());
+    assert!(fs.write_atomic("a.arcl", b"pub part A() {}\n").is_ok());
     let air = run_cli(&args(&["build", "a.arcl", "--emit", "air", "-o", "out.air"]), &mut fs);
     assert_eq!(air.exit_code, EXIT_OK, "stderr: {}", air.stderr);
     assert!(fs.read("out.air").is_ok());
@@ -430,7 +419,7 @@ fn build_takes_air_and_guide_takes_the_agent_pages() {
 #[test]
 fn release_refuses_a_bad_sheet_and_build_only_warns() {
     let mut fs = MemFs::new();
-    let src = "arcl 0.1.0\npub part A(wall: length = 4 mm assumed \"guess\") {}\n";
+    let src = "pub part A(wall: length = 4 mm per assumed(\"guess\")) {}\n";
     assert!(fs.write_atomic("a.arcl", src.as_bytes()).is_ok());
     let strict = run_cli(&args(&["check", "a.arcl", "--strict-release"]), &mut fs);
     assert_eq!(strict.exit_code, EXIT_FAIL, "{}", strict.stdout);

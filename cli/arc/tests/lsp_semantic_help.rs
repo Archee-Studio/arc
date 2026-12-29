@@ -12,11 +12,10 @@ fn find_line_col(src: &str, needle: &str) -> Option<(u32, u32)> {
 
 #[test]
 fn hover_on_per_norm_citation_returns_structured_card() {
-    let src = r#"arcl 0.1.0
-pub part Gear(
+    let src = r#"pub part Gear(
     sigma_lim: Pressure = 320 MPa per "ISO 6336-3:2019#5",
 ) {
-    invariant sigma_lim > 0 MPa, "positive"
+    require sigma_lim > 0 MPa, "positive"
 }
 "#;
     let uri = "file:///gear.arcl";
@@ -62,12 +61,11 @@ pub part Gear(
 
 #[test]
 fn hover_on_per_keyword_and_multi_citations_works() {
-    let src = r#"arcl 0.1.0
-pub part Bolt(
+    let src = r#"pub part Bolt(
     d: Length = 12 mm per "ISO 4014:2011#4",
     tol: Length = 0.05 mm per ["ISO 286-2:2010#Table-1", "ISO 6336-3:2019#5"],
 ) {
-    invariant d > 0 mm && tol > 0 mm
+    require d > 0 mm && tol > 0 mm
 }
 "#;
     let uri = "file:///multi_per.arcl";
@@ -101,15 +99,14 @@ pub part Bolt(
 
 #[test]
 fn invalid_per_norm_ref_emits_diagnostic_and_error_hover() {
-    let src = r#"arcl 0.1.0
-pub part Bad(x: Length = 1 mm per "not-a-valid-norm") {
-    invariant x > 0 mm
+    let src = r#"pub part Bad(x: Length = 1 mm per "not-a-valid-norm") {
+    require x > 0 mm
 }
 "#;
     let uri = "file:///bad_per.arcl";
     let mut server = LspServer::new();
     let open_msg = format!(
-        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"arcl","version":1,"text":"arcl 0.1.0\npub part Bad(x: Length = 1 mm per \"not-a-valid-norm\") {{\n    invariant x > 0 mm\n}}\n"}}}}}}"#
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"arcl","version":1,"text":"pub part Bad(x: Length = 1 mm per \"not-a-valid-norm\") {{\n    require x > 0 mm\n}}\n"}}}}}}"#
     );
     let _ = server.dispatch_message(&open_msg);
     let notes = server.take_notifications();
@@ -138,8 +135,7 @@ pub part Bad(x: Length = 1 mm per "not-a-valid-norm") {
 
 #[test]
 fn hover_on_cad_hints_returns_iso_drafting_docs_only_inside_cad() {
-    let src = r#"arcl 0.1.0
-pub part GearBearing() {
+    let src = r#"pub part GearBearing() {
     cad = Cad {
         whole: true,
         slant: 16.2 deg,
@@ -200,7 +196,6 @@ pub part Other() {
 #[test]
 fn completion_for_std_parts_and_cad_hints_is_sorted() {
     let src = concat!(
-        "arcl 0.1.0\n",
         "use std/\n",
         "use std/mcad/\n",
         "use std/mcad/b\n",
@@ -216,7 +211,7 @@ fn completion_for_std_parts_and_cad_hints_is_sorted() {
     let mut server = LspServer::new();
     let _ = server.docs_mut().open(uri, 1, src);
 
-    let root_items = server.complete_at(uri, 2, 9);
+    let root_items = server.complete_at(uri, 1, 9);
     assert!(matches!(
         root_items,
         Ok(ref list)
@@ -245,7 +240,7 @@ fn completion_for_std_parts_and_cad_hints_is_sorted() {
         "washer",
         "worm",
     ];
-    let parts_items = server.complete_at(uri, 3, 14);
+    let parts_items = server.complete_at(uri, 2, 14);
     assert!(matches!(
         parts_items,
         Ok(ref list)
@@ -253,14 +248,14 @@ fn completion_for_std_parts_and_cad_hints_is_sorted() {
                 && list.len() == STD_MCAD_MODULES.len()
     ));
 
-    let filtered_parts = server.complete_at(uri, 4, 15);
+    let filtered_parts = server.complete_at(uri, 3, 15);
     assert!(matches!(
         filtered_parts,
         Ok(ref list)
             if list.iter().map(|i| i.label.as_str()).collect::<Vec<_>>() == vec!["bearing", "belt", "bolt"]
     ));
 
-    let paper_items = server.complete_at(uri, 5, 15);
+    let paper_items = server.complete_at(uri, 4, 15);
     assert!(matches!(
         paper_items,
         Ok(ref list) if list.iter().map(|i| i.label.as_str()).collect::<Vec<_>>() == vec!["sheet"]
@@ -279,7 +274,7 @@ fn completion_for_std_parts_and_cad_hints_is_sorted() {
         .unwrap_or_default();
     assert_eq!(labels, expected_parts);
 
-    let cad_all = server.complete_at(uri, 8, 9);
+    let cad_all = server.complete_at(uri, 7, 9);
     assert!(matches!(
         cad_all,
         Ok(ref list) if list.len() == CAD_HINTS.len()
@@ -289,7 +284,7 @@ fn completion_for_std_parts_and_cad_hints_is_sorted() {
             })
     ));
 
-    let cad_sl = server.complete_at(uri, 9, 11);
+    let cad_sl = server.complete_at(uri, 8, 11);
     assert!(matches!(
         cad_sl,
         Ok(ref list)
@@ -302,16 +297,15 @@ fn definition_resolves_local_symbol_and_open_std_module() {
     let bolt_uri = "file:///repo/std/mcad/bolt.arcl";
     let asm_uri = "file:///repo/asm.arcl";
     let asm_src = concat!(
-        "arcl 0.1.0\n",
         "use std/mcad/bolt\n",
         "pub part Flange() { let wall: Length = 4 mm }\n",
         "pub part Top() { let f = Flange() }\n",
     );
     let mut server = LspServer::new();
-    let _ = server.docs_mut().open(bolt_uri, 1, "arcl 0.1.0\n");
+    let _ = server.docs_mut().open(bolt_uri, 1, "");
     let _ = server.docs_mut().open(asm_uri, 1, asm_src);
 
-    let std_def = server.definition_at(asm_uri, 2, 16);
+    let std_def = server.definition_at(asm_uri, 1, 16);
     assert!(matches!(
         std_def,
         Ok(Some(ref loc)) if loc.uri == bolt_uri
@@ -340,5 +334,5 @@ fn definition_resolves_local_symbol_and_open_std_module() {
         .and_then(|r| r.get("start"))
         .and_then(|s| s.get_i64("line"));
     assert_eq!(target_uri, Some(asm_uri));
-    assert_eq!(target_line, Some(2));
+    assert_eq!(target_line, Some(1));
 }

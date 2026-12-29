@@ -128,23 +128,32 @@ pub(crate) fn validate_settled_origin(origin: &str) -> Result<String, RewriteErr
         }
         return Ok(trimmed.to_owned());
     }
+    if kw.kind == TokenKind::Per
+        && let [_, word, open, text, close] = non_trivia.as_slice()
+        && word.kind == TokenKind::Ident
+        && open.kind == TokenKind::LParen
+        && text.kind == TokenKind::Str
+        && close.kind == TokenKind::RParen
+        && matches!(word.span.slice(trimmed), "given" | "measured")
+    {
+        return Ok(trimmed.to_owned());
+    }
     if non_trivia.len() != 2 || second.kind != TokenKind::Str {
         return Err(RewriteError::InvalidOrigin {
             origin: origin.to_owned(),
             reason:
-                "settled origin must be `given \"...\"`, `measured \"...\"`, `per \"...\"`, or `per [\"...\"]`"
+                "settled origin must be `per given(\"...\")`, `per measured(\"...\")`, `per \"...\"`, or `per [\"...\"]`"
                     .to_owned(),
         });
     }
     match kw.kind {
-        TokenKind::Given | TokenKind::Measured => Ok(trimmed.to_owned()),
         TokenKind::Per => {
             validate_per_str(second.span.slice(trimmed), origin)?;
             Ok(trimmed.to_owned())
         }
         _ => Err(RewriteError::InvalidOrigin {
             origin: origin.to_owned(),
-            reason: "settled origin must start with `given`, `measured`, or `per`".to_owned(),
+            reason: "settled origin must start with `per`".to_owned(),
         }),
     }
 }

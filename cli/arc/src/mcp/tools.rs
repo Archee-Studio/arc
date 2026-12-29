@@ -13,7 +13,7 @@ pub fn register_builtin_tools(server: &mut McpServer) -> Result<(), McpError> {
     server.register_tool(
         ToolDef {
             name: "arc_fmt".to_owned(),
-            description: "Format .arcl 0.1.0 source canonically via arc-syntax".to_owned(),
+            description: "Format .arcl source canonically via arc-syntax".to_owned(),
             input_schema: schema_source_only(),
         },
         tool_arc_fmt,
@@ -29,7 +29,7 @@ pub fn register_builtin_tools(server: &mut McpServer) -> Result<(), McpError> {
     server.register_tool(
         ToolDef {
             name: "arc_parse".to_owned(),
-            description: "Parse .arcl 0.1.0 source and return green hash, outline, and errors"
+            description: "Parse .arcl source and return green hash, outline, and errors"
                 .to_owned(),
             input_schema: schema_parse(),
         },
@@ -113,12 +113,6 @@ fn tool_arc_parse(args: &BTreeMap<String, JsonVal>) -> Result<ToolOutput, RpcErr
     let file = optional_str(args, "file")?.unwrap_or("<memory>");
     let parsed = parse(source);
     let green_hash = format!("{:016x}", parsed.green.green_hash());
-    let header = parsed.file.header.as_ref().map_or(JsonVal::Null, |h| {
-        JsonVal::Str(format!(
-            "{}.{}.{}",
-            h.version.major, h.version.minor, h.version.patch
-        ))
-    });
     let items: Vec<JsonVal> = parsed
         .file
         .items
@@ -135,7 +129,6 @@ fn tool_arc_parse(args: &BTreeMap<String, JsonVal>) -> Result<ToolOutput, RpcErr
     let body = JsonVal::obj_from([
         ("errors", JsonVal::Arr(errors)),
         ("green_hash", JsonVal::Str(green_hash)),
-        ("header", header),
         ("item_count", JsonVal::Int(item_count)),
         ("items", JsonVal::Arr(items)),
         ("ok", JsonVal::Bool(ok)),
@@ -224,7 +217,6 @@ fn item_kind_and_name(kind: &ItemKind) -> (&'static str, Option<String>) {
         ItemKind::Use(d) => ("use", Some(d.path.segments.join("."))),
         ItemKind::Package(d) => ("package", d.name.clone()),
         ItemKind::Workspace(d) => ("workspace", d.name.clone()),
-        ItemKind::Unit(d) => ("unit", Some(d.name.clone())),
         ItemKind::Part(d) => ("part", Some(d.name.clone())),
         ItemKind::Port(d) => ("port", Some(d.name.clone())),
         ItemKind::Fn(d) => ("fn", Some(d.name.clone())),
@@ -232,9 +224,6 @@ fn item_kind_and_name(kind: &ItemKind) -> (&'static str, Option<String>) {
         ItemKind::Enum(d) => ("enum", Some(d.name.clone())),
         ItemKind::Trait(d) => ("trait", Some(d.name.clone())),
         ItemKind::Layer(d) => ("layer", Some(d.name.clone())),
-        ItemKind::Invariant(d) => ("invariant", Some(d.name.clone())),
-        ItemKind::Prop(d) => ("prop", Some(d.name.clone())),
-        ItemKind::Spec(d) => ("spec", Some(d.name.clone())),
         ItemKind::Test(d) => ("test", Some(d.name.clone())),
     }
 }

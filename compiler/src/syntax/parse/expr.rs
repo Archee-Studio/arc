@@ -1,16 +1,13 @@
 use crate::syntax::ast::{BinaryOp, Expr, JoinKind, Path, Stmt, ToleranceSpec, UnaryOp};
 use crate::syntax::green::SyntaxKind;
+use crate::syntax::parser::retired::{ends_a_value, new_form};
 use crate::syntax::parser::{Parser, strip_raw_string, unescape_string};
 use crate::syntax::span::Span;
 use crate::syntax::token::TokenKind;
 
 impl Parser<'_> {
     pub(crate) fn parse_expr(&mut self, allow_struct: bool) -> Expr {
-        self.parse_expr_bp(0, allow_struct, true, true)
-    }
-
-    pub(crate) fn parse_expr_no_eq(&mut self) -> Expr {
-        self.parse_expr_bp(0, true, false, true)
+        self.parse_expr_bp(0, allow_struct, true)
     }
 
     pub(crate) fn parse_join_expr(&mut self) -> Expr {
@@ -59,7 +56,6 @@ impl Parser<'_> {
         &mut self,
         min_bp: u8,
         allow_struct: bool,
-        allow_eq: bool,
         allow_in: bool,
     ) -> Expr {
         let cp = self.checkpoint();
@@ -68,9 +64,6 @@ impl Parser<'_> {
 
         loop {
             let kind = self.peek_kind();
-            if kind == TokenKind::EqEq && !allow_eq {
-                break;
-            }
             if kind == TokenKind::In && !allow_in {
                 break;
             }
@@ -80,7 +73,7 @@ impl Parser<'_> {
                     break;
                 }
                 let _ = self.bump();
-                let delta = self.parse_expr_bp(r_bp, false, allow_eq, allow_in);
+                let delta = self.parse_expr_bp(r_bp, false, allow_in);
                 let pct = self.eat(TokenKind::Percent);
                 let is_percent = pct.is_some();
                 let tol_span = pct.map_or(delta.span(), |t| delta.span().join(t.span));
@@ -97,29 +90,13 @@ impl Parser<'_> {
                 };
                 continue;
             }
-            if kind == TokenKind::As && !self.has_newline_before_next() {
-                let l_bp: u8 = 55;
-                if l_bp < min_bp {
-                    break;
-                }
-                let _ = self.bump();
-                let target_unit = self.parse_unit_expr();
-                let sp = lhs.span().join(target_unit.span);
-                self.green.start_node_at(cp, SyntaxKind::CastExpr);
-                lhs = Expr::Cast {
-                    expr: Box::new(lhs),
-                    target_unit,
-                    span: sp,
-                };
-                continue;
-            }
             if kind == TokenKind::PipeArrow {
                 let (l_bp, r_bp) = (10, 11);
                 if l_bp < min_bp {
                     break;
                 }
                 let _ = self.bump();
-                let rhs = self.parse_expr_bp(r_bp, allow_struct, allow_eq, allow_in);
+                let rhs = self.parse_expr_bp(r_bp, allow_struct, allow_in);
                 let sp = lhs.span().join(rhs.span());
                 self.green.start_node_at(cp, SyntaxKind::PipeExpr);
                 lhs = Expr::Pipe {
@@ -206,7 +183,7 @@ impl Parser<'_> {
                 }
                 let inclusive = kind == TokenKind::DotDotEq;
                 let _ = self.bump();
-                let rhs = self.parse_expr_bp(r_bp, allow_struct, allow_eq, allow_in);
+                let rhs = self.parse_expr_bp(r_bp, allow_struct, allow_in);
                 let sp = lhs.span().join(rhs.span());
                 if is_bare_number(&lhs)
                     && let Expr::Quantity {
@@ -254,7 +231,7 @@ impl Parser<'_> {
                 break;
             }
             let _ = self.bump();
-            let rhs = self.parse_expr_bp(r_bp, allow_struct, allow_eq, allow_in);
+            let rhs = self.parse_expr_bp(r_bp, allow_struct, allow_in);
             let sp = lhs.span().join(rhs.span());
             self.green.start_node_at(cp, SyntaxKind::BinaryExpr);
             lhs = Expr::Binary {
@@ -346,6 +323,13 @@ impl Parser<'_> {
             TokenKind::Ident => {
                 let tok = self.bump();
                 let name = self.text(tok.span).to_owned();
+                if matches!(name.as_str(), "forall" | "exists")
+                    && self.at(TokenKind::Ident)
+                    && !self.has_newline_before_next()
+                    && let Some(say) = new_form(&name)
+                {
+                    self.error(say, tok.span);
+                }
                 if allow_struct && self.at(TokenKind::LBrace) {
                     let path = Path {
                         segments: vec![name],
@@ -375,7 +359,7 @@ impl Parser<'_> {
                 } else {
                     UnaryOp::Not
                 };
-                let expr = self.parse_expr_bp(80, allow_struct, true, true);
+                let expr = self.parse_expr_bp(80, allow_struct, true);
                 let sp = tok.span.join(expr.span());
                 self.green.finish_node();
                 Expr::Unary {
@@ -391,7 +375,6 @@ impl Parser<'_> {
             TokenKind::If => self.parse_if_expr(),
             TokenKind::Match => self.parse_match_expr(),
             TokenKind::For => self.parse_for_expr(),
-            TokenKind::Forall | TokenKind::Exists => self.parse_quantifier_expr(),
             TokenKind::Pipe | TokenKind::OrOr => self.parse_lambda_expr(),
             _ => {
                 let sp = self.bump_error_node("expected expression");
@@ -406,7 +389,7 @@ impl Parser<'_> {
         let raw = self.text(tok.span).to_owned();
         if self.peek_kind() == TokenKind::Ident
             && !self.has_newline_before_next()
-            && !is_clause_keyword(self.text(self.peek_token().span))
+            && !ends_a_value(self.text(self.peek_token().span))
         {
             let unit = self.parse_unit_expr();
             let sp = tok.span.join(unit.span);
@@ -440,13 +423,6 @@ fn is_bare_number(expr: &Expr) -> bool {
         } => matches!(inner.as_ref(), Expr::Int { .. } | Expr::Float { .. }),
         _ => false,
     }
-}
-
-fn is_clause_keyword(sym: &str) -> bool {
-    matches!(
-        sym,
-        "guess" | "within" | "step" | "on" | "decreases" | "expect_fail"
-    )
 }
 
 fn infix_op(kind: TokenKind) -> Option<(BinaryOp, u8, u8)> {

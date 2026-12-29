@@ -2,23 +2,22 @@
 
 Use `arc check --explain ARC-L00X` for inline explanations. Default lint level is `warn`; `--strict-release` and `--strict-assumptions` promote `ARC-L002` and `ARC-L003` to `error`.
 
-## Lint Codes (`ARC-L001`..`ARC-L007`)
+## Lint Codes (`ARC-L002`..`ARC-L007`)
 
 | Code | Raised when | Fix |
 | --- | --- | --- |
-| `ARC-L001` | File omits the `arcl 0.1.0` language header (`MissingHeader`) | Add `arcl 0.1.0` on line 1. |
-| `ARC-L002` | Declaration, param, or invariant uses `assumed "..."` provenance (`UnsettledAssumption`) | Replace with `given`, `measured`, or dated `per`; or run `arc check --fix --binding NAME --origin ORIGIN`. |
-| `ARC-L003` | `per "..."` lacks an edition year, is malformed, or conflicts with an earlier edition of the same standard family in the file (`UndatedNormCitation`) | Use `<BODY> <CODE>:<YYYY>#<CLAUSE>` (e.g. `per "ISO 286-2:2010#Table-1"`) or `arc check --fix --body B --code C --edition YEAR`. |
-| `ARC-L004` | Private `let` or assignment binding is never referenced in scope (`UnusedPrivateBinding`) | Reference it in an `eq`/`invariant`/`connect`, remove it, or prefix with `_`. |
-| `ARC-L005` | Same port pair is connected more than once inside a part or test (`DuplicateConnection`) | Remove the duplicate `connect a -> b` statement. |
-| `ARC-L006` | `solve` unknown lacks an `in lo..hi` domain bound, lacks any `eq`/`rel`/`invariant` reference, or both (`UnconstrainedSolveVar`) | Add both a domain bound (`in lo..hi`) and a referencing constraint, or remove the `solve` variable. |
-| `ARC-L007` | `invariant`, `prop`, or `spec` contains an empty constraint block (`EmptyInvariantBlock`) | Add at least one boolean constraint expression inside the block. |
+| `ARC-L002` | Declaration, param, or rule uses `per assumed("...")` (`UnsettledAssumption`) | Replace with `per given`, `per measured`, or a dated clause; or run `arc rewrite --pass settle-assumption`. |
+| `ARC-L003` | `per "..."` lacks an edition year, is malformed, or conflicts with an earlier edition of the same standard family in the file (`UndatedNormCitation`) | Use `<BODY> <CODE>:<YYYY>#<CLAUSE>` (e.g. `per "ISO 286-2:2010#Table-1"`) or `arc rewrite --pass pin-norm`. |
+| `ARC-L004` | Private `let` or assignment binding is never referenced in scope (`UnusedPrivateBinding`) | Reference it in a `require` or `join`, remove it, or prefix with `_`. |
+| `ARC-L005` | Same port pair is connected more than once inside a part or test (`DuplicateConnection`) | Remove the duplicate `join a, b` statement. |
+| `ARC-L006` | Unknown field lacks an `in lo..hi` domain bound, lacks any `require` that names it, or both (`UnconstrainedSolveVar`) | Add both a domain bound (`in lo..hi`) and a referencing constraint, or give the field a value. |
+| `ARC-L007` | A `Bool` fn or a `test` has an empty body (`EmptyInvariantBlock`) | Add a boolean expression. |
 
 ## `CheckError` (`compiler/src/front/check`)
 
 | Code | Raised when | Fix |
 | --- | --- | --- |
-| `Parse` | Lexer or parser error in `.arcl` source | Fix syntax near reported span; check matching braces, `arcl 0.1.0`, and operators. |
+| `Parse` | Lexer or parser error in `.arcl` source | Fix syntax near reported span; check matching braces and operators; an old word names its new form. |
 | `DuplicateSymbol` | Two declarations share the same name in one scope | Rename one declaration or split into separate modules. |
 | `UnresolvedSymbol` | Identifier, part, port, or layer cannot be found | Add `use` import, check spelling, or define the symbol. |
 | `UnguardedRecursion` | Recursive `part` calls itself unconditionally | Guard the recursive instantiation with `if cond { ... }`. |
@@ -29,7 +28,7 @@ Use `arc check --explain ARC-L00X` for inline explanations. Default lint level i
 | `TypeMismatch` | Expression type does not match annotation, contract, or return type | Fix expression type or update the annotation. |
 | `InvalidPortDomain` | Port `domain` is not a recognized physical domain | Use `Mechanical`, `Fluid`, `Thermal`, `Electrical`, or `Signal`. |
 | `InvalidPortDirection` | Port `direction`/`dir` is unrecognized | Use `In`, `Out`, or `Bidirectional` (aliases: `inlet`, `outlet`, `inout`, `bidi`). |
-| `InvalidPortConnection` | `connect a -> b` fails port compatibility checks | Verify both endpoints exist, share domain & SI-8 dims, and have compatible directions. |
+| `InvalidPortConnection` | `join a, b` fails port compatibility checks | Verify both endpoints exist, share domain & SI-8 dims, and have compatible directions. |
 | `InvalidNormRef` | Normative citation string fails RFC-5141 `NormRef` parsing | Use `<BODY> <CODE>:<EDITION>#<CLAUSE>`. |
 | `Provenance` | Invalid provenance metadata or origin expression | Supply a valid string or `NormRef` expression for the origin. |
 | `Air` | Lowering checked HIR into `.air 0.1.0` failed | Inspect preceding diagnostics and re-run `arc check`. |
@@ -76,7 +75,7 @@ Use `arc check --explain ARC-L00X` for inline explanations. Default lint level i
   - Per-diagnostic object: `{"severity":"error|warning|note|help","code":"...","message":"...","span":{"file":"...","line":1,"col":1}|null}`
   - Usage/host error envelope: `{"ok":false,"exit_code":2,"error":"..."}`
   - `arc check --json` ok: `{"ok":true,"units":[{"file":"...","ok":true,"package":"...","air_version":"0.1.0","seal_id":"...","body_id":"...","file_digest":"...","symbols":N,"parts":N,"ports":N,"lint_errors":0,"lint_warnings":N}]}`
-  - `arc check --json`: `{"ok":true,"units":[...],"errors":0,"warnings":N,"ratchet_ok":true,"findings":[{"file":"...","line":N,"col":N,"rule":"ARC-L00X","severity":"warning|error","message":"..."}]}`
+  - `arc lint --json`: `{"ok":true,"errors":0,"warnings":N,"ratchet_ok":true,"findings":[{"file":"...","line":N,"col":N,"rule":"ARC-L00X","severity":"warning|error","message":"..."}]}`
 
 | Exit Code | Meaning |
 | --- | --- |

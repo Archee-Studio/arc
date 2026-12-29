@@ -1,4 +1,4 @@
-use crate::syntax::ast::{Expr, LambdaParam, MatchArm, Path, QuantifierKind, StructFieldInit};
+use crate::syntax::ast::{Expr, LambdaParam, MatchArm, Path, StructFieldInit};
 use crate::syntax::green::SyntaxKind;
 use crate::syntax::parser::Parser;
 use crate::syntax::token::TokenKind;
@@ -22,7 +22,7 @@ impl Parser<'_> {
             let (name, f_start) = self.expect_ident().unwrap_or_default();
             let mut f_end = f_start;
             let value = if self.eat(TokenKind::Colon).is_some() {
-                let e = self.parse_expr(true);
+                let e = self.parse_sourced_expr();
                 f_end = e.span();
                 Some(e)
             } else {
@@ -58,7 +58,7 @@ impl Parser<'_> {
                 span: lp.span.join(rp.span),
             };
         }
-        let first = self.parse_expr(true);
+        let first = self.parse_sourced_expr();
         if self.eat(TokenKind::Comma).is_none() {
             let end = self
                 .expect(TokenKind::RParen)
@@ -70,7 +70,7 @@ impl Parser<'_> {
         }
         let mut items = vec![first];
         while !self.at(TokenKind::RParen) && !self.at(TokenKind::Eof) {
-            items.push(self.parse_expr(true));
+            items.push(self.parse_sourced_expr());
             if !self.eat_list_sep() {
                 break;
             }
@@ -89,7 +89,7 @@ impl Parser<'_> {
         let lb = self.bump();
         let mut items = Vec::new();
         while !self.at(TokenKind::RBracket) && !self.at(TokenKind::Eof) {
-            items.push(self.parse_expr(true));
+            items.push(self.parse_sourced_expr());
             if !self.eat_list_sep() {
                 break;
             }
@@ -171,7 +171,7 @@ impl Parser<'_> {
                     None
                 };
                 let _ = self.expect(TokenKind::FatArrow);
-                let body = self.parse_expr(true);
+                let body = self.parse_sourced_expr();
                 let b_end = body.span();
                 self.green.finish_node();
                 arms.push(MatchArm {
@@ -202,7 +202,7 @@ impl Parser<'_> {
         let (var, pattern) = self.parse_binding_target();
         let _ = self.expect(TokenKind::In);
         let iter = self.parse_expr(false);
-        let filter = if self.eat(TokenKind::Where).is_some() {
+        let filter = if self.eat(TokenKind::If).is_some() {
             Some(Box::new(self.parse_expr(false)))
         } else {
             None
@@ -213,35 +213,6 @@ impl Parser<'_> {
         Expr::For {
             var,
             pattern,
-            iter: Box::new(iter),
-            filter,
-            body: Box::new(body),
-            span: kw.span.join(end),
-        }
-    }
-
-    pub(crate) fn parse_quantifier_expr(&mut self) -> Expr {
-        self.start_node(SyntaxKind::QuantifierExpr);
-        let kw = self.bump();
-        let kind = if kw.kind == TokenKind::Forall {
-            QuantifierKind::Forall
-        } else {
-            QuantifierKind::Exists
-        };
-        let (var, _) = self.expect_ident().unwrap_or_default();
-        let _ = self.expect(TokenKind::In);
-        let iter = self.parse_expr(false);
-        let filter = if self.eat(TokenKind::Where).is_some() {
-            Some(Box::new(self.parse_expr(false)))
-        } else {
-            None
-        };
-        let body = self.parse_block_expr();
-        let end = body.span();
-        self.green.finish_node();
-        Expr::Quantifier {
-            kind,
-            var,
             iter: Box::new(iter),
             filter,
             body: Box::new(body),

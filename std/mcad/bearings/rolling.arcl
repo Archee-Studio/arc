@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.mcad.bearings.bearing.{AngularContactCode, DeepGrooveCode, TaperedRollerCode, acb_bore_d, acb_outer_d, acb_width, dgb_bore_d, dgb_outer_d, dgb_width, trb_bore_d, trb_cone_width, trb_cup_width, trb_outer_d, trb_width}
 
 use std.mcad.shape.{revolve}

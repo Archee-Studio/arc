@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::air::{PortDirection, PortDomain};
-use crate::syntax::{Expr, PartMember, Path, PortDecl, Span, TypeExpr};
+use crate::syntax::{Expr, JoinKind, PartMember, Path, PortDecl, Span, TypeExpr};
 use arc_kernel::units::Dims;
 
 use crate::check::error::CheckError;
@@ -208,6 +208,76 @@ fn resolve_connection_endpoint(
     }
 }
 
+fn endpoint_path(expr: &Expr) -> Option<Path> {
+    match expr {
+        Expr::Ident { name, span } => Some(Path {
+            segments: vec![name.clone()],
+            span: *span,
+        }),
+        Expr::SelfRef { span } => Some(Path {
+            segments: vec!["self".to_owned()],
+            span: *span,
+        }),
+        Expr::Field { target, name, span } => {
+            let mut path = endpoint_path(target)?;
+            path.segments.push(name.clone());
+            path.span = *span;
+            Some(path)
+        }
+        Expr::Index { target, .. } | Expr::Anchor { target, .. } => endpoint_path(target),
+        Expr::Paren { inner, .. } => endpoint_path(inner),
+        _ => None,
+    }
+}
+
+fn is_port_path(owner: &str, path: &Path, resolved_parts: &BTreeMap<String, ResolvedPart>) -> bool {
+    let Some(part) = resolved_parts.get(owner) else {
+        return false;
+    };
+    match path.segments.as_slice() {
+        [port] => part.ports.contains_key(port),
+        [inst, port] if inst == "self" => part.ports.contains_key(port),
+        [inst, port] => part
+            .child_parts
+            .get(inst)
+            .and_then(|child| resolved_parts.get(child))
+            .is_some_and(|child| child.ports.contains_key(port)),
+        _ => false,
+    }
+}
+
+fn mismatch(from: &EndpointSig, to: &EndpointSig, inner: bool) -> Option<String> {
+    match (from, to) {
+        (EndpointSig::Local(a), EndpointSig::Local(b)) => {
+            if a.domain != b.domain {
+                Some(format!("domain mismatch: {:?} vs {:?}", a.domain, b.domain))
+            } else if a.effort_dims != b.effort_dims || a.flow_dims != b.flow_dims {
+                Some(format!(
+                    "effort/flow dimension mismatch: ({}, {}) vs ({}, {})",
+                    a.effort_dims, a.flow_dims, b.effort_dims, b.flow_dims
+                ))
+            } else if inner
+                && !a.direction.can_connect(b.direction)
+                && !b.direction.can_connect(a.direction)
+            {
+                Some(format!(
+                    "incompatible directions: {:?} and {:?}",
+                    a.direction, b.direction
+                ))
+            } else {
+                None
+            }
+        }
+        (EndpointSig::Imported(a), EndpointSig::Imported(b)) => {
+            (a != b).then(|| format!("imported port type mismatch: `{a}` vs `{b}`"))
+        }
+        (EndpointSig::Local(lp), EndpointSig::Imported(ip))
+        | (EndpointSig::Imported(ip), EndpointSig::Local(lp)) => {
+            Some(format!("port type mismatch: `{}` vs `{ip}`", lp.name))
+        }
+    }
+}
+
 pub(crate) fn validate_part_connections(
     part_name: &str,
     members: &[PartMember],
@@ -226,99 +296,48 @@ pub(crate) fn validate_part_connections(
                     table,
                 )?;
             }
-            PartMember::Connect {
-                from,
+            PartMember::Join {
                 targets,
+                kind: JoinKind::Chain,
                 span,
+                ..
             } => {
-                let (fp, from_self) = resolve_connection_endpoint(
+                let paths: Vec<Path> = targets.iter().filter_map(endpoint_path).collect();
+                if !paths
+                    .iter()
+                    .any(|path| is_port_path(part_name, path, resolved_parts))
+                {
+                    continue;
+                }
+                let Some((from, rest)) = paths.split_first() else {
+                    continue;
+                };
+                let (from_sig, from_self) = resolve_connection_endpoint(
                     part_name,
-                    &from.path,
+                    from,
                     resolved_parts,
                     ports,
                     table,
                     *span,
                 )?;
-                let from_s = from.path.segments.join(".");
-                for to in targets {
-                    let (tp, to_self) = resolve_connection_endpoint(
+                for to in rest {
+                    let (to_sig, to_self) = resolve_connection_endpoint(
                         part_name,
-                        &to.path,
+                        to,
                         resolved_parts,
                         ports,
                         table,
                         *span,
                     )?;
-                    let to_s = to.path.segments.join(".");
-                    match (&fp, tp) {
-                        (EndpointSig::Local(fp), EndpointSig::Local(tp)) => {
-                            if fp.domain != tp.domain {
-                                return Err(CheckError::InvalidPortConnection {
-                                    from: from_s,
-                                    to: to_s,
-                                    reason: format!(
-                                        "domain mismatch: {:?} vs {:?}",
-                                        fp.domain, tp.domain
-                                    ),
-                                    span: *span,
-                                });
-                            }
-                            if fp.effort_dims != tp.effort_dims || fp.flow_dims != tp.flow_dims {
-                                return Err(CheckError::InvalidPortConnection {
-                                    from: from_s,
-                                    to: to_s,
-                                    reason: format!(
-                                        "effort/flow dimension mismatch: ({}, {}) vs ({}, {})",
-                                        fp.effort_dims, fp.flow_dims, tp.effort_dims, tp.flow_dims
-                                    ),
-                                    span: *span,
-                                });
-                            }
-                            if !from_self && !to_self && !fp.direction.can_connect(tp.direction) {
-                                return Err(CheckError::InvalidPortConnection {
-                                    from: from_s,
-                                    to: to_s,
-                                    reason: format!(
-                                        "incompatible directions: {:?} -> {:?}",
-                                        fp.direction, tp.direction
-                                    ),
-                                    span: *span,
-                                });
-                            }
-                        }
-                        (EndpointSig::Imported(a), EndpointSig::Imported(b)) => {
-                            if *a != b {
-                                return Err(CheckError::InvalidPortConnection {
-                                    from: from_s,
-                                    to: to_s,
-                                    reason: format!(
-                                        "imported port type mismatch: `{a}` vs `{b}`"
-                                    ),
-                                    span: *span,
-                                });
-                            }
-                        }
-                        (EndpointSig::Local(lp), EndpointSig::Imported(ip)) => {
-                            return Err(CheckError::InvalidPortConnection {
-                                from: from_s,
-                                to: to_s,
-                                reason: format!("port type mismatch: `{}` vs `{ip}`", lp.name),
-                                span: *span,
-                            });
-                        }
-                        (EndpointSig::Imported(ip), EndpointSig::Local(lp)) => {
-                            return Err(CheckError::InvalidPortConnection {
-                                from: from_s,
-                                to: to_s,
-                                reason: format!("port type mismatch: `{}` vs `{ip}`", lp.name),
-                                span: *span,
-                            });
-                        }
+                    if let Some(reason) = mismatch(&from_sig, &to_sig, !from_self && !to_self) {
+                        return Err(CheckError::InvalidPortConnection {
+                            from: from.segments.join("."),
+                            to: to.segments.join("."),
+                            reason,
+                            span: *span,
+                        });
                     }
                 }
-            }
-            PartMember::Case { members, .. } | PartMember::Sweep { members, .. } => {
-                validate_part_connections(part_name, members, resolved_parts, ports, table)?;
             }
             PartMember::If {
                 then_members,

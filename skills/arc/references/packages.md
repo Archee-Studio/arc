@@ -7,8 +7,6 @@ Arc uses a **Terraform provider model** for physical engineering: core `.arcl` c
 `package.arcl` declares one package's identity, dependencies, and requested capability grants:
 
 ```arcl
-arcl 0.1.0
-
 package {
     name: "turbopump"
     version: "0.1.0"
@@ -21,8 +19,6 @@ package {
 `workspace.arcl` lists workspace members and is the **only** place capability grants can be approved:
 
 ```arcl
-arcl 0.1.0
-
 workspace turbopump_workspace {
     name: "turbopump_workspace"
     version: "0.1.0"

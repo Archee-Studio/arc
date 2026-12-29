@@ -1,8 +1,9 @@
 use crate::syntax::ast::{
-    AttrArg, Attribute, Origin, OriginKind, OriginMetaField, OriginTarget, TypeParam, Visibility,
+    AttrArg, Attribute, Expr, Origin, OriginKind, OriginMetaField, OriginTarget, TypeParam, Visibility,
 };
 use crate::syntax::green::SyntaxKind;
 use crate::syntax::parser::Parser;
+use crate::syntax::span::Span;
 use crate::syntax::token::TokenKind;
 
 impl Parser<'_> {
@@ -104,7 +105,7 @@ impl Parser<'_> {
         attrs
     }
 
-    pub(crate) fn parse_visibility(&mut self) -> (Visibility, crate::syntax::span::Span) {
+    pub(crate) fn parse_visibility(&mut self) -> (Visibility, Span) {
         let start = self.peek_token().span;
         if self.eat(TokenKind::Pub).is_none() {
             return (Visibility::Private, start);
@@ -158,28 +159,15 @@ impl Parser<'_> {
         params
     }
 
-    pub(crate) fn parse_decreases_opt(&mut self) -> Option<crate::syntax::ast::Expr> {
-        if !self.at_contextual("decreases") {
+    pub(crate) fn parse_origin_opt(&mut self) -> Option<Origin> {
+        if !self.at(TokenKind::Per) {
             return None;
         }
-        self.start_node(SyntaxKind::Decreases);
-        let _ = self.bump();
-        let expr = self.parse_expr(false);
-        self.green.finish_node();
-        Some(expr)
-    }
-
-    pub(crate) fn parse_origin_opt(&mut self) -> Option<Origin> {
-        let kind = match self.peek_kind() {
-            TokenKind::Given => OriginKind::Given,
-            TokenKind::Measured => OriginKind::Measured,
-            TokenKind::Assumed => OriginKind::Assumed,
-            TokenKind::Per => OriginKind::Per,
-            _ => return None,
-        };
         self.start_node(SyntaxKind::Origin);
         let kw = self.bump();
-        let (target, mut end) = if kind == OriginKind::Per && self.at(TokenKind::LBracket) {
+        let mut kind = OriginKind::Per;
+        let mut meta = Vec::new();
+        let (target, mut end) = if self.at(TokenKind::LBracket) {
             let _ = self.bump();
             let mut cites = Vec::new();
             while !self.at(TokenKind::RBracket) && !self.at(TokenKind::Eof) {
@@ -191,9 +179,20 @@ impl Parser<'_> {
             }
             let rb = self.expect(TokenKind::RBracket).map_or(kw.span, |t| t.span);
             (OriginTarget::MultiText(cites), rb)
-        } else if kind == OriginKind::Per
-            && !matches!(self.peek_kind(), TokenKind::Str | TokenKind::RawString)
-        {
+        } else if let Some(said) = self.at_origin_word() {
+            kind = said;
+            let _ = self.bump();
+            let _ = self.bump();
+            let (source, sp) = self
+                .expect_string()
+                .unwrap_or_else(|| (String::new(), kw.span));
+            let end = if self.eat(TokenKind::Comma).is_some() {
+                self.parse_origin_meta(&mut meta).unwrap_or(sp)
+            } else {
+                self.expect(TokenKind::RParen).map_or(sp, |t| t.span)
+            };
+            (OriginTarget::Text(source), end)
+        } else if !matches!(self.peek_kind(), TokenKind::Str | TokenKind::RawString) {
             let expr = self.parse_expr(false);
             let sp = expr.span();
             (OriginTarget::Expr(Box::new(expr)), sp)
@@ -211,32 +210,13 @@ impl Parser<'_> {
         } else {
             None
         };
-        let mut meta = Vec::new();
-        if self.at(TokenKind::LParen) && !self.has_newline_before_next() {
+        if kind == OriginKind::Per
+            && self.at(TokenKind::LParen)
+            && !self.has_newline_before_next()
+        {
             let _ = self.bump();
-            while !self.at(TokenKind::RParen) && !self.at(TokenKind::Eof) {
-                self.start_node(SyntaxKind::OriginMeta);
-                let (key, k_start) = self.expect_ident().unwrap_or_default();
-                if self.eat(TokenKind::Colon).is_none() && self.eat(TokenKind::Assign).is_none() {
-                    self.error(
-                        "expected `:` or `=` in provenance metadata",
-                        self.peek_token().span,
-                    );
-                }
-                let value = self.parse_expr(true);
-                let v_end = value.span();
-                self.green.finish_node();
-                meta.push(OriginMetaField {
-                    key,
-                    value,
-                    span: k_start.join(v_end),
-                });
-                if !self.eat_list_sep() {
-                    break;
-                }
-            }
-            if let Some(rp) = self.expect(TokenKind::RParen) {
-                end = rp.span;
+            if let Some(sp) = self.parse_origin_meta(&mut meta) {
+                end = sp;
             }
         }
         self.green.finish_node();
@@ -247,5 +227,57 @@ impl Parser<'_> {
             meta,
             span: kw.span.join(end),
         })
+    }
+
+    fn at_origin_word(&self) -> Option<OriginKind> {
+        let word = self.peek_token();
+        if word.kind != TokenKind::Ident || self.peek_nth_kind(1) != TokenKind::LParen {
+            return None;
+        }
+        match self.text(word.span) {
+            "given" => Some(OriginKind::Given),
+            "measured" => Some(OriginKind::Measured),
+            "assumed" => Some(OriginKind::Assumed),
+            _ => None,
+        }
+    }
+
+    fn parse_origin_meta(&mut self, meta: &mut Vec<OriginMetaField>) -> Option<Span> {
+        while !self.at(TokenKind::RParen) && !self.at(TokenKind::Eof) {
+            self.start_node(SyntaxKind::OriginMeta);
+            let (key, k_start) = self.expect_ident().unwrap_or_default();
+            if self.eat(TokenKind::Colon).is_none() && self.eat(TokenKind::Assign).is_none() {
+                self.error(
+                    "expected `:` or `=` in provenance metadata",
+                    self.peek_token().span,
+                );
+            }
+            let value = self.parse_expr(true);
+            let v_end = value.span();
+            self.green.finish_node();
+            meta.push(OriginMetaField {
+                key,
+                value,
+                span: k_start.join(v_end),
+            });
+            if !self.eat_list_sep() {
+                break;
+            }
+        }
+        self.expect(TokenKind::RParen).map(|t| t.span)
+    }
+
+    pub(crate) fn parse_sourced_expr(&mut self) -> Expr {
+        let cp = self.checkpoint();
+        let expr = self.parse_expr(true);
+        let Some(origin) = self.parse_origin_opt() else {
+            return expr;
+        };
+        self.green.start_node_at(cp, SyntaxKind::OriginExpr);
+        Expr::Origin {
+            span: expr.span().join(origin.span),
+            expr: Box::new(expr),
+            origin,
+        }
     }
 }

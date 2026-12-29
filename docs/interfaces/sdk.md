@@ -16,7 +16,7 @@ Every programmatic surface that drives Arc through the shared seam speaks to `ar
 | Operation | Purpose |
 | --- | --- |
 | `check` | Parse, type/dimension-check, compile `.air`, and collect seal/body digests and lint warning count |
-| `eval_part` | Evaluate a part declaration, its fields, `TopoId`, and invariant outcomes |
+| `eval_part` | Evaluate a part declaration, its fields, `TopoId`, and rule outcomes |
 | `fmt` | Format `.arcl` source idempotently through the lossless CST formatter |
 | `lint` | Run static governance rules with optional strict release enforcement |
 | `map` | Extract module docs, parts, ports, assumptions, and canonical normative references |

@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum IsoORingSection {
@@ -52,7 +50,7 @@ pub layer iso_6194_1_2007: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn iso_3601_cross_section_dia(cs: IsoORingSection) -> Length ensures result >= 1.78 mm && result <= 6.99 mm { match cs {
+pub fn iso_3601_cross_section_dia(cs: IsoORingSection) -> Length require result >= 1.78 mm && result <= 6.99 mm { match cs {
     .CS1_78 => 1.78 mm
     .CS2_62 => 2.62 mm
     .CS3_53 => 3.53 mm
@@ -60,28 +58,28 @@ pub fn iso_3601_cross_section_dia(cs: IsoORingSection) -> Length ensures result 
     .CS6_99 => 6.99 mm
 } }
 
-pub fn iso_3601_min_squeeze(duty: IsoORingDuty) -> Ratio ensures result >= 0.08 && result <= 0.15 { match duty {
+pub fn iso_3601_min_squeeze(duty: IsoORingDuty) -> Ratio require result >= 0.08 && result <= 0.15 { match duty {
     .StaticAxial => 0.15
     .StaticRadial => 0.15
     .DynamicReciprocating => 0.08
     .DynamicRotary => 0.08
 } }
 
-pub fn iso_3601_max_squeeze(duty: IsoORingDuty) -> Ratio ensures result >= 0.16 && result <= 0.30 { match duty {
+pub fn iso_3601_max_squeeze(duty: IsoORingDuty) -> Ratio require result >= 0.16 && result <= 0.30 { match duty {
     .StaticAxial => 0.30
     .StaticRadial => 0.30
     .DynamicReciprocating => 0.16
     .DynamicRotary => 0.16
 } }
 
-pub fn iso_3601_squeeze_ratio(cs_dia: Length, gland_depth: Length) -> Ratio requires cs_dia > 0 mm && gland_depth > 0 mm && gland_depth <= cs_dia, "gland depth must be positive and at most cross-section" ensures result >= 0 && result < 1 { (cs_dia - gland_depth) / cs_dia }
+pub fn iso_3601_squeeze_ratio(cs_dia: Length, gland_depth: Length) -> Ratio require cs_dia > 0 mm && gland_depth > 0 mm && gland_depth <= cs_dia, "gland depth must be positive and at most cross-section" require result >= 0 && result < 1 { (cs_dia - gland_depth) / cs_dia }
 
-pub fn iso_3601_squeeze_ok(cs_dia: Length, gland_depth: Length, duty: IsoORingDuty) -> Bool requires cs_dia > 0 mm && gland_depth > 0 mm && gland_depth <= cs_dia, "valid O-ring cross-section and gland depth" {
+pub fn iso_3601_squeeze_ok(cs_dia: Length, gland_depth: Length, duty: IsoORingDuty) -> Bool require cs_dia > 0 mm && gland_depth > 0 mm && gland_depth <= cs_dia, "valid O-ring cross-section and gland depth" {
     let sq: Ratio = iso_3601_squeeze_ratio(cs_dia, gland_depth)
     sq >= iso_3601_min_squeeze(duty) && sq <= iso_3601_max_squeeze(duty)
 }
 
-pub fn iso_3601_min_groove_width(cs_dia: Length, duty: IsoORingDuty) -> Length requires cs_dia > 0 mm, "cross-section diameter must be positive" ensures result > cs_dia {
+pub fn iso_3601_min_groove_width(cs_dia: Length, duty: IsoORingDuty) -> Length require cs_dia > 0 mm, "cross-section diameter must be positive" require result > cs_dia {
     let factor: Ratio = match duty {
         .StaticAxial => 1.25
         .StaticRadial => 1.25
@@ -91,42 +89,42 @@ pub fn iso_3601_min_groove_width(cs_dia: Length, duty: IsoORingDuty) -> Length r
     factor * cs_dia
 }
 
-pub fn iso_3601_ring_area(cs_dia: Length) -> Area requires cs_dia > 0 mm, "cross-section diameter must be positive" ensures result > 0 mm^2 { 0.25 * pi * cs_dia ^ 2 }
+pub fn iso_3601_ring_area(cs_dia: Length) -> Area require cs_dia > 0 mm, "cross-section diameter must be positive" require result > 0 mm^2 { 0.25 * pi * cs_dia ^ 2 }
 
-pub fn iso_3601_gland_area(gland_depth: Length, gland_width: Length) -> Area requires gland_depth > 0 mm && gland_width > 0 mm, "gland dimensions must be positive" ensures result > 0 mm^2 { gland_depth * gland_width }
+pub fn iso_3601_gland_area(gland_depth: Length, gland_width: Length) -> Area require gland_depth > 0 mm && gland_width > 0 mm, "gland dimensions must be positive" require result > 0 mm^2 { gland_depth * gland_width }
 
-pub fn iso_3601_gland_fill_ratio(cs_dia: Length, gland_depth: Length, gland_width: Length) -> Ratio requires cs_dia > 0 mm && gland_depth > 0 mm && gland_width > 0 mm, "positive ring and gland dimensions" ensures result > 0 { iso_3601_ring_area(cs_dia) / iso_3601_gland_area(gland_depth, gland_width) }
+pub fn iso_3601_gland_fill_ratio(cs_dia: Length, gland_depth: Length, gland_width: Length) -> Ratio require cs_dia > 0 mm && gland_depth > 0 mm && gland_width > 0 mm, "positive ring and gland dimensions" require result > 0 { iso_3601_ring_area(cs_dia) / iso_3601_gland_area(gland_depth, gland_width) }
 
 pub fn iso_3601_max_gland_fill() -> Ratio { 0.85 }
 
-pub fn iso_3601_gland_fill_ok(cs_dia: Length, gland_depth: Length, gland_width: Length) -> Bool requires cs_dia > 0 mm && gland_depth > 0 mm && gland_width > 0 mm, "positive ring and gland dimensions" { iso_3601_gland_fill_ratio(cs_dia, gland_depth, gland_width) <= iso_3601_max_gland_fill() }
+pub fn iso_3601_gland_fill_ok(cs_dia: Length, gland_depth: Length, gland_width: Length) -> Bool require cs_dia > 0 mm && gland_depth > 0 mm && gland_width > 0 mm, "positive ring and gland dimensions" { iso_3601_gland_fill_ratio(cs_dia, gland_depth, gland_width) <= iso_3601_max_gland_fill() }
 
-pub fn iso_3601_stretch_ratio(ring_id: Length, groove_dia: Length) -> Ratio requires ring_id > 0 mm && groove_dia > 0 mm, "positive ring and groove diameters" { (groove_dia - ring_id) / ring_id }
+pub fn iso_3601_stretch_ratio(ring_id: Length, groove_dia: Length) -> Ratio require ring_id > 0 mm && groove_dia > 0 mm, "positive ring and groove diameters" { (groove_dia - ring_id) / ring_id }
 
 pub fn iso_3601_max_stretch() -> Ratio { 0.05 }
 
-pub fn iso_3601_stretch_ok(ring_id: Length, groove_dia: Length) -> Bool requires ring_id > 0 mm && groove_dia > 0 mm, "positive ring and groove diameters" {
+pub fn iso_3601_stretch_ok(ring_id: Length, groove_dia: Length) -> Bool require ring_id > 0 mm && groove_dia > 0 mm, "positive ring and groove diameters" {
     let stretch: Ratio = iso_3601_stretch_ratio(ring_id, groove_dia)
     stretch >= 0 && stretch <= iso_3601_max_stretch()
 }
 
-pub fn iso_3601_hardness_value(hardness: IsoShoreHardness) -> Ratio ensures result >= 70 && result <= 90 { match hardness {
+pub fn iso_3601_hardness_value(hardness: IsoShoreHardness) -> Ratio require result >= 70 && result <= 90 { match hardness {
     .Shore70A => 70
     .Shore80A => 80
     .Shore90A => 90
 } }
 
-pub fn iso_3601_max_extrusion_gap(hardness: IsoShoreHardness, pressure: Pressure) -> Length requires pressure >= 0 MPa && pressure <= 40 MPa, "ISO 3601-2 extrusion pressure range" ensures result >= 0.02 mm && result <= 0.30 mm { match hardness {
+pub fn iso_3601_max_extrusion_gap(hardness: IsoShoreHardness, pressure: Pressure) -> Length require pressure >= 0 MPa && pressure <= 40 MPa, "ISO 3601-2 extrusion pressure range" require result >= 0.02 mm && result <= 0.30 mm { match hardness {
     .Shore70A => if pressure <= 5 MPa { 0.14 mm } else if pressure <= 10 MPa { 0.08 mm } else if pressure <= 16 MPa { 0.04 mm } else { 0.02 mm }
     .Shore80A => if pressure <= 5 MPa { 0.22 mm } else if pressure <= 10 MPa { 0.14 mm } else if pressure <= 16 MPa { 0.08 mm } else if pressure <= 25 MPa { 0.05 mm } else { 0.03 mm }
     .Shore90A => if pressure <= 5 MPa { 0.30 mm } else if pressure <= 10 MPa { 0.20 mm } else if pressure <= 16 MPa { 0.14 mm } else if pressure <= 25 MPa { 0.08 mm } else { 0.05 mm }
 } }
 
-pub fn iso_3601_extrusion_gap_ok(gap: Length, hardness: IsoShoreHardness, pressure: Pressure) -> Bool requires gap >= 0 mm && pressure >= 0 MPa && pressure <= 40 MPa, "valid gap and pressure inputs" { gap <= iso_3601_max_extrusion_gap(hardness, pressure) }
+pub fn iso_3601_extrusion_gap_ok(gap: Length, hardness: IsoShoreHardness, pressure: Pressure) -> Bool require gap >= 0 mm && pressure >= 0 MPa && pressure <= 40 MPa, "valid gap and pressure inputs" { gap <= iso_3601_max_extrusion_gap(hardness, pressure) }
 
-pub fn iso_3601_backup_ring_required(gap: Length, hardness: IsoShoreHardness, pressure: Pressure) -> Bool requires gap >= 0 mm && pressure >= 0 MPa && pressure <= 40 MPa, "valid gap and pressure inputs" { gap > iso_3601_max_extrusion_gap(hardness, pressure) }
+pub fn iso_3601_backup_ring_required(gap: Length, hardness: IsoShoreHardness, pressure: Pressure) -> Bool require gap >= 0 mm && pressure >= 0 MPa && pressure <= 40 MPa, "valid gap and pressure inputs" { gap > iso_3601_max_extrusion_gap(hardness, pressure) }
 
-pub fn iso_3601_min_ring_id_ok(ring_id: Length, cs_dia: Length) -> Bool requires ring_id > 0 mm && cs_dia > 0 mm, "positive O-ring dimensions" { ring_id >= 2 * cs_dia }
+pub fn iso_3601_min_ring_id_ok(ring_id: Length, cs_dia: Length) -> Bool require ring_id > 0 mm && cs_dia > 0 mm, "positive O-ring dimensions" { ring_id >= 2 * cs_dia }
 
 pub fn iso_6194_min_shaft_hardness() -> Ratio { 45 }
 
@@ -134,13 +132,13 @@ pub fn iso_6194_shaft_ra_min() -> Length { 0.2 um }
 
 pub fn iso_6194_shaft_ra_max() -> Length { 0.8 um }
 
-pub fn iso_6194_shaft_hardness_ok(hardness_hrc: Ratio) -> Bool requires hardness_hrc >= 0 && hardness_hrc <= 70, "valid HRC hardness scale" { hardness_hrc >= iso_6194_min_shaft_hardness() }
+pub fn iso_6194_shaft_hardness_ok(hardness_hrc: Ratio) -> Bool require hardness_hrc >= 0 && hardness_hrc <= 70, "valid HRC hardness scale" { hardness_hrc >= iso_6194_min_shaft_hardness() }
 
-pub fn iso_6194_shaft_roughness_ok(ra: Length) -> Bool requires ra >= 0 um, "non-negative surface roughness" { ra >= iso_6194_shaft_ra_min() && ra <= iso_6194_shaft_ra_max() }
+pub fn iso_6194_shaft_roughness_ok(ra: Length) -> Bool require ra >= 0 um, "non-negative surface roughness" { ra >= iso_6194_shaft_ra_min() && ra <= iso_6194_shaft_ra_max() }
 
-pub fn iso_6194_shaft_surface_ok(hardness_hrc: Ratio, ra: Length) -> Bool requires hardness_hrc >= 0 && hardness_hrc <= 70, "valid HRC hardness scale" requires ra >= 0 um, "non-negative surface roughness" { iso_6194_shaft_hardness_ok(hardness_hrc) && iso_6194_shaft_roughness_ok(ra) }
+pub fn iso_6194_shaft_surface_ok(hardness_hrc: Ratio, ra: Length) -> Bool require hardness_hrc >= 0 && hardness_hrc <= 70, "valid HRC hardness scale" require ra >= 0 um, "non-negative surface roughness" { iso_6194_shaft_hardness_ok(hardness_hrc) && iso_6194_shaft_roughness_ok(ra) }
 
-pub fn iso_6194_max_rubbing_speed(mat: IsoSealElastomer) -> Velocity ensures result >= 10 m/s && result <= 30 m/s { match mat {
+pub fn iso_6194_max_rubbing_speed(mat: IsoSealElastomer) -> Velocity require result >= 10 m/s && result <= 30 m/s { match mat {
     .NBR => 12 m/s
     .FKM => 25 m/s
     .EPDM => 10 m/s
@@ -148,7 +146,7 @@ pub fn iso_6194_max_rubbing_speed(mat: IsoSealElastomer) -> Velocity ensures res
     .PTFE => 30 m/s
 } }
 
-pub fn iso_6194_min_temp(mat: IsoSealElastomer) -> Temperature ensures result >= -60 degC && result <= -20 degC { match mat {
+pub fn iso_6194_min_temp(mat: IsoSealElastomer) -> Temperature require result >= -60 degC && result <= -20 degC { match mat {
     .NBR => -30 degC
     .FKM => -20 degC
     .EPDM => -40 degC
@@ -156,7 +154,7 @@ pub fn iso_6194_min_temp(mat: IsoSealElastomer) -> Temperature ensures result >=
     .PTFE => -60 degC
 } }
 
-pub fn iso_6194_max_temp(mat: IsoSealElastomer) -> Temperature ensures result >= 100 degC && result <= 250 degC { match mat {
+pub fn iso_6194_max_temp(mat: IsoSealElastomer) -> Temperature require result >= 100 degC && result <= 250 degC { match mat {
     .NBR => 100 degC
     .FKM => 200 degC
     .EPDM => 150 degC
@@ -164,35 +162,35 @@ pub fn iso_6194_max_temp(mat: IsoSealElastomer) -> Temperature ensures result >=
     .PTFE => 250 degC
 } }
 
-pub fn iso_6194_rubbing_speed(shaft_dia: Length, omega: AngularVelocity) -> Velocity requires shaft_dia > 0 mm && omega >= 0 rad/s, "positive shaft diameter and non-negative speed" ensures result >= 0 m/s { 0.5 * shaft_dia * omega / (1 rad) }
+pub fn iso_6194_rubbing_speed(shaft_dia: Length, omega: AngularVelocity) -> Velocity require shaft_dia > 0 mm && omega >= 0 rad/s, "positive shaft diameter and non-negative speed" require result >= 0 m/s { 0.5 * shaft_dia * omega / (1 rad) }
 
-pub fn iso_6194_speed_ok(mat: IsoSealElastomer, shaft_dia: Length, omega: AngularVelocity) -> Bool requires shaft_dia > 0 mm && omega >= 0 rad/s, "positive shaft diameter and non-negative speed" { iso_6194_rubbing_speed(shaft_dia, omega) <= iso_6194_max_rubbing_speed(mat) }
+pub fn iso_6194_speed_ok(mat: IsoSealElastomer, shaft_dia: Length, omega: AngularVelocity) -> Bool require shaft_dia > 0 mm && omega >= 0 rad/s, "positive shaft diameter and non-negative speed" { iso_6194_rubbing_speed(shaft_dia, omega) <= iso_6194_max_rubbing_speed(mat) }
 
 pub fn iso_6194_temp_ok(mat: IsoSealElastomer, temp: Temperature) -> Bool { temp >= iso_6194_min_temp(mat) && temp <= iso_6194_max_temp(mat) }
 
-pub fn iso_6194_max_pressure(pressure_supported: Bool) -> Pressure ensures result >= 0.5 bar && result <= 3 bar { if pressure_supported { 3 bar } else { 0.5 bar } }
+pub fn iso_6194_max_pressure(pressure_supported: Bool) -> Pressure require result >= 0.5 bar && result <= 3 bar { if pressure_supported { 3 bar } else { 0.5 bar } }
 
-pub invariant iso_3601_gland_fill_limit(cs_dia: Length, gland_depth: Length, gland_width: Length) per "ISO 3601-2:2012#6.2" { iso_3601_gland_fill_ratio(cs_dia, gland_depth, gland_width) <= 0.85 }
+pub fn iso_3601_gland_fill_limit(cs_dia: Length, gland_depth: Length, gland_width: Length) -> Bool per "ISO 3601-2:2012#6.2" { iso_3601_gland_fill_ratio(cs_dia, gland_depth, gland_width) <= 0.85 }
 
-pub invariant iso_3601_stretch_limit(ring_id: Length, groove_dia: Length) per "ISO 3601-2:2012#6.3" { iso_3601_stretch_ok(ring_id, groove_dia) }
+pub fn iso_3601_stretch_limit(ring_id: Length, groove_dia: Length) -> Bool per "ISO 3601-2:2012#6.3" { iso_3601_stretch_ok(ring_id, groove_dia) }
 
-pub invariant iso_3601_cross_sections_ordered() per "ISO 3601-1:2012#Table-1" { iso_3601_cross_section_dia(.CS1_78) < iso_3601_cross_section_dia(.CS2_62) && iso_3601_cross_section_dia(.CS2_62) < iso_3601_cross_section_dia(.CS3_53) && iso_3601_cross_section_dia(.CS3_53) < iso_3601_cross_section_dia(.CS5_33) && iso_3601_cross_section_dia(.CS5_33) < iso_3601_cross_section_dia(.CS6_99) }
+pub fn iso_3601_cross_sections_ordered() -> Bool per "ISO 3601-1:2012#Table-1" { iso_3601_cross_section_dia(.CS1_78) < iso_3601_cross_section_dia(.CS2_62) && iso_3601_cross_section_dia(.CS2_62) < iso_3601_cross_section_dia(.CS3_53) && iso_3601_cross_section_dia(.CS3_53) < iso_3601_cross_section_dia(.CS5_33) && iso_3601_cross_section_dia(.CS5_33) < iso_3601_cross_section_dia(.CS6_99) }
 
-pub invariant iso_6194_temp_band_ordered(mat: IsoSealElastomer) per "ISO 6194-1:2007#5" { iso_6194_min_temp(mat) < iso_6194_max_temp(mat) }
+pub fn iso_6194_temp_band_ordered(mat: IsoSealElastomer) -> Bool per "ISO 6194-1:2007#5" { iso_6194_min_temp(mat) < iso_6194_max_temp(mat) }
 
-pub invariant iso_6194_hardness_floor(hardness_hrc: Ratio) per "ISO 6194-1:2007#6" { hardness_hrc >= 45 }
+pub fn iso_6194_hardness_floor(hardness_hrc: Ratio) -> Bool per "ISO 6194-1:2007#6" { hardness_hrc >= 45 }
 
-pub prop harder_elastomer_larger_gap(p: Pressure in 1 MPa..35 MPa) per "ISO 3601-2:2012#Table-5" { iso_3601_max_extrusion_gap(.Shore90A, p) >= iso_3601_max_extrusion_gap(.Shore80A, p) && iso_3601_max_extrusion_gap(.Shore80A, p) >= iso_3601_max_extrusion_gap(.Shore70A, p) }
+test "harder_elastomer_larger_gap" (p: Pressure in 1 MPa..35 MPa) per "ISO 3601-2:2012#Table-5" { iso_3601_max_extrusion_gap(.Shore90A, p) >= iso_3601_max_extrusion_gap(.Shore80A, p) && iso_3601_max_extrusion_gap(.Shore80A, p) >= iso_3601_max_extrusion_gap(.Shore70A, p) }
 
-pub prop gap_shrinks_at_high_pressure(h: IsoShoreHardness) per "ISO 3601-2:2012#Table-5" { iso_3601_max_extrusion_gap(h, 25 MPa) < iso_3601_max_extrusion_gap(h, 5 MPa) }
+test "gap_shrinks_at_high_pressure" (h: IsoShoreHardness) per "ISO 3601-2:2012#Table-5" { iso_3601_max_extrusion_gap(h, 25 MPa) < iso_3601_max_extrusion_gap(h, 5 MPa) }
 
-pub prop fkm_exceeds_nbr_limits() per "ISO 6194-1:2007#5" { iso_6194_max_rubbing_speed(.FKM) > iso_6194_max_rubbing_speed(.NBR) && iso_6194_max_temp(.FKM) > iso_6194_max_temp(.NBR) }
+test "fkm_exceeds_nbr_limits" per "ISO 6194-1:2007#5" { iso_6194_max_rubbing_speed(.FKM) > iso_6194_max_rubbing_speed(.NBR) && iso_6194_max_temp(.FKM) > iso_6194_max_temp(.NBR) }
 
-pub prop static_squeeze_exceeds_dynamic() per "ISO 3601-2:2012#6.1" { iso_3601_min_squeeze(.StaticRadial) > iso_3601_min_squeeze(.DynamicReciprocating) && iso_3601_max_squeeze(.StaticRadial) > iso_3601_max_squeeze(.DynamicReciprocating) }
+test "static_squeeze_exceeds_dynamic" per "ISO 3601-2:2012#6.1" { iso_3601_min_squeeze(.StaticRadial) > iso_3601_min_squeeze(.DynamicReciprocating) && iso_3601_max_squeeze(.StaticRadial) > iso_3601_max_squeeze(.DynamicReciprocating) }
 
-pub spec IsoSealsORingsSpec per "ISO 3601-2:2012#6.1" {
-    invariant iso_3601_squeeze_ok(cs_dia, gland_depth, duty) per "ISO 3601-2:2012#6.1", "O-ring radial or axial squeeze band"
-    invariant iso_3601_gland_fill_ok(cs_dia, gland_depth, gland_width) per "ISO 3601-2:2012#6.2", "O-ring gland fill limit"
-    invariant iso_3601_stretch_ok(ring_id, groove_dia) per "ISO 3601-2:2012#6.3", "O-ring groove stretch cap"
-    invariant iso_6194_shaft_surface_ok(hardness_hrc, ra) per "ISO 6194-1:2007#6", "rotary seal counterface requirements"
+pub part IsoSealsORingsSpec(cs_dia: Length, gland_depth: Length, duty: IsoORingDuty, gland_width: Length, ring_id: Length, groove_dia: Length, hardness_hrc: Ratio, ra: Length) per "ISO 3601-2:2012#6.1" {
+    require iso_3601_squeeze_ok(cs_dia, gland_depth, duty) per "ISO 3601-2:2012#6.1", "O-ring radial or axial squeeze band"
+    require iso_3601_gland_fill_ok(cs_dia, gland_depth, gland_width) per "ISO 3601-2:2012#6.2", "O-ring gland fill limit"
+    require iso_3601_stretch_ok(ring_id, groove_dia) per "ISO 3601-2:2012#6.3", "O-ring groove stretch cap"
+    require iso_6194_shaft_surface_ok(hardness_hrc, ra) per "ISO 6194-1:2007#6", "rotary seal counterface requirements"
 }

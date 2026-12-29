@@ -3,8 +3,8 @@ pub(crate) mod refs;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax::{
-    EnumDecl, File, FnDecl, InvariantDecl, ItemKind, LayerDecl, ManifestDecl, PartDecl, Path,
-    PortDecl, PropDecl, Span, SpecDecl, TestDecl, TraitDecl, TypeDecl, UnitDecl, UseTarget,
+    EnumDecl, Expr, File, FnDecl, ItemKind, LayerDecl, ManifestDecl, PartDecl, Path,
+    PortDecl, Span, TestDecl, TraitDecl, TypeDecl, TypeExpr, UseTarget,
 };
 
 use crate::check::error::CheckError;
@@ -20,7 +20,6 @@ pub struct DeclRef<T> {
 
 #[derive(Debug, Default)]
 pub struct SymbolTable {
-    pub units: BTreeMap<String, DeclRef<UnitDecl>>,
     pub parts: BTreeMap<String, DeclRef<PartDecl>>,
     pub ports: BTreeMap<String, DeclRef<PortDecl>>,
     pub fns: BTreeMap<String, DeclRef<FnDecl>>,
@@ -28,13 +27,9 @@ pub struct SymbolTable {
     pub enums: BTreeMap<String, DeclRef<EnumDecl>>,
     pub traits: BTreeMap<String, DeclRef<TraitDecl>>,
     pub layers: BTreeMap<String, DeclRef<LayerDecl>>,
-    pub invariants: BTreeMap<String, DeclRef<InvariantDecl>>,
-    pub props: BTreeMap<String, DeclRef<PropDecl>>,
-    pub specs: BTreeMap<String, DeclRef<SpecDecl>>,
     pub tests: Vec<(String, TestDecl)>,
     pub packages: Vec<(String, ManifestDecl)>,
     pub imported: BTreeMap<String, Span>,
-    pub import_aliases: BTreeMap<String, String>,
     pub decl_spans: BTreeMap<String, Span>,
     pub recursive_parts: BTreeSet<String>,
 }
@@ -76,15 +71,11 @@ impl SymbolTable {
     }
 
     #[must_use]
-    pub fn lookup_invariant(&self, name: &str) -> Option<&DeclRef<InvariantDecl>> {
-        let mut cur = name;
-        for _ in 0..16 {
-            if let Some(found) = self.invariants.get(cur) {
-                return Some(found);
-            }
-            cur = self.import_aliases.get(cur)?.as_str();
+    pub fn measure(&self, name: &str) -> Option<&Expr> {
+        match &self.types.get(name)?.decl.ty {
+            TypeExpr::Measure { value, .. } => Some(value),
+            _ => None,
         }
-        None
     }
 
     #[must_use]
@@ -112,41 +103,14 @@ pub fn resolve_files(files: &[(String, File)]) -> Result<SymbolTable, CheckError
                             table.imported.insert(last.clone(), u.span);
                         }
                     }
-                    UseTarget::Alias(alias) => {
-                        table.imported.insert(alias.clone(), u.span);
-                        if let Some(last) = u.path.segments.last()
-                            && alias != last
-                        {
-                            table.import_aliases.insert(alias.clone(), last.clone());
-                        }
-                    }
                     UseTarget::Group(items) => {
                         for it in items {
-                            let key = it.alias.as_ref().unwrap_or(&it.name);
-                            table.imported.insert(key.clone(), it.span);
-                            if let Some(alias) = &it.alias
-                                && alias != &it.name
-                            {
-                                table
-                                    .import_aliases
-                                    .insert(alias.clone(), it.name.clone());
-                            }
+                            table.imported.insert(it.name.clone(), it.span);
                         }
                     }
                 },
                 ItemKind::Package(m) => table.packages.push((f, m.clone())),
                 ItemKind::Workspace(_) => {}
-                ItemKind::Unit(d) => {
-                    table.register_name(&d.name, d.span)?;
-                    table.units.insert(
-                        d.name.clone(),
-                        DeclRef {
-                            file: f,
-                            is_pub: p,
-                            decl: d.clone(),
-                        },
-                    );
-                }
                 ItemKind::Part(d) => {
                     table.register_name(&d.name, d.span)?;
                     table.parts.insert(
@@ -216,39 +180,6 @@ pub fn resolve_files(files: &[(String, File)]) -> Result<SymbolTable, CheckError
                 ItemKind::Layer(d) => {
                     table.register_name(&d.name, d.span)?;
                     table.layers.insert(
-                        d.name.clone(),
-                        DeclRef {
-                            file: f,
-                            is_pub: p,
-                            decl: d.clone(),
-                        },
-                    );
-                }
-                ItemKind::Invariant(d) => {
-                    table.register_name(&d.name, d.span)?;
-                    table.invariants.insert(
-                        d.name.clone(),
-                        DeclRef {
-                            file: f,
-                            is_pub: p,
-                            decl: d.clone(),
-                        },
-                    );
-                }
-                ItemKind::Prop(d) => {
-                    table.register_name(&d.name, d.span)?;
-                    table.props.insert(
-                        d.name.clone(),
-                        DeclRef {
-                            file: f,
-                            is_pub: p,
-                            decl: d.clone(),
-                        },
-                    );
-                }
-                ItemKind::Spec(d) => {
-                    table.register_name(&d.name, d.span)?;
-                    table.specs.insert(
                         d.name.clone(),
                         DeclRef {
                             file: f,
