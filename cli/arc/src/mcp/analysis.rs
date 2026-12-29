@@ -168,6 +168,7 @@ fn check_error_code(err: &CheckError) -> &'static str {
         | CheckError::InvalidPortConnection { .. } => "E_CHECK_PORT",
         CheckError::InvalidNormRef { .. } => "E_CHECK_NORM",
         CheckError::MissingLayer { .. } => "E_CHECK_LAYER",
+        CheckError::Taught { .. } => "E_CHECK_NAME",
         CheckError::Provenance { .. } => "E_CHECK_PROV",
         CheckError::Air { .. } => "E_CHECK_AIR",
     }

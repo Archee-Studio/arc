@@ -8,6 +8,12 @@ use crate::check::hir::Ty;
 use crate::check::resolve::SymbolTable;
 use crate::check::typeck::units::eval_unit_decl_dims;
 
+pub(crate) const NAMES: [&str; 24] = [
+    "Length", "Mass", "Time", "Temperature", "Angle", "Area", "Volume", "Density", "Velocity", "Speed",
+    "Acceleration", "AngularVelocity", "Inertia", "Frequency", "Force", "Torque", "Energy", "Pressure",
+    "Stress", "Power", "Ratio", "Count", "Bool", "Text",
+];
+
 fn lookup_physical_type(name: &str) -> Option<(Dims, &'static str)> {
     match name {
         "length" | "Length" => Some((Dims::LENGTH, "m")),

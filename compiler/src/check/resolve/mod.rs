@@ -90,7 +90,7 @@ impl SymbolTable {
     }
 }
 
-pub fn resolve_files(files: &[(String, File)]) -> Result<SymbolTable, CheckError> {
+pub(crate) fn gather(files: &[(String, File)]) -> Result<SymbolTable, CheckError> {
     let mut table = SymbolTable::default();
     for (file_name, file) in files {
         for item in &file.items {
@@ -193,6 +193,11 @@ pub fn resolve_files(files: &[(String, File)]) -> Result<SymbolTable, CheckError
         }
     }
 
+    Ok(table)
+}
+
+pub fn resolve_files(files: &[(String, File)]) -> Result<SymbolTable, CheckError> {
+    let mut table = gather(files)?;
     validate_references(&table)?;
     let part_names: Vec<String> = table.parts.keys().cloned().collect();
     let mut call_edges = Vec::new();

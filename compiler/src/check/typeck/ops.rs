@@ -1,12 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::syntax::{BinaryOp, Expr, Pattern, Span, TypeExpr, UnaryOp};
 use arc_kernel::units::Dims;
 
 use crate::check::error::CheckError;
 use crate::check::hir::Ty;
-use crate::check::resolve::SymbolTable;
-use crate::check::typeck::types::resolve_type_expr_with_params;
+use crate::check::typeck::Checker;
 
 pub(crate) fn parse_int_literal(raw: &str) -> Option<i128> {
     let cleaned = raw.replace('_', "");
@@ -45,23 +44,24 @@ fn allows_linear_zero(dims: Dims, expr: Option<&Expr>) -> bool {
     dims != Dims::TEMPERATURE && expr.is_some_and(is_zero_literal)
 }
 
-pub(crate) fn check_binding_type(
-    annot: Option<&TypeExpr>,
-    value_ty: Ty,
-    value_expr: &Expr,
-    table: &SymbolTable,
-    tparams: &BTreeSet<String>,
-    span: Span,
-) -> Result<Ty, CheckError> {
-    let Some(t) = annot else {
-        return Ok(value_ty);
-    };
-    let expected = resolve_type_expr_with_params(t, table, tparams)?;
-    check_dim_pair_exprs("=", &expected, &value_ty, None, Some(value_expr), span)?;
-    if matches!((&expected, &value_ty), (Ty::Qty(ed), Ty::AffineQty(vd)) if ed == vd) {
-        return Ok(value_ty);
+impl Checker<'_> {
+    pub(crate) fn check_binding(
+        &self,
+        annot: Option<&TypeExpr>,
+        value_ty: Ty,
+        value_expr: &Expr,
+        span: Span,
+    ) -> Result<Ty, CheckError> {
+        let Some(wanted) = annot else {
+            return Ok(value_ty);
+        };
+        let expected = self.resolve_type(wanted)?;
+        check_dim_pair_exprs("=", &expected, &value_ty, None, Some(value_expr), span)?;
+        if matches!((&expected, &value_ty), (Ty::Qty(ed), Ty::AffineQty(vd)) if ed == vd) {
+            return Ok(value_ty);
+        }
+        Ok(expected)
     }
-    Ok(expected)
 }
 
 pub(crate) fn check_bool_cond(ty: &Ty, ctx: &'static str, span: Span) -> Result<(), CheckError> {

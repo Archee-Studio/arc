@@ -37,6 +37,7 @@ pub(crate) fn validate_references(table: &SymbolTable) -> Result<(), CheckError>
                     return Err(CheckError::UnresolvedSymbol {
                         kind: "trait",
                         name: p.segments.join("."),
+                        hint: String::new(),
                         span: p.span,
                     });
                 }
@@ -89,6 +90,7 @@ pub(crate) fn validate_references(table: &SymbolTable) -> Result<(), CheckError>
             return Err(CheckError::UnresolvedSymbol {
                 kind: "trait",
                 name: entry.decl.trait_path.segments.join("."),
+                hint: String::new(),
                 span: entry.decl.trait_path.span,
             });
         }
@@ -121,6 +123,7 @@ fn validate_fn_refs(decl: &crate::syntax::FnDecl, table: &SymbolTable) -> Result
                 return Err(CheckError::UnresolvedSymbol {
                     kind: "trait",
                     name: p.segments.join("."),
+                    hint: String::new(),
                     span: p.span,
                 });
             }
@@ -151,6 +154,7 @@ fn validate_part_member_refs(members: &[PartMember], table: &SymbolTable) -> Res
                     return Err(CheckError::UnresolvedSymbol {
                         kind: "port",
                         name: path.segments.join("."),
+                        hint: String::new(),
                         span: path.span,
                     });
                 }
@@ -235,6 +239,7 @@ fn validate_expr_refs(expr: &Expr, table: &SymbolTable) -> Result<(), CheckError
                     return Err(CheckError::UnresolvedSymbol {
                         kind: "layer",
                         name: l.segments.join("."),
+                        hint: String::new(),
                         span: l.span,
                     });
                 }
@@ -251,6 +256,7 @@ fn validate_expr_refs(expr: &Expr, table: &SymbolTable) -> Result<(), CheckError
                 return Err(CheckError::UnresolvedSymbol {
                     kind: "part",
                     name: target.segments.join("."),
+                    hint: String::new(),
                     span: target.span,
                 });
             }

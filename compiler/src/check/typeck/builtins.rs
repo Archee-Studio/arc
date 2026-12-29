@@ -5,6 +5,11 @@ use crate::check::error::CheckError;
 use crate::check::hir::Ty;
 use crate::check::typeck::ops::{check_arith_operands, check_dim_pair_exprs};
 
+pub(crate) const NAMES: [&str; 24] = [
+    "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "ln", "log10", "exp",
+    "sqrt", "cbrt", "abs", "floor", "ceil", "round", "min", "max", "hypot", "clamp", "len",
+];
+
 pub(crate) fn is_builtin_const(name: &str) -> bool {
     matches!(name, "pi" | "PI" | "Pi" | "tau" | "TAU" | "Tau" | "e" | "E")
 }
@@ -122,6 +127,7 @@ enum BuiltinKind {
     Hypot,
     Clamp,
     Every,
+    Len,
 }
 
 fn lookup_builtin(name: &str) -> Option<(&'static str, BuiltinKind)> {
@@ -149,6 +155,7 @@ fn lookup_builtin(name: &str) -> Option<(&'static str, BuiltinKind)> {
         "max" => Some(("max", BuiltinKind::MinMax)),
         "hypot" => Some(("hypot", BuiltinKind::Hypot)),
         "clamp" => Some(("clamp", BuiltinKind::Clamp)),
+        "len" => Some(("len", BuiltinKind::Len)),
         "all" => Some(("all", BuiltinKind::Every)),
         "any" => Some(("any", BuiltinKind::Every)),
         _ => None,
@@ -238,6 +245,15 @@ pub(crate) fn check_builtin_call(
                 _ => Ok(Some(Ty::Qty(Dims::DIMENSIONLESS))),
             }
         }
+        BuiltinKind::Len => match arg_tys {
+            [Ty::List(_) | Ty::Unknown | Ty::Str] => Ok(Some(Ty::U32)),
+            [other] => Err(CheckError::TypeMismatch {
+                expected: "a list (len)".to_owned(),
+                found: other.display_name(),
+                span,
+            }),
+            _ => Err(arity_err(op, 1, arg_tys.len(), span)),
+        },
         BuiltinKind::Every => match arg_tys {
             [Ty::List(item)] if matches!(item.as_ref(), Ty::Bool | Ty::Unknown) => {
                 Ok(Some(Ty::Bool))

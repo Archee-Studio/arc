@@ -4,7 +4,7 @@ pub use crate::crosswalk::{
 };
 pub use crate::materials;
 
-const SHELF: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/norms_shelf.rs"));
+pub(crate) const SHELF: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/norms_shelf.rs"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NormPack {

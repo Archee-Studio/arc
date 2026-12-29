@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 
-use crate::syntax::{Expr, File, FnDecl, ItemKind, NeedsClause, PartDecl, UseDecl, UseTarget, parse};
+use crate::syntax::{
+    EnumDecl, Expr, File, FnDecl, ItemKind, NeedsClause, PartDecl, TypeDecl, UseDecl, UseTarget, parse,
+};
 
 use crate::eval::env::{LayerRef, ProgramEnv, Scope};
 use crate::eval::error::EvalError;
@@ -121,21 +124,23 @@ impl Program {
                 continue;
             };
             for (from, fallback, name, seen) in wanted(path, root, decl) {
-                let found = if let Some(index) = known.get(&from) {
-                    Some(*index)
-                } else if let Some(text) = read(&from) {
-                    Some(self.add(&from, root, &text, read, known)?)
-                } else if fallback != from {
-                    if let Some(index) = known.get(&fallback) {
-                        Some(*index)
-                    } else if let Some(text) = read(&fallback) {
-                        Some(self.add(&fallback, root, &text, read, known)?)
-                    } else {
-                        None
+                let tail = fallback.strip_prefix(root).unwrap_or(&fallback).trim_start_matches('/');
+                let above = Path::new(path).ancestors().skip(2).filter_map(Path::to_str);
+                let above = above.map(|folder| match folder {
+                    "" => tail.to_owned(),
+                    folder => format!("{folder}/{tail}"),
+                });
+                let mut found = None;
+                for place in [from.clone(), fallback.clone()].into_iter().chain(above) {
+                    if let Some(index) = known.get(&place) {
+                        found = Some(*index);
+                    } else if let Some(text) = read(&place) {
+                        found = Some(self.add(&place, root, &text, read, known)?);
                     }
-                } else {
-                    None
-                };
+                    if found.is_some() {
+                        break;
+                    }
+                }
                 let Some(module) = self.modules.get_mut(at) else {
                     continue;
                 };
@@ -191,9 +196,19 @@ impl Program {
     }
 
     #[must_use]
+    pub fn find_type(&self, home: usize, name: &str) -> Option<(usize, TypeDecl)> {
+        self.find(home, name, |module, name| module.types.get(name).cloned())
+    }
+
+    #[must_use]
+    pub fn find_enum(&self, home: usize, name: &str) -> Option<(usize, EnumDecl)> {
+        self.find(home, name, |module, name| module.enums.get(name).cloned())
+    }
+
+    #[must_use]
     pub fn find_trait(&self, home: usize, name: &str) -> Option<Home> {
         let (module, name) = self.find(home, name, |module, name| {
-            module.traits.contains(name).then(|| name.to_owned())
+            module.traits.contains_key(name).then(|| name.to_owned())
         })?;
         Some(Home { module, name })
     }

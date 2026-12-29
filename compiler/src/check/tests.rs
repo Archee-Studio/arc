@@ -507,7 +507,7 @@ pub fn check_bad() -> energy {
 }
 "#;
     let err = compile_unit("call_bad", SemVer::new(0, 1, 0), &[("bad.arcl", bad_src)]);
-    assert!(matches!(err, Err(CheckError::DimensionMismatch { op: "call", .. })));
+    assert!(matches!(err, Err(CheckError::Taught { message, .. }) if message == "`vel` of `energy` is a speed, such as `3 m/s`; this is a mass"));
 
     let pipe_ok = r#"pub fn mix(len: length, mass: mass, time: time) -> velocity {
     len / time
@@ -529,7 +529,7 @@ pub fn check_pipe_bad() -> velocity {
 }
 "#;
     let pbad = compile_unit("pipe_bad", SemVer::new(0, 1, 0), &[("pbad.arcl", pipe_bad)]);
-    assert!(matches!(pbad, Err(CheckError::DimensionMismatch { op: "|>", .. })));
+    assert!(matches!(pbad, Err(CheckError::Taught { message, .. }) if message.contains("`time` of `mix` is a time, such as `8 h`; this is a mass")));
 }
 
 #[test]

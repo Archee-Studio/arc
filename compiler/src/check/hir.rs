@@ -38,6 +38,16 @@ impl Ty {
     }
 
     #[must_use]
+    pub fn is_whole(&self) -> bool {
+        match self {
+            Self::Unknown => false,
+            Self::List(inner) | Self::Range(inner) => inner.is_whole(),
+            Self::Tuple(items) => items.iter().all(Self::is_whole),
+            _ => true,
+        }
+    }
+
+    #[must_use]
     pub const fn is_numeric_scalar(&self) -> bool {
         matches!(self, Self::U32 | Self::F64)
     }

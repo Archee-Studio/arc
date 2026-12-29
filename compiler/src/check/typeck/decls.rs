@@ -99,6 +99,13 @@ impl Checker<'_> {
             if let Some(ref o) = entry.decl.origin {
                 self.record_origin(&entry.file, name, o, &empty_env)?;
             }
+            self.later.clear();
+            self.later.extend(entry.decl.bindings.iter().map(|one| match one {
+                LayerBinding::Value { name, .. } => name.clone(),
+                LayerBinding::Method { decl, .. } => decl.name.clone(),
+            }));
+            let trait_path = core::slice::from_ref(&entry.decl.trait_path);
+            self.check_layer_names(trait_path)?;
             let mut layer_env = BTreeMap::new();
             for b in &entry.decl.bindings {
                 if let LayerBinding::Value {
@@ -131,6 +138,7 @@ impl Checker<'_> {
                 }
             }
         }
+        self.later.clear();
         provides.sort();
         Ok(provides)
     }
@@ -139,7 +147,7 @@ impl Checker<'_> {
         for (file, test) in &table.tests {
             let mut env = BTreeMap::new();
             for p in &test.params {
-                let pty = resolve_type_expr(&p.ty, table)?;
+                let pty = self.resolve_type(&p.ty)?;
                 if let Some(ref d) = p.domain {
                     let dty = self.check_expr(file, &test.name, d, &env)?;
                     check_domain_compat(&pty, &dty, p.span)?;

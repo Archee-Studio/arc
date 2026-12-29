@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax::{
-    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl, TypeExpr,
+    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl, TraitDecl, TypeDecl,
+    TypeExpr,
 };
 
 use crate::eval::error::EvalError;
@@ -39,7 +40,9 @@ pub struct ProgramEnv {
     pub fns: BTreeMap<String, FnDecl>,
     pub layers: BTreeMap<String, LayerEntry>,
     pub enums: BTreeMap<String, EnumDecl>,
-    pub traits: BTreeSet<String>,
+    pub traits: BTreeMap<String, TraitDecl>,
+    pub types: BTreeMap<String, TypeDecl>,
+    pub ports: BTreeSet<String>,
 }
 
 impl ProgramEnv {
@@ -48,7 +51,9 @@ impl ProgramEnv {
         let mut fns = BTreeMap::new();
         let mut layers = BTreeMap::new();
         let mut enums = BTreeMap::new();
-        let mut traits = BTreeSet::new();
+        let mut traits = BTreeMap::new();
+        let mut types = BTreeMap::new();
+        let mut ports = BTreeSet::new();
 
         for item in &file.items {
             match &item.kind {
@@ -63,17 +68,20 @@ impl ProgramEnv {
                     let _ = layers.insert(decl.name.clone(), entry);
                 }
                 ItemKind::Trait(decl) => {
-                    let _ = traits.insert(decl.name.clone());
+                    let _ = traits.insert(decl.name.clone(), decl.clone());
                 }
                 ItemKind::Enum(decl) => {
                     let _ = enums.insert(decl.name.clone(), decl.clone());
                 }
+                ItemKind::Type(decl) => {
+                    let _ = types.insert(decl.name.clone(), decl.clone());
+                }
+                ItemKind::Port(decl) => {
+                    let _ = ports.insert(decl.name.clone());
+                }
                 ItemKind::Use(_)
                 | ItemKind::Package(_)
                 | ItemKind::Workspace(_)
-                | ItemKind::Port(_)
-                | ItemKind::Type(_)
-
                 | ItemKind::Test(_) => {}
             }
         }
@@ -86,6 +94,8 @@ impl ProgramEnv {
             layers,
             enums,
             traits,
+            types,
+            ports,
         }
     }
 }

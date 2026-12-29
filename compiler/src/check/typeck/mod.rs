@@ -2,6 +2,9 @@ pub(crate) mod builtins;
 pub(crate) mod call;
 pub(crate) mod decls;
 pub(crate) mod expr;
+pub(crate) mod factored;
+pub(crate) mod foreign;
+pub(crate) mod inputs;
 pub(crate) mod join;
 pub(crate) mod ops;
 pub(crate) mod part;
@@ -12,6 +15,7 @@ pub(crate) mod units;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::air::SemVer;
+use crate::eval::Program;
 use crate::provenance::{Origin as ProvOrigin, ProvenanceGraph, parse_norm_ref};
 use crate::syntax::{
     ContractKind, Expr, FnDecl, Origin, OriginKind, OriginTarget, PartDecl, TypeExpr, TypeParam,
@@ -20,7 +24,10 @@ use crate::syntax::{
 use crate::check::error::CheckError;
 use crate::check::hir::{CheckedUnit, ProvenanceEntry, ResolvedPart, SpanRecord, Ty};
 use crate::check::resolve::SymbolTable;
+use crate::check::teach::Lives;
 use crate::check::typeck::decls::collect_symbols;
+use crate::check::typeck::foreign::type_in;
+use crate::check::typeck::inputs::member_names;
 use crate::check::typeck::ops::{check_bool_cond, check_dim_pair, check_dim_pair_exprs};
 use crate::check::typeck::ports::{check_port_decl, validate_part_connections};
 use crate::check::typeck::types::resolve_type_expr_with_params;
@@ -31,6 +38,10 @@ pub(crate) struct Checker<'a> {
     pub(crate) prov_entries: Vec<ProvenanceEntry>,
     pub(crate) spans: Vec<SpanRecord>,
     pub(crate) type_params: BTreeSet<String>,
+    pub(crate) program: Option<&'a Program>,
+    pub(crate) lives: Lives<'a>,
+    pub(crate) later: BTreeSet<String>,
+    pub(crate) found: Vec<CheckError>,
 }
 
 impl<'a> Checker<'a> {
@@ -41,11 +52,26 @@ impl<'a> Checker<'a> {
             prov_entries: Vec::new(),
             spans: Vec::new(),
             type_params: BTreeSet::new(),
+            program: None,
+            lives: &|_| None,
+            later: BTreeSet::new(),
+            found: Vec::new(),
         }
     }
 
     pub(crate) fn resolve_type(&self, ty: &TypeExpr) -> Result<Ty, CheckError> {
-        resolve_type_expr_with_params(ty, self.table, &self.type_params)
+        let own = resolve_type_expr_with_params(ty, self.table, &self.type_params);
+        let Some(program) = self.program else {
+            return own;
+        };
+        match own {
+            Ok(known) if known.is_whole() => Ok(known),
+            Ok(_) => Ok(type_in(program, 0, ty, &self.type_params, 0)),
+            Err(CheckError::UnknownUnit { unit, span, .. } | CheckError::UnknownType { name: unit, span }) => {
+                Err(self.no_such("type", &unit, &BTreeMap::new(), span))
+            }
+            Err(other) => Err(other),
+        }
     }
 
     pub(crate) fn push_type_params(&mut self, params: &[TypeParam]) -> BTreeSet<String> {
@@ -193,7 +219,8 @@ impl<'a> Checker<'a> {
             }
             if let Some(ref def) = p.default {
                 let dty = self.check_expr(file, &p.name, def, &env)?;
-                check_dim_pair_exprs("=", &pty, &dty, None, Some(def), p.span)?;
+                let fits = check_dim_pair_exprs("=", &pty, &dty, None, Some(def), p.span);
+                self.keep(fits)?;
             }
             env.insert(p.name.clone(), pty.clone());
             params.push((p.name.clone(), pty));
@@ -205,6 +232,9 @@ impl<'a> Checker<'a> {
 
         let mut ports = BTreeMap::new();
         let mut child_parts = BTreeMap::new();
+        self.check_layer_names(part.needs.iter().flat_map(|needs| &needs.items))?;
+        self.later.clear();
+        member_names(&part.members, &mut self.later);
         self.check_part_members(
             file,
             &part.name,
@@ -220,6 +250,7 @@ impl<'a> Checker<'a> {
             let cty = self.check_expr(file, &part.name, &c.expr, &env)?;
             check_bool_cond(&cty, "require", c.span)?;
         }
+        self.later.clear();
         let needs = part
             .needs
             .as_ref()
@@ -268,6 +299,7 @@ impl<'a> Checker<'a> {
         base_env: &BTreeMap<String, Ty>,
     ) -> Result<(), CheckError> {
         let mut env = base_env.clone();
+        self.check_layer_names(decl.needs.iter().flat_map(|needs| &needs.items))?;
         for p in &decl.params {
             let pty = self.resolve_type(&p.ty)?;
             if let Some(ref o) = p.origin {
@@ -320,6 +352,26 @@ fn origin_root_ident(expr: &Expr) -> Option<&str> {
         Expr::Paren { inner, .. } => origin_root_ident(inner),
         _ => None,
     }
+}
+
+pub(crate) fn faults_in(table: &SymbolTable, program: &Program, lives: Lives<'_>) -> Vec<CheckError> {
+    let mut checker = Checker::new(table);
+    checker.program = Some(program);
+    checker.lives = lives;
+    for entry in table.parts.values() {
+        if let Err(fault) = checker.check_part(&entry.file, &entry.decl, entry.is_pub) {
+            checker.found.push(fault);
+        }
+    }
+    for (name, entry) in &table.fns {
+        let result = checker.check_fn(&entry.file, name, &entry.decl);
+        checker.found.extend(result.err());
+    }
+    let offers = checker.check_types_traits_layers(table);
+    checker.found.extend(offers.err());
+    let tests = checker.check_verif_and_tests(table);
+    checker.found.extend(tests.err());
+    checker.found
 }
 
 pub fn check_resolved(

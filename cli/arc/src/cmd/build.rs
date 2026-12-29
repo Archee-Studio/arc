@@ -1,7 +1,6 @@
 use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
-use arc_compiler::check::compile_unit;
 use arc_compiler::lint::{LintConfig, lint_named_file};
 use arc_sys::io::Severity;
 use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, SolvedParam, ViewKind};
@@ -16,6 +15,7 @@ use arc_sys::fs::Fs;
 use arc_kernel::units::Dims;
 
 use crate::args::{BuildArgs, GlobalOpts};
+use crate::cmd::check::compile_file;
 use crate::cmd::core::cmd_link;
 use crate::cmd::inspect::{ExportOpts, cmd_export};
 use crate::cmd::judge::judge;
@@ -126,7 +126,7 @@ pub fn cmd_build(
     let file = resolve_primary_arcl(fs, path)?;
     let source = read_utf8(fs, &file)?;
     let pkg = pkg_name_from_path(&file);
-    let unit = compile_unit(&pkg, SemVer::new(0, 1, 0), &[(file.as_str(), source.as_str())])?;
+    let unit = compile_file(fs, &pkg, &file, &source)?;
     let unit_bytes = unit.packet.bytes.clone();
     let linked = link_units(&[unit_bytes.as_slice()], &WorkspacePolicy::default())?;
 
