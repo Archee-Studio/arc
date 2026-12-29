@@ -24,7 +24,6 @@ fn help_and_version() {
     let ha = run_cli(&args(&["--help-all"]), &mut fs);
     assert_eq!(ha.exit_code, EXIT_OK);
     assert!(ha.stdout.contains("import"));
-    assert!(ha.stdout.contains("cache"));
     assert!(ha.stdout.contains("lsp"));
     assert!(ha.stdout.contains("mcp"));
     assert!(ha.stdout.contains("guide"));

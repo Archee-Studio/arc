@@ -3,7 +3,6 @@ use std::fmt::Write as _;
 use std::io::{self, BufRead, Write as _};
 
 use arc_compiler::air::SemVer;
-use arc_compiler::session::{DiskStore, HostConfig, ObjectStore, StoreKey, default_cache_root, workspace_key_hex};
 use crate::lsp::LspServer;
 use crate::mcp::McpServer;
 use arc_compiler::resolve::{
@@ -212,82 +211,6 @@ pub fn cmd_pkg(
         }
         other => Err(DriveError::Usage(format!("unknown `pkg` subcommand `{other}` (expected lock|why|info)"))),
     }
-}
-
-pub fn cmd_cache(
-    action: &str,
-    max_gb: Option<f64>,
-    dry_run: bool,
-    global: &GlobalOpts,
-) -> Result<CliOutput, DriveError> {
-    if !matches!(action, "stat" | "prune") {
-        return Err(DriveError::Usage(format!(
-            "unknown `cache` subcommand `{action}` (expected stat|prune)"
-        )));
-    }
-    if action == "prune" {
-        let gb = max_gb.unwrap_or(10.0);
-        if !gb.is_finite() || gb < 0.0 {
-            return Err(DriveError::Usage("--max-gb must be finite and >= 0".to_owned()));
-        }
-    }
-    let cfg = HostConfig::for_workspace(".")?;
-    let ws_hex = workspace_key_hex(&cfg.workspace_root);
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_owned());
-    let cache_root = default_cache_root(&home, &cfg.workspace_root);
-    let key = StoreKey::hash_bytes(ws_hex.as_bytes());
-    let mut store = DiskStore::for_workspace(&key)?;
-    let total_bytes = store.total_bytes()?;
-
-    match action {
-        "stat" => {
-            if global.format == OutputFormat::Json {
-                return Ok(CliOutput::ok(format!(
-                    "{{\"ok\":true,\"root\":{},\"bytes\":{total_bytes}}}\n",
-                    json_escape(&cache_root)
-                )));
-            }
-            Ok(CliOutput::ok(format!(
-                "cache root: {cache_root}\nworkspace bytes: {total_bytes}\n"
-            )))
-        }
-        "prune" => {
-            let gb = max_gb.unwrap_or(10.0);
-            if !gb.is_finite() || gb < 0.0 {
-                return Err(DriveError::Usage("--max-gb must be finite and >= 0".to_owned()));
-            }
-            let budget_bytes = u64_from_gb(gb);
-            if dry_run {
-                let reclaim = total_bytes.saturating_sub(budget_bytes);
-                if global.format == OutputFormat::Json {
-                    return Ok(CliOutput::ok(format!(
-                        "{{\"ok\":true,\"dry_run\":true,\"budget_bytes\":{budget_bytes},\"would_evict_bytes\":{reclaim}}}\n"
-                    )));
-                }
-                return Ok(CliOutput::ok(format!(
-                    "dry-run prune: budget={budget_bytes} bytes, current={total_bytes} bytes, would evict={reclaim} bytes\n"
-                )));
-            }
-            let report = store.prune_to_budget(budget_bytes)?;
-            if global.format == OutputFormat::Json {
-                return Ok(CliOutput::ok(format!(
-                    "{{\"ok\":true,\"evicted_entries\":{},\"evicted_bytes\":{},\"remaining_bytes\":{}}}\n",
-                    report.evicted_entries, report.evicted_bytes, report.remaining_bytes
-                )));
-            }
-            Ok(CliOutput::ok(format!(
-                "pruned {} entry/entries ({} bytes), remaining={} bytes\n",
-                report.evicted_entries, report.evicted_bytes, report.remaining_bytes
-            )))
-        }
-        other => Err(DriveError::Usage(format!("unknown `cache` subcommand `{other}` (expected stat|prune)"))),
-    }
-}
-
-fn u64_from_gb(gb: f64) -> u64 {
-    let bytes = (gb * 1_073_741_824.0).clamp(0.0, 1.0e15);
-    let rounded = format!("{bytes:.0}");
-    rounded.parse::<u64>().unwrap_or(10_737_418_240)
 }
 
 pub fn cmd_lsp() -> Result<CliOutput, DriveError> {

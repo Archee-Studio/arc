@@ -21,7 +21,7 @@ use crate::cmd::inspect::{MapOpts, cmd_import, cmd_map};
 use crate::cmd::playground::cmd_playground;
 use crate::cmd::show::{ShowOpts, cmd_show};
 use crate::cmd::test::cmd_test;
-use crate::cmd::tools::{cmd_cache, cmd_guide, cmd_lsp, cmd_mcp, cmd_pkg};
+use crate::cmd::tools::{cmd_guide, cmd_lsp, cmd_mcp, cmd_pkg};
 use crate::error::DriveError;
 
 pub use crate::args::{GlobalOpts, ParsedCli};
@@ -103,7 +103,6 @@ fn dispatch(parsed: ParsedCli, fs: &mut dyn Fs) -> Result<CliOutput, DriveError>
         Command::Run { file, port, knobs } => {
             cmd_playground(file.as_deref(), port, knobs.as_deref())
         }
-        Command::Cache { action, max_gb, dry_run } => cmd_cache(&action, max_gb, dry_run, g),
         Command::Lsp => cmd_lsp(),
         Command::Mcp => cmd_mcp(),
         Command::Guide { topic } => cmd_guide(topic.as_deref(), g),

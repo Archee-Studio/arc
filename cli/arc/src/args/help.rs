@@ -29,7 +29,6 @@ pub fn help_all() -> String {
             "  guide      built-in reference and agent pages\n",
             "  lsp        language server over stdio\n",
             "  mcp        Model Context Protocol server over stdio\n",
-            "  cache      inspect or prune the build cache (stat, prune)\n",
         ),
         help_short()
     )
@@ -67,7 +66,6 @@ pub fn help_verb(verb: &str) -> &'static str {
         "guide" => "Usage: arc guide [TOPIC|list]\n",
         "lsp" => "Usage: arc lsp [--stdio]\n",
         "mcp" => "Usage: arc mcp [--stdio]\n",
-        "cache" => "Usage: arc cache stat|prune [--max-gb N] [--dry-run]\n",
         _ => help_short(),
     }
 }

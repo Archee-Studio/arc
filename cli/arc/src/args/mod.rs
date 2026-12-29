@@ -85,11 +85,6 @@ pub enum Command {
         port: u16,
         knobs: Option<String>,
     },
-    Cache {
-        action: String,
-        max_gb: Option<f64>,
-        dry_run: bool,
-    },
     Lsp,
     Mcp,
     Guide { topic: Option<String> },
@@ -163,7 +158,6 @@ fn verb_flag_takes_value(verb: &str, arg: &str) -> bool {
         "import" => matches!(arg, "-o" | "--out"),
         "pkg" => arg == "--path",
         "run" => matches!(arg, "--port" | "--knobs"),
-        "cache" => arg == "--max-gb",
         _ => false,
     }
 }

@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use arc_compiler::air::{Digest, Dims, EffectProvide, SemVer};
+use arc_compiler::air::{Digest, EffectProvide, SemVer};
 use arc_compiler::check::compile_unit;
 use arc_paper::drawn;
-use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, SolvedParam, ViewKind};
+use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, ViewKind};
 use arc_compiler::link::{WorkspacePolicy, link_units};
 use arc_cad::mcad::{skins, write_solids};
 use arc_machine::{Machine, machine};
@@ -12,7 +12,6 @@ use arc_sys::fs::Fs;
 use crate::error::ApiError;
 use crate::types::{EmitOutput, EmitView, EmittedArtifact, LinkOutput};
 
-const DEFAULT_PART_EXTENT_M: f64 = 0.1;
 
 fn unit_file_name(name: &str) -> String {
     if name.ends_with(".arcl") {
@@ -151,17 +150,11 @@ pub(crate) fn run_emit_views<F: Fs>(
         seal_id: unit.seal_id,
         body_id: unit.body_id,
     };
-    let solved_params = [SolvedParam {
-        name: "scale_ref".to_owned(),
-        value: DEFAULT_PART_EXTENT_M,
-        unit: "m".to_owned(),
-        dims: Dims::LENGTH,
-    }];
     let emit_input = EmitInput {
         design_name: name,
         packages: &[pkg_summary],
         linked: &linked,
-        solved_params: &solved_params,
+        solved_params: &[],
         wat_functions: &[],
     };
 

@@ -38,8 +38,6 @@ pub enum DriveError {
     Rewrite(#[from] arc_compiler::lint::RewriteError),
     #[error("package error: {0}")]
     Pkg(#[from] arc_compiler::resolve::PkgError),
-    #[error("store error: {0}")]
-    Store(#[from] arc_compiler::session::StoreError),
     #[error("{0}")]
     Machine(#[from] arc_machine::MachineError),
     #[error("solid error: {0}")]
@@ -60,8 +58,6 @@ pub enum DriveError {
     Provenance(#[from] arc_compiler::provenance::ProvenanceError),
     #[error("unit error: {0}")]
     Unit(#[from] arc_kernel::units::UnitError),
-    #[error("core error: {0}")]
-    Core(#[from] arc_compiler::session::SessionError),
     #[error("io error: {0}")]
     Io(String),
 }
@@ -74,8 +70,6 @@ impl DriveError {
             | Self::MissingFile(_)
             | Self::Fs(_)
             | Self::Pkg(_)
-            | Self::Store(_)
-            | Self::Core(_)
             | Self::Io(_) => EXIT_USAGE,
             Self::Check(_)
             | Self::Refused(_)

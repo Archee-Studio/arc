@@ -1,4 +1,3 @@
-use crate::args::test::parse_nonneg_f64;
 use crate::args::{Command, next_val};
 use crate::error::DriveError;
 
@@ -135,41 +134,4 @@ pub(crate) fn parse_pkg(args: &[String]) -> Result<Command, DriveError> {
         (pos.first().cloned(), path.or_else(|| pos.get(1).cloned()))
     };
     Ok(Command::Pkg { action, target, path })
-}
-
-pub(crate) fn parse_cache(args: &[String]) -> Result<Command, DriveError> {
-    let mut action = None;
-    let mut max_gb = None;
-    let mut dry_run = false;
-    let mut after_dd = false;
-    let mut i = 0_usize;
-    while let Some(arg) = args.get(i) {
-        if after_dd {
-            if action.is_none() {
-                action = Some(arg.clone());
-            } else {
-                return Err(DriveError::Usage(format!("unexpected positional `{arg}` for `cache`")));
-            }
-        } else if arg == "--" {
-            after_dd = true;
-        } else if arg == "--max-gb" {
-            let v = next_val(args, &mut i, arg)?;
-            max_gb = Some(parse_nonneg_f64("--max-gb", &v)?);
-        } else if let Some(v) = arg.strip_prefix("--max-gb=") {
-            max_gb = Some(parse_nonneg_f64("--max-gb", v)?);
-        } else if arg == "--dry-run" {
-            dry_run = true;
-        } else if arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `cache`")));
-        } else if action.is_none() {
-            action = Some(arg.clone());
-        } else {
-            return Err(DriveError::Usage(format!("unexpected positional `{arg}` for `cache`")));
-        }
-        i = i.saturating_add(1);
-    }
-    let Some(action) = action else {
-        return Err(DriveError::Usage("`arc cache` requires subcommand stat|prune".to_owned()));
-    };
-    Ok(Command::Cache { action, max_gb, dry_run })
 }

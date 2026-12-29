@@ -3,12 +3,10 @@ use std::fmt::Write as _;
 use arc_compiler::air::SemVer;
 use arc_compiler::lint::{LintConfig, lint_named_file};
 use arc_sys::io::Severity;
-use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, SolvedParam, ViewKind};
+use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, ViewKind};
 use arc_compiler::link::{WorkspacePolicy, link_units};
 use arc_cad::mcad::SOLID_FORMATS;
-use arc_compiler::solve::{Equation, EquationSystem, SolveExpr, solve_system};
 use arc_sys::fs::Fs;
-use arc_kernel::units::Dims;
 
 use crate::args::{BuildArgs, GlobalOpts};
 use crate::cmd::check::compile_file;
@@ -135,33 +133,17 @@ pub fn cmd_build(
         return Ok(refused(&file, &warnings, global));
     }
 
-    let mut sys = EquationSystem::new();
-    sys.add_var("scale_ref", Dims::LENGTH, 0.01, 10.0);
-    sys.eqs.push(Equation::new(
-        "identity",
-        SolveExpr::Var("scale_ref".to_owned()),
-        SolveExpr::Const { val: 0.1, dims: Dims::LENGTH },
-    ));
-    let solved = solve_system(&sys)?;
-    let solved_len = solved.vars.first().map_or(0.1, |v| v.value);
-
     let pkg_summary = PackageSummary {
         name: pkg.clone(),
         version: SemVer::new(0, 1, 0),
         seal_id: unit.seal_id,
         body_id: unit.body_id,
     };
-    let solved_params = vec![SolvedParam {
-        name: "scale_ref".to_owned(),
-        value: solved_len,
-        unit: "m".to_owned(),
-        dims: arc_compiler::air::Dims::LENGTH,
-    }];
     let emit_input = EmitInput {
         design_name: &pkg,
         packages: &[pkg_summary],
         linked: &linked,
-        solved_params: &solved_params,
+        solved_params: &[],
         wat_functions: &[],
     };
 

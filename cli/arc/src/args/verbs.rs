@@ -1,4 +1,4 @@
-use crate::args::ops::{parse_cache, parse_check, parse_pkg};
+use crate::args::ops::{parse_check, parse_pkg};
 use crate::args::{Command, next_val};
 use crate::error::DriveError;
 
@@ -14,7 +14,6 @@ pub fn parse_verb(verb: &str, args: &[String]) -> Result<Command, DriveError> {
         "import" => parse_import(args),
         "pkg" => parse_pkg(args),
         "run" => crate::cmd::playground::parse_playground(args),
-        "cache" => parse_cache(args),
         "lsp" => parse_stdio_verb(args, Command::Lsp),
         "mcp" => parse_stdio_verb(args, Command::Mcp),
         "guide" => parse_guide(args),

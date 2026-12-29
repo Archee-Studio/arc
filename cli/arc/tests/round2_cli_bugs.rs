@@ -84,20 +84,6 @@ fn parse_cli_preserves_verb_flag_values_and_double_dash() {
         Command::Check { ref paths, .. } if paths.as_slice() == ["--weird.arcl"]
     ));
 
-    let parsed_cache_eq = parse_cli(&args(&["cache", "prune", "--max-gb=2.5"]));
-    let Ok(pce) = parsed_cache_eq else {
-        assert!(parsed_cache_eq.is_ok(), "unexpected err: {parsed_cache_eq:?}");
-        return;
-    };
-    assert!(matches!(
-        pce.command,
-        Command::Cache { ref action, max_gb: Some(v), .. }
-            if action == "prune" && (v - 2.5).abs() < 1e-12
-    ));
-
-    assert!(parse_cli(&args(&["cache", "prune", "--max-gb", "-1"])).is_err());
-    assert!(parse_cli(&args(&["cache", "prune", "--max-gb=NaN"])).is_err());
-    assert!(parse_cli(&args(&["cache", "prune", "--max-gb=inf"])).is_err());
     assert!(parse_cli(&args(&["guide", "cli", "extra"])).is_err());
 }
 
@@ -167,10 +153,6 @@ fn pkg_and_cache_validate_action_before_fs_or_store() {
     let why_missing = run_cli(&args(&["pkg", "why"]), &mut fs);
     assert_eq!(why_missing.exit_code, EXIT_USAGE);
     assert!(why_missing.stderr.contains("requires a package name"), "{}", why_missing.stderr);
-
-    let bad_cache = run_cli(&args(&["cache", "bogus"]), &mut fs);
-    assert_eq!(bad_cache.exit_code, EXIT_USAGE);
-    assert!(bad_cache.stderr.contains("unknown `cache` subcommand"), "{}", bad_cache.stderr);
 
     let manifest = "package {\n    name = \"ver_pkg\",\n    version = \"1.2.3.4\",\n    deps = [],\n}\n";
     assert!(fs.write_atomic("vws/package.arcl", manifest.as_bytes()).is_ok());

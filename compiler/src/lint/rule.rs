@@ -1,6 +1,6 @@
 use std::fmt;
 
-use arc_sys::io::{Diagnostic, Severity, VecSink};
+use arc_sys::io::{Diagnostic, Severity};
 
 use crate::lint::LintError;
 
@@ -221,15 +221,6 @@ impl LintReport {
 
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         self.findings.iter().map(|f| f.diagnostic.clone()).collect()
-    }
-
-    pub fn into_sink(self) -> VecSink {
-        let mut sink = VecSink::new();
-        for finding in self.findings {
-            use arc_sys::io::DiagSink;
-            sink.emit(finding.diagnostic);
-        }
-        sink
     }
 
     pub const fn has_errors(&self) -> bool {
