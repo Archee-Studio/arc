@@ -2,7 +2,7 @@ pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 pub(crate) use crate::ink::grid::{Grid, Slot};
 pub(crate) use crate::ink::norm::{GLYPH_ASC, GLYPH_DESC};
 pub(crate) use crate::ink::paper::{Anchor, Item, Sign, TABLE, TITLE, Tag, Words, turned, wide};
-use crate::layout::table::{Cell, LEADING, Laid, PAD, SMALL, SMALLER, TIGHT, tagged, wrap};
+use crate::layout::table::{Cell, LEADING, Laid, PAD, SMALL, SMALLER, TIGHT, Weight, tagged, wrap};
 
 const PAD_Y: f64 = 1.55;
 const MULTI_LEADING: f64 = 2.0;
@@ -109,6 +109,11 @@ impl Laid {
         self.headed(low, items);
     }
 
+    pub(crate) fn heavy(mut self, weight: Weight) -> Self {
+        self.weight = weight;
+        self
+    }
+
     pub(crate) fn draw(&self, low: P2, items: &mut Vec<Item>) {
         let mut parts = self.rules();
         let mut slots = Vec::new();
@@ -177,6 +182,8 @@ impl Laid {
         let ys = sums(&self.rows);
         let deep = ys.last().copied().unwrap_or(0.0);
         let at = |x: f64, y: f64| P2::new(x, deep - y);
+        let every = self.weight == Weight::Every;
+        let columns = self.weight != Weight::Edge;
         let edge = |outer: bool| if outer { Ink::Frame } else { Ink::Dim };
         for (row, y) in ys.iter().enumerate() {
             let mut from: Option<f64> = None;
@@ -187,7 +194,8 @@ impl Laid {
                 if wall {
                     from = from.or(Some(*x));
                 } else if let Some(start) = from.take() {
-                    let outer = row == 0 || row == self.rows.len();
+                    let head = self.weight == Weight::Columns && row + 1 == self.rows.len();
+                    let outer = row == 0 || row == self.rows.len() || head || every;
                     items.push(stroke(edge(outer), at(start, *y), at(*x, *y)));
                 }
             }
@@ -200,7 +208,7 @@ impl Laid {
                 if wall {
                     from = from.or(Some(*y));
                 } else if let Some(start) = from.take() {
-                    let outer = column == 0 || column == self.columns.len();
+                    let outer = column == 0 || column == self.columns.len() || columns;
                     items.push(stroke(edge(outer), at(*x, start), at(*x, *y)));
                 }
             }

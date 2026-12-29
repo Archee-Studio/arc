@@ -4,7 +4,7 @@ pub(crate) use crate::ink::figure::Figure;
 pub(crate) use crate::ink::paper::Anchor;
 pub(crate) use crate::layout::rules::tongue::Tongue;
 use crate::layout::table::block::Row;
-use crate::layout::table::{Cell, Laid, Table, side};
+use crate::layout::table::{Cell, Laid, Table, Weight, side};
 pub(crate) use crate::project::view::side::Front;
 
 const COLUMNS: [(&str, &str, f64); 4] = [
@@ -159,7 +159,7 @@ fn columns(given: Option<&Value>) -> Vec<Column> {
             head: (*head).to_owned(),
             show: (*show).to_owned(),
             width: Some(*width),
-            anchor: Anchor::Left,
+            anchor: Anchor::Middle,
         };
         return COLUMNS.iter().map(usual).collect();
     };
@@ -313,7 +313,7 @@ impl Front<'_> {
                 text: Some(size("text", 2.5)),
                 title: None,
             };
-            table.lay()
+            table.lay().heavy(Weight::Columns)
         };
         std::iter::once(start)
             .chain(rest.chunks(far))

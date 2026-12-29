@@ -31,6 +31,7 @@ pub(crate) use crate::layout::marks::chain::chain;
 pub(crate) use crate::layout::marks::far::far;
 pub(crate) use crate::layout::marks::feature::few;
 pub(crate) use crate::layout::marks::form::{Form, filled};
+pub(crate) use crate::layout::marks::limit::bound;
 pub(crate) use crate::layout::marks::measure::{Base, Role, Size, measure, reach, round_the_axis};
 pub(crate) use crate::layout::marks::pick::Input;
 pub(crate) use crate::layout::marks::place::bore::clear as opened;

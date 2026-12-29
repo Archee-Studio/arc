@@ -8,11 +8,21 @@ use crate::layout::marks::avoid::tight;
 use crate::layout::marks::place::Frame;
 use crate::layout::marks::place::trim::thread_label;
 use crate::project::hatch::clear::knockout::Knockout;
+use crate::project::part::ring::HatchRegion;
 
 const OVER: f64 = 1.3;
 const LEAST: f64 = 2.5;
 const STEP: f64 = 0.5;
-const PAST: f64 = 14.0;
+const PAST: f64 = 45.0;
+const COVERED: f64 = 40.0;
+const OVERHANG: f64 = 8.0;
+const ASIDE: f64 = 0.3;
+const BESIDE: f64 = 6.0;
+const KEYED: f64 = 0.3;
+const PRESSED: f64 = 6.0;
+const SAMPLES: [f64; 11] = [
+    -0.5, -0.45, -0.4, -0.35, -0.2, 0.0, 0.2, 0.35, 0.4, 0.45, 0.5,
+];
 const TOUCH: f64 = 0.2;
 const ALONG: f64 = 1.5;
 const GAP: f64 = 1.0;
@@ -63,7 +73,7 @@ pub(crate) fn seats(size: &Size, frame: &Frame) -> bool {
 }
 
 impl Bore<'_> {
-    fn dim(&self, at: f64) -> Dim {
+    fn dim(&self, at: f64, beside: bool) -> Dim {
         let across = if self.way.x.abs() < 1e-6 {
             P2::new(1.0, 0.0)
         } else {
@@ -72,6 +82,8 @@ impl Bore<'_> {
         let middle = self.from.along(self.way, at);
         let ends = (middle.along(across, -self.r), middle.along(across, self.r));
         let turn = across.y.atan2(across.x);
+        let seat = self.from.along(self.way, at.clamp(0.0, self.long));
+        let seat = (seat.along(across, -self.r), seat.along(across, self.r));
         Dim {
             a: ends.0,
             b: ends.1,
@@ -82,12 +94,12 @@ impl Bore<'_> {
             bare: true,
             slide: 0.0,
             spot: Some(Box::new(Spot {
-                starts: ends,
+                starts: if beside { seat } else { ends },
                 ends: None,
                 text: Some(middle.along(across.left(), GAP + TEXT / 2.0)),
                 turn: Some(turn),
                 out: Some(false),
-                past: 0.0,
+                past: if beside { ALONG } else { 0.0 },
                 height: TEXT,
                 arrow: ARROW,
             })),
@@ -95,16 +107,60 @@ impl Bore<'_> {
         }
     }
 
-    fn cost(&self, at: f64, solid: &Page, others: &Page, dims: &[Dim]) -> f64 {
-        let dim = self.dim(at);
-        let mut own = Page::default();
-        own.add(&Item::Dim(dim.clone()));
-        let across = P2::new(dim.turn.cos(), dim.turn.sin());
+    fn cost(
+        &self,
+        at: f64,
+        (solid, cut): (&Page, &[HatchRegion]),
+        others: (&Page, &[Dim]),
+    ) -> (f64, Dim) {
+        let (others, dims) = others;
+        let away = !(0.0..=self.long).contains(&at);
         let edges = || solid.rules.iter().filter(|rule| rule.ink == Ink::Outline);
-        let bare = [dim.a, dim.b]
+        let free = self.dim(at, false);
+        let loose = [free.a, free.b]
             .iter()
             .filter(|tip| !edges().any(|rule| rule.gap(**tip) < TOUCH))
             .fold(0.0, |sum, _| sum + 20.0);
+        let beside = away && loose > 0.0;
+        let dim = self.dim(at, beside);
+        let mut own = Page::default();
+        own.add(&Item::Dim(dim.clone()));
+        let across = P2::new(dim.turn.cos(), dim.turn.sin());
+        let half = wide(self.label, TEXT);
+        let words = dim.words().at;
+        let bare = if beside {
+            let along = |from: P2, to: P2| {
+                cut.iter()
+                    .map(|part| {
+                        let low = from.dot(across) < words.dot(across);
+                        let by = if low { -ASIDE } else { ASIDE };
+                        let (a, b) = (from.mix(to, 0.02), to);
+                        part.crossed_len(a.along(across, by), b.along(across, by))
+                    })
+                    .sum::<f64>()
+            };
+            let lines = dim.spot.as_ref().map_or(0.0, |spot| {
+                along(spot.starts.0, dim.a) + along(spot.starts.1, dim.b)
+            });
+            BESIDE + lines
+        } else {
+            loose
+        };
+        let covered = SAMPLES.iter().any(|by| {
+            let spot = words.along(across, by * half);
+            cut.iter().any(|part| part.contains(spot))
+        });
+        let middle = words.dot(across);
+        let over = edges().any(|rule| {
+                let (s, t) = (rule.a.dot(across) - middle, rule.b.dot(across) - middle);
+                let deep = words.dot(across.left());
+                let (u, v) = (rule.a.dot(across.left()) - deep, rule.b.dot(across.left()) - deep);
+                (s - t).abs() < ALONG
+                    && s.abs() > KEYED * half
+                    && s.abs() < half / 2.0 + GAP / 2.0
+                    && u.min(v) < TEXT / 2.0
+                    && u.max(v) > -TEXT / 2.0
+            });
         let line = dim.line.dot(across.left());
         let along = edges().any(|rule| {
             let level = |p: P2| (p.dot(across.left()) - line).abs() < ALONG;
@@ -115,6 +171,14 @@ impl Bore<'_> {
         let off = (at - self.long / 2.0).abs();
         let past = (-at).max(at - self.long).max(0.0);
         let met = 50.0f64.mul_add(others.struck(&own), 10.0 * tight(&dim, dims));
+        let met = met + if covered { COVERED } else { 0.0 } + if over { OVERHANG } else { 0.0 };
+        let inner = (dim.a.mix(dim.b, 0.01), dim.b.mix(dim.a, 0.01));
+        let metal: f64 = cut.iter().map(|part| part.crossed_len(inner.0, inner.1)).sum();
+        let tight = [inner.0, inner.1]
+            .into_iter()
+            .zip([dim.b, dim.a])
+            .filter(|(tip, to)| cut.iter().any(|part| part.contains(tip.along(tip.way(*to), 1.0))));
+        let met = 0.5f64.mul_add(metal, met) + tight.fold(0.0, |sum, _| sum + PRESSED);
         let field = Knockout::from_items(&[Item::Dim(dim.clone())]);
         let near = solid
             .rules
@@ -126,7 +190,8 @@ impl Bore<'_> {
             sum + if level { 4.0 } else { 1.0 }
         });
         let struck = struck.min(40.0);
-        0.1f64.mul_add(off, past) + bare + struck + met + if along { 6.0 } else { 0.0 }
+        let cost = 0.1f64.mul_add(off, 0.5 * past) + bare + struck + met;
+        (cost + if along { 6.0 } else { 0.0 }, dim)
     }
 }
 
@@ -142,6 +207,13 @@ pub(crate) fn lay(sizes: &[&Size], frame: &Frame, items: &mut Vec<Item>, others:
             solid.add(item);
         }
     }
+    let cut: Vec<HatchRegion> = others
+        .iter()
+        .filter_map(|item| match item {
+            Item::Hatch(hatch) => HatchRegion::from_loops(&hatch.loops),
+            _ => None,
+        })
+        .collect();
     let mut drawn = Page::of(items);
     let words = others
         .iter()
@@ -159,10 +231,9 @@ pub(crate) fn lay(sizes: &[&Size], frame: &Frame, items: &mut Vec<Item>, others:
         let steps = steps.take_while(|by| *by <= half + PAST);
         let best = steps
             .flat_map(|by| [half + by, half - by])
-            .map(|at| (bore.cost(at, &solid, &drawn, &dims), at))
+            .map(|at| bore.cost(at, (&solid, &cut), (&drawn, &dims)))
             .reduce(|a, b| if b.0 < a.0 - 1e-9 { b } else { a });
-        let Some((_, at)) = best else { continue };
-        let dim = bore.dim(at);
+        let Some((_, dim)) = best else { continue };
         drawn.add(&Item::Dim(dim.clone()));
         dims.push(dim.clone());
         items.push(Item::Dim(dim));

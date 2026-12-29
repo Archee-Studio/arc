@@ -34,6 +34,7 @@ pub(crate) struct Base {
     pub(crate) seen: [u8; 6],
     pub(crate) centres: (bool, bool),
     pub(crate) stated: bool,
+    pub(crate) lying: bool,
     pub(crate) side: Option<crate::layout::rules::steer::Side>,
 }
 

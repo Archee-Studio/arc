@@ -210,8 +210,8 @@ fn lay(
         [body] => Some(body),
         _ => None,
     };
-    let full = reach;
-    let reach = alone.map_or(reach, |_| deal::extent(&views, reach));
+    let full = alone.map(|_| reach);
+    let reach = deal::extent(&views, reach);
     let lettered = |view: &&View| {
         let title = view.title.as_deref();
         title.is_some_and(|title| title.contains('-'))
@@ -269,12 +269,7 @@ fn lay(
     order.notes.extend(wrong.into_iter().map(Note));
     let many = bodies.len() > 1;
     if !quiet && only.is_none() && (many || (!bent && !chained && order.plate.is_none())) {
-        let drawn = if many {
-            deal::extent(&views, reach)
-        } else {
-            reach
-        };
-        let extra = draft::overall(bodies, &drawn, &written);
+        let extra = draft::overall(bodies, &reach, &written);
         sizes.extend(deal::uncovered(extra, &sizes));
     }
     if !quiet && many {
@@ -284,7 +279,8 @@ fn lay(
             let tails = mate::tails(&design.root, bodies, &axles, &written);
             let ends: Vec<_> = tails.iter().map(|tail| (tail.from, tail.to)).collect();
             let found = mount::sizes(bodies, &axles, tails, (reach, &sizes), &written);
-            sizes.extend(deal::needed(found, &ends, &reach));
+            let found = deal::needed(found, &mut sizes, &ends, (&reach, axle::sticks(&axles, bodies, &reach)));
+            sizes.extend(found);
         }
     }
     let (marks, wrong) = read(&design.root, bodies.len());
@@ -296,7 +292,7 @@ fn lay(
     }
     let unseated = deal::seated(&mut views, fits, turn);
     let (mut lost, gone) = deal::hand_out(&mut views, sizes, &reach, alone);
-    if (!gone.is_empty() || full != reach) && !quiet && only.is_none() {
+    if (!gone.is_empty() || full.is_some_and(|full| full != reach)) && !quiet && only.is_none() {
         lost.extend(deal::whole(&mut views, &reach, &written));
     } else {
         lost.extend(gone);
@@ -313,7 +309,10 @@ fn lay(
     let sections = views.iter().filter(lettered).count() + folded;
     let wrong = detail::details(&design.root, &mut views, sections);
     order.notes.extend(wrong.into_iter().map(Note));
-    draft::steer_sizes(&design.root, &mut views, bodies.len());
+    draft::steer_sizes(&design.root, &mut views, (bodies.len(), &reach));
+    if many {
+        draft::parted(&mut views, &axle::axles(bodies));
+    }
     let (rows, tags) = if bodies.len() > 1 {
         let (rows, tags, lost) = block::list(&design.root, bodies);
         order.owed.extend(ledger::rows(&lost, &design.root.path));

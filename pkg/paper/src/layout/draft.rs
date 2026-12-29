@@ -8,8 +8,9 @@ use crate::layout::marks::{
     Base, Form, Frame, Input, Scene, Size, Sketch, Written, filled, reading_with, shifted, spots,
     spots_with, told,
 };
+use crate::project::part::axle::Axle;
 use crate::project::part::thread;
-pub(crate) use crate::layout::rules::steer::{CutKind, DimRule, Side, SpanAxis, SpanFact, Steer, ViewRole};
+pub(crate) use crate::layout::rules::steer::{CutKind, DimRule, Side, SpanAxis, SpanFact, SpanRole, Steer, ViewRole};
 pub(crate) use crate::project::view::lines::Center;
 
 fn even(value: f64) -> f64 {
@@ -474,7 +475,7 @@ pub(crate) fn sketch(
     kept
 }
 
-pub(crate) fn steer_sizes(root: &arc_machine::Node, views: &mut [View], count: usize) {
+pub(crate) fn steer_sizes(root: &arc_machine::Node, views: &mut [View], (count, reach): (usize, &Box3)) {
     let limit = if count > 1 { 1 } else { usize::MAX };
     let mut rules = Vec::new();
     for node in root.walk().take(limit) {
@@ -514,17 +515,49 @@ pub(crate) fn steer_sizes(root: &arc_machine::Node, views: &mut [View], count: u
             let fact = SpanFact {
                 cut: if *cut { CutKind::Cut } else { CutKind::Solid },
                 axis,
+                role: match base.centres {
+                    (true, true) if crate::layout::deal::grounded(*a, *b, reach) => SpanRole::Feet,
+                    (true, true) => SpanRole::Centres,
+                    _ => SpanRole::Other,
+                },
             };
-            for rule in &rules {
-                if rule.matches_view(&view.name)
-                    && rule.matches_span(label, fact)
-                    && rule.steer.side.is_some()
-                {
+            let own = rules.iter().filter(|rule| rule.matches_view(&view.name));
+            let own: Vec<_> = own.filter(|rule| rule.matches_span(label, fact)).collect();
+            for rule in own {
+                if rule.steer.side.is_some() {
                     base.side = rule.steer.side;
                     base.stated = true;
                 }
+                if let Some(limits) = rule.limits.as_ref().filter(|_| plain(label)) {
+                    label.push_str(limits);
+                }
             }
         }
+    }
+}
+
+pub(crate) fn parted(views: &mut [View], axles: &[Axle]) {
+    let lies = |view: &View| {
+        let whole = view.planes.iter().filter(|(_, around)| around.is_none());
+        whole.map(|(plane, _)| plane).any(|plane| {
+            let on = |axle: &&Axle| {
+                axle.way.dot(plane.toward).abs() < 1e-6
+                    && (axle.at - plane.at).dot(plane.toward).abs() < 1e-3
+            };
+            axles.iter().filter(on).count() > 1
+        })
+    };
+    let titled: Vec<usize> = (0..views.len())
+        .filter(|index| views.get(*index).is_some_and(|view| view.title.is_some()))
+        .collect();
+    let [only] = *titled else { return };
+    let Some(view) = views.get_mut(only).filter(|view| lies(view)) else {
+        return;
+    };
+    view.title = None;
+    for view in views {
+        let trace = |center: &Center| matches!(center, Center::Trace { .. });
+        view.centers.retain(|center| !trace(center));
     }
 }
 

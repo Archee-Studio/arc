@@ -1,8 +1,9 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-pub(crate) use crate::ink::flat::{Box2, P2};
+pub(crate) use crate::ink::flat::{Box2, Ink, P2};
 pub(crate) use crate::ink::paper::{Dim, Item, STACK, TEXT, wide};
+use crate::layout::check::clash::{Page, Rule};
 use crate::layout::marks::place::{Frame, Size, outer_span};
 pub(crate) use crate::layout::rules::limit::limits;
 
@@ -76,6 +77,7 @@ const TINY_DELTA_MM: f64 = 6.0;
 const LARGE_ASM_MM: f64 = 200.0;
 const DELTA_MATCH_MM: f64 = 0.15;
 const END_MATCH_MM: f64 = 0.5;
+const ON: f64 = 0.05;
 const EDGE_NEAR: f64 = 6.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -390,4 +392,49 @@ pub(crate) fn trim_spans(items: &mut Vec<Item>, stated: &mut Vec<bool>, area: Bo
         spos += 1;
         keep
     });
+}
+
+fn last(from: P2, to: P2, rule: &Rule) -> Option<f64> {
+    let long = from.to(to);
+    let way = from.way(to);
+    let place = |p: P2| {
+        let by = P2::new(p.x - from.x, p.y - from.y);
+        (by.dot(way), by.dot(way.left()))
+    };
+    let ((s, off), (t, side)) = (place(rule.a), place(rule.b));
+    let at = if off.abs() < ON && side.abs() < ON {
+        s.max(t)
+    } else if off.min(side) < ON && off.max(side) > -ON {
+        let by = (off / (off - side)).clamp(0.0, 1.0);
+        by.mul_add(t - s, s)
+    } else {
+        return None;
+    };
+    (at > ON && at < long - ON).then_some(at)
+}
+
+pub(crate) fn short(items: &mut [Item], others: &[Item], asm: bool) {
+    if !asm {
+        return;
+    }
+    let mut solid = Page::default();
+    for item in others {
+        if matches!(item, Item::Stroke(stroke) if stroke.ink == Ink::Outline) {
+            solid.add(item);
+        }
+    }
+    for item in items {
+        let Item::Dim(dim) = item else { continue };
+        if dim.bare || dim.spot.is_some() {
+            continue;
+        }
+        let (p, q) = dim.ends();
+        let start = |from: P2, to: P2| {
+            let hits = solid.rules.iter().filter_map(|rule| last(from, to, rule));
+            hits.reduce(f64::max)
+                .map_or(from, |at| from.along(from.way(to), at))
+        };
+        let (a, b) = (start(dim.a, p), start(dim.b, q));
+        (dim.a, dim.b) = (a, b);
+    }
 }

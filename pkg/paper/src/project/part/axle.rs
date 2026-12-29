@@ -224,6 +224,15 @@ pub(crate) fn laid(views: &[View], bodies: &[Body], axles: &[Axle], lost: &[usiz
     out
 }
 
+pub(crate) fn sticks(axles: &[Axle], bodies: &[Body], reach: &Box3) -> bool {
+    let along = |axle: &&Axle| axle.way.dot(V3::X).abs() > 1.0 - 1e-6;
+    let owners = axles.iter().filter(along).flat_map(Axle::owners);
+    let ends = owners.filter_map(|index| bodies.get(*index)?.bounds());
+    ends.fold(false, |out, own| {
+        out || own.low.x < reach.low.x + 0.5 || own.high.x > reach.high.x - 0.5
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::f64::consts::TAU;

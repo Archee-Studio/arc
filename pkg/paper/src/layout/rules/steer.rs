@@ -103,6 +103,7 @@ pub(crate) struct DimRule {
     pub(crate) steer: Steer,
     pub(crate) label: Option<String>,
     pub(crate) kind: Option<String>,
+    pub(crate) limits: Option<String>,
 }
 
 fn norm_label(text: &str) -> String {
@@ -141,9 +142,17 @@ pub(crate) enum CutKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SpanRole {
+    Centres,
+    Feet,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SpanFact {
     pub(crate) cut: CutKind,
     pub(crate) axis: SpanAxis,
+    pub(crate) role: SpanRole,
 }
 
 impl DimRule {
@@ -179,7 +188,20 @@ impl DimRule {
             }
             Some(_) => return Err("kind is text".to_owned()),
         };
-        Ok(Some(Self { steer, label, kind }))
+        let limits = match value.field("tolerance") {
+            None => None,
+            Some(Value::List(list)) if list.is_empty() => None,
+            Some(given) => Some(
+                crate::layout::marks::bound(given)
+                    .ok_or("tolerance is 0.1 mm or [0.2 mm, -0.1 mm]")?,
+            ),
+        };
+        Ok(Some(Self {
+            steer,
+            label,
+            kind,
+            limits,
+        }))
     }
 
     pub(crate) fn matches_view(&self, name: &str) -> bool {
@@ -199,6 +221,8 @@ impl DimRule {
             "slot_depth" => cut && fact.axis == SpanAxis::Vertical,
             "cut" => cut,
             "span" => true,
+            "centres" => fact.role == SpanRole::Centres,
+            "feet" => fact.role == SpanRole::Feet,
             _ => false,
         });
         let label_ok = self

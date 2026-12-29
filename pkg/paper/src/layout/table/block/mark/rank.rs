@@ -1,7 +1,7 @@
 use crate::ink::flat::{Box2, P2};
 use crate::layout::check::clash::Plate;
 use crate::layout::check::clash::map::seg_hits_box;
-use crate::layout::table::block::mark::shore::{body, clipped};
+use crate::layout::table::block::mark::shore::{body, clipped, lean};
 use crate::project::part::ring::{Form, Side, Spot, Wish, crossed};
 
 const SIDES: [Side; 4] = [Side::Left, Side::Top, Side::Right, Side::Bottom];
@@ -11,11 +11,10 @@ const START: f64 = 3.0;
 const CROSS: f64 = 2000.0;
 const COVER: f64 = 1000.0;
 const SIZE: f64 = 40.0;
-const FLAT: f64 = 0.35;
-const LEAN: f64 = 60.0;
 const EDGE: f64 = 6.0;
 const ALIKE: f64 = 0.99;
 const FAR: f64 = 45.0;
+const MOST: f64 = 0.5;
 const TRIES: usize = 4;
 const MOVES: usize = 4;
 
@@ -135,8 +134,21 @@ impl Ground<'_> {
         own
     }
 
+    fn past(&self, side: Side) -> f64 {
+        let out = self.form.out(side);
+        let flat = self.dims.iter().filter(|(a, b)| {
+            (a.y - b.y).abs() < 1e-6 && a.to(*b) > MOST * (self.area.high.x - self.area.low.x)
+        });
+        let line = self.line(side);
+        match side {
+            Side::Top => flat.map(|dim| dim.0.y + out).fold(line, f64::max),
+            Side::Bottom => flat.map(|dim| dim.0.y - out).fold(line, f64::min),
+            Side::Left | Side::Right => line,
+        }
+    }
+
     fn lines(&self, row: &Row, rest: &Rest) -> Vec<Line> {
-        let outer = self.line(row.side);
+        let outer = self.past(row.side);
         let mut all = vec![outer];
         if level(row.side) && !self.outlines.is_empty() {
             let out = self.form.out(row.side);
@@ -225,6 +237,8 @@ impl Ground<'_> {
             let boxes = own.map(|(_, own)| &own.1).chain(&rest.boxes);
             sum += COVER * tally(boxes.filter(|own| seg_hits_box(lead.0, lead.1, **own)));
             sum += SIZE * tally(self.dims.iter().filter(|dim| crossed(*lead, **dim)));
+            let texts = self.texts.iter().map(Plate::bounds);
+            sum += COVER * tally(texts.filter(|own| seg_hits_box(lead.0, lead.1, *own)));
             sum += lean(row.side, *lead) + lead.0.to(lead.1);
         }
         sum
@@ -372,12 +386,6 @@ impl Ground<'_> {
         kept.filter(|kept| kept.0 < before + COVER / 2.0)
             .map(|(_, row, places)| (row, places))
     }
-}
-
-fn lean(side: Side, lead: Seg) -> f64 {
-    let way = lead.0.way(lead.1);
-    let steep = if level(side) { way.y } else { way.x };
-    LEAN * (FLAT - steep.abs()).max(0.0)
 }
 
 fn tally<T>(items: impl Iterator<Item = T>) -> f64 {

@@ -163,6 +163,7 @@ fn apart(axles: &[Axle], around: Box3, written: &Written, out: &mut Vec<Size>) {
 
 struct Hole {
     at: V3,
+    r: f64,
     host: Option<Box3>,
 }
 
@@ -288,8 +289,10 @@ fn holes_on(bodies: &[Body], reach: Box3, face: Face) -> (f64, Vec<Hole>) {
     for body in bodies {
         let mut fallback: Option<Option<Box3>> = None;
         for leaf in body.leaves.iter().filter(|leaf| leaf.cut) {
-            let aligned = matches!(leaf.shape, Shape::Turn { .. })
-                && leaf.pose.x.dot(face.normal).abs() > 1.0 - LEVEL;
+            let Shape::Turn { outline, .. } = &leaf.shape else {
+                continue;
+            };
+            let aligned = leaf.pose.x.dot(face.normal).abs() > 1.0 - LEVEL;
             if aligned && crosses_face(leaf.bounds, face.normal, low) {
                 let (u, v) = (leaf.pose.at.dot(face.u), leaf.pose.at.dot(face.v));
                 let at = face.u * u + face.v * v + face.normal * low;
@@ -297,7 +300,11 @@ fn holes_on(bodies: &[Body], reach: Box3, face: Face) -> (f64, Vec<Hole>) {
                 if !has_nearby_hole(&holes, &grid, at, key) {
                     let host = hole_host(body, at, face, low, &mut fallback);
                     let idx = holes.len();
-                    holes.push(Hole { at, host });
+                    holes.push(Hole {
+                        at,
+                        r: outline.bounds().1.1,
+                        host,
+                    });
                     if let Some(cell) = key {
                         grid.entry(cell).or_default().push(idx);
                     }
@@ -305,6 +312,10 @@ fn holes_on(bodies: &[Body], reach: Box3, face: Face) -> (f64, Vec<Hole>) {
             }
         }
     }
+    let alike = |r: f64| holes.iter().filter(|own| (own.r - r).abs() < SAME).count();
+    let r = holes.iter().map(|own| own.r);
+    let r = r.max_by(|a, b| alike(*a).cmp(&alike(*b)).then(a.total_cmp(b)));
+    holes.retain(|own| r.is_some_and(|r| (own.r - r).abs() < SAME));
     (low, holes)
 }
 
@@ -333,7 +344,7 @@ fn feet(bodies: &[Body], axles: &[Axle], reach: Box3, written: &Written, out: &m
         let pt = |u: f64| way * u + perp * row.perp + face.normal * low;
         let host = row.bounds.unwrap_or(reach);
         let (edge_low, edge_high) = (host.low.dot(way), host.high.dot(way));
-        if row.coords.len() >= 3 {
+        if row.coords.len() >= 2 {
             if first - edge_low > LEAST {
                 out.extend(span(
                     (pt(edge_low), pt(first)),
@@ -342,7 +353,8 @@ fn feet(bodies: &[Body], axles: &[Axle], reach: Box3, written: &Written, out: &m
                     written,
                 ));
             }
-            for pair in row.coords.windows(2) {
+            let pairs = row.coords.windows(2).filter(|_| row.coords.len() > 2);
+            for pair in pairs {
                 if let [u, v] = *pair {
                     out.extend(span((pt(u), pt(v)), (true, true), host, written));
                 }

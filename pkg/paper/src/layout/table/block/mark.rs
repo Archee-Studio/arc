@@ -299,7 +299,7 @@ pub(crate) struct Count {
 
 pub(crate) fn renumber(cells: &mut [Cell], count: &Count) -> Vec<usize> {
     let mut ranks: Vec<&mut Cell> = cells.iter_mut().collect();
-    ranks.sort_by_key(|cell| cell.at);
+    ranks.sort_by_key(|cell| (cell.at.1, cell.at.0));
     let mut found: Vec<(usize, &mut String)> = ranks
         .into_iter()
         .flat_map(|cell| numbers(&mut cell.items))

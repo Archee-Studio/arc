@@ -54,8 +54,16 @@ struct Placed {
     cell: Cell,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Weight {
+    Edge,
+    Columns,
+    Every,
+}
+
 #[derive(Debug)]
 pub(crate) struct Laid {
+    weight: Weight,
     title: Option<String>,
     owners: Vec<Vec<usize>>,
     placed: Vec<Placed>,
@@ -316,6 +324,7 @@ impl Table {
         };
         let rows = (0..count).map(height).collect();
         Laid {
+            weight: Weight::Edge,
             title: self.title,
             owners,
             placed,

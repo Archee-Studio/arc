@@ -560,6 +560,7 @@ fn annotate_in(
         }
     }
     let asm = scope == Scope::Assembly;
+    trim::short(&mut board.items, others, asm);
     avoid(&mut board.items, &board.moves, others, (area, row), asm);
     if asm {
         trim::trim_spans(&mut board.items, &mut board.stated, area, frame.scale);
@@ -569,10 +570,10 @@ fn annotate_in(
     compact(&mut board.items, others, (area, row));
     bore::lay(&seated, frame, &mut board.items, others);
     let bends = others.iter().filter_map(|item| match item {
+        Item::Stroke(Stroke { path: Path2::Line(..), .. }) => None,
         Item::Stroke(stroke) if stroke.ink == Ink::Center => Some(stroke.clone()),
         _ => None,
     });
-    let bends = bends.filter(|stroke| !matches!(stroke.path, Path2::Line(..)));
     let solid: Vec<Stroke> = strokes.iter().cloned().chain(bends).collect();
     let mut taken: Option<Vec<P2>> = None;
     for size in sizes {

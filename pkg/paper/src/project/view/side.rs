@@ -14,7 +14,7 @@ use crate::layout::table::block;
 pub(crate) use crate::layout::table::block::Row;
 use crate::layout::table::title;
 pub(crate) use crate::layout::table::title::Title;
-use crate::layout::table::{Table, wrap};
+use crate::layout::table::{Table, Weight, wrap};
 use crate::project::view::holes::charts;
 
 use crate::project::view::side::stack::Stack;
@@ -449,6 +449,7 @@ impl Front<'_> {
             let column = stack.title.map_or(140.0, |area| area.high.x - area.low.x);
             let head = self.hint("heading").and_then(Value::text);
             let head = head.map(|head| tongue.say(head));
+            let head = head.map(|head| if beside { head.to_uppercase() } else { head });
             let text = notes(value, if beside { 140.0 } else { column }, head, wrong);
             stack.put(spot, text.size(), |at, items| text.draw(at, items));
         }
@@ -469,7 +470,11 @@ impl Front<'_> {
             } else {
                 Table::read(value, (&known, tongue), wrong)
             };
-            let laid = table.lay();
+            let laid = table.lay().heavy(if self.rows.is_empty() {
+                Weight::Edge
+            } else {
+                Weight::Every
+            });
             stack.put(spot, laid.size(), |at, items| laid.draw(at, items));
         }
         stack.settle();

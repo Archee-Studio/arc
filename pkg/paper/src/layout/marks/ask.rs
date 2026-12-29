@@ -12,10 +12,10 @@ pub(crate) use crate::layout::sheet::SIZE_LEFT_OUT;
 use crate::layout::marks::feature::{Feature, Seen, THIN};
 use crate::layout::marks::pick::{Pick, Shape};
 
-const KNOWN: [&str; 25] = [
+const KNOWN: [&str; 26] = [
     "length", "ordinate", "radius", "diameter", "pitch", "angle", "arc", "leader", "hide", "side",
     "row", "base", "along", "toward", "form", "shift", "say", "text", "view", "through", "write",
-    "aligned", "layer", "label", "kind",
+    "aligned", "layer", "label", "kind", "tolerance",
 ];
 
 pub(crate) use crate::layout::rules::steer::{Side, Steer, ViewRole};

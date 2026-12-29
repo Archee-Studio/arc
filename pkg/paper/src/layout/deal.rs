@@ -7,7 +7,7 @@ use arc_machine::Node;
 use arc_kernel::solid::{Body, Box3, Pose, V3};
 
 use crate::layout::deal::span::{NEAR, dedup, noted, on};
-pub(crate) use crate::layout::deal::need::needed;
+pub(crate) use crate::layout::deal::need::{grounded, needed};
 pub(crate) use crate::layout::deal::span::{same_axial_span, uncovered, whole};
 
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, bounds};
@@ -254,12 +254,17 @@ pub(crate) fn cuts(view: &View) -> bool {
 
 fn fitter(view: &View, size: &Size) -> bool {
     match size {
+        _ if lying(size) => cuts(view),
         Size::Span { a, b, cut: false, .. } => {
             view.cell.1 != 0 && (*b - *a).unit().dot(view.camera.up).abs() > 0.999
         }
         Size::Round { own: true, .. } => cuts(view),
         _ => false,
     }
+}
+
+const fn lying(size: &Size) -> bool {
+    matches!(size, Size::Span { base, .. } if base.lying)
 }
 
 fn named(size: &Size) -> String {
@@ -419,7 +424,7 @@ pub(crate) fn hand_out(
                 let score = match view.at {
                     _ if view.name == "iso" => 0,
                     _ if view.name.starts_with("partial ") && !in_partial(view, &size) => 0,
-                    None if cuts(view) && body.is_none() && !laid(view, &size) => 0,
+                    None if cuts(view) && body.is_none() && !lying(&size) && !laid(view, &size) => 0,
                     Some(x) if !crosses(&size, x) || !within(view, &size) => 0,
                     Some(_) if matches!(size, Size::Span { cut: true, .. }) => {
                         3 * shows(&size, &view.camera, &view.name)
