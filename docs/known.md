@@ -1,22 +1,36 @@
 # Known faults
 
-What we know is wrong or incomplete in Arc today. If you find something that is not here, please [open an issue](https://github.com/Archee-Studio/arc/issues).
+What is wrong or incomplete in Arc. If you find something that is not here, please [open an issue](https://github.com/Archee-Studio/arc/issues).
 
-## Checks and proofs
+## Checks
 
-- A pass is not a substitute for engineering sign-off. Review every `assumed` provenance tag (`arc check --strict-release`) and inspect the emitted drawings before cutting metal.
-- `arc test` lowers bounded arithmetic inequalities (`<=`, `<`, `>=`, `>`, `+`, `-`, `*`, `/`, `^ 2`, `sqrt`, `min`, `max`) to outward-rounded interval branch-and-bound. Properties using function calls, enums, trig, or `let` blocks report `unsupported` instead of claiming a proof.
-- Cross-file `ARC-L003` edition conflict checking and full AIR provenance DAG edges are still being expanded.
+- A pass is not an engineer's signature. Look at the drawing, and at every value marked `per assumed`.
+- `arc check` reads types and units but does not work the numbers out. A rule that is broken shows in `arc build`.
+- `arc test --fea` says `not run`: a design cannot state its loads.
+- A shaft in a bore of the same size is reported as a clash.
+- `arc diff` compares parts lists and tolerances. It does not see a changed size inside a shape.
+- Proofs cover plain arithmetic, `sqrt`, `min` and `max`. A test that calls a function is `unsupported`. The Lean export writes the statement and leaves the proof open.
+
+## Solids
+
+- A `join` inside an `if` is left out of the solid and the drawing without a message. A part that contains itself therefore shows only its first copy.
+- `.air` does not hold the solids, so two designs can have the same `body_id`.
+- Arc cannot read back the STEP file it writes for a drawn part.
+- There is no hollow-out of a solid, no blend between two outlines, and `sweep` makes only round bars and pipes.
 
 ## Drawings
 
-- On dense sheets, the sign placer can occasionally allow a leader-vs-leader crossing; `arc build --release --emit svg` reports the exact `(x, y)` of each refusal.
-- Always inspect a drawing visually before sending it to a workshop.
+- On a full sheet a line can run through a text. `arc build` names the place.
+- A misspelled setting is not always refused.
+
+## Language
+
+- `1 in` is not read as an inch, because `in` is a word of the language. Write `25.4 mm`.
 
 ## Solvers
 
-- Built-in verified backends currently cover `Elliptic` (PCG), `ConservationFlow` (Kirchhoff network), and `Eigen` (modal). `Algebraic`, `DynamicsContact`, and `ProofOpt` use external or crate-level solvers; opaque payloads without an independent residual verifier fail closed.
+- Built in: `Elliptic`, `Eigen` and `ConservationFlow`. `Algebraic`, `DynamicsContact` and `ProofOpt` need an outside solver.
 
 ## Platforms
 
-- Arc is developed and tested primarily on Apple Silicon macOS. Core Rust crates and CI target macOS and Linux; Windows builds are not yet regularly tested.
+- Arc is developed on macOS with Apple chips. CI covers macOS and Linux. Windows is not tested regularly.

@@ -1,77 +1,167 @@
 # First drawing
 
-From source code to a verified 2D engineering drawing and 3D solid of a two-stage worm-helical gear reducer, with every SI-8 unit and engineering law checked at compile time.
+One file is one machine or one part of it. This one is complete: save it as `flange.arcl`, and it builds with its drawing.
 
-If anything goes another way than it says here, stop and read what `arc` said. It names the file, line, and failing law.
+```arcl
+use std.mcad.shape.{cylinder}
+use std.paper.{Paper, View, Mark}
 
-## 1. Look at the tool
-
-```sh
-arc --version
-arc guide index
-arc guide pipeline
+pub part Flange(bolts: Count = 8) {
+    name = "Raised face flange"
+    material = "P245GH"
+    disc = cylinder(d: 220 mm, length: 22 mm)
+    face = cylinder(d: 158 mm, length: 2 mm)
+    bore = cut(cylinder(d: 107 mm, length: 24 mm))
+    holes = cut(cylinder(d: 18 mm, length: 22 mm))
+    join disc, face
+    join bore in disc.start {
+        centred = true
+    }
+    join holes in disc.start {
+        r = 90 mm
+        count = bolts
+    }
+    require 2 * 90 mm + 18 mm < disc.d, "the bolt holes break out of the disc"
+    paper = Paper { size: "A2", standard: "ISO", views: [View { from: "front", cut: ["axis"] }, View { from: "left" }], marks: [Mark { of: "face", face: "end", ra: 3.2 }] }
+}
 ```
 
-`arc guide <page>` prints the built-in self-teaching guide for this exact version of Arc (`index`, `pipeline`, `paper`, `std`, `solvers`, `quick`, `full`).
-
-## 2. Check the shipped gearbox kit
-
-From the repository root:
-
 ```sh
-arc check std/kits/gearbox/golden.arcl
-arc test std/kits/gearbox/verify_laws.arcl
-arc build std/kits/gearbox/golden_gear.arcl --release --emit svg
+arc check flange.arcl
+arc build flange.arcl --release --emit pdf,step -o out
+arc test flange.arcl
 ```
 
-`std/kits/gearbox` is a declarative constructor `WormHelicalReducer(duty, choices)` built on `std/` and first-class norm packs (`ISO`, `TCVN`, `ASME`, `IEC`, `IPC`).
+`check` reads the types and units. `build` works the numbers out, so a broken `require` shows there. Open `out/flange.pdf` and look at it before you go on: a passed check is not a signature.
 
-- `std/kits/gearbox/golden.arcl` passes a 7.41 kW, 13.96 rpm conveyor duty and full reference choices.
-- `std/kits/gearbox/second_duty.arcl` passes a 4.0 kW, 22 rpm duty with empty overrides so every shaft, bearing, key, housing wall, and fastener sizes itself from physical laws.
+How it reads:
 
-## 3. Build 2D paper drawings (SVG, DXF, DWG, PDF, PNG)
+- Every length has a unit. `22` alone is an error, `22 mm` is not.
+- A shape adds material. `cut(shape)` takes it away.
+- The first thing named stays where it is. Every other thing needs a `join` that leads back to it.
+- `name` and `material` fill the title block.
+- `ARC-L004` warnings on `name`, `material`, `paper` and shapes nobody refers to are harmless.
 
-```sh
-arc build std/kits/gearbox/golden_gear.arcl --emit svg,dxf,dwg,pdf,png -o out/gear
-arc build std/kits/gearbox/golden.arcl --emit svg,pdf,dwg -o out/assembly
+## Shapes
+
+`use std.mcad.shape.{...}` with the names you need. Inputs are given by name. Those in **bold** are required.
+
+| Shape | Inputs | Faces |
+| --- | --- | --- |
+| `cylinder` | **`d`**, **`length`**, `start_chamfer`, `end_chamfer`, `start_round`, `end_round`, `start_fillet`, `end_fillet` | `start` `end` `side` |
+| `tube` | **`d`** outside, **`bore`** inside, **`length`**, `start_chamfer`, `end_chamfer`, `start_mouth`, `end_mouth` (chamfers of the bore), `start_round`, `end_round` | `start` `end` `side` |
+| `cone` | **`d`** at the start, **`d_end`**, **`length`** | `start` `end` |
+| `block` | **`length`** along the axis, **`width`** front to back, **`height`** bottom to top, `round`, `chamfer` (the four edges along the axis), `corners`, `start_chamfer`, `end_chamfer`, `start_round`, `end_round`, `draft`, `pull` | `start` `end` `front` `back` `top` `bottom` |
+| `extrude` | **`outline`**, **`length`**, `start_chamfer`, `end_chamfer`, `start_round`, `end_round`, `draft`, `pull`, `along` | `start` `end` `side1` `side2` ... |
+| `revolve` | **`outline`**, `sweep` (an angle, 360 deg if left out), `along` | `start` `end` |
+| `sweep` | **`path`**, **`d`**, `bore`, `bend` (radius at the corners) | `start` `end` |
+| `fillet` | **`r`**, **`edges`** | |
+| `chamfer` | **`size`**, **`edges`** | |
+
+- The axis of every shape runs from `start` to `end`.
+- `extrude` takes corners as `[across, up]`, `revolve` as `[along, out]` where `out` is the distance from the axis. A third number rounds that corner: `[5 mm, 5 mm, 3 mm]`.
+- `sweep` takes a path of `[x, y, z]` corners.
+- `edges` names an edge by the two faces that meet there, `"base.end boss.side"`, or all edges of one face, `"boss.end"`. A `fillet` or `chamfer` needs no `join`.
+- `along: "x"`, `"y"` or `"z"` turns the axis.
+
+```arcl
+use std.mcad.shape.{block, cylinder, tube, cone, extrude, revolve, sweep, fillet, chamfer}
+
+pub part Bar() {
+    body = cylinder(d: 30 mm, length: 60 mm, end_chamfer: 1 mm)
+}
+
+pub part Bush() {
+    body = tube(d: 40 mm, bore: 30 mm, length: 25 mm, start_mouth: 1 mm)
+}
+
+pub part Taper() {
+    body = cone(d: 40 mm, d_end: 20 mm, length: 30 mm)
+}
+
+pub part Bracket() {
+    body = extrude(outline: [[0 mm, 0 mm], [40 mm, 0 mm], [40 mm, 5 mm], [5 mm, 5 mm, 3 mm], [5 mm, 40 mm], [0 mm, 40 mm]], length: 100 mm)
+}
+
+pub part Pulley() {
+    body = revolve(outline: [[0 mm, 10 mm], [0 mm, 50 mm], [6 mm, 50 mm], [10 mm, 40 mm], [14 mm, 50 mm], [20 mm, 50 mm], [20 mm, 10 mm]])
+}
+
+pub part Pipe() {
+    body = sweep(path: [[0 mm, 0 mm, 0 mm], [100 mm, 0 mm, 0 mm], [100 mm, 0 mm, 80 mm]], d: 20 mm, bore: 16 mm, bend: 30 mm)
+}
+
+pub part Post() {
+    base = block(length: 10 mm, width: 80 mm, height: 80 mm)
+    boss = cylinder(d: 30 mm, length: 40 mm)
+    join boss on base.end
+    root = fillet(r: 4 mm, edges: ["base.end boss.side"])
+    rim = chamfer(size: 1 mm, edges: ["boss.end"])
+}
 ```
 
-| File | For |
+Holes are in `std.mcad.fasteners.hole`: `hole(d:, depth:)`, and `tapped_hole(size:, thread:)` with a size from `BoltSize` in `std.mcad.fasteners.bolt`. They cut by themselves, so leave `cut` out.
+
+## Joins
+
+| Write | It means |
 | --- | --- |
-| `out/gear/golden_gear.svg` | vector review and git-friendly inspection |
-| `out/gear/golden_gear.pdf` | reading and printing |
-| `out/gear/golden_gear.dxf` | AutoCAD and 2D CAD tools |
-| `out/gear/golden_gear.dwg` | native binary R2018 DWG |
-| `out/gear/golden_gear.png` | quick raster preview |
+| `join a, b, c` | one after the other along the axis |
+| `join a on b.end` | `a` stands on that face |
+| `join a in b.start` | `a` goes into that face; use it for cuts and for a shaft in a bore |
 
-Switch the CAD drawing backend between the built-in pure Rust DWG/DXF engine and the external `cadaver` CLI at any time:
+Say where on the face in braces, one option per line:
 
-```sh
-arc build std/kits/gearbox/golden_gear.arcl --emit dwg --drawing-backend builtin -o out/gear
-arc build std/kits/gearbox/golden_gear.arcl --emit dwg --drawing-backend cadaver -o out/gear
+| Option | Meaning |
+| --- | --- |
+| `centred = true` | in the middle of the face |
+| `front` `back` `left` `right` `top` `bottom` | distance from that side of the host to the centre of a round thing. A side that points the same way as the face is refused, and the message lists the ones that work |
+| `at`, `across` | on `start` and `end`: distance from the middle. On a side face: `at` counts from the start, `across` from the middle |
+| `lift` | off the face |
+| `r`, `count`, `around` | a ring: its radius, how many, the angle of the first |
+| `grid = [3, 2]`, `step = [30 mm, 20 mm]` | rows and columns, spread evenly around the place `at` names |
+| `mirror = "xz"` | a second copy on the other side of that plane |
+
+## Paper
+
+`paper = Paper { ... }` in the part you build. Leave out what you don't care about and Arc chooses it.
+
+| Name | Takes |
+| --- | --- |
+| `Paper` | `size` (`"A3"`), `standard` (`"ISO"`, `"TCVN"`, `"ASME"`), `language`, `scale`, `title`, `views`, `marks`, `tables`, `notes` |
+| `View` | `from` (`front` `top` `left` `right` `bottom` `iso`, or a face such as `"cover.top"`), `cut`, `of`, `scale`, `at`, `r`, `outline`, `whole`, `paper` |
+| `Mark` | `of`, `face`, then one of: `datum`; `tolerance` with `value` and `to`; `ra` or `rz`; `sizes` |
+| `Table` | `place`, `title`, `widths`, `row`, `rows` |
+
+- `cut: ["axis"]` cuts through the axis, `cut: ["half"]` takes a quarter out. Both work from the front; `"axis"` also from the top.
+- `of: "shaft.pinion"` draws one part. With `paper: "A3"` it gets a page of its own.
+- `tolerance` is one of `straightness` `flatness` `roundness` `cylindricity` `line profile` `surface profile` `parallelism` `perpendicularity` `angularity` `position` `concentricity` `symmetry` `run-out` `total run-out`.
+- A fit belongs to the size, and the drawing prints it with its limits: `d: 80 mm @ H7`.
+- A `Mark` with only `ra` holds for every other surface.
+
+```arcl
+use std.mcad.shape.{block, cylinder}
+use std.mcad.fasteners.hole.{hole}
+use std.paper.{Paper, View, Mark}
+
+pub part BearingBlock() {
+    name = "Bearing block"
+    material = "EN-GJL-250"
+    body = block(length: 60 mm, width: 160 mm, height: 100 mm)
+    seat = cut(cylinder(d: 80 mm @ H7, length: 60 mm))
+    join seat in body.start {
+        centred = true
+    }
+    bolts = hole(d: 11 mm, depth: 60 mm)
+    join bolts in body.start {
+        grid = [2, 2]
+        step = [130 mm, 70 mm]
+    }
+    paper = Paper { size: "A3", standard: "TCVN", views: [View { from: "front", cut: ["axis"] }, View { from: "left" }, View { from: "iso" }], marks: [Mark { face: "body.bottom", datum: "A" }, Mark { of: "seat", face: "side", tolerance: "parallelism", value: 0.02 mm, to: "A" }, Mark { of: "seat", face: "side", ra: 1.6 }, Mark { ra: 12.5 }], notes: ["Break sharp edges 0.5 mm."] }
+}
 ```
-
-## 4. Build 3D geometry and inspect in Playground
-
-```sh
-arc build std/kits/gearbox/golden.arcl --emit step,stl,glb -o out/solid
-arc run std/kits/gearbox/golden.arcl
-```
-
-## 5. Run the 2D -> 3D -> Verify gate
-
-```sh
-arc test std/kits/gearbox/golden_gear.arcl --fea
-```
-
-Pure 2D workloads (`Dim0..Dim2`) stop cleanly after Stage 1 with zero 3D/simulation overhead. Workloads with explicit `Dim2 -> Dim3` or `Dim3 -> Dim4` bridges run Stage 2 (3D clash/motion/order) and Stage 3 (FEA, tests, interval proofs).
-
-## 6. Hand it over
-
-A passed check is not a signature. Review the drawing, inspect every `assumed` binding (`arc check --strict-release`), and sign off as the responsible engineer before manufacturing.
 
 ## Next
 
-- `arc guide paper` for 2D-first drafting, `lint_2d`, and drawing backends.
-- `arc guide std` for the full `std/` catalog across mechanics, fluids, thermal, ECAD, CAM, BIM, and robotics.
-- [CLI Reference](interfaces/cli.md) and [First Principles](first-principles.md).
+- [The language](language.md), [the commands](cli.md), [the file formats](formats.md)
+- `arc run flange.arcl` opens the part in a 3D viewer on this computer.
