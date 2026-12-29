@@ -52,8 +52,6 @@ pub enum DriveError {
     Zoom(#[from] arc_paper::zoom::ZoomError),
     #[error("sheet error: {0}")]
     Paper(#[from] arc_paper::PaperError),
-    #[error("cam error: {0}")]
-    Cam(#[from] arc_cad::cam::CamError),
     #[error("provenance error: {0}")]
     Provenance(#[from] arc_compiler::provenance::ProvenanceError),
     #[error("unit error: {0}")]
@@ -93,7 +91,6 @@ impl DriveError {
             | Self::Gltf(_)
             | Self::Zoom(_)
             | Self::Paper(_)
-            | Self::Cam(_)
             | Self::Provenance(_)
             | Self::Unit(_) => EXIT_FAIL,
         }

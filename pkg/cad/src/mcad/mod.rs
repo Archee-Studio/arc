@@ -7,16 +7,13 @@ pub mod check {
     pub mod reach;
 }
 pub mod dfm;
-pub mod embodied_loop;
 mod error;
 mod glb;
-pub mod harness_route;
 mod iges {
     pub(crate) mod emit;
     pub(crate) mod look;
 }
 pub mod involute_tooth;
-pub mod lift_verify;
 mod material;
 mod mesh_io;
 mod num;
@@ -26,8 +23,6 @@ mod pmi {
     pub(crate) mod step;
 }
 mod probe;
-pub mod rebuild_score;
-pub mod scan;
 mod step;
 
 pub const CODEC_VERSION: &str = "0.1.0";

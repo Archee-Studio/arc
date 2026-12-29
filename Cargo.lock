@@ -165,11 +165,8 @@ dependencies = [
 name = "arc-sim"
 version = "0.1.0"
 dependencies = [
- "arc-compiler",
  "arc-kernel",
  "arc-std",
- "arc-sys",
- "blake3",
  "thiserror",
 ]
 

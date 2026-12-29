@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
 use arc_kernel::geom::{TopoId, Vec3};
-use arc_cad::mcad::harness_route::{route_harness, HarnessSpec};
 use arc_cad::mcad::involute_tooth::{
     generate_involute_2d_outline, generate_involute_3d_mesh, InvoluteGearSpec,
 };
@@ -183,77 +182,6 @@ fn spur_and_shifted_gears_and_invalid_specs() -> TestResult {
     ensure(generate_involute_3d_mesh(&stage2_pinion_spec(), 0).is_err(), "expected slice error")?;
     let bad_teeth = InvoluteGearSpec { teeth: 3, ..stage2_pinion_spec() };
     ensure(generate_involute_2d_outline(&bad_teeth).is_err(), "expected teeth error")?;
-    Ok(())
-}
-
-#[test]
-fn harness_generous_l_bend_passes_with_exact_length_and_mass() -> TestResult {
-    let spec = HarnessSpec {
-        id: "HARN-SERVO-01".to_owned(),
-        outer_d_mm: 10.0,
-        min_bend_factor: 6.0,
-        mass_kg_per_m: 0.25,
-        waypoints_m: vec![[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [0.5, 0.5, 0.0]],
-    };
-    let report = route_harness(&spec)?;
-    ensure(report.pass, "generous harness should pass")?;
-    ensure(report.violating_corners.is_empty(), "expected no violating corners")?;
-    ensure_near(report.required_bend_radius_mm, 60.0, 1e-9, "required_bend_radius_mm")?;
-    ensure(report.min_bend_radius_mm + 1e-9 >= 60.0, "min bend below requirement")?;
-    let r = 0.06_f64;
-    let expected_len = 1.0 - (2.0 * r - 0.5 * PI * r);
-    ensure_near(report.total_length_m, expected_len, 1e-9, "total_length_m")?;
-    ensure_near(report.total_mass_kg, expected_len * 0.25, 1e-9, "total_mass_kg")?;
-    ensure(report.centerline_pts_m.len() > 6, "centerline should sample arc")?;
-    Ok(())
-}
-
-#[test]
-fn harness_sharp_corner_fails_and_reports_exact_index() -> TestResult {
-    let sharp = HarnessSpec {
-        id: "HARN-SHARP-02".to_owned(),
-        outer_d_mm: 12.0,
-        min_bend_factor: 6.0,
-        mass_kg_per_m: 0.30,
-        waypoints_m: vec![[0.0, 0.0, 0.0], [0.04, 0.0, 0.0], [0.04, 0.04, 0.0]],
-    };
-    let report = route_harness(&sharp)?;
-    ensure(!report.pass, "sharp harness should fail")?;
-    ensure_eq(report.violating_corners, vec![1], "violating_corners")?;
-    ensure_near(report.required_bend_radius_mm, 72.0, 1e-9, "required_bend_radius_mm")?;
-    ensure_near(report.min_bend_radius_mm, 40.0, 1e-9, "min_bend_radius_mm")?;
-
-    let multi = HarnessSpec {
-        id: "HARN-Z-03".to_owned(),
-        outer_d_mm: 10.0,
-        min_bend_factor: 6.0,
-        mass_kg_per_m: 0.20,
-        waypoints_m: vec![
-            [0.0, 0.0, 0.0],
-            [0.30, 0.0, 0.0],
-            [0.30, 0.16, 0.0],
-            [0.30, 0.16, 0.04],
-            [0.60, 0.16, 0.04],
-        ],
-    };
-    let m_report = route_harness(&multi)?;
-    ensure(!m_report.pass, "multi-corner harness should fail")?;
-    ensure(m_report.violating_corners.contains(&2), "corner 2 should violate")?;
-    ensure(m_report.violating_corners.contains(&3), "corner 3 should violate")?;
-    ensure(!m_report.violating_corners.contains(&1), "corner 1 should pass")?;
-
-    let straight = HarnessSpec {
-        id: "HARN-STR-04".to_owned(),
-        outer_d_mm: 8.0,
-        min_bend_factor: 6.0,
-        mass_kg_per_m: 0.5,
-        waypoints_m: vec![[0.0, 0.0, 0.0], [0.0, 0.0, 1.2]],
-    };
-    let s_report = route_harness(&straight)?;
-    ensure(s_report.pass, "straight harness should pass")?;
-    ensure_near(s_report.total_length_m, 1.2, 1e-9, "straight length")?;
-    ensure_near(s_report.total_mass_kg, 0.6, 1e-9, "straight mass")?;
-    ensure(s_report.min_bend_radius_mm.is_infinite(), "straight radius should be infinite")?;
     Ok(())
 }
 

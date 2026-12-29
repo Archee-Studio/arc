@@ -5,11 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-arc-compiler.workspace = true
 arc-kernel.workspace = true
 arc-std.workspace = true
-arc-sys.workspace = true
-blake3.workspace = true
 thiserror.workspace = true
 
 [lints]
