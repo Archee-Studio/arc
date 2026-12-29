@@ -130,7 +130,7 @@ fn verify_detects_swept_motion_clash_and_reports_exact_angle() {
     assert!(human.stdout.contains("piston_body"), "{}", human.stdout);
     assert!(human.stdout.contains("block_body"), "{}", human.stdout);
     assert!(
-        human.stdout.contains("with 64 directions"),
+        human.stdout.contains("with 70 directions"),
         "{}",
         human.stdout
     );
@@ -143,36 +143,28 @@ fn verify_detects_swept_motion_clash_and_reports_exact_angle() {
     assert!(json.stdout.contains("\"clashes\":[]"), "{}", json.stdout);
     assert!(json.stdout.contains("\"angle_deg\":"), "{}", json.stdout);
     assert!(json.stdout.contains("\"disclosure\":"), "{}", json.stdout);
-    assert!(json.stdout.contains("64 directions"), "{}", json.stdout);
+    assert!(json.stdout.contains("70 directions"), "{}", json.stdout);
 }
 
 #[test]
-fn verify_fea_prints_metrics_and_honest_not_checked_list() {
+fn verify_fea_says_not_run_and_why() {
     let mut fs = MemFs::new();
-    fs.write_atomic("bracket.arcl", CLEAR_BRACKET.as_bytes())
-        .unwrap_or(());
-
-    let human = run_cli(&args(&["verify", "bracket.arcl", "--fea"]), &mut fs);
-    assert!(human.stdout.contains("arc-c3d4"), "{}", human.stdout);
-    assert!(human.stdout.contains("peak_von_mises="), "{}", human.stdout);
-    assert!(human.stdout.contains("MPa"), "{}", human.stdout);
-    assert!(human.stdout.contains("deflection="), "{}", human.stdout);
-    assert!(human.stdout.contains("safety_factor="), "{}", human.stdout);
-    assert!(human.stdout.contains("not_checked:"), "{}", human.stdout);
-    assert!(human.stdout.contains("fatigue"), "{}", human.stdout);
-    assert!(human.stdout.contains("thermal"), "{}", human.stdout);
-    assert!(human.stdout.contains("buckling"), "{}", human.stdout);
-    assert!(human.stdout.contains("post-yield plasticity"), "{}", human.stdout);
-    assert!(human.stdout.contains("nonlinear contact"), "{}", human.stdout);
-
-    let json = run_cli(
-        &args(&["verify", "bracket.arcl", "--fea", "--json"]),
-        &mut fs,
-    );
-    assert!(json.stdout.contains("\"peak_von_mises_mpa\":"), "{}", json.stdout);
-    assert!(json.stdout.contains("\"deflection_mm\":"), "{}", json.stdout);
-    assert!(json.stdout.contains("\"safety_factor\":"), "{}", json.stdout);
-    assert!(json.stdout.contains("\"not_checked\":["), "{}", json.stdout);
+    for (name, source, why) in [
+        ("bracket.arcl", CLEAR_BRACKET, "states no load and no support"),
+        ("valve.arcl", MINIMAL_PART, "no solid body"),
+    ] {
+        fs.write_atomic(name, source.as_bytes()).unwrap_or(());
+        let human = run_cli(&args(&["verify", name, "--fea"]), &mut fs);
+        let json = run_cli(&args(&["verify", name, "--fea", "--json"]), &mut fs);
+        assert!(human.stdout.contains("fea: not run"), "{}", human.stdout);
+        assert!(json.stdout.contains("\"status\":\"not run\""), "{}", json.stdout);
+        for said in [&human.stdout, &json.stdout] {
+            assert!(said.contains(why), "{said}");
+            for word in ["safety_factor", "passed_yield", "von_mises"] {
+                assert!(!said.contains(word), "{said}");
+            }
+        }
+    }
 }
 
 #[test]

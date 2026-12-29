@@ -2,6 +2,9 @@ use std::collections::BTreeSet;
 
 use thiserror::Error;
 
+use crate::ink::flat::{Box2, Path2};
+use crate::ink::paper::Sheet;
+
 const MIN_VIEWBOX_SPAN_MM: f64 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -38,6 +41,37 @@ pub struct ResolvedZoom {
     pub viewbox: (f64, f64, f64, f64),
     pub width_px: u32,
     pub height_px: u32,
+}
+
+fn names(path: &str) -> Vec<&str> {
+    path.split('.')
+        .map(|name| name.split('#').next().unwrap_or(name))
+        .collect()
+}
+
+pub(crate) fn part_region(sheet: &Sheet, query: &str) -> Option<ZoomRegion> {
+    let wanted = names(query.trim());
+    let named = |path: &str| {
+        let own = names(path);
+        own.windows(wanted.len()).any(|run| run == wanted.as_slice())
+    };
+    let size = |area: &Box2| (area.high.x - area.low.x) * (area.high.y - area.low.y);
+    let views = sheet.parts.iter().filter(|part| named(&part.part));
+    let areas = views.filter_map(|part| {
+        let steps = |path: &Path2| (0..=8_u8).map(|step| path.at(f64::from(step) / 8.0)).collect();
+        Box2::around(part.paths.iter().flat_map::<Vec<_>, _>(steps))
+    });
+    let area = areas.max_by(|a, b| size(a).total_cmp(&size(b)))?;
+    Some(ZoomRegion {
+        name: query.trim().to_owned(),
+        tags: Vec::new(),
+        bbox_mm: (
+            area.low.x,
+            sheet.height - area.high.y,
+            area.high.x,
+            sheet.height - area.low.y,
+        ),
+    })
 }
 
 fn normalize_token(raw: &str) -> String {

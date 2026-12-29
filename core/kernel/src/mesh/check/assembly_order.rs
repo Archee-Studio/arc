@@ -3,12 +3,16 @@ use std::f64::consts::PI;
 use crate::geom::{Aabb3, Vec3};
 
 use crate::mesh::check::clash::{transform_mesh, AssemblyBody};
+use crate::mesh::check::depth::{Solid, CONTACT_M};
 use crate::mesh::error::MeshError;
 use crate::mesh::spatial::lbvh::Lbvh;
 use crate::mesh::tri::mesh::TriMesh;
-use crate::mesh::tri::tri_math::{triangle_centroid, triangle_unit_normal};
+use crate::mesh::tri::tri_math::{triangle_area, triangle_centroid, triangle_unit_normal};
 
 const DEFAULT_DIRECTIONS: usize = 64;
+const FACE_DIRECTIONS: usize = 4;
+const SAME_WAY: f64 = 0.9999;
+const NEAR_CORNER: f64 = 0.02;
 const GRAZE_DOT_EPS: f64 = 1e-4;
 const MIN_HIT_T: f64 = 1e-5;
 
@@ -69,27 +73,72 @@ struct OrderBody {
     removed: bool,
 }
 
-fn collect_samples(mesh: &TriMesh, max_samples: usize) -> Result<Vec<Vec3>, MeshError> {
-    let tri_count = mesh.triangle_count();
-    let stride = (tri_count / max_samples.max(1)).max(1);
-    let mut out = Vec::with_capacity(max_samples.min(tri_count + mesh.vertex_count()));
-    let mut ti = 0_usize;
-    while ti < tri_count {
-        let (tri, _) = mesh.triangle(ti)?;
-        out.push(triangle_centroid(tri));
-        ti += stride;
-    }
-    let v_count = mesh.xs.len();
-    let v_stride = (v_count / max_samples.max(1)).max(1);
-    let mut vi = 0_usize;
-    while vi < v_count {
-        let Ok(v_u32) = u32::try_from(vi) else {
-            break;
-        };
-        out.push(mesh.vertex(v_u32)?);
-        vi += v_stride;
+fn collect_samples(solid: &Solid<'_>, max_samples: usize) -> Result<Vec<Vec3>, MeshError> {
+    let count = solid.mesh.triangle_count();
+    let stride = (count / max_samples.max(1)).max(1);
+    let mut out = Vec::new();
+    for index in (0..count).step_by(stride) {
+        let (tri, _) = solid.mesh.triangle(index)?;
+        let middle = triangle_centroid(tri);
+        if solid.real(tri, middle)? {
+            out.push(middle);
+            out.extend(tri.map(|corner| corner + (middle - corner).scale(NEAR_CORNER)));
+        }
     }
     Ok(out)
+}
+
+fn main_directions() -> Vec<Vec3> {
+    let mut dirs = Vec::with_capacity(DEFAULT_DIRECTIONS + 6);
+    for axis in [Vec3::UNIT_Z, Vec3::UNIT_X, Vec3::UNIT_Y] {
+        dirs.extend([axis, -axis]);
+    }
+    dirs.extend(fibonacci_sphere_directions(DEFAULT_DIRECTIONS));
+    dirs
+}
+
+fn face_directions(mesh: &TriMesh, known: &[Vec3]) -> Result<Vec<Vec3>, MeshError> {
+    let mut faces: Vec<(Vec3, f64)> = Vec::new();
+    for index in 0..mesh.triangle_count() {
+        let (tri, _) = mesh.triangle(index)?;
+        let Some(normal) = triangle_unit_normal(tri) else {
+            continue;
+        };
+        let size = triangle_area(tri);
+        match faces.iter_mut().find(|(way, _)| way.dot(normal) > SAME_WAY) {
+            Some((_, area)) => *area += size,
+            None => faces.push((normal, size)),
+        }
+    }
+    faces.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let fresh = |way: &Vec3| known.iter().all(|dir| dir.dot(*way) <= SAME_WAY);
+    let ways = faces.into_iter().map(|(way, _)| way).filter(fresh);
+    Ok(ways.take(FACE_DIRECTIONS).collect())
+}
+
+fn next_hit(
+    from: Vec3,
+    dir: Vec3,
+    target: &OrderBody,
+    left: f64,
+) -> Result<Option<(f64, bool)>, MeshError> {
+    let mut gone = 0.0;
+    while gone < left {
+        let start = from + dir.scale(gone);
+        let Some(hit) = target
+            .bvh
+            .raycast(&target.world_mesh, start, dir, left - gone)?
+        else {
+            return Ok(None);
+        };
+        let (tri, _) = target.world_mesh.triangle(hit.triangle_index)?;
+        let facing = triangle_unit_normal(tri).map_or(0.0, |normal| normal.dot(dir));
+        if facing.abs() > GRAZE_DOT_EPS {
+            return Ok(Some((gone + hit.distance, facing < 0.0)));
+        }
+        gone += hit.distance + MIN_HIT_T;
+    }
+    Ok(None)
 }
 
 fn ray_blocked(
@@ -98,28 +147,29 @@ fn ray_blocked(
     target: &OrderBody,
     sweep_len: f64,
 ) -> Result<bool, MeshError> {
-    let mut cur = origin;
-    let mut remaining = sweep_len;
-    let mut guard = 0_usize;
-    while guard < 16 {
-        guard += 1;
-        let Some(hit) = target.bvh.raycast(&target.world_mesh, cur, dir, remaining)? else {
-            return Ok(false);
-        };
-        let (tri, _) = target.world_mesh.triangle(hit.triangle_index)?;
-        let Some(normal) = triangle_unit_normal(tri) else {
-            return Ok(false);
-        };
-        let is_grazing = normal.dot(dir).abs() <= GRAZE_DOT_EPS;
-        if hit.distance > MIN_HIT_T && !is_grazing {
-            return Ok(true);
+    let solid = Solid {
+        mesh: &target.world_mesh,
+        bvh: &target.bvh,
+        aabb: target.aabb,
+    };
+    let mut entered = 0.0;
+    let mut gone = 0.0;
+    while let Some((step, enters)) =
+        next_hit(origin + dir.scale(gone), dir, target, sweep_len - gone)?
+    {
+        let at = gone + step;
+        if enters {
+            entered = at;
+        } else {
+            let middle = origin + dir.scale(f64::midpoint(entered, at));
+            if solid.depth(middle)? > CONTACT_M {
+                return Ok(true);
+            }
         }
-        let step = hit.distance + MIN_HIT_T;
-        if step >= remaining {
-            return Ok(false);
+        gone = at + MIN_HIT_T;
+        if gone >= sweep_len {
+            break;
         }
-        cur = cur + dir.scale(step);
-        remaining -= step;
     }
     Ok(false)
 }
@@ -159,7 +209,8 @@ fn find_free_direction(
     let Some(mover) = items.get(idx) else {
         return Ok(None);
     };
-    for &dir in dirs {
+    let own = face_directions(&mover.world_mesh, dirs)?;
+    for &dir in dirs.iter().chain(&own) {
         let mut is_blocked = false;
         for (j, other) in items.iter().enumerate() {
             if j == idx || other.removed || other.bends {
@@ -186,11 +237,11 @@ fn build_disclosure(
 ) -> String {
     if skipped > 0 {
         format!(
-            "checked {checked} of {total} bodies with {dirs_count} directions; {skipped} skipped due to max_bodies limit; {blocked} blocked"
+            "checked {checked} of {total} bodies with {dirs_count} directions and their own faces; {skipped} skipped due to max_bodies limit; {blocked} blocked"
         )
     } else {
         format!(
-            "checked all {checked} bodies with {dirs_count} directions; 0 skipped; {blocked} blocked"
+            "checked all {checked} bodies with {dirs_count} directions and their own faces; 0 skipped; {blocked} blocked"
         )
     }
 }
@@ -205,7 +256,7 @@ pub fn solve_assembly_order(
         None => total,
     };
     let skipped = total.saturating_sub(checked);
-    let dirs = fibonacci_sphere_directions(DEFAULT_DIRECTIONS);
+    let dirs = main_directions();
 
     if checked == 0 {
         return Ok(AssemblyOrderReport {
@@ -223,7 +274,12 @@ pub fn solve_assembly_order(
         let world_mesh = transform_mesh(&body.mesh, &body.pose)?;
         let aabb = world_mesh.aabb()?;
         let bvh = Lbvh::from_mesh(&world_mesh)?;
-        let samples = collect_samples(&world_mesh, 64)?;
+        let solid = Solid {
+            mesh: &world_mesh,
+            bvh: &bvh,
+            aabb,
+        };
+        let samples = collect_samples(&solid, 64)?;
         items.push(OrderBody {
             name: body.name.clone(),
             part_type: body.part_type.clone(),

@@ -68,7 +68,6 @@ dependencies = [
  "arc-paper",
  "arc-playground",
  "arc-sdk",
- "arc-sim",
  "arc-std",
  "arc-sys",
  "blake3",

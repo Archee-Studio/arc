@@ -39,13 +39,14 @@ const PAGE_PIPELINE: &str = concat!(
     "  2. Check SI-8 units, torque vs energy (rad^-1), affine temps, ports, lower .air.\n",
     "  3. Lint engineering rules ARC-L001..ARC-L008 (0 errors required).\n",
     "  4. If drawable (`std.paper.*` or `std.mcad.shape.*`), load model, draw 2D sheet,\n",
-    "     and report sheet notes plus `lint_2d` overlap findings.\n",
-    "  Gate: stop before Stage 2 if parse, SI-8 check, lint, or sheet load fails.\n\n",
+    "     and judge it: a drawing past the frame, a table over a view, text over text,\n",
+    "     or a leader through a text makes the sheet bad.\n",
+    "  Gate: stop before Stage 2 if parse, SI-8 check, lint, or the sheet fails.\n\n",
     "STAGE 2: L2-Solid (`--stage solid`)\n",
     "  Runs Stage 1 first, then checks watertight manifold solids, static clashes,\n",
     "  swept motion clashes, disassembly order, and seat conflicts.\n\n",
     "STAGE 3: L3-Verify (`--stage verify`, default `all` runs 1 -> 2 -> 3)\n",
-    "  Runs Stages 1 and 2 first, then FEA (`arc verify --fea`), `arc test`, `arc prove`,\n",
+    "  Runs Stages 1 and 2 first, then `arc test`, `arc prove`,\n",
     "  and artifact emit (`step`, `stl`, `glb`, `svg`, `dxf`, `dwg`, `pdf`, `png`, `gcode`, `urdf`).\n",
 );
 

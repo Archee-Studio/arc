@@ -1,5 +1,6 @@
 use arc_sdk::drawing_2d::{extract_2d_sheet_from_source, render_2d_sheet_svg};
-use arc_paper::zoom::{ResolvedZoom, ZoomRequest, crop_svg_to_zoom, resolve_zoom_region};
+use arc_paper::Drawing;
+use arc_paper::zoom::{ResolvedZoom, ZoomRegion, ZoomRequest, crop_svg_to_zoom, resolve_zoom_region};
 use arc_compiler::eval::seat_lower::{extract_seat_assembly, lower_and_solve_seats};
 use arc_compiler::eval::{EvalConfig, EvaluatedPart, eval_part};
 use arc_kernel::geom::seat_solver::SeatSolution;
@@ -191,26 +192,45 @@ pub(crate) fn try_render_2d_svg(source: &str) -> Result<Option<(String, Vec<Stri
     Ok(Some((svg, notes)))
 }
 
-pub(crate) fn render_svg_for_source(
+pub(crate) fn render_focused_svg(
     fs: &dyn Fs,
     file: &str,
     source: &str,
-) -> Result<(String, Vec<String>), DriveError> {
-    if let Some(pair) = try_render_2d_svg(source)? {
-        return Ok(pair);
+    focus: FocusOpts<'_>,
+) -> Result<String, DriveError> {
+    let (svg, _) = match try_render_2d_svg(source)? {
+        Some((svg, _)) => apply_focus_to_svg(&svg, focus)?,
+        None => focus_drawing(&crate::sheet::load(fs, file)?.draw(), focus)?,
+    };
+    Ok(svg)
+}
+
+pub(crate) fn focus_drawing(
+    drawing: &Drawing,
+    focus: FocusOpts<'_>,
+) -> Result<(String, Option<ResolvedZoom>), DriveError> {
+    let svg = drawing.svg();
+    match focus.query.and_then(|query| drawing.region(query)) {
+        Some(own) => focus_on(&svg, focus, vec![own]),
+        None => apply_focus_to_svg(&svg, focus),
     }
-    let drawing = crate::sheet::load(fs, file)?.draw();
-    Ok((drawing.svg(), drawing.notes))
 }
 
 pub(crate) fn apply_focus_to_svg(
     svg: &str,
     focus: FocusOpts<'_>,
 ) -> Result<(String, Option<ResolvedZoom>), DriveError> {
+    focus_on(svg, focus, extract_svg_zoom_regions(svg))
+}
+
+fn focus_on(
+    svg: &str,
+    focus: FocusOpts<'_>,
+    regions: Vec<ZoomRegion>,
+) -> Result<(String, Option<ResolvedZoom>), DriveError> {
     let Some(query) = focus.query else {
         return Ok((svg.to_owned(), None));
     };
-    let regions = extract_svg_zoom_regions(svg);
     let req = ZoomRequest {
         query: query.to_owned(),
         margin_ratio: 0.2,

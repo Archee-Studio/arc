@@ -30,7 +30,7 @@ use crate::args::GlobalOpts;
 use crate::error::DriveError;
 use crate::files::{join_path, pkg_name_from_path, read_utf8, resolve_primary_arcl};
 use crate::render::{CliOutput, OutputFormat, json_escape};
-use crate::scene::focus_2d::{FocusOpts, apply_focus_to_svg, try_render_2d_svg};
+use crate::scene::focus_2d::{FocusOpts, apply_focus_to_svg, focus_drawing, try_render_2d_svg};
 
 #[derive(Clone, Copy, Debug)]
 pub struct BuildOpts<'a> {
@@ -149,7 +149,7 @@ pub fn cmd_build(
             let mut sheet_notes = drawing.notes.clone();
             for kind in sheets {
                 if kind == "svg" && focus.query.is_some() {
-                    let (svg, zoom) = apply_focus_to_svg(&drawing.svg(), focus)?;
+                    let (svg, zoom) = focus_drawing(&drawing, focus)?;
                     if let Some(z) = zoom {
                         sheet_notes.push(format!(
                             "focused `{}` -> matched {:?}, viewBox=({:.2}, {:.2}, {:.2}, {:.2})",

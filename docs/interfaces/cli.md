@@ -31,7 +31,7 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 | `arc playground` | | Serve interactive loopback 3D viewer with live sliders & Arc Texture | `[FILE]`, `--port N` (default `4173`), `--knobs DIR` |
 | `arc test` | `t` | Run `test` blocks and `prop` property checks | `[FILTER]`, `-x`, `--failed`, `--seed N`, `--fuzz N\|Ns`, `--replay TOKEN` |
 | `arc prove` | | Run formal interval B&B proofs & emit Lean 4 certificates | `[PART]`, `--export-lean DIR`, `--strict-assumptions` |
-| `arc verify` | | Run geometric, clearance, motion, and optional FEA verification | `[PATH]`, `--fea`, `--steps N`, `--clearance-mm X`, `--max-bodies N` |
+| `arc verify` | | Run clash, motion and assembly-order checks; `--fea` says `not run` until a design can state loads and supports | `[PATH]`, `--fea`, `--steps N`, `--clearance-mm X`, `--max-bodies N` |
 | `arc lint` | | Engineering, provenance, and assumption-ratchet lints | `--strict-release`, `--ratchet FILE`, `--fix`, `--dry-run` |
 | `arc fmt` | | Canonical lossless `.arcl` formatter | `[PATH...]`, `--check` |
 | `arc map` | | Workspace dependency graph, parts, ports, and provenance outline | `[PATH\|GLOB...]`, `--deps`, `--ports`, `--assumptions`, `--outline` |

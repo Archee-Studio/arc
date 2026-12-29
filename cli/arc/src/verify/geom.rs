@@ -4,7 +4,7 @@ use arc_kernel::geom::seat_solver::SeatSolution;
 use arc_kernel::geom::Transform3;
 use arc_cad::mcad::{dummy_box_mesh, skin_to_trimesh};
 use arc_kernel::mesh::{
-    AssemblyBody, AssemblyOrderReport, ClashReport, MotionClashFinding, check_assembly_clashes,
+    AssemblyBody, AssemblyOrderReport, ClashFinding, ClashReport, MotionClashFinding, check_assembly_clashes,
     check_motion_clashes, solve_assembly_order,
 };
 use arc_compiler::syntax::parse;
@@ -16,7 +16,6 @@ use crate::files::{pkg_name_from_path, read_utf8, resolve_primary_arcl};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 use crate::scene::extract_scene_from_source;
 use crate::scene::focus_2d::solve_seats_for_source;
-use crate::verify::fea::{FeaRunSummary, run_static_fea};
 
 #[derive(Debug, Clone, Copy)]
 pub struct VerifyOpts {
@@ -26,8 +25,27 @@ pub struct VerifyOpts {
     pub max_bodies: Option<usize>,
 }
 
-fn load_paper_bodies(fs: &dyn Fs, file: &str) -> Result<Vec<AssemblyBody>, DriveError> {
+const NO_BODY: &str = "no solid body in the source";
+const NO_CASE: &str = "the design states no load and no support, so there is nothing to solve";
+
+type Loaded = (Vec<AssemblyBody>, Vec<Vec<String>>);
+
+fn under(path: &str, name: &str) -> bool {
+    path.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
+}
+
+fn stated(clash: &ClashFinding, shared: &[Vec<String>]) -> bool {
+    let at = |group: &[String], path: &str| group.iter().position(|name| under(path, name));
+    shared.iter().any(|group| {
+        let pair = at(group, &clash.body_a).zip(at(group, &clash.body_b));
+        pair.is_some_and(|(a, b)| a != b)
+    })
+}
+
+fn load_paper_bodies(fs: &dyn Fs, file: &str) -> Result<Loaded, DriveError> {
     let model = crate::sheet::load(fs, file)?;
+    let shared = model.shared();
     let mut out = Vec::new();
     for (name, skin) in model.skins()? {
         let mesh = skin_to_trimesh(&name, &skin, 1e-3)?;
@@ -39,7 +57,7 @@ fn load_paper_bodies(fs: &dyn Fs, file: &str) -> Result<Vec<AssemblyBody>, Drive
             bends: false,
         });
     }
-    Ok(out)
+    Ok((out, shared))
 }
 
 pub fn cmd_verify(
@@ -73,22 +91,28 @@ pub fn cmd_verify(
     let fallback_mesh = dummy_box_mesh(&pkg)?;
     let scene = extract_scene_from_source(&pkg, &file, &source, &fallback_mesh)?;
     let mut bodies = scene.to_assembly_bodies();
+    let mut shared = Vec::new();
     if bodies.is_empty()
         && arc_paper::drawable(&source)
         && let Ok(loaded) = load_paper_bodies(fs, &file)
     {
-        bodies = loaded;
+        (bodies, shared) = loaded;
     }
     let tol_m = opts.clearance_mm * 1e-3;
 
     let mut clash_report: Option<ClashReport> = None;
+    let mut allowed: Vec<ClashFinding> = Vec::new();
     let mut motion_clashes: Vec<MotionClashFinding> = Vec::new();
     let mut motion_steps_checked = 0_usize;
     let mut order_report: Option<AssemblyOrderReport> = None;
     let mut failed = false;
 
     if !bodies.is_empty() {
-        let report = check_assembly_clashes(&bodies, tol_m)?;
+        let mut report = check_assembly_clashes(&bodies, tol_m)?;
+        (allowed, report.clashes) = report
+            .clashes
+            .into_iter()
+            .partition(|clash| stated(clash, &shared));
         if !report.clashes.is_empty() || !report.duplicates.is_empty() {
             failed = true;
         }
@@ -110,15 +134,9 @@ pub fn cmd_verify(
         order_report = Some(order);
     }
 
-    let fea_summary = if opts.fea {
-        let summary = run_static_fea(&pkg, &scene)?;
-        if !summary.report.passed_yield {
-            failed = true;
-        }
-        Some(summary)
-    } else {
-        None
-    };
+    let strength = opts
+        .fea
+        .then_some(if bodies.is_empty() { NO_BODY } else { NO_CASE });
 
     let seat_solution = solve_seats_for_source(&source)?;
     if let Some(ref sol) = seat_solution
@@ -133,10 +151,11 @@ pub fn cmd_verify(
         body_count: bodies.len(),
         joint_count: scene.kinematics.joints.len(),
         clash: clash_report.as_ref(),
+        allowed: &allowed,
         motion_steps: motion_steps_checked,
         motion_clashes: &motion_clashes,
         order: order_report.as_ref(),
-        fea: fea_summary.as_ref(),
+        strength,
         seats: seat_solution.as_ref(),
     };
 
@@ -161,10 +180,11 @@ struct VerifyReport<'a> {
     body_count: usize,
     joint_count: usize,
     clash: Option<&'a ClashReport>,
+    allowed: &'a [ClashFinding],
     motion_steps: usize,
     motion_clashes: &'a [MotionClashFinding],
     order: Option<&'a AssemblyOrderReport>,
-    fea: Option<&'a FeaRunSummary>,
+    strength: Option<&'static str>,
     seats: Option<&'a SeatSolution>,
 }
 
@@ -176,9 +196,10 @@ fn render_verify_human(v: &VerifyReport<'_>) -> String {
     if let Some(rep) = v.clash {
         let _w = writeln!(
             &mut out,
-            "  clash: {} interference(s), {} duplicate placement(s)",
+            "  clash: {} interference(s), {} duplicate placement(s), {} stated overlap(s)",
             rep.clashes.len(),
-            rep.duplicates.len()
+            rep.duplicates.len(),
+            v.allowed.len()
         );
         for c in &rep.clashes {
             let _w = writeln!(
@@ -190,6 +211,15 @@ fn render_verify_human(v: &VerifyReport<'_>) -> String {
                 c.suggested_move.x * 1000.0,
                 c.suggested_move.y * 1000.0,
                 c.suggested_move.z * 1000.0
+            );
+        }
+        for c in v.allowed {
+            let _w = writeln!(
+                &mut out,
+                "    STATED {} <-> {}: depth={:.3} mm",
+                c.body_a,
+                c.body_b,
+                c.penetration_m * 1000.0
             );
         }
         for d in &rep.duplicates {
@@ -256,25 +286,11 @@ fn render_verify_human(v: &VerifyReport<'_>) -> String {
         let _w = writeln!(&mut out, "  assembly_order: not run (no solid bodies)");
     }
 
-    if let Some(summary) = v.fea {
-        let r = &summary.report;
-        let _w = writeln!(
-            &mut out,
-            "  fea ({}, {}): peak_von_mises={:.3} MPa, deflection={:.4} mm, safety_factor={:.3}, passed_yield={}",
-            r.solver,
-            summary.note,
-            r.peak_von_mises_mpa,
-            r.max_deflection_m * 1000.0,
-            r.safety_factor,
-            r.passed_yield
-        );
-        let _w = writeln!(&mut out, "  not_checked:");
-        for item in &r.not_checked {
-            let _w = writeln!(&mut out, "    - {item}");
-        }
-    } else {
-        let _w = writeln!(&mut out, "  fea: not run (pass --fea)");
-    }
+    let _w = writeln!(
+        &mut out,
+        "  fea: not run ({})",
+        v.strength.unwrap_or("pass --fea")
+    );
 
     if let Some(sol) = v.seats {
         let _w = writeln!(
@@ -317,6 +333,19 @@ fn render_verify_json(v: &VerifyReport<'_>) -> String {
             .collect::<Vec<_>>()
             .join(",")
     });
+    let allowed_json = v
+        .allowed
+        .iter()
+        .map(|c| {
+            format!(
+                "{{\"body_a\":{},\"body_b\":{},\"depth_mm\":{}}}",
+                json_escape(&c.body_a),
+                json_escape(&c.body_b),
+                json_f64(c.penetration_m * 1000.0)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     let dups_json = v.clash.map_or_else(String::new, |rep| {
         rep.duplicates
             .iter()
@@ -382,26 +411,9 @@ fn render_verify_json(v: &VerifyReport<'_>) -> String {
             )
         },
     );
-    let fea_json = v.fea.map_or_else(
+    let fea_json = v.strength.map_or_else(
         || "null".to_owned(),
-        |summary| {
-            let r = &summary.report;
-            let nc = r
-                .not_checked
-                .iter()
-                .map(|s| json_escape(s))
-                .collect::<Vec<_>>()
-                .join(",");
-            format!(
-                "{{\"solver\":{},\"note\":{},\"peak_von_mises_mpa\":{},\"deflection_mm\":{},\"safety_factor\":{},\"passed_yield\":{},\"not_checked\":[{nc}]}}",
-                json_escape(&r.solver),
-                json_escape(&summary.note),
-                json_f64(r.peak_von_mises_mpa),
-                json_f64(r.max_deflection_m * 1000.0),
-                json_f64(r.safety_factor),
-                r.passed_yield
-            )
-        },
+        |why| format!("{{\"status\":\"not run\",\"reason\":{}}}", json_escape(why)),
     );
     let seats_json = v.seats.map_or_else(
         || "null".to_owned(),
@@ -429,7 +441,7 @@ fn render_verify_json(v: &VerifyReport<'_>) -> String {
         },
     );
     format!(
-        "{{\"ok\":{},\"file\":{},\"bodies\":{},\"joints\":{},\"clashes\":[{clashes_json}],\"duplicates\":[{dups_json}],\"motion_steps\":{},\"motion_clashes\":[{motion_json}],\"assembly_order\":{order_json},\"fea\":{fea_json},\"seats\":{seats_json}}}\n",
+        "{{\"ok\":{},\"file\":{},\"bodies\":{},\"joints\":{},\"clashes\":[{clashes_json}],\"stated_overlaps\":[{allowed_json}],\"duplicates\":[{dups_json}],\"motion_steps\":{},\"motion_clashes\":[{motion_json}],\"assembly_order\":{order_json},\"fea\":{fea_json},\"seats\":{seats_json}}}\n",
         v.ok,
         json_escape(v.file),
         v.body_count,

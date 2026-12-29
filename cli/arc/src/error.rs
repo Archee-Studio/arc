@@ -56,8 +56,6 @@ pub enum DriveError {
     Pcb(#[from] arc_cad::ecad::pcb::PcbError),
     #[error("robot error: {0}")]
     Robot(#[from] arc_cad::robotics::RoboticsError),
-    #[error("sim error: {0}")]
-    Sim(#[from] arc_sim::SimError),
     #[error("provenance error: {0}")]
     Provenance(#[from] arc_compiler::provenance::ProvenanceError),
     #[error("unit error: {0}")]
@@ -99,7 +97,6 @@ impl DriveError {
             | Self::Cam(_)
             | Self::Pcb(_)
             | Self::Robot(_)
-            | Self::Sim(_)
             | Self::Provenance(_)
             | Self::Unit(_) => EXIT_FAIL,
         }

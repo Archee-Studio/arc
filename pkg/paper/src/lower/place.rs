@@ -282,18 +282,21 @@ fn thing_path(path: &[String], spot: &Spot) -> String {
         .join(".")
 }
 
+type Waived = (Vec<(String, String)>, Vec<Vec<String>>);
+
 fn apply_node(
     placer: &Placer<'_>,
     node: &mut Node,
     id: usize,
-    overlaps: &mut Vec<(String, String)>,
+    waived: &mut Waived,
 ) -> Found<()> {
     node.cut = placer.cuts(id)?.unwrap_or(node.cut);
     if node.solid {
         return Ok(());
     }
     let placed = placer.place(id)?;
-    overlaps.extend(placed.overlaps.iter().cloned());
+    waived.0.extend(placed.overlaps.iter().cloned());
+    waived.1.extend(placed.meets.iter().cloned());
     node.nodes.retain(|child| !placed.gone.contains(&child.name));
     let mut child_map = HashMap::new();
     for &cid in &placer.entry(id)?.children {
@@ -313,7 +316,7 @@ fn apply_node(
             child.rounds.clone_from(&found.rounds);
         }
         if let Some(&cid) = child_map.get(&child.name) {
-            apply_node(placer, child, cid, overlaps)?;
+            apply_node(placer, child, cid, waived)?;
         }
     }
     Ok(())
@@ -381,10 +384,10 @@ pub(crate) fn run(
     populate_pieces(&mut root)?;
     let joins_by_path = convert_joins(joins)?;
     let (mut store, root_id) = Store::from_tree(&mut root, &joins_by_path);
-    let mut overlaps = Vec::new();
+    let mut waived = Waived::default();
     let refills = {
         let placer = Placer::new(&store);
-        apply_node(&placer, &mut root, root_id, &mut overlaps)
+        apply_node(&placer, &mut root, root_id, &mut waived)
             .map_err(|wrong| PaperError::Design(wrong.to_string()))?;
         placer.refills.into_inner()
     };
@@ -396,7 +399,11 @@ pub(crate) fn run(
         }
     }
     store.restore_tree(&mut root, root_id);
-    let mut design = Design { root, overlaps };
+    let mut design = Design {
+        root,
+        overlaps: waived.0,
+        shared: waived.1,
+    };
     if let Some(held) = held {
         let rest = held.split_once('.').map_or(held, |(_, tail)| tail);
         if !rest.is_empty()

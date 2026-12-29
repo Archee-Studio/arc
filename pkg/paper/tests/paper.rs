@@ -115,17 +115,23 @@ fn second_duty_builds_a_different_gearbox() {
 }
 
 #[test]
-fn a_view_too_large_for_its_sheet_is_drawn_smaller() -> Result<(), PaperError> {
+fn a_part_is_found_by_its_path_and_not_by_the_parts_list() {
+    let read = |file: &str| fs::read_to_string(format!("{KIT}{file}")).ok();
+    let drawing = model("golden.arcl", &read).map(arc_paper::Model::draw);
+    let region = |name: &str| drawing.as_ref().ok().and_then(|sheet| sheet.region(name));
+    let wide = region("mid.pinion").map_or(0.0, |own| own.bbox_mm.2 - own.bbox_mm.0);
+    assert!(wide > 20.0 && wide < 400.0, "{wide}");
+    assert!(region("pinion.mid").is_none());
+}
+
+#[test]
+fn a_view_too_large_for_its_sheet_is_drawn_smaller() {
     let wide = FLANGE
         .replace("outer: Length = 120 mm", "outer: Length = 600 mm")
         .replace("sheet: \"A3\"", "sheet: \"A4\", scale: 1");
     let read = |_: &str| Some(wide.clone());
-    let drawing = model("flange.arcl", &read)?.draw();
-    assert!(
-        drawing.notes.iter().any(|note| note.contains("1:1 does not fit the A4")),
-        "{:?}",
-        drawing.notes
-    );
-    assert_eq!(drawing.faults(), Vec::<String>::new());
-    Ok(())
+    let drawing = model("flange.arcl", &read).map(arc_paper::Model::draw);
+    let notes = drawing.as_ref().map(|sheet| sheet.notes.join("\n")).unwrap_or_default();
+    assert!(notes.contains("1:1 does not fit the A4"), "{notes}");
+    assert!(drawing.is_ok_and(|sheet| sheet.faults().is_empty()));
 }

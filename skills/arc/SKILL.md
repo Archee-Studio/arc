@@ -9,11 +9,11 @@ One `.arcl` source compiles to sealed `.air 0.1.0` IR and downstream engineering
 
 ## Rule #1: 2D Paper -> 3D Solid -> Sim/Mfg Pipeline
 
-Follow the human engineering order strictly. Never jump to 3D solids, FEA, or CAM on an unchecked drawing:
+Follow the human engineering order strictly. Never jump to 3D solids or CAM on an unchecked drawing:
 
 1. **Stage 1 — `L1-Paper` (`--stage paper`):** parse, SI-8 typecheck, lint (`0` errors), datums/fits/tolerances, 2D sheet load, and `lint_2d` report (`std.paper.sheet` + DWG/DXF workflow).
 2. **Stage 2 — `L2-Solid` (`--stage solid`):** lift to 3D B-Rep / watertight manifold meshes (`det(J) > 0`), check static clashes, swept motion clashes, assembly order, and seat conflicts.
-3. **Stage 3 — `L3-Verify` (`--stage verify`):** run FEA/simulation (`ProblemIr -> SolverRegistry -> VerificationCertificate`), `test` invariants, interval B&B `prove`, and emit manufacturing artifacts (`step`, `stl`, `glb`, `dwg`, `dxf`, `svg`, `pdf`, `png`, `gcode`, `urdf`, `bom`).
+3. **Stage 3 — `L3-Verify` (`--stage verify`):** `test` invariants, interval B&B `prove`, and emit manufacturing artifacts (`step`, `stl`, `glb`, `dwg`, `dxf`, `svg`, `pdf`, `png`, `gcode`, `urdf`, `bom`).
 
 ```text
 arc gate <FILE> [--stage paper|solid|verify|all] [--json]

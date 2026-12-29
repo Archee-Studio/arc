@@ -14,7 +14,7 @@ use crate::cmd::show::collect_part_info;
 use crate::error::DriveError;
 use crate::files::{collect_arcl_files, ident_from_path, pkg_name_from_path, read_bytes, read_utf8};
 use crate::render::{CliOutput, OutputFormat, json_escape};
-use crate::scene::focus_2d::{FocusOpts, apply_focus_to_svg, render_svg_for_source};
+use crate::scene::focus_2d::{FocusOpts, render_focused_svg};
 
 #[derive(Clone, Copy, Debug)]
 pub struct MapOpts {
@@ -383,9 +383,7 @@ pub fn cmd_export(
     };
 
     let bytes = if ext == "svg" {
-        let (raw_svg, _notes) = render_svg_for_source(fs, file, &source)?;
-        let (svg, _zoom) = apply_focus_to_svg(&raw_svg, focus)?;
-        svg.into_bytes()
+        render_focused_svg(fs, file, &source, focus)?.into_bytes()
     } else if arc_paper::DrawingFormat::parse_emit_target(&ext).is_some() || matches!(ext.as_str(), "pdf" | "png") {
         let drawing = crate::sheet::load(fs, file)?.draw();
         crate::sheet::encode_with_engine(&drawing, &ext, backend)?

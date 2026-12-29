@@ -136,6 +136,7 @@ pub(crate) struct Node {
 pub(crate) struct Design {
     pub(crate) root: Node,
     pub(crate) overlaps: Vec<(String, String)>,
+    pub(crate) shared: Vec<Vec<String>>,
 }
 
 impl Design {
@@ -147,6 +148,7 @@ impl Design {
         Some(Self {
             root,
             overlaps: self.overlaps.clone(),
+            shared: self.shared.clone(),
         })
     }
 }

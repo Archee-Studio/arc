@@ -2,6 +2,7 @@ use std::f64::consts::SQRT_2;
 
 use crate::geom::{Aabb3, TopoId, Transform3, Vec3};
 
+use crate::mesh::check::depth::{CONTACT_M, Solid, deepest};
 use crate::mesh::error::MeshError;
 use crate::mesh::spatial::lbvh::Lbvh;
 use crate::mesh::tri::mesh::TriMesh;
@@ -171,7 +172,6 @@ fn compute_mtv(
 }
 
 struct NarrowHit {
-    contact_point: Vec3,
     topo_a: TopoId,
     topo_b: TopoId,
     normals: Vec<Vec3>,
@@ -188,8 +188,6 @@ fn narrow_phase_moller(
     let clashes = bvh_a.find_mesh_clashes(mesh_a, bvh_b, mesh_b)?;
     let scale = aabb_a.union(aabb_b).extents().norm().max(1e-6);
     let tol = scale * 1e-9;
-    let mut sum = Vec3::ZERO;
-    let mut count = 0_usize;
     let mut normals: Vec<Vec3> = Vec::new();
     let mut topo_pair: Option<(TopoId, TopoId)> = None;
     for c in clashes {
@@ -199,9 +197,6 @@ fn narrow_phase_moller(
             if p0.distance(p1) <= CONTACT_EPS {
                 continue;
             }
-            let mid = (p0 + p1).scale(0.5);
-            sum = sum + mid;
-            count += 1;
             if topo_pair.is_none() {
                 topo_pair = Some((ta, tb));
             }
@@ -215,14 +210,7 @@ fn narrow_phase_moller(
             }
         }
     }
-    let (Some((topo_a, topo_b)), true) = (topo_pair, count > 0) else {
-        return Ok(None);
-    };
-    let Ok(count_u32) = u32::try_from(count) else {
-        return Err(MeshError::IndexOverflow);
-    };
-    Ok(Some(NarrowHit {
-        contact_point: sum.scale(1.0 / f64::from(count_u32)),
+    Ok(topo_pair.map(|(topo_a, topo_b)| NarrowHit {
         topo_a,
         topo_b,
         normals,
@@ -233,6 +221,25 @@ struct PreparedBody {
     world_mesh: TriMesh,
     bvh: Lbvh,
     aabb: Aabb3,
+}
+
+impl PreparedBody {
+    fn solid(&self) -> Solid<'_> {
+        Solid {
+            mesh: &self.world_mesh,
+            bvh: &self.bvh,
+            aabb: self.aabb,
+        }
+    }
+}
+
+fn same_shape(one: &PreparedBody, two: &PreparedBody) -> bool {
+    let (a, b) = (&one.world_mesh, &two.world_mesh);
+    let near = |own: &[f64], other: &[f64]| {
+        let mut pairs = own.iter().zip(other);
+        own.len() == other.len() && pairs.all(|(p, q)| (p - q).abs() <= DUP_POS_TOL)
+    };
+    a.indices == b.indices && near(&a.xs, &b.xs) && near(&a.ys, &b.ys) && near(&a.zs, &b.zs)
 }
 
 fn check_prepared(
@@ -257,7 +264,11 @@ fn check_prepared(
             }
             let t_delta = (bi.pose.translation() - bj.pose.translation()).norm();
             let r_delta = rotation_delta_rad(&bi.pose, &bj.pose);
-            if t_delta <= DUP_POS_TOL && r_delta <= DUP_ROT_TOL {
+            let twin = prepared
+                .get(i)
+                .zip(prepared.get(j))
+                .is_some_and(|(one, two)| same_shape(one, two));
+            if t_delta <= DUP_POS_TOL && r_delta <= DUP_ROT_TOL && twin {
                 duplicates.push(DuplicatePlacement {
                     body_a: bi.name.clone(),
                     body_b: bj.name.clone(),
@@ -271,7 +282,7 @@ fn check_prepared(
     let broad = Lbvh::from_aabbs(&boxes)?;
     let pairs = broad.find_clashes();
     let mut clashes = Vec::new();
-    let min_pen = clearance_tol_m.max(CONTACT_EPS);
+    let min_pen = clearance_tol_m.max(CONTACT_M);
     for (i, j) in pairs {
         let (Some(bi), Some(bj), Some(pi), Some(pj)) =
             (bodies.get(i), bodies.get(j), prepared.get(i), prepared.get(j))
@@ -289,7 +300,13 @@ fn check_prepared(
         else {
             continue;
         };
-        let (penetration_m, suggested_move) = compute_mtv(
+        let Some((depth, spot)) = deepest(&pi.solid(), &pj.solid())? else {
+            continue;
+        };
+        if depth <= min_pen {
+            continue;
+        }
+        let (way_out, suggested_move) = compute_mtv(
             &pi.world_mesh,
             &pj.world_mesh,
             pi.aabb,
@@ -297,14 +314,11 @@ fn check_prepared(
             &hit.normals,
             clearance_tol_m,
         )?;
-        if penetration_m <= min_pen {
-            continue;
-        }
         clashes.push(ClashFinding {
             body_a: bi.name.clone(),
             body_b: bj.name.clone(),
-            penetration_m,
-            contact_point: hit.contact_point,
+            penetration_m: depth.min(way_out),
+            contact_point: spot,
             suggested_move,
             topo_a: hit.topo_a,
             topo_b: hit.topo_b,

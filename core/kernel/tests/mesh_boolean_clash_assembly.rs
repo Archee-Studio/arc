@@ -160,6 +160,42 @@ fn exact_clash_detector_computes_separating_suggested_move() {
     assert!(res.is_ok(), "{res:?}");
 }
 
+fn pin_in_hub(pin_radius: f64) -> Result<Vec<AssemblyBody>, MeshError> {
+    let mut arena = BrepArena::new();
+    let ring = arena.make_tube("hub", 0.020, 0.040, 0.060, Transform3::IDENTITY)?;
+    let hub = tessellate_solid(&arena, ring, opts())?;
+    let (pin, _) = make_cyl_mesh("pin", pin_radius, 0.100, Transform3::IDENTITY)?;
+    let body = |name: &str, mesh| AssemblyBody {
+        name: name.to_string(),
+        part_type: String::new(),
+        mesh,
+        pose: Transform3::IDENTITY,
+        bends: false,
+    };
+    Ok(vec![body("hub", hub), body("pin", pin)])
+}
+
+#[test]
+fn a_pin_of_the_bore_size_touches_and_a_larger_one_clashes() {
+    let check = |radius: f64| {
+        let bodies = pin_in_hub(radius)?;
+        let report = check_assembly_clashes(&bodies, 0.0)?;
+        let order = solve_assembly_order(&bodies, None)?;
+        Ok::<_, MeshError>((report, order.blocked.len()))
+    };
+    for radius in [0.020, 0.019] {
+        let found = check(radius);
+        assert!(
+            matches!(&found, Ok((report, 0)) if report.clashes.is_empty() && report.duplicates.is_empty()),
+            "{found:?}"
+        );
+    }
+    let found = check(0.021);
+    let depths: Vec<f64> = found.iter().flat_map(|(report, _)| &report.clashes).map(|clash| clash.penetration_m).collect();
+    assert!(matches!(depths.as_slice(), [depth] if (depth - 0.001).abs() < 1.5e-4), "{found:?}");
+    assert!(matches!(found, Ok((_, 2))), "{found:?}");
+}
+
 #[test]
 fn duplicate_check_is_orientation_aware_for_rotated_half_shells() {
     let res: Result<(), MeshError> = (|| {

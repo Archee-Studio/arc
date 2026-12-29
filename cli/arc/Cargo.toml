@@ -16,7 +16,6 @@ arc-kernel.workspace = true
 arc-paper.workspace = true
 arc-playground.workspace = true
 arc-sdk.workspace = true
-arc-sim.workspace = true
 arc-std.workspace = true
 arc-sys.workspace = true
 blake3.workspace = true

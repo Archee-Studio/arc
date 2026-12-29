@@ -5,7 +5,9 @@ use crate::geom::{Aabb3, TopoId, Vec3};
 use crate::mesh::error::MeshError;
 use crate::mesh::tri::mesh::TriMesh;
 use crate::mesh::spatial::morton::{determine_range, find_split, morton_3d, normalize_coord};
-use crate::mesh::tri::tri_math::{closest_point_on_triangle, ray_triangle, triangles_intersect};
+use crate::mesh::tri::tri_math::{
+    closest_point_on_triangle, ray_triangle, triangle_normal_raw, triangles_intersect,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RayHit {
@@ -406,6 +408,39 @@ impl Lbvh {
             }
         }
         Ok(best)
+    }
+
+    pub(crate) fn layers(
+        &self,
+        mesh: &TriMesh,
+        origin: Vec3,
+        dir: Vec3,
+        far: f64,
+    ) -> Result<i32, MeshError> {
+        let mut layers = 0_i32;
+        let mut stack = SmallStack::<usize, STACK_CAP>::with_first(0, self.root);
+        while let Some(node) = stack.pop().map(|index| self.nodes.get(index)) {
+            let Some(node) = node else {
+                continue;
+            };
+            if node.aabb.ray_intersect(origin, dir, far).is_none() {
+                continue;
+            }
+            if !node.is_leaf {
+                stack.push(node.left);
+                stack.push(node.right);
+                continue;
+            }
+            let (tri, _) = mesh.triangle(node.prim_index)?;
+            if ray_triangle(origin, dir, tri, far).is_some() {
+                layers += if triangle_normal_raw(tri).dot(dir) > 0.0 {
+                    1
+                } else {
+                    -1
+                };
+            }
+        }
+        Ok(layers)
     }
 
     pub fn min_distance_to_point(

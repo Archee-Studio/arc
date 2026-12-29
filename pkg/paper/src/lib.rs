@@ -34,6 +34,7 @@ pub use crate::project::parts::{BevelToothHint, GearToothHint, SolidPart};
 
 pub(crate) use crate::codec::print::TALL;
 use crate::layout::check::verdict::verdict;
+use crate::layout::zoom::ZoomRegion;
 pub(crate) use crate::layout::rules::standard::place;
 pub(crate) use crate::layout::sheet::{compose, tallied};
 use crate::lower::{Design, Node, SolvedOverlay, lower_evaluated};
@@ -144,6 +145,13 @@ impl Model {
     }
 
     #[must_use]
+    pub fn shared(&self) -> Vec<Vec<String>> {
+        let pairs = self.design.overlaps.iter();
+        let pairs = pairs.map(|(a, b)| vec![a.clone(), b.clone()]);
+        self.design.shared.iter().cloned().chain(pairs).collect()
+    }
+
+    #[must_use]
     pub fn warnings(&self) -> &[String] {
         &self.warned
     }
@@ -204,6 +212,11 @@ impl Drawing {
         });
         let found = lint.findings.into_iter().map(|finding| finding.message);
         verdict(&self.sheet).into_iter().chain(found).collect()
+    }
+
+    #[must_use]
+    pub fn region(&self, query: &str) -> Option<ZoomRegion> {
+        zoom::part_region(&self.sheet, query)
     }
 
     pub fn pdf(&self) -> Result<Vec<u8>, PaperError> {

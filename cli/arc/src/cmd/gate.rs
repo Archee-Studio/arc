@@ -351,7 +351,7 @@ fn run_verify_stage(
     } else {
         global.clone()
     };
-    let fea_out = cmd_verify(
+    let solid_out = cmd_verify(
         fs,
         Some(file),
         VerifyOpts {
@@ -365,8 +365,8 @@ fn run_verify_stage(
     let test_out = cmd_test(fs, &[file.to_owned()], None, 0, None, false, &sub)?;
     let prove_out = cmd_prove(fs, Some(file), None, false, &sub)?;
 
-    if !fea_out.stderr.is_empty() {
-        errs.push_str(&fea_out.stderr);
+    if !solid_out.stderr.is_empty() {
+        errs.push_str(&solid_out.stderr);
     }
     if !test_out.stderr.is_empty() {
         errs.push_str(&test_out.stderr);
@@ -375,19 +375,19 @@ fn run_verify_stage(
         errs.push_str(&prove_out.stderr);
     }
 
-    let fea_ok = fea_out.exit_code == EXIT_OK;
+    let solid_ok = solid_out.exit_code == EXIT_OK;
     let test_ok = test_out.exit_code == EXIT_OK;
     let prove_ok = prove_out.exit_code == EXIT_OK;
-    let ok = fea_ok && test_ok && prove_ok;
+    let ok = solid_ok && test_ok && prove_ok;
     let summary = format!(
-        "fea={}, test={}, prove={}",
-        if fea_ok { "ok" } else { "FAIL" },
+        "solid={}, fea=not run, test={}, prove={}",
+        if solid_ok { "ok" } else { "FAIL" },
         if test_ok { "ok" } else { "FAIL" },
         if prove_ok { "ok" } else { "FAIL" },
     );
     let json_detail = format!(
-        "{{\"fea_ok\":{fea_ok},\"test_ok\":{test_ok},\"prove_ok\":{prove_ok},\"fea\":{},\"test\":{},\"prove\":{}}}",
-        raw_json_or_string(&fea_out.stdout),
+        "{{\"solid_ok\":{solid_ok},\"test_ok\":{test_ok},\"prove_ok\":{prove_ok},\"solid\":{},\"test\":{},\"prove\":{}}}",
+        raw_json_or_string(&solid_out.stdout),
         raw_json_or_string(&test_out.stdout),
         raw_json_or_string(&prove_out.stdout),
     );

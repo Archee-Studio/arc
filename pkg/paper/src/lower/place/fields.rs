@@ -131,7 +131,10 @@ fn bad(name: &str, needs: &str) -> Wrong {
 }
 
 fn qualify(scope_path: &str, raw: &str) -> String {
-    if raw.contains('.') || scope_path.is_empty() {
+    let whole = raw
+        .strip_prefix(scope_path)
+        .is_some_and(|rest| rest.starts_with('.'));
+    if whole || scope_path.is_empty() {
         raw.to_owned()
     } else {
         format!("{scope_path}.{raw}")
