@@ -26,7 +26,7 @@ fn norm_zero(v: f64) -> f64 {
     if v.abs() <= ZERO_EPS { 0.0 } else { v }
 }
 
-fn sanitize_comment(input: &str) -> String {
+pub(crate) fn sanitize_comment(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
         match ch {
@@ -59,10 +59,9 @@ fn check_positive_feed(feed: f64, op_name: &str) -> Result<(), CamError> {
     Ok(())
 }
 
-fn push_line(out: &mut String, line_count: &mut usize, text: &str) {
+fn push_line(out: &mut String, text: &str) {
     out.push_str(text);
     out.push('\n');
-    *line_count = line_count.saturating_add(1);
 }
 
 fn arc_length(start: Vec3, end: Vec3, offset: [f64; 2], cw: bool) -> f64 {
@@ -91,17 +90,16 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
     }
 
     let mut out = String::new();
-    let mut line_count = 0usize;
     let mut cut_distance_mm = 0.0_f64;
     let mut rapid_distance_mm = 0.0_f64;
     let mut time_min = 0.0_f64;
 
-    push_line(&mut out, &mut line_count, "%");
+    push_line(&mut out, "%");
     let prog = sanitize_comment(&toolpath.program_name);
     let ver = sanitize_comment(&toolpath.version);
     let header = format!("O0001 ({prog} ARC-CAM {ver})");
-    push_line(&mut out, &mut line_count, &header);
-    push_line(&mut out, &mut line_count, "G21 G90 G17");
+    push_line(&mut out, &header);
+    push_line(&mut out, "G21 G90 G17");
 
     for op in &toolpath.operations {
         if !op.spindle_rpm.is_finite() || op.spindle_rpm < 0.0 {
@@ -114,19 +112,19 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
         let mut buf = String::new();
         let safe_op = sanitize_comment(&op.name);
         let _w = write!(&mut buf, "(OP: {safe_op})");
-        push_line(&mut out, &mut line_count, &buf);
+        push_line(&mut out, &buf);
         let t_line = format!("T{:02} M06", op.tool_number);
-        push_line(&mut out, &mut line_count, &t_line);
+        push_line(&mut out, &t_line);
         let s_line = format!("S{:.0} M03", norm_zero(op.spindle_rpm));
-        push_line(&mut out, &mut line_count, &s_line);
+        push_line(&mut out, &s_line);
         let z_line = format!("G00 Z{:.3}", norm_zero(op.safe_z));
-        push_line(&mut out, &mut line_count, &z_line);
+        push_line(&mut out, &z_line);
 
         let mut cur: Option<Vec3> = None;
         let mut drill_active = false;
         for mv in op.moves.iter().copied() {
             if !matches!(mv, Move::Drill { .. }) && drill_active {
-                push_line(&mut out, &mut line_count, "G80");
+                push_line(&mut out, "G80");
                 drill_active = false;
             }
             match mv {
@@ -147,7 +145,7 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
                         norm_zero(to.y),
                         norm_zero(to.z)
                     );
-                    push_line(&mut out, &mut line_count, &line);
+                    push_line(&mut out, &line);
                     cur = Some(to);
                 }
                 Move::Linear { to, feed_mm_min } => {
@@ -169,7 +167,7 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
                         norm_zero(to.z),
                         norm_zero(feed_mm_min)
                     );
-                    push_line(&mut out, &mut line_count, &line);
+                    push_line(&mut out, &line);
                     cur = Some(to);
                 }
                 Move::ArcCw { to, center_offset_xy, feed_mm_min } => {
@@ -195,7 +193,7 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
                         norm_zero(center_offset_xy[1]),
                         norm_zero(feed_mm_min)
                     );
-                    push_line(&mut out, &mut line_count, &line);
+                    push_line(&mut out, &line);
                     cur = Some(to);
                 }
                 Move::ArcCcw { to, center_offset_xy, feed_mm_min } => {
@@ -221,7 +219,7 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
                         norm_zero(center_offset_xy[1]),
                         norm_zero(feed_mm_min)
                     );
-                    push_line(&mut out, &mut line_count, &line);
+                    push_line(&mut out, &line);
                     cur = Some(to);
                 }
                 Move::Drill { xy, r_plane_z, depth_z, peck_depth_mm, feed_mm_min } => {
@@ -259,40 +257,41 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
                             norm_zero(feed_mm_min)
                         ),
                     };
-                    push_line(&mut out, &mut line_count, &line);
+                    push_line(&mut out, &line);
                     drill_active = true;
                     cur = Some(top);
                 }
             }
         }
         if drill_active {
-            push_line(&mut out, &mut line_count, "G80");
+            push_line(&mut out, "G80");
         }
         let retract = format!("G00 Z{:.3}", norm_zero(op.safe_z));
-        push_line(&mut out, &mut line_count, &retract);
+        push_line(&mut out, &retract);
     }
 
-    push_line(&mut out, &mut line_count, "M05");
-    push_line(&mut out, &mut line_count, "M30");
-    push_line(&mut out, &mut line_count, "%");
+    push_line(&mut out, "M05");
+    push_line(&mut out, "M30");
+    push_line(&mut out, "%");
 
+    Ok(sealed(out, cut_distance_mm, rapid_distance_mm, time_min))
+}
+
+pub(crate) fn sealed(gcode: String, cut_mm: f64, rapid_mm: f64, time_min: f64) -> EmittedProgram {
     let mut hasher = blake3::Hasher::new();
     hasher.update(GCODE_DIGEST_DOMAIN.as_bytes());
     hasher.update(&[0u8]);
-    hasher.update(out.as_bytes());
+    hasher.update(gcode.as_bytes());
     let hash = hasher.finalize();
-    let digest = *hash.as_bytes();
-    let digest_hex = hash.to_hex().to_string();
-
-    Ok(EmittedProgram {
-        gcode: out,
-        digest,
-        digest_hex,
-        line_count,
-        cut_distance_mm,
-        rapid_distance_mm,
+    EmittedProgram {
+        line_count: gcode.lines().count(),
+        gcode,
+        digest: *hash.as_bytes(),
+        digest_hex: hash.to_hex().to_string(),
+        cut_distance_mm: cut_mm,
+        rapid_distance_mm: rapid_mm,
         estimated_cycle_time_sec: time_min * 60.0,
-    })
+    }
 }
 
 pub fn write_program(

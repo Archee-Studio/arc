@@ -1,0 +1,9 @@
+# keys | name | kc1.1 N/mm2 | mc | rough m/min from to | finish m/min from to
+# kc1.1 and mc: Kienzle, main cutting force for a chip of 1 mm by 1 mm; other tables differ by about 20 percent
+# speeds: turning with coated carbide; both from https://indumor.com/en/guides/cutting-speed-and-rpm-chart.php, read 2026-12-30
+# grey iron carries the force of GJL-250; softer grades need less
+s235 st37 ct3 ct38 1010 1020|Low-carbon steel|1780|0.17|150 250|250 350
+c45 ck45 c45e 1045|Medium-carbon steel C45|2220|0.14|120 200|200 280
+42crmo4 4140|Alloy steel 42CrMo4, quenched and tempered|2500|0.26|90 150|150 220
+x5crni1810 304|Austenitic stainless steel|2350|0.21|100 160|140 200
+gx1532 gg15 gg20 gg25 gjl150 gjl200 gjl250 ht150 ht200|Grey cast iron|1160|0.26|100 180|150 250

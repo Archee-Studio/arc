@@ -51,4 +51,20 @@ pub enum CamError {
     TooManySteps { count: usize, limit: usize },
     #[error("numeric overflow converting {context}")]
     CountOverflow { context: &'static str },
+    #[error("no cutting data for the material `{material}`: its speed and force are not known")]
+    NoCuttingData { material: String },
+    #[error("Ra {ra_um} um is finer than turning gives with this insert (best {best_um:.2} um); grind it")]
+    TooSmooth { ra_um: f64, best_um: f64 },
+    #[error("{operation}: move {move_index} is a rapid through metal at {at_mm:.3} mm from the face")]
+    RapidThroughStock { operation: String, move_index: usize, at_mm: f64 },
+    #[error("{operation} cuts {depth_mm:.4} mm into the finished part at {at_mm:.3} mm from the face")]
+    CutIntoPart { operation: String, at_mm: f64, depth_mm: f64 },
+    #[error("{operation} leaves {most_mm:.4} mm too much at {at_mm:.3} mm from the face")]
+    MaterialLeft { operation: String, at_mm: f64, most_mm: f64 },
+    #[error("there is no part `{path}` in this machine")]
+    NoPart { path: String },
+    #[error("`{path}` has no round body to turn")]
+    NotRound { path: String },
+    #[error("`{path}` has teeth: hobbing is not planned, so its program is not known")]
+    Teeth { path: String },
 }

@@ -1,0 +1,9 @@
+use std.mcad.shape.{cylinder, tube}
+
+pub part BearingHousing() {
+    material = "GX 15-32"
+    body = cylinder(d: 200 mm, length: 60 mm)
+    seat = cut(cylinder(d: 150 mm @ H7, length: 40 mm, start_chamfer: 1 mm))
+    through = cut(cylinder(d: 120 mm, length: 60 mm))
+    join seat, through in body.start
+}
