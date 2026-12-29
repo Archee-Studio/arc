@@ -78,7 +78,7 @@ fn stations(node: &Node, pose: &Pose, tag: &str, out: &mut Vec<(String, Pose)>) 
     }
 }
 
-fn node_path(path: &str) -> &str {
+pub(crate) fn node_path(path: &str) -> &str {
     path.split('#').next().unwrap_or(path)
 }
 
@@ -90,7 +90,7 @@ pub fn density(root: &Node, path: &str) -> Option<f64> {
 }
 
 impl Design {
-    fn at(&self, path: &str) -> Option<&Node> {
+    pub(crate) fn at(&self, path: &str) -> Option<&Node> {
         let rest = node_path(path).strip_prefix(self.root.path.as_str())?;
         self.root.find(rest.trim_start_matches('.'))
     }

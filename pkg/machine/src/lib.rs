@@ -1,12 +1,17 @@
 mod convert;
 mod error;
 mod fit;
+mod gap;
+mod gear;
 mod kind;
 mod model;
+mod motion;
 mod own;
 mod part;
 mod place;
+mod roll;
 mod root;
+mod solid;
 mod text;
 mod tooth;
 mod unit;
@@ -24,6 +29,7 @@ pub use error::MachineError;
 pub use fit::limits_um;
 pub use kind::{Bevel, Path, Trace, bevel, edge, face, faces_of, line, spot, trace, traces};
 pub use model::{Design, Even, Fact, Fields, Join, Moved, Node, Piece, Shift, Step, bodies, put};
+pub use motion::{Motion, Pair, Roll, Spin};
 pub use part::{Part, Size, density};
 pub use text::{damerau_levenshtein, edit_dist, intern, nearest};
 pub use unit::{Dims, Unit, unit};
@@ -35,9 +41,19 @@ pub type Reader<'a> = &'a dyn Fn(&str) -> Option<String>;
 pub struct Machine {
     pub design: Design,
     pub bodies: Vec<Body>,
+    pub motion: Motion,
 }
 
 impl Machine {
+    fn new(design: Design, bodies: Vec<Body>) -> Self {
+        let motion = Motion::of(&design, &bodies);
+        Self {
+            design,
+            bodies,
+            motion,
+        }
+    }
+
     #[must_use]
     pub fn pack(&self) -> Vec<u8> {
         wire::pack(&self.design)
@@ -49,7 +65,7 @@ impl Machine {
             .ok_or_else(|| MachineError::Air("it was written without one".to_owned()))?;
         let design = wire::unpack(found)?;
         let bodies = design.bodies()?;
-        Ok(Self { design, bodies })
+        Ok(Self::new(design, bodies))
     }
 }
 
@@ -77,5 +93,5 @@ pub fn machine(
     if bodies.is_empty() {
         return Err(MachineError::Empty(path.to_owned()));
     }
-    Ok(Machine { design, bodies })
+    Ok(Machine::new(design, bodies))
 }

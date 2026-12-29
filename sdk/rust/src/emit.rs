@@ -6,7 +6,7 @@ use arc_paper::{drawn, parts_list};
 use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, SolvedParam, ViewKind};
 use arc_compiler::link::{WorkspacePolicy, link_machine, link_units};
 use arc_kernel::units::Dims;
-use arc_cad::mcad::{skins, write_solids};
+use arc_cad::mcad::write_solids;
 use arc_machine::{Machine, machine};
 use arc_sys::fs::Fs;
 
@@ -129,7 +129,7 @@ fn shaped(
     };
     let sheet = |view: &EmitView| matches!(view, EmitView::Svg | EmitView::Dxf);
     if views.iter().any(solid) {
-        let parts = skins(&machine.bodies)?;
+        let parts = machine.skins()?;
         let material = |path: &str| machine.design.root.stated(path, "material");
         for view in views.iter().copied().filter(solid) {
             let _old = out.insert(view, write_solids(view.as_str(), name, &parts, &material)?);

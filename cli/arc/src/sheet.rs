@@ -1,4 +1,4 @@
-use arc_cad::mcad::{NamedSkin, skins, write_solids};
+use arc_cad::mcad::{NamedSkin, write_solids};
 use arc_machine::Machine;
 use arc_paper::{Drawing, DrawingBackend, DrawingFormat, Model, model};
 use arc_sys::fs::Fs;
@@ -24,7 +24,7 @@ pub(crate) struct Solids {
 impl Solids {
     pub(crate) fn load(fs: &dyn Fs, file: &str) -> Result<Self, DriveError> {
         let machine = machine(fs, file)?;
-        let skins = skins(&machine.bodies)?;
+        let skins = machine.skins()?;
         Ok(Self { machine, skins })
     }
 

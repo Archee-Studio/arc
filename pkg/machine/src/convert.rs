@@ -175,6 +175,7 @@ fn eval_involute(part: &EvaluatedPart, solved: Option<&SolvedOverlay>) -> Result
             shift,
             helix,
             cone,
+            ..Lean::default()
         },
     )
     .map_err(|wrong| MachineError::Design(format!("{}; {}", wrong.message, wrong.fix)))

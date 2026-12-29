@@ -5,7 +5,7 @@ use super::value::{Quantity, Value, Wrong};
 const FILLET: i32 = 6;
 const FLANK: i32 = 9;
 const MOST: f64 = 1000.0;
-const DEPTH: f64 = 1.25;
+pub(crate) const DEPTH: f64 = 1.25;
 
 fn polar(radius: f64, angle: f64) -> Value {
     let (sin, cos) = angle.sin_cos();
@@ -21,7 +21,21 @@ pub(crate) struct Lean {
     pub shift: f64,
     pub helix: f64,
     pub cone: f64,
+    pub deep: f64,
 }
+
+impl Default for Lean {
+    fn default() -> Self {
+        Self {
+            shift: 0.0,
+            helix: 0.0,
+            cone: 0.0,
+            deep: DEPTH,
+        }
+    }
+}
+
+pub(crate) type Flank = Vec<(f64, f64)>;
 
 struct Rack {
     pitch: f64,
@@ -40,7 +54,7 @@ impl Rack {
         let slope = (20.0_f64).to_radians().tan();
         let press = (slope / lean.helix.cos()).atan();
         let pitch = wide * teeth / 2.0;
-        let sunk = module * (DEPTH - lean.shift);
+        let sunk = module * (lean.deep - lean.shift);
         let roll = press.tan() - press;
         Self {
             pitch,
@@ -49,7 +63,7 @@ impl Rack {
             root: pitch - sunk,
             press,
             sunk,
-            corner: wide.mul_add(PI / 4.0, -(DEPTH * module * press.tan())),
+            corner: wide.mul_add(PI / 4.0, -(lean.deep * module * press.tan())),
             space: lean.shift.mul_add(-2.0 * slope, PI / 2.0) / teeth - roll,
         }
     }
@@ -99,33 +113,7 @@ impl Rack {
     }
 }
 
-pub(crate) fn involute(module: &Quantity, teeth: f64, lean: Lean) -> Result<Value, Wrong> {
-    let length = Quantity::length(1.0).dims;
-    if module.dims != length || module.base <= 0.0 {
-        return Err(Wrong::new(
-            "`involute` needs a module such as 2 mm",
-            "write involute(module, teeth, shift)",
-        ));
-    }
-    if teeth.fract().abs() > 1e-9 || !(5.0..=MOST).contains(&teeth) {
-        return Err(Wrong::new(
-            "`involute` needs a whole number of teeth from 5 to 1000",
-            "for more teeth draw the circles only",
-        ));
-    }
-    if lean.helix.abs() > PI / 3.0 + 1e-9 || !(0.0..PI / 2.0).contains(&lean.cone) {
-        return Err(Wrong::new(
-            "`involute` takes a helix up to 60 deg and a cone from 0 deg to 90 deg",
-            "check both angles",
-        ));
-    }
-    if lean.helix.abs() > 0.0 && lean.cone > 0.0 {
-        return Err(Wrong::new(
-            "`involute` has no teeth that both lean and taper",
-            "give a helix or a cone, and leave the other 0 deg",
-        ));
-    }
-    let size = module.base;
+pub(crate) fn flank(size: f64, teeth: f64, lean: Lean) -> Result<Flank, Wrong> {
     let flat = lean.cone.cos();
     let around = teeth / flat;
     let rack = Rack::new(size, around, lean);
@@ -152,11 +140,41 @@ pub(crate) fn involute(module: &Quantity, teeth: f64, lean: Lean) -> Result<Valu
             radius
         }
     };
-    let flank: Vec<(f64, f64)> = gaps
+    Ok(gaps
         .iter()
         .map(|(radius, space)| (onto(*radius), half(*space)))
-        .collect();
-    let (tip, root) = (onto(rack.tip), onto(rack.root));
+        .collect())
+}
+
+pub(crate) fn involute(module: &Quantity, teeth: f64, lean: Lean) -> Result<Value, Wrong> {
+    let length = Quantity::length(1.0).dims;
+    if module.dims != length || module.base <= 0.0 {
+        return Err(Wrong::new(
+            "`involute` needs a module such as 2 mm",
+            "write involute(module, teeth, shift)",
+        ));
+    }
+    if teeth.fract().abs() > 1e-9 || !(5.0..=MOST).contains(&teeth) {
+        return Err(Wrong::new(
+            "`involute` needs a whole number of teeth from 5 to 1000",
+            "for more teeth draw the circles only",
+        ));
+    }
+    if lean.helix.abs() > PI / 3.0 + 1e-9 || !(0.0..PI / 2.0).contains(&lean.cone) {
+        return Err(Wrong::new(
+            "`involute` takes a helix up to 60 deg and a cone from 0 deg to 90 deg",
+            "check both angles",
+        ));
+    }
+    if lean.helix.abs() > 0.0 && lean.cone > 0.0 {
+        return Err(Wrong::new(
+            "`involute` has no teeth that both lean and taper",
+            "give a helix or a cone, and leave the other 0 deg",
+        ));
+    }
+    let flank = flank(module.base, teeth, lean)?;
+    let root = flank.first().map_or(0.0, |(radius, _)| *radius);
+    let tip = flank.last().map_or(0.0, |(radius, _)| *radius);
     let mut points = Vec::new();
     let mut tooth = 0.0;
     while tooth < teeth {

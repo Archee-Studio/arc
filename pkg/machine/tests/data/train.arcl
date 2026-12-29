@@ -1,0 +1,24 @@
+use std.mcad.bearings.rolling.{bearing}
+use std.mcad.drives.gear.{gear}
+use std.mcad.shape.{cylinder}
+
+pub part Line(teeth: Count, helix: Angle) {
+    shaft = cylinder(d: 30 mm @ k6, length: 80 mm)
+    wheel = gear(module: 2 mm, teeth: teeth, helix: helix, width: 20 mm, bore: 30 mm)
+    brg = bearing(size: .B6206)
+    join wheel on shaft {
+        at = 40 mm
+    }
+    join brg on shaft
+}
+
+pub part Train() {
+    let lean = 15 deg
+    fast = Line(teeth: 24, helix: lean)
+    slow = Line(teeth: 60, helix: -lean)
+    join slow.shaft on fast.shaft {
+        at = 0 mm
+        across = 84 mm / cos(lean)
+        overlap = [fast.wheel]
+    }
+}

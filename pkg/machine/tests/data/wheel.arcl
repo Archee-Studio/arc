@@ -1,0 +1,13 @@
+use std.mcad.shape.{cylinder, revolve}
+use std.paper.sheet.{Cad}
+
+pub part Wheel() {
+    module = 5 mm
+    starts = 2
+    pitch_d = 200 mm
+    root_d = 188 mm
+    cad = Cad { circles: [200 mm], throat: 25 mm, kind: "worm wheel" }
+    disc = cylinder(d: 188 mm, length: 36 mm)
+    teeth = revolve(cad: Cad { hatch: false }, outline: [[0 mm, 94 mm], [36 mm, 94 mm], [36 mm, 107 mm], [18 mm, 105 mm], [0 mm, 107 mm]])
+    join teeth on disc
+}
