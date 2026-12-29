@@ -453,10 +453,17 @@ fn shown<'a>(
         .collect();
     for view in &mut views {
         for center in &mut view.centers {
-            if let lines::Center::Trace { at, mark, .. } = center
-                && let Some((_, real_at)) = cut_ats.iter().find(|(m, _)| m == mark)
+            if let lines::Center::Trace {
+                at,
+                mark,
+                look,
+                reach,
+            } = center
             {
-                *at = *real_at;
+                if let Some((_, real_at)) = cut_ats.iter().find(|(m, _)| m == mark) {
+                    *at = *real_at;
+                }
+                *reach = lines::met(&view.strokes, &view.camera, (*at, *look), *reach);
             }
         }
     }

@@ -25,15 +25,19 @@ use crate::project::view::sight::{Plane, project};
 const FOOT: f64 = 1.0;
 const NEAR: f64 = 0.05;
 const COL_NEAR: f64 = 1e-3;
-const MIN_OVER: f64 = 1.5;
-const MAX_OVER: f64 = 2.0;
+const MIN_OVER: f64 = 2.0;
+const MAX_OVER: f64 = 3.0;
 const OVER_PART: f64 = 0.15;
 const MAX_RATIO: f64 = 0.35;
 const TINY_OVER: f64 = 0.5;
 const MIN_STUB: f64 = 4.0;
-const MARK_PART: f64 = 0.12;
-const MARK_MIN: f64 = 0.3;
-const MARK_MAX: f64 = 1.5;
+const MARK_PART: f64 = 0.25;
+const MARK_MIN: f64 = 1.0;
+const MARK_MAX: f64 = 2.5;
+const CUT_GAP: f64 = 2.0;
+const BAND: f64 = 0.004;
+const CUT_LONG: f64 = 6.0;
+const CUT_TAIL: f64 = 8.0;
 
 fn overshoot(len: f64, scale: f64) -> f64 {
     if !(scale.is_finite() && scale > 0.0) {
@@ -266,10 +270,10 @@ fn route(stops: &[V3], mark: char, frame: &Frame, items: &mut Vec<Item>) {
     let look = frame.flat(V3::default()).way(frame.flat(V3::Y));
     let way = frame.flat(V3::default()).way(frame.flat(V3::X));
     if let Some(first) = points.first_mut() {
-        *first = first.along(way, -8.0);
+        *first = first.along(way, -CUT_GAP - CUT_LONG);
     }
     if let Some(last) = points.last_mut() {
-        *last = last.along(way, 8.0);
+        *last = last.along(way, CUT_GAP + CUT_LONG);
     }
     let rule = |ink: Ink, a: P2, b: P2| {
         Item::Stroke(Stroke {
@@ -281,28 +285,87 @@ fn route(stops: &[V3], mark: char, frame: &Frame, items: &mut Vec<Item>) {
     for (index, pair) in points.windows(2).enumerate() {
         let [a, b] = *pair else { continue };
         let long = a.to(b);
-        let dash = |end: bool| if end { 6.0 } else { 3.0_f64.min(long / 3.0) };
+        let dash = |end: bool| if end { CUT_LONG } else { 3.0_f64.min(long / 3.0) };
         items.extend([
-            rule(Ink::Center, a, b),
             rule(Ink::Frame, a, a.along(a.way(b), dash(index == 0))),
             rule(Ink::Frame, b.along(b.way(a), dash(index == last)), b),
         ]);
     }
     for (end, side) in [(points.first(), -1.0), (points.last(), 1.0)] {
         let Some(end) = end else { continue };
-        let tip = end.along(way, -side);
-        let tail = tip.along(look, -7.0);
-        items.push(rule(Ink::Dim, tail, tip));
-        items.push(Item::Arrow { tip, from: tail });
-        items.push(Item::Words(Words {
-            at: tail.along(way, side * 4.0).shift(0.0, -2.5),
-            text: mark.to_string(),
-            height: 5.0,
-            turn: 0.0,
-            anchor: Anchor::Middle,
-            ink: Ink::Text,
-        }));
+        cut_arrow(end.along(way, -side * CUT_LONG / 2.0), P2::new(way.x * side, way.y * side), look, mark, items);
     }
+}
+
+pub(crate) fn met(strokes: &[Stroke], camera: &Camera, (at, look): (V3, V3), reach: Box3) -> Box3 {
+    let run = look.cross(camera.toward);
+    let way = P2::default().way(camera.flat(run));
+    let spot = camera.flat(at);
+    let size = reach.high - reach.low;
+    let band = BAND * size.x.max(size.y).max(size.z);
+    let local = |p: P2| {
+        let off = P2::new(p.x - spot.x, p.y - spot.y);
+        (off.dot(way), off.dot(way.left()))
+    };
+    let (mut low, mut high) = (f64::MAX, f64::MIN);
+    for stroke in strokes.iter().filter(|stroke| stroke.ink == Ink::Outline) {
+        let spots: Vec<(f64, f64)> = (0..=16)
+            .map(|step| local(stroke.path.at(f64::from(step) / 16.0)))
+            .collect();
+        for pair in spots.windows(2) {
+            let [(a, up), (b, to)] = *pair else { continue };
+            if up.max(to) < -band || up.min(to) > band {
+                continue;
+            }
+            for level in [up.clamp(-band, band), to.clamp(-band, band)] {
+                let t = if (to - up).abs() < 1e-9 {
+                    0.0
+                } else {
+                    (level - up) / (to - up)
+                };
+                let along = (b - a).mul_add(t, a);
+                (low, high) = (low.min(along), high.max(along));
+            }
+            if (to - up).abs() < 1e-9 {
+                (low, high) = (low.min(b), high.max(b));
+            }
+        }
+    }
+    let mut out = reach;
+    if low > high {
+        return out;
+    }
+    let (from, to) = (at + run * low, at + run * high);
+    for (part, a, b, side) in [
+        (run.x, &mut out.low.x, &mut out.high.x, (from.x, to.x)),
+        (run.y, &mut out.low.y, &mut out.high.y, (from.y, to.y)),
+        (run.z, &mut out.low.z, &mut out.high.z, (from.z, to.z)),
+    ] {
+        if part.abs() > 0.999 {
+            (*a, *b) = (side.0.min(side.1), side.0.max(side.1));
+        }
+    }
+    out
+}
+
+fn cut_arrow(tip: P2, out: P2, look: P2, mark: char, items: &mut Vec<Item>) {
+    let tail = tip.along(look, -CUT_TAIL);
+    items.push(Item::Stroke(Stroke {
+        ink: Ink::Dim,
+        path: Path2::Line(tail, tip),
+    }));
+    items.push(Item::Arrow { tip, from: tail });
+    items.push(Item::Words(Words {
+        at: tip
+            .along(look, -CUT_TAIL / 2.0)
+            .along(out, 4.0)
+            .shift(0.0, -2.5),
+        text: mark.to_string(),
+        height: 5.0,
+        turn: 0.0,
+        anchor: Anchor::Middle,
+        ink: Ink::Text,
+    }));
 }
 
 impl Center {
@@ -443,40 +506,19 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                     let found = reach.corners().map(|p| way.dot(p - *at));
                     found.into_iter().fold(f64::MIN, f64::max)
                 };
-                let ends = [-deep(-*look), deep(*look)];
                 let look = frame.flat(V3::default()).way(frame.flat(*look));
-                let [first, second] = [run, -run].map(|run| {
+                for run in [run, -run] {
                     let end = *at + run * deep(run);
                     let p = frame.flat(end);
                     let way = frame.flat(V3::default()).way(frame.flat(run));
-                    let (a, b) = (p.along(way, 1.5), p.along(way, 6.0));
+                    let a = p.along(way, CUT_GAP);
+                    let b = a.along(way, CUT_LONG);
                     items.push(Item::Stroke(Stroke {
                         ink: Ink::Frame,
                         path: Path2::Line(a, b),
                     }));
-                    let by = ends.map(|by| by * frame.scale);
-                    let met = by.into_iter().find(|by| (-12.0..-5.5).contains(by));
-                    let tail = b.along(look, met.map_or(-6.0, |by| by - 1.0));
-                    let letter = tail.along(look, -3.0 - look.y.abs());
-                    items.push(Item::Stroke(Stroke {
-                        ink: Ink::Dim,
-                        path: Path2::Line(tail, b),
-                    }));
-                    items.push(Item::Arrow { tip: b, from: tail });
-                    items.push(Item::Words(Words {
-                        at: letter.shift(0.0, -2.5),
-                        text: mark.to_string(),
-                        height: 5.0,
-                        turn: 0.0,
-                        anchor: Anchor::Middle,
-                        ink: Ink::Text,
-                    }));
-                    a
-                });
-                items.push(Item::Stroke(Stroke {
-                    ink: Ink::Center,
-                    path: Path2::Line(first, second),
-                }));
+                    cut_arrow(a.mix(b, 0.5), way, look, *mark, &mut items);
+                }
             }
         }
     }
