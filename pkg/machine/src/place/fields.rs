@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use super::helpers::{facing_to_flip, mirror_pose};
 use crate::value::{Quantity, Value};
+use arc_compiler::check::JOIN_WORDS;
 use arc_kernel::solid::Pose;
 
 use crate::text::nearest;
@@ -10,13 +11,6 @@ use super::types::{Found, Wrong};
 
 pub(super) const NUMBERS: [&str; 7] = ["at", "across", "lift", "around", "angle", "tilt", "yaw"];
 pub(super) const LONG: [i16; 5] = [6, 0, 0, 0, 0];
-
-const JOIN_WORDS: [&str; 37] = [
-    "left", "right", "front", "back", "top", "bottom", "centred", "pitch", "from", "at",
-    "across", "lift", "around", "r", "mirror", "grid", "step", "mesh", "travel", "fit",
-    "flush", "tangent", "facing", "pad", "carries", "gap", "axis", "nut", "washer", "centre",
-    "angle", "tilt", "yaw", "count", "flip", "overlap", "round",
-];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct JoinFlags(u8);
