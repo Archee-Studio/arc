@@ -4,7 +4,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub(crate) use crate::layout::check::clash::map::{BoxGrid, Kind, ObstacleMap};
+pub(crate) use crate::layout::check::clash::map::{Kind, ObstacleMap};
 pub(crate) use crate::layout::check::clash::{Page, Rule};
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 pub(crate) use crate::ink::paper::{ARROW, Anchor, Item, Lead, Sheet, Sign, TEXT, Words};
@@ -225,13 +225,7 @@ fn wish(tag: &Tag, tips: &[Glimpse], frame: &Frame, lines: &[Rule]) -> Wish {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TipMark {
-    Dot,
-    Arrow,
-}
-
-fn marked(form: Form, spot: &Spot, mark: TipMark) -> Item {
+fn marked(form: Form, spot: &Spot) -> Item {
     let (ink, up, height) = match form.stand {
         Stand::Shelf => (Ink::Frame, form.rule.gap, form.height()),
         Stand::Circle => (Ink::Dim, -TEXT / 2.0, TEXT),
@@ -275,7 +269,7 @@ fn marked(form: Form, spot: &Spot, mark: TipMark) -> Item {
         tags,
         leads: vec![Lead {
             points: vec![spot.tip, form.end(spot.center, spot.tip)],
-            dot: mark == TipMark::Dot,
+            dot: true,
             arrow: ARROW,
         }],
         code: None,
@@ -445,36 +439,9 @@ pub(crate) fn balloons_cached(
     if spots.is_empty() {
         return Vec::new();
     }
-    let outline_grid = (!outlines.is_empty()).then(|| {
-        BoxGrid::build(
-            outlines
-                .iter()
-                .copied()
-                .map(|rule| Box2::segment(rule.a, rule.b))
-                .collect(),
-        )
-    });
     spots
         .iter()
-        .map(|spot| {
-            let tip_box = Box2 {
-                low: P2::new(spot.tip.x - BESIDE, spot.tip.y - BESIDE),
-                high: P2::new(spot.tip.x + BESIDE, spot.tip.y + BESIDE),
-            };
-            let on_edge = outline_grid.as_ref().is_some_and(|grid| {
-                grid.query(tip_box, |idx| {
-                    outlines
-                        .get(idx)
-                        .is_some_and(|rule| rule.gap(spot.tip) < BESIDE)
-                })
-            });
-            let mark = if on_edge {
-                TipMark::Arrow
-            } else {
-                TipMark::Dot
-            };
-            marked(form, spot, mark)
-        })
+        .map(|spot| marked(form, spot))
         .collect()
 }
 
