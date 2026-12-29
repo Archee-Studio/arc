@@ -7,7 +7,6 @@ from arc_sdk.errors import (
     ArcUsageError,
 )
 from arc_sdk.fea_bridge import parse_calculix_frd, preflight_calculix_inp
-from arc_sdk.mujoco_bridge import preflight_mjcf, step_mujoco
 from arc_sdk.playground import (
     KnobDef,
     MetricRule,
@@ -56,7 +55,5 @@ __all__ = [
     "parse_calculix_frd",
     "post_playground_check",
     "preflight_calculix_inp",
-    "preflight_mjcf",
-    "step_mujoco",
     "write_knobs_file",
 ]

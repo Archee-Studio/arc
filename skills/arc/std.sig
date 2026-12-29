@@ -1,4 +1,4 @@
-# arc-dev gen-sig std (2277 symbols) @generated
+# arc-dev gen-sig std (2027 symbols) @generated
 # query: rg -i 'WORD' skills/arc/std.sig
 std.cam.process.ToolKind {EndMill, FaceMill, Drill, BallNose, Tap}
 std.cam.process.CuttingTool(kind: ToolKind = .EndMill, diameter: Length = 10 mm, flutes: Count = 4, stickout: Length = 30 mm, youngs_modulus: Pressure = 600 GPa)
@@ -1205,196 +1205,6 @@ std.norms.iec.power_motors.insulation_rise_monotonic(is_top: Bool)
 std.norms.iec.power_motors.mains_band_symmetric_ten_percent(is_high: Bool)
 std.norms.iec.power_motors.overload_class_monotonic(is_top: Bool)
 std.norms.iec.power_motors.IecPowerMotorsSpec per "IEC 60034-1:2022#4.1"
-std.norms.ipc.assembly_soldering.AssemblyClass {Class1, Class2, Class3}
-std.norms.ipc.assembly_soldering.SolderAlloy {Sac305, SnPb}
-std.norms.ipc.assembly_soldering.LaminateMaterial {Fr4Tg130, Fr4Tg170, Rogers4350B, PolyimideFlex}
-std.norms.ipc.assembly_soldering.ipc_a_610h_std: NormStandard
-std.norms.ipc.assembly_soldering.ipc_j_std_001h_std: NormStandard
-std.norms.ipc.assembly_soldering.ipc_4101e_std: NormStandard
-std.norms.ipc.assembly_soldering.min_gull_wing_heel_fillet(cls: AssemblyClass, solder_thickness: Length, lead_thickness: Length) -> Length
-std.norms.ipc.assembly_soldering.min_chip_end_fillet_height(cls: AssemblyClass, solder_thickness: Length, term_height: Length) -> Length
-std.norms.ipc.assembly_soldering.max_side_lead_overhang_ratio(cls: AssemblyClass) -> Ratio
-std.norms.ipc.assembly_soldering.max_side_lead_overhang(cls: AssemblyClass, lead_width: Length) -> Length
-std.norms.ipc.assembly_soldering.min_end_joint_width_ratio(cls: AssemblyClass) -> Ratio
-std.norms.ipc.assembly_soldering.max_bga_coplanarity() -> Length
-std.norms.ipc.assembly_soldering.max_bga_void_area_ratio(cls: AssemblyClass) -> Ratio
-std.norms.ipc.assembly_soldering.reflow_liquidus_temp(alloy: SolderAlloy) -> Temp
-std.norms.ipc.assembly_soldering.reflow_peak_temp_min(alloy: SolderAlloy) -> Temp
-std.norms.ipc.assembly_soldering.reflow_peak_temp_max(alloy: SolderAlloy) -> Temp
-std.norms.ipc.assembly_soldering.reflow_tal_min(alloy: SolderAlloy) -> Time
-std.norms.ipc.assembly_soldering.reflow_tal_max(alloy: SolderAlloy) -> Time
-std.norms.ipc.assembly_soldering.k_per_s = 1 K/s
-std.norms.ipc.assembly_soldering.reflow_max_preheat_ramp() -> k_per_s
-std.norms.ipc.assembly_soldering.reflow_max_cooldown_ramp() -> k_per_s
-std.norms.ipc.assembly_soldering.laminate_tg(mat: LaminateMaterial) -> Temp
-std.norms.ipc.assembly_soldering.laminate_td(mat: LaminateMaterial) -> Temp
-std.norms.ipc.assembly_soldering.laminate_dk(mat: LaminateMaterial) -> Ratio
-std.norms.ipc.assembly_soldering.laminate_df(mat: LaminateMaterial) -> Ratio
-std.norms.ipc.assembly_soldering.laminate_cte_z_below_tg_ppm(mat: LaminateMaterial) -> Ratio
-std.norms.ipc.assembly_soldering.laminate_cte_z_above_tg_ppm(mat: LaminateMaterial) -> Ratio
-std.norms.ipc.assembly_soldering.laminate_z_expansion_ratio(mat: LaminateMaterial, dt_below: Temp, dt_above: Temp) -> Ratio
-std.norms.ipc.assembly_soldering.gull_wing_heel_fillet_ok(heel_height: Length, cls: AssemblyClass, solder_thickness: Length, lead_thickness: Length) per "IPC-A-610H:2020#8.3.2.5"
-std.norms.ipc.assembly_soldering.chip_end_fillet_ok(fillet_height: Length, cls: AssemblyClass, solder_thickness: Length, term_height: Length) per "IPC-A-610H:2020#8.3.1.4"
-std.norms.ipc.assembly_soldering.lead_side_overhang_limit(overhang: Length, cls: AssemblyClass, lead_width: Length) per "IPC-A-610H:2020#8.3.2.1"
-std.norms.ipc.assembly_soldering.end_joint_width_min(joint_width: Length, cls: AssemblyClass, lead_width: Length) per "IPC-A-610H:2020#8.3.2.3"
-std.norms.ipc.assembly_soldering.bga_coplanarity_limit(coplanarity: Length) per "IPC-A-610H:2020#8.3.12"
-std.norms.ipc.assembly_soldering.bga_void_ratio_limit(void_ratio: Ratio, cls: AssemblyClass) per "IPC-A-610H:2020#8.3.12.4"
-std.norms.ipc.assembly_soldering.reflow_peak_in_window(t_peak: Temp, alloy: SolderAlloy) per "IPC-J-STD-001H:2020#7.5.1"
-std.norms.ipc.assembly_soldering.reflow_tal_in_window(tal: Time, alloy: SolderAlloy) per "IPC-J-STD-001H:2020#7.5.1"
-std.norms.ipc.assembly_soldering.reflow_preheat_ramp_limit(ramp: k_per_s) per "IPC-J-STD-001H:2020#7.5.1"
-std.norms.ipc.assembly_soldering.reflow_cooldown_ramp_limit(ramp: k_per_s) per "IPC-J-STD-001H:2020#7.5.1"
-std.norms.ipc.assembly_soldering.reflow_peak_below_laminate_td(alloy: SolderAlloy, mat: LaminateMaterial) per "IPC-4101E:2017#3.1"
-std.norms.ipc.assembly_soldering.laminate_z_expansion_safe_for_vias(mat: LaminateMaterial, dt_below: Temp, dt_above: Temp) per "IPC-4101E:2017#3.2"
-std.norms.ipc.assembly_soldering.class3_overhang_stricter_than_class2(lead_width: Length in 0.15 mm..1.2 mm)
-std.norms.ipc.assembly_soldering.sac305_peak_above_snpb_peak(check_max: Bool)
-std.norms.ipc.assembly_soldering.rogers_lower_loss_than_fr4(check_tg170: Bool)
-std.norms.ipc.assembly_soldering.IpcAssemblySolderingSpec per "IPC-A-610H:2020#8.3"
-std.norms.ipc.clearance.ConductorClass {B1, B2, B3, B4, A5, A6, A7}
-std.norms.ipc.clearance.ipc_2221b_table_6_1: NormStandard
-std.norms.ipc.clearance.high_voltage_spacing_slope(cls: ConductorClass) -> Length
-std.norms.ipc.clearance.table_6_1_spacing(v_peak: Voltage, cls: ConductorClass) -> Length
-std.norms.ipc.clearance.spacing_for_altitude(v_peak: Voltage, altitude: Length, coated: Bool) -> Length
-std.norms.ipc.clearance.voltage_rating_for_spacing(spacing: Length, cls: ConductorClass) -> Voltage
-std.norms.ipc.clearance.spacing_b1_internal(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1"
-std.norms.ipc.clearance.spacing_b2_external_sealevel(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1"
-std.norms.ipc.clearance.spacing_b3_external_high_alt(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1"
-std.norms.ipc.clearance.spacing_b4_polymer_coated(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1"
-std.norms.ipc.clearance.spacing_a5_conformal_coated(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1"
-std.norms.ipc.clearance.spacing_a6_leads_uncoated(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1"
-std.norms.ipc.clearance.spacing_a7_leads_coated(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1"
-std.norms.ipc.clearance.spacing_hv_above_500v(spacing: Length, v_peak: Voltage, cls: ConductorClass) per "IPC 2221B:2012#Table-6-1"
-std.norms.ipc.clearance.b3_ge_b2_all_voltages(v_peak: Voltage in 0 V..1000 V)
-std.norms.ipc.clearance.b4_le_b2_all_voltages(v_peak: Voltage in 0 V..1000 V)
-std.norms.ipc.clearance.table_6_1_monotonic_b2(v_peak: Voltage in 0 V..800 V)
-std.norms.ipc.clearance.Ipc2221bClearanceSpec per "IPC 2221B:2012#6.1"
-std.norms.ipc.flex_bend.FlexApplication {StaticOneTwoLayer, StaticMultilayer, DynamicOneLayer, DynamicTwoLayer}
-std.norms.ipc.flex_bend.CopperFoilType {RolledAnnealed, ElectroDeposited}
-std.norms.ipc.flex_bend.FlexBendOrientation {Perpendicular, Oblique, Parallel}
-std.norms.ipc.flex_bend.ipc_2223_std: NormStandard
-std.norms.ipc.flex_bend.bend_radius_multiplier(app: FlexApplication) -> Ratio
-std.norms.ipc.flex_bend.min_flex_bend_radius(total_thickness: Length, app: FlexApplication) -> Length
-std.norms.ipc.flex_bend.neutral_axis_offset(top_cover: Length, bottom_cover: Length, adhesive_top: Length, adhesive_bottom: Length) -> Length
-std.norms.ipc.flex_bend.min_stiffener_transition_clearance(rigid_thickness: Length) -> Length
-std.norms.ipc.flex_bend.min_teardrop_fillet_radius(trace_width: Length) -> Length
-std.norms.ipc.flex_bend.hatched_ground_open_ratio(pitch: Length, line_width: Length) -> Ratio
-std.norms.ipc.flex_bend.bend_strain_ratio(total_thickness: Length, bend_radius: Length) -> Ratio
-std.norms.ipc.flex_bend.flex_bend_static_1_2l(bend_radius: Length, total_thickness: Length) per "IPC 2223:2020#5.2.3.1"
-std.norms.ipc.flex_bend.flex_bend_static_multilayer(bend_radius: Length, total_thickness: Length) per "IPC 2223:2020#5.2.3.1"
-std.norms.ipc.flex_bend.flex_bend_dynamic_1l(bend_radius: Length, total_thickness: Length) per "IPC 2223:2020#5.2.3.1"
-std.norms.ipc.flex_bend.flex_bend_dynamic_2l(bend_radius: Length, total_thickness: Length) per "IPC 2223:2020#5.2.3.1"
-std.norms.ipc.flex_bend.neutral_axis_copper_centered(axis_offset: Length, total_thickness: Length) per "IPC 2223:2020#5.2.3.2"
-std.norms.ipc.flex_bend.stiffener_transition_trace_clearance(keepout: Length, rigid_thickness: Length) per "IPC 2223:2020#5.2.5"
-std.norms.ipc.flex_bend.teardrop_pad_transition(fillet_radius: Length, trace_width: Length) per "IPC 2223:2020#5.3.2"
-std.norms.ipc.flex_bend.hatched_ground_flex_window(pitch: Length, line_width: Length) per "IPC 2223:2020#5.3.4"
-std.norms.ipc.flex_bend.dynamic_uses_rolled_annealed(foil: CopperFoilType) per "IPC 2223:2020#4.1.2"
-std.norms.ipc.flex_bend.conductor_perpendicular_to_bend(orient: FlexBendOrientation) per "IPC 2223:2020#5.2.3.3"
-std.norms.ipc.flex_bend.no_via_in_bend_zone(via_to_bend_dist: Length) per "IPC 2223:2020#5.2.4"
-std.norms.ipc.flex_bend.dynamic_2l_stricter_than_static(thickness: Length in 50 um..400 um)
-std.norms.ipc.flex_bend.bend_strain_decreases_with_radius(thickness: Length in 50 um..300 um, radius: Length in 1 mm..20 mm)
-std.norms.ipc.flex_bend.Ipc2223FlexBendSpec per "IPC 2223:2020#5.2"
-std.norms.ipc.high_speed_thermal.TransmissionLineType {Microstrip, Stripline, DiffMicrostrip, DiffStripline}
-std.norms.ipc.high_speed_thermal.ImpedanceTarget {Se50Ohm, Diff90Ohm, Diff100Ohm}
-std.norms.ipc.high_speed_thermal.deg_k_per_w = 1 K/W
-std.norms.ipc.high_speed_thermal.w_per_m2k = 1 W / (m ^ 2 * K)
-std.norms.ipc.high_speed_thermal.ipc_2141a_std: NormStandard
-std.norms.ipc.high_speed_thermal.ln_positive(x: Ratio) -> Ratio
-std.norms.ipc.high_speed_thermal.target_impedance(target: ImpedanceTarget) -> Resistance
-std.norms.ipc.high_speed_thermal.typical_w_over_h_fr4(line: TransmissionLineType, target: ImpedanceTarget) -> Ratio
-std.norms.ipc.high_speed_thermal.microstrip_z0(trace_width: Length, copper_t: Length, dielectric_h: Length, er: Ratio) -> Resistance
-std.norms.ipc.high_speed_thermal.stripline_z0(trace_width: Length, copper_t: Length, plane_spacing_b: Length, er: Ratio) -> Resistance
-std.norms.ipc.high_speed_thermal.microstrip_er_eff(trace_width: Length, dielectric_h: Length, er: Ratio) -> Ratio
-std.norms.ipc.high_speed_thermal.signal_prop_velocity(er_eff: Ratio) -> Velocity
-std.norms.ipc.high_speed_thermal.signal_knee_freq(rise_time: Time) -> Frequency
-std.norms.ipc.high_speed_thermal.crosstalk_3w_center_pitch(trace_width: Length) -> Length
-std.norms.ipc.high_speed_thermal.crosstalk_3w_edge_gap(trace_width: Length) -> Length
-std.norms.ipc.high_speed_thermal.via_stub_quarter_wave_freq(stub_length: Length, er: Ratio) -> Frequency
-std.norms.ipc.high_speed_thermal.diff_pair_max_skew_length(max_skew_time: Time, er_eff: Ratio) -> Length
-std.norms.ipc.high_speed_thermal.thermal_via_single_r(drill_dia: Length, plating_t: Length, board_t: Length) -> deg_k_per_w
-std.norms.ipc.high_speed_thermal.thermal_via_array_r(single_r: deg_k_per_w, via_count: Count) -> deg_k_per_w
-std.norms.ipc.high_speed_thermal.thermal_via_grid_density(via_count: Count, pad_area: Area) -> Ratio
-std.norms.ipc.high_speed_thermal.copper_pour_min_area(power_diss: Power, delta_t: Temp, h_conv: w_per_m2k) -> Area
-std.norms.ipc.high_speed_thermal.junction_temp_estimate(t_ambient: Temp, power_diss: Power, r_theta_ja: deg_k_per_w) -> Temp
-std.norms.ipc.high_speed_thermal.impedance_within_ten_percent(z_actual: Resistance, target: ImpedanceTarget) per "IPC-2141A:2004#4.1.2"
-std.norms.ipc.high_speed_thermal.microstrip_z0_on_target(trace_width: Length, copper_t: Length, dielectric_h: Length, er: Ratio, z_nom: Resistance) per "IPC-2141A:2004#4.2.1"
-std.norms.ipc.high_speed_thermal.stripline_z0_on_target(trace_width: Length, copper_t: Length, plane_spacing_b: Length, er: Ratio, z_nom: Resistance) per "IPC-2141A:2004#4.2.2"
-std.norms.ipc.high_speed_thermal.crosstalk_3w_rule(center_pitch: Length, trace_width: Length) per "IPC-2141A:2004#5.2.3"
-std.norms.ipc.high_speed_thermal.crosstalk_5w_aggressor_rule(center_pitch: Length, trace_width: Length) per "IPC-2141A:2004#5.2.3"
-std.norms.ipc.high_speed_thermal.via_stub_resonance_margin(stub_length: Length, er: Ratio, rise_time: Time) per "IPC-2141A:2004#6.3.1"
-std.norms.ipc.high_speed_thermal.diff_pair_skew_matched(delta_len: Length, max_skew_time: Time, er_eff: Ratio) per "IPC-2141A:2004#5.4.1"
-std.norms.ipc.high_speed_thermal.thermal_via_array_resistance_cap(drill_dia: Length, plating_t: Length, board_t: Length, via_count: Count, r_max: deg_k_per_w) per "IPC-2141A:2004#7.1"
-std.norms.ipc.high_speed_thermal.thermal_via_density_min(via_count: Count, pad_area: Area) per "IPC-2141A:2004#7.2"
-std.norms.ipc.high_speed_thermal.copper_pour_dissipation_ok(pour_area: Area, power_diss: Power, delta_t: Temp, h_conv: w_per_m2k) per "IPC-2141A:2004#7.3"
-std.norms.ipc.high_speed_thermal.junction_temp_below_max(t_ambient: Temp, power_diss: Power, r_theta_ja: deg_k_per_w, t_j_max: Temp) per "IPC-2141A:2004#7.3"
-std.norms.ipc.high_speed_thermal.microstrip_z0_decreases_with_width(width: Length in 0.1 mm..0.6 mm)
-std.norms.ipc.high_speed_thermal.stripline_z0_decreases_with_width(width: Length in 0.1 mm..0.4 mm)
-std.norms.ipc.high_speed_thermal.shorter_stub_raises_resonance(stub: Length in 0.2 mm..1.5 mm)
-std.norms.ipc.high_speed_thermal.more_thermal_vias_lowers_resistance(n: Count in 4..32)
-std.norms.ipc.high_speed_thermal.IpcHighSpeedThermalSpec per "IPC-2141A:2004#4.2"
-std.norms.ipc.ipc.PcbLayerClass {Internal, ExternalUncoated, ExternalConformal}
-std.norms.ipc.ipc.PollutionDegree {PD1, PD2, PD3, Deg1, Deg2, Deg3}
-std.norms.ipc.ipc.MaterialGroup {GroupI, GroupII, GroupIIIa, GroupIIIb}
-std.norms.ipc.ipc.ipc_2221b: NormStandard
-std.norms.ipc.ipc.iec_60664_1_2020: NormStandard
-std.norms.ipc.ipc.min_clearance_mm(v_peak: Voltage, layer_cls: PcbLayerClass) -> Length
-std.norms.ipc.ipc.min_creepage_mm(v_rms: Voltage, pollution: PollutionDegree) -> Length
-std.norms.ipc.ipc.min_cti_voltage(mat_group: MaterialGroup) -> Voltage
-std.norms.ipc.ipc.min_creepage_with_material_mm(v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) -> Length
-std.norms.ipc.ipc.conductor_clearance_internal(spacing: Length, v_peak: Voltage) per ipc_2221b.clause("Table-6-1")
-std.norms.ipc.ipc.conductor_clearance_external(spacing: Length, v_peak: Voltage) per "IPC-2221B:2012#Table-6-1"
-std.norms.ipc.ipc.creepage_pollution_deg2(creepage: Length, v_rms: Voltage) per iec_60664_1_2020.clause("5.2")
-std.norms.ipc.ipc.creepage_group_iiia_deg2(creepage: Length, v_rms: Voltage) per iec_60664_1_2020.clause("5.2")
-std.norms.ipc.ipc.thermal_via_pitch(pitch: Length) per ipc_2221b.clause("6.2")
-std.norms.ipc.ipc.annular_ring_class3(ring: Length) per "IPC-2221B:2012#9.1.2"
-std.norms.ipc.ipc.PcbClass3Spec per "IPC-2221B:2012#6.1"
-std.norms.ipc.land_patterns.DensityLevel {LevelA, LevelB, LevelC}
-std.norms.ipc.land_patterns.IpcPerfClass {Class1, Class2, Class3}
-std.norms.ipc.land_patterns.PackageFamily {ChipPassive, SoicQfp, Bga, Connector}
-std.norms.ipc.land_patterns.ipc_7351b_std: NormStandard
-std.norms.ipc.land_patterns.ipc_6012e_std: NormStandard
-std.norms.ipc.land_patterns.courtyard_excess(level: DensityLevel, family: PackageFamily) -> Length
-std.norms.ipc.land_patterns.courtyard_span(max_body_or_pad_span: Length, level: DensityLevel, family: PackageFamily) -> Length
-std.norms.ipc.land_patterns.min_annular_ring_external(cls: IpcPerfClass) -> Length
-std.norms.ipc.land_patterns.min_annular_ring_internal(cls: IpcPerfClass) -> Length
-std.norms.ipc.land_patterns.drill_aspect_ratio(board_thickness: Length, finished_hole_dia: Length) -> Ratio
-std.norms.ipc.land_patterns.max_drill_aspect_ratio(cls: IpcPerfClass) -> Ratio
-std.norms.ipc.land_patterns.min_solder_mask_web(cls: IpcPerfClass) -> Length
-std.norms.ipc.land_patterns.min_copper_to_edge(is_internal: Bool) -> Length
-std.norms.ipc.land_patterns.min_plated_copper_thickness(cls: IpcPerfClass) -> Length
-std.norms.ipc.land_patterns.courtyard_clears_component(actual_courtyard: Length, max_body_or_pad_span: Length, level: DensityLevel, family: PackageFamily) per "IPC 7351B:2010#3.1.5"
-std.norms.ipc.land_patterns.annular_ring_meets_class(ring: Length, cls: IpcPerfClass) per "IPC 6012E:2020#3.6.2"
-std.norms.ipc.land_patterns.annular_ring_internal_meets_class(ring: Length, cls: IpcPerfClass) per "IPC 6012E:2020#3.6.2"
-std.norms.ipc.land_patterns.drill_aspect_ratio_limit(board_thickness: Length, finished_hole_dia: Length, cls: IpcPerfClass) per "IPC 6012E:2020#3.6.3"
-std.norms.ipc.land_patterns.solder_mask_web_min(web_width: Length, cls: IpcPerfClass) per "IPC 6012E:2020#3.8"
-std.norms.ipc.land_patterns.copper_to_board_edge_min(clearance: Length, is_internal: Bool) per "IPC 6012E:2020#3.6.1"
-std.norms.ipc.land_patterns.via_barrel_plating_min(plating_thickness: Length, cls: IpcPerfClass) per "IPC 6012E:2020#Table-3-4"
-std.norms.ipc.land_patterns.density_a_ge_b_ge_c(is_bga: Bool)
-std.norms.ipc.land_patterns.class3_annular_ring_ge_class1(is_external: Bool)
-std.norms.ipc.land_patterns.IpcManufacturingSpec per "IPC 6012E:2020#3.6"
-std.norms.ipc.trace_ampacity.TraceLayerPosition {InternalTrace, ExternalTrace}
-std.norms.ipc.trace_ampacity.CopperWeight {HalfOz, OneOz, TwoOz, ThreeOz}
-std.norms.ipc.trace_ampacity.ipc_2152_std: NormStandard
-std.norms.ipc.trace_ampacity.copper_thickness(weight: CopperWeight) -> Length
-std.norms.ipc.trace_ampacity.ipc_2152_k_factor(pos: TraceLayerPosition) -> Ratio
-std.norms.ipc.trace_ampacity.trace_cross_section_area(width: Length, thickness: Length) -> Area
-std.norms.ipc.trace_ampacity.trace_area_mil2(area: Area) -> Ratio
-std.norms.ipc.trace_ampacity.trace_max_current(width: Length, thickness: Length, delta_t: Temp, pos: TraceLayerPosition) -> Current
-std.norms.ipc.trace_ampacity.required_trace_area(current: Current, delta_t: Temp, pos: TraceLayerPosition) -> Area
-std.norms.ipc.trace_ampacity.required_trace_width(current: Current, thickness: Length, delta_t: Temp, pos: TraceLayerPosition) -> Length
-std.norms.ipc.trace_ampacity.trace_resistance(width: Length, thickness: Length, trace_len: Length, temp_rise: Temp) -> Resistance
-std.norms.ipc.trace_ampacity.via_barrel_area(drill_dia: Length, plating_thickness: Length) -> Area
-std.norms.ipc.trace_ampacity.via_max_current(drill_dia: Length, plating_thickness: Length, delta_t: Temp) -> Current
-std.norms.ipc.trace_ampacity.k_per_w = 1 K/W
-std.norms.ipc.trace_ampacity.via_thermal_resistance(drill_dia: Length, plating_thickness: Length, board_thickness: Length) -> k_per_w
-std.norms.ipc.trace_ampacity.diff_pair_coupling_ratio(trace_width: Length, edge_gap: Length) -> Ratio
-std.norms.ipc.trace_ampacity.trace_current_within_ampacity(load_current: Current, width: Length, thickness: Length, delta_t: Temp, pos: TraceLayerPosition) per "IPC 2152:2009#5.2"
-std.norms.ipc.trace_ampacity.trace_temp_rise_limit(delta_t: Temp, max_rise: Temp) per "IPC 2152:2009#5.3"
-std.norms.ipc.trace_ampacity.via_current_within_ampacity(via_current: Current, drill_dia: Length, plating_thickness: Length, delta_t: Temp) per "IPC 2152:2009#5.5"
-std.norms.ipc.trace_ampacity.via_plating_thickness_min(plating_thickness: Length) per "IPC 2152:2009#5.5"
-std.norms.ipc.trace_ampacity.diff_pair_edge_coupling_ratio(trace_width: Length, edge_gap: Length) per "IPC 2152:2009#6.1"
-std.norms.ipc.trace_ampacity.diff_pair_impedance_tolerance(z_actual: Resistance, z_target: Resistance) per "IPC 2152:2009#6.1"
-std.norms.ipc.trace_ampacity.external_carries_more_than_internal(width: Length in 0.1 mm..5.0 mm, delta_t: Temp in 5 K..40 K)
-std.norms.ipc.trace_ampacity.wider_trace_carries_more_current(width: Length in 0.1 mm..4.0 mm)
-std.norms.ipc.trace_ampacity.Ipc2152AmpacitySpec per "IPC 2152:2009#5.1"
 std.norms.iso.bearings.IsoBearingType {Ball, Roller}
 std.norms.iso.bearings.IsoLubrication {Grease, OilBath, OilMist}
 std.norms.iso.bearings.iso_281_2007: NormStandard
@@ -1715,6 +1525,32 @@ std.norms.iso.iso.iso_8015_default_independency(principle: IsoPrinciple) per iso
 std.norms.iso.iso.iso_surface_roughness_ra(ra: Length) per iso_21920_1_2021.clause("5.2")
 std.norms.iso.iso.iso_surface_roughness_rz(rz: Length) per iso_21920_1_2021.clause("5.3")
 std.norms.iso.iso.IsoMechanicalSpec per "ISO 286-2:2010#4.1"
+std.norms.iso.machine_safety.IsoPerfLevel {PLa, PLb, PLc, PLd, PLe}
+std.norms.iso.machine_safety.IsoMttfdLevel {Low, Medium, High}
+std.norms.iso.machine_safety.IsoDcLevel {None, Low, Medium, High}
+std.norms.iso.machine_safety.IsoSrpsCategory {CatB, Cat1, Cat2, Cat3, Cat4}
+std.norms.iso.machine_safety.IsoPfh = 1 / 1 h
+std.norms.iso.machine_safety.iso_13849_1_2023: NormStandard
+std.norms.iso.machine_safety.iso_13849_pfh_max(pl: IsoPerfLevel) -> IsoPfh
+std.norms.iso.machine_safety.iso_13849_pfh_min(pl: IsoPerfLevel) -> IsoPfh
+std.norms.iso.machine_safety.iso_13849_pl_satisfied(pfh: IsoPfh, required: IsoPerfLevel) -> Bool
+std.norms.iso.machine_safety.iso_13849_mttfd_min_years(level: IsoMttfdLevel) -> Ratio
+std.norms.iso.machine_safety.iso_13849_mttfd_max_years(level: IsoMttfdLevel) -> Ratio
+std.norms.iso.machine_safety.iso_13849_mttfd_classify(years: Ratio) -> IsoMttfdLevel
+std.norms.iso.machine_safety.iso_13849_mttfd_two_channel(m1_years: Ratio, m2_years: Ratio) -> Ratio
+std.norms.iso.machine_safety.iso_13849_dc_ratio(level: IsoDcLevel) -> Ratio
+std.norms.iso.machine_safety.iso_13849_dc_classify(dc_ratio: Ratio) -> IsoDcLevel
+std.norms.iso.machine_safety.iso_13849_ccf_score_min() -> Count
+std.norms.iso.machine_safety.iso_13849_ccf_ok(score: Count) -> Bool
+std.norms.iso.machine_safety.iso_13849_cat_min_dc(cat: IsoSrpsCategory) -> IsoDcLevel
+std.norms.iso.machine_safety.iso_13849_pl_rank(pl: IsoPerfLevel) -> Count
+std.norms.iso.machine_safety.iso_13849_pfh_decreasing() per "ISO 13849-1:2023#Table-2"
+std.norms.iso.machine_safety.iso_13849_dc_ordered() per "ISO 13849-1:2023#Table-6"
+std.norms.iso.machine_safety.iso_13849_mttfd_ordered() per "ISO 13849-1:2023#Table-4"
+std.norms.iso.machine_safety.iso_13849_ccf_floor(score: Count) per "ISO 13849-1:2023#Annex-F"
+std.norms.iso.machine_safety.iso_13849_pl_band_ordered(pl: IsoPerfLevel) per "ISO 13849-1:2023#Table-2"
+std.norms.iso.machine_safety.two_channel_mttfd_bounded(m1: Ratio in 5..120, m2: Ratio in 5..120) per "ISO 13849-1:2023#Annex-D"
+std.norms.iso.machine_safety.IsoMachineSafetySpec per "ISO 13849-1:2023#Table-2"
 std.norms.iso.materials.IsoMaterial {C45, Alloy40Cr, Alloy42CrMo4, EN_GJL_150, EN_GJL_200, CuSn10P, Al6061_T6, Al7075_T6, Ti6Al4V, SS316L}
 std.norms.iso.materials.iso_683_1_2018: NormStandard
 std.norms.iso.materials.iso_185_2020: NormStandard
@@ -1739,92 +1575,6 @@ std.norms.iso.materials.alloy_steel_stronger_than_c45() per "ISO 683-1:2018#Tabl
 std.norms.iso.materials.shear_modulus_below_youngs(mat: IsoMaterial) per "ISO 683-1:2018#Table-5"
 std.norms.iso.materials.titanium_lighter_than_steel() per "ISO 5832-3:2021#4"
 std.norms.iso.materials.IsoMaterialsSpec per "ISO 683-1:2018#Table-5"
-std.norms.iso.robotics.IsoRobotOpMode {Automatic, ManualReducedSpeed, ManualHighSpeed}
-std.norms.iso.robotics.IsoBodyRegion {SkullForehead, Chest, UpperArm, LowerArm, HandPalm, FingerIndex}
-std.norms.iso.robotics.IsoWristFlange {Flange31_5, Flange40, Flange50, Flange63, Flange80, Flange100, Flange125, Flange160}
-std.norms.iso.robotics.IsoStiffness = 1 N / 1 m
-std.norms.iso.robotics.iso_10218_1_2011: NormStandard
-std.norms.iso.robotics.iso_10218_2_2011: NormStandard
-std.norms.iso.robotics.iso_ts_15066_2016: NormStandard
-std.norms.iso.robotics.iso_9409_1_2004: NormStandard
-std.norms.iso.robotics.iso_9283_1998: NormStandard
-std.norms.iso.robotics.iso_10218_reduced_speed_cap() -> Velocity
-std.norms.iso.robotics.iso_10218_stopping_distance(speed: Velocity, reaction_time: Time, decel: Accel) -> Length
-std.norms.iso.robotics.iso_10218_protective_sep_distance(robot_speed: Velocity, human_speed: Velocity, stop_time: Time, reach_margin: Length) -> Length
-std.norms.iso.robotics.iso_10218_mode_speed_ok(mode: IsoRobotOpMode, tcp_speed: Velocity) -> Bool
-std.norms.iso.robotics.iso_15066_quasistatic_force_cap(region: IsoBodyRegion) -> Force
-std.norms.iso.robotics.iso_15066_transient_force_cap(region: IsoBodyRegion) -> Force
-std.norms.iso.robotics.iso_15066_quasistatic_pressure_cap(region: IsoBodyRegion) -> Pressure
-std.norms.iso.robotics.iso_15066_transient_pressure_cap(region: IsoBodyRegion) -> Pressure
-std.norms.iso.robotics.iso_15066_body_stiffness(region: IsoBodyRegion) -> IsoStiffness
-std.norms.iso.robotics.iso_15066_effective_mass(robot_eff_mass: Mass, body_eff_mass: Mass) -> Mass
-std.norms.iso.robotics.iso_15066_pfl_speed_cap(region: IsoBodyRegion, robot_eff_mass: Mass, body_eff_mass: Mass, is_transient: Bool) -> Velocity
-std.norms.iso.robotics.iso_15066_force_ok(region: IsoBodyRegion, applied: Force, is_transient: Bool) -> Bool
-std.norms.iso.robotics.iso_15066_pressure_ok(region: IsoBodyRegion, applied: Pressure, is_transient: Bool) -> Bool
-std.norms.iso.robotics.iso_9409_bcd(flange: IsoWristFlange) -> Length
-std.norms.iso.robotics.iso_9409_bolt_count(flange: IsoWristFlange) -> Count
-std.norms.iso.robotics.iso_9409_bolt_dia(flange: IsoWristFlange) -> Length
-std.norms.iso.robotics.iso_9409_pilot_dia(flange: IsoWristFlange) -> Length
-std.norms.iso.robotics.iso_9409_outer_dia(flange: IsoWristFlange) -> Length
-std.norms.iso.robotics.iso_9283_pose_error_3d(dx: Length, dy: Length, dz: Length) -> Length
-std.norms.iso.robotics.iso_9283_repeatability(mean_dist: Length, std_dev: Length) -> Length
-std.norms.iso.robotics.iso_9283_path_accuracy_ok(max_dev: Length, limit: Length) -> Bool
-std.norms.iso.robotics.iso_10218_manual_reduced_cap(tcp_speed: Velocity) per "ISO 10218-1:2011#5.7.3"
-std.norms.iso.robotics.iso_15066_transient_ge_quasistatic(region: IsoBodyRegion) per "ISO/TS 15066:2016#Table-A.2"
-std.norms.iso.robotics.iso_9409_flange_geometry_ordered(flange: IsoWristFlange) per "ISO 9409-1:2004#Table-1"
-std.norms.iso.robotics.iso_9283_rp_non_negative(mean_dist: Length, std_dev: Length) per "ISO 9283:1998#7.2.2"
-std.norms.iso.robotics.stopping_distance_increases_with_speed(v: Velocity in 0.1 m/s..2.5 m/s) per "ISO 10218-2:2011#5.5.2"
-std.norms.iso.robotics.skull_forbids_transient_multiplier() per "ISO/TS 15066:2016#Table-A.2"
-std.norms.iso.robotics.reduced_mass_smaller_than_both(m_r: Mass in 2 kg..50 kg, m_h: Mass in 0.6 kg..40 kg) per "ISO/TS 15066:2016#5.5.4"
-std.norms.iso.robotics.IsoRoboticsSpec per "ISO/TS 15066:2016#5.5.4"
-std.norms.iso.robotics_ext.IsoPerfLevel {PLa, PLb, PLc, PLd, PLe}
-std.norms.iso.robotics_ext.IsoMttfdLevel {Low, Medium, High}
-std.norms.iso.robotics_ext.IsoDcLevel {None, Low, Medium, High}
-std.norms.iso.robotics_ext.IsoSrpsCategory {CatB, Cat1, Cat2, Cat3, Cat4}
-std.norms.iso.robotics_ext.IsoPersonalRobotType {MobileServant, PhysicalAssistant, PersonCarrier}
-std.norms.iso.robotics_ext.IsoPfh = 1 / 1 h
-std.norms.iso.robotics_ext.iso_13849_1_2023: NormStandard
-std.norms.iso.robotics_ext.iso_13482_2014: NormStandard
-std.norms.iso.robotics_ext.iso_18646_1_2016: NormStandard
-std.norms.iso.robotics_ext.iso_18646_2_2019: NormStandard
-std.norms.iso.robotics_ext.iso_13849_pfh_max(pl: IsoPerfLevel) -> IsoPfh
-std.norms.iso.robotics_ext.iso_13849_pfh_min(pl: IsoPerfLevel) -> IsoPfh
-std.norms.iso.robotics_ext.iso_13849_pl_satisfied(pfh: IsoPfh, required: IsoPerfLevel) -> Bool
-std.norms.iso.robotics_ext.iso_13849_mttfd_min_years(level: IsoMttfdLevel) -> Ratio
-std.norms.iso.robotics_ext.iso_13849_mttfd_max_years(level: IsoMttfdLevel) -> Ratio
-std.norms.iso.robotics_ext.iso_13849_mttfd_classify(years: Ratio) -> IsoMttfdLevel
-std.norms.iso.robotics_ext.iso_13849_mttfd_two_channel(m1_years: Ratio, m2_years: Ratio) -> Ratio
-std.norms.iso.robotics_ext.iso_13849_dc_ratio(level: IsoDcLevel) -> Ratio
-std.norms.iso.robotics_ext.iso_13849_dc_classify(dc_ratio: Ratio) -> IsoDcLevel
-std.norms.iso.robotics_ext.iso_13849_ccf_score_min() -> Count
-std.norms.iso.robotics_ext.iso_13849_ccf_ok(score: Count) -> Bool
-std.norms.iso.robotics_ext.iso_13849_cat_min_dc(cat: IsoSrpsCategory) -> IsoDcLevel
-std.norms.iso.robotics_ext.iso_13849_pl_rank(pl: IsoPerfLevel) -> Count
-std.norms.iso.robotics_ext.iso_13482_max_speed(kind: IsoPersonalRobotType) -> Velocity
-std.norms.iso.robotics_ext.iso_13482_static_tip_angle(cg_height: Length, half_track: Length) -> Angle
-std.norms.iso.robotics_ext.iso_13482_stability_margin(cg_height: Length, half_track: Length, slope: Angle) -> Length
-std.norms.iso.robotics_ext.iso_13482_stability_ratio(cg_height: Length, half_track: Length, slope: Angle) -> Ratio
-std.norms.iso.robotics_ext.iso_13482_stability_ok(cg_height: Length, half_track: Length, slope: Angle, min_margin: Length) -> Bool
-std.norms.iso.robotics_ext.iso_13482_speed_ok(kind: IsoPersonalRobotType, speed: Velocity) -> Bool
-std.norms.iso.robotics_ext.iso_18646_stopping_distance_slope(speed: Velocity, reaction_time: Time, decel: Accel, slope: Angle) -> Length
-std.norms.iso.robotics_ext.iso_18646_max_gradeability(friction_mu: Ratio, drive_ratio: Ratio) -> Angle
-std.norms.iso.robotics_ext.iso_18646_grade_pct(slope: Angle) -> Ratio
-std.norms.iso.robotics_ext.iso_18646_slope_stop_ok(speed: Velocity, reaction_time: Time, decel: Accel, slope: Angle, limit: Length) -> Bool
-std.norms.iso.robotics_ext.iso_10218_ssm_human_term(human_speed: Velocity, t_reaction: Time, t_stop: Time) -> Length
-std.norms.iso.robotics_ext.iso_10218_ssm_robot_term(robot_speed: Velocity, t_reaction: Time) -> Length
-std.norms.iso.robotics_ext.iso_10218_ssm_stop_term(robot_speed: Velocity, decel: Accel) -> Length
-std.norms.iso.robotics_ext.iso_10218_ssm_distance(s_h: Length, s_r: Length, s_s: Length, intrusion_c: Length, z_d: Length, z_r: Length) -> Length
-std.norms.iso.robotics_ext.iso_10218_ssm_safe(current_sep: Length, s_h: Length, s_r: Length, s_s: Length, intrusion_c: Length, z_d: Length, z_r: Length) -> Bool
-std.norms.iso.robotics_ext.iso_13849_pfh_decreasing() per "ISO 13849-1:2023#Table-2"
-std.norms.iso.robotics_ext.iso_13849_dc_ordered() per "ISO 13849-1:2023#Table-6"
-std.norms.iso.robotics_ext.iso_13849_mttfd_ordered() per "ISO 13849-1:2023#Table-4"
-std.norms.iso.robotics_ext.iso_13849_ccf_floor(score: Count) per "ISO 13849-1:2023#Annex-F"
-std.norms.iso.robotics_ext.iso_13849_pl_band_ordered(pl: IsoPerfLevel) per "ISO 13849-1:2023#Table-2"
-std.norms.iso.robotics_ext.two_channel_mttfd_bounded(m1: Ratio in 5..120, m2: Ratio in 5..120) per "ISO 13849-1:2023#Annex-D"
-std.norms.iso.robotics_ext.stability_margin_positive_flat(cg: Length in 0.2 m..1.2 m, track: Length in 0.2 m..0.8 m) per "ISO 13482:2014#5.3"
-std.norms.iso.robotics_ext.downhill_stop_exceeds_flat(v: Velocity in 0.5 m/s..2.5 m/s) per "ISO 18646-1:2016#6.2"
-std.norms.iso.robotics_ext.ssm_exceeds_stopping_term(s_h: Length in 0.2 m..2.0 m, s_r: Length in 0.1 m..1.0 m, s_s: Length in 0.1 m..1.5 m) per "ISO 10218-2:2011#5.5.2"
-std.norms.iso.robotics_ext.IsoRoboticsExtSpec per "ISO 13849-1:2023#Table-2"
 std.norms.iso.seals_o_rings.IsoORingSection {CS1_78, CS2_62, CS3_53, CS5_33, CS6_99}
 std.norms.iso.seals_o_rings.IsoORingDuty {StaticAxial, StaticRadial, DynamicReciprocating, DynamicRotary}
 std.norms.iso.seals_o_rings.IsoShoreHardness {Shore70A, Shore80A, Shore90A}

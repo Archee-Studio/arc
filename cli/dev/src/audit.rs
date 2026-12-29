@@ -14,7 +14,6 @@ const AUDIT_DIRS: &[&str] = &[
     "pkg",
     "cli",
     "sdk",
-    "mirror",
     "docs",
     "skills",
 ];

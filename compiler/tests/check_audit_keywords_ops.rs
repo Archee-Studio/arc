@@ -41,7 +41,6 @@ fn compiles_all_std_and_norm_pkg_units() {
         ("std_env_code", "std/env/code.arcl"),
         ("pkg_iso", "std/norms/iso/iso.arcl"),
         ("pkg_tcvn", "std/norms/tcvn/tcvn.arcl"),
-        ("pkg_ipc", "std/norms/ipc/ipc.arcl"),
         ("pkg_asme", "std/norms/asme/asme.arcl"),
     ];
     let mut failures = Vec::new();

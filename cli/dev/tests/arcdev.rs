@@ -114,7 +114,6 @@ fn gen_sig_pkg_real_repo_and_out_file() -> TestResult {
         text.contains("pkg.tcvn.tcvn_yield_strength(grade: TcvnSteelGrade) -> Stress"),
         "missing tcvn_yield_strength",
     )?;
-    require(text.contains("pkg.ipc.min_clearance_mm("), "missing min_clearance_mm")?;
     require(
         text.contains("pkg.iso.IsoMechanicalSpec per \"ISO 286-2:2010#4.1\""),
         "missing IsoMechanicalSpec",

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use crate::scanner::Scanner;
 use crate::{ArcDevError, collect_files, read_text, rel_display};
 
-const PKG_NAMES: &[&str] = &["iso", "asme", "tcvn", "ipc", "iec"];
+const PKG_NAMES: &[&str] = &["iso", "asme", "tcvn", "iec"];
 
 const VALID_KINDS: &[&str] = &[
     "part",

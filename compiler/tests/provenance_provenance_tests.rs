@@ -351,7 +351,6 @@ fn classifies_first_class_norm_bodies_and_pack_paths() {
             NormBody::Tcvn,
             NormBody::Asme,
             NormBody::Iec,
-            NormBody::Ipc,
         ]
     );
 
@@ -360,7 +359,6 @@ fn classifies_first_class_norm_bodies_and_pack_paths() {
         (NormBody::Tcvn, "TCVN", "std/norms/tcvn"),
         (NormBody::Asme, "ASME", "std/norms/asme"),
         (NormBody::Iec, "IEC", "std/norms/iec"),
-        (NormBody::Ipc, "IPC", "std/norms/ipc"),
     ];
     for (body, label, pack) in expected_packs {
         assert_eq!(body.as_str(), label);
@@ -383,7 +381,6 @@ fn classifies_first_class_norm_bodies_and_pack_paths() {
         ("TCVN 2261:1977#4", NormBody::Tcvn, "TCVN", "2261", "1977", "4"),
         ("ASME Y14.5:2018#3", NormBody::Asme, "ASME", "Y14.5", "2018", "3"),
         ("IEC 60034-1:2022#4", NormBody::Iec, "IEC", "60034-1", "2022", "4"),
-        ("IPC 2221B:2012#6.3", NormBody::Ipc, "IPC", "2221B", "2012", "6.3"),
         ("ISO/TS 15066:2016#5.5", NormBody::Iso, "ISO/TS", "15066", "2016", "5.5"),
         ("ISO/TR 20218-1:2018#4.1", NormBody::Iso, "ISO/TR", "20218-1", "2018", "4.1"),
         ("QCVN 01:2020#2.1", NormBody::Tcvn, "QCVN", "01", "2020", "2.1"),

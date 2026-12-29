@@ -8,15 +8,13 @@ pub enum NormBody {
     Tcvn,
     Asme,
     Iec,
-    Ipc,
 }
 
-pub const FIRST_CLASS_BODIES: [NormBody; 5] = [
+pub const FIRST_CLASS_BODIES: [NormBody; 4] = [
     NormBody::Iso,
     NormBody::Tcvn,
     NormBody::Asme,
     NormBody::Iec,
-    NormBody::Ipc,
 ];
 
 impl NormBody {
@@ -34,8 +32,6 @@ impl NormBody {
             Some(Self::Asme)
         } else if trimmed.eq_ignore_ascii_case("IEC") {
             Some(Self::Iec)
-        } else if trimmed.eq_ignore_ascii_case("IPC") {
-            Some(Self::Ipc)
         } else {
             None
         }
@@ -48,7 +44,6 @@ impl NormBody {
             Self::Tcvn => "TCVN",
             Self::Asme => "ASME",
             Self::Iec => "IEC",
-            Self::Ipc => "IPC",
         }
     }
 
@@ -59,7 +54,6 @@ impl NormBody {
             Self::Tcvn => "std/norms/tcvn",
             Self::Asme => "std/norms/asme",
             Self::Iec => "std/norms/iec",
-            Self::Ipc => "std/norms/ipc",
         }
     }
 }

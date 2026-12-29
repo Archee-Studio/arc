@@ -23,7 +23,7 @@ const PAGE_INDEX: &str = concat!(
     "  index     This overview (default)\n",
     "  pipeline  Exact L1-Paper -> L2-Solid -> L3-Verify discipline & exit gates\n",
     "  paper     2D drafting, datums, fits, sections, cutaways, DWG/DXF & --drawing-backend\n",
-    "  std       11-domain first-principles std/ map + 5 norm packs (ISO/TCVN/ASME/IEC/IPC)\n",
+    "  std       std/ map + norm packs (ISO/TCVN/ASME/IEC)\n",
     "  solvers   ProblemIr -> SolverRegistry -> VerificationCertificate (6 canonical forms)\n",
     "  quick     Compact syntax + CLI cheat card\n",
     "  full      Complete embedded skills/arc/SKILL.md document\n\n",
@@ -66,14 +66,14 @@ const PAGE_PAPER: &str = concat!(
 );
 
 const PAGE_STD: &str = concat!(
-    "arc 0.1.0 First-Principles `std/` (5 Domains) + 5 Norm Packs\n\n",
+    "arc 0.1.0 First-Principles `std/` (5 Domains) + 4 Norm Packs\n\n",
     "5 `std/` DOMAINS:\n",
     "  1. core      std/core/{ports,norm,budget,reliability,solver,dimension}.arcl\n",
     "  2. env       std/env/{ambient,fluid,shop,code}.arcl\n",
     "  3. mcad      std/mcad/{shape,material,mechanisms,mesh,tolerance}.arcl + {bearings,drives,fasteners,seals}/\n",
     "  4. cam       std/cam/process.arcl\n",
     "  5. paper     std/paper/{sheet,drafting}.arcl\n\n",
-    "Norm packs (std/norms/): ISO, TCVN, ASME, IEC, IPC\n",
+    "Norm packs (std/norms/): ISO, TCVN, ASME, IEC\n",
 );
 
 const PAGE_SOLVERS: &str = concat!(
