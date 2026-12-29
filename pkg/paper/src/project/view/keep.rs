@@ -9,6 +9,7 @@ const BALL: f64 = 0.02;
 const PROBES: u8 = 9;
 const ROOMY: f64 = 0.3;
 const SKIN: f64 = 0.02;
+const ROOM_LEAST: f64 = 0.05;
 
 fn spherical(leaf: &Leaf) -> bool {
     let Shape::Turn { outline, .. } = &leaf.shape else {
@@ -109,6 +110,62 @@ pub(crate) fn kept(bodies: &[Body], marked: &[bool], plane: Option<Plane>) -> Ve
         .enumerate()
         .map(|(index, body)| stays(index, body))
         .collect()
+}
+
+pub(crate) fn eased(
+    bodies: &[Body],
+    kept: &[bool],
+    threaded: &dyn Fn(&Body) -> bool,
+    gap: f64,
+) -> Option<Vec<Body>> {
+    let bars: Vec<(&Leaf, f64)> = bodies
+        .iter()
+        .zip(kept)
+        .filter(|(body, kept)| **kept && threaded(body))
+        .flat_map(|(body, _)| body.leaves.iter().filter(|leaf| !leaf.cut))
+        .filter(|leaf| matches!(leaf.shape, Shape::Turn { .. }))
+        .map(|leaf| (leaf, leaf.shape.outline().bounds().1.1))
+        .collect();
+    let room = |leaf: &Leaf| -> Option<f64> {
+        let wide = leaf.shape.outline().bounds().1.1;
+        let way = leaf.pose.x.unit();
+        let inside = |(bar, r): &&(&Leaf, f64)| {
+            let off = bar.pose.at - leaf.pose.at;
+            *r < wide - ROOM_LEAST
+                && bar.pose.x.unit().dot(way).abs() > 1.0 - 1e-6
+                && (off - way * off.dot(way)).size() < SKIN
+                && bar.bounds.meets(&leaf.bounds, 0.0)
+        };
+        let most = bars.iter().filter(inside).map(|(_, r)| *r);
+        let r = most.fold(f64::NEG_INFINITY, f64::max);
+        (r + gap > wide).then_some(r + gap)
+    };
+    let mut out: Option<Vec<Body>> = None;
+    for (at, (body, _)) in bodies.iter().zip(kept).enumerate().filter(|(_, (_, kept))| !**kept) {
+        for (spot, leaf) in body.leaves.iter().enumerate() {
+            let Shape::Turn { outline, sweep } = &leaf.shape else {
+                continue;
+            };
+            if !leaf.cut {
+                continue;
+            }
+            let Some(wide) = room(leaf) else { continue };
+            let (_, (_, high)) = outline.bounds();
+            let mut outline = outline.clone();
+            for vertex in &mut outline.vertices {
+                if high - vertex.y < 1e-6 {
+                    vertex.y = wide;
+                }
+            }
+            let shape = Shape::Turn { outline, sweep: *sweep };
+            let next = Leaf::new(leaf.path.clone(), shape, leaf.pose).like(leaf);
+            let all = out.get_or_insert_with(|| bodies.to_vec());
+            if let Some(slot) = all.get_mut(at).and_then(|body| body.leaves.get_mut(spot)) {
+                *slot = next;
+            }
+        }
+    }
+    out
 }
 
 fn within(path: &str, host: &str) -> bool {

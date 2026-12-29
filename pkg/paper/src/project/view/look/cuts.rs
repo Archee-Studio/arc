@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 
 use arc_machine::{Node, Value};
-use arc_kernel::solid::{Body, Box3, Shape, V3};
+use arc_kernel::solid::{Body, Box3, Leaf, Shape, V3};
 
 use crate::project::hatch;
 use crate::project::hatch::etch;
@@ -17,7 +17,7 @@ pub(crate) use crate::project::part::rolling::Rolling;
 use crate::project::part::thread;
 pub(crate) use crate::project::part::thread::{Look, Thread};
 use crate::project::view::camera::Camera;
-use crate::project::view::keep::{auto_sliced, kept, opened};
+use crate::project::view::keep::{auto_sliced, eased, kept, opened};
 use crate::project::view::lines;
 use crate::project::view::look::memo::{Cut, Key, Plain};
 use crate::project::view::open;
@@ -26,6 +26,7 @@ use crate::project::view::sight::{Plane, Scene, see};
 use crate::project::view::window;
 
 pub(crate) const DEEP: f64 = 0.3;
+const CLEAR: f64 = 0.7;
 pub(crate) const UNNAMED: &str = "SECTION";
 
 pub(crate) fn body_material(root: &Node, body: &Body) -> Option<String> {
@@ -121,6 +122,20 @@ impl Shot<'_> {
             *flag |= *exc;
         }
         let keep = keep.as_slice();
+        let scale = self
+            .root
+            .hint("cad", "scale")
+            .and_then(Value::number)
+            .map(|q| q.base)
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .unwrap_or(1.0);
+        let threaded = |body: &Body| {
+            let own = |leaf: &Leaf, item: &Thread| matches_prefix(&leaf.path, &item.path);
+            let mut screws = self.threads.iter().filter(|item| !item.hole);
+            screws.any(|item| body.leaves.iter().any(|leaf| own(leaf, item)))
+        };
+        let roomy = plane.and_then(|_| eased(bodies, keep, &threaded, CLEAR / scale));
+        let bodies = roomy.as_deref().unwrap_or(bodies);
         let ribs = hatch::ribs(self.root, bodies, plane);
         let mut seen = see(&Scene {
             bodies,
@@ -145,13 +160,6 @@ impl Shot<'_> {
         hex_sight.apply(hexes, &mut seen.strokes, &seen.traces);
         let look = Look::new(bodies, keep, camera, plane, (hidden, bores), self.rooms);
         thread::seen(self.threads, &look, &mut seen.strokes);
-        let scale = self
-            .root
-            .hint("cad", "scale")
-            .and_then(Value::number)
-            .map(|q| q.base)
-            .filter(|s| s.is_finite() && *s > 0.0)
-            .unwrap_or(1.0);
         let slanted = Sight {
             bodies,
             keep,
