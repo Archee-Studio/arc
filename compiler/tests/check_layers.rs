@@ -3,14 +3,12 @@ use arc_compiler::check::{CheckError, compile_unit, layer_gaps};
 use arc_compiler::eval::{EvalConfig, EvalError, EvaluatedPart, Value, eval_program};
 
 const FLUID_ENV: &str = include_str!("../../std/env/fluid.arcl");
-const PIPES: &str = include_str!("../../std/physics/fluid.arcl");
 
 fn reader(entry: &str) -> impl Fn(&str) -> Option<String> {
     let entry = entry.to_owned();
     move |path: &str| match path {
         "unit.arcl" => Some(entry.clone()),
         "std/env/fluid.arcl" => Some(FLUID_ENV.to_owned()),
-        "std/physics/fluid.arcl" => Some(PIPES.to_owned()),
         _ => None,
     }
 }
@@ -42,7 +40,7 @@ fn near(got: f64, want: f64) -> Result<(), String> {
 
 #[test]
 fn a_std_pipe_reads_the_chosen_fluid() -> Result<(), String> {
-    let source = "use std.env.fluid.{FluidEnv, MineralOilIsoVg46, Water20C}\nuse std.physics.fluid.{PipeSegment}\n\npart Line() needs { FluidEnv } {\n    pipe = PipeSegment(diameter: 38 mm, velocity: 3 m/s)\n    re = pipe.reynolds\n    drop = pipe.pressure_drop\n}\n\npart PowerUnit() {\n    water = provide { Water20C } { Line().re }\n    oil = provide { MineralOilIsoVg46 } { Line().re }\n    nearest = provide { Water20C } { provide { MineralOilIsoVg46 } { Line().re } }\n    water_drop = provide { Water20C } { Line().drop }\n    oil_drop = provide { MineralOilIsoVg46 } { Line().drop }\n}\n";
+    let source = "use std.env.fluid.{FluidEnv, MineralOilIsoVg46, SupplyLine, Water20C}\n\npart Line() needs { FluidEnv } {\n    pipe = SupplyLine(length: 2 m)\n    re = pipe.reynolds\n    drop = pipe.pressure_drop\n}\n\npart PowerUnit() {\n    water = provide { Water20C } { Line().re }\n    oil = provide { MineralOilIsoVg46 } { Line().re }\n    nearest = provide { Water20C } { provide { MineralOilIsoVg46 } { Line().re } }\n    water_drop = provide { Water20C } { Line().drop }\n    oil_drop = provide { MineralOilIsoVg46 } { Line().drop }\n}\n";
     let gaps = layer_gaps("unit.arcl", &reader(source));
     if !gaps.is_empty() {
         return Err(format!("{gaps:?}"));
@@ -58,7 +56,7 @@ fn a_std_pipe_reads_the_chosen_fluid() -> Result<(), String> {
 
 #[test]
 fn a_missing_layer_is_reported_at_the_caller() -> Result<(), String> {
-    let source = "use std.physics.fluid.{PipeSegment}\n\npart PowerUnit() {\n    line = PipeSegment()\n}\n";
+    let source = "use std.env.fluid.{SupplyLine}\n\npart PowerUnit() {\n    line = SupplyLine()\n}\n";
     let gaps = layer_gaps("unit.arcl", &reader(source));
     let [gap] = gaps.as_slice() else {
         return Err(format!("{gaps:?}"));
@@ -76,7 +74,7 @@ fn a_missing_layer_is_reported_at_the_caller() -> Result<(), String> {
     };
     let said = gap.to_string();
     let right = (caller.as_ref(), what.as_ref(), wanted.as_str())
-        == ("PowerUnit", "PipeSegment", "FluidEnv")
+        == ("PowerUnit", "SupplyLine", "FluidEnv")
         && layers.iter().any(|name| name == "Water20C")
         && span.line_col(source).0 == 4
         && said.contains("provide {")
@@ -85,7 +83,7 @@ fn a_missing_layer_is_reported_at_the_caller() -> Result<(), String> {
         return Err(said);
     }
     match built(source) {
-        Err(EvalError::MissingLayer { target, .. }) if target == "PipeSegment" => Ok(()),
+        Err(EvalError::MissingLayer { target, .. }) if target == "SupplyLine" => Ok(()),
         other => Err(format!("{other:?}")),
     }
 }
@@ -119,14 +117,5 @@ fn needs_spread_until_a_caller_provides() {
         let source = format!("{env}{tail}");
         let result = compile_unit("unit", SemVer::new(0, 1, 0), &[("unit.arcl", &source)]);
         assert!(result.is_ok(), "{tail}: {:?}", result.err());
-    }
-}
-
-#[test]
-fn an_unknown_that_nothing_determines_stops_the_build() -> Result<(), String> {
-    let source = "part PowerUnit() {\n    wall: Length in 1 mm..9 mm\n    require wall * 2 == 8 mm\n}\n";
-    match built(source) {
-        Err(EvalError::Unsolved { name, .. }) if name == "wall" => Ok(()),
-        other => Err(format!("{other:?}")),
     }
 }

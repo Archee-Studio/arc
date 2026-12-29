@@ -73,10 +73,11 @@ impl Evaluator {
             let _ = scope.memo.insert(name.to_owned(), value.clone());
             return Ok(value);
         }
-        if scope.unknowns.contains(name) {
+        if scope.unknowns.contains_key(name) {
             return Err(EvalError::Unsolved {
                 part: scope.path.clone(),
                 name: name.to_owned(),
+                why: "it is read before an equation settles it".to_owned(),
             });
         }
         if let Some((layer, expr)) = self.lookup_layer_value(scope, name) {

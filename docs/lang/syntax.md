@@ -36,7 +36,7 @@ Core `.arcl` follows the **Terraform Provider Model** for physical hardware: the
 - Layer composition (`provide { Water20C + Cnc5Axis + IsoDrawing } { ... }`) and `standards { TCVN 5575 = "2012" }` edition pins + `views { ... }` recipes in `workspace.arcl`/`package.arcl`.
 
 ### C. Equations, Multi-Physics Nets & Load Cases (`compiler/src/front/syntax`, `compiler/src/front/check`, `compiler/src/mid/eval`, `compiler/src/back/solve`)
-- Unknowns are fields with no value: `mach: Ratio in 1.0..5.0` with `require area_ratio(mach) == 4.0`. Parsed and checked; a build stops on them.
+- Unknowns are fields with no value: `mach: Ratio in 1.0..5.0` with `require area_ratio(mach) == 4.0`. One value in the range must fit, or the build stops and says why.
 - Differential & AD builtins (`d(x)/dt`, `grad(expr, var)`, `margin(expr)`, `stackup.worst_case()`, `stackup.rss(sigma: 3)`).
 - Conservation nets `join header, branch`, spatial part placement `join a on host { ... }` / `join a in host { ... }` / `join a, b, c`, and port array indexing (`join mcu.spi[0], imu.spi[0]`).
 

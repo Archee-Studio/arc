@@ -76,7 +76,7 @@ Multi-line lists are newline-separated; commas are only required when two items 
 ## Equations, Relations, Placement & Ports
 
 - **Directed DAG binding:** `let p_out: Pressure = inlet_p + stage_rise`
-- **Unknown & law:** `wall_t: PumpWall in 2.5 mm..14 mm` paired with `require discharge_p * inner_r / wall_t == sigma_allow`. Checked, not solved yet: a build stops on an unknown.
+- **Unknown & law:** `wall_t: PumpWall in 2.5 mm..14 mm` paired with `require discharge_p * inner_r / wall_t == sigma_allow`. Exactly one value in the range must fit, or the build stops and says why.
 - **Geometric / kinematic relation:** `require coaxial(lox_in, lox_out)`, `require concentric(bore_fit, seal.shaft_port)`.
 - **Spatial placement:** `join flange on housing { ... }` or `join bearing in bore { ... }`.
 - **Conservation net:** `join a, b` (validates `PortDomain`, exact SI-8 `effort_dims`/`flow_dims`, direction compatibility, and `Interval` validity).

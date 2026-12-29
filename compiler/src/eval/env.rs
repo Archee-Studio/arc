@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax::{
-    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl,
+    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl, TypeExpr,
 };
 
 use crate::eval::error::EvalError;
@@ -117,6 +117,12 @@ pub struct LayerRef {
 }
 
 #[derive(Debug, Clone)]
+pub struct Unknown {
+    pub ty: TypeExpr,
+    pub domain: Option<Expr>,
+}
+
+#[derive(Debug, Clone)]
 pub struct Scope {
     pub home: usize,
     pub locals: BTreeMap<String, Value>,
@@ -125,7 +131,7 @@ pub struct Scope {
     pub visiting: BTreeSet<String>,
     pub active_layers: Vec<LayerRef>,
     pub given_layers: usize,
-    pub unknowns: BTreeSet<String>,
+    pub unknowns: BTreeMap<String, Unknown>,
     pub path: String,
     pub depth: usize,
     pub next_child_hint: Option<String>,
@@ -142,7 +148,7 @@ impl Scope {
             visiting: BTreeSet::new(),
             active_layers: Vec::new(),
             given_layers: 0,
-            unknowns: BTreeSet::new(),
+            unknowns: BTreeMap::new(),
             path,
             depth: 0,
             next_child_hint: None,
@@ -159,7 +165,7 @@ impl Scope {
             visiting: BTreeSet::new(),
             active_layers: self.active_layers.clone(),
             given_layers: self.active_layers.len(),
-            unknowns: BTreeSet::new(),
+            unknowns: BTreeMap::new(),
             path,
             depth,
             next_child_hint: None,

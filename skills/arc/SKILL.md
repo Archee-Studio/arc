@@ -44,7 +44,7 @@ arc skill [index|pipeline|paper|std|solvers|quick|full]     # alias: arc --skill
 | `join a in b { ... }` / `join a on b { ... }` | `join a, b` for CAD mates | `on`/`in` places geometry; a plain list wires ports. |
 | `join inlet, outlet` | `connect(inlet, outlet)` | Effort-flow conservation (`sum flow = 0`, shared effort). |
 | `require coaxial(a, b), "message"` | `assert`, `invariant` | One word for every rule. |
-| `d: Length in 24 mm..80 mm` + `require ... == ...` | `let d = solve(...)` | A field with no value is an unknown (checked; a build stops on it). |
+| `d: Length in 24 mm..80 mm` + `require ... == ...` | `let d = solve(...)` | A field with no value is an unknown; the equation settles it. |
 | `needs { FluidEnv }` + `provide { Water20C } { ... }` | global constants or singletons | Static lexical layer injection (Terraform provider model). |
 | `.MechanicalFace` | `SealType::MechanicalFace` | Leading-dot enum variant inference. |
 | newline-separated multi-line blocks | mandatory commas on every line | Multi-line lists omit trailing commas (`arc fmt` style). |

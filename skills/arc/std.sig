@@ -1,4 +1,4 @@
-# arc-dev gen-sig std (2408 symbols) @generated
+# arc-dev gen-sig std (2409 symbols) @generated
 # query: rg -i 'WORD' skills/arc/std.sig
 std.bim.structure.Level(name: Text = "L1", elevation: Length = 0 m, floor_to_floor: Length = 3.6 m)
 std.bim.structure.StructuralBay(span_x: Length = 6 m, span_y: Length = 6 m, dead_load: Pressure = 4.5 kPa, live_load: Pressure = 2.5 kPa, load_factor_dead: Ratio = 1.2, load_factor_live: Ratio = 1.6)
@@ -124,6 +124,7 @@ std.env.code.DefaultSafetyCode: SafetyCode
 std.env.fluid.FluidEnv
 std.env.fluid.Water20C: FluidEnv
 std.env.fluid.MineralOilIsoVg46: FluidEnv
+std.env.fluid.SupplyLine(bore: Length = 38 mm, length: Length = 6 m, velocity: Velocity = 3 m/s, friction: Ratio = 0.025) needs
 std.env.shop.Shop
 std.env.shop.Cnc5Axis: Shop
 std.kits.gearbox.assembly.WormHelicalReducer(duty: Duty, choices: Choices)

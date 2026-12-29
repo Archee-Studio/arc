@@ -59,7 +59,7 @@ origin         := "per" (STRING | expr | "[" (STRING | expr) ("," (STRING | expr
 - **`require`:** in a header it is a condition on the inputs, or a promise when it names `result`. In a body it is a rule of the part.
 - **Tests with inputs:** `test "x" (a: Length in 1 mm..5 mm) { ... }` runs on generated values in `arc test` and is proved by intervals in `arc prove`. A test that ends in an expression passes when it is true.
 - **`needs` and `provide`:** a part or fn lists the traits it reads and reads them by trait name, `FluidEnv.density`. Whoever uses it provides a layer or lists the same trait. A missing layer is a check error at the caller that names the layers that fit. The nearest `provide` wins.
-- **Unknowns:** a member with a type and no value is an unknown and `require` equations determine it. It is parsed and checked; a build stops on it with a clear error.
+- **Unknowns:** a member with a type and no value is an unknown: `wall: Length in 2 mm..40 mm` with `require p * r / wall == 160 MPa`. It needs a range and as many `require a == b` equations as unknowns, and exactly one value in the range may fit. Otherwise the build stops and says why. Whole numbers are not solved.
 - **`join`:** `join a, b` connects ports pair by pair along the list, `join a on b` and `join a in b` place parts.
 - **Recursive & higher-order `part`:** `part` instantiates itself under `if`/`else` and accepts `part(...)` parameters.
 - **Provenance (`per`):** follows any value, rule or declaration: `per "ISO 286-2:2010#Table-1"`, `per tcvn_5575_2012.clause("7.4.1")`, `per given("cycle deck rev 4")`, `per measured("rig 12", n: 5)`, `per assumed("until CDR")`.

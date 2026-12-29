@@ -42,8 +42,12 @@ pub enum EvalError {
         layers: String,
     },
 
-    #[error("`{part}.{name}` is an unknown and nothing here determines it yet")]
-    Unsolved { part: String, name: String },
+    #[error("`{part}.{name}` is an unknown: {why}")]
+    Unsolved {
+        part: String,
+        name: String,
+        why: String,
+    },
 
     #[error("cyclic binding detected involving '{name}'")]
     CyclicBinding { name: String },

@@ -1,11 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax::{Expr, JoinKind, JoinOption, Origin, PartDecl, PartMember, Pattern};
 
-use crate::eval::env::Scope;
+use crate::eval::env::{Scope, Unknown};
 use crate::eval::error::EvalError;
 use crate::eval::engine::call::match_pattern;
 use crate::eval::engine::expr::Evaluator;
+use crate::eval::engine::unknown::settle;
 use crate::eval::kinematics::lower::expr_label;
 use crate::eval::ops::lit::format_origin;
 use crate::eval::value::{EvaluatedInvariant, EvaluatedJoin, EvaluatedPart, Value, derive_part_topo_id};
@@ -90,6 +91,13 @@ pub(crate) fn eval_part_instance(
         }
     }
 
+    let settled = if scope.unknowns.is_empty() {
+        BTreeSet::new()
+    } else {
+        let rules: Vec<&Expr> = pending_invariants.iter().map(|rule| &rule.expr).collect();
+        settle(evaluator, &mut scope, &rules)?
+    };
+
     let binding_names: Vec<String> = scope.lazy.keys().cloned().collect();
     let mut fields = BTreeMap::new();
 
@@ -106,8 +114,8 @@ pub(crate) fn eval_part_instance(
     }
 
     let mut invariants = Vec::with_capacity(pending_invariants.len());
-    for inv in pending_invariants {
-        let passed = evaluator.eval_expr(&mut scope, &inv.expr)?.as_bool()?;
+    for (at, inv) in pending_invariants.into_iter().enumerate() {
+        let passed = settled.contains(&at) || evaluator.eval_expr(&mut scope, &inv.expr)?.as_bool()?;
         invariants.push(EvaluatedInvariant {
             message: inv.message.clone(),
             origin: inv.origin.as_ref().map(format_origin),
@@ -337,11 +345,17 @@ fn register_member(
         PartMember::If { .. } => {
             pending_ifs.push(member.clone());
         }
-        PartMember::Unknown { name, .. } => {
+        PartMember::Unknown {
+            name, ty, domain, ..
+        } => {
             if scope.locals.contains_key(name) || scope.lazy.contains_key(name) {
                 return Err(EvalError::DuplicateBinding { name: name.clone() });
             }
-            let _ = scope.unknowns.insert(name.clone());
+            let unknown = Unknown {
+                ty: ty.clone(),
+                domain: domain.clone(),
+            };
+            let _ = scope.unknowns.insert(name.clone(), unknown);
         }
         PartMember::Port { .. }
         | PartMember::Join { .. }
