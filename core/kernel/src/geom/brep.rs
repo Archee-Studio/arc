@@ -135,7 +135,6 @@ pub struct Face {
     pub patch: FacePatch,
     pub boundary_edges: Vec<EdgeId>,
     pub area: f64,
-    pub superseded_by: Option<[FaceId; 2]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -292,19 +291,8 @@ impl BrepArena {
             patch,
             boundary_edges,
             area,
-            superseded_by: None,
         });
         Ok(id)
-    }
-
-    pub(crate) fn face_mut(&mut self, id: FaceId) -> Result<&mut Face, GeomError> {
-        let idx = usize::try_from(id.0).ok().ok_or(GeomError::IndexOverflow)?;
-        self.faces.get_mut(idx).ok_or(GeomError::MissingFace(id))
-    }
-
-    pub(crate) fn solid_mut(&mut self, id: SolidId) -> Result<&mut Solid, GeomError> {
-        let idx = usize::try_from(id.0).ok().ok_or(GeomError::IndexOverflow)?;
-        self.solids.get_mut(idx).ok_or(GeomError::MissingSolid(id))
     }
 
     pub(crate) fn claim_topo(&mut self, id: TopoId) -> Result<(), GeomError> {

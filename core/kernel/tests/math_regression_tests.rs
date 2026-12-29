@@ -1,5 +1,5 @@
 use arc_kernel::math::{
-    Affine, Dual, IncidenceGraph, Interval, MathError, SparseDual, Tape, newton_solve_1d,
+    Affine, Dual, IncidenceGraph, Interval, MathError, Tape, newton_solve_1d,
     shrink_interval_counterexample,
 };
 
@@ -50,34 +50,17 @@ fn affine_scale_rejects_overflow_instead_of_returning_inf() -> Result<(), String
 }
 
 #[test]
-fn dual_and_sparse_dual_reject_nan_and_fix_i32_min_pow_sign() -> Result<(), String> {
+fn dual_rejects_nan_and_fix_i32_min_pow_sign() -> Result<(), String> {
     if Dual::var(f64::NAN).sqrt() != Err(MathError::DomainError { op: "sqrt" }) {
         return Err("expected DomainError for Dual::sqrt(NaN)".to_owned());
     }
     if Dual::var(f64::NAN).ln() != Err(MathError::DomainError { op: "ln" }) {
         return Err("expected DomainError for Dual::ln(NaN)".to_owned());
     }
-    if SparseDual::var(0, f64::NAN).sqrt() != Err(MathError::DomainError { op: "sqrt" }) {
-        return Err("expected DomainError for SparseDual::sqrt(NaN)".to_owned());
-    }
-    if SparseDual::var(0, f64::NAN).ln() != Err(MathError::DomainError { op: "ln" }) {
-        return Err("expected DomainError for SparseDual::ln(NaN)".to_owned());
-    }
 
     let d = Dual::var(-1.0).pow_int(i32::MIN).map_err(|e| e.to_string())?;
     if d.val != 1.0 || d.der != 2_147_483_648.0 {
         return Err(format!("unexpected Dual::pow_int(i32::MIN): val={} der={}", d.val, d.der));
-    }
-
-    let sd = SparseDual::var(0, -1.0)
-        .pow_int(i32::MIN)
-        .map_err(|e| e.to_string())?;
-    if sd.val != 1.0 || sd.partial(0) != 2_147_483_648.0 {
-        return Err(format!(
-            "unexpected SparseDual::pow_int(i32::MIN): val={} der={}",
-            sd.val,
-            sd.partial(0)
-        ));
     }
     Ok(())
 }

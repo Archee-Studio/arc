@@ -316,50 +316,6 @@ impl Body {
     }
 
     #[must_use]
-    pub fn shifted(&self, by: V3) -> Self {
-        let mut moved = self.clone();
-        let step = Pose::shift(by);
-        for leaf in &mut moved.leaves {
-            leaf.pose = step.then(&leaf.pose);
-            leaf.back = leaf.pose.inverse();
-            leaf.bounds = leaf.bounds.moved(&step);
-        }
-        moved
-    }
-
-    #[must_use]
-    pub fn near(&self, p: V3, gap: f64) -> Near<'_> {
-        let mut near = Near {
-            solids: [None; NEAR_INLINE],
-            n_solids: 0,
-            cuts: [None; NEAR_INLINE],
-            n_cuts: 0,
-            spill_solids: Vec::new(),
-            spill_cuts: Vec::new(),
-        };
-        let reach = gap + SLACK;
-        for leaf in &self.leaves {
-            if !leaf.bounds.holds(p, reach) {
-                continue;
-            }
-            if leaf.cut {
-                if let Some(slot) = near.cuts.get_mut(near.n_cuts) {
-                    *slot = Some(leaf);
-                    near.n_cuts += 1;
-                } else {
-                    near.spill_cuts.push(leaf);
-                }
-            } else if let Some(slot) = near.solids.get_mut(near.n_solids) {
-                *slot = Some(leaf);
-                near.n_solids += 1;
-            } else {
-                near.spill_solids.push(leaf);
-            }
-        }
-        near
-    }
-
-    #[must_use]
     pub fn near_box(&self, area: Box3) -> Near<'_> {
         let mut near = Near {
             solids: [None; NEAR_INLINE],

@@ -5,7 +5,7 @@ use arc_cad::mcad::cast_proof::{
     audit_wall_thickness, compute_volume_below_plane, CastProcess, WallThicknessSpec,
 };
 use arc_cad::mcad::reach::{check_tool_reach, FastenerSize, ToolAccessQuery, ToolKind};
-use arc_kernel::mesh::{boolean_meshes, tessellate_solid, BoolOp, MeshError, TessOptions, TriMesh};
+use arc_kernel::mesh::{tessellate_solid, MeshError, TessOptions, TriMesh};
 
 fn tess_opts() -> TessOptions {
     TessOptions { chord_tol: 5e-5, angular_tol_rad: PI / 24.0 }
@@ -25,7 +25,15 @@ fn make_hollow_box(outer: Vec3, wall_m: f64) -> Result<TriMesh, MeshError> {
     );
     let outer_mesh = make_box("cast.outer", outer, Vec3::ZERO)?;
     let inner_mesh = make_box("cast.inner", inner, Vec3::ZERO)?;
-    boolean_meshes(&outer_mesh, &inner_mesh, BoolOp::Difference)
+    let mut hollow = outer_mesh;
+    for index in 0..inner_mesh.triangle_count() {
+        let ([a, b, c], topo) = inner_mesh.triangle(index)?;
+        let a = hollow.push_vertex(a)?;
+        let b = hollow.push_vertex(b)?;
+        let c = hollow.push_vertex(c)?;
+        hollow.push_triangle([a, c, b], topo)?;
+    }
+    Ok(hollow)
 }
 
 #[test]

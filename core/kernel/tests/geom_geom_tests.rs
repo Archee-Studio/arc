@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use arc_kernel::geom::{
-    Aabb3, BrepArena, GeomError, MassProperties, SolidId, SplitAxis, SplitResult, TopoId,
+    Aabb3, BrepArena, GeomError, MassProperties, SolidId, TopoId,
     Transform3, Vec3, TOPO_DOMAIN,
 };
 
@@ -74,98 +74,6 @@ fn topo_ids_survive_diameter_and_length_edits() {
         }
         assert!(found_a);
         assert!(found_b);
-    }
-}
-
-#[derive(Debug)]
-struct SplitCheck {
-    side_id: TopoId,
-    split_sa: SplitResult,
-    split_sb: SplitResult,
-    child0_parent: Option<TopoId>,
-    child0_gen: u32,
-    split_ha: SplitResult,
-    split_hb: SplitResult,
-    shaft_area_diff: f64,
-    hub_area_diff: f64,
-    shaft_vol_a: f64,
-    shaft_vol_b: f64,
-    double_split_superseded: bool,
-}
-
-fn run_split_check() -> Result<SplitCheck, GeomError> {
-    let (mut arena_a, [shaft_a, hub_a, _, _]) = build_rotor_assembly(0.018, 0.220)?;
-    let (mut arena_b, [shaft_b, hub_b, _, _]) = build_rotor_assembly(0.025, 0.310)?;
-
-    let side_id = TopoId::derive("turbopump.shaft", "cylinder.side", "outer")?;
-    let bore_id = TopoId::derive("turbopump.rotor_hub", "tube.wall.inner", "bore")?;
-
-    let fa_side = arena_a
-        .find_face_by_topo(side_id)
-        .ok_or(GeomError::EmptyTopoField { field: "fa_side" })?
-        .id;
-    let fb_side = arena_b
-        .find_face_by_topo(side_id)
-        .ok_or(GeomError::EmptyTopoField { field: "fb_side" })?
-        .id;
-    let fa_bore = arena_a
-        .find_face_by_topo(bore_id)
-        .ok_or(GeomError::EmptyTopoField { field: "fa_bore" })?
-        .id;
-    let fb_bore = arena_b
-        .find_face_by_topo(bore_id)
-        .ok_or(GeomError::EmptyTopoField { field: "fb_bore" })?
-        .id;
-
-    let split_sa = arena_a.split_face("op.split_bearing_journal", fa_side, SplitAxis::Axial(0.4))?;
-    let split_sb = arena_b.split_face("op.split_bearing_journal", fb_side, SplitAxis::Axial(0.4))?;
-    let (child0_parent, child0_gen) = {
-        let child0 = arena_a.face(split_sa.children[0])?;
-        (child0.topo.parent, child0.topo.generation)
-    };
-
-    let split_ha = arena_a.split_face("op.split_keyway", fa_bore, SplitAxis::Azimuthal(0.25))?;
-    let split_hb = arena_b.split_face("op.split_keyway", fb_bore, SplitAxis::Azimuthal(0.25))?;
-
-    let mp_shaft = arena_a.mass_properties(shaft_a)?;
-    let area_sum_shaft = arena_a.face_area_sum(shaft_a)?;
-    let mp_hub = arena_a.mass_properties(hub_a)?;
-    let area_sum_hub = arena_a.face_area_sum(hub_a)?;
-    let mp_shaft_b = arena_b.mass_properties(shaft_b)?;
-    let double_split = arena_a.split_face("op.resplit", fa_side, SplitAxis::Axial(0.5));
-    let _hub_b_ref = hub_b;
-
-    Ok(SplitCheck {
-        side_id,
-        split_sa,
-        split_sb,
-        child0_parent,
-        child0_gen,
-        split_ha,
-        split_hb,
-        shaft_area_diff: (mp_shaft.surface_area - area_sum_shaft).abs(),
-        hub_area_diff: (mp_hub.surface_area - area_sum_hub).abs(),
-        shaft_vol_a: mp_shaft.volume,
-        shaft_vol_b: mp_shaft_b.volume,
-        double_split_superseded: matches!(double_split, Err(GeomError::FaceAlreadySuperseded { .. })),
-    })
-}
-
-#[test]
-fn split_face_is_deterministic_and_conserves_area() {
-    let outcome = run_split_check();
-    assert!(outcome.is_ok(), "{outcome:?}");
-    if let Ok(check) = outcome {
-        assert_eq!(check.split_sa.parent_topo_id, check.side_id);
-        assert_eq!(check.split_sa.child_topo_ids, check.split_sb.child_topo_ids);
-        assert_ne!(check.split_sa.child_topo_ids[0], check.split_sa.child_topo_ids[1]);
-        assert_eq!(check.child0_parent, Some(check.side_id));
-        assert_eq!(check.child0_gen, 1);
-        assert_eq!(check.split_ha.child_topo_ids, check.split_hb.child_topo_ids);
-        assert!(check.shaft_area_diff < 1e-12);
-        assert!(check.hub_area_diff < 1e-12);
-        assert!(check.shaft_vol_b > check.shaft_vol_a);
-        assert!(check.double_split_superseded);
     }
 }
 

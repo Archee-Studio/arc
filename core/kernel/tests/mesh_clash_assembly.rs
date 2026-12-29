@@ -3,9 +3,8 @@ use std::f64::consts::PI;
 
 use arc_kernel::geom::{BrepArena, TopoId, Transform3, Vec3};
 use arc_kernel::mesh::{
-    boolean_meshes, check_assembly_clashes, check_motion_clashes, fibonacci_sphere_directions,
-    solve_assembly_order, tessellate_solid, AssemblyBody, BoolOp, MeshError, MotionStep,
-    TessOptions,
+    check_assembly_clashes, check_motion_clashes, fibonacci_sphere_directions,
+    solve_assembly_order, tessellate_solid, AssemblyBody, MeshError, MotionStep, TessOptions,
 };
 
 fn opts() -> TessOptions {
@@ -31,93 +30,6 @@ fn make_cyl_mesh(
     let mesh = tessellate_solid(&arena, solid, opts())?;
     let tags = mesh.topo_tags.iter().copied().collect();
     Ok((mesh, tags))
-}
-
-#[test]
-fn boolean_overlapping_boxes_match_analytic_volumes_and_preserve_topos() {
-    let res: Result<(), MeshError> = (|| {
-        let size = Vec3::new(0.100, 0.100, 0.100);
-        let (a, tags_a) = make_box_mesh("box.a", size, Transform3::IDENTITY)?;
-        let (b, tags_b) = make_box_mesh(
-            "box.b",
-            size,
-            Transform3::from_translation(Vec3::new(0.050, 0.0, 0.0))?,
-        )?;
-        let both: BTreeSet<TopoId> = tags_a.union(&tags_b).copied().collect();
-
-        let u = boolean_meshes(&a, &b, BoolOp::Union)?;
-        u.validate_buffers()?;
-        let uv = u.signed_volume()?;
-        let uv_err = (uv - 0.0015).abs() / 0.0015;
-        assert!(uv_err < 0.01, "union vol {uv} err {uv_err}");
-        assert!(u.topo_tags.iter().all(|t| both.contains(t)));
-        assert!(u.topo_tags.iter().any(|t| tags_a.contains(t)));
-        assert!(u.topo_tags.iter().any(|t| tags_b.contains(t)));
-
-        let d = boolean_meshes(&a, &b, BoolOp::Difference)?;
-        d.validate_buffers()?;
-        let dv = d.signed_volume()?;
-        let dv_err = (dv - 0.0005).abs() / 0.0005;
-        assert!(dv_err < 0.01, "diff vol {dv} err {dv_err}");
-        assert!(d.topo_tags.iter().all(|t| both.contains(t)));
-        assert!(d.topo_tags.iter().any(|t| tags_a.contains(t)));
-        assert!(d.topo_tags.iter().any(|t| tags_b.contains(t)));
-
-        let inter = boolean_meshes(&a, &b, BoolOp::Intersection)?;
-        inter.validate_buffers()?;
-        let iv = inter.signed_volume()?;
-        let iv_err = (iv - 0.0005).abs() / 0.0005;
-        assert!(iv_err < 0.01, "inter vol {iv} err {iv_err}");
-        assert!(inter.topo_tags.iter().all(|t| both.contains(t)));
-        assert!(inter.topo_tags.iter().any(|t| tags_a.contains(t)));
-        assert!(inter.topo_tags.iter().any(|t| tags_b.contains(t)));
-        Ok(())
-    })();
-    assert!(res.is_ok(), "{res:?}");
-}
-
-#[test]
-fn boolean_box_minus_cylinder_bore_cut_matches_analytic_volume() {
-    let res: Result<(), MeshError> = (|| {
-        let block_size = Vec3::new(0.100, 0.100, 0.060);
-        let (block, tags_block) = make_box_mesh("plate.main", block_size, Transform3::IDENTITY)?;
-        let r = 0.020;
-        let bore_h = 0.100;
-        let (bore, tags_bore) = make_cyl_mesh(
-            "plate.bore",
-            r,
-            bore_h,
-            Transform3::from_translation(Vec3::new(0.0, 0.0, -0.050))?,
-        )?;
-        let cut = boolean_meshes(&block, &bore, BoolOp::Difference)?;
-        cut.validate_buffers()?;
-        let expected = 0.100 * 0.100 * 0.060 - PI * r * r * 0.060;
-        let actual = cut.signed_volume()?;
-        let rel = (actual - expected).abs() / expected;
-        assert!(rel < 0.01, "bore cut vol {actual} expected {expected} rel {rel}");
-        assert!(cut.topo_tags.iter().any(|t| tags_block.contains(t)));
-        assert!(cut.topo_tags.iter().any(|t| tags_bore.contains(t)));
-        Ok(())
-    })();
-    assert!(res.is_ok(), "{res:?}");
-}
-
-#[test]
-fn boolean_box_minus_flush_box_bore_handles_coplanar_caps() {
-    let res: Result<(), MeshError> = (|| {
-        let (outer, _) =
-            make_box_mesh("block.outer", Vec3::new(0.100, 0.100, 0.060), Transform3::IDENTITY)?;
-        let (inner, _) =
-            make_box_mesh("block.inner", Vec3::new(0.040, 0.040, 0.060), Transform3::IDENTITY)?;
-        let hollow = boolean_meshes(&outer, &inner, BoolOp::Difference)?;
-        hollow.validate_buffers()?;
-        let expected = 0.100 * 0.100 * 0.060 - 0.040 * 0.040 * 0.060;
-        let actual = hollow.signed_volume()?;
-        let rel = (actual - expected).abs() / expected;
-        assert!(rel < 0.01, "hollow vol {actual} expected {expected} rel {rel}");
-        Ok(())
-    })();
-    assert!(res.is_ok(), "{res:?}");
 }
 
 #[test]

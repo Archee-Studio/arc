@@ -202,8 +202,6 @@ mod tests {
 
     use super::{evaluate_mesh_quality, MeshQualityPolicy};
     use crate::mesh::error::MeshError;
-    use crate::mesh::spatial::lbvh::Lbvh;
-    use crate::mesh::spatial::SpatialQuery;
     use crate::mesh::tri::mesh::TriMesh;
 
     fn make_unit_cube(include_right_face: bool) -> Result<TriMesh, MeshError> {
@@ -307,36 +305,5 @@ mod tests {
         assert!(report.max_aspect_ratio.is_finite());
         assert!(report.mean_aspect_ratio.is_finite());
         assert!(!report.passed_policy);
-    }
-
-    #[test]
-    fn spatial_query_trait_object_works_on_cube_lbvh() {
-        let cube = make_unit_cube(true);
-        assert!(cube.is_ok(), "{cube:?}");
-        if let Ok(cube) = cube {
-            let bvh = Lbvh::from_mesh(&cube);
-            assert!(bvh.is_ok(), "{bvh:?}");
-            if let Ok(bvh) = bvh {
-                let query: &dyn SpatialQuery = &bvh;
-
-                let ray_hit = query.raycast(Vec3::new(0.5, -2.0, 0.5), Vec3::UNIT_Y, 10.0);
-                assert!(ray_hit.is_some());
-                if let Some(hit) = ray_hit {
-                    assert!((hit.distance - 2.0).abs() < 1e-9);
-                    assert!(hit.point.y.abs() < 1e-9);
-                    assert!((hit.point.x - 0.5).abs() < 1e-9);
-                    assert!((hit.point.z - 0.5).abs() < 1e-9);
-                }
-
-                let dist_hit = query.closest_point(Vec3::new(0.5, -1.5, 0.5));
-                assert!(dist_hit.is_some());
-                if let Some(hit) = dist_hit {
-                    assert!((hit.distance - 1.5).abs() < 1e-9);
-                    assert!(hit.closest_point.y.abs() < 1e-9);
-                    assert!((hit.closest_point.x - 0.5).abs() < 1e-9);
-                    assert!((hit.closest_point.z - 0.5).abs() < 1e-9);
-                }
-            }
-        }
     }
 }

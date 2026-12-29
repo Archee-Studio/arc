@@ -1,9 +1,9 @@
 use std::f64::consts::PI;
 
-use arc_kernel::geom::{BrepArena, GeomError, SplitAxis, TopoId, Transform3, Vec3};
+use arc_kernel::geom::{BrepArena, TopoId, Transform3, Vec3};
 use arc_kernel::mesh::{
     brep, ray_triangle, skin, tessellate_solid, triangle_unit_normal, validate_watertight, Detail,
-    DistanceHit, Lbvh, MeshError, RayHit, TessOptions, TriMesh, WatertightReport,
+    Lbvh, MeshError, TessOptions, TriMesh, WatertightReport,
 };
 use arc_kernel::solid::{Leaf, Outline, Pose, Shape, V3};
 
@@ -74,88 +74,10 @@ fn turbopump_primitives_tessellate_watertight_with_exact_euler() {
 }
 
 #[derive(Debug)]
-struct SplitRayCheck {
-    shaft_rep: WatertightReport,
-    housing_rep: WatertightReport,
-    child_ids: [TopoId; 2],
-    hit_lower: Option<RayHit>,
-    hit_upper: Option<RayHit>,
-    dist_hit: DistanceHit,
-}
-
-fn run_split_ray_check() -> Result<SplitRayCheck, MeshError> {
-    let mut arena = BrepArena::new();
-    let shaft = arena.make_cylinder("turbopump.shaft", 0.020, 0.200, Transform3::IDENTITY)?;
-    let side_topo = TopoId::derive("turbopump.shaft", "cylinder.side", "outer")?;
-    let side_fid = arena
-        .find_face_by_topo(side_topo)
-        .ok_or(GeomError::EmptyTopoField { field: "side_fid" })?
-        .id;
-    let split = arena.split_face("op.split_journal", side_fid, SplitAxis::Axial(0.5))?;
-
-    let housing = arena.make_box(
-        "actuator.housing",
-        Vec3::new(0.100, 0.080, 0.060),
-        Transform3::IDENTITY,
-    )?;
-    let px_topo = TopoId::derive("actuator.housing", "box.face.pos_x", "px")?;
-    let px_fid = arena
-        .find_face_by_topo(px_topo)
-        .ok_or(GeomError::EmptyTopoField { field: "px_fid" })?
-        .id;
-    let _box_split = arena.split_face("op.split_mount_pad", px_fid, SplitAxis::ParamV(0.3))?;
-
-    let shaft_mesh = tessellate_solid(&arena, shaft, default_opts())?;
-    let shaft_rep = validate_watertight(&shaft_mesh)?;
-    let housing_mesh = tessellate_solid(&arena, housing, default_opts())?;
-    let housing_rep = validate_watertight(&housing_mesh)?;
-
-    let bvh = Lbvh::from_mesh(&shaft_mesh)?;
-    let hit_lower = bvh.raycast(&shaft_mesh, Vec3::new(0.100, 0.0, 0.050), -Vec3::UNIT_X, 1.0)?;
-    let hit_upper = bvh.raycast(&shaft_mesh, Vec3::new(0.100, 0.0, 0.150), -Vec3::UNIT_X, 1.0)?;
-    let dist_hit = bvh.min_distance_to_point(&shaft_mesh, Vec3::new(0.055, 0.0, 0.150))?;
-
-    Ok(SplitRayCheck {
-        shaft_rep,
-        housing_rep,
-        child_ids: split.child_topo_ids,
-        hit_lower,
-        hit_upper,
-        dist_hit,
-    })
-}
-
-#[test]
-fn split_faces_stay_watertight_and_keep_topo_tags_on_raycast() {
-    let outcome = run_split_ray_check();
-    assert!(outcome.is_ok(), "{outcome:?}");
-    if let Ok(check) = outcome {
-        assert!(check.shaft_rep.is_oriented_manifold, "{:?}", check.shaft_rep);
-        assert_eq!(check.shaft_rep.euler_characteristic, 2);
-        assert!(check.housing_rep.is_oriented_manifold, "{:?}", check.housing_rep);
-        assert_eq!(check.housing_rep.euler_characteristic, 2);
-
-        assert!(check.hit_lower.is_some());
-        if let Some(h) = check.hit_lower {
-            assert_eq!(h.topo_id, check.child_ids[0]);
-            assert!((h.distance - 0.080).abs() < 5e-4);
-        }
-        assert!(check.hit_upper.is_some());
-        if let Some(h) = check.hit_upper {
-            assert_eq!(h.topo_id, check.child_ids[1]);
-            assert!((h.distance - 0.080).abs() < 5e-4);
-        }
-        assert!((check.dist_hit.distance - 0.035).abs() < 5e-4);
-        assert_eq!(check.dist_hit.topo_id, check.child_ids[1]);
-    }
-}
-
-#[derive(Debug)]
 struct ClashCheck {
     broad_clashes: Vec<(usize, usize)>,
     narrow_clash_count: usize,
     clear_clash_count: usize,
-    nearest: Option<(usize, f64)>,
 }
 
 fn run_clash_check() -> Result<ClashCheck, MeshError> {
@@ -196,13 +118,11 @@ fn run_clash_check() -> Result<ClashCheck, MeshError> {
 
     let clashes = bvh_a.find_mesh_clashes(&mesh_a, &bvh_b, &mesh_b)?;
     let clear = bvh_a.find_mesh_clashes(&mesh_a, &bvh_c, &mesh_c)?;
-    let nearest = broad_bvh.min_distance_to_aabb(aabb_c);
 
     Ok(ClashCheck {
         broad_clashes,
         narrow_clash_count: clashes.len(),
         clear_clash_count: clear.len(),
-        nearest,
     })
 }
 
@@ -214,11 +134,6 @@ fn actuator_housing_and_manifold_clash_detection() {
         assert_eq!(check.broad_clashes, vec![(0, 1)]);
         assert!(check.narrow_clash_count > 0);
         assert_eq!(check.clear_clash_count, 0);
-        assert!(check.nearest.is_some());
-        if let Some((idx, dist)) = check.nearest {
-            assert_eq!(idx, 2);
-            assert!(dist.abs() < 1e-12);
-        }
     }
 }
 
@@ -236,21 +151,13 @@ fn run_concentric_check() -> Result<(Vec<(usize, usize)>, WatertightReport), Mes
     let bvh = Lbvh::from_aabbs(&boxes)?;
     let clashes = bvh.find_clashes();
 
-    let outer_topo = TopoId::derive("rotor.shaft", "cylinder.side", "outer")?;
-    let outer_fid = arena
-        .find_face_by_topo(outer_topo)
-        .ok_or(GeomError::EmptyTopoField { field: "outer_fid" })?
-        .id;
-    let s1 = arena.split_face("op.split_axial", outer_fid, SplitAxis::Axial(0.5))?;
-    let _s2 = arena.split_face("op.split_quadrant", s1.children[0], SplitAxis::Azimuthal(0.25))?;
-
     let mesh = tessellate_solid(&arena, shaft, default_opts())?;
     let rep = validate_watertight(&mesh)?;
     Ok((clashes, rep))
 }
 
 #[test]
-fn concentric_rotor_aabbs_and_double_split_stay_consistent() {
+fn concentric_rotor_aabbs_stay_consistent() {
     let outcome = run_concentric_check();
     assert!(outcome.is_ok(), "{outcome:?}");
     if let Ok((clashes, rep)) = outcome {

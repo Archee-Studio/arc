@@ -1,5 +1,3 @@
-pub mod name;
-
 use std::fmt;
 
 use arc_sys::io::hash::{FramedHasher, hex_encode};
@@ -37,25 +35,6 @@ impl TopoId {
         let mut hasher = FramedHasher::new();
         hash_field(&mut hasher, TOPO_DOMAIN.as_bytes())?;
         hash_field(&mut hasher, b"root")?;
-        hash_field(&mut hasher, op_ir_id.as_bytes())?;
-        hash_field(&mut hasher, semantic_tag.as_bytes())?;
-        hash_field(&mut hasher, split_discriminator.as_bytes())?;
-        Ok(Self(hasher.finalize_bytes()))
-    }
-
-    pub fn derive_child(
-        parent: Self,
-        op_ir_id: &str,
-        semantic_tag: &str,
-        split_discriminator: &str,
-    ) -> Result<Self, GeomError> {
-        validate_field("op_ir_id", op_ir_id)?;
-        validate_field("semantic_tag", semantic_tag)?;
-        validate_field("split_discriminator", split_discriminator)?;
-        let mut hasher = FramedHasher::new();
-        hash_field(&mut hasher, TOPO_DOMAIN.as_bytes())?;
-        hash_field(&mut hasher, b"split")?;
-        hash_field(&mut hasher, parent.as_bytes())?;
         hash_field(&mut hasher, op_ir_id.as_bytes())?;
         hash_field(&mut hasher, semantic_tag.as_bytes())?;
         hash_field(&mut hasher, split_discriminator.as_bytes())?;
@@ -99,24 +78,6 @@ impl TopoLineage {
             semantic_tag: semantic_tag.to_owned(),
             split_discriminator: split_discriminator.to_owned(),
             generation: 0,
-        })
-    }
-
-    pub fn split_child(
-        &self,
-        op_ir_id: &str,
-        semantic_tag: &str,
-        split_discriminator: &str,
-    ) -> Result<Self, GeomError> {
-        let id = TopoId::derive_child(self.id, op_ir_id, semantic_tag, split_discriminator)?;
-        let generation = self.generation.checked_add(1).ok_or(GeomError::IndexOverflow)?;
-        Ok(Self {
-            id,
-            parent: Some(self.id),
-            op_ir_id: op_ir_id.to_owned(),
-            semantic_tag: semantic_tag.to_owned(),
-            split_discriminator: split_discriminator.to_owned(),
-            generation,
         })
     }
 }
