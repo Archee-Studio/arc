@@ -3,7 +3,9 @@ use std::collections::{HashMap, HashSet};
 use crate::value::Value;
 
 use super::Placer;
+use super::fields::NUMBERS;
 use super::types::{Found, Join, Wrong, join_option};
+use super::way::Way;
 
 fn named(raw: &str) -> Option<&str> {
     raw.split('.').next().filter(|name| !name.is_empty())
@@ -79,6 +81,14 @@ impl Placer<'_> {
                 if !has_other_join {
                     pending.extend(join.targets.iter().filter_map(|raw| named(raw)));
                 }
+                continue;
+            }
+            let none = |(name, value): (&String, &Value)| {
+                let place = NUMBERS.contains(&name.as_str()) || Way::named(name).is_some();
+                place && matches!(value, Value::List(items) if items.is_empty())
+            };
+            if join.options.iter().any(none) {
+                pending.extend(join.targets.iter().filter_map(|raw| named(raw)));
                 continue;
             }
             let Some(val) = join_option(join, "count") else {

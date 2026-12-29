@@ -88,3 +88,10 @@ fn metal_joined_on_a_part_belongs_to_that_part() -> Result<(), String> {
     assert_eq!(back(&cover)?, cover);
     Ok(())
 }
+
+#[test]
+fn an_empty_list_of_places_places_none() -> Result<(), String> {
+    let bare = made("bracket.arcl", ("[15 mm, 65 mm]", "[]"))?;
+    assert_eq!((leaves(&bare, ".dowel"), leaves(&bare, ".base")), (0, 1));
+    Ok(())
+}
