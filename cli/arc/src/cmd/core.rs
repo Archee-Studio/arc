@@ -63,7 +63,7 @@ pub fn cmd_new(
         let src = if lib {
             "pub type wall_thickness = length\n\npub fn hoop_ratio(p: pressure, r: length, t: length) -> pressure {\n    p * r / t\n}\n".to_owned()
         } else {
-            "pub part Housing(\n    wall: length = 4 mm per given(\"initial wall target\"),\n    outer_dia: length = 80 mm per given(\"envelope limit\"),\n) {\n    require wall >= 2 mm, \"minimum wall thickness\"\n    require outer_dia > 2 * wall, \"positive inner bore\"\n}\n".to_owned()
+            "pub part Housing(\n    wall: length = 4 mm,\n    outer_dia: length = 80 mm,\n) {\n    require wall >= 2 mm, \"minimum wall thickness\"\n    require outer_dia > 2 * wall, \"positive inner bore\"\n}\n".to_owned()
         };
         fs.write_atomic(&src_path, src.as_bytes())?;
         created.push(src_path);

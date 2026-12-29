@@ -4,7 +4,7 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 
 ## Checks
 
-- A pass is not an engineer's signature. Look at the drawing, and at every value marked `per assumed`.
+- A pass is not an engineer's signature. Look at the drawing, and at the numbers without a source that `arc show FILE` lists.
 - `arc check` reads types and units but does not work the numbers out. A rule that is broken shows in `arc build`.
 - `arc test --fea` knows one steady case per part: no bolts pressed together, no contact between parts, no fatigue. A `require` cannot read its answer yet.
 - A size with a fit counts as its nominal size in a rule. It has no `.min` and `.max`.

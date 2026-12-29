@@ -67,7 +67,7 @@ pub fn chain_working_tension(power: Power, velocity: Velocity) -> Force require 
 
 pub fn chain_tensile_sf(code: ChainCode, tension: Force) -> Ratio require tension > 0 N, "positive chain working tension" require result > 0 { chain_min_tensile(code) / tension }
 
-pub part RollerChainDrive(code: ChainCode = .C08B per "ISO 606:2015#4", z1: Count = 19 per "ISO 606:2015#4", z2: Count = 38 per "ISO 606:2015#4", center_dist: Length = 400 mm per "ISO 606:2015#4", power_in: Power = 4.0 kW per given("transmitted drive power"), omega1: AngularVelocity = 960 rpm per given("driver sprocket speed"), min_sf: Ratio = 7.0 per "ISO 606:2015#4") require z1 >= 17 && z2 >= z1, "driver needs at least 17 teeth and ratio >= 1" require center_dist > 0 mm && power_in > 0 W && min_sf >= 5.0, "valid center distance, power, and safety factor" {
+pub part RollerChainDrive(code: ChainCode = .C08B per "ISO 606:2015#4", z1: Count = 19 per "ISO 606:2015#4", z2: Count = 38 per "ISO 606:2015#4", center_dist: Length = 400 mm per "ISO 606:2015#4", power_in: Power = 4.0 kW, omega1: AngularVelocity = 960 rpm, min_sf: Ratio = 7.0 per "ISO 606:2015#4") require z1 >= 17 && z2 >= z1, "driver needs at least 17 teeth and ratio >= 1" require center_dist > 0 mm && power_in > 0 W && min_sf >= 5.0, "valid center distance, power, and safety factor" {
     let p: Length = chain_pitch(code)
     let d1: Length = sprocket_pitch_dia(code, z1)
     let d2: Length = sprocket_pitch_dia(code, z2)

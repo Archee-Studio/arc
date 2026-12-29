@@ -10,7 +10,7 @@ fn write_file(fs: &mut MemFs, path: &str, content: &str) {
     assert!(fs.write_atomic(path, content.as_bytes()).is_ok());
 }
 
-const REV_A: &str = r#"pub part Housing(wall: Length = 12 mm per given("envelope")) {
+const REV_A: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.05 mm per "ISO 286-2:2010#Table-1"
@@ -23,7 +23,7 @@ pub part Fastener() {
 }
 "#;
 
-const REV_B_TIGHTENED: &str = r#"pub part Housing(wall: Length = 12 mm per given("envelope")) {
+const REV_B_TIGHTENED: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.02 mm per "ISO 286-2:2010#Table-1"
@@ -36,7 +36,7 @@ pub part Fastener() {
 }
 "#;
 
-const REV_B_LOOSENED: &str = r#"pub part Housing(wall: Length = 12 mm per given("envelope")) {
+const REV_B_LOOSENED: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.10 mm per "ISO 286-2:2010#Table-1"
@@ -49,7 +49,7 @@ pub part Fastener() {
 }
 "#;
 
-const REV_B_REMOVED_PART: &str = r#"pub part Housing(wall: Length = 12 mm per given("envelope")) {
+const REV_B_REMOVED_PART: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.05 mm per "ISO 286-2:2010#Table-1"
@@ -57,7 +57,7 @@ const REV_B_REMOVED_PART: &str = r#"pub part Housing(wall: Length = 12 mm per gi
 }
 "#;
 
-const REV_B_ADDED_PART: &str = r#"pub part Housing(wall: Length = 12 mm per given("envelope")) {
+const REV_B_ADDED_PART: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.05 mm per "ISO 286-2:2010#Table-1"
@@ -80,11 +80,11 @@ const DOSSIER_MODEL: &str = r#"pub part SealRing() {
     let mass = 0.15 kg
 }
 
-pub part ValveBody(p: Pressure = 10 MPa per given("customer spec")) {
+pub part ValveBody(p: Pressure = 10 MPa per "customer spec") {
     let material = "Al6061-T6"
     let mass = 3.2 kg
     let bore = 40 mm +- 0.05 mm per "ISO 286-2:2010#Table-1"
-    let allowance = 2 mm per assumed("initial sizing margin")
+    let allowance = 2 mm per "initial sizing margin"
     let seal = SealRing()
     require p > 0 MPa per "ASME B31-3:2022#304.1", "positive operating pressure"
     require allowance > 5 mm, "conservative allowance check"
@@ -249,7 +249,6 @@ fn build_emit_typst_dossier_populates_model_and_disclosures() {
     assert!(typ.contains("SealRing"), "{typ}");
     assert!(typ.contains("Al6061-T6"), "{typ}");
     assert!(typ.contains("not\\_checked"), "{typ}");
-    assert!(typ.contains("unsettled assumption"), "{typ}");
 }
 
 #[test]
@@ -277,7 +276,6 @@ fn build_emit_latex_dossier_populates_model_and_disclosures() {
     assert!(tex.contains("\\section{Bill of Materials}"), "{tex}");
     assert!(tex.contains("SealRing"), "{tex}");
     assert!(tex.contains("not\\_checked"), "{tex}");
-    assert!(tex.contains("unsettled assumption"), "{tex}");
 }
 
 #[test]

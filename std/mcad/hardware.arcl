@@ -115,7 +115,7 @@ pub fn cap_flange_od(bearing_od: Length) -> Length require bearing_od > 0 mm, "p
 }
 
 /// Lifting eyebolt forged from C15E steel (DIN 580 / ISO 3266 / GOST 4751-73, T2 table 18-3a).
-pub part LiftingEyebolt(size: EyeboltSize = .M12 per "DIN 580:2010#4", thread_len: Length = 20.5 mm per "DIN 580:2010#4", load_force: Force = 2.5 kN per given("axial hoist load"), safety_factor: Ratio = 1.0 per given("additional rigging factor"), sling_angle: Angle = 0 deg per given("angle from vertical axis")) require thread_len > 0 mm && load_force >= 0 kN && safety_factor >= 1.0, "valid eyebolt load inputs" require sling_angle >= 0 deg && sling_angle <= 45 deg, "DIN 580 limits sling angle to 45 degrees" {
+pub part LiftingEyebolt(size: EyeboltSize = .M12 per "DIN 580:2010#4", thread_len: Length = 20.5 mm per "DIN 580:2010#4", load_force: Force = 2.5 kN, safety_factor: Ratio = 1.0, sling_angle: Angle = 0 deg) require thread_len > 0 mm && load_force >= 0 kN && safety_factor >= 1.0, "valid eyebolt load inputs" require sling_angle >= 0 deg && sling_angle <= 45 deg, "DIN 580 limits sling angle to 45 degrees" {
     let d: Length = eyebolt_thread_d(size)
     let d1: Length = eyebolt_ring_od(size)
     let d2: Length = eyebolt_ring_id(size)
@@ -130,7 +130,7 @@ pub part LiftingEyebolt(size: EyeboltSize = .M12 per "DIN 580:2010#4", thread_le
 }
 
 /// Flanged bearing end cover, closed/blind or open/through-shaft (T2 table 18-2 / VOHOP 17.3a).
-pub part BearingCap(kind: BearingCoverKind = .Open per "ARC REDUCER-1:2026#cover-fasteners", bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", shaft_d: Length = 35 mm per given("shaft diameter passing through open cap"), flange_t: Length = 10 mm per "ARC REDUCER-1:2026#cover-fasteners", pilot_len: Length = 8 mm per "ARC REDUCER-1:2026#cover-fasteners", wall_t: Length = 7 mm per "ARC REDUCER-1:2026#cover-fasteners", seal_od: Length = 55 mm per "DIN 3760:1976#4") require bearing_od >= 30 mm && flange_t > 0 mm && pilot_len > 0 mm && wall_t > 0 mm, "positive bearing cap dimensions" {
+pub part BearingCap(kind: BearingCoverKind = .Open per "ARC REDUCER-1:2026#cover-fasteners", bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", shaft_d: Length = 35 mm, flange_t: Length = 10 mm per "ARC REDUCER-1:2026#cover-fasteners", pilot_len: Length = 8 mm per "ARC REDUCER-1:2026#cover-fasteners", wall_t: Length = 7 mm per "ARC REDUCER-1:2026#cover-fasteners", seal_od: Length = 55 mm per "DIN 3760:1976#4") require bearing_od >= 30 mm && flange_t > 0 mm && pilot_len > 0 mm && wall_t > 0 mm, "positive bearing cap dimensions" {
     let bolt_d: Length = cap_bolt_d(bearing_od)
     let bolt_n: Count = cap_bolt_count(bearing_od)
     let pcd: Length = cap_bolt_pcd(bearing_od)
@@ -145,7 +145,7 @@ pub part BearingCap(kind: BearingCoverKind = .Open per "ARC REDUCER-1:2026#cover
 }
 
 /// Flanged bearing housing sleeve or cup cartridge (`coc lot`, T2 table 15-14 / VOHOP).
-pub part BearingSleeve(bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", sleeve_od: Length = 100 mm @ h6 per "ISO 286-2:2010#Table-1", flange_od: Length = 136 mm per "ARC REDUCER-1:2026#bearing-sleeve", sleeve_len: Length = 52 mm per given("bearing cartridge axial length"), flange_t: Length = 12 mm per "ARC REDUCER-1:2026#bearing-sleeve", bolt_count: Count = 6 per "ARC REDUCER-1:2026#bearing-sleeve") require bearing_od > 0 mm && sleeve_len > flange_t && flange_t > 0 mm && bolt_count >= 4, "valid bearing sleeve envelope" {
+pub part BearingSleeve(bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", sleeve_od: Length = 100 mm @ h6 per "ISO 286-2:2010#Table-1", flange_od: Length = 136 mm per "ARC REDUCER-1:2026#bearing-sleeve", sleeve_len: Length = 52 mm, flange_t: Length = 12 mm per "ARC REDUCER-1:2026#bearing-sleeve", bolt_count: Count = 6 per "ARC REDUCER-1:2026#bearing-sleeve") require bearing_od > 0 mm && sleeve_len > flange_t && flange_t > 0 mm && bolt_count >= 4, "valid bearing sleeve envelope" {
     let wall_t: Length = 0.5 * (sleeve_od - bearing_od)
     let bolt_pcd: Length = 0.5 * (sleeve_od + flange_od)
     let flange_margin: Length = 0.5 * (flange_od - sleeve_od)
@@ -155,7 +155,7 @@ pub part BearingSleeve(bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table
 }
 
 /// Axial shaft-end retaining plate with one screw, two screws, or lock-wire retention (TCVN 1890-76 / DIN 5406).
-pub part ShaftEndPlate(kind: ShaftEndPlateKind = .DoubleScrew per "TCVN 1890:1976#4", shaft_d: Length = 40 mm @ h6 per "ISO 286-2:2010#Table-1", plate_od: Length = 54 mm per "TCVN 1890:1976#4", plate_t: Length = 6 mm per "TCVN 1890:1976#4", screw_d: Length = 8 mm per "ISO 4017:2022#4", axial_load: Force = 2.0 kN per given("axial retention load"), allow_bearing: Stress = 120 MPa per given("plate bearing stress limit")) require shaft_d >= 12 mm && plate_od > shaft_d && plate_t > 0 mm && screw_d > 0 mm && axial_load >= 0 kN, "valid shaft end plate geometry" {
+pub part ShaftEndPlate(kind: ShaftEndPlateKind = .DoubleScrew per "TCVN 1890:1976#4", shaft_d: Length = 40 mm @ h6 per "ISO 286-2:2010#Table-1", plate_od: Length = 54 mm per "TCVN 1890:1976#4", plate_t: Length = 6 mm per "TCVN 1890:1976#4", screw_d: Length = 8 mm per "ISO 4017:2022#4", axial_load: Force = 2.0 kN, allow_bearing: Stress = 120 MPa) require shaft_d >= 12 mm && plate_od > shaft_d && plate_t > 0 mm && screw_d > 0 mm && axial_load >= 0 kN, "valid shaft end plate geometry" {
     let screw_count: Count = match kind {
         .SingleScrew => 1
         .DoubleScrew => 2

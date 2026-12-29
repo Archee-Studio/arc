@@ -1,10 +1,8 @@
 use std::fmt::Write as _;
 
 use arc_compiler::eval::{EvalConfig, Program, run_test};
-use arc_compiler::lint::{LintConfig, lint_named_file};
 use arc_compiler::syntax::{File, ItemKind, parse};
 use arc_sys::fs::Fs;
-use arc_sys::io::Severity;
 
 use crate::args::{GlobalOpts, TestArgs};
 use crate::cmd::prove::{PropRow, prove_prop, props};
@@ -29,7 +27,6 @@ struct Run {
     tests: Vec<TestRow>,
     proofs: Vec<PropRow>,
     lean_files: Vec<String>,
-    assumption_errors: Vec<String>,
     checks: Vec<(String, &'static str, Tally)>,
     geometry: Vec<String>,
     errs: String,
@@ -41,7 +38,6 @@ impl Run {
         self.broken
             || self.tests.iter().any(|t| !t.ok)
             || self.proofs.iter().any(|p| p.outcome == "counterexample")
-            || !self.assumption_errors.is_empty()
     }
 
     fn sampled_ok(&self, p: &PropRow) -> bool {
@@ -117,15 +113,6 @@ impl Run {
             return Ok(());
         }
         self.run_tests(fs, file, &parsed.file, args);
-        if args.strict_assumptions {
-            for f in &lint_named_file(file, &source, &LintConfig::strict_release()).findings {
-                if f.diagnostic.severity == Severity::Error {
-                    let text = format!("{file}: error[{}]: {}", f.rule.code(), f.diagnostic.message);
-                    let _w = writeln!(&mut self.errs, "{text}");
-                    self.assumption_errors.push(text);
-                }
-            }
-        }
         for p in props(&parsed.file) {
             if args.fail_fast && self.failed_now() {
                 break;
@@ -221,7 +208,7 @@ fn line(out: &mut String, label: &str, name: &str, reason: &str) {
 
 fn report(run: &Run, files: &[String], args: &TestArgs, global: &GlobalOpts) -> CliOutput {
     let (passed, failed, not_run) = run.counts();
-    let any_fail = failed > 0 || run.broken || !run.assumption_errors.is_empty();
+    let any_fail = failed > 0 || run.broken;
     let code = if any_fail { EXIT_FAIL } else { 0 };
     let token = args.replay.clone().unwrap_or_else(|| format!("seed:{}", args.seed));
     if global.format == OutputFormat::Json {
@@ -283,10 +270,9 @@ fn report_json(run: &Run, files: usize, token: &str, any_fail: bool) -> String {
         format!("{{\"file\":{},\"check\":{},\"status\":{},\"reason\":{}}}", json_escape(file), json_escape(check), json_escape(label), json_escape(why))
     }));
     let lean = list(run.lean_files.iter().map(|p| json_escape(p)));
-    let assumptions = list(run.assumption_errors.iter().map(|m| json_escape(m)));
     let geometry = list(run.geometry.iter().map(|g| g.trim().to_owned()));
     format!(
-        "{{\"ok\":{},\"files\":{files},\"passed\":{passed},\"failed\":{failed},\"not_run\":{not_run},\"replay\":{},\"tests\":[{tests}],\"proofs\":[{proofs}],\"checks\":[{checks}],\"lean_files\":[{lean}],\"assumption_errors\":[{assumptions}],\"geometry\":[{geometry}]}}\n",
+        "{{\"ok\":{},\"files\":{files},\"passed\":{passed},\"failed\":{failed},\"not_run\":{not_run},\"replay\":{},\"tests\":[{tests}],\"proofs\":[{proofs}],\"checks\":[{checks}],\"lean_files\":[{lean}],\"geometry\":[{geometry}]}}\n",
         !any_fail,
         json_escape(token),
     )

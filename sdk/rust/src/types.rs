@@ -46,7 +46,7 @@ pub struct MapOutput {
     pub module_docs: Vec<String>,
     pub parts: Vec<String>,
     pub ports: Vec<String>,
-    pub assumptions: Vec<String>,
+    pub unsourced: Vec<String>,
     pub norm_refs: Vec<String>,
 }
 

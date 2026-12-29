@@ -145,7 +145,7 @@ pub fn nut_engaged_threads(height: Length, pitch: Length) -> Ratio require heigh
 
 pub fn nut_bearing_stress(clamp_force: Force, size: NutSize) -> Stress require clamp_force >= 0 N, "clamp force must be non-negative" require result >= 0 MPa { clamp_force / nut_bearing_area(size) }
 
-pub part HexNut(size: NutSize = .M10 per "ISO 4032:2023#4", clamp_force: Force = 22 kN per given("design clamp load"), allow_bearing: Stress = 350 MPa per "ISO 4032:2023#4") require clamp_force >= 0 N, "clamp force must be non-negative" {
+pub part HexNut(size: NutSize = .M10 per "ISO 4032:2023#4", clamp_force: Force = 22 kN, allow_bearing: Stress = 350 MPa per "ISO 4032:2023#4") require clamp_force >= 0 N, "clamp force must be non-negative" {
     let d: Length = nut_nominal_dia(size)
     let p: Length = nut_pitch(size)
     let s: Length = nut_across_flats(size)
@@ -162,7 +162,7 @@ pub part HexNut(size: NutSize = .M10 per "ISO 4032:2023#4", clamp_force: Force =
     require sigma_b <= allow_bearing per "ISO 4032:2023#4", "washer face bearing pressure within limit"
 }
 
-pub part JamNut(size: NutSize = .M10 per "DIN 439:1987#4", lock_force: Force = 10 kN per given("jam locking preload"), allow_bearing: Stress = 350 MPa per "ISO 4032:2023#4") require lock_force >= 0 N, "lock force must be non-negative" {
+pub part JamNut(size: NutSize = .M10 per "DIN 439:1987#4", lock_force: Force = 10 kN, allow_bearing: Stress = 350 MPa per "ISO 4032:2023#4") require lock_force >= 0 N, "lock force must be non-negative" {
     let d: Length = nut_nominal_dia(size)
     let p: Length = nut_pitch(size)
     let s: Length = nut_across_flats(size)

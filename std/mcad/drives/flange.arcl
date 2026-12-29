@@ -242,7 +242,7 @@ pub fn flange_gasket_seating_stress(dn: FlangeDN, total_clamp: Force) -> Stress 
 
 pub fn flange_residual_gasket_stress(dn: FlangeDN, total_clamp: Force, test_pressure: Pressure) -> Stress require total_clamp >= 0 N && test_pressure >= 0 bar, "non-negative clamp force and test pressure" { (total_clamp - flange_hydro_thrust(dn, test_pressure)) / flange_gasket_area(dn) }
 
-pub part PipeFlange(dn: FlangeDN = .DN80 per "ISO 7005-1:2011#5", pn: FlangePN = .PN16 per "ISO 7005-1:2011#5", work_pressure: Pressure = 12 bar per given("operating line pressure"), bolt_preload_each: Force = 28 kN per given("preload per flange bolt"), min_seating_stress: Stress = 12 MPa per "ISO 7005-1:2011#5", hydro_factor: Ratio = 1.5 per "ISO 7005-1:2011#5") require work_pressure > 0 bar && bolt_preload_each > 0 N && hydro_factor >= 1.5, "positive operating pressure, preload, and hydro factor" {
+pub part PipeFlange(dn: FlangeDN = .DN80 per "ISO 7005-1:2011#5", pn: FlangePN = .PN16 per "ISO 7005-1:2011#5", work_pressure: Pressure = 12 bar, bolt_preload_each: Force = 28 kN, min_seating_stress: Stress = 12 MPa per "ISO 7005-1:2011#5", hydro_factor: Ratio = 1.5 per "ISO 7005-1:2011#5") require work_pressure > 0 bar && bolt_preload_each > 0 N && hydro_factor >= 1.5, "positive operating pressure, preload, and hydro factor" {
     let bore: Length = flange_dn_mm(dn)
     let p_rated: Pressure = flange_pn_pressure(pn)
     let od: Length = flange_od(dn, pn)

@@ -38,10 +38,10 @@ pub port Rotational {
 
 /// First-stage axial inducer for LOX suction feed.
 pub part Inducer(
-    flow: MassFlow = 42 kg/s per given("engine cycle deck"),
+    flow: MassFlow = 42 kg/s per "engine cycle deck",
     p_in: Pressure = 0.45 MPa per "NASA-STD-5012B:2019#4.2",
     p_out: Pressure = 2.1 MPa per "NASA-STD-5012B:2019#4.2",
-    speed: AngularVelocity = 3351 rad/s per given("shaft spec"),
+    speed: AngularVelocity = 3351 rad/s per "shaft spec",
 ) needs { CryoLOX } {
     port suction: Duct
     port discharge: Duct
@@ -50,7 +50,7 @@ pub part Inducer(
 }
 
 pub part ShaftSealAssembly(
-    delta_p: Pressure = 14 MPa per assumed("purge barrier differential"),
+    delta_p: Pressure = 14 MPa per "ISO 286-2#Table-1",
 ) needs { CryoLOX } {
     port shaft_port: Rotational
     require delta_p > 0 MPa, "positive delta_p"
@@ -120,14 +120,14 @@ class TestArcSdk(unittest.TestCase):
         pump_lint = self.client.lint([PUMP_REL], strict_release=True)
         self.assertFalse(pump_lint.ok)
         self.assertGreater(pump_lint.errors, 0)
-        self.assertTrue(any(f.rule == "ARC-L002" for f in pump_lint.findings))
+        self.assertTrue(any(f.rule == "ARC-L003" for f in pump_lint.findings))
 
-        mapped = self.client.map([PUMP_REL], ports=True, assumptions=True, docs=False)
+        mapped = self.client.map([PUMP_REL], ports=True, docs=False)
         self.assertTrue(mapped.ok)
         self.assertEqual(len(mapped.files), 1)
         entry = mapped.files[0]
         self.assertIn("Inducer.suction:Duct", entry.ports)
-        self.assertIn("ShaftSealAssembly.delta_p", entry.assumptions)
+        self.assertTrue(entry.unsourced)
 
         shown = self.client.show("Inducer", PUMP_REL, sig=True, docs=True, provenance=True)
         self.assertTrue(shown.ok)
@@ -203,7 +203,7 @@ class TestArcSdk(unittest.TestCase):
             return (
                 "pub type ShellWall = Length require self >= 2.0 mm\n\n"
                 "pub part PressureShell(\n"
-                f"    wall: ShellWall = {wall_mm:.1f} mm per given(\"parametric sweep\"),\n"
+                f"    wall: ShellWall = {wall_mm:.1f} mm per \"parametric sweep\",\n"
                 ") {\n"
                 "    require wall >= 2.0 mm\n"
                 "}\n"

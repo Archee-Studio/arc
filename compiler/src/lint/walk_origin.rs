@@ -1,6 +1,6 @@
-use crate::provenance::parse_norm_ref;
+use crate::provenance::{cites_standard, parse_norm_ref};
 use crate::syntax::{
-    Expr, Origin, OriginKind, OriginTarget, Span as SyntaxSpan, TokenKind, lex,
+    Expr, Origin, OriginTarget, Span as SyntaxSpan, TokenKind, lex,
 };
 use arc_sys::io::Fix;
 
@@ -47,32 +47,21 @@ fn origin_string_spans(source: &str, origin_span: SyntaxSpan, in_brackets: bool)
 
 impl<'a> LintCtx<'a> {
     pub(crate) fn check_origin(&mut self, origin: &Origin) {
-        match origin.kind {
-            OriginKind::Assumed => {
-                self.emit(
-                    LintRuleId::UnsettledAssumption,
-                    origin.span,
-                    "unsettled `assumed` provenance must be replaced with `measured`, `given`, or `per` before release".to_owned(),
-                    None,
-                );
+        match &origin.target {
+            OriginTarget::Text(text) => {
+                let spans = origin_string_spans(self.source, origin.span, false);
+                let target_span = spans.first().copied().unwrap_or(origin.span);
+                let wrap_per = spans.is_empty();
+                self.check_norm_text(text, target_span, wrap_per);
             }
-            OriginKind::Per => match &origin.target {
-                OriginTarget::Text(text) => {
-                    let spans = origin_string_spans(self.source, origin.span, false);
-                    let target_span = spans.first().copied().unwrap_or(origin.span);
-                    let wrap_per = spans.is_empty();
-                    self.check_norm_text(text, target_span, wrap_per);
+            OriginTarget::MultiText(items) => {
+                let spans = origin_string_spans(self.source, origin.span, true);
+                for (idx, text) in items.iter().enumerate() {
+                    let target_span = spans.get(idx).copied().unwrap_or(origin.span);
+                    self.check_norm_text(text, target_span, false);
                 }
-                OriginTarget::MultiText(items) => {
-                    let spans = origin_string_spans(self.source, origin.span, true);
-                    for (idx, text) in items.iter().enumerate() {
-                        let target_span = spans.get(idx).copied().unwrap_or(origin.span);
-                        self.check_norm_text(text, target_span, false);
-                    }
-                }
-                OriginTarget::Expr(_) => {}
-            },
-            OriginKind::Given | OriginKind::Measured => {}
+            }
+            OriginTarget::Expr(_) => {}
         }
 
         if let OriginTarget::Expr(expr) = &origin.target {
@@ -87,6 +76,9 @@ impl<'a> LintCtx<'a> {
     }
 
     pub(crate) fn check_norm_text(&mut self, text: &str, span: SyntaxSpan, wrap_per: bool) {
+        if !cites_standard(text) && !parse_norm_ref(text).is_ok_and(|norm| norm.is_dated()) {
+            return;
+        }
         let prefix = if wrap_per { "per " } else { "" };
         match parse_norm_ref(text) {
             Ok(norm) if !norm.is_dated() => {

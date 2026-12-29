@@ -6,11 +6,11 @@
 | --- | --- | --- |
 | `arc new [PATH]` | makes a package | `--lib` `--workspace` `--name` |
 | `arc check [PATH...]` | reads types, units and lint rules | `--strict-release` `--explain CODE` `--fix` `--dry-run` `--ratchet FILE` `--package-check` |
-| `arc test [PATH...]` | runs tests and proofs. For one named file also clash, assembly order and motion | `--filter` `--seed` `--replay` `-x` `--strict-assumptions` `--export-lean DIR` `--clearance-mm` `--steps` `--max-bodies` `--fea` |
+| `arc test [PATH...]` | runs tests and proofs. For one named file also clash, assembly order and motion | `--filter` `--seed` `--replay` `-x` `--export-lean DIR` `--clearance-mm` `--steps` `--max-bodies` `--fea` |
 | `arc build [PATH]` | writes drawings, solids and lists | `--emit LIST` `-o DIR` `--release` `--into FILE` `--focus PART` `--drawing-backend builtin\|cadaver\|auto` |
 | `arc run [FILE]` | opens a 3D viewer with sliders on this computer | `--port` `--knobs DIR` |
 | `arc diff A B` | compares parts lists and tolerances | `--strict` |
-| `arc show` | maps a package, or explains one name | `--deps` `--ports` `--assumptions` `--outline` `--docs` `--sig` `--provenance` `--callers` |
+| `arc show` | maps a package, or explains one name | `--deps` `--ports` `--outline` `--docs` `--sig` `--provenance` `--callers` |
 | `arc fmt [PATH...]` | formats | `--check` |
 | `arc import FILE` | turns an outside file into `.arcl` | `-o` `--dry-run` `--report` |
 | `arc pkg` | `lock`, `why`, `info` | |

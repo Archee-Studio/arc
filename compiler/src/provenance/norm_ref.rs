@@ -237,6 +237,26 @@ fn split_code_and_edition(
     Ok((rest.to_owned(), None))
 }
 
+const STANDARD_BODIES: [&str; 22] = [
+    "AGMA", "ANSI", "API", "ARC", "ASME", "ASTM", "AWS", "BS", "DIN", "EN", "GB", "GB/T", "IEC",
+    "IPC", "ISO", "JIS", "NASA", "NASA-STD", "QCVN", "SAE", "TCVN", "VDI",
+];
+
+#[must_use]
+pub fn cites_standard(text: &str) -> bool {
+    let first = text.split_whitespace().next().unwrap_or_default();
+    STANDARD_BODIES.iter().any(|body| {
+        let Some(head) = first.get(..body.len()) else {
+            return false;
+        };
+        let tail = first.get(body.len()..).unwrap_or_default();
+        head.eq_ignore_ascii_case(body)
+            && (tail.is_empty()
+                || tail.starts_with('/')
+                || tail.strip_prefix('-').is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit())))
+    })
+}
+
 pub fn parse_norm_ref(input: &str) -> Result<NormRef, ProvenanceError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {

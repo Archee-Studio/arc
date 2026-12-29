@@ -4,7 +4,7 @@ use super::{TOOLS, Takes, base64};
 use crate::args::{help_verb, parse_cli};
 use crate::mcp::json::JsonVal;
 
-const MAP: [&str; 3] = ["deps", "assumptions", "outline"];
+const MAP: [&str; 2] = ["deps", "outline"];
 
 #[test]
 fn a_tool_takes_the_flags_of_its_command_and_no_other() {

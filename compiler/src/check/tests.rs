@@ -320,13 +320,13 @@ fn rejects_unguarded_and_non_decreasing_recursive_parts() {
 #[test]
 fn rejects_invalid_per_citation_and_unknown_needs_trait() {
     let bad_per = r#"pub part shaft_spec() {
-    let tol: length = 0.05 mm per "INVALID"
+    let tol: length = 0.05 mm per "ISO INVALID"
 }
 "#;
     let err = compile_unit("bad_per", SemVer::new(0, 1, 0), &[("p.arcl", bad_per)]);
     assert!(matches!(
         err,
-        Err(CheckError::InvalidNormRef { ref citation, .. }) if citation == "INVALID"
+        Err(CheckError::InvalidNormRef { ref citation, .. }) if citation == "ISO INVALID"
     ));
 
     let bad_trait = r#"pub part valve() needs { MissingFluidEnv } {

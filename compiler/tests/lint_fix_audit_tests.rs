@@ -1,4 +1,4 @@
-use arc_compiler::lint::{RewriteError, pin_norm_edition, rename_ident_tokens, settle_assumption};
+use arc_compiler::lint::{RewriteError, pin_norm_edition, rename_ident_tokens};
 
 const ALL_WORDS: [&str; 24] = [
     "use",
@@ -120,48 +120,9 @@ pub part PinSpec(x: Pressure) per "ISO 286-2#Table-10" {
 }
 
 #[test]
-fn settle_assumption_covers_nested_if_decls_contracts_and_tolerance() {
-    let src = r#"pub part SettleAll(p_param: Pressure = 1 MPa per assumed("param")) {
-    let p_let: Pressure = p_param per assumed("let")
-    if p_let > 0 MPa {
-        let p_then: Pressure = 2 MPa per assumed("then")
-        require p_then > 0 MPa
-    } else {
-        let p_else: Pressure = 3 MPa per assumed("else")
-        require p_else > 0 MPa
-    }
-}
-pub fn inv_item(x: Pressure) -> Bool per assumed("inv") { x > 0 MPa }
-test "prop_item" (x: Pressure in 1 MPa..2 MPa) per assumed("prop") { x > 0 MPa }
-pub part spec_item(x: Pressure) per assumed("spec") {
-    require x > 0 MPa, "s"
-}
-"#;
-    let mut cur = src.to_owned();
-    for name in [
-        "p_param",
-        "p_let",
-        "p_then",
-        "p_else",
-        "inv_item",
-        "prop_item",
-        "spec_item",
-    ] {
-        let out = settle_assumption(&cur, name, "per measured(\"lab test\")");
-        let Ok(out) = out else {
-            unreachable!("settle_assumption failed for {name}: {out:?}");
-        };
-        assert_eq!(out.edit_count, 1, "edit count for {name}");
-        assert_eq!(out.reparse_errors, 0, "reparse errors for {name}");
-        cur = out.rewritten;
-    }
-    assert!(!cur.contains("assumed("));
-}
-
-#[test]
 fn rename_skips_anchors_and_pin_norm_handles_multi_citation() {
     let src = r#"pub type bar = 100 kPa
-pub part MultiAndAnchor(top: Length = 10 mm, p_guess: Pressure = 100 kPa per assumed("est")) {
+pub part MultiAndAnchor(top: Length = 10 mm, p_guess: Pressure = 100 kPa per "est") {
     let base = top#top
     port a: Duct(100 kPa, 1 kg/s, 300 K)
     port b: Duct(100 kPa, 1 kg/s, 300 K)
@@ -172,7 +133,7 @@ pub part MultiAndAnchor(top: Length = 10 mm, p_guess: Pressure = 100 kPa per ass
     require s == c && p_guess > 0 kPa
     join a, b on base { offset = top }
     if top > 0 mm {
-        let local_p: Pressure = 5 kPa per assumed("inner")
+        let local_p: Pressure = 5 kPa per "inner"
         require local_p > 0 kPa
     }
 }
@@ -198,26 +159,10 @@ pub part MultiAndAnchor(top: Length = 10 mm, p_guess: Pressure = 100 kPa per ass
             .rewritten
             .contains("per [\"ISO 286-2:2010#Table-1\", \"ISO 286-2:2010#Table-2\"]")
     );
-
-    let settled = settle_assumption(
-        &pinned.rewritten,
-        "local_p",
-        "per [\"ISO 286-2:2010#Table-1\", \"TCVN 5575:2012#7.4.1\"]",
-    );
-    let Ok(settled) = settled else {
-        unreachable!("settle multi failed: {settled:?}");
-    };
-    assert_eq!(settled.edit_count, 1);
-    assert_eq!(settled.reparse_errors, 0);
-    assert!(
-        settled
-            .rewritten
-            .contains("per [\"ISO 286-2:2010#Table-1\", \"TCVN 5575:2012#7.4.1\"]")
-    );
 }
 
 #[test]
-fn pin_norm_and_settle_visit_grouped_join_placed_and_factored_unit() {
+fn pin_norm_visits_grouped_join_placed_and_factored_unit() {
     let src = r#"//! Ergo rewrite module.
 pub part ErgoRewrite() {
     let a = [1, 2] mm
@@ -231,7 +176,7 @@ pub part ErgoRewrite() {
     join on h {
         a {
             preload = {
-                let jp = 4 N per assumed("join draft")
+                let jp = 4 N per "join draft"
                 jp
             }
         }
@@ -248,30 +193,22 @@ pub part ErgoRewrite() {
     assert_eq!(pinned.edit_count, 2);
     assert!(pinned.rewritten.contains("ISO 286-2:2010#Table-1"));
     assert!(pinned.rewritten.contains("ISO 286-2:2010#Table-3"));
-
-    let settled = settle_assumption(&pinned.rewritten, "jp", "per measured(\"bench-1\")");
-    let Ok(settled) = settled else {
-        unreachable!("settle failed: {settled:?}");
-    };
-    assert_eq!(settled.reparse_errors, 0);
-    assert_eq!(settled.edit_count, 1);
-    assert!(settled.rewritten.contains("per measured(\"bench-1\")"));
 }
 
 #[test]
-fn pin_norm_handles_raw_strings_and_nested_origins_and_settle_recurses_origins() {
+fn pin_norm_handles_raw_strings_and_nested_origins() {
     let src = r#"pub part NestedOrigins() {
     let p: Pressure = 1 MPa per r"ISO 286-2#Table-1"
-    let q = 2 per given("OTHER:2020", note: {
+    let q = 2 per "OTHER:2020" (note: {
         let y = 3 per "ISO 286-2#Table-2"
         y
     })
-    let a = 4 per given("doc", ctx: {
-        let target = 5 per assumed("inner draft")
+    let a = 4 per "doc" (ctx: {
+        let target = 5 per "inner draft"
         target
     })
-    require true per given("ISO 286-2:2010#1", ctx: {
-        let target = 6 per assumed("inv draft")
+    require true per "ISO 286-2:2010#1" (ctx: {
+        let target = 6 per "inv draft"
         target
     }), "ok"
 }
@@ -284,13 +221,4 @@ fn pin_norm_handles_raw_strings_and_nested_origins_and_settle_recurses_origins()
     assert_eq!(pinned.edit_count, 2);
     assert!(pinned.rewritten.contains("per r\"ISO 286-2:2010#Table-1\""));
     assert!(pinned.rewritten.contains("per \"ISO 286-2:2010#Table-2\""));
-
-    let settled = settle_assumption(&pinned.rewritten, "target", "per measured(\"lab\")");
-    let Ok(settled) = settled else {
-        unreachable!("settle failed: {settled:?}");
-    };
-    assert_eq!(settled.reparse_errors, 0);
-    assert_eq!(settled.edit_count, 2);
-    assert!(!settled.rewritten.contains("inner draft"));
-    assert!(!settled.rewritten.contains("inv draft"));
 }

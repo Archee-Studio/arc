@@ -95,60 +95,10 @@ impl StandardBridgeRecord {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OriginMetadata {
-    pub sample_count: Option<u32>,
-    pub sigma: Option<f64>,
-    pub until_gate: Option<String>,
-    pub owner: Option<String>,
     pub bridge: Option<StandardBridgeRecord>,
 }
 
 impl OriginMetadata {
-    #[must_use]
-    pub fn measured(sample_count: u32, sigma: f64) -> Self {
-        Self {
-            sample_count: Some(sample_count),
-            sigma: Some(sigma),
-            until_gate: None,
-            owner: None,
-            bridge: None,
-        }
-    }
-
-    #[must_use]
-    pub fn assumed(until_gate: impl Into<String>, owner: impl Into<String>) -> Self {
-        Self {
-            sample_count: None,
-            sigma: None,
-            until_gate: Some(until_gate.into()),
-            owner: Some(owner.into()),
-            bridge: None,
-        }
-    }
-
-    #[must_use]
-    pub fn with_sample_count(mut self, sample_count: u32) -> Self {
-        self.sample_count = Some(sample_count);
-        self
-    }
-
-    #[must_use]
-    pub fn with_sigma(mut self, sigma: f64) -> Self {
-        self.sigma = Some(sigma);
-        self
-    }
-
-    #[must_use]
-    pub fn with_until_gate(mut self, until_gate: impl Into<String>) -> Self {
-        self.until_gate = Some(until_gate.into());
-        self
-    }
-
-    #[must_use]
-    pub fn with_owner(mut self, owner: impl Into<String>) -> Self {
-        self.owner = Some(owner.into());
-        self
-    }
-
     #[must_use]
     pub fn with_bridge(mut self, bridge: StandardBridgeRecord) -> Self {
         self.bridge = Some(bridge);
@@ -291,90 +241,4 @@ pub fn parse_pinned_norm_ref(input: &str, hex_digest: &str) -> Result<NormRef, P
         }
     })?;
     Ok(reference.with_source_digest(digest))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum GateStatus {
-    DueAtGate,
-    Unset,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct GateAssumptionFinding {
-    pub id: ProvId,
-    pub note: String,
-    pub until_gate: Option<String>,
-    pub owner: Option<String>,
-    pub status: GateStatus,
-    pub direct_dependents: u32,
-    pub downstream_count: u32,
-    pub downstream_ids: Vec<ProvId>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReleaseGateAudit {
-    pub gate: String,
-    pub open_assumptions: Vec<GateAssumptionFinding>,
-    pub deferred_assumptions: Vec<ProvId>,
-}
-
-impl ReleaseGateAudit {
-    #[must_use]
-    pub fn is_clear(&self) -> bool {
-        self.open_assumptions.is_empty()
-    }
-
-    #[must_use]
-    pub fn has_open(&self) -> bool {
-        !self.open_assumptions.is_empty()
-    }
-}
-
-#[must_use]
-pub fn release_gate_audit(
-    graph: &ProvenanceGraph,
-    meta: &BTreeMap<ProvId, OriginMetadata>,
-    current_gate: &str,
-) -> ReleaseGateAudit {
-    let target_gate = current_gate.trim();
-    let mut open_assumptions = Vec::new();
-    let mut deferred_assumptions = Vec::new();
-
-    for impact in graph.rank_assumptions() {
-        let entry = meta.get(&impact.id);
-        let until_gate = entry
-            .and_then(|m| m.until_gate.as_deref())
-            .map(str::trim)
-            .filter(|g| !g.is_empty());
-        let owner = entry
-            .and_then(|m| m.owner.as_deref())
-            .map(ToOwned::to_owned);
-
-        let status = match until_gate {
-            None => Some(GateStatus::Unset),
-            Some(gate) if gate.eq_ignore_ascii_case(target_gate) => Some(GateStatus::DueAtGate),
-            Some(_) => None,
-        };
-
-        if let Some(status) = status {
-            open_assumptions.push(GateAssumptionFinding {
-                id: impact.id,
-                note: impact.note,
-                until_gate: until_gate.map(ToOwned::to_owned),
-                owner,
-                status,
-                direct_dependents: impact.direct_dependents,
-                downstream_count: impact.downstream_count,
-                downstream_ids: impact.downstream_ids,
-            });
-        } else {
-            deferred_assumptions.push(impact.id);
-        }
-    }
-
-    ReleaseGateAudit {
-        gate: target_gate.to_owned(),
-        open_assumptions,
-        deferred_assumptions,
-    }
 }

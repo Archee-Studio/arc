@@ -41,11 +41,10 @@ pub fn help_verb(verb: &str) -> &'static str {
         "check" | "c" => concat!(
             "Usage: arc check [PATH...] [--strict-release] [--package-check] [--explain CODE] [--ratchet FILE]\n",
             "       arc check PATH... --fix [--dry-run] --body B --code C --edition YEAR\n",
-            "       arc check PATH... --fix [--dry-run] --binding NAME --origin ORIGIN\n",
         ),
         "test" | "t" => concat!(
             "Usage: arc test [PATH...] [--filter STR] [--seed N] [--replay TOKEN] [-x]\n",
-            "       [--export-lean DIR] [--strict-assumptions]\n",
+            "       [--export-lean DIR]\n",
             "       [--fea] [--clearance-mm X] [--max-bodies N]\n",
             "Clash, assembly-order, and motion checks run when one file is named, or with a flag from the last line.\n",
         ),
@@ -57,7 +56,7 @@ pub fn help_verb(verb: &str) -> &'static str {
         "run" => "Usage: arc run [FILE] [--port N] [--knobs DIR]\n",
         "diff" => "Usage: arc diff <BEFORE.arcl> <AFTER.arcl> [--strict] [--json]\n",
         "show" => concat!(
-            "Usage: arc show [PATH...] [--deps] [--ports] [--assumptions] [--outline] [--docs]\n",
+            "Usage: arc show [PATH...] [--deps] [--ports] [--outline] [--docs]\n",
             "       arc show <SYM> [PATH] [--sig] [--ports] [--provenance] [--callers] [--docs]\n",
         ),
         "fmt" => "Usage: arc fmt [PATH...] [--check]\n",

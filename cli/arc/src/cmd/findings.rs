@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use arc_compiler::lint::{
     LintConfig, LintReport, LintRuleId, RatchetBudget, compare_ratchet, lint_named_file,
-    pin_norm_edition, settle_assumption,
+    pin_norm_edition,
 };
 use arc_compiler::syntax::{format_file, parse};
 use arc_sys::fs::Fs;
@@ -18,7 +18,7 @@ pub(crate) struct Findings {
     pub errors: usize,
     pub warnings: usize,
     pub json: Vec<String>,
-    counts: [usize; 7],
+    counts: [usize; 6],
     last: Option<LintReport>,
 }
 
@@ -115,14 +115,12 @@ pub(crate) fn apply_fixes(
     fix: &FixArgs,
 ) -> Result<Fixed, DriveError> {
     let pin = [&fix.body, &fix.code, &fix.edition];
-    let settle = [&fix.binding, &fix.origin];
     let pin_asked = pin.iter().any(|v| v.is_some());
-    let settle_asked = settle.iter().any(|v| v.is_some());
     let mut done = Fixed { text: String::new(), json: Vec::new() };
     for file in files {
         let mut source = read_utf8(fs, file)?;
         let mut passes = Vec::new();
-        if !pin_asked && !settle_asked {
+        if !pin_asked {
             let parsed = parse(&source);
             if parsed.errors.is_empty() {
                 let neat = format_file(&parsed.file);
@@ -136,14 +134,6 @@ pub(crate) fn apply_fixes(
             };
             let res = pin_norm_edition(&source, body, code, edition)?;
             passes.push(("pin-norm", res.edit_count));
-            source = res.rewritten;
-        }
-        if settle_asked {
-            let (Some(binding), Some(origin)) = (&fix.binding, &fix.origin) else {
-                return Err(missing("--binding and --origin together"));
-            };
-            let res = settle_assumption(&source, binding, origin)?;
-            passes.push(("settle-assumption", res.edit_count));
             source = res.rewritten;
         }
         let apply = !fix.dry_run && passes.iter().any(|(_, n)| *n > 0);

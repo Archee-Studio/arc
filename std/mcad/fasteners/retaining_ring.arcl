@@ -169,7 +169,7 @@ pub fn groove_thrust_capacity(nominal_d: Length, groove_depth: Length, allow_bea
 /// Nominal ring shear capacity using full circumference pi * nominal_d per standard DIN 471/472 practice; reflect open-gap and corner-radius derating in allow_shear.
 pub fn ring_shear_capacity(nominal_d: Length, thickness: Length, allow_shear: Stress) -> Force require nominal_d > 0 mm && thickness > 0 mm && allow_shear > 0 MPa, "positive ring geometry and shear stress" require result > 0 N { allow_shear * pi * nominal_d * thickness }
 
-pub part ExternalCirclip(code: CirclipCodeExt = .S30 per "DIN 471:2011#4", axial_thrust: Force = 8 kN per given("retained axial thrust load"), allow_groove_bearing: Stress = 240 MPa per "DIN 471:2011#4", allow_ring_shear: Stress = 360 MPa per "DIN 471:2011#4") require axial_thrust >= 0 N && allow_groove_bearing > 0 MPa && allow_ring_shear > 0 MPa, "valid thrust load and allowable stresses" {
+pub part ExternalCirclip(code: CirclipCodeExt = .S30 per "DIN 471:2011#4", axial_thrust: Force = 8 kN, allow_groove_bearing: Stress = 240 MPa per "DIN 471:2011#4", allow_ring_shear: Stress = 360 MPa per "DIN 471:2011#4") require axial_thrust >= 0 N && allow_groove_bearing > 0 MPa && allow_ring_shear > 0 MPa, "valid thrust load and allowable stresses" {
     let d1: Length = ext_circlip_shaft_d(code)
     let d2: Length = ext_circlip_groove_d(code)
     let m: Length = ext_circlip_groove_w(code)
@@ -185,7 +185,7 @@ pub part ExternalCirclip(code: CirclipCodeExt = .S30 per "DIN 471:2011#4", axial
     require axial_thrust <= f_cap per "DIN 471:2011#4", "axial thrust stays within governing groove and ring capacity"
 }
 
-pub part InternalCirclip(code: CirclipCodeInt = .B62 per "DIN 472:2011#4", axial_thrust: Force = 25 kN per given("retained bore thrust load"), allow_groove_bearing: Stress = 240 MPa per "DIN 472:2011#4", allow_ring_shear: Stress = 360 MPa per "DIN 472:2011#4") require axial_thrust >= 0 N && allow_groove_bearing > 0 MPa && allow_ring_shear > 0 MPa, "valid thrust load and allowable stresses" {
+pub part InternalCirclip(code: CirclipCodeInt = .B62 per "DIN 472:2011#4", axial_thrust: Force = 25 kN, allow_groove_bearing: Stress = 240 MPa per "DIN 472:2011#4", allow_ring_shear: Stress = 360 MPa per "DIN 472:2011#4") require axial_thrust >= 0 N && allow_groove_bearing > 0 MPa && allow_ring_shear > 0 MPa, "valid thrust load and allowable stresses" {
     let d1: Length = int_circlip_bore_d(code)
     let d2: Length = int_circlip_groove_d(code)
     let m: Length = int_circlip_groove_w(code)

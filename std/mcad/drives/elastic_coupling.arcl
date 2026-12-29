@@ -214,7 +214,7 @@ pub fn ep_bush_bearing_stress(torque: Torque, size: ElasticPinSize) -> Stress re
 }
 
 /// Catalog elastic pin coupling sized from tables 16-10a and 16-10b (6.3 to 2000 Nm).
-pub part ElasticPinCoupling(torque: Torque = 180 Nm per given("nominal transmitted torque"), service_factor: Ratio = 1.25 per given("driven machine service factor"), bore1: Length = 32 mm @ H7/k6 per "ISO 286-2:2010#Table-1", bore2: Length = 32 mm @ H7/k6 per "ISO 286-2:2010#Table-1", omega: AngularVelocity = 1500 rpm per given("nominal shaft speed"), allow_pin_shear: Stress = 60 MPa per given("allowable steel pin shear"), allow_bush_pressure: Stress = 3.0 MPa per given("allowable rubber bush bearing pressure")) require torque >= 0 Nm && service_factor >= 1.0 && omega >= 0 rpm, "valid coupling duty inputs" require bore1 > 0 mm && bore2 > 0 mm, "positive shaft bores" {
+pub part ElasticPinCoupling(torque: Torque = 180 Nm, service_factor: Ratio = 1.25, bore1: Length = 32 mm @ H7/k6 per "ISO 286-2:2010#Table-1", bore2: Length = 32 mm @ H7/k6 per "ISO 286-2:2010#Table-1", omega: AngularVelocity = 1500 rpm, allow_pin_shear: Stress = 60 MPa, allow_bush_pressure: Stress = 3.0 MPa) require torque >= 0 Nm && service_factor >= 1.0 && omega >= 0 rpm, "valid coupling duty inputs" require bore1 > 0 mm && bore2 > 0 mm, "positive shaft bores" {
     let t_design: Torque = torque * service_factor
     let size: ElasticPinSize = ep_select_size(t_design)
     let d_max: Length = ep_max_bore(size)

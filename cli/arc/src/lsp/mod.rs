@@ -26,6 +26,6 @@ pub use framing::{DecodedFrame, decode_frame, encode_frame, read_exact_frame, re
 pub use hover::HoverInfo;
 pub use json::{JsonValue, parse_json};
 pub use server::LspServer;
-pub use symbols::{OriginTag, ProvenanceInfo, SymbolEntry, SymbolIndex, SymbolKind};
+pub use symbols::{ProvenanceInfo, SymbolEntry, SymbolIndex, SymbolKind};
 pub use text::{LineIndex, Position, SymbolSpan};
 pub use uses::Use;

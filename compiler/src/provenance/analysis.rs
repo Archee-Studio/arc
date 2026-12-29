@@ -2,16 +2,6 @@ use std::collections::{BTreeMap, VecDeque};
 
 use crate::provenance::graph::{ProvId, ProvenanceGraph};
 use crate::provenance::norm_ref::NormRef;
-use crate::provenance::origin::Origin;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AssumptionImpact {
-    pub id: ProvId,
-    pub note: String,
-    pub direct_dependents: u32,
-    pub downstream_count: u32,
-    pub downstream_ids: Vec<ProvId>,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CitationRecord {
@@ -53,37 +43,6 @@ struct FamilyEditions {
 }
 
 impl ProvenanceGraph {
-    #[must_use]
-    pub fn rank_assumptions(&self) -> Vec<AssumptionImpact> {
-        let mut impacts = Vec::new();
-        for (idx, origin) in self.origins.iter().enumerate() {
-            let Origin::Assumed(note) = origin else {
-                continue;
-            };
-            let Ok(raw_id) = u32::try_from(idx) else {
-                continue;
-            };
-            let id = ProvId(raw_id);
-            let direct = u32::try_from(self.downstream(id).len()).unwrap_or(u32::MAX);
-            let downstream_ids = self.collect_downstream(id);
-            let downstream_count = u32::try_from(downstream_ids.len()).unwrap_or(u32::MAX);
-            impacts.push(AssumptionImpact {
-                id,
-                note: note.clone(),
-                direct_dependents: direct,
-                downstream_count,
-                downstream_ids,
-            });
-        }
-        impacts.sort_unstable_by(|a, b| {
-            b.downstream_count
-                .cmp(&a.downstream_count)
-                .then_with(|| b.direct_dependents.cmp(&a.direct_dependents))
-                .then_with(|| a.id.cmp(&b.id))
-        });
-        impacts
-    }
-
     #[must_use]
     pub fn audit_citations(&self) -> CitationAudit {
         let mut citations = Vec::new();
@@ -184,41 +143,5 @@ impl ProvenanceGraph {
         roots.sort_unstable();
         roots.dedup();
         roots
-    }
-
-    fn collect_downstream(&self, root: ProvId) -> Vec<ProvId> {
-        let Some(root_idx) = usize::try_from(root.0).ok() else {
-            return Vec::new();
-        };
-        if root_idx >= self.origins.len() {
-            return Vec::new();
-        }
-        let mut visited = vec![false; self.origins.len()];
-        let mut queue = VecDeque::new();
-        let mut reached = Vec::new();
-
-        if let Some(flag) = visited.get_mut(root_idx) {
-            *flag = true;
-        }
-        queue.push_back(root);
-
-        while let Some(current) = queue.pop_front() {
-            for &next in self.downstream(current) {
-                let Some(next_idx) = usize::try_from(next.0).ok() else {
-                    continue;
-                };
-                let Some(flag) = visited.get_mut(next_idx) else {
-                    continue;
-                };
-                if !*flag {
-                    *flag = true;
-                    reached.push(next);
-                    queue.push_back(next);
-                }
-            }
-        }
-
-        reached.sort_unstable();
-        reached
     }
 }

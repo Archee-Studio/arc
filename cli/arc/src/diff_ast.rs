@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use arc_kernel::geom::TopoId;
 use arc_cad::mcad::BomLine;
 use arc_compiler::syntax::{
-    Expr, Origin, OriginKind, OriginTarget, PartDecl, PartMember, UnaryOp, UnitExp, UnitExpr,
+    Expr, Origin, OriginTarget, PartDecl, PartMember, UnaryOp, UnitExp, UnitExpr,
     UnitOp,
 };
 use arc_kernel::units::{Dims, Quantity, parse_unit};
@@ -244,9 +244,6 @@ fn member_per_ref(member: &PartMember) -> Option<String> {
 }
 
 fn origin_per_text(origin: &Origin) -> Option<String> {
-    if origin.kind != OriginKind::Per {
-        return None;
-    }
     match &origin.target {
         OriginTarget::Text(text) => Some(text.clone()),
         OriginTarget::MultiText(items) => items.first().cloned(),

@@ -13,7 +13,7 @@ Source files end in `.arcl`. A complete part with its drawing: [examples/flange.
 | Control | `if` `else` `match` `for` `in` `self` |
 | Origin and literals | `per` `true` `false` |
 
-`on` in a join, `given`, `measured` and `assumed` after `per`, and `package` and `workspace` at the top of a manifest mean something only there. They are free as names elsewhere.
+`on` in a join, and `package` and `workspace` at the top of a manifest mean something only there. They are free as names elsewhere.
 
 Operators: `&&` `||` `!` `==` `!=` `<` `<=` `>` `>=` `+` `-` `*` `/` `^` `..` `..=` `->` `=>` `|>` `@` (fit) `+-` (tolerance).
 
@@ -35,7 +35,7 @@ pub fn hoop(p: Pressure, r: Length, wall: Length) -> Stress
     p * r / wall
 }
 
-pub part Pipe(p: Pressure = 10 MPa per given("line rating"), r: Length = 50 mm, seal: Seal = .Lip) {
+pub part Pipe(p: Pressure = 10 MPa per "line rating", r: Length = 50 mm, seal: Seal = .Lip) {
     wall: Length in 2 mm..=40 mm
     require hoop(p: p, r: r, wall: wall) == 160 MPa
     leak = match seal {
@@ -79,12 +79,13 @@ test "stress falls as the wall grows" (wall: Length in 2 mm..20 mm) {
 
 | Write | For |
 | --- | --- |
-| `per given("customer, rev 4")` | an input from outside |
-| `per measured("rig 12", n: 5)` | a measurement |
-| `per assumed("until the first test")` | a guess. `arc check --strict-release` refuses it |
+| `per "customer, rev 4"` | an input from outside |
+| `per "rig 12" (n: 5)` | a measurement |
 | `per "ISO 286-2:2010#Table-1"` | a clause of a standard. Without its year, `--strict-release` refuses it |
 
 `per` can follow a value, a rule or a declaration.
+
+A number without `per` has no source. `arc check` counts those a `require` uses, and `arc show FILE` lists them with their lines. Do not write `per` for a number you chose yourself.
 
 ## Surroundings
 

@@ -1,5 +1,5 @@
 use arc_compiler::syntax::{
-    Expr, ItemKind, OriginKind, OriginTarget, PartMember, UseTarget, format_file, parse,
+    Expr, ItemKind, OriginTarget, PartMember, UseTarget, format_file, parse,
 };
 
 type TestResult = Result<(), String>;
@@ -48,8 +48,8 @@ use pkg.materials.Inconel718
 type PositiveWall = Length require self >= 1.5 mm
 
 pub part TurbopumpStage(
-    flow: MassFlow = 42 kg/s per given("cycle deck rev 4"),
-    inlet_p: Pressure = 28 MPa per given("boosted LOX discharge"),
+    flow: MassFlow = 42 kg/s per "cycle deck rev 4",
+    inlet_p: Pressure = 28 MPa per "boosted LOX discharge",
     toughness: FractureToughness = 15 MPa * m^(1/2) per "AMS 5662",
     stages: Count = 2,
 ) needs { env.CryoLOX, shop.SlmInconel718 }
@@ -58,7 +58,7 @@ pub part TurbopumpStage(
     port lox_in: fluid.Inlet(inlet_p)
     port lox_out: fluid.Outlet
     d_shaft: Length in 18 mm..80 mm
-    let t_wall: PositiveWall = 3.2 mm per measured("CT scan lot 19")
+    let t_wall: PositiveWall = 3.2 mm per "CT scan lot 19"
     let base = Impeller { d: 120 mm, flow }
     require 16 * flow / (3.14159 * d_shaft^3) == 280 MPa
     require coaxial(lox_in, lox_out)
@@ -107,8 +107,7 @@ pub part PumpHousing(burst_ratio: Ratio) per "ASME BPVC VIII-2" {
                 PartMember::Require {
                     origin: Some(o),
                     ..
-                } if o.kind == OriginKind::Per
-                    && matches!(&o.target, OriginTarget::Text(t) if t == "ASME VIII-2")
+                } if matches!(&o.target, OriginTarget::Text(t) if t == "ASME VIII-2")
             )
         });
         check(has_per_invariant, "expected invariant with per origin")?;
@@ -182,9 +181,9 @@ port PowerRail {
 }
 
 pub part FlightControllerPcb(
-    r_pullup: Resistance = 10 kOhm +- 1% per assumed("I2C rise margin"),
-    v_core: Voltage = 3.3 V per given("STM32H7 datasheet"),
-    t_amb: Temp = 25 degC per measured("bench chamber"),
+    r_pullup: Resistance = 10 kOhm +- 1% per "I2C rise margin",
+    v_core: Voltage = 3.3 V per "STM32H7 datasheet",
+    t_amb: Temp = 25 degC per "bench chamber",
 ) needs { shop.Pcb6Layer, code.Ipc2221 } {
     port rail_3v3: elec.PowerRail(v_core)
     port imu_bus: elec.Spi
@@ -255,7 +254,6 @@ pub part ColumnSplice(
         let Some(pin_origin) = &pin.origin else {
             return Err("missing pin per origin".to_owned());
         };
-        check(pin_origin.kind == OriginKind::Per, "expected per origin")?;
         check(
             matches!(&pin_origin.target, OriginTarget::Text(s) if s == "ISO 286-2:2010#Table-1"),
             "unexpected per text target".to_owned(),
@@ -266,7 +264,6 @@ pub part ColumnSplice(
         let Some(drift_origin) = &drift.origin else {
             return Err("missing drift per origin".to_owned());
         };
-        check(drift_origin.kind == OriginKind::Per, "expected per origin")?;
         check(
             matches!(&drift_origin.target, OriginTarget::Expr(_)),
             "expected per expression target".to_owned(),

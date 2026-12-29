@@ -6,8 +6,6 @@ pub struct FixArgs {
     pub body: Option<String>,
     pub code: Option<String>,
     pub edition: Option<String>,
-    pub binding: Option<String>,
-    pub origin: Option<String>,
     pub dry_run: bool,
 }
 
@@ -44,8 +42,6 @@ pub(crate) fn parse_check(args: &[String]) -> Result<Command, DriveError> {
             "--body" => Some(&mut opts.body),
             "--code" => Some(&mut opts.code),
             "--edition" => Some(&mut opts.edition),
-            "--binding" => Some(&mut opts.binding),
-            "--origin" => Some(&mut opts.origin),
             _ => None,
         } {
             *slot = Some(match inline {
@@ -59,7 +55,7 @@ pub(crate) fn parse_check(args: &[String]) -> Result<Command, DriveError> {
         }
         i = i.saturating_add(1);
     }
-    let has_fix_opts = [&opts.body, &opts.code, &opts.edition, &opts.binding, &opts.origin]
+    let has_fix_opts = [&opts.body, &opts.code, &opts.edition]
         .iter()
         .any(|v| v.is_some());
     if !fix && (opts.dry_run || has_fix_opts) {

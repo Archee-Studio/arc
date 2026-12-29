@@ -21,7 +21,7 @@ pub fn pin_double_shear_stress(shear_force: Force, pin_dia: Length) -> Stress re
 
 pub fn dowel_pin_chamfer(pin_dia: Length) -> Length require pin_dia >= 2 mm && pin_dia <= 25 mm, "ISO 8734 dowel pin diameter range" require result >= 0.3 mm && result <= 3.0 mm { if pin_dia <= 3 mm { 0.4 mm } else if pin_dia <= 6 mm { 0.8 mm } else if pin_dia <= 10 mm { 1.2 mm } else if pin_dia <= 16 mm { 1.8 mm } else { 2.5 mm } }
 
-pub part TaperPin(d_small: Length = 8 mm per "ISO 2339:1986#4", length: Length = 50 mm per "ISO 2339:1986#4", shear_force: Force = 6 kN per given("transverse locating shear load"), allow_shear: Stress = 120 MPa per "ISO 2339:1986#4") require d_small >= 2 mm && length >= 3 * d_small, "ISO 2339 taper pin proportions" {
+pub part TaperPin(d_small: Length = 8 mm per "ISO 2339:1986#4", length: Length = 50 mm per "ISO 2339:1986#4", shear_force: Force = 6 kN, allow_shear: Stress = 120 MPa per "ISO 2339:1986#4") require d_small >= 2 mm && length >= 3 * d_small, "ISO 2339 taper pin proportions" {
     let d_large: Length = taper_pin_large_dia(d_small, length)
     let d_mean: Length = taper_pin_mean_dia(d_small, length)
     let tau: Stress = pin_double_shear_stress(shear_force, d_mean)
@@ -30,7 +30,7 @@ pub part TaperPin(d_small: Length = 8 mm per "ISO 2339:1986#4", length: Length =
     require tau <= allow_shear per "ISO 2339:1986#4", "taper pin double-shear stress within allowable"
 }
 
-pub part DowelPin(diameter: Length = 10 mm @ m6 per "ISO 8734:1997#4", length: Length = 40 mm per "ISO 8734:1997#4", shear_force: Force = 14 kN per given("dowel locating shear load"), allow_shear: Stress = 180 MPa per "ISO 8734:1997#4") require diameter >= 2 mm && diameter <= 25 mm, "ISO 8734 dowel pin diameter range" require length >= 2 * diameter, "minimum dowel pin engagement length" {
+pub part DowelPin(diameter: Length = 10 mm @ m6 per "ISO 8734:1997#4", length: Length = 40 mm per "ISO 8734:1997#4", shear_force: Force = 14 kN, allow_shear: Stress = 180 MPa per "ISO 8734:1997#4") require diameter >= 2 mm && diameter <= 25 mm, "ISO 8734 dowel pin diameter range" require length >= 2 * diameter, "minimum dowel pin engagement length" {
     let chamfer: Length = dowel_pin_chamfer(diameter)
     let eff_len: Length = length - 2 * chamfer
     let tau: Stress = pin_double_shear_stress(shear_force, diameter)

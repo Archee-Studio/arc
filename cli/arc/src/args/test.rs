@@ -9,7 +9,6 @@ pub struct TestArgs {
     pub replay: Option<String>,
     pub fail_fast: bool,
     pub export_lean: Option<String>,
-    pub strict_assumptions: bool,
     pub fea: bool,
     pub clearance_mm: Option<f64>,
     pub max_bodies: Option<usize>,
@@ -23,7 +22,6 @@ pub(crate) fn parse_test(args: &[String]) -> Result<Command, DriveError> {
         replay: None,
         fail_fast: false,
         export_lean: None,
-        strict_assumptions: false,
         fea: false,
         clearance_mm: None,
         max_bodies: None,
@@ -58,8 +56,6 @@ pub(crate) fn parse_test(args: &[String]) -> Result<Command, DriveError> {
             t.clearance_mm = Some(parse_nonneg_f64("--clearance-mm", &value(&mut i)?)?);
         } else if flag == "--max-bodies" {
             t.max_bodies = Some(parse_usize_flag("--max-bodies", &value(&mut i)?)?);
-        } else if arg == "--strict-assumptions" {
-            t.strict_assumptions = true;
         } else if arg == "--fea" {
             t.fea = true;
         } else if arg == "-x" {

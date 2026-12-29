@@ -184,7 +184,7 @@ pub fn locknut_retention_capacity(code: LocknutCode, allow_shear: Stress) -> For
     allow_shear * pi * d_minor * eff_len
 }
 
-pub part BearingLocknut(code: LocknutCode = .KM08 per "DIN 981:2009#4", axial_preload: Force = 28 kN per given("bearing seating axial preload"), allow_shear: Stress = 120 MPa per "DIN 981:2009#4") require axial_preload >= 0 N && allow_shear > 0 MPa, "non-negative preload and positive allowable shear" {
+pub part BearingLocknut(code: LocknutCode = .KM08 per "DIN 981:2009#4", axial_preload: Force = 28 kN, allow_shear: Stress = 120 MPa per "DIN 981:2009#4") require axial_preload >= 0 N && allow_shear > 0 MPa, "non-negative preload and positive allowable shear" {
     let d_thread: Length = locknut_thread_dia(code)
     let p: Length = locknut_pitch(code)
     let od: Length = locknut_od(code)
@@ -198,7 +198,7 @@ pub part BearingLocknut(code: LocknutCode = .KM08 per "DIN 981:2009#4", axial_pr
     require axial_preload <= f_cap per "DIN 981:2009#4", "axial preload stays within thread shear retention capacity"
 }
 
-pub part TabLockWasher(code: LocknutCode = .KM08 per "DIN 5406:1970#4", axial_preload: Force = 28 kN per given("clamped bearing preload")) require axial_preload >= 0 N, "non-negative preload" {
+pub part TabLockWasher(code: LocknutCode = .KM08 per "DIN 5406:1970#4", axial_preload: Force = 28 kN) require axial_preload >= 0 N, "non-negative preload" {
     let d_id: Length = locknut_thread_dia(code)
     let d_od: Length = locknut_od(code)
     let t: Length = mb_washer_thickness(code)

@@ -20,8 +20,8 @@ pub port Duct {
 }
 
 pub part Inducer(
-    flow: MassFlow = 42 kg/s per given("engine cycle deck"),
-    delta_p: Pressure = 14 MPa per assumed("preliminary inlet loss"),
+    flow: MassFlow = 42 kg/s per "engine cycle deck",
+    delta_p: Pressure = 14 MPa per "ISO 286-2#Table-1",
 ) {
     port suction: Duct
     port discharge: Duct
@@ -35,7 +35,7 @@ use std.env.{EarthSeaLevel}
 
 use pkg.iso.{IsoDrawing}
 
-pub part HelicalStage(module: Length = 5 mm per "ISO 53-1:1998#4", pinion: Count = 29 per given("pinion teeth"), wheel: Count = 92 per given("wheel teeth"), torque: Torque = 1734 Nm per given("pinion shaft torque"), omega: AngularVelocity = 43.976 rpm per given("pinion shaft speed")) needs { EarthSeaLevel, IsoDrawing } {
+pub part HelicalStage(module: Length = 5 mm per "ISO 53-1:1998#4", pinion: Count = 29 per "pinion teeth", wheel: Count = 92 per "wheel teeth", torque: Torque = 1734 Nm per "pinion shaft torque", omega: AngularVelocity = 43.976 rpm per "pinion shaft speed") needs { EarthSeaLevel, IsoDrawing } {
     let ratio: Ratio = wheel / pinion
     port drive_in: Rotational(torque, omega, 85 mm)
     port drive_out: Rotational(torque * ratio, omega / ratio, 120 mm)
@@ -97,7 +97,7 @@ fn check_example_pipeline(name: &str, source: &str, expect_strict_clean: bool) -
     } else {
         ensure(
             lint_strict.error_count > 0 && !lint_strict.ok,
-            "strict lint should flag assumed parameters",
+            "strict lint should flag undated citations",
         )?;
     }
 

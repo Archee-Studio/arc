@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
 use arc_compiler::check::{CheckError, CompiledUnit, compile_unit};
-use arc_compiler::lint::{LintConfig, LintReport};
+use arc_compiler::lint::{LintConfig, LintReport, unsourced};
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
 
@@ -28,6 +28,7 @@ struct CheckState<'a> {
     global: &'a GlobalOpts,
     lint_cfg: LintConfig,
     failed: bool,
+    bare: usize,
     findings: Findings,
     entries_json: Vec<String>,
     out: String,
@@ -45,6 +46,7 @@ impl<'a> CheckState<'a> {
             global,
             lint_cfg,
             failed: false,
+            bare: 0,
             findings: Findings::default(),
             entries_json: Vec::new(),
             out: String::new(),
@@ -53,6 +55,7 @@ impl<'a> CheckState<'a> {
     }
 
     fn lint(&mut self, file: &str, source: &str) -> LintReport {
+        self.bare = self.bare.saturating_add(unsourced(&parse(source).file).len());
         let report = self.findings.add(file, source, &self.lint_cfg, self.global, &mut self.out, &mut self.errs);
         if report.has_errors() {
             self.failed = true;
@@ -239,9 +242,10 @@ impl<'a> CheckState<'a> {
         let code = if self.failed { EXIT_FAIL } else { 0 };
         if self.global.format == OutputFormat::Json {
             let json = format!(
-                "{{\"ok\":{},\"units\":[{}],\"errors\":{errors},\"warnings\":{warnings},\"ratchet_ok\":{ratchet_ok},\"findings\":[{}],\"fixes\":[{}]}}\n",
+                "{{\"ok\":{},\"units\":[{}],\"errors\":{errors},\"warnings\":{warnings},\"ratchet_ok\":{ratchet_ok},\"unsourced\":{},\"findings\":[{}],\"fixes\":[{}]}}\n",
                 !self.failed,
                 self.entries_json.join(","),
+                self.bare,
                 self.findings.json.join(","),
                 fixes.join(",")
             );
@@ -252,6 +256,10 @@ impl<'a> CheckState<'a> {
         }
         if errors > 0 || warnings > 0 {
             let _w = writeln!(&mut self.out, "check summary: {errors} errors, {warnings} warnings");
+        }
+        if !self.global.quiet {
+            let many = if self.bare == 1 { "number used by a require has" } else { "numbers used by a require have" };
+            let _w = writeln!(&mut self.out, "{} {many} no source (arc show FILE lists them)", self.bare);
         }
         Ok(CliOutput::fail(code, self.out, self.errs))
     }

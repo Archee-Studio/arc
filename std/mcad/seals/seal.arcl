@@ -84,7 +84,7 @@ pub fn oring_gland_fill(cs_dia: Length, gland_depth: Length, gland_width: Length
 
 pub fn oring_stretch(ring_id: Length, groove_dia: Length) -> Ratio require ring_id > 0 mm && groove_dia > 0 mm, "positive ring and groove diameters" { (groove_dia - ring_id) / ring_id }
 
-pub part LipSeal(material: SealElastomer = .NBR per given("lip elastomer compound"), shaft_d: Length = 45 mm @ h11 per "ISO 6194-1:2007#5", housing_d: Length = 65 mm @ H8 per "ISO 6194-1:2007#5", width: Length = 8 mm per "DIN 3760:1976#4", omega: AngularVelocity = 1500 rpm per given("shaft operating speed"), oil_temp: Temperature = 80 degC per given("sump oil operating temperature"), shaft_ra: Length = 0.4 um per "ISO 6194-1:2007#6") require shaft_d >= 6 mm && housing_d > shaft_d, "valid rotary seal diameters" require width >= 5 mm, "minimum axial lip seal width" {
+pub part LipSeal(material: SealElastomer = .NBR, shaft_d: Length = 45 mm @ h11 per "ISO 6194-1:2007#5", housing_d: Length = 65 mm @ H8 per "ISO 6194-1:2007#5", width: Length = 8 mm per "DIN 3760:1976#4", omega: AngularVelocity = 1500 rpm, oil_temp: Temperature = 80 degC, shaft_ra: Length = 0.4 um per "ISO 6194-1:2007#6") require shaft_d >= 6 mm && housing_d > shaft_d, "valid rotary seal diameters" require width >= 5 mm, "minimum axial lip seal width" {
     let radial_wall: Length = lip_seal_radial_section(shaft_d, housing_d)
     let spring_r: Length = lip_seal_garter_spring_radius(shaft_d, housing_d)
     let v_rub: Velocity = lip_seal_rubbing_velocity(shaft_d, omega)
@@ -120,7 +120,7 @@ pub part lip_seal(d: Length, outside: Length, width: Length, title: Text = "Shaf
     }
 }
 
-pub part ORing(cs: ORingSection = .CS3_53 per "ISO 3601-1:2012#4", service: ORingService = .Static per "ISO 3601-2:2012#6", ring_id: Length = 40.87 mm per "ISO 3601-1:2012#4", groove_dia: Length = 42.0 mm per given("piston or gland root diameter"), gland_depth: Length = 2.8 mm per "ISO 3601-2:2012#6", gland_width: Length = 4.6 mm per "ISO 3601-2:2012#6") require ring_id > 0 mm && groove_dia >= ring_id, "groove diameter must seat O-ring without buckling" {
+pub part ORing(cs: ORingSection = .CS3_53 per "ISO 3601-1:2012#4", service: ORingService = .Static per "ISO 3601-2:2012#6", ring_id: Length = 40.87 mm per "ISO 3601-1:2012#4", groove_dia: Length = 42.0 mm, gland_depth: Length = 2.8 mm per "ISO 3601-2:2012#6", gland_width: Length = 4.6 mm per "ISO 3601-2:2012#6") require ring_id > 0 mm && groove_dia >= ring_id, "groove diameter must seat O-ring without buckling" {
     let cs_dia: Length = oring_section_dia(cs)
     let squeeze: Ratio = oring_squeeze(cs_dia, gland_depth)
     let fill: Ratio = oring_gland_fill(cs_dia, gland_depth, gland_width)

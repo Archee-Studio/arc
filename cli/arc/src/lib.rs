@@ -83,13 +83,13 @@ fn dispatch(parsed: ParsedCli, fs: &mut dyn Fs, rows: &[Format]) -> Result<CliOu
         Command::Diff { before, after, strict } => cmd_diff(fs, &before, &after, strict, g),
         Command::Test(args) => cmd_test(fs, &args, g),
         Command::Fmt { paths, check } => cmd_fmt(fs, &paths, check, g),
-        Command::Map { paths, deps, ports, assumptions, outline, docs } => {
-            cmd_map(fs, &paths, MapOpts { deps, ports, assumptions, outline, docs }, g)
+        Command::Map { paths, deps, ports, outline, docs } => {
+            cmd_map(fs, &paths, MapOpts { deps, ports, outline, docs }, g)
         }
         Command::Show { symbol, path, sig, ports, provenance, callers, docs } => {
             if !(sig || provenance || callers) && fs.is_dir(&symbol).unwrap_or(false) {
                 let paths: Vec<String> = std::iter::once(symbol).chain(path).collect();
-                let opts = MapOpts { deps: false, ports, assumptions: false, outline: false, docs };
+                let opts = MapOpts { deps: false, ports, outline: false, docs };
                 return cmd_map(fs, &paths, opts, g);
             }
             cmd_show(

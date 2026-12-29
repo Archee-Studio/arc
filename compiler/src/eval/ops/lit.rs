@@ -1,4 +1,4 @@
-use crate::syntax::{Origin, OriginKind, OriginTarget, UnitExp, UnitExpr, UnitOp};
+use crate::syntax::{Origin, OriginTarget, UnitExp, UnitExpr, UnitOp};
 use arc_kernel::units::{Quantity, parse_unit};
 
 use crate::eval::error::EvalError;
@@ -136,22 +136,16 @@ pub(crate) fn eval_quantity_literal(raw: &str, unit: &UnitExpr) -> Result<Quanti
 }
 
 pub(crate) fn format_origin(origin: &Origin) -> String {
-    let kind = match origin.kind {
-        OriginKind::Given => "given",
-        OriginKind::Measured => "measured",
-        OriginKind::Assumed => "assumed",
-        OriginKind::Per => "per",
-    };
     match &origin.target {
-        OriginTarget::Text(text) => format!("{kind} \"{text}\""),
+        OriginTarget::Text(text) => format!("per \"{text}\""),
         OriginTarget::MultiText(texts) => {
             let joined = texts
                 .iter()
                 .map(|t| format!("\"{t}\""))
                 .collect::<Vec<_>>()
                 .join(", ");
-            format!("{kind} [{joined}]")
+            format!("per [{joined}]")
         }
-        OriginTarget::Expr(expr) => format!("{kind} {}", crate::syntax::format_expr(expr)),
+        OriginTarget::Expr(expr) => format!("per {}", crate::syntax::format_expr(expr)),
     }
 }

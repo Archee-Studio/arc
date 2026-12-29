@@ -114,7 +114,7 @@ pub fn coupling_bolt_shear_stress(torque: Torque, pcd: Length, bolt_count: Count
     f_bolt / area_bolt
 }
 
-pub part ShaftCoupling(kind: CouplingType = .ElasticPin per "DIN 740-1:1986#4", size: CouplingSize = .S100 per "DIN 740-1:1986#4", bore_d: Length = 35 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque: Torque = 220 Nm per given("nominal transmitted torque"), service_factor: Ratio = 1.4 per "DIN 740-1:1986#4", omega: AngularVelocity = 1500 rpm per given("nominal shaft speed"), misalign_ang: Angle = 0.2 deg per given("operating angular misalignment"), misalign_rad: Length = 0.1 mm per given("operating radial misalignment"), allow_bolt_shear: Stress = 120 MPa per "DIN 740-1:1986#4") require torque >= 0 Nm && service_factor >= 1.0 && omega >= 0 rpm, "valid load and speed inputs" require misalign_ang >= 0 deg && misalign_rad >= 0 mm, "non-negative misalignments" {
+pub part ShaftCoupling(kind: CouplingType = .ElasticPin per "DIN 740-1:1986#4", size: CouplingSize = .S100 per "DIN 740-1:1986#4", bore_d: Length = 35 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque: Torque = 220 Nm, service_factor: Ratio = 1.4 per "DIN 740-1:1986#4", omega: AngularVelocity = 1500 rpm, misalign_ang: Angle = 0.2 deg, misalign_rad: Length = 0.1 mm, allow_bolt_shear: Stress = 120 MPa per "DIN 740-1:1986#4") require torque >= 0 Nm && service_factor >= 1.0 && omega >= 0 rpm, "valid load and speed inputs" require misalign_ang >= 0 deg && misalign_rad >= 0 mm, "non-negative misalignments" {
     let od: Length = coupling_od(size)
     let b_min: Length = coupling_min_bore(size)
     let b_max: Length = coupling_max_bore(size)

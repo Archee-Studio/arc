@@ -16,8 +16,6 @@ fn check_fix_accepts_equals_flag_syntax() {
         "--body=ISO",
         "--code=286-2",
         "--edition=2010",
-        "--binding=wall",
-        "--origin=given \"spec\"",
         "--dry-run",
     ]));
     let Ok(cli) = parsed else {
@@ -32,8 +30,6 @@ fn check_fix_accepts_equals_flag_syntax() {
     assert_eq!(fix.body.as_deref(), Some("ISO"));
     assert_eq!(fix.code.as_deref(), Some("286-2"));
     assert_eq!(fix.edition.as_deref(), Some("2010"));
-    assert_eq!(fix.binding.as_deref(), Some("wall"));
-    assert_eq!(fix.origin.as_deref(), Some("given \"spec\""));
     assert!(fix.dry_run);
 }
 
@@ -93,7 +89,7 @@ fn check_and_collect_deduplicate_dot_slash_and_mixed_paths() {
     flow: MassFlow,
 }
 "#;
-    let user = r#"pub part Valve(p: Pressure = 2 MPa per given("spec")) {
+    let user = r#"pub part Valve(p: Pressure = 2 MPa per "spec") {
     port inlet: FlowPort
     require p > 0 MPa, "pos"
 }

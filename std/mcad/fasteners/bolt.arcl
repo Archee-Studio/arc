@@ -154,7 +154,7 @@ pub fn bolt_proof_stress(grade: BoltGrade) -> Stress require result >= 225 MPa &
 
 pub fn bolt_proof_load(size: BoltSize, grade: BoltGrade) -> Force require result > 0 N { bolt_proof_stress(grade) * bolt_tensile_stress_area(size) }
 
-pub part HexBolt(size: BoltSize = .M10 per "ISO 4014:2022#4", grade: BoltGrade = .Class8_8 per "ISO 898-1:2013#Table-3", length: Length = 40 mm per "ISO 4014:2022#4", fully_threaded: Bool = false per "ISO 4017:2022#4", preload: Force = 22 kN per given("assembly clamp preload")) require length >= 2 * bolt_nominal_dia(size), "bolt length must be at least twice nominal diameter" require preload >= 0 N, "preload must be non-negative" {
+pub part HexBolt(size: BoltSize = .M10 per "ISO 4014:2022#4", grade: BoltGrade = .Class8_8 per "ISO 898-1:2013#Table-3", length: Length = 40 mm per "ISO 4014:2022#4", fully_threaded: Bool = false per "ISO 4017:2022#4", preload: Force = 22 kN) require length >= 2 * bolt_nominal_dia(size), "bolt length must be at least twice nominal diameter" require preload >= 0 N, "preload must be non-negative" {
     let d: Length = bolt_nominal_dia(size)
     let p: Length = bolt_pitch(size)
     let s: Length = bolt_across_flats(size)

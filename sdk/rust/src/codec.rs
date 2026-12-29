@@ -52,8 +52,8 @@ pub fn encode_map_json(out: &MapOutput) -> String {
     push_json_str_array(&mut buf, &out.parts);
     buf.push_str(",\"ports\":");
     push_json_str_array(&mut buf, &out.ports);
-    buf.push_str(",\"assumptions\":");
-    push_json_str_array(&mut buf, &out.assumptions);
+    buf.push_str(",\"unsourced\":");
+    push_json_str_array(&mut buf, &out.unsourced);
     buf.push_str(",\"norm_refs\":");
     push_json_str_array(&mut buf, &out.norm_refs);
     buf.push('}');

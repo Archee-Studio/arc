@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 
-use arc_compiler::syntax::{ItemKind, OriginKind, Stmt, parse};
+use arc_compiler::lint::unsourced;
+use arc_compiler::syntax::{ItemKind, parse};
 use arc_sys::format::{Format, Found, detect};
 use arc_sys::fs::Fs;
 
@@ -14,7 +15,6 @@ use crate::render::{CliOutput, OutputFormat, json_escape};
 pub struct MapOpts {
     pub deps: bool,
     pub ports: bool,
-    pub assumptions: bool,
     pub outline: bool,
     pub docs: bool,
 }
@@ -25,9 +25,9 @@ pub fn cmd_map(
     opts: MapOpts,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
-    let MapOpts { deps, ports, assumptions, outline, docs } = opts;
+    let MapOpts { deps, ports, outline, docs } = opts;
     let files = collect_arcl_files(fs, paths)?;
-    let show_all = !deps && !ports && !assumptions && !outline && !docs;
+    let show_all = !deps && !ports && !outline && !docs;
     let mut out = String::new();
     let mut items_json = Vec::new();
 
@@ -37,7 +37,6 @@ pub fn cmd_map(
         let file_docs = parsed.file.module_docs.clone();
         let mut file_deps = Vec::new();
         let mut file_ports = Vec::new();
-        let mut file_assumptions = Vec::new();
         let mut file_outline = Vec::new();
 
         for item in &parsed.file.items {
@@ -47,72 +46,40 @@ pub fn cmd_map(
                 }
                 ItemKind::Part(p) => {
                     file_outline.push(format!("part {}", p.name));
-                    if p.origin.as_ref().is_some_and(|o| o.kind == OriginKind::Assumed) {
-                        file_assumptions.push(format!("part {}", p.name));
-                    }
-                    for prm in &p.params {
-                        if let Some(org) = &prm.origin
-                            && org.kind == OriginKind::Assumed
-                        {
-                            file_assumptions.push(format!("{}.{}", p.name, prm.name));
-                        }
-                    }
-                    collect_part_info(&p.name, &p.members, &mut file_ports, &mut file_assumptions);
+                    collect_part_info(&p.name, &p.members, &mut file_ports);
                 }
                 ItemKind::Port(pd) => file_outline.push(format!("port {}", pd.name)),
-                ItemKind::Fn(f) => {
-                    file_outline.push(format!("fn {}", f.name));
-                    if f.origin.as_ref().is_some_and(|o| o.kind == OriginKind::Assumed) {
-                        file_assumptions.push(format!("fn {}", f.name));
-                    }
-                    for prm in &f.params {
-                        if let Some(o) = &prm.origin
-                            && o.kind == OriginKind::Assumed
-                        {
-                            file_assumptions.push(format!("{}.{}", f.name, prm.name));
-                        }
-                    }
-                }
+                ItemKind::Fn(f) => file_outline.push(format!("fn {}", f.name)),
                 ItemKind::Type(t) => file_outline.push(format!("type {}", t.name)),
                 ItemKind::Enum(e) => file_outline.push(format!("enum {}", e.name)),
                 ItemKind::Trait(t) => file_outline.push(format!("trait {}", t.name)),
                 ItemKind::Layer(l) => file_outline.push(format!("layer {}", l.name)),
-                ItemKind::Test(t) => {
-                    file_outline.push(format!("test {}", t.name));
-                    if t.origin.as_ref().is_some_and(|o| o.kind == OriginKind::Assumed) {
-                        file_assumptions.push(format!("test {}", t.name));
-                    }
-                    for stmt in &t.body {
-                        match stmt {
-                            Stmt::Let { name, origin: Some(o), .. }
-                                if o.kind == OriginKind::Assumed =>
-                            {
-                                file_assumptions.push(format!("{}.{name}", t.name));
-                            }
-                            Stmt::Require { origin: Some(o), .. }
-                                if o.kind == OriginKind::Assumed =>
-                            {
-                                file_assumptions.push(format!("{}.require", t.name));
-                            }
-                            _ => {}
-                        }
-                    }
-                }
+                ItemKind::Test(t) => file_outline.push(format!("test {}", t.name)),
                 ItemKind::Package(_) | ItemKind::Workspace(_) => {}
             }
         }
+        let bare: Vec<String> = unsourced(&parsed.file)
+            .iter()
+            .map(|one| {
+                let line = one.span.line_col(&source).0;
+                match &one.name {
+                    Some(name) => format!("{file}:{line} {}.{name} = {}", one.owner, one.text),
+                    None => format!("{file}:{line} {}: require {}", one.owner, one.text),
+                }
+            })
+            .collect();
 
         if global.format == OutputFormat::Json {
             let enc = |xs: &[String]| -> String {
                 xs.iter().map(|s| json_escape(s)).collect::<Vec<_>>().join(",")
             };
             items_json.push(format!(
-                "{{\"file\":{},\"docs\":[{}],\"deps\":[{}],\"ports\":[{}],\"assumptions\":[{}],\"outline\":[{}]}}",
+                "{{\"file\":{},\"docs\":[{}],\"deps\":[{}],\"ports\":[{}],\"unsourced\":[{}],\"outline\":[{}]}}",
                 json_escape(file),
                 enc(&file_docs),
                 enc(&file_deps),
                 enc(&file_ports),
-                enc(&file_assumptions),
+                enc(&bare),
                 enc(&file_outline),
             ));
         } else {
@@ -129,8 +96,8 @@ pub fn cmd_map(
             if (show_all || ports) && !file_ports.is_empty() {
                 let _w = writeln!(&mut out, "  ports: {}", file_ports.join(", "));
             }
-            if (show_all || assumptions) && !file_assumptions.is_empty() {
-                let _w = writeln!(&mut out, "  assumptions: {}", file_assumptions.join(", "));
+            if show_all && !bare.is_empty() {
+                let _w = writeln!(&mut out, "  no source:\n    {}", bare.join("\n    "));
             }
         }
     }
@@ -172,7 +139,7 @@ pub fn cmd_import(
         let part_ident = ident_from_path(file);
         let origin_note = json_escape(&format!("imported from {file}"));
         let arcl = format!(
-            "pub part {part_ident}_imported() {{\n    let source_format: str = \"{kind_name}\" per given({origin_note})\n}}\n"
+            "pub part {part_ident}_imported() {{\n    let source_format: str = \"{kind_name}\" per {origin_note}\n}}\n"
         );
         fs.write_atomic(dest, arcl.as_bytes())?;
     }

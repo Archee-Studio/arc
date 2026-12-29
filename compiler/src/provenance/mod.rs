@@ -7,7 +7,7 @@ mod norm_ref;
 mod origin;
 
 pub use analysis::{
-    AssumptionImpact, CitationAudit, CitationRecord, EditionConflict, EditionUsage,
+    CitationAudit, CitationRecord, EditionConflict, EditionUsage,
 };
 pub use codec::{
     PROVENANCE_DOMAIN, PROVENANCE_FORMAT_MAJOR, PROVENANCE_FORMAT_MINOR, PROVENANCE_FORMAT_PATCH,
@@ -16,10 +16,10 @@ pub use codec::{
 };
 pub use error::ProvenanceError;
 pub use governance::{
-    BridgedNode, CoherenceConflict, CoherenceReport, GateAssumptionFinding, GateStatus,
-    GoverningScope, OriginMetadata, ReleaseGateAudit, StandardBridgeRecord, StandardId,
-    check_governing_coherence, parse_multi_norm_refs, parse_pinned_norm_ref, release_gate_audit,
+    BridgedNode, CoherenceConflict, CoherenceReport, GoverningScope, OriginMetadata,
+    StandardBridgeRecord, StandardId, check_governing_coherence, parse_multi_norm_refs,
+    parse_pinned_norm_ref,
 };
 pub use graph::{ProvId, ProvenanceGraph};
-pub use norm_ref::{FIRST_CLASS_BODIES, NormBody, NormRef, parse_norm_ref};
+pub use norm_ref::{FIRST_CLASS_BODIES, NormBody, NormRef, cites_standard, parse_norm_ref};
 pub use origin::Origin;

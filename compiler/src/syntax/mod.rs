@@ -12,7 +12,7 @@ pub use ast::{
     AttrArg, Attribute, BinaryOp, Contract, ContractKind, EnumDecl, Expr, File,
     FitSpec, FnDecl, Item, ItemKind, JoinGroupEntry, JoinKind, JoinOption,
     LambdaParam, LayerBinding, LayerDecl,
-    ManifestDecl, ManifestField, MatchArm, NeedsClause, Origin, OriginKind, OriginMetaField,
+    ManifestDecl, ManifestField, MatchArm, NeedsClause, Origin, OriginMetaField,
     OriginTarget, Param, PartDecl, PartMember, Path, Pattern, PortDecl, PortField, RecordPatternField, StandardPin,
     Stmt, StructFieldInit, TestDecl, TestParam, ToleranceSpec, TraitDecl, TraitField, TypeDecl, TypeExpr,
     TypeParam, UnaryOp, UnitExp, UnitExpr, UnitFactor, UnitOp, UseDecl, UseItem,

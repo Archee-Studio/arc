@@ -61,7 +61,7 @@ pub fn spline_shaft_shear(torque: Torque, m: SplineModule, z_teeth: Count, pa: S
     16 * torque * (1 rad) / (pi * d_minor ^ 3)
 }
 
-pub part InvoluteSpline(m: SplineModule = 2.0 mm per "ISO 4156-1:2021#5", z_teeth: Count = 20 per "ISO 4156-1:2021#5", pa: SplinePressureAngle = .PA30 per "ISO 4156-1:2021#5", engage_len: Length = 36 mm per "ISO 4156-1:2021#5", torque: Torque = 650 Nm per given("transmitted spline torque"), omega: AngularVelocity = 800 rpm per given("nominal shaft speed"), dist_factor: Ratio = 0.75 per "ISO 4156-1:2021#5", allow_flank: Stress = 120 MPa per "ISO 4156-1:2021#5", allow_shear: Stress = 100 MPa per "ISO 4156-1:2021#5") require z_teeth >= 6 && engage_len > 0 mm && torque >= 0 Nm, "valid spline tooth count, length, and torque" require dist_factor > 0 && dist_factor <= 1.0, "load distribution factor in (0, 1]" {
+pub part InvoluteSpline(m: SplineModule = 2.0 mm per "ISO 4156-1:2021#5", z_teeth: Count = 20 per "ISO 4156-1:2021#5", pa: SplinePressureAngle = .PA30 per "ISO 4156-1:2021#5", engage_len: Length = 36 mm per "ISO 4156-1:2021#5", torque: Torque = 650 Nm, omega: AngularVelocity = 800 rpm, dist_factor: Ratio = 0.75 per "ISO 4156-1:2021#5", allow_flank: Stress = 120 MPa per "ISO 4156-1:2021#5", allow_shear: Stress = 100 MPa per "ISO 4156-1:2021#5") require z_teeth >= 6 && engage_len > 0 mm && torque >= 0 Nm, "valid spline tooth count, length, and torque" require dist_factor > 0 && dist_factor <= 1.0, "load distribution factor in (0, 1]" {
     let d: Length = spline_pitch_dia(m, z_teeth)
     let d_b: Length = spline_base_dia(m, z_teeth, pa)
     let d_maj: Length = spline_major_dia(m, z_teeth, pa)

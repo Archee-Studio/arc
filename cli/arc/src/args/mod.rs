@@ -56,7 +56,6 @@ pub enum Command {
         paths: Vec<String>,
         deps: bool,
         ports: bool,
-        assumptions: bool,
         outline: bool,
         docs: bool,
     },
@@ -143,7 +142,7 @@ fn verb_flag_takes_value(verb: &str, arg: &str) -> bool {
         "new" => arg == "--name",
         "check" | "c" => matches!(
             arg,
-            "--explain" | "--ratchet" | "--body" | "--code" | "--edition" | "--binding" | "--origin"
+            "--explain" | "--ratchet" | "--body" | "--code" | "--edition"
         ),
         "build" | "b" => matches!(
             arg,

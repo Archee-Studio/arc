@@ -378,7 +378,7 @@ pub fn bearing_thermal_growth(span: Length, delta_t: Temp, alpha_per_k: Ratio) -
 
 pub fn bearing_residual_float(axial_float: Length, span: Length, delta_t: Temp) -> Length require span >= 0 mm, "non-negative span" { axial_float - bearing_thermal_growth(span, delta_t, 0.0000115) }
 
-pub part DeepGrooveBearing(code: DeepGrooveCode = .B6207 per "ISO 15:2017#4", torque: Torque = 120 Nm per given("torque"), omega: AngularVelocity = 1500 rpm per given("speed"), p_dyn: Force = 3.2 kN per given("dynamic load"), p_stat: Force = 4.0 kN per given("static load"), span: Length = 220 mm per given("span"), delta_t: Temp = 50 dK per given("temp rise"), float_gap: Length = 0.8 mm per given("float"), life_min: Time = 10000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
+pub part DeepGrooveBearing(code: DeepGrooveCode = .B6207 per "ISO 15:2017#4", torque: Torque = 120 Nm, omega: AngularVelocity = 1500 rpm, p_dyn: Force = 3.2 kN, p_stat: Force = 4.0 kN, span: Length = 220 mm, delta_t: Temp = 50 dK, float_gap: Length = 0.8 mm, life_min: Time = 10000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
     let bore_d: Length = dgb_bore_d(code)
     let outer_d: Length = dgb_outer_d(code)
     let width: Length = dgb_width(code)
@@ -390,7 +390,7 @@ pub part DeepGrooveBearing(code: DeepGrooveCode = .B6207 per "ISO 15:2017#4", to
     require bearing_residual_float(float_gap, span, delta_t) >= 0.2 mm per "ISO 15:2017#4", "thermal float ok"
 }
 
-pub part AngularContactBearing(code: AngularContactCode = .B7210 per "ISO 15:2017#4", torque: Torque = 350 Nm per given("torque"), omega: AngularVelocity = 1200 rpm per given("speed"), p_dyn: Force = 5.5 kN per given("dynamic load"), p_stat: Force = 7.0 kN per given("static load"), span: Length = 280 mm per given("span"), delta_t: Temp = 55 dK per given("temp rise"), float_gap: Length = 1.0 mm per given("float"), life_min: Time = 10000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
+pub part AngularContactBearing(code: AngularContactCode = .B7210 per "ISO 15:2017#4", torque: Torque = 350 Nm, omega: AngularVelocity = 1200 rpm, p_dyn: Force = 5.5 kN, p_stat: Force = 7.0 kN, span: Length = 280 mm, delta_t: Temp = 55 dK, float_gap: Length = 1.0 mm, life_min: Time = 10000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
     let bore_d: Length = acb_bore_d(code)
     let outer_d: Length = acb_outer_d(code)
     let width: Length = acb_width(code)
@@ -402,7 +402,7 @@ pub part AngularContactBearing(code: AngularContactCode = .B7210 per "ISO 15:201
     require bearing_residual_float(float_gap, span, delta_t) >= 0.2 mm per "ISO 15:2017#4", "thermal float ok"
 }
 
-pub part TaperedRollerBearing(code: TaperedRollerCode = .T30208 per "ISO 355:2019#4", torque: Torque = 480 Nm per given("torque"), omega: AngularVelocity = 900 rpm per given("speed"), p_dyn: Force = 9.0 kN per given("dynamic load"), p_stat: Force = 14.0 kN per given("static load"), span: Length = 320 mm per given("span"), delta_t: Temp = 60 dK per given("temp rise"), float_gap: Length = 1.2 mm per given("float"), life_min: Time = 15000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
+pub part TaperedRollerBearing(code: TaperedRollerCode = .T30208 per "ISO 355:2019#4", torque: Torque = 480 Nm, omega: AngularVelocity = 900 rpm, p_dyn: Force = 9.0 kN, p_stat: Force = 14.0 kN, span: Length = 320 mm, delta_t: Temp = 60 dK, float_gap: Length = 1.2 mm, life_min: Time = 15000 h per "ISO 281:2007#5.2") require p_dyn > 0 N && p_stat > 0 N, "positive loads" {
     let bore_d: Length = trb_bore_d(code)
     let outer_d: Length = trb_outer_d(code)
     let width: Length = trb_width(code)

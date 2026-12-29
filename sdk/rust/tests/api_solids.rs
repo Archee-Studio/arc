@@ -30,7 +30,7 @@ fn every_shaped_view_follows_the_design() {
 
 #[test]
 fn a_design_with_no_solid_is_refused_and_writes_nothing() {
-    let source = "pub part Valve(p: Pressure = 10 MPa per given(\"spec\")) {\n    require p > 0 MPa, \"positive\"\n}\n";
+    let source = "pub part Valve(p: Pressure = 10 MPa per \"spec\") {\n    require p > 0 MPa, \"positive\"\n}\n";
     let mut session = ArcSession::in_memory();
     for view in SHAPED {
         let res = session.emit_views("valve", source, "out", &["bom", view]);

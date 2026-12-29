@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use arc_compiler::syntax::{
-    BinaryOp, Expr, ItemKind, OriginKind, OriginTarget, PartMember, Pattern, Stmt, TokenKind,
+    BinaryOp, Expr, ItemKind, OriginTarget, PartMember, Pattern, Stmt, TokenKind,
     UnaryOp, format_expr, format_file, lex, parse, parse_expr_str, structural_token_hash,
 };
 
@@ -268,7 +268,7 @@ port Duct {
 pub fn compute(x: Length = 10 mm per "ISO 286-2:2010#Table-1", y: Length = 20 mm per iso_286_2_2010.clause("Table-1")) -> Length
   needs { Earth, Backup }
   require x > 0 mm per "ISO 286-2:2010#Table-1", "x positive"
-  require result > 0 mm per given("design rule") {
+  require result > 0 mm per "design rule" {
     let a = provide { Earth, Backup } {
         provide { Backup } {
             x + y
@@ -299,8 +299,8 @@ pub part Assembly(
     d: Length = 40 mm @ H7/k6 per "ISO 286-2:2010#Table-1",
     e: Length = 40 mm @ H7/g6 per iso_286_2_2010.clause("Table-1"),
     flag: Bool = true,
-) require d > 0 mm per assumed("sanity")
-  require e > 0 mm per measured("cmm") {
+) require d > 0 mm per "sanity"
+  require e > 0 mm per "cmm" {
     port inlet: Duct(1 MPa)
     port outlet: Duct
     s: Length in 1 mm..=10 mm
@@ -339,9 +339,9 @@ pub part CheckSpec(x: Length, y: Length) per "ISO 286-2:2010#Table-1" {
 }
 
 test "all forms" {
-    let a = 1 mm per given("g")
-    let b = 2 mm per measured("m")
-    let c = 3 mm per assumed("a")
+    let a = 1 mm per "g"
+    let b = 2 mm per "m"
+    let c = 3 mm per "a"
     let p = 4 mm per "ISO 286-2:2010#Table-1"
     let q = 5 mm per iso_286_2_2010.clause("Table-1")
     require a + b + c + p + q > 0 mm, "sum pos"
@@ -361,8 +361,7 @@ test "all forms" {
 
     let has_contract_origin = out.file.items.iter().any(|it| match &it.kind {
         ItemKind::Fn(f) => f.contracts.iter().any(|c| {
-            matches!(&c.origin, Some(o) if o.kind == OriginKind::Per
-                && matches!(&o.target, OriginTarget::Text(t) if t == "ISO 286-2:2010#Table-1"))
+            matches!(&c.origin, Some(o) if matches!(&o.target, OriginTarget::Text(t) if t == "ISO 286-2:2010#Table-1"))
         }),
         _ => false,
     });
@@ -399,12 +398,9 @@ test "all forms" {
         "structural_token_hash trivia",
     )?;
 
-    let bad = "part P() {\n    let x = 5 per given(123)\n}\n";
+    let bad = "part P() {\n    let x = 5 per [1]\n}\n";
     let bad_out = parse(bad);
-    check(
-        bad_out.errors.iter().any(|e| e.message.contains("expected string literal")),
-        format!("expected clear origin error, got {:?}", bad_out.errors),
-    )?;
+    check(!bad_out.errors.is_empty(), "expected origin error")?;
     check(bad_out.green.text() == bad, "lossless CST failed on malformed origin")
 }
 

@@ -103,7 +103,7 @@ class MapEntry:
     docs: tuple[str, ...]
     deps: tuple[str, ...]
     ports: tuple[str, ...]
-    assumptions: tuple[str, ...]
+    unsourced: tuple[str, ...]
     outline: tuple[str, ...]
 
 

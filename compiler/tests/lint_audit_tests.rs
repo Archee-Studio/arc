@@ -41,11 +41,6 @@ fn all_std_and_manifest_files_lint_clean_with_zero_structural_findings() {
         let rep = lint_named_file(name, src, &config);
         assert_eq!(rep.parse_error_count, 0, "{name} parse errors");
         assert_eq!(
-            rep.count_of(LintRuleId::UnsettledAssumption),
-            0,
-            "{name} assumed"
-        );
-        assert_eq!(
             rep.count_of(LintRuleId::UndatedNormCitation),
             0,
             "{name} undated/conflict"
@@ -69,26 +64,26 @@ fn all_std_and_manifest_files_lint_clean_with_zero_structural_findings() {
 }
 
 #[test]
-fn catches_undated_assumed_and_edition_conflicts_across_all_positions() {
+fn catches_undated_and_edition_conflicts_across_all_positions() {
     let src = r#"pub part NestedAudit(
     p_def: Pressure = 1 MPa per "ISO 286-2:2010#Table-1",
-    p_ass: Pressure = 2 MPa per assumed("param estimate"),
+    p_ass: Pressure = 2 MPa per "param estimate",
     p_und: Pressure = 3 MPa per "TCVN 5575#7.4.1",
 ) {
-    let a: Pressure = p_def per assumed("let estimate")
+    let a: Pressure = p_def per "let estimate"
     let b: Pressure = p_ass per "ISO 286-2#Table-2"
     require a + b + p_und > 0 MPa per "ISO 286-2:2022#Table-3", "nested conflict"
     if a > 0 MPa {
-        let c: Pressure = 4 MPa per assumed("then estimate")
+        let c: Pressure = 4 MPa per "then estimate"
         let d: Pressure = c per "ASME BPVC-VIII-1#UG-27"
         require d > 0 MPa per "ISO 286-2:2018#Table-4", "then conflict"
     } else {
-        let e: Pressure = 5 MPa per assumed("else estimate")
+        let e: Pressure = 5 MPa per "else estimate"
         require e > 0 MPa per "TCVN 2737#10.2", "else undated"
     }
 }
 
-pub fn top_inv(x: Pressure = 1 MPa per assumed("inv param")) -> Bool per "EN 1993-1-1#6.3" {
+pub fn top_inv(x: Pressure = 1 MPa per "inv param") -> Bool per "EN 1993-1-1#6.3" {
     x > 0 MPa
 }
 
@@ -102,7 +97,6 @@ pub part AuditSpec(x: Pressure) per "TCVN 5575:2012#7.4.1" {
 "#;
     let rep = lint_file(src, &LintConfig::new());
     assert_eq!(rep.parse_error_count, 0);
-    assert_eq!(rep.count_of(LintRuleId::UnsettledAssumption), 5);
     assert_eq!(rep.count_of(LintRuleId::UndatedNormCitation), 9);
 
     for f in &rep.findings {
@@ -116,8 +110,8 @@ pub part AuditSpec(x: Pressure) per "TCVN 5575:2012#7.4.1" {
 }
 
 #[test]
-fn l002_through_l007_emit_non_zero_spans_and_targeted_fixes() {
-    let src = r#"pub part SpanCheck(x: Pressure = 1 MPa per assumed("tbd")) {
+fn l003_through_l007_emit_non_zero_spans_and_targeted_fixes() {
+    let src = r#"pub part SpanCheck(x: Pressure = 1 MPa per "tbd") {
     port a: Duct(x, 1 kg/s, 300 K)
     port b: Duct(x, 1 kg/s, 300 K)
     let unused_val: Pressure = 2 MPa per "ISO 286-2#Table-1"
@@ -210,7 +204,7 @@ pub layer DefaultOut: HasOut {
 pub part NewFeatures(a: Length = 10 mm, b: Length = 20 mm) {
     let meta_note = "verified"
     let p: Pressure = 101 kPa per ["ISO 286-2:2010#Table-1", "TCVN 5575#7.4.1", "ISO 286-2:2022#Table-2"] @ "sha256:abc"
-    let p_meta: Pressure = 101 kPa per given("ISO 286-2:2010#Table-1", note: meta_note)
+    let p_meta: Pressure = 101 kPa per "ISO 286-2:2010#Table-1" (note: meta_note)
     let raw_s = r"hello"
     let asym: Length = 20 mm (+0.1/-0.2)
     let cast_p = p
@@ -269,7 +263,7 @@ pub part ErgoAssembly() {
     let placed_len = [inner_len, 1] mm
     let placed_item = mk(base_a) on host {
         preload = {
-            let p_inner = preload_val per assumed("placed opt guess")
+            let p_inner = preload_val per "placed opt guess"
             p_inner
         }
     }
@@ -282,14 +276,13 @@ pub part ErgoAssembly() {
         }
     }
     let placed_val_used = 4 N
-    let bad = [10, 2] mm per assumed("factored guess")
+    let bad = [10, 2] mm per "factored guess"
     require placed_len != bad && placed_item != bad, "ok"
 }
 "#;
     let rep = lint_file(src, &LintConfig::new());
     assert_eq!(rep.parse_error_count, 0, "parse errors: {:?}", rep.findings);
     assert_eq!(rep.count_of(LintRuleId::UnusedPrivateBinding), 0);
-    assert_eq!(rep.count_of(LintRuleId::UnsettledAssumption), 2);
     assert_eq!(rep.count_of(LintRuleId::UndatedNormCitation), 1);
 }
 

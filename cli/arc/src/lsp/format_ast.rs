@@ -1,5 +1,5 @@
 use arc_compiler::syntax::{
-    NeedsClause, Origin, OriginKind, OriginTarget, Param, Path, TestParam,
+    NeedsClause, Origin, OriginTarget, Param, Path, TestParam,
     TypeExpr, format_expr,
 };
 
@@ -81,15 +81,6 @@ fn write_type(out: &mut String, ty: &TypeExpr) {
     }
 }
 
-pub(crate) fn fmt_origin_kind(kind: OriginKind) -> &'static str {
-    match kind {
-        OriginKind::Given => "given",
-        OriginKind::Measured => "measured",
-        OriginKind::Assumed => "assumed",
-        OriginKind::Per => "per",
-    }
-}
-
 pub(crate) fn fmt_origin_target(target: &OriginTarget) -> String {
     match target {
         OriginTarget::Text(s) => format!("\"{s}\""),
@@ -107,8 +98,7 @@ pub(crate) fn fmt_origin_target(target: &OriginTarget) -> String {
 
 pub(crate) fn fmt_origin(origin: &Origin) -> String {
     let mut out = format!(
-        "{} {}",
-        fmt_origin_kind(origin.kind),
+        "per {}",
         fmt_origin_target(&origin.target)
     );
     if let Some(ref digest) = origin.digest {

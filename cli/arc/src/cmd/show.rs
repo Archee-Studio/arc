@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use arc_compiler::provenance::parse_norm_ref;
 use arc_compiler::syntax::{
-    Item, ItemKind, Origin, OriginKind, OriginTarget, PartMember, Stmt, parse,
+    Item, ItemKind, Origin, OriginTarget, PartMember, Stmt, parse,
 };
 use arc_sys::fs::Fs;
 
@@ -33,32 +33,18 @@ struct SymbolInfo {
     norm_refs: usize,
 }
 
-pub(crate) fn collect_part_info(
-    part: &str,
-    members: &[PartMember],
-    ports: &mut Vec<String>,
-    assumptions: &mut Vec<String>,
-) {
+pub(crate) fn collect_part_info(part: &str, members: &[PartMember], ports: &mut Vec<String>) {
     for m in members {
         match m {
             PartMember::Attributed { member, .. } => {
-                collect_part_info(part, std::slice::from_ref(member.as_ref()), ports, assumptions);
+                collect_part_info(part, std::slice::from_ref(member.as_ref()), ports);
             }
             PartMember::Port { name, path, .. } => {
                 ports.push(format!("{part}.{name}:{}", path.segments.join(".")));
             }
-            PartMember::Let { name, origin: Some(o), .. }
-            | PartMember::Assign { name, origin: Some(o), .. }
-                if o.kind == OriginKind::Assumed =>
-            {
-                assumptions.push(format!("{part}.{name}"));
-            }
-            PartMember::Require { origin: Some(o), .. } if o.kind == OriginKind::Assumed => {
-                assumptions.push(format!("{part}.require"));
-            }
             PartMember::If { then_members, else_members, .. } => {
-                collect_part_info(part, then_members, ports, assumptions);
-                collect_part_info(part, else_members, ports, assumptions);
+                collect_part_info(part, then_members, ports);
+                collect_part_info(part, else_members, ports);
             }
             _ => {}
         }
@@ -66,14 +52,8 @@ pub(crate) fn collect_part_info(
 }
 
 fn push_origin(label: &str, origin: &Origin, prov: &mut Vec<String>, norm_refs: &mut usize) {
-    let tag = match origin.kind {
-        OriginKind::Given => "given",
-        OriginKind::Measured => "measured",
-        OriginKind::Assumed => "assumed",
-        OriginKind::Per => "per",
-    };
-    prov.push(format!("{label}: {tag}"));
-    if origin.kind == OriginKind::Per {
+    prov.push(format!("{label}: per"));
+    {
         match &origin.target {
             OriginTarget::Text(text) => {
                 if parse_norm_ref(text).is_ok() {

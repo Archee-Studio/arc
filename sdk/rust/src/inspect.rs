@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use arc_compiler::eval::{EvalConfig, Value, eval_part_source};
-use arc_compiler::lint::{LintConfig, lint_named_file, pin_norm_edition};
+use arc_compiler::lint::{LintConfig, lint_named_file, pin_norm_edition, unsourced};
 use arc_compiler::provenance::parse_norm_ref;
-use arc_compiler::syntax::{ItemKind, Origin, OriginKind, OriginTarget, PartMember, format_file, parse};
+use arc_compiler::syntax::{ItemKind, Origin, OriginTarget, PartMember, format_file, parse};
 
 use crate::error::ApiError;
 use crate::types::{
@@ -133,30 +133,15 @@ pub(crate) fn run_eval_part(source: &str, part_name: &str) -> Result<EvalOutput,
     })
 }
 
-fn record_origin(
-    origin: &Origin,
-    label: &str,
-    assumptions: &mut Vec<String>,
-    norm_refs: &mut BTreeSet<String>,
-) {
-    match origin.kind {
-        OriginKind::Assumed => assumptions.push(label.to_owned()),
-        OriginKind::Per => match &origin.target {
-            OriginTarget::Text(text) => {
-                let canonical = parse_norm_ref(text)
-                    .map_or_else(|_err| text.clone(), |nr| nr.canonical_id());
-                let _ = norm_refs.insert(canonical);
-            }
-            OriginTarget::MultiText(items) => {
-                for text in items {
-                    let canonical = parse_norm_ref(text)
-                        .map_or_else(|_err| text.clone(), |nr| nr.canonical_id());
-                    let _ = norm_refs.insert(canonical);
-                }
-            }
-            OriginTarget::Expr(_) => {}
-        },
-        OriginKind::Given | OriginKind::Measured => {}
+fn record_origin(origin: &Origin, norm_refs: &mut BTreeSet<String>) {
+    let texts: &[String] = match &origin.target {
+        OriginTarget::Text(text) => std::slice::from_ref(text),
+        OriginTarget::MultiText(items) => items,
+        OriginTarget::Expr(_) => &[],
+    };
+    for text in texts {
+        let canonical = parse_norm_ref(text).map_or_else(|_err| text.clone(), |nr| nr.canonical_id());
+        let _ = norm_refs.insert(canonical);
     }
 }
 
@@ -164,24 +149,19 @@ fn collect_members(
     owner: &str,
     members: &[PartMember],
     ports: &mut Vec<String>,
-    assumptions: &mut Vec<String>,
     norm_refs: &mut BTreeSet<String>,
 ) {
     for member in members {
         match member {
             PartMember::Attributed { member: inner, .. } => {
-                collect_members(owner, std::slice::from_ref(inner), ports, assumptions, norm_refs);
+                collect_members(owner, std::slice::from_ref(inner), ports, norm_refs);
             }
             PartMember::Port { name, .. } => ports.push(format!("{owner}.{name}")),
-            PartMember::Let { name, origin, .. }
-            | PartMember::Assign { name, origin, .. } => {
+            PartMember::Let { origin, .. }
+            | PartMember::Assign { origin, .. }
+            | PartMember::Require { origin, .. } => {
                 if let Some(org) = origin {
-                    record_origin(org, &format!("{owner}.{name}"), assumptions, norm_refs);
-                }
-            }
-            PartMember::Require { origin, .. } => {
-                if let Some(org) = origin {
-                    record_origin(org, &format!("{owner}.invariant"), assumptions, norm_refs);
+                    record_origin(org, norm_refs);
                 }
             }
             PartMember::If {
@@ -189,8 +169,8 @@ fn collect_members(
                 else_members,
                 ..
             } => {
-                collect_members(owner, then_members, ports, assumptions, norm_refs);
-                collect_members(owner, else_members, ports, assumptions, norm_refs);
+                collect_members(owner, then_members, ports, norm_refs);
+                collect_members(owner, else_members, ports, norm_refs);
             }
             PartMember::Unknown { .. }
             | PartMember::Join { .. }
@@ -209,7 +189,6 @@ pub(crate) fn run_map(name: &str, source: &str) -> Result<MapOutput, ApiError> {
     }
     let mut parts = Vec::new();
     let mut ports = Vec::new();
-    let mut assumptions = Vec::new();
     let mut norm_refs = BTreeSet::new();
 
     for item in &parsed.file.items {
@@ -217,53 +196,33 @@ pub(crate) fn run_map(name: &str, source: &str) -> Result<MapOutput, ApiError> {
             ItemKind::Part(p) => {
                 parts.push(p.name.clone());
                 if let Some(org) = &p.origin {
-                    record_origin(org, &p.name, &mut assumptions, &mut norm_refs);
+                    record_origin(org, &mut norm_refs);
                 }
                 for prm in &p.params {
                     if let Some(org) = &prm.origin {
-                        record_origin(
-                            org,
-                            &format!("{}.{}", p.name, prm.name),
-                            &mut assumptions,
-                            &mut norm_refs,
-                        );
+                        record_origin(org, &mut norm_refs);
                     }
                 }
                 for contract in &p.contracts {
                     if let Some(org) = &contract.origin {
-                        record_origin(
-                            org,
-                            &format!("{}.contract", p.name),
-                            &mut assumptions,
-                            &mut norm_refs,
-                        );
+                        record_origin(org, &mut norm_refs);
                     }
                 }
-                collect_members(&p.name, &p.members, &mut ports, &mut assumptions, &mut norm_refs);
+                collect_members(&p.name, &p.members, &mut ports, &mut norm_refs);
             }
             ItemKind::Port(pd) => ports.push(pd.name.clone()),
             ItemKind::Fn(f) => {
                 if let Some(org) = &f.origin {
-                    record_origin(org, &f.name, &mut assumptions, &mut norm_refs);
+                    record_origin(org, &mut norm_refs);
                 }
                 for prm in &f.params {
                     if let Some(org) = &prm.origin {
-                        record_origin(
-                            org,
-                            &format!("{}.{}", f.name, prm.name),
-                            &mut assumptions,
-                            &mut norm_refs,
-                        );
+                        record_origin(org, &mut norm_refs);
                     }
                 }
                 for contract in &f.contracts {
                     if let Some(org) = &contract.origin {
-                        record_origin(
-                            org,
-                            &format!("{}.contract", f.name),
-                            &mut assumptions,
-                            &mut norm_refs,
-                        );
+                        record_origin(org, &mut norm_refs);
                     }
                 }
             }
@@ -276,17 +235,28 @@ pub(crate) fn run_map(name: &str, source: &str) -> Result<MapOutput, ApiError> {
             | ItemKind::Layer(_) => {}
             ItemKind::Test(t) => {
                 if let Some(org) = &t.origin {
-                    record_origin(org, &format!("test {}", t.name), &mut assumptions, &mut norm_refs);
+                    record_origin(org, &mut norm_refs);
                 }
             }
         }
     }
 
+    let bare = unsourced(&parsed.file)
+            .into_iter()
+            .map(|one| {
+                let line = one.span.line_col(source).0;
+                match one.name {
+                    Some(part) => format!("{line} {}.{part} = {}", one.owner, one.text),
+                    None => format!("{line} {}: require {}", one.owner, one.text),
+                }
+            })
+            .collect();
+
     Ok(MapOutput {
         module_docs: parsed.file.module_docs,
         parts,
         ports,
-        assumptions,
+        unsourced: bare,
         norm_refs: norm_refs.into_iter().collect(),
     })
 }

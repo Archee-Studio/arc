@@ -1,4 +1,4 @@
-use arc_compiler::syntax::{File, Origin, OriginKind};
+use arc_compiler::syntax::{File, Origin};
 
 use crate::lsp::format_ast::fmt_origin_target;
 use crate::lsp::symbols_build::index_item;
@@ -65,37 +65,8 @@ impl SymbolKind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OriginTag {
-    Given,
-    Measured,
-    Assumed,
-    Per,
-}
-
-impl OriginTag {
-    pub const fn from_ast(kind: OriginKind) -> Self {
-        match kind {
-            OriginKind::Given => Self::Given,
-            OriginKind::Measured => Self::Measured,
-            OriginKind::Assumed => Self::Assumed,
-            OriginKind::Per => Self::Per,
-        }
-    }
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Given => "given",
-            Self::Measured => "measured",
-            Self::Assumed => "assumed",
-            Self::Per => "per",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenanceInfo {
-    pub kind: OriginTag,
     pub target: String,
     pub label: Option<String>,
 }
@@ -103,7 +74,6 @@ pub struct ProvenanceInfo {
 impl ProvenanceInfo {
     pub fn from_origin(origin: &Origin, label: Option<String>) -> Self {
         Self {
-            kind: OriginTag::from_ast(origin.kind),
             target: fmt_origin_target(&origin.target),
             label,
         }
@@ -111,8 +81,8 @@ impl ProvenanceInfo {
 
     pub fn format_line(&self) -> String {
         match &self.label {
-            Some(label) => format!("{} {} ({})", self.kind.as_str(), self.target, label),
-            None => format!("{} {}", self.kind.as_str(), self.target),
+            Some(label) => format!("per {} ({})", self.target, label),
+            None => format!("per {}", self.target),
         }
     }
 }

@@ -108,13 +108,6 @@
     },
     "keywords": {
       "patterns": [
-        {
-          "match": "\\b(per)\\s+(given|measured|assumed)(?=\\s*\\()",
-          "captures": {
-            "1": { "name": "keyword.operator.word.arcl" },
-            "2": { "name": "keyword.operator.word.arcl" }
-          }
-        },
         { "name": "keyword.control.arcl", "match": "\\b(if|else|match|for)\\b" },
         { "name": "keyword.operator.word.arcl", "match": "\\b(in|on|per)\\b" },
         { "name": "storage.modifier.arcl", "match": "\\b(pub)\\b" },

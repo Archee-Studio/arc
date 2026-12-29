@@ -50,14 +50,6 @@ pub struct TypeParam {
     pub span: Span,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OriginKind {
-    Given,
-    Measured,
-    Assumed,
-    Per,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OriginMetaField {
     pub key: String,
@@ -74,7 +66,6 @@ pub enum OriginTarget {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origin {
-    pub kind: OriginKind,
     pub target: OriginTarget,
     pub digest: Option<Box<Expr>>,
     pub meta: Vec<OriginMetaField>,

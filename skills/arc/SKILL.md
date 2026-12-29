@@ -34,8 +34,7 @@ arc test part.arcl
 | `d: 80 mm @ H7` | a note that says H7 | the drawing prints the fit and its limits |
 | `require wall >= 8 mm, "the wall is too thin"` | `assert`, `invariant` | one word for every rule |
 | `wall: Length in 2 mm..=40 mm` with `require ... == ...` | a solver call | a field with no value is an unknown |
-| `per given("customer")`, `per "ISO 286-2:2010#Table-1"` | a comment | origins are checked |
-| `per assumed("until the test")` | a silent guess | `--strict-release` finds it |
+| `per "customer, rev 4"`, `per "ISO 286-2:2010#Table-1"` | a comment | sources are checked and listed |
 | `2450 Nm` | `2450 N*m` | torque is not energy |
 | `0.5 * d * omega / (1 rad)` | `0.5 * d * omega` | cancel the radian for a speed |
 | `20 degC - 10 degC` | `20 degC + 10 degC` | temperatures cannot be added |
@@ -46,10 +45,10 @@ arc test part.arcl
 ## When it fails
 
 - Read the message. It names the file and the line, and often the right name.
-- `arc check --explain ARC-L002` explains a lint code. `ARC-L004` on `name`, `material` or `paper` is harmless.
+- `arc check --explain ARC-L003` explains a lint code. `ARC-L004` on `name`, `material` or `paper` is harmless.
 - `path escape rejected` means the path leaves the folder you are in. Use relative paths.
 - Use real parts from `std` before you model your own: bearings, bolts, keys, seals, gears. Search `std.sig` for the name.
-- Use only numbers you were given, measured or can cite. Mark the rest `per assumed("...")`.
+- Never write `per` for a number you chose yourself. `arc show FILE` lists the numbers a `require` uses that have no source.
 
 ## Library
 

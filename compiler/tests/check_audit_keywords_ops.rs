@@ -55,7 +55,7 @@ fn compiles_all_std_and_norm_pkg_units() {
             "pump_unit",
             r#"pub port FlowPort { domain: Fluid, dir: In, effort: Pressure, flow: MassFlow }
 pub trait FluidEnv { temp: Temp }
-pub part Stage(mdot: MassFlow = 42 kg/s per given("spec")) needs { FluidEnv } {
+pub part Stage(mdot: MassFlow = 42 kg/s per "spec") needs { FluidEnv } {
     port inlet: FlowPort
     let head: Pressure = 28 MPa per "NASA-STD-5012B:2019#4.2"
     require mdot > 0 kg/s && head > 0 MPa, "positive stage"
@@ -65,7 +65,7 @@ pub part Stage(mdot: MassFlow = 42 kg/s per given("spec")) needs { FluidEnv } {
         (
             "arm_unit",
             r#"pub port BusPort { domain: Electrical, dir: In, effort: Voltage, flow: Current }
-pub part Joint(tau: Torque = 65 N*m/rad per given("spec")) {
+pub part Joint(tau: Torque = 65 N*m/rad per "spec") {
     port bus: BusPort
     let max_i: Current = 2.0 A per "ASME Y14.5-2018#1.1"
     require tau > 0 N*m/rad && max_i > 0 A, "joint bounds"
@@ -75,7 +75,7 @@ pub part Joint(tau: Torque = 65 N*m/rad per given("spec")) {
         (
             "pcb_unit",
             r#"pub port RailPort { domain: Electrical, dir: In, effort: Voltage, flow: Current }
-pub part Reg(v_in: Voltage = 28 V per given("spec")) {
+pub part Reg(v_in: Voltage = 28 V per "spec") {
     port rail: RailPort
     let clr: Length = 0.65 mm per "IPC-2221B:2012#Table-6-1"
     require v_in > 0 V && clr >= 0.1 mm, "clearance"
@@ -85,7 +85,7 @@ pub part Reg(v_in: Voltage = 28 V per given("spec")) {
         (
             "tower_unit",
             r#"pub port LoadPort { domain: Mechanical, dir: In, effort: Force, flow: Velocity }
-pub part Bay(axial: Force = 680 kN per given("spec")) {
+pub part Bay(axial: Force = 680 kN per "spec") {
     port top: LoadPort
     let lam: f64 = 43.3 per "TCVN 5575:2012#7.4.1"
     require axial > 0 kN && lam > 0, "slenderness"
@@ -326,7 +326,7 @@ pub part a() {
     ));
 
     let bad_per_str = r#"pub part a() {
-    let x: Length = 1 mm per "NOT_A_NORM"
+    let x: Length = 1 mm per "ISO NOT_A_NORM"
 }
 "#;
     assert!(matches!(
@@ -567,12 +567,12 @@ test "generated input" (x: Length in 1 mm..5 mm) {
     ));
 
     let bad_multi_per = r#"pub part p() {
-    let x: Length = 10 mm per ["NASA-STD-5012B:2019#4.2", "INVALID"]
+    let x: Length = 10 mm per ["NASA-STD-5012B:2019#4.2", "ISO INVALID"]
 }
 "#;
     assert!(matches!(
         check_err("bad_multi_per", bad_multi_per),
-        CheckError::InvalidNormRef { ref citation, .. } if citation == "INVALID"
+        CheckError::InvalidNormRef { ref citation, .. } if citation == "ISO INVALID"
     ));
 
     let bad_quantifier = r#"pub part p() {

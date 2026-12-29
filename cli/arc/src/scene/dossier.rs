@@ -7,8 +7,8 @@ use arc_compiler::emit::dossier_model::{
 };
 use arc_compiler::emit::dossier_typst::emit_typst_dossier;
 use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_part, extract_solid_scene};
-use arc_compiler::provenance::parse_norm_ref;
-use arc_compiler::syntax::{File as Unit, ItemKind, OriginKind, PartDecl, parse};
+use arc_compiler::provenance::{cites_standard, parse_norm_ref};
+use arc_compiler::syntax::{File as Unit, ItemKind, PartDecl, parse};
 use arc_kernel::units::Dims;
 use arc_machine::{Machine, Value as Stated};
 use arc_sys::format::{Carries, File, Format, Made, Work, Write, unmarked};
@@ -85,13 +85,12 @@ fn build_calculation_book(
         .unwrap_or_else(|| pkg.to_owned());
 
     let mut citations = Vec::new();
-    let mut assumptions = Vec::new();
     let mut field_origins: BTreeMap<String, String> = BTreeMap::new();
-    collect_file_citations(file, &mut citations, &mut assumptions, &mut field_origins);
+    collect_file_citations(file, &mut citations, &mut field_origins);
 
     let per_citations: Vec<&CitationRecord> = citations
         .iter()
-        .filter(|c| c.origin_kind == OriginKind::Per)
+        .filter(|c| cites_standard(&c.text))
         .collect();
     let standard_profile = per_citations
         .first()
@@ -160,9 +159,6 @@ fn build_calculation_book(
         "not_checked: nonlinear contact and manufacturing process capability".to_owned(),
         format!("world_digest: {world_digest}"),
     ];
-    for loc in assumptions {
-        scope_disclosures.push(format!("not_checked: unsettled assumption at {loc}"));
-    }
     for rec in &per_citations {
         if parse_norm_ref(&rec.text).is_err() {
             scope_disclosures.push(format!(

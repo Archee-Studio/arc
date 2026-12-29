@@ -13,9 +13,7 @@ pub const PROVENANCE_DOMAIN: &str = "arc.provenance.0.1.0";
 
 const HEADER_BYTES: usize = 16;
 const DIGEST_BYTES: usize = 32;
-const TAG_GIVEN: u8 = 0;
-const TAG_MEASURED: u8 = 1;
-const TAG_ASSUMED: u8 = 2;
+const TAG_SOURCE: u8 = 0;
 const TAG_NORMATIVE: u8 = 3;
 const TAG_DERIVED: u8 = 4;
 
@@ -67,20 +65,8 @@ pub fn encode_provenance(graph: &ProvenanceGraph) -> Result<Vec<u8>, ProvenanceE
 
     for origin in &graph.origins {
         match origin {
-            Origin::Given(text) => {
-                payload.push(TAG_GIVEN);
-                write_string(&mut payload, text)?;
-            }
-            Origin::Measured {
-                reading,
-                instrument,
-            } => {
-                payload.push(TAG_MEASURED);
-                write_string(&mut payload, reading)?;
-                write_opt_string(&mut payload, instrument.as_deref())?;
-            }
-            Origin::Assumed(text) => {
-                payload.push(TAG_ASSUMED);
+            Origin::Source(text) => {
+                payload.push(TAG_SOURCE);
                 write_string(&mut payload, text)?;
             }
             Origin::Normative(reference) => {
@@ -271,12 +257,7 @@ pub fn decode_provenance(bytes: &[u8]) -> Result<ProvenanceGraph, ProvenanceErro
     for _ in 0..node_count {
         let tag = cur.read_u8()?;
         let origin = match tag {
-            TAG_GIVEN => Origin::Given(cur.read_string()?),
-            TAG_MEASURED => Origin::Measured {
-                reading: cur.read_string()?,
-                instrument: cur.read_opt_string()?,
-            },
-            TAG_ASSUMED => Origin::Assumed(cur.read_string()?),
+            TAG_SOURCE => Origin::Source(cur.read_string()?),
             TAG_NORMATIVE => {
                 let body = cur.read_string()?;
                 let code = cur.read_string()?;

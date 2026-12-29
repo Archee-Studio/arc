@@ -290,16 +290,16 @@ fn layer_err() -> Acceleration {
     }
 }
 
-part OriginPump(p: Pressure = 10 bar per given("spec")) {
-    let temp = 90 K per measured("sensor")
-    let margin = 1.5 per assumed("baseline")
+part OriginPump(p: Pressure = 10 bar per "spec") {
+    let temp = 90 K per "sensor"
+    let margin = 1.5 per "baseline"
     let wall = 4 mm per "ASME"
     area = 2 m2
     force = p * area
     if false {
         bad = 1 / 0
     }
-    require force > 0 N per given("req"), "positive force"
+    require force > 0 N per "req", "positive force"
 }
 
 part CyclicLayerHolder() {
@@ -334,7 +334,7 @@ part CyclicLayerHolder() {
         pump,
         Ok(ref p)
             if p.all_invariants_passed()
-                && p.invariants.first().and_then(|i| i.origin.as_deref()) == Some("given \"req\"")
+                && p.invariants.first().and_then(|i| i.origin.as_deref()) == Some("per \"req\"")
                 && matches!(p.fields.get("force"), Some(Value::Qty(q)) if (q.base - 2.0e6).abs() < 1e-3)
                 && matches!(p.fields.get("temp"), Some(Value::Qty(q)) if (q.base - 90.0).abs() < 1e-9)
                 && matches!(p.fields.get("margin"), Some(Value::Qty(q)) if (q.base - 1.5).abs() < 1e-9)

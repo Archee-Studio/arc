@@ -1,5 +1,5 @@
 use crate::syntax::ast::{
-    AttrArg, Attribute, Expr, Origin, OriginKind, OriginMetaField, OriginTarget, TypeParam, Visibility,
+    AttrArg, Attribute, Expr, Origin, OriginMetaField, OriginTarget, TypeParam, Visibility,
 };
 use crate::syntax::green::SyntaxKind;
 use crate::syntax::parser::Parser;
@@ -165,7 +165,6 @@ impl Parser<'_> {
         }
         self.start_node(SyntaxKind::Origin);
         let kw = self.bump();
-        let mut kind = OriginKind::Per;
         let mut meta = Vec::new();
         let (target, mut end) = if self.at(TokenKind::LBracket) {
             let _ = self.bump();
@@ -179,19 +178,6 @@ impl Parser<'_> {
             }
             let rb = self.expect(TokenKind::RBracket).map_or(kw.span, |t| t.span);
             (OriginTarget::MultiText(cites), rb)
-        } else if let Some(said) = self.at_origin_word() {
-            kind = said;
-            let _ = self.bump();
-            let _ = self.bump();
-            let (source, sp) = self
-                .expect_string()
-                .unwrap_or_else(|| (String::new(), kw.span));
-            let end = if self.eat(TokenKind::Comma).is_some() {
-                self.parse_origin_meta(&mut meta).unwrap_or(sp)
-            } else {
-                self.expect(TokenKind::RParen).map_or(sp, |t| t.span)
-            };
-            (OriginTarget::Text(source), end)
         } else if !matches!(self.peek_kind(), TokenKind::Str | TokenKind::RawString) {
             let expr = self.parse_expr(false);
             let sp = expr.span();
@@ -210,8 +196,7 @@ impl Parser<'_> {
         } else {
             None
         };
-        if kind == OriginKind::Per
-            && self.at(TokenKind::LParen)
+        if self.at(TokenKind::LParen)
             && !self.has_newline_before_next()
         {
             let _ = self.bump();
@@ -221,25 +206,11 @@ impl Parser<'_> {
         }
         self.green.finish_node();
         Some(Origin {
-            kind,
             target,
             digest,
             meta,
             span: kw.span.join(end),
         })
-    }
-
-    fn at_origin_word(&self) -> Option<OriginKind> {
-        let word = self.peek_token();
-        if word.kind != TokenKind::Ident || self.peek_nth_kind(1) != TokenKind::LParen {
-            return None;
-        }
-        match self.text(word.span) {
-            "given" => Some(OriginKind::Given),
-            "measured" => Some(OriginKind::Measured),
-            "assumed" => Some(OriginKind::Assumed),
-            _ => None,
-        }
     }
 
     fn parse_origin_meta(&mut self, meta: &mut Vec<OriginMetaField>) -> Option<Span> {

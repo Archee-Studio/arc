@@ -97,7 +97,7 @@ fn fmt_check_and_lint_on_memfs() {
 #[test]
 fn map_show_and_guide() {
     let mut mem = MemFs::new();
-    let pump_src = r#"pub part LoxTurbopump(delta_p: Pressure = 14 MPa per assumed("seal differential")) {
+    let pump_src = r#"pub part LoxTurbopump(delta_p: Pressure = 14 MPa per "seal differential") {
     port suction: Duct
     port discharge: Duct
     require delta_p > 0 MPa, "positive"
@@ -105,12 +105,11 @@ fn map_show_and_guide() {
 "#;
     mem.write_atomic("pump.arcl", pump_src.as_bytes()).unwrap_or(());
     let map = run_cli(
-        &args(&["show", "pump.arcl", "--ports", "--assumptions"]),
+        &args(&["show", "pump.arcl"]),
         &mut mem,
     );
     assert_eq!(map.exit_code, EXIT_OK, "stderr: {}", map.stderr);
     assert!(map.stdout.contains("ports:"));
-    assert!(map.stdout.contains("assumptions:"));
 
     let show = run_cli(
         &args(&["show", "--sig", "--ports", "LoxTurbopump", "pump.arcl"]),
@@ -135,7 +134,7 @@ fn map_show_and_guide() {
 #[test]
 fn build_emits_into_memfs() {
     let mut fs = MemFs::new();
-    let src = "pub part Housing(wall: length = 4 mm per given(\"spec\")) {\n    require wall >= 2 mm, \"min wall\"\n}\n";
+    let src = "pub part Housing(wall: length = 4 mm per \"spec\") {\n    require wall >= 2 mm, \"min wall\"\n}\n";
     fs.write_atomic("housing.arcl", src.as_bytes()).unwrap_or(());
 
     let out = run_cli(
@@ -237,28 +236,28 @@ pub trait Env { temp: Temp }
 pub layer Cryo: Env { temp = 90 K }
 pub port Duct { effort: Pressure, flow: MassFlow }
 pub fn area(r: Length) -> Area { r * r }
-pub fn wall_ok(w: Length) -> Bool per assumed("draft") { w >= 2 mm }
+pub fn wall_ok(w: Length) -> Bool per "draft" { w >= 2 mm }
 test "positive" (w: Length in 1 mm..10 mm) per "ISO 286-2:2010#Table-1" { w > 0 mm }
 pub part MySpec(w: Length) per ["NASA-STD-5012B:2019#4.2", "ISO 286-2:2010#Table-1"] {
-    require w >= 2 mm per assumed("tbd"), "min wall"
+    require w >= 2 mm per "tbd", "min wall"
 }
 /// Nested fixture part.
-pub part Nested(x: Length = 4 mm per given("spec"), flag: bool = true) {
+pub part Nested(x: Length = 4 mm per "spec", flag: bool = true) {
     port p_case: Duct
-    let c: Length = 2 mm per assumed("draft")
+    let c: Length = 2 mm per "draft"
     if flag {
         port p_in: Duct
-        let t: Length = 2 mm per assumed("guess")
-        require t >= 1 mm per assumed("inv_guess"), "check"
+        let t: Length = 2 mm per "guess"
+        require t >= 1 mm per "inv_guess", "check"
     } else {
         port p_alt: Duct
     }
 }
-pub part Clean(y: Length = 4 mm per given("clean")) {
-    let z: Length = 2 mm per given("clean")
+pub part Clean(y: Length = 4 mm per "clean") {
+    let z: Length = 2 mm per "clean"
 }
 test "smoke" {
-    let a = 1 mm per assumed("temp")
+    let a = 1 mm per "temp"
     require a > 0 mm, "ok"
 }
 "#;
@@ -273,14 +272,8 @@ test "smoke" {
         assert!(map.stdout.contains(decl), "missing `{decl}` in: {}", map.stdout);
     }
     assert!(map.stdout.contains("Nested.p_case:Duct"));
-    assert!(map.stdout.contains("Nested.c"));
     assert!(map.stdout.contains("Nested.p_in:Duct"));
     assert!(map.stdout.contains("Nested.p_alt:Duct"));
-    assert!(map.stdout.contains("Nested.t"));
-    assert!(map.stdout.contains("Nested.require"));
-    assert!(map.stdout.contains("MySpec.require"));
-    assert!(map.stdout.contains("assumptions: fn wall_ok, "));
-    assert!(map.stdout.contains("smoke.a"));
 
     for (sym, kind) in [
         ("Wall", "type"), ("bar", "type"), ("Mode", "enum"), ("Env", "trait"), ("Cryo", "layer"),
@@ -305,9 +298,6 @@ test "smoke" {
 
     let prop_s = run_cli(&args(&["show", "positive", "all.arcl", "--json"]), &mut fs);
     assert!(prop_s.stdout.contains("\"norm_refs\":1"), "{}", prop_s.stdout);
-
-    let prove_strict = run_cli(&args(&["test", "all.arcl", "--strict-assumptions"]), &mut fs);
-    assert_eq!(prove_strict.exit_code, EXIT_FAIL, "stdout: {}", prove_strict.stdout);
 }
 
 #[test]
@@ -398,10 +388,30 @@ fn build_takes_air_and_guide_takes_the_agent_pages() {
 #[test]
 fn release_refuses_a_bad_sheet_and_build_only_warns() {
     let mut fs = MemFs::new();
-    let src = "pub part A(wall: length = 4 mm per assumed(\"guess\")) {}\n";
+    let src = "pub part A(wall: length = 4 mm per \"ISO 286-2#Table-1\") {}\n";
     assert!(fs.write_atomic("a.arcl", src.as_bytes()).is_ok());
     let strict = run_cli(&args(&["check", "a.arcl", "--strict-release"]), &mut fs);
     assert_eq!(strict.exit_code, EXIT_FAIL, "{}", strict.stdout);
     let release = run_cli(&args(&["build", "a.arcl", "--release"]), &mut fs);
     assert_eq!(release.exit_code, EXIT_OK, "{}", release.stderr);
+}
+
+#[test]
+fn numbers_without_a_source_are_counted_and_listed() {
+    let mut fs = MemFs::new();
+    let src = "pub part Plate(\n    t: Length = 6 mm,\n    w: Length = 40 mm per \"customer, rev 4\",\n    spare: Length = 3 mm,\n) {\n    let area = w * t\n    require area >= 200 mm^2 && w > 0 mm, \"area\"\n}\n";
+    assert!(fs.write_atomic("a.arcl", src.as_bytes()).is_ok());
+    let check = run_cli(&args(&["check", "a.arcl"]), &mut fs);
+    assert_eq!(check.exit_code, EXIT_OK, "{}", check.stderr);
+    assert!(
+        check.stdout.ends_with("2 numbers used by a require have no source (arc show FILE lists them)\n"),
+        "{}",
+        check.stdout
+    );
+    let map = run_cli(&args(&["show", "a.arcl"]), &mut fs);
+    assert!(
+        map.stdout.contains("no source:\n    a.arcl:2 Plate.t = 6 mm\n    a.arcl:7 Plate: require 200 mm^2\n"),
+        "{}",
+        map.stdout
+    );
 }

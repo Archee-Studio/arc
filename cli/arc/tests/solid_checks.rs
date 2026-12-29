@@ -20,7 +20,7 @@ pub part Spindle() {
 }
 "#;
 
-const NO_SOLID: &str = r#"pub part ReliefValve(p: Pressure = 10 MPa per given("spec")) {
+const NO_SOLID: &str = r#"pub part ReliefValve(p: Pressure = 10 MPa per "spec") {
     require p > 0 MPa, "positive"
 }
 "#;

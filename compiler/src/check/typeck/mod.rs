@@ -17,9 +17,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::air::SemVer;
 use crate::eval::Program;
-use crate::provenance::{Origin as ProvOrigin, ProvenanceGraph, parse_norm_ref};
+use crate::provenance::{Origin as ProvOrigin, ProvenanceGraph, cites_standard, parse_norm_ref};
 use crate::syntax::{
-    ContractKind, Expr, FnDecl, Origin, OriginKind, OriginTarget, PartDecl, TypeExpr, TypeParam,
+    ContractKind, Expr, FnDecl, Origin, OriginTarget, PartDecl, TypeExpr, TypeParam,
 };
 
 use crate::check::error::CheckError;
@@ -43,6 +43,18 @@ pub(crate) struct Checker<'a> {
     pub(crate) lives: Lives<'a>,
     pub(crate) later: BTreeSet<String>,
     pub(crate) found: Vec<CheckError>,
+}
+
+fn cited(text: &str, origin: &Origin) -> Result<ProvOrigin, CheckError> {
+    match parse_norm_ref(text) {
+        Ok(norm) if norm.is_dated() || cites_standard(text) => Ok(ProvOrigin::Normative(norm)),
+        Err(err) if cites_standard(text) || text.trim().is_empty() => Err(CheckError::InvalidNormRef {
+            citation: text.to_owned(),
+            detail: err.to_string(),
+            span: origin.span,
+        }),
+        Ok(_) | Err(_) => Ok(ProvOrigin::Source(text.to_owned())),
+    }
 }
 
 impl<'a> Checker<'a> {
@@ -120,50 +132,23 @@ impl<'a> Checker<'a> {
         for m in &origin.meta {
             let _ = self.check_expr(file, label, &m.value, env)?;
         }
-        let prov_origin = match (&origin.kind, &origin.target) {
-            (OriginKind::Given, OriginTarget::Text(s)) => ProvOrigin::Given(s.clone()),
-            (OriginKind::Given, OriginTarget::MultiText(items)) => {
-                ProvOrigin::Given(items.join(", "))
-            }
-            (OriginKind::Measured, OriginTarget::Text(s)) => ProvOrigin::Measured {
-                reading: s.clone(),
-                instrument: None,
-            },
-            (OriginKind::Measured, OriginTarget::MultiText(items)) => ProvOrigin::Measured {
-                reading: items.join(", "),
-                instrument: None,
-            },
-            (OriginKind::Assumed, OriginTarget::Text(s)) => ProvOrigin::Assumed(s.clone()),
-            (OriginKind::Assumed, OriginTarget::MultiText(items)) => {
-                ProvOrigin::Assumed(items.join(", "))
-            }
-            (OriginKind::Per, OriginTarget::Text(s)) => {
-                let norm = parse_norm_ref(s).map_err(|err| CheckError::InvalidNormRef {
-                    citation: s.clone(),
-                    detail: err.to_string(),
-                    span: origin.span,
-                })?;
-                ProvOrigin::Normative(norm)
-            }
-            (OriginKind::Per, OriginTarget::MultiText(items)) => {
+        let prov_origin = match &origin.target {
+            OriginTarget::Text(s) => cited(s, origin)?,
+            OriginTarget::MultiText(items) => {
                 if items.is_empty() {
                     return Err(CheckError::InvalidNormRef {
                         citation: String::new(),
-                        detail: "empty normative citation list".to_owned(),
+                        detail: "empty source list".to_owned(),
                         span: origin.span,
                     });
                 }
                 for s in items {
-                    let norm = parse_norm_ref(s).map_err(|err| CheckError::InvalidNormRef {
-                        citation: s.clone(),
-                        detail: err.to_string(),
-                        span: origin.span,
-                    })?;
-                    self.push_prov(file, label, ProvOrigin::Normative(norm), origin.span)?;
+                    let one = cited(s, origin)?;
+                    self.push_prov(file, label, one, origin.span)?;
                 }
                 return Ok(());
             }
-            (OriginKind::Per, OriginTarget::Expr(expr)) => {
+            OriginTarget::Expr(expr) => {
                 if let Some(root) = origin_root_ident(expr)
                     && !self.table.layers.contains_key(root)
                     && !self.table.imported.contains_key(root)
@@ -177,10 +162,6 @@ impl<'a> Checker<'a> {
                         span: origin.span,
                     });
                 }
-                let _ = self.check_expr(file, label, expr, env)?;
-                ProvOrigin::Derived
-            }
-            (_, OriginTarget::Expr(expr)) => {
                 let _ = self.check_expr(file, label, expr, env)?;
                 ProvOrigin::Derived
             }

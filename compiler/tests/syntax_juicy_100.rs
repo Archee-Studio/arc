@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use arc_compiler::syntax::{
-    Expr, ItemKind, JoinKind, OriginKind, OriginTarget, PartMember, Pattern, Stmt,
+    Expr, ItemKind, JoinKind, OriginTarget, PartMember, Pattern, Stmt,
     StringSegment, TokenKind, TraitField, TypeExpr, Visibility, format_expr, format_file, lex,
     parse, parse_expr_str, parse_interpolated_segments, structural_token_hash,
 };
@@ -405,8 +405,8 @@ fn exprs_tolerances_anchors_quantifiers_and_provenance() -> TestResult {
     let prov_src = r#"pub part ProvTest() {
     let a = 10 mm per ["NASA-STD-5012B:2019#4.2", "ASME BPVC VIII-1:2023#UG-27"]
     let b = 20 mm per "ISO 286-2:2010#Table-1" @ blake3("deadbeef")
-    let c = 30 mm per measured("CMM batch", n: 12, sigma: 0.008 mm)
-    let d = 40 mm per assumed("prelim", until: "CDR", owner: "propulsion")
+    let c = 30 mm per "CMM batch" (n: 12, sigma: 0.008 mm)
+    let d = 40 mm per "prelim" (until: "CDR", owner: "propulsion")
     let p = 1_000_000 Pa
     let mu = 0.000_195 Pa * s
     let flags = 0xFF_00
@@ -436,11 +436,11 @@ test "stmt parity" {
         check(found, format!("origin check failed for `{name}`"))
     };
     check_origin("a", |o| {
-        o.kind == OriginKind::Per && matches!(&o.target, OriginTarget::MultiText(v) if v.len() == 2)
+        matches!(&o.target, OriginTarget::MultiText(v) if v.len() == 2)
     })?;
-    check_origin("b", |o| o.kind == OriginKind::Per && o.digest.is_some())?;
-    check_origin("c", |o| o.kind == OriginKind::Measured && o.meta.len() == 2)?;
-    check_origin("d", |o| o.kind == OriginKind::Assumed && o.meta.len() == 2)?;
+    check_origin("b", |o| o.digest.is_some())?;
+    check_origin("c", |o| o.meta.len() == 2)?;
+    check_origin("d", |o| o.meta.len() == 2)?;
 
     let Some(ItemKind::Test(t)) = out.file.items.get(1).map(|i| &i.kind) else {
         return Err("missing stmt parity test".to_owned());

@@ -106,7 +106,7 @@ fn manifest_matching_ignores_partial_suffix_filenames() {
     flow: MassFlow,
 }
 "#;
-    let user = r#"pub part Rotor(p: Pressure = 2 MPa per given("spec")) {
+    let user = r#"pub part Rotor(p: Pressure = 2 MPa per "spec") {
     port inlet: PumpDuct
     require p > 0 MPa, "pos"
 }
@@ -176,7 +176,7 @@ fn verify_json_on_zero_stress_or_minimal_is_valid_json() {
 #[test]
 fn build_emit_typst_and_latex_work_on_drawable_design() {
     let mut fs = MemFs::new();
-    let src = "use std.mcad.shape.{block}\n\npub part Housing(wall: Length = 4 mm per given(\"spec\")) {\n    require wall >= 2 mm, \"min wall\"\n}\n";
+    let src = "use std.mcad.shape.{block}\n\npub part Housing(wall: Length = 4 mm per \"spec\") {\n    require wall >= 2 mm, \"min wall\"\n}\n";
     assert!(fs.write_atomic("drawn.arcl", src.as_bytes()).is_ok());
     let out = run_cli(
         &args(&["build", "drawn.arcl", "--emit", "typst,latex", "-o", "out"]),

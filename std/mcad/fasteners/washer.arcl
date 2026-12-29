@@ -180,7 +180,7 @@ pub fn washer_radial_width(inner_d: Length, outer_d: Length) -> Length require i
 
 pub fn washer_bearing_pressure(clamp_force: Force, inner_d: Length, outer_d: Length) -> Stress require clamp_force >= 0 N, "clamp force must be non-negative" require inner_d > 0 mm && outer_d > inner_d, "outer diameter must exceed inner diameter" require result >= 0 MPa { clamp_force / washer_bearing_area(inner_d, outer_d) }
 
-pub part PlainWasher(size: WasherSize = .M10 per "ISO 7089:2000#4", clamp_force: Force = 22 kN per given("joint clamping load"), allow_bearing: Stress = 300 MPa per "ISO 7089:2000#4") require clamp_force >= 0 N, "clamp force must be non-negative" {
+pub part PlainWasher(size: WasherSize = .M10 per "ISO 7089:2000#4", clamp_force: Force = 22 kN, allow_bearing: Stress = 300 MPa per "ISO 7089:2000#4") require clamp_force >= 0 N, "clamp force must be non-negative" {
     let d_bolt: Length = washer_bolt_dia(size)
     let id: Length = plain_washer_id(size)
     let od: Length = plain_washer_od(size)
@@ -195,7 +195,7 @@ pub part PlainWasher(size: WasherSize = .M10 per "ISO 7089:2000#4", clamp_force:
     require pressure <= allow_bearing per "ISO 7089:2000#4", "plain washer bearing pressure stays within substrate limit"
 }
 
-pub part SpringWasher(size: WasherSize = .M10 per "DIN 127:1987#4", split_angle: Angle = 60 deg per "DIN 127:1987#4", clamp_force: Force = 18 kN per given("joint clamping load"), allow_bearing: Stress = 350 MPa per "ISO 7089:2000#4") require clamp_force >= 0 N, "clamp force must be non-negative" {
+pub part SpringWasher(size: WasherSize = .M10 per "DIN 127:1987#4", split_angle: Angle = 60 deg per "DIN 127:1987#4", clamp_force: Force = 18 kN, allow_bearing: Stress = 350 MPa per "ISO 7089:2000#4") require clamp_force >= 0 N, "clamp force must be non-negative" {
     let d_bolt: Length = washer_bolt_dia(size)
     let id: Length = spring_washer_id(size)
     let od: Length = spring_washer_od(size)

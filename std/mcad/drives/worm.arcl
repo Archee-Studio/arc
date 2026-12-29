@@ -45,7 +45,7 @@ pub fn worm_mesh_efficiency(lead_angle: Angle, friction_angle: Angle) -> Ratio r
 /// Flank sliding velocity at the worm reference cylinder (DIN 3996 / ISO/TR 14521).
 pub fn worm_sliding_velocity(d1: Length, omega: AngularVelocity, lead_angle: Angle) -> Velocity require d1 > 0 mm && omega >= 0 rad/s, "positive worm diameter and non-negative speed" require lead_angle > 0 deg && lead_angle < 45 deg, "valid lead angle" require result >= 0 m/s { 0.5 * d1 * omega / (cos(lead_angle) * (1 rad)) }
 
-pub part WormShaft(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 per "ISO 10828:2012#5", q: Ratio = 11 per "DIN 3975-1:2017#4", profile: WormProfile = .ZI per "ISO 10828:2012#5", thread_len: Length = 84 mm per given("threaded worm length"), shaft_d: Length = 30 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque_in: Torque = 95 Nm per given("input worm torque"), omega_in: AngularVelocity = 1450 rpm per given("input shaft speed"), z2_mate: Count = 39 per "DIN 3975-1:2017#4") require z1 >= 1 && z1 <= 6, "standard worm start count" require q >= 6 && q <= 25, "standard diametral quotient" {
+pub part WormShaft(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 per "ISO 10828:2012#5", q: Ratio = 11 per "DIN 3975-1:2017#4", profile: WormProfile = .ZI per "ISO 10828:2012#5", thread_len: Length = 84 mm, shaft_d: Length = 30 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque_in: Torque = 95 Nm, omega_in: AngularVelocity = 1450 rpm, z2_mate: Count = 39 per "DIN 3975-1:2017#4") require z1 >= 1 && z1 <= 6, "standard worm start count" require q >= 6 && q <= 25, "standard diametral quotient" {
     let d1: Length = worm_ref_dia(m, q)
     let da1: Length = worm_tip_dia(m, q)
     let df1: Length = worm_root_dia(m, q)
@@ -60,7 +60,7 @@ pub part WormShaft(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 pe
     require v_s <= 15 m/s per ["DIN 3996:2019", "ISO/TR 14521:2010"], "worm flank sliding velocity within bronze limit"
 }
 
-pub part WormWheel(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 per "ISO 10828:2012#5", q: Ratio = 11 per "DIN 3975-1:2017#4", z2: Count = 39 per "DIN 3975-1:2017#4", face_width: Length = 52 mm per "DIN 3975-1:2017#4", bore_d: Length = 65 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque_out: Torque = 1480 Nm per given("output wheel torque"), omega_out: AngularVelocity = 74.36 rpm per given("output wheel speed"), friction_angle: Angle = 3.5 deg per "DIN 3996:2019") require z2 >= 20, "minimum worm wheel teeth" require face_width > 0 mm, "positive face width" {
+pub part WormWheel(m: WormModule = 6 mm per "ISO 10828:2012#5", z1: Count = 2 per "ISO 10828:2012#5", q: Ratio = 11 per "DIN 3975-1:2017#4", z2: Count = 39 per "DIN 3975-1:2017#4", face_width: Length = 52 mm per "DIN 3975-1:2017#4", bore_d: Length = 65 mm @ H7/k6 per "ISO 286-2:2010#Table-1", torque_out: Torque = 1480 Nm, omega_out: AngularVelocity = 74.36 rpm, friction_angle: Angle = 3.5 deg per "DIN 3996:2019") require z2 >= 20, "minimum worm wheel teeth" require face_width > 0 mm, "positive face width" {
     let d1: Length = worm_ref_dia(m, q)
     let da1: Length = worm_tip_dia(m, q)
     let d2: Length = wheel_ref_dia(m, z2)

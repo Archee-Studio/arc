@@ -122,7 +122,6 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
     let mut callers = false;
     let mut docs = false;
     let mut deps = false;
-    let mut assumptions = false;
     let mut outline = false;
     let mut after_dd = false;
     for arg in args {
@@ -138,7 +137,6 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
             "--callers" => callers = true,
             "--docs" => docs = true,
             "--deps" => deps = true,
-            "--assumptions" => assumptions = true,
             "--outline" => outline = true,
             flag if flag.starts_with('-') => {
                 return Err(DriveError::Usage(format!("unknown flag `{flag}` for `show`")));
@@ -147,7 +145,7 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
         }
     }
     let symbol_flag = sig || provenance || callers;
-    let map_flag = deps || assumptions || outline;
+    let map_flag = deps || outline;
     let names_a_path = pos
         .first()
         .is_none_or(|p| p == "." || p.contains('/') || p.ends_with(".arcl"));
@@ -155,7 +153,7 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
         if symbol_flag {
             return Err(DriveError::Usage("symbol flags need a symbol name".to_owned()));
         }
-        return Ok(Command::Map { paths: pos, deps, ports, assumptions, outline, docs });
+        return Ok(Command::Map { paths: pos, deps, ports, outline, docs });
     }
     let Some(symbol) = pos.first().cloned() else {
         return Err(DriveError::Usage("`arc show` requires a symbol name".to_owned()));

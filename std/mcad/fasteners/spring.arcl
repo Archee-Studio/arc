@@ -74,7 +74,7 @@ pub fn spring_solid_force(rate: SpringRate, free_len: Length, solid_h: Length) -
 
 pub fn spring_buckling_ratio(free_len: Length, d_mean: Length) -> Ratio require free_len > 0 mm && d_mean > 0 mm, "positive free length and mean diameter" require result > 0 { free_len / d_mean }
 
-pub part HelicalCompressionSpring(d_wire: Length = 3.0 mm per "DIN EN 13906-1:2013#5", d_mean: Length = 24.0 mm per "DIN EN 13906-1:2013#5", n_active: Ratio = 10.0 per "DIN EN 13906-1:2013#5", free_len: Length = 75.0 mm per "DIN EN 13906-1:2013#5", end_type: SpringEndType = .ClosedGround per "DIN EN 13906-1:2013#5", material: SpringMaterial = .MusicWire per "DIN EN 13906-1:2013#5", working_load: Force = 180 N per given("maximum working axial load")) require d_wire > 0 mm && d_mean > d_wire, "mean diameter must exceed wire diameter" require n_active >= 2.0 && working_load >= 0 N, "valid coil count and non-negative load" {
+pub part HelicalCompressionSpring(d_wire: Length = 3.0 mm per "DIN EN 13906-1:2013#5", d_mean: Length = 24.0 mm per "DIN EN 13906-1:2013#5", n_active: Ratio = 10.0 per "DIN EN 13906-1:2013#5", free_len: Length = 75.0 mm per "DIN EN 13906-1:2013#5", end_type: SpringEndType = .ClosedGround per "DIN EN 13906-1:2013#5", material: SpringMaterial = .MusicWire per "DIN EN 13906-1:2013#5", working_load: Force = 180 N) require d_wire > 0 mm && d_mean > d_wire, "mean diameter must exceed wire diameter" require n_active >= 2.0 && working_load >= 0 N, "valid coil count and non-negative load" {
     let g: Stress = spring_shear_modulus(material)
     let allow_tau: Stress = spring_allow_shear(material)
     let c_idx: Ratio = spring_index(d_wire, d_mean)

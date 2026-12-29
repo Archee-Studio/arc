@@ -4,14 +4,13 @@ use crate::error::DriveError;
 
 pub fn explain_code(code: &str) -> Result<&'static str, DriveError> {
     match code {
-        "ARC-L002" => Ok("ARC-L002 UnsettledAssumption\nAn `assumed` origin is acceptable during exploration but blocked under `--strict-release` and `--strict-assumptions`.\nFix: replace `per assumed(\"...\")` with `per given(\"...\")`, `per measured(\"...\")`, or a dated `per` citation, or run `arc check --fix --binding NAME --origin ORIGIN`."),
         "ARC-L003" => Ok("ARC-L003 UndatedNormCitation\nNormative `per` citations must include an explicit edition year (first-class packs: ISO, TCVN, ASME, IEC).\nFix: run `arc check --fix --body ISO --code 286-2 --edition 2010` (or ASME, TCVN, IEC)."),
         "ARC-L004" => Ok("ARC-L004 UnusedPrivateBinding\nA local `let` binding is never referenced in its enclosing scope.\nFix: remove the binding, prefix it with `_`, or use it in a `require` or a port."),
         "ARC-L005" => Ok("ARC-L005 DuplicateConnection\nThe same port pair is connected more than once inside a part.\nFix: keep a single `join a, b` statement."),
         "ARC-L006" => Ok("ARC-L006 UnconstrainedSolveVar\nA field without a value is an unknown, and no `require` names it.\nFix: add the `require` that determines it, or give the field a value."),
         "ARC-L007" => Ok("ARC-L007 EmptyInvariantBlock\nA rule or test has no assertion.\nFix: add at least one `require`."),
         "ARC-L008" => Ok("ARC-L008 MagicFloatApprox\nA floating-point literal has 10+ fractional digits matching `pi` or a small repeating rational (`k/3`, `k/6`, `k/7`, `k/9`).\nFix: replace the literal with `pi` or the exact rational expression (for example `10 / 3` or `2 / 3`)."),
-        other => Err(DriveError::Usage(format!("unknown diagnostic code `{other}` (expected ARC-L002..ARC-L008)"))),
+        other => Err(DriveError::Usage(format!("unknown diagnostic code `{other}` (expected ARC-L003..ARC-L008)"))),
     }
 }
 
@@ -76,16 +75,17 @@ Temperatures in degC can be subtracted, not added.
 const PER: &str = "\
 Where a number comes from. `per` follows a value, a rule or a declaration.
 
-  per given(\"customer, rev 4\")            an input from outside
-  per measured(\"rig 12\", n: 5)            a measurement
-  per assumed(\"until the first test\")     a guess (ARC-L002)
+  per \"customer, rev 4\"                   an input from outside
+  per \"rig 12\" (n: 5)                     a measurement
   per \"ISO 286-2:2010#Table-1\"            a clause of a standard, with its year (ARC-L003)
+
+Never write `per` for a number you chose yourself. A number without `per` has no source:
+`arc check` counts those a `require` uses and `arc show FILE` lists them.
 
 Standards in std/norms: ISO, TCVN, ASME, IEC. Others such as DIN, EN and NASA-STD can be cited too.
 
-`arc check --strict-release` and `arc test --strict-assumptions` refuse guesses and citations without a year.
+`arc check --strict-release` refuses citations of a standard without a year.
 Add a year:       arc check FILE --fix --body ISO --code 286-2 --edition 2010
-Settle a guess:   arc check FILE --fix --binding NAME --origin ORIGIN
 ";
 
 pub fn guide_topic(topic: Option<&str>) -> Result<&'static str, DriveError> {

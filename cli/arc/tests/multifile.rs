@@ -83,7 +83,7 @@ fn package_check_and_sibling_resolution_resolve_cross_file_symbols() {
     flow: MassFlow,
 }
 "#;
-    let user = r#"pub part Valve(p: Pressure = 1 MPa per given("spec")) {
+    let user = r#"pub part Valve(p: Pressure = 1 MPa per "spec") {
     port inlet: SharedDuct
     require p > 0 MPa, "positive"
 }

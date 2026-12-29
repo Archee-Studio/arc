@@ -4,7 +4,7 @@ pub(crate) mod pattern;
 
 use crate::syntax::ast::{
     Attribute, EnumDecl, File, FnDecl, Item, ItemKind, LayerBinding, LayerDecl,
-    ManifestDecl, Origin, OriginKind, OriginMetaField, OriginTarget, Path, PortDecl, TestDecl,
+    ManifestDecl, Origin, OriginMetaField, OriginTarget, Path, PortDecl, TestDecl,
     TraitDecl, TraitField, TypeDecl, TypeParam, UseDecl, UseTarget, Visibility,
 };
 use crate::syntax::fmt::expr::{fmt_expr, fmt_type, write_escaped_str};
@@ -430,14 +430,7 @@ pub(crate) fn write_path(out: &mut String, path: &Path) {
 }
 
 pub(crate) fn write_origin(out: &mut String, origin: &Origin, indent: usize) {
-    let said = match origin.kind {
-        OriginKind::Given => "given(",
-        OriginKind::Measured => "measured(",
-        OriginKind::Assumed => "assumed(",
-        OriginKind::Per => "",
-    };
     out.push_str("per ");
-    out.push_str(said);
     match &origin.target {
         OriginTarget::Text(s) => write_escaped_str(out, s),
         OriginTarget::MultiText(items) => {
@@ -452,18 +445,11 @@ pub(crate) fn write_origin(out: &mut String, origin: &Origin, indent: usize) {
         }
         OriginTarget::Expr(e) => fmt_expr(out, e, indent),
     }
-    if !said.is_empty() {
-        for m in &origin.meta {
-            out.push_str(", ");
-            write_origin_meta(out, m, indent);
-        }
-        out.push(')');
-    }
     if let Some(ref digest) = origin.digest {
         out.push_str(" @ ");
         fmt_expr(out, digest, indent);
     }
-    if said.is_empty() && !origin.meta.is_empty() {
+    if !origin.meta.is_empty() {
         out.push_str(" (");
         for (i, m) in origin.meta.iter().enumerate() {
             if i > 0 {
