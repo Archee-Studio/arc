@@ -278,3 +278,19 @@ fn verify_reports_not_run_for_model_without_solids() {
         assert!(human.stdout.contains(&format!("{check}: not run")), "{}", human.stdout);
     }
 }
+
+fn drawn(name: &str, source: &str) -> String {
+    let mut fs = MemFs::new();
+    let file = format!("{name}.arcl");
+    assert!(fs.write_atomic(&file, source.as_bytes()).is_ok());
+    let said = run_cli(&args(&["build", &file, "--emit", "svg", "-o", "out"]), &mut fs);
+    assert_eq!(said.exit_code, EXIT_OK, "{}", said.stderr);
+    String::from_utf8(fs.read(&format!("out/{name}.svg")).unwrap_or_default()).unwrap_or_default()
+}
+
+#[test]
+fn a_wide_cut_that_takes_only_small_bosses_is_drawn() {
+    let sheet = drawn("split_housing", include_str!("data/split_housing.arcl"));
+    assert!(sheet.contains(">60<"), "the height of the joint is on the sheet");
+    assert!(!sheet.contains(">35<"), "metal above the joint is still drawn");
+}

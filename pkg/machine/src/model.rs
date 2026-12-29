@@ -10,6 +10,7 @@ use arc_kernel::solid::{Body, Box3, FeatureKind, Pose, Shape, Trim, V3};
 use crate::error::MachineError;
 use super::value::{Quantity, Value};
 
+pub use bite::bites;
 pub use body::bodies;
 
 #[derive(Clone, Debug, PartialEq)]

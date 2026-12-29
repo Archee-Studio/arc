@@ -10,41 +10,52 @@ fn alone(leaf: &Leaf) -> Body {
     }
 }
 
-fn meet(cut: &Body, metal: &Body, from: V3, way: V3) -> bool {
+fn near(metal: &[Leaf], room: &Box3) -> Body {
+    let held = metal.iter().filter(|leaf| leaf.bounds.meets(room, 0.0));
+    Body {
+        path: String::new(),
+        leaves: held.cloned().collect(),
+    }
+}
+
+fn meet(cut: &Body, metal: &Body, from: V3, way: V3, deep: f64) -> bool {
     let metal = metal.spans(from, way);
     let shared = |(a, b): &(f64, f64)| {
         metal
             .iter()
-            .any(|(low, high)| b.min(*high) - a.max(*low) > LEAST)
+            .any(|(low, high)| b.min(*high).min(deep) - a.max(*low).max(0.0) > LEAST)
     };
     cut.spans(from, way).iter().any(shared)
 }
 
-fn crossed(cut: &Body, metal: &Body, room: &Box3, count: u32) -> bool {
+fn crossed(cut: &Body, (metal, room): &(Body, Box3), count: u32) -> bool {
     let size = room.size();
     let sides = [(V3::X, V3::Y, V3::Z), (V3::Y, V3::Z, V3::X), (V3::Z, V3::X, V3::Y)];
     let part = |step: u32| (f64::from(step) + 0.5) / f64::from(count);
     sides.into_iter().any(|(way, one, two)| {
+        let deep = size.dot(way);
         (0..count).any(|a| {
             let row = room.low + one * (part(a) * size.dot(one));
-            (0..count).any(|b| meet(cut, metal, row + two * (part(b) * size.dot(two)), way))
+            (0..count).any(|b| meet(cut, metal, row + two * (part(b) * size.dot(two)), way, deep))
         })
     })
 }
 
-pub(super) fn bites(cuts: &[Leaf], metal: &[Leaf]) -> bool {
-    let whole = Body {
-        path: String::new(),
-        leaves: metal.to_vec(),
-    };
+#[must_use]
+pub fn bites(cuts: &[Leaf], metal: &[Leaf]) -> bool {
     cuts.iter().filter(|leaf| leaf.cut).any(|cut| {
         let own = alone(cut);
         let solids = metal.iter().filter(|leaf| !leaf.cut);
-        let rooms: Vec<Box3> = solids
+        let rooms: Vec<(Body, Box3)> = solids
             .filter_map(|leaf| cut.bounds.overlap(&leaf.bounds, 0.0))
+            .filter(|room| {
+                let V3 { x, y, z } = room.size();
+                x.min(y).min(z) > LEAST
+            })
+            .map(|room| (near(metal, &room), room))
             .collect();
         GRIDS
             .iter()
-            .any(|count| rooms.iter().any(|room| crossed(&own, &whole, room, *count)))
+            .any(|count| rooms.iter().any(|room| crossed(&own, room, *count)))
     })
 }

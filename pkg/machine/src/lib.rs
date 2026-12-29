@@ -28,7 +28,7 @@ pub use convert::plain_part;
 pub use error::MachineError;
 pub use fit::limits_um;
 pub use kind::{Bevel, Path, Trace, bevel, edge, face, faces_of, line, spot, trace, traces};
-pub use model::{Design, Even, Fact, Fields, Join, Moved, Node, Piece, Shift, Step, bodies, put};
+pub use model::{Design, Even, Fact, Fields, Join, Moved, Node, Piece, Shift, Step, bites, bodies, put};
 pub use motion::{Motion, Pair, Roll, Spin};
 pub use part::{Part, Size, density};
 pub use text::{damerau_levenshtein, edit_dist, intern, nearest};
