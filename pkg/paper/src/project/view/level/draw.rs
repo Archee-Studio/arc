@@ -88,6 +88,18 @@ fn heights(levels: &[f64], floor: f64, scale: f64) -> Vec<f64> {
     out
 }
 
+fn wall(rows: &[(f64, Vec<Span>)], near: f64) -> f64 {
+    let ends: Vec<f64> = rows
+        .iter()
+        .flat_map(|(_, spans)| spans)
+        .flat_map(|(low, high)| [*low, *high])
+        .collect();
+    let met = |x: f64| ends.iter().filter(|end| (**end - x).abs() < near).count();
+    let best = ends.iter().map(|x| (met(*x), *x));
+    best.max_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)))
+        .map_or(0.0, |(_, x)| x)
+}
+
 fn bath(
     levels: &[f64],
     floor: f64,
@@ -99,9 +111,14 @@ fn bath(
     let s = safe_scale(scale);
     let dash = BATH_STEP / s;
     let stride = 2.0 * dash;
-    for (row, y) in heights(levels, floor, s).into_iter().enumerate() {
-        let phase = if row.is_multiple_of(2) { 0.0 } else { dash };
-        for (low, high) in spans(y) {
+    let rows: Vec<(f64, Vec<Span>)> = heights(levels, floor, s)
+        .into_iter()
+        .map(|y| (y, spans(y)))
+        .collect();
+    let start = wall(&rows, stride / 100.0) - dash / 2.0;
+    for (row, (y, spans)) in rows.into_iter().enumerate() {
+        let phase = if row.is_multiple_of(2) { start } else { start + dash };
+        for (low, high) in spans {
             let mut x = ((low - phase) / stride).floor() * stride + phase;
             while x < high {
                 let (from, to) = (x.max(low), (x + dash).min(high));
