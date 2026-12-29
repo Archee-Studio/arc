@@ -1,31 +1,3 @@
-use crate::error::DriveError;
-
-const MOVED: [(&str, &str); 11] = [
-    ("lint", "arc check"),
-    ("rewrite", "arc check --fix"),
-    ("prove", "arc test"),
-    ("verify", "arc test"),
-    ("link", "arc build --emit air"),
-    ("export", "arc build --into FILE"),
-    ("gate", "arc build --release"),
-    ("playground", "arc run"),
-    ("map", "arc show"),
-    ("skill", "arc guide"),
-    ("--skill", "arc guide"),
-];
-
-pub(crate) fn is_moved(old: &str) -> bool {
-    MOVED.iter().any(|(name, _)| *name == old)
-}
-
-pub(crate) fn moved(old: &str) -> DriveError {
-    let new = MOVED
-        .iter()
-        .find(|(name, _)| *name == old)
-        .map_or("arc --help", |(_, new)| *new);
-    DriveError::Usage(format!("`arc {old}` is now `{new}`"))
-}
-
 #[must_use]
 pub fn help_short() -> &'static str {
     concat!(

@@ -383,28 +383,6 @@ fn map_docs_human_and_json() {
 }
 
 #[test]
-fn old_commands_exit_2_and_name_the_new_one() {
-    let mut fs = MemFs::new();
-    for (old, new) in [
-        ("lint", "arc check"),
-        ("rewrite", "arc check --fix"),
-        ("prove", "arc test"),
-        ("verify", "arc test"),
-        ("link", "arc build --emit air"),
-        ("export", "arc build --into FILE"),
-        ("gate", "arc build --release"),
-        ("playground", "arc run"),
-        ("map", "arc show"),
-        ("skill", "arc guide"),
-        ("--skill", "arc guide"),
-    ] {
-        let out = run_cli(&args(&[old, "--help"]), &mut fs);
-        assert_eq!(out.exit_code, EXIT_USAGE, "{old}: {}", out.stdout);
-        assert_eq!(out.stderr, format!("error: usage error: `arc {old}` is now `{new}`\n"));
-    }
-}
-
-#[test]
 fn build_takes_air_and_guide_takes_the_agent_pages() {
     let mut fs = MemFs::new();
     assert!(fs.write_atomic("a.arcl", b"pub part A() {}\n").is_ok());

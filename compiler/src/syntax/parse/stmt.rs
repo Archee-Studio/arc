@@ -25,12 +25,6 @@ impl Parser<'_> {
                 self.parse_stmt_require(kw.span)
             }
             _ => {
-                if let Some((word, span)) = self.eat_retired() {
-                    return match word.as_str() {
-                        "invariant" | "eq" | "rel" => self.parse_stmt_require(span),
-                        _ => self.parse_stmt(),
-                    };
-                }
                 let expr = self.parse_sourced_expr();
                 let span = expr.span();
                 Stmt::Expr { expr, span }

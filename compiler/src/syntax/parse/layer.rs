@@ -192,7 +192,6 @@ impl Parser<'_> {
         let (name, _) = self.expect_string().unwrap_or_default();
         let params = self.parse_test_params();
         let origin = self.parse_origin_opt();
-        let _ = self.eat_retired();
         let mut body = Vec::new();
         let mut end = kw.span;
         if self.expect(TokenKind::LBrace).is_some() {

@@ -7,12 +7,11 @@ pub(crate) mod manifest;
 pub(crate) mod meta;
 pub(crate) mod part;
 pub(crate) mod pattern;
-pub(crate) mod retired;
 pub(crate) mod stmt;
 pub(crate) mod ty;
 pub(crate) mod layer;
 
-use crate::syntax::ast::{Expr, Path};
+use crate::syntax::ast::{Contract, Expr, Path};
 use crate::syntax::error::{ParseError, ParseOutput};
 use crate::syntax::green::{GreenBuilder, SyntaxKind};
 use crate::syntax::lexer::lex;
@@ -202,6 +201,19 @@ impl<'a> Parser<'a> {
             self.expected(kind.describe());
             None
         }
+    }
+
+    pub(crate) fn expected(&mut self, what: &str) {
+        let found = self.peek_token();
+        self.error(format!("expected {what}, found {}", found.kind.describe()), found.span);
+    }
+
+    pub(crate) fn parse_contracts(&mut self) -> Vec<Contract> {
+        let mut contracts = Vec::new();
+        while self.at(TokenKind::Require) {
+            contracts.push(self.parse_contract());
+        }
+        contracts
     }
 
     pub(crate) fn expect_ident(&mut self) -> Option<(String, Span)> {

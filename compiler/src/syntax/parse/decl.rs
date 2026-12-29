@@ -54,9 +54,6 @@ impl Parser<'_> {
             TokenKind::Layer => ItemKind::Layer(self.parse_layer_decl()),
             TokenKind::Test => ItemKind::Test(self.parse_test_decl()),
             _ => {
-                if self.eat_retired().is_some() {
-                    return None;
-                }
                 if !is_private {
                     self.error("expected declaration after `pub`", vis_start);
                 } else {

@@ -1,6 +1,5 @@
 use crate::syntax::ast::{BinaryOp, Expr, JoinKind, Path, Stmt, ToleranceSpec, UnaryOp};
 use crate::syntax::green::SyntaxKind;
-use crate::syntax::parser::retired::{ends_a_value, new_form};
 use crate::syntax::parser::{Parser, strip_raw_string, unescape_string};
 use crate::syntax::span::Span;
 use crate::syntax::token::TokenKind;
@@ -323,13 +322,6 @@ impl Parser<'_> {
             TokenKind::Ident => {
                 let tok = self.bump();
                 let name = self.text(tok.span).to_owned();
-                if matches!(name.as_str(), "forall" | "exists")
-                    && self.at(TokenKind::Ident)
-                    && !self.has_newline_before_next()
-                    && let Some(say) = new_form(&name)
-                {
-                    self.error(say, tok.span);
-                }
                 if allow_struct && self.at(TokenKind::LBrace) {
                     let path = Path {
                         segments: vec![name],
@@ -389,7 +381,7 @@ impl Parser<'_> {
         let raw = self.text(tok.span).to_owned();
         if self.peek_kind() == TokenKind::Ident
             && !self.has_newline_before_next()
-            && !ends_a_value(self.text(self.peek_token().span))
+            && !self.at_contextual("on")
         {
             let unit = self.parse_unit_expr();
             let sp = tok.span.join(unit.span);

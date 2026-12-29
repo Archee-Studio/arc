@@ -95,10 +95,7 @@ impl Parser<'_> {
 
     pub(crate) fn parse_contract(&mut self) -> Contract {
         let kw = self.bump();
-        self.parse_contract_after(kw.span)
-    }
-
-    pub(crate) fn parse_contract_after(&mut self, start: Span) -> Contract {
+        let start = kw.span;
         self.start_node(SyntaxKind::Contract);
         let from = self.pos;
         let expr = self.parse_expr(false);
@@ -177,13 +174,6 @@ impl Parser<'_> {
             }
             TokenKind::RBrace | TokenKind::Eof => None,
             _ => {
-                if let Some((word, span)) = self.eat_retired() {
-                    self.green.finish_node();
-                    return match word.as_str() {
-                        "invariant" | "eq" | "rel" => Some(self.parse_part_require(span)),
-                        _ => self.parse_part_member(),
-                    };
-                }
                 let expr = self.parse_expr(true);
                 let span = expr.span();
                 Some(PartMember::Expr { expr, span })

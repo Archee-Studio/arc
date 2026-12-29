@@ -454,38 +454,3 @@ test "stmt parity" {
         "expected a rule",
     )
 }
-
-#[test]
-fn each_old_word_names_its_new_form() -> TestResult {
-    let old = [
-        ("arcl 0.1.0\npart A() {}", "the `arcl` line is gone; `edition` in `package.arcl` says it"),
-        ("use a.b as c", "`as` is gone"),
-        ("unit bar = 100 kPa", "`type X = v`"),
-        ("fn f(x: Int) -> Int requires x > 0 { x }", "`requires` is now `require`"),
-        ("fn f(x: Int) -> Int ensures result > 0 { x }", "name `result`"),
-        ("part A() { invariant 1 > 0 }", "`invariant` is now `require`"),
-        ("spec A { }", "`part X() { require ... }`"),
-        ("prop a(x: Int in 1..2) { x > 0 }", "`test \"x\" (a: T in r) { ... }`"),
-        ("part A() { solve x: Length in 1 mm..2 mm }", "`x: T in r`"),
-        ("part A() { eq a == b }", "`require a == b`"),
-        ("part A() { rel a > b }", "`rel` is now `require`"),
-        ("part A() { connect a -> b }", "`join a, b`"),
-        ("type W = Length where self > 1 mm", "`require` after a type"),
-        ("part A(x: Length = 1 mm given \"s\") {}", "`per given(\"s\")`"),
-        ("part A(x: Length = 1 mm assumed \"s\") {}", "`per assumed(\"s\")`"),
-        ("part A() { proof let a = 1 }", "`proof let` is now `let`"),
-        ("part A() { minimize a }", "`minimize` is gone"),
-        ("part A() { case B { } }", "`case` is gone"),
-        ("part A() { let a = forall x in xs { x > 1 } }", "`all(for x in xs { e })`"),
-    ];
-    for (src, wanted) in old {
-        let out = parse(src);
-        let first = out.errors.first().ok_or_else(|| format!("`{src}` is accepted"))?;
-        check(
-            first.message.contains(wanted),
-            format!("`{src}` says `{}`", first.message),
-        )?;
-    }
-    let kept = "part spec(given: Length, unit: Int) {\n    invariant = 3\n    where = given\n}\n";
-    check(parse(kept).is_ok(), format!("{:?}", parse(kept).errors))
-}

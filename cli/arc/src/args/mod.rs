@@ -247,18 +247,12 @@ pub fn parse_cli(args: &[String]) -> Result<ParsedCli, DriveError> {
             if arg == "-V" || arg == "--version" {
                 return Ok(ParsedCli { global: g, command: Command::Version });
             }
-            if arg == "--skill" || arg.starts_with("--skill=") {
-                return Err(help::moved("--skill"));
-            }
             if try_global(arg, args, &mut i, &mut g)? {
                 i = i.saturating_add(1);
                 continue;
             }
             if arg.starts_with('-') {
                 return Err(DriveError::Usage(format!("unknown option `{arg}`")));
-            }
-            if help::is_moved(arg) {
-                return Err(help::moved(arg));
             }
             verb = Some(arg.clone());
         } else if let Some(v) = verb.as_deref()
