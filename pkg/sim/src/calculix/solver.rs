@@ -1,9 +1,17 @@
 use std::collections::BTreeMap;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::calculix::{
-    StaticFeaCase, StaticFeaReport, finalize_report, von_mises_stress,
+    StaticFeaCase, StaticFeaReport, emit_calculix_inp, finalize_report, von_mises_stress,
 };
+use crate::calculix::frd::parse_calculix_frd;
 use crate::error::SimError;
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 struct CsrMatrix {
     row_ptr: Vec<usize>,
@@ -351,4 +359,62 @@ pub fn solve_tet4_static_elements(
     let report = solve_tet4_static(case)?;
     let tet_vm_mpa: Vec<f64> = report.tet_von_mises_pa.iter().map(|&pa| pa * 1e-6).collect();
     Ok((report, tet_vm_mpa))
+}
+
+fn make_temp_dir() -> Result<PathBuf, SimError> {
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("arc-ccx-{}-{seq}", std::process::id()));
+    fs::create_dir_all(&dir)
+        .map_err(|e| SimError::SubprocessIo { backend: "calculix", detail: e.to_string() })?;
+    Ok(dir)
+}
+
+pub fn run_calculix(case: &StaticFeaCase, ccx_cmd: &str) -> Result<StaticFeaReport, SimError> {
+    let inp = emit_calculix_inp(case)?;
+    if ccx_cmd.trim().is_empty() || ccx_cmd.contains('\0') {
+        return Err(SimError::InvalidSpec {
+            field: "ccx_cmd",
+            detail: "must be a non-empty executable path without NUL bytes".to_owned(),
+        });
+    }
+    let dir = make_temp_dir()?;
+    if let Err(e) = fs::write(dir.join("job.inp"), inp.as_bytes()) {
+        let _rm = fs::remove_dir_all(&dir);
+        return Err(SimError::SubprocessIo { backend: "calculix", detail: e.to_string() });
+    }
+    let out = match Command::new(ccx_cmd)
+        .args(["-i", "job"])
+        .current_dir(&dir)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+    {
+        Ok(o) => o,
+        Err(e) => {
+            let _rm = fs::remove_dir_all(&dir);
+            return if e.kind() == ErrorKind::NotFound {
+                Err(SimError::BackendUnavailable {
+                    backend: "calculix",
+                    hint: format!("'{ccx_cmd}' not found; install ccx or use solve_tet4_static"),
+                })
+            } else {
+                Err(SimError::SubprocessIo { backend: "calculix", detail: e.to_string() })
+            };
+        }
+    };
+    if !out.status.success() {
+        let _rm = fs::remove_dir_all(&dir);
+        return Err(SimError::SubprocessFailed {
+            backend: "calculix",
+            exit_code: out.status.code(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        });
+    }
+    let frd_res = fs::read_to_string(dir.join("job.frd"));
+    let _rm = fs::remove_dir_all(&dir);
+    let frd_text = frd_res.map_err(|e| SimError::InvalidOutput {
+        backend: "calculix",
+        detail: format!("failed to read job.frd: {e}"),
+    })?;
+    parse_calculix_frd(&frd_text, case)
 }

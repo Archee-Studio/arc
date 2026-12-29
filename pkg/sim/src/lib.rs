@@ -1,11 +1,14 @@
 mod calculix;
 mod error;
 pub mod fea;
+pub mod modal_frf;
 
-pub use calculix::solver::{solve_tet4_static, solve_tet4_static_elements};
+pub use calculix::c3d10;
+pub use calculix::frd::parse_calculix_frd;
+pub use calculix::solver::{run_calculix, solve_tet4_static, solve_tet4_static_elements};
 pub use calculix::{
     ElasticMaterial, FixedConstraint, NodalLoad, StaticFeaCase, StaticFeaReport, TetMesh3D,
-    linear_static_not_checked, von_mises_stress,
+    emit_calculix_inp, linear_static_not_checked, von_mises_stress,
 };
 pub use error::SimError;
 pub use fea::{

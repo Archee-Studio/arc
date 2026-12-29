@@ -1,4 +1,9 @@
+pub mod c3d10;
+pub(crate) mod c3d10_elem;
+pub(crate) mod frd;
 pub(crate) mod solver;
+
+use std::fmt::Write as _;
 
 use crate::error::SimError;
 
@@ -281,6 +286,62 @@ impl StaticFeaCase {
         }
         Ok(())
     }
+}
+
+pub fn emit_calculix_inp(case: &StaticFeaCase) -> Result<String, SimError> {
+    case.validate()?;
+    let mut out = String::new();
+    let _w = writeln!(out, "*HEADING\n{}\n*NODE, NSET=NALL", case.name);
+    for (i, &[x, y, z]) in case.mesh.nodes.iter().enumerate() {
+        let id = add_one(i, "node_id")?;
+        let _w = writeln!(out, "{id}, {x:.12e}, {y:.12e}, {z:.12e}");
+    }
+    let _w = writeln!(out, "*ELEMENT, TYPE=C3D4, ELSET=EALL");
+    for (i, &[a, b, c, d]) in case.mesh.tets.iter().enumerate() {
+        let _w = writeln!(
+            out,
+            "{}, {}, {}, {}, {}",
+            add_one(i, "elem_id")?,
+            add_one(a, "node_id")?,
+            add_one(b, "node_id")?,
+            add_one(c, "node_id")?,
+            add_one(d, "node_id")?
+        );
+    }
+    let mat = case.material.name.replace([' ', '\t'], "_");
+    let _w = writeln!(
+        out,
+        "*SOLID SECTION, ELSET=EALL, MATERIAL={mat}\n*MATERIAL, NAME={mat}\n*ELASTIC\n{:.12e}, {:.12e}",
+        case.material.youngs_modulus_pa, case.material.poisson_ratio
+    );
+    if case.material.density_kg_m3 > 0.0 {
+        let _w = writeln!(out, "*DENSITY\n{:.12e}", case.material.density_kg_m3);
+    }
+    if !case.fixed.is_empty() {
+        let _w = writeln!(out, "*BOUNDARY");
+        for c in &case.fixed {
+            let id = add_one(c.node_index, "node_id")?;
+            for (dof, on) in [(1, c.fix_x), (2, c.fix_y), (3, c.fix_z)] {
+                if on {
+                    let _w = writeln!(out, "{id}, {dof}, {dof}");
+                }
+            }
+        }
+    }
+    let _w = writeln!(out, "*STEP\n*STATIC");
+    if !case.loads.is_empty() {
+        let _w = writeln!(out, "*CLOAD");
+        for load in &case.loads {
+            let id = add_one(load.node_index, "node_id")?;
+            for (di, &fv) in load.force_n.iter().enumerate() {
+                if fv != 0.0 {
+                    let _w = writeln!(out, "{id}, {}, {fv:.12e}", di + 1);
+                }
+            }
+        }
+    }
+    let _w = writeln!(out, "*NODE FILE\nU\n*EL FILE\nS\n*END STEP");
+    Ok(out)
 }
 
 pub(crate) fn finalize_report(
