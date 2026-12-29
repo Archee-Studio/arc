@@ -145,8 +145,17 @@ pub fn cmd_build(
             record(fs, &format!("{pkg}.svg"), svg.as_bytes())?;
             notes = sheet_notes;
         } else {
-            let drawing = crate::sheet::load(fs, &file)?.draw();
+            let model = crate::sheet::load(fs, &file)?;
+            let more: Vec<(String, arc_paper::Drawing)> = model
+                .pages()?
+                .into_iter()
+                .map(|(name, page)| (name, page.draw()))
+                .collect();
+            let drawing = model.draw();
             let mut sheet_notes = drawing.notes.clone();
+            for (name, page) in &more {
+                sheet_notes.extend(page.notes.iter().map(|note| format!("{name}: {note}")));
+            }
             for kind in sheets {
                 if kind == "svg" && focus.query.is_some() {
                     let (svg, zoom) = apply_focus_to_svg(&drawing.svg(), focus)?;
@@ -159,11 +168,24 @@ pub fn cmd_build(
                     record(fs, &format!("{pkg}.svg"), svg.as_bytes())?;
                 } else {
                     let ext = crate::sheet::sheet_extension(kind);
-                    let bytes = crate::sheet::encode_with_engine(&drawing, kind, backend)?;
+                    let bytes = if kind == "pdf" {
+                        let pages: Vec<&arc_paper::Drawing> =
+                            more.iter().map(|(_, page)| page).collect();
+                        drawing.pdf_with(&pages)?
+                    } else {
+                        crate::sheet::encode_with_engine(&drawing, kind, backend)?
+                    };
                     record(fs, &format!("{pkg}.{ext}"), &bytes)?;
                     if arc_paper::DrawingFormat::parse_emit_target(kind).is_some() {
                         let resolved = arc_paper::resolve_backend(backend);
                         sheet_notes.push(format!("drawing_backend={}", resolved.as_str()));
+                    }
+                }
+                if kind != "pdf" {
+                    let ext = crate::sheet::sheet_extension(kind);
+                    for (name, page) in &more {
+                        let bytes = crate::sheet::encode_with_engine(page, kind, backend)?;
+                        record(fs, &format!("{pkg}.{name}.{ext}"), &bytes)?;
                     }
                 }
             }

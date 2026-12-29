@@ -4,6 +4,8 @@ use arc_compiler::eval::{EvaluatedJoin, EvaluatedPart, PLACE_OPTIONS, Value as E
 use arc_kernel::solid::Pose;
 
 use super::model::{Fact, Node, Seat};
+use super::own;
+use super::paper::apply;
 use super::place::RawJoin;
 use super::tooth::{Lean, involute};
 use super::unit::DIM_STEP;
@@ -14,6 +16,7 @@ use crate::error::PaperError;
 const SHAPES: [&str; 10] = [
     "cylinder", "tube", "cone", "block", "extrude", "revolve", "sweep", "fillet", "chamfer", "cut",
 ];
+const PAPER: &str = "Paper";
 const CALLS: [&str; 1] = ["involute"];
 const ROW: [&str; 3] = ["name", "sign", "value"];
 const SIZED: [&str; 2] = ["d", "d_end"];
@@ -270,6 +273,7 @@ fn convert_shape_node(
         };
         facts.push(Fact::new(key.clone(), converted, true, false));
     }
+    own::read(&mut facts, true);
     let role = facts
         .iter()
         .find(|fact| fact.name == ROLE)
@@ -314,6 +318,7 @@ fn convert_part_node(
     }
     let mut facts = Vec::new();
     let mut nodes = Vec::new();
+    let mut paper = None;
     for field_name in part.inputs.iter().chain(&part.order) {
         let Some(value) = part.fields.get(field_name) else {
             continue;
@@ -321,6 +326,10 @@ fn convert_part_node(
         let is_input = part.inputs.contains(field_name);
         if let EvalValue::PartInstance(held) = value {
             let held_name = held.part_name.as_str();
+            if held_name == PAPER {
+                paper = Some(convert_value(value, solved, &path)?);
+                continue;
+            }
             if held_name == "cut" {
                 let Some(body) = held.fields.values().next() else {
                     continue;
@@ -370,6 +379,7 @@ fn convert_part_node(
         };
         facts.push(Fact::new(field_name.clone(), converted, is_input, false));
     }
+    own::read(&mut facts, false);
     if !part.joins.is_empty() {
         let _ = joins.insert(path.clone(), part.joins.clone());
     }
@@ -379,7 +389,7 @@ fn convert_part_node(
         .and_then(|fact| fact.value.text())
         .filter(|text| !text.is_empty())
         .map(str::to_owned);
-    Ok(Node {
+    let mut node = Node {
         name,
         path,
         of: snake(&part.part_name),
@@ -401,7 +411,11 @@ fn convert_part_node(
         role,
         topo_id: Some(part.topo_id),
         nodes,
-    })
+    };
+    if let Some(paper) = paper {
+        apply(&mut node, &paper)?;
+    }
+    Ok(node)
 }
 
 pub(crate) fn convert(
@@ -412,6 +426,10 @@ pub(crate) fn convert(
     let mut joins = JoinsMap::new();
     let node = convert_part_node(root_name.clone(), root_name, root, false, solved, &mut joins)?;
     Ok((node, joins))
+}
+
+pub(crate) fn plain_part(part: &EvaluatedPart) -> Option<Value> {
+    convert_record_fields(part, false, None, "").ok()
 }
 
 fn convert_place_value(value: &EvalValue) -> Value {

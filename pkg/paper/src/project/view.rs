@@ -10,6 +10,7 @@ pub(crate) mod lines;
 pub(crate) mod look;
 pub(crate) mod middle;
 pub(crate) mod open;
+pub(crate) mod planes;
 pub(crate) mod section;
 pub(crate) mod sections;
 pub(crate) mod share;

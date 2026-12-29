@@ -24,10 +24,6 @@ fn dash_layer(width: f64, dash: Vec<f64>) -> Value {
     r([("width", m(width)), ("dash", l(dash.into_iter().map(m).collect()))])
 }
 
-fn iso_layer(name: &str, color: f64, width: f64) -> Value {
-    r([("name", t(name)), ("color", n(color)), ("width", m(width))])
-}
-
 fn col(head: &str, show: &str, width: f64, left: bool) -> Value {
     let mut fields = vec![
         ("head".to_owned(), t(head)),
@@ -67,17 +63,12 @@ fn iso() -> Value {
             ("paint", t("Paint the inside with oil-proof paint and the outside grey")),
         ])),
         ("teeth", r([("title", t("Tooth data")), ("place", t("top right"))])),
-        ("defaults", defaults("ISO 2768-mK", "ISO 53")),
-        ("margins", margins(10.0, 10.0, 10.0, 10.0)),
+        ("defaults", r([("basic_rack", t("ISO 53"))])),
         ("zones", b(true)),
         ("picture", b(true)),
         ("font", t("arial.ttf")),
         ("style", r([
-            ("text", m(3.5)),
-            ("arrow", n(6.0 / 7.0)),
             ("gap", n(20.0 / 7.0)),
-            ("pitch", n(20.0 / 7.0)),
-            ("comma", b(false)),
             ("number", r([
                 ("size", n(2.0)),
                 ("small", n(10.0 / 7.0)),
@@ -89,22 +80,6 @@ fn iso() -> Value {
                 ("gap", m(1.5)),
                 ("circle", m(8.0)),
             ])),
-        ])),
-        ("layers", r([
-            ("outline", iso_layer("OUTLINE", 7.0, 0.5)),
-            ("hidden", r([
-                ("name", t("HIDDEN")), ("color", n(4.0)), ("width", m(0.25)),
-                ("line", t("DASHED")), ("dash", l(vec![m(3.0), m(0.75)])),
-            ])),
-            ("center", r([
-                ("name", t("CENTER")), ("color", n(1.0)), ("width", m(0.25)),
-                ("line", t("CENTER")), ("dash", l(vec![m(12.0), m(1.5), m(1.5), m(1.5)])),
-            ])),
-            ("dim", iso_layer("DIM", 3.0, 0.25)),
-            ("hatch", iso_layer("HATCH", 8.0, 0.18)),
-            ("text", iso_layer("TEXT", 7.0, 0.25)),
-            ("frame", iso_layer("FRAME", 7.0, 0.7)),
-            ("thin", iso_layer("THIN", 7.0, 0.25)),
         ])),
     ])
 }
@@ -121,20 +96,9 @@ fn din() -> Value {
 fn tcvn() -> Value {
     r([
         ("extends", t("ISO")), ("adoption", t("IDT")), ("language", t("vi")),
-        ("defaults", defaults("H14, h14, \u{00b1}IT14/2", "TCVN 2258-77")),
+        ("defaults", r([("basic_rack", t("TCVN 2258-77"))])),
         ("zones", b(false)), ("picture", b(false)),
-        ("margins", margins(20.0, 5.0, 5.0, 5.0)),
-        ("style", r([("comma", b(true)), ("number", r([("touch", n(1.0))]))])),
-        ("layers", r([
-            ("frame", iso_layer("Khung_ten", 7.0, 0.7)),
-            ("outline", iso_layer("Duong_dam", 7.0, 0.5)),
-            ("hatch", iso_layer("HATCH", 3.0, 0.25)),
-            ("thin", iso_layer("Duong_manh", 3.0, 0.25)),
-            ("center", r([("name", t("Duong_tam")), ("color", n(1.0)), ("width", m(0.25))])),
-            ("hidden", r([("name", t("Duong_dut")), ("color", n(6.0)), ("width", m(0.25))])),
-            ("dim", iso_layer("Kich_thuoc", 3.0, 0.25)),
-            ("text", iso_layer("Chu", 7.0, 0.25)),
-        ])),
+        ("style", r([("number", r([("touch", n(1.0))]))])),
         ("heading", t("Technical requirements")),
         ("shafts", r([("units", r([("torque", t("N*mm"))])), ("first", m(30.0)), ("each", m(30.0))])),
         ("corner", r([
@@ -209,17 +173,10 @@ fn gost() -> Value {
 
 fn asme() -> Value {
     r([
-        ("extends", t("ISO")), ("adoption", t("COR")), ("projection", t("third")),
-        ("numbers", t("circle")), ("margins", margins(10.0, 10.0, 10.0, 10.0)),
-        ("style", r([("comma", b(false))])),
-        ("defaults", defaults("ASME Y14.5", "AGMA 201.02")),
+        ("extends", t("ISO")), ("adoption", t("COR")),
+        ("numbers", t("circle")),
+        ("defaults", r([("basic_rack", t("AGMA 201.02"))])),
         ("shafts", r([("units", r([("torque", t("lbf*in"))]))])),
-        ("layers", r([
-            ("outline", r([("width", m(0.6))])), ("thin", r([("width", m(0.3))])),
-            ("dim", r([("width", m(0.3))])),
-            ("hidden", dash_layer(0.3, vec![3.2, 1.6])),
-            ("center", dash_layer(0.3, vec![19.0, 1.6, 3.2, 1.6])),
-        ])),
     ])
 }
 
