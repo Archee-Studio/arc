@@ -1,6 +1,5 @@
 mod check;
 mod error;
-mod quality;
 mod solid;
 mod spatial;
 mod tri;
@@ -13,7 +12,6 @@ pub use check::clash::{
     DuplicatePlacement, MotionClashFinding, MotionStep,
 };
 pub use error::MeshError;
-pub use quality::{evaluate_mesh_quality, MeshQualityPolicy, MeshQualityReport};
 pub use solid::brep::{Brep, Edge, Face, Line, Shell, brep};
 pub use solid::skin::{Detail, Skin, skin};
 pub use solid::surface::Surface;

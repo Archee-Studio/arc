@@ -1,5 +1,3 @@
-pub mod analytic_curves;
-pub mod brdf_sdf;
 mod brep;
 mod error;
 mod mass;
