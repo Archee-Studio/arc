@@ -11,3 +11,4 @@ pub mod show;
 pub mod skill;
 pub mod test;
 pub mod tools;
+pub(crate) mod verdict;

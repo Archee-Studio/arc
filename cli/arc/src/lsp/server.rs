@@ -1,8 +1,10 @@
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
 
 use arc_sys::io::{Diagnostic, Severity};
 
 use crate::lsp::complete::{CompletionItem, complete_at_doc};
+use crate::lsp::desk::path_of;
 use crate::lsp::doc::{DocStore, OpenDoc};
 use crate::lsp::error::{FrameError, LspError};
 use crate::lsp::framing::{read_frame, write_frame};
@@ -14,7 +16,7 @@ use crate::lsp::text::{LineIndex, Position, SymbolSpan};
 
 const PROTOCOL_VERSION: &str = "0.1.0";
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct LspServer {
     docs: DocStore,
     initialized: bool,
@@ -24,8 +26,15 @@ pub struct LspServer {
 }
 
 impl LspServer {
-    pub fn new() -> Self {
-        Self::default()
+    #[must_use]
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self {
+            docs: DocStore::new(root),
+            initialized: false,
+            shutdown_requested: false,
+            exit_received: false,
+            pending_notifications: Vec::new(),
+        }
     }
 
     pub fn docs(&self) -> &DocStore {
@@ -57,7 +66,7 @@ impl LspServer {
     }
 
     pub(super) fn open_doc(&self, uri: &str) -> Result<&crate::lsp::doc::OpenDoc, LspError> {
-        self.docs.get(uri).ok_or_else(|| LspError::DocumentNotOpen { uri: uri.to_owned() })
+        self.docs.known(uri)
     }
 
     pub fn format_document(&self, uri: &str) -> Result<String, LspError> {
@@ -107,6 +116,9 @@ impl LspServer {
         match (method, id) {
             ("initialize", Some(req_id)) => {
                 self.initialized = true;
+                if let Some(root) = root_of(params) {
+                    self.docs.set_root(root);
+                }
                 Some(ok_response(req_id, initialize_result()))
             }
             ("initialized", None) => {
@@ -123,6 +135,11 @@ impl LspServer {
             }
             ("textDocument/didClose", None) => {
                 self.handle_did_close(params);
+                None
+            }
+            ("textDocument/didSave", None) => {
+                let uris: Vec<String> = self.docs.uris().map(str::to_owned).collect();
+                uris.iter().for_each(|uri| self.publish(uri));
                 None
             }
             ("textDocument/documentSymbol", Some(req_id)) => {
@@ -184,11 +201,14 @@ impl LspServer {
         };
         let version = td.get_i64("version").unwrap_or(0);
         let text = td.get_str("text").unwrap_or("");
-        let _ = self.docs.open(uri, version, text);
+        self.docs.open(uri, version, text);
+        self.publish(uri);
+    }
+
+    fn publish(&mut self, uri: &str) {
         if let Ok(diags) = self.docs.diagnostics(uri) {
-            let doc = self.docs.get(uri);
-            self.pending_notifications
-                .push(publish_diagnostics_json(uri, &diags, doc));
+            let note = publish_diagnostics_json(uri, &diags, self.docs.get(uri));
+            self.pending_notifications.push(note);
         }
     }
 
@@ -212,12 +232,8 @@ impl LspServer {
         let Some(next_text) = apply_content_changes(&initial, changes) else {
             return;
         };
-        if self.docs.change(uri, version, next_text).is_ok()
-            && let Ok(diags) = self.docs.diagnostics(uri)
-        {
-            let doc = self.docs.get(uri);
-            self.pending_notifications
-                .push(publish_diagnostics_json(uri, &diags, doc));
+        if self.docs.change(uri, version, next_text).is_ok() {
+            self.publish(uri);
         }
     }
 
@@ -241,9 +257,10 @@ impl LspServer {
         else {
             return error_response(req_id, -32602, "missing textDocument.uri");
         };
-        match self.docs.symbols(uri) {
-            Ok(index) => {
-                let syms = index
+        match self.open_doc(uri) {
+            Ok(doc) => {
+                let syms = doc
+                    .symbols
                     .top_level()
                     .iter()
                     .map(symbol_to_json)
@@ -332,9 +349,23 @@ impl LspServer {
     }
 }
 
+fn root_of(params: Option<&JsonValue>) -> Option<PathBuf> {
+    let params = params?;
+    let folders = params.get("workspaceFolders").and_then(JsonValue::as_array);
+    let folder = folders.and_then(|all| all.first()).and_then(|one| one.get_str("uri"));
+    path_of(folder.or_else(|| params.get_str("rootUri"))?)
+}
+
 fn initialize_result() -> JsonValue {
     let caps = obj(vec![
-        ("textDocumentSync", JsonValue::Int(1)),
+        (
+            "textDocumentSync",
+            obj(vec![
+                ("openClose", JsonValue::Bool(true)),
+                ("change", JsonValue::Int(1)),
+                ("save", JsonValue::Bool(true)),
+            ]),
+        ),
         ("documentSymbolProvider", JsonValue::Bool(true)),
         ("hoverProvider", JsonValue::Bool(true)),
         ("definitionProvider", JsonValue::Bool(true)),
@@ -470,7 +501,7 @@ fn publish_diagnostics_json(uri: &str, diags: &[Diagnostic], doc: Option<&OpenDo
                 ("range", range),
                 ("severity", JsonValue::Int(sev)),
                 ("code", JsonValue::Str(d.code.clone())),
-                ("source", JsonValue::Str("arc-lsp".to_owned())),
+                ("source", JsonValue::Str("arc".to_owned())),
                 ("message", JsonValue::Str(d.message.clone())),
             ])
         })

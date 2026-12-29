@@ -2,28 +2,19 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
-use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, faults, layer_gaps};
+use arc_compiler::check::{CheckError, CompiledUnit, compile_unit};
 use arc_compiler::lint::{LintConfig, LintReport};
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
 
 use crate::args::{FixArgs, GlobalOpts};
 use crate::cmd::findings::{Findings, apply_fixes};
+pub(crate) use crate::cmd::verdict::compile_file;
+use crate::cmd::verdict::{Verdict, faults_of, located, parent_dir, verdict};
 use crate::error::{DriveError, EXIT_FAIL};
-use crate::files::{
-    collect_arcl_files, is_manifest_file, join_path, norm_rel_path, pkg_name_from_path,
-    read_source_with_embedded, read_utf8,
-};
+use crate::files::{collect_arcl_files, norm_rel_path, pkg_name_from_path, read_utf8};
 use crate::guide::explain_code;
 use crate::render::{CliOutput, OutputFormat, json_escape};
-
-fn parent_dir(path: &str) -> &str {
-    match path.rsplit_once('/') {
-        Some(("", _)) => "/",
-        Some((dir, _)) => dir,
-        None => ".",
-    }
-}
 
 fn dir_pkg_name(dir: &str, fallback: &str) -> String {
     if dir == "." || dir == "/" || dir.is_empty() {
@@ -31,108 +22,6 @@ fn dir_pkg_name(dir: &str, fallback: &str) -> String {
     } else {
         pkg_name_from_path(dir)
     }
-}
-
-fn package_root(fs: &dyn Fs, target: &str) -> String {
-    let mut dir = parent_dir(target).to_owned();
-    for _ in 0..8 {
-        let manifest = join_path(&dir, "package.arcl");
-        if fs.exists(&manifest).unwrap_or(false) {
-            return dir;
-        }
-        if dir == "." || dir == "/" || dir.is_empty() {
-            break;
-        }
-        dir = parent_dir(&dir).to_owned();
-    }
-    parent_dir(target).to_owned()
-}
-
-fn collect_sibling_files(fs: &dyn Fs, target: &str, all_inputs: &[String]) -> Vec<String> {
-    let root = package_root(fs, target);
-    let target_norm = norm_rel_path(target);
-    let root_norm = norm_rel_path(&root);
-    let mut siblings = Vec::new();
-    for item in all_inputs {
-        if norm_rel_path(item) != target_norm
-            && norm_rel_path(parent_dir(item)) == root_norm
-            && !is_manifest_file(item, "package.arcl")
-            && !is_manifest_file(item, "workspace.arcl")
-        {
-            siblings.push(item.clone());
-        }
-    }
-    if let Ok(found) = collect_arcl_files(fs, &[root]) {
-        for child in found {
-            if norm_rel_path(&child) != target_norm
-                && !is_manifest_file(&child, "package.arcl")
-                && !is_manifest_file(&child, "workspace.arcl")
-            {
-                siblings.push(child);
-            }
-        }
-    }
-    siblings.sort_by(|a, b| norm_rel_path(a).cmp(norm_rel_path(b)));
-    siblings.dedup_by(|a, b| norm_rel_path(a) == norm_rel_path(b));
-    siblings
-}
-
-fn try_compile_with_siblings(
-    fs: &dyn Fs,
-    pkg: &str,
-    file: &str,
-    source: &str,
-    all_inputs: &[String],
-) -> Option<(CompiledUnit, usize)> {
-    let sibling_paths = collect_sibling_files(fs, file, all_inputs);
-    if sibling_paths.is_empty() {
-        return None;
-    }
-    let mut loaded: Vec<(String, String)> = Vec::with_capacity(sibling_paths.len());
-    for sib in sibling_paths {
-        let Ok(sib_src) = read_utf8(fs, &sib) else {
-            continue;
-        };
-        if parse(&sib_src).errors.is_empty() {
-            loaded.push((sib, sib_src));
-        }
-    }
-    if loaded.is_empty() {
-        return None;
-    }
-    let mut sources: Vec<(&str, &str)> = Vec::with_capacity(loaded.len().saturating_add(1));
-    sources.push((file, source));
-    for (p, s) in &loaded {
-        sources.push((p.as_str(), s.as_str()));
-    }
-    compile_unit(pkg, SemVer::new(0, 1, 0), &sources)
-        .ok()
-        .map(|unit| (unit, loaded.len()))
-}
-
-fn located(file: &str, source: &str, fault: &CheckError) -> String {
-    let code = if matches!(fault, CheckError::MissingLayer { .. }) { "LAYER" } else { "CHECK" };
-    let (line, col) = fault.span().map_or((1, 1), |span| span.line_col(source));
-    format!("{file}:{line}:{col}: error[{code}]: {fault}")
-}
-
-fn faults_of(fs: &dyn Fs, file: &str) -> Vec<CheckError> {
-    let read = |path: &str| read_source_with_embedded(fs, path);
-    let mut found = faults(file, &read, &arc_std::home);
-    found.extend(layer_gaps(file, &read));
-    found
-}
-
-pub(crate) fn compile_file(fs: &dyn Fs, pkg: &str, file: &str, source: &str) -> Result<CompiledUnit, DriveError> {
-    let refused = |found: &[CheckError]| {
-        let lines: Vec<String> = found.iter().map(|one| located(file, source, one)).collect();
-        DriveError::Refused(lines.join("\n"))
-    };
-    let found = faults_of(fs, file);
-    if !found.is_empty() {
-        return Err(refused(&found));
-    }
-    compile_unit(pkg, SemVer::new(0, 1, 0), &[(file, source)]).map_err(|err| refused(&[err]))
 }
 
 struct CheckState<'a> {
@@ -429,42 +318,33 @@ pub fn cmd_check(
 
     for file in &files {
         let source = read_utf8(fs, file)?;
-        let parsed = parse(&source);
         let lint = state.lint(file, &source);
-        if !parsed.errors.is_empty() {
-            state.failed = true;
-            for e in &parsed.errors {
-                let (line, col) = e.span.line_col(&source);
-                let _w = writeln!(
-                    &mut state.errs,
-                    "{file}:{line}:{col}: error[PARSE]: {}",
-                    e.message
-                );
-            }
-            if global.format == OutputFormat::Json {
-                state.entries_json.push(format!(
-                    "{{\"file\":{},\"ok\":false,\"parse_errors\":{}}}",
-                    json_escape(file),
-                    parsed.errors.len()
-                ));
-            }
-            continue;
-        }
-        if state.has_faults(fs, file, &source) {
-            continue;
-        }
-        let pkg = pkg_name_from_path(file);
-        match compile_unit(&pkg, SemVer::new(0, 1, 0), &[(file.as_str(), source.as_str())]) {
-            Ok(unit) => state.record_unit(file, &pkg, &unit, &lint, 0),
-            Err(err) => {
-                if matches!(err, CheckError::UnresolvedSymbol { .. })
-                    && let Some((unit, sib_count)) =
-                        try_compile_with_siblings(fs, &pkg, file, &source, &files)
-                {
-                    state.record_unit(file, &pkg, &unit, &lint, sib_count);
-                    continue;
+        match verdict(fs, file, &source, &files) {
+            Verdict::Unread(errors) => {
+                state.failed = true;
+                for e in &errors {
+                    let (line, col) = e.span.line_col(&source);
+                    let _w = writeln!(
+                        &mut state.errs,
+                        "{file}:{line}:{col}: error[PARSE]: {}",
+                        e.message
+                    );
                 }
-                state.report(file, &source, &err);
+                if global.format == OutputFormat::Json {
+                    state.entries_json.push(format!(
+                        "{{\"file\":{},\"ok\":false,\"parse_errors\":{}}}",
+                        json_escape(file),
+                        errors.len()
+                    ));
+                }
+            }
+            Verdict::Refused(found) => {
+                for fault in &found {
+                    state.report(file, &source, fault);
+                }
+            }
+            Verdict::Passed { unit, siblings } => {
+                state.record_unit(file, &pkg_name_from_path(file), &unit, &lint, siblings);
             }
         }
     }

@@ -295,7 +295,8 @@ pub fn cmd_lsp() -> Result<CliOutput, DriveError> {
     let stdout = io::stdout();
     let mut reader = stdin.lock();
     let mut writer = stdout.lock();
-    let mut server = LspServer::new();
+    let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let mut server = LspServer::new(root);
     server
         .serve(&mut reader, &mut writer)
         .map_err(|err| DriveError::Io(format!("lsp stdio error: {err}")))?;

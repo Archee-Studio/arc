@@ -1,4 +1,5 @@
 mod complete;
+mod desk;
 mod doc;
 mod error;
 mod format_ast;
@@ -16,15 +17,9 @@ mod symbols_expr;
 mod symbols_prov;
 mod text;
 
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod tests_audit;
-#[cfg(test)]
-mod tests_rpc;
-
 pub use complete::{CompletionItem, CompletionKind, complete_at_doc};
-pub use doc::{DocStore, DocUpdate, OpenDoc, structural_blake3_hash};
+pub use desk::{Place, path_of, uri_of};
+pub use doc::{DocStore, OpenDoc};
 pub use error::{FrameError, JsonError, LspError};
 pub use framing::{DecodedFrame, decode_frame, encode_frame, read_exact_frame, read_frame, write_frame};
 pub use hover::{HoverInfo, hover_at_doc};

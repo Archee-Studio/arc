@@ -1,5 +1,4 @@
 use arc_compiler::provenance::parse_norm_ref;
-use arc_sys::io::{Diagnostic, Severity, Span as DiagSpan};
 
 use crate::lsp::complete::{CompletionItem, CompletionKind};
 use crate::lsp::doc::{DocStore, OpenDoc};
@@ -9,7 +8,7 @@ pub use crate::lsp::semantic_catalog::{
 };
 use crate::lsp::semantic_catalog::{find_cad_hint, find_std_module};
 use crate::lsp::semantic_scan::{
-    PerCitation, StdImportRef, collect_per_citations, find_per_citation_at, find_std_import_at,
+    PerCitation, StdImportRef, find_per_citation_at, find_std_import_at,
     ident_span_at, is_in_cad_block, is_in_string, trailing_ident,
 };
 use crate::lsp::symbols::{OriginTag, ProvenanceInfo, SymbolKind};
@@ -130,21 +129,6 @@ pub(crate) fn complete_cad_hints(
     Some(items)
 }
 
-pub(crate) fn norm_ref_diagnostics(doc: &OpenDoc) -> Vec<Diagnostic> {
-    let mut out = Vec::new();
-    for cit in collect_per_citations(&doc.text) {
-        if let Err(err) = parse_norm_ref(&cit.raw) {
-            let start_u32 = u32::try_from(cit.lit_start).unwrap_or(0);
-            let pos = doc.line_index.position_at(start_u32);
-            out.push(
-                Diagnostic::new(Severity::Warning, "W0201", err.to_string()).with_span(
-                    DiagSpan::new(doc.uri.clone(), cit.lit_start, cit.lit_end, pos.line, pos.col),
-                ),
-            );
-        }
-    }
-    out
-}
 
 pub(crate) fn definition_at_doc(
     docs: &DocStore,
