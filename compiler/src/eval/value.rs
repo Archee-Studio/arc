@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use arc_kernel::geom::TopoId;
-use arc_kernel::math::Interval;
 use crate::syntax::JoinKind;
 use arc_kernel::units::{Dims, Quantity};
 
+use crate::eval::band::Band;
 use crate::eval::error::EvalError;
 
 pub const EVAL_TOPO_OP_ID: &str = "arc.eval.part.0.1.0";
@@ -19,7 +19,7 @@ pub enum Value {
         num: i64,
         den: u64,
     },
-    Interval(Interval),
+    Interval(Band),
     Range {
         lo: f64,
         hi: f64,
@@ -45,7 +45,7 @@ impl Value {
             Self::Text(_) => "text",
             Self::Int(_) => "int",
             Self::Rational { .. } => "rational",
-            Self::Interval(_) => "interval",
+            Self::Interval(_) => "size with a tolerance",
             Self::Range { .. } => "range",
             Self::List(_) => "list",
             Self::PartInstance(_) => "part",
@@ -112,7 +112,7 @@ impl Value {
         }
     }
 
-    pub fn as_interval(&self) -> Result<Interval, EvalError> {
+    pub fn as_interval(&self) -> Result<Band, EvalError> {
         match self {
             Self::Interval(iv) => Ok(*iv),
             other => Err(EvalError::TypeMismatch {

@@ -1,6 +1,8 @@
+mod band;
 mod env;
 mod error;
 mod engine;
+mod fit;
 mod kinematics;
 mod ops;
 mod program;
@@ -13,6 +15,8 @@ mod value;
 
 use crate::syntax::{Expr, File, parse, parse_expr_str};
 
+pub use band::Band;
+pub use fit::{classes, is_class, limits_um};
 pub use env::{EvalConfig, LayerRef, ProgramEnv, Scope};
 pub use error::EvalError;
 pub use engine::expr::Evaluator;

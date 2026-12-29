@@ -255,7 +255,10 @@ fn odd_stage_radii() -> List {
     let out_of_band = eval_expr_source(source, "10250 in (10000 +- 1%)", &cfg);
     assert!(matches!(out_of_band, Ok(Value::Bool(false))));
 
-    let dim_in_mismatch = eval_expr_source(source, "10050 Ohm in (10 kOhm +- 1%)", &cfg);
+    let same_unit = eval_expr_source(source, "10050 Ohm in (10 kOhm +- 1%)", &cfg);
+    assert!(matches!(same_unit, Ok(Value::Bool(true))));
+
+    let dim_in_mismatch = eval_expr_source(source, "10050 mm in (10 kOhm +- 1%)", &cfg);
     assert!(matches!(dim_in_mismatch, Err(EvalError::Unit(_))));
 }
 

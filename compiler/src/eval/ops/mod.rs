@@ -2,10 +2,10 @@ pub(crate) mod lit;
 pub(crate) mod math;
 pub(crate) mod pow;
 
-use arc_kernel::math::Interval;
 use crate::syntax::{BinaryOp, UnaryOp};
 use arc_kernel::units::{Dims, Quantity, UnitError};
 
+use crate::eval::band::Band;
 use crate::eval::error::EvalError;
 use crate::eval::ops::lit::i64_to_f64;
 use crate::eval::ops::pow::eval_pow;
@@ -23,13 +23,6 @@ fn zero_like(q: Quantity) -> Result<Quantity, EvalError> {
     Ok(Quantity::new(0.0, q.dims, false)?)
 }
 
-pub(crate) fn finite_interval(iv: Interval) -> Result<Interval, EvalError> {
-    if !iv.lo().is_finite() || !iv.hi().is_finite() {
-        return Err(EvalError::Unit(UnitError::NonFiniteValue));
-    }
-    Ok(iv)
-}
-
 pub(crate) fn eval_unary(op: UnaryOp, value: Value) -> Result<Value, EvalError> {
     let value = value.bare();
     match (op, value) {
@@ -39,7 +32,9 @@ pub(crate) fn eval_unary(op: UnaryOp, value: Value) -> Result<Value, EvalError> 
             .ok_or(EvalError::InvalidOperator { op: "-" }),
         (UnaryOp::Neg, Value::Rational { num, den }) => rational_neg(num, den),
         (UnaryOp::Neg, Value::Qty(q)) => Ok(Value::Qty(q.scale(-1.0)?)),
-        (UnaryOp::Neg, Value::Interval(iv)) => Ok(Value::Interval(finite_interval(-iv)?)),
+        (UnaryOp::Neg, Value::Interval(band)) => {
+            Ok(Value::Interval(Band::new(-*band, band.nominal().scale(-1.0)?)?))
+        },
         (UnaryOp::Not, Value::Bool(b)) => Ok(Value::Bool(!b)),
         (UnaryOp::Neg, _) => Err(EvalError::InvalidOperator { op: "-" }),
         (UnaryOp::Not, _) => Err(EvalError::InvalidOperator { op: "!" }),
@@ -74,11 +69,46 @@ pub(crate) fn value_to_numeric_qty(value: &Value) -> Result<Quantity, EvalError>
     }
 }
 
-fn value_to_interval(value: &Value) -> Result<Interval, EvalError> {
+pub(crate) fn banded(value: &Value) -> Result<Band, EvalError> {
     match value {
-        Value::Interval(iv) => finite_interval(*iv),
-        other => finite_interval(Interval::point(value_to_scalar(other)?)?),
+        Value::Interval(band) => Ok(*band),
+        other => Band::point(value_to_numeric_qty(other)?),
     }
+}
+
+fn pair(lhs: &Value, rhs: &Value) -> Result<Option<(Band, Band)>, EvalError> {
+    let is_band = |value: &Value| matches!(value, Value::Interval(_));
+    if !is_band(lhs) && !is_band(rhs) {
+        return Ok(None);
+    }
+    let zero = |value: &Value, other: Band| match value {
+        Value::Int(0) => Band::point(zero_like(other.nominal())?),
+        _ => banded(value),
+    };
+    Ok(Some(match (lhs, rhs) {
+        (Value::Interval(a), b) => (*a, zero(b, *a)?),
+        (a, b) => {
+            let b = banded(b)?;
+            (zero(a, b)?, b)
+        }
+    }))
+}
+
+fn eval_bands(op: BinaryOp, a: Band, b: Band) -> Result<Value, EvalError> {
+    let (x, y) = (a.nominal(), b.nominal());
+    let (range, nominal) = match op {
+        BinaryOp::Lt => return Ok(Value::Bool(a.order(&b)?.is_some_and(core::cmp::Ordering::is_lt))),
+        BinaryOp::Gt => return Ok(Value::Bool(a.order(&b)?.is_some_and(core::cmp::Ordering::is_gt))),
+        BinaryOp::Le => return Ok(Value::Bool(a.never_above(&b)?)),
+        BinaryOp::Ge => return Ok(Value::Bool(b.never_above(&a)?)),
+        BinaryOp::Add => (*a + *b, x.checked_add(y)?),
+        BinaryOp::Sub => (*a - *b, x.checked_sub(y)?),
+        BinaryOp::Mul => (*a * *b, x.checked_mul(y)?),
+        BinaryOp::Div if b.contains(0.0) => return Err(EvalError::DivisionByZero),
+        BinaryOp::Div => (a.try_div(*b)?, x.checked_div(y)?),
+        _ => return Err(EvalError::InvalidOperator { op: "a size with a tolerance" }),
+    };
+    Ok(Value::Interval(Band::new(range, nominal)?))
 }
 
 pub(crate) fn values_equal(lhs: &Value, rhs: &Value) -> Result<bool, EvalError> {
@@ -226,6 +256,11 @@ pub(crate) fn compare_order(lhs: &Value, rhs: &Value) -> Result<core::cmp::Order
 
 pub(crate) fn eval_binary(op: BinaryOp, lhs: Value, rhs: Value) -> Result<Value, EvalError> {
     let (lhs, rhs) = (lhs.bare(), rhs.bare());
+    if !matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::In | BinaryOp::Pow)
+        && let Some((a, b)) = pair(&lhs, &rhs)?
+    {
+        return eval_bands(op, a, b);
+    }
     match op {
         BinaryOp::Eq => Ok(Value::Bool(values_equal(&lhs, &rhs)?)),
         BinaryOp::Ne => Ok(Value::Bool(!values_equal(&lhs, &rhs)?)),
@@ -244,8 +279,16 @@ pub(crate) fn eval_binary(op: BinaryOp, lhs: Value, rhs: Value) -> Result<Value,
 }
 
 fn eval_in(lhs: Value, rhs: Value) -> Result<Value, EvalError> {
+    if let (Value::Interval(band), Value::Range { .. }) = (&lhs, &rhs) {
+        let low = eval_in(Value::Qty(band.min()?), rhs.clone())?.as_bool()?;
+        return Ok(Value::Bool(low && eval_in(Value::Qty(band.max()?), rhs)?.as_bool()?));
+    }
     match rhs {
-        Value::Interval(iv) => Ok(Value::Bool(iv.contains(value_to_scalar(&lhs)?))),
+        Value::Interval(band) => {
+            let one = banded(&lhs)?;
+            let _ = band.order(&one)?;
+            Ok(Value::Bool(one.min()?.base >= band.min()?.base && one.max()?.base <= band.max()?.base))
+        }
         Value::Range {
             lo,
             hi,
@@ -299,12 +342,6 @@ fn eval_add(lhs: Value, rhs: Value) -> Result<Value, EvalError> {
         (Value::Rational { num, den }, Value::Int(b)) => rational_add((num, den), (b, 1)),
         (Value::Int(a), Value::Rational { num, den }) => rational_add((a, 1), (num, den)),
         (Value::Text(a), Value::Text(b)) => Ok(Value::Text(format!("{a}{b}"))),
-        (Value::Interval(a), b) => {
-            Ok(Value::Interval(finite_interval(a + value_to_interval(&b)?)?))
-        }
-        (a, Value::Interval(b)) => {
-            Ok(Value::Interval(finite_interval(value_to_interval(&a)? + b)?))
-        }
         (Value::Qty(q), Value::Int(n)) | (Value::Int(n), Value::Qty(q))
             if is_linear_zero_compat(n, q) =>
         {
@@ -329,12 +366,6 @@ fn eval_sub(lhs: Value, rhs: Value) -> Result<Value, EvalError> {
         }
         (Value::Rational { num, den }, Value::Int(b)) => rational_sub((num, den), (b, 1)),
         (Value::Int(a), Value::Rational { num, den }) => rational_sub((a, 1), (num, den)),
-        (Value::Interval(a), b) => {
-            Ok(Value::Interval(finite_interval(a - value_to_interval(&b)?)?))
-        }
-        (a, Value::Interval(b)) => {
-            Ok(Value::Interval(finite_interval(value_to_interval(&a)? - b)?))
-        }
         (Value::Qty(q), Value::Int(n)) if is_linear_zero_compat(n, q) => {
             Ok(Value::Qty(q.checked_sub(zero_like(q)?)?))
         }
@@ -360,12 +391,6 @@ fn eval_mul(lhs: Value, rhs: Value) -> Result<Value, EvalError> {
         }
         (Value::Rational { num, den }, Value::Int(b)) => rational_mul((num, den), (b, 1)),
         (Value::Int(a), Value::Rational { num, den }) => rational_mul((a, 1), (num, den)),
-        (Value::Interval(a), b) => {
-            Ok(Value::Interval(finite_interval(a * value_to_interval(&b)?)?))
-        }
-        (a, Value::Interval(b)) => {
-            Ok(Value::Interval(finite_interval(value_to_interval(&a)? * b)?))
-        }
         (Value::Qty(q), Value::Int(n)) | (Value::Int(n), Value::Qty(q)) => {
             Ok(Value::Qty(q.scale(i64_to_f64(n)?)?))
         }
@@ -385,21 +410,6 @@ fn eval_div(lhs: Value, rhs: Value) -> Result<Value, EvalError> {
         }
         (Value::Rational { num, den }, Value::Int(b)) => rational_div((num, den), (b, 1)),
         (Value::Int(a), Value::Rational { num, den }) => rational_div((a, 1), (num, den)),
-        (Value::Interval(a), b) => {
-            let rhs_iv = value_to_interval(&b)?;
-            if rhs_iv.contains(0.0) {
-                return Err(EvalError::DivisionByZero);
-            }
-            Ok(Value::Interval(finite_interval(a.try_div(rhs_iv)?)?))
-        }
-        (a, Value::Interval(b)) => {
-            if b.contains(0.0) {
-                return Err(EvalError::DivisionByZero);
-            }
-            Ok(Value::Interval(finite_interval(
-                value_to_interval(&a)?.try_div(b)?,
-            )?))
-        }
         (Value::Qty(q), Value::Int(n)) => {
             if q.is_affine {
                 return Err(EvalError::Unit(UnitError::AffineMulDiv { dims: q.dims }));

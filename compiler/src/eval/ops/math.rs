@@ -2,8 +2,9 @@ use core::f64::consts::{E, PI, TAU};
 
 use arc_kernel::units::{Dims, Quantity, UnitError};
 
+use crate::eval::band::Band;
 use crate::eval::error::EvalError;
-use crate::eval::ops::{compare_order, finite_interval, value_to_scalar};
+use crate::eval::ops::{compare_order, value_to_scalar};
 use crate::eval::ops::lit::i64_to_f64;
 use crate::eval::rational::{
     rational_abs, rational_ceil, rational_floor, rational_round, rational_to_f64,
@@ -189,8 +190,9 @@ fn eval_root(name: &str, root: i16, args: &[Value]) -> Result<Value, EvalError> 
             let out = if root == 2 { v.sqrt() } else { v.cbrt() };
             Ok(Value::Qty(Quantity::dimensionless(out)?))
         }
-        Value::Interval(iv) if root == 2 => {
-            Ok(Value::Interval(finite_interval(iv.sqrt()?)?))
+        Value::Interval(band) if root == 2 => {
+            let nominal = eval_root(name, root, &[Value::Qty(band.nominal())])?.as_qty()?;
+            Ok(Value::Interval(Band::new(band.sqrt()?, nominal)?))
         }
         other => Err(EvalError::TypeMismatch {
             expected: if root == 2 {
@@ -262,7 +264,11 @@ pub(crate) fn eval_builtin_call(name: &str, args: &[Value]) -> Result<Option<Val
                     }
                     Ok(Some(Value::Qty(Quantity::new(q.base.abs(), q.dims, false)?)))
                 }
-                Value::Interval(iv) => Ok(Some(Value::Interval(iv.abs()))),
+                Value::Interval(band) => {
+                    let Quantity { base, dims, is_affine } = band.nominal();
+                    let nominal = Quantity::new(base.abs(), dims, is_affine)?;
+                    Ok(Some(Value::Interval(Band::new(band.abs(), nominal)?)))
+                }
                 other => Err(EvalError::TypeMismatch {
                     expected: "number",
                     actual: other.kind_name(),

@@ -1,7 +1,8 @@
+use arc_kernel::math::Interval;
 use arc_kernel::units::{Quantity, UnitError};
 
+use crate::eval::band::Band;
 use crate::eval::error::EvalError;
-use crate::eval::ops::finite_interval;
 use crate::eval::ops::lit::{f64_to_small_rational, i64_to_f64};
 use crate::eval::rational::{
     eval_pow_interval_rational, eval_pow_qty_rational, rational_pow_int, rational_to_f64,
@@ -28,7 +29,36 @@ fn eval_pow_qty(q: Quantity, exp: Quantity) -> Result<Value, EvalError> {
     }
 }
 
+fn pow_range(range: Interval, exp: &Value) -> Result<Interval, EvalError> {
+    let whole = |n: i32| {
+        if n < 0 && range.contains(0.0) {
+            return Err(EvalError::DivisionByZero);
+        }
+        Ok(range.pow_int(n)?)
+    };
+    let wrong = || EvalError::InvalidOperator { op: "^" };
+    match exp {
+        Value::Int(n) => whole(i32::try_from(*n).ok().ok_or_else(wrong)?),
+        Value::Rational { num, den } => eval_pow_interval_rational(range, *num, *den),
+        Value::Qty(exp) if exp.dims.is_dimensionless() && !exp.is_affine => {
+            if (exp.base - 0.5).abs() <= 1e-12 {
+                return Ok(range.sqrt()?);
+            }
+            match f64_to_small_rational(exp.base) {
+                Some((num, 1)) => whole(i32::from(num)),
+                _ => Err(wrong()),
+            }
+        }
+        _ => Err(wrong()),
+    }
+}
+
 pub(crate) fn eval_pow(lhs: Value, rhs: Value) -> Result<Value, EvalError> {
+    if let Value::Interval(band) = lhs {
+        let range = pow_range(*band, &rhs)?;
+        let nominal = eval_pow(Value::Qty(band.nominal()), rhs)?.as_qty()?;
+        return Ok(Value::Interval(Band::new(range, nominal)?));
+    }
     match (lhs, rhs) {
         (Value::Int(a), Value::Int(b)) => {
             if b < 0 {
@@ -82,32 +112,6 @@ pub(crate) fn eval_pow(lhs: Value, rhs: Value) -> Result<Value, EvalError> {
             Ok(Value::Qty(q.checked_pow_int(exp)?))
         }
         (Value::Qty(q), Value::Rational { num, den }) => eval_pow_qty_rational(q, num, den),
-        (Value::Interval(iv), Value::Int(n)) => {
-            let exp = i32::try_from(n).map_err(|conv_err| {
-                let _ = conv_err;
-                EvalError::InvalidOperator { op: "^" }
-            })?;
-            if exp < 0 && iv.contains(0.0) {
-                return Err(EvalError::DivisionByZero);
-            }
-            Ok(Value::Interval(finite_interval(iv.pow_int(exp)?)?))
-        }
-        (Value::Interval(iv), Value::Rational { num, den }) => {
-            eval_pow_interval_rational(iv, num, den)
-        }
-        (Value::Interval(iv), Value::Qty(exp)) if exp.dims.is_dimensionless() && !exp.is_affine => {
-            if (exp.base - 0.5).abs() <= 1e-12 {
-                return Ok(Value::Interval(finite_interval(iv.sqrt()?)?));
-            }
-            if let Some((num, 1)) = f64_to_small_rational(exp.base) {
-                let e = i32::from(num);
-                if e < 0 && iv.contains(0.0) {
-                    return Err(EvalError::DivisionByZero);
-                }
-                return Ok(Value::Interval(finite_interval(iv.pow_int(e)?)?));
-            }
-            Err(EvalError::InvalidOperator { op: "^" })
-        }
         (Value::Qty(q), Value::Qty(exp)) if exp.dims.is_dimensionless() && !exp.is_affine => {
             eval_pow_qty(q, exp)
         }

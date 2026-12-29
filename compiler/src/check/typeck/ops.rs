@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 
-use crate::syntax::{BinaryOp, Expr, Pattern, Span, TypeExpr, UnaryOp};
+use crate::syntax::{BinaryOp, Expr, FitSpec, Pattern, Span, TypeExpr, UnaryOp};
 use arc_kernel::units::Dims;
 
 use crate::check::error::CheckError;
 use crate::check::hir::Ty;
 use crate::check::typeck::Checker;
+use crate::check::typeck::inputs::taught;
+use crate::eval::{classes, is_class};
 
 pub(crate) fn parse_int_literal(raw: &str) -> Option<i128> {
     let cleaned = raw.replace('_', "");
@@ -84,6 +86,19 @@ pub(crate) fn check_domain_compat(
         return check_dim_pair("in", target_ty, inner, span);
     }
     Ok(())
+}
+
+impl Checker<'_> {
+    pub(crate) fn check_fit_class(&mut self, fit: &FitSpec) -> Result<(), CheckError> {
+        for class in [&fit.hole, &fit.shaft] {
+            if class.is_empty() || is_class(class) {
+                continue;
+            }
+            let message = format!("ISO 286 has no fit class `{class}`; it knows {}", classes());
+            self.keep(Err(taught(message, fit.span)))?;
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn check_fit_value(ty: &Ty, span: Span) -> Result<(), CheckError> {

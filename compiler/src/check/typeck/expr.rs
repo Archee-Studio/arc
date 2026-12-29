@@ -151,7 +151,8 @@ impl Checker<'_> {
             }
             Expr::Paren { inner, .. } => self.check_expr(file, label, inner, env),
             Expr::Anchor { target, .. } => self.check_expr(file, label, target, env),
-            Expr::Fit { value, span, .. } => {
+            Expr::Fit { value, fit, span } => {
+                self.check_fit_class(fit)?;
                 let vty = self.check_expr(file, label, value, env)?;
                 check_fit_value(&vty, *span)?;
                 Ok(vty)

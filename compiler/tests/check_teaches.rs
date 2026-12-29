@@ -203,3 +203,10 @@ fn an_inch_is_written_inch() {
         assert!(told, "{value}: {:?}", parsed.errors);
     }
 }
+
+#[test]
+fn an_unknown_fit_class_is_named() {
+    one("size = 40 mm @ zz99", "ISO 286 has no fit class `zz99`; it knows c d e f g h js k");
+    one("size = 40 mm @ H7/kk6", "ISO 286 has no fit class `kk6`");
+    assert_eq!(inside("size = 40 mm @ H7/k6"), Vec::<String>::new());
+}

@@ -4,7 +4,6 @@ use arc_kernel::math::{Interval, MathError, Rational, interval_pow_rational};
 use arc_kernel::units::{Quantity, UnitError};
 
 use crate::eval::error::EvalError;
-use crate::eval::ops::finite_interval;
 use crate::eval::ops::lit::i64_to_f64;
 use crate::eval::value::Value;
 
@@ -357,7 +356,7 @@ pub(crate) fn eval_pow_interval_rational(
     iv: Interval,
     num: i64,
     den: u64,
-) -> Result<Value, EvalError> {
+) -> Result<Interval, EvalError> {
     if den == 0 {
         return Err(EvalError::DivisionByZero);
     }
@@ -366,10 +365,10 @@ pub(crate) fn eval_pow_interval_rational(
             MathError::DivisionByZero => EvalError::DivisionByZero,
             _ => EvalError::Unit(UnitError::NonFiniteValue),
         })?;
-        return Ok(Value::Interval(finite_interval(out)?));
+        return Ok(out);
     }
     if num == 0 {
-        return Ok(Value::Interval(finite_interval(Interval::point(1.0)?)?));
+        return Ok(Interval::point(1.0)?);
     }
     if num < 0 && iv.contains(0.0) {
         return Err(EvalError::DivisionByZero);
@@ -380,7 +379,7 @@ pub(crate) fn eval_pow_interval_rational(
     let exp = rational_to_f64(num, den)?;
     let (a, b) = (signed_rat_pow(iv.lo(), num, exp), signed_rat_pow(iv.hi(), num, exp));
     if iv.lo() == iv.hi() {
-        return Ok(Value::Interval(finite_interval(Interval::point(a)?)?));
+        return Ok(Interval::point(a)?);
     }
     let (raw_lo, raw_hi) = if iv.lo() < 0.0 && iv.hi() > 0.0 && num > 0 && num.unsigned_abs() % 2 == 0 {
         (0.0, a.max(b))
@@ -392,8 +391,5 @@ pub(crate) fn eval_pow_interval_rational(
     if !raw_lo.is_finite() || !raw_hi.is_finite() {
         return Err(EvalError::Unit(UnitError::NonFiniteValue));
     }
-    Ok(Value::Interval(finite_interval(Interval::new(
-        raw_lo.next_down(),
-        raw_hi.next_up(),
-    )?)?))
+    Ok(Interval::new(raw_lo.next_down(), raw_hi.next_up())?)
 }

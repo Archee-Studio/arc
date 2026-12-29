@@ -87,6 +87,9 @@ pub enum EvalError {
     #[error("invalid operator '{op}' for operands")]
     InvalidOperator { op: &'static str },
 
+    #[error("{message}")]
+    NoLimits { message: String },
+
     #[error("division by zero")]
     DivisionByZero,
 

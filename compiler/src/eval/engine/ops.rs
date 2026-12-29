@@ -2,10 +2,11 @@ use arc_kernel::math::Interval;
 use crate::syntax::{Expr, UnitExpr};
 use arc_kernel::units::{Dims, Quantity, UnitError, parse_unit};
 
+use crate::eval::band::{Band, limit};
 use crate::eval::env::Scope;
 use crate::eval::error::EvalError;
 use crate::eval::engine::expr::Evaluator;
-use crate::eval::ops::{finite_interval, value_to_scalar};
+use crate::eval::ops::{value_to_numeric_qty, value_to_scalar};
 use crate::eval::ops::lit::{i64_to_f64, unit_expr_to_string};
 use crate::eval::rational::rational_to_f64;
 use crate::eval::value::Value;
@@ -28,6 +29,7 @@ impl Evaluator {
         scope.next_child_hint = prev_hint;
         let base_val = base_res?;
         let delta_val = delta_res?;
+        let nominal = value_to_numeric_qty(&base_val)?;
         let (center, half_width) = match base_val {
             Value::Qty(q) => {
                 let d = tolerance_delta_for_qty(q, &delta_val, is_percent)?;
@@ -67,10 +69,8 @@ impl Evaluator {
         if !half_width.is_finite() {
             return Err(EvalError::Unit(UnitError::NonFiniteValue));
         }
-        Ok(Value::Interval(finite_interval(Interval::new(
-            center - half_width,
-            center + half_width,
-        )?)?))
+        let range = Interval::new(center - half_width, center + half_width)?;
+        Ok(Value::Interval(Band::new(range, nominal)?))
     }
 
     pub(crate) fn eval_asym_tolerance(
@@ -119,10 +119,8 @@ impl Evaluator {
         if !raw_lo.is_finite() || !raw_hi.is_finite() {
             return Err(EvalError::Unit(UnitError::NonFiniteValue));
         }
-        Ok(Value::Interval(finite_interval(Interval::new(
-            raw_lo.next_down(),
-            raw_hi.next_up(),
-        )?)?))
+        let range = Interval::new(raw_lo.next_down(), raw_hi.next_up())?;
+        Ok(Value::Interval(Band::new(range, base_qty)?))
     }
 
     pub(crate) fn eval_factored_unit(
@@ -270,13 +268,6 @@ pub(crate) fn lookup_value_field(val: &Value, name: &str) -> Result<Option<Value
             }
             Ok(None)
         }
-        Value::Interval(iv) => match name {
-            "lo" => Ok(Some(Value::Qty(Quantity::dimensionless(iv.lo())?))),
-            "hi" => Ok(Some(Value::Qty(Quantity::dimensionless(iv.hi())?))),
-            "mid" | "midpoint" => Ok(Some(Value::Qty(Quantity::dimensionless(iv.midpoint())?))),
-            "width" => Ok(Some(Value::Qty(Quantity::dimensionless(iv.width())?))),
-            _ => Ok(None),
-        },
         Value::Range {
             lo,
             hi,
@@ -297,8 +288,15 @@ pub(crate) fn lookup_value_field(val: &Value, name: &str) -> Result<Option<Value
                 _ => Ok(None),
             }
         }
-        _ => Ok(None),
+        other => limit(other, name),
     }
+}
+
+fn finite_interval(iv: Interval) -> Result<Interval, EvalError> {
+    if !iv.lo().is_finite() || !iv.hi().is_finite() {
+        return Err(EvalError::Unit(UnitError::NonFiniteValue));
+    }
+    Ok(iv)
 }
 
 fn asym_delta_for_qty(base_qty: Quantity, delta_val: &Value) -> Result<f64, EvalError> {
