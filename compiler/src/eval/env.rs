@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Deref;
+use std::sync::Arc;
 
 use crate::syntax::{
     EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl, TraitDecl, TypeDecl,
@@ -36,6 +38,33 @@ pub struct LayerEntry {
 pub struct ProgramEnv {
     pub uses: BTreeMap<String, (usize, String)>,
     pub absent: BTreeMap<String, String>,
+    own: Arc<Declared>,
+}
+
+impl Deref for ProgramEnv {
+    type Target = Declared;
+
+    fn deref(&self) -> &Declared {
+        &self.own
+    }
+}
+
+impl ProgramEnv {
+    pub fn new(own: Arc<Declared>) -> Self {
+        Self {
+            uses: BTreeMap::new(),
+            absent: BTreeMap::new(),
+            own,
+        }
+    }
+
+    pub fn from_file(file: &File) -> Self {
+        Self::new(Arc::new(Declared::from_file(file)))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Declared {
     pub parts: BTreeMap<String, PartDecl>,
     pub fns: BTreeMap<String, FnDecl>,
     pub layers: BTreeMap<String, LayerEntry>,
@@ -45,7 +74,7 @@ pub struct ProgramEnv {
     pub ports: BTreeSet<String>,
 }
 
-impl ProgramEnv {
+impl Declared {
     pub fn from_file(file: &File) -> Self {
         let mut parts = BTreeMap::new();
         let mut fns = BTreeMap::new();
@@ -87,8 +116,6 @@ impl ProgramEnv {
         }
 
         Self {
-            uses: BTreeMap::new(),
-            absent: BTreeMap::new(),
             parts,
             fns,
             layers,

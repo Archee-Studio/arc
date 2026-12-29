@@ -1,11 +1,14 @@
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::syntax::{
     EnumDecl, Expr, File, FnDecl, ItemKind, NeedsClause, PartDecl, TypeDecl, UseDecl, UseTarget, parse,
 };
 
-use crate::eval::env::{LayerRef, ProgramEnv, Scope};
+use crate::eval::env::{Declared, LayerRef, ProgramEnv, Scope};
 use crate::eval::error::EvalError;
 use crate::eval::value::Value;
 use crate::eval::engine::expr::Evaluator;
@@ -19,6 +22,42 @@ const MAX_HOPS: usize = 16;
 pub struct Program {
     pub modules: Vec<ProgramEnv>,
     pub paths: Vec<String>,
+}
+
+struct Module {
+    source: String,
+    own: Arc<Declared>,
+    uses: Vec<UseDecl>,
+}
+
+thread_local! {
+    static READ: RefCell<BTreeMap<String, Rc<Module>>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+impl Module {
+    fn read(path: &str, source: &str) -> Result<Rc<Self>, EvalError> {
+        let known = READ.with_borrow(|all| all.get(path).filter(|one| one.source == source).cloned());
+        if let Some(known) = known {
+            return Ok(known);
+        }
+        let parsed = parse(source);
+        if let Some(err) = parsed.errors.first() {
+            return Err(EvalError::Parse {
+                message: format!("{path}: {}", err.message),
+            });
+        }
+        let uses = parsed.file.items.iter().filter_map(|item| match &item.kind {
+            ItemKind::Use(decl) => Some(decl.clone()),
+            _ => None,
+        });
+        let module = Rc::new(Self {
+            source: source.to_owned(),
+            own: Arc::new(Declared::from_file(&parsed.file)),
+            uses: uses.collect(),
+        });
+        READ.with_borrow_mut(|all| all.insert(path.to_owned(), Rc::clone(&module)));
+        Ok(module)
+    }
 }
 
 fn module_path(from: &str, segments: &[String]) -> String {
@@ -109,20 +148,12 @@ impl Program {
         read: Reader<'_>,
         known: &mut BTreeMap<String, usize>,
     ) -> Result<usize, EvalError> {
-        let parsed = parse(source);
-        if let Some(err) = parsed.errors.first() {
-            return Err(EvalError::Parse {
-                message: format!("{path}: {}", err.message),
-            });
-        }
+        let module = Module::read(path, source)?;
         let at = self.modules.len();
         let _ = known.insert(path.to_owned(), at);
-        self.modules.push(ProgramEnv::from_file(&parsed.file));
+        self.modules.push(ProgramEnv::new(Arc::clone(&module.own)));
         self.paths.push(path.to_owned());
-        for item in &parsed.file.items {
-            let ItemKind::Use(decl) = &item.kind else {
-                continue;
-            };
+        for decl in &module.uses {
             for (from, fallback, name, seen) in wanted(path, root, decl) {
                 let tail = fallback.strip_prefix(root).unwrap_or(&fallback).trim_start_matches('/');
                 let above = Path::new(path).ancestors().skip(2).filter_map(Path::to_str);
