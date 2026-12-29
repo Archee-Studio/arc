@@ -33,6 +33,6 @@ One pure compiler crate (`arc-compiler`) organized into `front/`, `mid/`, and `b
 ## CLI Surface (`cli/arc`, `cli/dev`)
 
 - **Project:** `arc new`, `arc load`, `arc pkg`, `arc cache`, `arc fmt`, `arc doc`
-- **Verify:** `arc check`, `arc test`, `arc prove`, `arc verify`, `arc lint`, `arc rewrite`
-- **Build & Inspect:** `arc build [--emit ...]`, `arc gate`, `arc playground`, `arc map`, `arc show`, `arc diff`, `arc import`, `arc export`, `arc lsp`, `arc mcp`
+- **Verify:** `arc check`, `arc test`
+- **Build & Inspect:** `arc build [--emit ...]`, `arc run`, `arc show`, `arc diff`, `arc import`, `arc lsp`, `arc mcp`
 - **Dev tooling (`cli/dev`):** `arc-dev audit-size --staged`, `gen-sig`, `check-docs`, `check-examples`

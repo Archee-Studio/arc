@@ -259,7 +259,7 @@ class ArcClient:
     ) -> LintResult:
         if not paths:
             raise ArcUsageError("lint requires at least one path")
-        args: list[str] = ["lint"]
+        args: list[str] = ["check"]
         if strict_release:
             args.append("--strict-release")
         args.extend(self._relativize(p) for p in paths)
@@ -281,7 +281,7 @@ class ArcClient:
                     )
                 )
         return LintResult(
-            ok=bool(payload.get("ok", False)),
+            ok=int(payload.get("errors", 0)) == 0 and bool(payload.get("ratchet_ok", True)),
             errors=int(payload.get("errors", 0)),
             warnings=int(payload.get("warnings", 0)),
             ratchet_ok=bool(payload.get("ratchet_ok", True)),
@@ -299,7 +299,7 @@ class ArcClient:
     ) -> MapResult:
         if not paths:
             raise ArcUsageError("map requires at least one path")
-        args: list[str] = ["map"]
+        args: list[str] = ["show"]
         args.extend(self._relativize(p) for p in paths)
         if ports:
             args.append("--ports")

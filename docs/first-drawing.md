@@ -8,11 +8,11 @@ If anything goes another way than it says here, stop and read what `arc` said. I
 
 ```sh
 arc --version
-arc --skill index
-arc --skill pipeline
+arc guide index
+arc guide pipeline
 ```
 
-`arc --skill` prints the built-in self-teaching guide for this exact version of Arc (`index`, `pipeline`, `paper`, `std`, `solvers`, `quick`, `full`).
+`arc guide <page>` prints the built-in self-teaching guide for this exact version of Arc (`index`, `pipeline`, `paper`, `std`, `solvers`, `quick`, `full`).
 
 ## 2. Check the shipped gearbox kit
 
@@ -21,7 +21,7 @@ From the repository root:
 ```sh
 arc check std/kits/gearbox/golden.arcl
 arc test std/kits/gearbox/verify_laws.arcl
-arc gate std/kits/gearbox/golden_gear.arcl --stage paper
+arc build std/kits/gearbox/golden_gear.arcl --release --emit svg
 ```
 
 `std/kits/gearbox` is a declarative constructor `WormHelicalReducer(duty, choices)` built on `std/` and first-class norm packs (`ISO`, `TCVN`, `ASME`, `IEC`, `IPC`).
@@ -55,23 +55,23 @@ arc build std/kits/gearbox/golden_gear.arcl --emit dwg --drawing-backend cadaver
 
 ```sh
 arc build std/kits/gearbox/golden.arcl --emit step,stl,glb -o out/solid
-arc playground std/kits/gearbox/golden.arcl
+arc run std/kits/gearbox/golden.arcl
 ```
 
 ## 5. Run the 2D -> 3D -> Verify gate
 
 ```sh
-arc gate std/kits/gearbox/golden_gear.arcl --stage all
+arc test std/kits/gearbox/golden_gear.arcl --fea
 ```
 
 Pure 2D workloads (`Dim0..Dim2`) stop cleanly after Stage 1 with zero 3D/simulation overhead. Workloads with explicit `Dim2 -> Dim3` or `Dim3 -> Dim4` bridges run Stage 2 (3D clash/motion/order) and Stage 3 (FEA, tests, interval proofs).
 
 ## 6. Hand it over
 
-A passed check is not a signature. Review the drawing, inspect every `assumed` binding (`arc lint --strict-release`), and sign off as the responsible engineer before manufacturing.
+A passed check is not a signature. Review the drawing, inspect every `assumed` binding (`arc check --strict-release`), and sign off as the responsible engineer before manufacturing.
 
 ## Next
 
-- `arc --skill paper` for 2D-first drafting, `lint_2d`, and drawing backends.
-- `arc --skill std` for the full `std/` catalog across mechanics, fluids, thermal, ECAD, CAM, BIM, and robotics.
+- `arc guide paper` for 2D-first drafting, `lint_2d`, and drawing backends.
+- `arc guide std` for the full `std/` catalog across mechanics, fluids, thermal, ECAD, CAM, BIM, and robotics.
 - [CLI Reference](interfaces/cli.md) and [First Principles](first-principles.md).

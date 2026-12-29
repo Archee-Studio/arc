@@ -20,7 +20,7 @@ Brutally honest list of mistakes that fail `check`, `units`, `lint`, `link`, or 
 | Leaving a `solve` variable without `in lo..hi` or without `eq`/`rel`/`invariant` | `ARC-L006` (`UnconstrainedSolveVar`) | Always provide both a finite domain bound and at least one referencing constraint. |
 | Leaving an unused `let` binding inside a `part` or `test` | `ARC-L004` (`UnusedPrivateBinding`) | Reference the binding in an `eq`/`invariant`/`connect`, remove it, or prefix with `_`. |
 | Repeating `connect a -> b` in the same scope | `ARC-L005` (`DuplicateConnection`) | Keep a single `connect a -> b` per port pair. |
-| Using `assumed "..."` in release builds | `ARC-L002` promoted to error under `--strict-release` and `--strict-assumptions` | Replace with `given`, `measured`, or dated `per`, or run `arc rewrite --pass settle-assumption`. |
+| Using `assumed "..."` in release builds | `ARC-L002` promoted to error under `--strict-release` and `--strict-assumptions` | Replace with `given`, `measured`, or dated `per`, or run `arc check --fix --binding NAME --origin ORIGIN`. |
 | Undated or mixed-edition `per "ISO 286-2"` citations | `ARC-L003` (`UndatedNormCitation`) promoted to error under `--strict-release` | Include `<BODY> <CODE>:<YYYY>#<CLAUSE>` and keep one edition per standard family in a file. |
 | Omitting `arcl 0.1.0` on line 1 | `ARC-L001` (`MissingHeader`) | Start every `.arcl` file with `arcl 0.1.0`. |
 | Empty `spec` or `invariant { }` block | `ARC-L007` (`EmptyInvariantBlock`) | Include at least one executable constraint expression. |

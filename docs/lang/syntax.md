@@ -45,7 +45,7 @@ Core `.arcl` follows the **Terraform Provider Model** for physical hardware: the
 - Multi-citation `per ["NASA-STD-5012B:2019#4.2", "ASME BPVC VIII-1:2023#UG-27"]`, digest-pinned `per "..." @ blake3("...")`, and structured provenance metadata (`measured "..." (n: 12, sigma: 0.008 mm)`, `assumed "..." (until: "CDR", owner: "propulsion")`).
 - Universal & existential quantifiers (`forall b in bolts { b.preload >= 18 kN }`, `exists p in paths { ... }`).
 - Ghost proof bindings (`proof let ...`), explicit termination (`decreases n`), and negative test assertions (`test "overload" expect_fail { ... }`).
-- Declarative `rewrite.arcl` rules and `@deprecated` migration hooks for `arc rewrite --apply`.
+- Declarative `rewrite.arcl` rules and `@deprecated` migration hooks for `arc check --fix`.
 
 ### E. Mechanical Tolerances & GD&T Annotations (Core Primitives + `std/norms/{iso,asme}` / `pkg/paper` / `pkg/cad/src/mcad`)
 - **Dimensional tolerances** compiling to exact `Interval<Q>`: symmetric (`40 mm +- 0.05 mm`, `10 kOhm +- 1%`), asymmetric/bilateral (`40 mm (+0.025 / -0.000 mm)`), limit (`39.975..=40.025 mm`), ISO 286 fits (`40 mm @ H7/k6 per "ISO 286-2:2010#Table-1"`), general tolerance layers (`provide { Iso2768mK }`), and stackup modes (`.worst_case()`, `.rss(sigma: 3)`).

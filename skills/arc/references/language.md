@@ -76,7 +76,7 @@ Multi-line lists are newline-separated; commas are only required when two items 
 | `trait` | `trait Env { field: T, fn m(...) -> R }` | Capability interface (Terraform provider seam). |
 | `layer` | `layer Water20C: FluidEnv { field = val }` | Concrete digest-pinned trait implementation. |
 | `invariant` | `invariant name(params) origin? { expr }` | Named boolean constraint. |
-| `prop` | `prop name(x: T in lo..hi) origin? { expr }` | Dual-track property (fuzzed in `arc test`, proved in `arc prove`). |
+| `prop` | `prop name(x: T in lo..hi) origin? { expr }` | Dual-track property (fuzzed in `arc test`, proved in `arc test`). |
 | `spec` | `spec Name origin? { invariant ... }` | Grouped normative requirements. |
 | `test` | `test "label" { stmt_or_expr* }` | Executable verification block (`expect_fail` supported in syntax blueprint). |
 

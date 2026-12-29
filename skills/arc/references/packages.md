@@ -82,14 +82,14 @@ Dependencies cannot escalate silently. Every requested bit must be explicitly ap
 3. Resolve every `needs` requirement to a unique `provide` layer (`MissingEffectProvider` / `AmbiguousEffectProvider`).
 4. Validate cross-package port connections and build conservation nets (`0x13 PORT_NETS`).
 5. Fold identical bodies across packages (ICF) and hash deterministic `world_digest`.
-6. Classify interface changes into `Patch` / `Minor` / `Major` ECO diffs (`arc link --eco OLD.air`).
+6. Classify interface changes into `Patch` / `Minor` / `Major` ECO diffs (`arc build --emit air --eco OLD.air`).
 
 ## Format Model (Import / Export / Emit)
 
 Three verbs separate lossy import, metadata-preserving export, and deterministic compilation:
 
 - `arc import <FILE> [-o OUT.arcl] [--dry-run] [--report]` — explicit `ImportReport` listing imported and skipped entities.
-- `arc export <FILE> [--in-place] [--format EXT] [-o OUT]` — preserves untouched foreign metadata with `--in-place`.
+- `arc build <FILE> --into OUT` — writes or updates one external file, format taken from its name.
 - `arc build --emit <LIST>` — deterministic BLAKE3-stamped views from `Air<Solved>`.
 
 | Domain (`pkg/*`, `std/norms/*`) | Primary Formats |

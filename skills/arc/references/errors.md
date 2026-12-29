@@ -7,8 +7,8 @@ Use `arc check --explain ARC-L00X` for inline explanations. Default lint level i
 | Code | Raised when | Fix |
 | --- | --- | --- |
 | `ARC-L001` | File omits the `arcl 0.1.0` language header (`MissingHeader`) | Add `arcl 0.1.0` on line 1. |
-| `ARC-L002` | Declaration, param, or invariant uses `assumed "..."` provenance (`UnsettledAssumption`) | Replace with `given`, `measured`, or dated `per`; or run `arc rewrite --pass settle-assumption`. |
-| `ARC-L003` | `per "..."` lacks an edition year, is malformed, or conflicts with an earlier edition of the same standard family in the file (`UndatedNormCitation`) | Use `<BODY> <CODE>:<YYYY>#<CLAUSE>` (e.g. `per "ISO 286-2:2010#Table-1"`) or `arc rewrite --pass pin-norm`. |
+| `ARC-L002` | Declaration, param, or invariant uses `assumed "..."` provenance (`UnsettledAssumption`) | Replace with `given`, `measured`, or dated `per`; or run `arc check --fix --binding NAME --origin ORIGIN`. |
+| `ARC-L003` | `per "..."` lacks an edition year, is malformed, or conflicts with an earlier edition of the same standard family in the file (`UndatedNormCitation`) | Use `<BODY> <CODE>:<YYYY>#<CLAUSE>` (e.g. `per "ISO 286-2:2010#Table-1"`) or `arc check --fix --body B --code C --edition YEAR`. |
 | `ARC-L004` | Private `let` or assignment binding is never referenced in scope (`UnusedPrivateBinding`) | Reference it in an `eq`/`invariant`/`connect`, remove it, or prefix with `_`. |
 | `ARC-L005` | Same port pair is connected more than once inside a part or test (`DuplicateConnection`) | Remove the duplicate `connect a -> b` statement. |
 | `ARC-L006` | `solve` unknown lacks an `in lo..hi` domain bound, lacks any `eq`/`rel`/`invariant` reference, or both (`UnconstrainedSolveVar`) | Add both a domain bound (`in lo..hi`) and a referencing constraint, or remove the `solve` variable. |
@@ -76,7 +76,7 @@ Use `arc check --explain ARC-L00X` for inline explanations. Default lint level i
   - Per-diagnostic object: `{"severity":"error|warning|note|help","code":"...","message":"...","span":{"file":"...","line":1,"col":1}|null}`
   - Usage/host error envelope: `{"ok":false,"exit_code":2,"error":"..."}`
   - `arc check --json` ok: `{"ok":true,"units":[{"file":"...","ok":true,"package":"...","air_version":"0.1.0","seal_id":"...","body_id":"...","file_digest":"...","symbols":N,"parts":N,"ports":N,"lint_errors":0,"lint_warnings":N}]}`
-  - `arc lint --json`: `{"ok":true,"errors":0,"warnings":N,"ratchet_ok":true,"findings":[{"file":"...","line":N,"col":N,"rule":"ARC-L00X","severity":"warning|error","message":"..."}]}`
+  - `arc check --json`: `{"ok":true,"units":[...],"errors":0,"warnings":N,"ratchet_ok":true,"findings":[{"file":"...","line":N,"col":N,"rule":"ARC-L00X","severity":"warning|error","message":"..."}]}`
 
 | Exit Code | Meaning |
 | --- | --- |

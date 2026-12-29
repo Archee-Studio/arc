@@ -25,8 +25,8 @@ Strict one-way dependencies across 11 Rust workspace crates, zero domain nouns i
 Run `arc` with workspace-relative paths (`core/sys/src/fs` rejects absolute paths outside cwd):
 
 - **Inner loop (`.arcl`):** `arc check path/to/file.arcl`, `arc test path/to/file.arcl`
-- **Finish gate (`.arcl`):** `arc fmt --check path/to/file.arcl`, `arc lint --strict-release path/to/file.arcl`, `arc prove path/to/file.arcl`, `arc build --emit ir,bom,step path/to/file.arcl`
-- **Inspect:** `arc map --deps --ports --assumptions`, `arc show --sig --ports --provenance SYM`, `arc guide list`
+- **Finish gate (`.arcl`):** `arc fmt --check path/to/file.arcl`, `arc check --strict-release path/to/file.arcl`, `arc test path/to/file.arcl`, `arc build --release --emit ir,bom,step path/to/file.arcl`
+- **Inspect:** `arc show --deps --ports --assumptions`, `arc show --sig --ports --provenance SYM`, `arc guide list`
 - **Compiler (Rust):** `cargo test --workspace`
 - **Mirror (Blood 0):** `blood check && blood test && blood lint`
 - **Skill sigs:** `arc-dev gen-sig`

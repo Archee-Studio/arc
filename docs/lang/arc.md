@@ -51,7 +51,7 @@ Civil, AEC, and BIM are ordinary packages on the same core.
 
 - Strict one-way DAG across 11 crates: `core/sys` -> `core/kernel` -> `compiler` -> `std` -> `pkg/*` -> `sdk/rust` & `cli/{arc,dev}`.
 - Pure `.arcl` library: `std/` ships 11 domains: `core/{ports,norm,budget,reliability,solver,dimension}`, `env/{ambient,fluid,shop,code}`, `math/{mechanics,elec,opt}`, `physics/{body,cloth,contact,electromag,field,fluid,thermal,waves}`, `control/feedback`, 26 mechanical modules under `std/mcad/` (`material`, `mechanisms`, `mesh`, `shape`, `tolerance`, `bearings/`, `drives/`, `fasteners/`, `seals/`), `ecad/{circuit,pcb}`, 10 robotics modules under `std/robotics/` (`kinematics`, `safety`, `actuators/`, `drives/`), `cam/process`, `bim/structure`, and `paper/sheet`; `std/norms/` supplies 50 dated standard-pack files across `ISO`, `TCVN`, `ASME`, `IEC`, and `IPC`, and `std/kits/gearbox/` ships pure `.arcl` hardware kits (`grants: []`).
-- Interactive review: `pkg/playground` embeds a self-contained loopback viewer (`arc playground`) with `Metal`/`CAD` modes, Arc Texture rendering, and live agent-driven sliders backed by `.knobs.json` (`arc_playground_knob`).
+- Interactive review: `pkg/playground` embeds a self-contained loopback viewer (`arc run`) with `Metal`/`CAD` modes, Arc Texture rendering, and live agent-driven sliders backed by `.knobs.json` (`arc_playground_knob`).
 - One canonical owner per concern; zero duplicate parsers, unit tables, or sidecar caches.
 - SemVer `0.1.0` everywhere (`major` = breaking, `minor` = additive, `patch` = fix).
 - Unrun checks report `not run`, never `pass`.

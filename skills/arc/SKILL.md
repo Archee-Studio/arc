@@ -11,22 +11,22 @@ One `.arcl` source compiles to sealed `.air 0.1.0` IR and downstream engineering
 
 Follow the human engineering order strictly. Never jump to 3D solids, FEA, or CAM on an unchecked drawing:
 
-1. **Stage 1 — `L1-Paper` (`--stage paper`):** parse, SI-8 typecheck, lint (`0` errors), datums/fits/tolerances, 2D sheet load, and `lint_2d` report (`std.paper.sheet` + DWG/DXF workflow).
-2. **Stage 2 — `L2-Solid` (`--stage solid`):** lift to 3D B-Rep / watertight manifold meshes (`det(J) > 0`), check static clashes, swept motion clashes, assembly order, and seat conflicts.
-3. **Stage 3 — `L3-Verify` (`--stage verify`):** run FEA/simulation (`ProblemIr -> SolverRegistry -> VerificationCertificate`), `test` invariants, interval B&B `prove`, and emit manufacturing artifacts (`step`, `stl`, `glb`, `dwg`, `dxf`, `svg`, `pdf`, `png`, `gcode`, `urdf`, `bom`).
+1. **Stage 1 — `L1-Paper` (`arc check`, `arc build --release`):** parse, SI-8 typecheck, lint (`0` errors), datums/fits/tolerances, 2D sheet load, and `lint_2d` report (`std.paper.sheet` + DWG/DXF workflow).
+2. **Stage 2 — `L2-Solid` (`arc test <FILE>`):** lift to 3D B-Rep / watertight manifold meshes (`det(J) > 0`), check static clashes, swept motion clashes, assembly order, and seat conflicts.
+3. **Stage 3 — `L3-Verify` (`arc test <FILE> --fea`):** run FEA/simulation (`ProblemIr -> SolverRegistry -> VerificationCertificate`), `test` invariants, interval B&B proofs, and emit manufacturing artifacts (`step`, `stl`, `glb`, `dwg`, `dxf`, `svg`, `pdf`, `png`, `gcode`, `urdf`, `bom`).
 
 ```text
-arc gate <FILE> [--stage paper|solid|verify|all] [--json]
-arc skill [index|pipeline|paper|std|solvers|quick|full]     # alias: arc --skill [PAGE]
+arc check <FILE> && arc build <FILE> --release --emit svg && arc test <FILE>
+arc guide [index|pipeline|paper|std|solvers|quick|full]
 ```
 
 ## Inner Loop vs Finish Gate
 
-- **Self-teaching:** `arc skill` / `arc --skill [index|pipeline|paper|std|solvers|quick|full]`.
-- **Inner loop:** `arc check <file.arcl>` (`arc c`), `arc test <file.arcl>` (`arc t`, flags: `--seed N`, `--replay TOKEN`, `-x`), `arc gate <file.arcl> --stage paper`.
-- **Finish gate:** `arc fmt --check <file.arcl>`, `arc lint --strict-release <file.arcl>`, `arc gate <file.arcl> --stage all`, `arc prove <file.arcl>` (`--strict-assumptions`, `--export-lean DIR`), `arc build --emit <list> <file.arcl>` (`typst`, `latex`, `svg`, `dxf`, `dwg`, `pdf`, `png`, `step`, `gcode`, `urdf`, optional `--drawing-backend builtin|cadaver|auto` / `ARC_DRAWING_BACKEND`).
-- **Compare & Review:** `arc diff <before.arcl> <after.arcl>` (`--strict` exits `3` on breaking BOM/tolerance changes), `arc playground [FILE]` (`--port N`, `--knobs DIR`), `arc verify [PATH]` (`--fea`, `--steps N`, `--clearance-mm X`, `--max-bodies N`).
-- **Inspect:** `arc map --deps --ports --assumptions`, `arc show --sig --ports --provenance --docs <SYM>`, `arc guide <cli|syntax|units|formats|per>`.
+- **Self-teaching:** `arc guide [index|pipeline|paper|std|solvers|quick|full]`.
+- **Inner loop:** `arc check <file.arcl>` (`arc c`), `arc test <file.arcl>` (`arc t`, flags: `--seed N`, `--replay TOKEN`, `-x`), `arc build <file.arcl> --release --emit svg`.
+- **Finish gate:** `arc fmt --check <file.arcl>`, `arc check --strict-release <file.arcl>`, `arc test <file.arcl>` (`--strict-assumptions`, `--export-lean DIR`, `--fea`), `arc build --release --emit <list> <file.arcl>` (`typst`, `latex`, `svg`, `dxf`, `dwg`, `pdf`, `png`, `step`, `gcode`, `urdf`, optional `--drawing-backend builtin|cadaver|auto` / `ARC_DRAWING_BACKEND`).
+- **Compare & Review:** `arc diff <before.arcl> <after.arcl>` (`--strict` exits `3` on breaking BOM/tolerance changes), `arc run [FILE]` (`--port N`, `--knobs DIR`). One named file in `arc test` also runs clash, assembly-order, and motion checks (`--steps N`, `--clearance-mm X`, `--max-bodies N`).
+- **Inspect:** `arc show --deps --ports --assumptions`, `arc show <SYM> --sig --ports --provenance --docs`, `arc guide <cli|syntax|units|formats|per>`.
 - **Machine output:** add `--json` or `--format=compact` on any verb.
 - **MCP (`arc mcp`, 10 tools):** `arc_parse`, `arc_fmt`, `arc_norm_ref`, `arc_check`, `arc_sig`, `arc_verify`, `arc_skill`, `arc_workload`, `arc_playground_knob`, `arc_playground_list`.
 
@@ -52,7 +52,7 @@ arc skill [index|pipeline|paper|std|solvers|quick|full]     # alias: arc --skill
 | `pub fn f(x: Length) -> Length { x }` | `return x;` | Implicit last expression; no `return` keyword. |
 | `pub type Wall = Length where self >= 2.0 mm` | runtime assert in constructor | Refinement types checked statically. |
 | `Inducer { tip_dia: 124 mm, ..base }` | mutating `base.tip_dia = 124 mm` | Pure immutable values with struct spread. |
-| `arc import` / `arc export` / `arc build --emit` | `look` / `lift` / `keep` | Standard verb taxonomy. |
+| `arc import` / `arc build --into` / `arc build --emit` | `look` / `lift` / `keep` | Standard verb taxonomy. |
 | `workspace.arcl` `grants: []` | implicit ambient FS/GPU/FFI | Zero ambient I/O; capability grants are root-only. |
 
 ## Five Core Laws & Infinite Solver Seam

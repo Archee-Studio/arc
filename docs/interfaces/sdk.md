@@ -22,7 +22,7 @@ Every programmatic surface that drives Arc through the shared seam speaks to `ar
 | `map` | Extract module docs, parts, ports, assumptions, and canonical normative references |
 | `rewrite_pin_norm` | Pin undated `per` citations to an explicit edition via syntax-checked CST edits |
 | `norm_ref` | Parse and canonicalize normative citations (`body`, `code`, `edition`, `clause`) |
-| `emit_views` | Compile, link, and write deterministic BLAKE3-stamped `ir`, `bom`, `dossier`, `wat`, `stl`, `obj`, `glb`, `svg`, `dxf`, and `step` outputs into `F` (`dwg`, `pdf`, and `png` sheets are emitted by `arc build --emit` / `arc export`) |
+| `emit_views` | Compile, link, and write deterministic BLAKE3-stamped `ir`, `bom`, `dossier`, `wat`, `stl`, `obj`, `glb`, `svg`, `dxf`, and `step` outputs into `F` (`dwg`, `pdf`, and `png` sheets are emitted by `arc build`) |
 | `link_units` | Compile and Hot-Tier link multiple `.air` units, returning the world digest and package/port metrics |
 
 Additional pure helpers exported from `arc-sdk` include `drawing_2d` (`extract_2d_sheet_from_source`, `render_2d_sheet_svg`) and `drawing_pack` (`plan_drawing_package`).

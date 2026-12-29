@@ -12,7 +12,7 @@ Arc maps engineering formats across physical-systems history (1956 MIT APT to `.
 ## Three Operations
 
 - **`import`** (`arc import`) — translates an external file into `.arcl` / IR with an explicit `ImportReport` listing every entity imported and skipped (never silent loss); `--dry-run` summarizes container metadata without writing.
-- **`export`** (`arc export`) — writes or updates an external format for a downstream tool (`--in-place` preserves untouched foreign metadata).
+- **`into`** (`arc build --into FILE`) — writes or updates one external file for a downstream tool, format taken from its name.
 - **`emit`** (`arc build --emit`) — compiles deterministic, BLAKE3-stamped downstream views from `Air<Solved>` via `arc-sys` (`core/sys/src/fs`).
 
 ## Why One `.arcl` + `.air` Replaces Siloed Formats
@@ -189,7 +189,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 
 ### 11. Interactive Playground (`pkg/playground`)
 
-`pkg/playground` embeds a self-contained, zero-CDN loopback HTTP server launched via `arc playground [FILE] [--port N] [--knobs DIR]` (default `127.0.0.1:4173`). It serves:
+`pkg/playground` embeds a self-contained, zero-CDN loopback HTTP server launched via `arc run [FILE] [--port N] [--knobs DIR]` (default `127.0.0.1:4173`). It serves:
 
 - **Viewer & Arc Texture:** interactive GLB scene with `Metal` and `CAD` modes, self-hosted typography, and toggleable Arc Texture surface rendering.
 - **Live agent-driven sliders:** discovers `.knobs.json` specs (editable by agents via MCP `arc_playground_knob` and listed via `arc_playground_list`) and rebuilds parametric previews on slider change.

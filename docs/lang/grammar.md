@@ -55,6 +55,6 @@ origin         := ("given" | "measured" | "assumed") STRING | "per" (STRING | ex
 ## Key Semantics
 
 - **Recursive & higher-order `part`:** `part` instantiates itself under `if`/`else` with a statically decreasing measure and accepts `part(...)` parameters.
-- **Dual-track `prop`:** runs as seeded fuzzing + shrinking in `arc test` and as interval B&B / SMT / Lean4 proof in `arc prove`.
+- **Dual-track `prop`:** runs as seeded fuzzing + shrinking in `arc test` and as interval B&B / SMT / Lean4 proof in `arc test`.
 - **Normative provenance (`per`):** accepts RFC-5141 shorthand (`per "ISO 286-2:2010#Table-1"`) or typed `NormRef` (`per tcvn_5575_2012.clause("7.4.1")`) with zero hardcoded standard enums.
 - **Physical literals:** `42 kg/s`, `28 MPa`, `10 kOhm +- 1%`, `40 mm @ H7/k6`, `38..46 kg/s`, `15 MPa * m^(1/2)`.
