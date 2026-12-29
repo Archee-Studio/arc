@@ -76,7 +76,7 @@ fn lookup_exact(sym: &str) -> Option<UnitSpec> {
         "T" => Some(linear(Dims::MAGNETIC_FLUX_DENSITY, 1.0, true)),
         "H" => Some(linear(Dims::INDUCTANCE, 1.0, true)),
         "L" | "l" => Some(linear(Dims::VOLUME, 1e-3, true)),
-        "in" => Some(linear(Dims::LENGTH, 0.0254, false)),
+        "in" | "inch" => Some(linear(Dims::LENGTH, 0.0254, false)),
         "ft" => Some(linear(Dims::LENGTH, 0.3048, false)),
         "lbm" => Some(linear(Dims::MASS, 0.453_592_37, false)),
         "lbf" => Some(linear(Dims::FORCE, 4.448_221_615_260_5, false)),

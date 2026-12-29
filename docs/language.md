@@ -213,8 +213,6 @@ Say where on the face in braces, one option per line:
 - A fit belongs to the size, and the drawing prints it with its limits: `d: 80 mm @ H7`.
 - A `Mark` with only `ra` holds for every other surface.
 
-A whole one: [examples/bearing_block.arcl](../examples/bearing_block.arcl).
-
 ## Packages
 
 `package.arcl` names a package. `workspace.arcl` lists the packages that belong together.

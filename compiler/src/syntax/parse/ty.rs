@@ -12,6 +12,7 @@ pub(crate) fn is_known_si_unit(sym: &str) -> bool {
             | "um"
             | "nm"
             | "ft"
+            | "inch"
             | "s"
             | "s2"
             | "ms"

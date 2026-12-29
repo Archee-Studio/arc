@@ -44,59 +44,116 @@ fn one(member: &str, expected: &str) {
 
 #[test]
 fn a_right_part_is_accepted() {
-    assert_eq!(inside("bar = cylinder(d: 40 mm, length: 60 mm)"), Vec::<String>::new());
-    assert_eq!(inside("size = bar.d + 1 mm\n    bar = cylinder(d: 40 mm, length: 60 mm)"), Vec::<String>::new());
+    assert_eq!(
+        inside("bar = cylinder(d: 40 mm, length: 60 mm)"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        inside("size = bar.d + 1 mm\n    bar = cylinder(d: 40 mm, length: 60 mm)"),
+        Vec::<String>::new()
+    );
 }
 
 #[test]
 fn a_wrong_unit_says_what_the_input_is() {
-    one("bar = cylinder(d: 40 kg, length: 60 mm)", "4:23 `d` of `cylinder` is a length, such as `40 mm`; this is a mass");
-    one("bar = cylinder(d: 40, length: 60 mm)", "`d` of `cylinder` is a length, such as `40 mm`; this is a whole number");
+    one(
+        "bar = cylinder(d: 40 kg, length: 60 mm)",
+        "4:23 `d` of `cylinder` is a length, such as `40 mm`; this is a mass",
+    );
+    one(
+        "bar = cylinder(d: 40, length: 60 mm)",
+        "`d` of `cylinder` is a length, such as `40 mm`; this is a whole number",
+    );
 }
 
 #[test]
 fn a_wrong_input_names_the_nearest_and_lists_them_all() {
     let found = inside("bar = cylinder(d: 40 mm, len: 60 mm)");
     assert!(found.iter().any(|one| one.contains("`cylinder` has no `len`; did you mean `length`? it takes `d`, `length` and optionally `start_chamfer`")), "{found:#?}");
-    one("bar = cylinder(d: 40 mm)", "4:11 `cylinder` needs `length`; it takes `d`, `length`");
+    one(
+        "bar = cylinder(d: 40 mm)",
+        "4:11 `cylinder` needs `length`; it takes `d`, `length`",
+    );
 }
 
 #[test]
 fn unknown_names_point_to_the_right_one() {
-    one("bar = cylnder(d: 40 mm, length: 60 mm)", "there is no function or part `cylnder` here; did you mean `cylinder`?");
-    one("size = 40 mm\n    twice = sise * 2", "5:13 there is no name `sise` here; did you mean `size`?");
-    one("size: Lenght = 40 mm", "there is no type `Lenght` here; did you mean `Length`?");
-    one("bar = cylinder(d: 40 mm, length: 60 mm)\n    wide = bar.lenght", "`cylinder` has no `lenght`; did you mean `length`?");
+    one(
+        "bar = cylnder(d: 40 mm, length: 60 mm)",
+        "there is no function or part `cylnder` here; did you mean `cylinder`?",
+    );
+    one(
+        "size = 40 mm\n    twice = sise * 2",
+        "5:13 there is no name `sise` here; did you mean `size`?",
+    );
+    one(
+        "size: Lenght = 40 mm",
+        "there is no type `Lenght` here; did you mean `Length`?",
+    );
+    one(
+        "bar = cylinder(d: 40 mm, length: 60 mm)\n    wide = bar.lenght",
+        "`cylinder` has no `lenght`; did you mean `length`?",
+    );
     let away = said("part Pin() {\n    bar = cylinder(d: 40 mm, length: 60 mm)\n}\n");
-    assert!(matches!(away.as_slice(), [only] if only.contains("add `use std.mcad.shape.{cylinder}` at the top")), "{away:#?}");
+    assert!(
+        matches!(away.as_slice(), [only] if only.contains("add `use std.mcad.shape.{cylinder}` at the top")),
+        "{away:#?}"
+    );
 }
 
 #[test]
 fn a_wrong_import_names_the_nearest() {
     let name = said("use std.mcad.shape.{cylindr}\n");
-    assert!(matches!(name.as_slice(), [only] if only.contains("1:21 `std.mcad.shape` has no `cylindr`; did you mean `cylinder`?")), "{name:#?}");
+    assert!(
+        matches!(name.as_slice(), [only] if only.contains("1:21 `std.mcad.shape` has no `cylindr`; did you mean `cylinder`?")),
+        "{name:#?}"
+    );
     let file = said("use std.mcad.shapes.{cylinder}\n");
-    assert!(matches!(file.as_slice(), [only] if only.contains("there is no file `std/mcad/shapes.arcl`")), "{file:#?}");
+    assert!(
+        matches!(file.as_slice(), [only] if only.contains("there is no file `std/mcad/shapes.arcl`")),
+        "{file:#?}"
+    );
 }
 
 #[test]
 fn paper_settings_are_inputs_too() {
-    one("paper = Paper { sise: \"A3\" }", "`Paper` has no `sise`; did you mean `size`?");
-    one("paper = Paper { views: [View { form: \"front\" }] }", "`View` has no `form`; did you mean `from`?");
-    one("paper = Paper { marks: [Mark { diametr: \"bar\" }] }", "`Mark` has no `diametr`; did you mean `diameter`?");
-    one("paper = Paper { tables: [Table { place: \"right\", rows: [], widht: 3 mm }] }", "`Table` has no `widht`; did you mean `widths`?");
+    one(
+        "paper = Paper { sise: \"A3\" }",
+        "`Paper` has no `sise`; did you mean `size`?",
+    );
+    one(
+        "paper = Paper { views: [View { form: \"front\" }] }",
+        "`View` has no `form`; did you mean `from`?",
+    );
+    one(
+        "paper = Paper { marks: [Mark { diametr: \"bar\" }] }",
+        "`Mark` has no `diametr`; did you mean `diameter`?",
+    );
+    one(
+        "paper = Paper { tables: [Table { place: \"right\", rows: [], widht: 3 mm }] }",
+        "`Table` has no `widht`; did you mean `widths`?",
+    );
 }
 
 #[test]
 fn joins_name_their_options() {
-    let bars = "a = cylinder(d: 40 mm, length: 60 mm)\n    b = cylinder(d: 40 mm, length: 60 mm)\n    ";
-    one(&format!("{bars}join a on b.end {{ acros: 3 mm }}"), "a join takes no `acros`; did you mean `across`?");
-    one(&format!("{bars}join a on c.end"), "there is no part `c` here");
+    let bars =
+        "a = cylinder(d: 40 mm, length: 60 mm)\n    b = cylinder(d: 40 mm, length: 60 mm)\n    ";
+    one(
+        &format!("{bars}join a on b.end {{ acros: 3 mm }}"),
+        "a join takes no `acros`; did you mean `across`?",
+    );
+    one(
+        &format!("{bars}join a on c.end"),
+        "there is no part `c` here",
+    );
 }
 
 #[test]
 fn every_fault_is_told_at_once() {
-    let found = inside("a = cylinder(d: 40 kg, length: 60 mm)\n    b = cylinder(d: 40 mm, long: 60 mm)\n    c = nothing + 1");
+    let found = inside(
+        "a = cylinder(d: 40 kg, length: 60 mm)\n    b = cylinder(d: 40 mm, long: 60 mm)\n    c = nothing + 1",
+    );
     assert!(found.len() >= 3, "{found:#?}");
 }
 
@@ -105,7 +162,9 @@ fn files(folder: &Path, out: &mut Vec<std::path::PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             files(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "arcl") && !path.ends_with("package.arcl") {
+        } else if path.extension().is_some_and(|ext| ext == "arcl")
+            && !path.ends_with("package.arcl")
+        {
             out.push(path);
         }
     }
@@ -128,4 +187,19 @@ fn std_has_no_faults() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn an_inch_is_written_inch() {
+    let found = inside("bar = cylinder(d: 1 inch, length: 2.5 inch)");
+    assert!(found.is_empty(), "{found:#?}");
+    for value in ["1 in", "cylinder(d: 1 in, length: 2 mm)"] {
+        let source = format!("part Pin() {{\n    a = {value}\n    b = 2 mm\n}}\n");
+        let parsed = arc_compiler::syntax::parse(&source);
+        let told = parsed
+            .errors
+            .iter()
+            .any(|error| error.to_string().contains("write `inch`"));
+        assert!(told, "{value}: {:?}", parsed.errors);
+    }
 }

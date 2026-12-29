@@ -51,12 +51,7 @@ impl Parser<'_> {
         }
     }
 
-    fn parse_expr_bp(
-        &mut self,
-        min_bp: u8,
-        allow_struct: bool,
-        allow_in: bool,
-    ) -> Expr {
+    fn parse_expr_bp(&mut self, min_bp: u8, allow_struct: bool, allow_in: bool) -> Expr {
         let cp = self.checkpoint();
         let mut lhs = self.parse_prefix(allow_struct);
         lhs = self.parse_postfix(cp, lhs, allow_struct);
@@ -375,6 +370,25 @@ impl Parser<'_> {
         }
     }
 
+    fn at_inch_mark(&self) -> bool {
+        self.at(TokenKind::In)
+            && !self.has_newline_before_next()
+            && (self.has_newline_after_next()
+                || matches!(
+                    self.peek_nth_kind(1),
+                    TokenKind::RParen
+                        | TokenKind::RBracket
+                        | TokenKind::RBrace
+                        | TokenKind::Comma
+                        | TokenKind::Star
+                        | TokenKind::Slash
+                        | TokenKind::Plus
+                        | TokenKind::PlusMinus
+                        | TokenKind::At
+                        | TokenKind::Eof
+                ))
+    }
+
     pub(crate) fn parse_number_or_quantity(&mut self) -> Expr {
         let tok = self.bump();
         let is_float = tok.kind == TokenKind::Float;
@@ -390,6 +404,12 @@ impl Parser<'_> {
                 is_float,
                 unit,
                 span: sp,
+            }
+        } else if self.at_inch_mark() {
+            let word = self.bump();
+            self.error("`in` is a word of the language: write `inch`", word.span);
+            Expr::Error {
+                span: tok.span.join(word.span),
             }
         } else if is_float {
             Expr::Float {

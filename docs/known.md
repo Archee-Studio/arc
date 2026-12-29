@@ -23,10 +23,6 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 - On a full sheet a line can run through a text. `arc build` names the place.
 - A misspelled setting is not always refused.
 
-## Language
-
-- `1 in` is not read as an inch, because `in` is a word of the language. Write `25.4 mm`.
-
 ## Solvers
 
 - Built in: `Elliptic`, `Eigen` and `ConservationFlow`. `Algebraic`, `DynamicsContact` and `ProofOpt` need an outside solver.
