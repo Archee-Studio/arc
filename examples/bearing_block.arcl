@@ -1,0 +1,19 @@
+use std.mcad.shape.{block, cylinder}
+use std.mcad.fasteners.hole.{hole}
+use std.paper.{Paper, View, Mark}
+
+pub part BearingBlock() {
+    name = "Bearing block"
+    material = "EN-GJL-250"
+    body = block(length: 60 mm, width: 160 mm, height: 100 mm)
+    seat = cut(cylinder(d: 80 mm @ H7, length: 60 mm))
+    join seat in body.start {
+        centred = true
+    }
+    bolts = hole(d: 11 mm, depth: 60 mm)
+    join bolts in body.start {
+        grid = [2, 2]
+        step = [130 mm, 70 mm]
+    }
+    paper = Paper { size: "A3", standard: "TCVN", views: [View { from: "front", cut: ["axis"] }, View { from: "left" }, View { from: "iso" }], marks: [Mark { face: "body.bottom", datum: "A" }, Mark { of: "seat", face: "side", tolerance: "parallelism", value: 0.02 mm, to: "A" }, Mark { of: "seat", face: "side", ra: 1.6 }, Mark { ra: 12.5 }], notes: ["Break sharp edges 0.5 mm."] }
+}

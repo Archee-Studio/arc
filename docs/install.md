@@ -11,7 +11,7 @@ Each way gives you one command, `arc`. Pick the first one that fits the computer
 | any other Linux with glibc 2.35 or newer | [Homebrew](#homebrew), or [the plain program](#the-plain-program) |
 | anything else | [build it yourself](#build-it-yourself) |
 
-Then make your [first drawing](first-drawing.md).
+Then build [examples/flange.arcl](../examples/flange.arcl): `arc build examples/flange.arcl --emit pdf -o out`, and open `out/flange.pdf`.
 
 ## Homebrew
 

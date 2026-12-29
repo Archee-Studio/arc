@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 use crate::error::DriveError;
 
 pub fn explain_code(code: &str) -> Result<&'static str, DriveError> {
@@ -34,7 +36,15 @@ More:
   arc guide full      the agent skill
 ";
 
-const PART: &str = include_str!("../../../docs/first-drawing.md");
+const LANGUAGE: &str = include_str!("../../../docs/language.md");
+const FLANGE: &str = include_str!("../../../examples/flange.arcl");
+
+static PART: LazyLock<String> = LazyLock::new(|| {
+    let from = LANGUAGE.find("## Shapes").unwrap_or_default();
+    let rules = LANGUAGE.get(from..).unwrap_or(LANGUAGE);
+    let rules = rules.split("## Packages").next().unwrap_or(rules);
+    format!("{FLANGE}\n{rules}")
+});
 const CLI: &str = include_str!("../../../docs/cli.md");
 const FORMATS: &str = include_str!("../../../docs/formats.md");
 const KNOWN: &str = include_str!("../../../docs/known.md");
@@ -81,7 +91,7 @@ Settle a guess:   arc check FILE --fix --binding NAME --origin ORIGIN
 pub fn guide_topic(topic: Option<&str>) -> Result<&'static str, DriveError> {
     match topic.unwrap_or("list") {
         "list" => Ok(START),
-        "part" | "shapes" | "joins" | "paper" => Ok(PART),
+        "part" => Ok(PART.as_str()),
         "syntax" => Ok(SYNTAX),
         "units" => Ok(UNITS),
         "per" => Ok(PER),

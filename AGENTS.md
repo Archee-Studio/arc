@@ -20,7 +20,7 @@ Arc turns `.arcl` files into drawings, solids and checks for mechanical work. [F
 
 ## Where to read
 
-- Write a part: [docs/first-drawing.md](docs/first-drawing.md), and [docs/language.md](docs/language.md) for the rest of the language
+- Write a part: copy [examples/flange.arcl](examples/flange.arcl); [docs/language.md](docs/language.md) lists every shape, join and paper setting
 - [Commands](docs/cli.md), [file formats](docs/formats.md), [use from a program](docs/sdk.md)
 - [Known faults](docs/known.md), and [what is decided and not built](docs/next.md)
 - [The agent skill](skills/arc/SKILL.md)
