@@ -12,6 +12,8 @@ use crate::project::view::sight::Plane;
 const FACETS: u32 = 128;
 const ROOM: f64 = 1.35;
 const HALF_PAD: f64 = 2.0;
+const LONG: f64 = 2.5;
+const BESIDE: f64 = 1.1;
 const HALF_SPAN: f64 = 0.5;
 
 pub(crate) fn matches_prefix(path: &str, prefix: &str) -> bool {
@@ -287,6 +289,23 @@ impl Spot {
                 self.path.clone(),
             );
         }
+        if self.r.is_none() && deep == 0.0 {
+            let (w, t) = ((high.x - low.x).abs() / 2.0, (high.y - low.y).abs() / 2.0);
+            if w.max(t) > LONG * w.min(t) {
+                let corners = beside(camera.flat(at), (w, t));
+                let ring = flowing(&corners);
+                let reach = Box2::around(ring.iter().copied());
+                return Piece::with_corners(
+                    plane,
+                    ring,
+                    corners,
+                    reach,
+                    *camera,
+                    self.exclude.clone(),
+                    self.path.clone(),
+                );
+            }
+        }
         let ring = wave(
             camera.flat(at),
             wide.max(deep * tall),
@@ -294,6 +313,29 @@ impl Spot {
         );
         Piece::with_exclude(plane, ring, 0.0, *camera, self.exclude.clone())
     }
+}
+
+fn beside(middle: P2, (w, t): (f64, f64)) -> Vec<P2> {
+    let room = BESIDE * w.min(t);
+    let spots = [
+        (1.0, 0.0),
+        (0.9, 0.8),
+        (0.4, 1.0),
+        (-0.3, 1.1),
+        (-0.88, 0.75),
+        (-1.0, 0.0),
+        (-0.9, -0.8),
+        (-0.4, -1.1),
+        (0.35, -1.0),
+        (0.88, -0.75),
+    ];
+    spots
+        .into_iter()
+        .map(|(x, y): (f64, f64)| {
+            let (long, short) = if w > t { (x, y) } else { (y, x) };
+            middle.shift(w.mul_add(long, room * long), t.mul_add(short, room * short))
+        })
+        .collect()
 }
 
 fn corners(value: &Value) -> Result<Vec<P2>, String> {
