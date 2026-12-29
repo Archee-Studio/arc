@@ -139,14 +139,6 @@ fn turned(edge: &Edge, way: V3, sweep: f64, edge_kind: FeatureKind, out: &mut Ve
 
 impl Shape {
     #[must_use]
-    pub fn edges(&self) -> Vec<Curve> {
-        self.edges_with_kinds(FeatureKind::Plain, &[])
-            .into_iter()
-            .map(|item| item.curve)
-            .collect()
-    }
-
-    #[must_use]
     pub(crate) fn edges_with_kinds(
         &self,
         base: FeatureKind,
@@ -192,14 +184,6 @@ impl Shape {
     }
 
     #[must_use]
-    pub fn profile(&self, way: V3) -> Vec<Curve> {
-        self.profile_with_kinds(way, FeatureKind::Plain, &[])
-            .into_iter()
-            .map(|item| item.curve)
-            .collect()
-    }
-
-    #[must_use]
     pub(crate) fn profile_with_kinds(
         &self,
         way: V3,
@@ -222,14 +206,6 @@ impl Shape {
                     resolve_kind(base, kinds, index),
                 )
             })
-            .collect()
-    }
-
-    #[must_use]
-    pub fn silhouettes(&self, way: V3) -> Vec<Curve> {
-        self.silhouettes_with_kinds(way, FeatureKind::Plain, &[])
-            .into_iter()
-            .map(|item| item.curve)
             .collect()
     }
 
