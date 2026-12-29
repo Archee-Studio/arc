@@ -4,6 +4,7 @@ use std::sync::Arc;
 use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Pose, Shape, V3};
 
+use crate::ink::apart::APART;
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 pub(crate) use crate::project::view::camera::Camera;
 pub(crate) use crate::project::view::detail::clipped;
@@ -13,7 +14,7 @@ const ABOVE: f64 = 0.01;
 const MAX_TILT: f64 = 0.85;
 const DEF_PITCH: f64 = 0.9;
 const MIN_PITCH: f64 = 0.25;
-const MIN_PAPER_PITCH: f64 = 0.9;
+const MIN_PAPER_PITCH: f64 = 2.0 * APART;
 const MAX_STEPS: i32 = 20;
 const INSET: f64 = 0.996;
 const ANGLE: f64 = std::f64::consts::FRAC_PI_4;

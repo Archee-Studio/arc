@@ -7,6 +7,7 @@ use std::f64::consts::TAU;
 use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, V3};
 
+use crate::ink::apart::BESIDE;
 pub(crate) use crate::project::part::thread::draw::{Look, seen};
 use crate::project::part::thread::name::{Name, ThreadSide, inside};
 
@@ -14,7 +15,6 @@ const MINOR: f64 = 1.082_531_755;
 const TIP: f64 = 60.0;
 const ABOVE: f64 = 0.01;
 const SAME: f64 = 1e-4;
-const THREAD_GAP: f64 = 0.7;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Thread {
@@ -309,7 +309,7 @@ impl Wish<'_> {
 
 impl Thread {
     pub(crate) fn spaced(&self, scale: f64) -> Self {
-        let clear = (self.major - THREAD_GAP / scale).max(0.5 * self.major);
+        let clear = (self.major - BESIDE / scale).max(0.5 * self.major);
         Self {
             core: self.minor.min(clear),
             ..self.clone()

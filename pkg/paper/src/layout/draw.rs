@@ -1,5 +1,6 @@
 pub(crate) use crate::layout::check::clash::open;
 pub(crate) use crate::ink::anchor::anchor;
+use crate::ink::apart;
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, bounds};
 pub(crate) use crate::ink::paper::{Anchor, Item, Words};
 use crate::layout::marks::{Frame, Size, Style, Written, annotate, annotate_assembly as ann_asm};
@@ -32,7 +33,7 @@ pub(crate) fn drawn(
     lost: &mut Vec<String>,
 ) -> Cell {
     let mut items = Vec::new();
-    let strokes = frame.strokes(&view.strokes);
+    let (strokes, owners) = apart::spread(frame.strokes(&view.strokes), &view.owners);
     let empty = Box2 {
         low: P2::default(),
         high: P2::default(),
@@ -52,7 +53,7 @@ pub(crate) fn drawn(
     }
     let mut parts = strokes
         .iter()
-        .zip(&view.owners)
+        .zip(&owners)
         .filter_map(|(s, o)| Some((o.clone()?, s.path.clone())))
         .collect();
     items.extend(strokes.iter().cloned().map(Item::Stroke));

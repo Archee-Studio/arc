@@ -1,5 +1,6 @@
 pub(crate) mod anchor;
 pub(crate) mod angle;
+pub(crate) mod apart;
 pub(crate) mod figure;
 pub(crate) mod flat;
 pub(crate) mod merge;
@@ -44,11 +45,11 @@ pub(crate) mod norm {
 
     pub(crate) const HATCH: (f64, f64) = (3.2, 3.2 / 1.4);
     pub(crate) const HATCH_SOFT: f64 = 0.48;
-    pub(crate) const HATCH_RING: f64 = 0.19;
-    pub(crate) const HATCH_SMALL: f64 = 0.25;
+    pub(crate) const HATCH_RING: f64 = 0.55;
+    pub(crate) const HATCH_SMALL: f64 = 0.55;
     pub(crate) const SMALL_PATCH: f64 = 16.0;
     pub(crate) const SMALL_PART: f64 = 90.0;
-    pub(crate) const SOLID: f64 = 1.5;
+    pub(crate) const SOLID: f64 = 1.0;
     pub(crate) const SOFT_SOLID: f64 = 1.5;
 
     #[derive(Clone, Copy, Debug, PartialEq)]

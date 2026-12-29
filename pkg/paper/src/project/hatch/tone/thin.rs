@@ -1,5 +1,6 @@
 use std::f64::consts::PI;
 
+use crate::ink::apart::BESIDE;
 pub(crate) use crate::ink::flat::P2;
 use crate::project::hatch::tone::{LoopInfo, inspect, island_indices, orient};
 pub(crate) use crate::project::view::section::Loop;
@@ -11,7 +12,6 @@ const LARGE_METAL_FULL: f64 = 55.0;
 const LARGE_METAL_BASE: f64 = 2.5;
 const LARGE_METAL_MIN_AREA: f64 = 1000.0;
 const MAX_LARGE_GAP: f64 = 4.5;
-const MIN_FINE_GAP: f64 = 0.55;
 const CIRCLE_ROUNDNESS: f64 = 0.90;
 const SEAL_SECTION_DEPTH: f64 = 4.0;
 
@@ -220,21 +220,21 @@ pub(crate) fn group_gaps(
     for (group, area, perim, depth) in measured {
         let gap = match kind {
             HatchKind::Soft if depth > 0.0 && depth <= SMALL_SEAL_PAPER => {
-                base_gap.min((depth / 5.0).max(MIN_FINE_GAP))
+                base_gap.min((depth / 5.0).max(BESIDE))
             }
             HatchKind::Metal => {
                 if is_round_island(group.len(), area, perim)
                     && depth > 0.0
                     && depth <= SMALL_METAL_PAPER
                 {
-                    base_gap.min((depth / 6.5).max(MIN_FINE_GAP))
+                    base_gap.min((depth / 6.5).max(BESIDE))
                 } else {
                     let (span, cut_area) = if metal_depth > 0.0 {
                         (metal_depth, metal_area)
                     } else {
                         (depth, area.max(0.0))
                     };
-                    large_metal_gap(base_gap, span, cut_area).max(MIN_FINE_GAP)
+                    large_metal_gap(base_gap, span, cut_area).max(BESIDE)
                 }
             }
             _ => base_gap,
