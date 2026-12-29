@@ -139,7 +139,7 @@ pub part GreaseNipple(size: GreaseNippleSize = .M10x1 per "DIN 71412:2005#4", he
     require check_ball_d < head_d && head_d <= hex_af per "DIN 71412:2005#4", "check ball seats inside hydraulic nozzle head"
 }
 
-/// An oil ring between a bearing and a gear. It starts at the bearing; wall is the distance from there to the inner wall, and the rim follows from it.
+/// An oil ring between a bearing and a gear: a T with its hub on the shaft. It starts at the bearing; wall is the distance from there to the inner wall, and the rim follows from it.
 pub part oil_ring(d: Length, hub: Length, seat: Length, length: Length, wall: Length, out: Length = 2 mm, rim: Length = 6 mm, grooves: Count = 3, gap: Length = 0.4 mm, title: Text = "Oil ring", metal: Text = "CT3") {
     about = "an oil ring from bearing to gear; its grooved rim stands one third past the inner wall and two thirds inside the bore of the seat"
     name = title
@@ -159,7 +159,8 @@ pub part oil_ring(d: Length, hub: Length, seat: Length, length: Length, wall: Le
     require abs(gap - 0.4 mm) <= 0.05 mm per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring runs 0.4 mm off the bore of its seat"
     require out >= 1 mm && out <= 2 mm per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring stands 1 to 2 mm past the inner wall"
     require abs(3 * out - rim) <= 0.05 mm, "one third of the rim stands past the inner wall and two thirds inside the bore"
-    require rim_start >= 1 mm && rim_end <= length, "the rim fits on its hub between the bearing and the gear"
+    require length - rim_end >= 2.999 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub of an oil ring runs at least 3 mm past the rim towards the gear, so the oil flies off the rim and the gear leans on the hub alone"
+    require rim_start >= 2.999 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub of an oil ring runs at least 3 mm past the rim towards the bearing, so the rim clears the outer ring"
     require hub > d && hub < 2 * root per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub is as high as the shoulder of the shaft"
     require hub < seat - (seat - d) / 3, "the hub does not touch the outer ring of the bearing"
     let two = [[0 mm, bore + ch], [ch, bore], [length - ch, bore], [length, bore + ch], [length, hub / 2], [rim_end, hub / 2], [rim_end, tip], [rim_end - half, root], [rim_end - pitch, tip], [rim_start + half, root], [rim_start, tip], [rim_start, hub / 2], [0 mm, hub / 2]]
