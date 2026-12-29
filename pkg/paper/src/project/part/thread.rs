@@ -14,6 +14,7 @@ const MINOR: f64 = 1.082_531_755;
 const TIP: f64 = 60.0;
 const ABOVE: f64 = 0.01;
 const SAME: f64 = 1e-4;
+const THREAD_GAP: f64 = 0.7;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Thread {
@@ -26,6 +27,7 @@ pub(crate) struct Thread {
     poses: Vec<Pose>,
     pub(crate) major: f64,
     pub(crate) minor: f64,
+    pub(crate) core: f64,
     pub(crate) pitch: f64,
     pub(crate) spans: Vec<(f64, f64)>,
     root_spans: Vec<(f64, f64)>,
@@ -295,6 +297,7 @@ impl Wish<'_> {
             poses: poses.to_vec(),
             major: wide / 2.0,
             minor: minor / 2.0,
+            core: minor / 2.0,
             pitch,
             spans,
             root_spans,
@@ -305,6 +308,14 @@ impl Wish<'_> {
 }
 
 impl Thread {
+    pub(crate) fn spaced(&self, scale: f64) -> Self {
+        let clear = (self.major - THREAD_GAP / scale).max(0.5 * self.major);
+        Self {
+            core: self.minor.min(clear),
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn blind(&self, pose: &Pose, body: Option<&Body>) -> bool {
         let below = V3::new(self.whole + 2.0 * ABOVE, self.minor, 0.0);
         self.hole

@@ -95,13 +95,13 @@ impl<'a> Look<'a> {
         let flank = if thread.hole {
             deep
         } else {
-            let rise = thread.major.mul_add(thread.major, -(thread.minor * thread.minor));
+            let rise = thread.major.mul_add(thread.major, -(thread.core * thread.core));
             level + rise.max(0.0).sqrt() + ABOVE
         };
         let thin = if thread.hole {
             thread.major
         } else {
-            thread.minor
+            thread.core
         };
         let hole = thread.hole && self.plane.is_none();
         let ink = |ink: Ink| if hole { Ink::Hidden } else { ink };
@@ -144,10 +144,10 @@ impl<'a> Look<'a> {
                     line(at(x, -thread.major), at(x, thread.major), Ink::Outline, deep);
                 }
             }
-            let run = RUN_OUT * (thread.major - thread.minor);
+            let run = RUN_OUT * (thread.major - thread.core);
             if !thread.hole && from - run > thread.mouth.0 + SAME {
                 for side in [1.0, -1.0] {
-                    let (a, b) = (side * thread.minor, side * thread.major);
+                    let (a, b) = (side * thread.core, side * thread.major);
                     line(at(*from, a), at(from - run, b), Ink::Thin, flank);
                 }
             }
@@ -179,7 +179,7 @@ impl<'a> Look<'a> {
         let r = if thread.hole {
             thread.major
         } else {
-            thread.minor
+            thread.core
         };
         let (sin, cos) = (FRAC_PI_2 + 0.1).sin_cos();
         let curve = Curve::Arc {
@@ -316,6 +316,7 @@ mod tests {
             poses: vec![pose],
             major: 4.0,
             minor: 3.3,
+            core: 3.3,
             pitch: 1.25,
             spans: vec![(0.0, 16.0)],
             root_spans: vec![(0.0, 16.0)],
