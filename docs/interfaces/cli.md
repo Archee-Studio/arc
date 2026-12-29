@@ -29,7 +29,7 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 | `arc diff` | | Compare BOM lines and tolerance PMI between two `.arcl` files | `<BEFORE.arcl> <AFTER.arcl>`, `--strict`, `--json` |
 | `arc link` | | Hot-Tier zero-copy link, conservation nets, ICF, ECO diff | `<UNITS...>`, `--eco OLD.air`, `-o OUT.air` |
 | `arc playground` | | Serve interactive loopback 3D viewer with live sliders & Arc Texture | `[FILE]`, `--port N` (default `4173`), `--knobs DIR` |
-| `arc test` | `t` | Run `test` blocks and `prop` property checks | `[FILTER]`, `-x`, `--failed`, `--seed N`, `--fuzz N\|Ns`, `--replay TOKEN` |
+| `arc test` | `t` | Run `test` blocks, on generated values when they have inputs | `[FILTER]`, `-x`, `--failed`, `--seed N`, `--fuzz N\|Ns`, `--replay TOKEN` |
 | `arc prove` | | Run formal interval B&B proofs & emit Lean 4 certificates | `[PART]`, `--export-lean DIR`, `--strict-assumptions` |
 | `arc verify` | | Run geometric, clearance, motion, and optional FEA verification | `[PATH]`, `--fea`, `--steps N`, `--clearance-mm X`, `--max-bodies N` |
 | `arc lint` | | Engineering, provenance, and assumption-ratchet lints | `--strict-release`, `--ratchet FILE`, `--fix`, `--dry-run` |
@@ -62,12 +62,12 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 
 | Tool | Purpose |
 | --- | --- |
-| `arc_parse` | Parse `.arcl 0.1.0` source and return green hash, outline, and diagnostics |
-| `arc_fmt` | Canonically format `.arcl 0.1.0` source via `compiler/src/front/syntax` |
+| `arc_parse` | Parse `.arcl` source and return green hash, outline, and diagnostics |
+| `arc_fmt` | Canonically format `.arcl` source via `compiler/src/front/syntax` |
 | `arc_norm_ref` | Parse and canonicalize engineering standard citations (`body`, `code`, `edition`, `clause`) |
 | `arc_check` | Parse, type-check, and lint `.arcl` source or a workspace file |
 | `arc_sig` | Extract compact public API signature and norm refs from `.arcl` source or a file |
-| `arc_verify` | Evaluate root part invariants in memory with optional numeric param overrides |
+| `arc_verify` | Evaluate the rules of the root part in memory with optional numeric param overrides |
 | `arc_skill` | Return self-teaching Arc agent skill page (`index\|pipeline\|paper\|std\|solvers\|quick\|full`) |
 | `arc_workload` | Classify `.arcl` source into `WorkloadDim` (`Dim0..Dim4`), pure-2D flag, and active `DimBridge`s |
 | `arc_playground_knob` | Create or upsert a live slider knob and/or power-law rule in a workspace `.knobs.json` file |

@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{Frame6Dof, Rotational}
 
 /// Kinematic joint degrees-of-freedom classification.
@@ -12,22 +10,22 @@ pub enum JointKind {
 }
 
 /// Static gravitational torque exerted by a lumped mass at a horizontal lever arm (SI-8 Torque = N*m/rad).
-pub fn gravity_torque(mass: Mass, lever: Length, g: Accel) -> Torque requires mass >= 0 kg && lever >= 0 m && g >= 0 m/s2, "non-negative mass, lever arm, and gravitational acceleration" ensures result >= 0 Nm {
+pub fn gravity_torque(mass: Mass, lever: Length, g: Accel) -> Torque require mass >= 0 kg && lever >= 0 m && g >= 0 m/s2, "non-negative mass, lever arm, and gravitational acceleration" require result >= 0 Nm {
     mass * g * lever / (1 rad)
 }
 
 /// Instantaneous mechanical power transmitted across a rotary joint (P = tau * omega).
-pub fn joint_power(torque: Torque, omega: AngularVelocity) -> Power requires torque >= 0 Nm && omega >= 0 rad/s, "non-negative joint torque and angular velocity" ensures result >= 0 W {
+pub fn joint_power(torque: Torque, omega: AngularVelocity) -> Power require torque >= 0 Nm && omega >= 0 rad/s, "non-negative joint torque and angular velocity" require result >= 0 W {
     torque * omega
 }
 
 /// Motor-side torque required to drive a load torque through a gearbox reduction and forward efficiency.
-pub fn reflected_motor_torque(load_torque: Torque, gear_ratio: Ratio, efficiency: Ratio) -> Torque requires load_torque >= 0 Nm && gear_ratio >= 1 && efficiency > 0 && efficiency <= 1, "valid load torque, gear ratio >= 1, and efficiency in (0, 1]" ensures result >= 0 Nm {
+pub fn reflected_motor_torque(load_torque: Torque, gear_ratio: Ratio, efficiency: Ratio) -> Torque require load_torque >= 0 Nm && gear_ratio >= 1 && efficiency > 0 && efficiency <= 1, "valid load torque, gear ratio >= 1, and efficiency in (0, 1]" require result >= 0 Nm {
     load_torque / (gear_ratio * efficiency)
 }
 
 /// Linear tangential speed at radius r rotating at angular velocity omega (v = omega * r / 1 rad).
-pub fn tangential_speed(omega: AngularVelocity, radius: Length) -> Velocity requires omega >= 0 rad/s && radius >= 0 m, "non-negative angular velocity and radius" ensures result >= 0 m/s {
+pub fn tangential_speed(omega: AngularVelocity, radius: Length) -> Velocity require omega >= 0 rad/s && radius >= 0 m, "non-negative angular velocity and radius" require result >= 0 m/s {
     omega * radius / (1 rad)
 }
 
@@ -37,7 +35,7 @@ pub fn within_angle_limits(q: Angle, lower: Angle, upper: Angle) -> Bool {
 }
 
 /// Checks whether rated joint torque covers required torque by at least the specified safety factor.
-pub fn torque_margin_ok(required: Torque, rated: Torque, factor: Ratio) -> Bool requires required >= 0 Nm && rated >= 0 Nm && factor >= 1, "non-negative torques and safety factor >= 1" {
+pub fn torque_margin_ok(required: Torque, rated: Torque, factor: Ratio) -> Bool require required >= 0 Nm && rated >= 0 Nm && factor >= 1, "non-negative torques and safety factor >= 1" {
     rated >= required * factor
 }
 
@@ -46,10 +44,10 @@ pub part RigidLink(name: Text = "link", mass: Mass = 1 kg, length: Length = 200 
     com_offset: Length = length * com_ratio
     port proximal: Frame6Dof(0 m, 0 m, 0 m, 0 rad, 0 rad, 0 rad, 0 m/s, 0 rad/s, 0 N, 0 Nm)
     port distal: Frame6Dof(0 m, 0 m, length, 0 rad, 0 rad, 0 rad, 0 m/s, 0 rad/s, 0 N, 0 Nm)
-    invariant mass > 0 kg, "rigid link mass must be positive"
-    invariant length > 0 mm, "rigid link length must be positive"
-    invariant com_ratio >= 0 && com_ratio <= 1, "center-of-mass ratio must lie within [0, 1]"
-    invariant com_offset >= 0 mm && com_offset <= length, "center-of-mass offset must lie within link length"
+    require mass > 0 kg, "rigid link mass must be positive"
+    require length > 0 mm, "rigid link length must be positive"
+    require com_ratio >= 0 && com_ratio <= 1, "center-of-mass ratio must lie within [0, 1]"
+    require com_offset >= 0 mm && com_offset <= length, "center-of-mass offset must lie within link length"
 }
 
 /// First-principles revolute joint with travel bounds, torque/speed envelope, and gearbox reduction.
@@ -58,35 +56,35 @@ pub part RevoluteJoint(name: Text = "joint", lower: Angle = -90 deg, upper: Angl
     peak_mech_power: Power = joint_power(max_torque, max_speed)
     port shaft: Rotational(max_torque, max_speed, 25 mm)
     port frame: Frame6Dof(0 m, 0 m, 0 m, 0 rad, 0 rad, 0 rad, 0 m/s, max_speed, 0 N, max_torque)
-    invariant upper > lower, "upper angle limit must exceed lower angle limit"
-    invariant range > 0 deg, "joint angular range must be positive"
-    invariant max_torque > 0 Nm, "maximum joint torque must be positive"
-    invariant max_speed > 0 rad/s, "maximum joint speed must be positive"
-    invariant peak_mech_power > 0 W, "peak mechanical power must be positive"
-    invariant gear_ratio >= 1, "gear ratio must be at least 1"
-    invariant efficiency > 0 && efficiency <= 1, "drivetrain efficiency must lie in (0, 1]"
+    require upper > lower, "upper angle limit must exceed lower angle limit"
+    require range > 0 deg, "joint angular range must be positive"
+    require max_torque > 0 Nm, "maximum joint torque must be positive"
+    require max_speed > 0 rad/s, "maximum joint speed must be positive"
+    require peak_mech_power > 0 W, "peak mechanical power must be positive"
+    require gear_ratio >= 1, "gear ratio must be at least 1"
+    require efficiency > 0 && efficiency <= 1, "drivetrain efficiency must lie in (0, 1]"
 }
 
 /// Gravitational torque scales linearly with lever arm length.
-pub prop gravity_torque_linear_in_lever(l: Length in 50 mm..1000 mm) {
+test "gravity_torque_linear_in_lever" (l: Length in 50 mm..1000 mm) {
     gravity_torque(2 kg, 2 * l, 9.80665 m/s2) == 2 * gravity_torque(2 kg, l, 9.80665 m/s2)
 }
 
 /// Higher gear reduction strictly lowers reflected motor torque for the same load.
-pub prop reflected_torque_decreases_with_ratio(n: Ratio in 2..50) {
+test "reflected_torque_decreases_with_ratio" (n: Ratio in 2..50) {
     reflected_motor_torque(20 Nm, 2 * n, 0.9) < reflected_motor_torque(20 Nm, n, 0.9)
 }
 
 test "rigid link, revolute joint, and first-principles kinematics helpers" {
     let link = RigidLink(name: "forearm", mass: 2 kg, length: 300 mm, com_ratio: 0.5)
     let jnt = RevoluteJoint(name: "elbow", lower: -90 deg, upper: 90 deg, max_torque: 30 Nm, max_speed: 10 rad/s, gear_ratio: 10, efficiency: 0.9)
-    invariant abs(link.com_offset - 150 mm) < 0.001 mm, "link CoM offset equals length * com_ratio"
-    invariant abs(jnt.range - 180 deg) < 0.001 deg, "joint range equals upper - lower"
-    invariant abs(jnt.peak_mech_power - 300 W) < 0.001 W, "peak mechanical power equals max_torque * max_speed"
-    invariant abs(gravity_torque(2 kg, 0.25 m, 10 m/s2) - 5 Nm) < 0.001 Nm, "gravity torque equals m * g * l / 1 rad"
-    invariant abs(joint_power(30 Nm, 10 rad/s) - 300 W) < 0.001 W, "joint power equals torque * omega"
-    invariant abs(reflected_motor_torque(27 Nm, 10, 0.9) - 3 Nm) < 0.001 Nm, "reflected motor torque equals load / (N * eta)"
-    invariant abs(tangential_speed(10 rad/s, 0.5 m) - 5 m/s) < 0.001 m/s, "tangential speed equals omega * r / 1 rad"
-    invariant within_angle_limits(0 deg, -90 deg, 90 deg) && !within_angle_limits(120 deg, -90 deg, 90 deg), "angle limit check exact"
-    invariant torque_margin_ok(10 Nm, 30 Nm, 2.0) && !torque_margin_ok(20 Nm, 30 Nm, 2.0), "torque margin check exact"
+    require abs(link.com_offset - 150 mm) < 0.001 mm, "link CoM offset equals length * com_ratio"
+    require abs(jnt.range - 180 deg) < 0.001 deg, "joint range equals upper - lower"
+    require abs(jnt.peak_mech_power - 300 W) < 0.001 W, "peak mechanical power equals max_torque * max_speed"
+    require abs(gravity_torque(2 kg, 0.25 m, 10 m/s2) - 5 Nm) < 0.001 Nm, "gravity torque equals m * g * l / 1 rad"
+    require abs(joint_power(30 Nm, 10 rad/s) - 300 W) < 0.001 W, "joint power equals torque * omega"
+    require abs(reflected_motor_torque(27 Nm, 10, 0.9) - 3 Nm) < 0.001 Nm, "reflected motor torque equals load / (N * eta)"
+    require abs(tangential_speed(10 rad/s, 0.5 m) - 5 m/s) < 0.001 m/s, "tangential speed equals omega * r / 1 rad"
+    require within_angle_limits(0 deg, -90 deg, 90 deg) && !within_angle_limits(120 deg, -90 deg, 90 deg), "angle limit check exact"
+    require torque_margin_ok(10 Nm, 30 Nm, 2.0) && !torque_margin_ok(20 Nm, 30 Nm, 2.0), "torque margin check exact"
 }

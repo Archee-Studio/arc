@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 /// A named physical force or environmental field acting on continuum bodies.
 pub trait ForceField {
     name: Text,
@@ -11,7 +9,7 @@ pub part GravityField(
     active: Bool = true,
     name: Text = "Earth gravity",
 ) {
-    invariant g >= 0 m/s2, "gravitational acceleration must be non-negative"
+    require g >= 0 m/s2, "gravitational acceleration must be non-negative"
 }
 
 /// Aerodynamic wind field with turbulent curl noise parameters.
@@ -24,10 +22,10 @@ pub part WindField(
     active: Bool = true,
     name: Text = "Seeded curl wind",
 ) {
-    invariant speed >= 0 m/s, "wind speed must be non-negative"
-    invariant turbulence >= 0 && turbulence <= 1, "wind turbulence must lie in [0, 1]"
-    invariant spatial_scale > 0 m, "wind spatial scale must be positive"
-    invariant air_density > 0 kg/m3, "air density must be positive"
+    require speed >= 0 m/s, "wind speed must be non-negative"
+    require turbulence >= 0 && turbulence <= 1, "wind turbulence must lie in [0, 1]"
+    require spatial_scale > 0 m, "wind spatial scale must be positive"
+    require air_density > 0 kg/m3, "air density must be positive"
 }
 
 /// Ambient thermal environment field with convective coupling factor.
@@ -36,28 +34,28 @@ pub part ThermalField(
     convection_h: Ratio = 10,
     name: Text = "Ambient thermal",
 ) {
-    invariant ambient > 0 K, "ambient temperature must be positive in Kelvin"
-    invariant convection_h >= 0, "convection coefficient must be non-negative"
+    require ambient > 0 K, "ambient temperature must be positive in Kelvin"
+    require convection_h >= 0, "convection coefficient must be non-negative"
 }
 
 /// Weight force magnitude from mass and gravitational acceleration.
 pub fn gravity_force(mass: Mass, g: Accel) -> Force
-  requires mass >= 0 kg && g >= 0 m/s2, "mass and gravitational acceleration must be non-negative"
-  ensures result >= 0 N {
+  require mass >= 0 kg && g >= 0 m/s2, "mass and gravitational acceleration must be non-negative"
+  require result >= 0 N {
     mass * g
 }
 
 /// Incompressible dynamic wind pressure from air density and flow speed.
 pub fn dynamic_wind_pressure(rho: Density, v: Velocity) -> Pressure
-  requires rho >= 0 kg/m3 && v >= 0 m/s, "fluid density and wind speed must be non-negative"
-  ensures result >= 0 Pa {
+  require rho >= 0 kg/m3 && v >= 0 m/s, "fluid density and wind speed must be non-negative"
+  require result >= 0 Pa {
     0.5 * rho * (v ^ 2)
 }
 
 /// Aerodynamic drag force magnitude from density, speed, projected area, and drag coefficient.
 pub fn wind_drag_force(rho: Density, v: Velocity, area: Area, cd: Ratio) -> Force
-  requires rho >= 0 kg/m3 && v >= 0 m/s && area >= 0 m2 && cd >= 0, "drag parameters must be non-negative"
-  ensures result >= 0 N {
+  require rho >= 0 kg/m3 && v >= 0 m/s && area >= 0 m2 && cd >= 0, "drag parameters must be non-negative"
+  require result >= 0 N {
     dynamic_wind_pressure(rho, v) * area * cd
 }
 
@@ -65,8 +63,8 @@ test "gravity, wind dynamic pressure, and drag fields" {
     let g = GravityField()
     let w = WindField(speed: 10 m/s)
     let t = ThermalField()
-    invariant abs(gravity_force(10 kg, g.g) - 98.0665 N) < 0.001 N, "10 kg weight under standard gravity"
-    invariant abs(dynamic_wind_pressure(w.air_density, w.speed) - 61.25 Pa) < 0.01 Pa, "10 m/s sea-level dynamic pressure"
-    invariant abs(wind_drag_force(w.air_density, w.speed, 2 m2, 1.2) - 147 N) < 0.1 N, "drag force matches q * A * Cd"
-    invariant t.ambient > 290 K, "ambient thermal field above 290 K"
+    require abs(gravity_force(10 kg, g.g) - 98.0665 N) < 0.001 N, "10 kg weight under standard gravity"
+    require abs(dynamic_wind_pressure(w.air_density, w.speed) - 61.25 Pa) < 0.01 Pa, "10 m/s sea-level dynamic pressure"
+    require abs(wind_drag_force(w.air_density, w.speed, 2 m2, 1.2) - 147 N) < 0.1 N, "drag force matches q * A * Cd"
+    require t.ambient > 290 K, "ambient thermal field above 290 K"
 }

@@ -1,5 +1,5 @@
 use crate::syntax::ast::{
-    ConnectEndpoint, Contract, ContractKind, JoinKind, NeedsClause, Param, PartDecl, PartMember,
+    Contract, JoinKind, NeedsClause, Origin, Param, PartDecl, PartMember,
     Stmt,
 };
 use crate::syntax::fmt::{Formatter, write_origin, write_path};
@@ -12,14 +12,11 @@ impl Formatter {
         self.push_str(&d.name);
         self.fmt_type_params(&d.type_params);
         self.fmt_params(&d.params);
+        self.fmt_origin(d.origin.as_ref());
         if let Some(ref needs) = d.needs {
             self.fmt_needs(needs);
         }
         self.fmt_contracts(&d.contracts);
-        if let Some(ref dec) = d.decreases {
-            self.push_str(" decreases ");
-            fmt_expr(&mut self.out, dec, self.indent);
-        }
         self.fmt_member_block(&d.members);
     }
 
@@ -44,6 +41,13 @@ impl Formatter {
         self.push(')');
     }
 
+    pub(crate) fn fmt_origin(&mut self, origin: Option<&Origin>) {
+        if let Some(from) = origin {
+            self.push(' ');
+            write_origin(&mut self.out, from, self.indent);
+        }
+    }
+
     pub(crate) fn fmt_needs(&mut self, needs: &NeedsClause) {
         self.push_str(" needs { ");
         for (i, path) in needs.items.iter().enumerate() {
@@ -58,10 +62,7 @@ impl Formatter {
     pub(crate) fn fmt_contracts(&mut self, contracts: &[Contract]) {
         for c in contracts {
             self.push(' ');
-            match c.kind {
-                ContractKind::Requires => self.push_str("requires "),
-                ContractKind::Ensures => self.push_str("ensures "),
-            }
+            self.push_str("require ");
             fmt_expr(&mut self.out, &c.expr, self.indent);
             if let Some(ref o) = c.origin {
                 self.push(' ');
@@ -104,7 +105,6 @@ impl Formatter {
                 self.fmt_part_member(member);
             }
             PartMember::Let {
-                is_proof,
                 name,
                 pattern,
                 ty,
@@ -112,9 +112,6 @@ impl Formatter {
                 origin,
                 ..
             } => {
-                if *is_proof {
-                    self.push_str("proof ");
-                }
                 self.push_str("let ");
                 if let Some(pat) = pattern {
                     fmt_pattern(&mut self.out, pat);
@@ -150,14 +147,13 @@ impl Formatter {
                     self.push(')');
                 }
             }
-            PartMember::Solve {
+            PartMember::Unknown {
                 name,
                 ty,
                 domain,
-                guess,
+                origin,
                 ..
             } => {
-                self.push_str("solve ");
                 self.push_str(name);
                 self.push_str(": ");
                 fmt_type(&mut self.out, ty);
@@ -165,49 +161,7 @@ impl Formatter {
                     self.push_str(" in ");
                     fmt_expr(&mut self.out, d, self.indent);
                 }
-                if let Some(g) = guess {
-                    self.push_str(" guess ");
-                    fmt_expr(&mut self.out, g, self.indent);
-                }
-            }
-            PartMember::Eq {
-                lhs, rhs, within, ..
-            } => {
-                self.push_str("eq ");
-                fmt_expr(&mut self.out, lhs, self.indent);
-                self.push_str(" == ");
-                fmt_expr(&mut self.out, rhs, self.indent);
-                if let Some(w) = within {
-                    self.push_str(" within ");
-                    fmt_expr(&mut self.out, w, self.indent);
-                }
-            }
-            PartMember::Rel { expr, .. } => {
-                self.push_str("rel ");
-                fmt_expr(&mut self.out, expr, self.indent);
-            }
-            PartMember::Minimize {
-                expr, condition, ..
-            } => {
-                self.push_str("minimize ");
-                fmt_expr(&mut self.out, expr, self.indent);
-                if let Some(c) = condition {
-                    self.push_str(" where ");
-                    fmt_expr(&mut self.out, c, self.indent);
-                }
-            }
-            PartMember::Maximize {
-                expr, condition, ..
-            } => {
-                self.push_str("maximize ");
-                fmt_expr(&mut self.out, expr, self.indent);
-                if let Some(c) = condition {
-                    self.push_str(" where ");
-                    fmt_expr(&mut self.out, c, self.indent);
-                }
-            }
-            PartMember::Connect { from, targets, .. } => {
-                fmt_connect(&mut self.out, from, targets, self.indent);
+                self.fmt_origin(origin.as_ref());
             }
             PartMember::Join {
                 targets,
@@ -288,13 +242,13 @@ impl Formatter {
                     self.push('}');
                 }
             }
-            PartMember::Invariant {
+            PartMember::Require {
                 expr,
                 origin,
                 message,
                 ..
             } => {
-                self.push_str("invariant ");
+                self.push_str("require ");
                 fmt_expr(&mut self.out, expr, self.indent);
                 if let Some(o) = origin {
                     self.push(' ');
@@ -304,28 +258,6 @@ impl Formatter {
                     self.push_str(", ");
                     write_escaped_str(&mut self.out, msg);
                 }
-            }
-            PartMember::Case { name, members, .. } => {
-                self.push_str("case ");
-                self.push_str(name);
-                self.fmt_member_block(members);
-            }
-            PartMember::Sweep {
-                var,
-                range,
-                step,
-                members,
-                ..
-            } => {
-                self.push_str("sweep ");
-                self.push_str(var);
-                self.push_str(" in ");
-                fmt_expr(&mut self.out, range, self.indent);
-                if let Some(s) = step {
-                    self.push_str(" step ");
-                    fmt_expr(&mut self.out, s, self.indent);
-                }
-                self.fmt_member_block(members);
             }
             PartMember::If {
                 cond,
@@ -372,46 +304,9 @@ impl Formatter {
     }
 }
 
-fn fmt_connect_endpoint(out: &mut String, ep: &ConnectEndpoint, indent: usize) {
-    write_path(out, &ep.path);
-    if let Some(ref anchor) = ep.anchor {
-        out.push('#');
-        out.push_str(anchor);
-    }
-    if let Some(ref idx) = ep.index {
-        out.push('[');
-        fmt_expr(out, idx, indent);
-        out.push(']');
-    }
-}
-
-fn fmt_connect(
-    out: &mut String,
-    from: &ConnectEndpoint,
-    targets: &[ConnectEndpoint],
-    indent: usize,
-) {
-    out.push_str("connect ");
-    fmt_connect_endpoint(out, from, indent);
-    out.push_str(" -> ");
-    if let [single] = targets {
-        fmt_connect_endpoint(out, single, indent);
-    } else {
-        out.push('[');
-        for (i, t) in targets.iter().enumerate() {
-            if i > 0 {
-                out.push_str(", ");
-            }
-            fmt_connect_endpoint(out, t, indent);
-        }
-        out.push(']');
-    }
-}
-
 pub(crate) fn fmt_stmt(out: &mut String, stmt: &Stmt, indent: usize) {
     match stmt {
         Stmt::Let {
-            is_proof,
             name,
             pattern,
             ty,
@@ -419,9 +314,6 @@ pub(crate) fn fmt_stmt(out: &mut String, stmt: &Stmt, indent: usize) {
             origin,
             ..
         } => {
-            if *is_proof {
-                out.push_str("proof ");
-            }
             out.push_str("let ");
             if let Some(pat) = pattern {
                 fmt_pattern(out, pat);
@@ -439,32 +331,13 @@ pub(crate) fn fmt_stmt(out: &mut String, stmt: &Stmt, indent: usize) {
                 write_origin(out, o, indent);
             }
         }
-        Stmt::Eq {
-            lhs, rhs, within, ..
-        } => {
-            out.push_str("eq ");
-            fmt_expr(out, lhs, indent);
-            out.push_str(" == ");
-            fmt_expr(out, rhs, indent);
-            if let Some(w) = within {
-                out.push_str(" within ");
-                fmt_expr(out, w, indent);
-            }
-        }
-        Stmt::Rel { expr, .. } => {
-            out.push_str("rel ");
-            fmt_expr(out, expr, indent);
-        }
-        Stmt::Connect { from, targets, .. } => {
-            fmt_connect(out, from, targets, indent);
-        }
-        Stmt::Invariant {
+        Stmt::Require {
             expr,
             origin,
             message,
             ..
         } => {
-            out.push_str("invariant ");
+            out.push_str("require ");
             fmt_expr(out, expr, indent);
             if let Some(o) = origin {
                 out.push(' ');
@@ -473,26 +346,6 @@ pub(crate) fn fmt_stmt(out: &mut String, stmt: &Stmt, indent: usize) {
             if let Some(msg) = message {
                 out.push_str(", ");
                 write_escaped_str(out, msg);
-            }
-        }
-        Stmt::Solve {
-            name,
-            ty,
-            domain,
-            guess,
-            ..
-        } => {
-            out.push_str("solve ");
-            out.push_str(name);
-            out.push_str(": ");
-            fmt_type(out, ty);
-            if let Some(d) = domain {
-                out.push_str(" in ");
-                fmt_expr(out, d, indent);
-            }
-            if let Some(g) = guess {
-                out.push_str(" guess ");
-                fmt_expr(out, g, indent);
             }
         }
         Stmt::Expr { expr, .. } => fmt_expr(out, expr, indent),

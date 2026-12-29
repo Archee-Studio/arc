@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 /// Physical PCB layer stackup geometry and substrate dielectric constant.
 pub part PcbStackup(
     layers: Count = 4,
@@ -8,11 +6,11 @@ pub part PcbStackup(
     dielectric_thick: Length = 0.2 mm,
     er: Ratio = 4.4,
 ) {
-    invariant layers >= 1, "PCB stackup requires at least 1 copper layer"
-    invariant board_thick > 0 mm, "board thickness must be positive"
-    invariant copper_thick > 0 mm, "copper thickness must be positive"
-    invariant dielectric_thick > 0 mm, "dielectric thickness must be positive"
-    invariant er >= 1, "relative permittivity must be at least 1"
+    require layers >= 1, "PCB stackup requires at least 1 copper layer"
+    require board_thick > 0 mm, "board thickness must be positive"
+    require copper_thick > 0 mm, "copper thickness must be positive"
+    require dielectric_thick > 0 mm, "dielectric thickness must be positive"
+    require er >= 1, "relative permittivity must be at least 1"
 }
 
 /// Etched copper PCB trace with DC resistance, voltage drop, Joule loss, and clearance DRC.
@@ -29,12 +27,12 @@ pub part CopperTrace(
     resistance: Resistance = rho_cu * length / cross_section
     voltage_drop: Voltage = current * resistance
     power_loss: Power = current * voltage_drop
-    invariant width > 0 mm, "trace width must be positive"
-    invariant length >= 0 mm, "trace length must be non-negative"
-    invariant copper_thick > 0 mm, "copper thickness must be positive"
-    invariant min_clearance >= 0 mm, "minimum clearance must be non-negative"
-    invariant clearance >= min_clearance, "trace clearance meets DRC minimum"
-    invariant power_loss >= 0 W, "trace power loss is non-negative"
+    require width > 0 mm, "trace width must be positive"
+    require length >= 0 mm, "trace length must be non-negative"
+    require copper_thick > 0 mm, "copper thickness must be positive"
+    require min_clearance >= 0 mm, "minimum clearance must be non-negative"
+    require clearance >= min_clearance, "trace clearance meets DRC minimum"
+    require power_loss >= 0 W, "trace power loss is non-negative"
 }
 
 /// Plated through-hole PCB via with annular ring and drill aspect-ratio DRC invariants.
@@ -46,12 +44,12 @@ pub part PcbVia(
 ) {
     annular_ring: Length = (pad - drill) / 2
     aspect_ratio: Ratio = board_thick / drill
-    invariant drill > 0 mm, "via drill diameter must be positive"
-    invariant pad > drill, "via pad diameter must exceed drill diameter"
-    invariant min_annular_ring >= 0 mm, "minimum annular ring must be non-negative"
-    invariant board_thick > 0 mm, "board thickness must be positive"
-    invariant annular_ring >= min_annular_ring, "via annular ring meets DRC minimum"
-    invariant aspect_ratio <= 12, "via drill aspect ratio within plating limit"
+    require drill > 0 mm, "via drill diameter must be positive"
+    require pad > drill, "via pad diameter must exceed drill diameter"
+    require min_annular_ring >= 0 mm, "minimum annular ring must be non-negative"
+    require board_thick > 0 mm, "board thickness must be positive"
+    require annular_ring >= min_annular_ring, "via annular ring meets DRC minimum"
+    require aspect_ratio <= 12, "via drill aspect ratio within plating limit"
 }
 
 /// Approximate single-ended microstrip characteristic impedance via Hammerstad-Jensen model.
@@ -61,11 +59,11 @@ pub fn microstrip_impedance_approx(
     copper_t: Length,
     er: Ratio,
 ) -> Resistance
-  requires trace_w > 0 mm, "trace width must be positive"
-  requires dielectric_h > 0 mm, "dielectric height must be positive"
-  requires copper_t >= 0 mm, "copper thickness must be non-negative"
-  requires er >= 1, "relative permittivity must be at least 1"
-  ensures result > 0 Ohm {
+  require trace_w > 0 mm, "trace width must be positive"
+  require dielectric_h > 0 mm, "dielectric height must be positive"
+  require copper_t >= 0 mm, "copper thickness must be non-negative"
+  require er >= 1, "relative permittivity must be at least 1"
+  require result > 0 Ohm {
     let u: Ratio = (trace_w + 1.25 * copper_t) / dielectric_h
     let er_eff: Ratio = 0.5 * (er + 1) + 0.5 * (er - 1) / sqrt(1 + 12 / u)
     let z_val: Ratio = if u <= 1 {
@@ -82,11 +80,11 @@ test "PCB stackup, copper trace, via, and microstrip impedance" {
     let via = PcbVia(drill: 0.3 mm, pad: 0.6 mm, min_annular_ring: 0.1 mm, board_thick: stack.board_thick)
     let z50 = microstrip_impedance_approx(0.35 mm, stack.dielectric_thick, stack.copper_thick, stack.er)
     let z_narrow = microstrip_impedance_approx(0.15 mm, stack.dielectric_thick, stack.copper_thick, stack.er)
-    invariant trace.resistance > 0.07 Ohm && trace.resistance < 0.09 Ohm, "40 mm 0.25 mm 1oz trace resistance near 78.6 mOhm"
-    invariant trace.voltage_drop > 0.07 V && trace.voltage_drop < 0.09 V, "1 A trace drop near 78.6 mV"
-    invariant trace.power_loss > 0.07 W && trace.power_loss < 0.09 W, "1 A trace Joule loss near 78.6 mW"
-    invariant via.annular_ring > 0.14 mm && via.annular_ring < 0.16 mm, "via annular ring is 0.15 mm"
-    invariant via.aspect_ratio > 5.3 && via.aspect_ratio < 5.4, "via aspect ratio near 5.33"
-    invariant z50 > 47 Ohm && z50 < 52 Ohm, "0.35 mm FR-4 microstrip near 50 Ohm"
-    invariant z_narrow > z50, "narrower microstrip has higher impedance"
+    require trace.resistance > 0.07 Ohm && trace.resistance < 0.09 Ohm, "40 mm 0.25 mm 1oz trace resistance near 78.6 mOhm"
+    require trace.voltage_drop > 0.07 V && trace.voltage_drop < 0.09 V, "1 A trace drop near 78.6 mV"
+    require trace.power_loss > 0.07 W && trace.power_loss < 0.09 W, "1 A trace Joule loss near 78.6 mW"
+    require via.annular_ring > 0.14 mm && via.annular_ring < 0.16 mm, "via annular ring is 0.15 mm"
+    require via.aspect_ratio > 5.3 && via.aspect_ratio < 5.4, "via aspect ratio near 5.33"
+    require z50 > 47 Ohm && z50 < 52 Ohm, "0.35 mm FR-4 microstrip near 50 Ohm"
+    require z_narrow > z50, "narrower microstrip has higher impedance"
 }

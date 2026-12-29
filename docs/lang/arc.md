@@ -21,10 +21,10 @@ Civil, AEC, and BIM are ordinary packages on the same core.
 
 ## Seven Pillars
 
-1. **Equations:** acyclic directed bindings (`x = expr`) stay separate from explicit undirected laws (`solve`, `eq lhs == rhs`) solved in BLT partitions.
-2. **Relations:** geometric/kinematic predicates (`rel`), physical port conservation nets (`connect a -> b`), and pure relational `invariant` queries.
-3. **Purity:** bit-identical outputs, zero ambient I/O or network, four-origin provenance (`given`, `measured`, `assumed`, `per` normative citation per [W3C PROV](https://www.w3.org/TR/prov-dm/) & [RFC 5141](https://www.rfc-editor.org/rfc/rfc5141)).
-4. **Type System:** exact SI-8 dimensions (`[L, M, T, I, Θ, N, J, angle]`, `DIM_STEP = 6`), `Interval<Q>` tolerances, SMT-checked refinements (`where`), typed physical `port`s, static `needs`/`provide` layers.
+1. **Equations:** acyclic directed bindings (`x = expr`) stay separate from undirected laws (a field with no value and `require lhs == rhs`).
+2. **Relations:** geometric/kinematic predicates (`require coaxial(a, b)`), physical port conservation nets (`join a, b`), and `require` rules.
+3. **Purity:** bit-identical outputs, zero ambient I/O or network, provenance on every value (`per` with a clause, or `per given`, `per measured`, `per assumed`; see [W3C PROV](https://www.w3.org/TR/prov-dm/) & [RFC 5141](https://www.rfc-editor.org/rfc/rfc5141)).
+4. **Type System:** exact SI-8 dimensions (`[L, M, T, I, Θ, N, J, angle]`, `DIM_STEP = 6`), `Interval<Q>` tolerances, SMT-checked refinements (`require`), typed physical `port`s, static `needs`/`provide` layers.
 5. **Compiled Views:** one immutable `Air<Solved>` emits `2d`, `3d`, `cam`, `pcb`, `robot`, `bom`, `wasm`, `ir`, and `doc` ([compiler.md](../arch/compiler.md)).
 6. **Abstraction:** zero "pkg" and zero domain knowledge inside `core/sys`, `core/kernel`, or `compiler`; domains live in `pkg/*` and `std/`.
 7. **Linkable Modularity:** separate `.air` compilation units with 256-bit BLAKE3 interface seals, cross-package port linking, ICF, and root-approved `grants` ([linker.md](../arch/linker.md)).

@@ -4,9 +4,7 @@ use crate::lsp::server::LspServer;
 use crate::lsp::symbols::{OriginTag, SymbolKind};
 use crate::lsp::text::LineIndex;
 
-pub(crate) const TURBOPUMP_SRC: &str = r#"arcl 0.1.0
-
-pub type PumpWall = Length where self >= 2 mm
+pub(crate) const TURBOPUMP_SRC: &str = r#"pub type PumpWall = Length require self >= 2 mm
 
 pub enum SealType {
     Labyrinth,
@@ -14,21 +12,21 @@ pub enum SealType {
 }
 
 pub part Inducer(
-    flow: MassFlow = 42 kg/s given "engine cycle deck",
+    flow: MassFlow = 42 kg/s per given("engine cycle deck"),
     p_in: Pressure = 0.45 MPa per "NASA-STD-5012B:2019#4.2",
 ) needs { FluidEnv, Shop } {
     port suction: Duct(p_in, flow, 90.19 K)
     port discharge: Duct(2.1 MPa, flow, 90.6 K)
     port drive: Rotational(32000 rpm, 120 N*m/rad)
-    invariant flow > 0 kg/s, "positive flow"
+    require flow > 0 kg/s, "positive flow"
 }
 
 pub part ShaftSealAssembly(
-    delta_p: Pressure = 14 MPa assumed "purge barrier differential",
+    delta_p: Pressure = 14 MPa per assumed("purge barrier differential"),
 ) needs { FluidEnv } {
     port shaft_port: Rotational(32000 rpm, 10 N*m/rad)
     let gap: Length = 0.25 mm per "ISO 286-2:2010#Table-1"
-    invariant delta_p > 0 MPa && gap > 0 mm, "seal margin"
+    require delta_p > 0 MPa && gap > 0 mm, "seal margin"
 }
 
 pub part MainImpeller() { let wall: PumpWall = 6 mm }
@@ -37,27 +35,25 @@ pub part Diffuser() { let wall: PumpWall = 5 mm }
 pub part Bearing() { let wall: PumpWall = 4 mm }
 pub part Housing() { let wall: PumpWall = 10 mm }
 
-pub prop burst_margin_holds(p: Pressure in 1 MPa..30 MPa) per "NASA-STD-5012B:2019#5.1" {
+test "burst_margin_holds" (p: Pressure in 1 MPa..30 MPa) per "NASA-STD-5012B:2019#5.1" {
     p > 0 MPa
 }
 
-pub spec LoxTurbopumpSpec per "NASA-STD-5012B:2019#4.2" {
-    invariant flow > 0 kg/s, "flow floor"
+pub part LoxTurbopumpSpec(flow: Mass) per "NASA-STD-5012B:2019#4.2" {
+    require flow > 0 kg/s, "flow floor"
 }
 
 test "nominal flow" {
-    invariant 42 kg/s > 0 kg/s, "ok"
+    require 42 kg/s > 0 kg/s, "ok"
 }
 "#;
-pub(crate) const FLIGHT_PCB_SRC: &str = r#"arcl 0.1.0
-
-pub part BuckRegulator28To5(
-    v_in: Voltage = 28 V given "flight bus spec",
+pub(crate) const FLIGHT_PCB_SRC: &str = r#"pub part BuckRegulator28To5(
+    v_in: Voltage = 28 V per given("flight bus spec"),
 ) {
     port bus_in: Rail(v_in)
     port rail_5v: Rail(5 V)
     let clr: Length = 0.65 mm per "IPC-2221B:2012#Table-6-1"
-    invariant v_in > 0 V && clr >= 0.1 mm, "clearance"
+    require v_in > 0 V && clr >= 0.1 mm, "clearance"
 }
 "#;
 
@@ -126,8 +122,8 @@ fn turbopump_and_pcb_parse_clean_and_early_cutoff_on_trivia() {
 #[test]
 fn string_with_double_slash_is_not_treated_as_comment() {
     let mut store = DocStore::new();
-    let a = "pub part Inducer(flow: MassFlow = 42 kg/s given \"cycle deck // rev 4\") { invariant flow > 0 kg/s }";
-    let b = "pub part Inducer(flow: MassFlow = 42 kg/s given \"cycle deck // rev 5\") { invariant flow > 0 kg/s }";
+    let a = "pub part Inducer(flow: MassFlow = 42 kg/s per given(\"cycle deck // rev 4\")) { require flow > 0 kg/s }";
+    let b = "pub part Inducer(flow: MassFlow = 42 kg/s per given(\"cycle deck // rev 5\")) { require flow > 0 kg/s }";
     let u1 = store.open("file:///inducer.arcl", 1, a);
     let u2 = store.change("file:///inducer.arcl", 2, b);
     assert!(u2.is_ok());
@@ -196,20 +192,19 @@ fn symbol_index_covers_real_machines_and_all_decl_kinds() {
     assert!(top.iter().any(|s| s.name == "PumpWall" && s.kind == SymbolKind::Type));
     assert!(
         top.iter()
-            .any(|s| s.name == "burst_margin_holds" && s.kind == SymbolKind::Prop)
+            .any(|s| s.name == "burst_margin_holds" && s.kind == SymbolKind::Test)
     );
     assert!(
         top.iter()
-            .any(|s| s.name == "LoxTurbopumpSpec" && s.kind == SymbolKind::Spec)
+            .any(|s| s.name == "LoxTurbopumpSpec" && s.kind == SymbolKind::Part)
     );
     assert!(top.iter().any(|s| s.kind == SymbolKind::Test));
 
-    let decls_src = r#"arcl 0.1.0
-pub port FuelDuct { flow: MassFlow, temp: Temp }
+    let decls_src = r#"pub port FuelDuct { flow: MassFlow, temp: Temp }
 pub trait CryoEnv { temp: Temp }
 pub layer LoxSeaLevel: CryoEnv { temp = 90.19 K }
 pub fn tip_speed(d: Length, omega: AngularVelocity) -> Velocity { 0.5 * d * omega }
-pub invariant positive_flow(flow: MassFlow) per "NASA-STD-5012B:2019#4.2" { flow > 0 kg/s }
+pub fn positive_flow(flow: MassFlow) -> Bool per "NASA-STD-5012B:2019#4.2" { flow > 0 kg/s }
 "#;
     let _ = server.docs_mut().open("file:///decls.arcl", 1, decls_src);
     if let Ok(d_idx) = server.docs().symbols("file:///decls.arcl") {
@@ -222,7 +217,7 @@ pub invariant positive_flow(flow: MassFlow) per "NASA-STD-5012B:2019#4.2" { flow
         assert!(names_kinds.contains(&("CryoEnv", SymbolKind::Trait)));
         assert!(names_kinds.contains(&("LoxSeaLevel", SymbolKind::Layer)));
         assert!(names_kinds.contains(&("tip_speed", SymbolKind::Fn)));
-        assert!(names_kinds.contains(&("positive_flow", SymbolKind::Invariant)));
+        assert!(names_kinds.contains(&("positive_flow", SymbolKind::Fn)));
     } else {
         fail_test("decls symbols missing");
     }
@@ -273,60 +268,59 @@ fn hover_at_exact_line_col_returns_signature_ports_and_provenance() {
 fn context_aware_completions_for_ports_layers_members_and_keywords() {
     let mut server = LspServer::new();
     let snippet = concat!(
-        "arcl 0.1.0\n",
         "pub trait AvionicsEnv { temp: Temp }\n",
         "pub layer IpcClass3: AvionicsEnv { temp = 313 K }\n",
         "pub part BuckRegulator(v_in: Voltage = 28 V) needs { AvionicsEnv } {\n",
         "    port bus_in: Rail(v_in)\n",
         "    port rail_5v: Rail(5 V)\n",
-        "    connect \n",
+        "    join \n",
         "    provide { \n",
         "    BuckRegulator.\n",
-        "    inv\n",
+        "    req\n",
         "}\n"
     );
     let uri = "file:///pcb_complete.arcl";
     let _ = server.docs_mut().open(uri, 1, snippet);
 
-    let port_items = server.complete_at(uri, 7, 13);
+    let port_items = server.complete_at(uri, 6, 10);
     assert!(port_items.is_ok());
     if let Ok(list) = port_items {
         assert!(list.iter().any(|i| i.label == "bus_in"));
         assert!(list.iter().any(|i| i.label == "rail_5v"));
     }
 
-    let layer_items = server.complete_at(uri, 8, 15);
+    let layer_items = server.complete_at(uri, 7, 15);
     assert!(layer_items.is_ok());
     if let Ok(list) = layer_items {
         assert!(list.iter().any(|i| i.label == "IpcClass3"));
         assert!(list.iter().any(|i| i.label == "AvionicsEnv"));
     }
 
-    let member_items = server.complete_at(uri, 9, 19);
+    let member_items = server.complete_at(uri, 8, 19);
     assert!(member_items.is_ok());
     if let Ok(list) = member_items {
         assert!(list.iter().any(|i| i.label == "bus_in"));
         assert!(list.iter().any(|i| i.label == "v_in"));
     }
 
-    let kw_items = server.complete_at(uri, 10, 8);
+    let kw_items = server.complete_at(uri, 9, 8);
     assert!(kw_items.is_ok());
     if let Ok(list) = kw_items {
-        assert!(list.iter().any(|i| i.label == "invariant"));
+        assert!(list.iter().any(|i| i.label == "require"));
     }
 }
 
 #[test]
 fn formatting_round_trips_turbopump_and_flight_pcb() {
     let mut server = LspServer::new();
-    let messy = "arcl 0.1.0\npub   part  Inducer( flow:MassFlow=42 kg/s ){port suction:Duct(0.45 MPa,flow,90 K)   invariant flow>=38 kg/s}";
+    let messy = "pub   part  Inducer( flow:MassFlow=42 kg/s ){port suction:Duct(0.45 MPa,flow,90 K)   require flow>=38 kg/s}";
     let _ = server.docs_mut().open("file:///messy.arcl", 1, messy);
     let formatted = server.format_document("file:///messy.arcl");
     assert!(formatted.is_ok());
     if let Ok(text) = formatted {
         assert!(text.contains("pub part Inducer("));
         assert!(text.contains("    port suction: Duct("));
-        assert!(text.contains("    invariant flow >= 38 kg/s"));
+        assert!(text.contains("    require flow >= 38 kg/s"));
     }
 
     let _ = server.docs_mut().open(TURBOPUMP_URI, 1, TURBOPUMP_SRC);

@@ -26,6 +26,10 @@ pub enum TypeExpr {
     Unit {
         span: Span,
     },
+    Measure {
+        value: Box<Expr>,
+        span: Span,
+    },
     Error {
         span: Span,
     },
@@ -39,6 +43,7 @@ impl TypeExpr {
             | Self::Fn { span, .. }
             | Self::Tuple { span, .. }
             | Self::Unit { span }
+            | Self::Measure { span, .. }
             | Self::Error { span } => *span,
         }
     }
@@ -106,12 +111,6 @@ pub enum BinaryOp {
     Mul,
     Div,
     Pow,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QuantifierKind {
-    Forall,
-    Exists,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -246,11 +245,6 @@ pub enum Expr {
         lower: Box<Expr>,
         span: Span,
     },
-    Cast {
-        expr: Box<Expr>,
-        target_unit: UnitExpr,
-        span: Span,
-    },
     Anchor {
         target: Box<Expr>,
         anchor: String,
@@ -360,14 +354,6 @@ pub enum Expr {
         body: Box<Expr>,
         span: Span,
     },
-    Quantifier {
-        kind: QuantifierKind,
-        var: String,
-        iter: Box<Expr>,
-        filter: Option<Box<Expr>>,
-        body: Box<Expr>,
-        span: Span,
-    },
     Lambda {
         params: Vec<LambdaParam>,
         body: Box<Expr>,
@@ -408,7 +394,6 @@ impl Expr {
             | Self::Fit { span, .. }
             | Self::Tolerance { span, .. }
             | Self::AsymTolerance { span, .. }
-            | Self::Cast { span, .. }
             | Self::Anchor { span, .. }
             | Self::Range { span, .. }
             | Self::Bool { span, .. }
@@ -431,7 +416,6 @@ impl Expr {
             | Self::If { span, .. }
             | Self::Match { span, .. }
             | Self::For { span, .. }
-            | Self::Quantifier { span, .. }
             | Self::Lambda { span, .. }
             | Self::Origin { span, .. }
             | Self::Placed { span, .. }

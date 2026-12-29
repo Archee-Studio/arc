@@ -9,9 +9,7 @@ use arc_compiler::eval::{
 use arc_compiler::syntax::{format_file, parse};
 use arc_kernel::units::Dims;
 
-const SLIDER_CRANK_SRC: &str = r#"arcl 0.1.0
-
-pub part SliderCrank() {
+const SLIDER_CRANK_SRC: &str = r#"pub part SliderCrank() {
     let crank_radius = 45 mm
     let rod_length = 150 mm
     let stroke = 2 * crank_radius
@@ -39,13 +37,11 @@ pub part SliderCrank() {
         range = [0, 90] mm
         speed_limit = 18 m/s
     }
-    invariant stroke == 90 mm, "stroke equals twice crank radius"
+    require stroke == 90 mm, "stroke equals twice crank radius"
 }
 "#;
 
-const TWO_STAGE_GEAR_SRC: &str = r#"arcl 0.1.0
-
-pub part Gearbox() {
+const TWO_STAGE_GEAR_SRC: &str = r#"pub part Gearbox() {
     let mat_steel = material(grade: "C45", finish: "machined")
     let mat_bronze = material(grade: "CuSn10P", finish: "machined")
     let mat_iron = material(grade: "GX15", finish: "cast")
@@ -74,7 +70,7 @@ pub part Gearbox() {
         ratio = -45 / 18
         speed_limit = 240 rpm
     }
-    invariant true, "gearbox valid"
+    require true, "gearbox valid"
 }
 "#;
 
@@ -242,8 +238,7 @@ fn two_stage_gear_mesh_rational_ratios_and_materials() {
 
 #[test]
 fn si8_rejects_wrong_units_on_joint_limits_and_solids() {
-    let bad_revolute_range = r#"arcl 0.1.0
-pub part BadRev() {
+    let bad_revolute_range = r#"pub part BadRev() {
     join arm on base {
         kind = "revolute"
         axis = [0, 0, 1]
@@ -261,8 +256,7 @@ pub part BadRev() {
         })
     ));
 
-    let bad_prismatic_range = r#"arcl 0.1.0
-pub part BadPrism() {
+    let bad_prismatic_range = r#"pub part BadPrism() {
     join piston on bore {
         kind = "prismatic"
         axis = [0, 1, 0]
@@ -280,8 +274,7 @@ pub part BadPrism() {
         })
     ));
 
-    let bad_torque = r#"arcl 0.1.0
-pub part BadTorque() {
+    let bad_torque = r#"pub part BadTorque() {
     join crank on block {
         kind = "revolute"
         torque_limit = 50 mm
@@ -298,8 +291,7 @@ pub part BadTorque() {
         })
     ));
 
-    let bad_rev_speed = r#"arcl 0.1.0
-pub part BadRevSpeed() {
+    let bad_rev_speed = r#"pub part BadRevSpeed() {
     join crank on block {
         kind = "revolute"
         speed_limit = 10 m/s
@@ -316,8 +308,7 @@ pub part BadRevSpeed() {
         })
     ));
 
-    let bad_solid_angle = r#"arcl 0.1.0
-pub part BadSolid() {
+    let bad_solid_angle = r#"pub part BadSolid() {
     let body = revolve(profile: [[0, 0], [10, 0]] mm, axis: [0, 0, 1], angle: 10 mm)
 }
 "#;
@@ -331,8 +322,7 @@ pub part BadSolid() {
         })
     ));
 
-    let bad_kind = r#"arcl 0.1.0
-pub part BadKind() {
+    let bad_kind = r#"pub part BadKind() {
     join a on b {
         kind = "telekinetic"
     }
@@ -343,8 +333,7 @@ pub part BadKind() {
         Err(CheckError::TypeMismatch { .. })
     ));
 
-    let bad_axis = r#"arcl 0.1.0
-pub part BadAxis() {
+    let bad_axis = r#"pub part BadAxis() {
     join a on b {
         kind = "revolute"
         axis = [0, 1]

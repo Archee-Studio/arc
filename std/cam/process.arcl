@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 /// Cutting tool geometry family for subtractive CNC machining operations.
 pub enum ToolKind {
     EndMill,
@@ -18,11 +16,11 @@ pub part CuttingTool(
     youngs_modulus: Pressure = 600 GPa,
 ) {
     slenderness: Ratio = tool_slenderness(stickout, diameter)
-    invariant diameter > 0 mm, "tool diameter must be positive"
-    invariant flutes >= 1, "tool must have at least one flute"
-    invariant stickout > 0 mm, "tool stickout must be positive"
-    invariant youngs_modulus > 0 Pa, "tool Young's modulus must be positive"
-    invariant slenderness > 0, "tool slenderness ratio must be positive"
+    require diameter > 0 mm, "tool diameter must be positive"
+    require flutes >= 1, "tool must have at least one flute"
+    require stickout > 0 mm, "tool stickout must be positive"
+    require youngs_modulus > 0 Pa, "tool Young's modulus must be positive"
+    require slenderness > 0, "tool slenderness ratio must be positive"
 }
 
 /// Milling pass cutting parameters with derived spindle speed, feed velocity, and cutting power.
@@ -37,30 +35,30 @@ pub part MillingPass(
     omega: AngularVelocity = spindle_omega(surface_speed, tool.diameter)
     feed_rate: Velocity = feed_velocity(tool.flutes, chip_load, omega)
     power: Power = cutting_power(axial_depth, radial_width, feed_rate, specific_cutting_energy)
-    invariant surface_speed > 0 m/s, "surface cutting speed must be positive"
-    invariant chip_load > 0 mm, "chip load per tooth must be positive"
-    invariant axial_depth > 0 mm, "axial depth of cut must be positive"
-    invariant radial_width > 0 mm && radial_width <= tool.diameter, "radial width of cut must be positive and within tool diameter"
-    invariant specific_cutting_energy > 0 Pa, "specific cutting energy must be positive"
-    invariant omega > 0 rad/s, "spindle angular velocity must be positive"
-    invariant feed_rate > 0 m/s, "table feed velocity must be positive"
-    invariant power > 0 W, "cutting power must be positive"
+    require surface_speed > 0 m/s, "surface cutting speed must be positive"
+    require chip_load > 0 mm, "chip load per tooth must be positive"
+    require axial_depth > 0 mm, "axial depth of cut must be positive"
+    require radial_width > 0 mm && radial_width <= tool.diameter, "radial width of cut must be positive and within tool diameter"
+    require specific_cutting_energy > 0 Pa, "specific cutting energy must be positive"
+    require omega > 0 rad/s, "spindle angular velocity must be positive"
+    require feed_rate > 0 m/s, "table feed velocity must be positive"
+    require power > 0 W, "cutting power must be positive"
 }
 
 /// Spindle angular velocity from surface cutting speed and tool diameter: omega = 2 * V_c / D * (1 rad).
 pub fn spindle_omega(surface_speed: Velocity, diameter: Length) -> AngularVelocity
-  requires surface_speed > 0 m/s, "surface speed must be positive"
-  requires diameter > 0 mm, "tool diameter must be positive"
-  ensures result > 0 rad/s {
+  require surface_speed > 0 m/s, "surface speed must be positive"
+  require diameter > 0 mm, "tool diameter must be positive"
+  require result > 0 rad/s {
     2 * surface_speed / diameter * (1 rad)
 }
 
 /// Linear table feed velocity from flute count, chip load per tooth, and spindle angular velocity.
 pub fn feed_velocity(flutes: Count, chip_load: Length, omega: AngularVelocity) -> Velocity
-  requires flutes >= 1, "flute count must be at least 1"
-  requires chip_load > 0 mm, "chip load must be positive"
-  requires omega > 0 rad/s, "spindle angular velocity must be positive"
-  ensures result > 0 m/s {
+  require flutes >= 1, "flute count must be at least 1"
+  require chip_load > 0 mm, "chip load must be positive"
+  require omega > 0 rad/s, "spindle angular velocity must be positive"
+  require result > 0 m/s {
     flutes * chip_load * omega / (2 * pi * (1 rad))
 }
 
@@ -71,19 +69,19 @@ pub fn cutting_power(
     feed: Velocity,
     specific_energy: Pressure,
 ) -> Power
-  requires axial_depth > 0 mm, "axial depth must be positive"
-  requires radial_width > 0 mm, "radial width must be positive"
-  requires feed > 0 m/s, "feed velocity must be positive"
-  requires specific_energy > 0 Pa, "specific cutting energy must be positive"
-  ensures result > 0 W {
+  require axial_depth > 0 mm, "axial depth must be positive"
+  require radial_width > 0 mm, "radial width must be positive"
+  require feed > 0 m/s, "feed velocity must be positive"
+  require specific_energy > 0 Pa, "specific cutting energy must be positive"
+  require result > 0 W {
     axial_depth * radial_width * feed * specific_energy
 }
 
 /// Tool overhang slenderness ratio L / D governing bending stiffness and chatter margin.
 pub fn tool_slenderness(stickout: Length, diameter: Length) -> Ratio
-  requires stickout > 0 mm, "tool stickout must be positive"
-  requires diameter > 0 mm, "tool diameter must be positive"
-  ensures result > 0 {
+  require stickout > 0 mm, "tool stickout must be positive"
+  require diameter > 0 mm, "tool diameter must be positive"
+  require result > 0 {
     stickout / diameter
 }
 
@@ -94,16 +92,16 @@ pub fn tool_tip_deflection(
     diameter: Length,
     youngs_modulus: Pressure,
 ) -> Length
-  requires cutting_force >= 0 N, "cutting force must be non-negative"
-  requires stickout > 0 mm, "tool stickout must be positive"
-  requires diameter > 0 mm, "tool diameter must be positive"
-  requires youngs_modulus > 0 Pa, "tool Young's modulus must be positive"
-  ensures result >= 0 mm {
+  require cutting_force >= 0 N, "cutting force must be non-negative"
+  require stickout > 0 mm, "tool stickout must be positive"
+  require diameter > 0 mm, "tool diameter must be positive"
+  require youngs_modulus > 0 Pa, "tool Young's modulus must be positive"
+  require result >= 0 mm {
     64 * cutting_force * (stickout ^ 3) / (3 * pi * youngs_modulus * (diameter ^ 4))
 }
 
 /// Chatter stability guard ensuring tool overhang slenderness stays within the allowed L/D limit.
-pub invariant chatter_slenderness_ok(stickout: Length, diameter: Length, max_ratio: Ratio) {
+pub fn chatter_slenderness_ok(stickout: Length, diameter: Length, max_ratio: Ratio) -> Bool {
     stickout > 0 mm && diameter > 0 mm && max_ratio > 0 && tool_slenderness(stickout, diameter) <= max_ratio
 }
 
@@ -111,9 +109,9 @@ test "machining tool, milling pass, and cutting physics laws" {
     let tool = CuttingTool(kind: .EndMill, diameter: 10 mm, flutes: 4, stickout: 30 mm, youngs_modulus: 600 GPa)
     let pass = MillingPass(tool: tool, surface_speed: 180 m/min, chip_load: 0.05 mm, axial_depth: 2 mm, radial_width: 5 mm, specific_cutting_energy: 800 MPa)
     let defl = tool_tip_deflection(100 N, tool.stickout, tool.diameter, tool.youngs_modulus)
-    invariant tool.slenderness == 3, "30 mm stickout on 10 mm diameter has L/D = 3"
-    invariant abs(pass.omega - 600 rad/s) < 0.001 rad/s, "180 m/min on 10 mm tool runs at 600 rad/s"
-    invariant pass.feed_rate > 0.019 m/s && pass.feed_rate < 0.0192 m/s, "4-flute 0.05 mm chip load feed near 19.1 mm/s"
-    invariant pass.power > 152 W && pass.power < 154 W, "milling pass cutting power near 152.8 W"
-    invariant defl > 0.003 mm && defl < 0.0032 mm, "100 N tip load deflects 10 mm carbide endmill near 3.06 um"
+    require tool.slenderness == 3, "30 mm stickout on 10 mm diameter has L/D = 3"
+    require abs(pass.omega - 600 rad/s) < 0.001 rad/s, "180 m/min on 10 mm tool runs at 600 rad/s"
+    require pass.feed_rate > 0.019 m/s && pass.feed_rate < 0.0192 m/s, "4-flute 0.05 mm chip load feed near 19.1 mm/s"
+    require pass.power > 152 W && pass.power < 154 W, "milling pass cutting power near 152.8 W"
+    require defl > 0.003 mm && defl < 0.0032 mm, "100 N tip load deflects 10 mm carbide endmill near 3.06 um"
 }

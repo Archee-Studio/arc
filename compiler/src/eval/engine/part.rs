@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::syntax::{Expr, JoinOption, Origin, PartDecl, PartMember, Pattern};
+use crate::syntax::{Expr, JoinKind, JoinOption, Origin, PartDecl, PartMember, Pattern};
 
 use crate::eval::env::Scope;
 use crate::eval::error::EvalError;
@@ -37,6 +37,7 @@ pub(crate) fn eval_part_instance(
             max_depth: evaluator.config.max_depth,
         });
     }
+    evaluator.meet_needs(caller, home, &decl.name, decl.needs.as_ref())?;
     let mut scope = caller.child_call(home, path.clone(), depth);
     let mut arg_iter = args.into_iter();
     for param in &decl.params {
@@ -122,7 +123,7 @@ pub(crate) fn eval_part_instance(
         }
     }
 
-    let joins = eval_joins(evaluator, &mut scope, &decl.members)?;
+    let joins = eval_joins(evaluator, &mut scope, &decl.members, &decl.members)?;
     let topo_id = derive_part_topo_id(&path, &decl.name)?;
 
     Ok(EvaluatedPart {
@@ -179,17 +180,69 @@ fn eval_join_options(
     Ok(out)
 }
 
+fn declares_port(members: &[PartMember], wanted: &str) -> bool {
+    members.iter().any(|member| match member {
+        PartMember::Attributed { member, .. } => {
+            declares_port(core::slice::from_ref(member.as_ref()), wanted)
+        }
+        PartMember::Port { name, .. } => name == wanted,
+        PartMember::If {
+            then_members,
+            else_members,
+            ..
+        } => declares_port(then_members, wanted) || declares_port(else_members, wanted),
+        _ => false,
+    })
+}
+
+fn is_port(
+    evaluator: &mut Evaluator,
+    scope: &mut Scope,
+    own: &[PartMember],
+    target: &Expr,
+) -> bool {
+    match target {
+        Expr::Ident { name, .. } => declares_port(own, name),
+        Expr::Anchor { target, .. } | Expr::Index { target, .. } => {
+            is_port(evaluator, scope, own, target)
+        }
+        Expr::Field { target, name, .. } => {
+            if matches!(target.as_ref(), Expr::SelfRef { .. }) {
+                return declares_port(own, name);
+            }
+            let Ok(Value::PartInstance(child)) = evaluator.eval_expr(scope, target) else {
+                return false;
+            };
+            evaluator
+                .find_part(scope.home, &child.part_name)
+                .is_some_and(|(_, decl)| declares_port(&decl.members, name))
+        }
+        _ => false,
+    }
+}
+
 fn eval_joins(
     evaluator: &mut Evaluator,
     scope: &mut Scope,
+    own: &[PartMember],
     members: &[PartMember],
 ) -> Result<Vec<EvaluatedJoin>, EvalError> {
     let mut out = Vec::new();
     for member in members {
         match member {
             PartMember::Attributed { member, .. } => {
-                out.extend(eval_joins(evaluator, scope, core::slice::from_ref(member))?);
+                out.extend(eval_joins(
+                    evaluator,
+                    scope,
+                    own,
+                    core::slice::from_ref(member),
+                )?);
             }
+            PartMember::Join {
+                kind: JoinKind::Chain,
+                targets,
+                ..
+            } if targets.iter().any(|one| is_port(evaluator, scope, own, one)) => {}
             PartMember::Join {
                 targets,
                 kind,
@@ -267,7 +320,7 @@ fn register_member(
         PartMember::Assign { name, value, .. } => {
             scope.insert_lazy(name.clone(), value.clone())?;
         }
-        PartMember::Invariant {
+        PartMember::Require {
             expr,
             origin,
             message,
@@ -284,16 +337,14 @@ fn register_member(
         PartMember::If { .. } => {
             pending_ifs.push(member.clone());
         }
+        PartMember::Unknown { name, .. } => {
+            if scope.locals.contains_key(name) || scope.lazy.contains_key(name) {
+                return Err(EvalError::DuplicateBinding { name: name.clone() });
+            }
+            let _ = scope.unknowns.insert(name.clone());
+        }
         PartMember::Port { .. }
-        | PartMember::Solve { .. }
-        | PartMember::Eq { .. }
-        | PartMember::Rel { .. }
-        | PartMember::Minimize { .. }
-        | PartMember::Maximize { .. }
-        | PartMember::Connect { .. }
         | PartMember::Join { .. }
-        | PartMember::Case { .. }
-        | PartMember::Sweep { .. }
         | PartMember::Expr { .. } => {}
     }
     Ok(())

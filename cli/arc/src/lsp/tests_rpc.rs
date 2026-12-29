@@ -244,7 +244,7 @@ fn utf16_positions_hover_and_incremental_edits_with_crlf_and_eof() {
     let prefix = idx.prefix_before(unicode_line, 1, pos.col);
     assert!(prefix.ends_with("pub part "));
 
-    let src = "arcl 0.1.0\r\npub part Gear(d: Length = 20 mm given \"⌀20°±0.1μm\") { let x: Length = 1 mm }\r\n";
+    let src = "pub part Gear(d: Length = 20 mm per given(\"⌀20°±0.1μm\")) { let x: Length = 1 mm }\r\n";
     let uri = "file:///unicode.arcl";
     let mut server = LspServer::new();
     let _ = server.docs_mut().open(uri, 1, src);
@@ -325,7 +325,7 @@ fn utf16_positions_hover_and_incremental_edits_with_crlf_and_eof() {
                     ("uri", JsonValue::Str(bad_uri.to_owned())),
                     ("languageId", JsonValue::Str("arcl".to_owned())),
                     ("version", JsonValue::Int(1)),
-                    ("text", JsonValue::Str("arcl 0.1.0\npub part B(x: Length = 1 mm per \"bad-ref\") {}\n".to_owned())),
+                    ("text", JsonValue::Str("pub part B(x: Length = 1 mm per \"bad-ref\") {}\n".to_owned())),
                 ]),
             )]),
         ),

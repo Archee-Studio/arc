@@ -212,7 +212,7 @@ fn norm_ref_hover(doc: &OpenDoc, cit: &PerCitation) -> HoverInfo {
             );
             HoverInfo {
                 name: canonical.clone(),
-                kind: SymbolKind::Spec,
+                kind: SymbolKind::Norm,
                 is_pub: false,
                 signature: sig,
                 docs: vec![
@@ -240,7 +240,7 @@ fn norm_ref_hover(doc: &OpenDoc, cit: &PerCitation) -> HoverInfo {
             );
             HoverInfo {
                 name: cit.raw.clone(),
-                kind: SymbolKind::Spec,
+                kind: SymbolKind::Norm,
                 is_pub: false,
                 signature: sig,
                 docs: vec![msg],

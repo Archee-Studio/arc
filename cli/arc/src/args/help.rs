@@ -9,7 +9,7 @@ pub fn help_short() -> &'static str {
         "  build, b  Compile, link, solve, and emit views (--emit LIST --focus Q)\n",
         "  diff      Compare two .arcl revisions (--strict --json)\n",
         "  link      Link .air/.arcl units, check conservation, diff ECO\n",
-        "  test, t   Run test blocks and prop property checks\n",
+        "  test, t   Run tests, those with inputs on generated values\n",
         "  prove     Run interval B&B proofs and optional Lean 4 export\n",
         "  verify    Run clash, swept-motion, assembly-order, and --fea checks\n",
         "  gate      Run 2D-paper -> 3D-solid -> verify pipeline gate (--stage S)\n",

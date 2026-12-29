@@ -3,12 +3,8 @@ use crate::syntax::span::Span;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u16)]
 pub enum TokenKind {
-    Arcl,
     Use,
-    As,
     Pub,
-    Package,
-    Workspace,
     Part,
     Port,
     Fn,
@@ -17,16 +13,8 @@ pub enum TokenKind {
     Trait,
     Layer,
     Let,
-    Solve,
-    Eq,
-    Rel,
-    Connect,
-    Invariant,
-    Prop,
-    Spec,
     Test,
-    Requires,
-    Ensures,
+    Require,
     Needs,
     Provide,
     If,
@@ -34,20 +22,10 @@ pub enum TokenKind {
     Match,
     For,
     In,
-    Where,
     SelfKw,
-    Given,
-    Measured,
-    Assumed,
     Per,
     True,
     False,
-    Unit,
-    Forall,
-    Exists,
-    Case,
-    Minimize,
-    Maximize,
     Join,
 
     Ident,
@@ -119,12 +97,8 @@ impl TokenKind {
     pub const fn is_keyword(self) -> bool {
         matches!(
             self,
-            Self::Arcl
-                | Self::Use
-                | Self::As
+                Self::Use
                 | Self::Pub
-                | Self::Package
-                | Self::Workspace
                 | Self::Part
                 | Self::Port
                 | Self::Fn
@@ -133,16 +107,8 @@ impl TokenKind {
                 | Self::Trait
                 | Self::Layer
                 | Self::Let
-                | Self::Solve
-                | Self::Eq
-                | Self::Rel
-                | Self::Connect
-                | Self::Invariant
-                | Self::Prop
-                | Self::Spec
                 | Self::Test
-                | Self::Requires
-                | Self::Ensures
+                | Self::Require
                 | Self::Needs
                 | Self::Provide
                 | Self::If
@@ -150,20 +116,10 @@ impl TokenKind {
                 | Self::Match
                 | Self::For
                 | Self::In
-                | Self::Where
                 | Self::SelfKw
-                | Self::Given
-                | Self::Measured
-                | Self::Assumed
                 | Self::Per
                 | Self::True
                 | Self::False
-                | Self::Unit
-                | Self::Forall
-                | Self::Exists
-                | Self::Case
-                | Self::Minimize
-                | Self::Maximize
                 | Self::Join
         )
     }
@@ -177,8 +133,6 @@ impl TokenKind {
             self,
             Self::Use
                 | Self::Pub
-                | Self::Package
-                | Self::Workspace
                 | Self::Part
                 | Self::Port
                 | Self::Fn
@@ -186,11 +140,7 @@ impl TokenKind {
                 | Self::Enum
                 | Self::Trait
                 | Self::Layer
-                | Self::Invariant
-                | Self::Prop
-                | Self::Spec
                 | Self::Test
-                | Self::Unit
                 | Self::At
         )
     }
@@ -200,15 +150,8 @@ impl TokenKind {
             self,
             Self::Let
                 | Self::Port
-                | Self::Solve
-                | Self::Eq
-                | Self::Rel
-                | Self::Connect
-                | Self::Invariant
+                | Self::Require
                 | Self::If
-                | Self::Case
-                | Self::Minimize
-                | Self::Maximize
                 | Self::Join
                 | Self::At
         )
@@ -216,12 +159,8 @@ impl TokenKind {
 
     pub fn lookup_keyword(text: &str) -> Option<Self> {
         match text {
-            "arcl" => Some(Self::Arcl),
             "use" => Some(Self::Use),
-            "as" => Some(Self::As),
             "pub" => Some(Self::Pub),
-            "package" => Some(Self::Package),
-            "workspace" => Some(Self::Workspace),
             "part" => Some(Self::Part),
             "port" => Some(Self::Port),
             "fn" => Some(Self::Fn),
@@ -230,16 +169,8 @@ impl TokenKind {
             "trait" => Some(Self::Trait),
             "layer" => Some(Self::Layer),
             "let" => Some(Self::Let),
-            "solve" => Some(Self::Solve),
-            "eq" => Some(Self::Eq),
-            "rel" => Some(Self::Rel),
-            "connect" => Some(Self::Connect),
-            "invariant" => Some(Self::Invariant),
-            "prop" => Some(Self::Prop),
-            "spec" => Some(Self::Spec),
             "test" => Some(Self::Test),
-            "requires" => Some(Self::Requires),
-            "ensures" => Some(Self::Ensures),
+            "require" => Some(Self::Require),
             "needs" => Some(Self::Needs),
             "provide" => Some(Self::Provide),
             "if" => Some(Self::If),
@@ -247,20 +178,10 @@ impl TokenKind {
             "match" => Some(Self::Match),
             "for" => Some(Self::For),
             "in" => Some(Self::In),
-            "where" => Some(Self::Where),
             "self" => Some(Self::SelfKw),
-            "given" => Some(Self::Given),
-            "measured" => Some(Self::Measured),
-            "assumed" => Some(Self::Assumed),
             "per" => Some(Self::Per),
             "true" => Some(Self::True),
             "false" => Some(Self::False),
-            "unit" => Some(Self::Unit),
-            "forall" => Some(Self::Forall),
-            "exists" => Some(Self::Exists),
-            "case" => Some(Self::Case),
-            "minimize" => Some(Self::Minimize),
-            "maximize" => Some(Self::Maximize),
             "join" => Some(Self::Join),
             _ => None,
         }
@@ -268,12 +189,8 @@ impl TokenKind {
 
     pub const fn as_u16(self) -> u16 {
         match self {
-            Self::Arcl => 1,
             Self::Use => 2,
-            Self::As => 3,
             Self::Pub => 4,
-            Self::Package => 5,
-            Self::Workspace => 6,
             Self::Part => 7,
             Self::Port => 8,
             Self::Fn => 9,
@@ -282,16 +199,8 @@ impl TokenKind {
             Self::Trait => 12,
             Self::Layer => 13,
             Self::Let => 14,
-            Self::Solve => 15,
-            Self::Eq => 16,
-            Self::Rel => 17,
-            Self::Connect => 18,
-            Self::Invariant => 19,
-            Self::Prop => 20,
-            Self::Spec => 21,
             Self::Test => 22,
-            Self::Requires => 23,
-            Self::Ensures => 24,
+            Self::Require => 23,
             Self::Needs => 25,
             Self::Provide => 26,
             Self::If => 27,
@@ -299,20 +208,10 @@ impl TokenKind {
             Self::Match => 29,
             Self::For => 30,
             Self::In => 31,
-            Self::Where => 32,
             Self::SelfKw => 33,
-            Self::Given => 34,
-            Self::Measured => 35,
-            Self::Assumed => 36,
             Self::Per => 37,
             Self::True => 38,
             Self::False => 39,
-            Self::Unit => 40,
-            Self::Forall => 41,
-            Self::Exists => 42,
-            Self::Case => 43,
-            Self::Minimize => 44,
-            Self::Maximize => 45,
             Self::Join => 93,
             Self::Ident => 46,
             Self::Int => 47,
@@ -367,12 +266,8 @@ impl TokenKind {
 
     pub const fn describe(self) -> &'static str {
         match self {
-            Self::Arcl => "`arcl`",
             Self::Use => "`use`",
-            Self::As => "`as`",
             Self::Pub => "`pub`",
-            Self::Package => "`package`",
-            Self::Workspace => "`workspace`",
             Self::Part => "`part`",
             Self::Port => "`port`",
             Self::Fn => "`fn`",
@@ -381,16 +276,8 @@ impl TokenKind {
             Self::Trait => "`trait`",
             Self::Layer => "`layer`",
             Self::Let => "`let`",
-            Self::Solve => "`solve`",
-            Self::Eq => "`eq`",
-            Self::Rel => "`rel`",
-            Self::Connect => "`connect`",
-            Self::Invariant => "`invariant`",
-            Self::Prop => "`prop`",
-            Self::Spec => "`spec`",
             Self::Test => "`test`",
-            Self::Requires => "`requires`",
-            Self::Ensures => "`ensures`",
+            Self::Require => "`require`",
             Self::Needs => "`needs`",
             Self::Provide => "`provide`",
             Self::If => "`if`",
@@ -398,20 +285,10 @@ impl TokenKind {
             Self::Match => "`match`",
             Self::For => "`for`",
             Self::In => "`in`",
-            Self::Where => "`where`",
             Self::SelfKw => "`self`",
-            Self::Given => "`given`",
-            Self::Measured => "`measured`",
-            Self::Assumed => "`assumed`",
             Self::Per => "`per`",
             Self::True => "`true`",
             Self::False => "`false`",
-            Self::Unit => "`unit`",
-            Self::Forall => "`forall`",
-            Self::Exists => "`exists`",
-            Self::Case => "`case`",
-            Self::Minimize => "`minimize`",
-            Self::Maximize => "`maximize`",
             Self::Join => "`join`",
             Self::Ident => "identifier",
             Self::Int => "integer literal",

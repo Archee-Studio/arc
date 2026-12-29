@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 pub enum ToleranceMode {
     WorstCase,
     Rss3Sigma,
@@ -61,31 +59,31 @@ pub trait StandardBridge {
     fn bridge_note(feature: Text) -> Text
 }
 
-pub fn worst_case_span(upper: Length, lower: Length) -> Length requires upper >= lower, "upper limit must be at least lower limit" ensures result >= 0 m { upper - lower }
+pub fn worst_case_span(upper: Length, lower: Length) -> Length require upper >= lower, "upper limit must be at least lower limit" require result >= 0 m { upper - lower }
 
-pub fn rss_stackup_2(t1: Length, t2: Length) -> Length requires t1 >= 0 m, "first tolerance must be non-negative" requires t2 >= 0 m, "second tolerance must be non-negative" ensures result >= 0 m { sqrt(t1 ^ 2 + t2 ^ 2) }
+pub fn rss_stackup_2(t1: Length, t2: Length) -> Length require t1 >= 0 m, "first tolerance must be non-negative" require t2 >= 0 m, "second tolerance must be non-negative" require result >= 0 m { sqrt(t1 ^ 2 + t2 ^ 2) }
 
-pub fn mmc_bonus(actual_size: Length, mmc_size: Length) -> Length requires actual_size >= 0 m, "actual feature size must be non-negative" requires mmc_size >= 0 m, "MMC size must be non-negative" ensures result >= 0 m { if actual_size >= mmc_size { actual_size - mmc_size } else { 0 m } }
+pub fn mmc_bonus(actual_size: Length, mmc_size: Length) -> Length require actual_size >= 0 m, "actual feature size must be non-negative" require mmc_size >= 0 m, "MMC size must be non-negative" require result >= 0 m { if actual_size >= mmc_size { actual_size - mmc_size } else { 0 m } }
 
-pub fn mmc_bonus_shaft(actual_size: Length, mmc_size: Length) -> Length requires actual_size >= 0 m, "actual shaft size must be non-negative" requires mmc_size >= 0 m, "MMC shaft size must be non-negative" ensures result >= 0 m { if mmc_size >= actual_size { mmc_size - actual_size } else { 0 m } }
+pub fn mmc_bonus_shaft(actual_size: Length, mmc_size: Length) -> Length require actual_size >= 0 m, "actual shaft size must be non-negative" require mmc_size >= 0 m, "MMC shaft size must be non-negative" require result >= 0 m { if mmc_size >= actual_size { mmc_size - actual_size } else { 0 m } }
 
-pub fn effective_tol(base_tol: Length, bonus: Length) -> Length requires base_tol >= 0 m, "base tolerance must be non-negative" requires bonus >= 0 m, "bonus tolerance must be non-negative" ensures result >= base_tol { base_tol + bonus }
+pub fn effective_tol(base_tol: Length, bonus: Length) -> Length require base_tol >= 0 m, "base tolerance must be non-negative" require bonus >= 0 m, "bonus tolerance must be non-negative" require result >= base_tol { base_tol + bonus }
 
-pub fn classify_fit(min_clearance: Length, max_clearance: Length) -> FitCategory requires max_clearance >= min_clearance, "max clearance must be at least min clearance" { if min_clearance >= 0 m { .Clearance } else if max_clearance <= 0 m { .Interference } else { .Transition } }
+pub fn classify_fit(min_clearance: Length, max_clearance: Length) -> FitCategory require max_clearance >= min_clearance, "max clearance must be at least min clearance" { if min_clearance >= 0 m { .Clearance } else if max_clearance <= 0 m { .Interference } else { .Transition } }
 
-pub prop effective_tol_at_least_base(base: Length in 0 mm..2 mm, bonus: Length in 0 mm..1 mm) { effective_tol(base, bonus) >= base }
+test "effective_tol_at_least_base" (base: Length in 0 mm..2 mm, bonus: Length in 0 mm..1 mm) { effective_tol(base, bonus) >= base }
 
-pub prop mmc_bonus_non_negative(actual_size: Length in 1 mm..120 mm, mmc_size: Length in 1 mm..120 mm) { mmc_bonus(actual_size, mmc_size) >= 0 m }
+test "mmc_bonus_non_negative" (actual_size: Length in 1 mm..120 mm, mmc_size: Length in 1 mm..120 mm) { mmc_bonus(actual_size, mmc_size) >= 0 m }
 
-pub prop worst_case_span_non_negative(lower: Length in 1 mm..100 mm, delta: Length in 0 mm..5 mm) { worst_case_span(lower + delta, lower) >= 0 m }
+test "worst_case_span_non_negative" (lower: Length in 1 mm..100 mm, delta: Length in 0 mm..5 mm) { worst_case_span(lower + delta, lower) >= 0 m }
 
 test "tolerance stackup, bonus, and fit classification" {
-    invariant abs(worst_case_span(25 mm, 20 mm) - 5 mm) < 1e-6 mm, "worst-case span equals upper minus lower"
-    invariant abs(rss_stackup_2(3 mm, 4 mm) - 5 mm) < 1e-6 mm, "RSS stackup of 3 mm and 4 mm equals 5 mm"
-    invariant abs(mmc_bonus(22 mm, 20 mm) - 2 mm) < 1e-6 mm && mmc_bonus(19 mm, 20 mm) == 0 mm, "hole MMC bonus is non-negative"
-    invariant abs(mmc_bonus_shaft(18 mm, 20 mm) - 2 mm) < 1e-6 mm && mmc_bonus_shaft(21 mm, 20 mm) == 0 mm, "shaft MMC bonus is non-negative"
-    invariant abs(effective_tol(1 mm, mmc_bonus(22 mm, 20 mm)) - 3 mm) < 1e-6 mm, "effective tolerance adds bonus"
-    invariant classify_fit(1 mm, 3 mm) == .Clearance, "positive min clearance is clearance fit"
-    invariant classify_fit(-1 mm, 2 mm) == .Transition, "straddling zero is transition fit"
-    invariant classify_fit(-3 mm, -1 mm) == .Interference, "non-positive max clearance is interference fit"
+    require abs(worst_case_span(25 mm, 20 mm) - 5 mm) < 1e-6 mm, "worst-case span equals upper minus lower"
+    require abs(rss_stackup_2(3 mm, 4 mm) - 5 mm) < 1e-6 mm, "RSS stackup of 3 mm and 4 mm equals 5 mm"
+    require abs(mmc_bonus(22 mm, 20 mm) - 2 mm) < 1e-6 mm && mmc_bonus(19 mm, 20 mm) == 0 mm, "hole MMC bonus is non-negative"
+    require abs(mmc_bonus_shaft(18 mm, 20 mm) - 2 mm) < 1e-6 mm && mmc_bonus_shaft(21 mm, 20 mm) == 0 mm, "shaft MMC bonus is non-negative"
+    require abs(effective_tol(1 mm, mmc_bonus(22 mm, 20 mm)) - 3 mm) < 1e-6 mm, "effective tolerance adds bonus"
+    require classify_fit(1 mm, 3 mm) == .Clearance, "positive min clearance is clearance fit"
+    require classify_fit(-1 mm, 2 mm) == .Transition, "straddling zero is transition fit"
+    require classify_fit(-3 mm, -1 mm) == .Interference, "non-positive max clearance is interference fit"
 }

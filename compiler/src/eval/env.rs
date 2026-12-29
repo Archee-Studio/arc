@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax::{
-    EnumDecl, Expr, File, FnDecl, InvariantDecl, ItemKind, LayerBinding, LayerDecl, PartDecl,
-    UnitDecl,
+    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl,
 };
 
 use crate::eval::error::EvalError;
@@ -27,6 +26,7 @@ impl Default for EvalConfig {
 
 #[derive(Debug, Clone)]
 pub struct LayerEntry {
+    pub offers: String,
     pub values: BTreeMap<String, Expr>,
     pub methods: BTreeMap<String, FnDecl>,
 }
@@ -39,8 +39,7 @@ pub struct ProgramEnv {
     pub fns: BTreeMap<String, FnDecl>,
     pub layers: BTreeMap<String, LayerEntry>,
     pub enums: BTreeMap<String, EnumDecl>,
-    pub invariants: BTreeMap<String, InvariantDecl>,
-    pub units: BTreeMap<String, UnitDecl>,
+    pub traits: BTreeSet<String>,
 }
 
 impl ProgramEnv {
@@ -49,8 +48,7 @@ impl ProgramEnv {
         let mut fns = BTreeMap::new();
         let mut layers = BTreeMap::new();
         let mut enums = BTreeMap::new();
-        let mut invariants = BTreeMap::new();
-        let mut units = BTreeMap::new();
+        let mut traits = BTreeSet::new();
 
         for item in &file.items {
             match &item.kind {
@@ -64,23 +62,18 @@ impl ProgramEnv {
                     let entry = build_layer_entry(decl);
                     let _ = layers.insert(decl.name.clone(), entry);
                 }
+                ItemKind::Trait(decl) => {
+                    let _ = traits.insert(decl.name.clone());
+                }
                 ItemKind::Enum(decl) => {
                     let _ = enums.insert(decl.name.clone(), decl.clone());
-                }
-                ItemKind::Invariant(decl) => {
-                    let _ = invariants.insert(decl.name.clone(), decl.clone());
-                }
-                ItemKind::Unit(decl) => {
-                    let _ = units.insert(decl.name.clone(), decl.clone());
                 }
                 ItemKind::Use(_)
                 | ItemKind::Package(_)
                 | ItemKind::Workspace(_)
                 | ItemKind::Port(_)
                 | ItemKind::Type(_)
-                | ItemKind::Trait(_)
-                | ItemKind::Prop(_)
-                | ItemKind::Spec(_)
+
                 | ItemKind::Test(_) => {}
             }
         }
@@ -92,8 +85,7 @@ impl ProgramEnv {
             fns,
             layers,
             enums,
-            invariants,
-            units,
+            traits,
         }
     }
 }
@@ -111,7 +103,11 @@ fn build_layer_entry(decl: &LayerDecl) -> LayerEntry {
             }
         }
     }
-    LayerEntry { values, methods }
+    LayerEntry {
+        offers: decl.trait_path.segments.last().cloned().unwrap_or_default(),
+        values,
+        methods,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,6 +124,8 @@ pub struct Scope {
     pub memo: BTreeMap<String, Value>,
     pub visiting: BTreeSet<String>,
     pub active_layers: Vec<LayerRef>,
+    pub given_layers: usize,
+    pub unknowns: BTreeSet<String>,
     pub path: String,
     pub depth: usize,
     pub next_child_hint: Option<String>,
@@ -143,6 +141,8 @@ impl Scope {
             memo: BTreeMap::new(),
             visiting: BTreeSet::new(),
             active_layers: Vec::new(),
+            given_layers: 0,
+            unknowns: BTreeSet::new(),
             path,
             depth: 0,
             next_child_hint: None,
@@ -158,6 +158,8 @@ impl Scope {
             memo: BTreeMap::new(),
             visiting: BTreeSet::new(),
             active_layers: self.active_layers.clone(),
+            given_layers: self.active_layers.len(),
+            unknowns: BTreeSet::new(),
             path,
             depth,
             next_child_hint: None,

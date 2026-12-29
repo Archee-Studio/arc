@@ -1,6 +1,5 @@
 use crate::syntax::ast::{
-    InvariantDecl, LayerBinding, LayerDecl, PropDecl, PropParam, SpecDecl, SpecInvariant, TestDecl,
-    TraitDecl, TraitField,
+    LayerBinding, LayerDecl, TestDecl, TestParam, TraitDecl, TraitField,
 };
 use crate::syntax::green::SyntaxKind;
 use crate::syntax::parser::Parser;
@@ -12,6 +11,7 @@ impl Parser<'_> {
         let kw = self.bump();
         let (name, _) = self.expect_ident().unwrap_or_default();
         let type_params = self.parse_type_params();
+        let origin = self.parse_origin_opt();
         let mut fields = Vec::new();
         let mut end = kw.span;
         if self.expect(TokenKind::LBrace).is_some() {
@@ -86,6 +86,7 @@ impl Parser<'_> {
         TraitDecl {
             name,
             type_params,
+            origin,
             fields,
             span: kw.span.join(end),
         }
@@ -97,6 +98,7 @@ impl Parser<'_> {
         let (name, _) = self.expect_ident().unwrap_or_default();
         let _ = self.expect(TokenKind::Colon);
         let trait_path = self.parse_path();
+        let origin = self.parse_origin_opt();
         let mut bindings = Vec::new();
         let mut end = trait_path.span;
         if self.expect(TokenKind::LBrace).is_some() {
@@ -120,7 +122,7 @@ impl Parser<'_> {
                             self.peek_token().span,
                         );
                     }
-                    let value = self.parse_expr(true);
+                    let value = self.parse_sourced_expr();
                     let b_end = value.span();
                     bindings.push(LayerBinding::Value {
                         name: bname,
@@ -142,145 +144,55 @@ impl Parser<'_> {
         LayerDecl {
             name,
             trait_path,
+            origin,
             bindings,
             span: kw.span.join(end),
         }
     }
 
-    pub(crate) fn parse_invariant_decl(&mut self) -> InvariantDecl {
-        self.start_node(SyntaxKind::InvariantDecl);
-        let kw = self.bump();
-        let (name, _) = self.expect_ident().unwrap_or_default();
-        let params = self.parse_param_list();
-        let origin = self.parse_origin_opt();
-        let body = self.parse_block_expr();
-        let end = body.span();
-        self.green.finish_node();
-        InvariantDecl {
-            name,
-            params,
-            origin,
-            body,
-            span: kw.span.join(end),
-        }
-    }
-
-    pub(crate) fn parse_prop_decl(&mut self) -> PropDecl {
-        self.start_node(SyntaxKind::PropDecl);
-        let kw = self.bump();
-        let (name, _) = self.expect_ident().unwrap_or_default();
+    fn parse_test_params(&mut self) -> Vec<TestParam> {
         let mut params = Vec::new();
+        if !self.at(TokenKind::LParen) {
+            return params;
+        }
         self.start_node(SyntaxKind::ParamList);
-        if self.expect(TokenKind::LParen).is_some() {
-            while !self.at(TokenKind::RParen) && !self.at(TokenKind::Eof) {
-                self.start_node(SyntaxKind::PropParam);
-                let (pname, p_start) = self.expect_ident().unwrap_or_default();
-                let _ = self.expect(TokenKind::Colon);
-                let ty = self.parse_type_expr();
-                let mut p_end = ty.span();
-                let domain = if self.eat(TokenKind::In).is_some() {
-                    let e = self.parse_expr(true);
-                    p_end = e.span();
-                    Some(e)
-                } else {
-                    None
-                };
-                self.green.finish_node();
-                params.push(PropParam {
-                    name: pname,
-                    ty,
-                    domain,
-                    span: p_start.join(p_end),
-                });
-                if !self.eat_list_sep() {
-                    break;
-                }
-            }
-            let _ = self.expect(TokenKind::RParen);
-        }
-        self.green.finish_node();
-        let origin = self.parse_origin_opt();
-        let body = self.parse_block_expr();
-        let end = body.span();
-        self.green.finish_node();
-        PropDecl {
-            name,
-            params,
-            origin,
-            body,
-            span: kw.span.join(end),
-        }
-    }
-
-    pub(crate) fn parse_spec_decl(&mut self) -> SpecDecl {
-        self.start_node(SyntaxKind::SpecDecl);
-        let kw = self.bump();
-        let (name, _) = self.expect_ident().unwrap_or_default();
-        let header_origin = self.parse_origin_opt();
-        let mut origin = None;
-        let mut invariants = Vec::new();
-        let mut end = kw.span;
-        if self.expect(TokenKind::LBrace).is_some() {
-            origin = self.parse_origin_opt();
-            let _ = self.eat(TokenKind::Semi);
-            while !self.at(TokenKind::RBrace) && !self.at(TokenKind::Eof) {
-                if self.at(TokenKind::Invariant) {
-                    self.start_node(SyntaxKind::SpecInvariant);
-                    let ikw = self.bump();
-                    let expr = self.parse_expr(true);
-                    let mut i_end = expr.span();
-                    let inv_origin = self.parse_origin_opt();
-                    if let Some(ref o) = inv_origin {
-                        i_end = o.span;
-                    }
-                    let message = if self.eat(TokenKind::Comma).is_some() {
-                        let (m, sp) = self.expect_string().unwrap_or_default();
-                        i_end = sp;
-                        Some(m)
-                    } else {
-                        None
-                    };
-                    self.green.finish_node();
-                    invariants.push(SpecInvariant {
-                        expr,
-                        origin: inv_origin,
-                        message,
-                        span: ikw.span.join(i_end),
-                    });
-                    let _ = self.eat(TokenKind::Semi);
-                } else {
-                    let _ = self.bump_error_node("expected `invariant` inside `spec`");
-                }
-            }
-            if let Some(rb) = self.expect(TokenKind::RBrace) {
-                end = rb.span;
+        let _ = self.bump();
+        while !self.at(TokenKind::RParen) && !self.at(TokenKind::Eof) {
+            self.start_node(SyntaxKind::TestParam);
+            let (name, start) = self.expect_ident().unwrap_or_default();
+            let _ = self.expect(TokenKind::Colon);
+            let ty = self.parse_type_expr();
+            let mut end = ty.span();
+            let domain = if self.eat(TokenKind::In).is_some() {
+                let e = self.parse_expr(true);
+                end = e.span();
+                Some(e)
+            } else {
+                None
+            };
+            self.green.finish_node();
+            params.push(TestParam {
+                name,
+                ty,
+                domain,
+                span: start.join(end),
+            });
+            if !self.eat_list_sep() {
+                break;
             }
         }
+        let _ = self.expect(TokenKind::RParen);
         self.green.finish_node();
-        SpecDecl {
-            name,
-            header_origin,
-            origin,
-            invariants,
-            span: kw.span.join(end),
-        }
+        params
     }
 
     pub(crate) fn parse_test_decl(&mut self) -> TestDecl {
         self.start_node(SyntaxKind::TestDecl);
         let kw = self.bump();
         let (name, _) = self.expect_string().unwrap_or_default();
-        let params = if self.at(TokenKind::LParen) {
-            self.parse_param_list()
-        } else {
-            Vec::new()
-        };
-        let expect_fail = if self.at_contextual("expect_fail") {
-            let _ = self.bump();
-            true
-        } else {
-            false
-        };
+        let params = self.parse_test_params();
+        let origin = self.parse_origin_opt();
+        let _ = self.eat_retired();
         let mut body = Vec::new();
         let mut end = kw.span;
         if self.expect(TokenKind::LBrace).is_some() {
@@ -300,7 +212,7 @@ impl Parser<'_> {
         TestDecl {
             name,
             params,
-            expect_fail,
+            origin,
             body,
             span: kw.span.join(end),
         }

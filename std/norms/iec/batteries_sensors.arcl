@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum LiIonChemistry {
@@ -26,9 +24,9 @@ pub enum RtdAccuracyClass {
     ClassC
 }
 
-pub unit amp_hour = 1 A * h
+pub type amp_hour = 1 A * h
 
-pub unit watt_hour = 1 W * h
+pub type watt_hour = 1 W * h
 
 pub layer iec_62133_2_std: NormStandard {
     body = "IEC"
@@ -51,80 +49,80 @@ pub layer iec_60751_std: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn cell_min_voltage(chem: LiIonChemistry) -> Voltage ensures result >= 1.5 V { match chem {
+pub fn cell_min_voltage(chem: LiIonChemistry) -> Voltage require result >= 1.5 V { match chem {
     .Nmc => 2.50 V
     .Lfp => 2.00 V
     .Lto => 1.50 V
 } }
 
-pub fn cell_nominal_voltage(chem: LiIonChemistry) -> Voltage ensures result >= 2.3 V { match chem {
+pub fn cell_nominal_voltage(chem: LiIonChemistry) -> Voltage require result >= 2.3 V { match chem {
     .Nmc => 3.70 V
     .Lfp => 3.20 V
     .Lto => 2.30 V
 } }
 
-pub fn cell_max_voltage(chem: LiIonChemistry) -> Voltage ensures result >= 2.8 V { match chem {
+pub fn cell_max_voltage(chem: LiIonChemistry) -> Voltage require result >= 2.8 V { match chem {
     .Nmc => 4.25 V
     .Lfp => 3.65 V
     .Lto => 2.80 V
 } }
 
-pub fn pack_nominal_voltage(series_cells: Count, chem: LiIonChemistry) -> Voltage requires series_cells >= 1, "at least one series cell required" ensures result >= 2.3 V { series_cells * cell_nominal_voltage(chem) }
+pub fn pack_nominal_voltage(series_cells: Count, chem: LiIonChemistry) -> Voltage require series_cells >= 1, "at least one series cell required" require result >= 2.3 V { series_cells * cell_nominal_voltage(chem) }
 
-pub fn pack_max_voltage(series_cells: Count, chem: LiIonChemistry) -> Voltage requires series_cells >= 1, "at least one series cell required" ensures result >= 2.8 V { series_cells * cell_max_voltage(chem) }
+pub fn pack_max_voltage(series_cells: Count, chem: LiIonChemistry) -> Voltage require series_cells >= 1, "at least one series cell required" require result >= 2.8 V { series_cells * cell_max_voltage(chem) }
 
-pub fn pack_energy(series_cells: Count, capacity_ah: amp_hour, chem: LiIonChemistry) -> watt_hour requires series_cells >= 1, "at least one series cell required" requires capacity_ah > 0 A * h, "pack capacity must be positive" ensures result > 0 W * h { pack_nominal_voltage(series_cells, chem) * capacity_ah }
+pub fn pack_energy(series_cells: Count, capacity_ah: amp_hour, chem: LiIonChemistry) -> watt_hour require series_cells >= 1, "at least one series cell required" require capacity_ah > 0 A * h, "pack capacity must be positive" require result > 0 W * h { pack_nominal_voltage(series_cells, chem) * capacity_ah }
 
-pub fn cell_charge_temp_min() -> Temp ensures result == 273.15 K { 273.15 K }
+pub fn cell_charge_temp_min() -> Temp require result == 273.15 K { 273.15 K }
 
-pub fn cell_charge_temp_max() -> Temp ensures result == 318.15 K { 318.15 K }
+pub fn cell_charge_temp_max() -> Temp require result == 318.15 K { 318.15 K }
 
-pub fn cell_discharge_temp_min() -> Temp ensures result == 253.15 K { 253.15 K }
+pub fn cell_discharge_temp_min() -> Temp require result == 253.15 K { 253.15 K }
 
-pub fn cell_discharge_temp_max() -> Temp ensures result == 333.15 K { 333.15 K }
+pub fn cell_discharge_temp_max() -> Temp require result == 333.15 K { 333.15 K }
 
-pub fn pack_balance_delta_max() -> Voltage ensures result == 50 mV { 50 mV }
+pub fn pack_balance_delta_max() -> Voltage require result == 50 mV { 50 mV }
 
-pub fn c_rate_current(c_rate: Ratio, capacity_ah: amp_hour) -> Current requires c_rate >= 0.0, "C-rate must be non-negative" requires capacity_ah > 0 A * h, "pack capacity must be positive" ensures result >= 0 A { (c_rate * capacity_ah) / (1 h) }
+pub fn c_rate_current(c_rate: Ratio, capacity_ah: amp_hour) -> Current require c_rate >= 0.0, "C-rate must be non-negative" require capacity_ah > 0 A * h, "pack capacity must be positive" require result >= 0 A { (c_rate * capacity_ah) / (1 h) }
 
-pub fn short_circuit_fuse_min_rating(max_continuous_i: Current, margin: Ratio) -> Current requires max_continuous_i >= 0 A, "continuous current must be non-negative" requires margin >= 1.25 && margin <= 3.0, "fuse margin within 1.25x to 3.0x" ensures result >= 0 A { max_continuous_i * margin }
+pub fn short_circuit_fuse_min_rating(max_continuous_i: Current, margin: Ratio) -> Current require max_continuous_i >= 0 A, "continuous current must be non-negative" require margin >= 1.25 && margin <= 3.0, "fuse margin within 1.25x to 3.0x" require result >= 0 A { max_continuous_i * margin }
 
-pub fn cell_ir_sag_voltage(i_load: Current, r_internal: Resistance) -> Voltage requires i_load >= 0 A, "load current must be non-negative" requires r_internal >= 0 Ohm, "internal resistance must be non-negative" ensures result >= 0 V { i_load * r_internal }
+pub fn cell_ir_sag_voltage(i_load: Current, r_internal: Resistance) -> Voltage require i_load >= 0 A, "load current must be non-negative" require r_internal >= 0 Ohm, "internal resistance must be non-negative" require result >= 0 V { i_load * r_internal }
 
-pub fn plc_digital_low_max(kind: PlcInputType) -> Voltage ensures result == 5 V { match kind {
+pub fn plc_digital_low_max(kind: PlcInputType) -> Voltage require result == 5 V { match kind {
     .Type1 => 5 V
     .Type2 => 5 V
     .Type3 => 5 V
 } }
 
-pub fn plc_digital_high_min(kind: PlcInputType) -> Voltage ensures result >= 11 V { match kind {
+pub fn plc_digital_high_min(kind: PlcInputType) -> Voltage require result >= 11 V { match kind {
     .Type1 => 15 V
     .Type2 => 11 V
     .Type3 => 11 V
 } }
 
-pub fn plc_input_current_min_on(kind: PlcInputType) -> Current ensures result >= 2 mA { match kind {
+pub fn plc_input_current_min_on(kind: PlcInputType) -> Current require result >= 2 mA { match kind {
     .Type1 => 2 mA
     .Type2 => 6 mA
     .Type3 => 2 mA
 } }
 
-pub fn plc_input_current_max(kind: PlcInputType) -> Current ensures result >= 15 mA { match kind {
+pub fn plc_input_current_max(kind: PlcInputType) -> Current require result >= 15 mA { match kind {
     .Type1 => 15 mA
     .Type2 => 30 mA
     .Type3 => 15 mA
 } }
 
-pub fn plc_supply_24v_min() -> Voltage ensures result == 19.2 V { 19.2 V }
+pub fn plc_supply_24v_min() -> Voltage require result == 19.2 V { 19.2 V }
 
-pub fn plc_supply_24v_max() -> Voltage ensures result == 28.8 V { 28.8 V }
+pub fn plc_supply_24v_max() -> Voltage require result == 28.8 V { 28.8 V }
 
-pub fn rtd_r0_ohms(sensor: RtdSensorType) -> Resistance ensures result >= 100 Ohm { match sensor {
+pub fn rtd_r0_ohms(sensor: RtdSensorType) -> Resistance require result >= 100 Ohm { match sensor {
     .Pt100 => 100 Ohm
     .Pt1000 => 1000 Ohm
 } }
 
-pub fn rtd_cvd_resistance(sensor: RtdSensorType, temp_k: Temp) -> Resistance requires temp_k >= 73.15 K && temp_k <= 1123.15 K, "IEC 60751 range is -200 C to 850 C" ensures result > 0 Ohm {
+pub fn rtd_cvd_resistance(sensor: RtdSensorType, temp_k: Temp) -> Resistance require temp_k >= 73.15 K && temp_k <= 1123.15 K, "IEC 60751 range is -200 C to 850 C" require result > 0 Ohm {
     let t_c = (temp_k - 273.15 K) / (1 K)
     let r0 = rtd_r0_ohms(sensor)
     let a = 3.9083e-3
@@ -134,12 +132,12 @@ pub fn rtd_cvd_resistance(sensor: RtdSensorType, temp_k: Temp) -> Resistance req
     r0 * poly
 }
 
-pub fn rtd_linear_resistance(sensor: RtdSensorType, temp_k: Temp) -> Resistance requires temp_k >= 223.15 K && temp_k <= 473.15 K, "linear approximation valid within -50 C to 200 C" ensures result > 0 Ohm {
+pub fn rtd_linear_resistance(sensor: RtdSensorType, temp_k: Temp) -> Resistance require temp_k >= 223.15 K && temp_k <= 473.15 K, "linear approximation valid within -50 C to 200 C" require result > 0 Ohm {
     let t_c = (temp_k - 273.15 K) / (1 K)
     rtd_r0_ohms(sensor) * (1.0 + 0.00385 * t_c)
 }
 
-pub fn rtd_tolerance_kelvin(cls: RtdAccuracyClass, temp_k: Temp) -> Temp requires temp_k >= 73.15 K && temp_k <= 1123.15 K, "IEC 60751 range is -200 C to 850 C" ensures result >= 0.10 K {
+pub fn rtd_tolerance_kelvin(cls: RtdAccuracyClass, temp_k: Temp) -> Temp require temp_k >= 73.15 K && temp_k <= 1123.15 K, "IEC 60751 range is -200 C to 850 C" require result >= 0.10 K {
     let abs_tc = abs((temp_k - 273.15 K) / (1 K))
     let dt = match cls {
         .ClassAA => 0.10 + 0.0017 * abs_tc
@@ -150,57 +148,56 @@ pub fn rtd_tolerance_kelvin(cls: RtdAccuracyClass, temp_k: Temp) -> Temp require
     dt * (1 K)
 }
 
-pub fn rtd_tolerance_ohms(sensor: RtdSensorType, cls: RtdAccuracyClass, temp_k: Temp) -> Resistance requires temp_k >= 73.15 K && temp_k <= 1123.15 K, "IEC 60751 range is -200 C to 850 C" ensures result > 0 Ohm {
+pub fn rtd_tolerance_ohms(sensor: RtdSensorType, cls: RtdAccuracyClass, temp_k: Temp) -> Resistance require temp_k >= 73.15 K && temp_k <= 1123.15 K, "IEC 60751 range is -200 C to 850 C" require result > 0 Ohm {
     let sens = rtd_r0_ohms(sensor) * 0.00385
     sens * (rtd_tolerance_kelvin(cls, temp_k) / (1 K))
 }
 
-pub fn rtd_self_heating_power(i_sense: Current, r_rtd: Resistance) -> Power requires i_sense >= 0 A, "excitation current must be non-negative" requires r_rtd >= 0 Ohm, "RTD resistance must be non-negative" ensures result >= 0 W { (i_sense ^ 2) * r_rtd }
+pub fn rtd_self_heating_power(i_sense: Current, r_rtd: Resistance) -> Power require i_sense >= 0 A, "excitation current must be non-negative" require r_rtd >= 0 Ohm, "RTD resistance must be non-negative" require result >= 0 W { (i_sense ^ 2) * r_rtd }
 
-pub invariant cell_voltage_window(v_cell: Voltage, chem: LiIonChemistry) per "IEC 62133-2:2017#7.3.1" { v_cell >= cell_min_voltage(chem) && v_cell <= cell_max_voltage(chem) }
+pub fn cell_voltage_window(v_cell: Voltage, chem: LiIonChemistry) -> Bool per "IEC 62133-2:2017#7.3.1" { v_cell >= cell_min_voltage(chem) && v_cell <= cell_max_voltage(chem) }
 
-pub invariant nmc_cell_cutoff_window(v_cell: Voltage) per "IEC 62133-2:2017#7.3.1" { v_cell >= 2.50 V && v_cell <= 4.25 V }
+pub fn nmc_cell_cutoff_window(v_cell: Voltage) -> Bool per "IEC 62133-2:2017#7.3.1" { v_cell >= 2.50 V && v_cell <= 4.25 V }
 
-pub invariant pack_charge_temp_window(t_cell: Temp) per "IEC 62133-2:2017#5.6.2" { t_cell >= cell_charge_temp_min() && t_cell <= cell_charge_temp_max() }
+pub fn pack_charge_temp_window(t_cell: Temp) -> Bool per "IEC 62133-2:2017#5.6.2" { t_cell >= cell_charge_temp_min() && t_cell <= cell_charge_temp_max() }
 
-pub invariant pack_discharge_temp_window(t_cell: Temp) per "IEC 62133-2:2017#5.6.2" { t_cell >= cell_discharge_temp_min() && t_cell <= cell_discharge_temp_max() }
+pub fn pack_discharge_temp_window(t_cell: Temp) -> Bool per "IEC 62133-2:2017#5.6.2" { t_cell >= cell_discharge_temp_min() && t_cell <= cell_discharge_temp_max() }
 
-pub invariant pack_cell_balance_delta(v_max_cell: Voltage, v_min_cell: Voltage) per "IEC 62133-2:2017#5.6.3" { v_max_cell >= v_min_cell && (v_max_cell - v_min_cell) <= pack_balance_delta_max() }
+pub fn pack_cell_balance_delta(v_max_cell: Voltage, v_min_cell: Voltage) -> Bool per "IEC 62133-2:2017#5.6.3" { v_max_cell >= v_min_cell && (v_max_cell - v_min_cell) <= pack_balance_delta_max() }
 
-pub invariant pack_discharge_c_rate_limit(i_disch: Current, capacity_ah: amp_hour, max_c: Ratio) per "IEC 62133-2:2017#7.3.2" { i_disch >= 0 A && i_disch <= c_rate_current(max_c, capacity_ah) }
+pub fn pack_discharge_c_rate_limit(i_disch: Current, capacity_ah: amp_hour, max_c: Ratio) -> Bool per "IEC 62133-2:2017#7.3.2" { i_disch >= 0 A && i_disch <= c_rate_current(max_c, capacity_ah) }
 
-pub invariant pack_fuse_short_circuit_margin(i_fuse: Current, i_cont: Current, i_short: Current) per "IEC 62133-2:2017#7.3.2" { i_fuse >= short_circuit_fuse_min_rating(i_cont, 1.25) && i_fuse <= i_short * 0.80 }
+pub fn pack_fuse_short_circuit_margin(i_fuse: Current, i_cont: Current, i_short: Current) -> Bool per "IEC 62133-2:2017#7.3.2" { i_fuse >= short_circuit_fuse_min_rating(i_cont, 1.25) && i_fuse <= i_short * 0.80 }
 
-pub invariant pack_voltage_sag_above_cutoff(v_ocv: Voltage, i_peak: Current, r_int: Resistance, chem: LiIonChemistry) per "IEC 62133-2:2017#7.3.1" { (v_ocv - cell_ir_sag_voltage(i_peak, r_int)) >= cell_min_voltage(chem) }
+pub fn pack_voltage_sag_above_cutoff(v_ocv: Voltage, i_peak: Current, r_int: Resistance, chem: LiIonChemistry) -> Bool per "IEC 62133-2:2017#7.3.1" { (v_ocv - cell_ir_sag_voltage(i_peak, r_int)) >= cell_min_voltage(chem) }
 
-pub invariant plc_input_logic_low(v_in: Voltage, kind: PlcInputType) per "IEC 61131-2:2017#Table-22" { v_in >= -3.0 V && v_in < plc_digital_low_max(kind) }
+pub fn plc_input_logic_low(v_in: Voltage, kind: PlcInputType) -> Bool per "IEC 61131-2:2017#Table-22" { v_in >= -3.0 V && v_in < plc_digital_low_max(kind) }
 
-pub invariant plc_input_logic_high(v_in: Voltage, kind: PlcInputType) per "IEC 61131-2:2017#Table-22" { v_in > plc_digital_high_min(kind) && v_in <= 30.0 V }
+pub fn plc_input_logic_high(v_in: Voltage, kind: PlcInputType) -> Bool per "IEC 61131-2:2017#Table-22" { v_in > plc_digital_high_min(kind) && v_in <= 30.0 V }
 
-pub invariant plc_input_on_current_band(i_in: Current, kind: PlcInputType) per "IEC 61131-2:2017#Table-22" { i_in >= plc_input_current_min_on(kind) && i_in <= plc_input_current_max(kind) }
+pub fn plc_input_on_current_band(i_in: Current, kind: PlcInputType) -> Bool per "IEC 61131-2:2017#Table-22" { i_in >= plc_input_current_min_on(kind) && i_in <= plc_input_current_max(kind) }
 
-pub invariant plc_supply_24v_band(v_supply: Voltage) per "IEC 61131-2:2017#Table-6" { v_supply >= plc_supply_24v_min() && v_supply <= plc_supply_24v_max() }
+pub fn plc_supply_24v_band(v_supply: Voltage) -> Bool per "IEC 61131-2:2017#Table-6" { v_supply >= plc_supply_24v_min() && v_supply <= plc_supply_24v_max() }
 
-pub invariant rtd_error_within_class(err_k: Temp, cls: RtdAccuracyClass, temp_k: Temp) per "IEC 60751:2022#5.1.2" { err_k >= 0 K && err_k <= rtd_tolerance_kelvin(cls, temp_k) }
+pub fn rtd_error_within_class(err_k: Temp, cls: RtdAccuracyClass, temp_k: Temp) -> Bool per "IEC 60751:2022#5.1.2" { err_k >= 0 K && err_k <= rtd_tolerance_kelvin(cls, temp_k) }
 
-pub invariant rtd_self_heating_limited(i_sense: Current, sensor: RtdSensorType, temp_k: Temp) per "IEC 60751:2022#6.2" { rtd_self_heating_power(i_sense, rtd_cvd_resistance(sensor, temp_k)) <= 1 mW }
+pub fn rtd_self_heating_limited(i_sense: Current, sensor: RtdSensorType, temp_k: Temp) -> Bool per "IEC 60751:2022#6.2" { rtd_self_heating_power(i_sense, rtd_cvd_resistance(sensor, temp_k)) <= 1 mW }
 
-pub prop charge_window_inside_discharge_window(check_low: Bool) { if check_low { cell_charge_temp_min() >= cell_discharge_temp_min() } else { cell_charge_temp_max() <= cell_discharge_temp_max() } }
+test "charge_window_inside_discharge_window" (check_low: Bool) { if check_low { cell_charge_temp_min() >= cell_discharge_temp_min() } else { cell_charge_temp_max() <= cell_discharge_temp_max() } }
 
-pub prop rtd_class_aa_stricter_than_b(temp_k: Temp in 223.15 K..523.15 K) { rtd_tolerance_kelvin(.ClassAA, temp_k) < rtd_tolerance_kelvin(.ClassB, temp_k) }
+test "rtd_class_aa_stricter_than_b" (temp_k: Temp in 223.15 K..523.15 K) { rtd_tolerance_kelvin(.ClassAA, temp_k) < rtd_tolerance_kelvin(.ClassB, temp_k) }
 
-pub prop rtd_cvd_increases_with_temp(temp_k: Temp in 223.15 K..673.15 K) { rtd_cvd_resistance(.Pt100, temp_k + 50 K) > rtd_cvd_resistance(.Pt100, temp_k) }
+test "rtd_cvd_increases_with_temp" (temp_k: Temp in 223.15 K..673.15 K) { rtd_cvd_resistance(.Pt100, temp_k + 50 K) > rtd_cvd_resistance(.Pt100, temp_k) }
 
-pub prop pt1000_is_ten_times_pt100(temp_k: Temp in 223.15 K..573.15 K) {
+test "pt1000_is_ten_times_pt100" (temp_k: Temp in 223.15 K..573.15 K) {
     let ratio = rtd_cvd_resistance(.Pt1000, temp_k) / rtd_cvd_resistance(.Pt100, temp_k)
     ratio >= 9.999 && ratio <= 10.001
 }
 
-pub spec IecBatteriesSensorsSpec per "IEC 62133-2:2017#5.6" {
-    per iec_62133_2_std.clause("5.6")
-    invariant nmc_max_v <= 4.25 V per "IEC 62133-2:2017#7.3.1", "NMC maximum charge cutoff voltage"
-    invariant balance_delta <= 50 mV per "IEC 62133-2:2017#5.6.3", "pack balancing delta ceiling"
-    invariant plc_low < 5 V per "IEC 61131-2:2017#Table-22", "24 V PLC digital logic-0 threshold"
-    invariant plc_high_t1 > 15 V per "IEC 61131-2:2017#Table-22", "Type 1 PLC digital logic-1 threshold"
-    invariant pt100_0c == 100 Ohm per "IEC 60751:2022#5.1.1", "Pt100 ice-point resistance"
+pub part IecBatteriesSensorsSpec(nmc_max_v: Voltage, balance_delta: Voltage, plc_low: Voltage, plc_high_t1: Voltage, pt100_0c: Resistance) per "IEC 62133-2:2017#5.6" {
+    require nmc_max_v <= 4.25 V per "IEC 62133-2:2017#7.3.1", "NMC maximum charge cutoff voltage"
+    require balance_delta <= 50 mV per "IEC 62133-2:2017#5.6.3", "pack balancing delta ceiling"
+    require plc_low < 5 V per "IEC 61131-2:2017#Table-22", "24 V PLC digital logic-0 threshold"
+    require plc_high_t1 > 15 V per "IEC 61131-2:2017#Table-22", "Type 1 PLC digital logic-1 threshold"
+    require pt100_0c == 100 Ohm per "IEC 60751:2022#5.1.1", "Pt100 ice-point resistance"
 }

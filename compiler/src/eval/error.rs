@@ -35,6 +35,16 @@ pub enum EvalError {
     #[error("unknown layer '{name}'")]
     UnknownLayer { name: String },
 
+    #[error("`{target}` needs `{wanted}`; choose a layer with `provide {{ ... }}`, layers that fit: {layers}")]
+    MissingLayer {
+        target: String,
+        wanted: String,
+        layers: String,
+    },
+
+    #[error("`{part}.{name}` is an unknown and nothing here determines it yet")]
+    Unsolved { part: String, name: String },
+
     #[error("cyclic binding detected involving '{name}'")]
     CyclicBinding { name: String },
 
@@ -82,7 +92,7 @@ pub enum EvalError {
     #[error("missing field '{field}' on '{target}'")]
     MissingField { target: String, field: String },
 
-    #[error("invariant failed at '{path}': {message}")]
+    #[error("require failed at '{path}': {message}")]
     InvariantFailed { path: String, message: String },
 
     #[error("no match arm matched scrutinee")]

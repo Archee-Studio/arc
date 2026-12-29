@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum TcvnWeldElectrode {
@@ -60,11 +58,11 @@ pub layer tcvn_1766_1975: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn tcvn_5575_gamma_m_thick(thickness: Length) -> Ratio requires thickness > 0 mm && thickness <= 120 mm, "TCVN 5575 plate thickness range" ensures result >= 1.05 { if thickness <= 20 mm { 1.05 } else if thickness <= 40 mm { 1.1 } else { 1.15 } }
+pub fn tcvn_5575_gamma_m_thick(thickness: Length) -> Ratio require thickness > 0 mm && thickness <= 120 mm, "TCVN 5575 plate thickness range" require result >= 1.05 { if thickness <= 20 mm { 1.05 } else if thickness <= 40 mm { 1.1 } else { 1.15 } }
 
-pub fn tcvn_5575_design_f_thick(fy: Stress, thickness: Length) -> Stress requires fy > 0 MPa, "yield strength must be positive" requires thickness > 0 mm && thickness <= 120 mm, "TCVN 5575 plate thickness range" ensures result > 0 MPa { fy / tcvn_5575_gamma_m_thick(thickness) }
+pub fn tcvn_5575_design_f_thick(fy: Stress, thickness: Length) -> Stress require fy > 0 MPa, "yield strength must be positive" require thickness > 0 mm && thickness <= 120 mm, "TCVN 5575 plate thickness range" require result > 0 MPa { fy / tcvn_5575_gamma_m_thick(thickness) }
 
-pub fn tcvn_5575_weld_beta_f(process: TcvnWeldProcess, pos: TcvnWeldPosition) -> Ratio ensures result >= 0.7 && result <= 1.1 { match process {
+pub fn tcvn_5575_weld_beta_f(process: TcvnWeldProcess, pos: TcvnWeldPosition) -> Ratio require result >= 0.7 && result <= 1.1 { match process {
     .ManualArc => 0.7
     .SubmergedArcAuto => match pos {
         .Flat => 1.1
@@ -78,7 +76,7 @@ pub fn tcvn_5575_weld_beta_f(process: TcvnWeldProcess, pos: TcvnWeldPosition) ->
     }
 } }
 
-pub fn tcvn_5575_weld_beta_s(process: TcvnWeldProcess, pos: TcvnWeldPosition) -> Ratio ensures result >= 1.0 && result <= 1.15 { match process {
+pub fn tcvn_5575_weld_beta_s(process: TcvnWeldProcess, pos: TcvnWeldPosition) -> Ratio require result >= 1.0 && result <= 1.15 { match process {
     .ManualArc => 1.0
     .SubmergedArcAuto => match pos {
         .Flat => 1.15
@@ -92,26 +90,26 @@ pub fn tcvn_5575_weld_beta_s(process: TcvnWeldProcess, pos: TcvnWeldPosition) ->
     }
 } }
 
-pub fn tcvn_5575_weld_fwf(electrode: TcvnWeldElectrode) -> Stress ensures result >= 180 MPa { match electrode {
+pub fn tcvn_5575_weld_fwf(electrode: TcvnWeldElectrode) -> Stress require result >= 180 MPa { match electrode {
     .E42 => 180 MPa
     .E46 => 200 MPa
     .E50 => 215 MPa
     .E55 => 240 MPa
 } }
 
-pub fn tcvn_5575_weld_fws(fu_parent: Stress) -> Stress requires fu_parent > 0 MPa, "parent steel tensile strength must be positive" ensures result > 0 MPa { 0.45 * fu_parent }
+pub fn tcvn_5575_weld_fws(fu_parent: Stress) -> Stress require fu_parent > 0 MPa, "parent steel tensile strength must be positive" require result > 0 MPa { 0.45 * fu_parent }
 
-pub fn tcvn_5575_fillet_weld_cap_f(leg_h: Length, length_w: Length, beta_f: Ratio, fwf: Stress, gamma_c: Ratio) -> Force requires leg_h >= 3 mm, "minimum fillet leg size 3 mm" requires length_w > 0 mm, "effective weld length must be positive" requires beta_f >= 0.7, "TCVN 5575 beta_f lower bound" requires fwf > 0 MPa, "weld metal design strength must be positive" requires gamma_c > 0 && gamma_c <= 1.1, "working condition factor gamma_c bound" ensures result > 0 N { beta_f * leg_h * length_w * fwf * gamma_c }
+pub fn tcvn_5575_fillet_weld_cap_f(leg_h: Length, length_w: Length, beta_f: Ratio, fwf: Stress, gamma_c: Ratio) -> Force require leg_h >= 3 mm, "minimum fillet leg size 3 mm" require length_w > 0 mm, "effective weld length must be positive" require beta_f >= 0.7, "TCVN 5575 beta_f lower bound" require fwf > 0 MPa, "weld metal design strength must be positive" require gamma_c > 0 && gamma_c <= 1.1, "working condition factor gamma_c bound" require result > 0 N { beta_f * leg_h * length_w * fwf * gamma_c }
 
-pub fn tcvn_5575_fillet_weld_cap_s(leg_h: Length, length_w: Length, beta_s: Ratio, fws: Stress, gamma_c: Ratio) -> Force requires leg_h >= 3 mm, "minimum fillet leg size 3 mm" requires length_w > 0 mm, "effective weld length must be positive" requires beta_s >= 1.0, "TCVN 5575 beta_s lower bound" requires fws > 0 MPa, "fusion line design strength must be positive" requires gamma_c > 0 && gamma_c <= 1.1, "working condition factor gamma_c bound" ensures result > 0 N { beta_s * leg_h * length_w * fws * gamma_c }
+pub fn tcvn_5575_fillet_weld_cap_s(leg_h: Length, length_w: Length, beta_s: Ratio, fws: Stress, gamma_c: Ratio) -> Force require leg_h >= 3 mm, "minimum fillet leg size 3 mm" require length_w > 0 mm, "effective weld length must be positive" require beta_s >= 1.0, "TCVN 5575 beta_s lower bound" require fws > 0 MPa, "fusion line design strength must be positive" require gamma_c > 0 && gamma_c <= 1.1, "working condition factor gamma_c bound" require result > 0 N { beta_s * leg_h * length_w * fws * gamma_c }
 
-pub fn tcvn_5575_fillet_weld_shear_cap(leg_h: Length, length_w: Length, process: TcvnWeldProcess, pos: TcvnWeldPosition, electrode: TcvnWeldElectrode, fu_parent: Stress, gamma_c: Ratio) -> Force requires leg_h >= 3 mm, "minimum fillet leg size 3 mm" requires length_w > 0 mm, "effective weld length must be positive" requires fu_parent > 0 MPa, "parent steel tensile strength must be positive" requires gamma_c > 0 && gamma_c <= 1.1, "working condition factor gamma_c bound" ensures result > 0 N {
+pub fn tcvn_5575_fillet_weld_shear_cap(leg_h: Length, length_w: Length, process: TcvnWeldProcess, pos: TcvnWeldPosition, electrode: TcvnWeldElectrode, fu_parent: Stress, gamma_c: Ratio) -> Force require leg_h >= 3 mm, "minimum fillet leg size 3 mm" require length_w > 0 mm, "effective weld length must be positive" require fu_parent > 0 MPa, "parent steel tensile strength must be positive" require gamma_c > 0 && gamma_c <= 1.1, "working condition factor gamma_c bound" require result > 0 N {
     let cap_f = tcvn_5575_fillet_weld_cap_f(leg_h, length_w, tcvn_5575_weld_beta_f(process, pos), tcvn_5575_weld_fwf(electrode), gamma_c)
     let cap_s = tcvn_5575_fillet_weld_cap_s(leg_h, length_w, tcvn_5575_weld_beta_s(process, pos), tcvn_5575_weld_fws(fu_parent), gamma_c)
     if cap_f <= cap_s { cap_f } else { cap_s }
 }
 
-pub fn tcvn_5575_member_slenderness_cap(cls: Tcvn5575MemberClass) -> Ratio ensures result >= 120 && result <= 200 { match cls {
+pub fn tcvn_5575_member_slenderness_cap(cls: Tcvn5575MemberClass) -> Ratio require result >= 120 && result <= 200 { match cls {
     .MainColumn => 120
     .SecondaryColumn => 150
     .MainBrace => 150
@@ -120,76 +118,75 @@ pub fn tcvn_5575_member_slenderness_cap(cls: Tcvn5575MemberClass) -> Ratio ensur
     .Purlin => 200
 } }
 
-pub fn tcvn_cast_iron_tensile_min(grade: TcvnCastIronGrade) -> Stress ensures result >= 150 MPa { match grade {
+pub fn tcvn_cast_iron_tensile_min(grade: TcvnCastIronGrade) -> Stress require result >= 150 MPa { match grade {
     .GX15_32 => 150 MPa
     .GX18_36 => 180 MPa
     .GX21_40 => 210 MPa
 } }
 
-pub fn tcvn_cast_iron_bending_min(grade: TcvnCastIronGrade) -> Stress ensures result >= 320 MPa { match grade {
+pub fn tcvn_cast_iron_bending_min(grade: TcvnCastIronGrade) -> Stress require result >= 320 MPa { match grade {
     .GX15_32 => 320 MPa
     .GX18_36 => 360 MPa
     .GX21_40 => 400 MPa
 } }
 
-pub fn tcvn_cast_iron_compressive_min(grade: TcvnCastIronGrade) -> Stress ensures result >= 650 MPa { match grade {
+pub fn tcvn_cast_iron_compressive_min(grade: TcvnCastIronGrade) -> Stress require result >= 650 MPa { match grade {
     .GX15_32 => 650 MPa
     .GX18_36 => 750 MPa
     .GX21_40 => 850 MPa
 } }
 
-pub fn tcvn_gear_steel_tensile_min(grade: TcvnGearSteelGrade) -> Stress ensures result >= 600 MPa { match grade {
+pub fn tcvn_gear_steel_tensile_min(grade: TcvnGearSteelGrade) -> Stress require result >= 600 MPa { match grade {
     .C45 => 600 MPa
     .Cr40 => 785 MPa
 } }
 
-pub fn tcvn_gear_steel_yield_min(grade: TcvnGearSteelGrade) -> Stress ensures result >= 355 MPa { match grade {
+pub fn tcvn_gear_steel_yield_min(grade: TcvnGearSteelGrade) -> Stress require result >= 355 MPa { match grade {
     .C45 => 355 MPa
     .Cr40 => 540 MPa
 } }
 
-pub fn tcvn_gear_hb_min(mode: TcvnHeatTreatMode) -> Ratio ensures result == 192 { match mode {
+pub fn tcvn_gear_hb_min(mode: TcvnHeatTreatMode) -> Ratio require result == 192 { match mode {
     .NormalizedTempered => 192
     .SurfaceHardened => 192
 } }
 
-pub fn tcvn_gear_hb_max(mode: TcvnHeatTreatMode) -> Ratio ensures result == 240 { match mode {
+pub fn tcvn_gear_hb_max(mode: TcvnHeatTreatMode) -> Ratio require result == 240 { match mode {
     .NormalizedTempered => 240
     .SurfaceHardened => 240
 } }
 
-pub fn tcvn_gear_hrc_min(grade: TcvnGearSteelGrade) -> Ratio ensures result >= 45 { match grade {
+pub fn tcvn_gear_hrc_min(grade: TcvnGearSteelGrade) -> Ratio require result >= 45 { match grade {
     .C45 => 45
     .Cr40 => 48
 } }
 
-pub fn tcvn_gear_hrc_max(grade: TcvnGearSteelGrade) -> Ratio ensures result <= 55 { match grade {
+pub fn tcvn_gear_hrc_max(grade: TcvnGearSteelGrade) -> Ratio require result <= 55 { match grade {
     .C45 => 52
     .Cr40 => 55
 } }
 
-pub invariant tcvn_5575_drift_cap(drift: Ratio) per "TCVN 5575:2012#Table-31" { drift >= 0 && drift <= 0.004 }
+pub fn tcvn_5575_drift_cap(drift: Ratio) -> Bool per "TCVN 5575:2012#Table-31" { drift >= 0 && drift <= 0.004 }
 
-pub invariant tcvn_5575_fillet_leg_bounds(leg_h: Length) per "TCVN 5575:2012#14.1.7" { leg_h >= 3 mm && leg_h <= 25 mm }
+pub fn tcvn_5575_fillet_leg_bounds(leg_h: Length) -> Bool per "TCVN 5575:2012#14.1.7" { leg_h >= 3 mm && leg_h <= 25 mm }
 
-pub invariant tcvn_5575_weld_length_min(length_w: Length, leg_h: Length) per "TCVN 5575:2012#14.1.8" { length_w >= 40 mm && length_w >= 4 * leg_h }
+pub fn tcvn_5575_weld_length_min(length_w: Length, leg_h: Length) -> Bool per "TCVN 5575:2012#14.1.8" { length_w >= 40 mm && length_w >= 4 * leg_h }
 
-pub invariant tcvn_5575_member_slenderness_ok(lambda_val: Ratio, cls: Tcvn5575MemberClass) per "TCVN 5575:2012#Table-25" { lambda_val > 0 && lambda_val <= tcvn_5575_member_slenderness_cap(cls) }
+pub fn tcvn_5575_member_slenderness_ok(lambda_val: Ratio, cls: Tcvn5575MemberClass) -> Bool per "TCVN 5575:2012#Table-25" { lambda_val > 0 && lambda_val <= tcvn_5575_member_slenderness_cap(cls) }
 
-pub invariant tcvn_cast_iron_compressive_ok(sigma_c: Stress, grade: TcvnCastIronGrade) per "TCVN 1659:1975#Table-1" { sigma_c >= 0 MPa && sigma_c <= tcvn_cast_iron_compressive_min(grade) }
+pub fn tcvn_cast_iron_compressive_ok(sigma_c: Stress, grade: TcvnCastIronGrade) -> Bool per "TCVN 1659:1975#Table-1" { sigma_c >= 0 MPa && sigma_c <= tcvn_cast_iron_compressive_min(grade) }
 
-pub invariant tcvn_gear_hb_band_ok(hb: Ratio) per "TCVN 1766:1975#4.2" { hb >= 192 && hb <= 240 }
+pub fn tcvn_gear_hb_band_ok(hb: Ratio) -> Bool per "TCVN 1766:1975#4.2" { hb >= 192 && hb <= 240 }
 
-pub invariant tcvn_gear_hrc_band_ok(hrc: Ratio) per "TCVN 1766:1975#4.3" { hrc >= 45 && hrc <= 55 }
+pub fn tcvn_gear_hrc_band_ok(hrc: Ratio) -> Bool per "TCVN 1766:1975#4.3" { hrc >= 45 && hrc <= 55 }
 
-pub prop tcvn_5575_design_strength_bounded(fy: Stress in 210 MPa..350 MPa, t: Length in 6 mm..60 mm) per "TCVN 5575:2012#6.1" { tcvn_5575_design_f_thick(fy, t) <= fy }
+test "tcvn_5575_design_strength_bounded" (fy: Stress in 210 MPa..350 MPa, t: Length in 6 mm..60 mm) per "TCVN 5575:2012#6.1" { tcvn_5575_design_f_thick(fy, t) <= fy }
 
-pub prop tcvn_5575_weld_shear_cap_positive(leg: Length in 3 mm..16 mm, len: Length in 40 mm..500 mm) per "TCVN 5575:2012#14.1.16" { tcvn_5575_fillet_weld_shear_cap(leg, len, .ManualArc, .Flat, .E42, 370 MPa, 1.0) > 0 N }
+test "tcvn_5575_weld_shear_cap_positive" (leg: Length in 3 mm..16 mm, len: Length in 40 mm..500 mm) per "TCVN 5575:2012#14.1.16" { tcvn_5575_fillet_weld_shear_cap(leg, len, .ManualArc, .Flat, .E42, 370 MPa, 1.0) > 0 N }
 
-pub spec Tcvn5575WeldAndGearSpec per "TCVN 5575:2012#14.1.16" {
-    per "TCVN 5575:2012#14.1.16"
-    invariant drift_ratio <= 0.004 per "TCVN 5575:2012#Table-31", "inter-story drift cap 1/250"
-    invariant fillet_leg >= 3 mm per "TCVN 5575:2012#14.1.7", "minimum fillet weld leg"
-    invariant hb_hardness >= 192 && hb_hardness <= 240 per "TCVN 1766:1975#4.2", "normalized and tempered gearbox steel band"
-    invariant hrc_hardness >= 45 && hrc_hardness <= 55 per "TCVN 1766:1975#4.3", "surface hardened gearbox tooth band"
+pub part Tcvn5575WeldAndGearSpec(drift_ratio: Ratio, fillet_leg: Length, hb_hardness: Ratio, hrc_hardness: Ratio) per "TCVN 5575:2012#14.1.16" {
+    require drift_ratio <= 0.004 per "TCVN 5575:2012#Table-31", "inter-story drift cap 1/250"
+    require fillet_leg >= 3 mm per "TCVN 5575:2012#14.1.7", "minimum fillet weld leg"
+    require hb_hardness >= 192 && hb_hardness <= 240 per "TCVN 1766:1975#4.2", "normalized and tempered gearbox steel band"
+    require hrc_hardness >= 45 && hrc_hardness <= 55 per "TCVN 1766:1975#4.3", "surface hardened gearbox tooth band"
 }

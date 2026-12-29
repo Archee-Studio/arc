@@ -9,14 +9,13 @@ pub mod span;
 pub mod token;
 
 pub use ast::{
-    AttrArg, Attribute, BinaryOp, ConnectEndpoint, Contract, ContractKind, EnumDecl, Expr, File,
-    FitSpec, FnDecl, Header, InvariantDecl, Item, ItemKind, JoinGroupEntry, JoinKind, JoinOption,
+    AttrArg, Attribute, BinaryOp, Contract, ContractKind, EnumDecl, Expr, File,
+    FitSpec, FnDecl, Item, ItemKind, JoinGroupEntry, JoinKind, JoinOption,
     LambdaParam, LayerBinding, LayerDecl,
     ManifestDecl, ManifestField, MatchArm, NeedsClause, Origin, OriginKind, OriginMetaField,
-    OriginTarget, Param, PartDecl, PartMember, Path, Pattern, PortDecl, PortField, PropDecl,
-    PropParam, QuantifierKind, RecordPatternField, SemVer, SpecDecl, SpecInvariant, StandardPin,
-    Stmt, StructFieldInit, TestDecl, ToleranceSpec, TraitDecl, TraitField, TypeDecl, TypeExpr,
-    TypeParam, UnaryOp, UnitDecl, UnitExp, UnitExpr, UnitFactor, UnitOp, UseDecl, UseItem,
+    OriginTarget, Param, PartDecl, PartMember, Path, Pattern, PortDecl, PortField, RecordPatternField, StandardPin,
+    Stmt, StructFieldInit, TestDecl, TestParam, ToleranceSpec, TraitDecl, TraitField, TypeDecl, TypeExpr,
+    TypeParam, UnaryOp, UnitExp, UnitExpr, UnitFactor, UnitOp, UseDecl, UseItem,
     UseTarget, ViewRecipe, Visibility,
 };
 pub use error::{ParseError, ParseOutput};

@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use arc_compiler::eval::{EvalConfig, Evaluator, Program, Scope, Value};
+use arc_compiler::eval::{EvalConfig, Program, run_test};
 use arc_compiler::lint::{LintConfig, lint_named_file};
 use arc_compiler::prove::{Interval, ProofConfig, ProofExpr, ProofOutcome, export_lean4, prove_bound_with_report};
-use arc_compiler::syntax::{BinaryOp, Expr, ItemKind, PropDecl, UnaryOp, UnitExp, UnitExpr, UnitOp, parse};
+use arc_compiler::syntax::{BinaryOp, Expr, ItemKind, Stmt, TestDecl, UnaryOp, UnitExp, UnitExpr, UnitOp, parse};
 use arc_sys::fs::Fs;
 use arc_sys::io::Severity;
 use arc_kernel::units::{Dims, Quantity, parse_unit};
@@ -115,10 +115,11 @@ fn lower_arith(expr: &Expr, vars: &BTreeMap<String, (usize, Dims)>) -> Result<(P
     }
 }
 
-fn lower_prop(p: &PropDecl) -> Result<Lowered, String> {
+fn lower_prop(p: &TestDecl) -> Result<Lowered, String> {
     let (mut names, mut bounds, mut map) = (Vec::with_capacity(p.params.len()), Vec::with_capacity(p.params.len()), BTreeMap::new());
     for (idx, param) in p.params.iter().enumerate() {
-        let Some(mut dom) = param.domain.as_ref() else { return Err(format!("unbounded `{}`", param.name)); };
+        let Some(domain) = param.domain.as_ref() else { return Err(format!("unbounded `{}`", param.name)); };
+        let mut dom = domain;
         while let Expr::Paren { inner, .. } = dom { dom = inner.as_ref(); }
         let Expr::Range { start, end, .. } = dom else { return Err(format!("unsupported domain `{}`", param.name)); };
         let (lo, hi) = (qty(start)?, qty(end)?);
@@ -129,7 +130,8 @@ fn lower_prop(p: &PropDecl) -> Result<Lowered, String> {
         bounds.push(iv);
         let _ = map.insert(param.name.clone(), (idx, dim));
     }
-    let mut body = &p.body;
+    let [Stmt::Expr { expr, .. } | Stmt::Require { expr, .. }] = p.body.as_slice() else { return Err("body is not one rule".to_owned()); };
+    let mut body = expr;
     loop {
         match body {
             Expr::Paren { inner, .. } | Expr::Origin { expr: inner, .. } => body = inner.as_ref(),
@@ -171,7 +173,8 @@ pub fn cmd_prove(fs: &mut dyn Fs, path: Option<&str>, export_lean: Option<&str>,
     }
     let (mut rows, mut lean_files) = (Vec::new(), Vec::new());
     for item in &parsed.file.items {
-        let ItemKind::Prop(p) = &item.kind else { continue; };
+        let ItemKind::Test(p) = &item.kind else { continue; };
+        if p.params.is_empty() { continue; }
         let l = match lower_prop(p) { Ok(l) => l, Err(reason) => { rows.push(PropRow { prop: p.name.clone(), outcome: "unsupported", boxes: 0, reason }); continue; } };
         let rep = prove_bound_with_report(&l.expr, &l.bounds, &ProofConfig::default());
         let (outcome, reason) = match rep.outcome {
@@ -228,13 +231,9 @@ pub fn cmd_test(fs: &dyn Fs, paths: &[String], filter: Option<&str>, seed: u64, 
         for item in &parsed.file.items {
             let ItemKind::Test(t) = &item.kind else { continue; };
             if filter.is_some_and(|f| !t.name.contains(f)) { continue; }
-            let block = Expr::Block { stmts: t.body.clone(), tail: None, span: t.span };
-            let (mut ev, mut sc) = (Evaluator::of(prog.clone(), cfg), Scope::root(format!("{file}::{}", t.name)));
-            let (ok, reason) = match ev.eval_expr(&mut sc, &block) {
-                Ok(Value::Bool(true)) => (true, String::new()),
-                Ok(Value::Bool(false)) => (false, "invariant evaluated to false".to_owned()),
-                Ok(v) => (false, format!("expected bool, got {}", v.kind_name())),
-                Err(e) => (false, e.to_string()),
+            let (ok, reason) = match run_test(&prog, t, &format!("{file}::{}", t.name), seed, cfg) {
+                Ok(()) => (true, String::new()),
+                Err(why) => (false, why),
             };
             if ok { passed = passed.saturating_add(1); } else { failed = failed.saturating_add(1); }
             details.push((file.clone(), t.name.clone(), ok, reason));
@@ -274,7 +273,7 @@ mod tests {
     #[test]
     fn prove_honesty_and_empty() -> Result<(), String> {
         let mut fs = MemFs::new();
-        let src = "arcl 0.1.0\npub prop ok_p(w: Length in 1 mm..10 mm) { w > 0 mm }\npub prop bad_p(w: Length in 1 mm..10 mm) { w > 5 mm }\npub prop unk_s(w: Length in 0 mm..5 mm) { w > 0 mm }\npub prop u_call(x: Ratio in 0..1) { sin(x) <= 1 }\npub prop u_unb(x: Ratio) { x >= 0 }\npub prop u_dim(w: Length in 1 mm..10 mm) { w > 0 s }\n";
+        let src = "test \"ok_p\" (w: Length in 1 mm..10 mm) { w > 0 mm }\ntest \"bad_p\" (w: Length in 1 mm..10 mm) { w > 5 mm }\ntest \"unk_s\" (w: Length in 0 mm..5 mm) { w > 0 mm }\ntest \"u_call\" (x: Ratio in 0..1) { sin(x) <= 1 }\ntest \"u_unb\" (x: Ratio) { x >= 0 }\ntest \"u_dim\" (w: Length in 1 mm..10 mm) { w > 0 s }\n";
         fs.write_atomic("p.arcl", src.as_bytes()).map_err(|e| e.to_string())?;
         let out = cmd_prove(&mut fs, Some("p.arcl"), Some("lean"), false, &jo()).map_err(|e| e.to_string())?;
         if out.exit_code != EXIT_FAIL { return Err(format!("exit {}", out.exit_code)); }
@@ -283,7 +282,7 @@ mod tests {
         }
         let lean = String::from_utf8(fs.read("lean/ok_p.lean").map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         if !lean.contains("(w : Real)") || !lean.contains("0.001") || !lean.contains("0.01") { return Err(lean); }
-        fs.write_atomic("e.arcl", b"arcl 0.1.0\npub part P() {}\n").map_err(|e| e.to_string())?;
+        fs.write_atomic("e.arcl", b"pub part P() {}\n").map_err(|e| e.to_string())?;
         let e = cmd_prove(&mut fs, Some("e.arcl"), None, false, &jo()).map_err(|e| e.to_string())?;
         if e.exit_code != 0 || !e.stdout.contains("\"proofs\":[]") { return Err(e.stdout); }
         Ok(())
@@ -292,7 +291,7 @@ mod tests {
     #[test]
     fn test_lets_and_errors() -> Result<(), String> {
         let mut fs = MemFs::new();
-        let src = "arcl 0.1.0\ntest \"ok\" {\n let a = 2 mm\n let b = 3 mm\n invariant a + b == 5 mm, \"sum\"\n}\ntest \"err\" {\n invariant missing > 0, \"bad\"\n}\ntest \"nb\" {\n invariant 42, \"bad\"\n}\n";
+        let src = "test \"ok\" {\n let a = 2 mm\n let b = 3 mm\n require a + b == 5 mm, \"sum\"\n}\ntest \"err\" {\n require missing > 0, \"bad\"\n}\ntest \"nb\" {\n require 42, \"bad\"\n}\n";
         fs.write_atomic("t.arcl", src.as_bytes()).map_err(|e| e.to_string())?;
         let out = cmd_test(&fs, &["t.arcl".to_owned()], None, 0, None, false, &jo()).map_err(|e| e.to_string())?;
         if out.exit_code != EXIT_FAIL || !out.stdout.contains("\"passed\":1,\"failed\":2") { return Err(out.stdout); }
@@ -302,7 +301,7 @@ mod tests {
     #[test]
     fn test_resolves_embedded_std_and_norms() -> Result<(), String> {
         let mut fs = MemFs::new();
-        let src = "arcl 0.1.0\nuse std.mcad.fasteners.key.{key_for, key_width}\nuse pkg.norms.iso.iso.{IsoTolClass}\ntest \"std_key\" {\n invariant key_width(key_for(40 mm)) == 12 mm, \"key\"\n}\n";
+        let src = "use std.mcad.fasteners.key.{key_for, key_width}\nuse pkg.norms.iso.iso.{IsoTolClass}\ntest \"std_key\" {\n require key_width(key_for(40 mm)) == 12 mm, \"key\"\n}\n";
         fs.write_atomic("design/verify.arcl", src.as_bytes()).map_err(|e| e.to_string())?;
         let out = cmd_test(&fs, &["design/verify.arcl".to_owned()], None, 0, None, false, &jo()).map_err(|e| e.to_string())?;
         if out.exit_code != 0 || !out.stdout.contains("\"passed\":1,\"failed\":0") { return Err(format!("{}{}", out.stdout, out.stderr)); }

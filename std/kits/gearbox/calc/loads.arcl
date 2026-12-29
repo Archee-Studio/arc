@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use choices.{Choices}
 
 use calc.drive.{Drive, ToothPair, WormPair}

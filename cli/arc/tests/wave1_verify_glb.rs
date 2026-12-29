@@ -23,9 +23,7 @@ fn glb_json_chunk(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes.get(start..end).unwrap_or(&[])).into_owned()
 }
 
-const CRANK_ROD_PISTON_CLASH: &str = r#"arcl 0.1.0
-
-pub part SliderCrank() {
+const CRANK_ROD_PISTON_CLASH: &str = r#"pub part SliderCrank() {
     let crank_radius = 45 mm
     let rod_length = 150 mm
     let block_body = extrude(profile: [[100, 60], [170, 60], [170, 120], [100, 120]] mm, height: 60 mm, material: "GX15", finish: "cast")
@@ -47,22 +45,18 @@ pub part SliderCrank() {
         axis = [0, 1, 0]
         range = [0, 90] mm
     }
-    invariant true, "valid"
+    require true, "valid"
 }
 "#;
 
-const CLEAR_BRACKET: &str = r#"arcl 0.1.0
-
-pub part Bracket() {
+const CLEAR_BRACKET: &str = r#"pub part Bracket() {
     let base_body = extrude(profile: [[0, 0], [120, 0], [120, 40], [0, 40]] mm, height: 20 mm, material: "Al6061-T6", finish: "anodized")
-    invariant true, "valid"
+    require true, "valid"
 }
 "#;
 
-const MINIMAL_PART: &str = r#"arcl 0.1.0
-
-pub part MinimalValve(p: Pressure = 10 MPa given "spec") {
-    invariant p > 0 MPa, "positive"
+const MINIMAL_PART: &str = r#"pub part MinimalValve(p: Pressure = 10 MPa per given("spec")) {
+    require p > 0 MPa, "positive"
 }
 "#;
 

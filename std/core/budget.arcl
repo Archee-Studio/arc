@@ -1,8 +1,6 @@
-arcl 0.1.0
-
 /// Fractional remaining resource margin relative to a positive allocation limit: (limit - allocated) / limit.
 pub fn margin_fraction(allocated: Ratio, limit: Ratio) -> Ratio
-  requires allocated >= 0 && limit > 0, "allocated resource must be non-negative and limit positive" {
+  require allocated >= 0 && limit > 0, "allocated resource must be non-negative and limit positive" {
     (limit - allocated) / limit
 }
 
@@ -13,8 +11,8 @@ pub fn within_budget(allocated: Ratio, limit: Ratio) -> Bool {
 
 /// Applies a non-negative growth allowance factor to a base resource estimate: base * (1 + growth_pct).
 pub fn growth_allocated(base: Ratio, growth_pct: Ratio) -> Ratio
-  requires base >= 0 && growth_pct >= 0, "base resource and growth factor must be non-negative"
-  ensures result >= base {
+  require base >= 0 && growth_pct >= 0, "base resource and growth factor must be non-negative"
+  require result >= base {
     base * (1 + growth_pct)
 }
 
@@ -27,11 +25,11 @@ pub part MassBudget(
     allocated_mass: Mass = dry_mass * (1 + growth_factor)
     margin: Mass = max_mass - allocated_mass
     margin_ratio: Ratio = margin / max_mass
-    invariant dry_mass > 0 kg, "dry mass must be positive"
-    invariant growth_factor >= 0, "growth factor must be non-negative"
-    invariant max_mass > 0 kg, "maximum mass must be positive"
-    invariant allocated_mass <= max_mass, "allocated mass must not exceed maximum mass"
-    invariant margin_ratio >= 0 && margin_ratio <= 1, "mass margin ratio must lie in [0, 1]"
+    require dry_mass > 0 kg, "dry mass must be positive"
+    require growth_factor >= 0, "growth factor must be non-negative"
+    require max_mass > 0 kg, "maximum mass must be positive"
+    require allocated_mass <= max_mass, "allocated mass must not exceed maximum mass"
+    require margin_ratio >= 0 && margin_ratio <= 1, "mass margin ratio must lie in [0, 1]"
 }
 
 /// Electrical or thermal power budget with nominal load, peak factor, headroom, and supply utilization.
@@ -43,16 +41,16 @@ pub part PowerBudget(
     peak_power: Power = nominal_power * peak_factor
     headroom: Power = supply_limit - peak_power
     utilization: Ratio = peak_power / supply_limit
-    invariant nominal_power >= 0 W, "nominal power must be non-negative"
-    invariant peak_factor >= 1, "peak factor must be at least 1"
-    invariant supply_limit > 0 W, "supply limit must be positive"
-    invariant peak_power <= supply_limit, "peak power must not exceed supply limit"
-    invariant headroom >= 0 W, "power headroom must be non-negative"
-    invariant utilization >= 0 && utilization <= 1, "supply utilization must lie in [0, 1]"
+    require nominal_power >= 0 W, "nominal power must be non-negative"
+    require peak_factor >= 1, "peak factor must be at least 1"
+    require supply_limit > 0 W, "supply limit must be positive"
+    require peak_power <= supply_limit, "peak power must not exceed supply limit"
+    require headroom >= 0 W, "power headroom must be non-negative"
+    require utilization >= 0 && utilization <= 1, "supply utilization must lie in [0, 1]"
 }
 
 /// Budget margin guard enforcing a non-negative allocation and minimum fractional margin against a positive limit.
-pub invariant budget_margin_ok(allocated: Ratio, limit: Ratio, min_margin: Ratio) {
+pub fn budget_margin_ok(allocated: Ratio, limit: Ratio, min_margin: Ratio) -> Bool {
     limit > 0 && allocated >= 0 && ((limit - allocated) / limit) >= min_margin
 }
 
@@ -67,19 +65,19 @@ test "mass budget, power budget, growth allowance, and margin helpers" {
         peak_factor: 1.5,
         supply_limit: 250 W,
     )
-    invariant abs(mb.allocated_mass - 11.5 kg) < 0.001 kg, "10 kg with 0.15 growth allocates 11.5 kg"
-    invariant abs(mb.margin - 0.5 kg) < 0.001 kg, "12 kg limit minus 11.5 kg allocated leaves 0.5 kg margin"
-    invariant abs(mb.margin_ratio - 0.5 / 12) < 1e-9, "mass margin ratio equals margin / max_mass"
-    invariant abs(pb.peak_power - 180 W) < 0.001 W, "120 W nominal with 1.5 peak factor equals 180 W"
-    invariant abs(pb.headroom - 70 W) < 0.001 W, "250 W limit minus 180 W peak leaves 70 W headroom"
-    invariant abs(pb.utilization - 0.72) < 1e-9, "180 W / 250 W equals 0.72 utilization"
-    invariant abs(margin_fraction(75, 100) - 0.25) < 1e-9, "margin fraction for 75/100 equals 0.25"
-    invariant abs(margin_fraction(120, 100) - (-0.2)) < 1e-9, "over-budget margin fraction is negative"
-    invariant within_budget(80, 100), "allocation below limit is within budget"
-    invariant within_budget(100, 100), "allocation equal to limit is within budget"
-    invariant !within_budget(105, 100), "allocation above limit fails budget check"
-    invariant !within_budget(-1, 100), "negative allocation fails budget check"
-    invariant !within_budget(10, 0), "zero limit fails budget check"
-    invariant abs(growth_allocated(10, 0.15) - 11.5) < 1e-9, "growth_allocated scales base by (1 + growth_pct)"
-    invariant abs(growth_allocated(100, 0) - 100) < 1e-9, "zero growth leaves base allocation unchanged"
+    require abs(mb.allocated_mass - 11.5 kg) < 0.001 kg, "10 kg with 0.15 growth allocates 11.5 kg"
+    require abs(mb.margin - 0.5 kg) < 0.001 kg, "12 kg limit minus 11.5 kg allocated leaves 0.5 kg margin"
+    require abs(mb.margin_ratio - 0.5 / 12) < 1e-9, "mass margin ratio equals margin / max_mass"
+    require abs(pb.peak_power - 180 W) < 0.001 W, "120 W nominal with 1.5 peak factor equals 180 W"
+    require abs(pb.headroom - 70 W) < 0.001 W, "250 W limit minus 180 W peak leaves 70 W headroom"
+    require abs(pb.utilization - 0.72) < 1e-9, "180 W / 250 W equals 0.72 utilization"
+    require abs(margin_fraction(75, 100) - 0.25) < 1e-9, "margin fraction for 75/100 equals 0.25"
+    require abs(margin_fraction(120, 100) - (-0.2)) < 1e-9, "over-budget margin fraction is negative"
+    require within_budget(80, 100), "allocation below limit is within budget"
+    require within_budget(100, 100), "allocation equal to limit is within budget"
+    require !within_budget(105, 100), "allocation above limit fails budget check"
+    require !within_budget(-1, 100), "negative allocation fails budget check"
+    require !within_budget(10, 0), "zero limit fails budget check"
+    require abs(growth_allocated(10, 0.15) - 11.5) < 1e-9, "growth_allocated scales base by (1 + growth_pct)"
+    require abs(growth_allocated(100, 0) - 100) < 1e-9, "zero growth leaves base allocation unchanged"
 }

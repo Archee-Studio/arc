@@ -221,7 +221,7 @@ pub fn lift_primitive_to_arcl(part_name: &str, prim: &FittedPrimitive) -> String
             ("revolve", format!("revolve(outline: [{}])", pts.join(", ")))
         }
     };
-    format!("arcl 0.1.0\n\nuse std.mcad.shape.{{{imp}}}\n\npub part {id}() {{\n    body = {body}\n}}\n")
+    format!("use std.mcad.shape.{{{imp}}}\n\npub part {id}() {{\n    body = {body}\n}}\n")
 }
 
 pub fn parse_xyz_point_cloud(text: &str) -> Result<Vec<Vec3>, McadError> {
@@ -298,7 +298,7 @@ mod tests {
         if let Ok(p @ FittedPrimitive::Cylinder { diameter, length, rms_err, .. }) = f {
             assert!((diameter - 20.).abs() < 1e-6 && (length - 40.).abs() < 1e-6 && rms_err < 0.25);
             let s = lift_primitive_to_arcl("pin shaft", &p);
-            assert!(s.starts_with("arcl 0.1.0\n") && s.contains("cylinder(view: \"top\", d: 20 mm, length: 40 mm)"));
+            assert!(s.starts_with("") && s.contains("cylinder(view: \"top\", d: 20 mm, length: 40 mm)"));
         }
     }
 

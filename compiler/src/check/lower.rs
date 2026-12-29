@@ -6,6 +6,7 @@ use crate::provenance::{PROVENANCE_SCHEMA_VERSION, encode_provenance};
 use crate::syntax::parse;
 
 use crate::check::error::CheckError;
+use crate::check::layers::check_layers;
 use crate::check::hir::{CheckedUnit, CompiledUnit, SpanRecord, units_to_air_dims};
 use crate::check::resolve::resolve_files;
 use crate::check::typeck::check_resolved;
@@ -65,6 +66,7 @@ pub fn check_unit(
         }
         parsed_files.push((file_name.to_owned(), output.file));
     }
+    check_layers(sources)?;
     let table = resolve_files(&parsed_files)?;
     check_resolved(package_name, version, &table)
 }

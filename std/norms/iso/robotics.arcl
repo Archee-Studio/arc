@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum IsoRobotOpMode {
@@ -28,7 +26,7 @@ pub enum IsoWristFlange {
     Flange160
 }
 
-pub unit IsoStiffness = 1 N / 1 m
+pub type IsoStiffness = 1 N / 1 m
 
 pub layer iso_10218_1_2011: NormStandard {
     body = "ISO"
@@ -67,17 +65,17 @@ pub layer iso_9283_1998: NormStandard {
 
 pub fn iso_10218_reduced_speed_cap() -> Velocity { 250 mm/s }
 
-pub fn iso_10218_stopping_distance(speed: Velocity, reaction_time: Time, decel: Accel) -> Length requires speed >= 0 m/s && reaction_time >= 0 s && decel > 0 m/s^2, "valid kinematic braking inputs" ensures result >= 0 m { speed * reaction_time + (speed ^ 2) / (2 * decel) }
+pub fn iso_10218_stopping_distance(speed: Velocity, reaction_time: Time, decel: Accel) -> Length require speed >= 0 m/s && reaction_time >= 0 s && decel > 0 m/s^2, "valid kinematic braking inputs" require result >= 0 m { speed * reaction_time + (speed ^ 2) / (2 * decel) }
 
-pub fn iso_10218_protective_sep_distance(robot_speed: Velocity, human_speed: Velocity, stop_time: Time, reach_margin: Length) -> Length requires robot_speed >= 0 m/s && human_speed >= 0 m/s && stop_time >= 0 s && reach_margin >= 0 m, "non-negative safety terms" ensures result >= reach_margin { (robot_speed + human_speed) * stop_time + reach_margin }
+pub fn iso_10218_protective_sep_distance(robot_speed: Velocity, human_speed: Velocity, stop_time: Time, reach_margin: Length) -> Length require robot_speed >= 0 m/s && human_speed >= 0 m/s && stop_time >= 0 s && reach_margin >= 0 m, "non-negative safety terms" require result >= reach_margin { (robot_speed + human_speed) * stop_time + reach_margin }
 
-pub fn iso_10218_mode_speed_ok(mode: IsoRobotOpMode, tcp_speed: Velocity) -> Bool requires tcp_speed >= 0 m/s, "speed magnitude must be non-negative" { match mode {
+pub fn iso_10218_mode_speed_ok(mode: IsoRobotOpMode, tcp_speed: Velocity) -> Bool require tcp_speed >= 0 m/s, "speed magnitude must be non-negative" { match mode {
     .ManualReducedSpeed => tcp_speed <= iso_10218_reduced_speed_cap()
     .ManualHighSpeed => true
     .Automatic => true
 } }
 
-pub fn iso_15066_quasistatic_force_cap(region: IsoBodyRegion) -> Force ensures result >= 130 N && result <= 160 N { match region {
+pub fn iso_15066_quasistatic_force_cap(region: IsoBodyRegion) -> Force require result >= 130 N && result <= 160 N { match region {
     .SkullForehead => 130 N
     .Chest => 140 N
     .UpperArm => 150 N
@@ -86,7 +84,7 @@ pub fn iso_15066_quasistatic_force_cap(region: IsoBodyRegion) -> Force ensures r
     .FingerIndex => 140 N
 } }
 
-pub fn iso_15066_transient_force_cap(region: IsoBodyRegion) -> Force ensures result >= 130 N && result <= 320 N { match region {
+pub fn iso_15066_transient_force_cap(region: IsoBodyRegion) -> Force require result >= 130 N && result <= 320 N { match region {
     .SkullForehead => 130 N
     .Chest => 280 N
     .UpperArm => 300 N
@@ -95,7 +93,7 @@ pub fn iso_15066_transient_force_cap(region: IsoBodyRegion) -> Force ensures res
     .FingerIndex => 280 N
 } }
 
-pub fn iso_15066_quasistatic_pressure_cap(region: IsoBodyRegion) -> Pressure ensures result >= 1.2 MPa && result <= 3.0 MPa { match region {
+pub fn iso_15066_quasistatic_pressure_cap(region: IsoBodyRegion) -> Pressure require result >= 1.2 MPa && result <= 3.0 MPa { match region {
     .SkullForehead => 1.3 MPa
     .Chest => 1.2 MPa
     .UpperArm => 1.9 MPa
@@ -104,7 +102,7 @@ pub fn iso_15066_quasistatic_pressure_cap(region: IsoBodyRegion) -> Pressure ens
     .FingerIndex => 3.0 MPa
 } }
 
-pub fn iso_15066_transient_pressure_cap(region: IsoBodyRegion) -> Pressure ensures result >= 1.3 MPa && result <= 6.0 MPa { match region {
+pub fn iso_15066_transient_pressure_cap(region: IsoBodyRegion) -> Pressure require result >= 1.3 MPa && result <= 6.0 MPa { match region {
     .SkullForehead => 1.3 MPa
     .Chest => 2.4 MPa
     .UpperArm => 3.8 MPa
@@ -113,7 +111,7 @@ pub fn iso_15066_transient_pressure_cap(region: IsoBodyRegion) -> Pressure ensur
     .FingerIndex => 6.0 MPa
 } }
 
-pub fn iso_15066_body_stiffness(region: IsoBodyRegion) -> IsoStiffness ensures result >= 25000 N/m && result <= 150000 N/m { match region {
+pub fn iso_15066_body_stiffness(region: IsoBodyRegion) -> IsoStiffness require result >= 25000 N/m && result <= 150000 N/m { match region {
     .SkullForehead => 150000 N/m
     .Chest => 25000 N/m
     .UpperArm => 30000 N/m
@@ -122,20 +120,20 @@ pub fn iso_15066_body_stiffness(region: IsoBodyRegion) -> IsoStiffness ensures r
     .FingerIndex => 75000 N/m
 } }
 
-pub fn iso_15066_effective_mass(robot_eff_mass: Mass, body_eff_mass: Mass) -> Mass requires robot_eff_mass > 0 kg && body_eff_mass > 0 kg, "positive effective masses" ensures result > 0 kg { (robot_eff_mass * body_eff_mass) / (robot_eff_mass + body_eff_mass) }
+pub fn iso_15066_effective_mass(robot_eff_mass: Mass, body_eff_mass: Mass) -> Mass require robot_eff_mass > 0 kg && body_eff_mass > 0 kg, "positive effective masses" require result > 0 kg { (robot_eff_mass * body_eff_mass) / (robot_eff_mass + body_eff_mass) }
 
-pub fn iso_15066_pfl_speed_cap(region: IsoBodyRegion, robot_eff_mass: Mass, body_eff_mass: Mass, is_transient: Bool) -> Velocity requires robot_eff_mass > 0 kg && body_eff_mass > 0 kg, "positive effective masses" ensures result > 0 m/s {
+pub fn iso_15066_pfl_speed_cap(region: IsoBodyRegion, robot_eff_mass: Mass, body_eff_mass: Mass, is_transient: Bool) -> Velocity require robot_eff_mass > 0 kg && body_eff_mass > 0 kg, "positive effective masses" require result > 0 m/s {
     let f_max: Force = if is_transient { iso_15066_transient_force_cap(region) } else { iso_15066_quasistatic_force_cap(region) }
     let m_red: Mass = iso_15066_effective_mass(robot_eff_mass, body_eff_mass)
     let k_eff: IsoStiffness = iso_15066_body_stiffness(region)
     f_max / sqrt(m_red * k_eff)
 }
 
-pub fn iso_15066_force_ok(region: IsoBodyRegion, applied: Force, is_transient: Bool) -> Bool requires applied >= 0 N, "force magnitude must be non-negative" { if is_transient { applied <= iso_15066_transient_force_cap(region) } else { applied <= iso_15066_quasistatic_force_cap(region) } }
+pub fn iso_15066_force_ok(region: IsoBodyRegion, applied: Force, is_transient: Bool) -> Bool require applied >= 0 N, "force magnitude must be non-negative" { if is_transient { applied <= iso_15066_transient_force_cap(region) } else { applied <= iso_15066_quasistatic_force_cap(region) } }
 
-pub fn iso_15066_pressure_ok(region: IsoBodyRegion, applied: Pressure, is_transient: Bool) -> Bool requires applied >= 0 MPa, "pressure magnitude must be non-negative" { if is_transient { applied <= iso_15066_transient_pressure_cap(region) } else { applied <= iso_15066_quasistatic_pressure_cap(region) } }
+pub fn iso_15066_pressure_ok(region: IsoBodyRegion, applied: Pressure, is_transient: Bool) -> Bool require applied >= 0 MPa, "pressure magnitude must be non-negative" { if is_transient { applied <= iso_15066_transient_pressure_cap(region) } else { applied <= iso_15066_quasistatic_pressure_cap(region) } }
 
-pub fn iso_9409_bcd(flange: IsoWristFlange) -> Length ensures result >= 31.5 mm && result <= 160 mm { match flange {
+pub fn iso_9409_bcd(flange: IsoWristFlange) -> Length require result >= 31.5 mm && result <= 160 mm { match flange {
     .Flange31_5 => 31.5 mm
     .Flange40 => 40 mm
     .Flange50 => 50 mm
@@ -146,7 +144,7 @@ pub fn iso_9409_bcd(flange: IsoWristFlange) -> Length ensures result >= 31.5 mm 
     .Flange160 => 160 mm
 } }
 
-pub fn iso_9409_bolt_count(flange: IsoWristFlange) -> Count ensures result == 4 || result == 6 { match flange {
+pub fn iso_9409_bolt_count(flange: IsoWristFlange) -> Count require result == 4 || result == 6 { match flange {
     .Flange31_5 => 4
     .Flange40 => 4
     .Flange50 => 4
@@ -157,7 +155,7 @@ pub fn iso_9409_bolt_count(flange: IsoWristFlange) -> Count ensures result == 4 
     .Flange160 => 6
 } }
 
-pub fn iso_9409_bolt_dia(flange: IsoWristFlange) -> Length ensures result >= 5 mm && result <= 10 mm { match flange {
+pub fn iso_9409_bolt_dia(flange: IsoWristFlange) -> Length require result >= 5 mm && result <= 10 mm { match flange {
     .Flange31_5 => 5 mm
     .Flange40 => 6 mm
     .Flange50 => 6 mm
@@ -168,7 +166,7 @@ pub fn iso_9409_bolt_dia(flange: IsoWristFlange) -> Length ensures result >= 5 m
     .Flange160 => 10 mm
 } }
 
-pub fn iso_9409_pilot_dia(flange: IsoWristFlange) -> Length ensures result >= 20 mm && result <= 100 mm { match flange {
+pub fn iso_9409_pilot_dia(flange: IsoWristFlange) -> Length require result >= 20 mm && result <= 100 mm { match flange {
     .Flange31_5 => 20 mm
     .Flange40 => 25 mm
     .Flange50 => 31.5 mm
@@ -179,7 +177,7 @@ pub fn iso_9409_pilot_dia(flange: IsoWristFlange) -> Length ensures result >= 20
     .Flange160 => 100 mm
 } }
 
-pub fn iso_9409_outer_dia(flange: IsoWristFlange) -> Length ensures result >= 40 mm && result <= 200 mm { match flange {
+pub fn iso_9409_outer_dia(flange: IsoWristFlange) -> Length require result >= 40 mm && result <= 200 mm { match flange {
     .Flange31_5 => 40 mm
     .Flange40 => 50 mm
     .Flange50 => 63 mm
@@ -190,29 +188,29 @@ pub fn iso_9409_outer_dia(flange: IsoWristFlange) -> Length ensures result >= 40
     .Flange160 => 200 mm
 } }
 
-pub fn iso_9283_pose_error_3d(dx: Length, dy: Length, dz: Length) -> Length ensures result >= 0 mm { sqrt(dx ^ 2 + dy ^ 2 + dz ^ 2) }
+pub fn iso_9283_pose_error_3d(dx: Length, dy: Length, dz: Length) -> Length require result >= 0 mm { sqrt(dx ^ 2 + dy ^ 2 + dz ^ 2) }
 
-pub fn iso_9283_repeatability(mean_dist: Length, std_dev: Length) -> Length requires mean_dist >= 0 mm && std_dev >= 0 mm, "non-negative dispersion statistics" ensures result >= mean_dist { mean_dist + 3 * std_dev }
+pub fn iso_9283_repeatability(mean_dist: Length, std_dev: Length) -> Length require mean_dist >= 0 mm && std_dev >= 0 mm, "non-negative dispersion statistics" require result >= mean_dist { mean_dist + 3 * std_dev }
 
-pub fn iso_9283_path_accuracy_ok(max_dev: Length, limit: Length) -> Bool requires max_dev >= 0 mm && limit > 0 mm, "valid deviation and limit" { max_dev <= limit }
+pub fn iso_9283_path_accuracy_ok(max_dev: Length, limit: Length) -> Bool require max_dev >= 0 mm && limit > 0 mm, "valid deviation and limit" { max_dev <= limit }
 
-pub invariant iso_10218_manual_reduced_cap(tcp_speed: Velocity) per "ISO 10218-1:2011#5.7.3" { iso_10218_mode_speed_ok(.ManualReducedSpeed, tcp_speed) }
+pub fn iso_10218_manual_reduced_cap(tcp_speed: Velocity) -> Bool per "ISO 10218-1:2011#5.7.3" { iso_10218_mode_speed_ok(.ManualReducedSpeed, tcp_speed) }
 
-pub invariant iso_15066_transient_ge_quasistatic(region: IsoBodyRegion) per "ISO/TS 15066:2016#Table-A.2" { iso_15066_transient_force_cap(region) >= iso_15066_quasistatic_force_cap(region) && iso_15066_transient_pressure_cap(region) >= iso_15066_quasistatic_pressure_cap(region) }
+pub fn iso_15066_transient_ge_quasistatic(region: IsoBodyRegion) -> Bool per "ISO/TS 15066:2016#Table-A.2" { iso_15066_transient_force_cap(region) >= iso_15066_quasistatic_force_cap(region) && iso_15066_transient_pressure_cap(region) >= iso_15066_quasistatic_pressure_cap(region) }
 
-pub invariant iso_9409_flange_geometry_ordered(flange: IsoWristFlange) per "ISO 9409-1:2004#Table-1" { iso_9409_pilot_dia(flange) < iso_9409_bcd(flange) && iso_9409_bcd(flange) < iso_9409_outer_dia(flange) }
+pub fn iso_9409_flange_geometry_ordered(flange: IsoWristFlange) -> Bool per "ISO 9409-1:2004#Table-1" { iso_9409_pilot_dia(flange) < iso_9409_bcd(flange) && iso_9409_bcd(flange) < iso_9409_outer_dia(flange) }
 
-pub invariant iso_9283_rp_non_negative(mean_dist: Length, std_dev: Length) per "ISO 9283:1998#7.2.2" { iso_9283_repeatability(mean_dist, std_dev) >= 0 mm }
+pub fn iso_9283_rp_non_negative(mean_dist: Length, std_dev: Length) -> Bool per "ISO 9283:1998#7.2.2" { iso_9283_repeatability(mean_dist, std_dev) >= 0 mm }
 
-pub prop stopping_distance_increases_with_speed(v: Velocity in 0.1 m/s..2.5 m/s) per "ISO 10218-2:2011#5.5.2" { iso_10218_stopping_distance(v + 0.5 m/s, 0.2 s, 4.0 m/s^2) > iso_10218_stopping_distance(v, 0.2 s, 4.0 m/s^2) }
+test "stopping_distance_increases_with_speed" (v: Velocity in 0.1 m/s..2.5 m/s) per "ISO 10218-2:2011#5.5.2" { iso_10218_stopping_distance(v + 0.5 m/s, 0.2 s, 4.0 m/s^2) > iso_10218_stopping_distance(v, 0.2 s, 4.0 m/s^2) }
 
-pub prop skull_forbids_transient_multiplier() per "ISO/TS 15066:2016#Table-A.2" { iso_15066_transient_force_cap(.SkullForehead) == iso_15066_quasistatic_force_cap(.SkullForehead) && iso_15066_transient_pressure_cap(.SkullForehead) == iso_15066_quasistatic_pressure_cap(.SkullForehead) }
+test "skull_forbids_transient_multiplier" per "ISO/TS 15066:2016#Table-A.2" { iso_15066_transient_force_cap(.SkullForehead) == iso_15066_quasistatic_force_cap(.SkullForehead) && iso_15066_transient_pressure_cap(.SkullForehead) == iso_15066_quasistatic_pressure_cap(.SkullForehead) }
 
-pub prop reduced_mass_smaller_than_both(m_r: Mass in 2 kg..50 kg, m_h: Mass in 0.6 kg..40 kg) per "ISO/TS 15066:2016#5.5.4" { iso_15066_effective_mass(m_r, m_h) < m_r && iso_15066_effective_mass(m_r, m_h) < m_h }
+test "reduced_mass_smaller_than_both" (m_r: Mass in 2 kg..50 kg, m_h: Mass in 0.6 kg..40 kg) per "ISO/TS 15066:2016#5.5.4" { iso_15066_effective_mass(m_r, m_h) < m_r && iso_15066_effective_mass(m_r, m_h) < m_h }
 
-pub spec IsoRoboticsSpec per "ISO/TS 15066:2016#5.5.4" {
-    invariant tcp_speed <= iso_10218_reduced_speed_cap() per "ISO 10218-1:2011#5.7.3", "manual reduced speed mode cap"
-    invariant iso_15066_force_ok(region, force, is_transient) per "ISO/TS 15066:2016#Table-A.2", "cobot biomechanical force cap"
-    invariant iso_15066_pressure_ok(region, pressure, is_transient) per "ISO/TS 15066:2016#Table-A.2", "cobot biomechanical pressure cap"
-    invariant iso_9283_repeatability(mean_dist, std_dev) <= rp_limit per "ISO 9283:1998#7.2.2", "pose repeatability bound"
+pub part IsoRoboticsSpec(tcp_speed: Velocity, region: IsoBodyRegion, force: Force, is_transient: Bool, pressure: Pressure, mean_dist: Length, std_dev: Length, rp_limit: Length) per "ISO/TS 15066:2016#5.5.4" {
+    require tcp_speed <= iso_10218_reduced_speed_cap() per "ISO 10218-1:2011#5.7.3", "manual reduced speed mode cap"
+    require iso_15066_force_ok(region, force, is_transient) per "ISO/TS 15066:2016#Table-A.2", "cobot biomechanical force cap"
+    require iso_15066_pressure_ok(region, pressure, is_transient) per "ISO/TS 15066:2016#Table-A.2", "cobot biomechanical pressure cap"
+    require iso_9283_repeatability(mean_dist, std_dev) <= rp_limit per "ISO 9283:1998#7.2.2", "pose repeatability bound"
 }

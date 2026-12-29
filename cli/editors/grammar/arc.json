@@ -5,7 +5,6 @@
     { "include": "#comments" },
     { "include": "#raw-string" },
     { "include": "#string" },
-    { "include": "#header" },
     { "include": "#use" },
     { "include": "#declarations" },
     { "include": "#constants" },
@@ -61,13 +60,6 @@
         }
       ]
     },
-    "header": {
-      "match": "^\\s*(arcl)\\s+(\\d+\\.\\d+\\.\\d+)\\b",
-      "captures": {
-        "1": { "name": "keyword.other.arcl" },
-        "2": { "name": "constant.numeric.arcl" }
-      }
-    },
     "use": {
       "match": "^\\s*(use)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
       "captures": {
@@ -78,7 +70,7 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(pub)\\s+(part|fn|enum|trait|layer|type|unit|port|spec|invariant|prop|test)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(?:(pub)\\s+)?(part|enum|trait|layer|type|port)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": { "name": "storage.modifier.arcl" },
             "2": { "name": "keyword.declaration.arcl" },
@@ -86,17 +78,11 @@
           }
         },
         {
-          "match": "\\b(part|enum|trait|layer|type|unit|port|spec)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(?:(pub)\\s+)?(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
-            "1": { "name": "keyword.declaration.arcl" },
-            "2": { "name": "entity.name.type.arcl" }
-          }
-        },
-        {
-          "match": "\\b(fn|invariant|prop|test)\\s+([A-Za-z_][A-Za-z0-9_]*)",
-          "captures": {
-            "1": { "name": "keyword.declaration.arcl" },
-            "2": { "name": "entity.name.function.arcl" }
+            "1": { "name": "storage.modifier.arcl" },
+            "2": { "name": "keyword.declaration.arcl" },
+            "3": { "name": "entity.name.function.arcl" }
           }
         },
         {
@@ -122,12 +108,19 @@
     },
     "keywords": {
       "patterns": [
-        { "name": "keyword.control.arcl", "match": "\\b(if|else|match|for|case|where|forall|exists)\\b" },
-        { "name": "keyword.operator.word.arcl", "match": "\\b(as|in|on|per|given|measured|assumed)\\b" },
+        {
+          "match": "\\b(per)\\s+(given|measured|assumed)(?=\\s*\\()",
+          "captures": {
+            "1": { "name": "keyword.operator.word.arcl" },
+            "2": { "name": "keyword.operator.word.arcl" }
+          }
+        },
+        { "name": "keyword.control.arcl", "match": "\\b(if|else|match|for)\\b" },
+        { "name": "keyword.operator.word.arcl", "match": "\\b(in|on|per)\\b" },
         { "name": "storage.modifier.arcl", "match": "\\b(pub)\\b" },
         {
           "name": "keyword.other.arcl",
-          "match": "\\b(arcl|use|package|workspace|part|port|fn|type|enum|trait|layer|let|unit|invariant|prop|spec|test|solve|eq|rel|connect|join|cut|requires|ensures|needs|provide|minimize|maximize)\\b"
+          "match": "\\b(use|part|port|fn|type|enum|trait|layer|let|join|require|needs|provide|test)\\b"
         }
       ]
     },

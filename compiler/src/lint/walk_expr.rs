@@ -3,8 +3,7 @@ use arc_sys::io::Fix;
 
 use crate::lint::expr_refs::collect_expr_refs;
 use crate::lint::rule::LintRuleId;
-use crate::lint::walk::{BindingEntry, LintCtx, SolveEntry, mark_used};
-use crate::lint::walk_stmt::ConnKey;
+use crate::lint::walk::{BindingEntry, LintCtx, mark_used};
 
 const MAGIC_TOL: f64 = 1e-10;
 
@@ -80,8 +79,7 @@ impl<'a> LintCtx<'a> {
                 self.visit_expr(upper);
                 self.visit_expr(lower);
             }
-            Expr::Cast { expr: inner, .. }
-            | Expr::FactoredUnit { expr: inner, .. }
+            Expr::FactoredUnit { expr: inner, .. }
             | Expr::Anchor { target: inner, .. }
             | Expr::Unary { expr: inner, .. }
             | Expr::Paren { inner, .. }
@@ -129,23 +127,13 @@ impl<'a> LintCtx<'a> {
             }
             Expr::Block { stmts, tail, .. } => {
                 let mut scopes: Vec<Vec<BindingEntry>> = vec![Vec::new()];
-                let mut connections: Vec<ConnKey> = Vec::new();
-                let mut solves: Vec<SolveEntry> = Vec::new();
-                let mut constraint_refs: Vec<String> = Vec::new();
-                self.walk_stmts(
-                    stmts,
-                    &mut scopes,
-                    &mut connections,
-                    &mut solves,
-                    &mut constraint_refs,
-                );
+                self.walk_stmts(stmts, &mut scopes);
                 if let Some(t) = tail {
                     self.visit_expr(t);
                     let mut refs = Vec::new();
                     collect_expr_refs(t, &mut refs);
                     mark_used(&mut scopes, &refs);
                 }
-                self.finish_solves(solves, &constraint_refs);
                 if let Some(top) = scopes.pop() {
                     self.finish_unused_bindings(top);
                 }
@@ -174,9 +162,6 @@ impl<'a> LintCtx<'a> {
                 }
             }
             Expr::For {
-                iter, filter, body, ..
-            }
-            | Expr::Quantifier {
                 iter, filter, body, ..
             } => {
                 self.visit_expr(iter);

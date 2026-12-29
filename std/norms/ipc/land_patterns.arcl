@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum DensityLevel {
@@ -35,7 +33,7 @@ pub layer ipc_6012e_std: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn courtyard_excess(level: DensityLevel, family: PackageFamily) -> Length ensures result >= 0.10 mm { match family {
+pub fn courtyard_excess(level: DensityLevel, family: PackageFamily) -> Length require result >= 0.10 mm { match family {
     .Bga => match level {
         .LevelA => 1.00 mm
         .LevelB => 0.50 mm
@@ -53,68 +51,67 @@ pub fn courtyard_excess(level: DensityLevel, family: PackageFamily) -> Length en
     }
 } }
 
-pub fn courtyard_span(max_body_or_pad_span: Length, level: DensityLevel, family: PackageFamily) -> Length requires max_body_or_pad_span > 0 mm, "component span must be positive" ensures result > max_body_or_pad_span { max_body_or_pad_span + courtyard_excess(level, family) * 2.0 }
+pub fn courtyard_span(max_body_or_pad_span: Length, level: DensityLevel, family: PackageFamily) -> Length require max_body_or_pad_span > 0 mm, "component span must be positive" require result > max_body_or_pad_span { max_body_or_pad_span + courtyard_excess(level, family) * 2.0 }
 
-pub fn min_annular_ring_external(cls: IpcPerfClass) -> Length ensures result >= 0.05 mm { match cls {
+pub fn min_annular_ring_external(cls: IpcPerfClass) -> Length require result >= 0.05 mm { match cls {
     .Class1 => 0.05 mm
     .Class2 => 0.10 mm
     .Class3 => 0.15 mm
 } }
 
-pub fn min_annular_ring_internal(cls: IpcPerfClass) -> Length ensures result >= 0.025 mm { match cls {
+pub fn min_annular_ring_internal(cls: IpcPerfClass) -> Length require result >= 0.025 mm { match cls {
     .Class1 => 0.025 mm
     .Class2 => 0.05 mm
     .Class3 => 0.075 mm
 } }
 
-pub fn drill_aspect_ratio(board_thickness: Length, finished_hole_dia: Length) -> Ratio requires board_thickness > 0 mm, "board thickness must be positive" requires finished_hole_dia > 0 mm, "finished hole diameter must be positive" ensures result > 0.0 { board_thickness / finished_hole_dia }
+pub fn drill_aspect_ratio(board_thickness: Length, finished_hole_dia: Length) -> Ratio require board_thickness > 0 mm, "board thickness must be positive" require finished_hole_dia > 0 mm, "finished hole diameter must be positive" require result > 0.0 { board_thickness / finished_hole_dia }
 
-pub fn max_drill_aspect_ratio(cls: IpcPerfClass) -> Ratio ensures result <= 10.0 { match cls {
+pub fn max_drill_aspect_ratio(cls: IpcPerfClass) -> Ratio require result <= 10.0 { match cls {
     .Class1 => 10.0
     .Class2 => 10.0
     .Class3 => 8.0
 } }
 
-pub fn min_solder_mask_web(cls: IpcPerfClass) -> Length ensures result >= 0.075 mm { match cls {
+pub fn min_solder_mask_web(cls: IpcPerfClass) -> Length require result >= 0.075 mm { match cls {
     .Class1 => 0.075 mm
     .Class2 => 0.075 mm
     .Class3 => 0.100 mm
 } }
 
-pub fn min_copper_to_edge(is_internal: Bool) -> Length ensures result >= 0.25 mm { if is_internal { 0.30 mm } else { 0.25 mm } }
+pub fn min_copper_to_edge(is_internal: Bool) -> Length require result >= 0.25 mm { if is_internal { 0.30 mm } else { 0.25 mm } }
 
-pub fn min_plated_copper_thickness(cls: IpcPerfClass) -> Length ensures result >= 20 um { match cls {
+pub fn min_plated_copper_thickness(cls: IpcPerfClass) -> Length require result >= 20 um { match cls {
     .Class1 => 20 um
     .Class2 => 20 um
     .Class3 => 25 um
 } }
 
-pub invariant courtyard_clears_component(actual_courtyard: Length, max_body_or_pad_span: Length, level: DensityLevel, family: PackageFamily) per "IPC 7351B:2010#3.1.5" { actual_courtyard >= courtyard_span(max_body_or_pad_span, level, family) }
+pub fn courtyard_clears_component(actual_courtyard: Length, max_body_or_pad_span: Length, level: DensityLevel, family: PackageFamily) -> Bool per "IPC 7351B:2010#3.1.5" { actual_courtyard >= courtyard_span(max_body_or_pad_span, level, family) }
 
-pub invariant annular_ring_meets_class(ring: Length, cls: IpcPerfClass) per "IPC 6012E:2020#3.6.2" { ring >= min_annular_ring_external(cls) }
+pub fn annular_ring_meets_class(ring: Length, cls: IpcPerfClass) -> Bool per "IPC 6012E:2020#3.6.2" { ring >= min_annular_ring_external(cls) }
 
-pub invariant annular_ring_internal_meets_class(ring: Length, cls: IpcPerfClass) per "IPC 6012E:2020#3.6.2" { ring >= min_annular_ring_internal(cls) }
+pub fn annular_ring_internal_meets_class(ring: Length, cls: IpcPerfClass) -> Bool per "IPC 6012E:2020#3.6.2" { ring >= min_annular_ring_internal(cls) }
 
-pub invariant drill_aspect_ratio_limit(board_thickness: Length, finished_hole_dia: Length, cls: IpcPerfClass) per "IPC 6012E:2020#3.6.3" { drill_aspect_ratio(board_thickness, finished_hole_dia) <= max_drill_aspect_ratio(cls) }
+pub fn drill_aspect_ratio_limit(board_thickness: Length, finished_hole_dia: Length, cls: IpcPerfClass) -> Bool per "IPC 6012E:2020#3.6.3" { drill_aspect_ratio(board_thickness, finished_hole_dia) <= max_drill_aspect_ratio(cls) }
 
-pub invariant solder_mask_web_min(web_width: Length, cls: IpcPerfClass) per "IPC 6012E:2020#3.8" { web_width >= min_solder_mask_web(cls) }
+pub fn solder_mask_web_min(web_width: Length, cls: IpcPerfClass) -> Bool per "IPC 6012E:2020#3.8" { web_width >= min_solder_mask_web(cls) }
 
-pub invariant copper_to_board_edge_min(clearance: Length, is_internal: Bool) per "IPC 6012E:2020#3.6.1" { clearance >= min_copper_to_edge(is_internal) }
+pub fn copper_to_board_edge_min(clearance: Length, is_internal: Bool) -> Bool per "IPC 6012E:2020#3.6.1" { clearance >= min_copper_to_edge(is_internal) }
 
-pub invariant via_barrel_plating_min(plating_thickness: Length, cls: IpcPerfClass) per "IPC 6012E:2020#Table-3-4" { plating_thickness >= min_plated_copper_thickness(cls) }
+pub fn via_barrel_plating_min(plating_thickness: Length, cls: IpcPerfClass) -> Bool per "IPC 6012E:2020#Table-3-4" { plating_thickness >= min_plated_copper_thickness(cls) }
 
-pub prop density_a_ge_b_ge_c(is_bga: Bool) {
+test "density_a_ge_b_ge_c" (is_bga: Bool) {
     let fam = if is_bga { .Bga } else { .ChipPassive }
     courtyard_excess(.LevelA, fam) >= courtyard_excess(.LevelB, fam) && courtyard_excess(.LevelB, fam) >= courtyard_excess(.LevelC, fam)
 }
 
-pub prop class3_annular_ring_ge_class1(is_external: Bool) { if is_external { min_annular_ring_external(.Class3) >= min_annular_ring_external(.Class1) } else { min_annular_ring_internal(.Class3) >= min_annular_ring_internal(.Class1) } }
+test "class3_annular_ring_ge_class1" (is_external: Bool) { if is_external { min_annular_ring_external(.Class3) >= min_annular_ring_external(.Class1) } else { min_annular_ring_internal(.Class3) >= min_annular_ring_internal(.Class1) } }
 
-pub spec IpcManufacturingSpec per "IPC 6012E:2020#3.6" {
-    per ipc_6012e_std.clause("3.6")
-    invariant courtyard_nominal >= 0.25 mm per "IPC 7351B:2010#3.1.5", "Level B nominal courtyard excess"
-    invariant annular_ring_c3 >= 0.15 mm per "IPC 6012E:2020#3.6.2", "Class 3 target external annular ring"
-    invariant aspect_ratio <= 10.0 per "IPC 6012E:2020#3.6.3", "maximum plated-through drill aspect ratio"
-    invariant mask_web >= 0.075 mm per "IPC 6012E:2020#3.8", "minimum solder mask sliver web"
-    invariant cu_to_edge >= 0.25 mm per "IPC 6012E:2020#3.6.1", "minimum copper to board edge clearance"
+pub part IpcManufacturingSpec(courtyard_nominal: Length, annular_ring_c3: Length, aspect_ratio: Ratio, mask_web: Length, cu_to_edge: Length) per "IPC 6012E:2020#3.6" {
+    require courtyard_nominal >= 0.25 mm per "IPC 7351B:2010#3.1.5", "Level B nominal courtyard excess"
+    require annular_ring_c3 >= 0.15 mm per "IPC 6012E:2020#3.6.2", "Class 3 target external annular ring"
+    require aspect_ratio <= 10.0 per "IPC 6012E:2020#3.6.3", "maximum plated-through drill aspect ratio"
+    require mask_web >= 0.075 mm per "IPC 6012E:2020#3.8", "minimum solder mask sliver web"
+    require cu_to_edge >= 0.25 mm per "IPC 6012E:2020#3.6.1", "minimum copper to board edge clearance"
 }

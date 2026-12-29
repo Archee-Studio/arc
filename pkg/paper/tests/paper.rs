@@ -4,14 +4,12 @@ use arc_paper::{PaperError, drawable, model};
 
 const KIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../std/kits/gearbox/");
 
-const FLANGE: &str = "arcl 0.1.0
-
-use std.mcad.shape.{cylinder, tube}
+const FLANGE: &str = "use std.mcad.shape.{cylinder, tube}
 
 use std.paper.sheet.{Cad}
 
 pub part Flange(outer: Length = 120 mm, bore: Length = 40 mm) {
-    invariant outer > bore && bore > 10 mm, \"the bore leaves a wall\"
+    require outer > bore && bore > 10 mm, \"the bore leaves a wall\"
     disc = tube(d: outer, bore: bore, length: 18 mm)
     bolt_hole = cut(cylinder(d: 11 mm, length: 18 mm))
     join bolt_hole on disc { across = 40 mm, count = 6 }
@@ -47,25 +45,25 @@ fn broken_rule_names_the_source_line() {
     let said = text(&FLANGE.replace("bore: Length = 40 mm", "bore: Length = 8 mm")).err();
     let said = said.map(|err| err.to_string()).unwrap_or_default();
     assert!(
-        said.contains("flange.arcl:8") && said.contains("the bore leaves a wall"),
+        said.contains("flange.arcl:6") && said.contains("the bore leaves a wall"),
         "{said}"
     );
 }
 
 #[test]
 fn unknown_member_is_refused_with_its_line() {
-    let source = FLANGE.replace("    cad =", "    solve x: Length\n    cad =");
+    let source = FLANGE.replace("    cad =", "    x: Length\n    cad =");
     let said = text(&source)
         .err()
         .map(|err| err.to_string())
         .unwrap_or_default();
-    assert!(said.contains("flange.arcl:12"), "{said}");
+    assert!(said.contains("flange.arcl:10"), "{said}");
 }
 
 #[test]
 fn design_without_a_solid_is_refused() {
     let source =
-        "arcl 0.1.0\n\npub part Note(d: Length = 40 mm) {\n    invariant d > 1 mm, \"size\"\n}\n";
+        "pub part Note(d: Length = 40 mm) {\n    require d > 1 mm, \"size\"\n}\n";
     assert!(!drawable(source));
     assert!(matches!(
         text(source),

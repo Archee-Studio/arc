@@ -121,6 +121,7 @@ enum BuiltinKind {
     MinMax,
     Hypot,
     Clamp,
+    Every,
 }
 
 fn lookup_builtin(name: &str) -> Option<(&'static str, BuiltinKind)> {
@@ -148,6 +149,8 @@ fn lookup_builtin(name: &str) -> Option<(&'static str, BuiltinKind)> {
         "max" => Some(("max", BuiltinKind::MinMax)),
         "hypot" => Some(("hypot", BuiltinKind::Hypot)),
         "clamp" => Some(("clamp", BuiltinKind::Clamp)),
+        "all" => Some(("all", BuiltinKind::Every)),
+        "any" => Some(("any", BuiltinKind::Every)),
         _ => None,
     }
 }
@@ -235,6 +238,18 @@ pub(crate) fn check_builtin_call(
                 _ => Ok(Some(Ty::Qty(Dims::DIMENSIONLESS))),
             }
         }
+        BuiltinKind::Every => match arg_tys {
+            [Ty::List(item)] if matches!(item.as_ref(), Ty::Bool | Ty::Unknown) => {
+                Ok(Some(Ty::Bool))
+            }
+            [Ty::Unknown] => Ok(Some(Ty::Bool)),
+            [other] => Err(CheckError::TypeMismatch {
+                expected: format!("a list of Bool ({op})"),
+                found: other.display_name(),
+                span,
+            }),
+            _ => Err(arity_err(op, 1, arg_tys.len(), span)),
+        },
         BuiltinKind::Clamp => {
             let [v, lo, hi] = arg_tys else {
                 return Err(arity_err(op, 3, arg_tys.len(), span));

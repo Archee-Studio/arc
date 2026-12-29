@@ -52,11 +52,8 @@ pub(crate) fn collect_part_info(
             {
                 assumptions.push(format!("{part}.{name}"));
             }
-            PartMember::Invariant { origin: Some(o), .. } if o.kind == OriginKind::Assumed => {
-                assumptions.push(format!("{part}.invariant"));
-            }
-            PartMember::Case { members: sub, .. } | PartMember::Sweep { members: sub, .. } => {
-                collect_part_info(part, sub, ports, assumptions);
+            PartMember::Require { origin: Some(o), .. } if o.kind == OriginKind::Assumed => {
+                assumptions.push(format!("{part}.require"));
             }
             PartMember::If { then_members, else_members, .. } => {
                 collect_part_info(part, then_members, ports, assumptions);
@@ -109,11 +106,8 @@ fn collect_part_show(part: &str, members: &[PartMember], info: &mut SymbolInfo) 
             | PartMember::Assign { name, origin: Some(o), .. } => {
                 push_origin(name, o, &mut info.provenance, &mut info.norm_refs);
             }
-            PartMember::Invariant { origin: Some(o), .. } => {
-                push_origin("invariant", o, &mut info.provenance, &mut info.norm_refs);
-            }
-            PartMember::Case { members: sub, .. } | PartMember::Sweep { members: sub, .. } => {
-                collect_part_show(part, sub, info);
+            PartMember::Require { origin: Some(o), .. } => {
+                push_origin("require", o, &mut info.provenance, &mut info.norm_refs);
             }
             PartMember::If { then_members, else_members, .. } => {
                 collect_part_show(part, then_members, info);
@@ -126,12 +120,6 @@ fn collect_part_show(part: &str, members: &[PartMember], info: &mut SymbolInfo) 
 
 fn inspect_item(item: &Item, symbol: &str) -> Option<SymbolInfo> {
     let mut info = match &item.kind {
-        ItemKind::Unit(u) if u.name == symbol => Some(SymbolInfo {
-            kind: "unit",
-            name: u.name.clone(),
-            sig_line: "unit definition".to_owned(),
-            ..SymbolInfo::default()
-        }),
         ItemKind::Part(p) if p.name == symbol => {
             let mut info = SymbolInfo {
                 kind: "part",
@@ -140,6 +128,9 @@ fn inspect_item(item: &Item, symbol: &str) -> Option<SymbolInfo> {
                 ..SymbolInfo::default()
             };
             info.sig_line = format!("params: ({})", info.params.join(", "));
+            if let Some(o) = &p.origin {
+                push_origin(&p.name, o, &mut info.provenance, &mut info.norm_refs);
+            }
             for prm in &p.params {
                 if let Some(o) = &prm.origin {
                     push_origin(&prm.name, o, &mut info.provenance, &mut info.norm_refs);
@@ -166,6 +157,9 @@ fn inspect_item(item: &Item, symbol: &str) -> Option<SymbolInfo> {
                 ..SymbolInfo::default()
             };
             info.sig_line = format!("params: ({})", info.params.join(", "));
+            if let Some(o) = &f.origin {
+                push_origin(&f.name, o, &mut info.provenance, &mut info.norm_refs);
+            }
             for prm in &f.params {
                 if let Some(o) = &prm.origin {
                     push_origin(&prm.name, o, &mut info.provenance, &mut info.norm_refs);
@@ -205,57 +199,6 @@ fn inspect_item(item: &Item, symbol: &str) -> Option<SymbolInfo> {
             ),
             ..SymbolInfo::default()
         }),
-        ItemKind::Invariant(inv) if inv.name == symbol => {
-            let mut info = SymbolInfo {
-                kind: "invariant",
-                name: inv.name.clone(),
-                params: inv.params.iter().map(|x| x.name.clone()).collect(),
-                ..SymbolInfo::default()
-            };
-            info.sig_line = format!("params: ({})", info.params.join(", "));
-            for prm in &inv.params {
-                if let Some(o) = &prm.origin {
-                    push_origin(&prm.name, o, &mut info.provenance, &mut info.norm_refs);
-                }
-            }
-            if let Some(o) = &inv.origin {
-                push_origin(&inv.name, o, &mut info.provenance, &mut info.norm_refs);
-            }
-            Some(info)
-        }
-        ItemKind::Prop(p) if p.name == symbol => {
-            let mut info = SymbolInfo {
-                kind: "prop",
-                name: p.name.clone(),
-                params: p.params.iter().map(|x| x.name.clone()).collect(),
-                ..SymbolInfo::default()
-            };
-            info.sig_line = format!("params: ({})", info.params.join(", "));
-            if let Some(o) = &p.origin {
-                push_origin(&p.name, o, &mut info.provenance, &mut info.norm_refs);
-            }
-            Some(info)
-        }
-        ItemKind::Spec(s) if s.name == symbol => {
-            let mut info = SymbolInfo {
-                kind: "spec",
-                name: s.name.clone(),
-                sig_line: format!("{} invariant(s)", s.invariants.len()),
-                ..SymbolInfo::default()
-            };
-            if let Some(o) = &s.header_origin {
-                push_origin(&s.name, o, &mut info.provenance, &mut info.norm_refs);
-            }
-            if let Some(o) = &s.origin {
-                push_origin(&s.name, o, &mut info.provenance, &mut info.norm_refs);
-            }
-            for inv in &s.invariants {
-                if let Some(o) = &inv.origin {
-                    push_origin("invariant", o, &mut info.provenance, &mut info.norm_refs);
-                }
-            }
-            Some(info)
-        }
         ItemKind::Test(t) if t.name == symbol => {
             let mut info = SymbolInfo {
                 kind: "test",
@@ -264,18 +207,16 @@ fn inspect_item(item: &Item, symbol: &str) -> Option<SymbolInfo> {
                 ..SymbolInfo::default()
             };
             info.sig_line = format!("params: ({}), {} stmt(s)", info.params.join(", "), t.body.len());
-            for prm in &t.params {
-                if let Some(o) = &prm.origin {
-                    push_origin(&prm.name, o, &mut info.provenance, &mut info.norm_refs);
-                }
+            if let Some(o) = &t.origin {
+                push_origin(&t.name, o, &mut info.provenance, &mut info.norm_refs);
             }
             for stmt in &t.body {
                 match stmt {
                     Stmt::Let { name, origin: Some(o), .. } => {
                         push_origin(name, o, &mut info.provenance, &mut info.norm_refs);
                     }
-                    Stmt::Invariant { origin: Some(o), .. } => {
-                        push_origin("invariant", o, &mut info.provenance, &mut info.norm_refs);
+                    Stmt::Require { origin: Some(o), .. } => {
+                        push_origin("require", o, &mut info.provenance, &mut info.norm_refs);
                     }
                     _ => {}
                 }

@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{Frame6Dof, PortDirection}
 
 pub enum WristFlangeSize {
@@ -21,7 +19,7 @@ pub port RobotToolFlange {
     bolt_d: Length = 6 mm
 }
 
-pub fn wrist_flange_pcd(s: WristFlangeSize) -> Length ensures result >= 31.5 mm && result <= 125 mm { match s {
+pub fn wrist_flange_pcd(s: WristFlangeSize) -> Length require result >= 31.5 mm && result <= 125 mm { match s {
     .F31_5 => 31.5 mm
     .F40 => 40 mm
     .F50 => 50 mm
@@ -31,7 +29,7 @@ pub fn wrist_flange_pcd(s: WristFlangeSize) -> Length ensures result >= 31.5 mm 
     .F125 => 125 mm
 } }
 
-pub fn wrist_flange_outer_d(s: WristFlangeSize) -> Length ensures result > wrist_flange_pcd(s) { match s {
+pub fn wrist_flange_outer_d(s: WristFlangeSize) -> Length require result > wrist_flange_pcd(s) { match s {
     .F31_5 => 40 mm
     .F40 => 50 mm
     .F50 => 63 mm
@@ -41,7 +39,7 @@ pub fn wrist_flange_outer_d(s: WristFlangeSize) -> Length ensures result > wrist
     .F125 => 160 mm
 } }
 
-pub fn wrist_flange_pilot_d(s: WristFlangeSize) -> Length ensures result > 0 mm && result < wrist_flange_pcd(s) { match s {
+pub fn wrist_flange_pilot_d(s: WristFlangeSize) -> Length require result > 0 mm && result < wrist_flange_pcd(s) { match s {
     .F31_5 => 20 mm
     .F40 => 25 mm
     .F50 => 31.5 mm
@@ -51,7 +49,7 @@ pub fn wrist_flange_pilot_d(s: WristFlangeSize) -> Length ensures result > 0 mm 
     .F125 => 80 mm
 } }
 
-pub fn wrist_flange_pilot_depth(s: WristFlangeSize) -> Length ensures result > 0 mm { match s {
+pub fn wrist_flange_pilot_depth(s: WristFlangeSize) -> Length require result > 0 mm { match s {
     .F31_5 => 4 mm
     .F40 => 5 mm
     .F50 => 6 mm
@@ -61,7 +59,7 @@ pub fn wrist_flange_pilot_depth(s: WristFlangeSize) -> Length ensures result > 0
     .F125 => 10 mm
 } }
 
-pub fn wrist_flange_bolt_count(s: WristFlangeSize) -> Count ensures result >= 4 && result <= 6 { match s {
+pub fn wrist_flange_bolt_count(s: WristFlangeSize) -> Count require result >= 4 && result <= 6 { match s {
     .F31_5 => 4
     .F40 => 4
     .F50 => 4
@@ -71,7 +69,7 @@ pub fn wrist_flange_bolt_count(s: WristFlangeSize) -> Count ensures result >= 4 
     .F125 => 6
 } }
 
-pub fn wrist_flange_bolt_d(s: WristFlangeSize) -> Length ensures result >= 5 mm && result <= 10 mm { match s {
+pub fn wrist_flange_bolt_d(s: WristFlangeSize) -> Length require result >= 5 mm && result <= 10 mm { match s {
     .F31_5 => 5 mm
     .F40 => 6 mm
     .F50 => 6 mm
@@ -81,7 +79,7 @@ pub fn wrist_flange_bolt_d(s: WristFlangeSize) -> Length ensures result >= 5 mm 
     .F125 => 10 mm
 } }
 
-pub fn wrist_flange_dowel_d(s: WristFlangeSize) -> Length ensures result >= 5 mm && result <= 10 mm { match s {
+pub fn wrist_flange_dowel_d(s: WristFlangeSize) -> Length require result >= 5 mm && result <= 10 mm { match s {
     .F31_5 => 5 mm
     .F40 => 6 mm
     .F50 => 6 mm
@@ -92,7 +90,7 @@ pub fn wrist_flange_dowel_d(s: WristFlangeSize) -> Length ensures result >= 5 mm
 } }
 
 /// Representative design payload rating per flange size (manufacturer/design envelope, not specified by ISO 9409-1).
-pub fn wrist_flange_max_payload(s: WristFlangeSize) -> Mass ensures result > 0 kg { match s {
+pub fn wrist_flange_max_payload(s: WristFlangeSize) -> Mass require result > 0 kg { match s {
     .F31_5 => 2 kg
     .F40 => 5 kg
     .F50 => 10 kg
@@ -102,7 +100,7 @@ pub fn wrist_flange_max_payload(s: WristFlangeSize) -> Mass ensures result > 0 k
     .F125 => 200 kg
 } }
 
-pub fn wrist_flange_max_moment(s: WristFlangeSize) -> Torque ensures result > 0 Nm { match s {
+pub fn wrist_flange_max_moment(s: WristFlangeSize) -> Torque require result > 0 Nm { match s {
     .F31_5 => 15 Nm
     .F40 => 35 Nm
     .F50 => 80 Nm
@@ -112,7 +110,7 @@ pub fn wrist_flange_max_moment(s: WristFlangeSize) -> Torque ensures result > 0 
     .F125 => 1600 Nm
 } }
 
-pub fn wrist_flange_max_torque(s: WristFlangeSize) -> Torque ensures result > 0 Nm { match s {
+pub fn wrist_flange_max_torque(s: WristFlangeSize) -> Torque require result > 0 Nm { match s {
     .F31_5 => 10 Nm
     .F40 => 25 Nm
     .F50 => 50 Nm
@@ -122,21 +120,21 @@ pub fn wrist_flange_max_torque(s: WristFlangeSize) -> Torque ensures result > 0 
     .F125 => 1000 Nm
 } }
 
-pub fn wrist_flange_radial_margin(s: WristFlangeSize) -> Length ensures result > 0 mm { 0.5 * (wrist_flange_outer_d(s) - wrist_flange_pcd(s)) }
+pub fn wrist_flange_radial_margin(s: WristFlangeSize) -> Length require result > 0 mm { 0.5 * (wrist_flange_outer_d(s) - wrist_flange_pcd(s)) }
 
-pub fn wrist_flange_pilot_wall(s: WristFlangeSize) -> Length ensures result > 0 mm { 0.5 * (wrist_flange_pcd(s) - wrist_flange_pilot_d(s)) }
+pub fn wrist_flange_pilot_wall(s: WristFlangeSize) -> Length require result > 0 mm { 0.5 * (wrist_flange_pcd(s) - wrist_flange_pilot_d(s)) }
 
 /// Overturning-moment plus axial bolt tension per fastener for a symmetric circular bolt circle (N*R^2/2 second moment).
-pub fn wrist_flange_bolt_tension(moment: Torque, axial_f: Force, s: WristFlangeSize) -> Force requires moment >= 0 Nm && axial_f >= 0 N, "non-negative moment and axial load" ensures result >= 0 N { axial_f / wrist_flange_bolt_count(s) + 4 * moment * (1 rad) / (wrist_flange_bolt_count(s) * wrist_flange_pcd(s)) }
+pub fn wrist_flange_bolt_tension(moment: Torque, axial_f: Force, s: WristFlangeSize) -> Force require moment >= 0 Nm && axial_f >= 0 N, "non-negative moment and axial load" require result >= 0 N { axial_f / wrist_flange_bolt_count(s) + 4 * moment * (1 rad) / (wrist_flange_bolt_count(s) * wrist_flange_pcd(s)) }
 
-pub fn wrist_flange_bolt_shear(torque: Torque, radial_f: Force, s: WristFlangeSize) -> Force requires torque >= 0 Nm && radial_f >= 0 N, "non-negative torque and radial load" ensures result >= 0 N { radial_f / wrist_flange_bolt_count(s) + 2 * torque * (1 rad) / (wrist_flange_bolt_count(s) * wrist_flange_pcd(s)) }
+pub fn wrist_flange_bolt_shear(torque: Torque, radial_f: Force, s: WristFlangeSize) -> Force require torque >= 0 Nm && radial_f >= 0 N, "non-negative torque and radial load" require result >= 0 N { radial_f / wrist_flange_bolt_count(s) + 2 * torque * (1 rad) / (wrist_flange_bolt_count(s) * wrist_flange_pcd(s)) }
 
 /// Payload bending moment m * g_accel * com_offset; pass total effective acceleration (e.g., g for static hold, g + a_up for vertical lift, sqrt(g^2 + a_h^2) for horizontal accel).
-pub fn wrist_flange_payload_moment(payload_mass: Mass, com_offset: Length, g_accel: Acceleration) -> Torque requires payload_mass >= 0 kg && com_offset >= 0 m && g_accel >= 0 m/s2, "non-negative payload moment inputs" ensures result >= 0 Nm { payload_mass * g_accel * com_offset / (1 rad) }
+pub fn wrist_flange_payload_moment(payload_mass: Mass, com_offset: Length, g_accel: Acceleration) -> Torque require payload_mass >= 0 kg && com_offset >= 0 m && g_accel >= 0 m/s2, "non-negative payload moment inputs" require result >= 0 Nm { payload_mass * g_accel * com_offset / (1 rad) }
 
 pub fn wrist_flange_envelope_ok(s: WristFlangeSize, payload_mass: Mass, moment: Torque, torque: Torque) -> Bool { payload_mass <= wrist_flange_max_payload(s) && moment <= wrist_flange_max_moment(s) && torque <= wrist_flange_max_torque(s) }
 
-pub part WristFlange(size: WristFlangeSize = .F50 per "ISO 9409-1:2004#5", payload_mass: Mass = 6 kg given "end-effector plus workpiece mass", com_offset: Length = 0.14 m given "payload center of mass lever arm", accel_peak: Acceleration = 15 m/s2 given "peak robot wrist acceleration", applied_torque: Torque = 28 Nm given "peak torsional tool load", axial_force: Force = 120 N given "peak axial process force", radial_force: Force = 90 N given "peak radial process force", bolt_allow_tension: Force = 4500 N given "allowable axial tension per flange bolt", bolt_allow_shear: Force = 2800 N given "allowable shear load per flange bolt") requires payload_mass >= 0 kg && com_offset >= 0 m && accel_peak >= 0 m/s2, "non-negative wrist load inputs" {
+pub part WristFlange(size: WristFlangeSize = .F50 per "ISO 9409-1:2004#5", payload_mass: Mass = 6 kg per given("end-effector plus workpiece mass"), com_offset: Length = 0.14 m per given("payload center of mass lever arm"), accel_peak: Acceleration = 15 m/s2 per given("peak robot wrist acceleration"), applied_torque: Torque = 28 Nm per given("peak torsional tool load"), axial_force: Force = 120 N per given("peak axial process force"), radial_force: Force = 90 N per given("peak radial process force"), bolt_allow_tension: Force = 4500 N per given("allowable axial tension per flange bolt"), bolt_allow_shear: Force = 2800 N per given("allowable shear load per flange bolt")) require payload_mass >= 0 kg && com_offset >= 0 m && accel_peak >= 0 m/s2, "non-negative wrist load inputs" {
     let pcd: Length = wrist_flange_pcd(size)
     let outer_d: Length = wrist_flange_outer_d(size)
     let pilot_d: Length = wrist_flange_pilot_d(size)
@@ -148,22 +146,22 @@ pub part WristFlange(size: WristFlangeSize = .F50 per "ISO 9409-1:2004#5", paylo
     let f_v: Force = wrist_flange_bolt_shear(applied_torque, radial_force, size)
     port tool_face: RobotToolFlange(.Bidirectional, pcd, pilot_d, outer_d, n_bolts, bolt_d)
     port frame: Frame6Dof(0 m, 0 m, 0 m, 0 rad, 0 rad, 0 rad, 0 m/s, 0 rad/s, radial_force, peak_moment)
-    invariant pilot_d < pcd && pcd < outer_d && dowel_d == bolt_d per "ISO 9409-1:2004#5", "ISO 9409-1 pilot, PCD, dowel, and outer diameters ordered"
-    invariant wrist_flange_envelope_ok(size, payload_mass, peak_moment, applied_torque), "payload, moment, and torque inside design flange envelope"
-    invariant f_t <= bolt_allow_tension && f_v <= bolt_allow_shear, "fastener tension and shear loads within allowable"
-    invariant wrist_flange_radial_margin(size) > 0.5 * bolt_d && wrist_flange_pilot_wall(size) > 0.5 * bolt_d per "ISO 9409-1:2004#5", "bolt circle clears outer edge and centering pilot"
+    require pilot_d < pcd && pcd < outer_d && dowel_d == bolt_d per "ISO 9409-1:2004#5", "ISO 9409-1 pilot, PCD, dowel, and outer diameters ordered"
+    require wrist_flange_envelope_ok(size, payload_mass, peak_moment, applied_torque), "payload, moment, and torque inside design flange envelope"
+    require f_t <= bolt_allow_tension && f_v <= bolt_allow_shear, "fastener tension and shear loads within allowable"
+    require wrist_flange_radial_margin(size) > 0.5 * bolt_d && wrist_flange_pilot_wall(size) > 0.5 * bolt_d per "ISO 9409-1:2004#5", "bolt circle clears outer edge and centering pilot"
 }
 
-pub invariant wrist_flange_diameters_ordered(s: WristFlangeSize) per "ISO 9409-1:2004#5" { wrist_flange_outer_d(s) > wrist_flange_pcd(s) && wrist_flange_pcd(s) > wrist_flange_pilot_d(s) }
+pub fn wrist_flange_diameters_ordered(s: WristFlangeSize) -> Bool per "ISO 9409-1:2004#5" { wrist_flange_outer_d(s) > wrist_flange_pcd(s) && wrist_flange_pcd(s) > wrist_flange_pilot_d(s) }
 
-pub prop wrist_flange_bolt_tension_monotonic(m: Torque in 5 Nm..150 Nm) { wrist_flange_bolt_tension(m + 10 Nm, 100 N, .F63) > wrist_flange_bolt_tension(m, 100 N, .F63) }
+test "wrist_flange_bolt_tension_monotonic" (m: Torque in 5 Nm..150 Nm) { wrist_flange_bolt_tension(m + 10 Nm, 100 N, .F63) > wrist_flange_bolt_tension(m, 100 N, .F63) }
 
 test "ISO 9409-1 wrist flange table and load envelope check" {
     let wf = WristFlange(size: .F50, payload_mass: 6 kg, com_offset: 0.14 m, accel_peak: 15 m/s2, applied_torque: 28 Nm, axial_force: 120 N, radial_force: 90 N, bolt_allow_tension: 4500 N, bolt_allow_shear: 2800 N)
-    invariant wrist_flange_pcd(.F31_5) == 31.5 mm && wrist_flange_pcd(.F125) == 125 mm, "ISO 9409-1 PCD range exact"
-    invariant wrist_flange_pilot_d(.F50) == 31.5 mm && wrist_flange_bolt_count(.F80) == 6, "F50 pilot and F80 6-bolt pattern exact"
-    invariant wf.size == .F50 && wrist_flange_envelope_ok(.F50, 10 kg, 80 Nm, 50 Nm), "boundary payload envelope accepted"
-    invariant abs(wrist_flange_bolt_tension(80 Nm, 0 N, .F50) - 1600 N) < 0.001 N, "F50 pure-moment bolt tension equals M / pcd"
-    invariant abs(wrist_flange_bolt_tension(12.6 Nm, 120 N, .F50) - 282 N) < 0.001 N, "F50 combined axial and moment bolt tension exact"
-    invariant abs(wrist_flange_payload_moment(6 kg, 0.14 m, 15 m/s2) - 12.6 Nm) < 0.001 Nm, "payload moment equals m * a * offset"
+    require wrist_flange_pcd(.F31_5) == 31.5 mm && wrist_flange_pcd(.F125) == 125 mm, "ISO 9409-1 PCD range exact"
+    require wrist_flange_pilot_d(.F50) == 31.5 mm && wrist_flange_bolt_count(.F80) == 6, "F50 pilot and F80 6-bolt pattern exact"
+    require wf.size == .F50 && wrist_flange_envelope_ok(.F50, 10 kg, 80 Nm, 50 Nm), "boundary payload envelope accepted"
+    require abs(wrist_flange_bolt_tension(80 Nm, 0 N, .F50) - 1600 N) < 0.001 N, "F50 pure-moment bolt tension equals M / pcd"
+    require abs(wrist_flange_bolt_tension(12.6 Nm, 120 N, .F50) - 282 N) < 0.001 N, "F50 combined axial and moment bolt tension exact"
+    require abs(wrist_flange_payload_moment(6 kg, 0.14 m, 15 m/s2) - 12.6 Nm) < 0.001 Nm, "payload moment equals m * a * offset"
 }

@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
-use crate::syntax::{Expr, File, FnDecl, InvariantDecl, ItemKind, PartDecl, UseDecl, UseTarget, parse};
+use crate::syntax::{Expr, File, FnDecl, ItemKind, NeedsClause, PartDecl, UseDecl, UseTarget, parse};
 
 use crate::eval::env::{LayerRef, ProgramEnv, Scope};
 use crate::eval::error::EvalError;
+use crate::eval::value::Value;
 use crate::eval::engine::expr::Evaluator;
 
 pub type Reader<'a> = &'a dyn Fn(&str) -> Option<String>;
@@ -63,16 +64,14 @@ fn wanted(from: &str, root: &str, decl: &UseDecl) -> Vec<(String, String, String
     };
     match &decl.target {
         UseTarget::Plain => single(None),
-        UseTarget::Alias(alias) => single(Some(alias)),
         UseTarget::Group(items) => items
             .iter()
             .map(|item| {
-                let seen = item.alias.as_ref().unwrap_or(&item.name).clone();
                 (
                     module_path(from, segments),
                     rooted_path(root, segments),
                     item.name.clone(),
-                    seen,
+                    item.name.clone(),
                 )
             })
             .collect(),
@@ -154,8 +153,14 @@ impl Program {
     }
 }
 
-impl Evaluator {
-    fn find<T: Clone>(
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Home {
+    pub module: usize,
+    pub name: String,
+}
+
+impl Program {
+    fn find<T>(
         &self,
         home: usize,
         name: &str,
@@ -164,7 +169,7 @@ impl Evaluator {
         let mut at = home;
         let mut name = name.to_owned();
         for _ in 0..MAX_HOPS {
-            let module = self.program.modules.get(at)?;
+            let module = self.modules.get(at)?;
             if let Some(found) = pick(module, &name) {
                 return Some((at, found));
             }
@@ -186,10 +191,98 @@ impl Evaluator {
     }
 
     #[must_use]
-    pub fn find_invariant(&self, home: usize, name: &str) -> Option<(usize, InvariantDecl)> {
-        self.find(home, name, |module, name| {
-            module.invariants.get(name).cloned()
-        })
+    pub fn find_trait(&self, home: usize, name: &str) -> Option<Home> {
+        let (module, name) = self.find(home, name, |module, name| {
+            module.traits.contains(name).then(|| name.to_owned())
+        })?;
+        Some(Home { module, name })
+    }
+
+    #[must_use]
+    pub fn layer_trait(&self, home: usize, name: &str) -> Option<Home> {
+        let (at, offered) = self.find(home, name, |module, name| {
+            Some(module.layers.get(name)?.offers.clone())
+        })?;
+        self.find_trait(at, &offered)
+    }
+
+    #[must_use]
+    pub fn layers_for(&self, wanted: &Home) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (at, module) in self.modules.iter().enumerate() {
+            for (name, layer) in &module.layers {
+                if self.find_trait(at, &layer.offers).as_ref() == Some(wanted) {
+                    out.push(name.clone());
+                }
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+}
+
+impl Evaluator {
+    fn find<T>(
+        &self,
+        home: usize,
+        name: &str,
+        pick: impl Fn(&ProgramEnv, &str) -> Option<T>,
+    ) -> Option<(usize, T)> {
+        self.program.find(home, name, pick)
+    }
+
+    pub(crate) fn variants_of(&self, name: &str) -> Option<Vec<Value>> {
+        let (_, known) = self.find(0, name, |module, name| module.enums.get(name).cloned())?;
+        Some(known.variants.into_iter().map(Value::Variant).collect())
+    }
+
+    pub(crate) fn layer_offering(&self, scope: &Scope, name: &str) -> Option<LayerRef> {
+        let wanted = self.program.find_trait(scope.home, name)?;
+        scope
+            .active_layers
+            .iter()
+            .rev()
+            .find(|layer| self.program.layer_trait(layer.home, &layer.name).as_ref() == Some(&wanted))
+            .cloned()
+    }
+
+    pub(crate) fn meet_needs(
+        &self,
+        scope: &Scope,
+        home: usize,
+        target: &str,
+        needs: Option<&NeedsClause>,
+    ) -> Result<(), EvalError> {
+        for path in needs.into_iter().flat_map(|clause| &clause.items) {
+            let Some(name) = path.segments.last() else {
+                continue;
+            };
+            let Some(wanted) = self.program.find_trait(home, name) else {
+                continue;
+            };
+            let met = scope.active_layers.iter().any(|layer| {
+                self.program.layer_trait(layer.home, &layer.name).as_ref() == Some(&wanted)
+            });
+            if !met {
+                return Err(EvalError::MissingLayer {
+                    target: target.to_owned(),
+                    wanted: wanted.name.clone(),
+                    layers: self.program.layers_for(&wanted).join(", "),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn find_part(&self, home: usize, name: &str) -> Option<(usize, PartDecl)> {
+        self.find(home, name, |module, name| module.parts.get(name).cloned())
+    }
+
+    #[must_use]
+    pub fn find_fn(&self, home: usize, name: &str) -> Option<(usize, FnDecl)> {
+        self.find(home, name, |module, name| module.fns.get(name).cloned())
     }
 
     pub(crate) fn has_variant(&self, home: usize, name: &str, variant: &str) -> bool {

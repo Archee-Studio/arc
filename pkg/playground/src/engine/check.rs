@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use arc_compiler::eval::seat_lower::lower_and_solve_seats;
-use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_expr, eval_part};
+use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_part};
 use arc_kernel::mesh::{check_assembly_clashes, check_motion_clashes, solve_assembly_order};
 use arc_compiler::syntax::{File, ItemKind};
 
@@ -70,49 +70,24 @@ pub(crate) fn evaluate_invariants(file: &File, problems: &mut Vec<CheckProblem>)
     let mut seat_roots = Vec::new();
     let mut nested_part_names = BTreeSet::new();
     for item in &file.items {
-        match &item.kind {
-            ItemKind::Part(part) => {
-                if has_defaulted_part && part.params.iter().any(|p| p.default.is_none()) {
-                    continue;
-                }
-                match eval_part(file, &part.name, &[], &eval_cfg) {
-                    Ok(evaluated) => {
-                        collect_part_problems(&evaluated, problems);
-                        if has_seat_records(&evaluated) {
-                            collect_child_part_names(&evaluated, &mut nested_part_names);
-                            seat_roots.push(evaluated);
-                        }
-                    }
-                    Err(err) => problems.push(CheckProblem {
-                        at: part.name.to_ascii_lowercase(),
-                        cause: "eval".to_owned(),
-                        message: err.to_string(),
-                    }),
-                }
+        if let ItemKind::Part(part) = &item.kind {
+            if has_defaulted_part && part.params.iter().any(|p| p.default.is_none()) {
+                continue;
             }
-            ItemKind::Spec(spec_decl) => {
-                for (idx, inv) in spec_decl.invariants.iter().enumerate() {
-                    match eval_expr(file, &inv.expr, &eval_cfg) {
-                        Ok(val) if val.as_bool().ok() == Some(false) => {
-                            problems.push(CheckProblem {
-                                at: format!("{}.{idx}", spec_decl.name),
-                                cause: "spec".to_owned(),
-                                message: inv
-                                    .message
-                                    .clone()
-                                    .unwrap_or_else(|| "spec invariant failed".to_owned()),
-                            });
-                        }
-                        Err(err) => problems.push(CheckProblem {
-                            at: format!("{}.{idx}", spec_decl.name),
-                            cause: "spec".to_owned(),
-                            message: err.to_string(),
-                        }),
-                        Ok(_) => {}
+            match eval_part(file, &part.name, &[], &eval_cfg) {
+                Ok(evaluated) => {
+                    collect_part_problems(&evaluated, problems);
+                    if has_seat_records(&evaluated) {
+                        collect_child_part_names(&evaluated, &mut nested_part_names);
+                        seat_roots.push(evaluated);
                     }
                 }
+                Err(err) => problems.push(CheckProblem {
+                    at: part.name.to_ascii_lowercase(),
+                    cause: "eval".to_owned(),
+                    message: err.to_string(),
+                }),
             }
-            _ => {}
         }
     }
     for evaluated in &seat_roots {
@@ -238,7 +213,7 @@ fn collect_part_problems(part: &EvaluatedPart, out: &mut Vec<CheckProblem>) {
                 message: inv
                     .message
                     .clone()
-                    .unwrap_or_else(|| format!("invariant failed on {}", part.path)),
+                    .unwrap_or_else(|| format!("require failed on {}", part.path)),
             });
         }
     }

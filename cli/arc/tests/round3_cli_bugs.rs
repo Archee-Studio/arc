@@ -88,8 +88,8 @@ fn rewrite_accepts_equals_flag_syntax() {
 #[test]
 fn pkg_info_and_lock_scope_to_positional_path_and_reject_extras() {
     let mut fs = MemFs::new();
-    let m1 = "arcl 0.1.0\n\npackage {\n    name = \"alpha\",\n    version = \"0.1.0\",\n    deps = [],\n}\n";
-    let m2 = "arcl 0.1.0\n\npackage {\n    name = \"beta\",\n    version = \"0.2.0\",\n    deps = [],\n}\n";
+    let m1 = "package {\n    name = \"alpha\",\n    version = \"0.1.0\",\n    deps = [],\n}\n";
+    let m2 = "package {\n    name = \"beta\",\n    version = \"0.2.0\",\n    deps = [],\n}\n";
     assert!(fs.write_atomic("ws1/package.arcl", m1.as_bytes()).is_ok());
     assert!(fs.write_atomic("ws2/package.arcl", m2.as_bytes()).is_ok());
 
@@ -134,18 +134,16 @@ fn new_workspace_sanitizes_hyphenated_ident_and_escapes_name() {
 #[test]
 fn check_and_collect_deduplicate_dot_slash_and_mixed_paths() {
     let mut fs = MemFs::new();
-    let lib = r#"arcl 0.1.0
-pub port FlowPort {
+    let lib = r#"pub port FlowPort {
     domain: Fluid,
     dir: In,
     effort: Pressure,
     flow: MassFlow,
 }
 "#;
-    let user = r#"arcl 0.1.0
-pub part Valve(p: Pressure = 2 MPa given "spec") {
+    let user = r#"pub part Valve(p: Pressure = 2 MPa per given("spec")) {
     port inlet: FlowPort
-    invariant p > 0 MPa, "pos"
+    require p > 0 MPa, "pos"
 }
 "#;
     assert!(fs.write_atomic("ws/lib.arcl", lib.as_bytes()).is_ok());

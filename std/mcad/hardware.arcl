@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection}
 
 /// Nominal metric lifting eyebolt thread size (DIN 580 / ISO 3266).
@@ -37,7 +35,7 @@ pub port BearingCapSeat {
 }
 
 /// DIN 580 / ISO 3266 eyebolt nominal thread diameter.
-pub fn eyebolt_thread_d(size: EyeboltSize) -> Length ensures result >= 8 mm && result <= 36 mm { match size {
+pub fn eyebolt_thread_d(size: EyeboltSize) -> Length require result >= 8 mm && result <= 36 mm { match size {
     .M8 => 8 mm
     .M10 => 10 mm
     .M12 => 12 mm
@@ -49,7 +47,7 @@ pub fn eyebolt_thread_d(size: EyeboltSize) -> Length ensures result >= 8 mm && r
 } }
 
 /// DIN 580 / ISO 3266 eyebolt ring outer diameter d1.
-pub fn eyebolt_ring_od(size: EyeboltSize) -> Length ensures result >= 36 mm && result <= 126 mm { match size {
+pub fn eyebolt_ring_od(size: EyeboltSize) -> Length require result >= 36 mm && result <= 126 mm { match size {
     .M8 => 36 mm
     .M10 => 45 mm
     .M12 => 54 mm
@@ -61,7 +59,7 @@ pub fn eyebolt_ring_od(size: EyeboltSize) -> Length ensures result >= 36 mm && r
 } }
 
 /// DIN 580 / ISO 3266 eyebolt ring inner eye diameter d2.
-pub fn eyebolt_ring_id(size: EyeboltSize) -> Length ensures result >= 20 mm && result <= 72 mm { match size {
+pub fn eyebolt_ring_id(size: EyeboltSize) -> Length require result >= 20 mm && result <= 72 mm { match size {
     .M8 => 20 mm
     .M10 => 25 mm
     .M12 => 30 mm
@@ -73,7 +71,7 @@ pub fn eyebolt_ring_id(size: EyeboltSize) -> Length ensures result >= 20 mm && r
 } }
 
 /// DIN 580 / ISO 3266 eyebolt axial working load limit (C15E steel, straight pull).
-pub fn eyebolt_wll_axial(size: EyeboltSize) -> Force ensures result >= 1.37 kN && result <= 45.11 kN { match size {
+pub fn eyebolt_wll_axial(size: EyeboltSize) -> Force require result >= 1.37 kN && result <= 45.11 kN { match size {
     .M8 => 1.37 kN
     .M10 => 2.26 kN
     .M12 => 3.33 kN
@@ -85,7 +83,7 @@ pub fn eyebolt_wll_axial(size: EyeboltSize) -> Force ensures result >= 1.37 kN &
 } }
 
 /// DIN 580 / ISO 3266 eyebolt collar diameter d4.
-pub fn eyebolt_collar_d(size: EyeboltSize) -> Length ensures result >= 20 mm && result <= 75 mm { match size {
+pub fn eyebolt_collar_d(size: EyeboltSize) -> Length require result >= 20 mm && result <= 75 mm { match size {
     .M8 => 20 mm
     .M10 => 25 mm
     .M12 => 30 mm
@@ -97,27 +95,27 @@ pub fn eyebolt_collar_d(size: EyeboltSize) -> Length ensures result >= 20 mm && 
 } }
 
 /// Recommended cover bolt diameter d3 for a bearing outer diameter (T2 table 18-2).
-pub fn cap_bolt_d(bearing_od: Length) -> Length requires bearing_od > 0 mm, "positive bearing OD" ensures result >= 6 mm && result <= 16 mm {
+pub fn cap_bolt_d(bearing_od: Length) -> Length require bearing_od > 0 mm, "positive bearing OD" require result >= 6 mm && result <= 16 mm {
     if bearing_od <= 60 mm { 6 mm } else if bearing_od <= 135 mm { 8 mm } else if bearing_od <= 150 mm { 10 mm } else if bearing_od <= 200 mm { 12 mm } else { 16 mm }
 }
 
 /// Recommended cover bolt count Z for a bearing outer diameter (T2 table 18-2).
-pub fn cap_bolt_count(bearing_od: Length) -> Count requires bearing_od > 0 mm, "positive bearing OD" ensures result >= 4 && result <= 8 {
+pub fn cap_bolt_count(bearing_od: Length) -> Count require bearing_od > 0 mm, "positive bearing OD" require result >= 4 && result <= 8 {
     if bearing_od <= 150 mm { 4 } else if bearing_od <= 240 mm { 6 } else { 8 }
 }
 
 /// Bearing cover bolt circle diameter D2 = D + 4 * d3 (T2 table 18-2).
-pub fn cap_bolt_pcd(bearing_od: Length) -> Length requires bearing_od > 0 mm, "positive bearing OD" ensures result > bearing_od {
+pub fn cap_bolt_pcd(bearing_od: Length) -> Length require bearing_od > 0 mm, "positive bearing OD" require result > bearing_od {
     bearing_od + 4 * cap_bolt_d(bearing_od)
 }
 
 /// Bearing cover outer flange diameter D3 = D + 8 * d3 (T2 table 18-2).
-pub fn cap_flange_od(bearing_od: Length) -> Length requires bearing_od > 0 mm, "positive bearing OD" ensures result > cap_bolt_pcd(bearing_od) {
+pub fn cap_flange_od(bearing_od: Length) -> Length require bearing_od > 0 mm, "positive bearing OD" require result > cap_bolt_pcd(bearing_od) {
     bearing_od + 8 * cap_bolt_d(bearing_od)
 }
 
 /// Lifting eyebolt forged from C15E steel (DIN 580 / ISO 3266 / GOST 4751-73, T2 table 18-3a).
-pub part LiftingEyebolt(size: EyeboltSize = .M12 per "DIN 580:2010#4", thread_len: Length = 20.5 mm per "DIN 580:2010#4", load_force: Force = 2.5 kN given "axial hoist load", safety_factor: Ratio = 1.0 given "additional rigging factor", sling_angle: Angle = 0 deg given "angle from vertical axis") requires thread_len > 0 mm && load_force >= 0 kN && safety_factor >= 1.0, "valid eyebolt load inputs" requires sling_angle >= 0 deg && sling_angle <= 45 deg, "DIN 580 limits sling angle to 45 degrees" {
+pub part LiftingEyebolt(size: EyeboltSize = .M12 per "DIN 580:2010#4", thread_len: Length = 20.5 mm per "DIN 580:2010#4", load_force: Force = 2.5 kN per given("axial hoist load"), safety_factor: Ratio = 1.0 per given("additional rigging factor"), sling_angle: Angle = 0 deg per given("angle from vertical axis")) require thread_len > 0 mm && load_force >= 0 kN && safety_factor >= 1.0, "valid eyebolt load inputs" require sling_angle >= 0 deg && sling_angle <= 45 deg, "DIN 580 limits sling angle to 45 degrees" {
     let d: Length = eyebolt_thread_d(size)
     let d1: Length = eyebolt_ring_od(size)
     let d2: Length = eyebolt_ring_id(size)
@@ -126,13 +124,13 @@ pub part LiftingEyebolt(size: EyeboltSize = .M12 per "DIN 580:2010#4", thread_le
     let angle_derate: Ratio = if sling_angle <= 0 deg { 1.0 } else { 0.7 }
     let eff_load: Force = load_force * safety_factor
     let ring_wall: Length = 0.5 * (d1 - d2)
-    invariant d1 > d2 && ring_wall >= 7 mm per "DIN 580:2010#4", "eyebolt ring cross-section stays intact"
-    invariant d4 >= 1.8 * d && thread_len >= 1.2 * d per "DIN 580:2010#4", "eyebolt collar and thread engagement satisfy DIN 580"
-    invariant eff_load <= wll * angle_derate per "DIN 580:2010#4", "rigging load stays within derated DIN 580 WLL"
+    require d1 > d2 && ring_wall >= 7 mm per "DIN 580:2010#4", "eyebolt ring cross-section stays intact"
+    require d4 >= 1.8 * d && thread_len >= 1.2 * d per "DIN 580:2010#4", "eyebolt collar and thread engagement satisfy DIN 580"
+    require eff_load <= wll * angle_derate per "DIN 580:2010#4", "rigging load stays within derated DIN 580 WLL"
 }
 
 /// Flanged bearing end cover, closed/blind or open/through-shaft (T2 table 18-2 / VOHOP 17.3a).
-pub part BearingCap(kind: BearingCoverKind = .Open per "ARC REDUCER-1:2026#cover-fasteners", bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", shaft_d: Length = 35 mm given "shaft diameter passing through open cap", flange_t: Length = 10 mm per "ARC REDUCER-1:2026#cover-fasteners", pilot_len: Length = 8 mm per "ARC REDUCER-1:2026#cover-fasteners", wall_t: Length = 7 mm per "ARC REDUCER-1:2026#cover-fasteners", seal_od: Length = 55 mm per "DIN 3760:1976#4") requires bearing_od >= 30 mm && flange_t > 0 mm && pilot_len > 0 mm && wall_t > 0 mm, "positive bearing cap dimensions" {
+pub part BearingCap(kind: BearingCoverKind = .Open per "ARC REDUCER-1:2026#cover-fasteners", bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", shaft_d: Length = 35 mm per given("shaft diameter passing through open cap"), flange_t: Length = 10 mm per "ARC REDUCER-1:2026#cover-fasteners", pilot_len: Length = 8 mm per "ARC REDUCER-1:2026#cover-fasteners", wall_t: Length = 7 mm per "ARC REDUCER-1:2026#cover-fasteners", seal_od: Length = 55 mm per "DIN 3760:1976#4") require bearing_od >= 30 mm && flange_t > 0 mm && pilot_len > 0 mm && wall_t > 0 mm, "positive bearing cap dimensions" {
     let bolt_d: Length = cap_bolt_d(bearing_od)
     let bolt_n: Count = cap_bolt_count(bearing_od)
     let pcd: Length = cap_bolt_pcd(bearing_od)
@@ -142,22 +140,22 @@ pub part BearingCap(kind: BearingCoverKind = .Open per "ARC REDUCER-1:2026#cover
         .Open => shaft_d + 1.5 mm
     }
     port seat: BearingCapSeat(.Bidirectional, bearing_od, flange_od, pcd, bolt_n)
-    invariant bolt_d >= 6 mm && flange_od > pcd && pcd > bearing_od per "ARC REDUCER-1:2026#cover-fasteners", "cover bolt circle and flange clear bearing OD"
-    invariant kind == .Closed || (shaft_d > 0 mm && bore_d > shaft_d && seal_od > bore_d && bearing_od > seal_od) per "ARC REDUCER-1:2026#cover-fasteners", "open bearing cap bore and seal pocket fit inside housing"
+    require bolt_d >= 6 mm && flange_od > pcd && pcd > bearing_od per "ARC REDUCER-1:2026#cover-fasteners", "cover bolt circle and flange clear bearing OD"
+    require kind == .Closed || (shaft_d > 0 mm && bore_d > shaft_d && seal_od > bore_d && bearing_od > seal_od) per "ARC REDUCER-1:2026#cover-fasteners", "open bearing cap bore and seal pocket fit inside housing"
 }
 
 /// Flanged bearing housing sleeve or cup cartridge (`coc lot`, T2 table 15-14 / VOHOP).
-pub part BearingSleeve(bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", sleeve_od: Length = 100 mm @ h6 per "ISO 286-2:2010#Table-1", flange_od: Length = 136 mm per "ARC REDUCER-1:2026#bearing-sleeve", sleeve_len: Length = 52 mm given "bearing cartridge axial length", flange_t: Length = 12 mm per "ARC REDUCER-1:2026#bearing-sleeve", bolt_count: Count = 6 per "ARC REDUCER-1:2026#bearing-sleeve") requires bearing_od > 0 mm && sleeve_len > flange_t && flange_t > 0 mm && bolt_count >= 4, "valid bearing sleeve envelope" {
+pub part BearingSleeve(bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", sleeve_od: Length = 100 mm @ h6 per "ISO 286-2:2010#Table-1", flange_od: Length = 136 mm per "ARC REDUCER-1:2026#bearing-sleeve", sleeve_len: Length = 52 mm per given("bearing cartridge axial length"), flange_t: Length = 12 mm per "ARC REDUCER-1:2026#bearing-sleeve", bolt_count: Count = 6 per "ARC REDUCER-1:2026#bearing-sleeve") require bearing_od > 0 mm && sleeve_len > flange_t && flange_t > 0 mm && bolt_count >= 4, "valid bearing sleeve envelope" {
     let wall_t: Length = 0.5 * (sleeve_od - bearing_od)
     let bolt_pcd: Length = 0.5 * (sleeve_od + flange_od)
     let flange_margin: Length = 0.5 * (flange_od - sleeve_od)
     port seat: BearingCapSeat(.Bidirectional, bearing_od, flange_od, bolt_pcd, bolt_count)
-    invariant sleeve_od > bearing_od && wall_t >= 6 mm per "ARC REDUCER-1:2026#bearing-sleeve", "bearing sleeve wall thickness maintains rigidity"
-    invariant flange_od > sleeve_od && flange_margin >= 10 mm per "ARC REDUCER-1:2026#bearing-sleeve", "bearing sleeve flange clears bolt heads"
+    require sleeve_od > bearing_od && wall_t >= 6 mm per "ARC REDUCER-1:2026#bearing-sleeve", "bearing sleeve wall thickness maintains rigidity"
+    require flange_od > sleeve_od && flange_margin >= 10 mm per "ARC REDUCER-1:2026#bearing-sleeve", "bearing sleeve flange clears bolt heads"
 }
 
 /// Axial shaft-end retaining plate with one screw, two screws, or lock-wire retention (TCVN 1890-76 / DIN 5406).
-pub part ShaftEndPlate(kind: ShaftEndPlateKind = .DoubleScrew per "TCVN 1890:1976#4", shaft_d: Length = 40 mm @ h6 per "ISO 286-2:2010#Table-1", plate_od: Length = 54 mm per "TCVN 1890:1976#4", plate_t: Length = 6 mm per "TCVN 1890:1976#4", screw_d: Length = 8 mm per "ISO 4017:2022#4", axial_load: Force = 2.0 kN given "axial retention load", allow_bearing: Stress = 120 MPa given "plate bearing stress limit") requires shaft_d >= 12 mm && plate_od > shaft_d && plate_t > 0 mm && screw_d > 0 mm && axial_load >= 0 kN, "valid shaft end plate geometry" {
+pub part ShaftEndPlate(kind: ShaftEndPlateKind = .DoubleScrew per "TCVN 1890:1976#4", shaft_d: Length = 40 mm @ h6 per "ISO 286-2:2010#Table-1", plate_od: Length = 54 mm per "TCVN 1890:1976#4", plate_t: Length = 6 mm per "TCVN 1890:1976#4", screw_d: Length = 8 mm per "ISO 4017:2022#4", axial_load: Force = 2.0 kN per given("axial retention load"), allow_bearing: Stress = 120 MPa per given("plate bearing stress limit")) require shaft_d >= 12 mm && plate_od > shaft_d && plate_t > 0 mm && screw_d > 0 mm && axial_load >= 0 kN, "valid shaft end plate geometry" {
     let screw_count: Count = match kind {
         .SingleScrew => 1
         .DoubleScrew => 2
@@ -165,15 +163,15 @@ pub part ShaftEndPlate(kind: ShaftEndPlateKind = .DoubleScrew per "TCVN 1890:197
     }
     let contact_area: Area = 0.25 * pi * (plate_od ^ 2 - shaft_d ^ 2)
     let bear_stress: Stress = axial_load / contact_area
-    invariant plate_od >= shaft_d + 6 mm && plate_od > screw_count * screw_d * 2 per "TCVN 1890:1976#4", "end plate diameter carries retaining screws and rim"
-    invariant bear_stress <= allow_bearing, "axial bearing stress on end plate stays within allowable"
+    require plate_od >= shaft_d + 6 mm && plate_od > screw_count * screw_d * 2 per "TCVN 1890:1976#4", "end plate diameter carries retaining screws and rim"
+    require bear_stress <= allow_bearing, "axial bearing stress on end plate stays within allowable"
 }
 
-pub prop eyebolt_wll_monotonic_m12_m24() per "DIN 580:2010#4" {
+test "eyebolt_wll_monotonic_m12_m24" per "DIN 580:2010#4" {
     eyebolt_wll_axial(.M12) < eyebolt_wll_axial(.M16) && eyebolt_wll_axial(.M16) < eyebolt_wll_axial(.M20) && eyebolt_wll_axial(.M20) < eyebolt_wll_axial(.M24)
 }
 
-pub prop bearing_cap_pcd_inside_flange(d: Length in 30 mm..250 mm) {
+test "bearing_cap_pcd_inside_flange" (d: Length in 30 mm..250 mm) {
     cap_bolt_pcd(d) > d && cap_bolt_pcd(d) < cap_flange_od(d)
 }
 
@@ -183,7 +181,7 @@ test "lifting eyebolt, bearing caps, bearing sleeve, and shaft end plate" {
     let cap_closed = BearingCap(kind: .Closed, bearing_od: 80 mm, shaft_d: 0 mm, flange_t: 10 mm, pilot_len: 8 mm, wall_t: 7 mm, seal_od: 0 mm)
     let slv = BearingSleeve(bearing_od: 80 mm, sleeve_od: 100 mm, flange_od: 136 mm, sleeve_len: 52 mm, flange_t: 12 mm, bolt_count: 6)
     let ep = ShaftEndPlate(kind: .DoubleScrew, shaft_d: 40 mm, plate_od: 54 mm, plate_t: 6 mm, screw_d: 8 mm, axial_load: 2.0 kN, allow_bearing: 120 MPa)
-    invariant eyebolt_ring_od(eb.size) == 54 mm && eyebolt_ring_id(eb.size) == 30 mm, "M12 DIN 580 ring is 54/30 mm"
-    invariant cap_bolt_pcd(cap_open.bearing_od) == 112 mm && cap_flange_od(cap_closed.bearing_od) == 144 mm, "80 mm bearing cap PCD 112 / OD 144 mm"
-    invariant abs((slv.sleeve_od - slv.bearing_od) - 20 mm) < 0.001 mm && ep.plate_od > ep.shaft_d, "bearing sleeve wall and end plate hold"
+    require eyebolt_ring_od(eb.size) == 54 mm && eyebolt_ring_id(eb.size) == 30 mm, "M12 DIN 580 ring is 54/30 mm"
+    require cap_bolt_pcd(cap_open.bearing_od) == 112 mm && cap_flange_od(cap_closed.bearing_od) == 144 mm, "80 mm bearing cap PCD 112 / OD 144 mm"
+    require abs((slv.sleeve_od - slv.bearing_od) - 20 mm) < 0.001 mm && ep.plate_od > ep.shaft_d, "bearing sleeve wall and end plate hold"
 }

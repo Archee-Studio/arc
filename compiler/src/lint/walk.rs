@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use crate::syntax::{
-    Contract, FnDecl, InvariantDecl, Item, ItemKind, LayerBinding, Param, PropDecl,
-    Span as SyntaxSpan, SpecDecl, TokenKind, TraitField, lex, parse,
+    Contract, FnDecl, Item, ItemKind, LayerBinding, Param, Span as SyntaxSpan, TokenKind,
+    TraitField, TypeExpr, lex, parse,
 };
 use arc_sys::io::{Diagnostic, Fix, Span as DiagSpan};
 
@@ -100,12 +100,11 @@ impl<'a> LintCtx<'a> {
         match &item.kind {
             ItemKind::Part(part) => self.visit_part(part),
             ItemKind::Fn(decl) => self.visit_fn(decl),
-            ItemKind::Invariant(inv) => self.visit_invariant_decl(inv),
-            ItemKind::Prop(prop) => self.visit_prop_decl(prop),
-            ItemKind::Spec(spec) => self.visit_spec_decl(spec),
             ItemKind::Test(test) => self.visit_test_decl(test),
-            ItemKind::Unit(unit) => self.visit_expr(&unit.value),
             ItemKind::Layer(layer) => {
+                if let Some(origin) = &layer.origin {
+                    self.check_origin(origin);
+                }
                 for binding in &layer.bindings {
                     match binding {
                         LayerBinding::Value { value, .. } => self.visit_expr(value),
@@ -114,6 +113,9 @@ impl<'a> LintCtx<'a> {
                 }
             }
             ItemKind::Trait(tr) => {
+                if let Some(origin) = &tr.origin {
+                    self.check_origin(origin);
+                }
                 for field in &tr.fields {
                     match field {
                         TraitField::Method {
@@ -162,65 +164,13 @@ impl<'a> LintCtx<'a> {
     fn visit_fn(&mut self, decl: &FnDecl) {
         self.check_params(&decl.params);
         self.check_contracts(&decl.contracts);
-        if let Some(dec) = &decl.decreases {
-            self.visit_expr(dec);
+        if let Some(origin) = &decl.origin {
+            self.check_origin(origin);
+        }
+        if decl.ret_ty.as_ref().is_some_and(gives_bool) {
+            self.check_empty_rule(&decl.body, decl.span);
         }
         self.visit_expr(&decl.body);
-    }
-
-    fn visit_invariant_decl(&mut self, inv: &InvariantDecl) {
-        self.check_params(&inv.params);
-        if let Some(origin) = &inv.origin {
-            self.check_origin(origin);
-        }
-        self.check_empty_invariant_expr(&inv.body, inv.span, "invariant");
-        self.visit_expr(&inv.body);
-    }
-
-    fn visit_prop_decl(&mut self, prop: &PropDecl) {
-        for param in &prop.params {
-            if let Some(domain) = &param.domain {
-                self.visit_expr(domain);
-            }
-        }
-        if let Some(origin) = &prop.origin {
-            self.check_origin(origin);
-        }
-        self.check_empty_invariant_expr(&prop.body, prop.span, "prop");
-        self.visit_expr(&prop.body);
-    }
-
-    fn visit_spec_decl(&mut self, spec: &SpecDecl) {
-        if let Some(origin) = &spec.header_origin {
-            self.check_origin(origin);
-        }
-        if let Some(origin) = &spec.origin {
-            self.check_origin(origin);
-        }
-        if spec.invariants.is_empty() {
-            let replacement = format!(
-                "spec {} {{\n    invariant true, \"describe requirement\"\n}}",
-                spec.name
-            );
-            let fix = Fix::new(
-                self.diag_span(spec.span),
-                replacement,
-                "add at least one `invariant` clause to the spec block",
-            );
-            self.emit(
-                LintRuleId::EmptyInvariantBlock,
-                spec.span,
-                format!("spec `{}` contains no invariant clauses", spec.name),
-                Some(fix),
-            );
-        }
-        for inv in &spec.invariants {
-            if let Some(origin) = &inv.origin {
-                self.check_origin(origin);
-            }
-            self.check_empty_invariant_expr(&inv.expr, inv.span, "invariant");
-            self.visit_expr(&inv.expr);
-        }
     }
 
     pub(crate) fn finish_solves(
@@ -240,14 +190,14 @@ impl<'a> LintCtx<'a> {
                     let after_ty = self.source_slice(SyntaxSpan::new(ty_end, solve.span.end));
                     let fix = Fix::new(
                         self.diag_span(solve.span),
-                        format!("{before_ty} in 0..1{after_ty}\neq {} == 0", solve.name),
-                        "add a domain bound (`in lo..hi`) and an `eq`/`rel`/`invariant` constraint",
+                        format!("{before_ty} in 0..1{after_ty}\nrequire {} == 0", solve.name),
+                        "add a domain bound (`in lo..hi`) and a `require` that names it",
                     );
                     self.emit(
                         LintRuleId::UnconstrainedSolveVar,
                         solve.span,
                         format!(
-                            "solve variable `{}` has no domain bound and no `eq`/`rel`/`invariant` constraint",
+                            "unknown `{}` has no domain bound and no `require` that names it",
                             solve.name
                         ),
                         Some(fix),
@@ -259,13 +209,13 @@ impl<'a> LintCtx<'a> {
                     let fix = Fix::new(
                         self.diag_span(insert_span),
                         " in 0..1",
-                        "add an explicit domain bound (`in lo..hi`) to the solve variable",
+                        "add an explicit domain bound (`in lo..hi`) to the unknown",
                     );
                     self.emit(
                         LintRuleId::UnconstrainedSolveVar,
                         solve.span,
                         format!(
-                            "solve variable `{}` has no domain bound (`in lo..hi`)",
+                            "unknown `{}` has no domain bound (`in lo..hi`)",
                             solve.name
                         ),
                         Some(fix),
@@ -274,14 +224,14 @@ impl<'a> LintCtx<'a> {
                 (true, false) => {
                     let fix = Fix::new(
                         self.diag_span(solve.span),
-                        format!("{}\neq {} == 0", self.source_slice(solve.span), solve.name),
-                        "constrain the solve variable with an `eq`, `rel`, or `invariant`",
+                        format!("{}\nrequire {} == 0", self.source_slice(solve.span), solve.name),
+                        "constrain the unknown with a `require`",
                     );
                     self.emit(
                         LintRuleId::UnconstrainedSolveVar,
                         solve.span,
                         format!(
-                            "solve variable `{}` is not constrained by any `eq`, `rel`, or `invariant`",
+                            "unknown `{}` is not named by any `require`",
                             solve.name
                         ),
                         Some(fix),
@@ -352,22 +302,6 @@ fn find_binding_ident_span(source: &str, decl_span: SyntaxSpan, name: &str) -> S
     decl_span
 }
 
-fn missing_header_span(source: &str) -> SyntaxSpan {
-    if source.is_empty() {
-        return SyntaxSpan::EMPTY;
-    }
-    for tok in lex(source) {
-        if tok.kind == TokenKind::Eof {
-            break;
-        }
-        if !tok.kind.is_trivia() {
-            return SyntaxSpan::new(0, tok.span.end);
-        }
-    }
-    let end = u32::try_from(source.len()).unwrap_or(u32::MAX);
-    SyntaxSpan::new(0, end)
-}
-
 pub(crate) fn mark_used(scopes: &mut [Vec<BindingEntry>], refs: &[&str]) {
     for name in refs {
         for scope in scopes.iter_mut().rev() {
@@ -388,23 +322,13 @@ pub fn lint_named_file(file_name: &str, source: &str, config: &LintConfig) -> Li
     let mut ctx = LintCtx::new(file_name, source, config);
     ctx.report.parse_error_count = parsed.errors.len();
 
-    if parsed.file.header.is_none() {
-        let fix = Fix::new(
-            DiagSpan::new(file_name, 0, 0, 1, 1),
-            "arcl 0.1.0\n\n",
-            "add the `arcl 0.1.0` language version header",
-        );
-        ctx.emit(
-            LintRuleId::MissingHeader,
-            missing_header_span(source),
-            "missing `arcl 0.1.0` header at top of file".to_owned(),
-            Some(fix),
-        );
-    }
-
     for item in &parsed.file.items {
         ctx.visit_item(item);
     }
 
     ctx.report
+}
+
+fn gives_bool(ty: &TypeExpr) -> bool {
+    matches!(ty, TypeExpr::Path { path, .. } if path.segments.last().is_some_and(|name| name == "Bool"))
 }

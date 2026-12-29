@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum ConductorClass {
@@ -19,7 +17,7 @@ pub layer ipc_2221b_table_6_1: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn high_voltage_spacing_slope(cls: ConductorClass) -> Length ensures result >= 0.0025 mm { match cls {
+pub fn high_voltage_spacing_slope(cls: ConductorClass) -> Length require result >= 0.0025 mm { match cls {
     .B1 => 0.0025 mm
     .B2 => 0.005 mm
     .B3 => 0.025 mm
@@ -29,7 +27,7 @@ pub fn high_voltage_spacing_slope(cls: ConductorClass) -> Length ensures result 
     .A7 => 0.00305 mm
 } }
 
-pub fn table_6_1_spacing(v_peak: Voltage, cls: ConductorClass) -> Length requires v_peak >= 0 V, "peak voltage between conductors must be non-negative" ensures result >= 0.05 mm {
+pub fn table_6_1_spacing(v_peak: Voltage, cls: ConductorClass) -> Length require v_peak >= 0 V, "peak voltage between conductors must be non-negative" require result >= 0.05 mm {
     let over_500 = if v_peak > 500 V { (v_peak - 500 V) / (1 V) } else { 0.0 }
     let hv_adder = over_500 * high_voltage_spacing_slope(cls)
     match cls {
@@ -43,37 +41,36 @@ pub fn table_6_1_spacing(v_peak: Voltage, cls: ConductorClass) -> Length require
     }
 }
 
-pub fn spacing_for_altitude(v_peak: Voltage, altitude: Length, coated: Bool) -> Length requires v_peak >= 0 V, "peak working voltage must be non-negative" requires altitude >= 0 m, "operating altitude must be non-negative" ensures result >= 0.05 mm { if coated { table_6_1_spacing(v_peak, .B4) } else if altitude > 3050 m { table_6_1_spacing(v_peak, .B3) } else { table_6_1_spacing(v_peak, .B2) } }
+pub fn spacing_for_altitude(v_peak: Voltage, altitude: Length, coated: Bool) -> Length require v_peak >= 0 V, "peak working voltage must be non-negative" require altitude >= 0 m, "operating altitude must be non-negative" require result >= 0.05 mm { if coated { table_6_1_spacing(v_peak, .B4) } else if altitude > 3050 m { table_6_1_spacing(v_peak, .B3) } else { table_6_1_spacing(v_peak, .B2) } }
 
-pub fn voltage_rating_for_spacing(spacing: Length, cls: ConductorClass) -> Voltage requires spacing >= 0 mm, "conductor spacing must be non-negative" ensures result >= 0 V { if spacing >= table_6_1_spacing(500 V, cls) { 500 V + ((spacing - table_6_1_spacing(500 V, cls)) / high_voltage_spacing_slope(cls)) * (1 V) } else if spacing >= table_6_1_spacing(300 V, cls) { 300 V } else if spacing >= table_6_1_spacing(170 V, cls) { 170 V } else if spacing >= table_6_1_spacing(150 V, cls) { 150 V } else if spacing >= table_6_1_spacing(100 V, cls) { 100 V } else if spacing >= table_6_1_spacing(50 V, cls) { 50 V } else if spacing >= table_6_1_spacing(30 V, cls) { 30 V } else if spacing >= table_6_1_spacing(15 V, cls) { 15 V } else { 0 V } }
+pub fn voltage_rating_for_spacing(spacing: Length, cls: ConductorClass) -> Voltage require spacing >= 0 mm, "conductor spacing must be non-negative" require result >= 0 V { if spacing >= table_6_1_spacing(500 V, cls) { 500 V + ((spacing - table_6_1_spacing(500 V, cls)) / high_voltage_spacing_slope(cls)) * (1 V) } else if spacing >= table_6_1_spacing(300 V, cls) { 300 V } else if spacing >= table_6_1_spacing(170 V, cls) { 170 V } else if spacing >= table_6_1_spacing(150 V, cls) { 150 V } else if spacing >= table_6_1_spacing(100 V, cls) { 100 V } else if spacing >= table_6_1_spacing(50 V, cls) { 50 V } else if spacing >= table_6_1_spacing(30 V, cls) { 30 V } else if spacing >= table_6_1_spacing(15 V, cls) { 15 V } else { 0 V } }
 
-pub invariant spacing_b1_internal(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .B1) }
+pub fn spacing_b1_internal(spacing: Length, v_peak: Voltage) -> Bool per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .B1) }
 
-pub invariant spacing_b2_external_sealevel(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .B2) }
+pub fn spacing_b2_external_sealevel(spacing: Length, v_peak: Voltage) -> Bool per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .B2) }
 
-pub invariant spacing_b3_external_high_alt(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .B3) }
+pub fn spacing_b3_external_high_alt(spacing: Length, v_peak: Voltage) -> Bool per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .B3) }
 
-pub invariant spacing_b4_polymer_coated(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .B4) }
+pub fn spacing_b4_polymer_coated(spacing: Length, v_peak: Voltage) -> Bool per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .B4) }
 
-pub invariant spacing_a5_conformal_coated(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .A5) }
+pub fn spacing_a5_conformal_coated(spacing: Length, v_peak: Voltage) -> Bool per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .A5) }
 
-pub invariant spacing_a6_leads_uncoated(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .A6) }
+pub fn spacing_a6_leads_uncoated(spacing: Length, v_peak: Voltage) -> Bool per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .A6) }
 
-pub invariant spacing_a7_leads_coated(spacing: Length, v_peak: Voltage) per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .A7) }
+pub fn spacing_a7_leads_coated(spacing: Length, v_peak: Voltage) -> Bool per "IPC 2221B:2012#Table-6-1" { spacing >= table_6_1_spacing(v_peak, .A7) }
 
-pub invariant spacing_hv_above_500v(spacing: Length, v_peak: Voltage, cls: ConductorClass) per "IPC 2221B:2012#Table-6-1" { v_peak > 500 V && spacing >= table_6_1_spacing(v_peak, cls) }
+pub fn spacing_hv_above_500v(spacing: Length, v_peak: Voltage, cls: ConductorClass) -> Bool per "IPC 2221B:2012#Table-6-1" { v_peak > 500 V && spacing >= table_6_1_spacing(v_peak, cls) }
 
-pub prop b3_ge_b2_all_voltages(v_peak: Voltage in 0 V..1000 V) { table_6_1_spacing(v_peak, .B3) >= table_6_1_spacing(v_peak, .B2) }
+test "b3_ge_b2_all_voltages" (v_peak: Voltage in 0 V..1000 V) { table_6_1_spacing(v_peak, .B3) >= table_6_1_spacing(v_peak, .B2) }
 
-pub prop b4_le_b2_all_voltages(v_peak: Voltage in 0 V..1000 V) { table_6_1_spacing(v_peak, .B4) <= table_6_1_spacing(v_peak, .B2) }
+test "b4_le_b2_all_voltages" (v_peak: Voltage in 0 V..1000 V) { table_6_1_spacing(v_peak, .B4) <= table_6_1_spacing(v_peak, .B2) }
 
-pub prop table_6_1_monotonic_b2(v_peak: Voltage in 0 V..800 V) { table_6_1_spacing(v_peak + 100 V, .B2) >= table_6_1_spacing(v_peak, .B2) }
+test "table_6_1_monotonic_b2" (v_peak: Voltage in 0 V..800 V) { table_6_1_spacing(v_peak + 100 V, .B2) >= table_6_1_spacing(v_peak, .B2) }
 
-pub spec Ipc2221bClearanceSpec per "IPC 2221B:2012#6.1" {
-    per ipc_2221b_table_6_1.clause("Table-6-1")
-    invariant b1_100v >= 0.1 mm per "IPC 2221B:2012#Table-6-1", "B1 internal at 100 V"
-    invariant b2_150v >= 0.6 mm per "IPC 2221B:2012#Table-6-1", "B2 external uncoated at 150 V"
-    invariant b3_300v >= 6.4 mm per "IPC 2221B:2012#Table-6-1", "B3 high-altitude uncoated at 300 V"
-    invariant b4_500v >= 0.8 mm per "IPC 2221B:2012#Table-6-1", "B4 polymer-coated at 500 V"
-    invariant a6_500v >= 1.5 mm per "IPC 2221B:2012#Table-6-1", "A6 uncoated component leads at 500 V"
+pub part Ipc2221bClearanceSpec(b1_100v: Length, b2_150v: Length, b3_300v: Length, b4_500v: Length, a6_500v: Length) per "IPC 2221B:2012#6.1" {
+    require b1_100v >= 0.1 mm per "IPC 2221B:2012#Table-6-1", "B1 internal at 100 V"
+    require b2_150v >= 0.6 mm per "IPC 2221B:2012#Table-6-1", "B2 external uncoated at 150 V"
+    require b3_300v >= 6.4 mm per "IPC 2221B:2012#Table-6-1", "B3 high-altitude uncoated at 300 V"
+    require b4_500v >= 0.8 mm per "IPC 2221B:2012#Table-6-1", "B4 polymer-coated at 500 V"
+    require a6_500v >= 1.5 mm per "IPC 2221B:2012#Table-6-1", "A6 uncoated component leads at 500 V"
 }

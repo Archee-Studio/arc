@@ -16,7 +16,20 @@ pub(crate) fn collect_file_citations(
 ) {
     for item in &file.items {
         match &item.kind {
+            ItemKind::Fn(f) => {
+                if let Some(o) = &f.origin {
+                    record_origin(&f.name, o, citations, assumptions, field_origins);
+                }
+            }
+            ItemKind::Test(t) => {
+                if let Some(o) = &t.origin {
+                    record_origin(&t.name, o, citations, assumptions, field_origins);
+                }
+            }
             ItemKind::Part(p) => {
+                if let Some(o) = &p.origin {
+                    record_origin(&p.name, o, citations, assumptions, field_origins);
+                }
                 for param in &p.params {
                     if let Some(o) = &param.origin {
                         record_origin(
@@ -29,35 +42,6 @@ pub(crate) fn collect_file_citations(
                     }
                 }
                 collect_member_citations(&p.name, &p.members, citations, assumptions, field_origins);
-            }
-            ItemKind::Invariant(inv) => {
-                if let Some(o) = &inv.origin {
-                    record_origin(&inv.name, o, citations, assumptions, field_origins);
-                }
-            }
-            ItemKind::Prop(prop) => {
-                if let Some(o) = &prop.origin {
-                    record_origin(&prop.name, o, citations, assumptions, field_origins);
-                }
-            }
-            ItemKind::Spec(spec) => {
-                if let Some(o) = &spec.header_origin {
-                    record_origin(&spec.name, o, citations, assumptions, field_origins);
-                }
-                if let Some(o) = &spec.origin {
-                    record_origin(&spec.name, o, citations, assumptions, field_origins);
-                }
-                for inv in &spec.invariants {
-                    if let Some(o) = &inv.origin {
-                        record_origin(
-                            &format!("{}.invariant", spec.name),
-                            o,
-                            citations,
-                            assumptions,
-                            field_origins,
-                        );
-                    }
-                }
             }
             _ => {}
         }
@@ -105,19 +89,16 @@ fn collect_member_citations(
                     field_origins,
                 );
             }
-            PartMember::Invariant {
+            PartMember::Require {
                 origin: Some(o), ..
             } => {
                 record_origin(
-                    &format!("{part_name}.invariant"),
+                    &format!("{part_name}.require"),
                     o,
                     citations,
                     assumptions,
                     field_origins,
                 );
-            }
-            PartMember::Case { members: sub, .. } | PartMember::Sweep { members: sub, .. } => {
-                collect_member_citations(part_name, sub, citations, assumptions, field_origins);
             }
             PartMember::If {
                 then_members,

@@ -1,10 +1,8 @@
-arcl 0.1.0
-
 pub part Duty(power: Power, speed: AngularVelocity, years: Ratio, days: Count, shifts: Count, shift_hours: Ratio, shock: Ratio) {
     about = "What the machine has to do: power and speed of its output shaft, how long it must run, and how rough the load is (1 is smooth)"
     hours = years * days * shifts * shift_hours
-    invariant power > 0 kW, "the output power must be more than zero"
-    invariant speed > 0 rpm, "the output speed must be more than zero"
-    invariant hours > 0, "the machine must run for some hours: give years, days, shifts and shift_hours"
-    invariant shock >= 1, "shock is 1 for a smooth load and more for a rough one"
+    require power > 0 kW, "the output power must be more than zero"
+    require speed > 0 rpm, "the output speed must be more than zero"
+    require hours > 0, "the machine must run for some hours: give years, days, shifts and shift_hours"
+    require shock >= 1, "shock is 1 for a smooth load and more for a rough one"
 }

@@ -1,13 +1,11 @@
-arcl 0.1.0
-
 /// Homogeneous acoustic propagation medium defined by mass density and sound speed.
 pub part AcousticMedium(
     name: Text = "Air 20C",
     density: Density = 1.204 kg/m3,
     sound_speed: Velocity = 343 m/s,
 ) {
-    invariant density > 0 kg/m3, "acoustic medium density must be positive"
-    invariant sound_speed > 0 m/s, "acoustic medium sound speed must be positive"
+    require density > 0 kg/m3, "acoustic medium density must be positive"
+    require sound_speed > 0 m/s, "acoustic medium sound speed must be positive"
 }
 
 /// Ideal converging thin lens deriving f-number, real image distance, and lateral magnification.
@@ -19,31 +17,31 @@ pub part ThinLens(
     f_number: Ratio = focal_length / aperture_diameter
     image_distance: Length = thin_lens_image_distance(focal_length, object_distance)
     magnification: Ratio = -(image_distance / object_distance)
-    invariant focal_length > 0 mm, "focal length must be positive"
-    invariant aperture_diameter > 0 mm, "aperture diameter must be positive"
-    invariant object_distance > focal_length, "object distance must exceed focal length"
-    invariant f_number > 0, "f-number must be positive"
-    invariant image_distance > 0 mm, "real image distance must be positive"
-    invariant magnification < 0, "real converging thin-lens image is inverted"
+    require focal_length > 0 mm, "focal length must be positive"
+    require aperture_diameter > 0 mm, "aperture diameter must be positive"
+    require object_distance > focal_length, "object distance must exceed focal length"
+    require f_number > 0, "f-number must be positive"
+    require image_distance > 0 mm, "real image distance must be positive"
+    require magnification < 0, "real converging thin-lens image is inverted"
 }
 
 /// Wave propagation relation for wavelength: lambda = c / f.
 pub fn wavelength(wave_speed: Velocity, freq: Frequency) -> Length
-  requires wave_speed > 0 m/s && freq > 0 Hz, "wave speed and frequency must be positive"
-  ensures result > 0 m {
+  require wave_speed > 0 m/s && freq > 0 Hz, "wave speed and frequency must be positive"
+  require result > 0 m {
     wave_speed / freq
 }
 
 /// Wave propagation relation for frequency: f = c / lambda.
 pub fn wave_frequency(wave_speed: Velocity, wave_len: Length) -> Frequency
-  requires wave_speed > 0 m/s && wave_len > 0 m, "wave speed and wavelength must be positive"
-  ensures result > 0 Hz {
+  require wave_speed > 0 m/s && wave_len > 0 m, "wave speed and wavelength must be positive"
+  require result > 0 Hz {
     wave_speed / wave_len
 }
 
 /// Sound pressure level in decibels relative to reference pressure: Lp = 20 * ln(p / p_ref) / ln(10).
 pub fn spl_db(rms_pressure: Pressure, ref_pressure: Pressure) -> Ratio
-  requires rms_pressure > 0 Pa && ref_pressure > 0 Pa, "RMS and reference pressures must be positive" {
+  require rms_pressure > 0 Pa && ref_pressure > 0 Pa, "RMS and reference pressures must be positive" {
     20 * ln(rms_pressure / ref_pressure) / ln(10)
 }
 
@@ -54,37 +52,37 @@ pub fn doppler_observed_freq(
     observer_speed: Velocity,
     source_speed: Velocity,
 ) -> Frequency
-  requires source_freq > 0 Hz && wave_speed > 0 m/s, "source frequency and wave speed must be positive"
-  requires wave_speed + observer_speed >= 0 m/s && wave_speed - source_speed > 0 m/s, "relative speeds must remain subsonic" {
+  require source_freq > 0 Hz && wave_speed > 0 m/s, "source frequency and wave speed must be positive"
+  require wave_speed + observer_speed >= 0 m/s && wave_speed - source_speed > 0 m/s, "relative speeds must remain subsonic" {
     source_freq * ((wave_speed + observer_speed) / (wave_speed - source_speed))
 }
 
 /// Thin-lens real image distance from the Gaussian lens equation: s_i = (f * s_o) / (s_o - f).
 pub fn thin_lens_image_distance(focal_length: Length, object_distance: Length) -> Length
-  requires focal_length > 0 m && object_distance > focal_length, "focal length must be positive and object distance beyond focal length"
-  ensures result > 0 m {
+  require focal_length > 0 m && object_distance > focal_length, "focal length must be positive and object distance beyond focal length"
+  require result > 0 m {
     (focal_length * object_distance) / (object_distance - focal_length)
 }
 
 /// Refracted angle across a planar dielectric boundary from Snell's law: asin((n1 / n2) * sin(theta_in)).
 pub fn snell_refract_angle(theta_in: Angle, n1: Ratio, n2: Ratio) -> Angle
-  requires n1 > 0 && n2 > 0, "refractive indices must be positive"
-  requires theta_in >= -90 deg && theta_in <= 90 deg, "incident angle must lie in [-90 deg, 90 deg]"
-  requires abs((n1 / n2) * sin(theta_in)) <= 1, "incident angle exceeds total internal reflection limit" {
+  require n1 > 0 && n2 > 0, "refractive indices must be positive"
+  require theta_in >= -90 deg && theta_in <= 90 deg, "incident angle must lie in [-90 deg, 90 deg]"
+  require abs((n1 / n2) * sin(theta_in)) <= 1, "incident angle exceeds total internal reflection limit" {
     asin((n1 / n2) * sin(theta_in))
 }
 
 /// Rayleigh diffraction-limited angular resolution of a circular aperture: theta = 1.22 * (lambda / D).
 pub fn rayleigh_angular_limit(wave_len: Length, aperture: Length) -> Angle
-  requires wave_len > 0 m && aperture > 0 m, "wavelength and aperture diameter must be positive"
-  ensures result > 0 rad {
+  require wave_len > 0 m && aperture > 0 m, "wavelength and aperture diameter must be positive"
+  require result > 0 rad {
     1.22 * (wave_len / aperture) * (1 rad)
 }
 
 /// Total internal reflection condition at a boundary from medium n1 into medium n2.
 pub fn total_internal_reflection_ok(theta_in: Angle, n1: Ratio, n2: Ratio) -> Bool
-  requires n1 > 0 && n2 > 0, "refractive indices must be positive"
-  requires theta_in >= 0 deg && theta_in <= 90 deg, "incident angle must lie in [0 deg, 90 deg]" {
+  require n1 > 0 && n2 > 0, "refractive indices must be positive"
+  require theta_in >= 0 deg && theta_in <= 90 deg, "incident angle must lie in [0 deg, 90 deg]" {
     n1 > n2 && (n1 / n2) * sin(theta_in) >= 1
 }
 
@@ -100,22 +98,22 @@ test "acoustic medium, thin lens, acoustics, and geometric/wave optics laws" {
     let si_2f = thin_lens_image_distance(50 mm, 100 mm)
     let theta_out = snell_refract_angle(30 deg, 1.0, 1.5)
     let theta_ray = rayleigh_angular_limit(550 nm, 10 mm)
-    invariant air.name == "Air 20C", "default acoustic medium is 20C air"
-    invariant air.density == 1.204 kg/m3, "default air density is 1.204 kg/m3"
-    invariant air.sound_speed == 343 m/s, "default air sound speed is 343 m/s"
-    invariant abs(lens.f_number - 2.0) < 1e-9, "50 mm / 25 mm thin lens is f/2"
-    invariant abs(lens.image_distance - 66.6666667 mm) < 0.001 mm, "thin lens image distance matches Gaussian equation"
-    invariant abs(lens.magnification + (1 / 3)) < 1e-6, "lateral magnification equals -s_i / s_o"
-    invariant abs(lam - 0.343 m) < 1e-6 m, "1 kHz acoustic wave in air has 0.343 m wavelength"
-    invariant abs(freq - 1000 Hz) < 0.001 Hz, "wave_frequency inverts wavelength"
-    invariant abs(lp_ref) < 1e-6, "reference pressure corresponds to 0 dB SPL"
-    invariant abs(lp_80 - 80) < 1e-6, "0.2 Pa vs 20 uPa equals 80 dB SPL"
-    invariant abs(f_obs_src - 1111.1111 Hz) < 0.01 Hz, "approaching source at 0.1c shifts 1 kHz to 1111.11 Hz"
-    invariant abs(f_obs_mov - 1100 Hz) < 0.01 Hz, "approaching observer at 0.1c shifts 1 kHz to 1100 Hz"
-    invariant abs(si_2f - 100 mm) < 0.001 mm, "object at 2f forms real image at 2f"
-    invariant abs(theta_out - 19.4712 deg) < 0.001 deg, "air-to-glass refraction at 30 deg is near 19.47 deg"
-    invariant abs(theta_ray - 6.71e-5 rad) < 1e-8 rad, "550 nm through 10 mm aperture has 67.1 urad Rayleigh limit"
-    invariant total_internal_reflection_ok(45 deg, 1.5, 1.0), "45 deg glass-to-air exceeds critical angle"
-    invariant !total_internal_reflection_ok(30 deg, 1.5, 1.0), "30 deg glass-to-air is below critical angle"
-    invariant !total_internal_reflection_ok(45 deg, 1.0, 1.5), "air-to-glass cannot undergo total internal reflection"
+    require air.name == "Air 20C", "default acoustic medium is 20C air"
+    require air.density == 1.204 kg/m3, "default air density is 1.204 kg/m3"
+    require air.sound_speed == 343 m/s, "default air sound speed is 343 m/s"
+    require abs(lens.f_number - 2.0) < 1e-9, "50 mm / 25 mm thin lens is f/2"
+    require abs(lens.image_distance - 66.6666667 mm) < 0.001 mm, "thin lens image distance matches Gaussian equation"
+    require abs(lens.magnification + (1 / 3)) < 1e-6, "lateral magnification equals -s_i / s_o"
+    require abs(lam - 0.343 m) < 1e-6 m, "1 kHz acoustic wave in air has 0.343 m wavelength"
+    require abs(freq - 1000 Hz) < 0.001 Hz, "wave_frequency inverts wavelength"
+    require abs(lp_ref) < 1e-6, "reference pressure corresponds to 0 dB SPL"
+    require abs(lp_80 - 80) < 1e-6, "0.2 Pa vs 20 uPa equals 80 dB SPL"
+    require abs(f_obs_src - 1111.1111 Hz) < 0.01 Hz, "approaching source at 0.1c shifts 1 kHz to 1111.11 Hz"
+    require abs(f_obs_mov - 1100 Hz) < 0.01 Hz, "approaching observer at 0.1c shifts 1 kHz to 1100 Hz"
+    require abs(si_2f - 100 mm) < 0.001 mm, "object at 2f forms real image at 2f"
+    require abs(theta_out - 19.4712 deg) < 0.001 deg, "air-to-glass refraction at 30 deg is near 19.47 deg"
+    require abs(theta_ray - 6.71e-5 rad) < 1e-8 rad, "550 nm through 10 mm aperture has 67.1 urad Rayleigh limit"
+    require total_internal_reflection_ok(45 deg, 1.5, 1.0), "45 deg glass-to-air exceeds critical angle"
+    require !total_internal_reflection_ok(30 deg, 1.5, 1.0), "30 deg glass-to-air is below critical angle"
+    require !total_internal_reflection_ok(45 deg, 1.0, 1.5), "air-to-glass cannot undergo total internal reflection"
 }

@@ -17,7 +17,7 @@ Arc maps engineering formats across physical-systems history (1956 MIT APT to `.
 
 ## Why One `.arcl` + `.air` Replaces Siloed Formats
 
-1. **Live physical truth vs dead snapshots.** Legacy CAD/EDA/CAM files freeze one numeric instance after equations, tolerances, and normative citations are thrown away. `.arcl` keeps SI-8 dimensions, `Interval<Q>` bounds, `per` citations, and `invariant`/`prop` proofs live in `.air 0.1.0` and compiles every format as a downstream view.
+1. **Live physical truth vs dead snapshots.** Legacy CAD/EDA/CAM files freeze one numeric instance after equations, tolerances, and normative citations are thrown away. `.arcl` keeps SI-8 dimensions, `Interval<Q>` bounds, `per` citations, and `require` rules and proofs live in `.air 0.1.0` and compiles every format as a downstream view.
 2. **One multi-physics graph vs incompatible silos.** Mechanical B-Rep (STEP), circuits (SPICE/Gerber/IPC-2581), solvers (NASTRAN/ANSYS/Gmsh), robotics (URDF/MJCF/Modelica), and civil BIM (IFC) cannot share typed effort-flow ports. Arc links them in one conservation-checked graph with persistent BLAKE3 `TopoId`s.
 3. **Hot-Tier incremental linking vs monolithic rewrites.** Legacy containers force full-file reparses on any edit. `.air 0.1.0` splits public `seal_id` (`0x01..0x04`) from private bodies (`body_id`), delivering sub-millisecond incremental relinks and exact ECO diffs.
 

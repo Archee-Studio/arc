@@ -79,7 +79,7 @@ fn unit_expr_to_dims_affine_depth(
     if !unit
         .factors
         .iter()
-        .any(|f| table.units.contains_key(&f.symbol))
+        .any(|f| table.measure(&f.symbol).is_some())
     {
         return unit_expr_to_dims_affine(unit, span);
     }
@@ -103,8 +103,8 @@ fn unit_expr_to_dims_affine_depth(
     let mut acc = Dims::DIMENSIONLESS;
     let mut acc_affine = false;
     for factor in &unit.factors {
-        let (base_dims, base_affine) = if let Some(alias) = table.units.get(&factor.symbol) {
-            eval_unit_decl_dims_affine(&alias.decl.value, table, depth.saturating_add(1))?
+        let (base_dims, base_affine) = if let Some(alias) = table.measure(&factor.symbol) {
+            eval_unit_decl_dims_affine(alias, table, depth.saturating_add(1))?
         } else {
             parse_unit(&factor.symbol)
                 .map(|u| (u.dims, u.is_affine()))
@@ -198,9 +198,9 @@ fn eval_unit_decl_dims_affine(
             unit_expr_to_dims_affine_depth(unit, table, *span, depth.saturating_add(1))
         }
         Expr::Ident { name, span } => {
-            if let Some(alias) = table.units.get(name) {
+            if let Some(alias) = table.measure(name) {
                 return eval_unit_decl_dims_affine(
-                    &alias.decl.value,
+                    alias,
                     table,
                     depth.saturating_add(1),
                 );

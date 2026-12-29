@@ -1,6 +1,6 @@
 # Archee Arc
 
-Arc compiles physical systems from one `.arcl 0.1.0` source of truth into verified IR (`.air 0.1.0`) and downstream engineering views (`2d`, `3d`, `cam`, `pcb`, `robot`, `cae`, `bim`, `wasm`, `doc`).
+Arc compiles physical systems from one `.arcl` source of truth into verified IR (`.air 0.1.0`) and downstream engineering views (`2d`, `3d`, `cam`, `pcb`, `robot`, `cae`, `bim`, `wasm`, `doc`).
 
 ## Architecture DAG
 

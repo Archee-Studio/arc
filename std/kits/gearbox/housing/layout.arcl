@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use choices.{Choices}
 
 use calc.drive.{ToothPair, WormPair}
@@ -123,22 +121,22 @@ pub part HousingLayout(worm_pair: WormPair, tooth_pair: ToothPair, worm_line: Wo
     out_join_at = output_line.centre + out_off
     let w_x = if housing.worm_join_x > 0 mm { housing.worm_join_x } else { boss2_x }
     worm_join_at = w_x - worm_line.worm_centre
-    invariant wall >= 8 mm per "ARC REDUCER-1:2026#housing-proportions", "min_wall"
-    invariant body_width == inner_width + 2 * wall, "wall_sym"
-    invariant (boss2_od - boss2_bore) / 2 >= 30 mm, "boss_wall2"
-    invariant (boss3_od - boss3_bore) / 2 >= 30 mm, "boss_wall3"
-    invariant boss3_x == boss2_x + tooth_pair.centre, "shaft_centre_span"
-    invariant tooth_pair.centre > (boss2_od + boss3_od) / 2, "boss_clearance"
-    invariant z_top > worm_z + worm_pair.worm_tip_d / 2 + 3 * wall, "lid_height"
-    invariant oil_low < oil_high per "ARC REDUCER-1:2026#oil-bath", "oil_bath_band"
-    invariant oil_low > z_foot_top && oil_high < 0 mm per "ARC REDUCER-1:2026#oil-bath", "oil_within_sump"
-    invariant base_x_left < -wheel_r && base_x_right > tooth_pair.centre + gear_r, "cavity_clears_gears_x"
-    invariant -z_foot_top > r_max, "cavity_clears_gears_z"
-    invariant z_bot < z_recess && z_recess < z_foot_top && z_foot_top < 0 mm, "foot_order_z"
-    invariant flange_width > body_width && foot_width > flange_width, "flange_foot_width"
-    invariant flange_x_left < base_x_left && flange_x_right > base_x_right, "flange_overhang_x"
-    invariant lug2_l_x < boss2_x - b2_span && lug3_l_x < boss3_x - b3_span, "lug_positive_width"
-    invariant lug2_r_x < lug3_l_x, "lug_pair_order"
-    invariant lug2_r_x + l2_w < lug3_l_x, "lug_no_overlap"
-    invariant lx0 < lx1 && lx1 < lx2 && lx2 < lx3, "lug_bolt_order"
+    require wall >= 8 mm per "ARC REDUCER-1:2026#housing-proportions", "min_wall"
+    require body_width == inner_width + 2 * wall, "wall_sym"
+    require (boss2_od - boss2_bore) / 2 >= 30 mm, "boss_wall2"
+    require (boss3_od - boss3_bore) / 2 >= 30 mm, "boss_wall3"
+    require boss3_x == boss2_x + tooth_pair.centre, "shaft_centre_span"
+    require tooth_pair.centre > (boss2_od + boss3_od) / 2, "boss_clearance"
+    require z_top > worm_z + worm_pair.worm_tip_d / 2 + 3 * wall, "lid_height"
+    require oil_low < oil_high per "ARC REDUCER-1:2026#oil-bath", "oil_bath_band"
+    require oil_low > z_foot_top && oil_high < 0 mm per "ARC REDUCER-1:2026#oil-bath", "oil_within_sump"
+    require base_x_left < -wheel_r && base_x_right > tooth_pair.centre + gear_r, "cavity_clears_gears_x"
+    require -z_foot_top > r_max, "cavity_clears_gears_z"
+    require z_bot < z_recess && z_recess < z_foot_top && z_foot_top < 0 mm, "foot_order_z"
+    require flange_width > body_width && foot_width > flange_width, "flange_foot_width"
+    require flange_x_left < base_x_left && flange_x_right > base_x_right, "flange_overhang_x"
+    require lug2_l_x < boss2_x - b2_span && lug3_l_x < boss3_x - b3_span, "lug_positive_width"
+    require lug2_r_x < lug3_l_x, "lug_pair_order"
+    require lug2_r_x + l2_w < lug3_l_x, "lug_no_overlap"
+    require lx0 < lx1 && lx1 < lx2 && lx2 < lx3, "lug_bolt_order"
 }

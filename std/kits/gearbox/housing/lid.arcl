@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use housing.hardware.{HousingHardware}
 
 use housing.layout.{HousingLayout}
@@ -41,7 +39,7 @@ pub part HousingLid(layout: HousingLayout, hw: HousingHardware) {
     let b3b = layout.boss3_bore
     let b2x = layout.boss2_x + xs
     let b3x = layout.boss3_x + xs
-    invariant zt > wz + layout.worm_bore_d / 2 + w, "lid_height"
+    require zt > wz + layout.worm_bore_d / 2 + w, "lid_height"
     let rl = min(6 mm, 0.6 * w)
     let tp = 0.35 * w
     let l2i = b2o / 2 - 1.8 * w

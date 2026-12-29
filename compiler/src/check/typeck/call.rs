@@ -8,44 +8,21 @@ use crate::check::typeck::Checker;
 use crate::check::typeck::builtins::check_builtin_call;
 use crate::check::typeck::join::check_descriptor_field;
 use crate::check::typeck::ops::{
-    bind_pattern, check_binding_type, check_bool_cond, check_dim_pair, check_dim_pair_exprs,
-    check_domain_compat,
+    bind_pattern, check_binding_type, check_bool_cond, check_dim_pair,
 };
-use crate::check::typeck::types::{resolve_type_expr, resolve_type_expr_with_params};
+use crate::check::typeck::types::resolve_type_expr_with_params;
 
 impl Checker<'_> {
     fn check_fn_args(
         &self,
-        params: &[Param],
+        target: (&str, &[Param]),
         ftp: &BTreeSet<String>,
         args: (&[Ty], &[Option<String>]),
         op: &'static str,
-        pos_offset: usize,
         span: Span,
     ) -> Result<(), CheckError> {
         let (arg_tys, arg_names) = args;
-        for (idx, at) in arg_tys.iter().enumerate() {
-            let param = match arg_names.get(idx).and_then(Option::as_deref) {
-                Some(pname) => params.iter().find(|p| p.name == pname),
-                None => params.get(idx.saturating_add(pos_offset)),
-            };
-            if let Some(p) = param {
-                let pty = resolve_type_expr_with_params(&p.ty, self.table, ftp)?;
-                check_dim_pair(op, &pty, at, span)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn check_invariant_args(
-        &self,
-        inv_name: &str,
-        params: &[Param],
-        args: (&[Ty], &[Option<String>]),
-        op: &'static str,
-        span: Span,
-    ) -> Result<Ty, CheckError> {
-        let (arg_tys, arg_names) = args;
+        let (name, params) = target;
         let mut bound = vec![false; params.len()];
         let given = arg_tys.len();
         for (idx, at) in arg_tys.iter().enumerate() {
@@ -56,13 +33,13 @@ impl Checker<'_> {
             let Some(place) = place else {
                 if let Some(Some(pname)) = arg_names.get(idx) {
                     return Err(CheckError::TypeMismatch {
-                        expected: format!("known parameter of invariant `{inv_name}`"),
+                        expected: format!("known parameter of `{name}`"),
                         found: format!("parameter `{pname}`"),
                         span,
                     });
                 }
                 return Err(CheckError::TypeMismatch {
-                    expected: format!("{} argument(s) for invariant `{inv_name}`", params.len()),
+                    expected: format!("{} argument(s) for `{name}`", params.len()),
                     found: format!("{given} argument(s)"),
                     span,
                 });
@@ -80,19 +57,19 @@ impl Checker<'_> {
                 }
                 *slot = true;
             }
-            let pty = resolve_type_expr(&p.ty, self.table)?;
+            let pty = resolve_type_expr_with_params(&p.ty, self.table, ftp)?;
             check_dim_pair(op, &pty, at, span)?;
         }
         for (p, is_bound) in params.iter().zip(bound.iter()) {
             if !*is_bound && p.default.is_none() {
                 return Err(CheckError::TypeMismatch {
-                    expected: format!("argument for required parameter `{}` of `{inv_name}`", p.name),
+                    expected: format!("argument for required parameter `{}` of `{name}`", p.name),
                     found: format!("{given} argument(s)"),
                     span,
                 });
             }
         }
-        Ok(Ty::Bool)
+        Ok(())
     }
 
     pub(crate) fn check_call(
@@ -105,22 +82,20 @@ impl Checker<'_> {
         span: Span,
     ) -> Result<Ty, CheckError> {
         let (args, arg_names) = call_args;
-        let callee_ty = self.check_expr(file, label, callee, env)?;
+        let declared = match callee {
+            Expr::Ident { name, .. } if !env.contains_key(name) => {
+                self.table.fns.get(name).map(|known| (name, known))
+            }
+            _ => None,
+        };
+        let callee_ty = if declared.is_some() {
+            Ty::Unknown
+        } else {
+            self.check_expr(file, label, callee, env)?
+        };
         let mut arg_tys = Vec::with_capacity(args.len());
         for a in args {
             arg_tys.push(self.check_expr(file, label, a, env)?);
-        }
-        if let Expr::Ident { name, .. } = callee
-            && !env.contains_key(name)
-            && let Some(inv_ref) = self.table.lookup_invariant(name)
-        {
-            return self.check_invariant_args(
-                name,
-                &inv_ref.decl.params,
-                (&arg_tys, arg_names),
-                "call",
-                span,
-            );
         }
         if let Ty::Fn { params, ret } = callee_ty {
             if params.len() != arg_tys.len() {
@@ -135,16 +110,20 @@ impl Checker<'_> {
             }
             return Ok(*ret);
         }
-        if let Expr::Ident { name, .. } = callee
-            && let Some(fn_ref) = self.table.fns.get(name)
-        {
+        if let Some((name, fn_ref)) = declared {
             let ftp: BTreeSet<String> = fn_ref
                 .decl
                 .type_params
                 .iter()
                 .map(|tp| tp.name.clone())
                 .collect();
-            self.check_fn_args(&fn_ref.decl.params, &ftp, (&arg_tys, arg_names), "call", 0, span)?;
+            self.check_fn_args(
+                (name, &fn_ref.decl.params),
+                &ftp,
+                (&arg_tys, arg_names),
+                "call",
+                span,
+            )?;
             if let Some(ref ret) = fn_ref.decl.ret_ty {
                 return resolve_type_expr_with_params(ret, self.table, &ftp);
             }
@@ -199,31 +178,6 @@ impl Checker<'_> {
                             .iter()
                             .map(|tp| tp.name.clone())
                             .collect();
-                        if let Some(first_p) = fn_ref.decl.params.first() {
-                            let pty = resolve_type_expr_with_params(&first_p.ty, self.table, &ftp)?;
-                            check_dim_pair("|>", &pty, &lhs_ty, span)?;
-                        }
-                        let mut rhs_tys = Vec::with_capacity(args.len());
-                        for a in args {
-                            rhs_tys.push(self.check_expr(file, label, a, env)?);
-                        }
-                        self.check_fn_args(
-                            &fn_ref.decl.params,
-                            &ftp,
-                            (&rhs_tys, arg_names),
-                            "|>",
-                            1,
-                            span,
-                        )?;
-                        if let Some(ref ret) = fn_ref.decl.ret_ty {
-                            return resolve_type_expr_with_params(ret, self.table, &ftp);
-                        }
-                        return Ok(Ty::Unknown);
-                    }
-                    if !env.contains_key(name)
-                        && let Some(inv_ref) = self.table.lookup_invariant(name)
-                    {
-                        let params = inv_ref.decl.params.clone();
                         let mut all_tys = Vec::with_capacity(args.len().saturating_add(1));
                         let mut all_names = Vec::with_capacity(arg_names.len().saturating_add(1));
                         all_tys.push(lhs_ty);
@@ -232,13 +186,17 @@ impl Checker<'_> {
                             all_tys.push(self.check_expr(file, label, a, env)?);
                         }
                         all_names.extend(arg_names.iter().cloned());
-                        return self.check_invariant_args(
-                            name,
-                            &params,
+                        self.check_fn_args(
+                            (name, &fn_ref.decl.params),
+                            &ftp,
                             (&all_tys, &all_names),
                             "|>",
                             span,
-                        );
+                        )?;
+                        if let Some(ref ret) = fn_ref.decl.ret_ty {
+                            return resolve_type_expr_with_params(ret, self.table, &ftp);
+                        }
+                        return Ok(Ty::Unknown);
                     }
                     let mut all_tys = Vec::with_capacity(args.len().saturating_add(1));
                     let mut all_exprs = Vec::with_capacity(args.len().saturating_add(1));
@@ -262,25 +220,17 @@ impl Checker<'_> {
                         .iter()
                         .map(|tp| tp.name.clone())
                         .collect();
-                    if let Some(first_p) = fn_ref.decl.params.first() {
-                        let pty = resolve_type_expr_with_params(&first_p.ty, self.table, &ftp)?;
-                        check_dim_pair("|>", &pty, &lhs_ty, span)?;
-                    }
+                    self.check_fn_args(
+                        (name, &fn_ref.decl.params),
+                        &ftp,
+                        (&[lhs_ty], &[]),
+                        "|>",
+                        span,
+                    )?;
                     if let Some(ref ret) = fn_ref.decl.ret_ty {
                         return resolve_type_expr_with_params(ret, self.table, &ftp);
                     }
                     return Ok(Ty::Unknown);
-                }
-                if !env.contains_key(name)
-                    && let Some(inv_ref) = self.table.lookup_invariant(name)
-                {
-                    return self.check_invariant_args(
-                        name,
-                        &inv_ref.decl.params,
-                        (&[lhs_ty], &[]),
-                        "|>",
-                        span,
-                    );
                 }
                 if let Some(ret) = check_builtin_call(name, &[lhs_ty], &[None], span)? {
                     return Ok(ret);
@@ -329,7 +279,6 @@ impl Checker<'_> {
     ) -> Result<(), CheckError> {
         match stmt {
             Stmt::Let {
-                is_proof: _,
                 name,
                 pattern,
                 ty,
@@ -357,63 +306,18 @@ impl Checker<'_> {
                 }
                 Ok(())
             }
-            Stmt::Eq {
-                lhs,
-                rhs,
-                within,
-                span,
-            } => {
-                let lt = self.check_expr(file, label, lhs, env)?;
-                let rt = self.check_expr(file, label, rhs, env)?;
-                check_dim_pair_exprs("==", &lt, &rt, Some(lhs), Some(rhs), *span)?;
-                if let Some(w) = within {
-                    let wty = self.check_expr(file, label, w, env)?;
-                    check_dim_pair_exprs("within", &lt, &wty, Some(lhs), Some(w), *span)?;
-                }
-                Ok(())
-            }
-            Stmt::Rel { expr, .. } | Stmt::Expr { expr, .. } => {
+            Stmt::Expr { expr, .. } => {
                 let _ = self.check_expr(file, label, expr, env)?;
                 Ok(())
             }
-            Stmt::Invariant {
+            Stmt::Require {
                 expr, origin, span, ..
             } => {
                 if let Some(o) = origin {
                     self.record_origin(file, label, o, env)?;
                 }
                 let ity = self.check_expr(file, label, expr, env)?;
-                check_bool_cond(&ity, "invariant", *span)
-            }
-            Stmt::Solve {
-                name,
-                ty,
-                domain,
-                guess,
-                span,
-            } => {
-                let resolved = self.resolve_type(ty)?;
-                if let Some(d) = domain {
-                    let dty = self.check_expr(file, name, d, env)?;
-                    check_domain_compat(&resolved, &dty, *span)?;
-                }
-                if let Some(g) = guess {
-                    let gty = self.check_expr(file, name, g, env)?;
-                    check_dim_pair_exprs("guess", &resolved, &gty, None, Some(g), *span)?;
-                }
-                env.insert(name.clone(), resolved);
-                Ok(())
-            }
-            Stmt::Connect { from, targets, .. } => {
-                if let Some(ref idx) = from.index {
-                    let _ = self.check_expr(file, label, idx, env)?;
-                }
-                for t in targets {
-                    if let Some(ref idx) = t.index {
-                        let _ = self.check_expr(file, label, idx, env)?;
-                    }
-                }
-                Ok(())
+                check_bool_cond(&ity, "require", *span)
             }
         }
     }

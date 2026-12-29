@@ -91,9 +91,6 @@ fn collect_ast_members(
             PartMember::Let { name, value, .. } | PartMember::Assign { name, value, .. } => {
                 record_ast_expr(prefix, name, value, tolerances, material, spec_ref, mass_kg);
             }
-            PartMember::Case { members: sub, .. } | PartMember::Sweep { members: sub, .. } => {
-                collect_ast_members(prefix, sub, tolerances, material, spec_ref, mass_kg);
-            }
             PartMember::If {
                 then_members,
                 else_members,
@@ -239,7 +236,7 @@ fn member_per_ref(member: &PartMember) -> Option<String> {
         | PartMember::Assign {
             origin: Some(o), ..
         }
-        | PartMember::Invariant {
+        | PartMember::Require {
             origin: Some(o), ..
         } => origin_per_text(o),
         _ => None,

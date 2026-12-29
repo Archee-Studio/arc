@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.paper.sheet.{Cad}
 
 pub type Outline = List<List<Length>>
@@ -12,39 +10,39 @@ pub fn hex(across: Length) -> Outline {
 }
 
 /// A round bar.
-pub part cylinder(d: Length, length: Length, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, start_round: Length = 0 mm, end_round: Length = 0 mm, start_fillet: Length = 0 mm, end_fillet: Length = 0 mm, view: Text = "", cad: Cad = Cad {}) requires d > 0 mm && length > 0 mm, "a cylinder needs a size" {
+pub part cylinder(d: Length, length: Length, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, start_round: Length = 0 mm, end_round: Length = 0 mm, start_fillet: Length = 0 mm, end_fillet: Length = 0 mm, view: Text = "", cad: Cad = Cad {}) require d > 0 mm && length > 0 mm, "a cylinder needs a size" {
 }
 
 /// A round bar with a round hole.
-pub part tube(d: Length, bore: Length, length: Length, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, start_mouth: Length = 0 mm, end_mouth: Length = 0 mm, start_round: Length = 0 mm, end_round: Length = 0 mm, view: Text = "", cad: Cad = Cad {}, mesh: Teeth = Teeth {}) requires d > bore && bore > 0 mm && length > 0 mm, "a tube needs a wall and a length" {
+pub part tube(d: Length, bore: Length, length: Length, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, start_mouth: Length = 0 mm, end_mouth: Length = 0 mm, start_round: Length = 0 mm, end_round: Length = 0 mm, view: Text = "", cad: Cad = Cad {}, mesh: Teeth = Teeth {}) require d > bore && bore > 0 mm && length > 0 mm, "a tube needs a wall and a length" {
 }
 
 /// A round bar that tapers.
-pub part cone(d: Length, d_end: Length, length: Length, view: Text = "", cad: Cad = Cad {}) requires d >= 0 mm && d_end >= 0 mm && length > 0 mm, "a cone needs a size" {
+pub part cone(d: Length, d_end: Length, length: Length, view: Text = "", cad: Cad = Cad {}) require d >= 0 mm && d_end >= 0 mm && length > 0 mm, "a cone needs a size" {
 }
 
 /// A box; its length runs along the axis.
-pub part block(length: Length, width: Length, height: Length, round: Length = 0 mm, chamfer: Length = 0 mm, corners: List<Text> = [], start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, draft: Angle = 0 deg, pull: Text = "", cad: Cad = Cad {}) requires length > 0 mm && width > 0 mm && height > 0 mm, "a block needs a size" {
+pub part block(length: Length, width: Length, height: Length, round: Length = 0 mm, chamfer: Length = 0 mm, corners: List<Text> = [], start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, draft: Angle = 0 deg, pull: Text = "", cad: Cad = Cad {}) require length > 0 mm && width > 0 mm && height > 0 mm, "a block needs a size" {
 }
 
 /// A flat outline pushed along the axis; each corner is across, up and an optional radius.
-pub part extrude(outline: Outline, length: Length, start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, draft: Angle = 0 deg, pull: Text = "", view: Text = "", along: Text = "", cad: Cad = Cad {}) requires length > 0 mm, "an extrusion needs a length" {
+pub part extrude(outline: Outline, length: Length, start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, draft: Angle = 0 deg, pull: Text = "", view: Text = "", along: Text = "", cad: Cad = Cad {}) require length > 0 mm, "an extrusion needs a length" {
 }
 
 /// A flat outline spun around the axis; each corner is along, out and an optional radius.
-pub part revolve(outline: Outline, sweep: Angle = 360 deg, view: Text = "", along: Text = "", cad: Cad = Cad {}) requires sweep > 0 deg && sweep <= 360 deg, "a revolve sweep must be in (0, 360] deg" {
+pub part revolve(outline: Outline, sweep: Angle = 360 deg, view: Text = "", along: Text = "", cad: Cad = Cad {}) require sweep > 0 deg && sweep <= 360 deg, "a revolve sweep must be in (0, 360] deg" {
 }
 
 /// A round bar or pipe swept along a 3D path of [x, y, z] corners with optional bore and bend radius.
-pub part sweep(path: Outline, d: Length, bore: Length = 0 mm, bend: Length = 0 mm, cad: Cad = Cad {}) requires d > 0 mm && bore >= 0 mm && bore < d && bend >= 0 mm, "a sweep needs a positive outside diameter and bore < d" {
+pub part sweep(path: Outline, d: Length, bore: Length = 0 mm, bend: Length = 0 mm, cad: Cad = Cad {}) require d > 0 mm && bore >= 0 mm && bore < d && bend >= 0 mm, "a sweep needs a positive outside diameter and bore < d" {
 }
 
 /// A radius on the edges where the named faces meet.
-pub part fillet(r: Length, edges: List<Text>) requires r > 0 mm, "a fillet needs a radius" {
+pub part fillet(r: Length, edges: List<Text>) require r > 0 mm, "a fillet needs a radius" {
 }
 
 /// A slanted cut or fill on the edges where the named faces meet.
-pub part chamfer(size: Length, edges: List<Text>) requires size > 0 mm, "a chamfer needs a size" {
+pub part chamfer(size: Length, edges: List<Text>) require size > 0 mm, "a chamfer needs a size" {
 }
 
 /// Teeth cut around a tube: the section of one tooth, their number and their twist.
@@ -56,5 +54,5 @@ pub part Arc(at: List<Length> = [], r: Length = 0 mm, from: List<Length> = [], t
 }
 
 /// The outline of one involute tooth space, by module, teeth, profile shift, helix and cone angle.
-pub part involute(module: Length, teeth: Count, shift: Ratio = 0, helix: Angle = 0 deg, cone: Angle = 0 deg) requires module > 0 mm && teeth >= 6, "an involute tooth needs a module and at least six teeth" requires cone >= 0 deg && cone < 90 deg && (helix == 0 deg || cone == 0 deg), "an involute cone angle must be in [0, 90) deg and cannot combine with helix" {
+pub part involute(module: Length, teeth: Count, shift: Ratio = 0, helix: Angle = 0 deg, cone: Angle = 0 deg) require module > 0 mm && teeth >= 6, "an involute tooth needs a module and at least six teeth" require cone >= 0 deg && cone < 90 deg && (helix == 0 deg || cone == 0 deg), "an involute cone angle must be in [0, 90) deg and cannot combine with helix" {
 }

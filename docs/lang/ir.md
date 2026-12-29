@@ -36,8 +36,8 @@ One little-endian, 8-byte-aligned binary IR carries all three compile-time phase
 | Hot | `0x04` | `EFFECTS_GRANTS` | `needs`/`provide` rows, `GrantSet` bitmask, lockfile dep digests |
 | Warm (lazy-loaded) | `0x10` | `REGIONS_DAG` | RVSDG hierarchical regions and acyclic directed DAG (SoA) |
 | Warm | `0x11` | `EQUATIONS` | Hash-consed `eq` e-graph terms and BLT partitions |
-| Warm | `0x12` | `RELATIONS` | Geometric/kinematic `rel` constraints and `invariant`/`prop` predicates |
-| Warm | `0x13` | `PORT_NETS` | `connect` edges and conservation nets (`Air<Linked>`) |
+| Warm | `0x12` | `RELATIONS` | `require` rules and test predicates |
+| Warm | `0x13` | `PORT_NETS` | `join a, b` edges and conservation nets (`Air<Linked>`) |
 | Warm | `0x14` | `GEOM_OPS` | Constructive B-Rep ops, ICF body instances, `TopoId` lineage |
 | Warm | `0x15` | `PROVENANCE` | `given`/`measured`/`assumed`/`per`/`derived` CSR blame DAG |
 | Cold (`Air<Solved>` only) | `0x20`–`0x24` | `SOLVED_VALS`, `BREP_BLOB`, `MESH_BLOB`, `FIELD_TABLE`, `PROOFS` | Converged base SI-8 values, B-Rep, SoA meshes, physics fields, certificates |
