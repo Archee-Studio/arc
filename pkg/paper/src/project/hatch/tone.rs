@@ -4,17 +4,19 @@ mod thin;
 
 use std::collections::HashMap;
 
-use arc_machine::Node;
 use arc_kernel::solid::Body;
+use arc_machine::Node;
 
-use crate::project::hatch::{Tone, fine_factor, is_soft_material};
 pub(crate) use crate::ink::flat::{Box2, P2, Path2, bows};
 pub(crate) use crate::ink::norm::{SOFT_SOLID, SOLID};
 use crate::layout::sheet::View;
+use crate::project::hatch::{Tone, fine_factor, is_soft_material};
 pub(crate) use crate::project::view::section::Loop;
 
 pub(crate) use crate::project::hatch::tone::solve::palette;
-pub(crate) use crate::project::hatch::tone::thin::{HatchKind, ThinRule, group_gaps, split_thin};
+pub(crate) use crate::project::hatch::tone::thin::{
+    HatchKind, ThinRule, group_gaps, longest_patch, split_thin,
+};
 
 pub(crate) fn loop_metrics(points: &Loop) -> (f64, f64) {
     let ends = points.iter().zip(points.iter().cycle().skip(1));
@@ -498,15 +500,15 @@ fn color_cut_styled(
 }
 
 pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View]) {
-    let slim = |body: &Body| {
-        let size = body.bounds().map(|bounds| bounds.size());
-        size.map_or(0.0, |size| size.x.min(size.y).min(size.z))
-    };
     let rings = group::body_rings(root, bodies);
     let reaches = group::body_gear_reach(root, bodies);
-    let meta: Vec<(f64, bool)> = bodies
+    let parts: Vec<(f64, bool)> = bodies
         .iter()
-        .map(|body| (slim(body), is_soft_material(root, body)))
+        .map(|body| {
+            let size = body.bounds().map(|bounds| bounds.size());
+            let wide = size.map_or(f64::MAX, |size| size.x.max(size.y).max(size.z));
+            (wide, is_soft_material(root, body))
+        })
         .collect();
     for view in views {
         if view.cut.is_empty() {
@@ -520,12 +522,13 @@ pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View]) {
             .collect();
         let styles: HashMap<usize, BodyStyle> = grouped
             .iter()
-            .map(|(body_idx, _)| {
-                let (body_slim, cross) = meta.get(*body_idx).copied().unwrap_or((0.0, false));
+            .map(|(body_idx, loops)| {
+                let (wide, cross) = parts.get(*body_idx).copied().unwrap_or((f64::MAX, false));
+                let ring = rings.get(*body_idx).copied().flatten().is_some();
                 (
                     *body_idx,
                     BodyStyle {
-                        fine: fine_factor(body_slim, scale),
+                        fine: fine_factor(loops, (wide, scale), ring, cross),
                         cross,
                     },
                 )
@@ -536,14 +539,18 @@ pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View]) {
                 .into_iter()
                 .collect();
         for (body_idx, loops) in grouped {
-            let (body_slim, cross) = meta.get(body_idx).copied().unwrap_or((0.0, false));
+            let BodyStyle { fine, cross } = styles.get(&body_idx).copied().unwrap_or(BodyStyle {
+                fine: 1.0,
+                cross: false,
+            });
             let ring = rings.get(body_idx).copied().flatten();
             let gear_reach = reaches.get(body_idx).copied().unwrap_or(0.0);
             let step = color_map.get(&body_idx).copied().unwrap_or(0);
             let tone = Tone {
                 body: body_idx,
                 step,
-                slim: body_slim,
+                fine,
+                wide: parts.get(body_idx).map_or(f64::MAX, |own| own.0),
                 cross,
                 ring,
                 gear_reach,
@@ -573,7 +580,7 @@ pub(crate) fn recolor(cut: &[(Tone, Vec<Loop>)], scale: f64) -> Vec<Tone> {
             styles.insert(
                 tone.body,
                 BodyStyle {
-                    fine: fine_factor(tone.slim, scale),
+                    fine: fine_factor(loops, (tone.wide, scale), tone.ring.is_some(), tone.cross),
                     cross: tone.cross,
                 },
             );
@@ -587,6 +594,7 @@ pub(crate) fn recolor(cut: &[(Tone, Vec<Loop>)], scale: f64) -> Vec<Tone> {
     cut.iter()
         .map(|(tone, _)| Tone {
             step: color_map.get(&tone.body).copied().unwrap_or(tone.step),
+            fine: styles.get(&tone.body).map_or(tone.fine, |own| own.fine),
             ..*tone
         })
         .collect()

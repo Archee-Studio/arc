@@ -2,12 +2,14 @@ pub(crate) mod clear;
 pub(crate) mod etch;
 mod tone;
 
-use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Leaf, Shade, Shape, V3};
+use arc_machine::{Node, Value};
 
 pub(crate) use crate::project::hatch::tone::{color_views, recolor};
 
-pub(crate) use crate::ink::norm::{HATCH_FINE, SOFT_SOLID, SOLID};
+pub(crate) use crate::ink::norm::{
+    HATCH_RING, HATCH_SMALL, HATCH_SOFT, SMALL_PART, SMALL_PATCH, SOFT_SOLID, SOLID,
+};
 pub(crate) use crate::ink::paper::Hatch;
 pub(crate) use crate::project::part::axle::{Axle, best};
 pub(crate) use crate::project::view::camera::Camera;
@@ -217,18 +219,28 @@ pub(crate) fn ribs(root: &Node, bodies: &[Body], plane: Option<Plane>) -> Vec<St
 pub(crate) struct Tone {
     pub(crate) body: usize,
     pub(crate) step: usize,
-    slim: f64,
+    fine: f64,
+    wide: f64,
     cross: bool,
     ring: Option<usize>,
     gear_reach: f64,
 }
 
-pub(crate) fn fine_factor(slim: f64, scale: f64) -> f64 {
-    let scaled = slim * scale;
-    HATCH_FINE
-        .iter()
-        .find(|(most, _)| scaled < *most)
-        .map_or(1.0, |(_, part)| *part)
+pub(crate) fn fine_factor(
+    loops: &[Loop],
+    (wide, scale): (f64, f64),
+    ring: bool,
+    cross: bool,
+) -> f64 {
+    if cross {
+        HATCH_SOFT
+    } else if ring {
+        HATCH_RING
+    } else if wide * scale < SMALL_PART && tone::longest_patch(loops) * scale < SMALL_PATCH {
+        HATCH_SMALL
+    } else {
+        1.0
+    }
 }
 
 impl Tone {
@@ -236,7 +248,8 @@ impl Tone {
         let tone = |body: usize| Self {
             body,
             step: body,
-            slim: 0.0,
+            fine: 1.0,
+            wide: f64::MAX,
             cross: false,
             ring: None,
             gear_reach: 0.0,
@@ -251,7 +264,12 @@ impl Tone {
             return Vec::new();
         }
         let (turn, ratio, phase) = tone::palette(self.step);
-        let usual = gaps.0 * fine_factor(self.slim, scale);
+        let turn = if self.fine < 1.0 {
+            std::f64::consts::FRAC_PI_4.copysign(turn)
+        } else {
+            turn
+        };
+        let usual = gaps.0 * self.fine;
         let gap = usual * ratio;
         let rule = if self.cross {
             tone::ThinRule::Section {
@@ -360,8 +378,8 @@ pub(crate) fn extra(
 ) -> Option<String> {
     let names = named.filter(|n| !n.is_empty())?;
     let auto = crate::layout::rules::wrap::sheet_hint(root, "auto").and_then(Value::flag);
-    let free =
-        crate::layout::rules::wrap::sheet_hint(root, "section_path").is_none() && auto != Some(false);
+    let free = crate::layout::rules::wrap::sheet_hint(root, "section_path").is_none()
+        && auto != Some(false);
     if !free || fits.is_empty() || suppress_extra(root, names, auto) {
         return None;
     }

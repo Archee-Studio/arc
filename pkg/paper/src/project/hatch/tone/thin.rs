@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
-use crate::project::hatch::tone::{LoopInfo, inspect, island_indices, orient};
 pub(crate) use crate::ink::flat::P2;
+use crate::project::hatch::tone::{LoopInfo, inspect, island_indices, orient};
 pub(crate) use crate::project::view::section::Loop;
 
 const SMALL_SEAL_PAPER: f64 = 6.0;
@@ -12,7 +12,6 @@ const LARGE_METAL_BASE: f64 = 2.5;
 const LARGE_METAL_MIN_AREA: f64 = 1000.0;
 const MAX_LARGE_GAP: f64 = 4.5;
 const MIN_FINE_GAP: f64 = 0.55;
-const MIN_METAL_GAP: f64 = 1.2;
 const CIRCLE_ROUNDNESS: f64 = 0.90;
 const SEAL_SECTION_DEPTH: f64 = 4.0;
 
@@ -60,6 +59,14 @@ fn convex_hull(mut pts: Vec<P2>) -> Vec<P2> {
     upper.pop();
     lower.extend(upper);
     lower
+}
+
+pub(crate) fn longest_patch(loops: &[Loop]) -> f64 {
+    inspect(loops)
+        .iter()
+        .filter_map(|info| info.box2)
+        .map(|own| (own.high.x - own.low.x).max(own.high.y - own.low.y))
+        .fold(0.0, f64::max)
 }
 
 pub(crate) fn min_width(poly: &[P2]) -> f64 {
@@ -155,7 +162,10 @@ pub(crate) fn split_thin(loops: Vec<Loop>, rule: ThinRule) -> (Vec<Loop>, Vec<Lo
     }
     let infos = inspect(&loops);
     let islands = island_indices(&infos);
-    if islands.iter().all(|group| group_is_thin(group, &infos, rule)) {
+    if islands
+        .iter()
+        .all(|group| group_is_thin(group, &infos, rule))
+    {
         (loops, Vec::new())
     } else {
         (Vec::new(), loops)
@@ -218,17 +228,13 @@ pub(crate) fn group_gaps(
                     && depth <= SMALL_METAL_PAPER
                 {
                     base_gap.min((depth / 6.5).max(MIN_FINE_GAP))
-                } else if metal_depth > 0.0 && metal_depth <= SMALL_METAL_PAPER {
-                    base_gap
-                        .min((metal_depth / 4.0).max(MIN_METAL_GAP))
-                        .max(MIN_METAL_GAP)
                 } else {
                     let (span, cut_area) = if metal_depth > 0.0 {
                         (metal_depth, metal_area)
                     } else {
                         (depth, area.max(0.0))
                     };
-                    large_metal_gap(base_gap, span, cut_area).max(MIN_METAL_GAP)
+                    large_metal_gap(base_gap, span, cut_area).max(MIN_FINE_GAP)
                 }
             }
             _ => base_gap,
