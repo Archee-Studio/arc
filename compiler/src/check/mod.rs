@@ -8,6 +8,7 @@ pub mod lower;
 pub mod resolve;
 mod termination;
 pub mod typeck;
+mod worked;
 
 pub use error::CheckError;
 pub use hir::{
@@ -23,6 +24,7 @@ pub use typeck::check_resolved;
 pub use typeck::join::JOIN_WORDS;
 pub use typeck::types::{resolve_type_expr, resolve_type_str};
 pub use typeck::units::unit_expr_to_dims;
+pub use worked::{place_of, stands_alone, worked};
 
 #[cfg(test)]
 mod tests;

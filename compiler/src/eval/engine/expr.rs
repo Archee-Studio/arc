@@ -1,4 +1,4 @@
-use crate::syntax::{BinaryOp, Expr, Path, Stmt, UnaryOp};
+use crate::syntax::{BinaryOp, Expr, Path, Span, Stmt, UnaryOp};
 use arc_kernel::units::{Quantity, parse_unit};
 
 use crate::eval::env::{EvalConfig, Scope};
@@ -17,6 +17,14 @@ pub struct Evaluator {
     pub program: Program,
     pub config: EvalConfig,
     pub steps: usize,
+    pub(crate) fault: Option<Fault>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Fault {
+    pub(crate) error: EvalError,
+    pub(crate) inner: (usize, Span),
+    pub(crate) own: Option<Span>,
 }
 
 impl Evaluator {
@@ -31,6 +39,7 @@ impl Evaluator {
             program,
             config,
             steps: 0,
+            fault: None,
         }
     }
 
@@ -102,7 +111,24 @@ impl Evaluator {
         })
     }
 
+    fn keep(&mut self, error: &EvalError, home: usize, span: Span) {
+        let own = (home == 0).then_some(span);
+        match &mut self.fault {
+            Some(known) if known.error == *error => known.own = known.own.or(own),
+            fault => *fault = Some(Fault { error: error.clone(), inner: (home, span), own }),
+        }
+    }
+
     pub fn eval_expr(&mut self, scope: &mut Scope, expr: &Expr) -> Result<Value, EvalError> {
+        let home = scope.home;
+        let found = self.value_of(scope, expr);
+        if let Err(error) = &found {
+            self.keep(error, home, expr.span());
+        }
+        found
+    }
+
+    fn value_of(&mut self, scope: &mut Scope, expr: &Expr) -> Result<Value, EvalError> {
         self.tick()?;
         match expr {
             Expr::Int { raw, .. } => Ok(Value::Int(parse_i64_literal(raw)?)),

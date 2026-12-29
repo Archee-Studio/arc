@@ -1,8 +1,13 @@
 use arc_compiler::air::SemVer;
-use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, faults, layer_gaps};
+use arc_compiler::check::{
+    CheckError, CompiledUnit, compile_unit, faults, layer_gaps, place_of, stands_alone, worked,
+};
 use arc_compiler::syntax::{ParseError, parse};
+use arc_machine::MachineError;
+use arc_paper::PaperError;
 use arc_sys::fs::Fs;
 
+use crate::cmd::judge::judge;
 use crate::error::DriveError;
 use crate::files::{
     collect_arcl_files, is_manifest_file, join_path, norm_rel_path, pkg_name_from_path,
@@ -126,6 +131,36 @@ pub(crate) fn compile_file(fs: &dyn Fs, pkg: &str, file: &str, source: &str) -> 
         return Err(refused(&found));
     }
     compile_unit(pkg, SemVer::new(0, 1, 0), &[(file, source)]).map_err(|err| refused(&[err]))
+}
+
+pub(crate) fn built(fs: &dyn Fs, file: &str, source: &str, whole: bool) -> Vec<CheckError> {
+    if !arc_paper::drawable(source) || !stands_alone(file, source) {
+        return Vec::new();
+    }
+    let placed = |message: String| {
+        let span = place_of(file, source, &message);
+        CheckError::Taught { message, span }
+    };
+    let read = |path: &str| {
+        read_source_with_embedded(fs, path).or_else(|| arc_std::norms::text(path).map(str::to_owned))
+    };
+    let refused = |said: &str| {
+        let found = worked(file, &read);
+        if found.is_empty() { said.lines().map(|line| placed(line.to_owned())).collect() } else { found }
+    };
+    let model = match crate::sheet::load(fs, file) {
+        Ok(model) => model,
+        Err(DriveError::Paper(PaperError::Machine(MachineError::Empty(_)))) => return Vec::new(),
+        Err(DriveError::Paper(err)) => return refused(&err.to_string()),
+        Err(err) => return refused(&err.to_string()),
+    };
+    if let Err(err) = model.pages() {
+        return refused(&err.to_string());
+    }
+    if whole {
+        return judge(&model.draw()).into_iter().map(placed).collect();
+    }
+    Vec::new()
 }
 
 pub(crate) fn verdict(fs: &dyn Fs, file: &str, source: &str, inputs: &[String]) -> Verdict {

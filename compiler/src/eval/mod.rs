@@ -13,7 +13,7 @@ mod solid_lower;
 mod text;
 mod value;
 
-use crate::syntax::{Expr, File, parse, parse_expr_str};
+use crate::syntax::{Expr, File, Span, parse, parse_expr_str};
 
 pub use band::Band;
 pub use fit::{classes, is_class, limits_um};
@@ -52,7 +52,7 @@ pub fn eval_part_at(
     args: &[Value],
     config: &EvalConfig,
 ) -> Result<EvaluatedPart, EvalError> {
-    eval_root(Evaluator::new(file, *config), root_path, part_name, args)
+    eval_root(&mut Evaluator::new(file, *config), root_path, part_name, args)
 }
 
 pub fn eval_program(
@@ -62,12 +62,37 @@ pub fn eval_program(
     read: Reader<'_>,
     config: &EvalConfig,
 ) -> Result<EvaluatedPart, EvalError> {
-    let evaluator = Evaluator::of(Program::load(path, read)?, *config);
-    eval_root(evaluator, &part_name.to_ascii_lowercase(), part_name, args)
+    let mut evaluator = Evaluator::of(Program::load(path, read)?, *config);
+    eval_root(&mut evaluator, &part_name.to_ascii_lowercase(), part_name, args)
+}
+
+#[derive(Debug)]
+pub struct Traced {
+    pub error: EvalError,
+    pub own: Option<Span>,
+    pub inner: Option<(String, Span)>,
+}
+
+pub fn trace_program(
+    path: &str,
+    part_name: &str,
+    read: Reader<'_>,
+    config: &EvalConfig,
+) -> Result<EvaluatedPart, Traced> {
+    let program = Program::load(path, read).map_err(|error| Traced { error, own: None, inner: None })?;
+    let mut evaluator = Evaluator::of(program, *config);
+    eval_root(&mut evaluator, &part_name.to_ascii_lowercase(), part_name, &[]).map_err(|error| {
+        let kept = evaluator.fault.take().filter(|kept| kept.error == error);
+        let inner = kept.as_ref().and_then(|kept| {
+            let (home, span) = kept.inner;
+            Some((evaluator.program.paths.get(home)?.clone(), span))
+        });
+        Traced { error, own: kept.and_then(|kept| kept.own), inner }
+    })
 }
 
 fn eval_root(
-    mut evaluator: Evaluator,
+    evaluator: &mut Evaluator,
     root_path: &str,
     part_name: &str,
     args: &[Value],
@@ -79,7 +104,7 @@ fn eval_root(
     };
     let root_scope = Scope::root(root_path.to_owned());
     engine::part::eval_part_instance(
-        &mut evaluator,
+        evaluator,
         &root_scope,
         home,
         &decl,

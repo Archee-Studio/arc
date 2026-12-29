@@ -10,7 +10,7 @@ use arc_sys::fs::Fs;
 use crate::args::{FixArgs, GlobalOpts};
 use crate::cmd::findings::{Findings, apply_fixes};
 pub(crate) use crate::cmd::verdict::compile_file;
-use crate::cmd::verdict::{Verdict, faults_of, located, parent_dir, verdict};
+use crate::cmd::verdict::{Verdict, faults_of, located, built, parent_dir, verdict};
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{collect_arcl_files, norm_rel_path, pkg_name_from_path, read_utf8};
 use crate::guide::explain_code;
@@ -344,6 +344,13 @@ pub fn cmd_check(
                 }
             }
             Verdict::Passed { unit, siblings } => {
+                let found = built(fs, file, &source, strict_release);
+                for fault in &found {
+                    state.report(file, &source, fault);
+                }
+                if !found.is_empty() {
+                    continue;
+                }
                 state.record_unit(file, &pkg_name_from_path(file), &unit, &lint, siblings);
             }
         }
