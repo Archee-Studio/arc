@@ -108,3 +108,20 @@ fn a_cut_that_removes_nothing_is_refused() -> Result<(), String> {
     assert!(inside.is_some_and(|said| said.contains("`clamp.ream` removes nothing")));
     Ok(())
 }
+
+#[test]
+fn metal_joined_in_a_cut_stands_in_it_in_any_order() -> Result<(), String> {
+    let boss = "    boss = cylinder(d: 30 mm, length: 20 mm)\n";
+    let room = "    room = cut(block(length: 130 mm, width: 70 mm, height: 65 mm))\n";
+    let (one, two) = (format!("{boss}{room}"), format!("{room}{boss}"));
+    for change in [("", ""), (one.as_str(), two.as_str())] {
+        let pillow = made("pillow.arcl", change)?;
+        let span = pillow.bodies.first().and_then(arc_kernel::solid::Body::bounds);
+        let floor = span.map_or(0.0, |span| span.low.z) + 15.0;
+        assert!(filled(&pillow, "pillow", (90.0, 0.0, floor + 19.0)));
+        assert!(!filled(&pillow, "pillow", (80.0, 0.0, floor + 19.0)));
+        assert!(!filled(&pillow, "pillow", (90.0, 0.0, floor + 21.0)));
+        assert!(!filled(&pillow, "pillow", (110.0, 0.0, floor + 1.0)));
+    }
+    Ok(())
+}

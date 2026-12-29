@@ -182,6 +182,7 @@ Holes are in `std.mcad.fasteners.hole`: `hole(d:, depth:)`, and `tapped_hole(siz
 | `join a, b, c` | one after the other along the axis |
 | `join a on b.end` | `a` stands on that face |
 | `join a in b.start` | `a` goes into that face; use it for cuts and for a shaft in a bore |
+| `join a in room.bottom` | `room` is a cut: `a` stands in it, and `room` leaves `a` whole. Metal joined to anything else is taken by every cut that reaches it. The order of the lines never matters |
 
 Say where on the face in braces, one option per line:
 

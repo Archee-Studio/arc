@@ -1,5 +1,6 @@
 mod bite;
 mod body;
+mod room;
 
 use std::collections::BTreeMap;
 

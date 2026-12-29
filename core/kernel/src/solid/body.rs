@@ -146,6 +146,18 @@ impl Leaf {
         self
     }
 
+    pub fn spare(&mut self, metal: &[Self]) {
+        for leaf in metal.iter().filter(|leaf| leaf.bounds.meets(&self.bounds, 0.0)) {
+            let pose = self.back.then(&leaf.pose);
+            self.trims.push(Self {
+                back: pose.inverse(),
+                bounds: leaf.hull.bounds.moved(&pose),
+                pose,
+                ..leaf.clone()
+            });
+        }
+    }
+
     #[must_use]
     pub fn like(self, other: &Self) -> Self {
         Self {

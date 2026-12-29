@@ -1,0 +1,11 @@
+use std.mcad.shape.{block, cylinder}
+
+pub part Pillow() {
+    walls = block(length: 160 mm, width: 100 mm, height: 80 mm)
+    boss = cylinder(d: 30 mm, length: 20 mm)
+    room = cut(block(length: 130 mm, width: 70 mm, height: 65 mm))
+    bore = cut(cylinder(d: 12 mm, length: 60 mm))
+    join room in walls.top { centred = true }
+    join boss in room.bottom { centred = true }
+    join bore in boss.end { centred = true }
+}

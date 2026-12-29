@@ -2,6 +2,7 @@ use arc_kernel::solid::{Body, FeatureKind, Leaf, Pose};
 
 use super::Node;
 use super::bite::bites;
+use super::room::spare;
 
 type BodyError = (String, String);
 
@@ -263,5 +264,8 @@ pub fn bodies(root: &Node) -> Result<Vec<Body>, BodyError> {
         return Ok(out);
     }
     gather(root, &Pose::default(), "", &mut out)?;
+    for body in &mut out {
+        spare(root, body);
+    }
     Ok(out)
 }
