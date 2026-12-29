@@ -42,6 +42,28 @@ pub part Pin() {
 }
 ";
 
+const PLATE: &str = "arcl 0.1.0
+
+use std.mcad.shape.{block, cylinder}
+
+use std.paper.drafting.{Drafting, Iso, Line, drafting}
+
+use std.paper.{Paper, View}
+
+pub layer Shop: Drafting {
+    outline = Line { name: \"BODY\", colour: 2, width: 0.8 mm }
+}
+
+pub part Plate() {
+    body = block(length: 100 mm, width: 60 mm, height: 20 mm)
+    hole_a = cut(cylinder(d: 16 mm, length: 20 mm))
+    hole_b = cut(cylinder(d: 10 mm, length: 12 mm))
+    join hole_a in body.top { left = 20 mm, front = 15 mm }
+    join hole_b in body.top { right = 20 mm, back = 15 mm }
+    paper = Paper { size: \"A4\", standard: provide { Iso, Shop } { drafting() }, views: [View { from: \"front\", cut: [\"hole_a\", \"hole_b\"] }, View { from: \"top\" }] }
+}
+";
+
 const OLD: &str = "    cad = Cad { sheet: \"A3\", scale: 1, standard: \"TCVN\", language: \"en\", views: [\"front\", \"section_top\"], general: \"H8 / h8\", style: Style { hatch: [3, 2] mm }, limits: true, hidden: false, mend: false, shafts: false, teeth: false, requirements: false, heat: false, roughness: \"Ra 6.3\", open: [Open { of: \"ring\", view: \"front\", at: 0 mm, exclude: [\"shaft\"], outline: [[-12, -34], [12, -34], [12, 0], [-12, 0]] mm }], notes: [\"Clean all parts\"], tables: [Table { place: \"top right\", widths: [40, 20] mm, rows: [[\"Speed\", \"60\"]] }], title: Title { name: \"Hub\", number: \"A-01\", drawn: \"Ann\" } }";
 
 const NEW: &str = "    paper = Paper { size: \"A3\", scale: 1, standard: provide { Tcvn, Shop } { drafting() }, language: \"en\", views: [View { from: \"front\" }, View { from: \"top\", cut: [\"axis\"] }, View { of: \"ring\", from: \"front\", cut: [\"axis\"], at: 0 mm, whole: [\"shaft\"], outline: [[-12, -34], [12, -34], [12, 0], [-12, 0]] mm }], marks: [Mark { ra: 6.3 }], notes: [\"Clean all parts\"], tables: [Table { place: \"top right\", widths: [40, 20] mm, rows: [[\"Speed\", \"60\"]] }], title: [[\"name\", \"Hub\"], [\"number\", \"A-01\"], [\"drawn\", \"Ann\"]] }";
@@ -149,4 +171,30 @@ fn a_wrong_view_says_what_to_write() {
         let said = refusal(rest);
         assert!(said.contains(words), "{rest}: {said}");
     }
+}
+
+#[test]
+fn a_cut_through_parts_steps_and_lines_use_the_layer() {
+    let made = model("plate.arcl", &|_| Some(PLATE.to_owned())).map(Model::draw);
+    assert!(made.is_ok(), "{:?}", made.err());
+    let Ok(drawing) = made else { return };
+    assert!(drawing.svg().contains("A-A"));
+    let bytes = drawing.dxf().unwrap_or_default();
+    assert!(String::from_utf8_lossy(&bytes).contains("BODY"));
+}
+
+#[test]
+fn a_part_says_its_own_facts() {
+    let views = "views: [View { from: \"front\", cut: \"axis\" }]";
+    let sheet = |fact: &str| {
+        let source = HEAD
+            .replace("SHEET", &paper(views))
+            .replace("    material = \"C45\"", fact);
+        let made = model("hub.arcl", &|_| Some(source.clone())).map(|model| model.draw().svg());
+        assert!(made.is_ok(), "{:?}", made.err());
+        made.unwrap_or_default()
+    };
+    let own = sheet("    whole = true");
+    assert!(own == sheet("    cad = Cad { whole: true }"));
+    assert!(own != sheet("    let whole = true"));
 }
