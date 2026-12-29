@@ -48,6 +48,7 @@ struct Context<'a> {
     strokes: Option<&'a [Stroke]>,
     clip: Option<&'a Clip>,
     turns: TurnIndex<'a>,
+    arcs: bool,
 }
 
 fn push_prefixes<'a>(map: &mut HashMap<&'a str, Vec<usize>>, path: &'a str, idx: usize) {
@@ -482,6 +483,7 @@ impl<'a> Rings<'a> {
             strokes: None,
             clip: None,
             turns: TurnIndex::build(bodies),
+            arcs: false,
         })
     }
 
@@ -533,6 +535,10 @@ pub(crate) fn emit_clipped(
     emit_inner(root, bodies, camera, held, strokes, Some(clip), out);
 }
 
+fn has_bevel(node: &Node) -> bool {
+    Kind::stated(node) == Some(Kind::Bevel) || node.nodes.iter().any(has_bevel)
+}
+
 fn emit_inner(
     root: &Node,
     bodies: &[Body],
@@ -549,6 +555,7 @@ fn emit_inner(
         strokes,
         clip,
         turns: TurnIndex::build(bodies),
+        arcs: !has_bevel(root),
     };
     let mut seen: Vec<(P2, f64)> = Vec::new();
     if root.hint("cad", "phantom").and_then(Value::flag) != Some(false) {
