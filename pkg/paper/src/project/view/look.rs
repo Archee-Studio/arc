@@ -17,6 +17,7 @@ use super::level;
 use super::open::{self, Piece, Side, Spot};
 use super::sections;
 use super::sight::Plane;
+use super::skin::skins;
 pub(crate) use self::cuts::{Bench, Shot};
 use self::cuts::{UNNAMED, body_material, cover_view, name_cuts, solid, whole};
 pub(crate) use self::memo::Memo;
@@ -327,14 +328,18 @@ fn shown<'a>(
         let title = if bent.is_some() {
             Some(format!("{mark}-{mark}"))
         } else {
-            (cut && Some(name) != main).then(|| UNNAMED.to_owned())
+            (cut && Some(name) != main && name != "section_top").then(|| UNNAMED.to_owned())
         };
+        let mut filled = made.cut;
+        if plane.is_none() && bent.is_none() && name != "iso" {
+            filled.extend(skins(bodies, &camera, &made.windows, scale));
+        }
         let view = View {
             name: task.name.clone(),
             camera,
             strokes,
             shades,
-            cut: Tone::all(made.cut),
+            cut: Tone::all(filled),
             centers,
             sizes: Vec::new(),
             title,

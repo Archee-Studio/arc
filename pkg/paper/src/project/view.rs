@@ -17,6 +17,7 @@ pub(crate) mod share;
 pub(crate) mod short;
 pub(crate) mod side;
 pub(crate) mod sight;
+mod skin;
 mod teeth;
 pub(crate) mod unshown;
 pub(crate) mod whole;
