@@ -36,6 +36,7 @@ pub struct Case {
     pub youngs_mpa: f64,
     pub poisson: f64,
     pub supports: Vec<Face>,
+    pub bearings: Vec<Face>,
     pub loads: Vec<Load>,
 }
 
@@ -63,6 +64,27 @@ fn wrong(detail: String) -> SimError {
     SimError::InvalidSpec { field: "sim", detail }
 }
 
+fn shares(spots: &[face::Spot], count: usize) -> (Vec<f64>, V3) {
+    let mut weights = vec![0.0; count];
+    let (mut whole, mut middle) = (0.0, V3::default());
+    for spot in spots {
+        let area = spot.area.size();
+        whole += area;
+        middle = middle + spot.at * area;
+        for (node, share) in spot.nodes.iter().zip(spot.share) {
+            if let Some(slot) = weights.get_mut(*node) {
+                *slot += share * area;
+            }
+        }
+    }
+    (weights, middle * (1.0 / whole))
+}
+
+fn turning(weights: &[f64], nodes: &[V3], way: V3, middle: V3) -> Vec<V3> {
+    let all = weights.iter().zip(nodes);
+    all.map(|(weight, p)| way.cross(*p - middle) * *weight).collect()
+}
+
 impl Case {
     pub fn solve(&self, scale: f64) -> Result<Answer, SimError> {
         let near = self.body.bounds().map_or(0.0, |area| area.size().size()) * 1e-6;
@@ -74,8 +96,12 @@ impl Case {
         if mesh.pieces > 1 {
             return Err(wrong(format!("the solid is in {} loose pieces", mesh.pieces)));
         }
-        if self.supports.is_empty() {
-            return Err(wrong("no face is held".to_owned()));
+        if self.supports.is_empty() && self.bearings.len() < 2 {
+            return Err(wrong(if self.bearings.is_empty() {
+                "no face is held".to_owned()
+            } else {
+                "one bearing alone lets the part tilt; name a second one".to_owned()
+            }));
         }
         let on = |face: &Face| {
             let spots = face.spots(&mesh, near);
@@ -90,28 +116,30 @@ impl Case {
         let mut ties = Vec::new();
         for face in &self.supports {
             let spots = on(face)?;
-            let mut weights = vec![0.0; count];
-            let (mut whole, mut middle) = (0.0, V3::default());
             for spot in &spots {
-                let area = spot.area.size();
-                whole += area;
-                middle = middle + spot.at * area;
-                for (node, share) in spot.nodes.iter().zip(spot.share) {
-                    if let Some(slot) = weights.get_mut(*node) {
-                        *slot += share * area;
-                    }
-                    if let Some(p) = mesh.nodes.get(*node) {
-                        holds.stop(*node, face.normal(*p));
+                for node in spot.nodes {
+                    if let Some(p) = mesh.nodes.get(node) {
+                        holds.stop(node, face.normal(*p));
                     }
                 }
             }
-            ties.push((weights, middle * (1.0 / whole)));
+            ties.push(shares(&spots, count));
         }
         for (weights, middle) in ties {
             for way in [V3::X, V3::Y, V3::Z] {
                 holds.tie(weights.iter().map(|weight| way * *weight).collect());
-                let turn = weights.iter().zip(&mesh.nodes);
-                holds.tie(turn.map(|(weight, p)| way.cross(*p - middle) * *weight).collect());
+                holds.tie(turning(&weights, &mesh.nodes, way, middle));
+            }
+        }
+        for (index, face) in self.bearings.iter().enumerate() {
+            let (weights, middle) = shares(&on(face)?, count);
+            let across = face.way.normal();
+            for way in [across, face.way.cross(across)] {
+                holds.tie(weights.iter().map(|weight| way * *weight).collect());
+            }
+            if index == 0 && self.supports.is_empty() {
+                holds.tie(weights.iter().map(|weight| face.way * *weight).collect());
+                holds.tie(turning(&weights, &mesh.nodes, face.way, middle));
             }
         }
         let mut load = vec![V3::default(); count];
@@ -121,6 +149,16 @@ impl Case {
                 spots.append(&mut on(face)?);
             }
             each.spread(&spots, &mut load);
+        }
+        if let (true, Some(face)) = (self.supports.is_empty(), self.bearings.first()) {
+            let turns = load.iter().zip(&mesh.nodes).map(|(f, p)| (*p - face.at).cross(*f).dot(face.way));
+            let (left, gross) = turns.fold((0.0, 0.0), |(sum, all), turn| (sum + turn, all + turn.abs()));
+            if left.abs() > gross * 1e-3 {
+                return Err(wrong(format!(
+                    "the loads turn the part in its bearings: {:.1} Nm has nothing against it",
+                    left * 1e-3
+                )));
+            }
         }
         let elastic = LameParams::new(self.youngs_mpa, self.poisson);
         let stiff = Stiffness::new(&mesh, elastic)?;

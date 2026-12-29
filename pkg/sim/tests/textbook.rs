@@ -18,6 +18,7 @@ fn steel(leaves: Vec<Leaf>, length: f64, force: V3) -> Case {
     let body = Body { path: "part".to_owned(), leaves };
     Case {
         supports: vec![end("start", 0.0, &body)],
+        bearings: Vec::new(),
         loads: vec![Load { on: vec![end("end", length, &body)], push: Push::Force(force) }],
         body,
         youngs_mpa: 210_000.0,
@@ -113,5 +114,56 @@ fn a_twisted_shaft_agrees_with_the_torsion_formula() -> Result<(), String> {
         println!("shaft: stress {s:+.2} %, movement {m:+.2} % at {:?}", answer.stress_at);
         assert!(s.abs() < 3.0 && m.abs() < 1.0);
     }
+    Ok(())
+}
+
+#[test]
+fn a_shaft_on_two_bearings_agrees_with_the_beam_formula() -> Result<(), String> {
+    let (seat, arm, hub, d, force) = (10.0, 140.0, 20.0, 30.0, 4000.0);
+    let lengths = [seat, arm, hub, arm, seat];
+    let names = ["left", "a", "hub", "b", "right"];
+    let mut x = 0.0;
+    let mut leaves = Vec::new();
+    for (name, length) in names.iter().zip(lengths) {
+        let shape = Shape::Turn {
+            outline: Outline::polygon(&[(0.0, 0.0), (0.0, d / 2.0), (length, d / 2.0), (length, 0.0)]),
+            sweep: TAU,
+        };
+        leaves.push(Leaf::new(*name, shape, Pose::shift(V3::X * x)));
+        x += length;
+    }
+    let side = |name: &str| {
+        let leaf = leaves.iter().find(|leaf| leaf.path == name);
+        leaf.map(|leaf| Face {
+            name: name.to_owned(),
+            at: leaf.pose.at,
+            way: V3::X,
+            radius: Some(d / 2.0),
+            bounds: leaf.bounds,
+        })
+        .ok_or("no such seat")
+    };
+    let mut case = Case {
+        supports: Vec::new(),
+        bearings: vec![side("left")?, side("right")?],
+        loads: vec![Load { on: vec![side("hub")?], push: Push::Force(V3::Z * -force) }],
+        body: Body { path: "shaft".to_owned(), leaves: leaves.clone() },
+        youngs_mpa: 210_000.0,
+        poisson: 0.3,
+    };
+    let span = seat + arm + hub + arm;
+    let second = TAU / 128.0 * d * d * d * d;
+    let stress = (force * span / 4.0 - force * hub / 8.0) * d / 2.0 / second;
+    let area = TAU / 8.0 * d * d;
+    let bend = force * span * span * span / (48.0 * 210_000.0 * second)
+        + force * span / (4.0 * 0.886 * (210_000.0 / 2.6) * area);
+    for answer in both(&case)? {
+        let (s, m) = (percent(answer.stress_mpa, stress), percent(answer.moved_mm, bend));
+        println!("bearings: stress {s:+.2} %, movement {m:+.2} % at {:?}", answer.stress_at);
+        assert!(s.abs() < 3.0 && m.abs() < 2.0);
+    }
+    case.loads.push(Load { on: vec![side("hub")?], push: Push::Torque(1000.0) });
+    let loose = case.solve(1.0).err().map(|err| err.to_string());
+    assert!(loose.is_some_and(|why| why.contains("turn the part in its bearings")));
     Ok(())
 }

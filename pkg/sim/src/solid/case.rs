@@ -155,18 +155,24 @@ fn strength(node: &Node, part: &Part<'_>, sim: &Value) -> Result<Found, String> 
         Some(Value::List(items)) => items.as_slice(),
         _ => &[],
     };
-    if list("supports").is_empty() {
-        return Err("no support: name the faces that are held in `supports`".to_owned());
+    if list("supports").is_empty() && list("bearings").is_empty() {
+        return Err("no support: name the faces that are held in `supports`, or the round ones that run in `bearings`".to_owned());
     }
     if list("loads").is_empty() {
         return Err("no load: say what acts on the part in `loads`".to_owned());
     }
     let row = known(part.material.as_deref())?;
     let body = own_frame(part);
-    let mut supports = Vec::new();
-    for name in list("supports") {
-        let name = name.text().ok_or("a support is the name of a face")?;
-        supports.extend(faces(node, &body, name)?);
+    let named = |list: &[Value]| -> Result<Vec<Face>, String> {
+        let mut out = Vec::new();
+        for name in list {
+            out.extend(faces(node, &body, name.text().ok_or("a support is the name of a face")?)?);
+        }
+        Ok(out)
+    };
+    let (supports, bearings) = (named(list("supports"))?, named(list("bearings"))?);
+    if let Some(flat) = bearings.iter().find(|face| face.radius.is_none()) {
+        return Err(format!("`{}` is flat; a bearing sits on a round side", flat.name));
     }
     let mut loads = Vec::new();
     for value in list("loads") {
@@ -176,6 +182,7 @@ fn strength(node: &Node, part: &Part<'_>, sim: &Value) -> Result<Found, String> 
         youngs_mpa: row.youngs_gpa * 1e3,
         poisson: row.poisson,
         supports,
+        bearings,
         loads,
         body,
     };

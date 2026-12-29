@@ -231,6 +231,7 @@ pub part Lug() {
 ```
 
 - `supports` names the faces that are held: they do not lift and do not slide as a whole.
+- `bearings` names round sides that run in a bearing, such as `"journal.side"`: they stay on their line and are free to tilt and turn. The first one also stops the part along its axis.
 - `Load` takes `on`, the face, and `force` (the total, along the part's x, y and z), `pressure` or `torque` (around the axis of the face).
 - `material` must name a grade Arc knows, such as `C45`. Without it the answer is `not run`.
 - The part is solved on two meshes. When they disagree by more than 5 % the answer is `not run`, and says so.
