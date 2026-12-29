@@ -1,7 +1,7 @@
 use std::slice::from_ref;
 use std::sync::Arc;
 
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Pose, Shape, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};

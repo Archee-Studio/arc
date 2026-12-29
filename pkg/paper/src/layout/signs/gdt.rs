@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 pub(crate) use crate::layout::rules::standard::{StandardId, resolve as resolve_standard};
 use crate::layout::signs::read::datum_bases;

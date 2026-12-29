@@ -6,7 +6,7 @@ mod sketch;
 
 use std::f64::consts::{PI, TAU};
 
-use crate::lower::Node;
+use arc_machine::Node;
 
 use crate::layout::marks::spread::cross::crossed;
 

@@ -1,5 +1,7 @@
-use crate::lower::text::edit_dist;
-use crate::lower::{CAD_HINTS, Node, Value, cad_hint_spec, deprecation_message};
+use arc_machine::edit_dist;
+use arc_machine::{Node, Value};
+
+use crate::layout::hints::{CAD_HINTS, cad_hint_spec, deprecation_message};
 use arc_kernel::solid::{Body, Leaf, Shape};
 
 pub(crate) use crate::ink::norm::Number;

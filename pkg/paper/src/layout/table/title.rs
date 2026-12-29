@@ -1,6 +1,6 @@
 mod draw;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 pub(crate) use crate::layout::plan::Paper;
 pub(crate) use crate::layout::rules::tongue::Tongue;

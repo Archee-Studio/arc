@@ -1,5 +1,5 @@
-use crate::lower::{Node, Quantity, Value};
-use crate::lower::{Dims, Unit, unit};
+use arc_machine::{Node, Quantity, Value};
+use arc_machine::{Dims, Unit, unit};
 
 pub(crate) use crate::layout::rules::tongue::Tongue;
 

@@ -67,7 +67,7 @@ fn design_without_a_solid_is_refused() {
     assert!(!drawable(source));
     assert!(matches!(
         text(source),
-        Err(PaperError::Empty(_) | PaperError::Design(_))
+        Err(PaperError::Machine(_))
     ));
 }
 

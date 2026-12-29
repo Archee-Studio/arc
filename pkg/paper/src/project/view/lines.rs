@@ -8,7 +8,7 @@ pub(crate) use crate::project::view::lines::clip::Clip;
 pub(crate) use crate::project::view::lines::gaps::gaps;
 pub(crate) use crate::project::view::lines::rings::Rings;
 
-use crate::lower::Node;
+use arc_machine::Node;
 use arc_kernel::solid::{Body, Box3, Curve, Leaf, Outline, Shape, V3};
 
 use crate::project::view::lines::join::{End, Seg, merge_segs};

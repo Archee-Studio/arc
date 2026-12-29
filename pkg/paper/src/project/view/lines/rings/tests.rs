@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape};
 
 use super::{Context, Held, TurnIndex, walk_circles};
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use crate::project::view::camera::Camera;
 use crate::project::view::lines::Center;
 

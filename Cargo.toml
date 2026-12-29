@@ -4,6 +4,7 @@ members = [
     "core/kernel",
     "compiler",
     "std",
+    "pkg/machine",
     "pkg/paper",
     "pkg/cad",
     "pkg/sim",
@@ -25,6 +26,7 @@ arc-sys = { path = "core/sys", version = "0.1.0" }
 arc-kernel = { path = "core/kernel", version = "0.1.0" }
 arc-compiler = { path = "compiler", version = "0.1.0" }
 arc-std = { path = "std", version = "0.1.0" }
+arc-machine = { path = "pkg/machine", version = "0.1.0" }
 arc-paper = { path = "pkg/paper", version = "0.1.0" }
 arc-cad = { path = "pkg/cad", version = "0.1.0" }
 arc-sim = { path = "pkg/sim", version = "0.1.0" }
@@ -65,6 +67,9 @@ unused_result_ok = "warn"
 as_conversions = "warn"
 cast_possible_truncation = "warn"
 cast_sign_loss = "warn"
+
+[profile.dev.package.arc-machine]
+opt-level = 3
 
 [profile.dev.package.arc-paper]
 opt-level = 3

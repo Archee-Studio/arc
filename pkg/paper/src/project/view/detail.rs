@@ -1,6 +1,6 @@
 mod clip;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Box3, Pose, V3};
 
 pub(crate) use crate::project::view::detail::clip::clipped;
@@ -42,7 +42,7 @@ pub(crate) fn lost(root: &Node, path: &str) -> String {
         let name = step.split('#').next().unwrap_or(step);
         let Some(next) = node.nodes.iter().find(|child| child.name == name) else {
             let known: Vec<String> = node.nodes.iter().map(|child| child.name.clone()).collect();
-            let near = crate::lower::nearest(name, known.iter().map(String::as_str));
+            let near = arc_machine::nearest(name, known.iter().map(String::as_str));
             return near.map_or_else(
                 || format!("`{}` holds {}", node.path, few(&known)),
                 |near| format!("did you mean `{near}`?"),

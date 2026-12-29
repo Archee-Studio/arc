@@ -1,4 +1,4 @@
-use crate::lower::Value;
+use arc_machine::Value;
 
 pub(crate) use crate::ink::figure::Figure;
 pub(crate) use crate::ink::paper::Anchor;

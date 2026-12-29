@@ -4,7 +4,7 @@ mod thin;
 
 use std::collections::HashMap;
 
-use crate::lower::Node;
+use arc_machine::Node;
 use arc_kernel::solid::Body;
 
 use crate::project::hatch::{Tone, fine_factor, is_soft_material};

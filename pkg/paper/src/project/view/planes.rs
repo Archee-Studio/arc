@@ -1,7 +1,7 @@
 use arc_kernel::solid::{Body, Box3};
 
-use crate::lower::paper::{NEW, ROUTE, cad, put};
-use crate::lower::{Node, Quantity, Value};
+use crate::form::{NEW, ROUTE, cad};
+use arc_machine::{Node, Quantity, Value, put};
 use crate::project::view::detail::{lost, spot};
 
 fn place(x: f64, y: f64) -> Value {

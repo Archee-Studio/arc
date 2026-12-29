@@ -1,4 +1,4 @@
-use crate::lower::Node;
+use arc_machine::Node;
 
 use crate::layout::check::Told;
 pub(crate) use crate::ink::paper::{Drawing, Item, STACK};

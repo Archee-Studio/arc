@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 pub(crate) use crate::ink::figure::Figure;
 pub(crate) use crate::layout::rules::standard::{default_of, shows};

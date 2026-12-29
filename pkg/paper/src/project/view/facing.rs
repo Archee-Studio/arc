@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::lower::{Node, Value, face};
+use arc_machine::{Node, Value, face};
 use arc_kernel::solid::{Body, V3};
 
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};

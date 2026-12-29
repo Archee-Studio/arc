@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use crate::lower::Node;
+use arc_machine::Node;
 use arc_kernel::solid::{Body, Leaf, V3};
 
 pub(crate) use crate::ink::flat::{Box2, P2};

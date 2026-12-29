@@ -6,7 +6,7 @@ mod unmask;
 
 use std::f64::consts::TAU;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Box3, V3};
 
 pub(crate) use crate::project::view::open::spot::{Mode, Spot, broken, matches_prefix};

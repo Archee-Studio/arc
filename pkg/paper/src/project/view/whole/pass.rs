@@ -1,4 +1,4 @@
-use crate::lower::{Design, Node, Value};
+use arc_machine::{Design, Node, Value};
 
 pub(crate) use crate::layout::rules::standard::place;
 use crate::project::view::whole::{cad, put, told};

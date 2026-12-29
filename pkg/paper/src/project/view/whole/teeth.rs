@@ -1,4 +1,4 @@
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 
 pub(crate) use crate::ink::figure::Figure;
 pub(crate) use crate::layout::rules::standard::default_of;

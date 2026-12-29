@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::layout::rules::standard::infer::StandardId;
-use crate::lower::text::damerau_levenshtein;
+use arc_machine::damerau_levenshtein;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct StandardSpec {

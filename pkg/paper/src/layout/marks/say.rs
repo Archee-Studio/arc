@@ -1,4 +1,4 @@
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 
 use crate::layout::marks::measure::plain;
 

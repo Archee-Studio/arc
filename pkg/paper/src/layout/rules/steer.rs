@@ -1,4 +1,4 @@
-use crate::lower::Value;
+use arc_machine::Value;
 
 pub(crate) use crate::ink::flat::{Ink, P2};
 use crate::layout::rules::standard::Look;

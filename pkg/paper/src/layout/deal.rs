@@ -2,7 +2,7 @@ mod span;
 
 use std::f64::consts::TAU;
 
-use crate::lower::Node;
+use arc_machine::Node;
 use arc_kernel::solid::{Body, Box3, Pose, V3};
 
 use crate::layout::deal::span::{NEAR, dedup, noted, on};

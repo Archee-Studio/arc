@@ -6,7 +6,7 @@ mod throat;
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Box3, Leaf, Pose, Shape, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};

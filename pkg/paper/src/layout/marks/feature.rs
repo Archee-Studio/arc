@@ -1,5 +1,5 @@
-use crate::lower::{Node, Trace, Value, trace, traces};
-use crate::lower::nearest;
+use arc_machine::{Node, Trace, Value, trace, traces};
+use arc_machine::nearest;
 use arc_kernel::solid::{Outline, Pose, Shape, V3};
 
 pub(crate) use crate::ink::flat::{Box2, P2};

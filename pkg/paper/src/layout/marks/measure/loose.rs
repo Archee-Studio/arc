@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::lower::{Node, Shift};
+use arc_machine::{Node, Shift};
 use arc_kernel::solid::{Box3, Pose, V3};
 
 use crate::layout::marks::edge::gathered;

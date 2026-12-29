@@ -1,4 +1,4 @@
-use crate::lower::{Design, Node, Value};
+use arc_machine::{Design, Node, Value};
 use arc_kernel::solid::Body;
 
 use crate::layout::marks::{Base, Size, Written};

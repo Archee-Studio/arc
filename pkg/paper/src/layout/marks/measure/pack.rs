@@ -1,4 +1,4 @@
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Edge, Pose, Shape, V3};
 
 use crate::layout::marks::measure::bent::tight;

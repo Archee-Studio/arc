@@ -1,4 +1,4 @@
-use crate::lower::{Node, Quantity, Shift};
+use arc_machine::{Node, Quantity, Shift};
 use arc_kernel::solid::{Box3, Pose, V3};
 
 pub(crate) use crate::ink::surface::touches;

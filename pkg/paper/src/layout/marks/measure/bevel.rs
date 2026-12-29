@@ -1,4 +1,4 @@
-use crate::lower::{Bevel, Node, Value, bevel};
+use arc_machine::{Bevel, Node, Value, bevel};
 use arc_kernel::solid::{Edge, Pose, Shape, V3};
 
 use crate::layout::marks::measure::{CLOSE, Seat, Size, Tape, times};

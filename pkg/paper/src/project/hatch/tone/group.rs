@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::Body;
 
 pub(crate) fn pitch_rank(scale_i: usize) -> usize {

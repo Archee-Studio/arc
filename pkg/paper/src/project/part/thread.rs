@@ -4,7 +4,7 @@ mod table;
 
 use std::f64::consts::TAU;
 
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, V3};
 
 pub(crate) use crate::project::part::thread::draw::{Look, seen};

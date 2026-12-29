@@ -1,4 +1,4 @@
-use crate::lower::Design;
+use arc_machine::Design;
 use arc_kernel::solid::Body;
 
 pub(crate) use crate::ink::flat::Stroke;

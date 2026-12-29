@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use crate::lower::{Quantity, Value};
+use arc_machine::{Quantity, Value};
 use arc_kernel::solid::{Body, Box3, Leaf, Shape, V3};
 
 use crate::layout::check::{Told, number};

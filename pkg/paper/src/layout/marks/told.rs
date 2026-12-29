@@ -1,4 +1,4 @@
-use crate::lower::{Quantity, Value};
+use arc_machine::{Quantity, Value};
 
 use crate::layout::check::{Told, number};
 use crate::layout::marks::feature::Seen;

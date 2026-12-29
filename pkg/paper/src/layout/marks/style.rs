@@ -1,4 +1,4 @@
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 
 pub(crate) use crate::ink::norm::{HATCH, Number, ROW_LEAST};
 pub(crate) use crate::ink::paper::{ARROW, ROW, TEXT};

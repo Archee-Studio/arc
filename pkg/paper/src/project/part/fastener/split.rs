@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Pose, Shape};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};

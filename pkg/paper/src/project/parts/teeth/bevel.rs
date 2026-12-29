@@ -1,6 +1,6 @@
 use std::f64::consts::FRAC_PI_2;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::Body;
 
 use super::{
@@ -120,7 +120,7 @@ pub(in crate::project::parts) fn extract_bevel_teeth(
 
 #[cfg(test)]
 mod tests {
-    use crate::lower::{Node, Quantity, Value};
+    use arc_machine::{Node, Quantity, Value};
     use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, V3, Vertex};
 
     use super::extract_bevel_teeth;

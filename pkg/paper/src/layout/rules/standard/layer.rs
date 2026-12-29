@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use arc_compiler::eval::{EvalConfig, eval_program};
 
-use crate::lower::{Value, plain_part};
+use arc_machine::{Value, plain_part};
 
 const PROBE: &str = "use std.paper.drafting.{Asme, Iso, Tcvn, drafting}
 

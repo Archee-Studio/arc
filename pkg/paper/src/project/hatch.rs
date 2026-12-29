@@ -2,7 +2,7 @@ pub(crate) mod clear;
 pub(crate) mod etch;
 mod tone;
 
-use crate::lower::{Node, Value};
+use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Leaf, Shade, Shape, V3};
 
 pub(crate) use crate::project::hatch::tone::{color_views, recolor};

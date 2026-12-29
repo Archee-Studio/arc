@@ -1,6 +1,6 @@
 use std::f64::consts::FRAC_PI_2;
 
-use crate::lower::{Node, Piece, bevel};
+use arc_machine::{Node, Piece, bevel};
 use arc_kernel::solid::{Box3, Edge, Pose, Shape, V3};
 
 use crate::layout::marks::edge::arcs;

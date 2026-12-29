@@ -6,7 +6,7 @@ mod tail;
 
 use std::f64::consts::TAU;
 
-use crate::lower::{Node, Quantity, Value};
+use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Box3, Shape, V3};
 
 pub(crate) use crate::project::part::mate::class::{is_fit_class, prune_covered_rounds};
