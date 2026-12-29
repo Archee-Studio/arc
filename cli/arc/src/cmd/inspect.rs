@@ -327,7 +327,7 @@ pub fn cmd_export(
 
     let bytes = if ext == "svg" {
         render_focused_svg(fs, file, &source, focus)?.into_bytes()
-    } else if arc_paper::DrawingFormat::parse_emit_target(&ext).is_some() || matches!(ext.as_str(), "pdf" | "png") {
+    } else if crate::sheet::release(&ext).is_some() || matches!(ext.as_str(), "pdf" | "png") {
         let drawing = crate::sheet::load(fs, file)?.draw();
         crate::sheet::encode_with_engine(&drawing, &ext, backend)?
     } else if SOLID_FORMATS.contains(&ext.as_str()) {

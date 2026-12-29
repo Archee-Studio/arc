@@ -6,15 +6,17 @@ pub(crate) mod plain_dxf;
 pub(crate) mod plain_svg;
 pub(crate) mod print;
 pub mod provenance;
+pub(crate) mod formats;
+mod regions;
+pub(crate) mod release;
 mod store;
 pub(crate) mod svg;
 
 use std::path::Path;
 
-use ::acadrust::DxfVersion;
-
 pub use self::acadrust::AcadrustCodec;
 pub use self::cadaver::CadaverCodec;
+pub use self::release::Release;
 pub use self::layers::{
     TCVN_COURSE_LAYERS, TcvnLayerSpec, classify_layer, tcvn_layer_for_role,
 };
@@ -29,100 +31,6 @@ const LEGACY_ENV: &str = "ARC_CAD_ENGINE";
 
 pub(crate) fn werr(msg: impl Into<String>) -> PaperError {
     PaperError::Write(msg.into())
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DrawingFormat {
-    DwgR2000,
-    DwgR2004,
-    DwgR2007,
-    DwgR2010,
-    DwgR2013,
-    DwgR2018,
-    Dxf,
-    DxfBinary,
-    DxfR12,
-    Glb,
-}
-
-impl DrawingFormat {
-    #[must_use]
-    pub const fn cadaver_format(self) -> &'static str {
-        match self {
-            Self::DwgR2000 => "dwg-ac15",
-            Self::DwgR2004 => "dwg-ac18",
-            Self::DwgR2007 => "dwg-ac21",
-            Self::DwgR2010 => "dwg-ac24",
-            Self::DwgR2013 => "dwg-ac27",
-            Self::DwgR2018 => "dwg-ac32",
-            Self::Dxf => "dxf",
-            Self::DxfBinary => "dxf-binary",
-            Self::DxfR12 => "dxf-r12",
-            Self::Glb => "glb",
-        }
-    }
-
-    #[must_use]
-    pub const fn extension(self) -> &'static str {
-        match self {
-            Self::Dxf | Self::DxfBinary | Self::DxfR12 => "dxf",
-            Self::Glb => "glb",
-            Self::DwgR2000
-            | Self::DwgR2004
-            | Self::DwgR2007
-            | Self::DwgR2010
-            | Self::DwgR2013
-            | Self::DwgR2018 => "dwg",
-        }
-    }
-
-    #[must_use]
-    pub(crate) const fn acadrust_version(self) -> Option<DxfVersion> {
-        match self {
-            Self::DwgR2000 => Some(DxfVersion::AC1015),
-            Self::DwgR2004 => Some(DxfVersion::AC1018),
-            Self::DwgR2007 => Some(DxfVersion::AC1021),
-            Self::DwgR2010 => Some(DxfVersion::AC1024),
-            Self::DwgR2013 => Some(DxfVersion::AC1027),
-            Self::DwgR2018 | Self::Dxf | Self::DxfBinary => Some(DxfVersion::AC1032),
-            Self::DxfR12 => Some(DxfVersion::AC1009),
-            Self::Glb => None,
-        }
-    }
-
-    #[must_use]
-    pub const fn is_dxf(self) -> bool {
-        matches!(self, Self::Dxf | Self::DxfBinary | Self::DxfR12)
-    }
-
-    #[must_use]
-    pub const fn is_dwg(self) -> bool {
-        matches!(
-            self,
-            Self::DwgR2000
-                | Self::DwgR2004
-                | Self::DwgR2007
-                | Self::DwgR2010
-                | Self::DwgR2013
-                | Self::DwgR2018
-        )
-    }
-
-    #[must_use]
-    pub fn parse_emit_target(raw: &str) -> Option<Self> {
-        match raw.to_ascii_lowercase().as_str() {
-            "dwg" | "dwg-r2018" | "dwg-ac32" => Some(Self::DwgR2018),
-            "dwg-r2013" | "dwg-ac27" => Some(Self::DwgR2013),
-            "dwg-r2010" | "dwg-ac24" => Some(Self::DwgR2010),
-            "dwg-r2007" | "dwg-ac21" => Some(Self::DwgR2007),
-            "dwg-r2004" | "dwg-ac18" => Some(Self::DwgR2004),
-            "dwg-r2000" | "dwg-ac15" => Some(Self::DwgR2000),
-            "dxf" => Some(Self::Dxf),
-            "dxf-binary" => Some(Self::DxfBinary),
-            "dxf-r12" => Some(Self::DxfR12),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -151,7 +59,7 @@ pub trait CadCodec {
     fn name(&self) -> &str;
     fn available(&self) -> bool;
     fn version(&self) -> Result<String, PaperError>;
-    fn encode(&self, sheet: &Sheet, format: DrawingFormat) -> Result<Vec<u8>, PaperError>;
+    fn encode(&self, sheet: &Sheet, format: Release) -> Result<Vec<u8>, PaperError>;
     fn decode(&self, bytes: &[u8]) -> Result<Sheet, PaperError>;
     fn encode_svg(&self, sheet: &Sheet) -> String;
     fn encode_pdf(&self, sheet: &Sheet) -> Result<Vec<u8>, PaperError>;
@@ -160,12 +68,12 @@ pub trait CadCodec {
         &self,
         input: &Path,
         output: &Path,
-        format: DrawingFormat,
+        format: Release,
     ) -> Result<String, PaperError>;
     fn transcode_dxf_bytes(
         &self,
         dxf_bytes: &[u8],
-        format: DrawingFormat,
+        format: Release,
     ) -> Result<Vec<u8>, PaperError>;
     fn parity(&self, drawing: &Path) -> Result<DrawingParity, PaperError>;
     fn audit(&self, drawing: &Path) -> Result<DrawingAudit, PaperError>;

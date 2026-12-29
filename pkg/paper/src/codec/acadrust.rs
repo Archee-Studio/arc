@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::codec::{
-    CadCodec, DrawingAudit, DrawingDiff, DrawingFormat, DrawingParity, dxf, print, svg, werr,
+    CadCodec, DrawingAudit, DrawingDiff, Release, DrawingParity, dxf, print, svg, werr,
 };
 use crate::error::PaperError;
 use crate::ink::paper::Sheet;
@@ -36,18 +36,12 @@ impl CadCodec for AcadrustCodec {
         Ok(BUILTIN_VERSION.to_owned())
     }
 
-    fn encode(&self, sheet: &Sheet, format: DrawingFormat) -> Result<Vec<u8>, PaperError> {
-        if format == DrawingFormat::Dxf {
+    fn encode(&self, sheet: &Sheet, format: Release) -> Result<Vec<u8>, PaperError> {
+        if format == Release::DXF {
             return dxf::dxf(sheet).map_err(PaperError::Write);
         }
         if format.is_dwg() {
-            let version = format.acadrust_version().ok_or_else(|| {
-                werr(format!(
-                    "builtin unsupported `{}`; use `--drawing-backend cadaver`",
-                    format.cadaver_format()
-                ))
-            })?;
-            return dxf::dwg(sheet, version).map_err(PaperError::Write);
+            return dxf::dwg(sheet, format.version).map_err(PaperError::Write);
         }
         let raw = dxf::dxf(sheet).map_err(PaperError::Write)?;
         self.transcode_dxf_bytes(&raw, format)
@@ -74,7 +68,7 @@ impl CadCodec for AcadrustCodec {
         &self,
         input: &Path,
         output: &Path,
-        format: DrawingFormat,
+        format: Release,
     ) -> Result<String, PaperError> {
         let mut doc = ops::read_doc(input)?;
         let bytes = ops::write_doc_bytes(&mut doc, format)?;
@@ -84,7 +78,7 @@ impl CadCodec for AcadrustCodec {
             "builtin converted `{}` -> `{}` ({}, {} bytes)",
             input.display(),
             output.display(),
-            format.cadaver_format(),
+            format.engine,
             bytes.len()
         ))
     }
@@ -92,7 +86,7 @@ impl CadCodec for AcadrustCodec {
     fn transcode_dxf_bytes(
         &self,
         dxf_bytes: &[u8],
-        format: DrawingFormat,
+        format: Release,
     ) -> Result<Vec<u8>, PaperError> {
         let mut doc = ops::read_doc_bytes(dxf_bytes)?;
         ops::write_doc_bytes(&mut doc, format)
@@ -124,7 +118,7 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::AcadrustCodec;
-    use crate::codec::{CadCodec, DrawingBackend, DrawingFormat, resolve_backend, select_codec, werr};
+    use crate::codec::{CadCodec, DrawingBackend, Release, resolve_backend, select_codec, werr};
     use crate::error::PaperError;
     use crate::ink::flat::{Ink, P2, Path2, Stroke};
     use crate::ink::paper::{Anchor, Item, Sheet, Words};
@@ -196,7 +190,7 @@ mod tests {
     fn builtin_encode_decode_audit_and_diff() -> Result<(), PaperError> {
         let codec = AcadrustCodec::new();
         let sheet = sample_sheet(75.0);
-        let dwg = codec.encode(&sheet, DrawingFormat::DwgR2018)?;
+        let dwg = codec.encode(&sheet, Release::DWG)?;
         if dwg.get(..6) != Some(b"AC1032".as_slice()) {
             return Err(werr("expected AC1032 header"));
         }
@@ -217,12 +211,12 @@ mod tests {
         if parity.version.as_deref() != Some("AC1032") || parity.entity_count.unwrap_or(0) < 3 {
             return Err(werr(format!("unexpected parity: {parity:?}")));
         }
-        let _msg = codec.convert(&dwg_p, &dxf_p, DrawingFormat::Dxf)?;
+        let _msg = codec.convert(&dwg_p, &dxf_p, Release::DXF)?;
         let diff = codec.diff(&dwg_p, &dxf_p)?;
         if !diff.identical {
             return Err(werr(format!("DWG<->DXF diff mismatch: {diff:?}")));
         }
-        let moved = codec.encode(&sample_sheet(76.0), DrawingFormat::DwgR2018)?;
+        let moved = codec.encode(&sample_sheet(76.0), Release::DWG)?;
         fs::write(&moved_p, moved).map_err(|e| werr(e.to_string()))?;
         if codec.diff(&dwg_p, &moved_p)?.identical {
             return Err(werr("diff missed moved line coordinate"));

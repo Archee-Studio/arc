@@ -361,7 +361,7 @@ mod tests {
     use acadrust::{CadDocument, EntityType, Vector3};
 
     use super::{OWNER_APP_ID, read_provenance_at_bytes, read_provenance_bytes};
-    use crate::codec::{CadCodec, DrawingFormat, acadrust::AcadrustCodec};
+    use crate::codec::{CadCodec, Release, acadrust::AcadrustCodec};
     use crate::error::PaperError;
     use crate::ink::flat::{Ink, P2, Path2, Stroke};
     use crate::ink::paper::{Drawing, Item, Sheet};
@@ -401,7 +401,7 @@ mod tests {
             faces: Vec::new(),
             layer: None,
         });
-        let dxf = AcadrustCodec::new().encode(&sheet, DrawingFormat::Dxf)?;
+        let dxf = AcadrustCodec::new().encode(&sheet, Release::DXF)?;
         let prov = read_provenance_bytes(&dxf)?;
         check(prov.units == "mm", "units")?;
         check(prov.parts.len() == 2, "parts len")?;
@@ -422,7 +422,7 @@ mod tests {
             hits.first().map(|p| p.part.as_str()) == Some("stand.foot"),
             "hit part",
         )?;
-        let dwg = AcadrustCodec::new().encode(&sheet, DrawingFormat::DwgR2018)?;
+        let dwg = AcadrustCodec::new().encode(&sheet, Release::DWG)?;
         let dwg_prov = read_provenance_bytes(&dwg)?;
         check(dwg_prov.parts.len() == 2, "dwg parts len")?;
         Ok(())
@@ -454,7 +454,7 @@ mod tests {
             ink: Ink::Outline,
             path: Path2::Line(P2::new(0.0, 0.0), P2::new(10.0, 0.0)),
         }));
-        let loose_dxf = AcadrustCodec::new().encode(&loose, DrawingFormat::Dxf)?;
+        let loose_dxf = AcadrustCodec::new().encode(&loose, Release::DXF)?;
         let loose_prov = read_provenance_bytes(&loose_dxf)?;
         check(loose_prov.parts.is_empty(), "loose empty")?;
         Ok(())

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::codec::acadrust::AcadrustCodec;
 use crate::codec::{
-    CadCodec, DrawingAudit, DrawingDiff, DrawingFormat, DrawingParity, dxf, print, svg,
+    CadCodec, DrawingAudit, DrawingDiff, Release, DrawingParity, dxf, print, svg,
 };
 use crate::error::PaperError;
 use crate::ink::paper::Sheet;
@@ -77,11 +77,11 @@ impl CadaverCodec {
     pub fn transcode_bytes(
         &self,
         dxf_bytes: &[u8],
-        format: DrawingFormat,
+        format: Release,
     ) -> Result<Vec<u8>, PaperError> {
         let dir = TempDir::create()?;
         let in_path = dir.path().join("input.dxf");
-        let out_path = dir.path().join(format!("output.{}", format.extension()));
+        let out_path = dir.path().join(format!("output.{}", format.ending));
         fs::write(&in_path, dxf_bytes).map_err(|e| io_err("write dxf", e))?;
         let _out = self.convert(&in_path, &out_path, format)?;
         fs::read(&out_path).map_err(|e| io_err("read drawing", e))
@@ -114,11 +114,11 @@ impl CadaverCodec {
         &self,
         input: &Path,
         output: &Path,
-        format: Option<DrawingFormat>,
+        format: Option<Release>,
     ) -> Result<String, PaperError> {
         let mut args = vec![OsStr::new("recover"), input.as_os_str(), output.as_os_str()];
         if let Some(fmt) = format {
-            args.push(OsStr::new(fmt.cadaver_format()));
+            args.push(OsStr::new(fmt.engine));
         }
         self.run(&args)
     }
@@ -173,7 +173,7 @@ impl CadCodec for CadaverCodec {
         Ok(self.run(&[OsStr::new("--version")])?.trim().to_owned())
     }
 
-    fn encode(&self, sheet: &Sheet, format: DrawingFormat) -> Result<Vec<u8>, PaperError> {
+    fn encode(&self, sheet: &Sheet, format: Release) -> Result<Vec<u8>, PaperError> {
         let raw = dxf::dxf(sheet).map_err(PaperError::Write)?;
         self.transcode_bytes(&raw, format)
     }
@@ -188,7 +188,7 @@ impl CadCodec for CadaverCodec {
         let in_path = dir.path().join(format!("input.{ext}"));
         let dxf_path = dir.path().join("decoded.dxf");
         fs::write(&in_path, bytes).map_err(|e| io_err("write input", e))?;
-        let _out = self.convert(&in_path, &dxf_path, DrawingFormat::Dxf)?;
+        let _out = self.convert(&in_path, &dxf_path, Release::DXF)?;
         let dxf_bytes = fs::read(&dxf_path).map_err(|e| io_err("read dxf", e))?;
         AcadrustCodec::new().decode(&dxf_bytes)
     }
@@ -209,20 +209,20 @@ impl CadCodec for CadaverCodec {
         &self,
         input: &Path,
         output: &Path,
-        format: DrawingFormat,
+        format: Release,
     ) -> Result<String, PaperError> {
         self.run(&[
             OsStr::new("convert"),
             input.as_os_str(),
             output.as_os_str(),
-            OsStr::new(format.cadaver_format()),
+            OsStr::new(format.engine),
         ])
     }
 
     fn transcode_dxf_bytes(
         &self,
         dxf_bytes: &[u8],
-        format: DrawingFormat,
+        format: Release,
     ) -> Result<Vec<u8>, PaperError> {
         self.transcode_bytes(dxf_bytes, format)
     }
@@ -274,7 +274,7 @@ mod tests {
         let cli = CadaverCodec::with_bin(PathBuf::from("/nonexistent/cadaver-missing"));
         assert!(!cli.available());
         assert!(cli.version().is_err());
-        assert!(cli.transcode_bytes(b"", DrawingFormat::DwgR2018).is_err());
+        assert!(cli.transcode_bytes(b"", Release::DWG).is_err());
     }
 
     #[test]
@@ -290,7 +290,7 @@ mod tests {
             ink: Ink::Outline,
             path: Path2::Line(P2::new(10.0, 10.0), P2::new(50.0, 10.0)),
         }));
-        let dwg_bytes = cli.encode(&sheet, DrawingFormat::DwgR2018)?;
+        let dwg_bytes = cli.encode(&sheet, Release::DWG)?;
         if dwg_bytes.get(..6) != Some(b"AC1032".as_slice()) {
             return Err(PaperError::Write("expected AC1032 DWG header".to_owned()));
         }

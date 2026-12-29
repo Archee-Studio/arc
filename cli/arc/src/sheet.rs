@@ -1,6 +1,6 @@
 use arc_cad::mcad::{NamedSkin, write_solids};
 use arc_machine::Machine;
-use arc_paper::{Drawing, DrawingBackend, DrawingFormat, Model, model};
+use arc_paper::{Drawing, DrawingBackend, Model, Release, model};
 use arc_sys::fs::Fs;
 
 use crate::error::DriveError;
@@ -41,11 +41,14 @@ pub(crate) fn parse_backend(raw: Option<&str>) -> Result<DrawingBackend, DriveEr
     }
 }
 
+pub(crate) fn release(kind: &str) -> Option<Release> {
+    let kind = kind.to_ascii_lowercase();
+    let (ending, setting) = kind.split_once('-').map_or((kind.as_str(), None), |(a, b)| (a, Some(b)));
+    Release::of(ending, setting)
+}
+
 pub(crate) fn sheet_extension(kind: &str) -> &str {
-    match DrawingFormat::parse_emit_target(kind) {
-        Some(fmt) => fmt.extension(),
-        None => kind,
-    }
+    release(kind).map_or(kind, |release| release.ending)
 }
 
 pub(crate) fn encode_with_engine(
@@ -53,14 +56,11 @@ pub(crate) fn encode_with_engine(
     kind: &str,
     backend: DrawingBackend,
 ) -> Result<Vec<u8>, DriveError> {
-    if kind == "dxf" {
-        return Ok(drawing.dxf_with_engine(backend)?);
-    }
-    if let Some(fmt) = DrawingFormat::parse_emit_target(kind) {
-        return Ok(drawing.dwg_with_engine(fmt, backend)?);
+    if let Some(release) = release(kind) {
+        return Ok(drawing.cad(release, backend)?);
     }
     Ok(match kind {
-        "pdf" => drawing.pdf()?,
+        "pdf" => drawing.pdf_with(&[])?,
         "png" => drawing.png()?,
         _ => drawing.svg().into_bytes(),
     })

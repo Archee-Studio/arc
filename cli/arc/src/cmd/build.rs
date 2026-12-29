@@ -251,7 +251,7 @@ pub fn cmd_build(
                         crate::sheet::encode_with_engine(&drawing, kind, backend)?
                     };
                     record(fs, &format!("{pkg}.{ext}"), &bytes)?;
-                    if arc_paper::DrawingFormat::parse_emit_target(kind).is_some() {
+                    if crate::sheet::release(kind).is_some() {
                         let resolved = arc_paper::resolve_backend(backend);
                         sheet_notes.push(format!("drawing_backend={}", resolved.as_str()));
                     }

@@ -288,7 +288,7 @@ mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
 
     use super::{LineInk, NativeSheet2D};
-    use crate::codec::{CadCodec, CadaverCodec, DrawingFormat};
+    use crate::codec::{CadCodec, CadaverCodec, DrawingBackend, Release};
     use crate::error::PaperError;
     use crate::layout::lint_2d::Lint2dPolicy;
 
@@ -346,7 +346,7 @@ mod tests {
         let Some(cli) = CadaverCodec::detect() else {
             return Ok(());
         };
-        let dwg = drawing.dwg(DrawingFormat::DwgR2018)?;
+        let dwg = drawing.cad(Release::DWG, DrawingBackend::Auto)?;
         if dwg.get(..6) != Some(b"AC1032".as_slice()) {
             return Err(PaperError::Write("expected AC1032 DWG header".to_owned()));
         }

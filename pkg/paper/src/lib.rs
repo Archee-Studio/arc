@@ -18,9 +18,10 @@ use arc_machine::{Design, Machine, Node, Reader, machine};
 pub use crate::codec::acadrust::AcadrustCodec;
 pub use crate::codec::cadaver::CadaverCodec;
 pub use crate::codec::{
-    CadCodec, DRAWING_BACKEND_ENV, DrawingAudit, DrawingBackend, DrawingDiff, DrawingFormat,
-    DrawingParity, resolve_backend, select_codec,
+    CadCodec, DRAWING_BACKEND_ENV, DrawingAudit, DrawingBackend, DrawingDiff, DrawingParity,
+    Release, resolve_backend, select_codec,
 };
+pub use crate::codec::formats::{FORMATS, FlatSheet, Sheets, sheets};
 pub use crate::error::PaperError;
 pub use crate::ink::paper::Sheet;
 pub use crate::layout::lint_2d::{
@@ -186,23 +187,11 @@ impl Model {
 
 impl Drawing {
     pub fn dxf(&self) -> Result<Vec<u8>, PaperError> {
-        AcadrustCodec::new().encode(&self.sheet, DrawingFormat::Dxf)
+        AcadrustCodec::new().encode(&self.sheet, Release::DXF)
     }
 
-    pub fn dxf_with_engine(&self, backend: DrawingBackend) -> Result<Vec<u8>, PaperError> {
-        select_codec(backend)?.encode(&self.sheet, DrawingFormat::Dxf)
-    }
-
-    pub fn dwg(&self, format: DrawingFormat) -> Result<Vec<u8>, PaperError> {
-        self.dwg_with_engine(format, DrawingBackend::Auto)
-    }
-
-    pub fn dwg_with_engine(
-        &self,
-        format: DrawingFormat,
-        backend: DrawingBackend,
-    ) -> Result<Vec<u8>, PaperError> {
-        select_codec(backend)?.encode(&self.sheet, format)
+    pub fn cad(&self, release: Release, backend: DrawingBackend) -> Result<Vec<u8>, PaperError> {
+        select_codec(backend)?.encode(&self.sheet, release)
     }
 
     #[must_use]
@@ -223,10 +212,6 @@ impl Drawing {
     #[must_use]
     pub fn region(&self, query: &str) -> Option<ZoomRegion> {
         zoom::part_region(&self.sheet, query)
-    }
-
-    pub fn pdf(&self) -> Result<Vec<u8>, PaperError> {
-        self.pdf_with(&[])
     }
 
     pub fn pdf_with(&self, more: &[&Self]) -> Result<Vec<u8>, PaperError> {

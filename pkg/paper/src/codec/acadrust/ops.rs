@@ -2,10 +2,10 @@ use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 
-use acadrust::{CadDocument, DwgReader, DwgWriter, DxfReader, DxfVersion, DxfWriter};
+use acadrust::{CadDocument, DwgReader, DwgWriter, DxfReader, DxfWriter};
 
 use crate::codec::acadrust::sig;
-use crate::codec::{DrawingAudit, DrawingDiff, DrawingFormat, DrawingParity, werr};
+use crate::codec::{DrawingAudit, DrawingDiff, Release, DrawingParity, werr};
 use crate::error::PaperError;
 
 pub(super) fn read_doc(path: &Path) -> Result<CadDocument, PaperError> {
@@ -28,32 +28,20 @@ pub(crate) fn read_doc_bytes(bytes: &[u8]) -> Result<CadDocument, PaperError> {
 
 pub(super) fn write_doc_bytes(
     doc: &mut CadDocument,
-    format: DrawingFormat,
+    format: Release,
 ) -> Result<Vec<u8>, PaperError> {
-    doc.version = format.acadrust_version().ok_or_else(|| {
-        werr(format!(
-            "builtin unsupported `{}`; use `--drawing-backend cadaver`",
-            format.cadaver_format()
-        ))
-    })?;
-    let res = match format {
-        DrawingFormat::DwgR2000
-        | DrawingFormat::DwgR2004
-        | DrawingFormat::DwgR2007
-        | DrawingFormat::DwgR2010
-        | DrawingFormat::DwgR2013
-        | DrawingFormat::DwgR2018 => DwgWriter::write_to_vec(doc).map_err(|e| format!("DWG write: {e}")),
-        DrawingFormat::Dxf => DxfWriter::new(doc)
+    doc.version = format.version;
+    let res = if format.is_dwg() {
+        DwgWriter::write_to_vec(doc).map_err(|e| format!("DWG write: {e}"))
+    } else if format.binary {
+        DxfWriter::new_binary(doc)
             .write_to_vec()
-            .map_err(|e| format!("DXF write: {e}")),
-        DrawingFormat::DxfBinary => DxfWriter::new_binary(doc)
+            .map_err(|e| format!("binary DXF write: {e}"))
+    } else {
+        DxfWriter::new(doc)
+            .with_version(format.version)
             .write_to_vec()
-            .map_err(|e| format!("binary DXF write: {e}")),
-        DrawingFormat::DxfR12 => DxfWriter::new(doc)
-            .with_version(DxfVersion::AC1009)
-            .write_to_vec()
-            .map_err(|e| format!("DXF R12 write: {e}")),
-        DrawingFormat::Glb => Err("GLB export unsupported; use `--drawing-backend cadaver`".to_owned()),
+            .map_err(|e| format!("DXF write: {e}"))
     };
     res.map_err(|e| werr(format!("builtin {e}")))
 }

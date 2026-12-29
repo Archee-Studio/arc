@@ -176,33 +176,6 @@ fn json_bool(json: &str, key: &str) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::{parse_audit, parse_diff, parse_parity};
-    use crate::codec::DrawingFormat;
-
-    #[test]
-    fn format_cli_args_and_extensions() {
-        let cases = [
-            (DrawingFormat::DwgR2000, "dwg-ac15", "dwg"),
-            (DrawingFormat::DwgR2004, "dwg-ac18", "dwg"),
-            (DrawingFormat::DwgR2007, "dwg-ac21", "dwg"),
-            (DrawingFormat::DwgR2010, "dwg-ac24", "dwg"),
-            (DrawingFormat::DwgR2013, "dwg-ac27", "dwg"),
-            (DrawingFormat::DwgR2018, "dwg-ac32", "dwg"),
-            (DrawingFormat::Dxf, "dxf", "dxf"),
-            (DrawingFormat::DxfBinary, "dxf-binary", "dxf"),
-            (DrawingFormat::DxfR12, "dxf-r12", "dxf"),
-            (DrawingFormat::Glb, "glb", "glb"),
-        ];
-        for (fmt, arg, ext) in cases {
-            assert_eq!(fmt.cadaver_format(), arg);
-            assert_eq!(fmt.extension(), ext);
-        }
-        assert!(DrawingFormat::Dxf.is_dxf());
-        assert!(DrawingFormat::DxfBinary.is_dxf());
-        assert!(DrawingFormat::DxfR12.is_dxf());
-        assert!(!DrawingFormat::DwgR2018.is_dxf());
-        assert!(DrawingFormat::DwgR2018.is_dwg());
-        assert!(!DrawingFormat::Glb.is_dwg());
-    }
 
     #[test]
     fn parse_parity_audit_and_diff_outputs() {
