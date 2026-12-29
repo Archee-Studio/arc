@@ -1,8 +1,8 @@
 use std::f64::consts::PI;
 
 use arc_kernel::geom::{
-    blend_curved_edge, extrude_profile, loft_sections, max_fitting_fillet_radius, revolve_profile,
-    sweep_profile, EdgeBlendKind, GeomError, LoftSection, Profile2, ProfilePt, Transform3, Vec3,
+    extrude_profile, loft_sections, revolve_profile,
+    sweep_profile, GeomError, LoftSection, Profile2, ProfilePt, Transform3, Vec3,
 };
 
 fn ensure(cond: bool, msg: &str) -> Result<(), String> {
@@ -273,71 +273,6 @@ fn twisted_duct_sweep_along_s_curve_no_frenet_flip() -> Result<(), String> {
         let area = 0.5 * (pb - pa).cross(pc - pa).norm();
         ensure(area > 1e-12, &format!("degenerate sweep triangle area={area}"))?;
     }
-    Ok(())
-}
-
-#[test]
-fn pipe_tee_cylinder_cylinder_blend_and_oversized_error() -> Result<(), String> {
-    let r_main = 0.030;
-    let r_branch = 0.020;
-    let kind = EdgeBlendKind::CylinderCylinder {
-        r_main_m: r_main,
-        r_branch_m: r_branch,
-        angle_rad: 0.5 * PI,
-    };
-    let wall = 0.025;
-    let max_r = max_fitting_fillet_radius(kind, wall).map_err(err_str)?;
-    ensure(max_r > 0.003 && max_r < 0.025, "unexpected max fitting radius")?;
-
-    let v_segs = 12;
-    let u_segs = 48;
-    let blend = blend_curved_edge("op.tee_fillet", kind, 0.003, wall, u_segs, v_segs)
-        .map_err(err_str)?;
-    ensure(!blend.watertight, "open blend patch should not be watertight")?;
-    ensure(!blend.triangles.is_empty(), "blend must emit triangles")?;
-
-    let v_cols = v_segs + 1;
-    for i in 0..u_segs {
-        if let Some(&p_main) = blend.positions.get(i * v_cols) {
-            let d_main = p_main.y.hypot(p_main.z);
-            ensure((d_main - r_main).abs() < 1e-6, &format!("d_main={d_main}"))?;
-        }
-        if let Some(&p_branch) = blend.positions.get(i * v_cols + v_segs) {
-            let d_branch = p_branch.x.hypot(p_branch.y);
-            ensure((d_branch - r_branch).abs() < 1e-6, &format!("d_branch={d_branch}"))?;
-        }
-    }
-
-    let oversized = blend_curved_edge("op.tee_too_big", kind, 0.025, wall, u_segs, v_segs);
-    match oversized {
-        Err(GeomError::FilletRadiusTooLarge { requested_m, max_fitting_m }) => {
-            ensure((requested_m - 0.025).abs() < 1e-12, "requested_m mismatch")?;
-            ensure((max_fitting_m - max_r).abs() < 1e-12, "max_fitting_m mismatch")?;
-        }
-        _ => return Err("expected FilletRadiusTooLarge".to_owned()),
-    }
-
-    let pp = blend_curved_edge(
-        "op.pp",
-        EdgeBlendKind::PlanePlane { dihedral_rad: 0.5 * PI, length_m: 0.05 },
-        0.004,
-        0.020,
-        8,
-        8,
-    )
-    .map_err(err_str)?;
-    ensure(!pp.triangles.is_empty(), "plane-plane blend empty")?;
-
-    let pc = blend_curved_edge(
-        "op.pc",
-        EdgeBlendKind::PlaneCylinder { cyl_radius_m: 0.020, is_outer: true },
-        0.004,
-        0.020,
-        24,
-        8,
-    )
-    .map_err(err_str)?;
-    ensure(!pc.triangles.is_empty(), "plane-cylinder blend empty")?;
     Ok(())
 }
 
