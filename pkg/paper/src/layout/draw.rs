@@ -108,10 +108,14 @@ pub(crate) fn drawn(
     crate::layout::marks::nest_view_dims(&mut items, area);
     if let Some(title) = &view.title {
         let text = pen.tongue.say(title);
-        let at = P2::new(
+        let above = P2::new(
             f64::midpoint(area.low.x, area.high.x),
             areas(&items).high.y + 4.0,
         );
+        let at = Some(())
+            .filter(|()| pen.asm)
+            .and_then(|()| block::beside(&items, area, &text, 5.0))
+            .unwrap_or(above);
         items.push(Item::Words(Words {
             at,
             text,
