@@ -2,33 +2,38 @@ use std::fmt::Write as _;
 
 use arc_kernel::geom::seat_solver::SeatSolution;
 use arc_kernel::geom::Transform3;
-use arc_cad::mcad::{dummy_box_mesh, skin_to_trimesh};
+use arc_cad::mcad::{skin_to_trimesh, skins};
+use arc_machine::MachineError;
 use arc_kernel::mesh::{
-    AssemblyBody, AssemblyOrderReport, ClashFinding, ClashReport, MotionClashFinding, check_assembly_clashes,
-    check_motion_clashes, solve_assembly_order,
+    AssemblyBody, AssemblyOrderReport, ClashFinding, ClashReport, check_assembly_clashes,
+    solve_assembly_order,
 };
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
 use crate::error::{DriveError, EXIT_FAIL, EXIT_OK};
-use crate::files::{pkg_name_from_path, read_utf8};
+use crate::files::read_utf8;
 use crate::render::{CliOutput, OutputFormat, json_escape};
-use crate::scene::extract_scene_from_source;
 use crate::scene::focus_2d::solve_seats_for_source;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SolidOpts {
     pub fea: bool,
-    pub steps: usize,
     pub clearance_mm: f64,
     pub max_bodies: Option<usize>,
 }
 
-const NO_BODY: &str = "no solid body in the source";
+const NO_BODY: &str = "no solid bodies";
+const NO_MOTION: &str = "a join cannot state a movement yet";
 const NO_CASE: &str = "the design states no load and no support, so there is nothing to solve";
 
-type Loaded = (Vec<AssemblyBody>, Vec<Vec<String>>);
+#[derive(Default)]
+struct Loaded {
+    bodies: Vec<AssemblyBody>,
+    shared: Vec<Vec<String>>,
+    missing: String,
+}
 
 fn under(path: &str, name: &str) -> bool {
     path.strip_prefix(name)
@@ -43,21 +48,36 @@ fn stated(clash: &ClashFinding, shared: &[Vec<String>]) -> bool {
     })
 }
 
-fn load_paper_bodies(fs: &dyn Fs, file: &str) -> Result<Loaded, DriveError> {
-    let model = crate::sheet::load(fs, file)?;
-    let shared = model.shared();
-    let mut out = Vec::new();
-    for (name, skin) in model.skins()? {
-        let mesh = skin_to_trimesh(&name, &skin, 1e-3)?;
-        out.push(AssemblyBody {
-            name,
-            part_type: String::new(),
-            mesh,
-            pose: Transform3::IDENTITY,
-            bends: false,
-        });
-    }
-    Ok((out, shared))
+fn load_bodies(fs: &dyn Fs, file: &str) -> Result<Loaded, DriveError> {
+    let machine = match crate::sheet::machine(fs, file) {
+        Ok(machine) => machine,
+        Err(DriveError::Machine(why)) => {
+            let missing = match why {
+                MachineError::Empty(_) => NO_BODY.to_owned(),
+                other => other.to_string().lines().take(1).collect(),
+            };
+            return Ok(Loaded { missing, ..Loaded::default() });
+        }
+        Err(other) => return Err(other),
+    };
+    let bodies = skins(&machine.bodies)?
+        .into_iter()
+        .map(|(name, skin)| {
+            Ok(AssemblyBody {
+                mesh: skin_to_trimesh(&name, &skin, 1e-3)?,
+                name,
+                part_type: String::new(),
+                pose: Transform3::IDENTITY,
+                bends: false,
+            })
+        })
+        .collect::<Result<_, DriveError>>()?;
+    let pairs = machine.design.overlaps.into_iter().map(|(a, b)| vec![a, b]);
+    Ok(Loaded {
+        bodies,
+        shared: machine.design.shared.into_iter().chain(pairs).collect(),
+        missing: String::new(),
+    })
 }
 
 pub(crate) struct Geometry {
@@ -105,23 +125,11 @@ pub(crate) fn check_geometry(
         });
     }
 
-    let pkg = pkg_name_from_path(file);
-    let fallback_mesh = dummy_box_mesh(&pkg)?;
-    let scene = extract_scene_from_source(&pkg, file, &source, &fallback_mesh)?;
-    let mut bodies = scene.to_assembly_bodies();
-    let mut shared = Vec::new();
-    if bodies.is_empty()
-        && arc_paper::drawable(&source)
-        && let Ok(loaded) = load_paper_bodies(fs, file)
-    {
-        (bodies, shared) = loaded;
-    }
+    let Loaded { bodies, shared, missing } = load_bodies(fs, file)?;
     let tol_m = opts.clearance_mm * 1e-3;
 
     let mut clash_report: Option<ClashReport> = None;
     let mut allowed: Vec<ClashFinding> = Vec::new();
-    let mut motion_clashes: Vec<MotionClashFinding> = Vec::new();
-    let mut motion_steps_checked = 0_usize;
     let mut order_report: Option<AssemblyOrderReport> = None;
     let mut failed = false;
 
@@ -136,15 +144,6 @@ pub(crate) fn check_geometry(
         }
         clash_report = Some(report);
 
-        let steps = scene.sample_motion_steps(opts.steps);
-        motion_steps_checked = steps.len();
-        if !steps.is_empty() {
-            motion_clashes = check_motion_clashes(&bodies, &steps, tol_m)?;
-            if !motion_clashes.is_empty() {
-                failed = true;
-            }
-        }
-
         let order = solve_assembly_order(&bodies, opts.max_bodies)?;
         if !order.blocked.is_empty() {
             failed = true;
@@ -154,7 +153,7 @@ pub(crate) fn check_geometry(
 
     let strength = opts
         .fea
-        .then_some(if bodies.is_empty() { NO_BODY } else { NO_CASE });
+        .then_some(if bodies.is_empty() { missing.as_str() } else { NO_CASE });
 
     let seat_solution = solve_seats_for_source(&source)?;
     if let Some(ref sol) = seat_solution
@@ -167,28 +166,19 @@ pub(crate) fn check_geometry(
         file,
         ok: !failed,
         body_count: bodies.len(),
-        joint_count: scene.kinematics.joints.len(),
+        missing: &missing,
         clash: clash_report.as_ref(),
         allowed: &allowed,
-        motion_steps: motion_steps_checked,
-        motion_clashes: &motion_clashes,
         order: order_report.as_ref(),
         strength,
         seats: seat_solution.as_ref(),
     };
 
-    let no_bodies = || Tally::NotRun("no solid bodies".to_owned());
+    let no_bodies = || Tally::NotRun(missing.clone());
     let mut checks = vec![
         ("clash", view.clash.map_or_else(no_bodies, |r| tally(r.clashes.is_empty() && r.duplicates.is_empty()))),
         ("assembly order", view.order.map_or_else(no_bodies, |o| tally(o.blocked.is_empty()))),
-        (
-            "motion",
-            if view.motion_steps > 0 {
-                tally(view.motion_clashes.is_empty())
-            } else {
-                Tally::NotRun("no kinematic joints".to_owned())
-            },
-        ),
+        ("motion", Tally::NotRun(NO_MOTION.to_owned())),
     ];
     if let Some(why) = view.strength {
         checks.push(("strength", Tally::NotRun(why.to_owned())));
@@ -212,21 +202,16 @@ struct SolidReport<'a> {
     file: &'a str,
     ok: bool,
     body_count: usize,
-    joint_count: usize,
+    missing: &'a str,
     clash: Option<&'a ClashReport>,
     allowed: &'a [ClashFinding],
-    motion_steps: usize,
-    motion_clashes: &'a [MotionClashFinding],
     order: Option<&'a AssemblyOrderReport>,
-    strength: Option<&'static str>,
+    strength: Option<&'a str>,
     seats: Option<&'a SeatSolution>,
 }
 
 fn render_human(v: &SolidReport<'_>) -> String {
-    let mut out = format!(
-        "solid {}: {} solid body(s), {} joint(s)\n",
-        v.file, v.body_count, v.joint_count
-    );
+    let mut out = format!("solid {}: {} solid body(s)\n", v.file, v.body_count);
     if let Some(rep) = v.clash {
         let _w = writeln!(
             &mut out,
@@ -267,35 +252,10 @@ fn render_human(v: &SolidReport<'_>) -> String {
             );
         }
     } else {
-        let _w = writeln!(&mut out, "  clash: not run (no solid bodies)");
+        let _w = writeln!(&mut out, "  clash: not run ({})", v.missing);
     }
 
-    if v.motion_steps > 0 {
-        let _w = writeln!(
-            &mut out,
-            "  motion: {} pose(s) checked, {} clash(es)",
-            v.motion_steps,
-            v.motion_clashes.len()
-        );
-        for mc in v.motion_clashes {
-            let _w = writeln!(
-                &mut out,
-                "    MOTION_CLASH {} at {:.2} deg ({}, t={:.3} s): {} <-> {} pen={:.3} mm, suggested_move=[{:.3}, {:.3}, {:.3}] mm",
-                mc.label,
-                mc.angle_deg,
-                mc.step_index,
-                mc.time_s,
-                mc.finding.body_a,
-                mc.finding.body_b,
-                mc.finding.penetration_m * 1000.0,
-                mc.finding.suggested_move.x * 1000.0,
-                mc.finding.suggested_move.y * 1000.0,
-                mc.finding.suggested_move.z * 1000.0
-            );
-        }
-    } else {
-        let _w = writeln!(&mut out, "  motion: not run (no kinematic joints)");
-    }
+    let _w = writeln!(&mut out, "  motion: not run ({NO_MOTION})");
 
     if let Some(ord) = v.order {
         let _w = writeln!(
@@ -317,7 +277,7 @@ fn render_human(v: &SolidReport<'_>) -> String {
             let _w = writeln!(&mut out, "    BLOCKED: {name}");
         }
     } else {
-        let _w = writeln!(&mut out, "  assembly_order: not run (no solid bodies)");
+        let _w = writeln!(&mut out, "  assembly_order: not run ({})", v.missing);
     }
 
     let _w = writeln!(
@@ -395,23 +355,6 @@ fn render_json(v: &SolidReport<'_>) -> String {
             .collect::<Vec<_>>()
             .join(",")
     });
-    let motion_json = v
-        .motion_clashes
-        .iter()
-        .map(|mc| {
-            format!(
-                "{{\"step_index\":{},\"label\":{},\"time_s\":{},\"angle_deg\":{},\"body_a\":{},\"body_b\":{},\"penetration_mm\":{}}}",
-                mc.step_index,
-                json_escape(&mc.label),
-                json_f64(mc.time_s),
-                json_f64(mc.angle_deg),
-                json_escape(&mc.finding.body_a),
-                json_escape(&mc.finding.body_b),
-                json_f64(mc.finding.penetration_m * 1000.0)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",");
     let order_json = v.order.map_or_else(
         || "null".to_owned(),
         |ord| {
@@ -475,12 +418,10 @@ fn render_json(v: &SolidReport<'_>) -> String {
         },
     );
     format!(
-        "{{\"ok\":{},\"file\":{},\"bodies\":{},\"joints\":{},\"clashes\":[{clashes_json}],\"stated_overlaps\":[{allowed_json}],\"duplicates\":[{dups_json}],\"motion_steps\":{},\"motion_clashes\":[{motion_json}],\"assembly_order\":{order_json},\"fea\":{fea_json},\"seats\":{seats_json}}}\n",
+        "{{\"ok\":{},\"file\":{},\"bodies\":{},\"clashes\":[{clashes_json}],\"stated_overlaps\":[{allowed_json}],\"duplicates\":[{dups_json}],\"assembly_order\":{order_json},\"fea\":{fea_json},\"seats\":{seats_json}}}\n",
         v.ok,
         json_escape(v.file),
-        v.body_count,
-        v.joint_count,
-        v.motion_steps
+        v.body_count
     )
 }
 

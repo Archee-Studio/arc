@@ -40,6 +40,10 @@ pub enum DriveError {
     Pkg(#[from] arc_compiler::resolve::PkgError),
     #[error("store error: {0}")]
     Store(#[from] arc_compiler::session::StoreError),
+    #[error("{0}")]
+    Machine(#[from] arc_machine::MachineError),
+    #[error("solid error: {0}")]
+    Solid(#[from] arc_cad::mcad::McadError),
     #[error("step error: {0}")]
     Step(#[from] arc_cad::mcad::StepError),
     #[error("geom error: {0}")]
@@ -85,6 +89,8 @@ impl DriveError {
             | Self::Emit(_)
             | Self::Prove(_)
             | Self::Rewrite(_)
+            | Self::Machine(_)
+            | Self::Solid(_)
             | Self::Step(_)
             | Self::Geom(_)
             | Self::Mesh(_)

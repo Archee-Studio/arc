@@ -1,10 +1,11 @@
 use arc_compiler::check::CheckError;
-use arc_paper::plain::PlainError;
+use arc_machine::MachineError;
+use arc_paper::PaperError;
 use arc_compiler::emit::EmitError;
 use arc_compiler::eval::EvalError;
 use arc_kernel::geom::GeomError;
 use arc_compiler::link::LinkError;
-use arc_cad::mcad::{GltfError, StepError};
+use arc_cad::mcad::{GltfError, McadError, StepError};
 use arc_kernel::mesh::MeshError;
 use arc_compiler::provenance::ProvenanceError;
 use arc_compiler::lint::RewriteError;
@@ -32,7 +33,11 @@ pub enum ApiError {
     #[error(transparent)]
     Gltf(#[from] GltfError),
     #[error(transparent)]
-    Draw(#[from] PlainError),
+    Machine(#[from] MachineError),
+    #[error(transparent)]
+    Paper(#[from] PaperError),
+    #[error(transparent)]
+    Solid(#[from] McadError),
     #[error(transparent)]
     Step(#[from] StepError),
     #[error(transparent)]

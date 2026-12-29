@@ -78,7 +78,7 @@ pub use mesh_io::obj::encode_obj;
 pub use mesh_io::scan::{emit_ply_ascii, emit_xyz, lift_ply_ascii, parse_xyz, PlyInspection, XyzStats};
 pub use mesh_io::solids::{
     emit_step_solids, encode_glb_rich_solids, encode_glb_solids, encode_stl_solids,
-    skin_to_trimesh, NamedSkin, RichSolidPart,
+    skin_to_trimesh, skins, write_solids, NamedSkin, RichSolidPart, Stated, SOLID_FORMATS,
 };
 pub use mesh_io::stl::{encode_stl_binary, STL_HEADER_SIZE, STL_TRIANGLE_BYTES};
 pub use mesh_io::threemf::{emit_3mf_model, parse_3mf_model, ThreeMfModel};

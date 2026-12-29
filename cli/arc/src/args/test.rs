@@ -11,7 +11,6 @@ pub struct TestArgs {
     pub export_lean: Option<String>,
     pub strict_assumptions: bool,
     pub fea: bool,
-    pub steps: Option<usize>,
     pub clearance_mm: Option<f64>,
     pub max_bodies: Option<usize>,
 }
@@ -26,7 +25,6 @@ pub(crate) fn parse_test(args: &[String]) -> Result<Command, DriveError> {
         export_lean: None,
         strict_assumptions: false,
         fea: false,
-        steps: None,
         clearance_mm: None,
         max_bodies: None,
     };
@@ -56,8 +54,6 @@ pub(crate) fn parse_test(args: &[String]) -> Result<Command, DriveError> {
             t.filter = Some(value(&mut i)?);
         } else if flag == "--export-lean" {
             t.export_lean = Some(value(&mut i)?);
-        } else if flag == "--steps" {
-            t.steps = Some(parse_usize_flag("--steps", &value(&mut i)?)?);
         } else if flag == "--clearance-mm" {
             t.clearance_mm = Some(parse_nonneg_f64("--clearance-mm", &value(&mut i)?)?);
         } else if flag == "--max-bodies" {

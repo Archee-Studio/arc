@@ -157,7 +157,7 @@ fn verb_flag_takes_value(verb: &str, arg: &str) -> bool {
         ),
         "test" | "t" => matches!(
             arg,
-            "--seed" | "--replay" | "--filter" | "--export-lean" | "--steps" | "--clearance-mm"
+            "--seed" | "--replay" | "--filter" | "--export-lean" | "--clearance-mm"
                 | "--max-bodies"
         ),
         "import" => matches!(arg, "-o" | "--out"),

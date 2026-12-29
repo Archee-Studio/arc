@@ -194,7 +194,7 @@ fn skin_to_trimesh_shares_vertices_and_encodes_rich_solids() -> Result<(), Strin
         return Err(format!("missing rich solid metadata in {json}"));
     }
 
-    let plain_glb = encode_glb_solids(&[("gearbox.cube".to_owned(), skin)])
+    let plain_glb = encode_glb_solids(&[("gearbox.cube".to_owned(), skin)], &|_| None)
         .map_err(|err| err.to_string())?;
     let plain_json = extract_json(&plain_glb)?;
     if plain_json.contains("_ARC_STRESS") || plain_json.contains("_ARC_QUALITY") {

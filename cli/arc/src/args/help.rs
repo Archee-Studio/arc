@@ -47,7 +47,7 @@ pub fn help_verb(verb: &str) -> &'static str {
         "test" | "t" => concat!(
             "Usage: arc test [PATH...] [--filter STR] [--seed N] [--replay TOKEN] [-x]\n",
             "       [--export-lean DIR] [--strict-assumptions]\n",
-            "       [--fea] [--steps N] [--clearance-mm X] [--max-bodies N]\n",
+            "       [--fea] [--clearance-mm X] [--max-bodies N]\n",
             "Clash, assembly-order, and motion checks run when one file is named, or with a flag from the last line.\n",
         ),
         "build" | "b" => concat!(

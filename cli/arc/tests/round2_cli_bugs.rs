@@ -148,7 +148,7 @@ fn manifest_matching_ignores_partial_suffix_filenames() {
 #[test]
 fn export_in_place_ignores_dots_in_parent_directory() {
     let mut fs = MemFs::new();
-    let src = "pub part P() {\n    let d = 10 mm\n}\n";
+    let src = "use std.mcad.shape.{cylinder}\n\npub part P() {\n    pin = cylinder(10 mm, 30 mm)\n}\n";
     assert!(fs.write_atomic("dir.v1/model", src.as_bytes()).is_ok());
 
     let res = run_cli(&args(&["build", "dir.v1/model", "--into", "dir.v1/model"]), &mut fs);

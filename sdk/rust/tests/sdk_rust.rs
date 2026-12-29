@@ -116,10 +116,6 @@ fn check_example_pipeline(name: &str, source: &str, expect_strict_clean: bool) -
     let views = [
         EmitView::Ir,
         EmitView::Bom,
-        EmitView::Glb,
-        EmitView::Svg,
-        EmitView::Dxf,
-        EmitView::Step,
     ];
     let emitted_a = client_a
         .emit(name, source, "out", &views)
@@ -137,8 +133,8 @@ fn check_example_pipeline(name: &str, source: &str, expect_strict_clean: bool) -
         "emitted artifacts and BLAKE3 digests must be deterministic",
     )?;
     ensure(
-        emitted_a.artifacts.len() == 8,
-        "expected ir (2), bom (2), glb, svg, dxf, step artifacts",
+        emitted_a.artifacts.len() == 4,
+        "expected ir (2) and bom (2) artifacts",
     )?;
     for view in views {
         ensure(

@@ -16,7 +16,6 @@ mod solid;
 
 use solid::{Tally, SolidOpts, check_geometry};
 
-const DEFAULT_STEPS: usize = 37;
 
 struct TestRow {
     file: String,
@@ -143,7 +142,6 @@ impl Run {
     fn run_geometry(&mut self, fs: &dyn Fs, file: &str, args: &TestArgs, global: &GlobalOpts) {
         let opts = SolidOpts {
             fea: args.fea,
-            steps: args.steps.unwrap_or(DEFAULT_STEPS),
             clearance_mm: args.clearance_mm.unwrap_or(0.0),
             max_bodies: args.max_bodies,
         };
@@ -168,7 +166,7 @@ fn geometry_targets(
     files: &[String],
     args: &TestArgs,
 ) -> Result<Vec<String>, DriveError> {
-    let asked = args.fea || args.steps.is_some() || args.clearance_mm.is_some() || args.max_bodies.is_some();
+    let asked = args.fea || args.clearance_mm.is_some() || args.max_bodies.is_some();
     Ok(match files {
         [only] => vec![only.clone()],
         _ if !asked => Vec::new(),

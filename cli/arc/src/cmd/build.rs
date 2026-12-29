@@ -5,11 +5,7 @@ use arc_compiler::lint::{LintConfig, lint_named_file};
 use arc_sys::io::Severity;
 use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, SolvedParam, ViewKind};
 use arc_compiler::link::{WorkspacePolicy, link_units};
-use arc_cad::mcad::{
-    dummy_box_solid_with_extent, emit_3mf_model, emit_iges, emit_ply_ascii, emit_step_solid,
-    encode_obj, encode_stl_binary,
-};
-use arc_kernel::mesh::TessOptions;
+use arc_cad::mcad::SOLID_FORMATS;
 use arc_compiler::solve::{Equation, EquationSystem, SolveExpr, solve_system};
 use arc_sys::fs::Fs;
 use arc_kernel::units::Dims;
@@ -96,7 +92,6 @@ pub fn cmd_build_args(
 fn canonical_target(raw: &str) -> String {
     match raw.to_ascii_lowercase().as_str() {
         "stp" => "step".to_owned(),
-        "igs" => "iges".to_owned(),
         other => other.to_owned(),
     }
 }
@@ -183,7 +178,7 @@ pub fn cmd_build(
     let registry = EmitRegistry::with_builtins();
     let mut core_views = Vec::new();
     let mut dossier_targets = Vec::new();
-    let mut extra_targets = Vec::new();
+    let mut solid_targets = Vec::new();
     let mut sheets = Vec::new();
 
     for target in emit_list {
@@ -193,9 +188,7 @@ pub fn cmd_build(
             "dossier" | "doc" => core_views.push(ViewKind::Doc),
             "wat" | "wasm" => core_views.push(ViewKind::Wasm),
             "typst" | "latex" => dossier_targets.push(target.as_str()),
-            "stl" | "obj" | "glb" | "step" | "iges" | "3mf" | "ply" => {
-                extra_targets.push(target.as_str());
-            }
+            other if SOLID_FORMATS.contains(&other) => solid_targets.push(other),
             other if is_sheet_target(other) => sheets.push(other),
             other => {
                 return Err(DriveError::Usage(format!(
@@ -204,6 +197,12 @@ pub fn cmd_build(
             }
         }
     }
+
+    let solids = if solid_targets.is_empty() {
+        None
+    } else {
+        Some(crate::sheet::Solids::load(fs, &file)?)
+    };
 
     if !core_views.is_empty() {
         let set = registry.emit_views(&core_views, &emit_input)?;
@@ -296,48 +295,9 @@ pub fn cmd_build(
         }
     }
 
-    if !extra_targets.is_empty() && arc_paper::drawable(&source) {
-        let model = crate::sheet::load(fs, &file)?;
-        for kind in extra_targets.drain(..) {
-            record(fs, &format!("{pkg}.{kind}"), &crate::sheet::solid(&model, &pkg, kind)?)?;
-        }
-    }
-
-    if !extra_targets.is_empty() {
-        let (arena, solid_id, mesh) = dummy_box_solid_with_extent(&pkg, solved_len)?;
-
-        for target in extra_targets {
-            match target {
-                "stl" => {
-                    let data = encode_stl_binary(&pkg, &mesh)?;
-                    record(fs, &format!("{pkg}.stl"), &data)?;
-                }
-                "obj" => {
-                    let data = encode_obj(&pkg, &mesh)?;
-                    record(fs, &format!("{pkg}.obj"), data.as_bytes())?;
-                }
-                "glb" => {
-                    let data = crate::scene::emit_glb_from_source(&pkg, &file, &source, &mesh)?;
-                    record(fs, &format!("{pkg}.glb"), &data)?;
-                }
-                "step" => {
-                    let step = emit_step_solid(&pkg, &arena, solid_id, TessOptions::default())?;
-                    record(fs, &format!("{pkg}.step"), step.as_bytes())?;
-                }
-                "iges" => {
-                    let iges = emit_iges(&pkg, &arena, solid_id)?;
-                    record(fs, &format!("{pkg}.igs"), iges.as_bytes())?;
-                }
-                "3mf" => {
-                    let m = emit_3mf_model(&pkg, &mesh)?;
-                    record(fs, &format!("{pkg}.3mf"), m.as_bytes())?;
-                }
-                "ply" => {
-                    let ply = emit_ply_ascii(&mesh)?;
-                    record(fs, &format!("{pkg}.ply"), ply.as_bytes())?;
-                }
-                _ => {}
-            }
+    if let Some(solids) = solids {
+        for kind in solid_targets {
+            record(fs, &format!("{pkg}.{kind}"), &solids.write(&pkg, kind)?)?;
         }
     }
 

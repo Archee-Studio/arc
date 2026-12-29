@@ -1,153 +1,128 @@
+use std::collections::BTreeSet;
+
+use arc_cad::mcad::{SOLID_FORMATS, validate_glb};
 use arc_cli::{EXIT_FAIL, EXIT_OK, run_cli};
-use arc_cad::mcad::{GLB_CHUNK_HEADER_SIZE, GLB_CHUNK_JSON, GLB_HEADER_SIZE, validate_glb};
 use arc_sys::fs::{Fs, MemFs};
+
+const BRACKET: &str = r#"use std.mcad.shape.{block}
+
+pub part Bracket() {
+    material = "Al6061-T6"
+    base = block(120 mm, 40 mm, 20 mm)
+}
+"#;
+
+const SPINDLE: &str = r#"use std.mcad.shape.{cylinder}
+
+pub part Spindle() {
+    material = "C45"
+    body = cylinder(30 mm, 90 mm)
+}
+"#;
+
+const NO_SOLID: &str = r#"pub part ReliefValve(p: Pressure = 10 MPa per given("spec")) {
+    require p > 0 MPa, "positive"
+}
+"#;
 
 fn args(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| (*s).to_owned()).collect()
 }
 
-fn glb_json_chunk(bytes: &[u8]) -> String {
-    let len_bytes: [u8; 4] = bytes
-        .get(GLB_HEADER_SIZE..GLB_HEADER_SIZE + 4)
-        .and_then(|s| s.try_into().ok())
-        .unwrap_or([0, 0, 0, 0]);
-    let chunk_type_bytes: [u8; 4] = bytes
-        .get(GLB_HEADER_SIZE + 4..GLB_HEADER_SIZE + GLB_CHUNK_HEADER_SIZE)
-        .and_then(|s| s.try_into().ok())
-        .unwrap_or([0, 0, 0, 0]);
-    let chunk_len = u32::from_le_bytes(len_bytes);
-    let chunk_type = u32::from_le_bytes(chunk_type_bytes);
-    assert_eq!(chunk_type, GLB_CHUNK_JSON);
-    let start = GLB_HEADER_SIZE + GLB_CHUNK_HEADER_SIZE;
-    let end = start.saturating_add(usize::try_from(chunk_len).unwrap_or(0));
-    String::from_utf8_lossy(bytes.get(start..end).unwrap_or(&[])).into_owned()
-}
-
-const CRANK_ROD_PISTON_CLASH: &str = r#"pub part SliderCrank() {
-    let crank_radius = 45 mm
-    let rod_length = 150 mm
-    let block_body = extrude(profile: [[100, 60], [170, 60], [170, 120], [100, 120]] mm, height: 60 mm, material: "GX15", finish: "cast")
-    let crank_body = revolve(profile: [[0, 0], [45, 0], [45, 24], [0, 24]] mm, axis: [0, 0, 1], angle: 360 deg, material: "C45", finish: "machined")
-    let piston_body = revolve(profile: [[0, 0], [20, 0], [20, 40], [0, 40]] mm, axis: [0, 1, 0], angle: 360 deg, at: [135, 0, 30] mm, material: "C45", finish: "ground")
-    join crank on block#main_journal {
-        kind = "revolute"
-        axis = [0, 0, 1]
-        range = [0 deg, 360 deg]
-        torque_limit = 180 Nm
+fn shop() -> MemFs {
+    let mut fs = MemFs::new();
+    for (name, source) in [
+        ("bracket.arcl", BRACKET),
+        ("spindle.arcl", SPINDLE),
+        ("valve.arcl", NO_SOLID),
+    ] {
+        assert!(fs.write_atomic(name, source.as_bytes()).is_ok());
     }
-    join rod on crank#pin_journal {
-        kind = "revolute"
-        axis = [0, 0, 1]
-        range = [-30 deg, 30 deg]
-    }
-    join piston on block#bore {
-        kind = "prismatic"
-        axis = [0, 1, 0]
-        range = [0, 90] mm
-    }
-    require true, "valid"
+    fs
 }
-"#;
-
-const CLEAR_BRACKET: &str = r#"pub part Bracket() {
-    let base_body = extrude(profile: [[0, 0], [120, 0], [120, 40], [0, 40]] mm, height: 20 mm, material: "Al6061-T6", finish: "anodized")
-    require true, "valid"
-}
-"#;
-
-const MINIMAL_PART: &str = r#"pub part MinimalValve(p: Pressure = 10 MPa per given("spec")) {
-    require p > 0 MPa, "positive"
-}
-"#;
 
 #[test]
-fn build_emit_glb_contains_pbr_materials_clips_and_extras() {
-    let mut fs = MemFs::new();
-    fs.write_atomic("crank.arcl", CRANK_ROD_PISTON_CLASH.as_bytes())
-        .unwrap_or(());
+fn two_designs_give_two_files_in_every_solid_format() {
+    let mut fs = shop();
+    let list = SOLID_FORMATS.join(",");
+    for name in ["bracket", "spindle"] {
+        let file = format!("{name}.arcl");
+        let out = run_cli(&args(&["build", &file, "--emit", &list, "-o", "out"]), &mut fs);
+        assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
+    }
+    for format in SOLID_FORMATS {
+        let read = |name: &str| fs.read(&format!("out/{name}.{format}")).unwrap_or_default();
+        let (bracket, spindle) = (read("bracket"), read("spindle"));
+        assert!(!bracket.is_empty() && !spindle.is_empty(), "{format} is empty");
+        let shape = |bytes: &[u8]| {
+            let text = String::from_utf8_lossy(bytes).replace("spindle", "bracket");
+            text.lines().map(str::to_owned).collect::<BTreeSet<_>>()
+        };
+        assert_ne!(shape(&bracket), shape(&spindle), "{format} does not follow the design");
+        let into = format!("one.{format}");
+        let out = run_cli(&args(&["build", "bracket.arcl", "--into", &into]), &mut fs);
+        assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
+        assert_eq!(fs.read(&into).unwrap_or_default(), bracket, "{format}");
+    }
+    let glb = fs.read("out/bracket.glb").unwrap_or_default();
+    assert!(validate_glb(&glb).is_ok());
+    let text = String::from_utf8_lossy(&glb);
+    assert!(text.contains("Al6061-T6"), "the material is the stated one");
+}
 
-    let out = run_cli(
-        &args(&["build", "crank.arcl", "--emit", "glb", "-o", "out"]),
-        &mut fs,
-    );
+#[test]
+fn a_design_with_no_solid_says_so_and_writes_nothing() {
+    let mut fs = shop();
+    for format in SOLID_FORMATS {
+        let list = format!("bom,{format}");
+        let into = format!("valve.{format}");
+        for call in [
+            args(&["build", "valve.arcl", "--emit", &list, "-o", "out"]),
+            args(&["build", "valve.arcl", "--into", &into]),
+        ] {
+            let out = run_cli(&call, &mut fs);
+            assert_eq!(out.exit_code, EXIT_FAIL, "stdout: {}", out.stdout);
+            assert!(out.stderr.contains("has no solid"), "{}", out.stderr);
+        }
+        assert!(!fs.exists(&into).unwrap_or(true));
+        assert!(!fs.exists(&format!("out/valve.{format}")).unwrap_or(true));
+    }
+    assert!(!fs.exists("out/bom.csv").unwrap_or(true));
+}
+
+#[test]
+fn formats_without_a_writer_are_refused() {
+    let mut fs = shop();
+    for format in ["iges", "3mf"] {
+        let into = format!("bracket.{format}");
+        for call in [
+            args(&["build", "bracket.arcl", "--emit", format, "-o", "out"]),
+            args(&["build", "bracket.arcl", "--into", &into]),
+        ] {
+            let out = run_cli(&call, &mut fs);
+            assert_ne!(out.exit_code, EXIT_OK, "stdout: {}", out.stdout);
+            assert!(out.stderr.contains("unsupported"), "{}", out.stderr);
+        }
+    }
+}
+
+#[test]
+fn clash_reads_the_solids_of_the_machine() {
+    let mut fs = shop();
+    let out = run_cli(&args(&["test", "bracket.arcl"]), &mut fs);
     assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
-    let glb_bytes = fs.read("out/crank.glb").unwrap_or_default();
-    let summary = validate_glb(&glb_bytes);
-    assert!(summary.is_ok(), "invalid GLB: {summary:?}");
-
-    let json = glb_json_chunk(&glb_bytes);
-    assert!(json.contains("\"pbrMetallicRoughness\""), "{json}");
-    assert!(json.contains("\"GX15\""), "{json}");
-    assert!(json.contains("\"C45\""), "{json}");
-    assert!(json.contains("\"as_cast\""), "{json}");
-    assert!(json.contains("\"machined\""), "{json}");
-    assert!(json.contains("\"name\":\"motion\""), "{json}");
-    assert!(json.contains("\"name\":\"explode\""), "{json}");
-    assert!(json.contains("\"topo_id\":"), "{json}");
-    assert!(json.contains("\"source_file\":\"crank.arcl\""), "{json}");
-    assert!(json.contains("\"source_line\":"), "{json}");
-}
-
-#[test]
-fn build_emit_glb_fallback_on_minimal_part() {
-    let mut fs = MemFs::new();
-    fs.write_atomic("valve.arcl", MINIMAL_PART.as_bytes())
-        .unwrap_or(());
-
-    let out = run_cli(
-        &args(&["build", "valve.arcl", "--emit", "glb", "-o", "out"]),
-        &mut fs,
-    );
-    assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
-    let glb_bytes = fs.read("out/valve.glb").unwrap_or_default();
-    assert!(validate_glb(&glb_bytes).is_ok());
-
-    let json = glb_json_chunk(&glb_bytes);
-    assert!(json.contains("\"pbrMetallicRoughness\""), "{json}");
-    assert!(json.contains("\"name\":\"explode\""), "{json}");
-    assert!(json.contains("\"name\":\"motion\""), "{json}");
-    assert!(json.contains("\"topo_id\":"), "{json}");
-    assert!(json.contains("\"source_file\":\"valve.arcl\""), "{json}");
-}
-
-#[test]
-fn verify_detects_swept_motion_clash_and_reports_exact_angle() {
-    let mut fs = MemFs::new();
-    fs.write_atomic("crank.arcl", CRANK_ROD_PISTON_CLASH.as_bytes())
-        .unwrap_or(());
-
-    let human = run_cli(&args(&["test", "crank.arcl", "--steps", "37"]), &mut fs);
-    assert_eq!(human.exit_code, EXIT_FAIL, "stdout: {}", human.stdout);
-    assert!(human.stdout.contains("clash: 0 interference(s)"), "{}", human.stdout);
-    assert!(human.stdout.contains("MOTION_CLASH"), "{}", human.stdout);
-    assert!(human.stdout.contains("deg"), "{}", human.stdout);
-    assert!(human.stdout.contains("piston_body"), "{}", human.stdout);
-    assert!(human.stdout.contains("block_body"), "{}", human.stdout);
-    assert!(
-        human.stdout.contains("with 70 directions"),
-        "{}",
-        human.stdout
-    );
-
-    let json = run_cli(
-        &args(&["test", "crank.arcl", "--steps", "37", "--json"]),
-        &mut fs,
-    );
-    assert_eq!(json.exit_code, EXIT_FAIL, "stdout: {}", json.stdout);
-    assert!(json.stdout.contains("\"clashes\":[]"), "{}", json.stdout);
-    assert!(json.stdout.contains("\"angle_deg\":"), "{}", json.stdout);
-    assert!(json.stdout.contains("\"disclosure\":"), "{}", json.stdout);
-    assert!(json.stdout.contains("70 directions"), "{}", json.stdout);
+    assert!(out.stdout.contains("1 solid body(s)"), "{}", out.stdout);
+    assert!(out.stdout.contains("clash: 0 interference(s)"), "{}", out.stdout);
+    assert!(out.stdout.contains("motion: not run"), "{}", out.stdout);
 }
 
 #[test]
 fn verify_fea_says_not_run_and_why() {
-    let mut fs = MemFs::new();
-    for (name, source, why) in [
-        ("bracket.arcl", CLEAR_BRACKET, "states no load and no support"),
-        ("valve.arcl", MINIMAL_PART, "no solid body"),
+    let mut fs = shop();
+    for (name, why) in [
+        ("bracket.arcl", "states no load and no support"),
+        ("valve.arcl", "no solid bodies"),
     ] {
-        fs.write_atomic(name, source.as_bytes()).unwrap_or(());
         let human = run_cli(&args(&["test", name, "--fea"]), &mut fs);
         let json = run_cli(&args(&["test", name, "--fea", "--json"]), &mut fs);
         assert!(human.stdout.contains("fea: not run"), "{}", human.stdout);
@@ -163,18 +138,10 @@ fn verify_fea_says_not_run_and_why() {
 
 #[test]
 fn verify_reports_not_run_for_model_without_solids() {
-    let mut fs = MemFs::new();
-    fs.write_atomic("valve.arcl", MINIMAL_PART.as_bytes())
-        .unwrap_or(());
-
+    let mut fs = shop();
     let human = run_cli(&args(&["test", "valve.arcl"]), &mut fs);
     assert_eq!(human.exit_code, EXIT_OK, "stderr: {}", human.stderr);
-    assert!(human.stdout.contains("clash: not run"), "{}", human.stdout);
-    assert!(human.stdout.contains("motion: not run"), "{}", human.stdout);
-    assert!(
-        human.stdout.contains("assembly_order: not run"),
-        "{}",
-        human.stdout
-    );
-    assert!(human.stdout.contains("fea: not run"), "{}", human.stdout);
+    for check in ["clash", "motion", "assembly_order", "fea"] {
+        assert!(human.stdout.contains(&format!("{check}: not run")), "{}", human.stdout);
+    }
 }

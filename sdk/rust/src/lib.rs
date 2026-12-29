@@ -9,8 +9,6 @@ pub mod drawing_pack;
 mod emit;
 pub mod engineering;
 mod error;
-mod glb_anim;
-mod glb_scene;
 mod inspect;
 mod session;
 mod types;

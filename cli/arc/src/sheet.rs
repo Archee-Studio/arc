@@ -1,4 +1,5 @@
-use arc_cad::mcad::{emit_step_solids, encode_stl_solids};
+use arc_cad::mcad::{NamedSkin, skins, write_solids};
+use arc_machine::Machine;
 use arc_paper::{Drawing, DrawingBackend, DrawingFormat, Model, model};
 use arc_sys::fs::Fs;
 
@@ -10,18 +11,27 @@ pub(crate) fn load(fs: &dyn Fs, file: &str) -> Result<Model, DriveError> {
     Ok(model(file, &read)?)
 }
 
-pub(crate) fn solid(model: &Model, name: &str, kind: &str) -> Result<Vec<u8>, DriveError> {
-    Ok(match kind {
-        "step" => emit_step_solids(name, &model.skins()?)?,
-        "stl" => encode_stl_solids(name, &model.skins()?)?,
-        "glb" => arc_playground::encode_model_glb(model)
-            .map_err(|err| DriveError::Io(err.to_string()))?,
-        other => {
-            return Err(DriveError::Usage(format!(
-                "`--emit {other}` is not made from a drawn design yet; use step, stl or glb"
-            )));
-        }
-    })
+pub(crate) fn machine(fs: &dyn Fs, file: &str) -> Result<Machine, DriveError> {
+    let read = |path: &str| read_utf8(fs, path).ok();
+    Ok(arc_machine::machine(file, &read, None)?)
+}
+
+pub(crate) struct Solids {
+    machine: Machine,
+    skins: Vec<NamedSkin>,
+}
+
+impl Solids {
+    pub(crate) fn load(fs: &dyn Fs, file: &str) -> Result<Self, DriveError> {
+        let machine = machine(fs, file)?;
+        let skins = skins(&machine.bodies)?;
+        Ok(Self { machine, skins })
+    }
+
+    pub(crate) fn write(&self, name: &str, kind: &str) -> Result<Vec<u8>, DriveError> {
+        let material = |path: &str| self.machine.design.root.stated(path, "material");
+        Ok(write_solids(kind, name, &self.skins, &material)?)
+    }
 }
 
 pub(crate) fn parse_backend(raw: Option<&str>) -> Result<DrawingBackend, DriveError> {

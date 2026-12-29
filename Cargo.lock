@@ -65,6 +65,7 @@ dependencies = [
  "arc-cad",
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-paper",
  "arc-playground",
  "arc-sdk",
@@ -155,6 +156,7 @@ dependencies = [
  "arc-cad",
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-paper",
  "arc-sys",
  "blake3",
@@ -167,6 +169,8 @@ version = "0.1.0"
 dependencies = [
  "arc-kernel",
  "arc-std",
+ "arc-sys",
+ "blake3",
  "thiserror",
 ]
 

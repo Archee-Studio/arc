@@ -1,10 +1,9 @@
 use std::fmt::Write as _;
 
 use arc_cad::mcad::{
-    CadFormat, FormatProbe, dummy_box_solid, emit_3mf_model, emit_iges, emit_ply_ascii,
-    emit_step_solid, lift_ply_ascii, lift_step, look_iges, look_step, parse_3mf_model, parse_xyz,
+    CadFormat, FormatProbe, SOLID_FORMATS, lift_ply_ascii, lift_step, look_iges, look_step,
+    parse_3mf_model, parse_xyz,
 };
-use arc_kernel::mesh::TessOptions;
 use arc_compiler::syntax::{ItemKind, OriginKind, Stmt, parse};
 use arc_sys::fs::Fs;
 
@@ -321,31 +320,23 @@ pub fn cmd_export(
     let backend = crate::sheet::parse_backend(drawing_backend)?;
     let source = read_utf8(fs, file)?;
     let pkg = pkg_name_from_path(file);
-    let ext = format_ext.trim_start_matches('.').to_ascii_lowercase();
+    let ext = match format_ext.trim_start_matches('.').to_ascii_lowercase().as_str() {
+        "stp" => "step".to_owned(),
+        other => other.to_owned(),
+    };
 
     let bytes = if ext == "svg" {
         render_focused_svg(fs, file, &source, focus)?.into_bytes()
     } else if arc_paper::DrawingFormat::parse_emit_target(&ext).is_some() || matches!(ext.as_str(), "pdf" | "png") {
         let drawing = crate::sheet::load(fs, file)?.draw();
         crate::sheet::encode_with_engine(&drawing, &ext, backend)?
-    } else if arc_paper::drawable(&source) && matches!(ext.as_str(), "step" | "stp" | "stl" | "glb") {
-        let canonical_ext = if ext == "stp" { "step" } else { ext.as_str() };
-        let model = crate::sheet::load(fs, file)?;
-        crate::sheet::solid(&model, &pkg, canonical_ext)?
+    } else if SOLID_FORMATS.contains(&ext.as_str()) {
+        crate::sheet::Solids::load(fs, file)?.write(&pkg, &ext)?
     } else {
-        let (arena, solid, mesh) = dummy_box_solid(&pkg)?;
-        let text = match ext.as_str() {
-            "step" | "stp" => emit_step_solid(&pkg, &arena, solid, TessOptions::default())?,
-            "igs" | "iges" => emit_iges(&pkg, &arena, solid)?,
-            "3mf" => emit_3mf_model(&pkg, &mesh)?,
-            "ply" => emit_ply_ascii(&mesh)?,
-            other => {
-                return Err(DriveError::Usage(format!(
-                    "unsupported `--into` format `{other}` (step|iges|3mf|ply|svg|dxf|dwg|pdf|png)"
-                )));
-            }
-        };
-        text.into_bytes()
+        return Err(DriveError::Usage(format!(
+            "unsupported `--into` format `{ext}` ({}|svg|dxf|dwg|pdf|png)",
+            SOLID_FORMATS.join("|")
+        )));
     };
     fs.write_atomic(dest, &bytes)?;
     let digest = blake3::hash(&bytes).to_hex().to_string();

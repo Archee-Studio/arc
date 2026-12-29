@@ -140,16 +140,14 @@ fn build_emits_into_memfs() {
     fs.write_atomic("housing.arcl", src.as_bytes()).unwrap_or(());
 
     let out = run_cli(
-        &args(&["build", "housing.arcl", "--emit", "ir,bom,dossier,wat,glb,step", "-o", "out"]),
+        &args(&["build", "housing.arcl", "--emit", "ir,bom,dossier,wat", "-o", "out"]),
         &mut fs,
     );
     assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
     assert!(out.stdout.contains("world_digest="));
-    assert!(fs.exists("out/housing.glb").unwrap_or(false));
     let sheet = run_cli(&args(&["build", "housing.arcl", "--emit", "svg", "-o", "out"]), &mut fs);
     assert_eq!(sheet.exit_code, EXIT_FAIL, "a part with no solid gets no sheet");
     assert!(!fs.exists("out/housing.svg").unwrap_or(true));
-    assert!(fs.exists("out/housing.step").unwrap_or(false));
 }
 
 #[test]
@@ -176,7 +174,9 @@ fn import_export_and_rewrite_flow() {
     let after = String::from_utf8(fs.read("seal.arcl").unwrap_or_default()).unwrap_or_default();
     assert!(after.contains("286-2:2010"));
 
-    let exp = run_cli(&args(&["build", "seal.arcl", "--into", "seal.step"]), &mut fs);
+    let ring = "use std.mcad.shape.{tube}\n\npub part Ring() {\n    body = tube(40 mm, 30 mm, 8 mm)\n}\n";
+    fs.write_atomic("ring.arcl", ring.as_bytes()).unwrap_or(());
+    let exp = run_cli(&args(&["build", "ring.arcl", "--into", "seal.step"]), &mut fs);
     assert_eq!(exp.exit_code, EXIT_OK, "stderr: {}", exp.stderr);
     assert!(fs.exists("seal.step").unwrap_or(false));
 
@@ -185,7 +185,9 @@ fn import_export_and_rewrite_flow() {
     assert!(imp_dry.stdout.contains("import --dry-run"));
     assert!(imp_dry.stdout.contains("step"));
 
-    let imp = run_cli(&args(&["import", "seal.step", "-o", "imported.arcl", "--report"]), &mut fs);
+    let ply = run_cli(&args(&["build", "ring.arcl", "--into", "ring.ply"]), &mut fs);
+    assert_eq!(ply.exit_code, EXIT_OK, "stderr: {}", ply.stderr);
+    let imp = run_cli(&args(&["import", "ring.ply", "-o", "imported.arcl", "--report"]), &mut fs);
     assert_eq!(imp.exit_code, EXIT_OK, "stderr: {}", imp.stderr);
     assert!(fs.exists("imported.arcl").unwrap_or(false));
 }
@@ -346,11 +348,11 @@ fn guides_json_escape_import_and_pkg() {
     assert_eq!(j.exit_code, EXIT_FAIL);
     assert!(j.stdout.contains("a\\\"b\\\\c\\nd.arcl"), "bad json escape: {}", j.stdout);
 
-    let seal = "pub part S() {\n    let d: Length = 10 mm per given(\"ok\")\n}\n";
+    let seal = "use std.mcad.shape.{tube}\n\npub part S() {\n    body = tube(10 mm, 6 mm, 4 mm)\n}\n";
     fs.write_atomic("my-part.arcl", seal.as_bytes()).unwrap_or(());
-    let exp = run_cli(&args(&["build", "my-part.arcl", "--emit", "STEP", "--into", "my-part.step"]), &mut fs);
+    let exp = run_cli(&args(&["build", "my-part.arcl", "--emit", "PLY", "--into", "my-part.ply"]), &mut fs);
     assert_eq!(exp.exit_code, EXIT_OK, "stderr: {}", exp.stderr);
-    let imp = run_cli(&args(&["import", "my-part.step", "-o", "my_part_in.arcl"]), &mut fs);
+    let imp = run_cli(&args(&["import", "my-part.ply", "-o", "my_part_in.arcl"]), &mut fs);
     assert_eq!(imp.exit_code, EXIT_OK, "stderr: {}", imp.stderr);
     let chk = run_cli(&args(&["check", "my_part_in.arcl"]), &mut fs);
     assert_eq!(chk.exit_code, EXIT_OK, "stderr: {}", chk.stderr);

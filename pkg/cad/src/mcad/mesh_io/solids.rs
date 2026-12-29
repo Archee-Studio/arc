@@ -1,17 +1,25 @@
 use arc_kernel::geom::{TopoId, Vec3};
-use arc_kernel::mesh::{brep, Skin, TriMesh};
+use arc_kernel::mesh::{brep, skin_of, Skin, TriMesh};
+use arc_kernel::solid::Body;
 
-use crate::mcad::error::{GltfError, StepError};
+use crate::mcad::error::{GltfError, McadError, StepError};
 use crate::mcad::glb::{
     encode_glb_rich_scene, encode_glb_scene, GlbExtraVal, GlbNodePart, RichGlbNodePart,
 };
 use crate::mcad::material::PbrMaterial;
+use crate::mcad::mesh_io::obj::encode_obj;
+use crate::mcad::mesh_io::scan::emit_ply_ascii;
 use crate::mcad::mesh_io::stl::encode_stl_binary;
 use crate::mcad::step::brep::step;
 
 const METRES: f64 = 1e-3;
 
+const UNSTATED: &str = "not stated";
+
+pub const SOLID_FORMATS: [&str; 5] = ["step", "stl", "obj", "ply", "glb"];
+
 pub type NamedSkin = (String, Skin);
+pub type Stated<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 #[derive(Debug, Clone)]
 pub struct RichSolidPart<'a> {
@@ -58,26 +66,54 @@ pub fn skin_to_trimesh(name: &str, skin: &Skin, scale: f64) -> Result<TriMesh, G
     Ok(out)
 }
 
-fn put(out: &mut TriMesh, name: &str, skin: &Skin, scale: f64) -> Result<(), GltfError> {
-    let topo = TopoId::derive(name, "solid", "").map_err(arc_kernel::mesh::MeshError::from)?;
-    for face in &skin.faces {
-        let mut corners = [0_u32; 3];
-        for (slot, index) in corners.iter_mut().zip(face) {
-            let Some(point) = skin.points.get(*index) else {
-                let Ok(idx_u32) = u32::try_from(*index) else {
-                    return Err(GltfError::IntegerOverflow { field: "skin.vertex_index" });
-                };
-                return Err(GltfError::IndexOutOfBounds {
-                    index: idx_u32,
-                    vertex_count: skin.points.len(),
-                });
-            };
-            let p = *point * scale;
-            *slot = out.push_vertex(Vec3::new(p.x, p.y, p.z))?;
+fn joined(parts: &[NamedSkin]) -> Result<TriMesh, GltfError> {
+    let mut out = TriMesh::default();
+    for (path, skin) in parts {
+        let part = skin_to_trimesh(path, skin, 1.0)?;
+        let base = u32::try_from(out.vertex_count())
+            .map_err(|_| GltfError::IntegerOverflow { field: "joined.vertex_index" })?;
+        out.xs.extend(part.xs);
+        out.ys.extend(part.ys);
+        out.zs.extend(part.zs);
+        for corners in part.indices {
+            let mut moved = [0_u32; 3];
+            for (slot, index) in moved.iter_mut().zip(corners) {
+                *slot = base
+                    .checked_add(index)
+                    .ok_or(GltfError::IntegerOverflow { field: "joined.vertex_index" })?;
+            }
+            out.indices.push(moved);
         }
-        out.push_triangle(corners, topo)?;
+        out.topo_tags.extend(part.topo_tags);
     }
-    Ok(())
+    Ok(out)
+}
+
+pub fn skins(bodies: &[Body]) -> Result<Vec<NamedSkin>, McadError> {
+    let made = bodies.iter().map(|body| {
+        let skin = skin_of(body).map_err(|why| McadError::Body {
+            part: body.path.clone(),
+            why: format!("{why:?}"),
+        })?;
+        Ok((body.path.clone(), skin))
+    });
+    made.collect()
+}
+
+pub fn write_solids(
+    format: &str,
+    name: &str,
+    parts: &[NamedSkin],
+    material: Stated<'_>,
+) -> Result<Vec<u8>, McadError> {
+    Ok(match format {
+        "step" => emit_step_solids(name, parts)?,
+        "stl" => encode_stl_solids(name, parts)?,
+        "obj" => encode_obj(name, &joined(parts)?)?.into_bytes(),
+        "ply" => emit_ply_ascii(&joined(parts)?)?.into_bytes(),
+        "glb" => encode_glb_solids(parts, material)?,
+        other => return Err(McadError::Format(other.to_owned())),
+    })
 }
 
 pub fn emit_step_solids(name: &str, parts: &[NamedSkin]) -> Result<Vec<u8>, StepError> {
@@ -86,14 +122,13 @@ pub fn emit_step_solids(name: &str, parts: &[NamedSkin]) -> Result<Vec<u8>, Step
 }
 
 pub fn encode_stl_solids(name: &str, parts: &[NamedSkin]) -> Result<Vec<u8>, GltfError> {
-    let mut mesh = TriMesh::default();
-    for (path, skin) in parts {
-        put(&mut mesh, path, skin, 1.0)?;
-    }
-    encode_stl_binary(name, &mesh)
+    encode_stl_binary(name, &joined(parts)?)
 }
 
-pub fn encode_glb_solids(parts: &[NamedSkin]) -> Result<Vec<u8>, GltfError> {
+pub fn encode_glb_solids(
+    parts: &[NamedSkin],
+    material: Stated<'_>,
+) -> Result<Vec<u8>, GltfError> {
     let meshes: Vec<(TriMesh, TopoId)> = parts
         .iter()
         .map(|(path, skin)| {
@@ -108,7 +143,10 @@ pub fn encode_glb_solids(parts: &[NamedSkin]) -> Result<Vec<u8>, GltfError> {
         .map(|((path, _), (mesh, topo))| GlbNodePart {
             name: path.clone(),
             mesh,
-            material: PbrMaterial::from_engineering_name("steel", None),
+            material: PbrMaterial::from_engineering_name(
+                material(path).as_deref().unwrap_or(UNSTATED),
+                None,
+            ),
             translation: [0.0; 3],
             rotation_xyzw: [0.0, 0.0, 0.0, 1.0],
             scale: [1.0; 3],

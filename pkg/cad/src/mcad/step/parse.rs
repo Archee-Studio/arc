@@ -117,7 +117,12 @@ pub(crate) fn parse_entity_ref(raw: &str) -> Option<u64> {
     digits.parse::<u64>().ok()
 }
 
+const COMPLEX_INSTANCE: &str = "COMPLEX_INSTANCE";
+
 fn parse_name_and_args(stmt: &str) -> Result<(String, String), StepError> {
+    if let Some(parts) = strip_parens(stmt) {
+        return Ok((COMPLEX_INSTANCE.to_owned(), parts.trim().to_owned()));
+    }
     let open = stmt
         .find('(')
         .ok_or_else(|| StepError::MalformedStep { reason: format!("missing '(' in {stmt}") })?;
