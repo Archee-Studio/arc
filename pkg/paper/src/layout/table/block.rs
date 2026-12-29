@@ -1,5 +1,7 @@
 mod mark;
 
+use std::sync::Arc;
+
 use arc_compiler::emit::BomLine;
 use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Shape, V3};
@@ -9,7 +11,7 @@ pub(crate) use crate::layout::table::block::mark::{
 };
 
 pub(crate) use crate::layout::order::Order;
-pub(crate) use crate::layout::sheet::Note;
+pub(crate) use crate::layout::sheet::{Note, View};
 pub(crate) use crate::project::view::sight::Glimpse;
 
 const PART: &str = "ARC_PART";
@@ -43,6 +45,30 @@ impl Tag {
         let seen = self.bodies.iter().filter_map(|body| tips.get(*body));
         let seen = seen.filter(|tip| !tip.spots.is_empty());
         seen.map(|tip| tip.area).fold(0.0, f64::max)
+    }
+}
+
+const FAINT: f64 = 2e-3;
+
+pub(crate) fn pointed(tags: &[Tag], views: &mut [View], bodies: &[Body]) {
+    for tag in tags {
+        for view in views.iter_mut().filter(|view| tag.area(&view.tips) < FAINT) {
+            for index in tag.bodies() {
+                let path = bodies.get(*index).map_or("", |body| body.path.as_str());
+                let path = path.split('#').next().unwrap_or("");
+                let own = |who: &Option<Arc<str>>| {
+                    who.as_deref().is_some_and(|who| {
+                        who.strip_prefix(path)
+                            .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
+                    })
+                };
+                if !view.owners.iter().any(own)
+                    && let Some(tip) = view.tips.get_mut(*index)
+                {
+                    tip.spots.clear();
+                }
+            }
+        }
     }
 }
 

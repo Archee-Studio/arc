@@ -1,3 +1,4 @@
+mod need;
 mod span;
 
 use std::f64::consts::TAU;
@@ -6,6 +7,7 @@ use arc_machine::Node;
 use arc_kernel::solid::{Body, Box3, Pose, V3};
 
 use crate::layout::deal::span::{NEAR, dedup, noted, on};
+pub(crate) use crate::layout::deal::need::needed;
 pub(crate) use crate::layout::deal::span::{same_axial_span, uncovered, whole};
 
 pub(crate) use crate::ink::flat::{Box2, P2, Path2, bounds};
@@ -250,6 +252,16 @@ fn cuts(view: &View) -> bool {
     view.planes.iter().any(|(_, around)| around.is_none())
 }
 
+fn fitter(view: &View, size: &Size) -> bool {
+    match size {
+        Size::Span { a, b, cut: false, .. } => {
+            view.cell.1 != 0 && (*b - *a).unit().dot(view.camera.up).abs() > 0.999
+        }
+        Size::Round { own: true, .. } => cuts(view),
+        _ => false,
+    }
+}
+
 fn named(size: &Size) -> String {
     let (Size::Span { label, .. }
     | Size::Round { label, .. }
@@ -418,7 +430,10 @@ pub(crate) fn hand_out(
             })
             .filter(|(score, _)| *score > 0)
             .map(|(score, view)| {
-                let held = body.map_or(2, |body| lands(view, &size, body));
+                let held = body.map_or_else(
+                    || 1 + u8::from(fitter(view, &size)),
+                    |body| lands(view, &size, body),
+                );
                 (held, score, view)
             })
             .reduce(|a, b| if (b.0, b.1) > (a.0, a.1) { b } else { a });

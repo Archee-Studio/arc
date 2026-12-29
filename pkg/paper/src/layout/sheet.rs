@@ -277,13 +277,9 @@ fn lay(
         if only.is_none() {
             let axles = axle::axles(bodies);
             let tails = mate::tails(&design.root, bodies, &axles, &written);
-            sizes.extend(mount::sizes(
-                bodies,
-                &axles,
-                tails,
-                (reach, &sizes),
-                &written,
-            ));
+            let ends: Vec<_> = tails.iter().map(|tail| (tail.from, tail.to)).collect();
+            let found = mount::sizes(bodies, &axles, tails, (reach, &sizes), &written);
+            sizes.extend(deal::needed(found, &ends, &reach));
         }
     }
     let (marks, wrong) = read(&design.root, bodies.len());
@@ -338,6 +334,7 @@ fn lay(
     View::own_all(&mut views, &design.root, bodies);
     let tags = block::joined(tags, &mut order, bodies);
     unshown::blind(&tags, &mut views, bodies);
+    block::pointed(&tags, &mut views, bodies);
     let mut ranks: Vec<usize> = (0..views.len()).collect();
     ranks.sort_by_key(|i| views.get(*i).map(|v| v.cell != (0, 0)));
     let seats: Vec<_> = ranks

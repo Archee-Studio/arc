@@ -33,6 +33,7 @@ pub(crate) use crate::layout::marks::feature::few;
 pub(crate) use crate::layout::marks::form::{Form, filled};
 pub(crate) use crate::layout::marks::measure::{Base, Role, Size, measure, reach, round_the_axis};
 pub(crate) use crate::layout::marks::pick::Input;
+pub(crate) use crate::layout::marks::place::bore::clear as opened;
 pub(crate) use crate::layout::marks::place::{Frame, annotate, annotate_assembly, crosses, shows};
 pub(crate) use crate::layout::marks::plate::Plate;
 pub(crate) use crate::layout::marks::say::Written;

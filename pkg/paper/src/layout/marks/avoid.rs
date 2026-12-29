@@ -9,7 +9,7 @@ pub(crate) use crate::ink::flat::{Box2, Ink, P2};
 pub(crate) use crate::ink::norm::ROW_LEAST;
 pub(crate) use crate::ink::paper::{ARROW, Dim, Item, TEXT, wide};
 use crate::layout::marks::lane::Side;
-use crate::layout::marks::place::{LOCAL, only_side, outer_span};
+use crate::layout::marks::place::{LOCAL, inside, only_side, outer_span};
 
 type Move = (usize, P2, f64, f64);
 
@@ -261,6 +261,9 @@ pub(crate) fn shifts(dim: &Dim, room: (Box2, f64)) -> Vec<(f64, Dim)> {
         }
         own
     };
+    if dim.bare && dim.spot.is_some() {
+        return Vec::new();
+    }
     if dim.spot.is_some() {
         let each = (1..=20_u32).flat_map(|step| [2.0, -2.0].map(|by| by * f64::from(step)));
         return each.map(|by| (by.abs(), moved(by))).collect();
@@ -509,6 +512,7 @@ pub(crate) fn avoid(
     moves: &[Move],
     others: &[Item],
     (area, pitch): (Box2, f64),
+    outer: bool,
 ) {
     let mut page = Page::default();
     for item in others {
@@ -545,11 +549,12 @@ pub(crate) fn avoid(
                 .iter()
                 .find(|(known, ..)| *known == index_pos)
                 .map(|(_, way, at, long)| (*way, *at, *long));
+            let kept = |cand: &Dim| !outer || inside(&dim, area) || !inside(cand, area);
             let near = choices(&dim, way).into_iter().map(|dim| (0.0, dim));
             let mut best_cost = now;
             let mut best_dim: Option<Dim> = None;
             for (base, cand) in near.chain(rows(&dim, (area, pitch), Escape::SameSide)) {
-                if base >= best_cost - 1e-9 {
+                if base >= best_cost - 1e-9 || !kept(&cand) {
                     continue;
                 }
                 let found = base
@@ -572,7 +577,7 @@ pub(crate) fn avoid(
                     if matches!(mode, Escape::AnySide) && max_ext(&cand) >= 1.5 * pitch {
                         continue;
                     }
-                    if base >= best_cost - 1e-9 {
+                    if base >= best_cost - 1e-9 || !kept(&cand) {
                         continue;
                     }
                     let found = base

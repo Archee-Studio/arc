@@ -50,7 +50,7 @@ pub(crate) fn drawn(
         });
         shades.push(*rgb);
     }
-    let parts = strokes
+    let mut parts = strokes
         .iter()
         .zip(&view.owners)
         .filter_map(|(s, o)| Some((o.clone()?, s.path.clone())))
@@ -128,6 +128,7 @@ pub(crate) fn drawn(
     open(&mut items);
     crate::ink::merge::once(&mut items);
     clear::knockout(&mut items);
+    crate::layout::marks::opened(&mut items, &mut parts);
     let area = areas(&items);
     Cell {
         at: view.cell,

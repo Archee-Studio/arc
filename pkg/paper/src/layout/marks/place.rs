@@ -1,8 +1,9 @@
+pub(crate) mod bore;
 mod near;
 pub(crate) mod slot;
 mod trim;
 
-pub(crate) use crate::layout::marks::place::near::{LOCAL, only_side, outer_span};
+pub(crate) use crate::layout::marks::place::near::{LOCAL, crosses, inside, only_side, outer_span};
 use crate::layout::marks::place::trim::{in_hatch, met, spill, thread_label};
 
 use std::f64::consts::FRAC_PI_2;
@@ -55,10 +56,6 @@ impl Frame {
         let low = self.flat(b.low);
         Box2::around(b.corners().map(|p| self.flat(p))).unwrap_or(Box2 { low, high: low })
     }
-}
-
-pub(crate) fn crosses(size: &Size, x: f64) -> bool {
-    matches!(size, Size::Span { around, .. } if around.low.x < x && around.high.x > x)
 }
 
 pub(crate) fn shows(size: &Size, camera: &Camera, view: &str) -> u8 {
@@ -160,7 +157,7 @@ impl Board<'_> {
             let only = forced.or_else(|| near::linear_side((a, b), around, self.area, NEAR));
             let mut local = near::choices((a, b), around, self.area, self.row, label, value);
             if let Some(side) = forced {
-                local.retain(|choice| choice.side == side);
+                local.retain(|choice| stated && choice.side == side);
             }
             for choice in &mut local {
                 crate::ink::anchor::pin_dim(&mut choice.dim, &self.spots, around, (a, b));
@@ -289,7 +286,7 @@ impl Board<'_> {
         });
         if let Some(mut choice) = picked {
             near::slide_for(&mut choice.dim, steer);
-            if !near::inside(&choice.dim, area) {
+            if !inside(&choice.dim, area) {
                 self.lanes(choice.side).take(choice.index, low, room);
             }
             self.items.push(Item::Dim(choice.dim));
@@ -458,19 +455,6 @@ impl Board<'_> {
     }
 }
 
-fn within(own: Box2, area: Box2) -> Box2 {
-    let held = |p: P2| {
-        P2::new(
-            p.x.clamp(area.low.x, area.high.x),
-            p.y.clamp(area.low.y, area.high.y),
-        )
-    };
-    Box2 {
-        low: held(own.low),
-        high: held(own.high),
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scope {
     Part,
@@ -531,6 +515,10 @@ fn annotate_in(
     } else {
         sizes.to_vec()
     };
+    let mut seated: Vec<&Size> = Vec::new();
+    if scope == Scope::Assembly {
+        (seated, spans) = spans.iter().partition(|size| bore::seats(size, frame));
+    }
     let key = |size: &Size| match size {
         Size::Span { value, .. } => *value,
         Size::Round { value, .. } => -2.0 - 1.0 / (1.0 + value),
@@ -550,11 +538,14 @@ fn annotate_in(
                 ..
             } => {
                 let ends = (frame.flat(*a), frame.flat(*b));
+                let held = (scope == Scope::Assembly)
+                    .then(|| near::outward(ends, area, base.centres))
+                    .flatten();
                 board.linear(
                     ends,
-                    within(frame.boxed(around), area),
+                    near::within(frame.boxed(around), area),
                     label,
-                    (*value, base.stated, base.side),
+                    (*value, base.stated, base.side.or(held)),
                 );
             }
             Size::Angle { .. } => {}
@@ -568,13 +559,15 @@ fn annotate_in(
             }
         }
     }
-    avoid(&mut board.items, &board.moves, others, (area, row));
-    if scope == Scope::Assembly {
+    let asm = scope == Scope::Assembly;
+    avoid(&mut board.items, &board.moves, others, (area, row), asm);
+    if asm {
         trim::trim_spans(&mut board.items, &mut board.stated, area, frame.scale);
     }
     slot::anchor(&mut board.items, area, others);
     tidy(&mut board.items, others, (area, row));
     compact(&mut board.items, others, (area, row));
+    bore::lay(&seated, frame, &mut board.items, others);
     let bends = others.iter().filter_map(|item| match item {
         Item::Stroke(stroke) if stroke.ink == Ink::Center => Some(stroke.clone()),
         _ => None,

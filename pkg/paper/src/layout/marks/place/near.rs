@@ -2,6 +2,7 @@ use std::f64::consts::FRAC_PI_2;
 
 pub(crate) use crate::ink::flat::{Box2, P2};
 pub(crate) use crate::ink::paper::Dim;
+use crate::layout::marks::Size;
 use crate::layout::marks::lane::{Choice, Side, depth};
 
 pub(crate) const LOCAL: f64 = 25.0;
@@ -38,6 +39,23 @@ fn gaps(around: Box2, area: Box2, axis: Axis) -> (f64, f64, Side, Side) {
             Side::Before,
             Side::Beside,
         ),
+    }
+}
+
+pub(crate) fn crosses(size: &Size, x: f64) -> bool {
+    matches!(size, Size::Span { around, .. } if around.low.x < x && around.high.x > x)
+}
+
+pub(crate) fn within(own: Box2, area: Box2) -> Box2 {
+    let held = |p: P2| {
+        P2::new(
+            p.x.clamp(area.low.x, area.high.x),
+            p.y.clamp(area.low.y, area.high.y),
+        )
+    };
+    Box2 {
+        low: held(own.low),
+        high: held(own.high),
     }
 }
 
@@ -115,6 +133,25 @@ pub(crate) fn usual_side(
         (Side::Before, Side::Beside)
     } else {
         (Side::Beside, Side::Before)
+    }
+}
+
+pub(crate) fn outward(
+    ends: (P2, P2),
+    area: Box2,
+    centres: (bool, bool),
+) -> Option<crate::layout::rules::steer::Side> {
+    pub(crate) use crate::layout::rules::steer::Side as SteerSide;
+    let edge = |p: P2| match axis(ends) {
+        Some(Axis::Horizontal) => (p.y - area.low.y).min(area.high.y - p.y),
+        _ => (p.x - area.low.x).min(area.high.x - p.x),
+    };
+    if !centres.0 && !centres.1 && edge(ends.0) > 1.0 {
+        return None;
+    }
+    match axis(ends)? {
+        Axis::Horizontal => Some(SteerSide::Below),
+        Axis::Vertical => Some(SteerSide::Right),
     }
 }
 

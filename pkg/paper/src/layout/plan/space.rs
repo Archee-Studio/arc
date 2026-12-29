@@ -347,7 +347,7 @@ pub(crate) fn space_rows(items: &mut Vec<Item>, text: f64, room: Box2) {
             }
         }
         let now = cost(dim, &page);
-        if now <= 0.5 {
+        if now <= 0.5 || (dim.bare && dim.spot.is_some()) {
             continue;
         }
         let row = row_of(index, dim);
