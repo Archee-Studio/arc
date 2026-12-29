@@ -1,4 +1,4 @@
-use std.mcad.shape.{block, cylinder, cut}
+use std.mcad.shape.{block, cylinder}
 
 pub part Plug() {
     name = "Plug"

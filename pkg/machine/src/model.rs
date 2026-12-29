@@ -1,3 +1,4 @@
+mod bite;
 mod body;
 
 use std::collections::BTreeMap;

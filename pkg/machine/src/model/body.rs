@@ -1,6 +1,7 @@
 use arc_kernel::solid::{Body, FeatureKind, Leaf, Pose};
 
 use super::Node;
+use super::bite::bites;
 
 type BodyError = (String, String);
 
@@ -164,6 +165,13 @@ fn melt(bodies: &mut [Body], one: Loose, host: &str) -> Result<(), BodyError> {
     }
 }
 
+fn idle(cut: &Loose, host: &str) -> BodyError {
+    (
+        format!("`{}` removes nothing: it lies outside the metal of `{host}`", cut.path),
+        "check its place: a side such as `bottom` counts from the box around the host".to_owned(),
+    )
+}
+
 fn gather(node: &Node, pose: &Pose, tag: &str, out: &mut Vec<Body>) -> Result<(), BodyError> {
     let start = out.len();
     let mut metal = Metal::default();
@@ -186,17 +194,27 @@ fn gather(node: &Node, pose: &Pose, tag: &str, out: &mut Vec<Body>) -> Result<()
         }
     }
     let solid = !own.leaves.is_empty();
+    let (bare, metal) = if cuts.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        let bare = out.get(start..).unwrap_or_default().to_vec();
+        (bare, own.leaves.clone())
+    };
     for cut in cuts {
         let host = held(&node.path, &nodes, cut.host.as_deref());
         if host.is_none() && solid {
+            if !bites(&cut.leaves, &metal) {
+                return Err(idle(&cut, &node.path));
+            }
             own.leaves.extend(cut.leaves);
             continue;
         }
-        let mut hit = false;
-        for body in out.iter_mut().skip(start) {
+        let (mut hit, mut bit) = (false, false);
+        for (body, bare) in out.iter_mut().skip(start).zip(&bare) {
             if host.is_none_or(|host| under(&body.path, host) || under(host, &body.path)) {
                 body.leaves.extend(cut.leaves.iter().cloned());
                 hit = true;
+                bit = bit || bites(&cut.leaves, &bare.leaves);
             }
         }
         if !hit {
@@ -207,6 +225,9 @@ fn gather(node: &Node, pose: &Pose, tag: &str, out: &mut Vec<Body>) -> Result<()
                 ),
                 "join it on the shape it should cut".to_owned(),
             ));
+        }
+        if !bit {
+            return Err(idle(&cut, host.unwrap_or(&node.path)));
         }
     }
     if solid {

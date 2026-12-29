@@ -95,3 +95,16 @@ fn an_empty_list_of_places_places_none() -> Result<(), String> {
     assert_eq!((leaves(&bare, ".dowel"), leaves(&bare, ".base")), (0, 1));
     Ok(())
 }
+
+#[test]
+fn a_cut_that_removes_nothing_is_refused() -> Result<(), String> {
+    assert!(made("clamp.arcl", ("", "")).is_ok());
+    for miss in ["bottom = 45 mm", "bottom = 40 mm"] {
+        let said = made("clamp.arcl", ("bottom = 20 mm", miss)).err();
+        let said = said.unwrap_or_default();
+        assert!(said.contains("`clamp.split` removes nothing"), "{said}");
+    }
+    let inside = made("clamp.arcl", ("d: 12 mm", "d: 8 mm")).err();
+    assert!(inside.is_some_and(|said| said.contains("`clamp.ream` removes nothing")));
+    Ok(())
+}
