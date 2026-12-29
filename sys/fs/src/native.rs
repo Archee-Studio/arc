@@ -10,7 +10,7 @@ use crate::traits::Fs;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 const MAX_TEMP_ATTEMPTS: usize = 16;
-const MAX_RENAME_ATTEMPTS: u64 = 16;
+const MAX_RENAME_ATTEMPTS: u64 = 32;
 
 #[derive(Clone, Debug)]
 pub struct NativeFs {
@@ -156,7 +156,8 @@ impl Fs for NativeFs {
                 match fs::rename(&tmp, &target) {
                     Ok(()) => return Ok(()),
                     Err(err)
-                        if err.kind() == io::ErrorKind::PermissionDenied
+                        if (err.kind() == io::ErrorKind::PermissionDenied
+                            || matches!(err.raw_os_error(), Some(5 | 32 | 33)))
                             && attempt + 1 < MAX_RENAME_ATTEMPTS =>
                     {
                         std::thread::sleep(Duration::from_millis(attempt + 1));
