@@ -24,6 +24,7 @@ const RIMS: u32 = 8;
 const RIM: f64 = 0.03;
 const FAR: f64 = 1e4;
 const SHAVED: f64 = 0.02;
+const LOOSE: f64 = 0.8;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Piece {
@@ -563,11 +564,23 @@ pub(crate) fn cover(
             path,
         }));
     }
-    for (piece, active) in pieces.iter().zip(&active_sets) {
-        let solid =
-            |p: P2| !mask::covers(&piece.masks, p) && solid_at(piece, camera, (bodies, active), p);
+    let areas: Vec<Option<Box2>> = bodies
+        .iter()
+        .map(|body| Box2::around(body.bounds()?.corners().map(|p| camera.flat(p))))
+        .collect();
+    for (index, (piece, active)) in pieces.iter().zip(&active_sets).enumerate() {
+        let others: Vec<(&Piece, &Vec<bool>)> = pieces
+            .iter()
+            .zip(&active_sets)
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .map(|(_, pair)| pair)
+            .collect();
+        let solid = |p: P2| unmask::changes(piece, active, &others, camera, (bodies, &areas), p);
         for path in piece.break_paths() {
-            let parts = clipped(&path, &solid).into_iter();
+            let parts = clipped(&path, &solid)
+                .into_iter()
+                .filter(|part| part.length() * scale > LOOSE);
             out.strokes.extend(parts.map(|path| Stroke {
                 ink: Ink::Thin,
                 path,

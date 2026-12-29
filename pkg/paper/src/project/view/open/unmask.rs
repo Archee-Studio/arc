@@ -177,6 +177,51 @@ pub(crate) fn in_front(
     })
 }
 
+pub(crate) fn changes(
+    piece: &Piece,
+    active: &[bool],
+    others: &[(&Piece, &Vec<bool>)],
+    camera: &Camera,
+    (bodies, areas): (&[Body], &[Option<Box2>]),
+    p: P2,
+) -> bool {
+    if piece.veiled(p) {
+        return false;
+    }
+    let from = camera.right * p.x + camera.up * p.y - camera.toward * FAR;
+    let depth = |plane: Plane| camera.toward.dot(plane.at) + FAR;
+    let around: Vec<&(&Piece, &Vec<bool>)> =
+        others.iter().filter(|(other, _)| other.holds(p)).collect();
+    let mut nearest: Option<(f64, usize, bool)> = None;
+    for (index, (body, area)) in bodies.iter().zip(areas).enumerate() {
+        if !area.is_some_and(|area| area.holds(p)) {
+            continue;
+        }
+        let limit = around
+            .iter()
+            .filter(|(_, open)| open.get(index) == Some(&true))
+            .filter_map(|(other, _)| other.plane.map(depth))
+            .fold(f64::INFINITY, f64::min);
+        let front = body
+            .spans(from, camera.toward)
+            .into_iter()
+            .filter(|(low, _)| *low < limit)
+            .map(|(_, high)| high.min(limit))
+            .fold(f64::NEG_INFINITY, f64::max);
+        if front.is_finite() && nearest.is_none_or(|(known, ..)| front > known) {
+            nearest = Some((front, index, front >= limit));
+        }
+    }
+    let Some((front, index, already)) = nearest else {
+        return false;
+    };
+    let own = active.get(index) == Some(&true);
+    piece.plane.map_or(own, |plane| {
+        let cut = depth(plane);
+        own && (front > cut + SHAVED || (!already && front > cut - SHAVED))
+    })
+}
+
 pub(crate) fn on_plane_solid(
     bodies: &[Body],
     active: &[bool],

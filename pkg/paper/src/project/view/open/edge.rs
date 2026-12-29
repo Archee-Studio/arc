@@ -13,17 +13,13 @@ const BEND: u32 = 96;
 const SAMPLES: u32 = 96;
 const BISECT_ITERS: u32 = 16;
 const OUTSIDE_NUDGE: f64 = 0.05;
-const AMP_PAPER_MIN: f64 = 0.45;
-const AMP_PAPER_MAX: f64 = 1.50;
-const AMP_RATIO: f64 = 0.035;
+const AMP_PAPER_MIN: f64 = 0.35;
+const AMP_PAPER_MAX: f64 = 2.5;
+const AMP_RATIO: f64 = 0.05;
 const WAVE_MIN_PAPER_LEN: f64 = 1.6;
 const MIN_BREAK_PAPER_LEN: f64 = 0.35;
-const MIN_SPAN_PAPER: f64 = 0.4;
-const HALF_WAVE_PAPER_LEN: f64 = 22.0;
-const MIN_HALF_WAVES: f64 = 2.0;
-const MAX_HALF_WAVES: f64 = 8.0;
-const WAVE_PRIMARY: f64 = 0.78;
-const WAVE_SWELL: f64 = 0.22;
+const LONG_PAPER_LEN: f64 = 90.0;
+const NEARLY_STRAIGHT: f64 = 0.04;
 const SMOOTH_DOT: f64 = 0.5;
 const MIN_LEN: f64 = 1e-6;
 
@@ -217,37 +213,23 @@ fn bisect_edge(
     }
 }
 
-fn solid_spans_snapped(a: P2, b: P2, solid: &dyn Fn(P2) -> bool, scale: f64) -> Vec<(f64, f64)> {
-    let len_p = a.to(b) * safe_scale(scale);
-    if len_p < MIN_SPAN_PAPER {
-        return Vec::new();
-    }
-    let mut prev_t = 0.0;
-    let mut prev_state = CellState::at(a, solid);
-    let mut start = (prev_state == CellState::Solid).then_some(0.0);
-    let mut spans = Vec::new();
-    for step in 1..=SAMPLES {
-        let t = f64::from(step) / f64::from(SAMPLES);
-        let cur_state = CellState::at(a.mix(b, t), solid);
-        if cur_state != prev_state {
-            let edge_t = bisect_edge(a, b, prev_t, t, prev_state, solid);
-            if cur_state == CellState::Solid {
-                start = Some(edge_t);
-            } else if let Some(s) = start.take()
-                && (edge_t - s) * len_p >= MIN_SPAN_PAPER
-            {
-                spans.push((s, edge_t));
-            }
-        }
-        prev_t = t;
-        prev_state = cur_state;
-    }
-    if let Some(s) = start
-        && (1.0 - s) * len_p >= MIN_SPAN_PAPER
-    {
-        spans.push((s, 1.0));
-    }
-    spans
+fn solid_reach(a: P2, b: P2, solid: &dyn Fn(P2) -> bool) -> Option<(f64, f64)> {
+    let at = |step: u32| f64::from(step) / f64::from(SAMPLES);
+    let first = (0..=SAMPLES).find(|step| solid(a.mix(b, at(*step))))?;
+    let last = (0..=SAMPLES)
+        .rev()
+        .find(|step| solid(a.mix(b, at(*step))))?;
+    let low = if first == 0 {
+        0.0
+    } else {
+        bisect_edge(a, b, at(first - 1), at(first), CellState::Void, solid)
+    };
+    let high = if last == SAMPLES {
+        1.0
+    } else {
+        bisect_edge(a, b, at(last), at(last + 1), CellState::Solid, solid)
+    };
+    Some((low, high))
 }
 
 fn wave_edge(a: P2, b: P2, flip: f64, scale: f64) -> Vec<P2> {
@@ -258,24 +240,46 @@ fn wave_edge(a: P2, b: P2, flip: f64, scale: f64) -> Vec<P2> {
         return vec![a];
     }
     let normal = a.way(b).left();
-    let amp_p = (len_p * AMP_RATIO)
-        .clamp(AMP_PAPER_MIN, AMP_PAPER_MAX)
-        .min(0.12 * len_p);
-    let amp = amp_p / eff;
-    let k = (len_p / HALF_WAVE_PAPER_LEN)
-        .round()
-        .clamp(MIN_HALF_WAVES, MAX_HALF_WAVES);
+    let amp = (len_p * AMP_RATIO).clamp(AMP_PAPER_MIN, AMP_PAPER_MAX) / eff;
+    let halves = if len_p < LONG_PAPER_LEN { 2.0 } else { 3.0 };
     (0..BEND)
         .map(|step| {
-            if step == 0 {
-                return a;
-            }
             let t = f64::from(step) / f64::from(BEND);
-            let env = (PI * t).sin();
-            let ripple = (k * PI * t).sin().mul_add(WAVE_PRIMARY, env * WAVE_SWELL);
-            a.mix(b, t).along(normal, flip * amp * env * ripple)
+            a.mix(b, t)
+                .along(normal, flip * amp * (halves * PI * t).sin())
         })
         .collect()
+}
+
+fn nearly_straight(points: &[P2]) -> bool {
+    let (Some(a), Some(b)) = (points.first(), points.last()) else {
+        return false;
+    };
+    let side = a.way(*b).left();
+    let off = |p: &P2| P2::new(p.x - a.x, p.y - a.y).dot(side).abs();
+    points.iter().map(off).fold(0.0, f64::max) <= NEARLY_STRAIGHT * a.to(*b)
+}
+
+fn flow(points: &[P2], closed: bool) -> Vec<P2> {
+    let count = points.len();
+    let get = |index: usize| points.get(index).copied().unwrap_or_default();
+    let mut out = Vec::new();
+    for index in 0..count.saturating_sub(1) {
+        let (a, b) = (get(index), get(index + 1));
+        let chord = a.to(b) * 0.5;
+        let before = match (index, closed) {
+            (0, false) => clamped_ctrl(a, b, chord),
+            (0, true) => get(count - 2),
+            _ => get(index - 1),
+        };
+        let after = match (index + 2 < count, closed) {
+            (true, _) => get(index + 2),
+            (false, true) => get(1),
+            (false, false) => clamped_ctrl(b, a, chord),
+        };
+        out.extend(catmull_edge(before, a, b, after));
+    }
+    out
 }
 
 fn smooth_turn(prev: P2, corner: P2, next: P2) -> bool {
@@ -342,86 +346,59 @@ pub(crate) fn shape_with(
             }
         })
         .collect();
+    let cut = |index: usize| kinds.get(index % count) == Some(&Kind::Break);
+    let joined = |index: usize| {
+        cut(index + count - 1)
+            && cut(index)
+            && smooth_turn(at(index + count - 1), at(index), at(index + 1))
+    };
+    let start = (0..count).find(|index| !joined(*index));
+    let first = start.unwrap_or(0);
     let mut ring = Vec::new();
     let mut breaks = Vec::new();
-    for index in 0..count {
-        let (a, b) = (at(index), at(index + 1));
-        let kind = kinds.get(index).copied().unwrap_or(Kind::Outside);
-        match kind {
-            Kind::Axis | Kind::Outside => ring.push(a),
-            Kind::Break => {
-                let prev = kinds.get((index + count - 1) % count).copied();
-                let next = kinds.get((index + 1) % count).copied();
-                let touches_axis = prev == Some(Kind::Axis) || next == Some(Kind::Axis);
-                let prev_pt = at(index + count - 1);
-                let next_pt = at(index + 2);
-                let smooth_in = prev == Some(Kind::Break) && smooth_turn(prev_pt, a, b);
-                let smooth_out = next == Some(Kind::Break) && smooth_turn(a, b, next_pt);
-                let spans = solid_spans_snapped(a, b, solid, eff);
-                if spans.is_empty() {
-                    ring.push(a);
-                    continue;
-                }
-                let full_solid = spans.len() == 1
-                    && spans
-                        .first()
-                        .is_some_and(|&(lo, hi)| lo <= 1e-6 && hi >= 1.0 - 1e-6);
-                if full_solid && (smooth_in || smooth_out) && !touches_axis {
-                    let chord = a.to(b) * 0.5;
-                    let start_ctrl = if smooth_in {
-                        prev_pt
-                    } else {
-                        clamped_ctrl(a, b, chord)
-                    };
-                    let end_ctrl = if smooth_out {
-                        next_pt
-                    } else {
-                        clamped_ctrl(b, a, chord)
-                    };
-                    let pts = catmull_edge(start_ctrl, a, b, end_ctrl);
-                    ring.extend_from_slice(&pts);
-                    let mut line = pts;
-                    line.push(b);
-                    breaks.push(Path2::Poly(line));
-                    continue;
-                }
-                let flip = edge_flip(a, b);
-                let mut pushed_start = false;
-                for (t_lo, t_hi) in spans {
-                    if !pushed_start {
-                        if t_lo > 1e-6 {
-                            ring.push(a);
-                        }
-                        pushed_start = true;
-                    }
-                    let sa = if t_lo <= 1e-6 { a } else { a.mix(b, t_lo) };
-                    let sb = if t_hi >= 1.0 - 1e-6 {
-                        b
-                    } else {
-                        a.mix(b, t_hi)
-                    };
-                    let span_paper = sa.to(sb) * eff;
-                    if span_paper < WAVE_MIN_PAPER_LEN {
-                        ring.push(sa);
-                        if t_hi < 1.0 - 1e-6 {
-                            ring.push(sb);
-                        }
-                        if span_paper >= MIN_BREAK_PAPER_LEN {
-                            breaks.push(Path2::Line(sa, sb));
-                        }
-                        continue;
-                    }
-                    let pts = wave_edge(sa, sb, flip, eff);
-                    ring.extend_from_slice(&pts);
-                    if t_hi < 1.0 - 1e-6 {
-                        ring.push(sb);
-                    }
-                    let mut line = pts;
-                    line.push(sb);
-                    breaks.push(Path2::Poly(line));
-                }
+    let mut index = first;
+    while index < first + count {
+        if !cut(index) {
+            ring.push(at(index));
+            index += 1;
+            continue;
+        }
+        let mut points = vec![at(index)];
+        loop {
+            index += 1;
+            points.push(at(index));
+            if index >= first + count || !joined(index) {
+                break;
             }
         }
+        let (Some(&a), Some(&b)) = (points.first(), points.last()) else {
+            continue;
+        };
+        if start.is_none() || !nearly_straight(&points) {
+            let curve = flow(&points, start.is_none());
+            ring.extend_from_slice(&curve);
+            let mut line = curve;
+            line.push(b);
+            breaks.push(Path2::Poly(line));
+            continue;
+        }
+        ring.push(a);
+        let Some((low, high)) = solid_reach(a, b, solid) else {
+            continue;
+        };
+        let (sa, sb) = (a.mix(b, low), a.mix(b, high));
+        let long = sa.to(sb) * eff;
+        if long < WAVE_MIN_PAPER_LEN {
+            if long >= MIN_BREAK_PAPER_LEN {
+                breaks.push(Path2::Line(sa, sb));
+            }
+            continue;
+        }
+        let mut line = wave_edge(sa, sb, edge_flip(a, b), eff);
+        ring.extend_from_slice(&line);
+        ring.push(sb);
+        line.push(sb);
+        breaks.push(Path2::Poly(line));
     }
     Shaped { ring, breaks }
 }
