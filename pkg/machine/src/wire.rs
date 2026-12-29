@@ -9,7 +9,7 @@ use crate::model::{Design, Even, Fact, Join, Node, Piece, Round, Seat, Shift, St
 use crate::text::intern;
 use crate::value::{Quantity, Value};
 
-const FORM: u32 = 1;
+const FORM: u32 = 2;
 const DEEP: usize = 200;
 
 type Read<T> = Result<T, MachineError>;
@@ -123,8 +123,8 @@ record! {
     Join { kind, targets, hosts, options }
     Step { path, on }
     Node {
-        name, path, of, solid, cut, facts, poses, pieces, piece_kinds, piece_edge_kinds, host,
-        seat, sunk, loose, shifts, evens, rounds, rests, role, topo_id, paper, gone, per, joins,
+        name, path, of, solid, cut, fused, facts, poses, pieces, piece_kinds, piece_edge_kinds,
+        host, seat, sunk, loose, shifts, evens, rounds, rests, role, topo_id, paper, gone, per, joins,
         nodes
     }
     Design { root, overlaps, shared, order }

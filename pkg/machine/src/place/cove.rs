@@ -140,7 +140,7 @@ impl Placer<'_> {
                 )));
             }
             let entry = self.entry(child.id)?;
-            let what = if !entry.solid {
+            let what = if !entry.solid && !entry.fused {
                 "is a part of its own"
             } else if self.cuts(child.id)? == Some(true) {
                 "takes material away"
@@ -161,8 +161,19 @@ impl Placer<'_> {
     fn ones(&self, placed: &Placed) -> Found<Vec<One>> {
         let mut out = Vec::new();
         for (index, child) in placed.children.iter().enumerate() {
-            let solid = self.entry(child.id)?.solid;
-            if !solid || self.cuts(child.id)? != Some(false) {
+            let entry = self.entry(child.id)?;
+            if !(entry.solid || entry.fused) || self.cuts(child.id)? != Some(false) {
+                continue;
+            }
+            if entry.fused {
+                for pose in &child.poses {
+                    let mut lumps = Vec::new();
+                    self.lumps(child.id, index, pose, 0, &mut lumps)?;
+                    out.push(One {
+                        child: index,
+                        body: part(lumps.into_iter().map(|lump| lump.leaf).collect()),
+                    });
+                }
                 continue;
             }
             let raws = self.raws(child.id)?;

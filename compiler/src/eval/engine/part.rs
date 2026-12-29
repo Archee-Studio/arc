@@ -144,6 +144,28 @@ pub(crate) fn eval_part_instance(
     chosen(&decl.members, &taken, &mut live, &mut absent);
     absent.retain(|name| !fields.contains_key(name));
     let joins = eval_joins(evaluator, &mut scope, &decl.members, &live)?;
+    let heads = |names: &[String]| -> Vec<String> {
+        let first = names.iter().filter_map(|name| name.split('.').next());
+        first.map(str::to_owned).collect()
+    };
+    let joined: BTreeSet<String> = joins
+        .iter()
+        .flat_map(|join| [heads(&join.targets), heads(&join.hosts)].concat())
+        .collect();
+    let lets: Vec<String> = live
+        .iter()
+        .filter_map(|member| match member {
+            PartMember::Let { name, .. } => Some(name),
+            _ => None,
+        })
+        .filter(|name| joined.contains(*name) && children.contains_key(*name))
+        .cloned()
+        .collect();
+    let named = live.iter().filter_map(|member| match member {
+        PartMember::Let { name, .. } if lets.contains(name) => Some(name.clone()),
+        _ => assigned(member),
+    });
+    let order = named.collect();
     let topo_id = derive_part_topo_id(&path, &decl.name)?;
 
     Ok(EvaluatedPart {
@@ -155,7 +177,8 @@ pub(crate) fn eval_part_instance(
         invariants,
         joins,
         inputs: decl.params.iter().map(|param| param.name.clone()).collect(),
-        order: live.iter().copied().filter_map(assigned).collect(),
+        order,
+        lets,
         absent,
         per,
     })

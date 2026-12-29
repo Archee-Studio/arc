@@ -36,6 +36,11 @@ impl Placer<'_> {
             .collect())
     }
 
+    pub(super) fn melted(&self, id: usize) -> Found<bool> {
+        let entry = self.entry(id)?;
+        Ok(entry.solid || entry.fused || self.cuts(id)? == Some(true))
+    }
+
     pub(super) fn cuts(&self, id: usize) -> Found<Option<bool>> {
         let entry = self.entry(id)?;
         if entry.solid {

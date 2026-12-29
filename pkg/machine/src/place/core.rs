@@ -32,7 +32,7 @@ impl Placer<'_> {
             }
             first = first.or(Some(child));
             let own = self.entry(child.id)?;
-            if own.solid
+            if (own.solid || own.fused)
                 && let Some(span) = self.bounds(child.id)?
             {
                 out.extend(child.poses.iter().map(|pose| Core {

@@ -1,0 +1,21 @@
+use std.mcad.shape.{block, cylinder, cut}
+
+pub part Plug() {
+    name = "Plug"
+    shank = cylinder(d: 20 mm, length: 10 mm)
+}
+
+pub part Boss(d: Length = 50 mm) {
+    body = cylinder(d: d, length: 20 mm)
+    bore = cut(cylinder(d: 20 mm, length: 35 mm))
+    join bore in body.end
+    plug = Plug()
+    join plug on body.end
+}
+
+pub part Wall() {
+    name = "Wall"
+    plate = block(length: 200 mm, width: 80 mm, height: 15 mm)
+    let boss = Boss()
+    join boss on plate.top { centred = true, round = 4 mm }
+}

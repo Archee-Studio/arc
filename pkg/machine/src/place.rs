@@ -292,6 +292,7 @@ fn apply_node(
     waived: &mut Waived,
 ) -> Found<()> {
     node.cut = placer.cuts(id)?.unwrap_or(node.cut);
+    node.fused &= !node.cut;
     if node.solid {
         return Ok(());
     }

@@ -1,5 +1,8 @@
 use std::fs;
 
+use arc_compiler::air::SemVer;
+use arc_compiler::check::compile_unit;
+use arc_compiler::link::{WorkspacePolicy, link_machine};
 use arc_machine::{Machine, machine};
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/");
@@ -10,6 +13,15 @@ fn made(file: &str, (old, new): (&str, &str)) -> Result<Machine, String> {
         Some(text.replace(old, new))
     };
     machine(file, &read, None).map_err(|err| err.to_string())
+}
+
+fn back(made: &Machine) -> Result<Machine, String> {
+    let unit = compile_unit("lid", SemVer::new(0, 1, 0), &[("lid.arcl", "pub part Lid() {}\n")])
+        .map_err(|err| err.to_string())?;
+    let units = [unit.packet.bytes.as_slice()];
+    let air = link_machine(&units, &WorkspacePolicy::default(), Some(made.pack()))
+        .map_err(|err| err.to_string())?;
+    Machine::from_air(&air.packet.bytes).map_err(|err| err.to_string())
 }
 
 fn paths(made: &Machine) -> Vec<&str> {
@@ -41,5 +53,38 @@ fn a_part_that_contains_itself_shows_every_stage() -> Result<(), String> {
     let shaft = made("shaft.arcl", ("", ""))?;
     assert_eq!(shaft.bodies.len(), 3, "{:?}", paths(&shaft));
     assert!((reaches(&shaft) - 75.0).abs() < 1e-6);
+    Ok(())
+}
+
+fn filled(made: &Machine, path: &str, at: (f64, f64, f64)) -> bool {
+    let point = arc_kernel::solid::V3::new(at.0, at.1, at.2);
+    let mut own = made.bodies.iter().filter(|body| body.path == path);
+    own.any(|body| body.contains(point))
+}
+
+#[test]
+fn a_part_bound_with_let_is_metal_of_its_host() -> Result<(), String> {
+    let wall = made("wall.arcl", ("", ""))?;
+    assert_eq!(paths(&wall), ["wall.boss.plug", "wall"]);
+    assert!(filled(&wall, "wall", (100.0, 20.0, 20.0)));
+    assert!(!filled(&wall, "wall", (100.0, 0.0, 20.0)));
+    assert!(!filled(&wall, "wall", (100.0, 0.0, 0.0)));
+    let parts = wall.parts();
+    let plug = parts.iter().find(|part| part.name == "Plug");
+    assert_eq!(plug.map(|part| part.on.clone()), Some(vec!["wall"]));
+    let own = parts.iter().find(|part| part.name == "Wall");
+    let sizes = own.map(|part| part.sizes.iter().any(|size| size.name == "boss.body.d"));
+    assert_eq!(sizes, Some(true));
+    let apart = made("wall.arcl", ("let boss", "boss")).err();
+    assert!(apart.is_some_and(|said| said.contains("a part of its own")));
+    Ok(())
+}
+
+#[test]
+fn metal_joined_on_a_part_belongs_to_that_part() -> Result<(), String> {
+    let cover = made("cover.arcl", ("", ""))?;
+    assert_eq!(paths(&cover), ["cover.lid"]);
+    assert!(filled(&cover, "cover.lid", (100.0, 0.0, 20.0)));
+    assert_eq!(back(&cover)?, cover);
     Ok(())
 }

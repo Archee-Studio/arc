@@ -147,7 +147,7 @@ fn made(solid: &Body, lumps: &[Lump], runs: &[Run], size: Size) -> Result<Made, 
 }
 
 impl Placer<'_> {
-    fn lumps(
+    pub(super) fn lumps(
         &self,
         id: usize,
         child: usize,
@@ -176,6 +176,9 @@ impl Placer<'_> {
             return Ok(());
         }
         for inner in &self.place(id)?.children {
+            if !self.melted(inner.id)? {
+                continue;
+            }
             for (step, own) in inner.poses.iter().enumerate() {
                 self.lumps(inner.id, child, &pose.then(own), copy * 1000 + step, out)?;
             }
@@ -196,8 +199,7 @@ impl Placer<'_> {
         }
         let mut lumps = Vec::new();
         for (index, child) in placed.children.iter().enumerate() {
-            let melts = self.entry(child.id)?.solid || self.cuts(child.id)? == Some(true);
-            if !melts {
+            if !self.melted(child.id)? {
                 continue;
             }
             for (copy, pose) in child.poses.iter().enumerate() {

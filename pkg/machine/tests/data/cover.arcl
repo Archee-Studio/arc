@@ -1,0 +1,15 @@
+use std.mcad.shape.{block, cylinder}
+
+pub part Boss() {
+    body = cylinder(d: 50 mm, length: 20 mm)
+}
+
+pub part Lid() {
+    plate = block(length: 200 mm, width: 80 mm, height: 15 mm)
+}
+
+pub part Cover() {
+    lid = Lid()
+    let boss = Boss()
+    join boss on lid.top { centred = true }
+}

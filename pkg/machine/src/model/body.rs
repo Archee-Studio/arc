@@ -4,10 +4,18 @@ use super::Node;
 
 type BodyError = (String, String);
 
-struct Cut {
+struct Loose {
     leaves: Vec<Leaf>,
-    name: String,
+    path: String,
     host: Option<String>,
+    cut: bool,
+}
+
+#[derive(Default)]
+struct Metal<'a> {
+    own: Vec<Leaf>,
+    loose: Vec<Loose>,
+    nodes: Vec<&'a Node>,
 }
 
 fn leaves(node: &Node, pose: &Pose, out: &mut Vec<Leaf>) {
@@ -44,65 +52,143 @@ fn under(path: &str, host: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
 }
 
-fn gather(node: &Node, pose: &Pose, tag: &str, out: &mut Vec<Body>) -> Result<(), BodyError> {
-    let start = out.len();
-    let mut own = Body {
-        path: format!("{}{tag}", node.path),
-        leaves: Vec::new(),
-    };
-    let mut cuts: Vec<Cut> = Vec::new();
+fn rounds(child: &Node, pose: &Pose, out: &mut Vec<Leaf>) {
+    for round in &child.rounds {
+        out.extend(round.pieces.iter().map(|piece| {
+            let placed = pose.then(&piece.pose);
+            let leaf = Leaf::new(child.path.clone(), piece.shape.clone(), placed)
+                .with_kind(round.kind)
+                .filling();
+            if piece.cut { leaf.hole() } else { leaf }
+        }));
+    }
+}
+
+fn collect<'a>(
+    node: &'a Node,
+    pose: &Pose,
+    tag: &str,
+    metal: &mut Metal<'a>,
+    out: &mut Vec<Body>,
+) -> Result<(), BodyError> {
     for child in node.nodes.iter().filter(|child| !child.poses.is_empty()) {
+        metal.nodes.push(child);
         let mut found = Vec::new();
         for (index, inner) in child.poses.iter().enumerate() {
             let placed = pose.then(inner);
             if child.solid || child.cut {
                 leaves(child, &placed, &mut found);
-            } else {
-                let copy = if child.poses.len() > 1 {
-                    format!("{tag}#{}", index + 1)
-                } else {
-                    tag.to_owned()
-                };
-                gather(child, &placed, &copy, out)?;
+                continue;
             }
+            let copy = if child.poses.len() > 1 {
+                format!("{tag}#{}", index + 1)
+            } else {
+                tag.to_owned()
+            };
+            if !child.fused {
+                gather(child, &placed, &copy, out)?;
+                continue;
+            }
+            let mut inside = Metal::default();
+            collect(child, &placed, &copy, &mut inside, out)?;
+            found.append(&mut inside.own);
+            metal.nodes.append(&mut inside.nodes);
+            metal.loose.extend(inside.loose.into_iter().map(|mut one| {
+                let _ = one.host.get_or_insert_with(|| child.path.clone());
+                one
+            }));
         }
-        if child.cut {
-            cuts.push(Cut {
+        if child.cut || child.fused {
+            if child.fused {
+                rounds(child, pose, &mut found);
+            }
+            metal.loose.push(Loose {
                 leaves: found,
-                name: child.path.clone(),
+                path: child.path.clone(),
                 host: child.host.clone(),
+                cut: child.cut,
             });
-        } else if child.solid {
-            own.leaves.append(&mut found);
+        } else {
+            metal.own.append(&mut found);
         }
     }
     for child in node.nodes.iter().filter(|child| child.solid) {
-        for round in &child.rounds {
-            own.leaves.extend(round.pieces.iter().map(|piece| {
-                let placed = pose.then(&piece.pose);
-                let leaf = Leaf::new(child.path.clone(), piece.shape.clone(), placed)
-                    .with_kind(round.kind)
-                    .filling();
-                if piece.cut { leaf.hole() } else { leaf }
-            }));
+        rounds(child, pose, &mut metal.own);
+    }
+    Ok(())
+}
+
+fn held<'a>(top: &str, nodes: &[&'a Node], host: Option<&'a str>) -> Option<&'a str> {
+    let mut at = host?;
+    for _ in 0..=nodes.len() {
+        let Some(node) = nodes.iter().find(|node| node.path == at) else {
+            return Some(at);
+        };
+        at = if node.cut || node.fused {
+            node.host.as_deref()?
+        } else if node.solid {
+            let (whole, _) = at.rsplit_once('.')?;
+            if whole == top {
+                return None;
+            }
+            whole
+        } else {
+            return Some(at);
+        };
+    }
+    None
+}
+
+fn melt(bodies: &mut [Body], one: Loose, host: &str) -> Result<(), BodyError> {
+    let near = |body: &Body| {
+        let own = body.path.split('#').next().unwrap_or_default();
+        under(host, own).then_some(own.len())
+    };
+    let most = bodies.iter().filter_map(near).max();
+    let mut found = bodies
+        .iter_mut()
+        .filter(|body| most.is_some() && near(body) == most);
+    match (found.next(), found.next()) {
+        (Some(body), None) => {
+            body.leaves.extend(one.leaves);
+            Ok(())
+        }
+        (None, _) => Err((
+            format!("`{}` is metal of `{host}`, which has none of its own", one.path),
+            "join it on a solid".to_owned(),
+        )),
+        _ => Err((
+            format!("`{}` is metal of `{host}`, which stands in more than one place", one.path),
+            "put it inside that part".to_owned(),
+        )),
+    }
+}
+
+fn gather(node: &Node, pose: &Pose, tag: &str, out: &mut Vec<Body>) -> Result<(), BodyError> {
+    let start = out.len();
+    let mut metal = Metal::default();
+    collect(node, pose, tag, &mut metal, out)?;
+    let Metal {
+        own: leaves,
+        loose,
+        nodes,
+    } = metal;
+    let mut own = Body {
+        path: format!("{}{tag}", node.path),
+        leaves,
+    };
+    let (cuts, solids): (Vec<Loose>, Vec<Loose>) = loose.into_iter().partition(|one| one.cut);
+    for one in solids {
+        let host = one.host.clone();
+        match held(&node.path, &nodes, host.as_deref()) {
+            None => own.leaves.extend(one.leaves),
+            Some(host) => melt(out.get_mut(start..).unwrap_or_default(), one, host)?,
         }
     }
     let solid = !own.leaves.is_empty();
     for cut in cuts {
-        let mut host = cut.host.as_deref();
-        while let Some(next) = host.and_then(|path| {
-            node.nodes
-                .iter()
-                .find(|child| child.cut && child.path == path)
-        }) {
-            host = next.host.as_deref();
-        }
-        let is_own = host.is_none_or(|path| {
-            node.nodes
-                .iter()
-                .any(|child| child.solid && child.path == path)
-        });
-        if is_own && solid {
+        let host = held(&node.path, &nodes, cut.host.as_deref());
+        if host.is_none() && solid {
             own.leaves.extend(cut.leaves);
             continue;
         }
@@ -117,7 +203,7 @@ fn gather(node: &Node, pose: &Pose, tag: &str, out: &mut Vec<Body>) -> Result<()
             return Err((
                 format!(
                     "`{}` removes material, but nothing is there to cut",
-                    cut.name
+                    cut.path
                 ),
                 "join it on the shape it should cut".to_owned(),
             ));

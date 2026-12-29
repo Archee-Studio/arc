@@ -59,7 +59,7 @@ fn sizes<'a>(node: &'a Node, lead: &str, out: &mut Vec<Size<'a>>) {
             });
         }
     }
-    for child in node.nodes.iter().filter(|child| child.solid || child.cut) {
+    for child in node.nodes.iter().filter(|child| child.solid || child.cut || child.fused) {
         sizes(child, &format!("{lead}{}.", child.name), out);
     }
 }
@@ -99,12 +99,25 @@ impl Design {
         let own = |path: &str| {
             node.nodes
                 .iter()
-                .any(|child| child.solid && !child.cut && child.path == path)
+                .any(|child| (child.solid || child.fused) && !child.cut && child.path == path)
         };
         self.order
             .iter()
             .position(|step| own(&step.path))
             .unwrap_or(0)
+    }
+
+    fn body<'a>(&'a self, path: &'a str) -> &'a str {
+        let mut at = path;
+        for _ in 0..=self.order.len() {
+            let whole = at.rsplit_once('.').map_or("", |(whole, _)| whole);
+            at = match self.at(at) {
+                Some(node) if node.fused => node.host.as_deref().unwrap_or(whole),
+                Some(node) if node.solid => whole,
+                _ => break,
+            };
+        }
+        at
     }
 
     fn holds<'a>(&'a self, path: &'a str) -> Vec<&'a str> {
@@ -120,8 +133,7 @@ impl Design {
             }
             let mut on: Vec<&str> = Vec::new();
             for host in &step.on {
-                let solid = self.at(host).is_some_and(|node| node.solid);
-                let host = if solid { whole } else { host.as_str() };
+                let host = self.body(host);
                 if !on.contains(&host) {
                     on.push(host);
                 }

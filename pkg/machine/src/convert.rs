@@ -301,6 +301,7 @@ fn convert_shape_node(
         of: part.part_name.clone(),
         solid: true,
         cut,
+        fused: false,
         facts,
         poses: vec![Pose::default()],
         pieces: Vec::new(),
@@ -375,14 +376,16 @@ fn convert_part_node(
             }
             if is_shape || (!CALLS.contains(&held_name) && held_name != "Row" && !is_record(held)) {
                 let sub_path = child_path(&path, field_name);
-                nodes.push(convert_part_node(
+                let mut node = convert_part_node(
                     field_name.clone(),
                     sub_path,
                     held,
                     false,
                     solved,
                     joins,
-                )?);
+                )?;
+                node.fused = !node.solid && part.lets.contains(field_name);
+                nodes.push(node);
                 continue;
             }
         }
@@ -419,6 +422,7 @@ fn convert_part_node(
         of: snake(&part.part_name),
         solid: false,
         cut,
+        fused: false,
         facts,
         poses: vec![Pose::default()],
         pieces: Vec::new(),
