@@ -14,7 +14,7 @@ Use `arc check --explain ARC-L00X` for inline explanations. Default lint level i
 | `ARC-L006` | `solve` unknown lacks an `in lo..hi` domain bound, lacks any `eq`/`rel`/`invariant` reference, or both (`UnconstrainedSolveVar`) | Add both a domain bound (`in lo..hi`) and a referencing constraint, or remove the `solve` variable. |
 | `ARC-L007` | `invariant`, `prop`, or `spec` contains an empty constraint block (`EmptyInvariantBlock`) | Add at least one boolean constraint expression inside the block. |
 
-## `CheckError` (`compiler/check`)
+## `CheckError` (`compiler/src/front/check`)
 
 | Code | Raised when | Fix |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Use `arc check --explain ARC-L00X` for inline explanations. Default lint level i
 | `Provenance` | Invalid provenance metadata or origin expression | Supply a valid string or `NormRef` expression for the origin. |
 | `Air` | Lowering checked HIR into `.air 0.1.0` failed | Inspect preceding diagnostics and re-run `arc check`. |
 
-## `UnitError` (`kernel/units`)
+## `UnitError` (`core/kernel/src/units`)
 
 | Code | Raised when | Fix |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Use `arc check --explain ARC-L00X` for inline explanations. Default lint level i
 | `ParseError` | Invalid syntax inside unit expression string | Fix unit token spelling, spacing, or parentheses. |
 | `NonFiniteValue` | `NaN` or `Inf` scalar value | Guard division by zero and out-of-range inputs. |
 
-## `LinkError` (`compiler/link`)
+## `LinkError` (`compiler/src/mid/link`)
 
 | Code | Raised when | Fix |
 | --- | --- | --- |
@@ -82,4 +82,4 @@ Use `arc check --explain ARC-L00X` for inline explanations. Default lint level i
 | --- | --- |
 | `0` | Success (all checks, proofs, tests, and strict lints passed). |
 | `1` | Engineering or compiler failure (`Check`, `Syntax`, `Air`, `Link`, `Lint`, `Eval`, `Solve`, `Emit`, `Prove`, `Rewrite`, `Unit`, `Provenance`, codec failure, test failure, `--check` drift). |
-| `2` | CLI usage error, missing file, `sys/fs` path escape, `Pkg`/`Store`/`Fs`/`Core` error, lockfile drift under `--locked`/`--frozen`, or host I/O error. |
+| `2` | CLI usage error, missing file, `core/sys/src/fs` path escape, `Pkg`/`Store`/`Fs`/`Core` error, lockfile drift under `--locked`/`--frozen`, or host I/O error. |

@@ -1,7 +1,7 @@
 ---
 id: ir
 version: 0.1.0
-owns: [compiler/air, .air]
+owns: [compiler/src/mid/air, .air]
 topics: [air, phases, header, sections, hot-tier, warm-tier, cold-tier, seal_id, body_id, file_digest, blake3]
 ---
 

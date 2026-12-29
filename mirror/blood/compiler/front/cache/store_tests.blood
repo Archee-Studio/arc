@@ -1,0 +1,52 @@
+namespace arc_cache_blood
+
+test "blood 0 store key hex roundtrip and domain separation" {
+    let k = store_key_hash_bytes(std.bytes.of_str("turbopump-v1").view_of())
+    let hex = k.to_hex()
+    assert hex.len() == 64
+    let parsed = store_key_from_hex(hex)?
+    assert parsed == k
+    assert k.shard_prefix().len() == 2
+    assert (try store_key_from_hex("abcd")).is_err()
+
+    let b1 = cache_key_builder_default()
+    b1.put_str("ab")
+    b1.put_str("c")
+    let b2 = cache_key_builder_default()
+    b2.put_str("a")
+    b2.put_str("bc")
+    assert b1.finish() != b2.finish()
+
+    let b_none = cache_key_builder_default()
+    b_none.put_opt_digest(.None)
+    let b_some = cache_key_builder_default()
+    b_some.put_opt_digest(.Some(k))
+    assert b_none.finish() != b_some.finish()
+}
+
+test "blood 0 mem store crud and lru prune_to_budget" {
+    let st = mem_store_new()
+    assert st.is_empty()
+    let k1 = store_key_hash_bytes(std.bytes.of_str("k1").view_of())
+    let k2 = store_key_hash_bytes(std.bytes.of_str("k2").view_of())
+    let k3 = store_key_hash_bytes(std.bytes.of_str("k3").view_of())
+
+    st.put(k1, std.bytes.of_str("aaaa").view_of())
+    st.put(k2, std.bytes.of_str("bbbb").view_of())
+    assert st.get(k1).is_some()
+    st.put(k3, std.bytes.of_str("cccc").view_of())
+    assert st.total_bytes == 12
+    assert st.len() == 3
+
+    let rep = st.prune_to_budget(8)
+    assert rep.evicted_entries == 1
+    assert rep.evicted_bytes == 4
+    assert rep.remaining_bytes == 8
+    assert !st.contains(k2)
+    assert st.contains(k1)
+    assert st.contains(k3)
+
+    assert st.remove(k1)
+    assert !st.remove(k1)
+    assert st.total_bytes == 4
+}

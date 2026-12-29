@@ -1,10 +1,17 @@
 Workspace {
     members: [
-        "sys/*"
-        "kernel/*"
-        "compiler/*"
-        "pkg/*"
+        "core/sys/*"
+        "core/kernel/*"
+        "compiler/front/*"
+        "compiler/mid/*"
+        "compiler/back/*"
+        "std/norms"
+        "engines/cad/*"
+        "engines/paper"
+        "engines/sim"
+        "engines/playground"
+        "cli/arc/*"
+        "cli/dev"
         "sdk/*"
-        "tools/*"
     ]
 }

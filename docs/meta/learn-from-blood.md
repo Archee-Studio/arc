@@ -11,7 +11,7 @@ Reference: [anomalyco/blood](https://github.com/anomalyco/blood) (`docs/invarian
 
 ## Adopt
 
-1. **Zero "engines":** `sys/`, `kernel/`, `compiler/`, `std/`, `pkg/`, `apps/`. All domains and file codecs live in `pkg/`.
+1. **Strict layer separation:** `core/`, `compiler/`, `std/`, `engines/`, `sdk/`, `cli/`. All domain engines and file codecs live in `engines/`.
 2. **One store & pure tracked queries:** `Stage<R>` over `R: Reads`, length-framed 256-bit BLAKE3 keys recording reads and absences, one external `~/.cache/arc/0.1.0/` store, zero sidecar caches.
 3. **Compile-time `needs`/`provide` layers:** static zero-cost resolution for environments (`Water20C`, `MineralOilIsoVg46`), shops (`Cnc5Axis`), solver fidelity (`FemLinear`), compliance codes (`TcvnDrawing`), and `Fs`/`MemFs`.
 4. **Data-in-language manifests & grants:** `package.arcl` and `workspace.arcl` with explicit root-approved `grants` (`caps: []` default).
@@ -27,4 +27,4 @@ Reference: [anomalyco/blood](https://github.com/anomalyco/blood) (`docs/invarian
 
 - Self-hosting compiler (Arc is declarative; host stays Rust with `cadaver` C ABI bridge).
 - Imperative CFG/SSA IR (Arc uses phased `.air`).
-- General-purpose HTTP/SQL stdlib (Arc `pkg/` is physical engineering).
+- General-purpose HTTP/SQL stdlib (Arc `engines/` and `std/` are physical engineering).

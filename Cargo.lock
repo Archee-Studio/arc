@@ -47,68 +47,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
-name = "arc-air"
+name = "arc-cad"
 version = "0.1.0"
 dependencies = [
- "arc-units",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-api"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "arc-check",
- "arc-emit",
- "arc-eval",
- "arc-geom",
- "arc-link",
- "arc-lint",
- "arc-mcad",
- "arc-mesh",
- "arc-paper",
- "arc-provenance",
- "arc-syntax",
- "arc-sys-fs",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-bim"
-version = "0.1.0"
-dependencies = [
- "arc-geom",
- "arc-mesh",
- "arc-provenance",
- "arc-sys-fs",
- "arc-units",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-cam"
-version = "0.1.0"
-dependencies = [
- "arc-geom",
- "arc-mesh",
- "arc-sys-fs",
- "arc-units",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-check"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "arc-provenance",
- "arc-syntax",
- "arc-units",
+ "arc-compiler",
+ "arc-kernel",
+ "arc-std",
+ "arc-sys",
  "blake3",
  "thiserror",
 ]
@@ -117,35 +62,25 @@ dependencies = [
 name = "arc-cli"
 version = "0.1.0"
 dependencies = [
- "arc-air",
- "arc-api",
- "arc-cam",
- "arc-check",
- "arc-ecad",
- "arc-emit",
- "arc-eval",
- "arc-geom",
- "arc-link",
- "arc-lint",
- "arc-lsp",
- "arc-mcad",
- "arc-mcp",
- "arc-mesh",
- "arc-norms",
+ "arc-cad",
+ "arc-compiler",
+ "arc-kernel",
  "arc-paper",
  "arc-playground",
- "arc-prove",
- "arc-provenance",
- "arc-resolve",
- "arc-robotics",
- "arc-session",
+ "arc-sdk",
  "arc-sim",
- "arc-solve",
  "arc-std",
- "arc-syntax",
- "arc-sys-fs",
- "arc-sys-io",
- "arc-units",
+ "arc-sys",
+ "blake3",
+ "thiserror",
+]
+
+[[package]]
+name = "arc-compiler"
+version = "0.1.0"
+dependencies = [
+ "arc-kernel",
+ "arc-sys",
  "blake3",
  "thiserror",
 ]
@@ -158,151 +93,26 @@ dependencies = [
 ]
 
 [[package]]
-name = "arc-ecad"
+name = "arc-kernel"
 version = "0.1.0"
 dependencies = [
- "arc-provenance",
- "arc-sys-fs",
- "arc-units",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-emit"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "arc-link",
- "arc-sys-fs",
- "arc-sys-io",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-eval"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "arc-check",
- "arc-geom",
- "arc-math",
- "arc-syntax",
- "arc-units",
- "thiserror",
-]
-
-[[package]]
-name = "arc-geom"
-version = "0.1.0"
-dependencies = [
- "arc-units",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-link"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-lint"
-version = "0.1.0"
-dependencies = [
- "arc-provenance",
- "arc-syntax",
- "arc-sys-io",
- "thiserror",
-]
-
-[[package]]
-name = "arc-lsp"
-version = "0.1.0"
-dependencies = [
- "arc-provenance",
- "arc-syntax",
- "arc-sys-io",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-math"
-version = "0.1.0"
-dependencies = [
- "arc-units",
- "thiserror",
-]
-
-[[package]]
-name = "arc-maxtok"
-version = "0.1.0"
-
-[[package]]
-name = "arc-mcad"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "arc-geom",
- "arc-mesh",
- "arc-solid",
- "arc-sys-fs",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-mcp"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "arc-check",
- "arc-eval",
- "arc-lint",
- "arc-provenance",
- "arc-syntax",
- "arc-sys-io",
- "arc-units",
- "thiserror",
-]
-
-[[package]]
-name = "arc-mesh"
-version = "0.1.0"
-dependencies = [
- "arc-geom",
- "arc-solid",
+ "arc-sys",
  "boolmesh",
  "earcut",
+ "serde",
  "thiserror",
 ]
-
-[[package]]
-name = "arc-norms"
-version = "0.1.0"
 
 [[package]]
 name = "arc-paper"
 version = "0.1.0"
 dependencies = [
  "acadrust",
- "arc-air",
- "arc-eval",
- "arc-geom",
- "arc-mcad",
- "arc-mesh",
- "arc-norms",
- "arc-solid",
- "arc-solve",
+ "arc-cad",
+ "arc-compiler",
+ "arc-kernel",
  "arc-std",
- "arc-syntax",
- "arc-units",
+ "arc-sys",
  "blake3",
  "pdf-writer",
  "png",
@@ -314,66 +124,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "arc-physics"
-version = "0.1.0"
-dependencies = [
- "arc-geom",
- "arc-math",
- "arc-mesh",
- "arc-units",
- "blake3",
- "thiserror",
-]
-
-[[package]]
 name = "arc-playground"
 version = "0.1.0"
 dependencies = [
- "arc-eval",
- "arc-geom",
- "arc-mcad",
- "arc-mesh",
+ "arc-cad",
+ "arc-compiler",
+ "arc-kernel",
  "arc-paper",
  "arc-sim",
- "arc-syntax",
- "thiserror",
-]
-
-[[package]]
-name = "arc-prove"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-provenance"
-version = "0.1.0"
-dependencies = [
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-resolve"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "arc-sys-fs",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-robotics"
-version = "0.1.0"
-dependencies = [
- "arc-geom",
- "arc-math",
- "arc-sys-fs",
- "arc-units",
- "blake3",
+ "arc-std",
+ "arc-sys",
  "thiserror",
 ]
 
@@ -381,21 +141,11 @@ dependencies = [
 name = "arc-sdk"
 version = "0.1.0"
 dependencies = [
- "arc-api",
- "arc-emit",
- "arc-mcad",
- "arc-prove",
- "arc-solve",
- "arc-sys-fs",
-]
-
-[[package]]
-name = "arc-session"
-version = "0.1.0"
-dependencies = [
- "arc-sys-fs",
- "arc-sys-hw",
- "arc-sys-io",
+ "arc-cad",
+ "arc-compiler",
+ "arc-kernel",
+ "arc-paper",
+ "arc-sys",
  "blake3",
  "thiserror",
 ]
@@ -404,30 +154,10 @@ dependencies = [
 name = "arc-sim"
 version = "0.1.0"
 dependencies = [
- "arc-air",
- "arc-geom",
- "arc-mesh",
- "arc-physics",
- "arc-sys-fs",
- "arc-units",
- "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-solid"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "arc-solve"
-version = "0.1.0"
-dependencies = [
- "arc-air",
- "arc-math",
- "arc-units",
+ "arc-compiler",
+ "arc-kernel",
+ "arc-std",
+ "arc-sys",
  "blake3",
  "thiserror",
 ]
@@ -437,45 +167,10 @@ name = "arc-std"
 version = "0.1.0"
 
 [[package]]
-name = "arc-syntax"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "arc-sys-fs"
+name = "arc-sys"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "thiserror",
-]
-
-[[package]]
-name = "arc-sys-hw"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "arc-sys-io"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "arc-sys-mem"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "arc-units"
-version = "0.1.0"
-dependencies = [
  "thiserror",
 ]
 

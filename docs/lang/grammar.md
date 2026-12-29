@@ -1,7 +1,7 @@
 ---
 id: grammar
 version: 0.1.0
-owns: [compiler/syntax, .arcl]
+owns: [compiler/src/front/syntax, .arcl]
 topics: [syntax, keywords, ebnf, part, port, fn, solve, eq, rel, connect, invariant, prop, spec, per, needs, provide]
 ---
 

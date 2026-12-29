@@ -17,7 +17,7 @@ from arc_sdk import (
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ARC_BIN = REPO_ROOT / "target" / "debug" / "arc"
 GEAR = "std/mcad/drives/gear.arcl"
-FLANGE = "kits/gearbox/golden_gear.arcl"
+FLANGE = "std/kits/gearbox/golden_gear.arcl"
 PUMP_SNIPPET = """arcl 0.1.0
 
 pub trait CryoLOX {

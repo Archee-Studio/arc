@@ -1,0 +1,261 @@
+namespace arc_cache_blood
+
+pub const STORE_KEY_DOMAIN: str = "arc.store.key.0.1.0"
+pub const STORE_DEFAULT_ENTRY_DOMAIN: str = "arc.store.entry.0.1.0"
+pub const STORE_SCHEMA_VERSION: u64 = 1
+
+priv const STORE_TAG_STR: u8 = 1u8
+priv const STORE_TAG_BYTES: u8 = 2u8
+priv const STORE_TAG_U64: u8 = 3u8
+priv const STORE_TAG_DIGEST: u8 = 4u8
+priv const STORE_TAG_OPT_DIGEST: u8 = 5u8
+priv const STORE_OPT_ABSENT: u8 = 0u8
+priv const STORE_OPT_PRESENT: u8 = 1u8
+
+@derive(Eq, Show)
+pub enum StoreError {
+    InvalidHex,
+    MissingHomeDir,
+    CorruptObject { key: str, expected: str, actual: str },
+    TruncatedObject { key: str, len: u64 },
+}
+
+@derive(Copy, Eq, Show)
+pub struct StoreKey {
+    pub bytes: [u8; 32],
+}
+
+pub fn store_key_from_bytes(bytes: [u8; 32]) -> StoreKey {
+    StoreKey { bytes }
+}
+
+pub fn store_key_hash_bytes(data: [u8]) -> StoreKey {
+    StoreKey { bytes: std.hash.blake3(data) }
+}
+
+priv fn nibble_to_hex(n: u8) -> str {
+    if n == 0u8 { return "0" }
+    if n == 1u8 { return "1" }
+    if n == 2u8 { return "2" }
+    if n == 3u8 { return "3" }
+    if n == 4u8 { return "4" }
+    if n == 5u8 { return "5" }
+    if n == 6u8 { return "6" }
+    if n == 7u8 { return "7" }
+    if n == 8u8 { return "8" }
+    if n == 9u8 { return "9" }
+    if n == 10u8 { return "a" }
+    if n == 11u8 { return "b" }
+    if n == 12u8 { return "c" }
+    if n == 13u8 { return "d" }
+    if n == 14u8 { return "e" }
+    "f"
+}
+
+priv fn decode_nibble(b: u8) -> u8 fails { StoreError } {
+    if b >= 48u8 && b <= 57u8 { return b - 48u8 }
+    if b >= 97u8 && b <= 102u8 { return b - 97u8 + 10u8 }
+    if b >= 65u8 && b <= 70u8 { return b - 65u8 + 10u8 }
+    fail .InvalidHex
+}
+
+pub fn StoreKey.to_hex(k: StoreKey) -> str {
+    let out = ""
+    for i in 0..32u64 {
+        let b = k.bytes[i]
+        out.push(nibble_to_hex(b >> 4u8))
+        out.push(nibble_to_hex(b & 15u8))
+    }
+    out
+}
+
+pub fn store_key_from_hex(hex: str) -> StoreKey fails { StoreError } {
+    if hex.len() != 64 {
+        fail .InvalidHex
+    }
+    let out = [0u8; 32]
+    for i in 0..32u64 {
+        let hi = decode_nibble(hex.byte(i * 2))?
+        let lo = decode_nibble(hex.byte(i * 2 + 1))?
+        out[i] = (hi << 4u8) | lo
+    }
+    StoreKey { bytes: out }
+}
+
+pub fn StoreKey.shard_prefix(k: StoreKey) -> str {
+    let h = k.to_hex()
+    h[0..2].clone()
+}
+
+pub struct CacheKeyBuilder {
+    pub buf: std.bytes.Bytes,
+}
+
+pub fn cache_key_builder_new(domain: str) -> CacheKeyBuilder {
+    let b = CacheKeyBuilder { buf: std.bytes.Bytes.new() }
+    b.put_str(STORE_KEY_DOMAIN)
+    b.put_u64(STORE_SCHEMA_VERSION)
+    b.put_str(domain)
+    b
+}
+
+pub fn cache_key_builder_default() -> CacheKeyBuilder {
+    cache_key_builder_new(STORE_DEFAULT_ENTRY_DOMAIN)
+}
+
+pub fn CacheKeyBuilder.put_str(mut b: CacheKeyBuilder, value: str) {
+    b.buf.push_byte(STORE_TAG_STR)
+    b.buf.push_u64_le(value.len())
+    b.buf.push_str(value)
+}
+
+pub fn CacheKeyBuilder.put_bytes(mut b: CacheKeyBuilder, value: [u8]) {
+    b.buf.push_byte(STORE_TAG_BYTES)
+    b.buf.push_u64_le(value.len())
+    for i in 0..value.len() {
+        b.buf.push_byte(value[i])
+    }
+}
+
+pub fn CacheKeyBuilder.put_u64(mut b: CacheKeyBuilder, value: u64) {
+    b.buf.push_byte(STORE_TAG_U64)
+    b.buf.push_u64_le(value)
+}
+
+pub fn CacheKeyBuilder.put_digest(mut b: CacheKeyBuilder, digest: StoreKey) {
+    b.buf.push_byte(STORE_TAG_DIGEST)
+    for i in 0..32u64 {
+        b.buf.push_byte(digest.bytes[i])
+    }
+}
+
+pub fn CacheKeyBuilder.put_opt_digest(mut b: CacheKeyBuilder, digest: Option<StoreKey>) {
+    b.buf.push_byte(STORE_TAG_OPT_DIGEST)
+    match digest {
+        .None => b.buf.push_byte(STORE_OPT_ABSENT)
+        .Some(d) => {
+            b.buf.push_byte(STORE_OPT_PRESENT)
+            for i in 0..32u64 {
+                b.buf.push_byte(d.bytes[i])
+            }
+        }
+    }
+}
+
+pub fn CacheKeyBuilder.finish(b: CacheKeyBuilder) -> StoreKey {
+    store_key_hash_bytes(b.buf.view_of())
+}
+
+@derive(Copy, Eq, Show)
+pub struct PruneReport {
+    pub evicted_entries: u64,
+    pub evicted_bytes: u64,
+    pub remaining_bytes: u64,
+}
+
+pub struct MemEntry {
+    pub key: StoreKey,
+    pub data: Vec<u8>,
+    pub last_access: u64,
+}
+
+pub struct MemStore {
+    pub entries: Vec<MemEntry>,
+    pub clock: u64,
+    pub total_bytes: u64,
+}
+
+pub fn mem_store_new() -> MemStore {
+    MemStore { entries: Vec.new<MemEntry>(), clock: 0, total_bytes: 0 }
+}
+
+pub fn MemStore.len(s: MemStore) -> u64 { s.entries.len() }
+pub fn MemStore.is_empty(s: MemStore) -> bool { s.entries.is_empty() }
+
+priv fn find_index(s: MemStore, key: StoreKey) -> Option<u64> {
+    for i in 0..s.entries.len() {
+        if s.entries[i].key == key {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn next_tick(mut s: MemStore) -> u64 {
+    s.clock = s.clock + 1
+    s.clock
+}
+
+pub fn MemStore.contains(s: MemStore, key: StoreKey) -> bool {
+    find_index(s, key).is_some()
+}
+
+pub fn MemStore.get(mut s: MemStore, key: StoreKey) -> Option<Vec<u8>> {
+    let tick = next_tick(mut s)
+    match find_index(s, key) {
+        .None => .None
+        .Some(idx) => {
+            s.entries[idx].last_access = tick
+            .Some(s.entries[idx].data.clone())
+        }
+    }
+}
+
+pub fn MemStore.put(mut s: MemStore, key: StoreKey, data: [u8]) {
+    let tick = next_tick(mut s)
+    let incoming = data.len()
+    match find_index(s, key) {
+        .Some(idx) => {
+            s.total_bytes = s.total_bytes - s.entries[idx].data.len()
+            s.entries[idx].data = data.to_vec()
+            s.entries[idx].last_access = tick
+            s.total_bytes = s.total_bytes + incoming
+        }
+        .None => {
+            s.entries.push(MemEntry { key, data: data.to_vec(), last_access: tick })
+            s.total_bytes = s.total_bytes + incoming
+        }
+    }
+}
+
+pub fn MemStore.remove(mut s: MemStore, key: StoreKey) -> bool {
+    match find_index(s, key) {
+        .None => false
+        .Some(idx) => {
+            let removed_len = s.entries[idx].data.len()
+            s.total_bytes = s.total_bytes - removed_len
+            let last = s.entries.len() - 1
+            if idx != last {
+                let tail = s.entries[last]
+                s.entries[idx] = MemEntry {
+                    key: tail.key,
+                    data: tail.data.clone(),
+                    last_access: tail.last_access,
+                }
+            }
+            s.entries.truncate(last)
+            true
+        }
+    }
+}
+
+pub fn MemStore.prune_to_budget(mut s: MemStore, max_bytes: u64) -> PruneReport {
+    let evicted_entries: u64 = 0
+    let evicted_bytes: u64 = 0
+    while s.total_bytes > max_bytes && !s.entries.is_empty() {
+        let oldest_idx: u64 = 0
+        let oldest_tick = s.entries[0].last_access
+        for i in 1..s.entries.len() {
+            if s.entries[i].last_access < oldest_tick {
+                oldest_tick = s.entries[i].last_access
+                oldest_idx = i
+            }
+        }
+        let target_key = s.entries[oldest_idx].key
+        let target_len = s.entries[oldest_idx].data.len()
+        let _ = s.remove(target_key)
+        evicted_entries = evicted_entries + 1
+        evicted_bytes = evicted_bytes + target_len
+    }
+    PruneReport { evicted_entries, evicted_bytes, remaining_bytes: s.total_bytes }
+}

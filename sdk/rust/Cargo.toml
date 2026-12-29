@@ -5,12 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-arc-api.workspace = true
-arc-emit.workspace = true
-arc-mcad.workspace = true
-arc-prove.workspace = true
-arc-solve.workspace = true
-arc-sys-fs.workspace = true
+arc-cad.workspace = true
+arc-compiler.workspace = true
+arc-kernel.workspace = true
+arc-paper.workspace = true
+arc-sys.workspace = true
+blake3.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

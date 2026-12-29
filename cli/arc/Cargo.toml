@@ -1,0 +1,26 @@
+[package]
+name = "arc-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "arc"
+path = "src/main.rs"
+
+[dependencies]
+arc-cad.workspace = true
+arc-compiler.workspace = true
+arc-kernel.workspace = true
+arc-paper.workspace = true
+arc-playground.workspace = true
+arc-sdk.workspace = true
+arc-sim.workspace = true
+arc-std.workspace = true
+arc-sys.workspace = true
+blake3.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
