@@ -124,6 +124,66 @@ pub part roller_bearing(d: Length, outside: Length, width: Length, corner: Lengt
     }
 }
 
+/// The roller of a tapered bearing, cut along its axis: large end first, x from the wide face of the inner ring.
+pub fn taper_roller(d: Length, outside: Length, width: Length, cone: Length, cup: Length, contact: Angle) -> Outline {
+    let wall = (outside - d) / 2
+    let roll = 0.47 * wall
+    let from = max(0.96 * (width - cup), 0.21 * cone)
+    let to = min(0.895 * cone, width - 0.92 * roll * sin(contact))
+    let half = 0.5 * roll * cos(contact)
+    let mid = d / 2 + max(0.448 * wall, 0.12 * wall + 0.9 * half + (to - from) / 2 * tan(contact))
+    let narrow = half * sin(contact) / mid
+    let reach = (to - from) / (2 * (cos(contact) + narrow * sin(contact)))
+    let big = half + reach * narrow
+    let small = half - reach * narrow
+    let centre = (from + to) / 2 + half * sin(contact)
+    let x_big = centre - reach * cos(contact)
+    let y_big = mid + reach * sin(contact)
+    let x_small = centre + reach * cos(contact)
+    let y_small = mid - reach * sin(contact)
+    [[x_big - big * sin(contact), y_big - big * cos(contact)], [x_small - small * sin(contact), y_small - small * cos(contact)], [x_small + small * sin(contact), y_small + small * cos(contact)], [x_big + big * sin(contact), y_big + big * cos(contact)]]
+}
+
+/// The inner ring around that roller: a wedge with a rib at the large end and a low collar at the small end.
+pub fn taper_inner(d: Length, outside: Length, width: Length, cone: Length, cup: Length, contact: Angle, corner: Length) -> Outline {
+    let roller = taper_roller(d, outside, width, cone, cup, contact)
+    let low = d / 2
+    let rib = 0.2 * (roller[3][1] - roller[0][1])
+    let collar = 0.06 * (roller[2][1] - roller[1][1])
+    let r = min(corner, 0.4 * (roller[1][1] - low))
+    [[0 mm, low, r], [cone, low, r], [cone, roller[1][1] + collar], [roller[1][0] + collar * tan(contact), roller[1][1] + collar], roller[1], roller[0], [roller[0][0] + rib * tan(contact), roller[0][1] + rib], [0 mm, roller[0][1] + rib]]
+}
+
+/// The outer ring around that roller: a wedge whose cone is the edge of the roller.
+pub fn taper_outer(d: Length, outside: Length, width: Length, cone: Length, cup: Length, contact: Angle, corner: Length) -> Outline {
+    let roller = taper_roller(d, outside, width, cone, cup, contact)
+    let high = outside / 2
+    let from = width - cup
+    let fall = (roller[3][1] - roller[2][1]) / (roller[2][0] - roller[3][0])
+    let thick = roller[3][1] + (roller[3][0] - from) * fall
+    let r = min(corner, 0.6 * (high - thick))
+    [[from, thick], [width, roller[2][1] - (width - roller[2][0]) * fall], [width, high, r], [from, high, r]]
+}
+
+/// A tapered roller bearing of any size; it starts at the wide face of the inner ring.
+pub part tapered_bearing(d: Length, outside: Length, width: Length, cone: Length, cup: Length, contact: Angle = 20 deg, corner: Length = 1.5 mm, title: Text = "Tapered roller bearing", number: Text = "") require outside > d && d > 0 mm && cone <= width && cup < width, "the rings of a tapered bearing lie inside its width" {
+    about = "a tapered roller bearing by its bore, outside diameter, width, ring widths and contact angle; starts at the wide face of the inner ring"
+    name = title
+    code = number
+    material = "100Cr6"
+    cad = Cad { carries: "end" }
+    let roller = taper_roller(d, outside, width, cone, cup, contact)
+    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: taper_inner(d, outside, width, cone, cup, contact, corner))
+    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: taper_outer(d, outside, width, cone, cup, contact, corner))
+    rollers = revolve(cad: Cad { hatch: false, dims: false, rolling: "taper", slope: contact }, outline: roller)
+    join outer on inner {
+        at = width - cup
+    }
+    join rollers on inner {
+        at = roller[0][0]
+    }
+}
+
 /// The sizes of a deep groove ball bearing.
 pub part bearing_size(size: DeepGrooveCode) {
     about = "sizes of a deep groove ball bearing, 62 and 63 series"
@@ -205,59 +265,14 @@ pub part taper_bearing(size: TaperedRollerCode, corner: Length = 1.5 mm, contact
     name = "Bearing ${trb_number(size)}"
     code = trb_number(size)
     cad = Cad { carries: "end" }
-    let t = table.width
-    let b = table.cone
-    let c = t - table.cup
-    let low = table.d / 2
-    let high = table.outside / 2
-    let wall = high - low
-    let sa = sin(contact)
-    let ca = cos(contact)
-    let rib = max(c, 0.21 * b)
-    let x_end = 0.92 * b
-    let s_rib = b - x_end
-    let roll = 0.36 * wall
-    let h_mid = 0.5 * roll * ca
-    let r_mid = low + 0.50 * wall
-    let tan_b = h_mid * sa / r_mid
-    let beta = atan(tan_b)
-    let t_cone = tan(contact - beta)
-    let t_cup = tan(contact + beta)
-    let x_mid = (rib + x_end) / 2 + h_mid * sa
-    let s_half = (x_end - rib) / (2 * (ca + tan_b * sa))
-    let h_l = h_mid + s_half * tan_b
-    let h_s = h_mid - s_half * tan_b
-    let p_lx = x_mid - s_half * ca
-    let p_lr = r_mid + s_half * sa
-    let p_sx = x_mid + s_half * ca
-    let p_sr = r_mid - s_half * sa
-    let r_bl = p_lr - h_l * ca
-    let r_br = p_sr - h_s * ca
-    let x_tl = p_lx + h_l * sa
-    let r_tl = p_lr + h_l * ca
-    let x_tr = p_sx + h_s * sa
-    let r_tr = p_sr + h_s * ca
-    let r_cup_c = r_tl + (x_tl - c) * t_cup
-    let r_cup_t = r_tl - (t - x_tl) * t_cup
-    let r_small = r_br - s_rib * t_cone
-    let rib_h = 0.34 * 2 * h_l
-    let x_rib_top = rib + rib_h * sa
-    let r_rib_top = r_bl + rib_h * ca
-    let s_h = 0.16 * 2 * h_s
-    let r_s_top = r_small + s_h
-    let cup_wall_c = high - r_cup_c
-    let r_s = min(min(corner, (r_s_top - low) * 0.4), b * 0.35)
-    let r_s_out = min(min(corner, cup_wall_c * 0.4), table.cup * 0.35)
-    let r_in = min(min(corner * 0.5, rib * 0.35), rib_h * 0.35)
-    let r_thin = min(min(min(corner * 0.4, (r_s_top - low) * 0.25), s_rib * 0.35), s_h * 0.45)
-    let r_cup = min(min(corner * 0.5, cup_wall_c * 0.25), table.cup * 0.2)
-    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: [[0 mm, low, r_s], [b, low, r_s], [b, r_s_top, r_thin], [x_end, r_s_top], [x_end, r_br], [rib, r_bl], [x_rib_top, r_rib_top], [0 mm, r_rib_top, r_in]])
-    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: [[c, r_cup_c, r_cup], [t, r_cup_t, r_cup], [t, high, r_s_out], [c, high, r_s_out]])
-    rollers = revolve(cad: Cad { hatch: false, dims: false, rolling: "taper", slope: contact }, outline: [[rib, r_bl], [x_end, r_br], [x_tr, r_tr], [x_tl, r_tl]])
+    let roller = taper_roller(table.d, table.outside, table.width, table.cone, table.cup, contact)
+    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: taper_inner(table.d, table.outside, table.width, table.cone, table.cup, contact, corner))
+    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: taper_outer(table.d, table.outside, table.width, table.cone, table.cup, contact, corner))
+    rollers = revolve(cad: Cad { hatch: false, dims: false, rolling: "taper", slope: contact }, outline: roller)
     join outer on inner {
-        at = c
+        at = table.width - table.cup
     }
     join rollers on inner {
-        at = rib
+        at = roller[0][0]
     }
 }
