@@ -435,7 +435,7 @@ fn convert_part_node(
         role,
         topo_id: Some(part.topo_id),
         paper,
-        gone: Vec::new(),
+        gone: part.absent.clone(),
         per: part.per.get("").cloned(),
         joins: Vec::new(),
         nodes,

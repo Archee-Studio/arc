@@ -13,7 +13,6 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 
 ## Solids
 
-- A `join` inside an `if` is left out of the solid and the drawing without a message. A part that contains itself therefore shows only its first copy.
 - `.air` does not hold the solids, so two designs can have the same `body_id`.
 - Arc cannot read back the STEP file it writes for a drawn part.
 - There is no hollow-out of a solid, no blend between two outlines, and `sweep` makes only round bars and pipes.

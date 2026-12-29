@@ -64,8 +64,9 @@ impl Placer<'_> {
     }
 
     pub(super) fn gone(&self, id: usize) -> Found<HashSet<String>> {
-        let joins = self.entry(id)?.joins.clone();
-        let mut pending = Vec::new();
+        let entry = self.entry(id)?;
+        let joins = entry.joins.clone();
+        let mut pending: Vec<&str> = entry.gone.iter().map(String::as_str).collect();
         for join in &joins {
             if !self.join_active(join)? {
                 let has_other_join = joins.iter().any(|other| {

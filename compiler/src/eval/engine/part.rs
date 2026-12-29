@@ -72,7 +72,7 @@ pub(crate) fn eval_part_instance(
         &mut pending_ifs,
         &mut pending_patterns,
     )?;
-    expand_ifs(
+    let taken = expand_ifs(
         evaluator,
         &mut scope,
         pending_ifs,
@@ -139,7 +139,11 @@ pub(crate) fn eval_part_instance(
         }
     }
 
-    let joins = eval_joins(evaluator, &mut scope, &decl.members, &decl.members)?;
+    let mut live = Vec::new();
+    let mut absent = Vec::new();
+    chosen(&decl.members, &taken, &mut live, &mut absent);
+    absent.retain(|name| !fields.contains_key(name));
+    let joins = eval_joins(evaluator, &mut scope, &decl.members, &live)?;
     let topo_id = derive_part_topo_id(&path, &decl.name)?;
 
     Ok(EvaluatedPart {
@@ -151,7 +155,8 @@ pub(crate) fn eval_part_instance(
         invariants,
         joins,
         inputs: decl.params.iter().map(|param| param.name.clone()).collect(),
-        order: decl.members.iter().filter_map(assigned).collect(),
+        order: live.iter().copied().filter_map(assigned).collect(),
+        absent,
         per,
     })
 }
@@ -173,6 +178,43 @@ fn stated(expr: &Expr) -> Option<&Origin> {
         Expr::Origin { origin, .. } => Some(origin),
         Expr::Paren { inner, .. } => stated(inner),
         _ => None,
+    }
+}
+
+fn chosen<'a>(
+    members: &'a [PartMember],
+    taken: &BTreeMap<u32, bool>,
+    live: &mut Vec<&'a PartMember>,
+    absent: &mut Vec<String>,
+) {
+    for member in members {
+        let mut inner = member;
+        while let PartMember::Attributed { member, .. } = inner {
+            inner = member;
+        }
+        let PartMember::If {
+            then_members,
+            else_members,
+            span,
+            ..
+        } = inner
+        else {
+            live.push(inner);
+            continue;
+        };
+        let (kept, left) = match taken.get(&span.start) {
+            Some(true) => (Some(then_members), vec![else_members]),
+            Some(false) => (Some(else_members), vec![then_members]),
+            None => (None, vec![then_members, else_members]),
+        };
+        if let Some(kept) = kept {
+            chosen(kept, taken, live, absent);
+        }
+        let mut unused = Vec::new();
+        for branch in left {
+            chosen(branch, &BTreeMap::new(), &mut unused, absent);
+        }
+        absent.extend(unused.into_iter().filter_map(assigned));
     }
 }
 
@@ -262,19 +304,11 @@ fn eval_joins(
     evaluator: &mut Evaluator,
     scope: &mut Scope,
     own: &[PartMember],
-    members: &[PartMember],
+    members: &[&PartMember],
 ) -> Result<Vec<EvaluatedJoin>, EvalError> {
     let mut out = Vec::new();
     for member in members {
         match member {
-            PartMember::Attributed { member, .. } => {
-                out.extend(eval_joins(
-                    evaluator,
-                    scope,
-                    own,
-                    core::slice::from_ref(member),
-                )?);
-            }
             PartMember::Join {
                 kind: JoinKind::Chain,
                 targets,
@@ -402,7 +436,8 @@ fn expand_ifs(
     initial_ifs: Vec<PartMember>,
     pending_invariants: &mut Vec<PendingInvariant>,
     pending_patterns: &mut Vec<(Pattern, Expr)>,
-) -> Result<(), EvalError> {
+) -> Result<BTreeMap<u32, bool>, EvalError> {
+    let mut decided = BTreeMap::new();
     let mut queue = initial_ifs;
     while !queue.is_empty() {
         let current = core::mem::take(&mut queue);
@@ -411,14 +446,16 @@ fn expand_ifs(
                 cond,
                 then_members,
                 else_members,
+                span,
                 ..
             } = member
             {
                 let taken = evaluator.eval_expr(scope, &cond)?.as_bool()?;
+                let _ = decided.insert(span.start, taken);
                 let branch = if taken { &then_members } else { &else_members };
                 register_members(scope, branch, pending_invariants, &mut queue, pending_patterns)?;
             }
         }
     }
-    Ok(())
+    Ok(decided)
 }

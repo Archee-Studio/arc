@@ -1,0 +1,9 @@
+use std.mcad.shape.cylinder
+
+pub part Stage(steps: Count = 3) {
+    seat = cylinder(d: 20 mm + 10 mm * steps, length: 25 mm)
+    if steps > 1 {
+        next = Stage(steps: steps - 1)
+        join next.start on seat.end
+    }
+}

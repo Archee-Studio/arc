@@ -54,6 +54,7 @@ pub(crate) fn build_descriptor_value(
         joins: Vec::new(),
         inputs: Vec::new(),
         order: Vec::new(),
+        absent: Vec::new(),
         per: BTreeMap::new(),
     })))
 }
@@ -103,6 +104,7 @@ impl Evaluator {
         joins: Vec::new(),
         inputs: Vec::new(),
         order: Vec::new(),
+        absent: Vec::new(),
         per: BTreeMap::new(),
         })))
     }

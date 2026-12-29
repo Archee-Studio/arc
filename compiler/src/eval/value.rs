@@ -171,6 +171,7 @@ pub struct EvaluatedPart {
     pub joins: Vec<EvaluatedJoin>,
     pub inputs: Vec<String>,
     pub order: Vec<String>,
+    pub absent: Vec<String>,
     pub per: BTreeMap<String, String>,
 }
 

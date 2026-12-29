@@ -30,6 +30,7 @@ pub(super) struct Entry {
     pub(super) children: Vec<usize>,
     pub(super) joins: Vec<Join>,
     pub(super) exports: Vec<(String, String)>,
+    pub(super) gone: Vec<String>,
 }
 
 impl Entry {
@@ -131,6 +132,7 @@ impl Store {
             children: Vec::new(),
             joins,
             exports: Vec::new(),
+            gone: node.gone.clone(),
         };
         self.entries.push(entry);
         let mut child_ids = Vec::with_capacity(node.nodes.len());
