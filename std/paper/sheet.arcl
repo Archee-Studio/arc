@@ -35,7 +35,7 @@ pub part Row<Cell>(name: Text, sign: Text = "", value: Cell = "") {
 }
 
 /// A size shown on a view.
-pub part Dim(diameter: Text = "", kind: Text = "", form: Text = "", side: Text = "", view: Text = "") {
+pub part Dim<Limits>(diameter: Text = "", kind: Text = "", label: Text = "", tolerance: Limits = [], form: Text = "", side: Text = "", view: Text = "") {
 }
 
 /// A datum, a form tolerance or a surface finish on a face.
