@@ -97,7 +97,6 @@ fn tcvn() -> Value {
         ("extends", t("ISO")), ("adoption", t("IDT")), ("language", t("vi")),
         ("defaults", r([("basic_rack", t("TCVN 2258-77"))])),
         ("zones", b(false)), ("picture", b(false)),
-        ("style", r([("number", r([("touch", n(1.0))]))])),
         ("heading", t("Technical requirements")),
         ("shafts", r([("units", r([("torque", t("N*mm"))])), ("first", m(30.0)), ("each", m(30.0))])),
         ("corner", r([
