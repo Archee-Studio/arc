@@ -167,6 +167,14 @@ pub fn link_units(
     unit_buffers: &[&[u8]],
     policy: &WorkspacePolicy,
 ) -> Result<LinkedOutput, LinkError> {
+    link_machine(unit_buffers, policy, None)
+}
+
+pub fn link_machine(
+    unit_buffers: &[&[u8]],
+    policy: &WorkspacePolicy,
+    machine: Option<Vec<u8>>,
+) -> Result<LinkedOutput, LinkError> {
     if unit_buffers.is_empty() {
         return Err(LinkError::EmptyWorkspace);
     }
@@ -198,29 +206,37 @@ pub fn link_units(
     let unique_folded_bodies = folded_bodies.len();
     let folded_duplicates = total_body_instances.saturating_sub(unique_folded_bodies);
 
-    let world_digest = compute_world_digest(&units, &resolved_layers, &conservation_nets);
+    let world_digest = compute_world_digest(
+        &units,
+        &resolved_layers,
+        &conservation_nets,
+        machine.as_deref(),
+    );
 
     let summary_bytes =
         encode_linked_summary(&units, &resolved_layers, &folded_bodies, world_digest)?;
     let port_nets_bytes = encode_port_nets(&conservation_nets)?;
-    let linked_bytes = encode_air(
-        Phase::Linked,
-        0,
-        vec![
-            SectionPayload {
-                kind: SectionKind::Interface,
-                schema_ver: 1,
-                codec: SectionCodec::Raw,
-                data: summary_bytes,
-            },
-            SectionPayload {
-                kind: SectionKind::PortNets,
-                schema_ver: 1,
-                codec: SectionCodec::Raw,
-                data: port_nets_bytes,
-            },
-        ],
-    )?;
+    let mut sections = vec![
+        SectionPayload {
+            kind: SectionKind::Interface,
+            schema_ver: 1,
+            codec: SectionCodec::Raw,
+            data: summary_bytes,
+        },
+        SectionPayload {
+            kind: SectionKind::PortNets,
+            schema_ver: 1,
+            codec: SectionCodec::Raw,
+            data: port_nets_bytes,
+        },
+    ];
+    sections.extend(machine.map(|data| SectionPayload {
+        kind: SectionKind::Machine,
+        schema_ver: 1,
+        codec: SectionCodec::Raw,
+        data,
+    }));
+    let linked_bytes = encode_air(Phase::Linked, 0, sections)?;
     let packet = AirPacket::<LinkedPhase>::from_bytes(linked_bytes)?;
 
     let metrics = LinkMetrics {

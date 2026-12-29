@@ -23,6 +23,7 @@ pub(crate) fn compute_world_digest(
     ordered_units: &[HotUnitView<'_>],
     resolved_layers: &[ResolvedLayer],
     conservation_nets: &[ConservationNet],
+    machine: Option<&[u8]>,
 ) -> Digest {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"arc.link.world.0.1.0");
@@ -50,6 +51,10 @@ pub(crate) fn compute_world_digest(
             hash_str(&mut hasher, &ep.port);
             hasher.update(&ep.topo_id.to_le_bytes());
         }
+    }
+    if let Some(machine) = machine {
+        hash_len(&mut hasher, machine.len());
+        hasher.update(machine);
     }
     Digest::from_hash(hasher.finalize())
 }

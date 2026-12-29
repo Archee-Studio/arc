@@ -36,6 +36,7 @@ pub enum SectionKind {
     MeshBlob = 0x22,
     FieldTable = 0x23,
     Proofs = 0x24,
+    Machine = 0x25,
     Spans = 0x30,
 }
 
@@ -58,6 +59,7 @@ impl SectionKind {
             Self::MeshBlob => 0x22,
             Self::FieldTable => 0x23,
             Self::Proofs => 0x24,
+            Self::Machine => 0x25,
             Self::Spans => 0x30,
         }
     }
@@ -80,6 +82,7 @@ impl SectionKind {
             0x22 => Some(Self::MeshBlob),
             0x23 => Some(Self::FieldTable),
             0x24 => Some(Self::Proofs),
+            0x25 => Some(Self::Machine),
             0x30 => Some(Self::Spans),
             _ => None,
         }
@@ -94,7 +97,7 @@ impl SectionKind {
     #[must_use]
     pub const fn is_body(self) -> bool {
         let code = self.as_u16();
-        code >= 0x10 && code <= 0x24
+        code >= 0x10 && code <= 0x25
     }
 }
 

@@ -40,11 +40,18 @@ pub(crate) fn eval_part_instance(
     }
     evaluator.meet_needs(caller, home, &decl.name, decl.needs.as_ref())?;
     let mut scope = caller.child_call(home, path.clone(), depth);
+    let mut per = BTreeMap::new();
+    if let Some(origin) = &decl.origin {
+        let _ = per.insert(String::new(), format_origin(origin));
+    }
     let mut arg_iter = args.into_iter();
     for param in &decl.params {
         let val = if let Some(arg) = arg_iter.next().flatten() {
             arg
         } else if let Some(default_expr) = &param.default {
+            if let Some(origin) = param.origin.as_ref().or_else(|| stated(default_expr)) {
+                let _ = per.insert(param.name.clone(), format_origin(origin));
+            }
             evaluator.eval_expr(&mut scope, default_expr)?
         } else {
             return Err(EvalError::MissingParameter {
@@ -98,6 +105,7 @@ pub(crate) fn eval_part_instance(
         settle(evaluator, &mut scope, &rules)?
     };
 
+    per.append(&mut scope.origins);
     let binding_names: Vec<String> = scope.lazy.keys().cloned().collect();
     let mut fields = BTreeMap::new();
 
@@ -144,7 +152,28 @@ pub(crate) fn eval_part_instance(
         joins,
         inputs: decl.params.iter().map(|param| param.name.clone()).collect(),
         order: decl.members.iter().filter_map(assigned).collect(),
+        per,
     })
+}
+
+fn bind(
+    scope: &mut Scope,
+    name: &str,
+    value: &Expr,
+    origin: Option<&Origin>,
+) -> Result<(), EvalError> {
+    if let Some(origin) = origin.or_else(|| stated(value)) {
+        let _ = scope.origins.insert(name.to_owned(), format_origin(origin));
+    }
+    scope.insert_lazy(name.to_owned(), value.clone())
+}
+
+fn stated(expr: &Expr) -> Option<&Origin> {
+    match expr {
+        Expr::Origin { origin, .. } => Some(origin),
+        Expr::Paren { inner, .. } => stated(inner),
+        _ => None,
+    }
 }
 
 fn assigned(member: &PartMember) -> Option<String> {
@@ -317,16 +346,19 @@ fn register_member(
             name,
             pattern,
             value,
+            origin,
             ..
         } => {
             if let Some(pat) = pattern {
                 pending_patterns.push((pat.clone(), value.clone()));
             } else {
-                scope.insert_lazy(name.clone(), value.clone())?;
+                bind(scope, name, value, origin.as_ref())?;
             }
         }
-        PartMember::Assign { name, value, .. } => {
-            scope.insert_lazy(name.clone(), value.clone())?;
+        PartMember::Assign {
+            name, value, origin, ..
+        } => {
+            bind(scope, name, value, origin.as_ref())?;
         }
         PartMember::Require {
             expr,

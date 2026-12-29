@@ -152,6 +152,6 @@ pub(crate) fn format_origin(origin: &Origin) -> String {
                 .join(", ");
             format!("{kind} [{joined}]")
         }
-        OriginTarget::Expr(_) => format!("{kind} <expr>"),
+        OriginTarget::Expr(expr) => format!("{kind} {}", crate::syntax::format_expr(expr)),
     }
 }

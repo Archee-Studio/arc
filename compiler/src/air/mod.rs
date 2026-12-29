@@ -5,7 +5,7 @@ pub mod types;
 pub mod unit_codec;
 mod wire;
 
-pub use container::{HotSections, encode_air, hash_tier, read_hot_sections, verify_file_digest};
+pub use container::{HotSections, encode_air, hash_tier, read_hot_sections, read_section, verify_file_digest};
 pub use arc_kernel::units::{DIM_STEP, Dims};
 pub use header::{
     AirError, AirHeader, AirPacket, ENDIAN_MARK, FILE_DIGEST_START, FLAG_HAS_PROOFS,

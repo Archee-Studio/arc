@@ -9,7 +9,7 @@ pub mod model;
 mod ports;
 
 pub use error::{LinkError, PortDimMismatch, PortDomainError};
-pub use linker::link_units;
+pub use linker::{link_machine, link_units};
 pub use model::{
     ConservationNet, FoldedBody, FoldedInstance, LinkMetrics, LinkedOutput, PortEndpoint,
     ResolvedLayer, ToleranceConstraint,

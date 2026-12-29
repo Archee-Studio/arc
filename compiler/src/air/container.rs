@@ -145,6 +145,13 @@ pub fn verify_file_digest(bytes: &[u8]) -> Result<AirHeader, AirError> {
     Ok(header)
 }
 
+pub fn read_section(bytes: &[u8], kind: SectionKind) -> Result<Option<&[u8]>, AirError> {
+    let header = verify_file_digest(bytes)?;
+    let entries = parse_directory(bytes, &header)?;
+    let found = entries.iter().find(|entry| entry.kind == kind);
+    found.map(|entry| section_slice(bytes, entry)).transpose()
+}
+
 #[derive(Clone, Debug)]
 pub struct HotSections<'a> {
     pub header: AirHeader,
