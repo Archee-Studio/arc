@@ -12,14 +12,14 @@ use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
 use crate::error::{DriveError, EXIT_FAIL, EXIT_OK};
-use crate::files::{pkg_name_from_path, read_utf8, resolve_primary_arcl};
+use crate::files::{pkg_name_from_path, read_utf8};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 use crate::scene::extract_scene_from_source;
 use crate::scene::focus_2d::solve_seats_for_source;
 use crate::verify::fea::{FeaRunSummary, run_static_fea};
 
 #[derive(Debug, Clone, Copy)]
-pub struct VerifyOpts {
+pub(crate) struct VerifyOpts {
     pub fea: bool,
     pub steps: usize,
     pub clearance_mm: f64,
@@ -42,14 +42,29 @@ fn load_paper_bodies(fs: &dyn Fs, file: &str) -> Result<Vec<AssemblyBody>, Drive
     Ok(out)
 }
 
-pub fn cmd_verify(
+pub(crate) struct Geometry {
+    pub output: CliOutput,
+    pub checks: Vec<(&'static str, Tally)>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Tally {
+    Passed,
+    Failed(String),
+    NotRun(String),
+}
+
+fn tally(clean: bool) -> Tally {
+    if clean { Tally::Passed } else { Tally::Failed(String::new()) }
+}
+
+pub(crate) fn check_geometry(
     fs: &dyn Fs,
-    path: Option<&str>,
+    file: &str,
     opts: VerifyOpts,
     global: &GlobalOpts,
-) -> Result<CliOutput, DriveError> {
-    let file = resolve_primary_arcl(fs, path)?;
-    let source = read_utf8(fs, &file)?;
+) -> Result<Geometry, DriveError> {
+    let source = read_utf8(fs, file)?;
     let parsed = parse(&source);
     if !parsed.errors.is_empty() {
         let mut errs = String::new();
@@ -60,22 +75,25 @@ pub fn cmd_verify(
         let stdout = if global.format == OutputFormat::Json {
             format!(
                 "{{\"ok\":false,\"file\":{},\"parse_errors\":{}}}\n",
-                json_escape(&file),
+                json_escape(file),
                 parsed.errors.len()
             )
         } else {
             String::new()
         };
-        return Ok(CliOutput::fail(EXIT_FAIL, stdout, errs));
+        return Ok(Geometry {
+            output: CliOutput::fail(EXIT_FAIL, stdout, errs),
+            checks: Vec::new(),
+        });
     }
 
-    let pkg = pkg_name_from_path(&file);
+    let pkg = pkg_name_from_path(file);
     let fallback_mesh = dummy_box_mesh(&pkg)?;
-    let scene = extract_scene_from_source(&pkg, &file, &source, &fallback_mesh)?;
+    let scene = extract_scene_from_source(&pkg, file, &source, &fallback_mesh)?;
     let mut bodies = scene.to_assembly_bodies();
     if bodies.is_empty()
         && arc_paper::drawable(&source)
-        && let Ok(loaded) = load_paper_bodies(fs, &file)
+        && let Ok(loaded) = load_paper_bodies(fs, file)
     {
         bodies = loaded;
     }
@@ -128,7 +146,7 @@ pub fn cmd_verify(
     }
 
     let view = VerifyReport {
-        file: &file,
+        file,
         ok: !failed,
         body_count: bodies.len(),
         joint_count: scene.kinematics.joints.len(),
@@ -140,19 +158,35 @@ pub fn cmd_verify(
         seats: seat_solution.as_ref(),
     };
 
-    if global.format == OutputFormat::Json {
-        return Ok(CliOutput::fail(
-            if failed { EXIT_FAIL } else { EXIT_OK },
-            render_verify_json(&view),
-            String::new(),
-        ));
+    let no_bodies = || Tally::NotRun("no solid bodies".to_owned());
+    let mut checks = vec![
+        ("clash", view.clash.map_or_else(no_bodies, |r| tally(r.clashes.is_empty() && r.duplicates.is_empty()))),
+        ("assembly order", view.order.map_or_else(no_bodies, |o| tally(o.blocked.is_empty()))),
+        (
+            "motion",
+            if view.motion_steps > 0 {
+                tally(view.motion_clashes.is_empty())
+            } else {
+                Tally::NotRun("no kinematic joints".to_owned())
+            },
+        ),
+    ];
+    if let Some(summary) = view.fea {
+        checks.push(("fea", tally(summary.report.passed_yield)));
+    }
+    if let Some(sol) = view.seats {
+        checks.push(("seats", tally(sol.pass)));
     }
 
-    Ok(CliOutput::fail(
-        if failed { EXIT_FAIL } else { EXIT_OK },
-        render_verify_human(&view),
-        String::new(),
-    ))
+    let text = if global.format == OutputFormat::Json {
+        render_verify_json(&view)
+    } else {
+        render_verify_human(&view)
+    };
+    Ok(Geometry {
+        output: CliOutput::fail(if failed { EXIT_FAIL } else { EXIT_OK }, text, String::new()),
+        checks,
+    })
 }
 
 struct VerifyReport<'a> {

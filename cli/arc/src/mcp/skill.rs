@@ -17,9 +17,9 @@ const PAGE_INDEX: &str = concat!(
     "  Stage 1: 2D Paper & Datums   parse, SI-8 check, lint (0 errors), sheet, lint_2d report\n",
     "  Stage 2: 3D Solid Lift       B-Rep, manifold mesh quality, clash, motion, assembly order\n",
     "  Stage 3: Sim & Manufacturing ProblemIr -> SolverRegistry -> cert, proofs, CAM/DWG/STEP/URDF\n\n",
-    "GATE COMMAND:\n",
-    "  arc gate <FILE> [--stage paper|solid|verify|all] [--json]\n\n",
-    "SKILL PAGES (`arc skill <PAGE>` or `arc_skill` MCP tool):\n",
+    "GATE COMMANDS:\n",
+    "  arc check <FILE> && arc build <FILE> --release --emit svg && arc test <FILE>\n\n",
+    "SKILL PAGES (`arc guide <PAGE>` or `arc_skill` MCP tool):\n",
     "  index     This overview (default)\n",
     "  pipeline  Exact L1-Paper -> L2-Solid -> L3-Verify discipline & exit gates\n",
     "  paper     2D drafting, datums, fits, sections, cutaways, DWG/DXF & --drawing-backend\n",
@@ -28,24 +28,24 @@ const PAGE_INDEX: &str = concat!(
     "  quick     Compact syntax + CLI cheat card\n",
     "  full      Complete embedded skills/arc/SKILL.md document\n\n",
     "RULE #1 FOR AGENTS:\n",
-    "  Never jump straight to 3D or FEA on an unchecked drawing. Run `arc gate <FILE>`\n",
+    "  Never jump straight to 3D or FEA on an unchecked drawing. Run `arc build <FILE> --release`\n",
     "  after edits; fix Stage 1 before Stage 2, and Stage 2 before Stage 3.\n",
 );
 
 const PAGE_PIPELINE: &str = concat!(
     "arc 0.1.0 Pipeline: L1-Paper -> L2-Solid -> L3-Verify\n\n",
-    "STAGE 1: L1-Paper (`--stage paper`)\n",
+    "STAGE 1: L1-Paper (`arc check`, `arc build --release`)\n",
     "  1. Parse .arcl 0.1.0 syntax (header, balanced declarations, spans).\n",
     "  2. Check SI-8 units, torque vs energy (rad^-1), affine temps, ports, lower .air.\n",
     "  3. Lint engineering rules ARC-L001..ARC-L008 (0 errors required).\n",
     "  4. If drawable (`std.paper.*` or `std.mcad.shape.*`), load model, draw 2D sheet,\n",
     "     and report sheet notes plus `lint_2d` overlap findings.\n",
     "  Gate: stop before Stage 2 if parse, SI-8 check, lint, or sheet load fails.\n\n",
-    "STAGE 2: L2-Solid (`--stage solid`)\n",
+    "STAGE 2: L2-Solid (`arc test <FILE>`)\n",
     "  Runs Stage 1 first, then checks watertight manifold solids, static clashes,\n",
     "  swept motion clashes, disassembly order, and seat conflicts.\n\n",
-    "STAGE 3: L3-Verify (`--stage verify`, default `all` runs 1 -> 2 -> 3)\n",
-    "  Runs Stages 1 and 2 first, then FEA (`arc verify --fea`), `arc test`, `arc prove`,\n",
+    "STAGE 3: L3-Verify (`arc test <FILE> --fea`, then `arc build --emit`)\n",
+    "  After Stages 1 and 2: FEA, tests, proofs,\n",
     "  and artifact emit (`step`, `stl`, `glb`, `svg`, `dxf`, `dwg`, `pdf`, `png`, `gcode`, `urdf`).\n",
 );
 
@@ -57,10 +57,10 @@ const PAGE_PAPER: &str = concat!(
     "  3. Specify ISO fits with `@` and dated `per`: `40 mm @ H7/k6 per \"ISO 286-2:2010#Table-1\"`.\n",
     "  4. Add sections & cutaways with `Open`, `Split`, and enlargements with `Detail`.\n",
     "  5. Keep zero overlap across views, dimensions, callouts, and parts.\n",
-    "  6. Verify sheet loading and `lint_2d` notes via `arc gate <FILE> --stage paper`.\n\n",
+    "  6. Verify sheet loading and `lint_2d` notes via `arc build <FILE> --release --emit svg`.\n\n",
     "OUTPUT & SWITCHABLE DRAWING BACKEND (`ARC_DRAWING_BACKEND`):\n",
     "  arc build <FILE> --emit svg,dxf,dwg,pdf,png [--drawing-backend builtin|cadaver|auto]\n",
-    "  arc export <FILE> --format dwg|dxf -o out.dwg [--drawing-backend builtin|cadaver|auto]\n",
+    "  arc build <FILE> --into out.dwg [--drawing-backend builtin|cadaver|auto]\n",
     "  `builtin` uses the in-process Rust DXF/DWG backend; `cadaver` invokes the `cadaver` CLI.\n",
     "  Select backend per command with `--drawing-backend` or globally via `ARC_DRAWING_BACKEND`.\n",
 );
@@ -103,10 +103,10 @@ const PAGE_QUICK: &str = concat!(
     "Origins:  given \"...\" | measured \"...\" | assumed \"...\" (ARC-L002) | per \"BODY:YEAR#CL\"\n",
     "Verbs:    join a in b { ... } | connect a -> b | rel coaxial(a, b)\n",
     "Solve:    solve d: Length in 24 mm..=80 mm  +  eq lhs == rhs  (ARC-L006 if unused)\n",
-    "CLI:      arc gate <FILE> [--stage paper|solid|verify|all] [--json]\n",
+    "CLI:      arc check <FILE> | arc test <FILE> [--fea] | arc build <FILE> --release\n",
     "          arc build <FILE> --emit svg,dxf,dwg,pdf,png,step,stl,glb,gcode,urdf,bom,ir\n",
     "          arc build <FILE> --drawing-backend builtin|cadaver|auto\n",
-    "          arc skill [index|pipeline|paper|std|solvers|quick|full]\n",
+    "          arc guide [index|pipeline|paper|std|solvers|quick|full]\n",
 );
 
 pub(crate) fn register_skill_tools(server: &mut McpServer) -> Result<(), McpError> {

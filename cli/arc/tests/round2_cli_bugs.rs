@@ -30,7 +30,7 @@ fn usage_errors_respect_json_and_format_json() {
     assert_eq!(fmt_invalid.exit_code, EXIT_USAGE);
     assert!(fmt_invalid.stdout.contains("\"ok\":false"), "{}", fmt_invalid.stdout);
 
-    let exp_fmt = run_cli(&args(&["export", "missing.arcl", "--format", "json"]), &mut fs);
+    let exp_fmt = run_cli(&args(&["build", "missing.arcl", "--into", "out.json"]), &mut fs);
     assert_eq!(exp_fmt.exit_code, EXIT_USAGE);
     assert!(exp_fmt.stdout.is_empty(), "{}", exp_fmt.stdout);
     assert!(!exp_fmt.stderr.is_empty());
@@ -50,7 +50,7 @@ fn parse_cli_preserves_verb_flag_values_and_double_dash() {
     };
     assert!(matches!(
         pf.command,
-        Command::Test { filter: Some(ref f), .. } if f == "--json"
+        Command::Test(ref t) if t.filter.as_deref() == Some("--json")
     ));
 
     let parsed_explain = parse_cli(&args(&["check", "--explain", "-h"]));
@@ -153,7 +153,7 @@ fn export_in_place_ignores_dots_in_parent_directory() {
     let src = "arcl 0.1.0\n\npub part P() {\n    let d = 10 mm\n}\n";
     assert!(fs.write_atomic("dir.v1/model", src.as_bytes()).is_ok());
 
-    let res = run_cli(&args(&["export", "dir.v1/model", "--in-place"]), &mut fs);
+    let res = run_cli(&args(&["build", "dir.v1/model", "--into", "dir.v1/model"]), &mut fs);
     assert_eq!(res.exit_code, EXIT_OK, "stderr: {}", res.stderr);
     assert!(res.stdout.contains("(step,"), "{}", res.stdout);
 }
@@ -186,7 +186,7 @@ fn verify_json_on_zero_stress_or_minimal_is_valid_json() {
     let mut fs = MemFs::new();
     let src = "arcl 0.1.0\n\npub part BadSyntax( {\n";
     assert!(fs.write_atomic("bad.arcl", src.as_bytes()).is_ok());
-    let res = run_cli(&args(&["verify", "bad.arcl", "--json"]), &mut fs);
+    let res = run_cli(&args(&["test", "bad.arcl", "--json"]), &mut fs);
     assert_eq!(res.exit_code, EXIT_FAIL);
     assert!(res.stdout.contains("\"ok\":false"), "{}", res.stdout);
     assert!(!res.stdout.contains("NaN"));

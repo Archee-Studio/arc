@@ -8,81 +8,33 @@ fn args(items: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn rewrite_accepts_equals_flag_syntax() {
+fn check_fix_accepts_equals_flag_syntax() {
     let parsed = parse_cli(&args(&[
-        "rewrite",
+        "check",
         "seal.arcl",
-        "--pass=pin-norm",
+        "--fix",
         "--body=ISO",
         "--code=286-2",
         "--edition=2010",
+        "--binding=wall",
+        "--origin=given \"spec\"",
         "--dry-run",
     ]));
     let Ok(cli) = parsed else {
         assert!(parsed.is_ok(), "unexpected parse error: {parsed:?}");
         return;
     };
-    assert!(matches!(
-        cli.command,
-        Command::Rewrite {
-            ref file,
-            ref pass,
-            body: Some(ref body),
-            code: Some(ref code),
-            edition: Some(ref edition),
-            dry_run: true,
-            apply: false,
-            ..
-        } if file == "seal.arcl"
-            && pass == "pin-norm"
-            && body == "ISO"
-            && code == "286-2"
-            && edition == "2010"
-    ));
-
-    let renamed = parse_cli(&args(&[
-        "rewrite",
-        "a.arcl",
-        "--pass=rename",
-        "--from=old_name",
-        "--to=new_name",
-        "--apply",
-    ]));
-    let Ok(rcli) = renamed else {
-        assert!(renamed.is_ok(), "unexpected parse error: {renamed:?}");
+    let Command::Check { paths, fix: Some(fix), .. } = cli.command else {
+        assert!(matches!(cli.command, Command::Check { fix: Some(_), .. }));
         return;
     };
-    assert!(matches!(
-        rcli.command,
-        Command::Rewrite {
-            ref pass,
-            from: Some(ref from),
-            to: Some(ref to),
-            apply: true,
-            ..
-        } if pass == "rename" && from == "old_name" && to == "new_name"
-    ));
-
-    let settled = parse_cli(&args(&[
-        "rewrite",
-        "a.arcl",
-        "--pass=settle-assumption",
-        "--binding=wall",
-        "--origin=given \"spec\"",
-    ]));
-    let Ok(scli) = settled else {
-        assert!(settled.is_ok(), "unexpected parse error: {settled:?}");
-        return;
-    };
-    assert!(matches!(
-        scli.command,
-        Command::Rewrite {
-            ref pass,
-            binding: Some(ref binding),
-            origin: Some(ref origin),
-            ..
-        } if pass == "settle-assumption" && binding == "wall" && origin == "given \"spec\""
-    ));
+    assert_eq!(paths, ["seal.arcl"]);
+    assert_eq!(fix.body.as_deref(), Some("ISO"));
+    assert_eq!(fix.code.as_deref(), Some("286-2"));
+    assert_eq!(fix.edition.as_deref(), Some("2010"));
+    assert_eq!(fix.binding.as_deref(), Some("wall"));
+    assert_eq!(fix.origin.as_deref(), Some("given \"spec\""));
+    assert!(fix.dry_run);
 }
 
 #[test]

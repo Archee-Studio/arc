@@ -158,15 +158,13 @@ fn build_and_export_focus_produce_cropped_vector_svg() {
 
     let export_out = run_cli(
         &args(&[
-            "export",
+            "build",
             "plate.arcl",
-            "--to",
-            "svg",
             "--focus",
             "hole_tr",
             "--focus-width",
             "1200",
-            "-o",
+            "--into",
             "zoomed.svg",
         ]),
         &mut fs,
@@ -188,12 +186,12 @@ fn verify_checks_semantic_seat_span_pass_and_conflict() {
     fs.write_atomic("gearbox_ok.arcl", seat_gearbox(260, 260).as_bytes()).unwrap_or(());
     fs.write_atomic("gearbox_bad.arcl", seat_gearbox(286, 260).as_bytes()).unwrap_or(());
 
-    let ok_res = run_cli(&args(&["verify", "gearbox_ok.arcl"]), &mut fs);
+    let ok_res = run_cli(&args(&["test", "gearbox_ok.arcl"]), &mut fs);
     assert_eq!(ok_res.exit_code, EXIT_OK, "stdout: {} stderr: {}", ok_res.stdout, ok_res.stderr);
     assert!(ok_res.stdout.contains("seats:"), "{}", ok_res.stdout);
     assert!(ok_res.stdout.contains("pass=true"), "{}", ok_res.stdout);
 
-    let bad_res = run_cli(&args(&["verify", "gearbox_bad.arcl"]), &mut fs);
+    let bad_res = run_cli(&args(&["test", "gearbox_bad.arcl"]), &mut fs);
     assert_eq!(bad_res.exit_code, EXIT_FAIL, "stdout: {} stderr: {}", bad_res.stdout, bad_res.stderr);
     assert!(bad_res.stdout.contains("SEAT_CONFLICT"), "{}", bad_res.stdout);
     assert!(
@@ -202,7 +200,7 @@ fn verify_checks_semantic_seat_span_pass_and_conflict() {
         bad_res.stdout
     );
 
-    let bad_json = run_cli(&args(&["verify", "gearbox_bad.arcl", "--json"]), &mut fs);
+    let bad_json = run_cli(&args(&["test", "gearbox_bad.arcl", "--json"]), &mut fs);
     assert_eq!(bad_json.exit_code, EXIT_FAIL, "stdout: {}", bad_json.stdout);
     assert!(bad_json.stdout.contains("\"pass\":false"), "{}", bad_json.stdout);
     assert!(bad_json.stdout.contains("26.0 mm too short"), "{}", bad_json.stdout);

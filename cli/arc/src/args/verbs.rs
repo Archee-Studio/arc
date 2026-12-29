@@ -1,4 +1,4 @@
-use crate::args::ops::{parse_cache, parse_pkg, parse_rewrite};
+use crate::args::ops::{parse_cache, parse_check, parse_pkg};
 use crate::args::{Command, next_val};
 use crate::error::DriveError;
 
@@ -6,27 +6,18 @@ pub fn parse_verb(verb: &str, args: &[String]) -> Result<Command, DriveError> {
     match verb {
         "new" => parse_new(args),
         "check" | "c" => parse_check(args),
-        "build" | "b" => crate::scene::focus_2d::parse_build(args),
+        "build" | "b" => crate::args::build::parse_build(args),
         "diff" => crate::cmd::diff::parse_diff(args),
-        "link" => parse_link(args),
-        "test" | "t" => parse_test(args),
-        "prove" => parse_prove(args),
-        "verify" => crate::args::verify::parse_verify(args),
-        "lint" => parse_lint(args),
+        "test" | "t" => crate::args::verify::parse_test(args),
         "fmt" => parse_fmt(args),
-        "map" => parse_map(args),
         "show" => parse_show(args),
         "import" => parse_import(args),
-        "export" => crate::scene::focus_2d::parse_export(args),
-        "rewrite" => parse_rewrite(args),
         "pkg" => parse_pkg(args),
-        "playground" => crate::cmd::playground::parse_playground(args),
+        "run" => crate::cmd::playground::parse_playground(args),
         "cache" => parse_cache(args),
         "lsp" => parse_stdio_verb(args, Command::Lsp),
         "mcp" => parse_stdio_verb(args, Command::Mcp),
         "guide" => parse_guide(args),
-        "skill" => crate::cmd::skill::parse_skill(args),
-        "gate" => crate::cmd::gate::parse_gate(args),
         other => Err(DriveError::Usage(format!("unknown command `{other}` (run `arc --help`)"))),
     }
 }
@@ -104,167 +95,6 @@ fn parse_new(args: &[String]) -> Result<Command, DriveError> {
     })
 }
 
-fn parse_check(args: &[String]) -> Result<Command, DriveError> {
-    let mut paths = Vec::new();
-    let mut strict_release = false;
-    let mut package_check = false;
-    let mut explain = None;
-    let mut after_dd = false;
-    let mut i = 0_usize;
-    while let Some(arg) = args.get(i) {
-        if after_dd {
-            paths.push(arg.clone());
-        } else if arg == "--" {
-            after_dd = true;
-        } else if arg == "--strict-release" {
-            strict_release = true;
-        } else if arg == "--package-check" {
-            package_check = true;
-        } else if arg == "--explain" {
-            explain = Some(next_val(args, &mut i, arg)?);
-        } else if let Some(v) = arg.strip_prefix("--explain=") {
-            explain = Some(v.to_owned());
-        } else if arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `check`")));
-        } else {
-            paths.push(arg.clone());
-        }
-        i = i.saturating_add(1);
-    }
-    Ok(Command::Check {
-        paths,
-        strict_release,
-        package_check,
-        explain,
-    })
-}
-
-fn parse_link(args: &[String]) -> Result<Command, DriveError> {
-    let mut units = Vec::new();
-    let mut out = None;
-    let mut eco = None;
-    let mut after_dd = false;
-    let mut i = 0_usize;
-    while let Some(arg) = args.get(i) {
-        if after_dd {
-            units.push(arg.clone());
-        } else if arg == "--" {
-            after_dd = true;
-        } else if arg == "-o" || arg == "--out" {
-            out = Some(next_val(args, &mut i, arg)?);
-        } else if let Some(v) = arg.strip_prefix("--out=") {
-            out = Some(v.to_owned());
-        } else if arg == "--eco" {
-            eco = Some(next_val(args, &mut i, arg)?);
-        } else if let Some(v) = arg.strip_prefix("--eco=") {
-            eco = Some(v.to_owned());
-        } else if arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `link`")));
-        } else {
-            units.push(arg.clone());
-        }
-        i = i.saturating_add(1);
-    }
-    if units.is_empty() {
-        return Err(DriveError::Usage("`arc link` requires at least one unit path".to_owned()));
-    }
-    Ok(Command::Link { units, out, eco })
-}
-
-fn parse_test(args: &[String]) -> Result<Command, DriveError> {
-    let mut paths = Vec::new();
-    let mut filter = None;
-    let mut seed = 0_u64;
-    let mut replay = None;
-    let mut fail_fast = false;
-    let mut after_dd = false;
-    let mut i = 0_usize;
-    while let Some(arg) = args.get(i) {
-        if after_dd {
-            paths.push(arg.clone());
-        } else if arg == "--" {
-            after_dd = true;
-        } else if arg == "--seed" {
-            let v = next_val(args, &mut i, arg)?;
-            seed = v.parse::<u64>().map_err(|err| DriveError::Usage(format!("invalid --seed `{v}`: {err}")))?;
-        } else if let Some(v) = arg.strip_prefix("--seed=") {
-            seed = v.parse::<u64>().map_err(|err| DriveError::Usage(format!("invalid --seed `{v}`: {err}")))?;
-        } else if arg == "--replay" {
-            replay = Some(next_val(args, &mut i, arg)?);
-        } else if let Some(v) = arg.strip_prefix("--replay=") {
-            replay = Some(v.to_owned());
-        } else if arg == "--filter" {
-            filter = Some(next_val(args, &mut i, arg)?);
-        } else if let Some(v) = arg.strip_prefix("--filter=") {
-            filter = Some(v.to_owned());
-        } else if arg == "-x" {
-            fail_fast = true;
-        } else if arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `test`")));
-        } else {
-            paths.push(arg.clone());
-        }
-        i = i.saturating_add(1);
-    }
-    Ok(Command::Test { paths, filter, seed, replay, fail_fast })
-}
-
-fn parse_prove(args: &[String]) -> Result<Command, DriveError> {
-    let mut path = None;
-    let mut export_lean = None;
-    let mut strict_assumptions = false;
-    let mut after_dd = false;
-    let mut i = 0_usize;
-    while let Some(arg) = args.get(i) {
-        if !after_dd && arg == "--" {
-            after_dd = true;
-        } else if !after_dd && arg == "--export-lean" {
-            export_lean = Some(next_val(args, &mut i, arg)?);
-        } else if !after_dd
-            && let Some(v) = arg.strip_prefix("--export-lean=")
-        {
-            export_lean = Some(v.to_owned());
-        } else if !after_dd && arg == "--strict-assumptions" {
-            strict_assumptions = true;
-        } else if !after_dd && arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `prove`")));
-        } else if path.is_none() {
-            path = Some(arg.clone());
-        } else {
-            return Err(DriveError::Usage(format!("unexpected positional `{arg}` for `prove`")));
-        }
-        i = i.saturating_add(1);
-    }
-    Ok(Command::Prove { path, export_lean, strict_assumptions })
-}
-
-fn parse_lint(args: &[String]) -> Result<Command, DriveError> {
-    let mut paths = Vec::new();
-    let mut strict_release = false;
-    let mut ratchet = None;
-    let mut after_dd = false;
-    let mut i = 0_usize;
-    while let Some(arg) = args.get(i) {
-        if after_dd {
-            paths.push(arg.clone());
-        } else if arg == "--" {
-            after_dd = true;
-        } else if arg == "--strict-release" {
-            strict_release = true;
-        } else if arg == "--ratchet" {
-            ratchet = Some(next_val(args, &mut i, arg)?);
-        } else if let Some(v) = arg.strip_prefix("--ratchet=") {
-            ratchet = Some(v.to_owned());
-        } else if arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `lint`")));
-        } else {
-            paths.push(arg.clone());
-        }
-        i = i.saturating_add(1);
-    }
-    Ok(Command::Lint { paths, strict_release, ratchet })
-}
-
 fn parse_fmt(args: &[String]) -> Result<Command, DriveError> {
     let mut paths = Vec::new();
     let mut check = false;
@@ -285,38 +115,6 @@ fn parse_fmt(args: &[String]) -> Result<Command, DriveError> {
     Ok(Command::Fmt { paths, check })
 }
 
-fn parse_map(args: &[String]) -> Result<Command, DriveError> {
-    let mut paths = Vec::new();
-    let mut deps = false;
-    let mut ports = false;
-    let mut assumptions = false;
-    let mut outline = false;
-    let mut docs = false;
-    let mut after_dd = false;
-    for arg in args {
-        if after_dd {
-            paths.push(arg.clone());
-        } else if arg == "--" {
-            after_dd = true;
-        } else if arg == "--deps" {
-            deps = true;
-        } else if arg == "--ports" {
-            ports = true;
-        } else if arg == "--assumptions" {
-            assumptions = true;
-        } else if arg == "--outline" {
-            outline = true;
-        } else if arg == "--docs" {
-            docs = true;
-        } else if arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `map`")));
-        } else {
-            paths.push(arg.clone());
-        }
-    }
-    Ok(Command::Map { paths, deps, ports, assumptions, outline, docs })
-}
-
 fn parse_show(args: &[String]) -> Result<Command, DriveError> {
     let mut pos = Vec::new();
     let mut sig = false;
@@ -324,27 +122,41 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
     let mut provenance = false;
     let mut callers = false;
     let mut docs = false;
+    let mut deps = false;
+    let mut assumptions = false;
+    let mut outline = false;
     let mut after_dd = false;
     for arg in args {
         if after_dd {
             pos.push(arg.clone());
-        } else if arg == "--" {
-            after_dd = true;
-        } else if arg == "--sig" {
-            sig = true;
-        } else if arg == "--ports" {
-            ports = true;
-        } else if arg == "--provenance" {
-            provenance = true;
-        } else if arg == "--callers" {
-            callers = true;
-        } else if arg == "--docs" {
-            docs = true;
-        } else if arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `show`")));
-        } else {
-            pos.push(arg.clone());
+            continue;
         }
+        match arg.as_str() {
+            "--" => after_dd = true,
+            "--sig" => sig = true,
+            "--ports" => ports = true,
+            "--provenance" => provenance = true,
+            "--callers" => callers = true,
+            "--docs" => docs = true,
+            "--deps" => deps = true,
+            "--assumptions" => assumptions = true,
+            "--outline" => outline = true,
+            flag if flag.starts_with('-') => {
+                return Err(DriveError::Usage(format!("unknown flag `{flag}` for `show`")));
+            }
+            _ => pos.push(arg.clone()),
+        }
+    }
+    let symbol_flag = sig || provenance || callers;
+    let map_flag = deps || assumptions || outline;
+    let names_a_path = pos
+        .first()
+        .is_none_or(|p| p == "." || p.contains('/') || p.ends_with(".arcl"));
+    if map_flag || (names_a_path && !symbol_flag) {
+        if symbol_flag {
+            return Err(DriveError::Usage("symbol flags need a symbol name".to_owned()));
+        }
+        return Ok(Command::Map { paths: pos, deps, ports, assumptions, outline, docs });
     }
     let Some(symbol) = pos.first().cloned() else {
         return Err(DriveError::Usage("`arc show` requires a symbol name".to_owned()));

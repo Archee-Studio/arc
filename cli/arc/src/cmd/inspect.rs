@@ -1,6 +1,5 @@
 use std::fmt::Write as _;
 
-use arc_compiler::lint::{pin_norm_edition, rename_ident_tokens, settle_assumption};
 use arc_cad::mcad::{
     CadFormat, FormatProbe, dummy_box_solid, emit_3mf_model, emit_iges, emit_ply_ascii,
     emit_step_solid, lift_ply_ascii, lift_step, look_iges, look_step, parse_3mf_model, parse_xyz,
@@ -28,25 +27,10 @@ pub struct MapOpts {
 #[derive(Clone, Copy, Debug)]
 pub struct ExportOpts<'a> {
     pub file: &'a str,
-    pub in_place: bool,
-    pub format_ext: Option<&'a str>,
-    pub out_path: Option<&'a str>,
+    pub dest: &'a str,
+    pub format_ext: &'a str,
     pub focus: FocusOpts<'a>,
     pub drawing_backend: Option<&'a str>,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct RewriteOpts<'a> {
-    pub pass: &'a str,
-    pub body: Option<&'a str>,
-    pub code: Option<&'a str>,
-    pub edition: Option<&'a str>,
-    pub binding: Option<&'a str>,
-    pub origin: Option<&'a str>,
-    pub from: Option<&'a str>,
-    pub to: Option<&'a str>,
-    pub apply: bool,
-    pub dry_run: bool,
 }
 
 pub fn cmd_map(
@@ -361,26 +345,11 @@ pub fn cmd_export(
     opts: ExportOpts<'_>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
-    let ExportOpts { file, in_place, format_ext, out_path, focus, drawing_backend } = opts;
+    let ExportOpts { file, dest, format_ext, focus, drawing_backend } = opts;
     let backend = crate::sheet::parse_backend(drawing_backend)?;
     let source = read_utf8(fs, file)?;
     let pkg = pkg_name_from_path(file);
-    let inferred = if in_place {
-        file.rsplit('/').next().unwrap_or(file).rsplit_once('.').map(|(_, e)| e)
-    } else {
-        None
-    };
-    let ext = format_ext
-        .or(inferred)
-        .unwrap_or("step")
-        .trim_start_matches('.')
-        .to_ascii_lowercase();
-    let dest_ext = crate::sheet::sheet_extension(&ext);
-    let dest = if in_place {
-        file.to_owned()
-    } else {
-        out_path.map_or_else(|| format!("{pkg}.{dest_ext}"), str::to_owned)
-    };
+    let ext = format_ext.trim_start_matches('.').to_ascii_lowercase();
 
     let bytes = if ext == "svg" {
         let (raw_svg, _notes) = render_svg_for_source(fs, file, &source)?;
@@ -402,79 +371,27 @@ pub fn cmd_export(
             "ply" => emit_ply_ascii(&mesh)?,
             other => {
                 return Err(DriveError::Usage(format!(
-                    "unsupported export format `{other}` (step|iges|3mf|ply|svg|dxf|dwg|pdf|png)"
+                    "unsupported `--into` format `{other}` (step|iges|3mf|ply|svg|dxf|dwg|pdf|png)"
                 )));
             }
         };
         text.into_bytes()
     };
-    fs.write_atomic(&dest, &bytes)?;
+    fs.write_atomic(dest, &bytes)?;
     let digest = blake3::hash(&bytes).to_hex().to_string();
 
     if global.format == OutputFormat::Json {
         return Ok(CliOutput::ok(format!(
-            "{{\"ok\":true,\"format\":{},\"path\":{},\"in_place\":{in_place},\"bytes\":{},\"blake3\":{}}}\n",
+            "{{\"ok\":true,\"format\":{},\"path\":{},\"bytes\":{},\"blake3\":{}}}\n",
             json_escape(&ext),
-            json_escape(&dest),
+            json_escape(dest),
             bytes.len(),
             json_escape(&digest)
         )));
     }
     Ok(CliOutput::ok(format!(
-        "exported `{dest}` ({ext}, {} bytes, blake3:{})\n",
+        "wrote `{dest}` ({ext}, {} bytes, blake3:{})\n",
         bytes.len(),
         digest.get(..12).unwrap_or(&digest)
-    )))
-}
-
-pub fn cmd_rewrite(
-    fs: &mut dyn Fs,
-    file: &str,
-    opts: RewriteOpts<'_>,
-    global: &GlobalOpts,
-) -> Result<CliOutput, DriveError> {
-    let RewriteOpts { pass, body, code, edition, binding, origin, from, to, apply, dry_run } = opts;
-    let source = read_utf8(fs, file)?;
-    let res = match pass {
-        "pin-norm" => {
-            let b = body.ok_or_else(|| DriveError::Usage("--pass pin-norm requires --body".to_owned()))?;
-            let c = code.ok_or_else(|| DriveError::Usage("--pass pin-norm requires --code".to_owned()))?;
-            let e = edition.ok_or_else(|| DriveError::Usage("--pass pin-norm requires --edition".to_owned()))?;
-            pin_norm_edition(&source, b, c, e)?
-        }
-        "settle-assumption" => {
-            let b = binding.ok_or_else(|| DriveError::Usage("--pass settle-assumption requires --binding".to_owned()))?;
-            let o = origin.ok_or_else(|| DriveError::Usage("--pass settle-assumption requires --origin".to_owned()))?;
-            settle_assumption(&source, b, o)?
-        }
-        "rename" => {
-            let f = from.ok_or_else(|| DriveError::Usage("--pass rename requires --from".to_owned()))?;
-            let t = to.ok_or_else(|| DriveError::Usage("--pass rename requires --to".to_owned()))?;
-            rename_ident_tokens(&source, f, t)?
-        }
-        other => {
-            return Err(DriveError::Usage(format!(
-                "unknown rewrite pass `{other}` (pin-norm|settle-assumption|rename)"
-            )));
-        }
-    };
-
-    let changed = res.edit_count > 0;
-    let will_apply = apply && !dry_run && changed;
-    if will_apply {
-        fs.write_atomic(file, res.rewritten.as_bytes())?;
-    }
-
-    if global.format == OutputFormat::Json {
-        return Ok(CliOutput::ok(format!(
-            "{{\"ok\":true,\"pass\":{},\"file\":{},\"edits\":{},\"changed\":{changed},\"applied\":{will_apply}}}\n",
-            json_escape(pass),
-            json_escape(file),
-            res.edit_count,
-        )));
-    }
-    Ok(CliOutput::ok(format!(
-        "rewrite {pass} {file}: {} edit(s), changed={changed}, applied={will_apply}\n",
-        res.edit_count,
     )))
 }

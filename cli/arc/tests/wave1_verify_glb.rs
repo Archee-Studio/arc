@@ -122,7 +122,7 @@ fn verify_detects_swept_motion_clash_and_reports_exact_angle() {
     fs.write_atomic("crank.arcl", CRANK_ROD_PISTON_CLASH.as_bytes())
         .unwrap_or(());
 
-    let human = run_cli(&args(&["verify", "crank.arcl", "--steps", "37"]), &mut fs);
+    let human = run_cli(&args(&["test", "crank.arcl", "--steps", "37"]), &mut fs);
     assert_eq!(human.exit_code, EXIT_FAIL, "stdout: {}", human.stdout);
     assert!(human.stdout.contains("clash: 0 interference(s)"), "{}", human.stdout);
     assert!(human.stdout.contains("MOTION_CLASH"), "{}", human.stdout);
@@ -136,7 +136,7 @@ fn verify_detects_swept_motion_clash_and_reports_exact_angle() {
     );
 
     let json = run_cli(
-        &args(&["verify", "crank.arcl", "--steps", "37", "--json"]),
+        &args(&["test", "crank.arcl", "--steps", "37", "--json"]),
         &mut fs,
     );
     assert_eq!(json.exit_code, EXIT_FAIL, "stdout: {}", json.stdout);
@@ -152,7 +152,7 @@ fn verify_fea_prints_metrics_and_honest_not_checked_list() {
     fs.write_atomic("bracket.arcl", CLEAR_BRACKET.as_bytes())
         .unwrap_or(());
 
-    let human = run_cli(&args(&["verify", "bracket.arcl", "--fea"]), &mut fs);
+    let human = run_cli(&args(&["test", "bracket.arcl", "--fea"]), &mut fs);
     assert!(human.stdout.contains("arc-c3d4"), "{}", human.stdout);
     assert!(human.stdout.contains("peak_von_mises="), "{}", human.stdout);
     assert!(human.stdout.contains("MPa"), "{}", human.stdout);
@@ -166,7 +166,7 @@ fn verify_fea_prints_metrics_and_honest_not_checked_list() {
     assert!(human.stdout.contains("nonlinear contact"), "{}", human.stdout);
 
     let json = run_cli(
-        &args(&["verify", "bracket.arcl", "--fea", "--json"]),
+        &args(&["test", "bracket.arcl", "--fea", "--json"]),
         &mut fs,
     );
     assert!(json.stdout.contains("\"peak_von_mises_mpa\":"), "{}", json.stdout);
@@ -181,7 +181,7 @@ fn verify_reports_not_run_for_model_without_solids() {
     fs.write_atomic("valve.arcl", MINIMAL_PART.as_bytes())
         .unwrap_or(());
 
-    let human = run_cli(&args(&["verify", "valve.arcl"]), &mut fs);
+    let human = run_cli(&args(&["test", "valve.arcl"]), &mut fs);
     assert_eq!(human.exit_code, EXIT_OK, "stderr: {}", human.stderr);
     assert!(human.stdout.contains("clash: not run"), "{}", human.stdout);
     assert!(human.stdout.contains("motion: not run"), "{}", human.stdout);

@@ -24,8 +24,7 @@ fn help_and_version() {
     let ha = run_cli(&args(&["--help-all"]), &mut fs);
     assert_eq!(ha.exit_code, EXIT_OK);
     assert!(ha.stdout.contains("import"));
-    assert!(ha.stdout.contains("export"));
-    assert!(ha.stdout.contains("rewrite"));
+    assert!(ha.stdout.contains("cache"));
     assert!(ha.stdout.contains("lsp"));
     assert!(ha.stdout.contains("mcp"));
     assert!(ha.stdout.contains("guide"));
@@ -89,7 +88,7 @@ fn fmt_check_and_lint_on_memfs() {
     assert!(fs.exists("valve/package.arcl").unwrap_or(false));
     assert!(fs.exists("valve/cryo_valve.arcl").unwrap_or(false));
 
-    let lint = run_cli(&args(&["lint", "valve/cryo_valve.arcl", "--json"]), &mut fs);
+    let lint = run_cli(&args(&["check", "valve/cryo_valve.arcl", "--json"]), &mut fs);
     assert_eq!(lint.exit_code, EXIT_OK, "stderr: {}", lint.stderr);
     assert!(lint.stdout.contains("\"ok\":true"));
 
@@ -110,7 +109,7 @@ pub part LoxTurbopump(delta_p: Pressure = 14 MPa assumed "seal differential") {
 "#;
     mem.write_atomic("pump.arcl", pump_src.as_bytes()).unwrap_or(());
     let map = run_cli(
-        &args(&["map", "pump.arcl", "--ports", "--assumptions"]),
+        &args(&["show", "pump.arcl", "--ports", "--assumptions"]),
         &mut mem,
     );
     assert_eq!(map.exit_code, EXIT_OK, "stderr: {}", map.stderr);
@@ -163,7 +162,7 @@ fn import_export_and_rewrite_flow() {
     fs.write_atomic("seal.arcl", src.as_bytes()).unwrap_or(());
 
     let dry = run_cli(
-        &args(&["rewrite", "seal.arcl", "--pass", "pin-norm", "--body", "ISO", "--code", "286-2", "--edition", "2010", "--dry-run"]),
+        &args(&["check", "seal.arcl", "--fix", "--body", "ISO", "--code", "286-2", "--edition", "2010", "--dry-run"]),
         &mut fs,
     );
     assert_eq!(dry.exit_code, EXIT_OK, "stderr: {}", dry.stderr);
@@ -172,7 +171,7 @@ fn import_export_and_rewrite_flow() {
     assert!(!before.contains("286-2:2010"));
 
     let applied = run_cli(
-        &args(&["rewrite", "seal.arcl", "--pass", "pin-norm", "--body", "ISO", "--code", "286-2", "--edition", "2010", "--apply"]),
+        &args(&["check", "seal.arcl", "--fix", "--body", "ISO", "--code", "286-2", "--edition", "2010"]),
         &mut fs,
     );
     assert_eq!(applied.exit_code, EXIT_OK, "stderr: {}", applied.stderr);
@@ -180,7 +179,7 @@ fn import_export_and_rewrite_flow() {
     let after = String::from_utf8(fs.read("seal.arcl").unwrap_or_default()).unwrap_or_default();
     assert!(after.contains("286-2:2010"));
 
-    let exp = run_cli(&args(&["export", "seal.arcl", "--format", "step", "-o", "seal.step"]), &mut fs);
+    let exp = run_cli(&args(&["build", "seal.arcl", "--into", "seal.step"]), &mut fs);
     assert_eq!(exp.exit_code, EXIT_OK, "stderr: {}", exp.stderr);
     assert!(fs.exists("seal.step").unwrap_or(false));
 
@@ -220,14 +219,14 @@ fn exit_codes_for_bad_units_and_usage() {
     let bad_test = run_cli(&args(&["test", "bad.arcl", "flt", "extra"]), &mut fs);
     assert_eq!(bad_test.exit_code, EXIT_USAGE);
 
-    let bad_prove = run_cli(&args(&["prove", "bad.arcl", "extra"]), &mut fs);
+    let bad_prove = run_cli(&args(&["test", "bad.arcl", "--bogus"]), &mut fs);
     assert_eq!(bad_prove.exit_code, EXIT_USAGE);
 
     fs.write_atomic("broken.arcl", b"pub part Broken( {\n").unwrap_or(());
     assert_eq!(run_cli(&args(&["fmt", "broken.arcl", "--check"]), &mut fs).exit_code, EXIT_FAIL);
-    assert_eq!(run_cli(&args(&["lint", "broken.arcl"]), &mut fs).exit_code, EXIT_FAIL);
+    assert_eq!(run_cli(&args(&["check", "broken.arcl"]), &mut fs).exit_code, EXIT_FAIL);
     assert_eq!(run_cli(&args(&["test", "broken.arcl"]), &mut fs).exit_code, EXIT_FAIL);
-    assert_eq!(run_cli(&args(&["prove", "broken.arcl"]), &mut fs).exit_code, EXIT_FAIL);
+    assert_eq!(run_cli(&args(&["test", "broken.arcl"]), &mut fs).exit_code, EXIT_FAIL);
 }
 
 #[test]
@@ -272,7 +271,7 @@ test "smoke" {
 "#;
     fs.write_atomic("all.arcl", src.as_bytes()).unwrap_or(());
 
-    let map = run_cli(&args(&["map", "all.arcl"]), &mut fs);
+    let map = run_cli(&args(&["show", "all.arcl"]), &mut fs);
     assert_eq!(map.exit_code, EXIT_OK, "stderr: {}", map.stderr);
     for decl in [
         "type Wall", "unit bar", "enum Mode", "trait Env", "layer Cryo", "port Duct", "fn area",
@@ -314,7 +313,7 @@ test "smoke" {
     let prop_s = run_cli(&args(&["show", "positive", "all.arcl", "--json"]), &mut fs);
     assert!(prop_s.stdout.contains("\"norm_refs\":1"), "{}", prop_s.stdout);
 
-    let prove_strict = run_cli(&args(&["prove", "all.arcl", "--strict-assumptions"]), &mut fs);
+    let prove_strict = run_cli(&args(&["test", "all.arcl", "--strict-assumptions"]), &mut fs);
     assert_eq!(prove_strict.exit_code, EXIT_FAIL, "stdout: {}", prove_strict.stdout);
 }
 
@@ -360,7 +359,7 @@ fn guides_json_escape_import_and_pkg() {
 
     let seal = "arcl 0.1.0\n\npub part S() {\n    let d: Length = 10 mm given \"ok\"\n}\n";
     fs.write_atomic("my-part.arcl", seal.as_bytes()).unwrap_or(());
-    let exp = run_cli(&args(&["export", "my-part.arcl", "--format", "STEP", "-o", "my-part.step"]), &mut fs);
+    let exp = run_cli(&args(&["build", "my-part.arcl", "--emit", "STEP", "--into", "my-part.step"]), &mut fs);
     assert_eq!(exp.exit_code, EXIT_OK, "stderr: {}", exp.stderr);
     let imp = run_cli(&args(&["import", "my-part.step", "-o", "my_part_in.arcl"]), &mut fs);
     assert_eq!(imp.exit_code, EXIT_OK, "stderr: {}", imp.stderr);
@@ -384,12 +383,57 @@ fn map_docs_human_and_json() {
     let src = "//! First doc line.\n//! Second doc line.\narcl 0.1.0\n\npub part P() {\n    let x = 1 mm\n}\n";
     fs.write_atomic("mod.arcl", src.as_bytes()).unwrap_or(());
 
-    let human = run_cli(&args(&["map", "--docs", "mod.arcl"]), &mut fs);
+    let human = run_cli(&args(&["show", "--docs", "mod.arcl"]), &mut fs);
     assert_eq!(human.exit_code, EXIT_OK, "stderr: {}", human.stderr);
     assert!(human.stdout.contains("docs: First doc line. Second doc line."), "{}", human.stdout);
     assert!(!human.stdout.contains("outline:"), "{}", human.stdout);
 
-    let json = run_cli(&args(&["map", "--docs", "mod.arcl", "--json"]), &mut fs);
+    let json = run_cli(&args(&["show", "--docs", "mod.arcl", "--json"]), &mut fs);
     assert_eq!(json.exit_code, EXIT_OK, "stderr: {}", json.stderr);
     assert!(json.stdout.contains("\"docs\":[\"First doc line.\",\"Second doc line.\"]"), "{}", json.stdout);
+}
+
+#[test]
+fn old_commands_exit_2_and_name_the_new_one() {
+    let mut fs = MemFs::new();
+    for (old, new) in [
+        ("lint", "arc check"),
+        ("rewrite", "arc check --fix"),
+        ("prove", "arc test"),
+        ("verify", "arc test"),
+        ("link", "arc build --emit air"),
+        ("export", "arc build --into FILE"),
+        ("gate", "arc build --release"),
+        ("playground", "arc run"),
+        ("map", "arc show"),
+        ("skill", "arc guide"),
+        ("--skill", "arc guide"),
+    ] {
+        let out = run_cli(&args(&[old, "--help"]), &mut fs);
+        assert_eq!(out.exit_code, EXIT_USAGE, "{old}: {}", out.stdout);
+        assert_eq!(out.stderr, format!("error: usage error: `arc {old}` is now `{new}`\n"));
+    }
+}
+
+#[test]
+fn build_takes_air_and_guide_takes_the_agent_pages() {
+    let mut fs = MemFs::new();
+    assert!(fs.write_atomic("a.arcl", b"arcl 0.1.0\npub part A() {}\n").is_ok());
+    let air = run_cli(&args(&["build", "a.arcl", "--emit", "air", "-o", "out.air"]), &mut fs);
+    assert_eq!(air.exit_code, EXIT_OK, "stderr: {}", air.stderr);
+    assert!(fs.read("out.air").is_ok());
+    let page = run_cli(&args(&["guide", "quick"]), &mut fs);
+    assert_eq!(page.exit_code, EXIT_OK, "stderr: {}", page.stderr);
+    assert!(page.stdout.contains("Cheat Card"), "{}", page.stdout);
+}
+
+#[test]
+fn release_refuses_a_bad_sheet_and_build_only_warns() {
+    let mut fs = MemFs::new();
+    let src = "arcl 0.1.0\npub part A(wall: length = 4 mm assumed \"guess\") {}\n";
+    assert!(fs.write_atomic("a.arcl", src.as_bytes()).is_ok());
+    let strict = run_cli(&args(&["check", "a.arcl", "--strict-release"]), &mut fs);
+    assert_eq!(strict.exit_code, EXIT_FAIL, "{}", strict.stdout);
+    let release = run_cli(&args(&["build", "a.arcl", "--release"]), &mut fs);
+    assert_eq!(release.exit_code, EXIT_OK, "{}", release.stderr);
 }
