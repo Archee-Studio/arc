@@ -1,6 +1,7 @@
 pub(crate) mod bores;
 mod clip;
 mod gaps;
+mod head;
 mod join;
 mod rings;
 
@@ -37,6 +38,7 @@ const MARK_MIN: f64 = 1.5;
 const MARK_MAX: f64 = 3.0;
 const ROOM: f64 = 1.4;
 const DISC: f64 = 0.25;
+const SCREW: f64 = 12.0;
 const WHOLE: f64 = 20.0;
 const CUT_GAP: f64 = 2.0;
 const BAND: f64 = 0.004;
@@ -217,7 +219,8 @@ pub(crate) fn centers_clipped(
             let ends = (camera.flat(a), camera.flat(b));
             let radius = drawn((outline, leaf.cut), ends, strokes)
                 .filter(|_| own.is_none_or(|own| drawn((outline, leaf.cut), ends, own).is_some()))
-                .or_else(|| foot(ground, leaf).then_some(high.1));
+                .or_else(|| foot(ground, leaf).then_some(high.1))
+                .or_else(|| (!leaf.cut && flat > 1e-6 && high.1 < SCREW && head::rests(ends, high.1, strokes)).then_some(high.1));
             if shown && let Some(r) = radius {
                 let center = straight(camera, a, b, r);
                 let depth = camera.toward.dot(a).max(camera.toward.dot(b));
