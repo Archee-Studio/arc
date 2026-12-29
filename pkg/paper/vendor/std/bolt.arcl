@@ -1,0 +1,213 @@
+arc 0.1.0
+
+part thread_size {
+  about = "bolt, nut and washer sizes for threads M2 to M36; hole is the clearance hole, inner the washer bore, minor_d the thread root"
+  in size: text
+
+  let rows = [
+    { name = "M2", d = 2 mm, across = 4 mm, head = 1.4 mm, nut = 1.6 mm, hole = 2.4 mm, inner = 2.2 mm, washer = 5 mm, thick = 0.3 mm, pitch = 0.4 mm, minor = 1.567 mm },
+    { name = "M2.5", d = 2.5 mm, across = 5 mm, head = 1.7 mm, nut = 2 mm, hole = 2.9 mm, inner = 2.7 mm, washer = 6 mm, thick = 0.5 mm, pitch = 0.45 mm, minor = 2.013 mm },
+    { name = "M3", d = 3 mm, across = 5.5 mm, head = 2 mm, nut = 2.4 mm, hole = 3.4 mm, inner = 3.2 mm, washer = 7 mm, thick = 0.5 mm, pitch = 0.5 mm, minor = 2.459 mm },
+    { name = "M4", d = 4 mm, across = 7 mm, head = 2.8 mm, nut = 3.2 mm, hole = 4.5 mm, inner = 4.3 mm, washer = 9 mm, thick = 0.8 mm, pitch = 0.7 mm, minor = 3.242 mm },
+    { name = "M5", d = 5 mm, across = 8 mm, head = 3.5 mm, nut = 4.7 mm, hole = 5.5 mm, inner = 5.3 mm, washer = 10 mm, thick = 1 mm, pitch = 0.8 mm, minor = 4.134 mm },
+    { name = "M6", d = 6 mm, across = 10 mm, head = 4 mm, nut = 5.2 mm, hole = 6.6 mm, inner = 6.4 mm, washer = 12 mm, thick = 1.6 mm, pitch = 1 mm, minor = 4.917 mm },
+    { name = "M8", d = 8 mm, across = 13 mm, head = 5.3 mm, nut = 6.8 mm, hole = 9 mm, inner = 8.4 mm, washer = 16 mm, thick = 1.6 mm, pitch = 1.25 mm, minor = 6.647 mm },
+    { name = "M10", d = 10 mm, across = 16 mm, head = 6.4 mm, nut = 8.4 mm, hole = 11 mm, inner = 10.5 mm, washer = 20 mm, thick = 2 mm, pitch = 1.5 mm, minor = 8.376 mm },
+    { name = "M12", d = 12 mm, across = 18 mm, head = 7.5 mm, nut = 10.8 mm, hole = 13.5 mm, inner = 13 mm, washer = 24 mm, thick = 2.5 mm, pitch = 1.75 mm, minor = 10.106 mm },
+    { name = "M14", d = 14 mm, across = 21 mm, head = 8.8 mm, nut = 12.8 mm, hole = 15.5 mm, inner = 15 mm, washer = 28 mm, thick = 2.5 mm, pitch = 2 mm, minor = 11.835 mm },
+    { name = "M16", d = 16 mm, across = 24 mm, head = 10 mm, nut = 14.8 mm, hole = 17.5 mm, inner = 17 mm, washer = 30 mm, thick = 3 mm, pitch = 2 mm, minor = 13.835 mm },
+    { name = "M18", d = 18 mm, across = 27 mm, head = 11.5 mm, nut = 15.8 mm, hole = 20 mm, inner = 19 mm, washer = 34 mm, thick = 3 mm, pitch = 2.5 mm, minor = 15.294 mm },
+    { name = "M20", d = 20 mm, across = 30 mm, head = 12.5 mm, nut = 18 mm, hole = 22 mm, inner = 21 mm, washer = 37 mm, thick = 3 mm, pitch = 2.5 mm, minor = 17.294 mm },
+    { name = "M22", d = 22 mm, across = 34 mm, head = 14 mm, nut = 19.4 mm, hole = 24 mm, inner = 23 mm, washer = 39 mm, thick = 3 mm, pitch = 2.5 mm, minor = 19.294 mm },
+    { name = "M24", d = 24 mm, across = 36 mm, head = 15 mm, nut = 21.5 mm, hole = 26 mm, inner = 25 mm, washer = 44 mm, thick = 4 mm, pitch = 3 mm, minor = 20.752 mm },
+    { name = "M27", d = 27 mm, across = 41 mm, head = 17 mm, nut = 23.8 mm, hole = 30 mm, inner = 28 mm, washer = 50 mm, thick = 4 mm, pitch = 3 mm, minor = 23.752 mm },
+    { name = "M30", d = 30 mm, across = 46 mm, head = 18.7 mm, nut = 25.6 mm, hole = 33 mm, inner = 31 mm, washer = 56 mm, thick = 4 mm, pitch = 3.5 mm, minor = 26.211 mm },
+    { name = "M36", d = 36 mm, across = 55 mm, head = 22.5 mm, nut = 31 mm, hole = 39 mm, inner = 37 mm, washer = 66 mm, thick = 5 mm, pitch = 4 mm, minor = 31.67 mm },
+  ]
+  let row = pick(rows, "name", size)
+  d = row.d
+  across = row.across
+  head = row.head
+  nut = row.nut
+  hole = row.hole
+  inner = row.inner
+  washer = row.washer
+  thick = row.thick
+  pitch = row.pitch
+  minor_d = row.minor
+}
+
+part bolt {
+  about = "a hexagon bolt, M2 to M36"
+  in size: text
+  in length: length
+
+  table = thread_size { size = size }
+  name = "Bolt " + size + " x " + length / 1 mm
+  code = size + "x" + length / 1 mm
+  pitch = table.pitch
+  minor_d = table.minor_d
+  thread = min(length, 2 * table.d + if(length > 200 mm, 25 mm, if(length > 125 mm, 12 mm, 6 mm)))
+  cad = { whole = true }
+
+  let a = table.across / 2
+  let c = a / cos(30 deg)
+  head = extrude {
+    outline = [[c, 0 mm], [c / 2, a], [-c / 2, a], [-c, 0 mm], [-c / 2, -a], [c / 2, -a]]
+    length = table.head
+    cad = { hex = table.across }
+  }
+  shank = cylinder { d = table.d, length = length, end_chamfer = table.d / 10 }
+  join head, shank
+}
+
+part nut {
+  about = "a hexagon nut, M2 to M36"
+  in size: text
+
+  table = thread_size { size = size }
+  name = "Nut " + size
+  code = size
+  cad = { whole = true }
+
+  let a = table.across / 2
+  let c = a / cos(30 deg)
+  body = extrude {
+    outline = [[c, 0 mm], [c / 2, a], [-c / 2, a], [-c, 0 mm], [-c / 2, -a], [c / 2, -a]]
+    length = table.nut
+    cad = { hex = table.across, hex_both = true }
+  }
+  bore = cylinder { d = table.d, length = table.nut, cut = true }
+  join bore on body
+}
+
+part washer {
+  about = "a plain washer (ISO 7089), M2 to M36"
+  in size: text
+
+  table = thread_size { size = size }
+  name = "Washer " + size
+  code = size
+  d = table.washer
+  bore = table.inner
+  thick = table.thick
+  cad = { whole = true }
+
+  ring = tube { d = d, bore = bore, length = thick }
+}
+
+part stud {
+  about = "a stud bolt, threaded at both ends; length stands out, into is the end screwed in; join it in the face with lift = its length"
+  in size: text
+  in length: length
+  in into = 1.25 * table.d
+
+  table = thread_size { size = size }
+  name = "Stud " + size + " x " + length / 1 mm
+  code = size + "x" + length / 1 mm
+  pitch = table.pitch
+  minor_d = table.minor_d
+  thread = min(length, 2 * table.d + 6 mm)
+  cad = { whole = true }
+  shank = cylinder { d = table.d, length = length + into, start_chamfer = table.d / 10, end_chamfer = table.d / 10 }
+}
+
+part spring_washer {
+  about = "a split spring lock washer; standard is DIN 127 (form B, M2 to M36) or GOST 6402 (M2 to M30)"
+  in size: text
+  in standard = "DIN 127"
+
+  let din = [
+    { name = "M2", bore = 2.1 mm, d = 4.4 mm, thick = 0.5 mm },
+    { name = "M2.5", bore = 2.6 mm, d = 5.1 mm, thick = 0.6 mm },
+    { name = "M3", bore = 3.1 mm, d = 6.2 mm, thick = 0.8 mm },
+    { name = "M4", bore = 4.1 mm, d = 7.6 mm, thick = 0.9 mm },
+    { name = "M5", bore = 5.1 mm, d = 9.2 mm, thick = 1.2 mm },
+    { name = "M6", bore = 6.1 mm, d = 11.8 mm, thick = 1.6 mm },
+    { name = "M8", bore = 8.1 mm, d = 14.8 mm, thick = 2 mm },
+    { name = "M10", bore = 10.2 mm, d = 18.1 mm, thick = 2.2 mm },
+    { name = "M12", bore = 12.2 mm, d = 21.1 mm, thick = 2.5 mm },
+    { name = "M14", bore = 14.2 mm, d = 24.1 mm, thick = 3 mm },
+    { name = "M16", bore = 16.2 mm, d = 27.4 mm, thick = 3.5 mm },
+    { name = "M18", bore = 18.2 mm, d = 29.4 mm, thick = 3.5 mm },
+    { name = "M20", bore = 20.2 mm, d = 33.6 mm, thick = 4 mm },
+    { name = "M22", bore = 22.5 mm, d = 35.9 mm, thick = 4 mm },
+    { name = "M24", bore = 24.5 mm, d = 40 mm, thick = 5 mm },
+    { name = "M27", bore = 27.5 mm, d = 43 mm, thick = 5 mm },
+    { name = "M30", bore = 30.5 mm, d = 48.2 mm, thick = 6 mm },
+    { name = "M36", bore = 36.5 mm, d = 58.2 mm, thick = 6 mm },
+  ]
+  let gost = [
+    { name = "M2", bore = 2.1 mm, d = 3.1 mm, thick = 0.5 mm },
+    { name = "M2.5", bore = 2.6 mm, d = 3.8 mm, thick = 0.6 mm },
+    { name = "M3", bore = 3.1 mm, d = 4.7 mm, thick = 0.8 mm },
+    { name = "M4", bore = 4.1 mm, d = 6.1 mm, thick = 1 mm },
+    { name = "M5", bore = 5.1 mm, d = 7.5 mm, thick = 1.2 mm },
+    { name = "M6", bore = 6.1 mm, d = 9.3 mm, thick = 1.6 mm },
+    { name = "M8", bore = 8.1 mm, d = 12.1 mm, thick = 2 mm },
+    { name = "M10", bore = 10.1 mm, d = 15.1 mm, thick = 2.5 mm },
+    { name = "M12", bore = 12.1 mm, d = 18.1 mm, thick = 3 mm },
+    { name = "M16", bore = 16.3 mm, d = 24.3 mm, thick = 4 mm },
+    { name = "M20", bore = 20.5 mm, d = 30.5 mm, thick = 5 mm },
+    { name = "M24", bore = 24.5 mm, d = 36.5 mm, thick = 6 mm },
+    { name = "M30", bore = 30.5 mm, d = 45.5 mm, thick = 7.5 mm },
+  ]
+  let russian = standard == "GOST 6402"
+  check russian or standard == "DIN 127", "the standard of a spring washer is DIN 127 or GOST 6402"
+  let row = if(russian, pick(gost, "name", size), pick(din, "name", size))
+  name = "Spring washer " + size
+  code = size
+  d = row.d
+  bore = row.bore
+  thick = row.thick
+  cad = { whole = true }
+
+  let lean = thick / 2 + 0.1 mm
+  let rise = if(russian, 0.6, 1) * lean
+  let half = if(russian, 0.3, 0.2) * thick
+  ring = tube { d = d, bore = bore, length = thick, cad = { split = not russian } }
+  split = extrude {
+    cad = { dims = false }
+    outline = [[-lean, -rise - half], [lean, rise - half], [lean, rise + half], [-lean, half - rise]]
+    length = if(russian, 1.5 * thick, (d - bore) / 2 + min(bore / 4, 1 mm))
+    cut = true
+  }
+  join split in ring.side { at = thick / 2, around = if(russian, 90 deg, 135 deg) }
+}
+
+part cotter {
+  about = "a split cotter pin, ISO 1234; d is the hole it goes through, length its long leg below the eye"
+  in d: length
+  in length: length
+
+  let rows = [
+    { d = 1.6 mm, pin = 1.4 mm, eye = 2.8 mm, high = 3.2 mm },
+    { d = 2 mm, pin = 1.8 mm, eye = 3.6 mm, high = 4 mm },
+    { d = 2.5 mm, pin = 2.3 mm, eye = 4.6 mm, high = 5 mm },
+    { d = 3.2 mm, pin = 2.9 mm, eye = 5.8 mm, high = 6.4 mm },
+    { d = 4 mm, pin = 3.7 mm, eye = 7.4 mm, high = 8 mm },
+    { d = 5 mm, pin = 4.6 mm, eye = 9.2 mm, high = 10 mm },
+    { d = 6.3 mm, pin = 5.9 mm, eye = 11.8 mm, high = 12.6 mm },
+    { d = 8 mm, pin = 7.5 mm, eye = 15 mm, high = 16 mm },
+  ]
+  let row = pick(rows, "d", d)
+  check row.d == d, "no cotter fits this hole; drill a size of the table"
+  name = "Cotter " + row.d / 1 mm + " x " + length / 1 mm
+  code = "" + row.d / 1 mm + "x" + length / 1 mm
+  pin_d = row.pin
+  cad = { whole = true }
+
+  let wire = row.pin / 2
+  let leg = wire / 2
+  let wide = row.eye / 2 - leg
+  let top = leg - row.high
+  body = sweep {
+    cad = { dims = ["d"] }
+    d = wire
+    bend = 0.45 * wide
+    path = [
+      [length, 0 mm, -leg], [0 mm, 0 mm, -leg], [-0.3 * row.high, 0 mm, -wide], [top, 0 mm, -wide],
+      [top, 0 mm, wide], [-0.3 * row.high, 0 mm, wide], [0 mm, 0 mm, leg], [0.85 * length, 0 mm, leg]
+    ]
+  }
+}

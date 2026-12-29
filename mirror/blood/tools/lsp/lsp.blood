@@ -1,0 +1,418 @@
+namespace arc_lsp_blood
+
+@derive(Copy, Eq, Show)
+pub struct Position {
+    pub line: u64,
+    pub col: u64,
+}
+
+pub fn Position.new(line: u64, col: u64) -> Position {
+    Position { line, col }
+}
+
+pub struct LineIndex {
+    pub line_starts: Vec<u64>,
+    pub text_len: u64,
+}
+
+pub fn LineIndex.build(text: str) -> LineIndex {
+    let starts = Vec.new<u64>()
+    starts.push(0)
+    let n = text.len()
+    let _ = loop (i: u64 = 0) {
+        if i >= n { break () }
+        if text.byte(i) == 10u8 {
+            starts.push(i + 1)
+        }
+        continue(i + 1)
+    }
+    LineIndex { line_starts: starts, text_len: n }
+}
+
+pub fn LineIndex.line_count(idx: LineIndex) -> u64 {
+    idx.line_starts.len()
+}
+
+pub fn LineIndex.position_at(idx: LineIndex, offset: u64) -> Position {
+    let clamped = if offset > idx.text_len { idx.text_len } else { offset }
+    let n = idx.line_starts.len()
+    let lo = loop (left: u64 = 0, right: u64 = n) {
+        if left + 1 >= right { break left }
+        let mid = left + (right - left) / 2
+        if idx.line_starts[mid] <= clamped {
+            continue(mid, right)
+        }
+        continue(left, mid)
+    }
+    let start = idx.line_starts[lo]
+    Position { line: lo, col: clamped - start }
+}
+
+pub fn LineIndex.offset_at(idx: LineIndex, pos: Position) -> u64 {
+    let n = idx.line_starts.len()
+    if n == 0 {
+        return 0
+    }
+    let line = if pos.line >= n { n - 1 } else { pos.line }
+    let line_start = idx.line_starts[line]
+    let line_end = if line + 1 < n { idx.line_starts[line + 1] } else { idx.text_len }
+    let candidate = line_start + pos.col
+    if candidate > line_end { line_end } else { candidate }
+}
+
+@derive(Copy, Show)
+pub enum FrameError {
+    IncompleteHeader,
+    MissingContentLength,
+    DuplicateContentLength,
+    InvalidContentLength,
+    InvalidHeaderLine,
+    IncompleteBody { expected: u64, available: u64 },
+}
+
+pub struct DecodedFrame {
+    pub payload: str,
+    pub consumed: u64,
+}
+
+pub fn encode_frame(payload: str) -> str {
+    let len = payload.len()
+    "Content-Length: ${len}\r\n\r\n${payload}"
+}
+
+priv fn trim_ascii(s: str) -> str {
+    let n = s.len()
+    let start = loop (i: u64 = 0) {
+        if i >= n { break n }
+        let b = s.byte(i)
+        if b == 32u8 || b == 9u8 || b == 13u8 {
+            continue(i + 1)
+        }
+        break i
+    }
+    let end = loop (j: u64 = n) {
+        if j <= start { break start }
+        let b = s.byte(j - 1)
+        if b == 32u8 || b == 9u8 || b == 13u8 {
+            continue(j - 1)
+        }
+        break j
+    }
+    s[start..end]
+}
+
+priv fn eq_ignore_ascii_case(a: str, b: str) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    let n = a.len()
+    loop (i: u64 = 0) {
+        if i >= n { break true }
+        let ca = a.byte(i)
+        let cb = b.byte(i)
+        let la = if ca >= 65u8 && ca <= 90u8 { ca + 32u8 } else { ca }
+        let lb = if cb >= 65u8 && cb <= 90u8 { cb + 32u8 } else { cb }
+        if la != lb { break false }
+        continue(i + 1)
+    }
+}
+
+priv fn parse_u64_strict(s: str) -> Option<u64> {
+    if s.len() == 0 {
+        return .None
+    }
+    let n = s.len()
+    let acc: u64 = 0
+    let ok = loop (i: u64 = 0, val: u64 = 0) {
+        if i >= n {
+            acc = val
+            break true
+        }
+        let b = s.byte(i)
+        if b < 48u8 || b > 57u8 {
+            break false
+        }
+        let digit = (b - 48u8).to_u64()
+        let max_u64: u64 = 18446744073709551615
+        if val > (max_u64 - digit) / 10 {
+            break false
+        }
+        let next = val * 10 + digit
+        continue(i + 1, next)
+    }
+    if ok { .Some(acc) } else { .None }
+}
+
+priv fn find_header_end(buf: str) -> Option<u64> {
+    let n = buf.len()
+    if n < 4 {
+        return .None
+    }
+    loop (i: u64 = 0) {
+        if i + 3 >= n { break .None }
+        if buf.byte(i) == 13u8
+            && buf.byte(i + 1) == 10u8
+            && buf.byte(i + 2) == 13u8
+            && buf.byte(i + 3) == 10u8
+        {
+            break .Some(i)
+        }
+        continue(i + 1)
+    }
+}
+
+priv fn find_byte(s: str, from: u64, to: u64, target: u8) -> Option<u64> {
+    loop (i: u64 = from) {
+        if i >= to { break .None }
+        if s.byte(i) == target { break .Some(i) }
+        continue(i + 1)
+    }
+}
+
+pub fn decode_frame(buf: str) -> DecodedFrame fails { FrameError } {
+    let header_end = match find_header_end(buf) {
+        .Some(pos) => pos
+        .None => fail .IncompleteHeader
+    }
+    let content_len: Option<u64> = .None
+    let _ = loop (line_start: u64 = 0) {
+        if line_start >= header_end { break () }
+        let line_end = match find_byte(buf, line_start, header_end, 10u8) {
+            .Some(pos) => pos
+            .None => header_end
+        }
+        let raw_line = trim_ascii(buf[line_start..line_end])
+        if raw_line.len() > 0 {
+            let colon = match find_byte(raw_line, 0, raw_line.len(), 58u8) {
+                .Some(c) => c
+                .None => fail .InvalidHeaderLine
+            }
+            let key = trim_ascii(raw_line[0..colon])
+            let val = trim_ascii(raw_line[(colon + 1)..raw_line.len()])
+            if eq_ignore_ascii_case(key, "content-length") {
+                if content_len.is_some() {
+                    fail .DuplicateContentLength
+                }
+                match parse_u64_strict(val) {
+                    .Some(parsed) => { content_len = .Some(parsed) }
+                    .None => fail .InvalidContentLength
+                }
+            }
+        }
+        continue(line_end + 1)
+    }
+    let body_len = match content_len {
+        .Some(v) => v
+        .None => fail .MissingContentLength
+    }
+    let body_start = header_end + 4
+    let available = buf.len() - body_start
+    if available < body_len {
+        fail .IncompleteBody { expected: body_len, available }
+    }
+    let body_end = body_start + body_len
+    DecodedFrame {
+        payload: buf[body_start..body_end].clone(),
+        consumed: body_end,
+    }
+}
+
+priv fn mix_hash(state: u64, value: u64) -> u64 {
+    let x = state ^ value
+    let m = x.wrapping_mul(0x0100000001b3)
+    m ^ (m >> 32)
+}
+
+priv fn is_ws(b: u8) -> bool {
+    b == 32u8 || b == 9u8 || b == 13u8 || b == 10u8
+}
+
+priv fn is_ident_char(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8)
+        || (b >= 97u8 && b <= 122u8)
+        || (b >= 48u8 && b <= 57u8)
+        || b == 95u8
+}
+
+pub fn semantic_hash(src: str) -> u64 {
+    let h: u64 = 0xcbf29ce484222325
+    let n = src.len()
+    let _ = loop (i: u64 = 0) {
+        if i >= n { break () }
+        let b = src.byte(i)
+        if is_ws(b) {
+            continue(i + 1)
+        }
+        if b == 47u8 && i + 1 < n && src.byte(i + 1) == 47u8 {
+            let end = loop (j: u64 = i + 2) {
+                if j >= n || src.byte(j) == 10u8 { break j }
+                continue(j + 1)
+            }
+            continue(end)
+        }
+        if b == 34u8 {
+            h = mix_hash(h, 0xD1)
+            let end = loop (j: u64 = i + 1) {
+                if j >= n { break j }
+                let sb = src.byte(j)
+                h = mix_hash(h, sb.to_u64())
+                if sb == 92u8 && j + 1 < n {
+                    h = mix_hash(h, src.byte(j + 1).to_u64())
+                    continue(j + 2)
+                }
+                if sb == 34u8 {
+                    break j + 1
+                }
+                continue(j + 1)
+            }
+            h = mix_hash(h, 0xD2)
+            continue(end)
+        }
+        if is_ident_char(b) {
+            h = mix_hash(h, 0xE1)
+            let end = loop (j: u64 = i) {
+                if j >= n || !is_ident_char(src.byte(j)) { break j }
+                h = mix_hash(h, src.byte(j).to_u64())
+                continue(j + 1)
+            }
+            h = mix_hash(h, end - i)
+            continue(end)
+        }
+        h = mix_hash(h, 0xF1)
+        h = mix_hash(h, b.to_u64())
+        continue(i + 1)
+    }
+    h
+}
+
+@derive(Show)
+pub enum DocError {
+    NotOpen { uri: str },
+    StaleVersion { uri: str, current: u64, incoming: u64 },
+}
+
+pub struct DocState {
+    pub uri: str,
+    pub version: u64,
+    pub text: str,
+    pub hash: u64,
+    pub line_index: LineIndex,
+}
+
+@derive(Copy, Eq, Show)
+pub struct DocUpdate {
+    pub semantic_changed: bool,
+    pub hash: u64,
+    pub prev_hash: Option<u64>,
+    pub line_count: u64,
+}
+
+pub struct DocStore {
+    pub docs: Vec<DocState>,
+}
+
+pub fn DocStore.new() -> DocStore {
+    DocStore { docs: Vec.new<DocState>() }
+}
+
+priv fn DocStore.find_index(store: DocStore, uri: str) -> Option<u64> {
+    let n = store.docs.len()
+    loop (i: u64 = 0) {
+        if i >= n { break .None }
+        if store.docs[i].uri == uri { break .Some(i) }
+        continue(i + 1)
+    }
+}
+
+pub fn DocStore.open(mut store: DocStore, uri: str, version: u64, text: str) -> DocUpdate {
+    let h = semantic_hash(text)
+    let li = LineIndex.build(text)
+    let lines = li.line_count()
+    let state = DocState {
+        uri: uri.clone(),
+        version,
+        text: text.clone(),
+        hash: h,
+        line_index: li,
+    }
+    match store.find_index(uri) {
+        .Some(idx) => {
+            let prev = store.docs[idx].hash
+            store.docs[idx] = state
+            DocUpdate {
+                semantic_changed: prev != h,
+                hash: h,
+                prev_hash: .Some(prev),
+                line_count: lines,
+            }
+        }
+        .None => {
+            store.docs.push(state)
+            DocUpdate {
+                semantic_changed: true,
+                hash: h,
+                prev_hash: .None,
+                line_count: lines,
+            }
+        }
+    }
+}
+
+pub fn DocStore.change(mut store: DocStore, uri: str, version: u64, text: str) -> DocUpdate fails { DocError } {
+    let idx = match store.find_index(uri) {
+        .Some(i) => i
+        .None => fail .NotOpen { uri: uri.clone() }
+    }
+    let current_ver = store.docs[idx].version
+    if version < current_ver {
+        fail .StaleVersion { uri: uri.clone(), current: current_ver, incoming: version }
+    }
+    let prev = store.docs[idx].hash
+    let h = semantic_hash(text)
+    let li = LineIndex.build(text)
+    let lines = li.line_count()
+    store.docs[idx] = DocState {
+        uri: uri.clone(),
+        version,
+        text: text.clone(),
+        hash: h,
+        line_index: li,
+    }
+    DocUpdate {
+        semantic_changed: prev != h,
+        hash: h,
+        prev_hash: .Some(prev),
+        line_count: lines,
+    }
+}
+
+pub fn DocStore.close(mut store: DocStore, uri: str) -> bool {
+    match store.find_index(uri) {
+        .Some(idx) => {
+            let last = store.docs.len() - 1
+            let popped = try store.docs.pop()
+            match popped {
+                .Ok(tail) => {
+                    if idx != last {
+                        store.docs[idx] = tail
+                    }
+                    true
+                }
+                .Err(_) => false
+            }
+        }
+        .None => false
+    }
+}
+
+pub fn DocStore.offset_at(store: DocStore, uri: str, pos: Position) -> u64 fails { DocError } {
+    let idx = match store.find_index(uri) {
+        .Some(i) => i
+        .None => fail .NotOpen { uri: uri.clone() }
+    }
+    store.docs[idx].line_index.offset_at(pos)
+}
+
+pub fn DocStore.doc_count(store: DocStore) -> u64 {
+    store.docs.len()
+}

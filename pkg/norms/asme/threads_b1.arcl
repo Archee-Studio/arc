@@ -1,0 +1,233 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum UnifiedSeries {
+    Unc
+    Unf
+}
+
+pub enum UnifiedSize {
+    No4
+    No6
+    No8
+    No10
+    In1_4
+    In5_16
+    In3_8
+    In7_16
+    In1_2
+    In5_8
+    In3_4
+    In7_8
+    In1
+    In1_1_8
+    In1_1_4
+    In1_3_8
+    In1_1_2
+}
+
+pub enum ThreadClass {
+    Class1A
+    Class2A
+    Class3A
+    Class1B
+    Class2B
+    Class3B
+}
+
+pub enum EngagementSubstrate {
+    Steel
+    CastIron
+    Aluminum
+}
+
+pub layer asme_b1_1_2019: NormStandard {
+    body = "ASME"
+    code = "B1.1"
+    edition = "2019"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer asme_b18_2_1_2012: NormStandard {
+    body = "ASME"
+    code = "B18.2.1"
+    edition = "2012"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn inch_to_mm(inches: Ratio) -> Length requires inches > 0, "inch value must be positive" ensures result > 0 mm { inches * 25.4 mm }
+
+pub fn b11_major_dia_in(size: UnifiedSize) -> Ratio ensures result >= 0.112 && result <= 1.5 { match size {
+    .No4 => 0.112
+    .No6 => 0.138
+    .No8 => 0.164
+    .No10 => 0.19
+    .In1_4 => 0.25
+    .In5_16 => 0.3125
+    .In3_8 => 0.375
+    .In7_16 => 0.4375
+    .In1_2 => 0.5
+    .In5_8 => 0.625
+    .In3_4 => 0.75
+    .In7_8 => 0.875
+    .In1 => 1.0
+    .In1_1_8 => 1.125
+    .In1_1_4 => 1.25
+    .In1_3_8 => 1.375
+    .In1_1_2 => 1.5
+} }
+
+pub fn b11_major_dia_mm(size: UnifiedSize) -> Length ensures result > 0 mm { inch_to_mm(b11_major_dia_in(size)) }
+
+pub fn b11_tpi(size: UnifiedSize, series: UnifiedSeries) -> Ratio ensures result >= 6 && result <= 48 { match series {
+    .Unc => match size {
+        .No4 => 40
+        .No6 => 32
+        .No8 => 32
+        .No10 => 24
+        .In1_4 => 20
+        .In5_16 => 18
+        .In3_8 => 16
+        .In7_16 => 14
+        .In1_2 => 13
+        .In5_8 => 11
+        .In3_4 => 10
+        .In7_8 => 9
+        .In1 => 8
+        .In1_1_8 => 7
+        .In1_1_4 => 7
+        .In1_3_8 => 6
+        .In1_1_2 => 6
+    }
+    .Unf => match size {
+        .No4 => 48
+        .No6 => 40
+        .No8 => 36
+        .No10 => 32
+        .In1_4 => 28
+        .In5_16 => 24
+        .In3_8 => 24
+        .In7_16 => 20
+        .In1_2 => 20
+        .In5_8 => 18
+        .In3_4 => 16
+        .In7_8 => 14
+        .In1 => 12
+        .In1_1_8 => 12
+        .In1_1_4 => 12
+        .In1_3_8 => 12
+        .In1_1_2 => 12
+    }
+} }
+
+pub fn b11_tpi_to_pitch(tpi: Ratio) -> Length requires tpi > 0, "threads per inch must be positive" ensures result > 0 mm { 25.4 mm / tpi }
+
+pub fn b11_basic_height_h(pitch: Length) -> Length requires pitch > 0 mm, "thread pitch must be positive" ensures result > 0 mm { 0.5 * sqrt(3) * pitch }
+
+pub fn b11_basic_pitch_dia(major_dia: Length, pitch: Length) -> Length requires major_dia > 0 mm, "major diameter must be positive" requires pitch > 0 mm, "thread pitch must be positive" requires major_dia > pitch, "major diameter must exceed pitch" ensures result > 0 mm && result < major_dia { major_dia - 0.75 * b11_basic_height_h(pitch) }
+
+pub fn b11_basic_minor_dia(major_dia: Length, pitch: Length) -> Length requires major_dia > 0 mm, "major diameter must be positive" requires pitch > 0 mm, "thread pitch must be positive" requires major_dia > 1.5 * pitch, "major diameter must exceed thread height" ensures result > 0 mm && result < major_dia { major_dia - 1.25 * b11_basic_height_h(pitch) }
+
+pub fn b11_tensile_stress_area(major_dia: Length, pitch: Length) -> Area requires major_dia > 0 mm, "major diameter must be positive" requires pitch > 0 mm, "thread pitch must be positive" requires major_dia > pitch, "major diameter must exceed pitch" ensures result > 0 m^2 { (pi / 4) * (major_dia - 0.9743 * pitch) ^ 2 }
+
+pub fn b11_tap_drill_dia_75pct(major_dia: Length, pitch: Length) -> Length requires major_dia > 0 mm, "major diameter must be positive" requires pitch > 0 mm, "thread pitch must be positive" requires major_dia > 1.5 * pitch, "major diameter must exceed thread height" ensures result > 0 mm && result < major_dia { major_dia - 0.75 * 1.25 * b11_basic_height_h(pitch) }
+
+pub fn b11_is_external_class(cls: ThreadClass) -> Bool { match cls {
+    .Class1A => true
+    .Class2A => true
+    .Class3A => true
+    .Class1B => false
+    .Class2B => false
+    .Class3B => false
+} }
+
+pub fn b11_is_internal_class(cls: ThreadClass) -> Bool { !b11_is_external_class(cls) }
+
+pub fn b11_class_tolerance_factor(cls: ThreadClass) -> Ratio ensures result >= 0.75 && result <= 1.5 { match cls {
+    .Class1A => 1.5
+    .Class2A => 1.0
+    .Class3A => 0.75
+    .Class1B => 1.5
+    .Class2B => 1.0
+    .Class3B => 0.75
+} }
+
+pub fn b11_class_has_allowance(cls: ThreadClass) -> Bool { match cls {
+    .Class1A => true
+    .Class2A => true
+    .Class3A => false
+    .Class1B => false
+    .Class2B => false
+    .Class3B => false
+} }
+
+pub fn b1821_hex_width_across_flats(size: UnifiedSize) -> Length ensures result > 0 mm { inch_to_mm(match size {
+    .No4 => 0.25
+    .No6 => 0.3125
+    .No8 => 0.34375
+    .No10 => 0.375
+    .In1_4 => 0.4375
+    .In5_16 => 0.5
+    .In3_8 => 0.5625
+    .In7_16 => 0.625
+    .In1_2 => 0.75
+    .In5_8 => 0.9375
+    .In3_4 => 1.125
+    .In7_8 => 1.3125
+    .In1 => 1.5
+    .In1_1_8 => 1.6875
+    .In1_1_4 => 1.875
+    .In1_3_8 => 2.0625
+    .In1_1_2 => 2.25
+}) }
+
+pub fn b1821_hex_head_height(size: UnifiedSize) -> Length ensures result > 0 mm { inch_to_mm(match size {
+    .No4 => 0.098
+    .No6 => 0.114
+    .No8 => 0.133
+    .No10 => 0.145
+    .In1_4 => 0.15625
+    .In5_16 => 0.203125
+    .In3_8 => 0.234375
+    .In7_16 => 0.28125
+    .In1_2 => 0.3125
+    .In5_8 => 0.390625
+    .In3_4 => 0.46875
+    .In7_8 => 0.546875
+    .In1 => 0.609375
+    .In1_1_8 => 0.6875
+    .In1_1_4 => 0.78125
+    .In1_3_8 => 0.84375
+    .In1_1_2 => 0.9375
+}) }
+
+pub fn b11_min_engagement_factor(substrate: EngagementSubstrate) -> Ratio ensures result >= 1.0 && result <= 1.5 { match substrate {
+    .Steel => 1.0
+    .CastIron => 1.25
+    .Aluminum => 1.5
+} }
+
+pub fn b11_min_thread_engagement(major_dia: Length, substrate: EngagementSubstrate) -> Length requires major_dia > 0 mm, "major diameter must be positive" ensures result >= major_dia { major_dia * b11_min_engagement_factor(substrate) }
+
+pub invariant b11_thread_order_valid(major_dia: Length, pitch: Length) per "ASME B1.1-2019#8.2" { b11_basic_minor_dia(major_dia, pitch) < b11_basic_pitch_dia(major_dia, pitch) && b11_basic_pitch_dia(major_dia, pitch) < major_dia }
+
+pub invariant b11_engagement_steel_ok(engaged_len: Length, major_dia: Length) per asme_b1_1_2019.clause("8.2") { engaged_len >= b11_min_thread_engagement(major_dia, .Steel) }
+
+pub invariant b11_engagement_aluminum_ok(engaged_len: Length, major_dia: Length) per "ASME B1.1-2019#8.2" { engaged_len >= b11_min_thread_engagement(major_dia, .Aluminum) }
+
+pub invariant b11_class_pair_compatible(ext_cls: ThreadClass, int_cls: ThreadClass) per asme_b1_1_2019.clause("6.2") { b11_is_external_class(ext_cls) && b11_is_internal_class(int_cls) }
+
+pub invariant b1821_hex_flats_exceeds_shank(size: UnifiedSize) per asme_b18_2_1_2012.clause("Table-1") { b1821_hex_width_across_flats(size) > b11_major_dia_mm(size) }
+
+pub prop b11_unf_finer_than_unc(tpi_unc: Ratio in 6..40, delta: Ratio in 2..12) per "ASME B1.1-2019#Table-2" { b11_tpi_to_pitch(tpi_unc + delta) < b11_tpi_to_pitch(tpi_unc) }
+
+pub prop b11_pitch_positive(tpi: Ratio in 6..48) per "ASME B1.1-2019#8.2" { b11_tpi_to_pitch(tpi) > 0 mm }
+
+pub spec AsmeB11ThreadSpec per "ASME B1.1-2019#8.2" {
+    per asme_b1_1_2019.clause("8.2")
+    invariant pitch_dia < major_dia per "ASME B1.1-2019#8.2", "basic pitch diameter strictly below major"
+    invariant steel_engagement >= 1.0 * major_dia per asme_b1_1_2019.clause("8.2"), "minimum engagement in steel"
+    invariant aluminum_engagement >= 1.5 * major_dia per asme_b1_1_2019.clause("8.2"), "minimum engagement in aluminum"
+    invariant hex_flats > major_dia per asme_b18_2_1_2012.clause("Table-1"), "hex wrenching flats exceed nominal shank"
+}

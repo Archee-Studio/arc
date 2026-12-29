@@ -1,0 +1,47 @@
+namespace arc_solve_blood
+
+test "blood 0 stackup worst-case RSS Cp and Cpk match textbook values" {
+    let tols = Vec.new<f64>()
+    tols.push(0.1)
+    tols.push(-0.1)
+    tols.push(0.1)
+    let wc = stackup_worst_case_half(tols)?
+    let rss = stackup_rss_half(tols)?
+    assert std.f64.abs(wc - 0.3) < 1e-12
+    assert std.f64.abs(rss - std.f64.sqrt(3.0) * 0.1) < 1e-12
+
+    let contribs = Vec.new<StackupContribSpec>()
+    contribs.push(StackupContribSpec { nominal: 10.0, tol_plus: 0.1, tol_minus: 0.1, sensitivity: 1.0, sigma_level: 3.0 })
+    contribs.push(StackupContribSpec { nominal: 20.0, tol_plus: 0.1, tol_minus: 0.1, sensitivity: 1.0, sigma_level: 3.0 })
+    contribs.push(StackupContribSpec { nominal: 30.0, tol_plus: 0.1, tol_minus: 0.1, sensitivity: 1.0, sigma_level: 3.0 })
+    let rep = analyze_stackup_summary(59.76, 60.24, contribs)?
+    let expected_half = std.f64.sqrt(3.0) * 0.1
+    let expected_sigma = expected_half / 3.0
+    assert std.f64.abs(rep.mean - 60.0) < 1e-12
+    assert std.f64.abs(rep.wc_half - 0.3) < 1e-12
+    assert std.f64.abs(rep.wc_min - 59.7) < 1e-12
+    assert std.f64.abs(rep.wc_max - 60.3) < 1e-12
+    assert !rep.wc_pass
+    assert std.f64.abs(rep.rss_sigma - expected_sigma) < 1e-12
+    assert rep.rss_pass
+    assert rep.cp > 1.38 && rep.cp < 1.39
+    assert std.f64.abs(rep.cp - rep.cpk) < 1e-12
+
+    let shifted_cpk = stackup_cpk(59.76, 60.24, 60.12, expected_sigma)?
+    assert shifted_cpk < rep.cpk
+    assert (try stackup_cp(1.0, 2.0, 0.0)).is_err()
+}
+
+test "blood 0 ISO 3 Renard R5 R10 R20 preferred number snapping" {
+    assert std.f64.abs(snap_renard(1.5, .R5)? - 1.6) < 1e-12
+    assert std.f64.abs(snap_renard(27.0, .R5)? - 25.0) < 1e-12
+    assert std.f64.abs(snap_renard(9.5, .R5)? - 10.0) < 1e-12
+    assert std.f64.abs(snap_renard(3.1, .R10)? - 3.15) < 1e-12
+    assert std.f64.abs(snap_renard(0.062, .R10)? - 0.063) < 1e-12
+    assert std.f64.abs(snap_renard(2.22, .R20)? - 2.24) < 1e-12
+    assert std.f64.abs(snap_renard(7.05, .R20)? - 7.1) < 1e-12
+    assert std.f64.abs(snap_renard_up(3.2, .R10)? - 4.0) < 1e-12
+    assert std.f64.abs(snap_renard_up(9.1, .R20)? - 10.0) < 1e-12
+    assert (try snap_renard(0.0, .R5)).is_err()
+    assert (try snap_renard_up(-2.0, .R10)).is_err()
+}

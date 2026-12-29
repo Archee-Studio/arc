@@ -1,0 +1,144 @@
+namespace arc_robotics_blood
+
+priv fn mjcf_joint_type_str(kind: JointKind) -> str {
+    match kind {
+        JointKind.Fixed => "fixed"
+        JointKind.Revolute => "hinge"
+        JointKind.Continuous => "hinge"
+        JointKind.Prismatic => "slide"
+    }
+}
+
+priv fn write_mjcf_body(
+    mut out: str,
+    model: RobotModel,
+    tree: ValidatedTree,
+    l_idx: u64,
+    indent: str,
+) {
+    let link = model.links[l_idx]
+    out.push(indent)
+    out.push("<body name=\"")
+    out.push(escape_xml(link.name))
+    match tree.parent_joint[l_idx] {
+        .Some(j_idx) => {
+            let j = model.joints[j_idx]
+            out.push("\" pos=\"")
+            out.push(fmt_vec3(j.origin.t))
+        }
+        .None => {}
+    }
+    out.push("\">\n")
+
+    let inner = indent.clone()
+    inner.push("  ")
+
+    match tree.parent_joint[l_idx] {
+        .Some(j_idx) => {
+            let j = model.joints[j_idx]
+            if j.kind != JointKind.Fixed {
+                out.push(inner)
+                out.push("<joint axis=\"")
+                out.push(fmt_vec3(j.axis))
+                out.push("\" name=\"")
+                out.push(escape_xml(j.name))
+                out.push("\" type=\"")
+                out.push(mjcf_joint_type_str(j.kind))
+                out.push("\"")
+                if j.kind != JointKind.Continuous {
+                    match j.limits {
+                        .Some(lim) => {
+                            out.push(" limited=\"true\" range=\"")
+                            out.push(fmt_f64_fixed(lim.lower))
+                            out.push(" ")
+                            out.push(fmt_f64_fixed(lim.upper))
+                            out.push("\"")
+                        }
+                        .None => {}
+                    }
+                }
+                out.push("/>\n")
+            }
+        }
+        .None => {}
+    }
+
+    match link.inertial {
+        .Some(iner) => {
+            out.push(inner)
+            out.push("<inertial diaginertia=\"")
+            out.push(fmt_f64_fixed(iner.tensor.ixx))
+            out.push(" ")
+            out.push(fmt_f64_fixed(iner.tensor.iyy))
+            out.push(" ")
+            out.push(fmt_f64_fixed(iner.tensor.izz))
+            out.push("\" mass=\"")
+            out.push(fmt_f64_fixed(iner.mass_kg))
+            out.push("\" pos=\"")
+            out.push(fmt_vec3(iner.com))
+            out.push("\"/>\n")
+        }
+        .None => {}
+    }
+
+    let child_indices = Vec.new<u64>()
+    for j_idx in 0..model.joints.len() {
+        let j = model.joints[j_idx]
+        if j.parent == link.name {
+            match tree.link_map.lookup(j.child) {
+                .Some(c_idx) => { child_indices.push(c_idx) }
+                .None => {}
+            }
+        }
+    }
+    for ci in 0..child_indices.len() {
+        write_mjcf_body(mut out, model, tree, child_indices[ci], inner)
+    }
+
+    out.push(indent)
+    out.push("</body>\n")
+}
+
+pub fn emit_mjcf(model: RobotModel) -> str fails { RobotError } {
+    let tree = validate_tree(model)?
+    let out = "<mujoco model=\""
+    out.push(escape_xml(model.name))
+    out.push("\">\n  <compiler angle=\"radian\"/>\n  <option timestep=\"0.002\"/>\n  <worldbody>\n")
+    write_mjcf_body(mut out, model, tree, tree.root_idx, "    ")
+    out.push("  </worldbody>\n")
+
+    let has_act = for i in 0..model.joints.len() {
+        let j = model.joints[i]
+        if j.kind != JointKind.Fixed && j.limits.is_some() {
+            break true
+        }
+    } else {
+        false
+    }
+    if has_act {
+        out.push("  <actuator>\n")
+        for i in 0..model.joints.len() {
+            let j = model.joints[i]
+            if j.kind != JointKind.Fixed {
+                match j.limits {
+                    .Some(lim) => {
+                        out.push("    <motor ctrllimited=\"true\" ctrlrange=\"-")
+                        out.push(fmt_f64_fixed(lim.effort_nm))
+                        out.push(" ")
+                        out.push(fmt_f64_fixed(lim.effort_nm))
+                        out.push("\" joint=\"")
+                        out.push(escape_xml(j.name))
+                        out.push("\" name=\"act_")
+                        out.push(escape_xml(j.name))
+                        out.push("\"/>\n")
+                    }
+                    .None => {}
+                }
+            }
+        }
+        out.push("  </actuator>\n")
+    }
+
+    out.push("</mujoco>\n")
+    out
+}

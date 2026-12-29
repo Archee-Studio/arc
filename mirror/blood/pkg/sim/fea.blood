@@ -1,0 +1,399 @@
+namespace arc_sim_blood
+
+priv const DEG_EPS: f64 = 1e-12
+priv const MAX_EXP_ABS: u64 = 308
+priv const MAX_MANTISSA_DIGITS: u64 = 18
+
+@derive(Copy, Eq, Show)
+pub enum CaeError {
+    EmptyInput,
+    EmptyMesh,
+    InvalidNumber,
+    Overflow,
+    ExponentOutOfRange,
+    InvalidFormat,
+    MissingSection,
+    MalformedLine,
+    InvalidElementType,
+    ArityMismatch,
+    DegenerateElement,
+    NegativeVolume,
+    OrphanNode,
+    ScalarLengthMismatch,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ElemKind {
+    Bar2,
+    Tri3,
+    Quad4,
+    Tet4,
+    Hex8,
+}
+
+@derive(Copy, Show)
+pub struct Vec3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+@derive(Copy, Eq, Show)
+pub struct GmshSummary {
+    pub nodes: u64,
+    pub elements: u64,
+    pub node_data_blocks: u64,
+    pub skipped_sections: u64,
+}
+
+priv fn f64_is_finite(x: f64) -> bool {
+    x == x && (x - x) == 0.0
+}
+
+priv fn f64_abs(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+priv fn vec3_is_finite(v: Vec3) -> bool {
+    f64_is_finite(v.x) && f64_is_finite(v.y) && f64_is_finite(v.z)
+}
+
+priv fn vec3_sub(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+priv fn vec3_dot(a: Vec3, b: Vec3) -> f64 {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+priv fn vec3_cross(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+    }
+}
+
+priv fn vec3_norm_sq(v: Vec3) -> f64 {
+    vec3_dot(v, v)
+}
+
+pub fn elem_node_count(kind: ElemKind) -> u64 {
+    match kind {
+        .Bar2 => 2,
+        .Tri3 => 3,
+        .Quad4 => 4,
+        .Tet4 => 4,
+        .Hex8 => 8,
+    }
+}
+
+pub fn vtk_cell_type(kind: ElemKind) -> u64 {
+    match kind {
+        .Bar2 => 3,
+        .Tri3 => 5,
+        .Quad4 => 9,
+        .Tet4 => 10,
+        .Hex8 => 12,
+    }
+}
+
+pub fn vtk_cell_type_to_elem(code: u64) -> ElemKind fails { CaeError } {
+    if code == 3 { return .Bar2 }
+    if code == 5 { return .Tri3 }
+    if code == 9 { return .Quad4 }
+    if code == 10 { return .Tet4 }
+    if code == 12 { return .Hex8 }
+    fail .InvalidElementType
+}
+
+pub fn gmsh_elem_type(kind: ElemKind) -> u64 {
+    match kind {
+        .Bar2 => 1,
+        .Tri3 => 2,
+        .Quad4 => 3,
+        .Tet4 => 4,
+        .Hex8 => 5,
+    }
+}
+
+pub fn gmsh_elem_type_to_elem(code: u64) -> ElemKind fails { CaeError } {
+    if code == 1 { return .Bar2 }
+    if code == 2 { return .Tri3 }
+    if code == 3 { return .Quad4 }
+    if code == 4 { return .Tet4 }
+    if code == 5 { return .Hex8 }
+    fail .InvalidElementType
+}
+
+priv fn is_ws(b: u8) -> bool {
+    b == 0x20u8 || b == 0x09u8 || b == 0x0du8 || b == 0x0au8
+}
+
+priv fn is_digit(b: u8) -> bool {
+    b >= 0x30u8 && b <= 0x39u8
+}
+
+priv fn pow10_pos(exp: u64) -> f64 {
+    let acc: f64 = 1.0
+    let base: f64 = 10.0
+    let e: u64 = exp
+    while e > 0 {
+        if (e & 1u64) == 1u64 {
+            acc = acc * base
+        }
+        e = e >> 1u64
+        if e > 0 {
+            base = base * base
+        }
+    }
+    acc
+}
+
+pub fn parse_nastran_float(text: str) -> f64 fails { CaeError } {
+    let n = text.len()
+    let start: u64 = 0
+    while start < n && is_ws(text.byte(start)) {
+        start = start + 1
+    }
+    let end: u64 = n
+    while end > start && is_ws(text.byte(end - 1)) {
+        end = end - 1
+    }
+    if start >= end {
+        fail .EmptyInput
+    }
+
+    let i: u64 = start
+    let neg = false
+    if text.byte(i) == 0x2du8 {
+        neg = true
+        i = i + 1
+    } else if text.byte(i) == 0x2bu8 {
+        i = i + 1
+    }
+
+    let mant: f64 = 0.0
+    let sig_digits: u64 = 0
+    let frac_digits: u64 = 0
+    let extra_int_digits: u64 = 0
+    let seen_dot = false
+    let seen_digit = false
+
+    while i < end {
+        let b = text.byte(i)
+        if is_digit(b) {
+            seen_digit = true
+            let d = (b - 0x30u8).to_u64().to_f64()
+            if sig_digits < MAX_MANTISSA_DIGITS {
+                mant = mant * 10.0 + d
+                if sig_digits > 0 || b != 0x30u8 {
+                    sig_digits = sig_digits + 1
+                }
+                if seen_dot {
+                    frac_digits = frac_digits + 1
+                }
+            } else if !seen_dot {
+                extra_int_digits = extra_int_digits + 1
+            }
+            i = i + 1
+        } else if b == 0x2eu8 {
+            if seen_dot {
+                fail .InvalidNumber
+            }
+            seen_dot = true
+            i = i + 1
+        } else {
+            break
+        }
+    }
+
+    if !seen_digit {
+        fail .InvalidNumber
+    }
+
+    let exp_neg = false
+    let exp_mag: u64 = 0
+    if i < end {
+        let b = text.byte(i)
+        if b == 0x65u8 || b == 0x45u8 || b == 0x64u8 || b == 0x44u8 {
+            i = i + 1
+            if i >= end {
+                fail .InvalidNumber
+            }
+            let sb = text.byte(i)
+            if sb == 0x2du8 {
+                exp_neg = true
+                i = i + 1
+            } else if sb == 0x2bu8 {
+                i = i + 1
+            }
+        } else if b == 0x2du8 {
+            exp_neg = true
+            i = i + 1
+        } else if b == 0x2bu8 {
+            i = i + 1
+        } else {
+            fail .InvalidNumber
+        }
+
+        let exp_digits: u64 = 0
+        while i < end {
+            let eb = text.byte(i)
+            if !is_digit(eb) {
+                fail .InvalidNumber
+            }
+            let ed = (eb - 0x30u8).to_u64()
+            if exp_mag > 100000 {
+                fail .ExponentOutOfRange
+            }
+            exp_mag = exp_mag * 10 + ed
+            exp_digits = exp_digits + 1
+            i = i + 1
+        }
+        if exp_digits == 0 {
+            fail .InvalidNumber
+        }
+    }
+
+    let adj_pos: u64 = extra_int_digits
+    let adj_neg: u64 = frac_digits
+    if exp_neg {
+        if exp_mag > MAX_EXP_ABS + adj_pos {
+            fail .ExponentOutOfRange
+        }
+        adj_neg = adj_neg + exp_mag
+    } else {
+        if exp_mag > MAX_EXP_ABS + adj_neg {
+            fail .ExponentOutOfRange
+        }
+        adj_pos = adj_pos + exp_mag
+    }
+
+    let val: f64 = mant
+    if val != 0.0 {
+        if adj_pos >= adj_neg {
+            let net = adj_pos - adj_neg
+            if net > MAX_EXP_ABS {
+                fail .ExponentOutOfRange
+            }
+            val = val * pow10_pos(net)
+        } else {
+            let net = adj_neg - adj_pos
+            if net > MAX_EXP_ABS {
+                val = 0.0
+            } else {
+                val = val / pow10_pos(net)
+            }
+        }
+    }
+
+    if !f64_is_finite(val) {
+        fail .Overflow
+    }
+    if neg { -val } else { val }
+}
+
+pub fn bar2_length(a: Vec3, b: Vec3) -> f64 fails { CaeError } {
+    if !vec3_is_finite(a) || !vec3_is_finite(b) { fail .InvalidNumber }
+    let d = vec3_sub(b, a)
+    let len_sq = vec3_norm_sq(d)
+    if len_sq <= DEG_EPS * DEG_EPS { fail .DegenerateElement }
+    std.f64.sqrt(len_sq)
+}
+
+pub fn tri3_area(a: Vec3, b: Vec3, c: Vec3) -> f64 fails { CaeError } {
+    if !vec3_is_finite(a) || !vec3_is_finite(b) || !vec3_is_finite(c) {
+        fail .InvalidNumber
+    }
+    let cross = vec3_cross(vec3_sub(b, a), vec3_sub(c, a))
+    let area = 0.5 * std.f64.sqrt(vec3_norm_sq(cross))
+    if area <= DEG_EPS { fail .DegenerateElement }
+    area
+}
+
+pub fn quad4_min_corner_area(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3) -> f64 fails { CaeError } {
+    if !vec3_is_finite(p0) || !vec3_is_finite(p1) || !vec3_is_finite(p2) || !vec3_is_finite(p3) {
+        fail .InvalidNumber
+    }
+    let n0 = vec3_cross(vec3_sub(p1, p0), vec3_sub(p3, p0))
+    let n1 = vec3_cross(vec3_sub(p2, p1), vec3_sub(p0, p1))
+    let n2 = vec3_cross(vec3_sub(p3, p2), vec3_sub(p1, p2))
+    let n3 = vec3_cross(vec3_sub(p0, p3), vec3_sub(p2, p3))
+    let ref_n = n0
+    let ref_len = std.f64.sqrt(vec3_norm_sq(ref_n))
+    if ref_len <= DEG_EPS { fail .DegenerateElement }
+    let min_area = ref_len
+    let d1 = vec3_dot(n1, ref_n) / ref_len
+    let d2 = vec3_dot(n2, ref_n) / ref_len
+    let d3 = vec3_dot(n3, ref_n) / ref_len
+    if d1 <= DEG_EPS || d2 <= DEG_EPS || d3 <= DEG_EPS {
+        fail .DegenerateElement
+    }
+    if d1 < min_area { min_area = d1 }
+    if d2 < min_area { min_area = d2 }
+    if d3 < min_area { min_area = d3 }
+    0.5 * min_area
+}
+
+priv fn tet4_signed_vol_unchecked(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3) -> f64 {
+    vec3_dot(vec3_sub(p1, p0), vec3_cross(vec3_sub(p2, p0), vec3_sub(p3, p0))) / 6.0
+}
+
+pub fn tet4_signed_volume(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3) -> f64 fails { CaeError } {
+    if !vec3_is_finite(p0) || !vec3_is_finite(p1) || !vec3_is_finite(p2) || !vec3_is_finite(p3) {
+        fail .InvalidNumber
+    }
+    let vol = tet4_signed_vol_unchecked(p0, p1, p2, p3)
+    if f64_abs(vol) <= DEG_EPS { fail .DegenerateElement }
+    if vol < 0.0 { fail .NegativeVolume }
+    vol
+}
+
+pub fn hex8_signed_volume(pts: Vec<Vec3>) -> f64 fails { CaeError } {
+    if pts.len() != 8 { fail .ArityMismatch }
+    for i in 0..8u64 {
+        if !vec3_is_finite(pts[i]) { fail .InvalidNumber }
+    }
+    let p0 = pts[0]
+    let p1 = pts[1]
+    let p2 = pts[2]
+    let p3 = pts[3]
+    let p4 = pts[4]
+    let p5 = pts[5]
+    let p6 = pts[6]
+    let p7 = pts[7]
+    let v0 = tet4_signed_vol_unchecked(p0, p1, p3, p4)
+    let v1 = tet4_signed_vol_unchecked(p1, p2, p3, p6)
+    let v2 = tet4_signed_vol_unchecked(p3, p4, p6, p7)
+    let v3 = tet4_signed_vol_unchecked(p1, p4, p5, p6)
+    let v4 = tet4_signed_vol_unchecked(p1, p3, p4, p6)
+    if v0 <= DEG_EPS || v1 <= DEG_EPS || v2 <= DEG_EPS || v3 <= DEG_EPS || v4 <= DEG_EPS {
+        fail .NegativeVolume
+    }
+    v0 + v1 + v2 + v3 + v4
+}
+
+pub fn count_orphan_nodes(node_ids: Vec<u64>, used_node_ids: Vec<u64>) -> u64 {
+    let orphans: u64 = 0
+    for i in 0..node_ids.len() {
+        let id = node_ids[i]
+        let found = for j in 0..used_node_ids.len() {
+            if used_node_ids[j] == id {
+                break true
+            }
+        } else {
+            false
+        }
+        if !found {
+            orphans = orphans + 1
+        }
+    }
+    orphans
+}
+
+pub fn check_scalar_len(scalar_len: u64, node_count: u64) -> u64 fails { CaeError } {
+    if node_count == 0 { fail .EmptyMesh }
+    if scalar_len != node_count { fail .ScalarLengthMismatch }
+    scalar_len
+}

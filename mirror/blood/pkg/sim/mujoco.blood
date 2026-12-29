@@ -1,0 +1,159 @@
+namespace arc_sim_blood
+
+pub fn mujoco_max_timestep_s() -> f64 { 0.1 }
+
+@derive(Copy, Eq, Show)
+pub enum SimError {
+    EmptyDocument,
+    MissingMujocoRoot,
+    MissingWorldbody,
+    InvalidTimestep,
+    InvalidSpec,
+    NonFiniteValue,
+    DuplicateName,
+    UnbalancedTag,
+}
+
+@derive(Copy, Eq, Show)
+pub struct MujocoPreflightSummary {
+    pub has_worldbody: bool,
+    pub body_count: u64,
+    pub joint_count: u64,
+    pub site_count: u64,
+    pub actuator_count: u64,
+    pub geom_count: u64,
+}
+
+@derive(Copy, Show)
+pub struct MujocoSafetySpec {
+    pub timestep_s: f64,
+    pub duration_s: f64,
+    pub max_torque_nm: f64,
+    pub max_penetration_m: f64,
+}
+
+@derive(Copy, Show)
+pub struct MujocoSafetySample {
+    pub sim_time_s: f64,
+    pub stable: bool,
+    pub max_abs_torque_nm: f64,
+    pub max_penetration_m: f64,
+    pub max_site_err_m: f64,
+    pub site_tol_m: f64,
+}
+
+priv fn sim_is_finite(x: f64) -> bool {
+    x == x && (x - x) == 0.0
+}
+
+pub fn validate_mujoco_timestep(timestep_s: f64) -> bool fails { SimError } {
+    if !sim_is_finite(timestep_s) || timestep_s <= 0.0 || timestep_s > mujoco_max_timestep_s() {
+        fail .InvalidTimestep
+    }
+    true
+}
+
+pub fn validate_mujoco_spec(spec: MujocoSafetySpec) -> bool fails { SimError } {
+    validate_mujoco_timestep(spec.timestep_s)?
+    if !sim_is_finite(spec.duration_s) || spec.duration_s < spec.timestep_s {
+        fail .InvalidSpec
+    }
+    if !sim_is_finite(spec.max_torque_nm) || spec.max_torque_nm < 0.0 {
+        fail .InvalidSpec
+    }
+    if !sim_is_finite(spec.max_penetration_m) || spec.max_penetration_m < 0.0 {
+        fail .InvalidSpec
+    }
+    true
+}
+
+pub fn evaluate_mujoco_safety(
+    spec: MujocoSafetySpec,
+    sample: MujocoSafetySample,
+) -> bool fails { SimError } {
+    validate_mujoco_spec(spec)?
+    if !sim_is_finite(sample.sim_time_s)
+        || !sim_is_finite(sample.max_abs_torque_nm)
+        || !sim_is_finite(sample.max_penetration_m)
+        || !sim_is_finite(sample.max_site_err_m)
+        || !sim_is_finite(sample.site_tol_m)
+    {
+        fail .NonFiniteValue
+    }
+    if !sample.stable {
+        return false
+    }
+    if sample.max_abs_torque_nm > spec.max_torque_nm {
+        return false
+    }
+    if sample.max_penetration_m > spec.max_penetration_m {
+        return false
+    }
+    if sample.max_site_err_m > sample.site_tol_m {
+        return false
+    }
+    true
+}
+
+priv fn count_tag(xml: str, tag: str) -> u64 {
+    let count: u64 = 0
+    let pos: u64 = 0
+    let n = xml.len()
+    let m = tag.len()
+    if m == 0 || n < m {
+        return 0
+    }
+    while pos + m <= n {
+        let matched = for j in 0..m {
+            if xml.byte(pos + j) != tag.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if matched {
+            if tag.byte(m - 1) == 0x3eu8 || pos + m == n {
+                count = count + 1
+            } else {
+                let next_b = xml.byte(pos + m)
+                if next_b == 0x20u8 || next_b == 0x3eu8 || next_b == 0x2fu8 || next_b == 0x0au8 || next_b == 0x09u8 {
+                    count = count + 1
+                }
+            }
+            pos = pos + m
+        } else {
+            pos = pos + 1
+        }
+    }
+    count
+}
+
+pub fn preflight_mjcf_xml(xml: str) -> MujocoPreflightSummary fails { SimError } {
+    if xml.len() == 0 {
+        fail .EmptyDocument
+    }
+    if !xml.contains("<mujoco") || !xml.contains("</mujoco>") {
+        fail .MissingMujocoRoot
+    }
+    let has_wb = xml.contains("<worldbody") && xml.contains("</worldbody>")
+    if !has_wb {
+        fail .MissingWorldbody
+    }
+    let bodies = count_tag(xml, "<body")
+    let close_bodies = count_tag(xml, "</body>")
+    if bodies != close_bodies {
+        fail .UnbalancedTag
+    }
+    let joints = count_tag(xml, "<joint")
+    let sites = count_tag(xml, "<site")
+    let actuators = count_tag(xml, "<motor") + count_tag(xml, "<position") + count_tag(xml, "<velocity")
+    let geoms = count_tag(xml, "<geom")
+    MujocoPreflightSummary {
+        has_worldbody: has_wb,
+        body_count: bodies,
+        joint_count: joints,
+        site_count: sites,
+        actuator_count: actuators,
+        geom_count: geoms,
+    }
+}

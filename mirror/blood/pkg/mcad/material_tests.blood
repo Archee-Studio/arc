@@ -1,0 +1,202 @@
+namespace arc_mcad_blood
+
+priv fn mat_approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "blood 0 resolves PBR engineering presets and surface finish overrides" {
+    let c45 = pbr_from_engineering_name("C45", .None)
+    assert c45.finish == .Machined
+    assert mat_approx_eq(c45.base_color.r, 0.78, 1e-12)
+    assert mat_approx_eq(c45.metallic, 0.94, 1e-12)
+    assert mat_approx_eq(c45.roughness, 0.22, 1e-12)
+    assert validate_pbr_material(c45)?
+
+    let gx15 = pbr_from_engineering_name("GX15", .None)
+    assert gx15.finish == .AsCast
+    assert mat_approx_eq(gx15.base_color.r, 0.22, 1e-12)
+    assert mat_approx_eq(gx15.metallic, 0.55, 1e-12)
+    assert mat_approx_eq(gx15.roughness, 0.68, 1e-12)
+    assert validate_pbr_material(gx15)?
+
+    let bronze = pbr_from_engineering_name("CuSn10P", .None)
+    assert bronze.finish == .Machined
+    assert mat_approx_eq(bronze.base_color.r, 0.86, 1e-12)
+    assert mat_approx_eq(bronze.base_color.g, 0.60, 1e-12)
+    assert mat_approx_eq(bronze.metallic, 0.92, 1e-12)
+    assert validate_pbr_material(bronze)?
+
+    let ti = pbr_from_engineering_name("Ti-6Al-4V", .None)
+    assert ti.finish == .BeadBlasted
+    assert mat_approx_eq(ti.base_color.r, 0.64, 1e-12)
+    assert mat_approx_eq(ti.metallic, 0.90, 1e-12)
+    assert mat_approx_eq(ti.roughness, 0.30, 1e-12)
+    assert validate_pbr_material(ti)?
+
+    let fr4 = pbr_from_engineering_name("FR-4", .None)
+    assert fr4.finish == .Matte
+    assert mat_approx_eq(fr4.base_color.b, 0.95, 1e-12)
+    assert mat_approx_eq(fr4.metallic, 0.15, 1e-12)
+    assert mat_approx_eq(fr4.roughness, 0.35, 1e-12)
+    assert validate_pbr_material(fr4)?
+
+    let nbr = pbr_from_engineering_name("NBR", .None)
+    assert nbr.finish == .Matte
+    assert mat_approx_eq(nbr.metallic, 0.0, 1e-12)
+    assert mat_approx_eq(nbr.roughness, 0.85, 1e-12)
+    assert validate_pbr_material(nbr)?
+
+    let ti_ht = pbr_from_engineering_name("Ti-6Al-4V", .Some(.HeatTint))
+    assert ti_ht.finish == .HeatTint
+    assert ti_ht.metallic >= 0.86
+    assert ti_ht.roughness >= 0.20 && ti_ht.roughness <= 0.30
+    assert validate_pbr_material(ti_ht)?
+
+    let c45_bo = pbr_from_engineering_name("C45", .Some(.BlackOxide))
+    assert c45_bo.finish == .BlackOxide
+    assert mat_approx_eq(c45_bo.roughness, 0.38, 1e-12)
+    assert validate_pbr_material(c45_bo)?
+
+    let sub = pbr_from_engineering_name("impeller_cast_iron_housing", .None)
+    assert sub.finish == .AsCast
+    let blank = pbr_from_engineering_name("   ", .None)
+    assert blank.name == "alloy"
+    assert blank.finish == .BeadBlasted
+    assert validate_pbr_material(blank)?
+}
+
+test "blood 0 rejects out-of-range and non-finite PBR material parameters" {
+    let nan = 0.0 / 0.0
+    let inf = 1.0 / 0.0
+
+    let bad_name = pbr_from_engineering_name("C45", .None)
+    bad_name.name = "  "
+    assert (try validate_pbr_material(bad_name)).is_err()
+
+    let bad_color = pbr_from_engineering_name("C45", .None)
+    bad_color.base_color.r = 1.01
+    assert (try validate_pbr_material(bad_color)).is_err()
+
+    let neg_alpha = pbr_from_engineering_name("FR-4", .None)
+    neg_alpha.base_color.a = -0.1
+    assert (try validate_pbr_material(neg_alpha)).is_err()
+
+    let bad_metal = pbr_from_engineering_name("CuSn10P", .None)
+    bad_metal.metallic = nan
+    assert (try validate_pbr_material(bad_metal)).is_err()
+
+    let bad_rough = pbr_from_engineering_name("NBR", .None)
+    bad_rough.roughness = inf
+    assert (try validate_pbr_material(bad_rough)).is_err()
+
+    let bad_emissive = pbr_from_engineering_name("GX15", .None)
+    bad_emissive.emissive.g = 1.5
+    assert (try validate_pbr_material(bad_emissive)).is_err()
+
+    let edge = PbrMaterial {
+        name: "turbopump_inducer",
+        base_color: RgbaColor { r: 0.0, g: 1.0, b: 0.5, a: 1.0 },
+        metallic: 1.0,
+        roughness: 0.0,
+        emissive: RgbColor { r: 0.0, g: 0.0, b: 1.0 },
+        double_sided: true,
+        finish: .Glossy,
+    }
+    assert validate_pbr_material(edge)?
+}
+
+test "blood 0 validates animation keyframe monotonicity and unit quaternions" {
+    let half_sqrt2 = std.f64.sqrt(0.5)
+    let rot_times: Vec<f64> = [0.0, 0.5, 1.0]
+    let rot_vals: Vec<f64> = [
+        0.0, 0.0, 0.0, 1.0,
+        0.0, 0.0, half_sqrt2, half_sqrt2,
+        0.0, 0.0, 1.0, 0.0,
+    ]
+    let spin_track = AnimTrackSpec {
+        node_index: 0,
+        kind: .Rotation,
+        times_s: rot_times,
+        values: rot_vals,
+    }
+    let trans_times: Vec<f64> = [0.0, 1.0]
+    let trans_vals: Vec<f64> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.08]
+    let slide_track = AnimTrackSpec {
+        node_index: 1,
+        kind: .Translation,
+        times_s: trans_times,
+        values: trans_vals,
+    }
+    let tracks = Vec.new<AnimTrackSpec>()
+    tracks.push(spin_track)
+    tracks.push(slide_track)
+    let clip = AnimClipSpec { name: "rotor_spin_explode", tracks }
+    assert validate_anim_clip(clip, 2)?
+
+    let dup_times: Vec<f64> = [0.0, 0.5, 0.5]
+    let dup_vals: Vec<f64> = [0.0, 0.0, 0.0, 0.1, 0.0, 0.0, 0.2, 0.0, 0.0]
+    let bad_dup = AnimTrackSpec {
+        node_index: 0,
+        kind: .Translation,
+        times_s: dup_times,
+        values: dup_vals,
+    }
+    assert (try validate_anim_track(bad_dup, 2)).is_err()
+
+    let dec_times: Vec<f64> = [0.5, 0.25]
+    let dec_vals: Vec<f64> = [1.0, 1.0, 1.0, 0.5, 0.5, 0.5]
+    let bad_dec = AnimTrackSpec {
+        node_index: 0,
+        kind: .Scale,
+        times_s: dec_times,
+        values: dec_vals,
+    }
+    assert (try validate_anim_track(bad_dec, 2)).is_err()
+
+    let neg_times: Vec<f64> = [-0.1, 0.5]
+    let neg_vals: Vec<f64> = [0.0, 0.0, 0.0, 0.1, 0.0, 0.0]
+    let bad_neg = AnimTrackSpec {
+        node_index: 0,
+        kind: .Translation,
+        times_s: neg_times,
+        values: neg_vals,
+    }
+    assert (try validate_anim_track(bad_neg, 2)).is_err()
+
+    let oob_times: Vec<f64> = [0.0, 1.0]
+    let oob_vals: Vec<f64> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let bad_oob = AnimTrackSpec {
+        node_index: 2,
+        kind: .Translation,
+        times_s: oob_times,
+        values: oob_vals,
+    }
+    assert (try validate_anim_track(bad_oob, 2)).is_err()
+
+    let mismatch_times: Vec<f64> = [0.0, 1.0]
+    let mismatch_vals: Vec<f64> = [0.0, 0.0, 0.0, 1.0]
+    let bad_mismatch = AnimTrackSpec {
+        node_index: 0,
+        kind: .Rotation,
+        times_s: mismatch_times,
+        values: mismatch_vals,
+    }
+    assert (try validate_anim_track(bad_mismatch, 2)).is_err()
+
+    let bad_quat_times: Vec<f64> = [0.0]
+    let bad_quat_vals: Vec<f64> = [0.0, 0.0, 0.0, 1.05]
+    let bad_quat = AnimTrackSpec {
+        node_index: 0,
+        kind: .Rotation,
+        times_s: bad_quat_times,
+        values: bad_quat_vals,
+    }
+    assert (try validate_anim_track(bad_quat, 2)).is_err()
+
+    let nan_q = Quat4 { x: 0.0 / 0.0, y: 0.0, z: 0.0, w: 1.0 }
+    assert (try validate_unit_quat(nan_q)).is_err()
+
+    let empty_tracks = Vec.new<AnimTrackSpec>()
+    let empty_clip = AnimClipSpec { name: "empty", tracks: empty_tracks }
+    assert (try validate_anim_clip(empty_clip, 2)).is_err()
+}

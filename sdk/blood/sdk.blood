@@ -1,0 +1,464 @@
+namespace arc_sdk
+
+pub const SDK_VERSION: str = "0.1.0"
+pub const API_VERSION: str = "0.1.0"
+
+@derive(Copy, Eq, Show)
+pub struct ApiVersion {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+}
+
+pub fn ApiVersion.current() -> ApiVersion {
+    ApiVersion { major: 0, minor: 1, patch: 0 }
+}
+
+pub fn ApiVersion.format(v: ApiVersion) -> str {
+    "${v.major}.${v.minor}.${v.patch}"
+}
+
+@derive(Copy, Eq, Show)
+pub enum EmitView {
+    Ir,
+    Bom,
+    Doc,
+    Wasm,
+    Svg,
+    Dxf,
+    Glb,
+    Step,
+    Stl,
+    Obj,
+    Iges,
+    ThreeMf,
+    Ply,
+    Gcode,
+    Gerber,
+    Excellon,
+    Kicad,
+    Urdf,
+    Sdf,
+    Mjcf,
+    Pdf,
+    Png,
+    Typst,
+    Latex,
+}
+
+pub fn EmitView.as_str(v: EmitView) -> str {
+    match v {
+        .Ir => "ir"
+        .Bom => "bom"
+        .Doc => "doc"
+        .Wasm => "wasm"
+        .Svg => "svg"
+        .Dxf => "dxf"
+        .Glb => "glb"
+        .Step => "step"
+        .Stl => "stl"
+        .Obj => "obj"
+        .Iges => "iges"
+        .ThreeMf => "3mf"
+        .Ply => "ply"
+        .Gcode => "gcode"
+        .Gerber => "gerber"
+        .Excellon => "excellon"
+        .Kicad => "kicad"
+        .Urdf => "urdf"
+        .Sdf => "sdf"
+        .Mjcf => "mjcf"
+        .Pdf => "pdf"
+        .Png => "png"
+        .Typst => "typst"
+        .Latex => "latex"
+    }
+}
+
+@derive(Show)
+pub struct CheckRequest {
+    pub paths: Vec<str>,
+    pub strict_release: bool,
+}
+
+@derive(Show)
+pub struct CheckSummary {
+    pub ok: bool,
+    pub unit_count: u64,
+    pub lint_errors: u64,
+    pub lint_warnings: u64,
+    pub error: Option<str>,
+}
+
+@derive(Eq, Show)
+pub struct NormRef {
+    pub body: str,
+    pub code: str,
+    pub edition: Option<str>,
+    pub clause: Option<str>,
+}
+
+pub fn NormRef.is_dated(r: NormRef) -> bool {
+    match r.edition {
+        .Some(_) => true
+        .None => false
+    }
+}
+
+@derive(Eq, Show)
+pub enum SdkError {
+    EmptyInput,
+    InvalidJson,
+    MissingField { name: str },
+    InvalidNormRef { raw: str },
+    EmptyViews,
+}
+
+priv fn hex_nibble(n: u8) -> str {
+    if n == 0u8 { return "0" }
+    if n == 1u8 { return "1" }
+    if n == 2u8 { return "2" }
+    if n == 3u8 { return "3" }
+    if n == 4u8 { return "4" }
+    if n == 5u8 { return "5" }
+    if n == 6u8 { return "6" }
+    if n == 7u8 { return "7" }
+    if n == 8u8 { return "8" }
+    if n == 9u8 { return "9" }
+    if n == 10u8 { return "a" }
+    if n == 11u8 { return "b" }
+    if n == 12u8 { return "c" }
+    if n == 13u8 { return "d" }
+    if n == 14u8 { return "e" }
+    "f"
+}
+
+priv fn escape_json_str(s: str) -> str {
+    let out = "\""
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b == 34u8 {
+            out.push("\\\"")
+        } else if b == 92u8 {
+            out.push("\\\\")
+        } else if b == 8u8 {
+            out.push("\\b")
+        } else if b == 12u8 {
+            out.push("\\f")
+        } else if b == 10u8 {
+            out.push("\\n")
+        } else if b == 13u8 {
+            out.push("\\r")
+        } else if b == 9u8 {
+            out.push("\\t")
+        } else if b < 32u8 {
+            out.push("\\u00")
+            out.push(hex_nibble(b >> 4u8))
+            out.push(hex_nibble(b & 15u8))
+        } else {
+            out.push(s[i..(i + 1)].clone())
+        }
+    }
+    out.push("\"")
+    out
+}
+
+priv fn encode_str_array(items: Vec<str>) -> str {
+    let parts = Vec.with_capacity<str>(items.len())
+    for item in items {
+        parts.push(escape_json_str(item))
+    }
+    let out = "["
+    out.push(std.text.join(parts, ","))
+    out.push("]")
+    out
+}
+
+priv fn bool_lit(v: bool) -> str {
+    if v { "true" } else { "false" }
+}
+
+pub fn encode_check_request(req: CheckRequest) -> str fails { SdkError } {
+    if req.paths.len() == 0 {
+        fail .EmptyInput
+    }
+    let out = "{\"api_version\":\""
+    out.push(API_VERSION)
+    out.push("\",\"op\":\"check\",\"paths\":")
+    out.push(encode_str_array(req.paths))
+    out.push(",\"strict_release\":")
+    out.push(bool_lit(req.strict_release))
+    out.push("}")
+    out
+}
+
+pub fn encode_emit_request(path: str, views: Vec<EmitView>, out_dir: str) -> str fails { SdkError } {
+    if path.is_empty() || out_dir.is_empty() {
+        fail .EmptyInput
+    }
+    if views.len() == 0 {
+        fail .EmptyViews
+    }
+    let names = Vec.with_capacity<str>(views.len())
+    for v in views {
+        names.push(EmitView.as_str(v))
+    }
+    let out = "{\"api_version\":\""
+    out.push(API_VERSION)
+    out.push("\",\"op\":\"emit\",\"out_dir\":")
+    out.push(escape_json_str(out_dir))
+    out.push(",\"path\":")
+    out.push(escape_json_str(path))
+    out.push(",\"views\":")
+    out.push(encode_str_array(names))
+    out.push("}")
+    out
+}
+
+pub fn build_check_argv(req: CheckRequest) -> Vec<str> fails { SdkError } {
+    if req.paths.len() == 0 {
+        fail .EmptyInput
+    }
+    let argv = Vec.new<str>()
+    argv.push("check")
+    argv.push("--json")
+    if req.strict_release {
+        argv.push("--strict-release")
+    }
+    for p in req.paths {
+        argv.push(p.clone())
+    }
+    argv
+}
+
+pub fn build_emit_argv(path: str, views: Vec<EmitView>, out_dir: str) -> Vec<str> fails { SdkError } {
+    if path.is_empty() || out_dir.is_empty() {
+        fail .EmptyInput
+    }
+    if views.len() == 0 {
+        fail .EmptyViews
+    }
+    let names = Vec.with_capacity<str>(views.len())
+    for v in views {
+        names.push(EmitView.as_str(v))
+    }
+    let argv = Vec.new<str>()
+    argv.push("build")
+    argv.push(path.clone())
+    argv.push("--emit")
+    argv.push(std.text.join(names, ","))
+    argv.push("-o")
+    argv.push(out_dir.clone())
+    argv.push("--json")
+    argv
+}
+
+priv fn skip_ws_pos(src: str, start: u64) -> u64 {
+    let i = start
+    while i < src.len() {
+        let b = src.byte(i)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 {
+            i = i + 1
+        } else {
+            return i
+        }
+    }
+    i
+}
+
+priv fn parse_json_str_at(src: str, start: u64) -> str fails { SdkError } {
+    let p = skip_ws_pos(src, start)
+    if p >= src.len() || src.byte(p) != 34u8 {
+        fail .InvalidJson
+    }
+    p = p + 1
+    let out = ""
+    while p < src.len() {
+        let b = src.byte(p)
+        if b == 34u8 {
+            return out
+        }
+        if b == 92u8 {
+            p = p + 1
+            if p >= src.len() {
+                fail .InvalidJson
+            }
+            let esc = src.byte(p)
+            if esc == 34u8 {
+                out.push("\"")
+            } else if esc == 92u8 {
+                out.push("\\")
+            } else if esc == 110u8 {
+                out.push("\n")
+            } else if esc == 114u8 {
+                out.push("\r")
+            } else if esc == 116u8 {
+                out.push("\t")
+            } else {
+                out.push(src[p..(p + 1)].clone())
+            }
+            p = p + 1
+        } else {
+            out.push(src[p..(p + 1)].clone())
+            p = p + 1
+        }
+    }
+    fail .InvalidJson
+}
+
+priv fn parse_u64_at(src: str, start: u64) -> u64 fails { SdkError } {
+    let p = skip_ws_pos(src, start)
+    let acc: u64 = 0
+    let digits: u64 = 0
+    while p < src.len() {
+        let b = src.byte(p)
+        if b >= 48u8 && b <= 57u8 {
+            acc = acc * 10 + (b - 48u8).to_u64()
+            digits = digits + 1
+            p = p + 1
+        } else {
+            break
+        }
+    }
+    if digits == 0 {
+        fail .InvalidJson
+    }
+    acc
+}
+
+priv fn find_from(src: str, needle: str, start: u64) -> Option<u64> {
+    if needle.len() == 0 || start >= src.len() {
+        return .None
+    }
+    let tail = src[start..src.len()].clone()
+    match try tail.find(needle) {
+        .Ok(rel) => .Some(start + rel)
+        .Err(_) => .None
+    }
+}
+
+priv fn sum_u64_field(src: str, key: str) -> u64 {
+    let total: u64 = 0
+    let pos: u64 = 0
+    while pos < src.len() {
+        match find_from(src, key, pos) {
+            .Some(idx) => {
+                let val_start = idx + key.len()
+                match try parse_u64_at(src, val_start) {
+                    .Ok(n) => { total = total + n }
+                    .Err(_) => {}
+                }
+                pos = val_start
+            }
+            .None => { return total }
+        }
+    }
+    total
+}
+
+priv fn count_occurrences(src: str, key: str) -> u64 {
+    let count: u64 = 0
+    let pos: u64 = 0
+    while pos < src.len() {
+        match find_from(src, key, pos) {
+            .Some(idx) => {
+                count = count + 1
+                pos = idx + key.len()
+            }
+            .None => { return count }
+        }
+    }
+    count
+}
+
+priv fn extract_bool_field(src: str, key: str) -> bool fails { SdkError } {
+    let .Some(idx) = find_from(src, key, 0) else {
+        fail .MissingField { name: key.clone() }
+    }
+    let p = skip_ws_pos(src, idx + key.len())
+    let tail = src[p..src.len()].clone()
+    if tail.starts_with("true") {
+        return true
+    }
+    if tail.starts_with("false") {
+        return false
+    }
+    fail .InvalidJson
+}
+
+priv fn extract_optional_str_field(src: str, key: str) -> Option<str> {
+    match find_from(src, key, 0) {
+        .Some(idx) => {
+            match try parse_json_str_at(src, idx + key.len()) {
+                .Ok(val) => .Some(val)
+                .Err(_) => .None
+            }
+        }
+        .None => .None
+    }
+}
+
+pub fn parse_check_summary(json: str) -> CheckSummary fails { SdkError } {
+    let first = skip_ws_pos(json, 0)
+    if first >= json.len() || json.byte(first) != 123u8 {
+        fail .InvalidJson
+    }
+    let ok = extract_bool_field(json, "\"ok\":")?
+    let unit_count = count_occurrences(json, "\"file\":")
+    let lint_errors = sum_u64_field(json, "\"lint_errors\":")
+    let lint_warnings = sum_u64_field(json, "\"lint_warnings\":")
+    let err = extract_optional_str_field(json, "\"error\":")
+    CheckSummary {
+        ok,
+        unit_count,
+        lint_errors,
+        lint_warnings,
+        error: err,
+    }
+}
+
+pub fn parse_norm_ref(raw: str) -> NormRef fails { SdkError } {
+    if raw.len() == 0 {
+        fail .InvalidNormRef { raw: raw.clone() }
+    }
+    let head = raw.clone()
+    let clause: Option<str> = .None
+    match try raw.find("#") {
+        .Ok(pos) => {
+            head = raw[0..pos].clone()
+            let tail = raw[(pos + 1)..raw.len()].clone()
+            if tail.len() == 0 {
+                fail .InvalidNormRef { raw: raw.clone() }
+            }
+            clause = .Some(tail)
+        }
+        .Err(_) => {}
+    }
+    let .Ok(sp) = try head.find(" ") else {
+        fail .InvalidNormRef { raw: raw.clone() }
+    }
+    let body = head[0..sp].clone()
+    let rest = head[(sp + 1)..head.len()].clone()
+    if body.len() == 0 || rest.len() == 0 {
+        fail .InvalidNormRef { raw: raw.clone() }
+    }
+    let code = rest.clone()
+    let edition: Option<str> = .None
+    match try rest.find(":") {
+        .Ok(col) => {
+            code = rest[0..col].clone()
+            let ed = rest[(col + 1)..rest.len()].clone()
+            if code.len() == 0 || ed.len() == 0 {
+                fail .InvalidNormRef { raw: raw.clone() }
+            }
+            edition = .Some(ed)
+        }
+        .Err(_) => {}
+    }
+    NormRef {
+        body,
+        code,
+        edition,
+        clause,
+    }
+}

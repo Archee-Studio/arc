@@ -1,0 +1,35 @@
+arcl 0.1.0
+
+/// Element topology for surface and volumetric meshes.
+pub enum MeshTopology {
+    SurfaceTri
+    VolumeTet
+    VolumeHex
+}
+
+/// Quality and topological policy governing mesh generation and validation.
+pub part MeshPolicy(topology: MeshTopology = .SurfaceTri, max_aspect: Ratio = 10, min_jacobian: Ratio = 0.05, require_watertight: Bool = true, require_manifold: Bool = true, alternating_diagonals: Bool = true) {
+    invariant max_aspect >= 1, "maximum element aspect ratio must be at least 1"
+    invariant min_jacobian > 0, "minimum scaled Jacobian must be positive"
+}
+
+/// Topological Euler characteristic chi = V - E + F (signed dimensionless integer).
+pub fn euler_characteristic(verts: Count, edges: Count, faces: Count) -> Ratio { verts - edges + faces }
+
+/// Returns true when a mesh has zero boundary edges, zero non-manifold edges, and zero inverted elements.
+pub fn closed_manifold_ok(boundary_edges: Count, non_manifold_edges: Count, inverted_elements: Count) -> Bool { boundary_edges == 0 && non_manifold_edges == 0 && inverted_elements == 0 }
+
+/// Triangle count of a structured quad grid split into two triangles per cell.
+pub fn grid_triangle_count(nx: Count, ny: Count) -> Count requires nx >= 0 && ny >= 0, "grid cell divisions must be non-negative" ensures result >= 0 { 2 * nx * ny }
+
+/// Vertex count of a structured grid with nx by ny cells.
+pub fn grid_vertex_count(nx: Count, ny: Count) -> Count requires nx >= 0 && ny >= 0, "grid cell divisions must be non-negative" ensures result >= 1 { (nx + 1) * (ny + 1) }
+
+test "mesh policy and topological invariants" {
+    let policy = MeshPolicy()
+    invariant policy.max_aspect == 10 && policy.min_jacobian == 0.05, "default mesh policy bounds match"
+    invariant euler_characteristic(8, 12, 6) == 2, "closed cube has Euler characteristic 2"
+    invariant euler_characteristic(16, 32, 16) == 0, "torus mesh has Euler characteristic 0"
+    invariant closed_manifold_ok(0, 0, 0) && !closed_manifold_ok(1, 0, 0), "closed manifold check rejects open boundary"
+    invariant grid_triangle_count(4, 3) == 24 && grid_vertex_count(4, 3) == 20, "structured grid triangle and vertex counts match"
+}

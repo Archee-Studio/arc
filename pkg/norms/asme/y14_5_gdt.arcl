@@ -1,0 +1,148 @@
+arcl 0.1.0
+
+use std.env.code.{DrawingCode, NormStandard}
+
+pub enum Y145Projection {
+    ThirdAngle
+    FirstAngleOverride
+}
+
+pub enum Y145MaterialRule {
+    RfsDefault
+    MmcExplicit
+    LmcExplicit
+}
+
+pub enum Y145CompositeTier {
+    Pltzf
+    Frtzf
+}
+
+pub enum Y145FeatureKind {
+    InternalHole
+    ExternalShaft
+}
+
+pub layer asme_y14_5_gdt_std: NormStandard {
+    body = "ASME"
+    code = "Y14.5"
+    edition = "2018"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer asme_y14_3_2012: NormStandard {
+    body = "ASME"
+    code = "Y14.3"
+    edition = "2012"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer AsmeY143Drawing: DrawingCode {
+    standard_id = "ASME Y14.3-2012"
+    projection = "ThirdAngle"
+    unit_system = "SI"
+    general_tol_class = "ASME Y14.5 Rule #1"
+    default_line_mm = 0.35 mm
+    fn format_call(feature: Text, value: Text) -> Text { "${feature} ${value}" }
+}
+
+pub fn y145_default_projection() -> Y145Projection { .ThirdAngle }
+
+pub fn y145_default_material_rule() -> Y145MaterialRule { .RfsDefault }
+
+pub fn y145_rule1_perfect_form_limit(mmc_size: Length) -> Length requires mmc_size > 0 m, "MMC feature size must be positive" ensures result == mmc_size { mmc_size }
+
+pub fn y145_rule1_form_allowance(kind: Y145FeatureKind, actual_size: Length, mmc_size: Length) -> Length requires actual_size > 0 m, "actual size must be positive" requires mmc_size > 0 m, "MMC size must be positive" ensures result >= 0 m { match kind {
+    .InternalHole => if actual_size >= mmc_size { actual_size - mmc_size } else { 0 m }
+    .ExternalShaft => if mmc_size >= actual_size { mmc_size - actual_size } else { 0 m }
+} }
+
+pub fn y145_rfs_bonus_allowance(rule: Y145MaterialRule, kind: Y145FeatureKind, actual_size: Length, mmc_size: Length, lmc_size: Length) -> Length requires actual_size > 0 m, "actual size must be positive" requires mmc_size > 0 m, "MMC size must be positive" requires lmc_size > 0 m, "LMC size must be positive" ensures result >= 0 m { match rule {
+    .RfsDefault => 0 m
+    .MmcExplicit => match kind {
+        .InternalHole => if actual_size >= mmc_size { actual_size - mmc_size } else { 0 m }
+        .ExternalShaft => if mmc_size >= actual_size { mmc_size - actual_size } else { 0 m }
+    }
+    .LmcExplicit => match kind {
+        .InternalHole => if lmc_size >= actual_size { lmc_size - actual_size } else { 0 m }
+        .ExternalShaft => if actual_size >= lmc_size { actual_size - lmc_size } else { 0 m }
+    }
+} }
+
+pub fn y145_bonus_position_tol(base_tol: Length, rule: Y145MaterialRule, kind: Y145FeatureKind, actual_size: Length, mmc_size: Length, lmc_size: Length) -> Length requires base_tol >= 0 m, "base position tolerance must be non-negative" requires actual_size > 0 m, "actual size must be positive" requires mmc_size > 0 m, "MMC size must be positive" requires lmc_size > 0 m, "LMC size must be positive" ensures result >= base_tol { base_tol + y145_rfs_bonus_allowance(rule, kind, actual_size, mmc_size, lmc_size) }
+
+pub fn y145_virtual_condition_mmc(kind: Y145FeatureKind, mmc_size: Length, geom_tol: Length) -> Length requires mmc_size > 0 m, "MMC size must be positive" requires geom_tol >= 0 m, "geometric tolerance must be non-negative" requires geom_tol < mmc_size, "geometric tolerance must be smaller than MMC size" ensures result > 0 m { match kind {
+    .InternalHole => mmc_size - geom_tol
+    .ExternalShaft => mmc_size + geom_tol
+} }
+
+pub fn y145_virtual_condition_lmc(kind: Y145FeatureKind, lmc_size: Length, geom_tol: Length) -> Length requires lmc_size > 0 m, "LMC size must be positive" requires geom_tol >= 0 m, "geometric tolerance must be non-negative" requires geom_tol < lmc_size, "geometric tolerance must be smaller than LMC size" ensures result > 0 m { match kind {
+    .InternalHole => lmc_size + geom_tol
+    .ExternalShaft => lmc_size - geom_tol
+} }
+
+pub fn y145_resultant_condition(kind: Y145FeatureKind, rule: Y145MaterialRule, lmc_size: Length, mmc_size: Length, geom_tol: Length) -> Length requires lmc_size > 0 m, "LMC size must be positive" requires mmc_size > 0 m, "MMC size must be positive" requires geom_tol >= 0 m, "geometric tolerance must be non-negative" requires geom_tol < lmc_size, "geometric tolerance must be smaller than LMC size" requires geom_tol < mmc_size, "geometric tolerance must be smaller than MMC size" ensures result > 0 m { match rule {
+    .RfsDefault => match kind {
+        .InternalHole => lmc_size + geom_tol
+        .ExternalShaft => lmc_size - geom_tol
+    }
+    .MmcExplicit => {
+        let bonus = match kind {
+            .InternalHole => if lmc_size >= mmc_size { lmc_size - mmc_size } else { 0 m }
+            .ExternalShaft => if mmc_size >= lmc_size { mmc_size - lmc_size } else { 0 m }
+        }
+        match kind {
+            .InternalHole => lmc_size + geom_tol + bonus
+            .ExternalShaft => lmc_size - geom_tol - bonus
+        }
+    }
+    .LmcExplicit => {
+        let bonus = match kind {
+            .InternalHole => if lmc_size >= mmc_size { lmc_size - mmc_size } else { 0 m }
+            .ExternalShaft => if mmc_size >= lmc_size { mmc_size - lmc_size } else { 0 m }
+        }
+        match kind {
+            .InternalHole => mmc_size - geom_tol - bonus
+            .ExternalShaft => mmc_size + geom_tol + bonus
+        }
+    }
+} }
+
+pub fn y145_composite_pos_valid(pltzf_tol: Length, frtzf_tol: Length) -> Bool requires pltzf_tol > 0 m, "PLTZF tolerance must be positive" requires frtzf_tol > 0 m, "FRTZF tolerance must be positive" { frtzf_tol <= pltzf_tol }
+
+pub fn y145_composite_tier_tol(tier: Y145CompositeTier, pltzf_tol: Length, frtzf_tol: Length) -> Length requires pltzf_tol > 0 m, "PLTZF tolerance must be positive" requires frtzf_tol > 0 m, "FRTZF tolerance must be positive" requires frtzf_tol <= pltzf_tol, "FRTZF tolerance must not exceed PLTZF tolerance" ensures result > 0 m { match tier {
+    .Pltzf => pltzf_tol
+    .Frtzf => frtzf_tol
+} }
+
+pub fn y145_projected_zone_min_height(mating_max_thickness: Length, washer_allowance: Length) -> Length requires mating_max_thickness > 0 m, "mating part max thickness must be positive" requires washer_allowance >= 0 m, "washer allowance must be non-negative" ensures result >= mating_max_thickness { mating_max_thickness + washer_allowance }
+
+pub fn y145_floating_fastener_pos_tol(hole_mmc: Length, fastener_max: Length) -> Length requires hole_mmc > 0 m, "clearance hole MMC must be positive" requires fastener_max > 0 m, "fastener max diameter must be positive" requires hole_mmc >= fastener_max, "hole MMC must be at least fastener diameter" ensures result >= 0 m { hole_mmc - fastener_max }
+
+pub fn y145_fixed_fastener_pos_tol(hole_mmc: Length, fastener_max: Length) -> Length requires hole_mmc > 0 m, "clearance hole MMC must be positive" requires fastener_max > 0 m, "fastener max diameter must be positive" requires hole_mmc >= fastener_max, "hole MMC must be at least fastener diameter" ensures result >= 0 m { (hole_mmc - fastener_max) / 2 }
+
+pub invariant y145_rule1_envelope_bounded(form_error: Length, kind: Y145FeatureKind, actual_size: Length, mmc_size: Length) per "ASME Y14.5-2018#5.8.1" { form_error >= 0 m && form_error <= y145_rule1_form_allowance(kind, actual_size, mmc_size) }
+
+pub invariant y145_rule2_rfs_zero_bonus(kind: Y145FeatureKind, actual_size: Length, mmc_size: Length, lmc_size: Length) per asme_y14_5_gdt_std.clause("5.8.2") { y145_rfs_bonus_allowance(.RfsDefault, kind, actual_size, mmc_size, lmc_size) == 0 m }
+
+pub invariant y145_composite_frtzf_within_pltzf(pltzf_tol: Length, frtzf_tol: Length) per "ASME Y14.5-2018#10.5.1" { y145_composite_pos_valid(pltzf_tol, frtzf_tol) }
+
+pub invariant y145_projected_zone_covers_mate(zone_height: Length, mating_max_thickness: Length) per "ASME Y14.5-2018#5.9.5" { zone_height >= mating_max_thickness }
+
+pub invariant y145_third_angle_projection(proj: Y145Projection) per "ASME Y14.3-2012#3.1" { proj == .ThirdAngle || proj == .FirstAngleOverride }
+
+pub invariant y145_vc_hole_positive(mmc_hole: Length, geom_tol: Length) per asme_y14_5_gdt_std.clause("5.10.2") { y145_virtual_condition_mmc(.InternalHole, mmc_hole, geom_tol) > 0 m }
+
+pub prop y145_vc_mmc_hole_le_mmc(mmc_hole: Length in 5 mm..200 mm, geom_tol: Length in 0 mm..2 mm) per "ASME Y14.5-2018#5.10.2" { y145_virtual_condition_mmc(.InternalHole, mmc_hole, geom_tol) <= mmc_hole }
+
+pub prop y145_vc_mmc_shaft_ge_mmc(mmc_shaft: Length in 5 mm..200 mm, geom_tol: Length in 0 mm..2 mm) per "ASME Y14.5-2018#5.10.2" { y145_virtual_condition_mmc(.ExternalShaft, mmc_shaft, geom_tol) >= mmc_shaft }
+
+pub prop y145_rfs_gives_zero_bonus(actual_size: Length in 10 mm..50 mm, mmc_size: Length in 10 mm..50 mm, lmc_size: Length in 10 mm..50 mm) per "ASME Y14.5-2018#5.8.2" { y145_rfs_bonus_allowance(.RfsDefault, .InternalHole, actual_size, mmc_size, lmc_size) == 0 m }
+
+pub spec AsmeY145DeltaSpec per "ASME Y14.5-2018#5.8" {
+    per asme_y14_5_gdt_std.clause("5.8.1")
+    invariant frtzf_tol <= pltzf_tol per "ASME Y14.5-2018#10.5.1", "FRTZF must not exceed PLTZF"
+    invariant proj_height >= mating_thickness per "ASME Y14.5-2018#5.9.5", "projected zone covers mating part"
+    invariant rfs_bonus == 0 mm per asme_y14_5_gdt_std.clause("5.8.2"), "RFS default disables bonus tolerance"
+    invariant hole_vc > 0 mm per asme_y14_5_gdt_std.clause("5.10.2"), "internal virtual condition must remain positive"
+}

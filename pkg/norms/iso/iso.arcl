@@ -1,0 +1,165 @@
+arcl 0.1.0
+
+use std.env.code.{DrawingCode, NormStandard}
+
+use std.core.norm.FitCategory
+
+pub enum IsoTolClass {
+    Fine
+    Medium
+    Coarse
+    VeryCoarse
+}
+
+pub enum IsoProjection {
+    FirstAngle
+    ThirdAngle
+}
+
+pub enum IsoFitClass {
+    H7g6
+    H7h6
+    H7k6
+    H7p6
+}
+
+pub enum IsoPrinciple {
+    Independency
+    EnvelopeE
+}
+
+pub enum IsoZone {
+    Diametral
+    CombinedCZ
+    UnequalUZ
+}
+
+pub layer iso_286_2_2010: NormStandard {
+    body = "ISO"
+    code = "286-2"
+    edition = "2010"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_2768_1_1989: NormStandard {
+    body = "ISO"
+    code = "2768-1"
+    edition = "1989"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_128_30_2001: NormStandard {
+    body = "ISO"
+    code = "128-30"
+    edition = "2001"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_1101_2017: NormStandard {
+    body = "ISO"
+    code = "1101"
+    edition = "2017"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_8015_2011: NormStandard {
+    body = "ISO"
+    code = "8015"
+    edition = "2011"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_21920_1_2021: NormStandard {
+    body = "ISO"
+    code = "21920-1"
+    edition = "2021"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer IsoDrawing: DrawingCode {
+    standard_id = "ISO 128-30:2001"
+    projection = "FirstAngle"
+    unit_system = "SI"
+    general_tol_class = "ISO 2768-mK"
+    default_line_mm = 0.35 mm
+    fn format_call(feature: Text, value: Text) -> Text { "${feature} ${value}" }
+}
+
+pub layer Iso2768mK: DrawingCode {
+    standard_id = "ISO 2768-1:1989"
+    projection = "FirstAngle"
+    unit_system = "SI"
+    general_tol_class = "ISO 2768-mK"
+    default_line_mm = 0.35 mm
+    fn format_call(feature: Text, value: Text) -> Text { "${feature} ${value}" }
+}
+
+pub layer Iso2768fH: DrawingCode {
+    standard_id = "ISO 2768-1:1989"
+    projection = "FirstAngle"
+    unit_system = "SI"
+    general_tol_class = "ISO 2768-fH"
+    default_line_mm = 0.25 mm
+    fn format_call(feature: Text, value: Text) -> Text { "${feature} ${value}" }
+}
+
+pub fn iso_ref(code: Text, edition: Text, clause: Text) -> NormRef { clause }
+
+pub fn iso_default_principle() -> IsoPrinciple { .Independency }
+
+pub fn iso_fit_h7_k6(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 500 mm, "ISO 286-2 table range" ensures result > 0 mm { nominal }
+
+pub fn iso_h7_upper_um(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 H7 band up to 120 mm" ensures result >= 10 um { if nominal <= 3 mm { 10 um } else if nominal <= 6 mm { 12 um } else if nominal <= 10 mm { 15 um } else if nominal <= 18 mm { 18 um } else if nominal <= 30 mm { 21 um } else if nominal <= 50 mm { 25 um } else if nominal <= 80 mm { 30 um } else { 35 um } }
+
+pub fn iso_h7_lower_um(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 H7 band up to 120 mm" ensures result == 0 um { 0 um }
+
+pub fn iso_k6_upper_um(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 k6 band up to 120 mm" ensures result >= 6 um { if nominal <= 3 mm { 6 um } else if nominal <= 6 mm { 9 um } else if nominal <= 10 mm { 10 um } else if nominal <= 18 mm { 12 um } else if nominal <= 30 mm { 15 um } else if nominal <= 50 mm { 18 um } else if nominal <= 80 mm { 21 um } else { 25 um } }
+
+pub fn iso_k6_lower_um(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 k6 band up to 120 mm" ensures result >= 0 um { if nominal <= 3 mm { 0 um } else if nominal <= 6 mm { 1 um } else if nominal <= 10 mm { 1 um } else if nominal <= 18 mm { 1 um } else if nominal <= 30 mm { 2 um } else if nominal <= 50 mm { 2 um } else if nominal <= 80 mm { 2 um } else { 3 um } }
+
+pub fn iso_g6_upper_um(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 g6 band up to 120 mm" ensures result <= -2 um { if nominal <= 3 mm { -2 um } else if nominal <= 6 mm { -4 um } else if nominal <= 10 mm { -5 um } else if nominal <= 18 mm { -6 um } else if nominal <= 30 mm { -7 um } else if nominal <= 50 mm { -9 um } else if nominal <= 80 mm { -10 um } else { -12 um } }
+
+pub fn iso_g6_lower_um(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 g6 band up to 120 mm" ensures result <= -8 um { if nominal <= 3 mm { -8 um } else if nominal <= 6 mm { -12 um } else if nominal <= 10 mm { -14 um } else if nominal <= 18 mm { -17 um } else if nominal <= 30 mm { -20 um } else if nominal <= 50 mm { -25 um } else if nominal <= 80 mm { -29 um } else { -34 um } }
+
+pub fn fit_min_clearance(hole_lower: Length, shaft_upper: Length) -> Length { hole_lower - shaft_upper }
+
+pub fn fit_max_clearance(hole_upper: Length, shaft_lower: Length) -> Length { hole_upper - shaft_lower }
+
+pub fn iso_fit_category(nominal: Length, fit: IsoFitClass) -> FitCategory requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 band up to 120 mm" { match fit {
+    .H7g6 => .Clearance
+    .H7h6 => .Clearance
+    .H7k6 => .Transition
+    .H7p6 => .Interference
+} }
+
+pub fn iso_general_tol_mm(nominal: Length, tol_class: IsoTolClass) -> Length requires nominal > 0 mm && nominal <= 4000 mm, "ISO 2768-1 nominal range" ensures result > 0 mm { match tol_class {
+    .Fine => if nominal <= 30 mm { 0.1 mm } else if nominal <= 120 mm { 0.15 mm } else { 0.2 mm }
+    .Medium => if nominal <= 30 mm { 0.2 mm } else if nominal <= 120 mm { 0.3 mm } else { 0.5 mm }
+    .Coarse => if nominal <= 30 mm { 0.5 mm } else if nominal <= 120 mm { 0.8 mm } else { 1.2 mm }
+    .VeryCoarse => if nominal <= 30 mm { 1.0 mm } else if nominal <= 120 mm { 1.5 mm } else { 2.5 mm }
+} }
+
+pub fn iso_ra_in_band(ra: Length, min_ra: Length, max_ra: Length) -> Bool requires min_ra >= 0 um, "minimum Ra must be non-negative" requires max_ra >= min_ra, "maximum Ra must be at least minimum Ra" { ra >= min_ra && ra <= max_ra }
+
+pub fn iso_rz_in_band(rz: Length, min_rz: Length, max_rz: Length) -> Bool requires min_rz >= 0 um, "minimum Rz must be non-negative" requires max_rz >= min_rz, "maximum Rz must be at least minimum Rz" { rz >= min_rz && rz <= max_rz }
+
+pub invariant fit_in_iso_286_range(nominal: Length) per "ISO 286-2:2010#Table-1" { nominal >= 1 mm && nominal <= 500 mm }
+
+pub invariant general_tol_positive(tol: Length) per iso_2768_1_1989.clause("Table-1") { tol >= 0.05 mm && tol <= 6.0 mm }
+
+pub invariant drawing_line_group(width: Length) per iso_128_30_2001.clause("4.2") { width >= 0.13 mm && width <= 2.0 mm }
+
+pub invariant iso_gdt_zone_tol(tol: Length) per iso_1101_2017.clause("8.2.2") { tol >= 0.002 mm && tol <= 2.0 mm }
+
+pub invariant iso_8015_default_independency(principle: IsoPrinciple) per iso_8015_2011.clause("5.1") { principle == .Independency || principle == .EnvelopeE }
+
+pub invariant iso_surface_roughness_ra(ra: Length) per iso_21920_1_2021.clause("5.2") { ra >= 0.012 um && ra <= 50 um }
+
+pub invariant iso_surface_roughness_rz(rz: Length) per iso_21920_1_2021.clause("5.3") { rz >= 0.05 um && rz <= 200 um }
+
+pub spec IsoMechanicalSpec per "ISO 286-2:2010#4.1" {
+    per iso_286_2_2010.clause("Table-1")
+    invariant nominal_dia >= 1 mm per "ISO 286-2:2010#Table-1", "nominal shaft/bore range"
+    invariant general_tol <= 2.5 mm per iso_2768_1_1989.clause("Table-1"), "ISO 2768-1 linear limit"
+    invariant line_width >= 0.13 mm per iso_128_30_2001.clause("4.2"), "minimum plotted line width"
+}

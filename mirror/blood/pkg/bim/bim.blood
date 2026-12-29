@@ -1,0 +1,436 @@
+namespace arc_bim_blood
+
+pub fn codec_version() -> str { "0.1.0" }
+pub fn ifc_schema_version() -> str { "IFC4" }
+pub fn ifc_guid_len() -> u64 { 22 }
+pub fn max_ifc_entity_id() -> u64 { 999999999999 }
+
+priv fn pi_f64() -> f64 { 3.14159265358979323846 }
+priv fn eps_f64() -> f64 { 1e-9 }
+
+@derive(Copy, Eq, Show)
+pub enum BimError {
+    EmptyModel,
+    IntegerOverflow,
+    InvalidDimension,
+    InvalidGuidLength,
+    InvalidGuidChar,
+    InvalidMaterialFactor,
+    SlendernessExceeded,
+    UtilizationExceeded,
+    MalformedIfc,
+    InvalidEntityId,
+    DuplicateEntityId,
+    DanglingEntityRef,
+    InvalidSchema,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ElementKind {
+    Column,
+    Beam,
+    Brace,
+    Slab,
+    Footing,
+    Pipe,
+}
+
+@derive(Copy, Eq, Show)
+pub enum MaterialGrade {
+    S355,
+    Q345,
+    CT38,
+    C3037,
+    C4050,
+}
+
+@derive(Copy, Show)
+pub struct Aabb3 {
+    pub min_x: f64,
+    pub min_y: f64,
+    pub min_z: f64,
+    pub max_x: f64,
+    pub max_y: f64,
+    pub max_z: f64,
+}
+
+@derive(Copy, Show)
+pub struct SlendernessResult {
+    pub lambda: f64,
+    pub lambda_max: f64,
+    pub passed: bool,
+}
+
+@derive(Copy, Show)
+pub struct AxialCheckResult {
+    pub capacity_n: f64,
+    pub utilization: f64,
+    pub passed: bool,
+}
+
+@derive(Copy, Show)
+pub struct ClashPair {
+    pub id_a: u64,
+    pub id_b: u64,
+    pub overlap_depth_m: f64,
+}
+
+@derive(Copy, Show)
+pub struct EntityRefEdge {
+    pub from_id: u64,
+    pub target_id: u64,
+}
+
+@derive(Copy, Show)
+pub struct QuantityTotals {
+    pub steel_mass_kg: f64,
+    pub concrete_volume_m3: f64,
+    pub painted_surface_m2: f64,
+}
+
+priv fn f64_is_finite(x: f64) -> bool {
+    x == x && (x - x) == 0.0
+}
+
+priv fn f64_min(a: f64, b: f64) -> f64 {
+    if a <= b { a } else { b }
+}
+
+priv fn f64_max(a: f64, b: f64) -> f64 {
+    if a >= b { a } else { b }
+}
+
+priv fn f64_abs(a: f64) -> f64 {
+    if a < 0.0 { -a } else { a }
+}
+
+priv fn sqrt_newton(x: f64) -> f64 fails { BimError } {
+    if !f64_is_finite(x) || x < 0.0 {
+        fail .InvalidDimension
+    }
+    if x == 0.0 {
+        return 0.0
+    }
+    let g = if x > 1.0 { x } else { 1.0 }
+    for _ in 0..48 {
+        let next = 0.5 * (g + x / g)
+        if f64_abs(next - g) <= 1e-12 * f64_max(1.0, g) {
+            return next
+        }
+        g = next
+    }
+    g
+}
+
+priv fn ifc_b64_alphabet() -> str {
+    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
+}
+
+priv fn is_valid_b64_byte(b: u8) -> bool {
+    let alpha = ifc_b64_alphabet()
+    for i in 0..alpha.len() {
+        if alpha.byte(i) == b {
+            return true
+        }
+    }
+    false
+}
+
+pub fn encode_ifc_guid(raw: Vec<u8>) -> Vec<u8> fails { BimError } {
+    if raw.len() != 16 {
+        fail .InvalidGuidLength
+    }
+    let alpha = ifc_b64_alphabet()
+    let out = Vec.with_capacity<u8>(22)
+    let first = raw[0].to_u64()
+    out.push(alpha.byte((first >> 6) & 0x03))
+    out.push(alpha.byte(first & 0x3f))
+    let i: u64 = 1
+    while i < 16 {
+        let b0 = raw[i].to_u64()
+        let b1 = raw[i + 1].to_u64()
+        let b2 = raw[i + 2].to_u64()
+        let pack = (b0 << 16) | (b1 << 8) | b2
+        out.push(alpha.byte((pack >> 18) & 0x3f))
+        out.push(alpha.byte((pack >> 12) & 0x3f))
+        out.push(alpha.byte((pack >> 6) & 0x3f))
+        out.push(alpha.byte(pack & 0x3f))
+        i = i + 3
+    }
+    out
+}
+
+pub fn validate_ifc_guid(guid: Vec<u8>) -> bool fails { BimError } {
+    if guid.len() != ifc_guid_len() {
+        fail .InvalidGuidLength
+    }
+    let lead = guid[0]
+    if lead < 0x30u8 || lead > 0x33u8 {
+        fail .InvalidGuidChar
+    }
+    for i in 0..guid.len() {
+        if !is_valid_b64_byte(guid[i]) {
+            fail .InvalidGuidChar
+        }
+    }
+    true
+}
+
+pub fn material_yield_mpa(grade: MaterialGrade) -> f64 {
+    match grade {
+        .S355 => 355.0,
+        .Q345 => 345.0,
+        .CT38 => 230.0,
+        .C3037 => 30.0,
+        .C4050 => 40.0,
+    }
+}
+
+pub fn material_density_kg_m3(grade: MaterialGrade) -> f64 {
+    match grade {
+        .S355 => 7850.0,
+        .Q345 => 7850.0,
+        .CT38 => 7850.0,
+        .C3037 => 2500.0,
+        .C4050 => 2500.0,
+    }
+}
+
+pub fn is_steel_grade(grade: MaterialGrade) -> bool {
+    match grade {
+        .S355 => true,
+        .Q345 => true,
+        .CT38 => true,
+        .C3037 => false,
+        .C4050 => false,
+    }
+}
+
+pub fn slenderness_limit(kind: ElementKind) -> f64 {
+    match kind {
+        .Column => 120.0,
+        .Brace => 150.0,
+        .Beam => 180.0,
+        .Slab => 200.0,
+        .Footing => 200.0,
+        .Pipe => 200.0,
+    }
+}
+
+pub fn h_section_area_m2(depth_m: f64, width_m: f64, web_t_m: f64, flange_t_m: f64) -> f64 fails { BimError } {
+    if !f64_is_finite(depth_m) || !f64_is_finite(width_m) || !f64_is_finite(web_t_m) || !f64_is_finite(flange_t_m) {
+        fail .InvalidDimension
+    }
+    if depth_m <= 0.0 || width_m <= 0.0 || web_t_m <= 0.0 || flange_t_m <= 0.0 {
+        fail .InvalidDimension
+    }
+    if 2.0 * flange_t_m >= depth_m || web_t_m >= width_m {
+        fail .InvalidDimension
+    }
+    2.0 * width_m * flange_t_m + (depth_m - 2.0 * flange_t_m) * web_t_m
+}
+
+pub fn h_section_radius_gyration_m(depth_m: f64, width_m: f64, web_t_m: f64, flange_t_m: f64) -> f64 fails { BimError } {
+    let area = h_section_area_m2(depth_m, width_m, web_t_m, flange_t_m)?
+    let web_h = depth_m - 2.0 * flange_t_m
+    let i_y = (width_m * depth_m * depth_m * depth_m - (width_m - web_t_m) * web_h * web_h * web_h) / 12.0
+    let i_z = (2.0 * flange_t_m * width_m * width_m * width_m + web_h * web_t_m * web_t_m * web_t_m) / 12.0
+    let i_min = f64_min(i_y, i_z)
+    sqrt_newton(i_min / area)?
+}
+
+pub fn h_section_perimeter_m(depth_m: f64, width_m: f64, web_t_m: f64, flange_t_m: f64) -> f64 fails { BimError } {
+    let _area = h_section_area_m2(depth_m, width_m, web_t_m, flange_t_m)?
+    4.0 * width_m + 2.0 * depth_m - 2.0 * web_t_m
+}
+
+pub fn pipe_section_area_m2(outer_d_m: f64, wall_t_m: f64) -> f64 fails { BimError } {
+    if !f64_is_finite(outer_d_m) || !f64_is_finite(wall_t_m) {
+        fail .InvalidDimension
+    }
+    if outer_d_m <= 0.0 || wall_t_m <= 0.0 || 2.0 * wall_t_m >= outer_d_m {
+        fail .InvalidDimension
+    }
+    let inner_d = outer_d_m - 2.0 * wall_t_m
+    0.25 * pi_f64() * (outer_d_m * outer_d_m - inner_d * inner_d)
+}
+
+pub fn check_slenderness(k_eff: f64, length_m: f64, radius_g_m: f64, lambda_max: f64) -> SlendernessResult fails { BimError } {
+    if !f64_is_finite(k_eff) || !f64_is_finite(length_m) || !f64_is_finite(radius_g_m) || !f64_is_finite(lambda_max) {
+        fail .InvalidDimension
+    }
+    if k_eff <= 0.0 || length_m <= 0.0 || radius_g_m <= 0.0 || lambda_max <= 0.0 {
+        fail .InvalidDimension
+    }
+    let lambda = (k_eff * length_m) / radius_g_m
+    SlendernessResult {
+        lambda,
+        lambda_max,
+        passed: lambda <= lambda_max,
+    }
+}
+
+pub fn check_axial_utilization(
+    axial_force_n: f64,
+    area_m2: f64,
+    yield_mpa: f64,
+    gamma_m: f64,
+) -> AxialCheckResult fails { BimError } {
+    if !f64_is_finite(axial_force_n) || !f64_is_finite(area_m2) || !f64_is_finite(yield_mpa) {
+        fail .InvalidDimension
+    }
+    if area_m2 <= 0.0 || yield_mpa <= 0.0 {
+        fail .InvalidDimension
+    }
+    if !f64_is_finite(gamma_m) || gamma_m < 1.0 {
+        fail .InvalidMaterialFactor
+    }
+    let design_stress_pa = (yield_mpa * 1000000.0) / gamma_m
+    let capacity_n = area_m2 * design_stress_pa
+    let utilization = f64_abs(axial_force_n) / capacity_n
+    AxialCheckResult {
+        capacity_n,
+        utilization,
+        passed: utilization <= 1.0,
+    }
+}
+
+pub fn aabb_overlap_depth(a: Aabb3, b: Aabb3) -> f64 fails { BimError } {
+    if a.min_x > a.max_x || a.min_y > a.max_y || a.min_z > a.max_z {
+        fail .InvalidDimension
+    }
+    if b.min_x > b.max_x || b.min_y > b.max_y || b.min_z > b.max_z {
+        fail .InvalidDimension
+    }
+    let ox = f64_min(a.max_x, b.max_x) - f64_max(a.min_x, b.min_x)
+    let oy = f64_min(a.max_y, b.max_y) - f64_max(a.min_y, b.min_y)
+    let oz = f64_min(a.max_z, b.max_z) - f64_max(a.min_z, b.min_z)
+    if ox <= 0.0 || oy <= 0.0 || oz <= 0.0 {
+        return 0.0
+    }
+    f64_min(ox, f64_min(oy, oz))
+}
+
+priv fn pairs_connected(id_a: u64, id_b: u64, conn_a: Vec<u64>, conn_b: Vec<u64>) -> bool {
+    let lo = if id_a < id_b { id_a } else { id_b }
+    let hi = if id_a < id_b { id_b } else { id_a }
+    for i in 0..conn_a.len() {
+        let ca = conn_a[i]
+        let cb = conn_b[i]
+        let clo = if ca < cb { ca } else { cb }
+        let chi = if ca < cb { cb } else { ca }
+        if clo == lo && chi == hi {
+            return true
+        }
+    }
+    false
+}
+
+pub fn detect_aabb_clashes(
+    ids: Vec<u64>,
+    boxes: Vec<Aabb3>,
+    conn_a: Vec<u64>,
+    conn_b: Vec<u64>,
+    tol_m: f64,
+) -> Vec<ClashPair> fails { BimError } {
+    let n = ids.len()
+    if n == 0 || boxes.len() != n || conn_a.len() != conn_b.len() {
+        fail .EmptyModel
+    }
+    if !f64_is_finite(tol_m) || tol_m < 0.0 {
+        fail .InvalidDimension
+    }
+    let out: Vec<ClashPair> = []
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let id_i = ids[i]
+            let id_j = ids[j]
+            if pairs_connected(id_i, id_j, conn_a, conn_b) {
+                continue
+            }
+            let depth = aabb_overlap_depth(boxes[i], boxes[j])?
+            if depth > tol_m + eps_f64() {
+                let lo = if id_i < id_j { id_i } else { id_j }
+                let hi = if id_i < id_j { id_j } else { id_i }
+                out.push(ClashPair {
+                    id_a: lo,
+                    id_b: hi,
+                    overlap_depth_m: depth,
+                })
+            }
+        }
+    }
+    out
+}
+
+pub fn accumulate_quantities(
+    grades: Vec<MaterialGrade>,
+    volumes_m3: Vec<f64>,
+    surfaces_m2: Vec<f64>,
+) -> QuantityTotals fails { BimError } {
+    let n = grades.len()
+    if n == 0 || volumes_m3.len() != n || surfaces_m2.len() != n {
+        fail .EmptyModel
+    }
+    let steel_mass = 0.0
+    let conc_vol = 0.0
+    let paint_area = 0.0
+    for i in 0..n {
+        let vol = volumes_m3[i]
+        let area = surfaces_m2[i]
+        if !f64_is_finite(vol) || vol < 0.0 || !f64_is_finite(area) || area < 0.0 {
+            fail .InvalidDimension
+        }
+        let g = grades[i]
+        if is_steel_grade(g) {
+            steel_mass = steel_mass + vol * material_density_kg_m3(g)
+            paint_area = paint_area + area
+        } else {
+            conc_vol = conc_vol + vol
+        }
+    }
+    QuantityTotals {
+        steel_mass_kg: steel_mass,
+        concrete_volume_m3: conc_vol,
+        painted_surface_m2: paint_area,
+    }
+}
+
+priv fn contains_id(ids: Vec<u64>, target: u64) -> bool {
+    for i in 0..ids.len() {
+        if ids[i] == target {
+            return true
+        }
+    }
+    false
+}
+
+pub fn validate_ifc_entity_table(ids: Vec<u64>) -> u64 fails { BimError } {
+    let n = ids.len()
+    if n == 0 {
+        fail .MalformedIfc
+    }
+    for i in 0..n {
+        let cur = ids[i]
+        if cur == 0 || cur > max_ifc_entity_id() {
+            fail .InvalidEntityId
+        }
+        for j in (i + 1)..n {
+            if cur == ids[j] {
+                fail .DuplicateEntityId
+            }
+        }
+    }
+    n
+}
+
+pub fn validate_ifc_ref_integrity(ids: Vec<u64>, refs: Vec<EntityRefEdge>) -> u64 fails { BimError } {
+    let _count = validate_ifc_entity_table(ids)?
+    for i in 0..refs.len() {
+        let edge = refs[i]
+        if !contains_id(ids, edge.from_id) || !contains_id(ids, edge.target_id) {
+            fail .DanglingEntityRef
+        }
+    }
+    refs.len()
+}

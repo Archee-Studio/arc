@@ -1,0 +1,23 @@
+arcl 0.1.0
+
+use std.mcad.fasteners.bolt.{BoltSize, bolt_nominal_dia, thread_size}
+
+use std.mcad.shape.{cylinder, revolve}
+
+/// A round hole; join it in a face.
+pub part hole(d: Length, depth: Length) {
+    about = "a round hole; join it in a face"
+    bore = cut(cylinder(d: d, length: depth))
+}
+
+/// A blind threaded hole with a drill point; thread is the usable depth, depth the drilled depth.
+pub part tapped_hole(size: BoltSize, thread: Length, depth: Length = thread + bolt_nominal_dia(size) / 2) {
+    about = "a blind threaded hole with a drill point; thread is the usable depth, depth the drilled depth"
+    table = thread_size(size: size)
+    d = table.d
+    pitch = table.pitch
+    minor_d = table.minor_d
+    invariant depth > thread, "the tap needs room below the thread"
+    let r = minor_d / 2
+    bore = cut(revolve(outline: [[0 mm, 0 mm], [depth + r / tan(60 deg), 0 mm], [depth, r], [thread, r], [thread, d / 2], [0 mm, d / 2]]))
+}

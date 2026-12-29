@@ -1,0 +1,137 @@
+namespace arc_sim_blood
+
+priv fn c45_steel() -> ElasticMaterial {
+    ElasticMaterial {
+        name: "C45_Steel",
+        youngs_modulus_pa: 210e9,
+        poisson_ratio: 0.3,
+        yield_strength_pa: 355e6,
+        density_kg_m3: 7850.0,
+    }
+}
+
+priv fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+priv fn contains_disclosure(items: Vec<str>, target: str) -> bool {
+    for i in 0..items.len() {
+        if items[i] == target {
+            return true
+        }
+    }
+    false
+}
+
+test "blood 0 validates elastic material and computes exact lame constants" {
+    let mat = c45_steel()
+    assert validate_elastic_material(mat)?
+    let lame = lame_params(mat)?
+    let expected_mu = 210e9 / 2.6
+    let expected_lambda = 210e9 * 0.3 / (1.3 * 0.4)
+    assert approx_eq(lame.mu, expected_mu, 1.0)
+    assert approx_eq(lame.lambda, expected_lambda, 1.0)
+    assert approx_eq(lame.c11, expected_lambda + 2.0 * expected_mu, 1.0)
+    let nu_back = lame.lambda / (2.0 * (lame.lambda + lame.mu))
+    assert approx_eq(nu_back, 0.3, 1e-12)
+
+    let bad_e = ElasticMaterial {
+        name: "BadE",
+        youngs_modulus_pa: 0.0,
+        poisson_ratio: 0.3,
+        yield_strength_pa: 355e6,
+        density_kg_m3: 7850.0,
+    }
+    assert (try validate_elastic_material(bad_e)).is_err()
+
+    let bad_nu_hi = ElasticMaterial {
+        name: "Incompressible",
+        youngs_modulus_pa: 210e9,
+        poisson_ratio: 0.5,
+        yield_strength_pa: 355e6,
+        density_kg_m3: 7850.0,
+    }
+    assert (try lame_params(bad_nu_hi)).is_err()
+
+    let bad_nu_lo = ElasticMaterial {
+        name: "Auxetic",
+        youngs_modulus_pa: 210e9,
+        poisson_ratio: -0.1,
+        yield_strength_pa: 355e6,
+        density_kg_m3: 7850.0,
+    }
+    assert (try validate_elastic_material(bad_nu_lo)).is_err()
+
+    let bad_yield = ElasticMaterial {
+        name: "BadYield",
+        youngs_modulus_pa: 210e9,
+        poisson_ratio: 0.3,
+        yield_strength_pa: 0.0,
+        density_kg_m3: 7850.0,
+    }
+    assert (try validate_elastic_material(bad_yield)).is_err()
+
+    let bad_density = ElasticMaterial {
+        name: "BadDensity",
+        youngs_modulus_pa: 210e9,
+        poisson_ratio: 0.3,
+        yield_strength_pa: 355e6,
+        density_kg_m3: -1.0,
+    }
+    assert (try validate_elastic_material(bad_density)).is_err()
+
+    let bad_name = ElasticMaterial {
+        name: "Steel,C45",
+        youngs_modulus_pa: 210e9,
+        poisson_ratio: 0.3,
+        yield_strength_pa: 355e6,
+        density_kg_m3: 7850.0,
+    }
+    assert (try validate_elastic_material(bad_name)).is_err()
+}
+
+test "blood 0 verifies von mises invariants for uniaxial shear and hydrostatic stress" {
+    let uniaxial = von_mises_pa(100e6, 0.0, 0.0, 0.0, 0.0, 0.0)
+    assert approx_eq(uniaxial, 100e6, 1.0)
+
+    let tau = 50e6
+    let expected_shear = std.f64.sqrt(3.0) * tau
+    assert approx_eq(von_mises_pa(0.0, 0.0, 0.0, tau, 0.0, 0.0), expected_shear, 1.0)
+    assert approx_eq(von_mises_pa(0.0, 0.0, 0.0, 0.0, tau, 0.0), expected_shear, 1.0)
+    assert approx_eq(von_mises_pa(0.0, 0.0, 0.0, 0.0, 0.0, tau), expected_shear, 1.0)
+
+    let hydro = von_mises_pa(150e6, 150e6, 150e6, 0.0, 0.0, 0.0)
+    assert approx_eq(hydro, 0.0, 1e-6)
+
+    let hydro_neg = von_mises_pa(-200e6, -200e6, -200e6, 0.0, 0.0, 0.0)
+    assert approx_eq(hydro_neg, 0.0, 1e-6)
+}
+
+test "blood 0 computes c45 steel safety factor yield gate and scope disclosure" {
+    let mat = c45_steel()
+    let peak_vm = 100e6
+    let sf = safety_factor(mat.yield_strength_pa, peak_vm)?
+    assert approx_eq(sf, 3.55, 1e-12)
+    assert passed_yield(mat.yield_strength_pa, peak_vm)?
+
+    let check = evaluate_static_yield(mat, peak_vm)?
+    assert approx_eq(check.peak_von_mises_mpa, 100.0, 1e-9)
+    assert approx_eq(check.safety_factor, 3.55, 1e-12)
+    assert check.passed_yield
+
+    assert !(passed_yield(mat.yield_strength_pa, 400e6)?)
+    let sf_zero = safety_factor(mat.yield_strength_pa, 0.0)?
+    assert !std.f64.is_finite(sf_zero) && sf_zero > 0.0
+
+    assert (try safety_factor(0.0, peak_vm)).is_err()
+    assert (try safety_factor(mat.yield_strength_pa, -1.0)).is_err()
+    assert (try passed_yield(mat.yield_strength_pa, -1.0)).is_err()
+
+    let nc = linear_static_not_checked()
+    assert nc.len() == 5
+    assert contains_disclosure(nc, "fatigue (cyclic S-N life)")
+    assert contains_disclosure(nc, "thermal expansion and steady-state heat transfer")
+    assert contains_disclosure(nc, "linear and nonlinear buckling")
+    assert contains_disclosure(nc, "post-yield plasticity")
+    assert contains_disclosure(nc, "nonlinear contact and bolt preload")
+}

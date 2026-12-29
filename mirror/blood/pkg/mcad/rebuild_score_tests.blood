@@ -1,0 +1,46 @@
+namespace arc_mcad_blood
+
+priv fn rs_approx(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "blood 0 checks rod end readability at 1:5 versus 1:1" {
+    assert !is_feature_readable_on_paper(12.0, 0.2, 4.0)
+    assert is_feature_readable_on_paper(12.0, 0.5, 4.0)
+    assert is_feature_readable_on_paper(12.0, 1.0, 4.0)
+    assert is_feature_readable_on_paper(20.0, 0.2, 4.0)
+    assert !is_feature_readable_on_paper(0.0, 1.0, 4.0)
+    assert !is_feature_readable_on_paper(-12.0, 1.0, 4.0)
+    assert !is_feature_readable_on_paper(12.0, 0.0, 4.0)
+    assert !is_feature_readable_on_paper(12.0, 1.0, 0.0)
+}
+
+test "blood 0 picks smallest ISO reduction scale keeping feature readable" {
+    assert rs_approx(pick_iso_readable_scale(40.0, 4.0), 0.1, 1e-12)
+    assert rs_approx(pick_iso_readable_scale(20.0, 4.0), 0.2, 1e-12)
+    assert rs_approx(pick_iso_readable_scale(12.0, 4.0), 0.5, 1e-12)
+    assert rs_approx(pick_iso_readable_scale(5.0, 4.0), 1.0, 1e-12)
+    assert rs_approx(pick_iso_readable_scale(2.0, 4.0), 1.0, 1e-12)
+    assert rs_approx(pick_iso_readable_scale(0.0, 4.0), 1.0, 1e-12)
+}
+
+test "blood 0 flattens 3x delta legs by 120 degree increments" {
+    assert rs_approx(radial_symmetry_flatten_angle_deg(0i64, 3i64), 0.0, 1e-12)
+    assert rs_approx(radial_symmetry_flatten_angle_deg(1i64, 3i64), 120.0, 1e-12)
+    assert rs_approx(radial_symmetry_flatten_angle_deg(2i64, 3i64), 240.0, 1e-12)
+    assert rs_approx(radial_symmetry_flatten_angle_deg(3i64, 3i64), 0.0, 1e-12)
+    assert rs_approx(radial_symmetry_flatten_angle_deg(-1i64, 3i64), 240.0, 1e-12)
+    assert rs_approx(radial_symmetry_flatten_angle_deg(1i64, 4i64), 90.0, 1e-12)
+    assert rs_approx(radial_symmetry_flatten_angle_deg(1i64, 0i64), 0.0, 1e-12)
+    assert rs_approx(radial_symmetry_flatten_angle_deg(2i64, -3i64), 0.0, 1e-12)
+}
+
+test "blood 0 bounds rebuildability score between 0 and 100 percent" {
+    assert rs_approx(rebuildability_score_pct(0i64, 0i64), 0.0, 1e-12)
+    assert rs_approx(rebuildability_score_pct(5i64, 0i64), 0.0, 1e-12)
+    assert rs_approx(rebuildability_score_pct(-1i64, 8i64), 0.0, 1e-12)
+    assert rs_approx(rebuildability_score_pct(0i64, 8i64), 0.0, 1e-12)
+    assert rs_approx(rebuildability_score_pct(3i64, 4i64), 75.0, 1e-12)
+    assert rs_approx(rebuildability_score_pct(8i64, 8i64), 100.0, 1e-12)
+    assert rs_approx(rebuildability_score_pct(10i64, 8i64), 100.0, 1e-12)
+}

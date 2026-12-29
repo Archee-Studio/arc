@@ -1,0 +1,44 @@
+namespace arc_solve_blood
+
+test "blood 0 1D Dual Newton solves turbopump shaft shear radius" {
+    let torque = 1591.5494309189535
+    let allowable_shear = 65.0e6
+    let res = newton_solve_1d_shaft_shear(torque, allowable_shear, 0.005, 0.1, 1e-10, 60u64)?
+    let expected = std.f64.pow(2.0 * torque / (std.f64.PI * allowable_shear), 1.0 / 3.0)
+    assert std.f64.abs(res.root - expected) < 1e-10
+    assert std.f64.abs(res.residual) / allowable_shear < 1e-9
+    assert res.iterations > 0u64
+}
+
+test "blood 0 2x2 damped Dual Newton solves coupled turbopump shaft system" {
+    let power_w = 5.0e6
+    let allowable_shear = 65.0e6
+    let surface_speed = 78.5
+    let res = newton_solve_2x2_turbopump(
+        power_w,
+        allowable_shear,
+        surface_speed,
+        2500.0,
+        0.035,
+        100.0,
+        10000.0,
+        0.005,
+        0.1,
+        1e-10,
+        60u64,
+    )?
+    let expected_r = std.f64.sqrt(2.0 * power_w / (std.f64.PI * surface_speed * allowable_shear))
+    let expected_omega = surface_speed / expected_r
+    assert std.f64.abs(res.radius - expected_r) < 1e-10
+    assert std.f64.abs(res.omega - expected_omega) < 1e-6
+    assert std.f64.abs(res.res_speed) < 1e-8
+    assert std.f64.abs(res.res_shear) / allowable_shear < 1e-9
+}
+
+test "blood 0 rejects invalid bracket and singular 2x2 Jacobian" {
+    let bad_bracket = try newton_solve_1d_shaft_shear(1500.0, 65.0e6, 0.05, 0.1, 1e-10, 30u64)
+    assert bad_bracket.is_err()
+
+    let singular = try solve_2x2_linear(2.0, 4.0, 1.0, 2.0, 3.0, 1.5)
+    assert singular.is_err()
+}

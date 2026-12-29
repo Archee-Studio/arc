@@ -1,0 +1,67 @@
+namespace arc_geom_blood
+
+priv fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let d = a - b
+    let ad = if d < 0.0 { -d } else { d }
+    ad <= tol
+}
+
+test "blood 0 topo ids survive rotor dimension edits and split deterministically" {
+    let side_a = topo_derive("turbopump.shaft", "cylinder.side", "outer")?
+    let side_b = topo_derive("turbopump.shaft", "cylinder.side", "outer")?
+    assert side_a == side_b
+
+    let child_neg = topo_derive_child(side_a, "op.split_bearing_journal", "axial.neg", "piece_0")?
+    let child_pos = topo_derive_child(side_a, "op.split_bearing_journal", "axial.pos", "piece_1")?
+    let child_neg_b = topo_derive_child(side_b, "op.split_bearing_journal", "axial.neg", "piece_0")?
+    assert child_neg == child_neg_b
+    assert child_neg != child_pos
+
+    let bad = try topo_derive("", "cylinder.side", "outer")
+    assert bad.is_err()
+}
+
+test "blood 0 computes exact turbopump shaft and rotor hub mass properties" {
+    let shaft_mp = cylinder_mass_properties(0.018, 0.220)?
+    let pi = 3.14159265358979323846
+    let expected_vol = pi * 0.018 * 0.018 * 0.220
+    let expected_area = 2.0 * pi * 0.018 * 0.018 + 2.0 * pi * 0.018 * 0.220
+    assert approx_eq(shaft_mp.volume, expected_vol, 1e-12)
+    assert approx_eq(shaft_mp.surface_area, expected_area, 1e-12)
+    assert approx_eq(shaft_mp.centroid.z, 0.110, 1e-12)
+
+    let hub_mp = tube_mass_properties(0.018, 0.046, 0.085)?
+    let ri2 = 0.018 * 0.018
+    let ro2 = 0.046 * 0.046
+    let expected_hv = pi * (ro2 - ri2) * 0.085
+    let expected_hizz = 0.5 * expected_hv * (ro2 + ri2)
+    assert approx_eq(hub_mp.volume, expected_hv, 1e-12)
+    assert approx_eq(hub_mp.inertia_diag.z, expected_hizz, 1e-12)
+
+    let bad_tube = try tube_mass_properties(0.040, 0.020, 0.100)
+    assert bad_tube.is_err()
+}
+
+test "blood 0 detects actuator housing clash with injector manifold" {
+    let actuator_housing = aabb_new(
+        Vec3 { x: -0.060, y: -0.040, z: -0.030 },
+        Vec3 { x: 0.060, y: 0.040, z: 0.030 },
+    )?
+    let manifold_clash = aabb_new(
+        Vec3 { x: 0.020, y: -0.030, z: -0.050 },
+        Vec3 { x: 0.080, y: 0.030, z: 0.050 },
+    )?
+    let manifold_clear = aabb_new(
+        Vec3 { x: 0.150, y: -0.030, z: -0.050 },
+        Vec3 { x: 0.210, y: 0.030, z: 0.050 },
+    )?
+    let clashes = find_aabb_clashes([actuator_housing, manifold_clash, manifold_clear])
+    assert clashes.len() == 1
+    assert clashes[0] == ClashPair { a: 0, b: 1 }
+
+    let merged = actuator_housing.union(manifold_clash)
+    assert approx_eq(merged.center().x, 0.010, 1e-12)
+
+    let v = Vec3 { x: 1.0, y: 0.0, z: 0.0 }.cross(Vec3 { x: 0.0, y: 1.0, z: 0.0 })
+    assert approx_eq(v.z, 1.0, 1e-12)
+}

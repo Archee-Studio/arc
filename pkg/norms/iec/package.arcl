@@ -1,0 +1,9 @@
+arcl 0.1.0
+
+package {
+    name: "pkg.iec"
+    version: "0.1.0"
+    grants: []
+    deps: ["std"]
+    description: "IEC base electronics standards: insulation coordination (IEC 60664-1:2020), EMC (IEC 61000-4, CISPR 32:2015, IEC 61000-6), enclosure ingress protection (IEC 60529:2013), and machine functional safety (IEC 60204-1:2016, IEC 61508-1:2010, IEC 62061:2021)"
+}

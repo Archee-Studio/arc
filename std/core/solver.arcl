@@ -1,0 +1,70 @@
+arcl 0.1.0
+
+/// Mathematical form of a physical or numerical problem, independent of solver backend.
+pub enum SolverForm {
+    Algebraic,
+    Elliptic,
+    Eigen,
+    DynamicsContact,
+    ConservationFlow,
+    ProofOpt,
+}
+
+/// Solver-agnostic acceptance thresholds and warm-start policy for numerical verification.
+pub part VerificationPolicy(
+    form: SolverForm = .Elliptic,
+    residual_tol: Ratio = 1e-6,
+    conservation_tol: Ratio = 1e-6,
+    min_safety_factor: Ratio = 1.5,
+    max_iterations: Count = 2000,
+    allow_surrogate_warmstart: Bool = true,
+) {
+    invariant residual_tol > 0, "residual tolerance must be positive"
+    invariant conservation_tol > 0, "conservation tolerance must be positive"
+    invariant min_safety_factor >= 1, "minimum safety factor must be at least 1"
+    invariant max_iterations >= 1, "maximum iteration budget must be at least 1"
+}
+
+/// Checks whether both residual norm and conservation error stay within tolerance.
+pub fn residual_passed(residual: Ratio, conservation_err: Ratio, tol: Ratio) -> Bool
+  requires residual >= 0 && conservation_err >= 0 && tol > 0, "residual and conservation error must be non-negative and tolerance positive" {
+    residual <= tol && conservation_err <= tol
+}
+
+/// Checks whether the achieved safety factor meets or exceeds the required safety factor.
+pub fn safety_margin_ok(actual_sf: Ratio, required_sf: Ratio) -> Bool
+  requires actual_sf >= 0 && required_sf >= 1, "actual safety factor must be non-negative and required factor at least 1" {
+    actual_sf >= required_sf
+}
+
+/// Checks whether a hybrid surrogate candidate can be accepted directly without full refinement.
+pub fn hybrid_accept_direct(residual: Ratio, conservation_err: Ratio, tol: Ratio) -> Bool
+  requires residual >= 0 && conservation_err >= 0 && tol > 0, "residual and conservation error must be non-negative and tolerance positive" {
+    residual_passed(residual, conservation_err, tol)
+}
+
+/// Verification guard enforcing non-negative errors within a positive tolerance bound.
+pub invariant verification_bounds_ok(residual: Ratio, conservation_err: Ratio, tol: Ratio) {
+    residual >= 0 && conservation_err >= 0 && tol > 0 && residual <= tol && conservation_err <= tol
+}
+
+test "verification policy, residual check, and safety margin contracts" {
+    let policy = VerificationPolicy(
+        form: .Elliptic,
+        residual_tol: 1e-6,
+        conservation_tol: 1e-6,
+        min_safety_factor: 1.5,
+        max_iterations: 2000,
+        allow_surrogate_warmstart: true,
+    )
+    invariant policy.residual_tol > 0 && policy.conservation_tol > 0, "policy tolerances must be positive"
+    invariant policy.min_safety_factor == 1.5, "default minimum safety factor equals 1.5"
+    invariant policy.max_iterations == 2000, "default iteration budget equals 2000"
+    invariant residual_passed(5e-7, 2e-7, policy.residual_tol), "errors within tolerance pass residual check"
+    invariant !residual_passed(2e-6, 2e-7, policy.residual_tol), "residual above tolerance fails check"
+    invariant !residual_passed(2e-7, 2e-6, policy.conservation_tol), "conservation error above tolerance fails check"
+    invariant safety_margin_ok(2.0, policy.min_safety_factor), "safety factor 2.0 satisfies required 1.5"
+    invariant !safety_margin_ok(1.2, policy.min_safety_factor), "safety factor 1.2 fails required 1.5"
+    invariant hybrid_accept_direct(1e-7, 1e-7, 1e-6), "direct hybrid accept passes when both errors meet tol"
+    invariant !hybrid_accept_direct(1e-5, 1e-7, 1e-6), "direct hybrid accept rejects residual above tol"
+}

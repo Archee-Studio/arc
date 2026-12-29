@@ -1,0 +1,16 @@
+arcl 0.1.0
+
+use golden.{ConveyorSpec}
+
+use calc.drive.{Drive, ToothPair}
+
+use sheet.gear.{DrivenGear}
+
+/// Top-level approved driven gear sheet entrypoint.
+pub part GoldenGear() {
+    about = "The approved sheet of the driven gear alone"
+    conveyor = ConveyorSpec()
+    drive = Drive(duty: conveyor.duty, gears: conveyor.gears, losses: conveyor.losses)
+    pair = ToothPair(ratio: drive.helical_ratio, gears: conveyor.gears)
+    gear = DrivenGear(pair: pair)
+}

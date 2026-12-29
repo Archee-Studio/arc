@@ -1,0 +1,71 @@
+namespace arc_mcad_blood
+
+test "blood 0 recognizes all AP242 PMI entity tags and rejects unknown" {
+    assert is_ap242_pmi_entity("DIMENSIONAL_SIZE")
+    assert is_ap242_pmi_entity("PLUS_MINUS_TOLERANCE")
+    assert is_ap242_pmi_entity("LIMITS_AND_FITS")
+    assert is_ap242_pmi_entity("DATUM_FEATURE")
+    assert is_ap242_pmi_entity("FLATNESS_TOLERANCE")
+    assert is_ap242_pmi_entity("CYLINDRICITY_TOLERANCE")
+    assert is_ap242_pmi_entity("PERPENDICULARITY_TOLERANCE")
+    assert is_ap242_pmi_entity("PARALLELISM_TOLERANCE")
+    assert is_ap242_pmi_entity("POSITION_TOLERANCE")
+    assert is_ap242_pmi_entity("CIRCULAR_RUNOUT_TOLERANCE")
+    assert is_ap242_pmi_entity("TOTAL_RUNOUT_TOLERANCE")
+    assert is_ap242_pmi_entity("SURFACE_TEXTURE_SPECIFICATION")
+    assert !is_ap242_pmi_entity("VENDOR_PMI_ANNOTATION")
+
+    assert verify_pmi_entity_tag("POSITION_TOLERANCE")? == .PositionTolerance
+    assert (try verify_pmi_entity_tag("UNKNOWN_ENTITY")).is_err()
+}
+
+test "blood 0 validates turbopump rotor hub dimensions ISO fit and surface finish" {
+    assert validate_pmi_dimension(40.0, .IsoFit, 25.0, 0.0, "H7/k6")?
+    assert validate_pmi_dimension(60.0, .Symmetric, 0.05, 0.0, "")?
+    assert validate_pmi_dimension(96.0, .Asymmetric, 0.03, -0.01, "")?
+
+    assert (try validate_pmi_dimension(40.0, .IsoFit, -5.0, 10.0, "H7/k6")).is_err()
+    assert (try validate_pmi_dimension(40.0, .IsoFit, 25.0, 0.0, "")).is_err()
+    assert (try validate_pmi_dimension(60.0, .Symmetric, 0.0, 0.0, "")).is_err()
+    assert (try validate_pmi_dimension(0.0, .Symmetric, 0.05, 0.0, "")).is_err()
+    assert (try validate_pmi_dimension(96.0, .Asymmetric, -0.02, 0.01, "")).is_err()
+
+    assert validate_pmi_surface_finish(0.4, true, 1.6)?
+    assert validate_pmi_surface_finish(0.8, false, 0.0)?
+    assert (try validate_pmi_surface_finish(0.0, false, 0.0)).is_err()
+    assert (try validate_pmi_surface_finish(0.4, true, -1.0)).is_err()
+}
+
+test "blood 0 enforces GDT datum rules topo hex and strict deterministic order" {
+    let datums: Vec<str> = ["A", "B"]
+    let ab: Vec<str> = ["A", "B"]
+    let none: Vec<str> = []
+    let bad_z: Vec<str> = ["Z"]
+    let dup_a: Vec<str> = ["A", "A"]
+    let only_a: Vec<str> = ["A"]
+
+    assert validate_pmi_gdt(.Flatness, 0.01, none, datums)?
+    assert validate_pmi_gdt(.Cylindricity, 0.008, none, datums)?
+    assert validate_pmi_gdt(.Position, 0.05, ab, datums)?
+    assert validate_pmi_gdt(.Perpendicularity, 0.02, only_a, datums)?
+    assert validate_pmi_gdt(.Parallelism, 0.015, only_a, datums)?
+    assert validate_pmi_gdt(.CircularRunout, 0.012, only_a, datums)?
+    assert validate_pmi_gdt(.TotalRunout, 0.025, ab, datums)?
+
+    assert (try validate_pmi_gdt(.Flatness, 0.01, only_a, datums)).is_err()
+    assert (try validate_pmi_gdt(.Position, 0.05, none, datums)).is_err()
+    assert (try validate_pmi_gdt(.Position, 0.05, bad_z, datums)).is_err()
+    assert (try validate_pmi_gdt(.Position, 0.05, dup_a, datums)).is_err()
+    assert (try validate_pmi_gdt(.Position, 0.0, ab, datums)).is_err()
+
+    assert validate_topo_hex_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")?
+    assert (try validate_topo_hex_id("short")).is_err()
+    assert (try validate_topo_hex_id("zzzz456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")).is_err()
+
+    let sorted: Vec<str> = ["G1", "G2", "G3"]
+    let unsorted: Vec<str> = ["G2", "G1"]
+    let dup: Vec<str> = ["G1", "G1"]
+    assert validate_pmi_strict_order(sorted)?
+    assert (try validate_pmi_strict_order(unsorted)).is_err()
+    assert (try validate_pmi_strict_order(dup)).is_err()
+}

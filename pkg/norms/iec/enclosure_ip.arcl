@@ -1,0 +1,197 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum IpSolidDigit {
+    IP0X
+    IP1X
+    IP2X
+    IP3X
+    IP4X
+    IP5X
+    IP6X
+}
+
+pub enum IpLiquidDigit {
+    IPX0
+    IPX1
+    IPX2
+    IPX3
+    IPX4
+    IPX5
+    IPX6
+    IPX7
+    IPX8
+    IPX9K
+}
+
+pub enum IpRating {
+    IP00
+    IP20
+    IP44
+    IP54
+    IP55
+    IP65
+    IP66
+    IP67
+    IP68
+    IP69K
+}
+
+pub layer iec_60529_std: NormStandard {
+    body = "IEC"
+    code = "60529"
+    edition = "2013"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn solid_digit_value(solid: IpSolidDigit) -> Count { match solid {
+    .IP0X => 0
+    .IP1X => 1
+    .IP2X => 2
+    .IP3X => 3
+    .IP4X => 4
+    .IP5X => 5
+    .IP6X => 6
+} }
+
+pub fn liquid_digit_value(liquid: IpLiquidDigit) -> Count { match liquid {
+    .IPX0 => 0
+    .IPX1 => 1
+    .IPX2 => 2
+    .IPX3 => 3
+    .IPX4 => 4
+    .IPX5 => 5
+    .IPX6 => 6
+    .IPX7 => 7
+    .IPX8 => 8
+    .IPX9K => 9
+} }
+
+pub fn max_probe_diameter(solid: IpSolidDigit) -> Length ensures result >= 0 mm { match solid {
+    .IP0X => 100 mm
+    .IP1X => 50 mm
+    .IP2X => 12.5 mm
+    .IP3X => 2.5 mm
+    .IP4X => 1.0 mm
+    .IP5X => 1.0 mm
+    .IP6X => 0.0 mm
+} }
+
+pub fn water_test_pressure(liquid: IpLiquidDigit) -> Pressure ensures result >= 0 Pa { match liquid {
+    .IPX0 => 0 Pa
+    .IPX1 => 0 Pa
+    .IPX2 => 0 Pa
+    .IPX3 => 50 kPa
+    .IPX4 => 50 kPa
+    .IPX5 => 30 kPa
+    .IPX6 => 100 kPa
+    .IPX7 => 10 kPa
+    .IPX8 => 20 kPa
+    .IPX9K => 8 MPa
+} }
+
+pub fn water_immersion_depth(liquid: IpLiquidDigit) -> Length ensures result >= 0 m { match liquid {
+    .IPX7 => 1.0 m
+    .IPX8 => 2.0 m
+    _ => 0.0 m
+} }
+
+pub fn water_test_duration(liquid: IpLiquidDigit) -> Time ensures result >= 0 s { match liquid {
+    .IPX0 => 0 s
+    .IPX1 => 10 min
+    .IPX2 => 10 min
+    .IPX3 => 5 min
+    .IPX4 => 5 min
+    .IPX5 => 3 min
+    .IPX6 => 3 min
+    .IPX7 => 30 min
+    .IPX8 => 60 min
+    .IPX9K => 2 min
+} }
+
+pub unit lpm = 1 L/min
+
+pub fn water_flow_rate(liquid: IpLiquidDigit) -> lpm ensures result >= 0 L/min { match liquid {
+    .IPX5 => 12.5 L/min
+    .IPX6 => 100 L/min
+    .IPX9K => 15 L/min
+    _ => 0 L/min
+} }
+
+pub fn min_seal_compression_ratio(solid: IpSolidDigit, liquid: IpLiquidDigit) -> Ratio ensures result >= 0.0 && result <= 0.45 {
+    let liquid_req = match liquid {
+        .IPX0 => 0.0
+        .IPX1 => 0.10
+        .IPX2 => 0.10
+        .IPX3 => 0.15
+        .IPX4 => 0.18
+        .IPX5 => 0.22
+        .IPX6 => 0.25
+        .IPX7 => 0.28
+        .IPX8 => 0.30
+        .IPX9K => 0.32
+    }
+    let solid_req = match solid {
+        .IP5X => 0.20
+        .IP6X => 0.25
+        _ => 0.0
+    }
+    max(liquid_req, solid_req)
+}
+
+pub fn rating_solid_digit(rating: IpRating) -> IpSolidDigit { match rating {
+    .IP00 => .IP0X
+    .IP20 => .IP2X
+    .IP44 => .IP4X
+    .IP54 => .IP5X
+    .IP55 => .IP5X
+    .IP65 => .IP6X
+    .IP66 => .IP6X
+    .IP67 => .IP6X
+    .IP68 => .IP6X
+    .IP69K => .IP6X
+} }
+
+pub fn rating_liquid_digit(rating: IpRating) -> IpLiquidDigit { match rating {
+    .IP00 => .IPX0
+    .IP20 => .IPX0
+    .IP44 => .IPX4
+    .IP54 => .IPX4
+    .IP55 => .IPX5
+    .IP65 => .IPX5
+    .IP66 => .IPX6
+    .IP67 => .IPX7
+    .IP68 => .IPX8
+    .IP69K => .IPX9K
+} }
+
+pub invariant solid_protection_gap(max_opening: Length, solid: IpSolidDigit) per "IEC 60529:2013#Table-2" { max_opening <= max_probe_diameter(solid) }
+
+pub invariant dust_tight_seal_ip6x(gap_after_compression: Length, compression_ratio: Ratio) per "IEC 60529:2013#13.6" { gap_after_compression <= 0 mm && compression_ratio >= 0.25 }
+
+pub invariant submersion_depth_ipx7(depth: Length, duration: Time) per "IEC 60529:2013#14.2.7" { depth >= water_immersion_depth(.IPX7) && duration >= water_test_duration(.IPX7) }
+
+pub invariant continuous_submersion_ipx8(depth: Length, duration: Time) per "IEC 60529:2013#14.2.8" { depth > water_immersion_depth(.IPX7) && duration >= water_test_duration(.IPX8) }
+
+pub invariant high_pressure_jet_ipx9k(pressure: Pressure, flow: lpm) per "IEC 60529:2013#14.2.9" { pressure >= 8 MPa && pressure <= 10 MPa && flow >= water_flow_rate(.IPX9K) }
+
+pub invariant gasket_compression_band(compression_ratio: Ratio, rating: IpRating) per "IEC 60529:2013#13.4" {
+    let min_c = min_seal_compression_ratio(rating_solid_digit(rating), rating_liquid_digit(rating))
+    compression_ratio >= min_c && compression_ratio <= 0.45
+}
+
+pub prop probe_diameter_decreases_with_digit(use_high: Bool) { if use_high { max_probe_diameter(.IP6X) < max_probe_diameter(.IP4X) } else { max_probe_diameter(.IP3X) < max_probe_diameter(.IP2X) } }
+
+pub prop submersible_duration_at_least_30min(continuous: Bool) {
+    let digit = if continuous { .IPX8 } else { .IPX7 }
+    water_test_duration(digit) >= 30 min
+}
+
+pub spec Iec60529EnclosureSpec per "IEC 60529:2013#4.1" {
+    per iec_60529_std.clause("4.1")
+    invariant probe_dia_ip2x <= 12.5 mm per "IEC 60529:2013#Table-2", "finger-safe IP2X opening"
+    invariant seal_comp_ip67 >= 0.28 per "IEC 60529:2013#13.4", "IP67 elastomer seal compression"
+    invariant immersion_ipx7 >= 1.0 m per "IEC 60529:2013#14.2.7", "IPX7 temporary immersion depth"
+    invariant immersion_time_ipx7 >= 30 min per "IEC 60529:2013#14.2.7", "IPX7 soak duration"
+}

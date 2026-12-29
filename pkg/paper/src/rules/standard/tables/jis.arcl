@@ -1,0 +1,12 @@
+arc 0.1.0
+
+part jis {
+  cad = {
+    extends = "ISO"
+    adoption = "COR"
+    projection = "third"
+    margins = { left = 10 mm, top = 10 mm, right = 10 mm, bottom = 10 mm }
+    style = { comma = false }
+    defaults = { general = "JIS B 0405-m", basic_rack = "JIS B 1701" }
+  }
+}

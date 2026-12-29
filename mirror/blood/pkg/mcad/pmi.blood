@@ -1,0 +1,287 @@
+namespace arc_mcad_blood
+
+@derive(Copy, Eq, Show)
+pub enum PmiError {
+    NonFiniteValue,
+    NonPositiveValue,
+    InvalidToleranceRange,
+    FormToleranceHasDatum,
+    DatumRequired,
+    UndeclaredDatum,
+    DuplicateDatumRef,
+    InvalidSurfaceFinish,
+    InvalidTopoHex,
+    UnsortedOrDuplicateId,
+    EmptyLabel,
+    UnknownPmiEntity,
+}
+
+@derive(Copy, Eq, Show)
+pub enum PmiTolKind {
+    Symmetric,
+    Asymmetric,
+    IsoFit,
+}
+
+@derive(Copy, Eq, Show)
+pub enum PmiGdtKind {
+    Flatness,
+    Cylindricity,
+    Perpendicularity,
+    Parallelism,
+    Position,
+    CircularRunout,
+    TotalRunout,
+}
+
+@derive(Copy, Eq, Show)
+pub enum PmiModifier {
+    Rfs,
+    Mmc,
+    Lmc,
+}
+
+@derive(Copy, Eq, Show)
+pub enum PmiEntityTag {
+    DimensionalSize,
+    PlusMinusTolerance,
+    LimitsAndFits,
+    DatumFeature,
+    FlatnessTolerance,
+    CylindricityTolerance,
+    PerpendicularityTolerance,
+    ParallelismTolerance,
+    PositionTolerance,
+    CircularRunoutTolerance,
+    TotalRunoutTolerance,
+    SurfaceTextureSpecification,
+    NotPmi,
+}
+
+pub fn gdt_requires_datum(kind: PmiGdtKind) -> bool {
+    match kind {
+        .Flatness => false,
+        .Cylindricity => false,
+        _ => true,
+    }
+}
+
+pub fn gdt_entity_name(kind: PmiGdtKind) -> str {
+    match kind {
+        .Flatness => "FLATNESS_TOLERANCE",
+        .Cylindricity => "CYLINDRICITY_TOLERANCE",
+        .Perpendicularity => "PERPENDICULARITY_TOLERANCE",
+        .Parallelism => "PARALLELISM_TOLERANCE",
+        .Position => "POSITION_TOLERANCE",
+        .CircularRunout => "CIRCULAR_RUNOUT_TOLERANCE",
+        .TotalRunout => "TOTAL_RUNOUT_TOLERANCE",
+    }
+}
+
+pub fn modifier_token(m: PmiModifier) -> str {
+    match m {
+        .Rfs => "RFS",
+        .Mmc => "MMC",
+        .Lmc => "LMC",
+    }
+}
+
+pub fn pmi_entity_tag_from_name(name: str) -> PmiEntityTag {
+    if str_eq(name, "DIMENSIONAL_SIZE") {
+        .DimensionalSize
+    } else if str_eq(name, "PLUS_MINUS_TOLERANCE") {
+        .PlusMinusTolerance
+    } else if str_eq(name, "LIMITS_AND_FITS") {
+        .LimitsAndFits
+    } else if str_eq(name, "DATUM_FEATURE") {
+        .DatumFeature
+    } else if str_eq(name, "FLATNESS_TOLERANCE") {
+        .FlatnessTolerance
+    } else if str_eq(name, "CYLINDRICITY_TOLERANCE") {
+        .CylindricityTolerance
+    } else if str_eq(name, "PERPENDICULARITY_TOLERANCE") {
+        .PerpendicularityTolerance
+    } else if str_eq(name, "PARALLELISM_TOLERANCE") {
+        .ParallelismTolerance
+    } else if str_eq(name, "POSITION_TOLERANCE") {
+        .PositionTolerance
+    } else if str_eq(name, "CIRCULAR_RUNOUT_TOLERANCE") {
+        .CircularRunoutTolerance
+    } else if str_eq(name, "TOTAL_RUNOUT_TOLERANCE") {
+        .TotalRunoutTolerance
+    } else if str_eq(name, "SURFACE_TEXTURE_SPECIFICATION") {
+        .SurfaceTextureSpecification
+    } else {
+        .NotPmi
+    }
+}
+
+pub fn is_ap242_pmi_entity(name: str) -> bool {
+    match pmi_entity_tag_from_name(name) {
+        .NotPmi => false,
+        _ => true,
+    }
+}
+
+priv fn str_eq(a: str, b: str) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for i in 0..a.len() {
+        if a.byte(i) != b.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn str_lt(a: str, b: str) -> bool {
+    let min_len = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..min_len {
+        let ba = a.byte(i)
+        let bb = b.byte(i)
+        if ba != bb {
+            return ba < bb
+        }
+    }
+    a.len() < b.len()
+}
+
+priv fn is_ascii_hex(b: u8) -> bool {
+    (b >= 0x30u8 && b <= 0x39u8)
+        || (b >= 0x41u8 && b <= 0x46u8)
+        || (b >= 0x61u8 && b <= 0x66u8)
+}
+
+pub fn validate_topo_hex_id(hex: str) -> bool fails { PmiError } {
+    if hex.len() != 64 {
+        fail .InvalidTopoHex
+    }
+    for i in 0..64u64 {
+        if !is_ascii_hex(hex.byte(i)) {
+            fail .InvalidTopoHex
+        }
+    }
+    true
+}
+
+priv fn require_positive_finite(v: f64) fails { PmiError } {
+    if !std.f64.is_finite(v) {
+        fail .NonFiniteValue
+    }
+    if v <= 0.0 {
+        fail .NonPositiveValue
+    }
+}
+
+pub fn validate_pmi_dimension(
+    nominal_mm: f64,
+    tol_kind: PmiTolKind,
+    v1: f64,
+    v2: f64,
+    fit_class: str,
+) -> bool fails { PmiError } {
+    require_positive_finite(nominal_mm)?
+    match tol_kind {
+        .Symmetric => {
+            require_positive_finite(v1)?
+        }
+        .Asymmetric => {
+            if !std.f64.is_finite(v1) || !std.f64.is_finite(v2) {
+                fail .NonFiniteValue
+            }
+            if v1 < v2 {
+                fail .InvalidToleranceRange
+            }
+        }
+        .IsoFit => {
+            if fit_class.len() == 0 {
+                fail .EmptyLabel
+            }
+            if !std.f64.is_finite(v1) || !std.f64.is_finite(v2) {
+                fail .NonFiniteValue
+            }
+            if v1 < v2 {
+                fail .InvalidToleranceRange
+            }
+        }
+    }
+    true
+}
+
+pub fn validate_pmi_gdt(
+    kind: PmiGdtKind,
+    tolerance_mm: f64,
+    refs: Vec<str>,
+    declared_datums: Vec<str>,
+) -> bool fails { PmiError } {
+    require_positive_finite(tolerance_mm)?
+    if gdt_requires_datum(kind) {
+        if refs.len() == 0 {
+            fail .DatumRequired
+        }
+        for i in 0..refs.len() {
+            let r = refs[i]
+            if r.len() == 0 {
+                fail .EmptyLabel
+            }
+            let found = for j in 0..declared_datums.len() {
+                if str_eq(r, declared_datums[j]) {
+                    break true
+                }
+            } else {
+                false
+            }
+            if !found {
+                fail .UndeclaredDatum
+            }
+            for k in (i + 1)..refs.len() {
+                if str_eq(r, refs[k]) {
+                    fail .DuplicateDatumRef
+                }
+            }
+        }
+    } else if refs.len() > 0 {
+        fail .FormToleranceHasDatum
+    }
+    true
+}
+
+pub fn validate_pmi_surface_finish(ra_um: f64, has_rz: bool, rz_um: f64) -> bool fails { PmiError } {
+    if !std.f64.is_finite(ra_um) {
+        fail .NonFiniteValue
+    }
+    if ra_um <= 0.0 {
+        fail .InvalidSurfaceFinish
+    }
+    if has_rz {
+        if !std.f64.is_finite(rz_um) {
+            fail .NonFiniteValue
+        }
+        if rz_um <= 0.0 {
+            fail .InvalidSurfaceFinish
+        }
+    }
+    true
+}
+
+pub fn validate_pmi_strict_order(ids: Vec<str>) -> bool fails { PmiError } {
+    let n = ids.len()
+    for i in 0..n {
+        if ids[i].len() == 0 {
+            fail .EmptyLabel
+        }
+        if i > 0 && !str_lt(ids[i - 1], ids[i]) {
+            fail .UnsortedOrDuplicateId
+        }
+    }
+    true
+}
+
+pub fn verify_pmi_entity_tag(name: str) -> PmiEntityTag fails { PmiError } {
+    let tag = pmi_entity_tag_from_name(name)
+    match tag {
+        .NotPmi => { fail .UnknownPmiEntity }
+        _ => tag,
+    }
+}

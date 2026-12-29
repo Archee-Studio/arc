@@ -1,0 +1,10 @@
+arcl 0.1.0
+
+package {
+    name: "std",
+    version: "0.1.0",
+    grants: [],
+    deps: [],
+    edition: "0.1.0",
+    description: "Pure Arc standard library for physical ports, environments, normative traits, and SI-8 math",
+}

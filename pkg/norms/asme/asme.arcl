@@ -1,0 +1,84 @@
+arcl 0.1.0
+
+use std.env.code.{DrawingCode, NormStandard}
+
+use std.core.norm.StandardBridge
+
+pub enum GdtSymbol {
+    Position
+    Concentricity
+    Flatness
+    Perpendicularity
+    Cylindricity
+    TotalRunout
+}
+
+pub enum AsmePrinciple {
+    EnvelopeRule1
+    IndependencyI
+}
+
+pub enum AsmeModifier {
+    Rfs
+    Mmc
+    Lmc
+    Projected
+}
+
+pub layer asme_y14_5_2018: NormStandard {
+    body = "ASME"
+    code = "Y14.5"
+    edition = "2018"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer asme_bpvc_viii_1: NormStandard {
+    body = "ASME"
+    code = "BPVC-VIII-1"
+    edition = "2023"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer AsmeDrawing: DrawingCode {
+    standard_id = "ASME Y14.5-2018"
+    projection = "ThirdAngle"
+    unit_system = "SI"
+    general_tol_class = "ASME Y14.5 Profile"
+    default_line_mm = 0.35 mm
+    fn format_call(feature: Text, value: Text) -> Text { "${feature} ${value}" }
+}
+
+pub layer Iso1101ToAsmeY145: StandardBridge {
+    source_standard = "ISO 1101:2017 / ISO 8015:2011"
+    target_standard = "ASME Y14.5-2018"
+    rule_id = "ISO8015-to-Rule1-Independency-I"
+    lossless = true
+    fn bridge_note(feature: Text) -> Text { "emit explicit (I) independency modifier for ISO 8015 features under ASME Y14.5 Rule #1" }
+}
+
+pub fn asme_default_principle() -> AsmePrinciple { .EnvelopeRule1 }
+
+pub fn asme_true_position_virtual_condition(mmc_hole: Length, pos_tol: Length) -> Length requires mmc_hole > 0 m, "MMC hole diameter must be positive" requires pos_tol >= 0 m, "position tolerance must be non-negative" requires pos_tol < mmc_hole, "position tolerance must be smaller than MMC hole" ensures result > 0 m && result <= mmc_hole { mmc_hole - pos_tol }
+
+pub fn bridge_iso1101_to_asme_y145(has_envelope_e: Bool) -> AsmePrinciple { if has_envelope_e { .EnvelopeRule1 } else { .IndependencyI } }
+
+pub fn bridge_iso_modifier_tag(has_envelope_e: Bool) -> Text { if has_envelope_e { "(E)->Rule#1" } else { "(I)" } }
+
+pub fn ug27_shell_thickness(pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio) -> Length requires pressure > 0 Pa, "internal design pressure must be positive" requires inner_radius > 0 m, "inner radius must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1, "weld joint efficiency in (0, 1]" ensures result > 0 m { pressure * inner_radius / (allowable_stress * joint_eff - 0.6 * pressure) }
+
+pub fn max_allowable_working_pressure(wall: Length, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio) -> Pressure requires wall > 0 m, "wall thickness must be positive" requires inner_radius > 0 m, "inner radius must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1, "joint efficiency in (0, 1]" ensures result > 0 Pa { allowable_stress * joint_eff * wall / (inner_radius + 0.6 * wall) }
+
+pub invariant bpvc_shell_wall_adequate(actual_wall: Length, pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio) per asme_bpvc_viii_1.clause("UG-27") { actual_wall >= ug27_shell_thickness(pressure, inner_radius, allowable_stress, joint_eff) }
+
+pub invariant gdt_position_tolerance(pos_tol: Length) per "ASME Y14.5-2018#5.3" { pos_tol >= 0.005 mm && pos_tol <= 2.0 mm }
+
+pub invariant datum_flatness(flat: Length) per asme_y14_5_2018.clause("8.4.2") { flat >= 0.002 mm && flat <= 0.5 mm }
+
+pub invariant asme_rule1_bridge_explicit(principle: AsmePrinciple) per asme_y14_5_2018.clause("5.8.1") { principle == .IndependencyI || principle == .EnvelopeRule1 }
+
+pub spec PressureVesselSpec per "ASME BPVC-VIII-1:2023#UG-27" {
+    per asme_bpvc_viii_1.clause("UG-27")
+    invariant burst_margin >= 1.5 per asme_bpvc_viii_1.clause("UG-101"), "minimum hydrostatic burst factor"
+    invariant joint_eff >= 0.85 per "ASME BPVC-VIII-1:2023#UW-12", "radiographed butt weld efficiency"
+    invariant datum_tol <= 0.05 mm per asme_y14_5_2018.clause("8.4.2"), "flange sealing flatness"
+}

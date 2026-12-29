@@ -1,0 +1,214 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum KeySizeB17 {
+    K1_8
+    K3_16
+    K1_4
+    K5_16
+    K3_8
+    K1_2
+    K5_8
+    K3_4
+    K7_8
+    K1
+    K1_1_4
+    K1_1_2
+}
+
+pub enum KeyProfile {
+    Square
+    Rectangular
+}
+
+pub enum SurfaceFinishB106 {
+    Ground
+    MachinedColdDrawn
+    HotRolled
+    AsForged
+}
+
+pub enum LoadTypeB106 {
+    Bending
+    Axial
+    Torsion
+}
+
+pub enum ReliabilityLevel {
+    Pct50
+    Pct90
+    Pct95
+    Pct99
+    Pct99_9
+}
+
+pub layer asme_b17_1_r2018: NormStandard {
+    body = "ASME"
+    code = "B17.1"
+    edition = "1967-R2018"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer asme_b106_1m_1985: NormStandard {
+    body = "ASME"
+    code = "B106.1M"
+    edition = "1985"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn b17_in_to_mm(inches: Ratio) -> Length requires inches > 0, "inch value must be positive" ensures result > 0 mm { inches * 25.4 mm }
+
+pub fn b17_key_width_in(sz: KeySizeB17) -> Ratio ensures result >= 0.125 && result <= 1.5 { match sz {
+    .K1_8 => 0.125
+    .K3_16 => 0.1875
+    .K1_4 => 0.25
+    .K5_16 => 0.3125
+    .K3_8 => 0.375
+    .K1_2 => 0.5
+    .K5_8 => 0.625
+    .K3_4 => 0.75
+    .K7_8 => 0.875
+    .K1 => 1.0
+    .K1_1_4 => 1.25
+    .K1_1_2 => 1.5
+} }
+
+pub fn b17_rect_height_in(sz: KeySizeB17) -> Ratio ensures result >= 0.09375 && result <= 1.0 { match sz {
+    .K1_8 => 0.09375
+    .K3_16 => 0.125
+    .K1_4 => 0.1875
+    .K5_16 => 0.21875
+    .K3_8 => 0.25
+    .K1_2 => 0.375
+    .K5_8 => 0.4375
+    .K3_4 => 0.5
+    .K7_8 => 0.625
+    .K1 => 0.75
+    .K1_1_4 => 0.875
+    .K1_1_2 => 1.0
+} }
+
+pub fn b17_max_shaft_dia_in(sz: KeySizeB17) -> Ratio ensures result >= 0.4375 && result <= 5.5 { match sz {
+    .K1_8 => 0.4375
+    .K3_16 => 0.5625
+    .K1_4 => 0.875
+    .K5_16 => 1.25
+    .K3_8 => 1.375
+    .K1_2 => 1.75
+    .K5_8 => 2.25
+    .K3_4 => 2.75
+    .K7_8 => 3.25
+    .K1 => 3.75
+    .K1_1_4 => 4.5
+    .K1_1_2 => 5.5
+} }
+
+pub fn b17_key_width_mm(sz: KeySizeB17) -> Length ensures result > 0 mm { b17_in_to_mm(b17_key_width_in(sz)) }
+
+pub fn b17_key_height_mm(sz: KeySizeB17, prof: KeyProfile) -> Length ensures result > 0 mm { match prof {
+    .Square => b17_in_to_mm(b17_key_width_in(sz))
+    .Rectangular => b17_in_to_mm(b17_rect_height_in(sz))
+} }
+
+pub fn b17_max_shaft_dia_mm(sz: KeySizeB17) -> Length ensures result > 0 mm { b17_in_to_mm(b17_max_shaft_dia_in(sz)) }
+
+pub fn b17_keyseat_depth_shaft(key_h: Length) -> Length requires key_h > 0 mm, "key height must be positive" ensures result > 0 mm && result < key_h { key_h / 2 }
+
+pub fn b17_keyseat_depth_hub(key_h: Length, clearance: Length) -> Length requires key_h > 0 mm, "key height must be positive" requires clearance >= 0 mm, "hub clearance must be non-negative" ensures result >= key_h / 2 { key_h / 2 + clearance }
+
+pub fn b17_tangential_force(torque: Torque, shaft_d: Length) -> Force requires torque >= 0 Nm, "torque must be non-negative" requires shaft_d > 0 mm, "shaft diameter must be positive" ensures result >= 0 N { 2 * torque * (1 rad) / shaft_d }
+
+pub fn b17_key_shear_stress(torque: Torque, shaft_d: Length, key_w: Length, key_l: Length) -> Stress requires torque >= 0 Nm, "torque must be non-negative" requires shaft_d > 0 mm, "shaft diameter must be positive" requires key_w > 0 mm, "key width must be positive" requires key_l > 0 mm, "key length must be positive" ensures result >= 0 MPa { b17_tangential_force(torque, shaft_d) / (key_w * key_l) }
+
+pub fn b17_key_crushing_stress(torque: Torque, shaft_d: Length, key_h: Length, key_l: Length) -> Stress requires torque >= 0 Nm, "torque must be non-negative" requires shaft_d > 0 mm, "shaft diameter must be positive" requires key_h > 0 mm, "key height must be positive" requires key_l > 0 mm, "key length must be positive" ensures result >= 0 MPa { b17_tangential_force(torque, shaft_d) / (b17_keyseat_depth_shaft(key_h) * key_l) }
+
+pub fn b17_min_key_len_shear(torque: Torque, shaft_d: Length, key_w: Length, allow_shear: Stress) -> Length requires torque > 0 Nm, "torque must be positive" requires shaft_d > 0 mm, "shaft diameter must be positive" requires key_w > 0 mm, "key width must be positive" requires allow_shear > 0 MPa, "allowable shear stress must be positive" ensures result > 0 mm { b17_tangential_force(torque, shaft_d) / (key_w * allow_shear) }
+
+pub fn b17_min_key_len_crush(torque: Torque, shaft_d: Length, key_h: Length, allow_bear: Stress) -> Length requires torque > 0 Nm, "torque must be positive" requires shaft_d > 0 mm, "shaft diameter must be positive" requires key_h > 0 mm, "key height must be positive" requires allow_bear > 0 MPa, "allowable bearing stress must be positive" ensures result > 0 mm { b17_tangential_force(torque, shaft_d) / (b17_keyseat_depth_shaft(key_h) * allow_bear) }
+
+pub fn b106_ka_surface(finish: SurfaceFinishB106, sut: Stress) -> Ratio requires sut >= 300 MPa && sut <= 2000 MPa, "ultimate tensile strength in 300..2000 MPa" ensures result > 0 && result <= 1.0 {
+    let s: Ratio = sut / (1 MPa)
+    min(1.0, match finish {
+        .Ground => 1.58 * (s ^ (0 - 0.085))
+        .MachinedColdDrawn => 4.51 * (s ^ (0 - 0.265))
+        .HotRolled => 57.7 * (s ^ (0 - 0.718))
+        .AsForged => 272.0 * (s ^ (0 - 0.995))
+    })
+}
+
+pub fn b106_kb_size(dia: Length) -> Ratio requires dia >= 2 mm && dia <= 254 mm, "shaft diameter in 2..254 mm" ensures result > 0 && result <= 1.0 {
+    let d_mm: Ratio = dia / (1 mm)
+    if d_mm <= 7.62 { 1.0 } else if d_mm <= 51.0 { min(1.0, (d_mm / 7.62) ^ (0 - 0.107)) } else { min(1.0, 1.51 * (d_mm ^ (0 - 0.157))) }
+}
+
+pub fn b106_kc_load(load: LoadTypeB106) -> Ratio ensures result >= 0.59 && result <= 1.0 { match load {
+    .Bending => 1.0
+    .Axial => 0.85
+    .Torsion => 0.59
+} }
+
+pub fn b106_kd_temperature(temp_c: Ratio) -> Ratio requires temp_c >= 0 && temp_c <= 550, "operating temperature in 0..550 C" ensures result >= 0.6 && result <= 1.0 { if temp_c <= 200.0 { 1.0 } else { max(0.6, 1.0 - 0.001 * (temp_c - 200.0)) } }
+
+pub fn b106_ke_reliability(reliability: ReliabilityLevel) -> Ratio ensures result >= 0.75 && result <= 1.0 { match reliability {
+    .Pct50 => 1.0
+    .Pct90 => 0.897
+    .Pct95 => 0.868
+    .Pct99 => 0.814
+    .Pct99_9 => 0.753
+} }
+
+pub fn b106_base_endurance(sut: Stress) -> Stress requires sut > 0 MPa, "ultimate tensile strength must be positive" ensures result > 0 MPa && result <= 700 MPa { if sut <= 1400 MPa { 0.5 * sut } else { 700 MPa } }
+
+pub fn b106_corrected_endurance(se_prime: Stress, ka: Ratio, kb: Ratio, kc: Ratio, kd: Ratio, ke: Ratio) -> Stress requires se_prime > 0 MPa, "uncorrected endurance limit must be positive" requires ka > 0 && ka <= 1.0, "ka in (0, 1]" requires kb > 0 && kb <= 1.0, "kb in (0, 1]" requires kc > 0 && kc <= 1.0, "kc in (0, 1]" requires kd > 0 && kd <= 1.0, "kd in (0, 1]" requires ke > 0 && ke <= 1.0, "ke in (0, 1]" ensures result > 0 MPa && result <= se_prime { se_prime * ka * kb * kc * kd * ke }
+
+pub fn b106_goodman_sf(sigma_a: Stress, sigma_m: Stress, se: Stress, sut: Stress) -> Ratio requires sigma_a >= 0 MPa && sigma_m >= 0 MPa, "stress amplitudes must be non-negative" requires sigma_a > 0 MPa || sigma_m > 0 MPa, "at least one stress component must be positive" requires se > 0 MPa && sut > 0 MPa, "endurance and ultimate strengths must be positive" ensures result > 0 { 1.0 / (sigma_a / se + sigma_m / sut) }
+
+pub fn b106_soderberg_sf(sigma_a: Stress, sigma_m: Stress, se: Stress, sy: Stress) -> Ratio requires sigma_a >= 0 MPa && sigma_m >= 0 MPa, "stress amplitudes must be non-negative" requires sigma_a > 0 MPa || sigma_m > 0 MPa, "at least one stress component must be positive" requires se > 0 MPa && sy > 0 MPa, "endurance and yield strengths must be positive" ensures result > 0 { 1.0 / (sigma_a / se + sigma_m / sy) }
+
+pub fn b106_goodman_min_dia(m_alt: Torque, t_mean: Torque, kf: Ratio, kfs: Ratio, se: Stress, sut: Stress, sf: Ratio) -> Length requires m_alt >= 0 Nm && t_mean >= 0 Nm, "moments must be non-negative" requires m_alt > 0 Nm || t_mean > 0 Nm, "at least one load must be positive" requires kf >= 1.0 && kfs >= 1.0, "fatigue stress concentration factors >= 1" requires se > 0 MPa && sut > 0 MPa, "strengths must be positive" requires sf > 0, "target safety factor must be positive" ensures result > 0 m {
+    let m_val: Ratio = (kf * m_alt) / (1 Nm)
+    let t_val: Ratio = (kfs * t_mean) / (1 Nm)
+    let se_val: Ratio = se / (1 Pa)
+    let sut_val: Ratio = sut / (1 Pa)
+    let d3: Ratio = (16.0 * sf / pi) * (2.0 * m_val / se_val + sqrt(3.0) * t_val / sut_val)
+    (d3 ^ (1.0 / 3.0)) * 1 m
+}
+
+pub fn b106_critical_speed_ratio(op_speed: AngularVelocity, crit_speed: AngularVelocity) -> Ratio requires op_speed > 0 rpm, "operating speed must be positive" requires crit_speed > 0 rpm, "critical speed must be positive" ensures result > 0 { crit_speed / op_speed }
+
+pub fn b106_whirl_speed_ok(op_speed: AngularVelocity, crit_speed: AngularVelocity) -> Bool requires op_speed >= 0 rpm && crit_speed > 0 rpm, "valid operating and critical speeds" { op_speed <= 0.75 * crit_speed }
+
+pub invariant b17_width_gt_rect_height(sz: KeySizeB17) per asme_b17_1_r2018.clause("Table-1") { b17_key_width_in(sz) > b17_rect_height_in(sz) }
+
+pub invariant b17_key_shear_adequate(torque: Torque, shaft_d: Length, key_w: Length, key_l: Length, allow_shear: Stress) per "ASME B17.1:1967-R2018#Table-1" { b17_key_shear_stress(torque, shaft_d, key_w, key_l) <= allow_shear }
+
+pub invariant b17_key_crush_adequate(torque: Torque, shaft_d: Length, key_h: Length, key_l: Length, allow_bear: Stress) per "ASME B17.1:1967-R2018#Table-1" { b17_key_crushing_stress(torque, shaft_d, key_h, key_l) <= allow_bear }
+
+pub invariant b17_key_len_meets_min(key_l: Length, torque: Torque, shaft_d: Length, key_w: Length, key_h: Length, allow_shear: Stress, allow_bear: Stress) per asme_b17_1_r2018.clause("Table-1") { key_l >= max(b17_min_key_len_shear(torque, shaft_d, key_w, allow_shear), b17_min_key_len_crush(torque, shaft_d, key_h, allow_bear)) }
+
+pub invariant b106_goodman_adequate(sigma_a: Stress, sigma_m: Stress, se: Stress, sut: Stress, sf_min: Ratio) per asme_b106_1m_1985.clause("3.2") { b106_goodman_sf(sigma_a, sigma_m, se, sut) >= sf_min }
+
+pub invariant b106_soderberg_adequate(sigma_a: Stress, sigma_m: Stress, se: Stress, sy: Stress, sf_min: Ratio) per "ASME B106.1M:1985#3.2" { b106_soderberg_sf(sigma_a, sigma_m, se, sy) >= sf_min }
+
+pub invariant b106_whirl_margin_safe(op_speed: AngularVelocity, crit_speed: AngularVelocity) per "ASME B106.1M:1985#4.1" { b106_whirl_speed_ok(op_speed, crit_speed) }
+
+pub prop b17_square_ge_rect_key_height(sz_w: Ratio in 0.125..1.5) per "ASME B17.1:1967-R2018#Table-1" { b17_in_to_mm(sz_w) > b17_keyseat_depth_shaft(b17_in_to_mm(sz_w)) }
+
+pub prop b106_soderberg_conservative(sa: Stress in 10 MPa..150 MPa, sm: Stress in 10 MPa..150 MPa, se: Stress in 150 MPa..350 MPa, sy: Stress in 300 MPa..600 MPa) per "ASME B106.1M:1985#3.2" { b106_soderberg_sf(sa, sm, se, sy) <= b106_goodman_sf(sa, sm, se, sy + 150 MPa) }
+
+pub prop b106_marin_reduces_endurance(sut: Stress in 400 MPa..1200 MPa, d: Length in 12 mm..120 mm) per "ASME B106.1M:1985#3.1" { b106_corrected_endurance(b106_base_endurance(sut), b106_ka_surface(.MachinedColdDrawn, sut), b106_kb_size(d), b106_kc_load(.Bending), b106_kd_temperature(100.0), b106_ke_reliability(.Pct99)) < b106_base_endurance(sut) }
+
+pub spec AsmeB17KeySpec per "ASME B17.1:1967-R2018#Table-1" {
+    per asme_b17_1_r2018.clause("Table-1")
+    invariant key_shear <= allow_shear per "ASME B17.1:1967-R2018#Table-1", "key shear stress within allowable"
+    invariant key_bearing <= allow_bearing per "ASME B17.1:1967-R2018#Table-1", "key crushing stress within allowable"
+    invariant hub_depth >= key_height / 2 per asme_b17_1_r2018.clause("Table-1"), "hub keyseat clears half key height"
+}
+
+pub spec AsmeB106ShaftFatigueSpec per "ASME B106.1M:1985#3.2" {
+    per asme_b106_1m_1985.clause("3.2")
+    invariant goodman_sf >= 1.5 per "ASME B106.1M:1985#3.2", "minimum Goodman fatigue safety factor"
+    invariant soderberg_sf >= 1.2 per asme_b106_1m_1985.clause("3.2"), "minimum Soderberg yield-fatigue safety factor"
+    invariant op_speed <= 0.75 * crit_speed per "ASME B106.1M:1985#4.1", "subcritical whirling speed margin"
+}

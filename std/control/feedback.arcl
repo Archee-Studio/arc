@@ -1,0 +1,130 @@
+arcl 0.1.0
+
+/// Nyquist folding frequency equal to half the sampling rate: f_N = f_s / 2.
+pub fn nyquist_freq(sample_freq: Frequency) -> Frequency
+  requires sample_freq > 0 Hz, "sample frequency must be positive"
+  ensures result > 0 Hz {
+    sample_freq / 2
+}
+
+/// Approximate 2 percent settling time of a second-order response: T_s = 4 / (zeta * omega_n).
+pub fn settling_time_2pct(wn: AngularVelocity, zeta: Ratio) -> Time
+  requires wn > 0 rad/s && zeta > 0, "natural frequency and damping ratio must be positive"
+  ensures result > 0 s {
+    (4 * (1 rad)) / (zeta * wn)
+}
+
+/// Damped natural angular frequency of an underdamped second-order system: omega_d = omega_n * sqrt(1 - zeta^2).
+pub fn damped_natural_freq(wn: AngularVelocity, zeta: Ratio) -> AngularVelocity
+  requires wn > 0 rad/s && zeta >= 0 && zeta < 1, "natural frequency must be positive and damping ratio in [0, 1)"
+  ensures result > 0 rad/s {
+    wn * sqrt(1 - (zeta ^ 2))
+}
+
+/// Fractional peak overshoot for an underdamped second-order step response: M_p = exp(-pi * zeta / sqrt(1 - zeta^2)).
+pub fn overshoot_ratio(zeta: Ratio) -> Ratio
+  requires zeta > 0 && zeta < 1, "damping ratio must lie in (0, 1)"
+  ensures result > 0 && result < 1 {
+    exp(-pi * zeta / sqrt(1 - (zeta ^ 2)))
+}
+
+/// Undamped natural angular frequency of a mass-spring oscillator from restoring force, displacement, and mass.
+pub fn spring_mass_natural_freq(force_per_disp: Force, disp: Length, mass: Mass) -> AngularVelocity
+  requires force_per_disp > 0 N && disp > 0 m && mass > 0 kg, "force, displacement, and mass must be positive"
+  ensures result > 0 rad/s {
+    sqrt((force_per_disp / disp) / mass) * (1 rad)
+}
+
+/// Parallel-form PID control law clamped to inclusive actuator bounds [u_min, u_max].
+pub fn pid_clamped(
+    error: Ratio,
+    integral_err: Ratio,
+    deriv_err: Ratio,
+    kp: Ratio,
+    ki: Ratio,
+    kd: Ratio,
+    u_min: Ratio,
+    u_max: Ratio,
+) -> Ratio
+  requires u_max >= u_min, "upper actuator limit must be at least lower limit"
+  ensures result >= u_min && result <= u_max {
+    min(max(kp * error + ki * integral_err + kd * deriv_err, u_min), u_max)
+}
+
+/// Discrete PID controller with sample rate, Nyquist frequency, and actuator saturation bounds.
+pub part PidController(
+    kp: Ratio = 10,
+    ki: Ratio = 1,
+    kd: Ratio = 0.5,
+    sample_period: Time = 1 ms,
+    u_min: Ratio = -100,
+    u_max: Ratio = 100,
+) {
+    sample_freq: Frequency = 1 / sample_period
+    nyquist: Frequency = nyquist_freq(sample_freq)
+    invariant sample_period > 0 s, "sample period must be positive"
+    invariant u_max > u_min, "upper actuator limit must exceed lower actuator limit"
+    invariant kp >= 0, "proportional gain must be non-negative"
+    invariant ki >= 0, "integral gain must be non-negative"
+    invariant kd >= 0, "derivative gain must be non-negative"
+    invariant nyquist > 0 Hz && nyquist < sample_freq, "Nyquist frequency must be positive and below sample rate"
+}
+
+/// Canonical second-order linear plant with derived 2 percent settling time and underdamped indicator.
+pub part SecondOrderPlant(
+    natural_freq: AngularVelocity = 20 rad/s,
+    damping_ratio: Ratio = 0.7,
+    dc_gain: Ratio = 1.0,
+) {
+    settling_2pct: Time = settling_time_2pct(natural_freq, damping_ratio)
+    is_underdamped: Bool = damping_ratio < 1
+    invariant natural_freq > 0 rad/s, "natural frequency must be positive"
+    invariant damping_ratio > 0, "damping ratio must be positive"
+    invariant dc_gain > 0, "DC gain must be positive"
+    invariant settling_2pct > 0 s, "2 percent settling time must be positive"
+    invariant is_underdamped || damping_ratio >= 1, "damping regime classification must be consistent"
+}
+
+/// Closed-loop control specification tracking bandwidth, sampling frequency, and stability margins.
+pub part ControlLoop(
+    bandwidth: Frequency = 20 Hz,
+    sample_freq: Frequency = 1000 Hz,
+    phase_margin: Angle = 45 deg,
+    gain_margin_ratio: Ratio = 2.0,
+) {
+    oversampling_ratio: Ratio = sample_freq / bandwidth
+    invariant bandwidth > 0 Hz, "loop bandwidth must be positive"
+    invariant sample_freq > 2 * bandwidth, "sample frequency must strictly exceed Nyquist rate"
+    invariant phase_margin > 0 deg, "phase margin must be positive"
+    invariant gain_margin_ratio > 1, "gain margin ratio must exceed unity"
+    invariant oversampling_ratio > 2, "oversampling ratio must strictly exceed Nyquist factor of 2"
+}
+
+/// Shannon-Nyquist guard requiring sample frequency strictly above twice the signal frequency.
+pub invariant nyquist_ok(signal_freq: Frequency, sample_freq: Frequency) {
+    signal_freq >= 0 Hz && sample_freq > 2 * signal_freq
+}
+
+/// Classical stability margin guard requiring at least 30 deg phase margin and gain margin ratio of 2.
+pub invariant loop_stable(phase_margin: Angle, gain_margin_ratio: Ratio) {
+    phase_margin >= 30 deg && gain_margin_ratio >= 2
+}
+
+test "PID controller, second-order plant, control loop, and feedback dynamics laws" {
+    let pid = PidController(kp: 10, ki: 1, kd: 0.5, sample_period: 1 ms, u_min: -100, u_max: 100)
+    let plant = SecondOrderPlant(natural_freq: 20 rad/s, damping_ratio: 0.7, dc_gain: 1.0)
+    let loop = ControlLoop(bandwidth: 20 Hz, sample_freq: 1000 Hz, phase_margin: 45 deg, gain_margin_ratio: 2.0)
+    invariant abs(pid.sample_freq - 1000 Hz) < 0.001 Hz, "1 ms sample period equals 1000 Hz"
+    invariant abs(pid.nyquist - 500 Hz) < 0.001 Hz, "1000 Hz sampling has 500 Hz Nyquist frequency"
+    invariant abs(plant.settling_2pct - (4 s) / 14) < 0.001 s, "settling time equals 4 / (zeta * wn)"
+    invariant plant.is_underdamped, "damping ratio 0.7 is underdamped"
+    invariant abs(loop.oversampling_ratio - 50) < 1e-9, "1000 Hz / 20 Hz equals oversampling ratio 50"
+    invariant abs(nyquist_freq(2000 Hz) - 1000 Hz) < 0.001 Hz, "nyquist_freq equals half sample rate"
+    invariant abs(settling_time_2pct(20 rad/s, 0.5) - 400 ms) < 0.001 ms, "wn=20 rad/s, zeta=0.5 settles in 400 ms"
+    invariant abs(damped_natural_freq(10 rad/s, 0.6) - 8 rad/s) < 0.001 rad/s, "damped freq equals wn * sqrt(1 - zeta^2)"
+    invariant overshoot_ratio(0.7) > 0.045 && overshoot_ratio(0.7) < 0.047, "zeta=0.7 overshoot is near 4.6 percent"
+    invariant abs(spring_mass_natural_freq(100 N, 1 m, 1 kg) - 10 rad/s) < 0.001 rad/s, "k=100 N/m, m=1 kg gives 10 rad/s"
+    invariant abs(pid_clamped(2, 1, 0.5, 10, 1, 2, -100, 100) - 22) < 1e-9, "unclamped PID output matches linear sum"
+    invariant abs(pid_clamped(20, 0, 0, 10, 1, 0, -100, 100) - 100) < 1e-9, "PID output clamps at upper limit"
+    invariant abs(pid_clamped(-20, 0, 0, 10, 1, 0, -100, 100) - (-100)) < 1e-9, "PID output clamps at lower limit"
+}

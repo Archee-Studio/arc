@@ -1,0 +1,190 @@
+namespace arc_sys_hw_blood
+
+pub const CACHE_LINE_BYTES: u64 = 64
+priv const DEFAULT_MIN_BATCH_LEN: u64 = 64
+
+pub const GPU_CAP_NONE: u64 = 0
+pub const GPU_CAP_COMPUTE_F32: u64 = 1
+pub const GPU_CAP_COMPUTE_F64: u64 = 2
+pub const GPU_CAP_SUBGROUPS: u64 = 4
+
+@derive(Copy, Eq, Show)
+pub struct GpuCapability {
+    pub bits: u64,
+}
+
+pub fn GpuCapability.contains(cap: GpuCapability, required: GpuCapability) -> bool {
+    (cap.bits & required.bits) == required.bits
+}
+
+pub fn GpuCapability.union(a: GpuCapability, b: GpuCapability) -> GpuCapability {
+    GpuCapability { bits: a.bits | b.bits }
+}
+
+@derive(Eq, Show)
+pub enum HwError {
+    LengthMismatch { expected: u64, found: u64 },
+    EmptyInput,
+    GpuUnavailable { required: GpuCapability, available: GpuCapability },
+    ThreadJoinFailed,
+}
+
+@derive(Copy, Eq, Show)
+pub enum SimdTier {
+    Neon,
+    Avx2,
+    WasmSimd128,
+    Scalar,
+}
+
+pub fn SimdTier.lane_width_f64(tier: SimdTier) -> u64 {
+    match tier {
+        .Avx2 => 4
+        .Neon => 2
+        .WasmSimd128 => 2
+        .Scalar => 1
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub struct HwProfile {
+    pub logical_cores: u64,
+    pub simd_tier: SimdTier,
+    pub cache_line_bytes: u64,
+}
+
+pub fn hw_profile_scalar_default() -> HwProfile {
+    HwProfile {
+        logical_cores: 1,
+        simd_tier: .Scalar,
+        cache_line_bytes: CACHE_LINE_BYTES,
+    }
+}
+
+pub struct SoaVec3 {
+    pub x: Vec<f64>,
+    pub y: Vec<f64>,
+    pub z: Vec<f64>,
+}
+
+pub fn SoaVec3.checked_len(v: SoaVec3) -> u64 fails { HwError } {
+    let n = v.x.len()
+    if v.y.len() != n {
+        fail .LengthMismatch { expected: n, found: v.y.len() }
+    }
+    if v.z.len() != n {
+        fail .LengthMismatch { expected: n, found: v.z.len() }
+    }
+    n
+}
+
+@derive(Copy, Show)
+pub struct Aabb3 {
+    pub min_x: f64,
+    pub min_y: f64,
+    pub min_z: f64,
+    pub max_x: f64,
+    pub max_y: f64,
+    pub max_z: f64,
+}
+
+pub fn dot_soa(a: SoaVec3, b: SoaVec3) -> Vec<f64> fails { HwError } {
+    let n = a.checked_len()?
+    let nb = b.checked_len()?
+    if nb != n {
+        fail .LengthMismatch { expected: n, found: nb }
+    }
+    let out = Vec.with_capacity<f64>(n)
+    for i in 0..n {
+        out.push(a.x[i] * b.x[i] + a.y[i] * b.y[i] + a.z[i] * b.z[i])
+    }
+    out
+}
+
+pub fn add_scaled_soa(mut dst: SoaVec3, src: SoaVec3, scale: f64) -> () fails { HwError } {
+    let n = dst.checked_len()?
+    let ns = src.checked_len()?
+    if ns != n {
+        fail .LengthMismatch { expected: n, found: ns }
+    }
+    for i in 0..n {
+        dst.x[i] = dst.x[i] + src.x[i] * scale
+        dst.y[i] = dst.y[i] + src.y[i] * scale
+        dst.z[i] = dst.z[i] + src.z[i] * scale
+    }
+}
+
+pub fn aabb_min_max_soa(points: SoaVec3) -> Aabb3 fails { HwError } {
+    let n = points.checked_len()?
+    if n == 0 {
+        fail .EmptyInput
+    }
+    let min_x = points.x[0]
+    let max_x = points.x[0]
+    let min_y = points.y[0]
+    let max_y = points.y[0]
+    let min_z = points.z[0]
+    let max_z = points.z[0]
+    for i in 1..n {
+        min_x = std.f64.min(min_x, points.x[i])
+        max_x = std.f64.max(max_x, points.x[i])
+        min_y = std.f64.min(min_y, points.y[i])
+        max_y = std.f64.max(max_y, points.y[i])
+        min_z = std.f64.min(min_z, points.z[i])
+        max_z = std.f64.max(max_z, points.z[i])
+    }
+    Aabb3 { min_x, min_y, min_z, max_x, max_y, max_z }
+}
+
+pub service GpuDevice {
+    fn name() -> str
+    fn capabilities() -> GpuCapability
+    fn dispatch_dot_soa(a: SoaVec3, b: SoaVec3, required: GpuCapability) -> Vec<f64> fails { HwError }
+    fn dispatch_aabb_soa(points: SoaVec3, required: GpuCapability) -> Aabb3 fails { HwError }
+}
+
+pub fn check_gpu_capability(available: GpuCapability, required: GpuCapability) -> () fails { HwError } {
+    if !available.contains(required) {
+        fail .GpuUnavailable { required, available }
+    }
+}
+
+pub layer CpuFallbackDevice(caps: GpuCapability): GpuDevice {
+    fn name() -> str {
+        "cpu-fallback"
+    }
+
+    fn capabilities() -> GpuCapability {
+        caps
+    }
+
+    fn dispatch_dot_soa(a: SoaVec3, b: SoaVec3, required: GpuCapability) -> Vec<f64> fails { HwError } {
+        check_gpu_capability(caps, required)?
+        dot_soa(a, b)?
+    }
+
+    fn dispatch_aabb_soa(points: SoaVec3, required: GpuCapability) -> Aabb3 fails { HwError } {
+        check_gpu_capability(caps, required)?
+        aabb_min_max_soa(points)?
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub struct DeterministicPool {
+    pub max_workers: u64,
+    pub min_batch_len: u64,
+}
+
+pub fn deterministic_pool_new(max_workers: u64) -> DeterministicPool {
+    let w = if max_workers == 0 { 1 } else { max_workers }
+    DeterministicPool { max_workers: w, min_batch_len: DEFAULT_MIN_BATCH_LEN }
+}
+
+pub fn deterministic_pool_from_profile(profile: HwProfile) -> DeterministicPool {
+    deterministic_pool_new(profile.logical_cores)
+}
+
+pub fn DeterministicPool.with_min_batch_len(p: DeterministicPool, min_len: u64) -> DeterministicPool {
+    let m = if min_len == 0 { 1 } else { min_len }
+    DeterministicPool { max_workers: p.max_workers, min_batch_len: m }
+}

@@ -1,0 +1,100 @@
+namespace arc_sdk
+
+priv fn eng_approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "validates sdk knob bounds and finite values" {
+    assert sdk_knob_valid(SdkKnob { from: 2000.0, to: 12000.0, at: 6000.0 })
+    assert sdk_knob_valid(SdkKnob { from: 0.0, to: 10.0, at: 0.0 })
+    assert sdk_knob_valid(SdkKnob { from: 0.0, to: 10.0, at: 10.0 })
+
+    assert !sdk_knob_valid(SdkKnob { from: 10.0, to: 10.0, at: 10.0 })
+    assert !sdk_knob_valid(SdkKnob { from: 9000.0, to: 3000.0, at: 6000.0 })
+    assert !sdk_knob_valid(SdkKnob { from: 2000.0, to: 12000.0, at: 1500.0 })
+    assert !sdk_knob_valid(SdkKnob { from: 2000.0, to: 12000.0, at: 13000.0 })
+    let nan = 0.0 / 0.0
+    assert !sdk_knob_valid(SdkKnob { from: 0.0, to: 10.0, at: nan })
+    assert !sdk_knob_valid(SdkKnob { from: -1.0 / 0.0, to: 10.0, at: 5.0 })
+}
+
+test "evaluates sdk power rule limits" {
+    assert sdk_power_rule_passes(258.0, 1.0, 2.0, 750.0)
+    assert sdk_power_rule_passes(258.0, 10000.0 / 6000.0, 2.0, 750.0)
+    assert !sdk_power_rule_passes(258.0, 10400.0 / 6000.0, 2.0, 750.0)
+    assert sdk_power_rule_passes(100.0, 0.0, 2.0, 50.0)
+    assert sdk_power_rule_passes(250.0, 1.0, 3.0, 250.0)
+    assert !sdk_power_rule_passes(258.0, -1.0, 2.0, 750.0)
+    assert !sdk_power_rule_passes(258.0, 1.0, 2.0, 0.0)
+    assert !sdk_power_rule_passes(258.0, 1.0, 2.0, -10.0)
+    assert !sdk_power_rule_passes(0.0 / 0.0, 1.0, 2.0, 750.0)
+    assert !sdk_power_rule_passes(100.0, 10.0, 400.0, 1e100)
+}
+
+test "computes sdk stackup cpk with centered and shifted means" {
+    let sigma = std.f64.sqrt(3.0) * 0.1 / 3.0
+    let centered = sdk_stackup_cpk(0.24, sigma, 0.0)
+    assert centered > 1.38 && centered < 1.39
+
+    let shifted_pos = sdk_stackup_cpk(0.24, sigma, 0.12)
+    let shifted_neg = sdk_stackup_cpk(0.24, sigma, -0.12)
+    assert eng_approx_eq(shifted_pos, shifted_neg, 1e-12)
+    assert shifted_pos < centered
+    assert eng_approx_eq(shifted_pos, 0.5 * centered, 1e-12)
+
+    let outside = sdk_stackup_cpk(0.10, 0.05, 0.25)
+    assert outside < 0.0
+
+    assert sdk_stackup_cpk(0.24, 0.0, 0.0) == 0.0
+    assert sdk_stackup_cpk(0.24, -0.05, 0.0) == 0.0
+    assert sdk_stackup_cpk(-0.10, 0.05, 0.0) == 0.0
+    assert sdk_stackup_cpk(0.0 / 0.0, 0.05, 0.0) == 0.0
+}
+
+test "snaps positive values to ISO 3 Renard R10 series" {
+    assert eng_approx_eq(sdk_renard_r10_snap(19.6), 20.0, 1e-12)
+    assert eng_approx_eq(sdk_renard_r10_snap(3.1), 3.15, 1e-12)
+    assert eng_approx_eq(sdk_renard_r10_snap(0.062), 0.063, 1e-12)
+    assert eng_approx_eq(sdk_renard_r10_snap(9.5), 10.0, 1e-12)
+    assert eng_approx_eq(sdk_renard_r10_snap(1.0), 1.0, 1e-12)
+    assert eng_approx_eq(sdk_renard_r10_snap(120.0), 125.0, 1e-12)
+    assert eng_approx_eq(sdk_renard_r10_snap(0.0049), 0.005, 1e-12)
+
+    assert sdk_renard_r10_snap(0.0) == 0.0
+    assert sdk_renard_r10_snap(-5.0) == 0.0
+    assert sdk_renard_r10_snap(0.0 / 0.0) == 0.0
+    assert sdk_renard_r10_snap(1.0 / 0.0) == 0.0
+}
+
+test "checks sdk thread engagement and bearing thermal expansion" {
+    assert sdk_thread_engagement_ok(10.0, 22.0, 2.0)
+    assert sdk_thread_engagement_ok(10.0, 20.0, 2.0)
+    assert !sdk_thread_engagement_ok(10.0, 19.5, 2.0)
+    assert sdk_thread_engagement_ok(8.0, 8.0, 1.0)
+    assert !sdk_thread_engagement_ok(0.0, 10.0, 1.0)
+    assert !sdk_thread_engagement_ok(10.0, 0.0, 1.0)
+    assert !sdk_thread_engagement_ok(10.0, 20.0, 0.0)
+    assert !sdk_thread_engagement_ok(10.0, 0.0 / 0.0, 1.0)
+
+    let cte_diff = 23.0e-6 - 11.5e-6
+    assert sdk_bearing_thermal_ok(0.45, cte_diff, 45.0, 0.0005)
+    assert sdk_bearing_thermal_ok(0.45, -cte_diff, 45.0, 0.0005)
+    assert sdk_bearing_thermal_ok(0.45, cte_diff, -45.0, 0.0005)
+    assert !sdk_bearing_thermal_ok(0.45, cte_diff, 45.0, 0.0001)
+    assert sdk_bearing_thermal_ok(0.45, 0.0, 45.0, 0.0)
+    assert !sdk_bearing_thermal_ok(0.0, cte_diff, 45.0, 0.0005)
+    assert !sdk_bearing_thermal_ok(0.45, cte_diff, 45.0, -0.0001)
+    assert !sdk_bearing_thermal_ok(0.45, 0.0 / 0.0, 45.0, 0.0005)
+}
+
+test "checks sdk section view exemption threshold" {
+    assert sdk_section_exempt(true, 0.0)
+    assert sdk_section_exempt(true, 0.69)
+    assert sdk_section_exempt(true, -0.69)
+    assert !sdk_section_exempt(true, 0.7)
+    assert !sdk_section_exempt(true, -0.7)
+    assert !sdk_section_exempt(true, 1.0)
+    assert !sdk_section_exempt(false, 0.0)
+    assert !sdk_section_exempt(true, 0.0 / 0.0)
+    assert !sdk_section_exempt(true, 1.0 / 0.0)
+}

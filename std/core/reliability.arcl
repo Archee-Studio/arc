@@ -1,0 +1,89 @@
+arcl 0.1.0
+
+/// Steady-state inherent availability from mean time between failures and mean time to repair: A = MTBF / (MTBF + MTTR).
+pub fn system_availability(mtbf: Time, mttr: Time) -> Ratio
+  requires mtbf > 0 s && mttr >= 0 s, "MTBF must be positive and MTTR non-negative"
+  ensures result > 0 && result <= 1 {
+    mtbf / (mtbf + mttr)
+}
+
+/// Constant-failure-rate exponential survival probability over mission time t: R(t) = exp(-t / MTBF).
+pub fn exponential_reliability(mission_time: Time, mtbf: Time) -> Ratio
+  requires mission_time >= 0 s && mtbf > 0 s, "mission time must be non-negative and MTBF positive"
+  ensures result >= 0 && result <= 1 {
+    exp(-(mission_time / mtbf))
+}
+
+/// Two-parameter Weibull survival probability: R(t) = exp(-(t / eta)^beta).
+pub fn weibull_reliability(t: Time, scale_eta: Time, shape_beta: Ratio) -> Ratio
+  requires t >= 0 s && scale_eta > 0 s && shape_beta > 0, "time must be non-negative and Weibull parameters positive"
+  ensures result >= 0 && result <= 1 {
+    exp(-((t / scale_eta) ^ shape_beta))
+}
+
+/// Reliability of two statistically independent subsystems connected in series: R_s = R_1 * R_2.
+pub fn series_reliability_2(r1: Ratio, r2: Ratio) -> Ratio
+  requires r1 >= 0 && r1 <= 1 && r2 >= 0 && r2 <= 1, "subsystem reliabilities must lie in [0, 1]"
+  ensures result >= 0 && result <= 1 {
+    r1 * r2
+}
+
+/// Reliability of two statistically independent subsystems connected in active parallel: R_p = 1 - (1 - R_1) * (1 - R_2).
+pub fn parallel_reliability_2(r1: Ratio, r2: Ratio) -> Ratio
+  requires r1 >= 0 && r1 <= 1 && r2 >= 0 && r2 <= 1, "subsystem reliabilities must lie in [0, 1]"
+  ensures result >= 0 && result <= 1 {
+    1 - (1 - r1) * (1 - r2)
+}
+
+/// Palmgren-Miner cumulative fatigue damage fraction across two load blocks: D = n1/N1 + n2/N2.
+pub fn miner_damage_2(n1: Count, life1: Count, n2: Count, life2: Count) -> Ratio
+  requires life1 >= 1 && life2 >= 1, "fatigue cycle lives must be at least 1"
+  ensures result >= 0 {
+    (n1 / life1) + (n2 / life2)
+}
+
+/// System reliability and availability target with derived inherent availability and exponential mission survival.
+pub part ReliabilityTarget(
+    mtbf: Time = 10000 h,
+    mttr: Time = 2 h,
+    mission_time: Time = 1000 h,
+    min_reliability: Ratio = 0.9,
+) {
+    availability: Ratio = system_availability(mtbf, mttr)
+    mission_reliability: Ratio = exponential_reliability(mission_time, mtbf)
+    invariant mtbf > 0 s, "MTBF must be positive"
+    invariant mttr >= 0 s, "MTTR must be non-negative"
+    invariant mission_time >= 0 s, "mission time must be non-negative"
+    invariant min_reliability > 0 && min_reliability <= 1, "minimum reliability must lie in (0, 1]"
+    invariant availability > 0 && availability <= 1, "inherent availability must lie in (0, 1]"
+    invariant mission_reliability >= min_reliability, "mission reliability must meet minimum target"
+}
+
+/// Fatigue damage guard requiring non-negative cumulative damage within a positive allowable limit.
+pub invariant miner_damage_ok(damage: Ratio, limit: Ratio) {
+    damage >= 0 && limit > 0 && damage <= limit
+}
+
+test "reliability target, availability, exponential, Weibull, network, and Miner damage laws" {
+    let target = ReliabilityTarget(
+        mtbf: 10000 h,
+        mttr: 2 h,
+        mission_time: 1000 h,
+        min_reliability: 0.9,
+    )
+    invariant abs(target.availability - 10000 / 10002) < 1e-9, "availability matches MTBF / (MTBF + MTTR)"
+    invariant abs(target.mission_reliability - exp(-0.1)) < 1e-9, "mission reliability matches exp(-t / MTBF)"
+    invariant target.mission_reliability >= target.min_reliability, "default mission reliability exceeds 0.9"
+    invariant abs(system_availability(99 h, 1 h) - 0.99) < 1e-9, "99 h MTBF and 1 h MTTR yield 0.99 availability"
+    invariant abs(system_availability(500 h, 0 h) - 1) < 1e-9, "zero MTTR yields unit availability"
+    invariant abs(exponential_reliability(0 h, 10000 h) - 1) < 1e-9, "zero mission time gives unit reliability"
+    invariant abs(exponential_reliability(1000 h, 1000 h) - exp(-1)) < 1e-9, "t = MTBF gives reliability exp(-1)"
+    invariant abs(weibull_reliability(0 h, 1000 h, 2) - 1) < 1e-9, "Weibull survival at t = 0 equals 1"
+    invariant abs(weibull_reliability(1000 h, 1000 h, 2.5) - exp(-1)) < 1e-9, "Weibull survival at t = eta equals exp(-1)"
+    invariant abs(weibull_reliability(500 h, 1000 h, 2) - exp(-0.25)) < 1e-9, "Weibull beta = 2 matches exp(-(t/eta)^2)"
+    invariant abs(weibull_reliability(300 h, 1000 h, 1) - exponential_reliability(300 h, 1000 h)) < 1e-9, "Weibull beta = 1 reduces to exponential law"
+    invariant abs(series_reliability_2(0.9, 0.8) - 0.72) < 1e-9, "series reliability equals R1 * R2"
+    invariant abs(parallel_reliability_2(0.9, 0.8) - 0.98) < 1e-9, "parallel reliability equals 1 - (1 - R1) * (1 - R2)"
+    invariant abs(miner_damage_2(500, 1000, 250, 1000) - 0.75) < 1e-9, "Miner cumulative damage sums block ratios"
+    invariant abs(miner_damage_2(0, 1000, 1000, 1000) - 1) < 1e-9, "full single block gives unit Miner damage"
+}

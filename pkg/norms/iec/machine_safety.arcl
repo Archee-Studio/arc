@@ -1,0 +1,108 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum SilLevel {
+    SIL1
+    SIL2
+    SIL3
+}
+
+pub enum StopCategory {
+    Cat0
+    Cat1
+    Cat2
+}
+
+pub enum ControlSupplyMode {
+    AcControl
+    DcControl
+}
+
+pub layer iec_60204_1_std: NormStandard {
+    body = "IEC"
+    code = "60204-1"
+    edition = "2016"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iec_61508_1_std: NormStandard {
+    body = "IEC"
+    code = "61508-1"
+    edition = "2010"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iec_62061_std: NormStandard {
+    body = "IEC"
+    code = "62061"
+    edition = "2021"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn max_control_circuit_voltage(mode: ControlSupplyMode) -> Voltage ensures result >= 220 V { match mode {
+    .AcControl => 277 V
+    .DcControl => 220 V
+} }
+
+pub fn max_pe_bonding_resistance() -> Resistance ensures result == 0.1 Ohm { 0.1 Ohm }
+
+pub fn min_insulation_resistance() -> Resistance ensures result == 1 MOhm { 1 MOhm }
+
+pub fn pe_conductor_min_area(phase_area: Area) -> Area requires phase_area > 0 mm^2, "phase conductor cross-section must be positive" ensures result > 0 mm^2 { if phase_area <= 16 mm^2 { phase_area } else if phase_area <= 35 mm^2 { 16 mm^2 } else { phase_area * 0.5 } }
+
+pub fn sil_pfh_upper_bound(sil: SilLevel) -> Frequency ensures result > 0 Hz { match sil {
+    .SIL1 => 1.0e-5 / (1 h)
+    .SIL2 => 1.0e-6 / (1 h)
+    .SIL3 => 1.0e-7 / (1 h)
+} }
+
+pub fn sil_pfh_lower_bound(sil: SilLevel) -> Frequency ensures result > 0 Hz { match sil {
+    .SIL1 => 1.0e-6 / (1 h)
+    .SIL2 => 1.0e-7 / (1 h)
+    .SIL3 => 1.0e-8 / (1 h)
+} }
+
+pub fn sil_min_diagnostic_coverage(sil: SilLevel) -> Ratio ensures result >= 0.6 { match sil {
+    .SIL1 => 0.60
+    .SIL2 => 0.90
+    .SIL3 => 0.99
+} }
+
+pub fn estop_stop_cat_allowed(cat: StopCategory) -> Bool { match cat {
+    .Cat0 => true
+    .Cat1 => true
+    .Cat2 => false
+} }
+
+pub fn safe_touch_voltage_limit(is_wet: Bool) -> Voltage ensures result >= 25 V { if is_wet { 25 V } else { 50 V } }
+
+pub invariant control_voltage_ac_limit(v_ctrl: Voltage) per "IEC 60204-1:2016#9.1.1" { v_ctrl >= 0 V && v_ctrl <= max_control_circuit_voltage(.AcControl) }
+
+pub invariant control_voltage_dc_limit(v_ctrl: Voltage) per "IEC 60204-1:2016#9.1.1" { v_ctrl >= 0 V && v_ctrl <= max_control_circuit_voltage(.DcControl) }
+
+pub invariant pe_bonding_continuity(r_pe: Resistance) per "IEC 60204-1:2016#18.2.2" { r_pe >= 0 Ohm && r_pe <= max_pe_bonding_resistance() }
+
+pub invariant insulation_resistance_min(r_ins: Resistance) per "IEC 60204-1:2016#18.3" { r_ins >= min_insulation_resistance() }
+
+pub invariant pe_cross_section_ok(pe_area: Area, phase_area: Area) per "IEC 60204-1:2016#5.2" { pe_area >= pe_conductor_min_area(phase_area) }
+
+pub invariant estop_category_valid(cat: StopCategory) per "IEC 60204-1:2016#9.2.3.4.2" { estop_stop_cat_allowed(cat) }
+
+pub invariant sil_pfh_in_band(pfh: Frequency, sil: SilLevel) per "IEC 61508-1:2010#Table-3" { pfh >= sil_pfh_lower_bound(sil) && pfh < sil_pfh_upper_bound(sil) }
+
+pub invariant sil3_pfh_bound(pfh: Frequency) per "IEC 62061:2021#Table-3" { pfh >= 0 Hz && pfh < sil_pfh_upper_bound(.SIL3) }
+
+pub invariant safe_touch_voltage(v_touch: Voltage, is_wet: Bool) per "IEC 60204-1:2016#6.2" { v_touch >= 0 V && v_touch <= safe_touch_voltage_limit(is_wet) }
+
+pub prop higher_sil_stricter_pfh(compare_top: Bool) { if compare_top { sil_pfh_upper_bound(.SIL3) < sil_pfh_upper_bound(.SIL2) } else { sil_pfh_upper_bound(.SIL2) < sil_pfh_upper_bound(.SIL1) } }
+
+pub prop pe_area_positive(phase_area: Area in 1 mm^2..120 mm^2) { pe_conductor_min_area(phase_area) > 0 mm^2 }
+
+pub spec IecMachineSafetySpec per "IEC 60204-1:2016#4.1" {
+    per iec_60204_1_std.clause("4.1")
+    invariant control_v <= 277 V per "IEC 60204-1:2016#9.1.1", "AC control circuit ceiling"
+    invariant pe_resistance <= 0.1 Ohm per "IEC 60204-1:2016#18.2.2", "PE protective bonding resistance"
+    invariant insulation_r >= 1 MOhm per "IEC 60204-1:2016#18.3", "minimum insulation resistance at 500 V DC"
+    invariant pfh_sil3 < 1.0e-7 / (1 h) per "IEC 61508-1:2010#Table-3", "SIL 3 continuous-mode PFH ceiling"
+}

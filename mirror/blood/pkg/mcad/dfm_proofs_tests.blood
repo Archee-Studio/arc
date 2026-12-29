@@ -1,0 +1,55 @@
+namespace arc_mcad_blood
+
+test "blood 0 thread engagement ratios for Steel CastIron and Aluminum" {
+    assert std.f64.abs(min_thread_engagement_ratio(.Steel) - 1.0) < 1e-12
+    assert std.f64.abs(min_thread_engagement_ratio(.CastIron) - 1.5) < 1e-12
+    assert std.f64.abs(min_thread_engagement_ratio(.Aluminum) - 2.0) < 1e-12
+
+    let ok_steel = check_thread_engagement_ratio(ThreadEngagementSpec {
+        nominal_diameter_m: 0.010,
+        pitch_m: 0.0015,
+        engagement_length_m: 0.010,
+        parent_material: .Steel,
+    })?
+    assert ok_steel.sufficient
+
+    let short_al = check_thread_engagement_ratio(ThreadEngagementSpec {
+        nominal_diameter_m: 0.010,
+        pitch_m: 0.0015,
+        engagement_length_m: 0.015,
+        parent_material: .Aluminum,
+    })?
+    assert !short_al.sufficient
+    assert std.f64.abs(short_al.min_engagement_length_m - 0.020) < 1e-12
+}
+
+test "blood 0 dual-fixed bearing differential thermal expansion" {
+    let dl = bearing_differential_thermal_expansion_m(
+        0.5,
+        steel_cte_per_k(),
+        aluminum_cte_per_k(),
+        80.0,
+    )?
+    let expected = 0.5 * (11.5e-6 - 23.0e-6) * 80.0
+    assert std.f64.abs(dl - expected) < 1e-12
+
+    let locked = check_bearing_thermal_expansion(BearingThermalSpec {
+        span_m: 0.5,
+        alpha_shaft_per_k: steel_cte_per_k(),
+        alpha_housing_per_k: aluminum_cte_per_k(),
+        delta_t_k: 80.0,
+        float_clearance_m: 0.0002,
+    })?
+    assert locked.thermal_lockup
+    assert locked.clearance_margin_m < 0.0
+
+    let free = check_bearing_thermal_expansion(BearingThermalSpec {
+        span_m: 0.5,
+        alpha_shaft_per_k: steel_cte_per_k(),
+        alpha_housing_per_k: aluminum_cte_per_k(),
+        delta_t_k: 80.0,
+        float_clearance_m: 0.0006,
+    })?
+    assert !free.thermal_lockup
+    assert free.clearance_margin_m > 0.0
+}

@@ -1,0 +1,279 @@
+arcl 0.1.0
+
+use std.core.ports.{Duct, FluidPhase, PortDirection}
+
+pub enum FlangeDN {
+    DN25
+    DN40
+    DN50
+    DN65
+    DN80
+    DN100
+    DN150
+    DN200
+}
+
+pub enum FlangePN {
+    PN10
+    PN16
+    PN25
+    PN40
+}
+
+pub port FlangeFace {
+    direction: PortDirection = .Bidirectional
+    pcd: Length = 125 mm
+    bolt_count: Count = 4
+    bolt_dia: Length = 16 mm
+    rated_pressure: Pressure = 16 bar
+}
+
+pub fn flange_dn_mm(dn: FlangeDN) -> Length ensures result >= 25 mm && result <= 200 mm { match dn {
+    .DN25 => 25 mm
+    .DN40 => 40 mm
+    .DN50 => 50 mm
+    .DN65 => 65 mm
+    .DN80 => 80 mm
+    .DN100 => 100 mm
+    .DN150 => 150 mm
+    .DN200 => 200 mm
+} }
+
+pub fn flange_pn_pressure(pn: FlangePN) -> Pressure ensures result >= 10 bar && result <= 40 bar { match pn {
+    .PN10 => 10 bar
+    .PN16 => 16 bar
+    .PN25 => 25 bar
+    .PN40 => 40 bar
+} }
+
+pub fn flange_raised_face_od(dn: FlangeDN) -> Length ensures result >= 68 mm && result <= 268 mm { match dn {
+    .DN25 => 68 mm
+    .DN40 => 88 mm
+    .DN50 => 102 mm
+    .DN65 => 122 mm
+    .DN80 => 138 mm
+    .DN100 => 158 mm
+    .DN150 => 212 mm
+    .DN200 => 268 mm
+} }
+
+pub fn flange_od(dn: FlangeDN, pn: FlangePN) -> Length ensures result >= 115 mm && result <= 375 mm { match pn {
+    .PN10 => match dn {
+        .DN25 => 115 mm
+        .DN40 => 150 mm
+        .DN50 => 165 mm
+        .DN65 => 185 mm
+        .DN80 => 200 mm
+        .DN100 => 220 mm
+        .DN150 => 285 mm
+        .DN200 => 340 mm
+    }
+    .PN16 => match dn {
+        .DN25 => 115 mm
+        .DN40 => 150 mm
+        .DN50 => 165 mm
+        .DN65 => 185 mm
+        .DN80 => 200 mm
+        .DN100 => 220 mm
+        .DN150 => 285 mm
+        .DN200 => 340 mm
+    }
+    .PN25 => match dn {
+        .DN25 => 115 mm
+        .DN40 => 150 mm
+        .DN50 => 165 mm
+        .DN65 => 185 mm
+        .DN80 => 200 mm
+        .DN100 => 235 mm
+        .DN150 => 300 mm
+        .DN200 => 360 mm
+    }
+    .PN40 => match dn {
+        .DN25 => 115 mm
+        .DN40 => 150 mm
+        .DN50 => 165 mm
+        .DN65 => 185 mm
+        .DN80 => 200 mm
+        .DN100 => 235 mm
+        .DN150 => 300 mm
+        .DN200 => 375 mm
+    }
+} }
+
+pub fn flange_pcd(dn: FlangeDN, pn: FlangePN) -> Length ensures result >= 85 mm && result <= 320 mm { match pn {
+    .PN10 => match dn {
+        .DN25 => 85 mm
+        .DN40 => 110 mm
+        .DN50 => 125 mm
+        .DN65 => 145 mm
+        .DN80 => 160 mm
+        .DN100 => 180 mm
+        .DN150 => 240 mm
+        .DN200 => 295 mm
+    }
+    .PN16 => match dn {
+        .DN25 => 85 mm
+        .DN40 => 110 mm
+        .DN50 => 125 mm
+        .DN65 => 145 mm
+        .DN80 => 160 mm
+        .DN100 => 180 mm
+        .DN150 => 240 mm
+        .DN200 => 295 mm
+    }
+    .PN25 => match dn {
+        .DN25 => 85 mm
+        .DN40 => 110 mm
+        .DN50 => 125 mm
+        .DN65 => 145 mm
+        .DN80 => 160 mm
+        .DN100 => 190 mm
+        .DN150 => 250 mm
+        .DN200 => 310 mm
+    }
+    .PN40 => match dn {
+        .DN25 => 85 mm
+        .DN40 => 110 mm
+        .DN50 => 125 mm
+        .DN65 => 145 mm
+        .DN80 => 160 mm
+        .DN100 => 190 mm
+        .DN150 => 250 mm
+        .DN200 => 320 mm
+    }
+} }
+
+pub fn flange_bolt_count(dn: FlangeDN, pn: FlangePN) -> Count ensures result >= 4 && result <= 12 { match pn {
+    .PN10 => match dn {
+        .DN25 => 4
+        .DN40 => 4
+        .DN50 => 4
+        .DN65 => 8
+        .DN80 => 8
+        .DN100 => 8
+        .DN150 => 8
+        .DN200 => 8
+    }
+    .PN16 => match dn {
+        .DN25 => 4
+        .DN40 => 4
+        .DN50 => 4
+        .DN65 => 8
+        .DN80 => 8
+        .DN100 => 8
+        .DN150 => 8
+        .DN200 => 12
+    }
+    .PN25 => match dn {
+        .DN25 => 4
+        .DN40 => 4
+        .DN50 => 4
+        .DN65 => 8
+        .DN80 => 8
+        .DN100 => 8
+        .DN150 => 8
+        .DN200 => 12
+    }
+    .PN40 => match dn {
+        .DN25 => 4
+        .DN40 => 4
+        .DN50 => 4
+        .DN65 => 8
+        .DN80 => 8
+        .DN100 => 8
+        .DN150 => 8
+        .DN200 => 12
+    }
+} }
+
+pub fn flange_bolt_dia(dn: FlangeDN, pn: FlangePN) -> Length ensures result >= 12 mm && result <= 27 mm { match pn {
+    .PN10 => match dn {
+        .DN25 => 12 mm
+        .DN40 => 16 mm
+        .DN50 => 16 mm
+        .DN65 => 16 mm
+        .DN80 => 16 mm
+        .DN100 => 16 mm
+        .DN150 => 20 mm
+        .DN200 => 20 mm
+    }
+    .PN16 => match dn {
+        .DN25 => 12 mm
+        .DN40 => 16 mm
+        .DN50 => 16 mm
+        .DN65 => 16 mm
+        .DN80 => 16 mm
+        .DN100 => 16 mm
+        .DN150 => 20 mm
+        .DN200 => 20 mm
+    }
+    .PN25 => match dn {
+        .DN25 => 12 mm
+        .DN40 => 16 mm
+        .DN50 => 16 mm
+        .DN65 => 16 mm
+        .DN80 => 16 mm
+        .DN100 => 20 mm
+        .DN150 => 24 mm
+        .DN200 => 24 mm
+    }
+    .PN40 => match dn {
+        .DN25 => 12 mm
+        .DN40 => 16 mm
+        .DN50 => 16 mm
+        .DN65 => 16 mm
+        .DN80 => 16 mm
+        .DN100 => 20 mm
+        .DN150 => 24 mm
+        .DN200 => 27 mm
+    }
+} }
+
+pub fn flange_gasket_area(dn: FlangeDN) -> Area ensures result > 0 mm^2 {
+    let id: Length = flange_dn_mm(dn)
+    let od: Length = flange_raised_face_od(dn)
+    0.25 * pi * (od ^ 2 - id ^ 2)
+}
+
+pub fn flange_hydro_thrust(dn: FlangeDN, test_pressure: Pressure) -> Force requires test_pressure >= 0 bar, "non-negative hydro-test pressure" ensures result >= 0 N {
+    let od: Length = flange_raised_face_od(dn)
+    0.25 * pi * (od ^ 2) * test_pressure
+}
+
+pub fn flange_gasket_seating_stress(dn: FlangeDN, total_clamp: Force) -> Stress requires total_clamp >= 0 N, "non-negative bolt clamp force" ensures result >= 0 MPa { total_clamp / flange_gasket_area(dn) }
+
+pub fn flange_residual_gasket_stress(dn: FlangeDN, total_clamp: Force, test_pressure: Pressure) -> Stress requires total_clamp >= 0 N && test_pressure >= 0 bar, "non-negative clamp force and test pressure" { (total_clamp - flange_hydro_thrust(dn, test_pressure)) / flange_gasket_area(dn) }
+
+pub part PipeFlange(dn: FlangeDN = .DN80 per "ISO 7005-1:2011#5", pn: FlangePN = .PN16 per "ISO 7005-1:2011#5", work_pressure: Pressure = 12 bar given "operating line pressure", bolt_preload_each: Force = 28 kN given "preload per flange bolt", min_seating_stress: Stress = 12 MPa per "ISO 7005-1:2011#5", hydro_factor: Ratio = 1.5 per "ISO 7005-1:2011#5") requires work_pressure > 0 bar && bolt_preload_each > 0 N && hydro_factor >= 1.5, "positive operating pressure, preload, and hydro factor" {
+    let bore: Length = flange_dn_mm(dn)
+    let p_rated: Pressure = flange_pn_pressure(pn)
+    let od: Length = flange_od(dn, pn)
+    let pcd: Length = flange_pcd(dn, pn)
+    let rf_od: Length = flange_raised_face_od(dn)
+    let n_bolts: Count = flange_bolt_count(dn, pn)
+    let d_bolt: Length = flange_bolt_dia(dn, pn)
+    let total_clamp: Force = n_bolts * bolt_preload_each
+    let p_test: Pressure = work_pressure * hydro_factor
+    let sigma_seat: Stress = flange_gasket_seating_stress(dn, total_clamp)
+    let sigma_res: Stress = flange_residual_gasket_stress(dn, total_clamp, p_test)
+    port pipe_duct: Duct(work_pressure, 0 kg/s, 293.15 K, 998 kg/m3, bore, .Liquid, .Bidirectional)
+    port face: FlangeFace(.Bidirectional, pcd, n_bolts, d_bolt, p_rated)
+    invariant od > pcd && pcd > rf_od && rf_od > bore per "ISO 7005-1:2011#5", "flange diameters strictly ordered"
+    invariant work_pressure <= p_rated && p_test <= hydro_factor * p_rated per "ISO 7005-1:2011#5", "operating and hydro-test pressure stay within PN rating"
+    invariant sigma_seat >= min_seating_stress per "ISO 7005-1:2011#5", "gasket seating stress meets minimum sealing floor"
+    invariant sigma_res >= 2 MPa per "ISO 7005-1:2011#5", "residual gasket stress remains positive under hydro-test"
+}
+
+pub invariant flange_envelope_ordered(dn: FlangeDN, pn: FlangePN) per "ISO 7005-1:2011#5" { flange_od(dn, pn) > flange_pcd(dn, pn) && flange_pcd(dn, pn) > flange_raised_face_od(dn) && flange_raised_face_od(dn) > flange_dn_mm(dn) }
+
+pub prop flange_gasket_area_positive(dn: FlangeDN) per "ISO 7005-1:2011#5" { flange_gasket_area(dn) > 0 mm^2 }
+
+test "ISO 7005-1 DN80 PN16 flange geometry, gasket seating, and hydro margin" {
+    let f = PipeFlange(dn: .DN80, pn: .PN16, work_pressure: 12 bar, bolt_preload_each: 28 kN, min_seating_stress: 12 MPa, hydro_factor: 1.5)
+    let g_area = flange_gasket_area(f.dn)
+    let f_hydro = flange_hydro_thrust(f.dn, 18 bar)
+    invariant flange_od(f.dn, f.pn) == 200 mm && flange_pcd(f.dn, f.pn) == 160 mm, "DN80 PN16 OD/PCD exact"
+    invariant flange_bolt_count(f.dn, f.pn) == 8 && flange_bolt_dia(f.dn, f.pn) == 16 mm, "DN80 PN16 has 8xM16 bolts"
+    invariant abs(g_area - 9930.574378 mm^2) < 0.000001 mm^2, "DN80 raised-face gasket area exact"
+    invariant abs(f_hydro - 26.922821 kN) < 0.000001 kN, "hydro-test thrust at 18 bar exact"
+}

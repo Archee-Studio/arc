@@ -1,0 +1,187 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum Tcvn1691JointType {
+    Butt
+    Tee
+    Corner
+    Lap
+}
+
+pub enum TcvnWeldAcceptClass {
+    ClassI
+    ClassII
+    ClassIII
+}
+
+pub enum TcvnCastAlloy {
+    GrayCastIron
+    CarbonSteel
+    TinBronze
+    AluminumAlloy
+}
+
+pub enum TcvnDraftSurface {
+    ExternalWall
+    InternalPocket
+}
+
+pub enum TcvnMachiningClass {
+    Precision
+    Normal
+    Rough
+}
+
+pub layer tcvn_1691_1975: NormStandard {
+    body = "TCVN"
+    code = "1691"
+    edition = "1975"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer tcvn_5053_1990: NormStandard {
+    body = "TCVN"
+    code = "5053"
+    edition = "1990"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer tcvn_6700_1_2000: NormStandard {
+    body = "TCVN"
+    code = "6700-1"
+    edition = "2000"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer tcvn_1656_1975: NormStandard {
+    body = "TCVN"
+    code = "1656"
+    edition = "1975"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer tcvn_3859_1984: NormStandard {
+    body = "TCVN"
+    code = "3859"
+    edition = "1984"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn tcvn_1691_fillet_leg_min(t_max: Length) -> Length requires t_max > 0 mm && t_max <= 100 mm, "TCVN 1691 plate thickness range" ensures result >= 3 mm && result <= 12 mm { if t_max <= 4 mm { 3 mm } else if t_max <= 10 mm { 4 mm } else if t_max <= 16 mm { 5 mm } else if t_max <= 22 mm { 6 mm } else if t_max <= 32 mm { 8 mm } else if t_max <= 50 mm { 10 mm } else { 12 mm } }
+
+pub fn tcvn_1691_fillet_leg_max(t_min: Length) -> Length requires t_min > 0 mm && t_min <= 100 mm, "TCVN 1691 thinner plate range" ensures result > 0 mm { 1.2 * t_min }
+
+pub fn tcvn_1691_effective_throat(leg_h: Length) -> Length requires leg_h >= 3 mm, "minimum fillet leg size 3 mm" ensures result > 0 mm { 0.7 * leg_h }
+
+pub fn tcvn_1691_joint_efficiency(joint: Tcvn1691JointType) -> Ratio ensures result >= 0.75 && result <= 1.0 { match joint {
+    .Butt => 1.0
+    .Tee => 0.85
+    .Corner => 0.8
+    .Lap => 0.75
+} }
+
+pub fn tcvn_1691_overlap_length_min(t_min: Length) -> Length requires t_min > 0 mm && t_min <= 60 mm, "lap joint thinner plate range" ensures result >= 25 mm { max(5.0 * t_min, 25 mm) }
+
+pub fn tcvn_1691_butt_root_gap_min(t_plate: Length) -> Length requires t_plate >= 2 mm && t_plate <= 60 mm, "butt joint plate thickness range" ensures result >= 1.0 mm && result <= 3.0 mm { if t_plate <= 6 mm { 1.0 mm } else if t_plate <= 16 mm { 2.0 mm } else { 3.0 mm } }
+
+pub fn tcvn_1691_butt_root_gap_max(t_plate: Length) -> Length requires t_plate >= 2 mm && t_plate <= 60 mm, "butt joint plate thickness range" ensures result >= 2.0 mm && result <= 4.0 mm { if t_plate <= 6 mm { 2.0 mm } else if t_plate <= 16 mm { 3.0 mm } else { 4.0 mm } }
+
+pub fn tcvn_1691_intermittent_pitch_max(t_min: Length, compressed: Bool) -> Length requires t_min > 0 mm && t_min <= 50 mm, "intermittent weld plate range" ensures result > 0 mm && result <= 300 mm { if compressed { min(12.0 * t_min, 200 mm) } else { min(16.0 * t_min, 300 mm) } }
+
+pub fn tcvn_5053_undercut_depth_max(t_plate: Length, cls: TcvnWeldAcceptClass) -> Length requires t_plate >= 2 mm && t_plate <= 80 mm, "weld inspection plate thickness range" ensures result > 0 mm && result <= 1.5 mm { match cls {
+    .ClassI => min(0.05 * t_plate, 0.5 mm)
+    .ClassII => min(0.1 * t_plate, 1.0 mm)
+    .ClassIII => min(0.15 * t_plate, 1.5 mm)
+} }
+
+pub fn tcvn_5053_porosity_area_ratio_max(cls: TcvnWeldAcceptClass) -> Ratio ensures result >= 0.01 && result <= 0.04 { match cls {
+    .ClassI => 0.01
+    .ClassII => 0.02
+    .ClassIII => 0.04
+} }
+
+pub fn tcvn_5053_reinforcement_cap_max(cls: TcvnWeldAcceptClass) -> Length ensures result >= 1.5 mm && result <= 3.5 mm { match cls {
+    .ClassI => 1.5 mm
+    .ClassII => 2.5 mm
+    .ClassIII => 3.5 mm
+} }
+
+pub fn tcvn_5053_misalignment_max(t_plate: Length, cls: TcvnWeldAcceptClass) -> Length requires t_plate >= 2 mm && t_plate <= 80 mm, "weld alignment plate thickness range" ensures result > 0 mm && result <= 3.0 mm { match cls {
+    .ClassI => min(0.1 * t_plate, 1.0 mm)
+    .ClassII => min(0.15 * t_plate, 2.0 mm)
+    .ClassIII => min(0.2 * t_plate, 3.0 mm)
+} }
+
+pub fn tcvn_6700_ndt_coverage_min(cls: TcvnWeldAcceptClass) -> Ratio ensures result >= 0.2 && result <= 1.0 { match cls {
+    .ClassI => 1.0
+    .ClassII => 0.5
+    .ClassIII => 0.2
+} }
+
+pub fn tcvn_1656_shrinkage_ratio(alloy: TcvnCastAlloy) -> Ratio ensures result >= 0.01 && result <= 0.02 { match alloy {
+    .GrayCastIron => 0.01
+    .CarbonSteel => 0.02
+    .TinBronze => 0.015
+    .AluminumAlloy => 0.012
+} }
+
+pub fn tcvn_1656_pattern_dimension(nominal: Length, alloy: TcvnCastAlloy) -> Length requires nominal > 0 mm, "nominal casting dimension must be positive" ensures result > nominal { nominal * (1.0 + tcvn_1656_shrinkage_ratio(alloy)) }
+
+pub fn tcvn_3859_machining_stock(nominal: Length, cls: TcvnMachiningClass) -> Length requires nominal > 0 mm && nominal <= 4000 mm, "casting nominal dimension range" ensures result >= 1.875 mm {
+    let base = if nominal <= 100 mm { 2.5 mm } else if nominal <= 500 mm { 4.0 mm } else if nominal <= 1250 mm { 5.5 mm } else { 7.0 mm }
+    match cls {
+        .Precision => 0.75 * base
+        .Normal => base
+        .Rough => 1.25 * base
+    }
+}
+
+pub fn tcvn_3859_min_wall_thickness(span: Length, alloy: TcvnCastAlloy) -> Length requires span > 0 mm && span <= 3000 mm, "casting span range" ensures result >= 6 mm && result <= 14 mm {
+    let base = if span <= 200 mm { 6 mm } else if span <= 500 mm { 8 mm } else if span <= 1000 mm { 10 mm } else { 12 mm }
+    match alloy {
+        .GrayCastIron => base
+        .CarbonSteel => base + 2 mm
+        .TinBronze => base
+        .AluminumAlloy => base
+    }
+}
+
+pub fn tcvn_1656_draft_angle(wall_height: Length, surface: TcvnDraftSurface) -> Angle requires wall_height > 0 mm && wall_height <= 1000 mm, "pattern wall height range" ensures result >= 1 deg && result <= 7 deg { match surface {
+    .ExternalWall => if wall_height <= 20 mm { 3 deg } else if wall_height <= 50 mm { 2 deg } else if wall_height <= 100 mm { 1.5 deg } else { 1 deg }
+    .InternalPocket => if wall_height <= 20 mm { 7 deg } else if wall_height <= 50 mm { 5 deg } else if wall_height <= 100 mm { 3.5 deg } else { 2 deg }
+} }
+
+pub invariant tcvn_1691_fillet_leg_range(leg_h: Length, t_min: Length, t_max: Length) per tcvn_1691_1975.clause("3.2") { leg_h >= tcvn_1691_fillet_leg_min(t_max) && leg_h <= tcvn_1691_fillet_leg_max(t_min) }
+
+pub invariant tcvn_1691_overlap_ok(overlap: Length, t_min: Length) per tcvn_1691_1975.clause("4.1") { overlap >= tcvn_1691_overlap_length_min(t_min) }
+
+pub invariant tcvn_1691_butt_gap_ok(gap: Length, t_plate: Length) per tcvn_1691_1975.clause("2.4") { gap >= tcvn_1691_butt_root_gap_min(t_plate) && gap <= tcvn_1691_butt_root_gap_max(t_plate) }
+
+pub invariant tcvn_5053_undercut_ok(depth: Length, t_plate: Length, cls: TcvnWeldAcceptClass) per tcvn_5053_1990.clause("3.1") { depth >= 0 mm && depth <= tcvn_5053_undercut_depth_max(t_plate, cls) }
+
+pub invariant tcvn_5053_porosity_ok(porosity_ratio: Ratio, cls: TcvnWeldAcceptClass) per tcvn_5053_1990.clause("3.3") { porosity_ratio >= 0 && porosity_ratio <= tcvn_5053_porosity_area_ratio_max(cls) }
+
+pub invariant tcvn_5053_cap_height_ok(cap_h: Length, cls: TcvnWeldAcceptClass) per tcvn_5053_1990.clause("3.4") { cap_h >= 0 mm && cap_h <= tcvn_5053_reinforcement_cap_max(cls) }
+
+pub invariant tcvn_6700_ndt_ratio_ok(coverage: Ratio, cls: TcvnWeldAcceptClass) per tcvn_6700_1_2000.clause("5.1") { coverage >= tcvn_6700_ndt_coverage_min(cls) && coverage <= 1.0 }
+
+pub invariant tcvn_1656_pattern_allowance_ok(pattern_dim: Length, nominal: Length, alloy: TcvnCastAlloy) per tcvn_1656_1975.clause("2.1") { pattern_dim >= tcvn_1656_pattern_dimension(nominal, alloy) }
+
+pub invariant tcvn_3859_wall_thickness_ok(wall_t: Length, span: Length, alloy: TcvnCastAlloy) per tcvn_3859_1984.clause("4.2") { wall_t >= tcvn_3859_min_wall_thickness(span, alloy) }
+
+pub invariant tcvn_1656_draft_angle_ok(draft: Angle, wall_height: Length, surface: TcvnDraftSurface) per tcvn_1656_1975.clause("3.1") { draft >= tcvn_1656_draft_angle(wall_height, surface) && draft <= 7 deg }
+
+pub prop tcvn_1691_throat_below_leg(leg_h: Length in 3 mm..25 mm) per tcvn_1691_1975.clause("3.2") { tcvn_1691_effective_throat(leg_h) < leg_h }
+
+pub prop tcvn_1656_steel_shrinks_more_than_iron(nominal: Length in 10 mm..1000 mm) per tcvn_1656_1975.clause("2.1") { tcvn_1656_pattern_dimension(nominal, .CarbonSteel) > tcvn_1656_pattern_dimension(nominal, .GrayCastIron) }
+
+pub spec TcvnWeldsAndCastingsSpec per tcvn_1691_1975.clause("3.2") {
+    per tcvn_1691_1975.clause("3.2")
+    invariant fillet_leg >= 3 mm per tcvn_1691_1975.clause("3.2"), "minimum fillet weld leg"
+    invariant overlap_len >= 25 mm per tcvn_1691_1975.clause("4.1"), "minimum lap joint overlap"
+    invariant undercut_depth <= 1.5 mm per tcvn_5053_1990.clause("3.1"), "maximum weld undercut depth"
+    invariant porosity_ratio <= 0.04 per tcvn_5053_1990.clause("3.3"), "maximum weld porosity area ratio"
+    invariant cast_wall >= 6 mm per tcvn_3859_1984.clause("4.2"), "minimum casting wall thickness"
+    invariant draft_angle >= 1 deg && draft_angle <= 7 deg per tcvn_1656_1975.clause("3.1"), "pattern draft angle band"
+}

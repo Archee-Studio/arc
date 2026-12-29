@@ -1,0 +1,206 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum IsoWeldQuality {
+    LevelB
+    LevelC
+    LevelD
+}
+
+pub enum IsoJointSurface {
+    AsRolled
+    Machined
+    DrySteel
+    OiledSteel
+    Galvanized
+}
+
+pub enum IsoWasherSize {
+    WM4
+    WM5
+    WM6
+    WM8
+    WM10
+    WM12
+    WM16
+    WM20
+    WM24
+    WM30
+}
+
+pub layer iso_5817_2023: NormStandard {
+    body = "ISO"
+    code = "5817"
+    edition = "2023"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_2553_2019: NormStandard {
+    body = "ISO"
+    code = "2553"
+    edition = "2019"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_16047_2005: NormStandard {
+    body = "ISO"
+    code = "16047"
+    edition = "2005"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_7089_2000: NormStandard {
+    body = "ISO"
+    code = "7089"
+    edition = "2000"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn iso_5817_max_undercut(level: IsoWeldQuality, thickness: Length) -> Length requires thickness >= 0.5 mm && thickness <= 200 mm, "ISO 5817 plate thickness range" ensures result > 0 mm { match level {
+    .LevelB => min(0.5 mm, 0.05 * thickness)
+    .LevelC => min(0.5 mm, 0.10 * thickness)
+    .LevelD => min(1.0 mm, 0.20 * thickness)
+} }
+
+pub fn iso_5817_max_excess_weld_metal(level: IsoWeldQuality, weld_width: Length) -> Length requires weld_width >= 1 mm && weld_width <= 100 mm, "valid butt weld cap width" ensures result > 1 mm { match level {
+    .LevelB => min(5.0 mm, 1.0 mm + 0.10 * weld_width)
+    .LevelC => min(7.0 mm, 1.0 mm + 0.15 * weld_width)
+    .LevelD => min(10.0 mm, 1.0 mm + 0.25 * weld_width)
+} }
+
+pub fn iso_5817_max_excess_convexity(level: IsoWeldQuality, throat: Length) -> Length requires throat >= 1 mm && throat <= 40 mm, "valid fillet weld throat" ensures result > 1 mm { match level {
+    .LevelB => min(3.0 mm, 1.0 mm + 0.10 * throat)
+    .LevelC => min(4.0 mm, 1.0 mm + 0.15 * throat)
+    .LevelD => min(5.0 mm, 1.0 mm + 0.25 * throat)
+} }
+
+pub fn iso_5817_max_misalignment(level: IsoWeldQuality, thickness: Length) -> Length requires thickness >= 0.5 mm && thickness <= 200 mm, "ISO 5817 plate thickness range" ensures result > 0 mm { match level {
+    .LevelB => min(3.0 mm, 0.10 * thickness)
+    .LevelC => min(4.0 mm, 0.15 * thickness)
+    .LevelD => min(5.0 mm, 0.25 * thickness)
+} }
+
+pub fn iso_5817_max_porosity_ratio(level: IsoWeldQuality) -> Ratio ensures result >= 0.01 && result <= 0.025 { match level {
+    .LevelB => 0.01
+    .LevelC => 0.015
+    .LevelD => 0.025
+} }
+
+pub fn iso_5817_undercut_ok(level: IsoWeldQuality, thickness: Length, undercut: Length) -> Bool requires thickness >= 0.5 mm && thickness <= 200 mm, "ISO 5817 plate thickness range" requires undercut >= 0 mm, "non-negative undercut depth" { undercut <= iso_5817_max_undercut(level, thickness) }
+
+pub fn iso_5817_misalignment_ok(level: IsoWeldQuality, thickness: Length, offset: Length) -> Bool requires thickness >= 0.5 mm && thickness <= 200 mm, "ISO 5817 plate thickness range" requires offset >= 0 mm, "non-negative linear misalignment" { offset <= iso_5817_max_misalignment(level, thickness) }
+
+pub fn iso_5817_excess_metal_ok(level: IsoWeldQuality, weld_width: Length, height: Length) -> Bool requires weld_width >= 1 mm && weld_width <= 100 mm, "valid butt weld cap width" requires height >= 0 mm, "non-negative excess weld metal" { height <= iso_5817_max_excess_weld_metal(level, weld_width) }
+
+pub fn iso_2553_fillet_throat(leg_z: Length) -> Length requires leg_z > 0 mm, "fillet leg length must be positive" ensures result > 0 mm && result < leg_z { 0.707 * leg_z }
+
+pub fn iso_2553_fillet_leg_from_throat(throat_a: Length) -> Length requires throat_a > 0 mm, "fillet throat must be positive" ensures result > throat_a { throat_a / 0.707 }
+
+pub fn iso_2553_weld_area(throat_a: Length, eff_len: Length) -> Area requires throat_a > 0 mm && eff_len > 0 mm, "positive weld dimensions" ensures result > 0 mm^2 { throat_a * eff_len }
+
+pub fn iso_2553_weld_shear_stress(shear_force: Force, throat_a: Length, eff_len: Length) -> Stress requires shear_force >= 0 N && throat_a > 0 mm && eff_len > 0 mm, "valid weld shear geometry" ensures result >= 0 MPa { shear_force / iso_2553_weld_area(throat_a, eff_len) }
+
+pub fn iso_2553_directional_equiv_stress(sigma_perp: Stress, tau_perp: Stress, tau_par: Stress) -> Stress requires sigma_perp >= 0 MPa && tau_perp >= 0 MPa && tau_par >= 0 MPa, "non-negative weld stress components" ensures result >= sigma_perp { sqrt(sigma_perp ^ 2 + 3 * (tau_perp ^ 2 + tau_par ^ 2)) }
+
+pub fn iso_2553_directional_ok(sigma_perp: Stress, tau_perp: Stress, tau_par: Stress, allow_stress: Stress) -> Bool requires sigma_perp >= 0 MPa && tau_perp >= 0 MPa && tau_par >= 0 MPa, "non-negative weld stress components" requires allow_stress > 0 MPa, "positive allowable weld stress" { iso_2553_directional_equiv_stress(sigma_perp, tau_perp, tau_par) <= allow_stress }
+
+pub fn iso_2553_effective_length_ok(eff_len: Length, leg_z: Length) -> Bool requires eff_len > 0 mm && leg_z > 0 mm, "positive weld length and leg" { eff_len >= max(30 mm, 6 * leg_z) }
+
+pub fn iso_16047_friction_coeff(surface: IsoJointSurface) -> Ratio ensures result >= 0.10 && result <= 0.18 { match surface {
+    .AsRolled => 0.15
+    .Machined => 0.12
+    .DrySteel => 0.16
+    .OiledSteel => 0.10
+    .Galvanized => 0.18
+} }
+
+pub fn iso_16047_friction_min() -> Ratio { 0.08 }
+
+pub fn iso_16047_friction_max() -> Ratio { 0.24 }
+
+pub fn iso_16047_torque_factor_k(mu_thread: Ratio, mu_head: Ratio, pitch: Length, pitch_dia: Length, bearing_dia: Length, nominal_d: Length) -> Ratio requires mu_thread >= 0.05 && mu_thread <= 0.35 && mu_head >= 0.05 && mu_head <= 0.35, "practical thread and bearing friction" requires pitch > 0 mm && pitch_dia > 0 mm && bearing_dia > 0 mm && nominal_d > 0 mm, "positive fastener geometry" ensures result > 0 { (0.159 * pitch + 0.578 * mu_thread * pitch_dia + 0.5 * mu_head * bearing_dia) / nominal_d }
+
+pub fn iso_16047_tightening_torque(preload: Force, nominal_d: Length, k_factor: Ratio) -> Torque requires preload >= 0 N && nominal_d > 0 mm && k_factor > 0, "valid preload, diameter, and torque factor" ensures result >= 0 Nm { k_factor * preload * nominal_d / (1 rad) }
+
+pub fn iso_16047_clamp_margin(clamp_force: Force, ext_force: Force) -> Ratio requires clamp_force >= 0 N && ext_force > 0 N, "non-negative clamp and positive external force" ensures result >= 0 { clamp_force / ext_force }
+
+pub fn iso_16047_min_clamp_margin() -> Ratio { 1.25 }
+
+pub fn iso_16047_separation_safe(clamp_force: Force, ext_force: Force) -> Bool requires clamp_force >= 0 N && ext_force >= 0 N, "non-negative joint forces" { clamp_force >= iso_16047_min_clamp_margin() * ext_force }
+
+pub fn iso_16047_slip_resistance(clamp_force: Force, mu_slip: Ratio, planes: Count) -> Force requires clamp_force >= 0 N && mu_slip > 0 && planes >= 1, "valid friction joint parameters" ensures result >= 0 N { clamp_force * mu_slip * planes }
+
+pub fn iso_7089_inner_dia(size: IsoWasherSize) -> Length ensures result >= 4.3 mm && result <= 31 mm { match size {
+    .WM4 => 4.3 mm
+    .WM5 => 5.3 mm
+    .WM6 => 6.4 mm
+    .WM8 => 8.4 mm
+    .WM10 => 10.5 mm
+    .WM12 => 13.0 mm
+    .WM16 => 17.0 mm
+    .WM20 => 21.0 mm
+    .WM24 => 25.0 mm
+    .WM30 => 31.0 mm
+} }
+
+pub fn iso_7089_outer_dia(size: IsoWasherSize) -> Length ensures result >= 9 mm && result <= 56 mm { match size {
+    .WM4 => 9.0 mm
+    .WM5 => 10.0 mm
+    .WM6 => 12.0 mm
+    .WM8 => 16.0 mm
+    .WM10 => 20.0 mm
+    .WM12 => 24.0 mm
+    .WM16 => 30.0 mm
+    .WM20 => 37.0 mm
+    .WM24 => 44.0 mm
+    .WM30 => 56.0 mm
+} }
+
+pub fn iso_7089_thickness(size: IsoWasherSize) -> Length ensures result >= 0.8 mm && result <= 4 mm { match size {
+    .WM4 => 0.8 mm
+    .WM5 => 1.0 mm
+    .WM6 => 1.6 mm
+    .WM8 => 1.6 mm
+    .WM10 => 2.0 mm
+    .WM12 => 2.5 mm
+    .WM16 => 3.0 mm
+    .WM20 => 3.0 mm
+    .WM24 => 4.0 mm
+    .WM30 => 4.0 mm
+} }
+
+pub fn iso_7089_bearing_area(size: IsoWasherSize) -> Area ensures result > 0 mm^2 {
+    let od: Length = iso_7089_outer_dia(size)
+    let id: Length = iso_7089_inner_dia(size)
+    0.25 * pi * (od ^ 2 - id ^ 2)
+}
+
+pub fn iso_7089_bearing_pressure(preload: Force, size: IsoWasherSize) -> Pressure requires preload >= 0 N, "non-negative bolt preload" ensures result >= 0 MPa { preload / iso_7089_bearing_area(size) }
+
+pub fn iso_7089_bearing_ok(preload: Force, size: IsoWasherSize, allow_bearing: Pressure) -> Bool requires preload >= 0 N && allow_bearing > 0 MPa, "valid preload and bearing stress limit" { iso_7089_bearing_pressure(preload, size) <= allow_bearing }
+
+pub invariant iso_5817_undercut_ordered(t: Length) per "ISO 5817:2023#Table-1" { iso_5817_max_undercut(.LevelB, t) <= iso_5817_max_undercut(.LevelC, t) && iso_5817_max_undercut(.LevelC, t) <= iso_5817_max_undercut(.LevelD, t) }
+
+pub invariant iso_5817_misalignment_ordered(t: Length) per "ISO 5817:2023#Table-1" { iso_5817_max_misalignment(.LevelB, t) <= iso_5817_max_misalignment(.LevelC, t) && iso_5817_max_misalignment(.LevelC, t) <= iso_5817_max_misalignment(.LevelD, t) }
+
+pub invariant iso_5817_porosity_ordered() per "ISO 5817:2023#Table-1" { iso_5817_max_porosity_ratio(.LevelB) < iso_5817_max_porosity_ratio(.LevelC) && iso_5817_max_porosity_ratio(.LevelC) < iso_5817_max_porosity_ratio(.LevelD) }
+
+pub invariant iso_16047_clamp_margin_floor(clamp_force: Force, ext_force: Force) per "ISO 16047:2005#7" { iso_16047_separation_safe(clamp_force, ext_force) }
+
+pub invariant iso_7089_geometry_ordered(size: IsoWasherSize) per "ISO 7089:2000#Table-1" { iso_7089_inner_dia(size) < iso_7089_outer_dia(size) && iso_7089_thickness(size) > 0 mm }
+
+pub prop throat_smaller_than_leg(leg_z: Length in 2 mm..30 mm) per "ISO 2553:2019#4" { iso_2553_fillet_throat(leg_z) < leg_z }
+
+pub prop directional_stress_exceeds_normal(sig: Stress in 10 MPa..200 MPa, tau: Stress in 10 MPa..150 MPa) per "ISO 2553:2019#5" { iso_2553_directional_equiv_stress(sig, tau, 0 MPa) > sig }
+
+pub prop slip_resistance_grows_with_clamp(f: Force in 5 kN..100 kN) per "ISO 16047:2005#7" { iso_16047_slip_resistance(2 * f, 0.15, 2) > iso_16047_slip_resistance(f, 0.15, 2) }
+
+pub prop washer_bearing_area_positive(size: IsoWasherSize) per "ISO 7089:2000#Table-1" { iso_7089_bearing_area(size) > 0 mm^2 }
+
+pub spec IsoWeldsJointsSpec per "ISO 5817:2023#Table-1" {
+    invariant iso_5817_undercut_ok(level, thickness, undercut) per "ISO 5817:2023#Table-1", "fusion weld undercut limit"
+    invariant iso_2553_directional_ok(sigma_perp, tau_perp, tau_par, allow_stress) per "ISO 2553:2019#5", "fillet weld directional stress check"
+    invariant iso_16047_separation_safe(clamp_force, ext_force) per "ISO 16047:2005#7", "bolted joint clamping margin"
+    invariant iso_7089_bearing_ok(preload, size, allow_bearing) per "ISO 7089:2000#Table-1", "washer bearing pressure check"
+}

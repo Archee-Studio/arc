@@ -1,0 +1,536 @@
+namespace arc_mcad_blood
+
+@derive(Copy, Eq, Show)
+pub enum MaterialError {
+    EmptyName,
+    InvalidColorChannel,
+    InvalidMetallic,
+    InvalidRoughness,
+    InvalidEmissiveChannel,
+    EmptyClipTracks,
+    NodeIndexOutOfBounds,
+    EmptyKeyframes,
+    InvalidKeyframeTime,
+    NonIncreasingKeyframeTime,
+    KeyframeValueLengthMismatch,
+    NonFiniteTrackValue,
+    NonUnitQuaternion,
+}
+
+@derive(Copy, Eq, Show)
+pub enum SurfaceFinish {
+    AsCast,
+    Machined,
+    Brushed,
+    BlackOxide,
+    HeatTint,
+    Anodized,
+    BeadBlasted,
+    Matte,
+    Glossy,
+}
+
+@derive(Copy, Show)
+pub struct RgbaColor {
+    pub r: f64,
+    pub g: f64,
+    pub b: f64,
+    pub a: f64,
+}
+
+@derive(Copy, Show)
+pub struct RgbColor {
+    pub r: f64,
+    pub g: f64,
+    pub b: f64,
+}
+
+@derive(Show)
+pub struct PbrMaterial {
+    pub name: str,
+    pub base_color: RgbaColor,
+    pub metallic: f64,
+    pub roughness: f64,
+    pub emissive: RgbColor,
+    pub double_sided: bool,
+    pub finish: SurfaceFinish,
+}
+
+@derive(Copy, Eq, Show)
+pub enum AnimChannelKind {
+    Translation,
+    Rotation,
+    Scale,
+}
+
+@derive(Copy, Show)
+pub struct Quat4 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub w: f64,
+}
+
+@derive(Show)
+pub struct AnimTrackSpec {
+    pub node_index: u64,
+    pub kind: AnimChannelKind,
+    pub times_s: Vec<f64>,
+    pub values: Vec<f64>,
+}
+
+@derive(Show)
+pub struct AnimClipSpec {
+    pub name: str,
+    pub tracks: Vec<AnimTrackSpec>,
+}
+
+pub fn surface_finish_name(finish: SurfaceFinish) -> str {
+    match finish {
+        .AsCast => "as_cast",
+        .Machined => "machined",
+        .Brushed => "brushed",
+        .BlackOxide => "black_oxide",
+        .HeatTint => "heat_tint",
+        .Anodized => "anodized",
+        .BeadBlasted => "bead_blasted",
+        .Matte => "matte",
+        .Glossy => "glossy",
+    }
+}
+
+pub fn anim_channel_path(kind: AnimChannelKind) -> str {
+    match kind {
+        .Translation => "translation",
+        .Rotation => "rotation",
+        .Scale => "scale",
+    }
+}
+
+pub fn anim_channel_stride(kind: AnimChannelKind) -> u64 {
+    match kind {
+        .Translation => 3,
+        .Scale => 3,
+        .Rotation => 4,
+    }
+}
+
+pub fn anim_channel_gltf_type(kind: AnimChannelKind) -> str {
+    match kind {
+        .Translation => "VEC3",
+        .Scale => "VEC3",
+        .Rotation => "VEC4",
+    }
+}
+
+priv fn norm_zero(v: f64) -> f64 {
+    if v == 0.0 { 0.0 } else { v }
+}
+
+priv fn clamp01(v: f64) -> f64 {
+    if v < 0.0 {
+        0.0
+    } else if v > 1.0 {
+        1.0
+    } else {
+        norm_zero(v)
+    }
+}
+
+priv fn is_ascii_ws(b: u8) -> bool {
+    b == 0x20u8 || b == 0x09u8 || b == 0x0au8 || b == 0x0du8
+}
+
+priv fn is_blank_str(s: str) -> bool {
+    for i in 0..s.len() {
+        if !is_ascii_ws(s.byte(i)) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn normalize_key_bytes(raw: str) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(raw.len())
+    for i in 0..raw.len() {
+        let b = raw.byte(i)
+        if b >= 0x41u8 && b <= 0x5au8 {
+            out.push(b + 32u8)
+        } else if (b >= 0x61u8 && b <= 0x7au8) || (b >= 0x30u8 && b <= 0x39u8) {
+            out.push(b)
+        }
+    }
+    out
+}
+
+priv fn key_eq(key: Vec<u8>, lit: str) -> bool {
+    if key.len() != lit.len() {
+        return false
+    }
+    for i in 0..key.len() {
+        if key[i] != lit.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn key_contains(key: Vec<u8>, needle: str) -> bool {
+    let n = key.len()
+    let m = needle.len()
+    if m == 0 {
+        return true
+    }
+    if m > n {
+        return false
+    }
+    let limit = n - m + 1
+    for i in 0..limit {
+        let matched = for j in 0..m {
+            if key[i + j] != needle.byte(j) {
+                break false
+            }
+        } else {
+            true
+        }
+        if matched {
+            return true
+        }
+    }
+    false
+}
+
+priv fn make_preset(
+    raw_name: str,
+    r: f64,
+    g: f64,
+    b: f64,
+    a: f64,
+    metallic: f64,
+    roughness: f64,
+    finish: SurfaceFinish,
+) -> PbrMaterial {
+    let label = if is_blank_str(raw_name) { "alloy" } else { raw_name.clone() }
+    PbrMaterial {
+        name: label,
+        base_color: RgbaColor {
+            r: norm_zero(r),
+            g: norm_zero(g),
+            b: norm_zero(b),
+            a: norm_zero(a),
+        },
+        metallic: norm_zero(metallic),
+        roughness: norm_zero(roughness),
+        emissive: RgbColor { r: 0.0, g: 0.0, b: 0.0 },
+        double_sided: false,
+        finish,
+    }
+}
+
+priv fn is_steel_key(k: Vec<u8>) -> bool {
+    key_eq(k, "c45") || key_eq(k, "c45e") || key_eq(k, "40cr") || key_eq(k, "steel")
+        || key_eq(k, "stainless") || key_eq(k, "304") || key_eq(k, "316")
+        || key_eq(k, "316l") || key_eq(k, "s355") || key_eq(k, "a36")
+        || key_eq(k, "1045") || key_eq(k, "4140")
+}
+
+priv fn is_cast_iron_key(k: Vec<u8>) -> bool {
+    key_eq(k, "gx15") || key_eq(k, "castiron") || key_eq(k, "gg20")
+        || key_eq(k, "gg25") || key_eq(k, "ggg40") || key_eq(k, "enjl1030")
+}
+
+priv fn is_bronze_key(k: Vec<u8>) -> bool {
+    key_eq(k, "cusn10p") || key_eq(k, "bronze") || key_eq(k, "phosphorbronze")
+        || key_eq(k, "cusn12") || key_eq(k, "brass")
+}
+
+priv fn is_titanium_key(k: Vec<u8>) -> bool {
+    key_eq(k, "titanium") || key_eq(k, "ti6al4v") || key_eq(k, "ti64")
+}
+
+priv fn is_aluminum_key(k: Vec<u8>) -> bool {
+    key_eq(k, "aluminum") || key_eq(k, "aluminium") || key_eq(k, "6061")
+        || key_eq(k, "6061t6") || key_eq(k, "7075") || key_eq(k, "7075t6")
+        || key_eq(k, "al6061") || key_eq(k, "al7075")
+}
+
+priv fn is_elastomer_key(k: Vec<u8>) -> bool {
+    key_eq(k, "nbr") || key_eq(k, "rubber") || key_eq(k, "silicone")
+        || key_eq(k, "epdm") || key_eq(k, "fkm") || key_eq(k, "viton")
+        || key_eq(k, "elastomer")
+}
+
+priv fn preset_for_key(raw_name: str, key: Vec<u8>) -> PbrMaterial {
+    if is_steel_key(key) {
+        return make_preset(raw_name, 0.78, 0.80, 0.84, 1.0, 0.94, 0.22, .Machined)
+    }
+    if is_cast_iron_key(key) {
+        return make_preset(raw_name, 0.22, 0.24, 0.28, 1.0, 0.55, 0.68, .AsCast)
+    }
+    if is_bronze_key(key) {
+        return make_preset(raw_name, 0.86, 0.60, 0.24, 1.0, 0.92, 0.26, .Machined)
+    }
+    if key_eq(key, "blackoxide") || key_eq(key, "oxide") {
+        return make_preset(raw_name, 0.14, 0.15, 0.18, 1.0, 0.82, 0.38, .BlackOxide)
+    }
+    if key_eq(key, "heattint") {
+        return make_preset(raw_name, 0.46, 0.38, 0.58, 1.0, 0.90, 0.26, .HeatTint)
+    }
+    if is_titanium_key(key) {
+        return make_preset(raw_name, 0.64, 0.62, 0.58, 1.0, 0.90, 0.30, .BeadBlasted)
+    }
+    if key_eq(key, "carbon") || key_eq(key, "cfrp") || key_eq(key, "carbonfiber") {
+        return make_preset(raw_name, 0.10, 0.11, 0.13, 1.0, 0.18, 0.32, .Glossy)
+    }
+    if is_aluminum_key(key) {
+        return make_preset(raw_name, 0.76, 0.78, 0.82, 1.0, 0.88, 0.30, .Anodized)
+    }
+    if key_eq(key, "fr4") || key_eq(key, "pcb") || key_eq(key, "soldermask") {
+        return make_preset(raw_name, 0.12, 0.29, 0.95, 1.0, 0.15, 0.35, .Matte)
+    }
+    if is_elastomer_key(key) {
+        return make_preset(raw_name, 0.12, 0.12, 0.13, 1.0, 0.0, 0.85, .Matte)
+    }
+    if key_contains(key, "blackoxide") {
+        return make_preset(raw_name, 0.14, 0.15, 0.18, 1.0, 0.82, 0.38, .BlackOxide)
+    }
+    if key_contains(key, "heattint") {
+        return make_preset(raw_name, 0.46, 0.38, 0.58, 1.0, 0.90, 0.26, .HeatTint)
+    }
+    if key_contains(key, "castiron") || key_contains(key, "gx15") {
+        return make_preset(raw_name, 0.22, 0.24, 0.28, 1.0, 0.55, 0.68, .AsCast)
+    }
+    if key_contains(key, "bronze") || key_contains(key, "cusn") {
+        return make_preset(raw_name, 0.86, 0.60, 0.24, 1.0, 0.92, 0.26, .Machined)
+    }
+    if key_contains(key, "titanium") || key_contains(key, "ti6al4v") {
+        return make_preset(raw_name, 0.64, 0.62, 0.58, 1.0, 0.90, 0.30, .BeadBlasted)
+    }
+    if key_contains(key, "carbon") || key_contains(key, "cfrp") {
+        return make_preset(raw_name, 0.10, 0.11, 0.13, 1.0, 0.18, 0.32, .Glossy)
+    }
+    if key_contains(key, "alum") || key_contains(key, "6061") || key_contains(key, "7075") {
+        return make_preset(raw_name, 0.76, 0.78, 0.82, 1.0, 0.88, 0.30, .Anodized)
+    }
+    if key_contains(key, "steel") || key_contains(key, "c45") || key_contains(key, "40cr") {
+        return make_preset(raw_name, 0.78, 0.80, 0.84, 1.0, 0.94, 0.22, .Machined)
+    }
+    if key_contains(key, "fr4") || key_contains(key, "pcb") {
+        return make_preset(raw_name, 0.12, 0.29, 0.95, 1.0, 0.15, 0.35, .Matte)
+    }
+    if key_contains(key, "nbr") || key_contains(key, "rubber") || key_contains(key, "silicone") {
+        return make_preset(raw_name, 0.12, 0.12, 0.13, 1.0, 0.0, 0.85, .Matte)
+    }
+    make_preset(raw_name, 0.56, 0.60, 0.66, 1.0, 0.65, 0.42, .BeadBlasted)
+}
+
+priv fn clamp_range(v: f64, lo: f64, hi: f64) -> f64 {
+    if v < lo {
+        lo
+    } else if v > hi {
+        hi
+    } else {
+        norm_zero(v)
+    }
+}
+
+priv fn apply_finish(base: PbrMaterial, finish: SurfaceFinish) -> PbrMaterial {
+    let r = base.base_color.r
+    let g = base.base_color.g
+    let b = base.base_color.b
+    let a = base.base_color.a
+    let out_c = base.base_color
+    let out_m = base.metallic
+    let out_r = base.roughness
+    match finish {
+        .AsCast => {
+            out_c = RgbaColor {
+                r: clamp01(r * 0.72),
+                g: clamp01(g * 0.72),
+                b: clamp01(b * 0.74),
+                a,
+            }
+            out_m = clamp01(out_m * 0.72)
+            out_r = clamp01(std.f64.max(out_r, 0.68))
+        }
+        .Machined => {
+            out_c = RgbaColor {
+                r: clamp01(r * 1.06),
+                g: clamp01(g * 1.06),
+                b: clamp01(b * 1.06),
+                a,
+            }
+            out_r = clamp01(clamp_range(out_r, 0.16, 0.26))
+        }
+        .Brushed => {
+            out_r = clamp01(clamp_range(out_r, 0.28, 0.40))
+        }
+        .BlackOxide => {
+            out_c = RgbaColor { r: 0.14, g: 0.15, b: 0.18, a }
+            out_m = clamp01(clamp_range(out_m, 0.76, 0.86))
+            out_r = 0.38
+        }
+        .HeatTint => {
+            out_c = RgbaColor {
+                r: clamp01(r * 0.68 + 0.14),
+                g: clamp01(g * 0.56 + 0.10),
+                b: clamp01(b * 0.82 + 0.16),
+                a,
+            }
+            out_m = clamp01(std.f64.max(out_m, 0.86))
+            out_r = clamp01(clamp_range(out_r, 0.20, 0.30))
+        }
+        .Anodized => {
+            out_m = clamp01(out_m * 0.92)
+            out_r = clamp01(clamp_range(out_r, 0.30, 0.42))
+        }
+        .BeadBlasted => {
+            out_r = clamp01(clamp_range(out_r, 0.48, 0.62))
+        }
+        .Matte => {
+            out_r = clamp01(std.f64.max(out_r, 0.80))
+        }
+        .Glossy => {
+            out_r = clamp01(std.f64.min(out_r, 0.16))
+        }
+    }
+    PbrMaterial {
+        name: base.name.clone(),
+        base_color: out_c,
+        metallic: out_m,
+        roughness: out_r,
+        emissive: base.emissive,
+        double_sided: base.double_sided,
+        finish,
+    }
+}
+
+pub fn pbr_from_engineering_name(
+    material: str,
+    finish_override: Option<SurfaceFinish>,
+) -> PbrMaterial {
+    let key = normalize_key_bytes(material)
+    let base = preset_for_key(material, key)
+    match finish_override {
+        .Some(ov) => {
+            if ov == base.finish {
+                base
+            } else {
+                apply_finish(base, ov)
+            }
+        }
+        .None => base,
+    }
+}
+
+priv fn is_unit_interval(v: f64) -> bool {
+    std.f64.is_finite(v) && v >= 0.0 && v <= 1.0
+}
+
+pub fn validate_pbr_material(mat: PbrMaterial) -> bool fails { MaterialError } {
+    if is_blank_str(mat.name) {
+        fail .EmptyName
+    }
+    if !is_unit_interval(mat.base_color.r)
+        || !is_unit_interval(mat.base_color.g)
+        || !is_unit_interval(mat.base_color.b)
+        || !is_unit_interval(mat.base_color.a)
+    {
+        fail .InvalidColorChannel
+    }
+    if !is_unit_interval(mat.metallic) {
+        fail .InvalidMetallic
+    }
+    if !is_unit_interval(mat.roughness) {
+        fail .InvalidRoughness
+    }
+    if !is_unit_interval(mat.emissive.r)
+        || !is_unit_interval(mat.emissive.g)
+        || !is_unit_interval(mat.emissive.b)
+    {
+        fail .InvalidEmissiveChannel
+    }
+    true
+}
+
+pub fn validate_unit_quat(q: Quat4) -> bool fails { MaterialError } {
+    if !std.f64.is_finite(q.x)
+        || !std.f64.is_finite(q.y)
+        || !std.f64.is_finite(q.z)
+        || !std.f64.is_finite(q.w)
+    {
+        fail .NonUnitQuaternion
+    }
+    let sq = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
+    if !std.f64.is_finite(sq) {
+        fail .NonUnitQuaternion
+    }
+    if std.f64.abs(std.f64.sqrt(sq) - 1.0) > 1e-3 {
+        fail .NonUnitQuaternion
+    }
+    true
+}
+
+pub fn validate_anim_track(track: AnimTrackSpec, node_count: u64) -> bool fails { MaterialError } {
+    if track.node_index >= node_count {
+        fail .NodeIndexOutOfBounds
+    }
+    let tlen = track.times_s.len()
+    if tlen == 0 {
+        fail .EmptyKeyframes
+    }
+    let has_prev = false
+    let prev = 0.0
+    for i in 0..tlen {
+        let t = track.times_s[i]
+        if !std.f64.is_finite(t) || t < 0.0 {
+            fail .InvalidKeyframeTime
+        }
+        if has_prev && t <= prev {
+            fail .NonIncreasingKeyframeTime
+        }
+        prev = t
+        has_prev = true
+    }
+    let stride = anim_channel_stride(track.kind)
+    let max_times = 0xffffffffffffffffu64 / stride
+    if tlen > max_times {
+        fail .KeyframeValueLengthMismatch
+    }
+    let expected = tlen * stride
+    if track.values.len() != expected {
+        fail .KeyframeValueLengthMismatch
+    }
+    for i in 0..expected {
+        if !std.f64.is_finite(track.values[i]) {
+            fail .NonFiniteTrackValue
+        }
+    }
+    if track.kind == .Rotation {
+        for i in 0..tlen {
+            let base = i * 4
+            let q = Quat4 {
+                x: track.values[base],
+                y: track.values[base + 1],
+                z: track.values[base + 2],
+                w: track.values[base + 3],
+            }
+            validate_unit_quat(q)?
+        }
+    }
+    true
+}
+
+pub fn validate_anim_clip(clip: AnimClipSpec, node_count: u64) -> bool fails { MaterialError } {
+    if is_blank_str(clip.name) {
+        fail .EmptyName
+    }
+    let n = clip.tracks.len()
+    if n == 0 {
+        fail .EmptyClipTracks
+    }
+    for i in 0..n {
+        validate_anim_track(clip.tracks[i], node_count)?
+    }
+    true
+}

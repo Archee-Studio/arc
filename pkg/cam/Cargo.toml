@@ -1,0 +1,16 @@
+[package]
+name = "arc-cam"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-geom.workspace = true
+arc-mesh.workspace = true
+arc-sys-fs.workspace = true
+arc-units.workspace = true
+blake3.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,412 @@
+namespace arc_sys_fs_blood
+
+pub const TRACE_DOMAIN: str = "arc.sys.fs.trace.0.1.0"
+
+priv const TAG_READ: u8 = 1
+priv const TAG_EXISTS: u8 = 2
+priv const TAG_LIST: u8 = 3
+priv const TAG_IS_DIR: u8 = 4
+
+@derive(Show, Eq)
+pub enum FsError {
+    InvalidPath { path: str, reason: str },
+    Escape { path: str },
+    NotFound { path: str },
+    IsDirectory { path: str },
+    NotDirectory { path: str },
+}
+
+pub enum TraceEntry {
+    Read { path: str, content_digest: Option<[u8; 32]> },
+    Exists { path: str, present: bool },
+    List { dir: str, entries: Option<Vec<str>> },
+    IsDir { path: str, is_dir: bool },
+}
+
+pub service Fs {
+    fn read(path: str) -> Vec<u8> fails { FsError }
+    fn exists(path: str) -> bool fails { FsError }
+    fn write_atomic(path: str, data: [u8]) fails { FsError }
+    fn list(dir: str) -> Vec<str> fails { FsError }
+    fn is_dir(path: str) -> bool fails { FsError }
+    fn remove(path: str) fails { FsError }
+}
+
+pub service FsTrace {
+    fn digest() -> [u8; 32]
+    fn count() -> u64
+    fn reset()
+}
+
+priv fn is_ascii_alpha(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8)
+}
+
+pub fn normalize_path(raw: str) -> str fails { FsError } {
+    for i in 0..raw.len() {
+        if raw.byte(i) == 0u8 {
+            fail .InvalidPath { path: raw.clone(), reason: "contains null byte" }
+        }
+    }
+    if raw.len() > 0 && (raw.byte(0) == 47 || raw.byte(0) == 92) {
+        fail .Escape { path: raw.clone() }
+    }
+    if raw.len() >= 2 && is_ascii_alpha(raw.byte(0)) && raw.byte(1) == 58u8 {
+        fail .Escape { path: raw.clone() }
+    }
+    let norm = raw.replace("\\", "/")
+    let parts = Vec.new<str>()
+    for seg in norm.split("/") {
+        if seg == "" || seg == "." {
+            continue
+        }
+        if seg == ".." {
+            let _ = try { parts.pop()? } catch { _ => fail .Escape { path: raw.clone() } }
+        } else {
+            parts.push(seg.clone())
+        }
+    }
+    if parts.len() > 0 {
+        let first = parts[0]
+        if first.len() >= 2 && is_ascii_alpha(first.byte(0)) && first.byte(1) == 58u8 {
+            fail .Escape { path: raw.clone() }
+        }
+    }
+    std.text.join(parts, "/")
+}
+
+priv fn is_strict_descendant(ancestor: str, candidate: str) -> bool {
+    if ancestor == "" {
+        return candidate != ""
+    }
+    let prefix = ancestor.clone()
+    prefix.push("/")
+    candidate.starts_with(prefix)
+}
+
+priv fn parent_of(norm: str) -> str {
+    let idx: Option<u64> = loop (i: u64 = norm.len()) {
+        if i == 0 { break .None }
+        let pos = i - 1
+        if norm.byte(pos) == 47 { break .Some(pos) }
+        continue(pos)
+    }
+    match idx {
+        .Some(pos) => norm[0..pos].clone()
+        .None => ""
+    }
+}
+
+priv fn child_name(dir: str, candidate: str) -> Option<str> {
+    let rest = if dir == "" {
+        candidate.clone()
+    } else {
+        let prefix = dir.clone()
+        prefix.push("/")
+        if !candidate.starts_with(prefix) {
+            return .None
+        }
+        candidate[prefix.len()..candidate.len()].clone()
+    }
+    if rest == "" {
+        return .None
+    }
+    match try rest.find("/") {
+        .Ok(pos) => .Some(rest[0..pos].clone())
+        .Err(_) => .Some(rest)
+    }
+}
+
+priv struct MemState {
+    files: Map<str, Vec<u8>>,
+}
+
+priv fn mem_state_new() -> MemState {
+    MemState { files: Map.new<str, Vec<u8>>() }
+}
+
+priv fn mem_has_dir(state: MemState, norm: str) -> bool {
+    if norm == "" {
+        return true
+    }
+    let keys = state.files.keys_view()
+    for i in 0..keys.len() {
+        if is_strict_descendant(norm, keys[i]) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn mem_check_ancestors(state: MemState, norm: str) -> () fails { FsError } {
+    let _ = loop (cur: str = parent_of(norm)) {
+        if cur == "" { break () }
+        if state.files.contains(cur) {
+            fail .NotDirectory { path: cur }
+        }
+        continue(parent_of(cur))
+    }
+}
+
+priv fn mem_read_impl(state: MemState, raw: str) -> Vec<u8> fails { FsError } {
+    let norm = normalize_path(raw)?
+    if norm == "" {
+        fail .IsDirectory { path: norm }
+    }
+    match state.files.get_view(norm) {
+        .Some(data) => data.to_owned()
+        .None => {
+            if mem_has_dir(state, norm) {
+                fail .IsDirectory { path: norm }
+            }
+            fail .NotFound { path: norm }
+        }
+    }
+}
+
+priv fn mem_exists_impl(state: MemState, raw: str) -> bool fails { FsError } {
+    let norm = normalize_path(raw)?
+    norm == "" || state.files.contains(norm) || mem_has_dir(state, norm)
+}
+
+priv fn mem_write_impl(mut state: MemState, raw: str, data: [u8]) -> () fails { FsError } {
+    let norm = normalize_path(raw)?
+    if norm == "" {
+        fail .IsDirectory { path: norm }
+    }
+    mem_check_ancestors(state, norm)?
+    if mem_has_dir(state, norm) {
+        fail .IsDirectory { path: norm }
+    }
+    state.files.insert(norm, data.to_vec())
+}
+
+priv fn mem_list_impl(state: MemState, raw: str) -> Vec<str> fails { FsError } {
+    let norm = normalize_path(raw)?
+    if norm != "" && state.files.contains(norm) {
+        fail .NotDirectory { path: norm }
+    }
+    if !mem_has_dir(state, norm) {
+        fail .NotFound { path: norm }
+    }
+    let seen = Set.new<str>()
+    let keys = state.files.keys_view()
+    for i in 0..keys.len() {
+        if child_name(norm, keys[i]) is .Some(name) {
+            let _ = seen.insert(name)
+        }
+    }
+    let names = Vec.with_capacity<str>(seen.len())
+    let items = seen.items_view()
+    for i in 0..items.len() {
+        names.push(items[i].clone())
+    }
+    names.sort()
+    names
+}
+
+priv fn mem_is_dir_impl(state: MemState, raw: str) -> bool fails { FsError } {
+    let norm = normalize_path(raw)?
+    mem_has_dir(state, norm)
+}
+
+priv fn mem_remove_impl(mut state: MemState, raw: str) -> () fails { FsError } {
+    let norm = normalize_path(raw)?
+    if norm == "" {
+        fail .IsDirectory { path: norm }
+    }
+    match state.files.remove(norm) {
+        .Some(_) => ()
+        .None => {
+            if mem_has_dir(state, norm) {
+                fail .IsDirectory { path: norm }
+            }
+            fail .NotFound { path: norm }
+        }
+    }
+}
+
+pub layer MemFs(): Fs {
+    let store: std.sync.Shared<std.sync.Mutex<MemState>> =
+        std.sync.Shared.new_mutex<MemState>(mem_state_new())
+
+    fn read(path: str) -> Vec<u8> fails { FsError } {
+        std.sync.Shared.with_mutex<MemState, Vec<u8>>(store) { s =>
+            mem_read_impl(s, path)?
+        }
+    }
+
+    fn exists(path: str) -> bool fails { FsError } {
+        std.sync.Shared.with_mutex<MemState, bool>(store) { s =>
+            mem_exists_impl(s, path)?
+        }
+    }
+
+    fn write_atomic(path: str, data: [u8]) fails { FsError } {
+        std.sync.Shared.with_mutex<MemState, ()>(store) { mut s =>
+            mem_write_impl(mut s, path, data)?
+        }
+    }
+
+    fn list(dir: str) -> Vec<str> fails { FsError } {
+        std.sync.Shared.with_mutex<MemState, Vec<str>>(store) { s =>
+            mem_list_impl(s, dir)?
+        }
+    }
+
+    fn is_dir(path: str) -> bool fails { FsError } {
+        std.sync.Shared.with_mutex<MemState, bool>(store) { s =>
+            mem_is_dir_impl(s, path)?
+        }
+    }
+
+    fn remove(path: str) fails { FsError } {
+        std.sync.Shared.with_mutex<MemState, ()>(store) { mut s =>
+            mem_remove_impl(mut s, path)?
+        }
+    }
+}
+
+priv fn push_framed_str(mut buf: std.bytes.Bytes, text: str) {
+    buf.push_u64_le(text.len())
+    buf.push_str(text)
+}
+
+pub fn digest_trace(entries: [TraceEntry]) -> [u8; 32] {
+    let buf = std.bytes.Bytes.new()
+    push_framed_str(mut buf, TRACE_DOMAIN)
+    buf.push_u64_le(entries.len())
+
+    for i in 0..entries.len() {
+        match entries[i] {
+            .Read { path, content_digest } => {
+                buf.push_byte(TAG_READ)
+                push_framed_str(mut buf, path)
+                match content_digest {
+                    .None => buf.push_byte(0)
+                    .Some(d) => {
+                        buf.push_byte(1)
+                        buf.push_u64_le(32)
+                        for j in 0..32u64 {
+                            buf.push_byte(d[j])
+                        }
+                    }
+                }
+            }
+            .Exists { path, present } => {
+                buf.push_byte(TAG_EXISTS)
+                push_framed_str(mut buf, path)
+                buf.push_byte(if present { 1u8 } else { 0u8 })
+            }
+            .List { dir, entries: list_opt } => {
+                buf.push_byte(TAG_LIST)
+                push_framed_str(mut buf, dir)
+                match list_opt {
+                    .None => buf.push_byte(0)
+                    .Some(names) => {
+                        buf.push_byte(1)
+                        buf.push_u64_le(names.len())
+                        for k in 0..names.len() {
+                            push_framed_str(mut buf, names[k])
+                        }
+                    }
+                }
+            }
+            .IsDir { path, is_dir } => {
+                buf.push_byte(TAG_IS_DIR)
+                push_framed_str(mut buf, path)
+                buf.push_byte(if is_dir { 1u8 } else { 0u8 })
+            }
+        }
+    }
+
+    std.hash.blake3(buf.view_of())
+}
+
+pub layer TrackedFs(): Fs, FsTrace needs { Fs } {
+    let log: std.sync.Shared<std.sync.Mutex<Vec<TraceEntry>>> =
+        std.sync.Shared.new_mutex<Vec<TraceEntry>>(Vec.new<TraceEntry>())
+
+    fn read(path: str) -> Vec<u8> fails { FsError } {
+        let norm = normalize_path(path)?
+        try {
+            let bytes = Fs.read(norm)?
+            let d = std.hash.blake3(bytes.view_of())
+            std.sync.Shared.with_mutex<Vec<TraceEntry>, ()>(log) { mut v =>
+                v.push(.Read { path: norm.clone(), content_digest: .Some(d) })
+            }
+            bytes
+        } catch {
+            FsError.NotFound { path: missing } => {
+                std.sync.Shared.with_mutex<Vec<TraceEntry>, ()>(log) { mut v =>
+                    v.push(.Read { path: missing.clone(), content_digest: .None })
+                }
+                fail .NotFound { path: missing }
+            }
+            other => fail other
+        }
+    }
+
+    fn exists(path: str) -> bool fails { FsError } {
+        let norm = normalize_path(path)?
+        let present = Fs.exists(norm)?
+        std.sync.Shared.with_mutex<Vec<TraceEntry>, ()>(log) { mut v =>
+            v.push(.Exists { path: norm.clone(), present })
+        }
+        present
+    }
+
+    fn write_atomic(path: str, data: [u8]) fails { FsError } {
+        Fs.write_atomic(path, data)?
+    }
+
+    fn list(dir: str) -> Vec<str> fails { FsError } {
+        let norm = normalize_path(dir)?
+        try {
+            let names = Fs.list(norm)?
+            std.sync.Shared.with_mutex<Vec<TraceEntry>, ()>(log) { mut v =>
+                v.push(.List { dir: norm.clone(), entries: .Some(names.clone()) })
+            }
+            names
+        } catch {
+            FsError.NotFound { path: missing } => {
+                std.sync.Shared.with_mutex<Vec<TraceEntry>, ()>(log) { mut v =>
+                    v.push(.List { dir: missing.clone(), entries: .None })
+                }
+                fail .NotFound { path: missing }
+            }
+            other => fail other
+        }
+    }
+
+    fn is_dir(path: str) -> bool fails { FsError } {
+        let norm = normalize_path(path)?
+        let flag = Fs.is_dir(norm)?
+        std.sync.Shared.with_mutex<Vec<TraceEntry>, ()>(log) { mut v =>
+            v.push(.IsDir { path: norm.clone(), is_dir: flag })
+        }
+        flag
+    }
+
+    fn remove(path: str) fails { FsError } {
+        Fs.remove(path)?
+    }
+
+    fn digest() -> [u8; 32] {
+        std.sync.Shared.with_mutex<Vec<TraceEntry>, [u8; 32]>(log) { v =>
+            digest_trace(v.view_of())
+        }
+    }
+
+    fn count() -> u64 {
+        std.sync.Shared.with_mutex<Vec<TraceEntry>, u64>(log) { v =>
+            v.len()
+        }
+    }
+
+    fn reset() {
+        std.sync.Shared.with_mutex<Vec<TraceEntry>, ()>(log) { mut v =>
+            v.clear()
+        }
+    }
+}

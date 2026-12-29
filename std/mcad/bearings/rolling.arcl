@@ -1,0 +1,216 @@
+arcl 0.1.0
+
+use std.mcad.bearings.bearing.{AngularContactCode, DeepGrooveCode, TaperedRollerCode, acb_bore_d, acb_outer_d, acb_width, dgb_bore_d, dgb_outer_d, dgb_width, trb_bore_d, trb_cone_width, trb_cup_width, trb_outer_d, trb_width}
+
+use std.mcad.shape.{revolve}
+
+use std.paper.sheet.{Cad}
+
+pub fn dgb_number(c: DeepGrooveCode) -> Text { match c {
+    .B6205 => "6205"
+    .B6206 => "6206"
+    .B6207 => "6207"
+    .B6208 => "6208"
+    .B6209 => "6209"
+    .B6210 => "6210"
+    .B6211 => "6211"
+    .B6212 => "6212"
+    .B6305 => "6305"
+    .B6306 => "6306"
+    .B6307 => "6307"
+    .B6308 => "6308"
+    .B6309 => "6309"
+    .B6310 => "6310"
+} }
+
+pub fn acb_number(c: AngularContactCode) -> Text { match c {
+    .B7206 => "7206"
+    .B7207 => "7207"
+    .B7208 => "7208"
+    .B7209 => "7209"
+    .B7210 => "7210"
+    .B7211 => "7211"
+    .B7212 => "7212"
+    .B7213 => "7213"
+    .B7214 => "7214"
+    .B7215 => "7215"
+    .B7216 => "7216"
+    .B7217 => "7217"
+    .B7218 => "7218"
+    .B46122 => "46122"
+} }
+
+pub fn trb_number(c: TaperedRollerCode) -> Text { match c {
+    .T30205 => "30205"
+    .T30206 => "30206"
+    .T30207 => "30207"
+    .T30208 => "30208"
+    .T30209 => "30209"
+    .T30210 => "30210"
+    .T30305 => "30305"
+    .T30306 => "30306"
+    .T30307 => "30307"
+    .T30308 => "30308"
+    .T30309 => "30309"
+    .T30310 => "30310"
+} }
+
+/// The sizes of a deep groove ball bearing.
+pub part bearing_size(size: DeepGrooveCode) {
+    about = "sizes of a deep groove ball bearing, 62 and 63 series"
+    source = "ISO 15 and ISO 355 boundary dimensions"
+    d = dgb_bore_d(size) per "ISO 15:2017#4"
+    outside = dgb_outer_d(size) per "ISO 15:2017#4"
+    width = dgb_width(size) per "ISO 15:2017#4"
+}
+
+/// A deep groove ball bearing.
+pub part bearing(size: DeepGrooveCode, corner: Length = 1.5 mm) {
+    about = "a deep groove ball bearing, 62 and 63 series"
+    table = bearing_size(size: size)
+    name = "Bearing ${dgb_number(size)}"
+    code = dgb_number(size)
+    cad = Cad { carries: "both" }
+    let wall = (table.outside - table.d) / 2
+    let mid = (table.outside + table.d) / 4
+    let ball = 0.32 * wall
+    let b = table.width / 2
+    let w = table.width
+    let low = table.d / 2
+    let high = table.outside / 2
+    let ring = 0.3 * wall
+    let half = 0.25 * wall
+    let deep = 0.511 * wall
+    let r_s = min(min(corner, ring * 0.4), b * 0.4)
+    let r_land = min(min(corner * 0.5, ring * 0.25), (b - half) * 0.4)
+    let side = b - ball
+    let cage_x0 = 0.25 * side
+    let cage_len = 0.6 * side
+    let cage_t = 0.06 * wall
+    let cage_r0 = mid - cage_t / 2
+    let cage_r1 = mid + cage_t / 2
+    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: [[0 mm, low, r_s], [w, low, r_s], [w, low + ring, r_land], [b + half, low + ring], [b, mid - deep, ball], [b - half, low + ring], [0 mm, low + ring, r_land]])
+    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: [[0 mm, high - ring, r_land], [b - half, high - ring], [b, mid + deep, ball], [b + half, high - ring], [w, high - ring, r_land], [w, high, r_s], [0 mm, high, r_s]])
+    balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball" }, outline: [[b - ball, mid - ball, ball], [b + ball, mid - ball, ball], [b + ball, mid + ball, ball], [b - ball, mid + ball, ball]])
+    cage = revolve(cad: Cad { hatch: false, dims: false }, outline: [[0 mm, cage_r0], [cage_len, cage_r0], [cage_len, cage_r1], [0 mm, cage_r1]])
+    join outer on inner
+    join balls on inner {
+        at = b - ball
+    }
+    join cage on inner {
+        at = [cage_x0, w - cage_x0 - cage_len]
+    }
+}
+
+/// The sizes of an angular contact ball bearing.
+pub part angular_size(size: AngularContactCode) {
+    about = "sizes of an angular contact ball bearing, 72 series and 46122"
+    d = acb_bore_d(size) per "ISO 15:2017#4"
+    outside = acb_outer_d(size) per "ISO 15:2017#4"
+    width = acb_width(size) per "ISO 15:2017#4"
+}
+
+/// An angular contact ball bearing; it carries a shaft pushed from its start to its end.
+pub part angular_bearing(size: AngularContactCode, corner: Length = 1.5 mm) {
+    about = "an angular contact ball bearing, 72 series and 46122; it carries a shaft pushed from its start to its end, so flip the second one of a pair"
+    table = angular_size(size: size)
+    name = "Bearing ${acb_number(size)}"
+    code = acb_number(size)
+    cad = Cad { carries: "end" }
+    let low = table.d / 2
+    let high = table.outside / 2
+    let wall = high - low
+    let w = table.width
+    let b = w / 2
+    let ball = 0.32 * wall
+    let mid = (low + high) / 2
+    let turn = acos(0.5625)
+    let tip = ball * tan(turn / 2)
+    let side = ball * sin(turn)
+    let ring = 0.32 * wall
+    let r_s = min(min(min(corner, ring * 0.4), b * 0.4), (mid - ball - low) * 0.4)
+    let r_in = min(min(corner * 0.5, ring * 0.25), (b - side) * 0.4)
+    let r_mid = min(min(corner * 0.5, (mid - ball - low) * 0.25), (w - (b - tip)) * 0.25)
+    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: [[0 mm, low, r_s], [w, low, r_s], [w, mid - ball, r_mid], [b - tip, mid - ball, ball], [b - side, low + ring], [0 mm, low + ring, r_in]])
+    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: [[0 mm, mid + ball, r_mid], [b + tip, mid + ball, ball], [b + side, high - ring], [w, high - ring, r_in], [w, high, r_s], [0 mm, high, r_s]])
+    balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball", slope: 25 deg }, outline: [[b - ball, mid - ball, ball], [b + ball, mid - ball, ball], [b + ball, mid + ball, ball], [b - ball, mid + ball, ball]])
+    join outer on inner
+    join balls on inner {
+        at = b - ball
+    }
+}
+
+/// The sizes of a tapered roller bearing.
+pub part taper_bearing_size(size: TaperedRollerCode) {
+    about = "sizes of a tapered roller bearing, 302 and 303 series"
+    source = "ISO 15 and ISO 355 boundary dimensions"
+    d = trb_bore_d(size) per "ISO 355:2019#4"
+    outside = trb_outer_d(size) per "ISO 355:2019#4"
+    width = trb_width(size) per "ISO 355:2019#4"
+    cone = trb_cone_width(size) per "ISO 355:2019#4"
+    cup = trb_cup_width(size) per "ISO 355:2019#4"
+}
+
+/// A tapered roller bearing; it starts at the wide face of the inner ring.
+pub part taper_bearing(size: TaperedRollerCode, corner: Length = 1.5 mm, contact: Angle = 20 deg) {
+    about = "a tapered roller bearing, 302 and 303 series; starts at the wide face of the inner ring"
+    table = taper_bearing_size(size: size)
+    name = "Bearing ${trb_number(size)}"
+    code = trb_number(size)
+    cad = Cad { carries: "end" }
+    let t = table.width
+    let b = table.cone
+    let c = t - table.cup
+    let low = table.d / 2
+    let high = table.outside / 2
+    let wall = high - low
+    let sa = sin(contact)
+    let ca = cos(contact)
+    let rib = max(c, 0.21 * b)
+    let x_end = 0.92 * b
+    let s_rib = b - x_end
+    let roll = 0.36 * wall
+    let h_mid = 0.5 * roll * ca
+    let r_mid = low + 0.50 * wall
+    let tan_b = h_mid * sa / r_mid
+    let beta = atan(tan_b)
+    let t_cone = tan(contact - beta)
+    let t_cup = tan(contact + beta)
+    let x_mid = (rib + x_end) / 2 + h_mid * sa
+    let s_half = (x_end - rib) / (2 * (ca + tan_b * sa))
+    let h_l = h_mid + s_half * tan_b
+    let h_s = h_mid - s_half * tan_b
+    let p_lx = x_mid - s_half * ca
+    let p_lr = r_mid + s_half * sa
+    let p_sx = x_mid + s_half * ca
+    let p_sr = r_mid - s_half * sa
+    let r_bl = p_lr - h_l * ca
+    let r_br = p_sr - h_s * ca
+    let x_tl = p_lx + h_l * sa
+    let r_tl = p_lr + h_l * ca
+    let x_tr = p_sx + h_s * sa
+    let r_tr = p_sr + h_s * ca
+    let r_cup_c = r_tl + (x_tl - c) * t_cup
+    let r_cup_t = r_tl - (t - x_tl) * t_cup
+    let r_small = r_br - s_rib * t_cone
+    let rib_h = 0.34 * 2 * h_l
+    let x_rib_top = rib + rib_h * sa
+    let r_rib_top = r_bl + rib_h * ca
+    let s_h = 0.16 * 2 * h_s
+    let r_s_top = r_small + s_h
+    let cup_wall_c = high - r_cup_c
+    let r_s = min(min(corner, (r_s_top - low) * 0.4), b * 0.35)
+    let r_s_out = min(min(corner, cup_wall_c * 0.4), table.cup * 0.35)
+    let r_in = min(min(corner * 0.5, rib * 0.35), rib_h * 0.35)
+    let r_thin = min(min(min(corner * 0.4, (r_s_top - low) * 0.25), s_rib * 0.35), s_h * 0.45)
+    let r_cup = min(min(corner * 0.5, cup_wall_c * 0.25), table.cup * 0.2)
+    inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: [[0 mm, low, r_s], [b, low, r_s], [b, r_s_top, r_thin], [x_end, r_s_top], [x_end, r_br], [rib, r_bl], [x_rib_top, r_rib_top], [0 mm, r_rib_top, r_in]])
+    outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: [[c, r_cup_c, r_cup], [t, r_cup_t, r_cup], [t, high, r_s_out], [c, high, r_s_out]])
+    rollers = revolve(cad: Cad { hatch: false, dims: false, rolling: "taper", slope: contact }, outline: [[rib, r_bl], [x_end, r_br], [x_tr, r_tr], [x_tl, r_tl]])
+    join outer on inner {
+        at = c
+    }
+    join rollers on inner {
+        at = rib
+    }
+}

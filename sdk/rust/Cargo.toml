@@ -1,0 +1,16 @@
+[package]
+name = "arc-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-api.workspace = true
+arc-emit.workspace = true
+arc-mcad.workspace = true
+arc-prove.workspace = true
+arc-solve.workspace = true
+arc-sys-fs.workspace = true
+
+[lints]
+workspace = true

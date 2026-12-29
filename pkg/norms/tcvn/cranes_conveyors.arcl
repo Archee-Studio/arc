@@ -1,0 +1,153 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum TcvnCraneDutyGroup {
+    M1
+    M2
+    M3
+    M4
+    M5
+    M6
+    M7
+    M8
+}
+
+pub enum TcvnLoadHazardClass {
+    NormalLoad
+    MoltenOrHazardous
+}
+
+pub enum TcvnBeltConstruction {
+    TextileEP
+    SteelCordST
+}
+
+pub layer tcvn_4244_2005: NormStandard {
+    body = "TCVN"
+    code = "4244"
+    edition = "2005"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer qcvn_07_2012_bldtbxh: NormStandard {
+    body = "QCVN"
+    code = "07"
+    edition = "2012-BLDTBXH"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn tcvn_4244_drum_to_rope_ratio(group: TcvnCraneDutyGroup) -> Ratio ensures result >= 16 && result <= 28 { match group {
+    .M1 => 16
+    .M2 => 16
+    .M3 => 18
+    .M4 => 20
+    .M5 => 22.4
+    .M6 => 25
+    .M7 => 28
+    .M8 => 28
+} }
+
+pub fn tcvn_4244_sheave_to_rope_ratio(group: TcvnCraneDutyGroup) -> Ratio ensures result >= 16 && result <= 31.5 { match group {
+    .M1 => 16
+    .M2 => 18
+    .M3 => 20
+    .M4 => 22.4
+    .M5 => 25
+    .M6 => 28
+    .M7 => 28
+    .M8 => 31.5
+} }
+
+pub fn tcvn_4244_min_drum_diameter(rope_d: Length, group: TcvnCraneDutyGroup) -> Length requires rope_d > 0 mm, "wire rope diameter must be positive" ensures result >= 16.0 * rope_d { rope_d * tcvn_4244_drum_to_rope_ratio(group) }
+
+pub fn tcvn_4244_min_sheave_diameter(rope_d: Length, group: TcvnCraneDutyGroup) -> Length requires rope_d > 0 mm, "wire rope diameter must be positive" ensures result >= 16.0 * rope_d { rope_d * tcvn_4244_sheave_to_rope_ratio(group) }
+
+pub fn tcvn_4244_dynamic_load_factor(group: TcvnCraneDutyGroup) -> Ratio ensures result >= 1.05 && result <= 1.4 { match group {
+    .M1 => 1.05
+    .M2 => 1.08
+    .M3 => 1.12
+    .M4 => 1.18
+    .M5 => 1.24
+    .M6 => 1.3
+    .M7 => 1.35
+    .M8 => 1.4
+} }
+
+pub fn tcvn_4244_design_hoist_load(rated_load: Force, group: TcvnCraneDutyGroup) -> Force requires rated_load > 0 N, "rated hoist load must be positive" ensures result > rated_load { rated_load * tcvn_4244_dynamic_load_factor(group) }
+
+pub fn tcvn_4244_brake_sf_min(group: TcvnCraneDutyGroup, hazard: TcvnLoadHazardClass) -> Ratio ensures result >= 1.5 && result <= 2.0 { match hazard {
+    .MoltenOrHazardous => 2.0
+    .NormalLoad => match group {
+        .M1 => 1.5
+        .M2 => 1.5
+        .M3 => 1.5
+        .M4 => 1.75
+        .M5 => 1.75
+        .M6 => 2.0
+        .M7 => 2.0
+        .M8 => 2.0
+    }
+} }
+
+pub fn tcvn_4244_min_brake_torque(load_torque: Torque, group: TcvnCraneDutyGroup, hazard: TcvnLoadHazardClass) -> Torque requires load_torque > 0 Nm, "static load torque must be positive" ensures result >= 1.5 * load_torque { load_torque * tcvn_4244_brake_sf_min(group, hazard) }
+
+pub fn qcvn_07_static_proof_ratio() -> Ratio ensures result == 1.25 { 1.25 }
+
+pub fn qcvn_07_dynamic_proof_ratio() -> Ratio ensures result == 1.1 { 1.1 }
+
+pub fn qcvn_07_rail_wheel_hertz_stress(wheel_load: Force, modulus_e: Stress, eff_width: Length, wheel_radius: Length) -> Stress requires wheel_load > 0 N, "wheel load must be positive" requires modulus_e > 0 MPa, "elastic modulus must be positive" requires eff_width > 0 mm, "effective rail contact width must be positive" requires wheel_radius > 0 mm, "wheel radius must be positive" ensures result > 0 MPa { 0.418 * sqrt(wheel_load * modulus_e / (eff_width * wheel_radius)) }
+
+pub fn qcvn_07_wheel_contact_stress_allow(group: TcvnCraneDutyGroup) -> Stress ensures result >= 440 MPa && result <= 650 MPa { match group {
+    .M1 => 650 MPa
+    .M2 => 620 MPa
+    .M3 => 590 MPa
+    .M4 => 560 MPa
+    .M5 => 530 MPa
+    .M6 => 500 MPa
+    .M7 => 470 MPa
+    .M8 => 440 MPa
+} }
+
+pub fn qcvn_07_conveyor_belt_sf_min(belt: TcvnBeltConstruction) -> Ratio ensures result >= 8.0 && result <= 10.0 { match belt {
+    .TextileEP => 10.0
+    .SteelCordST => 8.0
+} }
+
+pub fn qcvn_07_conveyor_allow_tension(breaking_tension: Force, belt: TcvnBeltConstruction) -> Force requires breaking_tension > 0 N, "belt breaking tension must be positive" ensures result > 0 N { breaking_tension / qcvn_07_conveyor_belt_sf_min(belt) }
+
+pub fn qcvn_07_conveyor_wrap_ratio_max(friction_mu: Ratio, wrap_angle: Angle) -> Ratio requires friction_mu > 0 && friction_mu <= 1.0, "drum friction coefficient range" requires wrap_angle >= 120 deg && wrap_angle <= 360 deg, "drum wrap angle range" ensures result > 1.0 { exp(friction_mu * (wrap_angle / 1 rad)) }
+
+pub fn qcvn_07_conveyor_max_tight_tension(slack_tension: Force, friction_mu: Ratio, wrap_angle: Angle) -> Force requires slack_tension > 0 N, "slack side tension must be positive" requires friction_mu > 0 && friction_mu <= 1.0, "drum friction coefficient range" requires wrap_angle >= 120 deg && wrap_angle <= 360 deg, "drum wrap angle range" ensures result > slack_tension { slack_tension * qcvn_07_conveyor_wrap_ratio_max(friction_mu, wrap_angle) }
+
+pub invariant tcvn_4244_drum_ratio_ok(drum_d: Length, rope_d: Length, group: TcvnCraneDutyGroup) per tcvn_4244_2005.clause("5.2.3") { drum_d >= tcvn_4244_min_drum_diameter(rope_d, group) }
+
+pub invariant tcvn_4244_sheave_ratio_ok(sheave_d: Length, rope_d: Length, group: TcvnCraneDutyGroup) per tcvn_4244_2005.clause("5.2.4") { sheave_d >= tcvn_4244_min_sheave_diameter(rope_d, group) }
+
+pub invariant tcvn_4244_dynamic_factor_ok(phi: Ratio, group: TcvnCraneDutyGroup) per tcvn_4244_2005.clause("4.1.2") { phi >= tcvn_4244_dynamic_load_factor(group) }
+
+pub invariant tcvn_4244_brake_sf_ok(sf: Ratio, group: TcvnCraneDutyGroup, hazard: TcvnLoadHazardClass) per tcvn_4244_2005.clause("5.4.1") { sf >= tcvn_4244_brake_sf_min(group, hazard) }
+
+pub invariant qcvn_07_wheel_hertz_ok(wheel_load: Force, modulus_e: Stress, eff_width: Length, wheel_radius: Length, group: TcvnCraneDutyGroup) per "QCVN 07:2012-BLDTBXH#2.1" { qcvn_07_rail_wheel_hertz_stress(wheel_load, modulus_e, eff_width, wheel_radius) <= qcvn_07_wheel_contact_stress_allow(group) }
+
+pub invariant qcvn_07_static_proof_ok(test_load: Force, rated_load: Force) per "QCVN 07:2012-BLDTBXH#3.2" { test_load >= rated_load * qcvn_07_static_proof_ratio() }
+
+pub invariant qcvn_07_dynamic_proof_ok(test_load: Force, rated_load: Force) per "QCVN 07:2012-BLDTBXH#3.3" { test_load >= rated_load * qcvn_07_dynamic_proof_ratio() }
+
+pub invariant qcvn_07_belt_tension_ok(tight_t: Force, breaking_t: Force, belt: TcvnBeltConstruction) per "QCVN 07:2012-BLDTBXH#4.1" { tight_t > 0 N && tight_t <= qcvn_07_conveyor_allow_tension(breaking_t, belt) }
+
+pub invariant qcvn_07_belt_wrap_ok(tight_t: Force, slack_t: Force, friction_mu: Ratio, wrap_angle: Angle) per "QCVN 07:2012-BLDTBXH#4.2" { tight_t <= qcvn_07_conveyor_max_tight_tension(slack_t, friction_mu, wrap_angle) }
+
+pub prop tcvn_4244_sheave_ge_drum(rope_d: Length in 6 mm..40 mm) per tcvn_4244_2005.clause("5.2.4") { tcvn_4244_min_sheave_diameter(rope_d, .M8) > tcvn_4244_min_drum_diameter(rope_d, .M8) }
+
+pub prop qcvn_07_textile_sf_higher_than_steel(breaking_t: Force in 50 kN..500 kN) per "QCVN 07:2012-BLDTBXH#4.1" { qcvn_07_conveyor_allow_tension(breaking_t, .SteelCordST) > qcvn_07_conveyor_allow_tension(breaking_t, .TextileEP) }
+
+pub spec TcvnCranesAndConveyorsSpec per "QCVN 07:2012-BLDTBXH#2.1" {
+    per qcvn_07_2012_bldtbxh.clause("2.1")
+    invariant drum_ratio >= 16 per tcvn_4244_2005.clause("5.2.3"), "minimum drum to rope diameter ratio"
+    invariant sheave_ratio >= 16 per tcvn_4244_2005.clause("5.2.4"), "minimum sheave to rope diameter ratio"
+    invariant brake_sf >= 1.5 per tcvn_4244_2005.clause("5.4.1"), "minimum hoist brake safety factor"
+    invariant hertz_stress <= 650 MPa per "QCVN 07:2012-BLDTBXH#2.1", "rail wheel Hertz contact stress cap"
+    invariant static_proof >= 1.25 per "QCVN 07:2012-BLDTBXH#3.2", "static load proof test factor"
+    invariant belt_sf >= 8.0 per "QCVN 07:2012-BLDTBXH#4.1", "minimum conveyor belt safety factor"
+}

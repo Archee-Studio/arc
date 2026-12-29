@@ -1,0 +1,221 @@
+namespace arc_emit_blood
+
+priv fn mix_u64(h: u64, v: u64) -> u64 {
+    let x = h ^ v
+    x.wrapping_mul(0x9e3779b97f4a7c15) ^ (x >> 32)
+}
+
+priv fn hash_str(h: u64, s: str) -> u64 {
+    let n = s.len()
+    let acc = mix_u64(h, n)
+    for i in 0..n {
+        acc = mix_u64(acc, s.byte(i).to_u64())
+    }
+    acc
+}
+
+priv fn has_unsafe_path_chars(path: str) -> bool {
+    if path.is_empty() {
+        return true
+    }
+    if path.starts_with("/") || path.starts_with("\\") || path.ends_with("/") {
+        return true
+    }
+    if path.contains("..") || path.contains("//") || path.contains("\\") {
+        return true
+    }
+    false
+}
+
+priv fn find_entry_index(entries: Vec<ArtifactEntry>, path: str) -> Option<u64> {
+    for i in 0..entries.len() {
+        if entries[i].rel_path == path {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn build_manifest(artifacts: Vec<ArtifactEntry>) -> ArtifactManifest fails { EmitError } {
+    let seen = Set.new<str>()
+    let paths = Vec.with_capacity<str>(artifacts.len())
+    for a in artifacts {
+        if a.rel_path.is_empty() {
+            fail .EmptyArtifactPath
+        }
+        if has_unsafe_path_chars(a.rel_path) {
+            fail .UnsafeArtifactPath { path: a.rel_path.clone() }
+        }
+        if seen.contains(a.rel_path) {
+            fail .DuplicateArtifactPath { path: a.rel_path.clone() }
+        }
+        let _ = seen.insert(a.rel_path.clone())
+        paths.push(a.rel_path.clone())
+    }
+
+    paths.sort()
+
+    let sorted = Vec.with_capacity<ArtifactEntry>(paths.len())
+    let h: u64 = 0xcbf29ce484222325
+    h = hash_str(h, "arc.emit.manifest.0.1.0")
+    h = mix_u64(h, paths.len())
+
+    let total_bytes: u64 = 0
+    for p in paths {
+        let .Some(idx) = find_entry_index(artifacts, p) else {
+            fail .DuplicateArtifactPath { path: p.clone() }
+        }
+        let e = artifacts[idx]
+        h = hash_str(h, e.rel_path)
+        h = mix_u64(h, e.byte_len)
+        h = mix_u64(h, e.digest)
+        total_bytes = total_bytes + e.byte_len
+        sorted.push(ArtifactEntry {
+            rel_path: e.rel_path.clone(),
+            byte_len: e.byte_len,
+            digest: e.digest,
+        })
+    }
+
+    ArtifactManifest {
+        entries: sorted,
+        manifest_digest: h,
+        total_bytes,
+    }
+}
+
+priv fn add_unique_sorted(mut items: Vec<str>, value: str) -> () {
+    for i in 0..items.len() {
+        if items[i] == value {
+            return ()
+        }
+    }
+    items.push(value.clone())
+    items.sort()
+}
+
+pub fn aggregate_bom(entries: Vec<BomEntry>) -> Vec<BomLine> {
+    let idx_by_digest = Map.new<u64, u64>()
+    let lines = Vec.new<BomLine>()
+    let digests = Vec.new<u64>()
+
+    for e in entries {
+        match idx_by_digest.lookup(e.body_digest) {
+            .Some(pos) => {
+                let cur = lines[pos]
+                let rep = if e.instance_name < cur.representative_name {
+                    e.instance_name.clone()
+                } else {
+                    cur.representative_name.clone()
+                }
+                let next_qty = cur.qty + 1
+                let digest = cur.body_digest
+                let pkgs = Vec.with_capacity<str>(cur.packages.len() + 1)
+                for p in cur.packages {
+                    pkgs.push(p.clone())
+                }
+                add_unique_sorted(mut pkgs, e.package)
+                lines[pos] = BomLine {
+                    body_digest: digest,
+                    representative_name: rep,
+                    qty: next_qty,
+                    packages: pkgs,
+                }
+            }
+            .None => {
+                let pos = lines.len()
+                idx_by_digest.insert(e.body_digest, pos)
+                digests.push(e.body_digest)
+                let pkgs = Vec.new<str>()
+                pkgs.push(e.package.clone())
+                lines.push(BomLine {
+                    body_digest: e.body_digest,
+                    representative_name: e.instance_name.clone(),
+                    qty: 1,
+                    packages: pkgs,
+                })
+            }
+        }
+    }
+
+    digests.sort()
+    let sorted = Vec.with_capacity<BomLine>(digests.len())
+    for d in digests {
+        let .Some(pos) = idx_by_digest.lookup(d) else { continue }
+        let cur = lines[pos]
+        let pkgs = Vec.with_capacity<str>(cur.packages.len())
+        for p in cur.packages {
+            pkgs.push(p.clone())
+        }
+        sorted.push(BomLine {
+            body_digest: cur.body_digest,
+            representative_name: cur.representative_name.clone(),
+            qty: cur.qty,
+            packages: pkgs,
+        })
+    }
+    sorted
+}
+
+pub fn total_bom_instances(lines: Vec<BomLine>) -> u64 {
+    let total: u64 = 0
+    for line in lines {
+        total = total + line.qty
+    }
+    total
+}
+
+pub fn folded_savings(lines: Vec<BomLine>) -> u64 {
+    let total = total_bom_instances(lines)
+    if total >= lines.len() {
+        total - lines.len()
+    } else {
+        0
+    }
+}
+
+priv fn is_finite_f64(x: f64) -> bool {
+    if x != x {
+        return false
+    }
+    let big = 1.7976931348623157e308
+    x >= (0.0 - big) && x <= big
+}
+
+priv fn normalize_zero(x: f64) -> f64 {
+    if x == 0.0 { 0.0 } else { x }
+}
+
+pub fn validate_wat_params(params: Vec<SolvedParam>) -> Vec<SolvedParam> fails { EmitError } {
+    let seen = Set.new<str>()
+    let names = Vec.with_capacity<str>(params.len())
+    let idx_by_name = Map.new<str, u64>()
+    for i in 0..params.len() {
+        let p = params[i]
+        if p.name.is_empty() {
+            fail .EmptyParamName
+        }
+        if !is_finite_f64(p.value) {
+            fail .NonFiniteParam { name: p.name.clone() }
+        }
+        if seen.contains(p.name) {
+            fail .DuplicateParamName { name: p.name.clone() }
+        }
+        let _ = seen.insert(p.name.clone())
+        names.push(p.name.clone())
+        idx_by_name.insert(p.name.clone(), i)
+    }
+    names.sort()
+    let out = Vec.with_capacity<SolvedParam>(names.len())
+    for name in names {
+        let .Some(idx) = idx_by_name.lookup(name) else {
+            fail .EmptyParamName
+        }
+        let p = params[idx]
+        out.push(SolvedParam {
+            name: p.name.clone(),
+            value: normalize_zero(p.value),
+        })
+    }
+    out
+}

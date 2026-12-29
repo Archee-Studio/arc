@@ -1,0 +1,115 @@
+arcl 0.1.0
+
+use choices.{Choices}
+
+use calc.drive.{Drive, ToothPair, WormPair}
+
+use calc.duty.{Duty}
+
+use calc.line.{MiddleLine, OutputLine, WormLine}
+
+use std.mcad.bearings.bearing.{acb_width, bearing_l10h, dgb_width, trb_width}
+
+pub fn hypot_force(a: Force, b: Force) -> Force { sqrt(a ^ 2 + b ^ 2) }
+
+pub fn tooth_angle() -> Angle { 20 deg }
+
+pub part AngularFactor(lean: Angle, fill: Ratio) {
+    about = "Share of side load that an angular contact ball bearing makes and feels: ISO 281, table 3; under 20 deg it follows the side load over the static rating"
+    let small = min(0.54, max(0.3, (max(fill, 0.000001) / 10 ^ 1.144) ^ (1 / 4.73)))
+    e = if lean < 20 deg { small } else { if lean < 30 deg { 0.68 } else { 0.95 } }
+    x = if lean < 20 deg { 0.45 } else { if lean < 30 deg { 0.41 } else { 0.37 } }
+    y = (1 - x) / e
+}
+
+pub part BearingLife(place: Text, load: Force, dynamic: Force, speed: AngularVelocity, power: Ratio, duty: Duty) {
+    about = "Basic rating life at full load all the time: ISO 281; a short life warns and does not refuse"
+    hours = bearing_l10h(dynamic, load * duty.shock, speed, power) / (1 h)
+    warning = if hours < duty.hours { "the ${place} last about ${round(hours / 100) * 100} h at full load, the machine must run ${duty.hours} h" } else { "" }
+}
+
+pub part AngularPair(first: Force, second: Force, push: Force, lean: Angle, dynamic: Force, static: Force) {
+    about = "Two angular bearings that hold a shaft from both ends; push points from the first to the second"
+    let own_first = AngularFactor(lean: lean, fill: abs(push) / static)
+    let own_second = AngularFactor(lean: lean, fill: abs(push) / static)
+    let made_first = own_first.e * first
+    let made_second = own_second.e * second
+    let side_first = max(made_first, made_second + push)
+    let side_second = max(made_second, made_first - push)
+    let load_first = if side_first > own_first.e * first * 1.000001 { own_first.x * first + own_first.y * side_first } else { first }
+    let load_second = if side_second > own_second.e * second * 1.000001 { own_second.x * second + own_second.y * side_second } else { second }
+    load = max(load_first, load_second)
+}
+
+pub part WormLoads(pair: WormPair, drive: Drive, line: WormLine, duty: Duty, choices: Choices) {
+    about = "Loads and bearing lives of shaft I; the belt pulls in the worst direction"
+    let pick = choices.worm_shaft
+    across = 2 * drive.worm_torque * (1 rad) / pair.worm_pitch_d
+    push = 2 * drive.middle_torque * (1 rad) / pair.wheel_pitch_d
+    apart = push * tan(tooth_angle())
+    let hold = line.second
+    let far = line.far_start + dgb_width(pick.far_bearing) / 2
+    let span = far - hold
+    let mesh = line.worm_centre - hold
+    let belt = hold - pick.end_length / 2
+    let tip = push * pair.worm_pitch_d / 2
+    far_radial = hypot_force(across * mesh / span, (apart * mesh + tip) / span) + pick.belt_pull * belt / span
+    fixed_radial = hypot_force(across * (span - mesh) / span, (apart * (span - mesh) + tip) / span) + pick.belt_pull * (span + belt) / span
+    let cot = 1 / tan(pick.fixed_lean)
+    let fixed_load = if push > 1.5 * tan(pick.fixed_lean) * fixed_radial { 0.67 * fixed_radial + 0.67 * cot * push } else { fixed_radial + 0.45 * cot * push }
+    fixed_life = BearingLife(place: "fixed bearings of the worm shaft", load: fixed_load, dynamic: 1.715 * pick.fixed_rating, speed: drive.worm_speed, power: 10 / 3, duty: duty)
+    far_life = BearingLife(place: "far bearing of the worm shaft", load: far_radial, dynamic: pick.far_rating, speed: drive.worm_speed, power: 3, duty: duty)
+}
+
+pub part MiddleSide(turn: Ratio, tooth_pair: ToothPair, worm_pair: WormPair, drive: Drive, line: MiddleLine, choices: Choices) {
+    about = "Shaft II turning one way, a right-hand worm above its wheel and the driven gear to the right"
+    let pick = choices.middle_shaft
+    let half = acb_width(pick.bearing) / 2
+    let span = line.end - 2 * half
+    let wheel_at = line.centre + line.wheel_centre - half
+    let pinion_at = line.centre + line.pinion_centre - half
+    let wheel_r = worm_pair.wheel_pitch_d / 2
+    let pinion_r = tooth_pair.pinion_pitch_d / 2
+    let wheel_turn = drive.middle_torque * (1 rad) / wheel_r
+    let wheel_side = -turn * 2 * drive.worm_torque * (1 rad) / worm_pair.worm_pitch_d
+    let pinion_turn = drive.middle_torque * (1 rad) / pinion_r
+    let pinion_side = turn * pinion_turn * tan(tooth_pair.pinion_helix)
+    let wheel_x = turn * wheel_turn
+    let wheel_z = -wheel_turn * tan(tooth_angle())
+    let pinion_x = -pinion_turn * tan(tooth_angle()) / cos(tooth_pair.helix)
+    let pinion_z = turn * pinion_turn
+    let second_x = (pinion_r * pinion_side - wheel_x * wheel_at - pinion_x * pinion_at) / span
+    let second_z = (wheel_r * wheel_side - wheel_z * wheel_at - pinion_z * pinion_at) / span
+    first = hypot_force(wheel_x + pinion_x + second_x, wheel_z + pinion_z + second_z)
+    second = hypot_force(second_x, second_z)
+    push = wheel_side + pinion_side
+    let held = AngularPair(first: first, second: second, push: push, lean: pick.bearing_lean, dynamic: pick.bearing_rating, static: pick.bearing_static)
+    load = held.load
+}
+
+pub part MiddleLoads(tooth_pair: ToothPair, worm_pair: WormPair, drive: Drive, line: MiddleLine, duty: Duty, choices: Choices) {
+    about = "Loads and bearing life of shaft II, for the worse way of turning"
+    ahead = MiddleSide(turn: 1, tooth_pair: tooth_pair, worm_pair: worm_pair, drive: drive, line: line, choices: choices)
+    back = MiddleSide(turn: -1, tooth_pair: tooth_pair, worm_pair: worm_pair, drive: drive, line: line, choices: choices)
+    life = BearingLife(place: "bearings of the middle shaft", load: max(ahead.load, back.load), dynamic: choices.middle_shaft.bearing_rating, speed: drive.wheel_speed, power: 3, duty: duty)
+}
+
+pub part OutputLoads(pair: ToothPair, drive: Drive, line: OutputLine, duty: Duty, choices: Choices) {
+    about = "Loads and bearing life of shaft III; the coupling pulls in the worst direction"
+    let pick = choices.output_shaft
+    let half = acb_width(pick.bearing) / 2
+    let hold = line.first + half
+    let span = line.far + half - hold
+    let mesh = line.gear + pair.gear_width / 2 - hold
+    let arm = hold - pick.end_length / 2
+    let gear_r = pair.gear_pitch_d / 2
+    across = drive.output_torque * (1 rad) / gear_r
+    apart = across * tan(tooth_angle()) / cos(pair.helix)
+    push = across * tan(pair.helix)
+    let tip = push * gear_r
+    first = hypot_force(across * (span - mesh) / span, (apart * (span - mesh) + tip) / span) + pick.coupling_pull * (span + arm) / span
+    second = hypot_force(across * mesh / span, (apart * mesh + tip) / span) + pick.coupling_pull * arm / span
+    let ahead = AngularPair(first: first, second: second, push: push, lean: pick.bearing_lean, dynamic: pick.bearing_rating, static: pick.bearing_static)
+    let back = AngularPair(first: first, second: second, push: -push, lean: pick.bearing_lean, dynamic: pick.bearing_rating, static: pick.bearing_static)
+    life = BearingLife(place: "bearings of the output shaft", load: max(ahead.load, back.load), dynamic: pick.bearing_rating, speed: duty.speed, power: 3, duty: duty)
+}

@@ -1,0 +1,9 @@
+arcl 0.1.0
+
+package {
+    name: "pkg.iso"
+    version: "0.1.0"
+    grants: []
+    deps: ["std"]
+    description: "ISO normative citation package (ISO 286-2:2010, ISO 2768-1:1989, ISO 128-30:2001)"
+}

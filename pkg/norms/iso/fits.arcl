@@ -1,0 +1,179 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+use std.core.norm.FitCategory
+
+pub enum IsoItGrade {
+    IT5
+    IT6
+    IT7
+    IT8
+    IT9
+    IT10
+    IT11
+    IT12
+    IT13
+    IT14
+    IT15
+    IT16
+}
+
+pub enum IsoHoleFit {
+    HoleH7
+    HoleH8
+    HoleH14
+}
+
+pub enum IsoShaftFit {
+    ShaftF7
+    ShaftG6
+    ShaftH6
+    ShaftH14
+    ShaftJs6
+    ShaftK6
+    ShaftM6
+    ShaftP6
+}
+
+pub enum IsoGeomTolClass {
+    ClassH
+    ClassK
+    ClassL
+}
+
+pub enum IsoTolKind {
+    Linear
+    ExternalRadius
+    Angular
+}
+
+pub enum IsoGeneralLinearClass {
+    FineF
+    MediumM
+    CoarseC
+    VeryCoarseV
+}
+
+pub layer iso_286_1_2010: NormStandard {
+    body = "ISO"
+    code = "286-1"
+    edition = "2010"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_2768_2_1989: NormStandard {
+    body = "ISO"
+    code = "2768-2"
+    edition = "1989"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn iso_286_geom_mean_dia(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 500 mm, "ISO 286-1 nominal size range" ensures result > 0 mm { if nominal <= 3 mm { sqrt(1 mm * 3 mm) } else if nominal <= 6 mm { sqrt(3 mm * 6 mm) } else if nominal <= 10 mm { sqrt(6 mm * 10 mm) } else if nominal <= 18 mm { sqrt(10 mm * 18 mm) } else if nominal <= 30 mm { sqrt(18 mm * 30 mm) } else if nominal <= 50 mm { sqrt(30 mm * 50 mm) } else if nominal <= 80 mm { sqrt(50 mm * 80 mm) } else if nominal <= 120 mm { sqrt(80 mm * 120 mm) } else if nominal <= 180 mm { sqrt(120 mm * 180 mm) } else if nominal <= 250 mm { sqrt(180 mm * 250 mm) } else if nominal <= 315 mm { sqrt(250 mm * 315 mm) } else if nominal <= 400 mm { sqrt(315 mm * 400 mm) } else { sqrt(400 mm * 500 mm) } }
+
+pub fn iso_286_tol_unit_um(nominal: Length) -> Length requires nominal >= 1 mm && nominal <= 500 mm, "ISO 286-1 standard tolerance unit range" ensures result > 0 um {
+    let d_mm: Ratio = iso_286_geom_mean_dia(nominal) / (1 mm)
+    (0.45 * cbrt(d_mm) + 0.001 * d_mm) * 1 um
+}
+
+pub fn iso_286_it_multiplier(grade: IsoItGrade) -> Ratio ensures result >= 7 && result <= 1000 { match grade {
+    .IT5 => 7
+    .IT6 => 10
+    .IT7 => 16
+    .IT8 => 25
+    .IT9 => 40
+    .IT10 => 64
+    .IT11 => 100
+    .IT12 => 160
+    .IT13 => 250
+    .IT14 => 400
+    .IT15 => 640
+    .IT16 => 1000
+} }
+
+pub fn iso_286_it_value(nominal: Length, grade: IsoItGrade) -> Length requires nominal >= 1 mm && nominal <= 500 mm, "ISO 286-1 nominal size range" ensures result > 0 um { iso_286_tol_unit_um(nominal) * iso_286_it_multiplier(grade) }
+
+pub fn iso_hole_upper_dev(nominal: Length, hole: IsoHoleFit) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 hole table band up to 120 mm" ensures result >= 10 um { match hole {
+    .HoleH7 => if nominal <= 3 mm { 10 um } else if nominal <= 6 mm { 12 um } else if nominal <= 10 mm { 15 um } else if nominal <= 18 mm { 18 um } else if nominal <= 30 mm { 21 um } else if nominal <= 50 mm { 25 um } else if nominal <= 80 mm { 30 um } else { 35 um }
+    .HoleH8 => if nominal <= 3 mm { 14 um } else if nominal <= 6 mm { 18 um } else if nominal <= 10 mm { 22 um } else if nominal <= 18 mm { 27 um } else if nominal <= 30 mm { 33 um } else if nominal <= 50 mm { 39 um } else if nominal <= 80 mm { 46 um } else { 54 um }
+    .HoleH14 => if nominal <= 3 mm { 250 um } else if nominal <= 6 mm { 300 um } else if nominal <= 10 mm { 360 um } else if nominal <= 18 mm { 430 um } else if nominal <= 30 mm { 520 um } else if nominal <= 50 mm { 620 um } else if nominal <= 80 mm { 740 um } else { 870 um }
+} }
+
+pub fn iso_hole_lower_dev(nominal: Length, hole: IsoHoleFit) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 hole table band up to 120 mm" ensures result == 0 um { match hole {
+    .HoleH7 => 0 um
+    .HoleH8 => 0 um
+    .HoleH14 => 0 um
+} }
+
+pub fn iso_shaft_upper_dev(nominal: Length, shaft: IsoShaftFit) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 shaft table band up to 120 mm" { match shaft {
+    .ShaftF7 => if nominal <= 3 mm { -6 um } else if nominal <= 6 mm { -10 um } else if nominal <= 10 mm { -13 um } else if nominal <= 18 mm { -16 um } else if nominal <= 30 mm { -20 um } else if nominal <= 50 mm { -25 um } else if nominal <= 80 mm { -30 um } else { -36 um }
+    .ShaftG6 => if nominal <= 3 mm { -2 um } else if nominal <= 6 mm { -4 um } else if nominal <= 10 mm { -5 um } else if nominal <= 18 mm { -6 um } else if nominal <= 30 mm { -7 um } else if nominal <= 50 mm { -9 um } else if nominal <= 80 mm { -10 um } else { -12 um }
+    .ShaftH6 => 0 um
+    .ShaftH14 => 0 um
+    .ShaftJs6 => if nominal <= 3 mm { 3 um } else if nominal <= 6 mm { 4 um } else if nominal <= 10 mm { 4.5 um } else if nominal <= 18 mm { 5.5 um } else if nominal <= 30 mm { 6.5 um } else if nominal <= 50 mm { 8 um } else if nominal <= 80 mm { 9.5 um } else { 11 um }
+    .ShaftK6 => if nominal <= 3 mm { 6 um } else if nominal <= 6 mm { 9 um } else if nominal <= 10 mm { 10 um } else if nominal <= 18 mm { 12 um } else if nominal <= 30 mm { 15 um } else if nominal <= 50 mm { 18 um } else if nominal <= 80 mm { 21 um } else { 25 um }
+    .ShaftM6 => if nominal <= 3 mm { 8 um } else if nominal <= 6 mm { 12 um } else if nominal <= 10 mm { 15 um } else if nominal <= 18 mm { 18 um } else if nominal <= 30 mm { 21 um } else if nominal <= 50 mm { 25 um } else if nominal <= 80 mm { 30 um } else { 35 um }
+    .ShaftP6 => if nominal <= 3 mm { 12 um } else if nominal <= 6 mm { 20 um } else if nominal <= 10 mm { 24 um } else if nominal <= 18 mm { 29 um } else if nominal <= 30 mm { 35 um } else if nominal <= 50 mm { 42 um } else if nominal <= 80 mm { 51 um } else { 59 um }
+} }
+
+pub fn iso_shaft_lower_dev(nominal: Length, shaft: IsoShaftFit) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 shaft table band up to 120 mm" { match shaft {
+    .ShaftF7 => if nominal <= 3 mm { -16 um } else if nominal <= 6 mm { -22 um } else if nominal <= 10 mm { -28 um } else if nominal <= 18 mm { -34 um } else if nominal <= 30 mm { -41 um } else if nominal <= 50 mm { -50 um } else if nominal <= 80 mm { -60 um } else { -71 um }
+    .ShaftG6 => if nominal <= 3 mm { -8 um } else if nominal <= 6 mm { -12 um } else if nominal <= 10 mm { -14 um } else if nominal <= 18 mm { -17 um } else if nominal <= 30 mm { -20 um } else if nominal <= 50 mm { -25 um } else if nominal <= 80 mm { -29 um } else { -34 um }
+    .ShaftH6 => if nominal <= 3 mm { -6 um } else if nominal <= 6 mm { -8 um } else if nominal <= 10 mm { -9 um } else if nominal <= 18 mm { -11 um } else if nominal <= 30 mm { -13 um } else if nominal <= 50 mm { -16 um } else if nominal <= 80 mm { -19 um } else { -22 um }
+    .ShaftH14 => if nominal <= 3 mm { -250 um } else if nominal <= 6 mm { -300 um } else if nominal <= 10 mm { -360 um } else if nominal <= 18 mm { -430 um } else if nominal <= 30 mm { -520 um } else if nominal <= 50 mm { -620 um } else if nominal <= 80 mm { -740 um } else { -870 um }
+    .ShaftJs6 => if nominal <= 3 mm { -3 um } else if nominal <= 6 mm { -4 um } else if nominal <= 10 mm { -4.5 um } else if nominal <= 18 mm { -5.5 um } else if nominal <= 30 mm { -6.5 um } else if nominal <= 50 mm { -8 um } else if nominal <= 80 mm { -9.5 um } else { -11 um }
+    .ShaftK6 => if nominal <= 3 mm { 0 um } else if nominal <= 6 mm { 1 um } else if nominal <= 10 mm { 1 um } else if nominal <= 18 mm { 1 um } else if nominal <= 30 mm { 2 um } else if nominal <= 50 mm { 2 um } else if nominal <= 80 mm { 2 um } else { 3 um }
+    .ShaftM6 => if nominal <= 3 mm { 2 um } else if nominal <= 6 mm { 4 um } else if nominal <= 10 mm { 6 um } else if nominal <= 18 mm { 7 um } else if nominal <= 30 mm { 8 um } else if nominal <= 50 mm { 9 um } else if nominal <= 80 mm { 11 um } else { 13 um }
+    .ShaftP6 => if nominal <= 3 mm { 6 um } else if nominal <= 6 mm { 12 um } else if nominal <= 10 mm { 15 um } else if nominal <= 18 mm { 18 um } else if nominal <= 30 mm { 22 um } else if nominal <= 50 mm { 26 um } else if nominal <= 80 mm { 32 um } else { 37 um }
+} }
+
+pub fn iso_fit_min_clearance(nominal: Length, hole: IsoHoleFit, shaft: IsoShaftFit) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 nominal band" { iso_hole_lower_dev(nominal, hole) - iso_shaft_upper_dev(nominal, shaft) }
+
+pub fn iso_fit_max_clearance(nominal: Length, hole: IsoHoleFit, shaft: IsoShaftFit) -> Length requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 nominal band" { iso_hole_upper_dev(nominal, hole) - iso_shaft_lower_dev(nominal, shaft) }
+
+pub fn iso_fit_is_clearance(nominal: Length, hole: IsoHoleFit, shaft: IsoShaftFit) -> Bool requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 nominal band" { iso_fit_min_clearance(nominal, hole, shaft) >= 0 um }
+
+pub fn iso_fit_is_interference(nominal: Length, hole: IsoHoleFit, shaft: IsoShaftFit) -> Bool requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 nominal band" { iso_fit_max_clearance(nominal, hole, shaft) <= 0 um }
+
+pub fn iso_fit_is_transition(nominal: Length, hole: IsoHoleFit, shaft: IsoShaftFit) -> Bool requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 nominal band" { iso_fit_min_clearance(nominal, hole, shaft) < 0 um && iso_fit_max_clearance(nominal, hole, shaft) > 0 um }
+
+pub fn iso_fit_classify(nominal: Length, hole: IsoHoleFit, shaft: IsoShaftFit) -> FitCategory requires nominal >= 1 mm && nominal <= 120 mm, "ISO 286-2 nominal band" { if iso_fit_is_clearance(nominal, hole, shaft) { .Clearance } else if iso_fit_is_interference(nominal, hole, shaft) { .Interference } else { .Transition } }
+
+pub fn iso_2768_linear_tol(nominal: Length, cls: IsoGeneralLinearClass) -> Length requires nominal >= 0.5 mm && nominal <= 4000 mm, "ISO 2768-1 linear nominal range" ensures result >= 0.05 mm { match cls {
+    .FineF => if nominal <= 3 mm { 0.05 mm } else if nominal <= 6 mm { 0.05 mm } else if nominal <= 30 mm { 0.1 mm } else if nominal <= 120 mm { 0.15 mm } else if nominal <= 400 mm { 0.2 mm } else if nominal <= 1000 mm { 0.3 mm } else { 0.5 mm }
+    .MediumM => if nominal <= 6 mm { 0.1 mm } else if nominal <= 30 mm { 0.2 mm } else if nominal <= 120 mm { 0.3 mm } else if nominal <= 400 mm { 0.5 mm } else if nominal <= 1000 mm { 0.8 mm } else if nominal <= 2000 mm { 1.2 mm } else { 2.0 mm }
+    .CoarseC => if nominal <= 3 mm { 0.2 mm } else if nominal <= 6 mm { 0.3 mm } else if nominal <= 30 mm { 0.5 mm } else if nominal <= 120 mm { 0.8 mm } else if nominal <= 400 mm { 1.2 mm } else if nominal <= 1000 mm { 2.0 mm } else if nominal <= 2000 mm { 3.0 mm } else { 4.0 mm }
+    .VeryCoarseV => if nominal <= 6 mm { 0.5 mm } else if nominal <= 30 mm { 1.0 mm } else if nominal <= 120 mm { 1.5 mm } else if nominal <= 400 mm { 2.5 mm } else if nominal <= 1000 mm { 4.0 mm } else if nominal <= 2000 mm { 6.0 mm } else { 8.0 mm }
+} }
+
+pub fn iso_2768_2_flatness_tol(nominal: Length, cls: IsoGeomTolClass) -> Length requires nominal > 0 mm && nominal <= 3000 mm, "ISO 2768-2 Table 1 range" ensures result >= 0.02 mm { match cls {
+    .ClassH => if nominal <= 10 mm { 0.02 mm } else if nominal <= 30 mm { 0.05 mm } else if nominal <= 100 mm { 0.1 mm } else if nominal <= 300 mm { 0.2 mm } else if nominal <= 1000 mm { 0.3 mm } else { 0.4 mm }
+    .ClassK => if nominal <= 10 mm { 0.05 mm } else if nominal <= 30 mm { 0.1 mm } else if nominal <= 100 mm { 0.2 mm } else if nominal <= 300 mm { 0.4 mm } else if nominal <= 1000 mm { 0.6 mm } else { 0.8 mm }
+    .ClassL => if nominal <= 10 mm { 0.1 mm } else if nominal <= 30 mm { 0.2 mm } else if nominal <= 100 mm { 0.4 mm } else if nominal <= 300 mm { 0.8 mm } else if nominal <= 1000 mm { 1.2 mm } else { 1.6 mm }
+} }
+
+pub fn iso_2768_2_perp_tol(shorter_side: Length, cls: IsoGeomTolClass) -> Length requires shorter_side > 0 mm && shorter_side <= 3000 mm, "ISO 2768-2 Table 2 range" ensures result >= 0.2 mm { match cls {
+    .ClassH => if shorter_side <= 100 mm { 0.2 mm } else if shorter_side <= 300 mm { 0.3 mm } else if shorter_side <= 1000 mm { 0.4 mm } else { 0.5 mm }
+    .ClassK => if shorter_side <= 100 mm { 0.4 mm } else if shorter_side <= 300 mm { 0.6 mm } else if shorter_side <= 1000 mm { 0.8 mm } else { 1.0 mm }
+    .ClassL => if shorter_side <= 100 mm { 0.6 mm } else if shorter_side <= 300 mm { 1.0 mm } else if shorter_side <= 1000 mm { 1.5 mm } else { 2.0 mm }
+} }
+
+pub invariant iso_286_tol_unit_positive(nominal: Length) per "ISO 286-1:2010#4.2.2" { nominal >= 1 mm && nominal <= 500 mm && iso_286_tol_unit_um(nominal) > 0 um }
+
+pub invariant iso_2768_2_class_ordered(nominal: Length) per "ISO 2768-2:1989#Table-1" { iso_2768_2_flatness_tol(nominal, .ClassH) < iso_2768_2_flatness_tol(nominal, .ClassK) && iso_2768_2_flatness_tol(nominal, .ClassK) < iso_2768_2_flatness_tol(nominal, .ClassL) }
+
+pub prop h7_g6_always_clearance(d: Length in 1 mm..120 mm) per "ISO 286-2:2010#Table-1" { iso_fit_is_clearance(d, .HoleH7, .ShaftG6) }
+
+pub prop h7_f7_always_clearance(d: Length in 1 mm..120 mm) per "ISO 286-2:2010#Table-1" { iso_fit_is_clearance(d, .HoleH7, .ShaftF7) }
+
+pub prop h7_h6_always_clearance(d: Length in 1 mm..120 mm) per "ISO 286-2:2010#Table-1" { iso_fit_is_clearance(d, .HoleH7, .ShaftH6) }
+
+pub prop it_multiplier_monotonic(d: Length in 1 mm..500 mm) per "ISO 286-1:2010#Table-2" { iso_286_it_value(d, .IT6) < iso_286_it_value(d, .IT7) && iso_286_it_value(d, .IT7) < iso_286_it_value(d, .IT8) && iso_286_it_value(d, .IT11) < iso_286_it_value(d, .IT14) }
+
+pub prop iso_2768_linear_ordered(d: Length in 1 mm..2000 mm) per "ISO 2768-1:1989#Table-1" { iso_2768_linear_tol(d, .FineF) <= iso_2768_linear_tol(d, .MediumM) && iso_2768_linear_tol(d, .MediumM) <= iso_2768_linear_tol(d, .CoarseC) && iso_2768_linear_tol(d, .CoarseC) <= iso_2768_linear_tol(d, .VeryCoarseV) }
+
+pub spec IsoFitsSpec per "ISO 286-1:2010#4.2.2" {
+    invariant nominal >= 1 mm && nominal <= 500 mm per "ISO 286-1:2010#Table-1", "ISO 286 nominal range"
+    invariant iso_286_tol_unit_um(nominal) > 0 um per "ISO 286-1:2010#4.2.2", "tolerance unit strictly positive"
+    invariant iso_2768_linear_tol(nominal, .MediumM) <= 2.0 mm per "ISO 2768-1:1989#Table-1", "medium linear tolerance cap"
+}

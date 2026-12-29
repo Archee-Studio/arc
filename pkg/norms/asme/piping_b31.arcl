@@ -1,0 +1,204 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum B31MaterialGroup {
+    FerriticSteel
+    AusteniticSteel
+    OtherDuctile
+    CastIron
+}
+
+pub enum B31WeldType {
+    Seamless
+    EfwDouble100Rt
+    EfwSpotRt
+    EfwNoRt
+    Erw
+}
+
+pub enum FlangeClassB165 {
+    Class150
+    Class300
+    Class600
+    Class900
+    Class1500
+}
+
+pub enum FlangeMaterialB165 {
+    CarbonSteelA105
+    Stainless316
+}
+
+pub layer asme_b31_3_2022: NormStandard {
+    body = "ASME"
+    code = "B31.3"
+    edition = "2022"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer asme_b16_5_2020: NormStandard {
+    body = "ASME"
+    code = "B16.5"
+    edition = "2020"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn b31_y_coefficient(mat: B31MaterialGroup, temp_c: Ratio) -> Ratio requires temp_c >= 0 && temp_c <= 650, "temperature in 0..650 C" ensures result >= 0 && result <= 0.7 { match mat {
+    .FerriticSteel => if temp_c <= 482.0 { 0.4 } else if temp_c <= 510.0 { 0.5 } else { 0.7 }
+    .AusteniticSteel => if temp_c <= 538.0 { 0.4 } else if temp_c <= 566.0 { 0.5 } else { 0.7 }
+    .OtherDuctile => 0.4
+    .CastIron => 0.0
+} }
+
+pub fn b31_weld_quality_e(weld: B31WeldType) -> Ratio ensures result >= 0.85 && result <= 1.0 { match weld {
+    .Seamless => 1.0
+    .EfwDouble100Rt => 1.0
+    .EfwSpotRt => 0.9
+    .EfwNoRt => 0.85
+    .Erw => 0.85
+} }
+
+pub fn b31_pressure_design_thickness(p: Pressure, od: Length, s: Stress, e: Ratio, w: Ratio, y: Ratio) -> Length requires p > 0 Pa, "internal design pressure must be positive" requires od > 0 mm, "outside diameter must be positive" requires s > 0 MPa, "allowable stress must be positive" requires e > 0 && e <= 1.0, "quality factor E in (0, 1]" requires w > 0 && w <= 1.0, "weld strength reduction factor W in (0, 1]" requires y >= 0 && y <= 0.7, "temperature coefficient Y in [0, 0.7]" ensures result > 0 mm { p * od / (2.0 * (s * e * w + p * y)) }
+
+pub fn b31_min_required_thickness(t_press: Length, corrosion_allow: Length, mech_allow: Length) -> Length requires t_press > 0 mm, "pressure design thickness must be positive" requires corrosion_allow >= 0 mm, "corrosion allowance must be non-negative" requires mech_allow >= 0 mm, "mechanical allowance must be non-negative" ensures result >= t_press { t_press + corrosion_allow + mech_allow }
+
+pub fn b31_nominal_wall_seamless(t_min: Length) -> Length requires t_min > 0 mm, "minimum required thickness must be positive" ensures result > t_min { t_min / 0.875 }
+
+pub fn b31_nominal_wall_with_tol(t_min: Length, mill_tol: Ratio) -> Length requires t_min > 0 mm, "minimum required thickness must be positive" requires mill_tol >= 0 && mill_tol < 0.5, "mill tolerance fraction in [0, 0.5)" ensures result >= t_min { t_min / (1.0 - mill_tol) }
+
+pub fn b31_mawp_from_nominal(t_nom: Length, ca: Length, mill_tol: Ratio, od: Length, s: Stress, e: Ratio, w: Ratio, y: Ratio) -> Pressure requires t_nom > 0 mm, "nominal wall must be positive" requires ca >= 0 mm, "corrosion allowance must be non-negative" requires mill_tol >= 0 && mill_tol < 0.5, "mill tolerance fraction in [0, 0.5)" requires t_nom * (1.0 - mill_tol) > ca, "corroded wall must remain positive" requires od > 0 mm, "outside diameter must be positive" requires s > 0 MPa, "allowable stress must be positive" requires e > 0 && e <= 1.0, "quality factor E in (0, 1]" requires w > 0 && w <= 1.0, "weld factor W in (0, 1]" requires y >= 0 && y <= 0.7, "Y coefficient in [0, 0.7]" requires od > 2.0 * y * (t_nom * (1.0 - mill_tol) - ca), "thin-wall denominator must be positive" ensures result > 0 Pa {
+    let t = t_nom * (1.0 - mill_tol) - ca
+    2.0 * s * e * w * t / (od - 2.0 * y * t)
+}
+
+pub fn b31_cycle_factor_f(cycles: Ratio) -> Ratio requires cycles >= 1.0, "design cycles must be at least 1" ensures result >= 0.15 && result <= 1.0 { min(1.0, max(0.15, 6.0 * (cycles ^ (0 - 0.2)))) }
+
+pub fn b31_allowable_expansion_stress(f: Ratio, sc: Stress, sh: Stress) -> Stress requires f >= 0.15 && f <= 1.0, "stress range factor f in [0.15, 1.0]" requires sc > 0 MPa && sh > 0 MPa, "cold and hot allowable stresses must be positive" ensures result > 0 MPa { f * (1.25 * sc + 0.25 * sh) }
+
+pub fn b31_allowable_expansion_liberal(f: Ratio, sc: Stress, sh: Stress, sl: Stress) -> Stress requires f >= 0.15 && f <= 1.0, "stress range factor f in [0.15, 1.0]" requires sc > 0 MPa && sh > 0 MPa && sl >= 0 MPa, "valid allowable and sustained stresses" requires 1.25 * (sc + sh) > sl, "liberal expansion range must remain positive" ensures result > 0 MPa { f * (1.25 * (sc + sh) - sl) }
+
+pub fn b31_hydro_test_pressure(p_design: Pressure, st: Stress, s_design: Stress) -> Pressure requires p_design > 0 Pa, "design pressure must be positive" requires st > 0 MPa && s_design > 0 MPa, "allowable stresses must be positive" ensures result >= 1.5 * p_design {
+    let ratio = min(6.5, max(1.0, st / s_design))
+    1.5 * p_design * ratio
+}
+
+pub fn b165_class_number(cls: FlangeClassB165) -> Ratio ensures result >= 150 && result <= 1500 { match cls {
+    .Class150 => 150.0
+    .Class300 => 300.0
+    .Class600 => 600.0
+    .Class900 => 900.0
+    .Class1500 => 1500.0
+} }
+
+pub fn b165_ambient_rating(cls: FlangeClassB165, mat: FlangeMaterialB165) -> Pressure ensures result >= 1.9 MPa && result <= 25.6 MPa { match mat {
+    .CarbonSteelA105 => match cls {
+        .Class150 => 1.96 MPa
+        .Class300 => 5.11 MPa
+        .Class600 => 10.21 MPa
+        .Class900 => 15.32 MPa
+        .Class1500 => 25.53 MPa
+    }
+    .Stainless316 => match cls {
+        .Class150 => 1.9 MPa
+        .Class300 => 4.96 MPa
+        .Class600 => 9.93 MPa
+        .Class900 => 14.89 MPa
+        .Class1500 => 24.82 MPa
+    }
+} }
+
+pub fn b165_rating_200c(cls: FlangeClassB165, mat: FlangeMaterialB165) -> Pressure ensures result > 0 MPa { match mat {
+    .CarbonSteelA105 => match cls {
+        .Class150 => 1.38 MPa
+        .Class300 => 4.38 MPa
+        .Class600 => 8.76 MPa
+        .Class900 => 13.14 MPa
+        .Class1500 => 21.9 MPa
+    }
+    .Stainless316 => match cls {
+        .Class150 => 1.38 MPa
+        .Class300 => 3.57 MPa
+        .Class600 => 7.14 MPa
+        .Class900 => 10.71 MPa
+        .Class1500 => 17.85 MPa
+    }
+} }
+
+pub fn b165_rating_300c(cls: FlangeClassB165, mat: FlangeMaterialB165) -> Pressure ensures result > 0 MPa { match mat {
+    .CarbonSteelA105 => match cls {
+        .Class150 => 1.02 MPa
+        .Class300 => 3.87 MPa
+        .Class600 => 7.75 MPa
+        .Class900 => 11.62 MPa
+        .Class1500 => 19.37 MPa
+    }
+    .Stainless316 => match cls {
+        .Class150 => 1.02 MPa
+        .Class300 => 3.16 MPa
+        .Class600 => 6.32 MPa
+        .Class900 => 9.49 MPa
+        .Class1500 => 15.81 MPa
+    }
+} }
+
+pub fn b165_rating_400c(cls: FlangeClassB165, mat: FlangeMaterialB165) -> Pressure ensures result > 0 MPa { match mat {
+    .CarbonSteelA105 => match cls {
+        .Class150 => 0.65 MPa
+        .Class300 => 3.47 MPa
+        .Class600 => 6.94 MPa
+        .Class900 => 10.42 MPa
+        .Class1500 => 17.36 MPa
+    }
+    .Stainless316 => match cls {
+        .Class150 => 0.65 MPa
+        .Class300 => 2.94 MPa
+        .Class600 => 5.89 MPa
+        .Class900 => 8.83 MPa
+        .Class1500 => 14.72 MPa
+    }
+} }
+
+pub fn b165_temp_rating(cls: FlangeClassB165, mat: FlangeMaterialB165, temp_c: Ratio) -> Pressure requires temp_c >= 0 && temp_c <= 400, "flange temperature in 0..400 C" ensures result > 0 MPa { if temp_c <= 38.0 { b165_ambient_rating(cls, mat) } else if temp_c <= 200.0 { b165_rating_200c(cls, mat) } else if temp_c <= 300.0 { b165_rating_300c(cls, mat) } else { b165_rating_400c(cls, mat) } }
+
+pub fn b165_shell_test_pressure(cls: FlangeClassB165, mat: FlangeMaterialB165) -> Pressure ensures result > 0 MPa { 1.5 * b165_ambient_rating(cls, mat) }
+
+pub fn b165_min_bolt_circle(bore_d: Length, gasket_od: Length, bolt_d: Length) -> Length requires bore_d > 0 mm && gasket_od > bore_d, "gasket OD must exceed flange bore" requires bolt_d > 0 mm, "bolt diameter must be positive" ensures result > gasket_od { gasket_od + 2.0 * bolt_d }
+
+pub fn b165_gasket_seating_load(gasket_mean_d: Length, eff_width_b: Length, seating_y: Stress) -> Force requires gasket_mean_d > 0 mm && eff_width_b > 0 mm, "gasket geometry must be positive" requires seating_y > 0 MPa, "gasket seating stress must be positive" ensures result > 0 N { pi * gasket_mean_d * eff_width_b * seating_y }
+
+pub fn b165_operating_bolt_load(p: Pressure, gasket_mean_d: Length, eff_width_b: Length, gasket_m: Ratio) -> Force requires p > 0 Pa, "internal pressure must be positive" requires gasket_mean_d > 0 mm && eff_width_b > 0 mm, "gasket geometry must be positive" requires gasket_m >= 0, "gasket factor m must be non-negative" ensures result > 0 N { (pi / 4.0) * (gasket_mean_d ^ 2) * p + 2.0 * pi * eff_width_b * gasket_mean_d * gasket_m * p }
+
+pub invariant b31_nominal_wall_adequate(t_nom: Length, p: Pressure, od: Length, s: Stress, e: Ratio, w: Ratio, y: Ratio, ca: Length) per asme_b31_3_2022.clause("304.1.2") { t_nom >= b31_nominal_wall_seamless(b31_min_required_thickness(b31_pressure_design_thickness(p, od, s, e, w, y), ca, 0 mm)) }
+
+pub invariant b31_mill_tol_enforced(t_nom: Length, t_min: Length) per "ASME B31.3:2022#304.1.2" { t_nom >= b31_nominal_wall_seamless(t_min) }
+
+pub invariant b31_expansion_range_ok(se_calc: Stress, cycles: Ratio, sc: Stress, sh: Stress) per asme_b31_3_2022.clause("302.3.5") { se_calc <= b31_allowable_expansion_stress(b31_cycle_factor_f(cycles), sc, sh) }
+
+pub invariant b31_hydro_test_meets_min(p_test: Pressure, p_design: Pressure, st: Stress, s_design: Stress) per "ASME B31.3:2022#345.4.2" { p_test >= b31_hydro_test_pressure(p_design, st, s_design) }
+
+pub invariant b165_rating_adequate(op_p: Pressure, cls: FlangeClassB165, mat: FlangeMaterialB165, temp_c: Ratio) per asme_b16_5_2020.clause("Table-2-1.1") { op_p <= b165_temp_rating(cls, mat, temp_c) }
+
+pub invariant b165_bolt_circle_clears_gasket(pcd: Length, bore_d: Length, gasket_od: Length, bolt_d: Length) per "ASME B16.5:2020#6.4" { pcd >= b165_min_bolt_circle(bore_d, gasket_od, bolt_d) }
+
+pub invariant b165_gasket_seated(bolt_force: Force, gasket_mean_d: Length, eff_width_b: Length, seating_y: Stress) per "ASME B16.5:2020#6.4" { bolt_force >= b165_gasket_seating_load(gasket_mean_d, eff_width_b, seating_y) }
+
+pub prop b31_seamless_exceeds_min(t_min: Length in 1 mm..40 mm) per "ASME B31.3:2022#304.1.2" { b31_nominal_wall_seamless(t_min) > t_min }
+
+pub prop b31_y_bounded(temp_c: Ratio in 0..650) per "ASME B31.3:2022#Table-304.1.1" { b31_y_coefficient(.FerriticSteel, temp_c) >= 0.4 && b31_y_coefficient(.FerriticSteel, temp_c) <= 0.7 }
+
+pub prop b165_temp_derates_a105(t_hot: Ratio in 201..400) per "ASME B16.5:2020#Table-2-1.1" { b165_temp_rating(.Class300, .CarbonSteelA105, t_hot) < b165_ambient_rating(.Class300, .CarbonSteelA105) }
+
+pub spec AsmeB313PipingSpec per "ASME B31.3:2022#304.1.2" {
+    per asme_b31_3_2022.clause("304.1.2")
+    invariant nominal_wall >= t_min / 0.875 per "ASME B31.3:2022#304.1.2", "seamless 12.5 percent mill tolerance"
+    invariant expansion_stress <= s_allow_exp per asme_b31_3_2022.clause("302.3.5"), "displacement stress range limit"
+    invariant hydro_pressure >= 1.5 * design_pressure per "ASME B31.3:2022#345.4.2", "minimum hydrostatic leak test pressure"
+}
+
+pub spec AsmeB165FlangeSpec per "ASME B16.5:2020#Table-2-1.1" {
+    per asme_b16_5_2020.clause("Table-2-1.1")
+    invariant operating_pressure <= rated_pressure per "ASME B16.5:2020#Table-2-1.1", "pressure-temperature rating limit"
+    invariant bolt_circle >= gasket_od + 2.0 * bolt_dia per asme_b16_5_2020.clause("6.4"), "bolt circle clears gasket OD"
+    invariant bolt_preload >= gasket_seating_force per "ASME B16.5:2020#6.4", "minimum gasket seating load"
+}

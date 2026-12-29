@@ -1,0 +1,65 @@
+arcl 0.1.0
+
+/// Isotropic linear-elastic engineering material with physical validity bounds.
+pub part EngineeringMaterial(name: Text, youngs_modulus: Pressure, poisson: Ratio, yield_strength: Pressure, density: Density, friction: Ratio = 0.2) {
+    invariant youngs_modulus > 0 Pa, "Young's modulus must be positive"
+    invariant poisson >= 0 && poisson < 0.5, "Poisson ratio must lie in [0, 0.5)"
+    invariant yield_strength > 0 Pa, "yield strength must be positive"
+    invariant density > 0 kg/m3, "density must be positive"
+    invariant friction >= 0, "friction coefficient must be non-negative"
+}
+
+/// Isotropic shear modulus G = E / (2 * (1 + nu)).
+pub fn shear_modulus(e: Pressure, nu: Ratio) -> Pressure requires e > 0 Pa && nu >= 0 && nu < 0.5, "positive modulus and valid Poisson ratio" ensures result > 0 Pa { e / (2 * (1 + nu)) }
+
+/// Isotropic bulk modulus K = E / (3 * (1 - 2 * nu)).
+pub fn bulk_modulus(e: Pressure, nu: Ratio) -> Pressure requires e > 0 Pa && nu >= 0 && nu < 0.5, "positive modulus and valid Poisson ratio" ensures result > 0 Pa { e / (3 * (1 - 2 * nu)) }
+
+/// Allowable design stress from yield strength and safety factor.
+pub fn yield_allowable(yield_strength: Pressure, factor: Ratio) -> Pressure requires yield_strength > 0 Pa && factor > 0, "positive yield strength and safety factor" ensures result > 0 Pa { yield_strength / factor }
+
+/// Wrought aerospace aluminum alloy 7075-T6.
+pub fn al_7075_t6() -> EngineeringMaterial { EngineeringMaterial(name: "Al 7075-T6", youngs_modulus: 71.7 GPa, poisson: 0.33, yield_strength: 503 MPa, density: 2810 kg/m3, friction: 0.25) }
+
+/// Medium-carbon engineering steel C45 (quenched and tempered).
+pub fn steel_c45() -> EngineeringMaterial { EngineeringMaterial(name: "Steel C45", youngs_modulus: 210 GPa, poisson: 0.29, yield_strength: 430 MPa, density: 7850 kg/m3, friction: 0.15) }
+
+/// Austenitic corrosion-resistant stainless steel 316L.
+pub fn stainless_316l() -> EngineeringMaterial { EngineeringMaterial(name: "Stainless 316L", youngs_modulus: 193 GPa, poisson: 0.27, yield_strength: 205 MPa, density: 8000 kg/m3, friction: 0.20) }
+
+/// Grey cast iron GX15-32 (EN-GJL-150 class) for housings and beds.
+pub fn cast_iron_gx15() -> EngineeringMaterial { EngineeringMaterial(name: "Cast Iron GX15-32", youngs_modulus: 100 GPa, poisson: 0.26, yield_strength: 150 MPa, density: 7100 kg/m3, friction: 0.18) }
+
+/// Tin-phosphor bearing and worm-wheel bronze CuSn10P.
+pub fn bronze_cusn10p() -> EngineeringMaterial { EngineeringMaterial(name: "Bronze CuSn10P", youngs_modulus: 105 GPa, poisson: 0.34, yield_strength: 150 MPa, density: 8700 kg/m3, friction: 0.08) }
+
+/// Titanium alloy Ti-6Al-4V (Grade 5 annealed).
+pub fn ti_6al_4v() -> EngineeringMaterial { EngineeringMaterial(name: "Ti-6Al-4V", youngs_modulus: 113.8 GPa, poisson: 0.342, yield_strength: 880 MPa, density: 4430 kg/m3, friction: 0.30) }
+
+/// Multi Jet Fusion sintered polyamide PA12.
+pub fn mjf_pa12() -> EngineeringMaterial { EngineeringMaterial(name: "MJF PA12", youngs_modulus: 1.7 GPa, poisson: 0.39, yield_strength: 48 MPa, density: 1010 kg/m3, friction: 0.25) }
+
+/// Thermoplastic polyurethane elastomer Shore 95A.
+pub fn tpu_95a() -> EngineeringMaterial { EngineeringMaterial(name: "TPU 95A", youngs_modulus: 26 MPa, poisson: 0.45, yield_strength: 10 MPa, density: 1210 kg/m3, friction: 0.65) }
+
+/// Nitrile butadiene rubber (NBR 70 Shore A) for rotary and static seals.
+pub fn rubber_nbr() -> EngineeringMaterial { EngineeringMaterial(name: "Rubber NBR", youngs_modulus: 6 MPa, poisson: 0.48, yield_strength: 15 MPa, density: 1250 kg/m3, friction: 0.80) }
+
+test "engineering materials and elastic moduli" {
+    let al = al_7075_t6()
+    let st = steel_c45()
+    let ss = stainless_316l()
+    let ci = cast_iron_gx15()
+    let br = bronze_cusn10p()
+    let ti = ti_6al_4v()
+    let pa = mjf_pa12()
+    let tp = tpu_95a()
+    let nb = rubber_nbr()
+    invariant al.density == 2810 kg/m3 && st.youngs_modulus == 210 GPa, "aluminum and steel catalog properties match"
+    invariant ss.density == 8000 kg/m3 && ci.yield_strength == 150 MPa, "stainless and cast iron catalog properties match"
+    invariant br.friction < st.friction && ti.yield_strength > al.yield_strength, "bronze low friction and titanium high strength hold"
+    invariant pa.youngs_modulus > tp.youngs_modulus && tp.youngs_modulus > nb.youngs_modulus, "polymer to elastomer stiffness ordering holds"
+    invariant shear_modulus(200 GPa, 0.25) == 80 GPa, "isotropic shear modulus exact"
+    invariant bulk_modulus(150 GPa, 0.25) == 100 GPa, "isotropic bulk modulus exact"
+    invariant yield_allowable(500 MPa, 2) == 250 MPa, "allowable yield stress exact"
+}

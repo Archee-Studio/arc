@@ -1,0 +1,286 @@
+arcl 0.1.0
+
+use std.mcad.fasteners.nut.{NutSize, nut_height_max}
+
+use std.mcad.shape.{cylinder, extrude, hex}
+
+use std.mcad.fasteners.washer.{WasherSize, plain_washer_id, plain_washer_od, plain_washer_thick}
+
+use std.paper.sheet.{Cad}
+
+use std.core.ports.{AxialLoad, PortDirection}
+
+pub enum BoltSize {
+    M3
+    M4
+    M5
+    M6
+    M8
+    M10
+    M12
+    M14
+    M16
+    M18
+    M20
+    M22
+    M24
+    M27
+    M30
+    M33
+    M36
+}
+
+pub enum BoltGrade {
+    Class4_6
+    Class5_8
+    Class8_8
+    Class10_9
+    Class12_9
+}
+
+pub port BoltJoint {
+    direction: PortDirection = .Bidirectional
+    axial_load: Force = 0 N
+    nominal_d: Length = 10 mm
+    shank_len: Length = 14 mm
+    thread_len: Length = 26 mm
+}
+
+pub fn bolt_nominal_dia(size: BoltSize) -> Length ensures result >= 3 mm && result <= 36 mm { match size {
+    .M3 => 3 mm
+    .M4 => 4 mm
+    .M5 => 5 mm
+    .M6 => 6 mm
+    .M8 => 8 mm
+    .M10 => 10 mm
+    .M12 => 12 mm
+    .M14 => 14 mm
+    .M16 => 16 mm
+    .M18 => 18 mm
+    .M20 => 20 mm
+    .M22 => 22 mm
+    .M24 => 24 mm
+    .M27 => 27 mm
+    .M30 => 30 mm
+    .M33 => 33 mm
+    .M36 => 36 mm
+} }
+
+pub fn bolt_pitch(size: BoltSize) -> Length ensures result >= 0.5 mm && result <= 4.0 mm { match size {
+    .M3 => 0.5 mm
+    .M4 => 0.7 mm
+    .M5 => 0.8 mm
+    .M6 => 1.0 mm
+    .M8 => 1.25 mm
+    .M10 => 1.5 mm
+    .M12 => 1.75 mm
+    .M14 => 2.0 mm
+    .M16 => 2.0 mm
+    .M18 => 2.5 mm
+    .M20 => 2.5 mm
+    .M22 => 2.5 mm
+    .M24 => 3.0 mm
+    .M27 => 3.0 mm
+    .M30 => 3.5 mm
+    .M33 => 3.5 mm
+    .M36 => 4.0 mm
+} }
+
+pub fn bolt_across_flats(size: BoltSize) -> Length ensures result >= 5.5 mm && result <= 55 mm { match size {
+    .M3 => 5.5 mm
+    .M4 => 7.0 mm
+    .M5 => 8.0 mm
+    .M6 => 10.0 mm
+    .M8 => 13.0 mm
+    .M10 => 16.0 mm
+    .M12 => 18.0 mm
+    .M14 => 21.0 mm
+    .M16 => 24.0 mm
+    .M18 => 27.0 mm
+    .M20 => 30.0 mm
+    .M22 => 34.0 mm
+    .M24 => 36.0 mm
+    .M27 => 41.0 mm
+    .M30 => 46.0 mm
+    .M33 => 50.0 mm
+    .M36 => 55.0 mm
+} }
+
+pub fn bolt_head_height(size: BoltSize) -> Length ensures result >= 2.0 mm && result <= 22.5 mm { match size {
+    .M3 => 2.0 mm
+    .M4 => 2.8 mm
+    .M5 => 3.5 mm
+    .M6 => 4.0 mm
+    .M8 => 5.3 mm
+    .M10 => 6.4 mm
+    .M12 => 7.5 mm
+    .M14 => 8.8 mm
+    .M16 => 10.0 mm
+    .M18 => 11.5 mm
+    .M20 => 12.5 mm
+    .M22 => 14.0 mm
+    .M24 => 15.0 mm
+    .M27 => 17.0 mm
+    .M30 => 18.7 mm
+    .M33 => 21.0 mm
+    .M36 => 22.5 mm
+} }
+
+pub fn bolt_across_corners(size: BoltSize) -> Length ensures result > bolt_across_flats(size) { 2 * bolt_across_flats(size) / sqrt(3) }
+
+/// External thread minor diameter d3 per ISO 724.
+pub fn bolt_minor_dia(size: BoltSize) -> Length ensures result > 0 mm && result < bolt_nominal_dia(size) { bolt_nominal_dia(size) - 1.226869 * bolt_pitch(size) }
+
+pub fn bolt_thread_length(size: BoltSize, length: Length) -> Length requires length > 0 mm, "bolt nominal length must be positive" ensures result > 0 mm && result <= length {
+    let d: Length = bolt_nominal_dia(size)
+    let raw_b: Length = if length <= 125 mm { 2 * d + 6 mm } else if length <= 200 mm { 2 * d + 12 mm } else { 2 * d + 25 mm }
+    if raw_b < length { raw_b } else { length }
+}
+
+pub fn bolt_shank_length(size: BoltSize, length: Length, fully_threaded: Bool) -> Length requires length > 0 mm, "bolt nominal length must be positive" ensures result >= 0 mm && result < length { if fully_threaded { 0 mm } else { length - bolt_thread_length(size, length) } }
+
+pub fn bolt_tensile_stress_area(size: BoltSize) -> Area ensures result > 0 mm^2 {
+    let d: Length = bolt_nominal_dia(size)
+    let p: Length = bolt_pitch(size)
+    let d_eff: Length = d - 0.938194 * p
+    0.25 * pi * d_eff ^ 2
+}
+
+pub fn bolt_proof_stress(grade: BoltGrade) -> Stress ensures result >= 225 MPa && result <= 970 MPa { match grade {
+    .Class4_6 => 225 MPa
+    .Class5_8 => 380 MPa
+    .Class8_8 => 580 MPa
+    .Class10_9 => 830 MPa
+    .Class12_9 => 970 MPa
+} }
+
+pub fn bolt_proof_load(size: BoltSize, grade: BoltGrade) -> Force ensures result > 0 N { bolt_proof_stress(grade) * bolt_tensile_stress_area(size) }
+
+pub part HexBolt(size: BoltSize = .M10 per "ISO 4014:2022#4", grade: BoltGrade = .Class8_8 per "ISO 898-1:2013#Table-3", length: Length = 40 mm per "ISO 4014:2022#4", fully_threaded: Bool = false per "ISO 4017:2022#4", preload: Force = 22 kN given "assembly clamp preload") requires length >= 2 * bolt_nominal_dia(size), "bolt length must be at least twice nominal diameter" requires preload >= 0 N, "preload must be non-negative" {
+    let d: Length = bolt_nominal_dia(size)
+    let p: Length = bolt_pitch(size)
+    let s: Length = bolt_across_flats(size)
+    let k: Length = bolt_head_height(size)
+    let e: Length = bolt_across_corners(size)
+    let d_minor: Length = bolt_minor_dia(size)
+    let b: Length = if fully_threaded { length } else { bolt_thread_length(size, length) }
+    let l_shank: Length = bolt_shank_length(size, length, fully_threaded)
+    let area_s: Area = bolt_tensile_stress_area(size)
+    let proof_f: Force = bolt_proof_load(size, grade)
+    let util: Ratio = preload / proof_f
+    port shank_load: AxialLoad(preload, 0 m/s, 0 m, 0 Nm, area_s)
+    port joint: BoltJoint(.Bidirectional, preload, d, l_shank, b)
+    invariant s > d && e > s per "ISO 4014:2022#4", "hex head width clears nominal shank diameter"
+    invariant k >= 0.55 * d && k <= 0.75 * d per "ISO 4014:2022#4", "ISO 4014 hex head height proportion"
+    invariant d_minor > 0 mm && d_minor < d && p < d per "ISO 724:1993#4", "ISO 724 external minor diameter and coarse pitch valid"
+    invariant b > 0 mm && l_shank >= 0 mm && b + l_shank == length per "ISO 4014:2022#4", "shank plus thread equals nominal length"
+    invariant util <= 0.90 per "ISO 898-1:2013#9.1", "assembly preload stays within 90 pct of proof load"
+}
+
+pub invariant bolt_head_clears_shank(size: BoltSize) per "ISO 4014:2022#4" { bolt_across_flats(size) > bolt_nominal_dia(size) && bolt_across_corners(size) > bolt_across_flats(size) }
+
+pub invariant bolt_minor_below_nominal(size: BoltSize) per "ISO 724:1993#4" { bolt_minor_dia(size) < bolt_nominal_dia(size) }
+
+pub prop bolt_thread_bounded_by_length(len: Length in 20 mm..300 mm) per "ISO 4014:2022#4" { bolt_thread_length(.M12, len) <= len && bolt_thread_length(.M12, len) > 0 mm }
+
+pub prop bolt_proof_load_increases_with_grade(size: BoltSize) per "ISO 898-1:2013#Table-3" { bolt_proof_load(size, .Class10_9) > bolt_proof_load(size, .Class8_8) && bolt_proof_load(size, .Class8_8) > bolt_proof_load(size, .Class5_8) }
+
+test "M10x40 ISO 4014 hex bolt geometry and preload" {
+    let b = HexBolt(size: .M10, grade: .Class8_8, length: 40 mm, fully_threaded: false, preload: 22 kN)
+    invariant bolt_clearance_hole(.M33) == 36.0 mm, "ISO 273 M33 medium clearance hole is 36 mm"
+    invariant bolt_across_flats(b.size) == 16 mm, "ISO 4014 M10 across-flats is 16 mm"
+    invariant bolt_head_height(b.size) == 6.4 mm, "ISO 4014 M10 head height is 6.4 mm"
+    invariant bolt_thread_length(b.size, b.length) == 26 mm, "ISO 4014 M10 thread length is 26 mm"
+}
+
+pub fn bolt_nut_size(size: BoltSize) -> NutSize { match size {
+    .M3 => .M3
+    .M4 => .M4
+    .M5 => .M5
+    .M6 => .M6
+    .M8 => .M8
+    .M10 => .M10
+    .M12 => .M12
+    .M14 => .M14
+    .M16 => .M16
+    .M18 => .M18
+    .M20 => .M20
+    .M22 => .M22
+    .M24 => .M24
+    .M27 => .M27
+    .M30 => .M30
+    .M33 => .M33
+    .M36 => .M36
+} }
+
+pub fn bolt_washer_size(size: BoltSize) -> WasherSize { match size {
+    .M3 => .M3
+    .M4 => .M4
+    .M5 => .M5
+    .M6 => .M6
+    .M8 => .M8
+    .M10 => .M10
+    .M12 => .M12
+    .M14 => .M14
+    .M16 => .M16
+    .M18 => .M18
+    .M20 => .M20
+    .M22 => .M22
+    .M24 => .M24
+    .M27 => .M27
+    .M30 => .M30
+    .M33 => .M33
+    .M36 => .M36
+} }
+
+pub fn bolt_clearance_hole(size: BoltSize) -> Length ensures result > bolt_nominal_dia(size) { match size {
+    .M3 => 3.4 mm
+    .M4 => 4.5 mm
+    .M5 => 5.5 mm
+    .M6 => 6.6 mm
+    .M8 => 9.0 mm
+    .M10 => 11.0 mm
+    .M12 => 13.5 mm
+    .M14 => 15.5 mm
+    .M16 => 17.5 mm
+    .M18 => 20.0 mm
+    .M20 => 22.0 mm
+    .M22 => 24.0 mm
+    .M24 => 26.0 mm
+    .M27 => 30.0 mm
+    .M30 => 33.0 mm
+    .M33 => 36.0 mm
+    .M36 => 39.0 mm
+} }
+
+pub fn bolt_tap_minor_dia(size: BoltSize) -> Length ensures result > 0 mm && result < bolt_nominal_dia(size) { round((bolt_nominal_dia(size) - 1.082532 * bolt_pitch(size)) / (1 um)) * 1 um }
+
+/// Bolt, nut and washer sizes of one thread; hole is the clearance hole, inner the washer bore, minor_d the thread root.
+pub part thread_size(size: BoltSize) {
+    about = "bolt, nut and washer sizes for threads M3 to M36; hole is the clearance hole, inner the washer bore, minor_d the thread root"
+    d = bolt_nominal_dia(size) per "ISO 4014:2022#4"
+    across = bolt_across_flats(size) per "ISO 4014:2022#4"
+    head = bolt_head_height(size) per "ISO 4014:2022#4"
+    nut = nut_height_max(bolt_nut_size(size)) per "ISO 4032:2023#4"
+    hole = bolt_clearance_hole(size) per "ISO 273:1979"
+    inner = plain_washer_id(bolt_washer_size(size)) per "ISO 7089:2000#4"
+    washer = plain_washer_od(bolt_washer_size(size)) per "ISO 7089:2000#4"
+    thick = plain_washer_thick(bolt_washer_size(size)) per "ISO 7089:2000#4"
+    pitch = bolt_pitch(size) per "ISO 4014:2022#4"
+    minor_d = bolt_tap_minor_dia(size) per "ISO 724:1993"
+}
+
+/// A hexagon bolt.
+pub part bolt(size: BoltSize, length: Length) {
+    about = "a hexagon bolt, M3 to M36"
+    table = thread_size(size: size)
+    name = "Bolt ${size} x ${length / (1 mm)}"
+    code = "${size}x${length / (1 mm)}"
+    pitch = table.pitch
+    minor_d = table.minor_d
+    thread = bolt_thread_length(size, length) per "ISO 4014:2022#4"
+    cad = Cad { whole: true }
+    head = extrude(outline: hex(table.across), length: table.head, cad: Cad { hex: table.across })
+    shank = cylinder(d: table.d, length: length, end_chamfer: table.d / 10)
+    join head, shank
+}

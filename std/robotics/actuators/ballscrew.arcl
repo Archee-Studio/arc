@@ -1,0 +1,159 @@
+arcl 0.1.0
+
+use std.core.ports.{AxialLoad, PortDirection, Rotational}
+
+pub enum BallscrewEndFix {
+    FixedFree
+    SupportedSupported
+    FixedSupported
+    FixedFixed
+}
+
+pub enum BallscrewSize {
+    BS1204
+    BS1605
+    BS2005
+    BS2510
+    BS3210
+    BS4010
+    BS5020
+}
+
+pub enum BallscrewGrade {
+    C0
+    C1
+    C3
+    C5
+    C7
+}
+
+pub port BallscrewNut {
+    direction: PortDirection = .Bidirectional
+    d0: Length = 25 mm
+    lead: Length = 10 mm
+    axial_load: Force = 0 N
+    linear_speed: Velocity = 0 m/s
+}
+
+pub fn bs_d0(s: BallscrewSize) -> Length ensures result > 0 mm { match s {
+    .BS1204 => 12 mm
+    .BS1605 => 16 mm
+    .BS2005 => 20 mm
+    .BS2510 => 25 mm
+    .BS3210 => 32 mm
+    .BS4010 => 40 mm
+    .BS5020 => 50 mm
+} }
+
+pub fn bs_lead(s: BallscrewSize) -> Length ensures result > 0 mm { match s {
+    .BS1204 => 4 mm
+    .BS1605 => 5 mm
+    .BS2005 => 5 mm
+    .BS2510 => 10 mm
+    .BS3210 => 10 mm
+    .BS4010 => 10 mm
+    .BS5020 => 20 mm
+} }
+
+pub fn bs_root_d(s: BallscrewSize) -> Length ensures result > 0 mm && result < bs_d0(s) { match s {
+    .BS1204 => 9.8 mm
+    .BS1605 => 13.0 mm
+    .BS2005 => 17.0 mm
+    .BS2510 => 21.6 mm
+    .BS3210 => 28.6 mm
+    .BS4010 => 36.6 mm
+    .BS5020 => 44.5 mm
+} }
+
+pub fn bs_dyn_ca(s: BallscrewSize) -> Force ensures result > 0 N { match s {
+    .BS1204 => 4.2 kN
+    .BS1605 => 8.5 kN
+    .BS2005 => 10.2 kN
+    .BS2510 => 16.5 kN
+    .BS3210 => 23.8 kN
+    .BS4010 => 31.0 kN
+    .BS5020 => 62.0 kN
+} }
+
+pub fn bs_stat_c0a(s: BallscrewSize) -> Force ensures result > bs_dyn_ca(s) { match s {
+    .BS1204 => 7.8 kN
+    .BS1605 => 18.0 kN
+    .BS2005 => 23.5 kN
+    .BS2510 => 38.0 kN
+    .BS3210 => 61.0 kN
+    .BS4010 => 88.0 kN
+    .BS5020 => 152.0 kN
+} }
+
+pub fn bs_lead_error_300mm(g: BallscrewGrade) -> Length ensures result > 0 um { match g {
+    .C0 => 3.5 um
+    .C1 => 5.0 um
+    .C3 => 8.0 um
+    .C5 => 18.0 um
+    .C7 => 50.0 um
+} }
+
+pub fn bs_buckling_factor(fix: BallscrewEndFix) -> Ratio ensures result >= 0.25 && result <= 4.0 { match fix {
+    .FixedFree => 0.25
+    .SupportedSupported => 1.0
+    .FixedSupported => 2.04
+    .FixedFixed => 4.0
+} }
+
+pub fn bs_whirl_lambda_sq(fix: BallscrewEndFix) -> Ratio ensures result > 3.5 && result < 23.0 { match fix {
+    .FixedFree => 3.516
+    .SupportedSupported => 9.870
+    .FixedSupported => 15.42
+    .FixedFixed => 22.37
+} }
+
+pub fn bs_second_moment_area(d_root: Length) -> SecondMomentArea requires d_root > 0 mm, "positive root diameter" ensures result > 0 mm4 { pi * (d_root ^ 4) / 64 }
+
+pub fn bs_buckling_load(d_root: Length, span: Length, e_mod: Stress, fix: BallscrewEndFix) -> Force requires d_root > 0 mm && span > 0 mm && e_mod > 0 GPa, "positive geometry and modulus" ensures result > 0 N { bs_buckling_factor(fix) * (pi ^ 2) * e_mod * bs_second_moment_area(d_root) / (span ^ 2) }
+
+pub fn bs_critical_omega(d_root: Length, span: Length, e_mod: Stress, density: Density, fix: BallscrewEndFix) -> AngularVelocity requires d_root > 0 mm && span > 0 mm && e_mod > 0 GPa && density > 0 kg/m3, "positive shaft properties" ensures result > 0 rad/s { bs_whirl_lambda_sq(fix) * sqrt(e_mod * (d_root ^ 2) / (16 * density)) * (1 rad) / (span ^ 2) }
+
+pub fn bs_l10_revs(ca: Force, f_a: Force, load_factor: Ratio) -> Ratio requires ca > 0 N && f_a > 0 N && load_factor >= 1.0, "valid ISO 3408 life inputs" ensures result > 0 { ((ca / (f_a * load_factor)) ^ 3) * 1_000_000 }
+
+pub fn bs_l10_hours(ca: Force, f_a: Force, load_factor: Ratio, omega: AngularVelocity) -> Time requires ca > 0 N && f_a > 0 N && load_factor >= 1.0 && omega > 0 rad/s, "valid life and speed inputs" ensures result > 0 s { bs_l10_revs(ca, f_a, load_factor) * tau * (1 rad) / omega }
+
+pub fn bs_linear_speed(lead: Length, omega: AngularVelocity) -> Velocity requires lead > 0 mm && omega >= 0 rad/s, "positive lead and non-negative speed" ensures result >= 0 m/s { lead * omega / (tau * (1 rad)) }
+
+pub fn bs_driving_torque(f_a: Force, lead: Length, eff: Ratio) -> Torque requires f_a >= 0 N && lead > 0 mm && eff > 0 && eff <= 1, "valid axial load, lead, and efficiency" ensures result >= 0 Nm { f_a * lead / (tau * eff * (1 rad)) }
+
+pub fn bs_backdrive_torque(f_a: Force, lead: Length, eff_back: Ratio) -> Torque requires f_a >= 0 N && lead > 0 mm && eff_back > 0 && eff_back <= 1, "valid backdrive inputs" ensures result >= 0 Nm { f_a * lead * eff_back / (tau * (1 rad)) }
+
+pub part Ballscrew(size: BallscrewSize = .BS2510 per "ISO 3408-5:2006#4", grade: BallscrewGrade = .C3 per "ISO 3408-5:2006#4", end_fix: BallscrewEndFix = .FixedSupported per "ISO 3408-5:2006#4", span: Length = 900 mm given "bearing-to-bearing unsupported length", f_axial: Force = 3.5 kN given "equivalent dynamic axial load", f_axial_peak: Force = 6.0 kN given "peak compressive axial load", omega: AngularVelocity = 1500 rpm given "screw rotational speed", load_factor: Ratio = 1.2 per "ISO 3408-5:2006#4", eff: Ratio = 0.90 per "ISO 3408-5:2006#4", e_mod: Stress = 205 GPa per "ISO 3408-5:2006#4", density: Density = 7850 kg/m3 per "ISO 3408-5:2006#4", l10_min_revs: Ratio = 50000000 per "ISO 3408-5:2006#4") requires span > 0 mm && f_axial > 0 N && f_axial_peak >= f_axial && omega > 0 rad/s, "positive ballscrew operating values" {
+    let d0: Length = bs_d0(size)
+    let lead: Length = bs_lead(size)
+    let d_root: Length = bs_root_d(size)
+    let ca: Force = bs_dyn_ca(size)
+    let c0a: Force = bs_stat_c0a(size)
+    let f_buck: Force = bs_buckling_load(d_root, span, e_mod, end_fix)
+    let n_cr: AngularVelocity = bs_critical_omega(d_root, span, e_mod, density, end_fix)
+    let l10_rev: Ratio = bs_l10_revs(ca, f_axial, load_factor)
+    let v_lin: Velocity = bs_linear_speed(lead, omega)
+    let t_drv: Torque = bs_driving_torque(f_axial, lead, eff)
+    port shaft_in: Rotational(t_drv, omega, d0)
+    port nut_out: BallscrewNut(.Bidirectional, d0, lead, f_axial, v_lin)
+    port thrust: AxialLoad(f_axial_peak, v_lin, span, 0 Nm, pi * (d_root ^ 2) / 4)
+    invariant f_buck / f_axial_peak >= 2.0 per "ISO 3408-5:2006#4", "Euler buckling safety factor at least 2.0"
+    invariant omega <= 0.8 * n_cr per "ISO 3408-5:2006#4", "operating speed stays at or below 80 pct of critical whirling speed"
+    invariant l10_rev >= l10_min_revs per "ISO 3408-5:2006#4", "L10 fatigue life in revolutions meets target"
+    invariant c0a / f_axial_peak >= 1.5 per "ISO 3408-5:2006#4", "static axial safety margin satisfied"
+    invariant bs_lead_error_300mm(grade) <= 50 um && t_drv > 0 Nm per "ISO 3408-5:2006#4", "lead accuracy grade and driving torque valid"
+}
+
+pub invariant bs_root_smaller_than_nominal(s: BallscrewSize) per "ISO 3408-5:2006#4" { bs_root_d(s) < bs_d0(s) }
+
+pub prop bs_buckling_drops_with_span(l: Length in 400 mm..1200 mm) per "ISO 3408-5:2006#4" { bs_buckling_load(21.6 mm, l + 100 mm, 205 GPa, .FixedSupported) < bs_buckling_load(21.6 mm, l, 205 GPa, .FixedSupported) }
+
+pub prop bs_driving_torque_scales_with_load(f: Force in 500 N..8000 N) per "ISO 3408-5:2006#4" { bs_driving_torque(2 * f, 10 mm, 0.90) == 2 * bs_driving_torque(f, 10 mm, 0.90) }
+
+test "precision ballscrew buckling, whirling, L10, and torque check" {
+    let bs = Ballscrew(size: .BS2510, grade: .C3, end_fix: .FixedSupported, span: 900 mm, f_axial: 3.5 kN, f_axial_peak: 6.0 kN, omega: 1500 rpm, load_factor: 1.2, eff: 0.90, e_mod: 205 GPa, density: 7850 kg/m3, l10_min_revs: 50000000)
+    invariant bs_critical_omega(21.6 mm, 900 mm, 205 GPa, 7850 kg/m3, .FixedFixed) > bs_critical_omega(21.6 mm, 900 mm, 205 GPa, 7850 kg/m3, .FixedFree), "fixed-fixed whirls higher than cantilever"
+    invariant bs_l10_revs(16.5 kN, 16.5 kN, 1.0) == 1000000, "L10 at rated load equals 1M rev"
+    invariant bs.span == 900 mm && bs_lead_error_300mm(.C3) == 8.0 um, "ISO 3408 C3 lead error exact"
+    invariant bs_linear_speed(10 mm, 600 rpm) == 0.1 m/s, "10 mm lead at 600 rpm equals 0.1 m/s"
+}

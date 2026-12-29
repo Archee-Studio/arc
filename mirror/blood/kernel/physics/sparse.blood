@@ -1,0 +1,451 @@
+namespace arc_physics_blood
+
+@derive(Copy, Eq, Show)
+pub enum PhysicsError {
+    DimensionMismatch,
+    IndexOutOfBounds,
+    NonFiniteValue,
+    InvalidParameter,
+    NotSquare,
+    NotSymmetric,
+    SingularMatrix,
+    NotPositiveDefinite,
+    DidNotConverge,
+    ZeroLengthElement,
+    InvalidAxis,
+    EmptyModel,
+}
+
+pub struct LinearSolveReport {
+    pub solution: Vec<f64>,
+    pub iterations: u64,
+    pub relative_residual: f64,
+}
+
+@derive(Copy)
+pub struct Triplet {
+    pub row: u64,
+    pub col: u64,
+    pub val: f64,
+}
+
+pub struct CsrMatrix {
+    pub n_rows: u64,
+    pub n_cols: u64,
+    pub row_ptr: Vec<u64>,
+    pub col_idx: Vec<u64>,
+    pub values: Vec<f64>,
+}
+
+priv fn triplet_less(a: Triplet, b: Triplet) -> bool {
+    if a.row != b.row {
+        a.row < b.row
+    } else {
+        a.col < b.col
+    }
+}
+
+pub fn csr_from_triplets(
+    n_rows: u64,
+    n_cols: u64,
+    triplets: Vec<Triplet>,
+) -> CsrMatrix fails { PhysicsError } {
+    let sorted = Vec.new<Triplet>()
+    for t in triplets {
+        if t.row >= n_rows || t.col >= n_cols {
+            fail .IndexOutOfBounds
+        }
+        if !std.f64.is_finite(t.val) {
+            fail .NonFiniteValue
+        }
+        sorted.push(t)
+    }
+
+    let count = sorted.len()
+    for i in 1..count {
+        let key = sorted[i]
+        let j = i
+        while j > 0 && triplet_less(key, sorted[j - 1]) {
+            sorted[j] = sorted[j - 1]
+            j = j - 1
+        }
+        sorted[j] = key
+    }
+
+    let row_ptr = Vec.filled<u64>(n_rows + 1, 0)
+    let col_idx = Vec.new<u64>()
+    let values = Vec.new<f64>()
+
+    let current_row: u64 = 0
+    for t in sorted {
+        while current_row < t.row {
+            current_row = current_row + 1
+            row_ptr[current_row] = col_idx.len()
+        }
+        let len = col_idx.len()
+        let same_col = if len > row_ptr[t.row] {
+            col_idx[len - 1] == t.col
+        } else {
+            false
+        }
+        if same_col {
+            values[len - 1] = values[len - 1] + t.val
+        } else {
+            col_idx.push(t.col)
+            values.push(t.val)
+        }
+    }
+    while current_row < n_rows {
+        current_row = current_row + 1
+        row_ptr[current_row] = col_idx.len()
+    }
+
+    CsrMatrix { n_rows, n_cols, row_ptr, col_idx, values }
+}
+
+pub fn CsrMatrix.get(a: CsrMatrix, row: u64, col: u64) -> f64 {
+    if row >= a.n_rows || col >= a.n_cols {
+        return 0.0
+    }
+    let start = a.row_ptr[row]
+    let end = a.row_ptr[row + 1]
+    for pos in start..end {
+        if a.col_idx[pos] == col {
+            return a.values[pos]
+        }
+    }
+    0.0
+}
+
+pub fn CsrMatrix.matvec(a: CsrMatrix, x: Vec<f64>) -> Vec<f64> fails { PhysicsError } {
+    if x.len() != a.n_cols {
+        fail .DimensionMismatch
+    }
+    let y = Vec.filled<f64>(a.n_rows, 0.0)
+    for r in 0..a.n_rows {
+        let start = a.row_ptr[r]
+        let end = a.row_ptr[r + 1]
+        let sum = 0.0
+        for pos in start..end {
+            let c = a.col_idx[pos]
+            sum = sum + a.values[pos] * x[c]
+        }
+        y[r] = sum
+    }
+    y
+}
+
+pub fn CsrMatrix.is_symmetric(a: CsrMatrix, tol: f64) -> bool fails { PhysicsError } {
+    if !std.f64.is_finite(tol) || tol < 0.0 {
+        fail .InvalidParameter
+    }
+    if a.n_rows != a.n_cols {
+        return false
+    }
+    for r in 0..a.n_rows {
+        let start = a.row_ptr[r]
+        let end = a.row_ptr[r + 1]
+        for pos in start..end {
+            let c = a.col_idx[pos]
+            let v = a.values[pos]
+            let vt = a.get(c, r)
+            let scale = std.f64.max(std.f64.abs(v), std.f64.abs(vt))
+            if std.f64.abs(v - vt) > tol * scale {
+                return false
+            }
+        }
+    }
+    true
+}
+
+priv fn dot_vec(a: Vec<f64>, b: Vec<f64>) -> f64 {
+    let s = 0.0
+    for i in 0..a.len() {
+        s = s + a[i] * b[i]
+    }
+    s
+}
+
+priv fn norm_vec(a: Vec<f64>) -> f64 {
+    std.f64.sqrt(dot_vec(a, a))
+}
+
+pub fn pcg_solve(
+    a: CsrMatrix,
+    b: Vec<f64>,
+    tol: f64,
+    max_iter: u64,
+) -> LinearSolveReport fails { PhysicsError } {
+    if a.n_rows != a.n_cols {
+        fail .NotSquare
+    }
+    let n = a.n_rows
+    if b.len() != n {
+        fail .DimensionMismatch
+    }
+    if !std.f64.is_finite(tol) || tol <= 0.0 || max_iter == 0 {
+        fail .InvalidParameter
+    }
+    for bv in b {
+        if !std.f64.is_finite(bv) {
+            fail .NonFiniteValue
+        }
+    }
+    if n == 0 {
+        return LinearSolveReport {
+            solution: Vec.new<f64>(),
+            iterations: 0,
+            relative_residual: 0.0,
+        }
+    }
+    if !a.is_symmetric(1e-9)? {
+        fail .NotSymmetric
+    }
+
+    let inv_diag = Vec.filled<f64>(n, 0.0)
+    let max_diag = 0.0
+    for i in 0..n {
+        let d = a.get(i, i)
+        if !std.f64.is_finite(d) || d <= 0.0 {
+            fail .NotPositiveDefinite
+        }
+        if d > max_diag {
+            max_diag = d
+        }
+        inv_diag[i] = 1.0 / d
+    }
+
+    let b_norm = norm_vec(b)
+    if b_norm == 0.0 {
+        return LinearSolveReport {
+            solution: Vec.filled<f64>(n, 0.0),
+            iterations: 0,
+            relative_residual: 0.0,
+        }
+    }
+
+    let x = Vec.filled<f64>(n, 0.0)
+    let r = Vec.filled<f64>(n, 0.0)
+    let z = Vec.filled<f64>(n, 0.0)
+    let p = Vec.filled<f64>(n, 0.0)
+    for i in 0..n {
+        r[i] = b[i]
+        let zi = r[i] * inv_diag[i]
+        z[i] = zi
+        p[i] = zi
+    }
+    let rz_old = dot_vec(r, z)
+    if !std.f64.is_finite(rz_old) || rz_old < 0.0 {
+        fail .NotPositiveDefinite
+    }
+
+    let iterations: u64 = 0
+    for iter in 0..max_iter {
+        let ap = a.matvec(p)?
+        let pap = dot_vec(p, ap)
+        let p_norm_sq = dot_vec(p, p)
+        if !std.f64.is_finite(pap) || !std.f64.is_finite(p_norm_sq) || p_norm_sq == 0.0 {
+            fail .SingularMatrix
+        }
+        let rayleigh = pap / p_norm_sq
+        if !std.f64.is_finite(rayleigh) || rayleigh <= 1e-30 * max_diag {
+            fail .SingularMatrix
+        }
+        let alpha = rz_old / pap
+        if !std.f64.is_finite(alpha) {
+            fail .NonFiniteValue
+        }
+        for i in 0..n {
+            x[i] = x[i] + alpha * p[i]
+            r[i] = r[i] - alpha * ap[i]
+        }
+        iterations = iter + 1
+        let rel = norm_vec(r) / b_norm
+        if !std.f64.is_finite(rel) {
+            fail .NonFiniteValue
+        }
+        if rel <= tol {
+            break
+        }
+        for i in 0..n {
+            z[i] = r[i] * inv_diag[i]
+        }
+        let rz_new = dot_vec(r, z)
+        if !std.f64.is_finite(rz_new) || rz_old == 0.0 {
+            fail .NotPositiveDefinite
+        }
+        let beta = rz_new / rz_old
+        for i in 0..n {
+            p[i] = z[i] + beta * p[i]
+        }
+        rz_old = rz_new
+    }
+
+    let ax = a.matvec(x)?
+    let res_sq = 0.0
+    for i in 0..n {
+        let d = b[i] - ax[i]
+        res_sq = res_sq + d * d
+    }
+    let rel_res = std.f64.sqrt(res_sq) / b_norm
+    if !std.f64.is_finite(rel_res) || rel_res > tol {
+        fail .DidNotConverge
+    }
+
+    LinearSolveReport {
+        solution: x,
+        iterations,
+        relative_residual: rel_res,
+    }
+}
+
+@derive(Copy)
+pub struct NetworkBranch {
+    pub n0: u64,
+    pub n1: u64,
+    pub conductance: f64,
+}
+
+@derive(Copy)
+pub struct DirichletNode {
+    pub node: u64,
+    pub effort: f64,
+}
+
+@derive(Copy)
+pub struct FlowSource {
+    pub node: u64,
+    pub flow: f64,
+}
+
+pub struct ConservationNetwork {
+    pub n_nodes: u64,
+    pub branches: Vec<NetworkBranch>,
+    pub fixed_nodes: Vec<DirichletNode>,
+    pub flow_sources: Vec<FlowSource>,
+}
+
+pub struct NetworkSolution {
+    pub efforts: Vec<f64>,
+    pub branch_flows: Vec<f64>,
+    pub max_conservation_error: f64,
+    pub solve_report: LinearSolveReport,
+}
+
+pub fn solve_network(
+    net: ConservationNetwork,
+    tol: f64,
+    max_iter: u64,
+) -> NetworkSolution fails { PhysicsError } {
+    if net.n_nodes == 0 {
+        fail .EmptyModel
+    }
+    if !std.f64.is_finite(tol) || tol <= 0.0 {
+        fail .InvalidParameter
+    }
+
+    let is_fixed = Vec.filled<bool>(net.n_nodes, false)
+    let fixed_val = Vec.filled<f64>(net.n_nodes, 0.0)
+    for bc in net.fixed_nodes {
+        if bc.node >= net.n_nodes {
+            fail .IndexOutOfBounds
+        }
+        if !std.f64.is_finite(bc.effort) {
+            fail .NonFiniteValue
+        }
+        is_fixed[bc.node] = true
+        fixed_val[bc.node] = bc.effort
+    }
+
+    let free_map = Vec.filled<Option<u64>>(net.n_nodes, .None)
+    let free_nodes = Vec.new<u64>()
+    for node in 0..net.n_nodes {
+        if !is_fixed[node] {
+            free_map[node] = .Some(free_nodes.len())
+            free_nodes.push(node)
+        }
+    }
+    let n_free = free_nodes.len()
+
+    let injected = Vec.filled<f64>(net.n_nodes, 0.0)
+    for src in net.flow_sources {
+        if src.node >= net.n_nodes {
+            fail .IndexOutOfBounds
+        }
+        if !std.f64.is_finite(src.flow) {
+            fail .NonFiniteValue
+        }
+        injected[src.node] = injected[src.node] + src.flow
+    }
+
+    let rhs = Vec.filled<f64>(n_free, 0.0)
+    for fi in 0..n_free {
+        rhs[fi] = injected[free_nodes[fi]]
+    }
+
+    let triplets = Vec.new<Triplet>()
+    for br in net.branches {
+        if br.n0 >= net.n_nodes || br.n1 >= net.n_nodes {
+            fail .IndexOutOfBounds
+        }
+        if !std.f64.is_finite(br.conductance) || br.conductance <= 0.0 {
+            fail .InvalidParameter
+        }
+        let g = br.conductance
+        match (free_map[br.n0], free_map[br.n1]) {
+            (.Some(i), .Some(j)) => {
+                triplets.push(Triplet { row: i, col: i, val: g })
+                triplets.push(Triplet { row: j, col: j, val: g })
+                triplets.push(Triplet { row: i, col: j, val: -g })
+                triplets.push(Triplet { row: j, col: i, val: -g })
+            }
+            (.Some(i), .None) => {
+                triplets.push(Triplet { row: i, col: i, val: g })
+                rhs[i] = rhs[i] + g * fixed_val[br.n1]
+            }
+            (.None, .Some(j)) => {
+                triplets.push(Triplet { row: j, col: j, val: g })
+                rhs[j] = rhs[j] + g * fixed_val[br.n0]
+            }
+            (.None, .None) => {}
+        }
+    }
+
+    let csr = csr_from_triplets(n_free, n_free, triplets)?
+    let report = pcg_solve(csr, rhs, tol, max_iter)?
+
+    let efforts = Vec.filled<f64>(net.n_nodes, 0.0)
+    for node in 0..net.n_nodes {
+        efforts[node] = fixed_val[node]
+    }
+    for fi in 0..n_free {
+        efforts[free_nodes[fi]] = report.solution[fi]
+    }
+
+    let branch_flows = Vec.new<f64>()
+    let net_flow = Vec.filled<f64>(net.n_nodes, 0.0)
+    for node in 0..net.n_nodes {
+        net_flow[node] = injected[node]
+    }
+    for br in net.branches {
+        let f = br.conductance * (efforts[br.n0] - efforts[br.n1])
+        branch_flows.push(f)
+        net_flow[br.n0] = net_flow[br.n0] - f
+        net_flow[br.n1] = net_flow[br.n1] + f
+    }
+
+    let max_err = 0.0
+    for fi in 0..n_free {
+        let res = std.f64.abs(net_flow[free_nodes[fi]])
+        if res > max_err {
+            max_err = res
+        }
+    }
+
+    NetworkSolution {
+        efforts,
+        branch_flows,
+        max_conservation_error: max_err,
+        solve_report: report,
+    }
+}

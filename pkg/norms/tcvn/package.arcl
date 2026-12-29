@@ -1,0 +1,9 @@
+arcl 0.1.0
+
+package {
+    name: "pkg.tcvn"
+    version: "0.1.0"
+    grants: []
+    deps: ["std"]
+    description: "TCVN normative citation package (TCVN 2244:1999, TCVN 5575:2012, TCVN 7583-1:2006)"
+}

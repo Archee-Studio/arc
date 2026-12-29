@@ -1,0 +1,114 @@
+arcl 0.1.0
+
+/// Internal pipe flow regime classification by Reynolds number.
+pub enum FlowRegime {
+    Laminar,
+    Transitional,
+    Turbulent,
+}
+
+/// Circular pipe segment carrying steady incompressible fluid flow.
+pub part PipeSegment(
+    diameter: Length = 25 mm,
+    length: Length = 2 m,
+    velocity: Velocity = 1.5 m/s,
+    density: Density = 998 kg/m3,
+    viscosity: Viscosity = 0.001 Pa*s,
+    friction_factor: Ratio = 0.025,
+) {
+    cross_area: Area = pi * (diameter ^ 2) / 4
+    reynolds: Ratio = reynolds_number(density, velocity, diameter, viscosity)
+    pressure_drop: Pressure = darcy_pressure_drop(friction_factor, length, diameter, density, velocity)
+    invariant diameter > 0 m, "pipe diameter must be positive"
+    invariant length > 0 m, "pipe length must be positive"
+    invariant velocity >= 0 m/s, "flow velocity magnitude must be non-negative"
+    invariant density > 0 kg/m3, "fluid density must be positive"
+    invariant viscosity > 0 Pa*s, "dynamic viscosity must be positive"
+    invariant friction_factor >= 0, "Darcy friction factor must be non-negative"
+    invariant cross_area > 0 m2, "pipe cross-sectional area must be positive"
+    invariant reynolds >= 0, "Reynolds number must be non-negative"
+    invariant pressure_drop >= 0 Pa, "Darcy-Weisbach pressure drop must be non-negative"
+}
+
+/// Reynolds number characterizing the ratio of inertial to viscous forces: Re = rho * v * L / mu.
+pub fn reynolds_number(
+    rho: Density,
+    velocity: Velocity,
+    char_len: Length,
+    viscosity: Viscosity,
+) -> Ratio
+  requires rho > 0 kg/m3 && velocity >= 0 m/s && char_len > 0 m && viscosity > 0 Pa*s, "fluid parameters must be valid and non-negative"
+  ensures result >= 0 {
+    rho * velocity * char_len / viscosity
+}
+
+/// Pipe flow regime classification from Reynolds number thresholds (2300 and 4000).
+pub fn flow_regime(re: Ratio) -> FlowRegime
+  requires re >= 0, "Reynolds number must be non-negative" {
+    if re < 2300 { .Laminar } else if re <= 4000 { .Transitional } else { .Turbulent }
+}
+
+/// Hagen-Poiseuille Darcy friction factor for laminar circular pipe flow: f = 64 / Re.
+pub fn poiseuille_friction(re: Ratio) -> Ratio
+  requires re > 0, "Reynolds number must be positive"
+  ensures result > 0 {
+    64 / re
+}
+
+/// Darcy-Weisbach friction pressure drop along a circular pipe: dP = f * (L / D) * 0.5 * rho * v^2.
+pub fn darcy_pressure_drop(
+    f: Ratio,
+    length: Length,
+    diameter: Length,
+    rho: Density,
+    velocity: Velocity,
+) -> Pressure
+  requires f >= 0 && length >= 0 m && diameter > 0 m && rho > 0 kg/m3 && velocity >= 0 m/s, "Darcy-Weisbach parameters must be valid"
+  ensures result >= 0 Pa {
+    f * (length / diameter) * 0.5 * rho * (velocity ^ 2)
+}
+
+/// Incompressible continuity relation for downstream flow speed: v2 = v1 * (A1 / A2).
+pub fn continuity_velocity(v1: Velocity, a1: Area, a2: Area) -> Velocity
+  requires v1 >= 0 m/s && a1 > 0 m2 && a2 > 0 m2, "velocity must be non-negative and areas positive"
+  ensures result >= 0 m/s {
+    v1 * (a1 / a2)
+}
+
+/// Mach number comparing flow speed to the local speed of sound: Ma = v / a.
+pub fn mach_number(velocity: Velocity, speed_of_sound: Velocity) -> Ratio
+  requires velocity >= 0 m/s && speed_of_sound > 0 m/s, "velocity must be non-negative and speed of sound positive"
+  ensures result >= 0 {
+    velocity / speed_of_sound
+}
+
+/// Downstream static pressure from steady incompressible Bernoulli energy conservation.
+pub fn bernoulli_pressure(
+    p1: Pressure,
+    rho: Density,
+    v1: Velocity,
+    v2: Velocity,
+    g: Accel,
+    dz: Length,
+) -> Pressure
+  requires rho > 0 kg/m3 && g >= 0 m/s2, "fluid density must be positive and gravity non-negative" {
+    p1 + 0.5 * rho * ((v1 ^ 2) - (v2 ^ 2)) - rho * g * dz
+}
+
+test "pipe segment, Reynolds regimes, Darcy-Weisbach, continuity, Mach, and Bernoulli" {
+    let p = PipeSegment()
+    let f_lam = poiseuille_friction(1600)
+    let v2 = continuity_velocity(1.5 m/s, 4 m2, 2 m2)
+    let ma = mach_number(171.5 m/s, 343 m/s)
+    let p2 = bernoulli_pressure(200 kPa, 1000 kg/m3, 2 m/s, 4 m/s, 9.81 m/s2, 5 m)
+    invariant abs(p.cross_area - 0.0004908739 m2) < 1e-6 m2, "25 mm pipe cross-sectional area"
+    invariant abs(p.reynolds - 37425) < 1e-3, "water pipe Reynolds number near 37425"
+    invariant abs(p.pressure_drop - 2245.5 Pa) < 0.01 Pa, "Darcy-Weisbach pressure drop matches f*(L/D)*0.5*rho*v^2"
+    invariant flow_regime(1200) == .Laminar, "Re 1200 is laminar"
+    invariant flow_regime(3000) == .Transitional, "Re 3000 is transitional"
+    invariant flow_regime(p.reynolds) == .Turbulent, "pipe segment flow is turbulent"
+    invariant abs(f_lam - 0.04) < 1e-9, "Poiseuille friction factor at Re 1600 is 0.04"
+    invariant abs(v2 - 3 m/s) < 1e-6 m/s, "halving area doubles incompressible velocity"
+    invariant abs(ma - 0.5) < 1e-6, "171.5 m/s in 343 m/s medium is Mach 0.5"
+    invariant abs(p2 - 144.95 kPa) < 0.01 kPa, "Bernoulli downstream pressure accounts for kinetic and elevation heads"
+}

@@ -1,0 +1,31 @@
+arcl 0.1.0
+
+pub trait FluidEnv {
+    name: Text,
+    density: Density,
+    dyn_viscosity: Viscosity,
+    temp: Temp,
+    vapor_pressure: Pressure,
+    bulk_modulus: Pressure,
+    cp_specific: SpecificHeat,
+}
+
+pub layer Water20C: FluidEnv {
+    name = "Liquid water at 20 C (IAPWS-95)"
+    density = 998.2 kg/m3
+    dyn_viscosity = 0.001002 Pa * s
+    temp = 293.15 K
+    vapor_pressure = 2.339 kPa
+    bulk_modulus = 2180 MPa
+    cp_specific = 4184 J / (1 kg * 1 K)
+}
+
+pub layer MineralOilIsoVg46: FluidEnv {
+    name = "Mineral oil ISO VG 46 at 40 C (ISO 3448)"
+    density = 870 kg/m3
+    dyn_viscosity = 0.040 Pa * s
+    temp = 313.15 K
+    vapor_pressure = 1 Pa
+    bulk_modulus = 1500 MPa
+    cp_specific = 1950 J / (1 kg * 1 K)
+}

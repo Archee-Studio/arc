@@ -1,0 +1,150 @@
+namespace arc_check_blood
+
+priv fn empty_env() -> Vec<VarBinding> {
+    Vec.new<VarBinding>()
+}
+
+priv fn single_param(name: str) -> Vec<str> {
+    let p = Vec.new<str>()
+    p.push(name.clone())
+    p
+}
+
+test "blood 0 rejects turbopump 42 kg/s + 28 MPa mismatch" {
+    let nodes = Vec.new<ExprNode>()
+    nodes.push(.QtyLit { dims: dims_mass_flow() })
+    nodes.push(.QtyLit { dims: dims_pressure() })
+    nodes.push(.Add { lhs: 0, rhs: 1 })
+    match check_expr(nodes, empty_env(), 2) {
+        .Err { err } => match err {
+            .DimensionMismatch { op, lhs, rhs } => {
+                assert op == "+"
+                assert dims_eq(lhs, dims_mass_flow())
+                assert dims_eq(rhs, dims_pressure())
+            }
+            _ => assert false
+        }
+        .Ok { .. } => assert false
+    }
+}
+
+test "blood 0 checks flight pcb voltage / resistance and power" {
+    let env = Vec.new<VarBinding>()
+    env.push(VarBinding { name: "v_bus", ty: .Qty { dims: dims_voltage() } })
+    env.push(VarBinding { name: "r_sense", ty: .Qty { dims: dims_resistance() } })
+
+    let nodes = Vec.new<ExprNode>()
+    nodes.push(.Param { name: "v_bus" })
+    nodes.push(.Param { name: "r_sense" })
+    nodes.push(.Div { lhs: 0, rhs: 1 })
+    nodes.push(.Mul { lhs: 0, rhs: 2 })
+    nodes.push(.Add { lhs: 0, rhs: 1 })
+
+    match check_expr(nodes, env, 2) {
+        .Ok { ty } => match ty {
+            .Qty { dims } => assert dims_eq(dims, dims_current())
+            _ => assert false
+        }
+        .Err { .. } => assert false
+    }
+
+    match check_expr(nodes, env, 3) {
+        .Ok { ty } => match ty {
+            .Qty { dims } => assert dims_eq(dims, dims_power())
+            _ => assert false
+        }
+        .Err { .. } => assert false
+    }
+
+    match check_expr(nodes, env, 4) {
+        .Err { err } => match err {
+            .DimensionMismatch { op, lhs, rhs } => {
+                assert op == "+"
+                assert dims_eq(lhs, dims_voltage())
+                assert dims_eq(rhs, dims_resistance())
+            }
+            _ => assert false
+        }
+        .Ok { .. } => assert false
+    }
+}
+
+test "blood 0 verifies cryo density and pressure comparison" {
+    let nodes = Vec.new<ExprNode>()
+    nodes.push(.QtyLit { dims: dims_mass() })
+    nodes.push(.QtyLit { dims: dims_length() })
+    nodes.push(.Mul { lhs: 1, rhs: 1 })
+    nodes.push(.Mul { lhs: 2, rhs: 1 })
+    nodes.push(.Div { lhs: 0, rhs: 3 })
+    nodes.push(.QtyLit { dims: dims_force() })
+    nodes.push(.QtyLit { dims: dims_area() })
+    nodes.push(.Div { lhs: 5, rhs: 6 })
+    nodes.push(.QtyLit { dims: dims_pressure() })
+    nodes.push(.Eq { lhs: 7, rhs: 8 })
+
+    match check_expr(nodes, empty_env(), 4) {
+        .Ok { ty } => match ty {
+            .Qty { dims } => assert dims_eq(dims, dims_density())
+            _ => assert false
+        }
+        .Err { .. } => assert false
+    }
+
+    match check_expr(nodes, empty_env(), 9) {
+        .Ok { ty } => match ty {
+            .BoolTy => assert true
+            _ => assert false
+        }
+        .Err { .. } => assert false
+    }
+}
+
+test "blood 0 checks guarded termination for recursive turbopump_stage" {
+    let ok_guards = Vec.new<GuardFact>()
+    ok_guards.push(.GtConst { param: "stages", bound: 1 })
+    let ok_updates = Vec.new<ArgUpdate>()
+    ok_updates.push(.DecBy { param: "stages", amount: 1 })
+    let ok_sites = Vec.new<RecSite>()
+    ok_sites.push(RecSite { guards: ok_guards, updates: ok_updates })
+    match check_part_termination("turbopump_stage", single_param("stages"), ok_sites) {
+        .Terminating => assert true
+        _ => assert false
+    }
+
+    let unguarded_updates = Vec.new<ArgUpdate>()
+    unguarded_updates.push(.DecBy { param: "stages", amount: 1 })
+    let unguarded_sites = Vec.new<RecSite>()
+    unguarded_sites.push(RecSite { guards: Vec.new<GuardFact>(), updates: unguarded_updates })
+    match check_part_termination("turbopump_stage", single_param("stages"), unguarded_sites) {
+        .Unguarded { part } => assert part == "turbopump_stage"
+        _ => assert false
+    }
+
+    let stuck_guards = Vec.new<GuardFact>()
+    stuck_guards.push(.GtConst { param: "stages", bound: 1 })
+    let stuck_updates = Vec.new<ArgUpdate>()
+    stuck_updates.push(.Same { param: "stages" })
+    let stuck_sites = Vec.new<RecSite>()
+    stuck_sites.push(RecSite { guards: stuck_guards, updates: stuck_updates })
+    match check_part_termination("turbopump_stage", single_param("stages"), stuck_sites) {
+        .NonDecreasing { part, param } => {
+            assert part == "turbopump_stage"
+            assert param == "stages"
+        }
+        _ => assert false
+    }
+
+    let inc_guards = Vec.new<GuardFact>()
+    inc_guards.push(.GeConst { param: "stages", bound: 1 })
+    let inc_updates = Vec.new<ArgUpdate>()
+    inc_updates.push(.IncBy { param: "stages", amount: 1 })
+    let inc_sites = Vec.new<RecSite>()
+    inc_sites.push(RecSite { guards: inc_guards, updates: inc_updates })
+    match check_part_termination("turbopump_stage", single_param("stages"), inc_sites) {
+        .NonDecreasing { part, param } => {
+            assert part == "turbopump_stage"
+            assert param == "stages"
+        }
+        _ => assert false
+    }
+}

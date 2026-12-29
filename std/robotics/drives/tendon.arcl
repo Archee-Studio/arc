@@ -1,0 +1,104 @@
+arcl 0.1.0
+
+use std.core.ports.{AxialLoad, PortDirection, Rotational}
+
+pub enum TendonMaterial {
+    Uhmwpe
+    Steel7x19
+    Steel7x7
+    TungstenWire
+}
+
+pub type BendFatigueRatio = Ratio where self >= 16
+
+pub port TendonAnchor {
+    direction: PortDirection = .Bidirectional
+    cable_d: Length = 1.2 mm
+    pulley_d: Length = 24 mm
+    tension: Force = 0 N
+    wrap_angle: Angle = 180 deg
+}
+
+pub fn tendon_mbl_stress(m: TendonMaterial) -> Stress ensures result > 0 MPa { match m {
+    .Uhmwpe => 1200 MPa
+    .Steel7x19 => 1050 MPa
+    .Steel7x7 => 1120 MPa
+    .TungstenWire => 1500 MPa
+} }
+
+pub fn tendon_modulus(m: TendonMaterial) -> Stress ensures result > 0 GPa { match m {
+    .Uhmwpe => 100 GPa
+    .Steel7x19 => 100 GPa
+    .Steel7x7 => 115 GPa
+    .TungstenWire => 380 GPa
+} }
+
+pub fn tendon_min_dd_ratio(m: TendonMaterial) -> BendFatigueRatio ensures result >= 16 { match m {
+    .Uhmwpe => 16
+    .Steel7x19 => 20
+    .Steel7x7 => 24
+    .TungstenWire => 28
+} }
+
+pub fn tendon_capstan_mu(m: TendonMaterial) -> Ratio ensures result > 0 && result < 1 { match m {
+    .Uhmwpe => 0.09
+    .Steel7x19 => 0.15
+    .Steel7x7 => 0.15
+    .TungstenWire => 0.18
+} }
+
+pub fn tendon_area(cable_d: Length) -> Area requires cable_d > 0 mm, "positive cable diameter" ensures result > 0 mm2 { pi * (cable_d ^ 2) / 4 }
+
+pub fn tendon_mbl(m: TendonMaterial, cable_d: Length) -> Force requires cable_d > 0 mm, "positive cable diameter" ensures result > 0 N { tendon_mbl_stress(m) * tendon_area(cable_d) }
+
+pub fn tendon_dd_ratio(pulley_d: Length, cable_d: Length) -> Ratio requires pulley_d > 0 mm && cable_d > 0 mm, "positive pulley and cable diameters" ensures result > 0 { pulley_d / cable_d }
+
+pub fn tendon_bending_strain(cable_d: Length, pulley_d: Length) -> Ratio requires cable_d > 0 mm && pulley_d > 0 mm, "positive cable and pulley diameters" ensures result > 0 { cable_d / pulley_d }
+
+pub fn tendon_capstan_gain(mu: Ratio, wrap_angle: Angle) -> Ratio requires mu >= 0 && wrap_angle >= 0 rad, "non-negative friction and wrap angle" ensures result >= 1.0 { exp(mu * (wrap_angle / (1 rad))) }
+
+pub fn tendon_slack_tension(tight_tension: Force, mu: Ratio, wrap_angle: Angle) -> Force requires tight_tension >= 0 N && mu >= 0 && wrap_angle >= 0 rad, "valid capstan inputs" ensures result >= 0 N { tight_tension / tendon_capstan_gain(mu, wrap_angle) }
+
+pub fn tendon_peak_load(pretension: Force, peak_pinch_load: Force) -> Force requires pretension >= 0 N && peak_pinch_load >= 0 N, "non-negative tendon tensions" ensures result >= pretension { pretension + peak_pinch_load }
+
+pub fn tendon_safety_factor(mbl: Force, pretension: Force, peak_pinch_load: Force) -> Ratio requires mbl > 0 N && pretension + peak_pinch_load > 0 N, "positive breaking load and peak tension" ensures result > 0 { mbl / tendon_peak_load(pretension, peak_pinch_load) }
+
+pub fn tendon_axial_stretch(load: Force, cable_len: Length, cable_d: Length, m: TendonMaterial) -> Length requires load >= 0 N && cable_len >= 0 mm && cable_d > 0 mm, "valid axial elongation inputs" ensures result >= 0 mm { load * cable_len / (tendon_area(cable_d) * tendon_modulus(m)) }
+
+pub fn tendon_drive_torque(tension_diff: Force, pulley_d: Length) -> Torque requires tension_diff >= 0 N && pulley_d > 0 mm, "valid pulley torque inputs" ensures result >= 0 Nm { tension_diff * pulley_d / (2 * (1 rad)) }
+
+/// Micro-tendon transmission check using representative polymer and wire properties and capstan friction mechanics (not ISO 4309 crane wire-rope discard criteria).
+pub part TendonDrive(material: TendonMaterial = .Uhmwpe given "tendon cable material", cable_d: Length = 1.2 mm given "nominal tendon diameter", pulley_d: Length = 24 mm given "capstan or routing pulley pitch diameter", cable_len: Length = 420 mm given "active tendon span length", wrap_angle: Angle = 180 deg given "capstan pulley wrap angle", pretension: Force = 60 N given "static tendon pretension", peak_pinch_load: Force = 220 N given "peak grasp or pinch load", min_safety_factor: Ratio = 4.0 given "minimum breaking load safety factor", max_stretch: Length = 1.5 mm given "elastic elongation budget") requires cable_d > 0 mm && pulley_d > 0 mm && cable_len > 0 mm && wrap_angle >= 0 deg, "positive tendon drive dimensions" {
+    let mbl: Force = tendon_mbl(material, cable_d)
+    let dd: Ratio = tendon_dd_ratio(pulley_d, cable_d)
+    let dd_min: BendFatigueRatio = tendon_min_dd_ratio(material)
+    let mu: Ratio = tendon_capstan_mu(material)
+    let gain: Ratio = tendon_capstan_gain(mu, wrap_angle)
+    let t_peak: Force = tendon_peak_load(pretension, peak_pinch_load)
+    let t_slack: Force = tendon_slack_tension(t_peak, mu, wrap_angle)
+    let sf: Ratio = tendon_safety_factor(mbl, pretension, peak_pinch_load)
+    let stretch: Length = tendon_axial_stretch(t_peak, cable_len, cable_d, material)
+    let t_drv: Torque = tendon_drive_torque(t_peak - t_slack, pulley_d)
+    port anchor: TendonAnchor(.Bidirectional, cable_d, pulley_d, t_peak, wrap_angle)
+    port capstan: Rotational(t_drv, 60 rpm, pulley_d)
+    port pull: AxialLoad(t_peak, 0.2 m/s, stretch, 0 Nm, tendon_area(cable_d))
+    invariant dd >= dd_min, "D/d bend fatigue ratio meets material minimum"
+    invariant sf >= min_safety_factor, "minimum breaking load safety factor satisfied"
+    invariant t_slack <= t_peak && (wrap_angle == 0 deg || gain > 1.0), "capstan friction gain e^(mu*theta) valid"
+    invariant stretch <= max_stretch, "elastic stretch stays within transmission budget"
+    invariant tendon_bending_strain(cable_d, pulley_d) <= 0.0625, "bending strain bounded at D/d >= 16"
+}
+
+pub invariant tendon_min_dd_at_least_16(m: TendonMaterial) { tendon_min_dd_ratio(m) >= 16 }
+
+pub prop tendon_capstan_monotonic(wrap: Angle in 30 deg..360 deg) { tendon_capstan_gain(0.12, wrap + 30 deg) > tendon_capstan_gain(0.12, wrap) }
+
+pub prop tendon_mbl_grows_with_diameter(d: Length in 0.6 mm..3.0 mm) { tendon_mbl(.Uhmwpe, 2 * d) == 4 * tendon_mbl(.Uhmwpe, d) }
+
+test "tendon drive D/d fatigue, MBL safety factor, and capstan wrap check" {
+    let td = TendonDrive(material: .Uhmwpe, cable_d: 1.2 mm, pulley_d: 24 mm, cable_len: 420 mm, wrap_angle: 180 deg, pretension: 60 N, peak_pinch_load: 220 N, min_safety_factor: 4.0, max_stretch: 1.5 mm)
+    invariant abs(tendon_dd_ratio(24 mm, 1.2 mm) - 20) < 0.000001, "D/d equals 20 for 24 mm / 1.2 mm"
+    invariant tendon_capstan_gain(0.09, 0 rad) == 1.0, "zero wrap angle gives unity gain"
+    invariant tendon_peak_load(60 N, 220 N) == 280 N, "peak tension sums pretension and pinch load"
+    invariant td.material == .Uhmwpe && tendon_mbl(.Steel7x19, 1.5 mm) > 1500 N, "wire rope MBL verified"
+}

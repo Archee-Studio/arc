@@ -1,0 +1,415 @@
+namespace arc_provenance_blood
+
+@derive(Show)
+pub struct NormRef {
+    pub body: str,
+    pub code: str,
+    pub edition: Option<str>,
+    pub clause: Option<str>,
+}
+
+pub fn NormRef.is_dated(r: NormRef) -> bool {
+    match r.edition {
+        .Some(_) => true
+        .None => false
+    }
+}
+
+pub fn NormRef.family_key(r: NormRef) -> str {
+    "${r.body.upper()}::${r.code.upper()}"
+}
+
+@derive(Show)
+pub enum Origin {
+    Given { detail: str },
+    Measured { reading: str, instrument: Option<str> },
+    Assumed { note: str },
+    Normative { reference: NormRef },
+    Derived,
+}
+
+pub fn Origin.is_root(o: Origin) -> bool {
+    match o {
+        .Derived => false
+        _ => true
+    }
+}
+
+@derive(Copy, Show)
+pub enum ProvError {
+    InvalidNodeId { id: u64, len: u64 },
+    SelfDependency { id: u64 },
+    CycleDetected { id: u64 },
+    InvalidHexDigest,
+}
+
+pub struct ProvenanceGraph {
+    pub origins: Vec<Origin>,
+    pub upstream_offsets: Vec<u64>,
+    pub upstream_edges: Vec<u64>,
+    pub downstream_offsets: Vec<u64>,
+    pub downstream_edges: Vec<u64>,
+}
+
+@derive(Show)
+pub struct AssumptionImpact {
+    pub id: u64,
+    pub note: str,
+    pub direct_dependents: u64,
+    pub downstream_count: u64,
+}
+
+@derive(Show)
+pub struct EditionConflict {
+    pub family: str,
+    pub body: str,
+    pub code: str,
+    pub edition_count: u64,
+    pub editions: Vec<str>,
+}
+
+@derive(Show)
+pub struct CitationAudit {
+    pub total_citations: u64,
+    pub undated_ids: Vec<u64>,
+    pub edition_conflicts: Vec<EditionConflict>,
+}
+
+priv fn sort_dedup_u64(mut values: Vec<u64>) -> Vec<u64> {
+    let n = values.len()
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if values[j] < values[i] {
+                let tmp = values[i]
+                values[i] = values[j]
+                values[j] = tmp
+            }
+        }
+    }
+    let out = Vec.new<u64>()
+    for i in 0..n {
+        if i == 0 || values[i] != values[i - 1] {
+            out.push(values[i])
+        }
+    }
+    out
+}
+
+priv fn sort_dedup_str(mut values: Vec<str>) -> Vec<str> {
+    let n = values.len()
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if values[j] < values[i] {
+                let tmp = values[i].clone()
+                values[i] = values[j].clone()
+                values[j] = tmp
+            }
+        }
+    }
+    let out = Vec.new<str>()
+    for i in 0..n {
+        if i == 0 || values[i] != values[i - 1] {
+            out.push(values[i].clone())
+        }
+    }
+    out
+}
+
+priv fn rebuild_downstream(
+    node_count: u64,
+    up_offsets: Vec<u64>,
+    up_edges: Vec<u64>,
+) -> (Vec<u64>, Vec<u64>) {
+    let counts = Vec.filled<u64>(node_count, 0)
+    for e in 0..up_edges.len() {
+        let up = up_edges[e]
+        counts[up] = counts[up] + 1
+    }
+
+    let dn_offsets = Vec.with_capacity<u64>(node_count + 1)
+    dn_offsets.push(0)
+    let running: u64 = 0
+    for i in 0..node_count {
+        running = running + counts[i]
+        dn_offsets.push(running)
+    }
+
+    let cursor = Vec.with_capacity<u64>(node_count)
+    for i in 0..node_count {
+        cursor.push(dn_offsets[i])
+    }
+
+    let dn_edges = Vec.filled<u64>(running, 0)
+    for child in 0..node_count {
+        let start = up_offsets[child]
+        let end = up_offsets[child + 1]
+        for idx in start..end {
+            let up = up_edges[idx]
+            let slot = cursor[up]
+            dn_edges[slot] = child
+            cursor[up] = slot + 1
+        }
+    }
+    (dn_offsets, dn_edges)
+}
+
+priv fn verify_acyclic_kahn(
+    node_count: u64,
+    up_offsets: Vec<u64>,
+    up_edges: Vec<u64>,
+    dn_offsets: Vec<u64>,
+    dn_edges: Vec<u64>,
+) -> () fails { ProvError } {
+    let indeg = Vec.with_capacity<u64>(node_count)
+    let queue = Vec.new<u64>()
+    for i in 0..node_count {
+        let d = up_offsets[i + 1] - up_offsets[i]
+        indeg.push(d)
+        if d == 0 {
+            queue.push(i)
+        }
+    }
+
+    let head: u64 = 0
+    let visited: u64 = 0
+    let _ = loop (h: u64 = head) {
+        if h >= queue.len() {
+            break h
+        }
+        let u = queue[h]
+        visited = visited + 1
+        let start = dn_offsets[u]
+        let end = dn_offsets[u + 1]
+        for idx in start..end {
+            let next = dn_edges[idx]
+            indeg[next] = indeg[next] - 1
+            if indeg[next] == 0 {
+                queue.push(next)
+            }
+        }
+        continue(h + 1)
+    }
+
+    if visited != node_count {
+        for i in 0..node_count {
+            if indeg[i] > 0 {
+                fail .CycleDetected { id: i }
+            }
+        }
+        fail .CycleDetected { id: 0 }
+    }
+    let _ = up_edges.len()
+}
+
+pub fn new_graph() -> ProvenanceGraph {
+    let up_offsets = Vec.new<u64>()
+    up_offsets.push(0)
+    let dn_offsets = Vec.new<u64>()
+    dn_offsets.push(0)
+    ProvenanceGraph {
+        origins: Vec.new<Origin>(),
+        upstream_offsets: up_offsets,
+        upstream_edges: Vec.new<u64>(),
+        downstream_offsets: dn_offsets,
+        downstream_edges: Vec.new<u64>(),
+    }
+}
+
+pub fn add_node(mut g: ProvenanceGraph, move origin: Origin, mut deps: Vec<u64>) -> u64 fails { ProvError } {
+    let node_id = g.origins.len()
+    let canonical = sort_dedup_u64(mut deps)
+    for d in canonical {
+        if d >= node_id {
+            fail .InvalidNodeId { id: d, len: node_id }
+        }
+        if d == node_id {
+            fail .SelfDependency { id: node_id }
+        }
+    }
+
+    g.origins.push(move origin)
+    for d in canonical {
+        g.upstream_edges.push(d)
+    }
+    g.upstream_offsets.push(g.upstream_edges.len())
+    let (dn_offsets, dn_edges) = rebuild_downstream(
+        g.origins.len(),
+        g.upstream_offsets,
+        g.upstream_edges,
+    )
+    g.downstream_offsets = dn_offsets
+    g.downstream_edges = dn_edges
+    verify_acyclic_kahn(
+        g.origins.len(),
+        g.upstream_offsets,
+        g.upstream_edges,
+        g.downstream_offsets,
+        g.downstream_edges,
+    )?
+    node_id
+}
+
+pub fn rank_assumptions(g: ProvenanceGraph) -> Vec<AssumptionImpact> {
+    let n = g.origins.len()
+    let impacts = Vec.new<AssumptionImpact>()
+    for i in 0..n {
+        let note_opt: Option<str> = match g.origins[i] {
+            .Assumed { note } => .Some(note.clone())
+            _ => .None
+        }
+        let .Some(note) = note_opt else {
+            continue
+        }
+        let direct = g.downstream_offsets[i + 1] - g.downstream_offsets[i]
+        let visited = Vec.filled<bool>(n, false)
+        visited[i] = true
+        let queue = Vec.new<u64>()
+        queue.push(i)
+        let reached: u64 = 0
+        let _ = loop (head: u64 = 0) {
+            if head >= queue.len() {
+                break head
+            }
+            let cur = queue[head]
+            let start = g.downstream_offsets[cur]
+            let end = g.downstream_offsets[cur + 1]
+            for idx in start..end {
+                let nxt = g.downstream_edges[idx]
+                if !visited[nxt] {
+                    visited[nxt] = true
+                    reached = reached + 1
+                    queue.push(nxt)
+                }
+            }
+            continue(head + 1)
+        }
+        impacts.push(AssumptionImpact {
+            id: i,
+            note,
+            direct_dependents: direct,
+            downstream_count: reached,
+        })
+    }
+
+    let m = impacts.len()
+    for i in 0..m {
+        for j in (i + 1)..m {
+            let swap = if impacts[j].downstream_count > impacts[i].downstream_count {
+                true
+            } else if impacts[j].downstream_count == impacts[i].downstream_count {
+                if impacts[j].direct_dependents > impacts[i].direct_dependents {
+                    true
+                } else {
+                    impacts[j].direct_dependents == impacts[i].direct_dependents && impacts[j].id < impacts[i].id
+                }
+            } else {
+                false
+            }
+            if swap {
+                let tmp = impacts[i].clone()
+                let rhs = impacts[j].clone()
+                impacts[i] = rhs
+                impacts[j] = tmp
+            }
+        }
+    }
+    impacts
+}
+
+pub fn audit_citations(g: ProvenanceGraph) -> CitationAudit {
+    let total_citations: u64 = 0
+    let undated_ids = Vec.new<u64>()
+    let family_order = Vec.new<str>()
+    let family_body = Map.new<str, str>()
+    let family_code = Map.new<str, str>()
+    let family_editions = Map.new<str, Vec<str>>()
+
+    for i in 0..g.origins.len() {
+        let ref_opt: Option<NormRef> = match g.origins[i] {
+            .Normative { reference } => .Some(reference.clone())
+            _ => .None
+        }
+        let .Some(r) = ref_opt else {
+            continue
+        }
+        total_citations = total_citations + 1
+        match r.edition {
+            .Some(ed) => {
+                let key = r.family_key()
+                match family_editions.lookup(key) {
+                    .Some(list) => {
+                        list.push(ed.clone())
+                        family_editions.insert(key.clone(), list)
+                    }
+                    .None => {
+                        let list = Vec.new<str>()
+                        list.push(ed.clone())
+                        family_order.push(key.clone())
+                        family_body.insert(key.clone(), r.body.clone())
+                        family_code.insert(key.clone(), r.code.clone())
+                        family_editions.insert(key, list)
+                    }
+                }
+            }
+            .None => {
+                undated_ids.push(i)
+            }
+        }
+    }
+
+    let sorted_keys = sort_dedup_str(mut family_order)
+    let conflicts = Vec.new<EditionConflict>()
+    for key in sorted_keys {
+        let raw_eds = family_editions.lookup(key) ?? Vec.new<str>()
+        let unique_eds = sort_dedup_str(mut raw_eds)
+        if unique_eds.len() >= 2 {
+            let body = family_body.lookup(key) ?? ""
+            let code = family_code.lookup(key) ?? ""
+            conflicts.push(EditionConflict {
+                family: key.clone(),
+                body,
+                code,
+                edition_count: unique_eds.len(),
+                editions: unique_eds,
+            })
+        }
+    }
+
+    CitationAudit {
+        total_citations,
+        undated_ids,
+        edition_conflicts: conflicts,
+    }
+}
+
+pub fn blame_chain(g: ProvenanceGraph, start: u64) -> Vec<u64> {
+    let n = g.origins.len()
+    if start >= n {
+        return Vec.new<u64>()
+    }
+    let visited = Vec.filled<bool>(n, false)
+    visited[start] = true
+    let queue = Vec.new<u64>()
+    queue.push(start)
+    let roots = Vec.new<u64>()
+    let _ = loop (head: u64 = 0) {
+        if head >= queue.len() {
+            break head
+        }
+        let cur = queue[head]
+        if g.origins[cur].is_root() {
+            roots.push(cur)
+        }
+        let s = g.upstream_offsets[cur]
+        let e = g.upstream_offsets[cur + 1]
+        for idx in s..e {
+            let up = g.upstream_edges[idx]
+            if !visited[up] {
+                visited[up] = true
+                queue.push(up)
+            }
+        }
+        continue(head + 1)
+    }
+    sort_dedup_u64(mut roots)
+}

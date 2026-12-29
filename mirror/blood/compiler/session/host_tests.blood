@@ -1,0 +1,138 @@
+namespace arc_session_blood
+
+priv fn bytes_of(text: str) -> Vec<u8> {
+    std.bytes.of_str(text)
+}
+
+test "workspace key normalizes separators and builds default cache root" {
+    let k1 = workspace_key("turbopump/impeller")
+    let k2 = workspace_key("turbopump/impeller/")
+    let k3 = workspace_key("turbopump\\impeller\\")
+    let k4 = workspace_key("avionics/flight_pcb")
+
+    assert digests_equal(k1, k2)
+    assert digests_equal(k1, k3)
+    assert !digests_equal(k1, k4)
+
+    let root = default_cache_root("/home/user/", "turbopump/impeller")
+    let expected_suffix = hex_of_digest(k1)
+    assert root.starts_with("/home/user/.cache/arc/0.1.0/ws/")
+    assert root.ends_with(expected_suffix)
+    assert expected_suffix.len() == 64
+}
+
+test "host config digest tracks every knob and validates bounds" {
+    let base = config_for_workspace("turbopump", "~")?
+    let d_base = config_digest(base)
+
+    let cross = HostConfig {
+        workspace_root: base.workspace_root.clone(),
+        cache_root: base.cache_root.clone(),
+        cache_budget_bytes: base.cache_budget_bytes,
+        target_triple: "wasm32-unknown-unknown",
+        workers: base.workers,
+        allow_gpu: base.allow_gpu,
+    }
+    assert !digests_equal(d_base, config_digest(cross))
+
+    let gpu_on = HostConfig {
+        workspace_root: base.workspace_root.clone(),
+        cache_root: base.cache_root.clone(),
+        cache_budget_bytes: base.cache_budget_bytes,
+        target_triple: base.target_triple.clone(),
+        workers: base.workers,
+        allow_gpu: true,
+    }
+    assert !digests_equal(d_base, config_digest(gpu_on))
+
+    let more_workers = HostConfig {
+        workspace_root: base.workspace_root.clone(),
+        cache_root: base.cache_root.clone(),
+        cache_budget_bytes: base.cache_budget_bytes,
+        target_triple: base.target_triple.clone(),
+        workers: 8,
+        allow_gpu: base.allow_gpu,
+    }
+    assert !digests_equal(d_base, config_digest(more_workers))
+
+    let bad_budget = HostConfig {
+        workspace_root: base.workspace_root.clone(),
+        cache_root: base.cache_root.clone(),
+        cache_budget_bytes: 0,
+        target_triple: base.target_triple.clone(),
+        workers: base.workers,
+        allow_gpu: base.allow_gpu,
+    }
+    assert (try validate_config(bad_budget)).is_err()
+
+    let bad_workers = HostConfig {
+        workspace_root: base.workspace_root.clone(),
+        cache_root: base.cache_root.clone(),
+        cache_budget_bytes: base.cache_budget_bytes,
+        target_triple: base.target_triple.clone(),
+        workers: 0,
+        allow_gpu: base.allow_gpu,
+    }
+    assert (try validate_config(bad_workers)).is_err()
+
+    let bad_root = HostConfig {
+        workspace_root: "",
+        cache_root: base.cache_root.clone(),
+        cache_budget_bytes: base.cache_budget_bytes,
+        target_triple: base.target_triple.clone(),
+        workers: base.workers,
+        allow_gpu: base.allow_gpu,
+    }
+    assert (try validate_config(bad_root)).is_err()
+}
+
+test "session tracks absent override file invalidation and config updates" {
+    let cfg = config_for_workspace("turbopump", "~")?
+    let s = session_new(cfg)?
+    assert s.revision == 1
+
+    let changed1 = session_write_file(mut s, "turbopump/impeller.arcl", bytes_of("blades = 12").view_of())
+    assert changed1
+    assert s.revision == 2
+
+    let unchanged = session_write_file(mut s, "turbopump/impeller.arcl", bytes_of("blades = 12").view_of())
+    assert !unchanged
+    assert s.revision == 2
+
+    let missing_override = session_read_tracked(mut s, "turbopump/override.arcl")
+    assert missing_override.is_none()
+    let digest_before = session_observed_digest(s)
+
+    let added = session_write_file(mut s, "turbopump/override.arcl", bytes_of("blades = 15").view_of())
+    assert added
+    assert s.revision == 3
+    let digest_after = session_observed_digest(s)
+    assert !digests_equal(digest_before, digest_after)
+
+    let found_override = session_read_tracked(mut s, "turbopump/override.arcl")
+    assert found_override.is_some()
+
+    let removed = session_remove_file(mut s, "turbopump/override.arcl")
+    assert removed
+    assert s.revision == 4
+    let digest_removed = session_observed_digest(s)
+    assert digests_equal(digest_before, digest_removed)
+
+    let gpu_cfg = HostConfig {
+        workspace_root: s.config.workspace_root.clone(),
+        cache_root: s.config.cache_root.clone(),
+        cache_budget_bytes: s.config.cache_budget_bytes,
+        target_triple: "aarch64-apple-darwin",
+        workers: 4,
+        allow_gpu: true,
+    }
+    let cfg_changed = session_set_config(mut s, gpu_cfg)?
+    assert cfg_changed
+    assert s.revision == 5
+    let digest_gpu = session_observed_digest(s)
+    assert !digests_equal(digest_removed, digest_gpu)
+
+    session_emit_diag(mut s, "DRV001", "avionics/flight_pcb.arcl missing copper spec")
+    assert s.diags.len() == 1
+    assert s.diags[0].code == "DRV001"
+}

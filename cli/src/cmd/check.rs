@@ -1,0 +1,413 @@
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+use arc_air::SemVer;
+use arc_check::{CheckError, CompiledUnit, compile_unit};
+use arc_lint::{LintConfig, lint_named_file};
+use arc_syntax::parse;
+use arc_sys_fs::Fs;
+use arc_sys_io::Severity;
+
+use crate::args::GlobalOpts;
+use crate::error::{DriveError, EXIT_FAIL};
+use crate::files::{
+    collect_arcl_files, is_manifest_file, join_path, norm_rel_path, pkg_name_from_path, read_utf8,
+};
+use crate::guide::explain_code;
+use crate::render::{CliOutput, OutputFormat, json_escape};
+
+fn parent_dir(path: &str) -> &str {
+    match path.rsplit_once('/') {
+        Some(("", _)) => "/",
+        Some((dir, _)) => dir,
+        None => ".",
+    }
+}
+
+fn dir_pkg_name(dir: &str, fallback: &str) -> String {
+    if dir == "." || dir == "/" || dir.is_empty() {
+        pkg_name_from_path(fallback)
+    } else {
+        pkg_name_from_path(dir)
+    }
+}
+
+fn package_root(fs: &dyn Fs, target: &str) -> String {
+    let mut dir = parent_dir(target).to_owned();
+    for _ in 0..8 {
+        let manifest = join_path(&dir, "package.arcl");
+        if fs.exists(&manifest).unwrap_or(false) {
+            return dir;
+        }
+        if dir == "." || dir == "/" || dir.is_empty() {
+            break;
+        }
+        dir = parent_dir(&dir).to_owned();
+    }
+    parent_dir(target).to_owned()
+}
+
+fn collect_sibling_files(fs: &dyn Fs, target: &str, all_inputs: &[String]) -> Vec<String> {
+    let root = package_root(fs, target);
+    let target_norm = norm_rel_path(target);
+    let root_norm = norm_rel_path(&root);
+    let mut siblings = Vec::new();
+    for item in all_inputs {
+        if norm_rel_path(item) != target_norm
+            && norm_rel_path(parent_dir(item)) == root_norm
+            && !is_manifest_file(item, "package.arcl")
+            && !is_manifest_file(item, "workspace.arcl")
+        {
+            siblings.push(item.clone());
+        }
+    }
+    if let Ok(found) = collect_arcl_files(fs, &[root]) {
+        for child in found {
+            if norm_rel_path(&child) != target_norm
+                && !is_manifest_file(&child, "package.arcl")
+                && !is_manifest_file(&child, "workspace.arcl")
+            {
+                siblings.push(child);
+            }
+        }
+    }
+    siblings.sort_by(|a, b| norm_rel_path(a).cmp(norm_rel_path(b)));
+    siblings.dedup_by(|a, b| norm_rel_path(a) == norm_rel_path(b));
+    siblings
+}
+
+fn try_compile_with_siblings(
+    fs: &dyn Fs,
+    pkg: &str,
+    file: &str,
+    source: &str,
+    all_inputs: &[String],
+) -> Option<(CompiledUnit, usize)> {
+    let sibling_paths = collect_sibling_files(fs, file, all_inputs);
+    if sibling_paths.is_empty() {
+        return None;
+    }
+    let mut loaded: Vec<(String, String)> = Vec::with_capacity(sibling_paths.len());
+    for sib in sibling_paths {
+        let Ok(sib_src) = read_utf8(fs, &sib) else {
+            continue;
+        };
+        if parse(&sib_src).errors.is_empty() {
+            loaded.push((sib, sib_src));
+        }
+    }
+    if loaded.is_empty() {
+        return None;
+    }
+    let mut sources: Vec<(&str, &str)> = Vec::with_capacity(loaded.len().saturating_add(1));
+    sources.push((file, source));
+    for (p, s) in &loaded {
+        sources.push((p.as_str(), s.as_str()));
+    }
+    compile_unit(pkg, SemVer::new(0, 1, 0), &sources)
+        .ok()
+        .map(|unit| (unit, loaded.len()))
+}
+
+struct CheckState<'a> {
+    global: &'a GlobalOpts,
+    lint_cfg: LintConfig,
+    failed: bool,
+    entries_json: Vec<String>,
+    out: String,
+    errs: String,
+}
+
+impl<'a> CheckState<'a> {
+    fn new(strict_release: bool, global: &'a GlobalOpts) -> Self {
+        let lint_cfg = if strict_release {
+            LintConfig::strict_release()
+        } else {
+            LintConfig::new()
+        };
+        Self {
+            global,
+            lint_cfg,
+            failed: false,
+            entries_json: Vec::new(),
+            out: String::new(),
+            errs: String::new(),
+        }
+    }
+
+    fn record_unit(&mut self, file: &str, pkg: &str, unit: &CompiledUnit, source: &str, siblings: usize) {
+        let lint_rep = lint_named_file(file, source, &self.lint_cfg);
+        if lint_rep.has_errors() {
+            self.failed = true;
+        }
+        let seal_hex = unit.seal_id.to_string();
+        let body_hex = unit.body_id.to_string();
+        let file_hex = unit.file_digest.to_string();
+        if self.global.format == OutputFormat::Json {
+            let sib_field = if siblings > 0 {
+                format!(",\"siblings\":{siblings}")
+            } else {
+                String::new()
+            };
+            self.entries_json.push(format!(
+                "{{\"file\":{},\"ok\":{},\"package\":{},\"air_version\":\"0.1.0\",\"seal_id\":{},\"body_id\":{},\"file_digest\":{},\"symbols\":{},\"parts\":{},\"ports\":{},\"lint_errors\":{},\"lint_warnings\":{}{sib_field}}}",
+                json_escape(file),
+                !lint_rep.has_errors(),
+                json_escape(pkg),
+                json_escape(&seal_hex),
+                json_escape(&body_hex),
+                json_escape(&file_hex),
+                unit.checked.symbols.len(),
+                unit.checked.parts.len(),
+                unit.checked.ports.len(),
+                lint_rep.error_count,
+                lint_rep.warning_count,
+            ));
+        } else if !self.global.quiet {
+            let sib_note = if siblings > 0 {
+                format!(", +{siblings} sibling(s)")
+            } else {
+                String::new()
+            };
+            let _w = writeln!(
+                &mut self.out,
+                "ok {file} (air 0.1.0, seal {}, body {}, {} parts, {} ports, {} lint warnings{sib_note})",
+                seal_hex.get(..12).unwrap_or(&seal_hex),
+                body_hex.get(..12).unwrap_or(&body_hex),
+                unit.checked.parts.len(),
+                unit.checked.ports.len(),
+                lint_rep.warning_count,
+            );
+        }
+        if lint_rep.has_errors() {
+            for f in &lint_rep.findings {
+                if f.diagnostic.severity == Severity::Error {
+                    let _w = writeln!(
+                        &mut self.errs,
+                        "{file}: error[{}]: {}",
+                        f.rule.code(),
+                        f.diagnostic.message
+                    );
+                }
+            }
+        }
+    }
+
+    fn check_package_group(
+        &mut self,
+        fs: &dyn Fs,
+        dir: &str,
+        group: &[String],
+    ) -> Result<(), DriveError> {
+        let mut loaded: Vec<(String, String)> = Vec::with_capacity(group.len());
+        let mut parse_failed = false;
+        let mut total_parse_errors = 0_usize;
+        for file in group {
+            let source = read_utf8(fs, file)?;
+            let parsed = parse(&source);
+            if !parsed.errors.is_empty() {
+                parse_failed = true;
+                self.failed = true;
+                total_parse_errors = total_parse_errors.saturating_add(parsed.errors.len());
+                for e in &parsed.errors {
+                    let (line, col) = e.span.line_col(&source);
+                    let _w = writeln!(
+                        &mut self.errs,
+                        "{file}:{line}:{col}: error[PARSE]: {}",
+                        e.message
+                    );
+                }
+            }
+            loaded.push((file.clone(), source));
+        }
+        if parse_failed {
+            if self.global.format == OutputFormat::Json {
+                let files_json: Vec<String> = group.iter().map(|p| json_escape(p)).collect();
+                self.entries_json.push(format!(
+                    "{{\"file\":{},\"files\":[{}],\"package_check\":true,\"ok\":false,\"parse_errors\":{total_parse_errors}}}",
+                    json_escape(dir),
+                    files_json.join(",")
+                ));
+            }
+            return Ok(());
+        }
+        let first = group.first().map(String::as_str).unwrap_or(dir);
+        let pkg = dir_pkg_name(dir, first);
+        let refs: Vec<(&str, &str)> = loaded
+            .iter()
+            .map(|(p, s)| (p.as_str(), s.as_str()))
+            .collect();
+        match compile_unit(&pkg, SemVer::new(0, 1, 0), &refs) {
+            Ok(unit) => {
+                let mut lint_errors = 0_usize;
+                let mut lint_warnings = 0_usize;
+                for (file, source) in &loaded {
+                    let rep = lint_named_file(file, source, &self.lint_cfg);
+                    lint_errors = lint_errors.saturating_add(rep.error_count);
+                    lint_warnings = lint_warnings.saturating_add(rep.warning_count);
+                    if rep.has_errors() {
+                        self.failed = true;
+                        for f in &rep.findings {
+                            if f.diagnostic.severity == Severity::Error {
+                                let _w = writeln!(
+                                    &mut self.errs,
+                                    "{file}: error[{}]: {}",
+                                    f.rule.code(),
+                                    f.diagnostic.message
+                                );
+                            }
+                        }
+                    }
+                }
+                let seal_hex = unit.seal_id.to_string();
+                let body_hex = unit.body_id.to_string();
+                let file_hex = unit.file_digest.to_string();
+                if self.global.format == OutputFormat::Json {
+                    let files_json: Vec<String> = group.iter().map(|p| json_escape(p)).collect();
+                    self.entries_json.push(format!(
+                        "{{\"file\":{},\"files\":[{}],\"package_check\":true,\"ok\":{},\"package\":{},\"air_version\":\"0.1.0\",\"seal_id\":{},\"body_id\":{},\"file_digest\":{},\"symbols\":{},\"parts\":{},\"ports\":{},\"lint_errors\":{lint_errors},\"lint_warnings\":{lint_warnings}}}",
+                        json_escape(dir),
+                        files_json.join(","),
+                        lint_errors == 0,
+                        json_escape(&pkg),
+                        json_escape(&seal_hex),
+                        json_escape(&body_hex),
+                        json_escape(&file_hex),
+                        unit.checked.symbols.len(),
+                        unit.checked.parts.len(),
+                        unit.checked.ports.len(),
+                    ));
+                } else if !self.global.quiet {
+                    let _w = writeln!(
+                        &mut self.out,
+                        "ok package {dir} ({} files, air 0.1.0, seal {}, body {}, {} parts, {} ports, {lint_warnings} lint warnings)",
+                        group.len(),
+                        seal_hex.get(..12).unwrap_or(&seal_hex),
+                        body_hex.get(..12).unwrap_or(&body_hex),
+                        unit.checked.parts.len(),
+                        unit.checked.ports.len(),
+                    );
+                }
+            }
+            Err(err) => {
+                self.failed = true;
+                let _w = writeln!(&mut self.errs, "{dir}: error[CHECK]: {err}");
+                if self.global.format == OutputFormat::Json {
+                    let files_json: Vec<String> = group.iter().map(|p| json_escape(p)).collect();
+                    self.entries_json.push(format!(
+                        "{{\"file\":{},\"files\":[{}],\"package_check\":true,\"ok\":false,\"error\":{}}}",
+                        json_escape(dir),
+                        files_json.join(","),
+                        json_escape(&err.to_string())
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> CliOutput {
+        if self.global.format == OutputFormat::Json {
+            let json = format!(
+                "{{\"ok\":{},\"units\":[{}]}}\n",
+                !self.failed,
+                self.entries_json.join(",")
+            );
+            return CliOutput::fail(if self.failed { EXIT_FAIL } else { 0 }, json, self.errs);
+        }
+        if self.failed {
+            CliOutput::fail(EXIT_FAIL, self.out, self.errs)
+        } else {
+            CliOutput::ok(self.out)
+        }
+    }
+}
+
+pub fn cmd_check(
+    fs: &dyn Fs,
+    paths: &[String],
+    strict_release: bool,
+    package_check: bool,
+    explain: Option<&str>,
+    global: &GlobalOpts,
+) -> Result<CliOutput, DriveError> {
+    if let Some(code) = explain {
+        let text = explain_code(code)?;
+        if global.format == OutputFormat::Json {
+            return Ok(CliOutput::ok(format!(
+                "{{\"ok\":true,\"code\":{},\"explanation\":{}}}\n",
+                json_escape(code),
+                json_escape(text)
+            )));
+        }
+        return Ok(CliOutput::ok(format!("{text}\n")));
+    }
+
+    let files = collect_arcl_files(fs, paths)?;
+    if files.is_empty() {
+        return Err(DriveError::MissingFile("no .arcl files to check".to_owned()));
+    }
+
+    let mut state = CheckState::new(strict_release, global);
+    if package_check {
+        let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for file in &files {
+            groups
+                .entry(norm_rel_path(parent_dir(file)).to_owned())
+                .or_default()
+                .push(file.clone());
+        }
+        for (dir, group) in &groups {
+            state.check_package_group(fs, dir, group)?;
+        }
+        return Ok(state.finish());
+    }
+
+    for file in &files {
+        let source = read_utf8(fs, file)?;
+        let parsed = parse(&source);
+        if !parsed.errors.is_empty() {
+            state.failed = true;
+            for e in &parsed.errors {
+                let (line, col) = e.span.line_col(&source);
+                let _w = writeln!(
+                    &mut state.errs,
+                    "{file}:{line}:{col}: error[PARSE]: {}",
+                    e.message
+                );
+            }
+            if global.format == OutputFormat::Json {
+                state.entries_json.push(format!(
+                    "{{\"file\":{},\"ok\":false,\"parse_errors\":{}}}",
+                    json_escape(file),
+                    parsed.errors.len()
+                ));
+            }
+            continue;
+        }
+        let pkg = pkg_name_from_path(file);
+        match compile_unit(&pkg, SemVer::new(0, 1, 0), &[(file.as_str(), source.as_str())]) {
+            Ok(unit) => state.record_unit(file, &pkg, &unit, &source, 0),
+            Err(err) => {
+                if matches!(err, CheckError::UnresolvedSymbol { .. })
+                    && let Some((unit, sib_count)) =
+                        try_compile_with_siblings(fs, &pkg, file, &source, &files)
+                {
+                    state.record_unit(file, &pkg, &unit, &source, sib_count);
+                    continue;
+                }
+                state.failed = true;
+                let _w = writeln!(&mut state.errs, "{file}: error[CHECK]: {err}");
+                if global.format == OutputFormat::Json {
+                    state.entries_json.push(format!(
+                        "{{\"file\":{},\"ok\":false,\"error\":{}}}",
+                        json_escape(file),
+                        json_escape(&err.to_string())
+                    ));
+                }
+            }
+        }
+    }
+
+    Ok(state.finish())
+}

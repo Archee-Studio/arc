@@ -1,0 +1,62 @@
+arcl 0.1.0
+
+pub fn tip_speed(diameter: Length, omega: AngularVelocity) -> Velocity
+  requires diameter > 0 m, "diameter must be positive"
+  requires omega >= 0 rad/s, "angular velocity must be non-negative"
+  ensures result >= 0 m/s {
+    0.5 * diameter * omega / (1 rad)
+}
+
+pub fn hoop_stress(pressure: Pressure, inner_radius: Length, wall_thickness: Length) -> Stress
+  requires pressure >= 0 Pa, "internal pressure must be non-negative"
+  requires inner_radius > 0 m, "inner radius must be positive"
+  requires wall_thickness > 0 m, "wall thickness must be positive"
+  ensures result >= 0 Pa {
+    pressure * inner_radius / wall_thickness
+}
+
+pub fn shaft_shear(torque: Torque, diameter: Length) -> Stress
+  requires torque >= 0 Nm, "torque magnitude must be non-negative"
+  requires diameter > 0 m, "shaft diameter must be positive"
+  ensures result >= 0 Pa {
+    16 * torque * (1 rad) / (pi * diameter^3)
+}
+
+pub fn slenderness_ratio(eff_length: Length, radius_of_gyration: Length) -> Ratio
+  requires eff_length > 0 m, "effective length must be positive"
+  requires radius_of_gyration > 0 m, "radius of gyration must be positive"
+  ensures result > 0 {
+    eff_length / radius_of_gyration
+}
+
+pub fn safety_factor(allowable: Stress, applied: Stress) -> Ratio
+  requires allowable > 0 Pa, "allowable stress must be positive"
+  requires applied > 0 Pa, "applied stress must be positive"
+  ensures result > 0 {
+    allowable / applied
+}
+
+pub fn min_wall_thin_shell(pressure: Pressure, radius: Length, allowable: Stress) -> Length
+  requires pressure >= 0 Pa, "pressure must be non-negative"
+  requires radius > 0 m, "radius must be positive"
+  requires allowable > 0 Pa, "allowable stress must be positive"
+  ensures result >= 0 m {
+    pressure * radius / allowable
+}
+
+pub prop hoop_scales_linearly(
+    p: Pressure in 1 MPa..40 MPa,
+    r: Length in 20 mm..200 mm,
+    t: Length in 2 mm..20 mm,
+) {
+    hoop_stress(2 * p, r, t) > hoop_stress(p, r, t)
+}
+
+test "tip speed, thin-shell hoop stress, shaft shear, slenderness, and safety factor" {
+    invariant abs(tip_speed(2 m, 10 rad/s) - 10 m/s) < 1e-6 m/s, "tip speed equals r * omega"
+    invariant abs(hoop_stress(10 MPa, 100 mm, 5 mm) - 200 MPa) < 1e-3 MPa, "hoop stress equals p * r / t"
+    invariant abs(shaft_shear(100 Nm, 0.1 m) * pi - 1600000 Pa) < 1 Pa, "shaft shear equals 16 * T / (pi * d^3)"
+    invariant abs(slenderness_ratio(1000 mm, 25 mm) - 40) < 1e-6, "slenderness ratio equals L_eff / r_g"
+    invariant abs(safety_factor(250 MPa, 100 MPa) - 2.5) < 1e-6, "safety factor equals allowable / applied"
+    invariant abs(min_wall_thin_shell(10 MPa, 100 mm, 200 MPa) - 5 mm) < 1e-6 mm, "min thin-shell wall equals p * r / sigma_allow"
+}

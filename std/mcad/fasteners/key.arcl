@@ -1,0 +1,209 @@
+arcl 0.1.0
+
+pub enum KeySize {
+    K2x2
+    K3x3
+    K4x4
+    K5x5
+    K6x6
+    K8x7
+    K10x8
+    K12x8
+    K14x9
+    K16x10
+    K18x11
+    K20x12
+    K22x14
+    K25x14
+    K28x16
+    K32x18
+    K36x20
+    K40x22
+    K45x25
+    K50x28
+    K56x32
+    K63x32
+    K70x36
+    K80x40
+    K90x45
+    K100x50
+}
+
+/// The width of a parallel key.
+pub fn key_width(key: KeySize) -> Length { match key {
+    .K2x2 => 2 mm
+    .K3x3 => 3 mm
+    .K4x4 => 4 mm
+    .K5x5 => 5 mm
+    .K6x6 => 6 mm
+    .K8x7 => 8 mm
+    .K10x8 => 10 mm
+    .K12x8 => 12 mm
+    .K14x9 => 14 mm
+    .K16x10 => 16 mm
+    .K18x11 => 18 mm
+    .K20x12 => 20 mm
+    .K22x14 => 22 mm
+    .K25x14 => 25 mm
+    .K28x16 => 28 mm
+    .K32x18 => 32 mm
+    .K36x20 => 36 mm
+    .K40x22 => 40 mm
+    .K45x25 => 45 mm
+    .K50x28 => 50 mm
+    .K56x32 => 56 mm
+    .K63x32 => 63 mm
+    .K70x36 => 70 mm
+    .K80x40 => 80 mm
+    .K90x45 => 90 mm
+    .K100x50 => 100 mm
+} }
+
+/// The height of a parallel key.
+pub fn key_height(key: KeySize) -> Length { match key {
+    .K2x2 => 2 mm
+    .K3x3 => 3 mm
+    .K4x4 => 4 mm
+    .K5x5 => 5 mm
+    .K6x6 => 6 mm
+    .K8x7 => 7 mm
+    .K10x8 => 8 mm
+    .K12x8 => 8 mm
+    .K14x9 => 9 mm
+    .K16x10 => 10 mm
+    .K18x11 => 11 mm
+    .K20x12 => 12 mm
+    .K22x14 => 14 mm
+    .K25x14 => 14 mm
+    .K28x16 => 16 mm
+    .K32x18 => 18 mm
+    .K36x20 => 20 mm
+    .K40x22 => 22 mm
+    .K45x25 => 25 mm
+    .K50x28 => 28 mm
+    .K56x32 => 32 mm
+    .K63x32 => 32 mm
+    .K70x36 => 36 mm
+    .K80x40 => 40 mm
+    .K90x45 => 45 mm
+    .K100x50 => 50 mm
+} }
+
+/// How deep the key sits in the shaft.
+pub fn key_shaft_depth(key: KeySize) -> Length { match key {
+    .K2x2 => 1.2 mm
+    .K3x3 => 1.8 mm
+    .K4x4 => 2.5 mm
+    .K5x5 => 3 mm
+    .K6x6 => 3.5 mm
+    .K8x7 => 4 mm
+    .K10x8 => 5 mm
+    .K12x8 => 5 mm
+    .K14x9 => 5.5 mm
+    .K16x10 => 6 mm
+    .K18x11 => 7 mm
+    .K20x12 => 7.5 mm
+    .K22x14 => 9 mm
+    .K25x14 => 9 mm
+    .K28x16 => 10 mm
+    .K32x18 => 11 mm
+    .K36x20 => 12 mm
+    .K40x22 => 13 mm
+    .K45x25 => 15 mm
+    .K50x28 => 17 mm
+    .K56x32 => 20 mm
+    .K63x32 => 20 mm
+    .K70x36 => 22 mm
+    .K80x40 => 25 mm
+    .K90x45 => 28 mm
+    .K100x50 => 31 mm
+} }
+
+/// How deep the key sits in the hub.
+pub fn key_hub_depth(key: KeySize) -> Length { match key {
+    .K2x2 => 1 mm
+    .K3x3 => 1.4 mm
+    .K4x4 => 1.8 mm
+    .K5x5 => 2.3 mm
+    .K6x6 => 2.8 mm
+    .K8x7 => 3.3 mm
+    .K10x8 => 3.3 mm
+    .K12x8 => 3.3 mm
+    .K14x9 => 3.8 mm
+    .K16x10 => 4.3 mm
+    .K18x11 => 4.4 mm
+    .K20x12 => 4.9 mm
+    .K22x14 => 5.4 mm
+    .K25x14 => 5.4 mm
+    .K28x16 => 6.4 mm
+    .K32x18 => 7.4 mm
+    .K36x20 => 8.4 mm
+    .K40x22 => 9.4 mm
+    .K45x25 => 10.4 mm
+    .K50x28 => 11.4 mm
+    .K56x32 => 12.4 mm
+    .K63x32 => 12.4 mm
+    .K70x36 => 14.4 mm
+    .K80x40 => 15.4 mm
+    .K90x45 => 17.4 mm
+    .K100x50 => 19.5 mm
+} }
+
+/// The largest shaft diameter that takes this key.
+pub fn key_top_d(key: KeySize) -> Length { match key {
+    .K2x2 => 8 mm
+    .K3x3 => 10 mm
+    .K4x4 => 12 mm
+    .K5x5 => 17 mm
+    .K6x6 => 22 mm
+    .K8x7 => 30 mm
+    .K10x8 => 38 mm
+    .K12x8 => 44 mm
+    .K14x9 => 50 mm
+    .K16x10 => 58 mm
+    .K18x11 => 65 mm
+    .K20x12 => 75 mm
+    .K22x14 => 85 mm
+    .K25x14 => 95 mm
+    .K28x16 => 110 mm
+    .K32x18 => 130 mm
+    .K36x20 => 150 mm
+    .K40x22 => 170 mm
+    .K45x25 => 200 mm
+    .K50x28 => 230 mm
+    .K56x32 => 260 mm
+    .K63x32 => 290 mm
+    .K70x36 => 330 mm
+    .K80x40 => 380 mm
+    .K90x45 => 440 mm
+    .K100x50 => 500 mm
+} }
+
+/// The key for a shaft of diameter d.
+pub fn key_for(d: Length) -> KeySize requires d > 6 mm && d <= 500 mm, "parallel keys are listed for shafts from 6 to 500 mm" { if d <= 8 mm { .K2x2 } else if d <= 10 mm { .K3x3 } else if d <= 12 mm { .K4x4 } else if d <= 17 mm { .K5x5 } else if d <= 22 mm { .K6x6 } else if d <= 30 mm { .K8x7 } else if d <= 38 mm { .K10x8 } else if d <= 44 mm { .K12x8 } else if d <= 50 mm { .K14x9 } else if d <= 58 mm { .K16x10 } else if d <= 65 mm { .K18x11 } else if d <= 75 mm { .K20x12 } else if d <= 85 mm { .K22x14 } else if d <= 95 mm { .K25x14 } else if d <= 110 mm { .K28x16 } else if d <= 130 mm { .K32x18 } else if d <= 150 mm { .K36x20 } else if d <= 170 mm { .K40x22 } else if d <= 200 mm { .K45x25 } else if d <= 230 mm { .K50x28 } else if d <= 260 mm { .K56x32 } else if d <= 290 mm { .K63x32 } else if d <= 330 mm { .K70x36 } else if d <= 380 mm { .K80x40 } else if d <= 440 mm { .K90x45 } else { .K100x50 } }
+
+/// The key of a given width.
+pub fn key_of_width(width: Length) -> KeySize requires width >= 2 mm && width <= 100 mm, "parallel keys are listed from 2 to 100 mm wide" ensures key_width(result) >= width { if width <= 2 mm { .K2x2 } else if width <= 3 mm { .K3x3 } else if width <= 4 mm { .K4x4 } else if width <= 5 mm { .K5x5 } else if width <= 6 mm { .K6x6 } else if width <= 8 mm { .K8x7 } else if width <= 10 mm { .K10x8 } else if width <= 12 mm { .K12x8 } else if width <= 14 mm { .K14x9 } else if width <= 16 mm { .K16x10 } else if width <= 18 mm { .K18x11 } else if width <= 20 mm { .K20x12 } else if width <= 22 mm { .K22x14 } else if width <= 25 mm { .K25x14 } else if width <= 28 mm { .K28x16 } else if width <= 32 mm { .K32x18 } else if width <= 36 mm { .K36x20 } else if width <= 40 mm { .K40x22 } else if width <= 45 mm { .K45x25 } else if width <= 50 mm { .K50x28 } else if width <= 56 mm { .K56x32 } else if width <= 63 mm { .K63x32 } else if width <= 70 mm { .K70x36 } else if width <= 80 mm { .K80x40 } else if width <= 90 mm { .K90x45 } else { .K100x50 } }
+
+/// The longest standard key that fits in a length.
+pub fn key_stock(room: Length) -> Length requires room >= 6 mm, "the seat is shorter than the shortest standard key, 6 mm" { if room >= 320 mm { 320 mm } else if room >= 280 mm { 280 mm } else if room >= 250 mm { 250 mm } else if room >= 220 mm { 220 mm } else if room >= 200 mm { 200 mm } else if room >= 180 mm { 180 mm } else if room >= 160 mm { 160 mm } else if room >= 140 mm { 140 mm } else if room >= 125 mm { 125 mm } else if room >= 110 mm { 110 mm } else if room >= 100 mm { 100 mm } else if room >= 90 mm { 90 mm } else if room >= 80 mm { 80 mm } else if room >= 70 mm { 70 mm } else if room >= 63 mm { 63 mm } else if room >= 56 mm { 56 mm } else if room >= 50 mm { 50 mm } else if room >= 45 mm { 45 mm } else if room >= 40 mm { 40 mm } else if room >= 36 mm { 36 mm } else if room >= 32 mm { 32 mm } else if room >= 28 mm { 28 mm } else if room >= 25 mm { 25 mm } else if room >= 22 mm { 22 mm } else if room >= 20 mm { 20 mm } else if room >= 18 mm { 18 mm } else if room >= 16 mm { 16 mm } else if room >= 14 mm { 14 mm } else if room >= 12 mm { 12 mm } else if room >= 10 mm { 10 mm } else if room >= 8 mm { 8 mm } else { 6 mm } }
+
+/// The sizes of a parallel key and its two slots.
+pub part key_section(size: KeySize) {
+    about = "section of a parallel key and the depth of its slots"
+    width = key_width(size) per "TCVN 2261:1977"
+    height = key_height(size) per "TCVN 2261:1977"
+    shaft_depth = key_shaft_depth(size) per "TCVN 2261:1977"
+    hub_depth = key_hub_depth(size) per "TCVN 2261:1977"
+    top_d = key_top_d(size) per "TCVN 2261:1977"
+}
+
+test "TCVN 2261 parallel key lookup, section, and stock length" {
+    let k_shaft = key_for(40 mm)
+    let k_w = key_of_width(11 mm)
+    let ks = key_section(size: k_shaft)
+    invariant k_shaft == .K12x8 && k_w == .K12x8, "40 mm shaft and 11 mm width select K12x8 key"
+    invariant ks.width == 12 mm && ks.height == 8 mm, "K12x8 section is 12 x 8 mm"
+    invariant ks.shaft_depth == 5 mm && ks.hub_depth == 3.3 mm && ks.top_d == 44 mm, "K12x8 slot depths and top shaft diameter exact"
+    invariant key_stock(55 mm) == 50 mm && key_stock(45 mm) == 45 mm, "standard key stock length steps down to fit seat"
+}

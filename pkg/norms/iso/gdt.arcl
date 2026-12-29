@@ -1,0 +1,173 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+use std.core.norm.{DatumAxis, GdtCharacteristic, MaterialMod}
+
+pub enum GdtCategory {
+    Form
+    Orientation
+    Location
+    Runout
+}
+
+pub enum IsoSurfaceGrade {
+    N1
+    N2
+    N3
+    N4
+    N5
+    N6
+    N7
+    N8
+    N9
+    N10
+    N11
+    N12
+}
+
+pub enum IsoMachiningProcess {
+    Lapping
+    Honing
+    Grinding
+    Reaming
+    FineTurning
+    Milling
+    Sawing
+    SandCasting
+}
+
+pub layer iso_2692_2021: NormStandard {
+    body = "ISO"
+    code = "2692"
+    edition = "2021"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_5459_2011: NormStandard {
+    body = "ISO"
+    code = "5459"
+    edition = "2011"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn iso_1101_category(kind: GdtCharacteristic) -> GdtCategory { match kind {
+    .Flatness => .Form
+    .Straightness => .Form
+    .Circularity => .Form
+    .Cylindricity => .Form
+    .ProfileSurface => .Form
+    .Perpendicularity => .Orientation
+    .Parallelism => .Orientation
+    .Angularity => .Orientation
+    .Position => .Location
+    .Concentricity => .Location
+    .CircularRunout => .Runout
+    .TotalRunout => .Runout
+} }
+
+pub fn iso_1101_requires_datum(kind: GdtCharacteristic) -> Bool { match iso_1101_category(kind) {
+    .Form => false
+    .Orientation => true
+    .Location => true
+    .Runout => true
+} }
+
+pub fn iso_1101_zone_valid(tol: Length) -> Bool { tol >= 0.002 mm && tol <= 2.0 mm }
+
+pub fn iso_2692_mmc_bonus_hole(actual_size: Length, mmc_size: Length) -> Length requires actual_size > 0 mm && mmc_size > 0 mm, "hole sizes must be positive" ensures result >= 0 mm { if actual_size >= mmc_size { actual_size - mmc_size } else { 0 mm } }
+
+pub fn iso_2692_mmc_bonus_shaft(actual_size: Length, mmc_size: Length) -> Length requires actual_size > 0 mm && mmc_size > 0 mm, "shaft sizes must be positive" ensures result >= 0 mm { if mmc_size >= actual_size { mmc_size - actual_size } else { 0 mm } }
+
+pub fn iso_2692_lmc_bonus_hole(actual_size: Length, lmc_size: Length) -> Length requires actual_size > 0 mm && lmc_size > 0 mm, "hole sizes must be positive" ensures result >= 0 mm { if lmc_size >= actual_size { lmc_size - actual_size } else { 0 mm } }
+
+pub fn iso_2692_lmc_bonus_shaft(actual_size: Length, lmc_size: Length) -> Length requires actual_size > 0 mm && lmc_size > 0 mm, "shaft sizes must be positive" ensures result >= 0 mm { if actual_size >= lmc_size { actual_size - lmc_size } else { 0 mm } }
+
+pub fn iso_2692_effective_tol(base_tol: Length, bonus: Length) -> Length requires base_tol >= 0 mm && bonus >= 0 mm, "tolerance components must be non-negative" ensures result >= base_tol { base_tol + bonus }
+
+pub fn iso_2692_virtual_condition_hole(mmc_size: Length, geom_tol: Length, mod_kind: MaterialMod) -> Length requires mmc_size > geom_tol && geom_tol >= 0 mm, "virtual condition must stay positive" ensures result > 0 mm { match mod_kind {
+    .Mmc => mmc_size - geom_tol
+    .Lmc => mmc_size + geom_tol
+    .Rfs => mmc_size
+} }
+
+pub fn iso_2692_virtual_condition_shaft(mmc_size: Length, geom_tol: Length, mod_kind: MaterialMod) -> Length requires mmc_size > geom_tol && geom_tol >= 0 mm, "virtual condition must stay positive" ensures result > 0 mm { match mod_kind {
+    .Mmc => mmc_size + geom_tol
+    .Lmc => mmc_size - geom_tol
+    .Rfs => mmc_size
+} }
+
+pub fn iso_5459_datum_count_ok(kind: GdtCharacteristic, datum_count: Count) -> Bool requires datum_count <= 3, "ISO 5459 datum reference frame has at most 3 datums" { if iso_1101_requires_datum(kind) { datum_count >= 1 } else { true } }
+
+pub fn iso_5459_datum_order_ok(primary_id: Count, secondary_id: Count, tertiary_id: Count) -> Bool { if primary_id == 0 { secondary_id == 0 && tertiary_id == 0 } else if secondary_id == 0 { tertiary_id == 0 } else { primary_id != secondary_id && (tertiary_id == 0 || (tertiary_id != primary_id && tertiary_id != secondary_id)) } }
+
+pub fn iso_5459_dof_locked(axis: DatumAxis) -> Count ensures result >= 1 && result <= 3 { match axis {
+    .Primary => 3
+    .Secondary => 2
+    .Tertiary => 1
+} }
+
+pub fn iso_21920_ra_grade_max(grade: IsoSurfaceGrade) -> Length ensures result >= 0.025 um && result <= 50 um { match grade {
+    .N1 => 0.025 um
+    .N2 => 0.05 um
+    .N3 => 0.1 um
+    .N4 => 0.2 um
+    .N5 => 0.4 um
+    .N6 => 0.8 um
+    .N7 => 1.6 um
+    .N8 => 3.2 um
+    .N9 => 6.3 um
+    .N10 => 12.5 um
+    .N11 => 25 um
+    .N12 => 50 um
+} }
+
+pub fn iso_21920_rz_from_ra_min(ra: Length) -> Length requires ra >= 0 um, "Ra must be non-negative" ensures result >= 0 um { 3 * ra }
+
+pub fn iso_21920_rz_from_ra_typ(ra: Length) -> Length requires ra >= 0 um, "Ra must be non-negative" ensures result >= 0 um { 4 * ra }
+
+pub fn iso_21920_rz_from_ra_max(ra: Length) -> Length requires ra >= 0 um, "Ra must be non-negative" ensures result >= 0 um { 7 * ra }
+
+pub fn iso_21920_process_ra_min(proc: IsoMachiningProcess) -> Length ensures result > 0 um { match proc {
+    .Lapping => 0.012 um
+    .Honing => 0.025 um
+    .Grinding => 0.1 um
+    .Reaming => 0.4 um
+    .FineTurning => 0.4 um
+    .Milling => 0.8 um
+    .Sawing => 3.2 um
+    .SandCasting => 6.3 um
+} }
+
+pub fn iso_21920_process_ra_max(proc: IsoMachiningProcess) -> Length ensures result >= 0.4 um { match proc {
+    .Lapping => 0.4 um
+    .Honing => 0.8 um
+    .Grinding => 1.6 um
+    .Reaming => 3.2 um
+    .FineTurning => 3.2 um
+    .Milling => 12.5 um
+    .Sawing => 25 um
+    .SandCasting => 50 um
+} }
+
+pub fn iso_21920_process_capable(proc: IsoMachiningProcess, target_ra: Length) -> Bool requires target_ra > 0 um, "target Ra must be positive" { target_ra >= iso_21920_process_ra_min(proc) && target_ra <= iso_21920_process_ra_max(proc) }
+
+pub invariant iso_1101_datum_required_for_position(datum_count: Count) per "ISO 1101:2017#8.2.2" { iso_5459_datum_count_ok(.Position, datum_count) }
+
+pub invariant iso_2692_bonus_non_negative(actual_size: Length, mmc_size: Length) per "ISO 2692:2021#4.1" { iso_2692_mmc_bonus_hole(actual_size, mmc_size) >= 0 mm }
+
+pub invariant iso_5459_full_frame_six_dof() per "ISO 5459:2011#5.2" { iso_5459_dof_locked(.Primary) + iso_5459_dof_locked(.Secondary) + iso_5459_dof_locked(.Tertiary) == 6 }
+
+pub invariant iso_21920_ra_within_standard(ra: Length) per "ISO 21920-1:2021#5.2" { ra >= 0.012 um && ra <= 50 um }
+
+pub prop mmc_effective_tol_grows(base_tol: Length in 0.01 mm..1.0 mm, actual: Length in 20 mm..21 mm) per "ISO 2692:2021#4.2" { iso_2692_effective_tol(base_tol, iso_2692_mmc_bonus_hole(actual, 20 mm)) >= base_tol }
+
+pub prop virtual_condition_hole_smaller_at_mmc(mmc: Length in 10 mm..100 mm, tol: Length in 0.01 mm..0.5 mm) per "ISO 2692:2021#4.3" { iso_2692_virtual_condition_hole(mmc, tol, .Mmc) < mmc }
+
+pub prop rz_band_ordered(ra: Length in 0.05 um..25 um) per "ISO 21920-1:2021#5.3" { iso_21920_rz_from_ra_min(ra) < iso_21920_rz_from_ra_typ(ra) && iso_21920_rz_from_ra_typ(ra) < iso_21920_rz_from_ra_max(ra) }
+
+pub spec IsoGdtSpec per "ISO 1101:2017#8.2.2" {
+    invariant tol >= 0.002 mm && tol <= 2.0 mm per "ISO 1101:2017#8.2.2", "geometric tolerance band"
+    invariant iso_5459_dof_locked(.Primary) == 3 per "ISO 5459:2011#5.2", "primary datum locks 3 DOFs"
+    invariant ra >= 0.012 um && ra <= 50 um per "ISO 21920-1:2021#5.2", "Ra range"
+}

@@ -1,0 +1,123 @@
+namespace arc_sdk
+
+@derive(Copy, Show)
+pub struct SdkKnob {
+    pub from: f64,
+    pub to: f64,
+    pub at: f64,
+}
+
+pub fn sdk_knob_valid(knob: SdkKnob) -> bool {
+    std.f64.is_finite(knob.from)
+        && std.f64.is_finite(knob.to)
+        && std.f64.is_finite(knob.at)
+        && knob.from < knob.to
+        && knob.at >= knob.from
+        && knob.at <= knob.to
+}
+
+pub fn sdk_power_rule_passes(at_val: f64, ratio: f64, power: f64, limit: f64) -> bool {
+    if !std.f64.is_finite(at_val)
+        || !std.f64.is_finite(ratio)
+        || !std.f64.is_finite(power)
+        || !std.f64.is_finite(limit)
+    {
+        return false
+    }
+    if ratio < 0.0 || limit <= 0.0 {
+        return false
+    }
+    let val = at_val * std.f64.pow(ratio, power)
+    std.f64.is_finite(val) && val <= limit
+}
+
+pub fn sdk_stackup_cpk(half_spec: f64, rss_sigma: f64, mean_shift: f64) -> f64 {
+    if !std.f64.is_finite(half_spec)
+        || !std.f64.is_finite(rss_sigma)
+        || !std.f64.is_finite(mean_shift)
+        || half_spec < 0.0
+        || rss_sigma <= 0.0
+    {
+        return 0.0
+    }
+    (half_spec - std.f64.abs(mean_shift)) / (3.0 * rss_sigma)
+}
+
+priv fn sdk_r10_mantissa(idx: u64) -> f64 {
+    if idx == 0u64 { 1.0 }
+    else if idx == 1u64 { 1.25 }
+    else if idx == 2u64 { 1.6 }
+    else if idx == 3u64 { 2.0 }
+    else if idx == 4u64 { 2.5 }
+    else if idx == 5u64 { 3.15 }
+    else if idx == 6u64 { 4.0 }
+    else if idx == 7u64 { 5.0 }
+    else if idx == 8u64 { 6.3 }
+    else { 8.0 }
+}
+
+pub fn sdk_renard_r10_snap(val: f64) -> f64 {
+    if !std.f64.is_finite(val) || val <= 0.0 {
+        return 0.0
+    }
+    let m: f64 = val
+    let scale: f64 = 1.0
+    while m >= 10.0 {
+        m = m / 10.0
+        scale = scale * 10.0
+    }
+    while m < 1.0 {
+        m = m * 10.0
+        scale = scale / 10.0
+    }
+    let log_m = std.f64.ln(m)
+    let best = 1.0
+    let best_err = std.f64.abs(log_m)
+    for i in 1u64..10u64 {
+        let cand = sdk_r10_mantissa(i)
+        let err = std.f64.abs(log_m - std.f64.ln(cand))
+        if err < best_err {
+            best_err = err
+            best = cand
+        }
+    }
+    if std.f64.abs(log_m - std.f64.ln(10.0)) < best_err {
+        best = 10.0
+    }
+    best * scale
+}
+
+pub fn sdk_thread_engagement_ok(d_mm: f64, depth_mm: f64, min_ratio: f64) -> bool {
+    if !std.f64.is_finite(d_mm)
+        || !std.f64.is_finite(depth_mm)
+        || !std.f64.is_finite(min_ratio)
+    {
+        return false
+    }
+    if d_mm <= 0.0 || depth_mm <= 0.0 || min_ratio <= 0.0 {
+        return false
+    }
+    depth_mm >= min_ratio * d_mm
+}
+
+pub fn sdk_bearing_thermal_ok(span_m: f64, cte_diff: f64, delta_t_k: f64, float_m: f64) -> bool {
+    if !std.f64.is_finite(span_m)
+        || !std.f64.is_finite(cte_diff)
+        || !std.f64.is_finite(delta_t_k)
+        || !std.f64.is_finite(float_m)
+    {
+        return false
+    }
+    if span_m <= 0.0 || float_m < 0.0 {
+        return false
+    }
+    let required = std.f64.abs(span_m * cte_diff * delta_t_k)
+    float_m >= required
+}
+
+pub fn sdk_section_exempt(whole: bool, axis_dot_normal: f64) -> bool {
+    if !whole || !std.f64.is_finite(axis_dot_normal) {
+        return false
+    }
+    std.f64.abs(axis_dot_normal) < 0.7
+}

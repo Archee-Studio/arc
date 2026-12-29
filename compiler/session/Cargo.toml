@@ -1,0 +1,15 @@
+[package]
+name = "arc-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-sys-fs.workspace = true
+arc-sys-io.workspace = true
+arc-sys-hw.workspace = true
+blake3.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

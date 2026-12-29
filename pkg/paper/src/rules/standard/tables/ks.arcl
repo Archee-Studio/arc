@@ -1,0 +1,10 @@
+arc 0.1.0
+
+part ks {
+  cad = {
+    extends = "ISO"
+    adoption = "COR"
+    projection = "third"
+    defaults = { general = "KS B 0412-m" }
+  }
+}

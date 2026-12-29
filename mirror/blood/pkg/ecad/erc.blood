@@ -1,0 +1,130 @@
+namespace arc_ecad_blood
+
+@derive(Copy, Eq, Show)
+pub enum PinDirection {
+    Input,
+    Output,
+    Bidirectional,
+    PowerIn,
+    PowerOut,
+    Passive,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ErcKind {
+    UnconnectedPin,
+    FloatingNet,
+    DuplicateRefDes,
+    OutputToOutputShort,
+    MissingPowerRailDriver,
+}
+
+@derive(Show)
+pub struct SchPinEntry {
+    pub ref_des: str,
+    pub pin_number: str,
+    pub direction: PinDirection,
+    pub net_name: str,
+    pub no_connect: bool,
+}
+
+@derive(Show)
+pub struct SchNetEntry {
+    pub name: str,
+    pub is_power_rail: bool,
+    pub rail_driven: bool,
+    pub pin_count: u64,
+    pub has_wire_or_label: bool,
+}
+
+@derive(Show)
+pub struct ErcFinding {
+    pub kind: ErcKind,
+    pub subject: str,
+    pub net_name: str,
+}
+
+pub fn run_erc_checks(
+    ref_des_list: Vec<str>,
+    pins: Vec<SchPinEntry>,
+    nets: Vec<SchNetEntry>,
+) -> Vec<ErcFinding> {
+    let findings = Vec.new<ErcFinding>()
+    let nr = ref_des_list.len()
+    for i in 0..nr {
+        let name = ref_des_list[i]
+        let already = for prev in 0..i {
+            if ref_des_list[prev] == name {
+                break true
+            }
+        } else {
+            false
+        }
+        if !already {
+            for j in (i + 1)..nr {
+                if ref_des_list[j] == name {
+                    findings.push(ErcFinding {
+                        kind: .DuplicateRefDes,
+                        subject: name.clone(),
+                        net_name: "",
+                    })
+                    break
+                }
+            }
+        }
+    }
+
+    for i in 0..pins.len() {
+        let p = pins[i]
+        if p.net_name.len() == 0 && !p.no_connect {
+            let subj = p.ref_des.clone()
+            subj.push(".")
+            subj.push(p.pin_number)
+            findings.push(ErcFinding {
+                kind: .UnconnectedPin,
+                subject: subj,
+                net_name: "",
+            })
+        }
+    }
+
+    for i in 0..nets.len() {
+        let net = nets[i]
+        if net.has_wire_or_label && net.pin_count < 2 && !net.is_power_rail {
+            findings.push(ErcFinding {
+                kind: .FloatingNet,
+                subject: net.name.clone(),
+                net_name: net.name.clone(),
+            })
+        }
+        let out_count: u64 = 0
+        let has_pwr_in = false
+        let has_pwr_out = net.rail_driven
+        for j in 0..pins.len() {
+            let p = pins[j]
+            if p.net_name == net.name {
+                match p.direction {
+                    .Output => { out_count = out_count + 1 }
+                    .PowerIn => { has_pwr_in = true }
+                    .PowerOut => { has_pwr_out = true }
+                    _ => {}
+                }
+            }
+        }
+        if out_count > 1 {
+            findings.push(ErcFinding {
+                kind: .OutputToOutputShort,
+                subject: net.name.clone(),
+                net_name: net.name.clone(),
+            })
+        }
+        if net.is_power_rail && has_pwr_in && !has_pwr_out {
+            findings.push(ErcFinding {
+                kind: .MissingPowerRailDriver,
+                subject: net.name.clone(),
+                net_name: net.name.clone(),
+            })
+        }
+    }
+    findings
+}

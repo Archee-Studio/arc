@@ -1,0 +1,58 @@
+namespace arc_paper_blood
+
+priv fn iz_approx(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "blood 0 union_box combines intent part bboxes tightly" {
+    let bearing = Box2D { min_x: 10.0, min_y: 20.0, max_x: 40.0, max_y: 50.0 }
+    let seal = Box2D { min_x: 35.0, min_y: 12.0, max_x: 60.0, max_y: 44.0 }
+    let u = union_box(bearing, seal)
+    assert iz_approx(u.min_x, 10.0, 1e-12)
+    assert iz_approx(u.min_y, 12.0, 1e-12)
+    assert iz_approx(u.max_x, 60.0, 1e-12)
+    assert iz_approx(u.max_y, 50.0, 1e-12)
+}
+
+test "blood 0 pad_and_clamp_box expands proportionally and respects sheet bounds" {
+    let sheet = Box2D { min_x: 0.0, min_y: 0.0, max_x: 420.0, max_y: 297.0 }
+    let interior = Box2D { min_x: 100.0, min_y: 80.0, max_x: 200.0, max_y: 130.0 }
+    let padded = pad_and_clamp_box(interior, 0.1, sheet)
+    assert iz_approx(padded.min_x, 90.0, 1e-12)
+    assert iz_approx(padded.min_y, 75.0, 1e-12)
+    assert iz_approx(padded.max_x, 210.0, 1e-12)
+    assert iz_approx(padded.max_y, 135.0, 1e-12)
+
+    let edge = Box2D { min_x: 5.0, min_y: 280.0, max_x: 418.0, max_y: 295.0 }
+    let clamped = pad_and_clamp_box(edge, 0.25, sheet)
+    assert iz_approx(clamped.min_x, 0.0, 1e-12)
+    assert iz_approx(clamped.min_y, 276.25, 1e-12)
+    assert iz_approx(clamped.max_x, 420.0, 1e-12)
+    assert iz_approx(clamped.max_y, 297.0, 1e-12)
+}
+
+test "blood 0 intent breakout box follows moved parts identically" {
+    let sheet = Box2D { min_x: 0.0, min_y: 0.0, max_x: 420.0, max_y: 297.0 }
+    let part_a = Box2D { min_x: 60.0, min_y: 50.0, max_x: 100.0, max_y: 90.0 }
+    let part_b = Box2D { min_x: 95.0, min_y: 60.0, max_x: 140.0, max_y: 110.0 }
+    let breakout_orig = pad_and_clamp_box(union_box(part_a, part_b), 0.15, sheet)
+
+    let dx = 45.0
+    let dy = -12.5
+    let moved_a = translate_box(part_a, dx, dy)
+    let moved_b = translate_box(part_b, dx, dy)
+    let breakout_moved = pad_and_clamp_box(union_box(moved_a, moved_b), 0.15, sheet)
+
+    assert box_follows_translation(breakout_orig, breakout_moved, dx, dy, 1e-9)
+    assert !box_follows_translation(breakout_orig, breakout_orig, dx, dy, 1e-9)
+}
+
+test "blood 0 zoom_aspect_height_px preserves aspect and handles edge inputs" {
+    assert zoom_aspect_height_px(200.0, 100.0, 800i64) == 400i64
+    assert zoom_aspect_height_px(100.0, 150.0, 400i64) == 600i64
+    assert zoom_aspect_height_px(3.0, 2.0, 1000i64) == 667i64
+    assert zoom_aspect_height_px(10000.0, 1.0, 100i64) == 1i64
+    assert zoom_aspect_height_px(0.0, 100.0, 800i64) == 0i64
+    assert zoom_aspect_height_px(100.0, -5.0, 800i64) == 0i64
+    assert zoom_aspect_height_px(100.0, 100.0, 0i64) == 0i64
+}

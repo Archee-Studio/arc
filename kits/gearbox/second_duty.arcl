@@ -1,0 +1,26 @@
+arcl 0.1.0
+
+use calc.duty.{Duty}
+
+use choices.{Choices, FitChoices, GearChoices, LayoutChoices, LossChoices, MaterialChoices, MiddleShaftChoices, OutputShaftChoices, SheetChoices, WormShaftChoices}
+
+use housing.layout.{HousingChoices}
+
+use housing.hardware.{HardwareChoices}
+
+use assembly.{WormHelicalReducer}
+
+/// Second distinct reducer duty using automatic tooth counts, helix angle, keys, housing, and hardware rules.
+pub part CompactReducer() {
+    about = "Compact 4 kW, 22 rpm reducer sized from standard rules with empty housing and hardware overrides"
+    duty = Duty(power: 4.0 kW, speed: 22 rpm, years: 2, days: 250, shifts: 2, shift_hours: 8, shock: 1.1)
+    gears = GearChoices(motor_speed: 1450 rpm, belt_ratio: 1.5, worm_ratio: 16, worm_starts: 2, worm_module: 6.3 mm, worm_q: 10, centre: 250 mm, module: 4 mm, width: 65 mm, gear_hand: "left")
+    losses = LossChoices(belt: 0.96, worm: 0.8, helical: 0.98, bearings: 0.99, coupling: 0.98)
+    worm_shaft = WormShaftChoices(end_d: 25 mm, end_length: 60 mm, sleeve_length: 40 mm, seat_d: 30 mm, step_d: 38 mm, shoulder_d: 48 mm, inset: 8 mm, ring_length: 18 mm, left_step: 35 mm, left_shoulder: 15 mm, right_shoulder: 12 mm, right_step: 50 mm, far_play: 0.5 mm, tail: 5 mm, fixed_bearing: .T30306, fixed_code: "30306", fixed_rating: 58.3 kN, fixed_lean: 11.7 deg, far_bearing: .B6206, far_code: "6206", far_rating: 20.3 kN, belt_pull: 1500 N)
+    middle_shaft = MiddleShaftChoices(seat_d: 55 mm, gear_seat_d: 65 mm, collar_d: 75 mm, collar_length: 8 mm, left_gap: 24 mm, right_gap: 24 mm, bearing: .B7211, bearing_code: "7211", bearing_rating: 49.0 kN, bearing_static: 40.0 kN, bearing_lean: 40 deg)
+    output_shaft = OutputShaftChoices(end_d: 75 mm, end_length: 115 mm, sleeve_length: 42 mm, seat_d: 80 mm, gear_seat_d: 90 mm, hub_length: 120 mm, left_gap: 24 mm, right_gap: 24 mm, tail: 5 mm, bearing: .B7216, bearing_code: "7216", bearing_rating: 85.0 kN, bearing_static: 73.5 kN, bearing_lean: 40 deg, coupling_pull: 3000 N)
+    fits = FitChoices(bearing: .K6, hub: .K6, end: .K6)
+    materials = MaterialChoices(worm_shaft: "Steel CT3", shafts: "Steel C45", gears: "Steel C45", keys: "Steel C45", wheel_rim: "CuSn10P", wheel_hub: "GX15-32")
+    all = Choices(gears: gears, losses: losses, worm_shaft: worm_shaft, middle_shaft: middle_shaft, output_shaft: output_shaft, fits: fits, materials: materials, layout: LayoutChoices(), housing: HousingChoices(), hardware: HardwareChoices(), sheet: SheetChoices())
+    reducer = WormHelicalReducer(duty: duty, choices: all)
+}

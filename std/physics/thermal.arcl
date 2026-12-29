@@ -1,0 +1,125 @@
+arcl 0.1.0
+
+/// SI thermal resistance unit in kelvin per watt.
+pub unit ThermalResistance = 1 K / 1 W
+
+/// Planar homogeneous wall with steady one-dimensional conduction resistance.
+pub part ThermalWall(
+    thickness: Length = 10 mm,
+    area: Area = 0.05 m2,
+    conductivity: ThermalConductivity = 150 W/m/K,
+) {
+    r_cond: ThermalResistance = thickness / (conductivity * area)
+    invariant thickness > 0 m, "wall thickness must be positive"
+    invariant area > 0 m2, "wall cross-sectional area must be positive"
+    invariant conductivity > 0 W/m/K, "thermal conductivity must be positive"
+    invariant r_cond > 0 K/W, "conduction thermal resistance must be positive"
+}
+
+/// Convective heat sink assembly with base and fin area, thermal resistance, and steady temperature rise.
+pub part HeatSink(
+    base_area: Area = 0.01 m2,
+    fin_area: Area = 0.08 m2,
+    convection_h: HeatTransferCoeff = 25 W/m2/K,
+    ambient_temp: Temp = 298.15 K,
+    heat_load: Power = 40 W,
+) {
+    total_area: Area = base_area + fin_area
+    r_conv: ThermalResistance = 1 / (convection_h * total_area)
+    steady_temp_rise: Temp = heat_load * r_conv
+    invariant base_area > 0 m2, "heat sink base area must be positive"
+    invariant fin_area >= 0 m2, "heat sink fin area must be non-negative"
+    invariant convection_h > 0 W/m2/K, "convection heat transfer coefficient must be positive"
+    invariant ambient_temp > 0 K, "ambient temperature must be positive in Kelvin"
+    invariant heat_load >= 0 W, "heat load must be non-negative"
+    invariant r_conv > 0 K/W, "convection thermal resistance must be positive"
+    invariant steady_temp_rise >= 0 K, "steady-state temperature rise must be non-negative"
+}
+
+/// Steady one-dimensional Fourier conduction heat transfer rate: Q = k * A * dT / t.
+pub fn fourier_heat_flow(
+    conductivity: ThermalConductivity,
+    area: Area,
+    delta_t: Temp,
+    thickness: Length,
+) -> Power
+  requires conductivity > 0 W/m/K && area > 0 m2 && thickness > 0 m, "conductivity, area, and thickness must be positive" {
+    conductivity * area * delta_t / thickness
+}
+
+/// Convective heat transfer rate from Newton's law of cooling: Q = h * A * dT.
+pub fn newton_convection_flow(
+    h: HeatTransferCoeff,
+    area: Area,
+    delta_t: Temp,
+) -> Power
+  requires h >= 0 W/m2/K && area >= 0 m2, "convection coefficient and area must be non-negative" {
+    h * area * delta_t
+}
+
+/// Net gray-body thermal radiation exchange rate using the Stefan-Boltzmann law.
+pub fn radiation_heat_flow(
+    emissivity: Ratio,
+    area: Area,
+    t_surface: Temp,
+    t_ambient: Temp,
+) -> Power
+  requires emissivity >= 0 && emissivity <= 1, "emissivity must lie in [0, 1]"
+  requires area >= 0 m2, "surface area must be non-negative"
+  requires t_surface >= 0 K && t_ambient >= 0 K, "absolute temperatures must be non-negative in Kelvin" {
+    let ts_k = t_surface / (1 K)
+    let ta_k = t_ambient / (1 K)
+    5.670374419e-8 * emissivity * (area / (1 m2)) * ((ts_k ^ 4) - (ta_k ^ 4)) * (1 W)
+}
+
+/// Biot number comparing internal conduction resistance to surface convection resistance: Bi = h * Lc / k.
+pub fn biot_number(
+    h: HeatTransferCoeff,
+    char_len: Length,
+    conductivity: ThermalConductivity,
+) -> Ratio
+  requires h >= 0 W/m2/K && char_len >= 0 m && conductivity > 0 W/m/K, "convection coefficient and length must be non-negative and conductivity positive"
+  ensures result >= 0 {
+    h * char_len / conductivity
+}
+
+/// Lumped-capacitance validity check requiring Biot number strictly below 0.1.
+pub fn lumped_capacitance_ok(
+    h: HeatTransferCoeff,
+    char_len: Length,
+    conductivity: ThermalConductivity,
+) -> Bool
+  requires h >= 0 W/m2/K && char_len >= 0 m && conductivity > 0 W/m/K, "convection coefficient and length must be non-negative and conductivity positive" {
+    biot_number(h, char_len, conductivity) < 0.1
+}
+
+/// Steady temperature drop across two thermal resistances in series: dT = Q * (R1 + R2).
+pub fn series_thermal_delta_t(
+    heat_load: Power,
+    r1: ThermalResistance,
+    r2: ThermalResistance,
+) -> Temp
+  requires heat_load >= 0 W && r1 >= 0 K/W && r2 >= 0 K/W, "heat load and thermal resistances must be non-negative"
+  ensures result >= 0 K {
+    heat_load * (r1 + r2)
+}
+
+test "thermal wall, heat sink, heat transfer laws, and Biot number" {
+    let w = ThermalWall()
+    let hs = HeatSink()
+    let q_cond = fourier_heat_flow(w.conductivity, w.area, 20 K, w.thickness)
+    let q_conv = newton_convection_flow(hs.convection_h, hs.total_area, 20 K)
+    let q_rad = radiation_heat_flow(0.9, 1 m2, 400 K, 300 K)
+    let bi = biot_number(25 W/m2/K, 10 mm, 150 W/m/K)
+    let dt_series = series_thermal_delta_t(40 W, 0.25 K/W, 0.5 K/W)
+    invariant abs(w.r_cond - 0.0013333333 K/W) < 1e-5 K/W, "wall conduction resistance equals t / (k * A)"
+    invariant abs(hs.r_conv - 4 K/W / 9) < 1e-4 K/W, "heat sink convection resistance equals 1 / (h * A_tot)"
+    invariant abs(hs.steady_temp_rise - 17.7778 K) < 0.001 K, "40 W through 4/9 K/W gives 17.78 K rise"
+    invariant abs(q_cond - 15000 W) < 0.01 W, "Fourier conduction law matches k * A * dT / t"
+    invariant abs(q_conv - 45 W) < 0.01 W, "Newton convection law matches h * A * dT"
+    invariant abs(q_rad - 893.084 W) < 0.01 W, "Stefan-Boltzmann radiation at 400 K vs 300 K"
+    invariant abs(bi - 0.0016666667) < 1e-6, "Biot number equals h * Lc / k"
+    invariant lumped_capacitance_ok(25 W/m2/K, 10 mm, 150 W/m/K), "Bi < 0.1 satisfies lumped capacitance"
+    invariant !lumped_capacitance_ok(500 W/m2/K, 50 mm, 10 W/m/K), "Bi = 2.5 fails lumped capacitance"
+    invariant abs(dt_series - 30 K) < 0.001 K, "series thermal resistance temperature drop equals Q * (R1 + R2)"
+}

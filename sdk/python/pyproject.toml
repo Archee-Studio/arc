@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arc-sdk"
+version = "0.1.0"
+description = "Zero-dependency Python SDK for the Arc physical-systems compiler"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/Archee-Studio/arc"
+Repository = "https://github.com/Archee-Studio/arc"
+
+[project.optional-dependencies]
+cad = ["ezdxf>=1.3"]
+mujoco = ["mujoco>=3.0"]
+science = ["numpy>=1.26", "scipy>=1.13"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

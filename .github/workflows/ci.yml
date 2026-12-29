@@ -1,0 +1,54 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --workspace --exclude arc-paper-design --exclude arc-paper-syntax --all-targets -- -D warnings
+
+      - name: Test workspace
+        run: cargo test --workspace --exclude arc-paper-design --exclude arc-paper-syntax
+
+      - name: Check docs
+        run: cargo run -p arc-dev -- check-docs
+
+      - name: Audit file size
+        run: cargo run -p arc-dev -- audit-size
+
+      - name: Check and test std, norms, and gearbox kit
+        run: |
+          cargo build -p arc-cli --bin arc
+          ARC_BIN=./target/debug/arc
+          if [ -f ./target/debug/arc.exe ]; then ARC_BIN=./target/debug/arc.exe; fi
+          "$ARC_BIN" check $(find std pkg/norms kits/gearbox -name '*.arcl' | sort)
+          "$ARC_BIN" test $(find std kits/gearbox -name '*.arcl' | sort)

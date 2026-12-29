@@ -1,0 +1,101 @@
+namespace arc_units_blood
+
+priv fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "blood 0 SI-8 constants and 16-byte roundtrip" {
+    assert DIM_STEP == 6
+    let k_ic = dims_fracture_toughness()
+    assert k_ic.l == -3 && k_ic.m == 6 && k_ic.t == -12
+    assert dims_torque() != dims_energy()
+    assert dims_angular_velocity() != dims_frequency()
+    assert dims_dimensionless().is_dimensionless()
+    assert !dims_length().is_dimensionless()
+
+    let k_bytes = k_ic.to_le_bytes()
+    assert k_bytes.len() == 16
+    assert dims_from_le_bytes(k_bytes.view_of())? == k_ic
+
+    let t_bytes = dims_torque().to_le_bytes()
+    assert dims_from_le_bytes(t_bytes.view_of())? == dims_torque()
+}
+
+test "blood 0 checked dims algebra, roots, overflow, and format" {
+    let m_half = dims_length().try_nth_root(2)?
+    assert m_half.l == 3
+    let k_ic = dims_pressure().try_mul(m_half)?
+    assert k_ic == dims_fracture_toughness()
+
+    assert (try dims_length().try_nth_root(4)).is_err()
+    assert (try dims_length().try_pow_int(32767)).is_err()
+    assert (try dims_length().checked_pow_rational(1, 0)).is_err()
+
+    assert dims_dimensionless().format() == "1"
+    assert dims_density().format() == "kg/m^3"
+    assert dims_frequency().format() == "1/s"
+    assert dims_fracture_toughness().format() == "kg/m^(1/2)/s^2"
+}
+
+test "blood 0 cryo lox affine temperature rules" {
+    let deg_c = Unit.new("degC", dims_temperature(), 1.0, 273.15)?
+    let deg_f = Unit.new("degF", dims_temperature(), 5.0 / 9.0, 273.15 - 32.0 * 5.0 / 9.0)?
+    let kelvin = Unit.new("K", dims_temperature(), 1.0, 0.0)?
+    let dk = Unit.new("dK", dims_temperature(), 1.0, 0.0)?
+    let df = Unit.new("dF", dims_temperature(), 5.0 / 9.0, 0.0)?
+
+    let t_boil = Quantity.from_unit(-182.96, deg_c)?
+    let t_subcool = Quantity.from_unit(-196.0, deg_c)?
+    assert t_boil.is_affine
+    assert approx_eq(t_boil.base, 90.19, 1e-9)
+
+    assert (try t_boil.checked_add(t_subcool)).is_err()
+    assert (try t_boil.checked_mul(t_subcool)).is_err()
+
+    let delta = t_boil.checked_sub(t_subcool)?
+    assert !delta.is_affine
+    assert (try delta.in_unit(deg_c)).is_err()
+    assert approx_eq(delta.in_unit(dk)?, 13.04, 1e-9)
+    assert approx_eq(delta.in_unit(df)?, 13.04 * 9.0 / 5.0, 1e-9)
+
+    let shifted = t_subcool.checked_add(delta)?
+    assert shifted.is_affine
+    assert approx_eq(shifted.in_unit(deg_c)?, -182.96, 1e-9)
+    assert approx_eq(t_boil.in_unit(deg_f)?, -297.328, 1e-3)
+    assert approx_eq(t_boil.in_unit(kelvin)?, 90.19, 1e-9)
+}
+
+test "blood 0 turbopump shaft shear stress and flight pcb rc constant" {
+    let torque_u = Unit.new("N*m/rad", dims_torque(), 1.0, 0.0)?
+    let mm_u = Unit.new("mm", dims_length(), 1e-3, 0.0)?
+    let mpa_u = Unit.new("MPa", dims_pressure(), 1e6, 0.0)?
+    let rad_u = Unit.new("rad", dims_angle(), 1.0, 0.0)?
+
+    let t = Quantity.from_unit(1200.0, torque_u)?
+    let r = Quantity.from_unit(25.0, mm_u)?
+    let rad = Quantity.from_unit(1.0, rad_u)?
+
+    let t_eq = t.checked_mul(rad)?
+    let r3 = r.checked_pow_int(3)?
+    let tau = t_eq.scale(2.0 / std.f64.PI)?.checked_div(r3)?
+    assert tau.dims == dims_pressure()
+    assert approx_eq(tau.in_unit(mpa_u)?, 48.8924, 1e-3)
+
+    let v_u = Unit.new("V", dims_voltage(), 1.0, 0.0)?
+    let r_u = Unit.new("kOhm", dims_resistance(), 1e3, 0.0)?
+    let ma_u = Unit.new("mA", dims_current(), 1e-3, 0.0)?
+    let uf_u = Unit.new("uF", dims_capacitance(), 1e-6, 0.0)?
+    let s_u = Unit.new("s", dims_time(), 1.0, 0.0)?
+
+    let v = Quantity.from_unit(3.3, v_u)?
+    let res = Quantity.from_unit(10.0, r_u)?
+    let cap = Quantity.from_unit(4.7, uf_u)?
+
+    let curr = v.checked_div(res)?
+    assert curr.dims == dims_current()
+    assert approx_eq(curr.in_unit(ma_u)?, 0.33, 1e-12)
+
+    let rc = res.checked_mul(cap)?
+    assert rc.dims == dims_time()
+    assert approx_eq(rc.in_unit(s_u)?, 0.047, 1e-12)
+}

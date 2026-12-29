@@ -1,0 +1,223 @@
+namespace arc_sim_blood
+
+priv fn str_eq_range(text: str, start: u64, end: u64, target: str) -> bool {
+    let len = end - start
+    if len != target.len() {
+        return false
+    }
+    for i in 0..len {
+        if text.byte(start + i) != target.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn parse_u64_range(text: str, start: u64, end: u64) -> u64 fails { CaeError } {
+    if start >= end {
+        fail .MalformedLine
+    }
+    let acc: u64 = 0
+    for i in start..end {
+        let b = text.byte(i)
+        if !is_digit(b) {
+            fail .InvalidNumber
+        }
+        let d = (b - 0x30u8).to_u64()
+        let max_before = (0xffffffffffffffffu64 - d) / 10
+        if acc > max_before {
+            fail .Overflow
+        }
+        acc = acc * 10 + d
+    }
+    acc
+}
+
+priv fn next_token_bounds(text: str, pos: u64, line_end: u64) -> (u64, u64) {
+    let s: u64 = pos
+    while s < line_end && (text.byte(s) == 0x20u8 || text.byte(s) == 0x09u8) {
+        s = s + 1
+    }
+    let e: u64 = s
+    while e < line_end && text.byte(e) != 0x20u8 && text.byte(e) != 0x09u8 {
+        e = e + 1
+    }
+    (s, e)
+}
+
+priv fn line_bounds(text: str, pos: u64) -> (u64, u64, u64) {
+    let n = text.len()
+    let end: u64 = pos
+    while end < n && text.byte(end) != 0x0au8 {
+        end = end + 1
+    }
+    let trimmed_end: u64 = end
+    if trimmed_end > pos && text.byte(trimmed_end - 1) == 0x0du8 {
+        trimmed_end = trimmed_end - 1
+    }
+    let next_pos: u64 = if end < n { end + 1 } else { n }
+    (pos, trimmed_end, next_pos)
+}
+
+priv fn parse_four_u64(text: str, start: u64, end: u64) -> (u64, u64, u64, u64) fails { CaeError } {
+    let (s0, e0) = next_token_bounds(text, start, end)
+    let (s1, e1) = next_token_bounds(text, e0, end)
+    let (s2, e2) = next_token_bounds(text, e1, end)
+    let (s3, e3) = next_token_bounds(text, e2, end)
+    if s0 == e0 || s1 == e1 || s2 == e2 || s3 == e3 {
+        fail .MalformedLine
+    }
+    let a = parse_u64_range(text, s0, e0)?
+    let b = parse_u64_range(text, s1, e1)?
+    let c = parse_u64_range(text, s2, e2)?
+    let d = parse_u64_range(text, s3, e3)?
+    (a, b, c, d)
+}
+
+priv fn skip_section(text: str, pos_in: u64, end_marker: str) -> u64 fails { CaeError } {
+    let n = text.len()
+    let pos: u64 = pos_in
+    while pos < n {
+        let (ls, le, next) = line_bounds(text, pos)
+        pos = next
+        if str_eq_range(text, ls, le, end_marker) {
+            return pos
+        }
+    }
+    fail .MissingSection
+}
+
+pub fn validate_gmsh_structure(text: str) -> GmshSummary fails { CaeError } {
+    let n = text.len()
+    if n == 0 {
+        fail .EmptyInput
+    }
+    let pos: u64 = 0
+    let seen_format = false
+    let seen_nodes = false
+    let seen_elements = false
+    let total_nodes: u64 = 0
+    let total_elements: u64 = 0
+    let node_data_blocks: u64 = 0
+    let skipped_sections: u64 = 0
+
+    while pos < n {
+        let (ls, le, next) = line_bounds(text, pos)
+        pos = next
+        if ls == le {
+            continue
+        }
+        if str_eq_range(text, ls, le, "$$MeshFormat") {
+            if seen_format { fail .InvalidFormat }
+            if pos >= n { fail .MissingSection }
+            let (fls, fle, fnext) = line_bounds(text, pos)
+            if fls == fle { fail .InvalidFormat }
+            pos = fnext
+            let (s0, e0) = next_token_bounds(text, fls, fle)
+            let (s1, e1) = next_token_bounds(text, e0, fle)
+            let (s2, e2) = next_token_bounds(text, e1, fle)
+            if !str_eq_range(text, s0, e0, "4.1") { fail .InvalidFormat }
+            if !str_eq_range(text, s1, e1, "0") { fail .InvalidFormat }
+            if !str_eq_range(text, s2, e2, "8") { fail .InvalidFormat }
+            if pos >= n { fail .MissingSection }
+            let (els, ele, enext) = line_bounds(text, pos)
+            if !str_eq_range(text, els, ele, "$$EndMeshFormat") { fail .MissingSection }
+            pos = enext
+            seen_format = true
+        } else if str_eq_range(text, ls, le, "$$Nodes") {
+            if seen_nodes { fail .InvalidFormat }
+            if pos >= n { fail .MissingSection }
+            let (hls, hle, hnext) = line_bounds(text, pos)
+            pos = hnext
+            let (num_blocks, declared_nodes, _min_t, _max_t) = parse_four_u64(text, hls, hle)?
+            let counted: u64 = 0
+            for _ in 0..num_blocks {
+                if pos >= n { fail .MalformedLine }
+                let (bls, ble, bnext) = line_bounds(text, pos)
+                pos = bnext
+                let (_edim, _etag, parametric, n_in_block) = parse_four_u64(text, bls, ble)?
+                if parametric != 0 { fail .InvalidFormat }
+                if n_in_block > declared_nodes - counted { fail .ArityMismatch }
+                for _ in 0..n_in_block {
+                    if pos >= n { fail .MalformedLine }
+                    let (_tls, _tle, tnext) = line_bounds(text, pos)
+                    pos = tnext
+                }
+                for _ in 0..n_in_block {
+                    if pos >= n { fail .MalformedLine }
+                    let (_cls, _cle, cnext) = line_bounds(text, pos)
+                    pos = cnext
+                }
+                counted = counted + n_in_block
+            }
+            if counted != declared_nodes { fail .ArityMismatch }
+            if pos >= n { fail .MissingSection }
+            let (els, ele, enext) = line_bounds(text, pos)
+            if !str_eq_range(text, els, ele, "$$EndNodes") { fail .MissingSection }
+            pos = enext
+            total_nodes = declared_nodes
+            seen_nodes = true
+        } else if str_eq_range(text, ls, le, "$$Elements") {
+            if seen_elements { fail .InvalidFormat }
+            if pos >= n { fail .MissingSection }
+            let (hls, hle, hnext) = line_bounds(text, pos)
+            pos = hnext
+            let (num_blocks, declared_elems, _min_t, _max_t) = parse_four_u64(text, hls, hle)?
+            let counted: u64 = 0
+            for _ in 0..num_blocks {
+                if pos >= n { fail .MalformedLine }
+                let (bls, ble, bnext) = line_bounds(text, pos)
+                pos = bnext
+                let (_edim, _etag, etype, n_in_block) = parse_four_u64(text, bls, ble)?
+                let _kind = gmsh_elem_type_to_elem(etype)?
+                if n_in_block > declared_elems - counted { fail .ArityMismatch }
+                for _ in 0..n_in_block {
+                    if pos >= n { fail .MalformedLine }
+                    let (_els2, _ele2, enext2) = line_bounds(text, pos)
+                    pos = enext2
+                }
+                counted = counted + n_in_block
+            }
+            if counted != declared_elems { fail .ArityMismatch }
+            if pos >= n { fail .MissingSection }
+            let (els, ele, enext) = line_bounds(text, pos)
+            if !str_eq_range(text, els, ele, "$$EndElements") { fail .MissingSection }
+            pos = enext
+            total_elements = declared_elems
+            seen_elements = true
+        } else if str_eq_range(text, ls, le, "$$NodeData") {
+            pos = skip_section(text, pos, "$$EndNodeData")?
+            node_data_blocks = node_data_blocks + 1
+        } else if text.byte(ls) == 0x24u8 {
+            skipped_sections = skipped_sections + 1
+            let closed = false
+            while pos < n {
+                let (sls, sle, snext) = line_bounds(text, pos)
+                pos = snext
+                if sle - sls >= 4
+                    && text.byte(sls) == 0x24u8
+                    && text.byte(sls + 1) == 0x45u8
+                    && text.byte(sls + 2) == 0x6eu8
+                    && text.byte(sls + 3) == 0x64u8
+                {
+                    closed = true
+                    break
+                }
+            }
+            if !closed { fail .MissingSection }
+        } else {
+            fail .InvalidFormat
+        }
+    }
+
+    if !seen_format || !seen_nodes || !seen_elements {
+        fail .MissingSection
+    }
+
+    GmshSummary {
+        nodes: total_nodes,
+        elements: total_elements,
+        node_data_blocks,
+        skipped_sections,
+    }
+}

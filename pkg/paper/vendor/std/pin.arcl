@@ -1,0 +1,42 @@
+arc 0.1.0
+
+part dowel {
+  about = "a cylindrical dowel pin (locating pin), 6 to 16 mm, ISO 2338"
+  in d: length
+  in length: length
+
+  let rows = [
+    { d = 6 mm, chamfer = 1 mm },
+    { d = 8 mm, chamfer = 1.2 mm },
+    { d = 10 mm, chamfer = 1.6 mm },
+    { d = 12 mm, chamfer = 1.6 mm },
+    { d = 16 mm, chamfer = 2 mm },
+  ]
+  let row = pick(rows, "d", d)
+  check row.d == d, "no dowel of this size is listed; take one of the table"
+  name = "Dowel " + row.d / 1 mm + " x " + length / 1 mm
+  code = "" + row.d / 1 mm + "x" + length / 1 mm
+  cad = { whole = true }
+  body = cylinder { d = row.d, length = length, start_chamfer = row.chamfer, end_chamfer = row.chamfer }
+}
+
+part taper_pin {
+  about = "a taper pin, 1 in 50, ISO 2339; d is the thin end and it starts at the thick end"
+  in d: length
+  in length: length
+  dossier = { why = "two pins fix the lid on the base, so the bores stay round and in line after every opening" }
+
+  name = "Taper pin " + d / 1 mm + " x " + length / 1 mm
+  code = "" + d / 1 mm + "x" + length / 1 mm
+  thick_d = d + length / 50
+  cad = { whole = true }
+  body = cone { d = thick_d, d_end = d, length = length }
+}
+
+part taper_hole {
+  about = "the reamed hole for a taper pin, 1 in 50; d is the thin end; join it in the face the pin goes in"
+  in d: length
+  in depth: length
+
+  bore = cone { d = d + depth / 50, d_end = d, length = depth, cut = true }
+}

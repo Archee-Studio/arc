@@ -1,0 +1,46 @@
+namespace arc_mcad_blood
+
+pub fn is_feature_readable_on_paper(feature_mm: f64, scale_ratio: f64, min_paper_mm: f64) -> bool {
+    if !std.f64.is_finite(feature_mm)
+        || !std.f64.is_finite(scale_ratio)
+        || !std.f64.is_finite(min_paper_mm)
+    {
+        return false
+    }
+    if feature_mm <= 0.0 || scale_ratio <= 0.0 || min_paper_mm <= 0.0 {
+        return false
+    }
+    (feature_mm * scale_ratio) >= min_paper_mm
+}
+
+pub fn pick_iso_readable_scale(feature_mm: f64, min_paper_mm: f64) -> f64 {
+    if is_feature_readable_on_paper(feature_mm, 0.1, min_paper_mm) {
+        return 0.1
+    }
+    if is_feature_readable_on_paper(feature_mm, 0.2, min_paper_mm) {
+        return 0.2
+    }
+    if is_feature_readable_on_paper(feature_mm, 0.5, min_paper_mm) {
+        return 0.5
+    }
+    1.0
+}
+
+pub fn rebuildability_score_pct(rebuilt_ok: i64, total_facts: i64) -> f64 {
+    if total_facts <= 0i64 || rebuilt_ok <= 0i64 {
+        return 0.0
+    }
+    if rebuilt_ok >= total_facts {
+        return 100.0
+    }
+    100.0 * (rebuilt_ok.to_f64() / total_facts.to_f64())
+}
+
+pub fn radial_symmetry_flatten_angle_deg(leg_index: i64, count: i64) -> f64 {
+    if count <= 0i64 {
+        return 0.0
+    }
+    let rem = leg_index % count
+    let idx = if rem < 0i64 { rem + count } else { rem }
+    idx.to_f64() * (360.0 / count.to_f64())
+}

@@ -1,0 +1,149 @@
+arcl 0.1.0
+
+/// Linear air-gap solenoid actuator deriving gap flux density, Maxwell pull force, and copper loss.
+pub part SolenoidActuator(
+    turns: Count = 400,
+    current: Current = 2 A,
+    air_gap: Length = 1 mm,
+    pole_area: Area = 200 mm2,
+    coil_resistance: Resistance = 4 Ohm,
+) {
+    flux_density: MagneticFluxDensity = solenoid_flux_density(turns, current, air_gap)
+    pull_force: Force = airgap_pull_force(flux_density, pole_area)
+    copper_loss: Power = (current ^ 2) * coil_resistance
+    invariant turns > 0, "solenoid turn count must be positive"
+    invariant current > 0 A, "solenoid current must be positive"
+    invariant air_gap > 0 m, "solenoid air gap must be positive"
+    invariant pole_area > 0 m2, "solenoid pole area must be positive"
+    invariant coil_resistance > 0 Ohm, "coil resistance must be positive"
+    invariant flux_density > 0 T, "air-gap flux density must be positive"
+    invariant pull_force > 0 N, "solenoid pull force must be positive"
+    invariant copper_loss > 0 W, "coil copper loss must be positive"
+}
+
+/// Ideal lossless two-winding transformer enforcing apparent power conservation.
+pub part IdealTransformer(
+    n_primary: Count = 100,
+    n_secondary: Count = 20,
+    v_primary: Voltage = 240 V,
+    i_secondary: Current = 5 A,
+) {
+    turns_ratio: Ratio = n_secondary / n_primary
+    v_secondary: Voltage = transformer_secondary_voltage(v_primary, n_primary, n_secondary)
+    i_primary: Current = transformer_primary_current(i_secondary, n_primary, n_secondary)
+    apparent_power: Power = v_primary * i_primary
+    invariant n_primary > 0, "primary turn count must be positive"
+    invariant n_secondary > 0, "secondary turn count must be positive"
+    invariant v_primary > 0 V, "primary voltage must be positive"
+    invariant i_secondary > 0 A, "secondary current must be positive"
+    invariant turns_ratio > 0, "turns ratio must be positive"
+    invariant v_secondary > 0 V, "secondary voltage must be positive"
+    invariant i_primary > 0 A, "primary current must be positive"
+    invariant apparent_power > 0 W, "apparent power must be positive"
+    invariant abs(v_primary * i_primary - v_secondary * i_secondary) < 0.01 W, "ideal transformer conserves apparent power"
+}
+
+/// Lorentz magnetic force on a straight conductor perpendicular to the field: F = B * I * L.
+pub fn lorentz_wire_force(
+    flux_density: MagneticFluxDensity,
+    current: Current,
+    wire_len: Length,
+) -> Force
+  requires wire_len >= 0 m, "conductor length must be non-negative" {
+    flux_density * current * wire_len
+}
+
+/// Maxwell normal magnetic pull force across a uniform air gap: F = B^2 * A / (2 * mu_0).
+pub fn airgap_pull_force(
+    flux_density: MagneticFluxDensity,
+    pole_area: Area,
+) -> Force
+  requires pole_area >= 0 m2, "pole area must be non-negative"
+  ensures result >= 0 N {
+    let mu_0 = 4 * pi * 1e-7 * (1 H/m)
+    (flux_density ^ 2) * pole_area / (2 * mu_0)
+}
+
+/// Air-gap magnetic flux density from Ampere's law for a high-permeability core: B = mu_0 * N * I / (2 * g).
+pub fn solenoid_flux_density(
+    turns: Count,
+    current: Current,
+    air_gap: Length,
+) -> MagneticFluxDensity
+  requires turns > 0 && air_gap > 0 m, "turn count and air gap must be positive" {
+    let mu_0 = 4 * pi * 1e-7 * (1 H/m)
+    mu_0 * turns * current / (2 * air_gap)
+}
+
+/// Volumetric magnetic field energy density in vacuum: u_m = B^2 / (2 * mu_0).
+pub fn magnetic_energy_density(
+    flux_density: MagneticFluxDensity,
+) -> Pressure
+  ensures result >= 0 Pa {
+    let mu_0 = 4 * pi * 1e-7 * (1 H/m)
+    (flux_density ^ 2) / (2 * mu_0)
+}
+
+/// Faraday induced EMF magnitude for a coil experiencing flux change: e = N * dPhi / dt.
+pub fn faraday_emf(
+    turns: Count,
+    flux_delta: MagneticFlux,
+    time_delta: Time,
+) -> Voltage
+  requires turns > 0 && time_delta > 0 s, "turn count and time interval must be positive" {
+    turns * flux_delta / time_delta
+}
+
+/// AC skin depth in annealed copper (rho = 1.72e-8 Ohm*m): delta = sqrt(rho / (pi * f * mu_0 * mu_r)).
+pub fn copper_skin_depth(
+    freq: Frequency,
+    rel_permeability: Ratio,
+) -> Length
+  requires freq > 0 Hz && rel_permeability > 0, "frequency and relative permeability must be positive"
+  ensures result > 0 m {
+    let mu_0 = 4 * pi * 1e-7 * (1 H/m)
+    let rho_cu = 1.72e-8 Ohm*m
+    sqrt(rho_cu / (pi * freq * mu_0 * rel_permeability))
+}
+
+/// Ideal transformer secondary voltage: V_s = V_p * (N_s / N_p).
+pub fn transformer_secondary_voltage(
+    v_primary: Voltage,
+    n_primary: Count,
+    n_secondary: Count,
+) -> Voltage
+  requires n_primary > 0 && n_secondary > 0, "winding turn counts must be positive" {
+    v_primary * (n_secondary / n_primary)
+}
+
+/// Ideal transformer primary current: I_p = I_s * (N_s / N_p).
+pub fn transformer_primary_current(
+    i_secondary: Current,
+    n_primary: Count,
+    n_secondary: Count,
+) -> Current
+  requires n_primary > 0 && n_secondary > 0, "winding turn counts must be positive" {
+    i_secondary * (n_secondary / n_primary)
+}
+
+test "solenoid actuator, ideal transformer, and electromagnetism laws" {
+    let sol = SolenoidActuator()
+    let tx = IdealTransformer()
+    let f_lorentz = lorentz_wire_force(0.5 T, 4 A, 0.25 m)
+    let f_gap = airgap_pull_force(1 T, 0.001 m2)
+    let u_mag = magnetic_energy_density(1 T)
+    let emf = faraday_emf(100, 0.002 Wb, 0.01 s)
+    let delta_60 = copper_skin_depth(60 Hz, 1)
+    invariant abs(sol.flux_density - 0.5027 T) < 0.001 T, "solenoid air-gap flux density near 0.5027 T"
+    invariant abs(sol.pull_force - 20.1062 N) < 0.01 N, "solenoid Maxwell pull force near 20.11 N"
+    invariant sol.copper_loss == 16 W, "solenoid copper loss equals I^2 * R"
+    invariant abs(tx.turns_ratio - 0.2) < 1e-9, "20/100 step-down turns ratio is 0.2"
+    invariant abs(tx.v_secondary - 48 V) < 1e-6 V, "240 V step-down secondary is 48 V"
+    invariant abs(tx.i_primary - 1 A) < 1e-6 A, "5 A secondary reflects to 1 A primary"
+    invariant abs(tx.apparent_power - 240 W) < 1e-6 W, "transformer apparent power is 240 W"
+    invariant abs(f_lorentz - 0.5 N) < 1e-6 N, "Lorentz force equals B * I * L"
+    invariant abs(f_gap - 397.8874 N) < 0.01 N, "air-gap pull force matches B^2 * A / (2 * mu_0)"
+    invariant abs(u_mag - 397887.36 Pa) < 1 Pa, "1 T magnetic energy density near 397.9 kJ/m3"
+    invariant abs(emf - 20 V) < 1e-6 V, "Faraday EMF equals N * dPhi / dt"
+    invariant abs(delta_60 - 8.5214 mm) < 0.01 mm, "60 Hz copper skin depth near 8.52 mm"
+}

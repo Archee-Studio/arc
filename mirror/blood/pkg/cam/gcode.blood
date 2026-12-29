@@ -1,0 +1,135 @@
+namespace arc_cam_blood
+
+priv fn mix_u64(h: u64, v: u64) -> u64 {
+    let x = h ^ v
+    x.wrapping_mul(0x9e3779b97f4a7c15) ^ (x >> 32)
+}
+
+priv fn hash_str(h: u64, s: str) -> u64 {
+    let n = s.len()
+    let acc = mix_u64(h, n)
+    for i in 0..n {
+        acc = mix_u64(acc, s.byte(i).to_u64())
+    }
+    acc
+}
+
+pub fn emit_gcode(tp: Toolpath) -> EmittedProgram fails { CamError } {
+    if tp.operations.len() == 0 {
+        fail .InvalidToolpath { reason: "empty toolpath" }
+    }
+    let out = "%\n"
+    let line_count: u64 = 1
+    let prog_name = tp.program_name
+    let ver = tp.version
+    out = "${out}O0001 ($prog_name ARC-CAM $ver)\n"
+    out = "${out}G21 G90 G17\n"
+    line_count = line_count + 2
+
+    let cut_d = 0.0
+    let rapid_d = 0.0
+
+    for op in tp.operations {
+        let op_name = op.name
+        let t_str = fmt_tool_num(op.tool_number)
+        let s_val = round_to_i64(op.spindle_rpm)
+        let safe_str = fmt_fixed3(op.safe_z)
+        out = "${out}(OP: $op_name)\n"
+        out = "${out}T$t_str M06\n"
+        out = "${out}S$s_val M03\n"
+        out = "${out}G00 Z$safe_str\n"
+        line_count = line_count + 4
+
+        let has_cur = false
+        let cur = Vec3 { x: 0.0, y: 0.0, z: op.safe_z }
+        let drill_active = false
+
+        for mv in op.moves {
+            let is_drill = match mv.kind {
+                .Drill => true
+                _ => false
+            }
+            if !is_drill && drill_active {
+                out = "${out}G80\n"
+                line_count = line_count + 1
+                drill_active = false
+            }
+            let x_s = fmt_fixed3(mv.to.x)
+            let y_s = fmt_fixed3(mv.to.y)
+            let z_s = fmt_fixed3(mv.to.z)
+            let f_s = fmt_fixed1(mv.feed_mm_min)
+            match mv.kind {
+                .Rapid => {
+                    let start = if has_cur { cur } else { Vec3 { x: mv.to.x, y: mv.to.y, z: op.safe_z } }
+                    rapid_d = rapid_d + dist3(start, mv.to)
+                    out = "${out}G00 X$x_s Y$y_s Z$z_s\n"
+                    cur = mv.to
+                    has_cur = true
+                }
+                .Linear => {
+                    let start = if has_cur { cur } else { Vec3 { x: mv.to.x, y: mv.to.y, z: op.safe_z } }
+                    cut_d = cut_d + dist3(start, mv.to)
+                    out = "${out}G01 X$x_s Y$y_s Z$z_s F$f_s\n"
+                    cur = mv.to
+                    has_cur = true
+                }
+                .ArcCw => {
+                    let i_s = fmt_fixed3(mv.i)
+                    let j_s = fmt_fixed3(mv.j)
+                    let start = if has_cur { cur } else { Vec3 { x: mv.to.x, y: mv.to.y, z: op.safe_z } }
+                    cut_d = cut_d + dist3(start, mv.to)
+                    out = "${out}G02 X$x_s Y$y_s Z$z_s I$i_s J$j_s F$f_s\n"
+                    cur = mv.to
+                    has_cur = true
+                }
+                .ArcCcw => {
+                    let i_s = fmt_fixed3(mv.i)
+                    let j_s = fmt_fixed3(mv.j)
+                    let start = if has_cur { cur } else { Vec3 { x: mv.to.x, y: mv.to.y, z: op.safe_z } }
+                    cut_d = cut_d + dist3(start, mv.to)
+                    out = "${out}G03 X$x_s Y$y_s Z$z_s I$i_s J$j_s F$f_s\n"
+                    cur = mv.to
+                    has_cur = true
+                }
+                .Drill => {
+                    let r_s = fmt_fixed3(mv.r_plane_z)
+                    let top = Vec3 { x: mv.to.x, y: mv.to.y, z: op.safe_z }
+                    let start = if has_cur { cur } else { top }
+                    rapid_d = rapid_d + dist3(start, top) + abs_f64(op.safe_z - mv.r_plane_z)
+                    cut_d = cut_d + abs_f64(mv.r_plane_z - mv.to.z)
+                    if mv.peck_depth_mm > 0.0 {
+                        let q_s = fmt_fixed3(mv.peck_depth_mm)
+                        out = "${out}G83 X$x_s Y$y_s Z$z_s R$r_s Q$q_s F$f_s\n"
+                    } else {
+                        out = "${out}G81 X$x_s Y$y_s Z$z_s R$r_s F$f_s\n"
+                    }
+                    drill_active = true
+                    cur = top
+                    has_cur = true
+                }
+            }
+            line_count = line_count + 1
+        }
+        if drill_active {
+            out = "${out}G80\n"
+            line_count = line_count + 1
+        }
+        out = "${out}G00 Z$safe_str\n"
+        line_count = line_count + 1
+    }
+
+    out = "${out}M05\nM30\n%\n"
+    line_count = line_count + 3
+
+    let h: u64 = 0xcbf29ce484222325
+    h = hash_str(h, "arc.cam.gcode.0.1.0")
+    h = hash_str(h, out)
+
+    EmittedProgram {
+        gcode: out,
+        digest: h,
+        line_count,
+        cut_distance_mm: cut_d,
+        rapid_distance_mm: rapid_d,
+    }
+}

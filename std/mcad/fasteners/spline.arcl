@@ -1,0 +1,96 @@
+arcl 0.1.0
+
+use std.core.ports.{PortDirection, Rotational}
+
+pub enum SplinePressureAngle {
+    PA30
+    PA37_5
+    PA45
+}
+
+pub type SplineModule = Length where self >= 0.5 mm && self <= 10 mm
+
+pub port SplineMesh {
+    direction: PortDirection = .Bidirectional
+    module: SplineModule = 2 mm
+    pitch_dia: Length = 40 mm
+    engage_len: Length = 36 mm
+    flank_pressure: Stress = 0 MPa
+}
+
+pub fn spline_angle_val(pa: SplinePressureAngle) -> Angle ensures result >= 30 deg && result <= 45 deg { match pa {
+    .PA30 => 30 deg
+    .PA37_5 => 37.5 deg
+    .PA45 => 45 deg
+} }
+
+pub fn spline_pitch_dia(m: SplineModule, z_teeth: Count) -> Length requires z_teeth >= 6, "minimum involute spline tooth count" ensures result > 0 mm { m * z_teeth }
+
+pub fn spline_base_dia(m: SplineModule, z_teeth: Count, pa: SplinePressureAngle) -> Length requires z_teeth >= 6, "minimum involute spline tooth count" ensures result > 0 mm && result < spline_pitch_dia(m, z_teeth) { spline_pitch_dia(m, z_teeth) * cos(spline_angle_val(pa)) }
+
+pub fn spline_major_dia(m: SplineModule, z_teeth: Count, pa: SplinePressureAngle) -> Length requires z_teeth >= 6, "minimum involute spline tooth count" ensures result > spline_pitch_dia(m, z_teeth) {
+    let d: Length = spline_pitch_dia(m, z_teeth)
+    match pa {
+        .PA30 => d + m
+        .PA37_5 => d + 0.9 * m
+        .PA45 => d + 0.8 * m
+    }
+}
+
+pub fn spline_minor_dia(m: SplineModule, z_teeth: Count, pa: SplinePressureAngle) -> Length requires z_teeth >= 6, "minimum involute spline tooth count" ensures result > 0 mm && result < spline_pitch_dia(m, z_teeth) {
+    let d: Length = spline_pitch_dia(m, z_teeth)
+    match pa {
+        .PA30 => d - 1.2 * m
+        .PA37_5 => d - 1.1 * m
+        .PA45 => d - 1.0 * m
+    }
+}
+
+pub fn spline_eff_tooth_height(m: SplineModule, pa: SplinePressureAngle) -> Length ensures result > 0 mm { match pa {
+    .PA30 => 0.8 * m
+    .PA37_5 => 0.7 * m
+    .PA45 => 0.6 * m
+} }
+
+pub fn spline_flank_pressure(torque: Torque, m: SplineModule, z_teeth: Count, pa: SplinePressureAngle, engage_len: Length, dist_factor: Ratio) -> Stress requires torque >= 0 Nm && z_teeth >= 6 && engage_len > 0 mm && dist_factor > 0 && dist_factor <= 1.0, "valid spline load and geometry" ensures result >= 0 MPa {
+    let d: Length = spline_pitch_dia(m, z_teeth)
+    let h_eff: Length = spline_eff_tooth_height(m, pa)
+    2 * torque * (1 rad) / (d * z_teeth * h_eff * engage_len * dist_factor)
+}
+
+pub fn spline_shaft_shear(torque: Torque, m: SplineModule, z_teeth: Count, pa: SplinePressureAngle) -> Stress requires torque >= 0 Nm && z_teeth >= 6, "valid torque and tooth count" ensures result >= 0 MPa {
+    let d_minor: Length = spline_minor_dia(m, z_teeth, pa)
+    16 * torque * (1 rad) / (pi * d_minor ^ 3)
+}
+
+pub part InvoluteSpline(m: SplineModule = 2.0 mm per "ISO 4156-1:2021#5", z_teeth: Count = 20 per "ISO 4156-1:2021#5", pa: SplinePressureAngle = .PA30 per "ISO 4156-1:2021#5", engage_len: Length = 36 mm per "ISO 4156-1:2021#5", torque: Torque = 650 Nm given "transmitted spline torque", omega: AngularVelocity = 800 rpm given "nominal shaft speed", dist_factor: Ratio = 0.75 per "ISO 4156-1:2021#5", allow_flank: Stress = 120 MPa per "ISO 4156-1:2021#5", allow_shear: Stress = 100 MPa per "ISO 4156-1:2021#5") requires z_teeth >= 6 && engage_len > 0 mm && torque >= 0 Nm, "valid spline tooth count, length, and torque" requires dist_factor > 0 && dist_factor <= 1.0, "load distribution factor in (0, 1]" {
+    let d: Length = spline_pitch_dia(m, z_teeth)
+    let d_b: Length = spline_base_dia(m, z_teeth, pa)
+    let d_maj: Length = spline_major_dia(m, z_teeth, pa)
+    let d_min: Length = spline_minor_dia(m, z_teeth, pa)
+    let p_flank: Stress = spline_flank_pressure(torque, m, z_teeth, pa, engage_len, dist_factor)
+    let tau_s: Stress = spline_shaft_shear(torque, m, z_teeth, pa)
+    port drive: Rotational(torque, omega, d_min)
+    port mesh: SplineMesh(.Bidirectional, m, d, engage_len, p_flank)
+    invariant d_maj > d && d > d_min && d > d_b && d_min > 0 mm per "ISO 4156-1:2021#5", "involute spline reference circles strictly ordered"
+    invariant engage_len >= 0.5 * d && engage_len <= 1.5 * d per "ISO 4156-1:2021#5", "engagement length stays in practical proportion to pitch diameter"
+    invariant p_flank <= allow_flank per "ISO 4156-1:2021#5", "spline flank bearing pressure stays within allowable"
+    invariant tau_s <= allow_shear per "ISO 4156-1:2021#5", "spline root shaft shear stress stays within allowable"
+}
+
+pub invariant spline_circles_ordered(m: SplineModule, z: Count, pa: SplinePressureAngle) per "ISO 4156-1:2021#5" { spline_major_dia(m, z, pa) > spline_pitch_dia(m, z) && spline_pitch_dia(m, z) > spline_minor_dia(m, z, pa) }
+
+pub prop spline_flank_drops_with_length(l: Length in 20 mm..60 mm) per "ISO 4156-1:2021#5" { spline_flank_pressure(500 Nm, 2.0 mm, 20, .PA30, l + 5 mm, 0.75) < spline_flank_pressure(500 Nm, 2.0 mm, 20, .PA30, l, 0.75) }
+
+pub prop spline_base_smaller_at_higher_angle(z: Count in 10..40) per "ISO 4156-1:2021#5" { spline_base_dia(2.0 mm, z, .PA45) < spline_base_dia(2.0 mm, z, .PA30) }
+
+test "ISO 4156-1 involute spline geometry, flank pressure, and root shear" {
+    let sp = InvoluteSpline(m: 2.0 mm, z_teeth: 20, pa: .PA30, engage_len: 36 mm, torque: 650 Nm, omega: 800 rpm, dist_factor: 0.75, allow_flank: 120 MPa, allow_shear: 100 MPa)
+    let d_b = spline_base_dia(sp.m, sp.z_teeth, sp.pa)
+    let p_flank = spline_flank_pressure(sp.torque, sp.m, sp.z_teeth, sp.pa, sp.engage_len, sp.dist_factor)
+    let tau_s = spline_shaft_shear(sp.torque, sp.m, sp.z_teeth, sp.pa)
+    invariant spline_pitch_dia(sp.m, sp.z_teeth) == 40 mm && spline_major_dia(sp.m, sp.z_teeth, sp.pa) == 42 mm && spline_minor_dia(sp.m, sp.z_teeth, sp.pa) == 37.6 mm, "2x20 PA30 spline diameters exact"
+    invariant abs(d_b - 34.641016 mm) < 0.000001 mm, "base diameter equals d * cos(30 deg)"
+    invariant abs(p_flank - 37.615741 MPa) < 0.000001 MPa, "flank bearing pressure matches closed form"
+    invariant abs(tau_s - 62.275888 MPa) < 0.000001 MPa, "root shaft shear stress matches closed form"
+}

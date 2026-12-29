@@ -1,0 +1,147 @@
+namespace arc_paper_blood
+
+@derive(Copy, Show)
+pub struct CutawayFeature1D {
+    pub lo: f64,
+    pub hi: f64,
+    pub weight: f64,
+}
+
+@derive(Copy, Show)
+pub struct CutawayPlaneResult {
+    pub plane_pos: f64,
+    pub info_captured: f64,
+    pub total_info: f64,
+    pub removed_area_ratio: f64,
+    pub score: f64,
+}
+
+pub fn cutaway_objective(
+    info_captured: f64,
+    total_info: f64,
+    removed_area_ratio: f64,
+    penalty: f64,
+) -> f64 {
+    if !std.f64.is_finite(info_captured)
+        || !std.f64.is_finite(total_info)
+        || !std.f64.is_finite(removed_area_ratio)
+        || !std.f64.is_finite(penalty)
+    {
+        return 0.0
+    }
+    if total_info <= 0.0 || removed_area_ratio < 0.0 || penalty < 0.0 {
+        return 0.0
+    }
+    info_captured / total_info - penalty * removed_area_ratio
+}
+
+pub fn cutaway_total_info(features: Vec<CutawayFeature1D>) -> f64 {
+    let total = 0.0
+    for i in 0..features.len() {
+        let f = features[i]
+        if std.f64.is_finite(f.weight) && f.weight > 0.0 {
+            total = total + f.weight
+        }
+    }
+    total
+}
+
+pub fn cutaway_plane_info(features: Vec<CutawayFeature1D>, plane_pos: f64) -> f64 {
+    if !std.f64.is_finite(plane_pos) {
+        return 0.0
+    }
+    let captured = 0.0
+    for i in 0..features.len() {
+        let f = features[i]
+        if !std.f64.is_finite(f.lo)
+            || !std.f64.is_finite(f.hi)
+            || !std.f64.is_finite(f.weight)
+            || f.weight <= 0.0
+            || f.hi < f.lo
+        {
+            continue
+        }
+        if plane_pos >= f.lo && plane_pos <= f.hi {
+            captured = captured + f.weight
+        }
+    }
+    captured
+}
+
+pub fn cutaway_interval_coverage(
+    features: Vec<CutawayFeature1D>,
+    cut_lo: f64,
+    cut_hi: f64,
+) -> f64 {
+    if !std.f64.is_finite(cut_lo) || !std.f64.is_finite(cut_hi) || cut_hi < cut_lo {
+        return 0.0
+    }
+    let captured = 0.0
+    for i in 0..features.len() {
+        let f = features[i]
+        if !std.f64.is_finite(f.lo)
+            || !std.f64.is_finite(f.hi)
+            || !std.f64.is_finite(f.weight)
+            || f.weight <= 0.0
+            || f.hi < f.lo
+        {
+            continue
+        }
+        let ov_lo = std.f64.max(f.lo, cut_lo)
+        let ov_hi = std.f64.min(f.hi, cut_hi)
+        if ov_hi >= ov_lo {
+            let span = f.hi - f.lo
+            if span <= 0.0 {
+                captured = captured + f.weight
+            } else {
+                captured = captured + f.weight * ((ov_hi - ov_lo) / span)
+            }
+        }
+    }
+    captured
+}
+
+pub fn select_best_cutaway_plane(
+    features: Vec<CutawayFeature1D>,
+    planes: Vec<f64>,
+    removed_ratios: Vec<f64>,
+    penalty: f64,
+) -> CutawayPlaneResult {
+    let total = cutaway_total_info(features)
+    let count = planes.len()
+    if removed_ratios.len() < count {
+        count = removed_ratios.len()
+    }
+    if count == 0 {
+        return CutawayPlaneResult {
+            plane_pos: 0.0,
+            info_captured: 0.0,
+            total_info: total,
+            removed_area_ratio: 0.0,
+            score: 0.0,
+        }
+    }
+    let best_pos = planes[0]
+    let best_ratio = removed_ratios[0]
+    let best_info = cutaway_plane_info(features, best_pos)
+    let best_score = cutaway_objective(best_info, total, best_ratio, penalty)
+    for i in 1..count {
+        let pos = planes[i]
+        let ratio = removed_ratios[i]
+        let info = cutaway_plane_info(features, pos)
+        let score = cutaway_objective(info, total, ratio, penalty)
+        if score > best_score {
+            best_pos = pos
+            best_ratio = ratio
+            best_info = info
+            best_score = score
+        }
+    }
+    CutawayPlaneResult {
+        plane_pos: best_pos,
+        info_captured: best_info,
+        total_info: total,
+        removed_area_ratio: best_ratio,
+        score: best_score,
+    }
+}

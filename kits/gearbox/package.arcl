@@ -1,0 +1,9 @@
+arcl 0.1.0
+
+package {
+    name: "gearbox-kit"
+    version: "0.1.0"
+    grants: []
+    deps: ["std"]
+    description: "Worm and helical gear reducer built from a duty and the choices of its designer, with the approved golden"
+}

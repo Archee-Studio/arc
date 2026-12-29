@@ -1,0 +1,189 @@
+namespace arc_cam_blood
+
+priv fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let d = a - b
+    let ad = if d < 0.0 { -d } else { d }
+    ad <= tol
+}
+
+test "blood 0 solves inconel 718 and al 7075 cutting params and rejects invalid" {
+    let inconel = MaterialSpec {
+        kc_n_mm2: 2800.0,
+        max_power_kw: 18.5,
+        efficiency: 0.82,
+    }
+    let facemill = tool_new(1, .Endmill, 50.0, 5, 12.0, 8000.0, 38.0, 0.06)?
+    let p = solve_cutting_params(facemill, 1.25, 32.0, inconel)?
+    let expected_rpm = 38000.0 / (3.14159265358979323846 * 50.0)
+    assert approx_eq(p.spindle_rpm, expected_rpm, 1e-4)
+    assert !p.clamped_to_max_rpm
+    assert p.feed_mm_min > 70.0
+    assert p.cutting_power_kw > 0.0 && p.cutting_power_kw <= 18.5
+
+    let al7075 = MaterialSpec {
+        kc_n_mm2: 750.0,
+        max_power_kw: 22.0,
+        efficiency: 0.88,
+    }
+    let endmill = tool_new(4, .Endmill, 10.0, 3, 30.0, 8000.0, 320.0, 0.08)?
+    let p_al = solve_cutting_params(endmill, 4.0, 6.0, al7075)?
+    assert p_al.clamped_to_max_rpm
+    assert approx_eq(p_al.spindle_rpm, 8000.0, 1e-6)
+
+    let zero_d = try tool_new(1, .Endmill, 0.0, 4, 20.0, 10000.0, 40.0, 0.05)
+    assert zero_d.is_err()
+
+    let over_ap = try solve_cutting_params(facemill, 20.0, 10.0, inconel)
+    assert over_ap.is_err()
+
+    let low_power = MaterialSpec {
+        kc_n_mm2: 2800.0,
+        max_power_kw: 0.05,
+        efficiency: 0.82,
+    }
+    let too_hungry = try solve_cutting_params(facemill, 1.25, 32.0, low_power)
+    assert too_hungry.is_err()
+}
+
+test "blood 0 plans turbopump flange facing and 12 bolt m8 circle with deterministic gcode" {
+    let stock = stock_from_part(
+        Vec3 { x: -80.0, y: -80.0, z: 0.0 },
+        Vec3 { x: 80.0, y: 80.0, z: 24.0 },
+        4.0,
+        2.5,
+        0.0,
+    )?
+    let inconel = MaterialSpec {
+        kc_n_mm2: 2800.0,
+        max_power_kw: 18.5,
+        efficiency: 0.82,
+    }
+    let facemill = tool_new(1, .Endmill, 50.0, 5, 12.0, 8000.0, 38.0, 0.06)?
+    let drill = tool_new(3, .Drill, 6.8, 2, 40.0, 6000.0, 24.0, 0.08)?
+    let face_p = solve_cutting_params(facemill, 1.25, 32.0, inconel)?
+    let drill_p = solve_cutting_params(drill, 24.0, 6.8, inconel)?
+    let safe_z = stock.stock_bounds.max.z + 15.0
+
+    let face_op = plan_face_milling("FLANGE_FACE_IN718", stock, facemill, face_p, 32.0, 1.25, safe_z, 4.0)?
+    let drill_op = plan_bolt_circle_drilling(
+        "FLANGE_12XM8_PCD130",
+        0.0,
+        0.0,
+        130.0,
+        12,
+        stock.stock_bounds.max.z + 2.0,
+        2.0,
+        4.0,
+        safe_z,
+        drill,
+        drill_p,
+    )?
+    assert drill_op.moves.len() == 12
+
+    let ops = Vec.new<Operation>()
+    ops.push(face_op)
+    ops.push(drill_op)
+    let tp = Toolpath {
+        program_name: "TURBOPUMP_FLANGE",
+        version: "0.1.0",
+        safe_z,
+        operations: ops,
+    }
+
+    let checked = verify_rapid_clearance(tp, stock, 3.4, 40.0, 0.05)?
+    assert checked >= 20
+
+    let g1 = emit_gcode(tp)?
+    let g2 = emit_gcode(tp)?
+    assert g1.digest == g2.digest
+    assert g1.gcode == g2.gcode
+    assert g1.gcode.contains("G21 G90 G17")
+    assert g1.gcode.contains("T01 M06")
+    assert g1.gcode.contains("T03 M06")
+    assert g1.gcode.contains("G83 ")
+    assert g1.gcode.contains("G80")
+    assert g1.gcode.contains("M05")
+    assert g1.gcode.contains("M30")
+}
+
+test "blood 0 rejects rapid collision through part and excessive flute depth" {
+    let stock = stock_from_part(
+        Vec3 { x: -50.0, y: -50.0, z: 0.0 },
+        Vec3 { x: 50.0, y: 50.0, z: 30.0 },
+        2.0,
+        2.0,
+        0.0,
+    )?
+    let safe_z = stock.stock_bounds.max.z + 10.0
+    let bad_moves = Vec.new<Move>()
+    bad_moves.push(Move {
+        kind: .Rapid,
+        to: Vec3 { x: -70.0, y: 0.0, z: 12.0 },
+        i: 0.0,
+        j: 0.0,
+        r_plane_z: 0.0,
+        peck_depth_mm: 0.0,
+        feed_mm_min: 0.0,
+    })
+    bad_moves.push(Move {
+        kind: .Rapid,
+        to: Vec3 { x: 70.0, y: 0.0, z: 12.0 },
+        i: 0.0,
+        j: 0.0,
+        r_plane_z: 0.0,
+        peck_depth_mm: 0.0,
+        feed_mm_min: 0.0,
+    })
+    let ops = Vec.new<Operation>()
+    ops.push(Operation {
+        name: "UNSAFE_RAPID",
+        tool_number: 1,
+        spindle_rpm: 2400.0,
+        safe_z,
+        moves: bad_moves,
+    })
+    let tp = Toolpath {
+        program_name: "BAD_RAPID",
+        version: "0.1.0",
+        safe_z,
+        operations: ops,
+    }
+    let res = try verify_rapid_clearance(tp, stock, 8.0, 40.0, 0.05)
+    assert res.is_err()
+
+    let deep_moves = Vec.new<Move>()
+    deep_moves.push(Move {
+        kind: .Rapid,
+        to: Vec3 { x: -70.0, y: 0.0, z: safe_z },
+        i: 0.0,
+        j: 0.0,
+        r_plane_z: 0.0,
+        peck_depth_mm: 0.0,
+        feed_mm_min: 0.0,
+    })
+    deep_moves.push(Move {
+        kind: .Linear,
+        to: Vec3 { x: -70.0, y: 0.0, z: 5.0 },
+        i: 0.0,
+        j: 0.0,
+        r_plane_z: 0.0,
+        peck_depth_mm: 0.0,
+        feed_mm_min: 200.0,
+    })
+    let deep_ops = Vec.new<Operation>()
+    deep_ops.push(Operation {
+        name: "TOO_DEEP",
+        tool_number: 1,
+        spindle_rpm: 2400.0,
+        safe_z,
+        moves: deep_moves,
+    })
+    let deep_tp = Toolpath {
+        program_name: "OVERDEPTH",
+        version: "0.1.0",
+        safe_z,
+        operations: deep_ops,
+    }
+    let deep_res = try verify_rapid_clearance(deep_tp, stock, 8.0, 15.0, 0.05)
+    assert deep_res.is_err()
+}

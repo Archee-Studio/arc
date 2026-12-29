@@ -1,0 +1,48 @@
+arcl 0.1.0
+
+pub trait NormStandard {
+    body: Text,
+    code: Text,
+    edition: Text,
+    fn clause(id: Text) -> NormRef
+}
+
+pub trait DrawingCode {
+    standard_id: Text,
+    projection: Text,
+    unit_system: Text,
+    general_tol_class: Text,
+    default_line_mm: Length,
+    fn format_call(feature: Text, value: Text) -> Text
+}
+
+pub trait SafetyCode {
+    code_id: Text,
+    yield_factor: Ratio,
+    burst_factor: Ratio,
+    proof_factor: Ratio,
+    fatigue_cycles: Count,
+    fn margin_ok(stress: Stress, allowable: Stress) -> Bool
+}
+
+pub layer DefaultDrawingCode: DrawingCode {
+    standard_id = "ISO 128-30:2001"
+    projection = "FirstAngle"
+    unit_system = "SI"
+    general_tol_class = "ISO 2768-mK"
+    default_line_mm = 0.35 mm
+    fn format_call(feature: Text, value: Text) -> Text {
+        "${feature} ${value}"
+    }
+}
+
+pub layer DefaultSafetyCode: SafetyCode {
+    code_id = "General Industrial"
+    yield_factor = 1.25
+    burst_factor = 1.5
+    proof_factor = 1.2
+    fatigue_cycles = 1000000
+    fn margin_ok(stress: Stress, allowable: Stress) -> Bool {
+        stress > 0 Pa && allowable >= stress * yield_factor
+    }
+}

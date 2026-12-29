@@ -1,0 +1,248 @@
+arcl 0.1.0
+
+use std.mcad.shape.{extrude, tube}
+
+use std.paper.sheet.{Cad}
+
+use std.core.ports.{AxialLoad, PortDirection}
+
+pub enum WasherSize {
+    M3
+    M4
+    M5
+    M6
+    M8
+    M10
+    M12
+    M14
+    M16
+    M18
+    M20
+    M22
+    M24
+    M27
+    M30
+    M33
+    M36
+}
+
+pub port WasherFace {
+    direction: PortDirection = .Bidirectional
+    clamp_force: Force = 0 N
+    inner_d: Length = 10.5 mm
+    outer_d: Length = 20.0 mm
+    thickness: Length = 2.0 mm
+}
+
+pub fn washer_bolt_dia(size: WasherSize) -> Length ensures result >= 3 mm && result <= 36 mm { match size {
+    .M3 => 3 mm
+    .M4 => 4 mm
+    .M5 => 5 mm
+    .M6 => 6 mm
+    .M8 => 8 mm
+    .M10 => 10 mm
+    .M12 => 12 mm
+    .M14 => 14 mm
+    .M16 => 16 mm
+    .M18 => 18 mm
+    .M20 => 20 mm
+    .M22 => 22 mm
+    .M24 => 24 mm
+    .M27 => 27 mm
+    .M30 => 30 mm
+    .M33 => 33 mm
+    .M36 => 36 mm
+} }
+
+pub fn plain_washer_id(size: WasherSize) -> Length ensures result >= 3.2 mm && result <= 37.0 mm { match size {
+    .M3 => 3.2 mm
+    .M4 => 4.3 mm
+    .M5 => 5.3 mm
+    .M6 => 6.4 mm
+    .M8 => 8.4 mm
+    .M10 => 10.5 mm
+    .M12 => 13.0 mm
+    .M14 => 15.0 mm
+    .M16 => 17.0 mm
+    .M18 => 19.0 mm
+    .M20 => 21.0 mm
+    .M22 => 23.0 mm
+    .M24 => 25.0 mm
+    .M27 => 28.0 mm
+    .M30 => 31.0 mm
+    .M33 => 34.0 mm
+    .M36 => 37.0 mm
+} }
+
+pub fn plain_washer_od(size: WasherSize) -> Length ensures result >= 7.0 mm && result <= 66.0 mm { match size {
+    .M3 => 7.0 mm
+    .M4 => 9.0 mm
+    .M5 => 10.0 mm
+    .M6 => 12.0 mm
+    .M8 => 16.0 mm
+    .M10 => 20.0 mm
+    .M12 => 24.0 mm
+    .M14 => 28.0 mm
+    .M16 => 30.0 mm
+    .M18 => 34.0 mm
+    .M20 => 37.0 mm
+    .M22 => 39.0 mm
+    .M24 => 44.0 mm
+    .M27 => 50.0 mm
+    .M30 => 56.0 mm
+    .M33 => 60.0 mm
+    .M36 => 66.0 mm
+} }
+
+pub fn plain_washer_thick(size: WasherSize) -> Length ensures result >= 0.5 mm && result <= 5.0 mm { match size {
+    .M3 => 0.5 mm
+    .M4 => 0.8 mm
+    .M5 => 1.0 mm
+    .M6 => 1.6 mm
+    .M8 => 1.6 mm
+    .M10 => 2.0 mm
+    .M12 => 2.5 mm
+    .M14 => 2.5 mm
+    .M16 => 3.0 mm
+    .M18 => 3.0 mm
+    .M20 => 3.0 mm
+    .M22 => 3.0 mm
+    .M24 => 4.0 mm
+    .M27 => 4.0 mm
+    .M30 => 4.0 mm
+    .M33 => 5.0 mm
+    .M36 => 5.0 mm
+} }
+
+pub fn spring_washer_id(size: WasherSize) -> Length ensures result >= 3.1 mm && result <= 36.5 mm { match size {
+    .M3 => 3.1 mm
+    .M4 => 4.1 mm
+    .M5 => 5.1 mm
+    .M6 => 6.1 mm
+    .M8 => 8.1 mm
+    .M10 => 10.2 mm
+    .M12 => 12.2 mm
+    .M14 => 14.2 mm
+    .M16 => 16.2 mm
+    .M18 => 18.2 mm
+    .M20 => 20.2 mm
+    .M22 => 22.5 mm
+    .M24 => 24.5 mm
+    .M27 => 27.5 mm
+    .M30 => 30.5 mm
+    .M33 => 33.5 mm
+    .M36 => 36.5 mm
+} }
+
+pub fn spring_washer_od(size: WasherSize) -> Length ensures result >= 6.2 mm && result <= 58.2 mm { match size {
+    .M3 => 6.2 mm
+    .M4 => 7.6 mm
+    .M5 => 9.2 mm
+    .M6 => 11.8 mm
+    .M8 => 14.8 mm
+    .M10 => 18.1 mm
+    .M12 => 21.1 mm
+    .M14 => 24.1 mm
+    .M16 => 27.4 mm
+    .M18 => 29.4 mm
+    .M20 => 33.6 mm
+    .M22 => 35.9 mm
+    .M24 => 40.0 mm
+    .M27 => 43.0 mm
+    .M30 => 48.2 mm
+    .M33 => 55.2 mm
+    .M36 => 58.2 mm
+} }
+
+pub fn spring_washer_thick(size: WasherSize) -> Length ensures result >= 0.8 mm && result <= 6.0 mm { match size {
+    .M3 => 0.8 mm
+    .M4 => 0.9 mm
+    .M5 => 1.2 mm
+    .M6 => 1.6 mm
+    .M8 => 2.0 mm
+    .M10 => 2.2 mm
+    .M12 => 2.5 mm
+    .M14 => 3.0 mm
+    .M16 => 3.5 mm
+    .M18 => 3.5 mm
+    .M20 => 4.0 mm
+    .M22 => 4.0 mm
+    .M24 => 5.0 mm
+    .M27 => 5.0 mm
+    .M30 => 6.0 mm
+    .M33 => 6.0 mm
+    .M36 => 6.0 mm
+} }
+
+pub fn spring_washer_split_angle() -> Angle { 60 deg }
+
+pub fn washer_bearing_area(inner_d: Length, outer_d: Length) -> Area requires inner_d > 0 mm && outer_d > inner_d, "outer diameter must exceed inner diameter" ensures result > 0 mm^2 { 0.25 * pi * (outer_d ^ 2 - inner_d ^ 2) }
+
+pub fn washer_radial_width(inner_d: Length, outer_d: Length) -> Length requires inner_d > 0 mm && outer_d > inner_d, "outer diameter must exceed inner diameter" ensures result > 0 mm { 0.5 * (outer_d - inner_d) }
+
+pub fn washer_bearing_pressure(clamp_force: Force, inner_d: Length, outer_d: Length) -> Stress requires clamp_force >= 0 N, "clamp force must be non-negative" requires inner_d > 0 mm && outer_d > inner_d, "outer diameter must exceed inner diameter" ensures result >= 0 MPa { clamp_force / washer_bearing_area(inner_d, outer_d) }
+
+pub part PlainWasher(size: WasherSize = .M10 per "ISO 7089:2000#4", clamp_force: Force = 22 kN given "joint clamping load", allow_bearing: Stress = 300 MPa per "ISO 7089:2000#4") requires clamp_force >= 0 N, "clamp force must be non-negative" {
+    let d_bolt: Length = washer_bolt_dia(size)
+    let id: Length = plain_washer_id(size)
+    let od: Length = plain_washer_od(size)
+    let thick: Length = plain_washer_thick(size)
+    let ring_w: Length = washer_radial_width(id, od)
+    let area_b: Area = washer_bearing_area(id, od)
+    let pressure: Stress = washer_bearing_pressure(clamp_force, id, od)
+    port axial: AxialLoad(clamp_force, 0 m/s, 0 m, 0 Nm, area_b)
+    port seat: WasherFace(.Bidirectional, clamp_force, id, od, thick)
+    invariant id > d_bolt && od > id per "ISO 7089:2000#4", "ISO 7089 clearance bore exceeds nominal bolt diameter"
+    invariant ring_w >= 1.5 mm && thick >= 0.5 mm per "ISO 7089:2000#4", "plain washer radial ring and thickness valid"
+    invariant pressure <= allow_bearing per "ISO 7089:2000#4", "plain washer bearing pressure stays within substrate limit"
+}
+
+pub part SpringWasher(size: WasherSize = .M10 per "DIN 127:1987#4", split_angle: Angle = 60 deg per "DIN 127:1987#4", clamp_force: Force = 18 kN given "joint clamping load", allow_bearing: Stress = 350 MPa per "ISO 7089:2000#4") requires clamp_force >= 0 N, "clamp force must be non-negative" {
+    let d_bolt: Length = washer_bolt_dia(size)
+    let id: Length = spring_washer_id(size)
+    let od: Length = spring_washer_od(size)
+    let thick: Length = spring_washer_thick(size)
+    let ring_w: Length = washer_radial_width(id, od)
+    let area_b: Area = washer_bearing_area(id, od)
+    let pressure: Stress = washer_bearing_pressure(clamp_force, id, od)
+    port axial: AxialLoad(clamp_force, 0 m/s, 0 m, 0 Nm, area_b)
+    port seat: WasherFace(.Bidirectional, clamp_force, id, od, thick)
+    invariant id > d_bolt && od > id per "DIN 127:1987#4", "DIN 127 bore clears bolt shank"
+    invariant split_angle == spring_washer_split_angle() per "DIN 127:1987#4", "helical lock washer split cut angle is 60 deg"
+    invariant ring_w >= 1.5 mm per "DIN 127:1987#4", "spring washer radial ring width valid"
+    invariant pressure <= allow_bearing per "ISO 7089:2000#4", "spring washer contact stress stays within limit"
+}
+
+pub invariant plain_washer_clears_bolt(size: WasherSize) per "ISO 7089:2000#4" { plain_washer_id(size) > washer_bolt_dia(size) && plain_washer_od(size) > plain_washer_id(size) }
+
+pub invariant spring_washer_clears_bolt(size: WasherSize) per "DIN 127:1987#4" { spring_washer_id(size) > washer_bolt_dia(size) && spring_washer_od(size) > spring_washer_id(size) }
+
+pub prop plain_washer_exceeds_spring_od(size: WasherSize) per "ISO 7089:2000#4" { plain_washer_od(size) > spring_washer_od(size) }
+
+test "M10 ISO 7089 plain and DIN 127 spring washers" {
+    let pw = PlainWasher(size: .M10, clamp_force: 22 kN, allow_bearing: 300 MPa)
+    let sw = SpringWasher(size: .M10, split_angle: 60 deg, clamp_force: 18 kN, allow_bearing: 350 MPa)
+    invariant plain_washer_id(pw.size) == 10.5 mm && plain_washer_od(pw.size) == 20.0 mm, "ISO 7089 M10 dimensions exact"
+    invariant spring_washer_id(sw.size) == 10.2 mm && spring_washer_split_angle() == 60 deg, "DIN 127 M10 bore and split angle exact"
+}
+
+/// A split spring lock washer in the DIN 127 form.
+pub part spring_washer(size: WasherSize, standard: Text = "DIN 127") {
+    about = "a split spring lock washer; standard is DIN 127 (form B, M3 to M36)"
+    invariant standard == "DIN 127", "the standard of a spring washer is DIN 127"
+    name = "Spring washer ${size}"
+    code = "${size}"
+    d = spring_washer_od(size) per "DIN 127:1987#4"
+    bore = spring_washer_id(size) per "DIN 127:1987#4"
+    thick = spring_washer_thick(size) per "DIN 127:1987#4"
+    cad = Cad { whole: true }
+    let lean = thick / 2 + 0.1 mm
+    let rise = lean
+    let half = 0.2 * thick
+    ring = tube(d: d, bore: bore, length: thick, cad: Cad { split: true })
+    split = cut(extrude(cad: Cad { dims: false }, outline: [[-lean, -rise - half], [lean, rise - half], [lean, rise + half], [-lean, half - rise]], length: (d - bore) / 2 + min(bore / 4, 1 mm)))
+    join split in ring.side {
+        at = thick / 2
+        around = 135 deg
+    }
+}

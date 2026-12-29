@@ -1,0 +1,92 @@
+arcl 0.1.0
+
+use std.core.ports.{PortDirection, Rail, Rotational, ThermalFace}
+
+use std.robotics.actuators.bldc.{bldc_copper_loss, bldc_winding_temp}
+
+use std.robotics.safety.{BodyRegion, cobot_effective_mass, cobot_impact_force, cobot_max_force_quasi, cobot_max_force_transient, cobot_safe_speed_limit}
+
+pub enum ActuatorClass {
+    QddPlanetary
+    CollaborativeHarmonic
+    IndustrialCycloidal
+    DirectDrive
+}
+
+pub enum EncoderKind {
+    Magnetic14Bit
+    Magnetic19Bit
+    Optical20Bit
+    DualAbsolute
+}
+
+pub port JointActuatorPort {
+    direction: PortDirection = .Bidirectional
+    torque_out: Torque = 0 Nm
+    omega_out: AngularVelocity = 0 rad/s
+    ratio: Ratio = 9
+    reflected_inertia: Inertia = 0.01 kg * m2
+}
+
+pub fn encoder_bits(enc: EncoderKind) -> Count ensures result >= 14 && result <= 22 { match enc {
+    .Magnetic14Bit => 14
+    .Magnetic19Bit => 19
+    .Optical20Bit => 20
+    .DualAbsolute => 22
+} }
+
+pub fn encoder_resolution_deg(enc: EncoderKind) -> Angle ensures result > 0 deg && result < 0.03 deg { match enc {
+    .Magnetic14Bit => 0.02197 deg
+    .Magnetic19Bit => 0.000687 deg
+    .Optical20Bit => 0.000343 deg
+    .DualAbsolute => 0.000086 deg
+} }
+
+pub fn actuator_reflected_inertia(j_motor: Inertia, ratio: Ratio) -> Inertia requires j_motor >= 0 kg * m2 && ratio >= 1, "non-negative inertia and reduction ratio >= 1" ensures result >= j_motor { j_motor * (ratio ^ 2) }
+
+pub fn actuator_inertia_mismatch(j_load: Inertia, j_motor: Inertia, ratio: Ratio) -> Ratio requires j_load >= 0 kg * m2 && j_motor > 0 kg * m2 && ratio >= 1, "valid inertia mismatch inputs" ensures result >= 0 { j_load / actuator_reflected_inertia(j_motor, ratio) }
+
+pub fn actuator_output_torque(i_phase: Current, kt_nm_per_a: Ratio, ratio: Ratio, eff: Ratio) -> Torque requires i_phase >= 0 A && kt_nm_per_a > 0 && ratio >= 1 && eff > 0 && eff <= 1, "valid actuator torque inputs" ensures result >= 0 Nm { kt_nm_per_a * (i_phase / (1 A)) * ratio * eff * (1 Nm) }
+
+pub fn actuator_output_speed(omega_motor: AngularVelocity, ratio: Ratio) -> AngularVelocity requires omega_motor >= 0 rad/s && ratio >= 1, "valid actuator speed inputs" ensures result >= 0 rad/s { omega_motor / ratio }
+
+pub fn actuator_backdrive_torque(friction_in: Torque, ratio: Ratio, eff_back: Ratio) -> Torque requires friction_in >= 0 Nm && ratio >= 1 && eff_back > 0 && eff_back <= 1, "valid backdrive inputs" ensures result >= 0 Nm { friction_in * ratio / eff_back }
+
+pub fn actuator_copper_loss(i_phase: Current, rm: Resistance) -> Power requires i_phase >= 0 A && rm > 0 Ohm, "valid copper loss inputs" ensures result >= 0 W { bldc_copper_loss(i_phase, rm) }
+
+pub fn actuator_winding_temp(t_ambient: Temperature, power_loss: Power, r_th_k_per_w: Ratio) -> Temperature requires power_loss >= 0 W && r_th_k_per_w > 0, "valid thermal inputs" { bldc_winding_temp(t_ambient, power_loss, r_th_k_per_w) }
+
+/// Robotic joint actuator combining drivetrain mechanics, motor thermal limits, and ISO/TS 15066 collaborative contact limits.
+pub part JointActuator(kind: ActuatorClass = .QddPlanetary given "joint actuator architecture", encoder: EncoderKind = .Magnetic19Bit given "joint position feedback encoder", region: BodyRegion = .Chest per "ISO/TS 15066:2016#Table-A.2", ratio: Ratio = 9.0 given "gearbox reduction ratio", gear_eff: Ratio = 0.92 given "forward gearbox efficiency", eff_back: Ratio = 0.85 given "backdrive gearbox efficiency", kt_nm_per_a: Ratio = 0.16 given "motor torque constant in Nm/A", rm: Resistance = 0.18 Ohm given "winding resistance", v_bus: Voltage = 48 V given "DC bus voltage", i_phase: Current = 14 A given "operating phase current", omega_motor: AngularVelocity = 900 rpm given "motor rotor speed", j_motor: Inertia = 0.00018 kg * m2 given "motor rotor inertia", j_load: Inertia = 0.12 kg * m2 given "output link inertia", friction_in: Torque = 0.03 Nm given "motor-side Coulomb friction", max_backdrive_torque: Torque = 2.0 Nm given "backdrivability threshold", r_th_k_per_w: Ratio = 1.1 given "actuator thermal resistance in K/W", t_ambient: Temperature = 30 degC given "ambient operating temperature", t_winding_max: Temperature = 120 degC given "maximum allowable winding temperature", m_robot_seg: Mass = 6.5 kg given "moving robot segment mass", m_payload: Mass = 2.0 kg given "carried payload mass", m_body: Mass = 40.0 kg given "effective human body-region mass", link_len: Length = 0.35 m given "distal link radius to contact point") requires ratio >= 1 && gear_eff > 0 && gear_eff <= 1 && eff_back > 0 && eff_back <= 1 && j_motor > 0 kg * m2, "valid actuator parameters" {
+    let j_refl: Inertia = actuator_reflected_inertia(j_motor, ratio)
+    let mismatch: Ratio = actuator_inertia_mismatch(j_load, j_motor, ratio)
+    let t_out: Torque = actuator_output_torque(i_phase, kt_nm_per_a, ratio, gear_eff)
+    let omega_out: AngularVelocity = actuator_output_speed(omega_motor, ratio)
+    let t_bd: Torque = actuator_backdrive_torque(friction_in, ratio, eff_back)
+    let p_cu: Power = actuator_copper_loss(i_phase, rm)
+    let t_wind: Temperature = actuator_winding_temp(t_ambient, p_cu, r_th_k_per_w)
+    let m_eff: Mass = cobot_effective_mass(m_robot_seg, m_payload)
+    let v_lim: Velocity = cobot_safe_speed_limit(region, m_eff, m_body)
+    let v_tip: Velocity = omega_out * link_len / (1 rad)
+    let f_impact: Force = cobot_impact_force(v_tip, region, m_eff, m_body)
+    let f_trans_max: Force = cobot_max_force_transient(region)
+    port joint: JointActuatorPort(.Bidirectional, t_out, omega_out, ratio, j_refl)
+    port shaft: Rotational(t_out, omega_out, 22 mm)
+    port bus: Rail(v_bus, i_phase, rm, 0.02)
+    port thermal: ThermalFace(t_wind, 0 W/m2, p_cu, 3200 mm2, 0.85)
+    invariant t_wind <= t_winding_max, "actuator thermal budget safe"
+    invariant encoder_resolution_deg(encoder) <= 0.025 deg, "joint encoder resolution within positioning budget"
+    invariant mismatch <= 20.0, "load-to-reflected inertia mismatch controllable"
+    invariant kind != .QddPlanetary || (ratio <= 12 && t_bd <= max_backdrive_torque), "QDD actuator stays low-ratio and backdrivable"
+    invariant v_tip <= v_lim && f_impact <= f_trans_max per "ISO/TS 15066:2016#5.5.4", "ISO/TS 15066 transient contact force and speed safe"
+}
+
+pub prop actuator_reflected_inertia_sq(j: Inertia in 0.0001 kg * m2..0.001 kg * m2) { actuator_reflected_inertia(j, 10) == 100 * j }
+
+test "QDD actuator reflected inertia, backdrivability, and ISO 15066 envelope" {
+    let a = JointActuator(kind: .QddPlanetary, encoder: .Magnetic19Bit, region: .Chest, ratio: 9.0, gear_eff: 0.92, eff_back: 0.85, kt_nm_per_a: 0.16, rm: 0.18 Ohm, v_bus: 48 V, i_phase: 14 A, omega_motor: 900 rpm, j_motor: 0.00018 kg * m2, j_load: 0.12 kg * m2, friction_in: 0.03 Nm, max_backdrive_torque: 2.0 Nm, r_th_k_per_w: 1.1, t_ambient: 30 degC, t_winding_max: 120 degC, m_robot_seg: 6.5 kg, m_payload: 2.0 kg, m_body: 40.0 kg, link_len: 0.35 m)
+    invariant actuator_reflected_inertia(0.0002 kg * m2, 10) == 0.02 kg * m2, "reflected inertia equals J_m * N^2"
+    invariant actuator_output_speed(900 rpm, 9) == 100 rpm, "9:1 reduces 900 rpm to 100 rpm"
+    invariant cobot_max_force_quasi(.SkullForehead) == 130 N && cobot_max_force_quasi(.Abdomen) == 110 N, "ISO/TS 15066 table values exact"
+    invariant a.ratio == 9.0 && cobot_effective_mass(6.5 kg, 2.0 kg) == 5.25 kg, "effective mass exact"
+}

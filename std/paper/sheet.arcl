@@ -1,0 +1,57 @@
+arcl 0.1.0
+
+/// How a part is drawn: its sheet, views, sizes, marks, notes and tables.
+pub part Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", views: List<Text> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, title: Title = Title {}, tables: List<Table> = [], notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Bool = false, mend: Bool = true, circles: List<Length> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false) {
+}
+
+/// A thread shown on a round face.
+pub part Thread(size: Text = "", pitch: Length = 0 mm) {
+}
+
+/// The limit deviations or the fit of the named sizes.
+pub part Tolerances(d: List<Length> = [], length: List<Length> = [], width: List<Length> = [], height: List<Length> = []) {
+}
+
+/// The look of the sheet: decimal comma, hatch angles and row pitch.
+pub part Style(comma: Bool = false, hatch: List<Length> = [], pitch: Length = 0 mm) {
+}
+
+/// The title block.
+pub part Title(project: Text = "", name: Text = "", number: Text = "", drawn: Text = "", guided: Text = "", organisation: Text = "", quantity: Count = 1, page: Count = 1, pages: Count = 1) {
+}
+
+/// A table on the sheet.
+pub part Table(place: Text, title: Text = "", widths: List<Length> = [], row: Length = 7 mm, rows: List<Row> = []) {
+}
+
+/// One line of a table.
+pub part Row(name: Text, sign: Text = "", value: Text = "") {
+}
+
+/// A size shown on a view.
+pub part Dim(diameter: Text = "", kind: Text = "", form: Text = "", side: Text = "", view: Text = "") {
+}
+
+/// A datum, a form tolerance or a surface finish on a face.
+pub part Mark(datum: Text = "", tolerance: Text = "", value: Length = 0 mm, to: Text = "", ra: Ratio = 0, machined: Bool = false, face: Text = "", faces: List<Text> = [], side: Text = "", view: Text = "") {
+}
+
+/// A detail view.
+pub part Detail(of: Text, view: Text, r: Length, scale: Ratio = 1, boundary: Text = "") {
+}
+
+/// A part cut open on one view.
+pub part Open(of: Text = "", mode: Text = "", view: Text = "", at: List<Length> = [], slice: List<Text> = [], outline: List<List<Length>> = [], exclude: List<Text> = []) {
+}
+
+/// The liquid or gas shown inside a part.
+pub part Medium(of: Text = "", kind: Text = "", mode: Text = "", low: Length = 0 mm, high: Length = 0 mm, views: List<Text> = []) {
+}
+
+/// A part drawn on a sheet of its own.
+pub part SheetOf(of: Text, accuracy: Text = "") {
+}
+
+/// A view cut along several planes.
+pub part Split(split: List<Text> = []) {
+}

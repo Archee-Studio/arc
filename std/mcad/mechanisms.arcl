@@ -1,0 +1,140 @@
+arcl 0.1.0
+
+use std.core.ports.Rotational
+
+/// Grashof mobility class for a planar four-bar linkage.
+pub enum GrashofClass {
+    CrankRocker
+    DoubleCrank
+    DoubleRocker
+    ChangePoint
+    NonGrashof
+}
+
+/// Friction pad pressure model for annular disk brakes.
+pub enum FrictionPadModel {
+    UniformWear
+    UniformPressure
+}
+
+/// Follower motion law for a radial disk cam.
+pub enum CamMotionProfile {
+    Harmonic
+    Cycloidal
+    Parabolic
+}
+
+/// Checks four-bar closure: l < s + p + q with positive links.
+pub fn linkage_closes(g: Length, a: Length, b: Length, c: Length) -> Bool {
+    let s: Length = min(min(g, a), min(b, c))
+    let l: Length = max(max(g, a), max(b, c))
+    g > 0 mm && a > 0 mm && b > 0 mm && c > 0 mm && l < (g + a + b + c) - l && s > 0 mm
+}
+
+/// Checks Grashof's condition s + l <= p + q.
+pub fn is_grashof(g: Length, a: Length, b: Length, c: Length) -> Bool {
+    let s: Length = min(min(g, a), min(b, c))
+    let l: Length = max(max(g, a), max(b, c))
+    2 * (s + l) <= g + a + b + c
+}
+
+/// Classifies a four-bar linkage under Grashof's law.
+pub fn classify_four_bar(ground: Length, crank: Length, coupler: Length, rocker: Length) -> GrashofClass {
+    let s: Length = min(min(ground, crank), min(coupler, rocker))
+    let l: Length = max(max(ground, crank), max(coupler, rocker))
+    let sl2: Length = 2 * (s + l)
+    let total: Length = ground + crank + coupler + rocker
+    if sl2 > total { .NonGrashof } else if sl2 == total { .ChangePoint } else if ground == s { .DoubleCrank } else if coupler == s { .DoubleRocker } else { .CrankRocker }
+}
+
+/// Planar four-bar linkage verified for closure and Grashof mobility s + l <= p + q.
+pub part FourBarLinkage(ground: Length = 120 mm, crank: Length = 40 mm, coupler: Length = 100 mm, rocker: Length = 80 mm) {
+    let s: Length = min(min(ground, crank), min(coupler, rocker))
+    let l: Length = max(max(ground, crank), max(coupler, rocker))
+    let margin: Length = (ground + crank + coupler + rocker) - 2 * (s + l)
+    mobility: GrashofClass = classify_four_bar(ground, crank, coupler, rocker)
+    invariant s > 0 mm && l >= s && linkage_closes(ground, crank, coupler, rocker) && is_grashof(ground, crank, coupler, rocker) && margin >= 0 mm, "Grashof satisfied"
+    invariant mobility != .NonGrashof, "valid mobility"
+}
+
+/// Effective radius of an annular brake pad.
+pub fn brake_effective_radius(r_in: Length, r_out: Length, model: FrictionPadModel) -> Length requires r_in > 0 mm && r_out > r_in, "valid radii" ensures result > r_in && result < r_out {
+    match model {
+        .UniformWear => 0.5 * (r_in + r_out)
+        .UniformPressure => (2 / 3) * (r_out ^ 3 - r_in ^ 3) / (r_out ^ 2 - r_in ^ 2)
+    }
+}
+
+/// Caliper braking torque: 2 * mu * F_n * r_eff / (1 rad).
+pub fn disk_brake_torque(mu: Ratio, f_n: Force, r_eff: Length) -> Torque requires mu > 0 && mu <= 1 && f_n >= 0 N && r_eff > 0 mm, "valid brake" ensures result >= 0 Nm {
+    2 * mu * f_n * r_eff / (1 rad)
+}
+
+/// Rotor stopping energy: 0.5 * J * omega^2 / (1 rad)^2.
+pub fn rotational_stopping_energy(inertia: Inertia, omega: AngularVelocity) -> Energy requires inertia >= 0 kg * m2 && omega >= 0 rad/s, "valid rotor" ensures result >= 0 J {
+    0.5 * inertia * (omega ^ 2) / ((1 rad) ^ 2)
+}
+
+/// Constant-torque stopping time: J * omega / (T_b * (1 rad)^2).
+pub fn disk_brake_stopping_time(inertia: Inertia, omega: AngularVelocity, torque: Torque) -> Time requires inertia >= 0 kg * m2 && omega >= 0 rad/s && torque > 0 Nm, "valid stop" ensures result >= 0 s {
+    inertia * omega / (torque * ((1 rad) ^ 2))
+}
+
+/// Two-sided caliper disk brake with torque, stopping energy, and time checks.
+pub part DiskBrake(model: FrictionPadModel = .UniformWear, r_inner: Length = 100 mm, r_outer: Length = 150 mm, clamp_force: Force = 5000 N, mu: Ratio = 0.4, inertia: Inertia = 0.5 kg * m2, omega_init: AngularVelocity = 100 rad/s, max_stop_energy: Energy = 5000 J, max_stop_time: Time = 0.5 s) requires r_inner > 0 mm && r_outer > r_inner && clamp_force >= 0 N && mu > 0 && mu <= 1 && inertia > 0 kg * m2 && omega_init >= 0 rad/s && max_stop_energy > 0 J && max_stop_time > 0 s, "valid brake" {
+    r_eff: Length = brake_effective_radius(r_inner, r_outer, model)
+    let brake_torque: Torque = disk_brake_torque(mu, clamp_force, r_eff)
+    let stop_energy: Energy = rotational_stopping_energy(inertia, omega_init)
+    let stop_time: Time = disk_brake_stopping_time(inertia, omega_init, brake_torque)
+    stop_angle: Angle = stop_energy / brake_torque
+    port rotor: Rotational(brake_torque, omega_init, 2 * r_inner)
+    invariant r_eff > r_inner && r_eff < r_outer && brake_torque > 0 Nm, "valid radius/torque"
+    invariant stop_energy <= max_stop_energy && stop_time <= max_stop_time && stop_angle >= 0 rad, "stop within limits"
+}
+
+/// Max pressure angle for a zero-offset translating roller follower.
+pub fn cam_max_pressure_angle(profile: CamMotionProfile, lift: Length, base_r: Length, roller_r: Length, rise_ang: Angle) -> Angle requires lift > 0 mm && base_r > 0 mm && roller_r >= 0 mm && rise_ang > 0 deg && rise_ang < 360 deg, "valid cam" ensures result > 0 deg && result < 90 deg {
+    let r_p: Length = base_r + roller_r
+    match profile {
+        .Harmonic => atan((pi * lift * (1 rad)) / (2 * rise_ang * sqrt(r_p * (r_p + lift))))
+        .Cycloidal => atan((2 * lift * (1 rad)) / (rise_ang * (r_p + 0.5 * lift)))
+        .Parabolic => atan((2 * lift * (1 rad)) / (rise_ang * (r_p + 0.5 * lift)))
+    }
+}
+
+/// Checks roller follower pressure angle bound <= 30 deg.
+pub fn cam_pressure_angle_ok(alpha: Angle) -> Bool { alpha >= 0 deg && alpha <= 30 deg }
+
+/// Peak follower velocity during rise: C_v * h * omega / beta.
+pub fn cam_peak_follower_velocity(profile: CamMotionProfile, lift: Length, rise_ang: Angle, omega: AngularVelocity) -> Velocity requires lift > 0 mm && rise_ang > 0 deg && omega >= 0 rad/s, "valid cam" ensures result >= 0 m/s {
+    let c_v: Ratio = match profile {
+        .Harmonic => pi / 2
+        .Cycloidal => 2
+        .Parabolic => 2
+    }
+    c_v * lift * omega / rise_ang
+}
+
+/// Radial disk cam with translating roller follower (pressure angle <= 30 deg).
+pub part CamFollower(profile: CamMotionProfile = .Harmonic, lift: Length = 20 mm, base_radius: Length = 45 mm, roller_radius: Length = 10 mm, rise_angle: Angle = 90 deg, omega: AngularVelocity = 600 rpm) requires lift > 0 mm && base_radius > 0 mm && roller_radius >= 0 mm && rise_angle > 0 deg && rise_angle < 360 deg && omega >= 0 rpm, "valid cam" {
+    prime_radius: Length = base_radius + roller_radius
+    pressure_angle: Angle = cam_max_pressure_angle(profile, lift, base_radius, roller_radius, rise_angle)
+    let peak_vel: Velocity = cam_peak_follower_velocity(profile, lift, rise_angle, omega)
+    invariant prime_radius >= base_radius && peak_vel >= 0 m/s && cam_pressure_angle_ok(pressure_angle), "valid cam and pressure angle <= 30 deg"
+}
+
+test "four-bar Grashof, disk brake, and cam follower" {
+    let fb = FourBarLinkage(ground: 120 mm, crank: 40 mm, coupler: 100 mm, rocker: 80 mm)
+    invariant fb.mobility == .CrankRocker && is_grashof(120 mm, 40 mm, 100 mm, 80 mm), "crank-rocker"
+    invariant classify_four_bar(40 mm, 120 mm, 100 mm, 80 mm) == .DoubleCrank && classify_four_bar(120 mm, 100 mm, 40 mm, 80 mm) == .DoubleRocker, "double crank/rocker"
+    invariant classify_four_bar(120 mm, 40 mm, 100 mm, 60 mm) == .ChangePoint && classify_four_bar(120 mm, 70 mm, 90 mm, 80 mm) == .NonGrashof, "change/non-Grashof"
+    invariant linkage_closes(120 mm, 40 mm, 100 mm, 80 mm) && !linkage_closes(200 mm, 40 mm, 50 mm, 60 mm) && !is_grashof(120 mm, 70 mm, 90 mm, 80 mm), "closure/Grashof"
+    let brk = DiskBrake(model: .UniformWear, r_inner: 100 mm, r_outer: 150 mm, clamp_force: 5000 N, mu: 0.4, inertia: 0.5 kg * m2, omega_init: 100 rad/s, max_stop_energy: 5000 J, max_stop_time: 0.5 s)
+    invariant abs(brk.r_eff - 125 mm) < 0.001 mm && brake_effective_radius(100 mm, 150 mm, .UniformPressure) > brk.r_eff, "pad radii"
+    invariant abs(disk_brake_torque(0.4, 5000 N, 125 mm) - 500 Nm) < 0.001 Nm && abs(rotational_stopping_energy(0.5 kg * m2, 100 rad/s) - 2500 J) < 0.01 J, "torque/energy"
+    invariant abs(disk_brake_stopping_time(0.5 kg * m2, 100 rad/s, 500 Nm) - 0.1 s) < 0.001 s && abs(brk.stop_angle - 5 rad) < 0.001 rad, "stop time/angle"
+    let cam = CamFollower(profile: .Harmonic, lift: 20 mm, base_radius: 45 mm, roller_radius: 10 mm, rise_angle: 90 deg, omega: 600 rpm)
+    invariant cam.prime_radius == 55 mm && abs(cam.pressure_angle - 17.296 deg) < 0.02 deg, "SHM cam <= 30 deg"
+    invariant !cam_pressure_angle_ok(cam_max_pressure_angle(.Harmonic, 40 mm, 30 mm, 10 mm, 60 deg)), "steep cam rejected"
+    invariant abs(cam_peak_follower_velocity(.Harmonic, 20 mm, 90 deg, 600 rpm) - 1.2566 m/s) < 0.01 m/s, "SHM peak vel"
+}

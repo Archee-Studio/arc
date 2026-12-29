@@ -1,0 +1,141 @@
+arcl 0.1.0
+
+use std.env.code.{DrawingCode, NormStandard}
+
+use std.core.norm.StandardBridge
+
+pub enum TcvnSteelGrade {
+    CT34
+    CT38
+    CT42
+    Q345
+    CCT34
+    CCT38
+    CCT42
+    CCT52
+}
+
+pub enum TcvnMemberRole {
+    PrimaryColumn
+    BracingDiagonal
+    FloorGirder
+    SecondaryPurlin
+}
+
+pub enum Tcvn5575Clause {
+    Sec7_1
+    Sec7_4_1
+    Table31
+}
+
+pub layer tcvn_2244_1999: NormStandard {
+    body = "TCVN"
+    code = "2244"
+    edition = "1999"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer tcvn_5575_2012: NormStandard {
+    body = "TCVN"
+    code = "5575"
+    edition = "2012"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer tcvn_7583_1_2006: NormStandard {
+    body = "TCVN"
+    code = "7583-1"
+    edition = "2006"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer en_1993_1_1_2005: NormStandard {
+    body = "EN"
+    code = "1993-1-1"
+    edition = "2005"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer TcvnDrawing: DrawingCode {
+    standard_id = "TCVN 7583-1:2006"
+    projection = "FirstAngle"
+    unit_system = "SI"
+    general_tol_class = "TCVN 2244 IT12"
+    default_line_mm = 0.35 mm
+    fn format_call(feature: Text, value: Text) -> Text { "${feature} ${value}" }
+}
+
+pub layer Tcvn7583FirstAngle: DrawingCode {
+    standard_id = "TCVN 7583-1:2006"
+    projection = "FirstAngle"
+    unit_system = "SI"
+    general_tol_class = "TCVN 2244 IT12"
+    default_line_mm = 0.35 mm
+    fn format_call(feature: Text, value: Text) -> Text { "${feature} ${value}" }
+}
+
+pub layer Tcvn5575ToEn1993: StandardBridge {
+    source_standard = "TCVN 5575:2012"
+    target_standard = "EN 1993-1-1:2005"
+    rule_id = "TCVN5575-fy-to-EN1993-S-grade"
+    lossless = false
+    fn bridge_note(feature: Text) -> Text { "verify nominal thickness yield table and partial factor gamma_M0 when mapping TCVN to EN 1993" }
+}
+
+pub fn tcvn_5575_clause(clause: Tcvn5575Clause) -> NormRef { match clause {
+    .Sec7_1 => "TCVN 5575:2012#7.1"
+    .Sec7_4_1 => "TCVN 5575:2012#7.4.1"
+    .Table31 => "TCVN 5575:2012#Table-31"
+} }
+
+pub fn tcvn_yield_strength(grade: TcvnSteelGrade) -> Stress { match grade {
+    .CT34 => 210 MPa
+    .CT38 => 230 MPa
+    .CT42 => 245 MPa
+    .Q345 => 345 MPa
+    .CCT34 => 220 MPa
+    .CCT38 => 240 MPa
+    .CCT42 => 260 MPa
+    .CCT52 => 350 MPa
+} }
+
+pub fn tcvn_slenderness_cap(role: TcvnMemberRole) -> Ratio { match role {
+    .PrimaryColumn => 120
+    .BracingDiagonal => 150
+    .FloorGirder => 180
+    .SecondaryPurlin => 200
+} }
+
+pub fn tcvn_design_strength(grade: TcvnSteelGrade, gamma_m: Ratio) -> Stress requires gamma_m >= 1.0, "partial material factor must be at least unity" ensures result > 0 MPa { tcvn_yield_strength(grade) / gamma_m }
+
+pub fn tcvn_5575_to_en_1993_grade(grade: TcvnSteelGrade) -> Text { match grade {
+    .CT34 => "S235-check-t"
+    .CT38 => "S235"
+    .CT42 => "S275-check-fy"
+    .Q345 => "S355"
+    .CCT34 => "S235-check-fy"
+    .CCT38 => "S235"
+    .CCT42 => "S275-check-fy"
+    .CCT52 => "S355"
+} }
+
+pub fn tcvn_5575_to_en_1993_design_strength(grade: TcvnSteelGrade, gamma_m0: Ratio) -> Stress requires gamma_m0 >= 1.0, "EN 1993 partial factor gamma_M0 must be at least unity" ensures result > 0 MPa { tcvn_yield_strength(grade) / gamma_m0 }
+
+pub invariant tcvn_column_slenderness(lambda_val: Ratio) per tcvn_5575_2012.clause("7.4.1") { lambda_val > 0 && lambda_val <= 120 }
+
+pub invariant tcvn_brace_slenderness(lambda_val: Ratio) per tcvn_5575_2012.clause("7.4.2") { lambda_val > 0 && lambda_val <= 150 }
+
+pub invariant tcvn_inter_story_drift(drift_ratio: Ratio) per "TCVN 5575:2012#Table-31" { drift_ratio >= 0 && drift_ratio <= 0.004 }
+
+pub invariant tcvn_tolerance_range(nominal: Length) per tcvn_2244_1999.clause("5.1") { nominal >= 1 mm && nominal <= 3150 mm }
+
+pub invariant tcvn_drawing_sheet_line(width: Length) per tcvn_7583_1_2006.clause("3.1") { width >= 0.13 mm && width <= 2.0 mm }
+
+pub invariant en_1993_gamma_m0_min(gamma_m0: Ratio) per en_1993_1_1_2005.clause("6.1") { gamma_m0 >= 1.0 }
+
+pub spec TcvnSteelFrameSpec per "TCVN 5575:2012#7.4.1" {
+    per tcvn_5575_2012.clause("7.4.1")
+    invariant slenderness <= 120 per tcvn_5575_2012.clause("7.4.1"), "primary column slenderness"
+    invariant drift_ratio <= 0.004 per "TCVN 5575:2012#Table-31", "inter-story drift limit"
+    invariant line_width >= 0.18 mm per tcvn_7583_1_2006.clause("3.1"), "structural drawing line weight"
+}

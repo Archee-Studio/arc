@@ -1,0 +1,292 @@
+namespace arc_maxtok_blood
+
+pub const MAX_TOKENS: u64 = 5000
+pub const BYTES_PER_TOKEN: u64 = 4
+pub const MAX_BYTES: u64 = 20000
+pub const HEADER_SCAN_BYTES: u64 = 512
+
+@derive(Show)
+pub struct Candidate {
+    pub path: str,
+    pub blob: Vec<u8>,
+}
+
+@derive(Show)
+pub struct Violation {
+    pub path: str,
+    pub bytes: u64,
+    pub tokens: u64,
+    pub over: u64,
+}
+
+@derive(Show)
+pub struct CheckReport {
+    pub violations: Vec<Violation>,
+}
+
+priv fn str_eq_at(text: str, pos: u64, needle: str) -> bool {
+    if pos + needle.len() > text.len() {
+        return false
+    }
+    for i in 0..needle.len() {
+        if text.byte(pos + i) != needle.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn ends_with(text: str, suffix: str) -> bool {
+    if suffix.len() > text.len() {
+        return false
+    }
+    str_eq_at(text, text.len() - suffix.len(), suffix)
+}
+
+priv fn contains_str(text: str, needle: str) -> bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > text.len() {
+        return false
+    }
+    let limit = text.len() - needle.len() + 1
+    for i in 0..limit {
+        if str_eq_at(text, i, needle) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn bytes_match_str_at(blob: Vec<u8>, pos: u64, needle: str) -> bool {
+    if pos + needle.len() > blob.len() {
+        return false
+    }
+    for i in 0..needle.len() {
+        if blob[pos + i] != needle.byte(i) {
+            return false
+        }
+    }
+    true
+}
+
+priv fn head_contains_str(blob: Vec<u8>, head_len: u64, needle: str) -> bool {
+    if needle.len() == 0 {
+        return true
+    }
+    if needle.len() > head_len {
+        return false
+    }
+    let limit = head_len - needle.len() + 1
+    for i in 0..limit {
+        if bytes_match_str_at(blob, i, needle) {
+            return true
+        }
+    }
+    false
+}
+
+priv fn is_sep(b: u8) -> bool {
+    b == 47u8 || b == 92u8
+}
+
+priv fn normalize_rel_bounds(rel: str) -> u64 {
+    if rel.len() >= 2 && rel.byte(0) == 46u8 && is_sep(rel.byte(1)) {
+        return 2
+    }
+    0
+}
+
+priv fn file_name_slice(rel: str, start: u64) -> str {
+    let last_sep = start
+    let found = false
+    for i in start..rel.len() {
+        if is_sep(rel.byte(i)) {
+            last_sep = i
+            found = true
+        }
+    }
+    if found {
+        rel[(last_sep + 1)..rel.len()]
+    } else {
+        rel[start..rel.len()]
+    }
+}
+
+pub fn is_ignored_name(name: str) -> bool {
+    match name {
+        "Cargo.lock" => true
+        "Arc.lock" => true
+        "package.lock" => true
+        "package-lock.json" => true
+        "pnpm-lock.yaml" => true
+        "yarn.lock" => true
+        "bun.lock" => true
+        "bun.lockb" => true
+        "uv.lock" => true
+        "poetry.lock" => true
+        "flake.lock" => true
+        "Gemfile.lock" => true
+        "go.sum" => true
+        "composer.lock" => true
+        _ => false
+    }
+}
+
+pub fn is_ignored_suffix(name: str) -> bool {
+    ends_with(name, ".lock")
+        || ends_with(name, ".g.rs")
+        || ends_with(name, ".pb.rs")
+        || ends_with(name, ".pb.go")
+        || ends_with(name, ".pb.ts")
+        || ends_with(name, ".d.ts")
+        || ends_with(name, ".min.js")
+        || ends_with(name, ".min.css")
+        || ends_with(name, ".snap")
+        || ends_with(name, ".snap.json")
+        || ends_with(name, ".air")
+        || ends_with(name, ".wasm")
+        || ends_with(name, ".png")
+        || ends_with(name, ".jpg")
+        || ends_with(name, ".jpeg")
+        || ends_with(name, ".webp")
+        || ends_with(name, ".pdf")
+        || ends_with(name, ".ttf")
+        || ends_with(name, ".otf")
+        || ends_with(name, ".woff2")
+        || ends_with(name, ".dxf")
+        || ends_with(name, ".dwg")
+        || ends_with(name, ".step")
+        || ends_with(name, ".stp")
+        || ends_with(name, ".stl")
+        || ends_with(name, ".glb")
+        || ends_with(name, ".gltf")
+        || ends_with(name, ".zip")
+        || ends_with(name, ".tar")
+        || ends_with(name, ".gz")
+        || ends_with(name, ".zst")
+}
+
+pub fn is_ignored_segment(seg: str) -> bool {
+    seg == "generated" || seg == "gen" || seg == "vendor"
+}
+
+priv fn has_ignored_segment(rel: str, start: u64) -> bool {
+    let seg_start = start
+    let i = start
+    while i <= rel.len() {
+        let at_end = i == rel.len()
+        if at_end || is_sep(rel.byte(i)) {
+            if is_ignored_segment(rel[seg_start..i]) {
+                return true
+            }
+            seg_start = i + 1
+        }
+        i = i + 1
+    }
+    false
+}
+
+pub fn is_ignored_path(rel: str) -> bool {
+    let start = normalize_rel_bounds(rel)
+    let name = file_name_slice(rel, start)
+    if is_ignored_name(name) {
+        return true
+    }
+    if contains_str(name, ".gen.") || contains_str(name, ".generated.") {
+        return true
+    }
+    if is_ignored_suffix(name) {
+        return true
+    }
+    has_ignored_segment(rel, start)
+}
+
+pub fn is_generated_content(blob: Vec<u8>) -> bool {
+    let head_len = if blob.len() < HEADER_SCAN_BYTES {
+        blob.len()
+    } else {
+        HEADER_SCAN_BYTES
+    }
+    for i in 0..head_len {
+        if blob[i] == 0u8 {
+            return true
+        }
+    }
+    head_contains_str(blob, head_len, "@generated")
+        || head_contains_str(blob, head_len, "DO NOT EDIT")
+        || head_contains_str(blob, head_len, "AUTO-GENERATED")
+        || head_contains_str(blob, head_len, "AUTOGENERATED")
+        || head_contains_str(blob, head_len, "Code generated by")
+        || head_contains_str(blob, head_len, "This file is automatically generated")
+}
+
+pub fn div_ceil_bytes(bytes: u64) -> u64 {
+    if bytes == 0 {
+        0
+    } else {
+        (bytes + BYTES_PER_TOKEN - 1) / BYTES_PER_TOKEN
+    }
+}
+
+priv fn vec_contains_str(items: Vec<str>, target: str) -> bool {
+    for i in 0..items.len() {
+        if items[i] == target {
+            return true
+        }
+    }
+    false
+}
+
+pub fn filter_candidates(args: Vec<str>, staged: Vec<str>) -> Vec<str> {
+    if args.len() == 0 {
+        return staged
+    }
+    let out = Vec.new<str>()
+    for i in 0..args.len() {
+        let p = args[i]
+        if staged.len() == 0 || vec_contains_str(staged, p) {
+            out.push(p.clone())
+        }
+    }
+    out
+}
+
+pub fn check_candidates(candidates: Vec<Candidate>) -> CheckReport {
+    let violations = Vec.new<Violation>()
+    for i in 0..candidates.len() {
+        let c = candidates[i]
+        if is_ignored_path(c.path) {
+            continue
+        }
+        if is_generated_content(c.blob) {
+            continue
+        }
+        let n = c.blob.len()
+        if n > MAX_BYTES {
+            let tokens = div_ceil_bytes(n)
+            let over = if tokens > MAX_TOKENS { tokens - MAX_TOKENS } else { 0 }
+            violations.push(Violation {
+                path: c.path.clone(),
+                bytes: n,
+                tokens,
+                over,
+            })
+        }
+    }
+    CheckReport { violations }
+}
+
+pub fn format_report(report: CheckReport) -> str {
+    if report.violations.len() == 0 {
+        return ""
+    }
+    let count = report.violations.len()
+    let out = "blocked: ${count} staged file(s) exceed ${MAX_TOKENS} tokens (${MAX_BYTES} bytes, tokens = bytes / ${BYTES_PER_TOKEN}):\n"
+    for i in 0..count {
+        let v = report.violations[i]
+        out = "${out}  ${v.path}: ${v.tokens} tokens (${v.bytes} bytes, +${v.over} over)\n"
+    }
+    "${out}split each file along responsibility boundaries into smaller cohesive modules (one concern per file, <${MAX_TOKENS} tokens); mark machine-generated files with `@generated` or place under generated/.\n"
+}

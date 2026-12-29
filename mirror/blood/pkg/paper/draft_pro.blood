@@ -1,0 +1,435 @@
+namespace arc_paper_blood
+
+@derive(Copy, Show)
+pub struct Pt2D {
+    pub x: f64,
+    pub y: f64,
+}
+
+@derive(Copy, Show)
+pub struct Seg2D {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+@derive(Copy, Show)
+pub struct CirclePro {
+    pub cx: f64,
+    pub cy: f64,
+    pub r: f64,
+    pub is_centerline: bool,
+}
+
+@derive(Copy, Show)
+pub struct DimInput {
+    pub p0x: f64,
+    pub p1x: f64,
+    pub anchor_y: f64,
+    pub label_w: f64,
+    pub label_h: f64,
+    pub top_side: bool,
+}
+
+@derive(Copy, Show)
+pub struct PlacedDimBox {
+    pub dim_y: f64,
+    pub bbox: Rect2D,
+    pub tier: u64,
+}
+
+@derive(Copy, Eq, Show)
+pub enum AuditFindingKind {
+    TextOverlap,
+    TextCrossesOutline,
+    OutOfBorder,
+    MissingCenterline,
+    LineWeightHierarchy,
+    HatchAngleValid,
+}
+
+@derive(Show)
+pub struct AuditInputPro {
+    pub border: Rect2D,
+    pub title_block: Rect2D,
+    pub visible_lines: Vec<Seg2D>,
+    pub center_lines: Vec<Seg2D>,
+    pub circles: Vec<CirclePro>,
+    pub label_boxes: Vec<Rect2D>,
+    pub hatch_lines: Vec<Seg2D>,
+    pub thick_stroke_mm: f64,
+    pub thin_stroke_mm: f64,
+}
+
+@derive(Show)
+pub struct AuditReportPro {
+    pub ok: bool,
+    pub score: u64,
+    pub findings: Vec<AuditFindingKind>,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ProDrawError {
+    InvalidPitch,
+    DegenerateLoop,
+    InvalidAngle,
+    InvalidDimension,
+}
+
+priv fn pro_pi() -> f64 { 3.14159265358979323846 }
+
+priv fn pro_finite(x: f64) -> bool {
+    x == x && (x - x) == 0.0
+}
+
+priv fn pro_abs(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+priv fn pro_min(a: f64, b: f64) -> f64 {
+    if a <= b { a } else { b }
+}
+
+priv fn pro_max(a: f64, b: f64) -> f64 {
+    if a >= b { a } else { b }
+}
+
+priv fn pro_mod180(deg: f64) -> f64 {
+    let r = deg
+    while r < 0.0 { r = r + 180.0 }
+    while r >= 180.0 { r = r - 180.0 }
+    r
+}
+
+priv fn pro_sin_rad(x: f64) -> f64 {
+    let pi = pro_pi()
+    let t = x
+    while t > pi { t = t - 2.0 * pi }
+    while t < -pi { t = t + 2.0 * pi }
+    let t2 = t * t
+    let term = t
+    let sum = t
+    term = -term * t2 / 6.0
+    sum = sum + term
+    term = -term * t2 / 20.0
+    sum = sum + term
+    term = -term * t2 / 42.0
+    sum = sum + term
+    term = -term * t2 / 72.0
+    sum = sum + term
+    term = -term * t2 / 110.0
+    sum = sum + term
+    term = -term * t2 / 156.0
+    sum = sum + term
+    sum
+}
+
+priv fn pro_cos_rad(x: f64) -> f64 {
+    pro_sin_rad(x + 0.5 * pro_pi())
+}
+
+priv fn polygon_abs_area(pts: Vec<Pt2D>) -> f64 {
+    let n = pts.len()
+    if n < 3 { return 0.0 }
+    let sum = 0.0
+    for i in 0..n {
+        let j = if i + 1 < n { i + 1 } else { 0 }
+        sum = sum + pts[i].x * pts[j].y - pts[j].x * pts[i].y
+    }
+    0.5 * pro_abs(sum)
+}
+
+pub fn generate_hatch_segments(
+    loop_pts: Vec<Pt2D>,
+    angle_deg: f64,
+    pitch_mm: f64,
+) -> Vec<Seg2D> fails { ProDrawError } {
+    if !pro_finite(pitch_mm) || pitch_mm <= 0.0 {
+        fail .InvalidPitch
+    }
+    if !pro_finite(angle_deg) {
+        fail .InvalidAngle
+    }
+    let n = loop_pts.len()
+    if n < 3 {
+        fail .DegenerateLoop
+    }
+    for i in 0..n {
+        if !pro_finite(loop_pts[i].x) || !pro_finite(loop_pts[i].y) {
+            fail .DegenerateLoop
+        }
+    }
+    if polygon_abs_area(loop_pts) <= 1e-9 {
+        fail .DegenerateLoop
+    }
+
+    let rad = pro_mod180(angle_deg) * pro_pi() / 180.0
+    let sin_a = pro_sin_rad(rad)
+    let cos_a = pro_cos_rad(rad)
+
+    let rot: Vec<Pt2D> = []
+    let min_y = 0.0
+    let max_y = 0.0
+    for i in 0..n {
+        let x = loop_pts[i].x
+        let y = loop_pts[i].y
+        let rx = x * cos_a + y * sin_a
+        let ry = -x * sin_a + y * cos_a
+        if i == 0 {
+            min_y = ry
+            max_y = ry
+        } else {
+            min_y = pro_min(min_y, ry)
+            max_y = pro_max(max_y, ry)
+        }
+        rot.push(Pt2D { x: rx, y: ry })
+    }
+
+    let out: Vec<Seg2D> = []
+    let y = min_y + 0.5 * pitch_mm
+    let guard: u64 = 0
+    while y < max_y && guard < 100000 {
+        guard = guard + 1
+        let xs: Vec<f64> = []
+        for i in 0..n {
+            let j = if i + 1 < n { i + 1 } else { 0 }
+            let x0 = rot[i].x
+            let y0 = rot[i].y
+            let x1 = rot[j].x
+            let y1 = rot[j].y
+            let crosses = (y0 <= y && y1 > y) || (y1 <= y && y0 > y)
+            if crosses {
+                let dy = y1 - y0
+                if pro_abs(dy) > 1e-9 {
+                    let t = (y - y0) / dy
+                    xs.push(x0 + t * (x1 - x0))
+                }
+            }
+        }
+        let m = xs.len()
+        for a in 0..m {
+            for b in (a + 1)..m {
+                if xs[b] < xs[a] {
+                    let tmp = xs[a]
+                    xs[a] = xs[b]
+                    xs[b] = tmp
+                }
+            }
+        }
+        let k: u64 = 0
+        while k + 1 < m {
+            let rx0 = xs[k]
+            let rx1 = xs[k + 1]
+            if rx1 - rx0 > 1e-9 {
+                let sx0 = rx0 * cos_a - y * sin_a
+                let sy0 = rx0 * sin_a + y * cos_a
+                let sx1 = rx1 * cos_a - y * sin_a
+                let sy1 = rx1 * sin_a + y * cos_a
+                out.push(Seg2D { x0: sx0, y0: sy0, x1: sx1, y1: sy1 })
+            }
+            k = k + 2
+        }
+        y = y + pitch_mm
+    }
+    out
+}
+
+priv fn dim_collides(cand: Rect2D, placed: Vec<Rect2D>, obstacles: Vec<Rect2D>) -> bool {
+    let pad = 0.3
+    let pr = Rect2D {
+        x0: cand.x0 - pad,
+        y0: cand.y0 - pad,
+        x1: cand.x1 + pad,
+        y1: cand.y1 + pad,
+    }
+    for i in 0..placed.len() {
+        if rect_overlaps(pr, placed[i]) { return true }
+    }
+    for i in 0..obstacles.len() {
+        if rect_overlaps(pr, obstacles[i]) { return true }
+    }
+    false
+}
+
+pub fn layout_dim_tiers(
+    dims: Vec<DimInput>,
+    obstacles: Vec<Rect2D>,
+) -> Vec<PlacedDimBox> fails { ProDrawError } {
+    let out: Vec<PlacedDimBox> = []
+    let placed: Vec<Rect2D> = []
+    let base_offset = 8.0
+    let tier_step = 7.0
+    let gap = 0.6
+    for i in 0..dims.len() {
+        let d = dims[i]
+        if !pro_finite(d.p0x) || !pro_finite(d.p1x) || !pro_finite(d.anchor_y) {
+            fail .InvalidDimension
+        }
+        if !pro_finite(d.label_w) || d.label_w <= 0.0 || !pro_finite(d.label_h) || d.label_h <= 0.0 {
+            fail .InvalidDimension
+        }
+        let cx = 0.5 * (d.p0x + d.p1x)
+        let sign = if d.top_side { 1.0 } else { -1.0 }
+        let chosen_tier: u64 = 0
+        let chosen_y = d.anchor_y
+        let chosen_box = Rect2D { x0: 0.0, y0: 0.0, x1: d.label_w, y1: d.label_h }
+        let found = false
+        for tier in 0..64 {
+            if !found {
+                let offset = base_offset + tier.to_f64() * tier_step
+                let dy = d.anchor_y + sign * offset
+                let lb = if d.top_side {
+                    Rect2D {
+                        x0: cx - 0.5 * d.label_w,
+                        y0: dy + gap,
+                        x1: cx + 0.5 * d.label_w,
+                        y1: dy + gap + d.label_h,
+                    }
+                } else {
+                    Rect2D {
+                        x0: cx - 0.5 * d.label_w,
+                        y0: dy - gap - d.label_h,
+                        x1: cx + 0.5 * d.label_w,
+                        y1: dy - gap,
+                    }
+                }
+                chosen_tier = tier
+                chosen_y = dy
+                chosen_box = lb
+                if !dim_collides(lb, placed, obstacles) {
+                    found = true
+                }
+            }
+        }
+        placed.push(chosen_box)
+        out.push(PlacedDimBox { dim_y: chosen_y, bbox: chosen_box, tier: chosen_tier })
+    }
+    out
+}
+
+priv fn seg_intersects_rect(s: Seg2D, r: Rect2D) -> bool {
+    let dx = s.x1 - s.x0
+    let dy = s.y1 - s.y0
+    let t0 = 0.0
+    let t1 = 1.0
+    let ps = [-dx, dx, -dy, dy]
+    let qs = [s.x0 - r.x0, r.x1 - s.x0, s.y0 - r.y0, r.y1 - s.y0]
+    for i in 0..4 {
+        let p = ps[i]
+        let q = qs[i]
+        if pro_abs(p) <= 1e-6 {
+            if q < 0.0 { return false }
+        } else {
+            let rv = q / p
+            if p < 0.0 {
+                if rv > t1 { return false }
+                if rv > t0 { t0 = rv }
+            } else {
+                if rv < t0 { return false }
+                if rv < t1 { t1 = rv }
+            }
+        }
+    }
+    t0 <= t1
+}
+
+priv fn circle_has_centerlines(c: CirclePro, center_lines: Vec<Seg2D>) -> bool {
+    let tol = 0.05
+    let has_h = false
+    let has_v = false
+    for i in 0..center_lines.len() {
+        let s = center_lines[i]
+        let dx = pro_abs(s.x1 - s.x0)
+        let dy = pro_abs(s.y1 - s.y0)
+        let min_x = pro_min(s.x0, s.x1)
+        let max_x = pro_max(s.x0, s.x1)
+        let min_y = pro_min(s.y0, s.y1)
+        let max_y = pro_max(s.y0, s.y1)
+        if dy <= tol && pro_abs(s.y0 - c.cy) <= tol && min_x <= c.cx - c.r + tol && max_x >= c.cx + c.r - tol {
+            has_h = true
+        }
+        if dx <= tol && pro_abs(s.x0 - c.cx) <= tol && min_y <= c.cy - c.r + tol && max_y >= c.cy + c.r - tol {
+            has_v = true
+        }
+        if has_h && has_v { return true }
+    }
+    false
+}
+
+priv fn hatch_angle_ok(s: Seg2D) -> bool {
+    let dx = pro_abs(s.x1 - s.x0)
+    let dy = pro_abs(s.y1 - s.y0)
+    let len_sq = dx * dx + dy * dy
+    if len_sq <= 1e-12 { return true }
+    let sum = dx + dy
+    0.5 * sum * sum >= 0.9996954135 * len_sq
+}
+
+priv fn add_penalty(total: u64, amount: u64) -> u64 {
+    let next = total + amount
+    if next > 100 { 100 } else { next }
+}
+
+pub fn audit_sheet_checks(input: AuditInputPro) -> AuditReportPro {
+    let findings: Vec<AuditFindingKind> = []
+    let penalty: u64 = 0
+    let nl = input.label_boxes.len()
+
+    for i in 0..nl {
+        for j in (i + 1)..nl {
+            if rect_overlaps(input.label_boxes[i], input.label_boxes[j]) {
+                findings.push(.TextOverlap)
+                penalty = add_penalty(penalty, 20)
+            }
+        }
+    }
+
+    for i in 0..nl {
+        let lb = input.label_boxes[i]
+        for j in 0..input.visible_lines.len() {
+            if seg_intersects_rect(input.visible_lines[j], lb) {
+                findings.push(.TextCrossesOutline)
+                penalty = add_penalty(penalty, 15)
+            }
+        }
+        if !rect_contains(input.border, lb) || rect_overlaps(lb, input.title_block) {
+            findings.push(.OutOfBorder)
+            penalty = add_penalty(penalty, 20)
+        }
+    }
+
+    for i in 0..input.circles.len() {
+        let c = input.circles[i]
+        let cb = Rect2D { x0: c.cx - c.r, y0: c.cy - c.r, x1: c.cx + c.r, y1: c.cy + c.r }
+        if !rect_contains(input.border, cb) || rect_overlaps(cb, input.title_block) {
+            findings.push(.OutOfBorder)
+            penalty = add_penalty(penalty, 20)
+        }
+        if !c.is_centerline && !circle_has_centerlines(c, input.center_lines) {
+            findings.push(.MissingCenterline)
+            penalty = add_penalty(penalty, 15)
+        }
+    }
+
+    let ratio = if input.thin_stroke_mm > 0.0 && pro_finite(input.thick_stroke_mm) {
+        input.thick_stroke_mm / input.thin_stroke_mm
+    } else {
+        0.0
+    }
+    if !pro_finite(ratio) || ratio < 1.8 {
+        findings.push(.LineWeightHierarchy)
+        penalty = add_penalty(penalty, 15)
+    }
+
+    for i in 0..input.hatch_lines.len() {
+        if !hatch_angle_ok(input.hatch_lines[i]) {
+            findings.push(.HatchAngleValid)
+            penalty = add_penalty(penalty, 10)
+        }
+    }
+
+    let score = 100 - penalty
+    let ok = findings.len() == 0
+    AuditReportPro { ok, score, findings }
+}

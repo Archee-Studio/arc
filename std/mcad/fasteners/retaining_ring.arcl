@@ -1,0 +1,221 @@
+arcl 0.1.0
+
+use std.core.ports.{AxialLoad, PortDirection}
+
+pub enum CirclipCodeExt {
+    S10
+    S12
+    S15
+    S17
+    S20
+    S25
+    S30
+    S35
+    S40
+    S45
+    S50
+    S55
+    S60
+}
+
+pub enum CirclipCodeInt {
+    B22
+    B26
+    B28
+    B32
+    B35
+    B40
+    B42
+    B47
+    B52
+    B62
+    B72
+    B80
+}
+
+pub port CirclipGroove {
+    direction: PortDirection = .Bidirectional
+    axial_thrust: Force = 0 N
+    nominal_d: Length = 30 mm
+    groove_d: Length = 28.6 mm
+    groove_w: Length = 1.6 mm
+}
+
+pub fn ext_circlip_shaft_d(code: CirclipCodeExt) -> Length ensures result >= 10 mm && result <= 60 mm { match code {
+    .S10 => 10 mm
+    .S12 => 12 mm
+    .S15 => 15 mm
+    .S17 => 17 mm
+    .S20 => 20 mm
+    .S25 => 25 mm
+    .S30 => 30 mm
+    .S35 => 35 mm
+    .S40 => 40 mm
+    .S45 => 45 mm
+    .S50 => 50 mm
+    .S55 => 55 mm
+    .S60 => 60 mm
+} }
+
+pub fn ext_circlip_groove_d(code: CirclipCodeExt) -> Length ensures result >= 9.6 mm && result <= 57.0 mm { match code {
+    .S10 => 9.6 mm
+    .S12 => 11.5 mm
+    .S15 => 14.3 mm
+    .S17 => 16.2 mm
+    .S20 => 19.0 mm
+    .S25 => 23.9 mm
+    .S30 => 28.6 mm
+    .S35 => 33.0 mm
+    .S40 => 37.5 mm
+    .S45 => 42.5 mm
+    .S50 => 47.0 mm
+    .S55 => 52.0 mm
+    .S60 => 57.0 mm
+} }
+
+pub fn ext_circlip_groove_w(code: CirclipCodeExt) -> Length ensures result >= 1.1 mm && result <= 2.15 mm { match code {
+    .S10 => 1.1 mm
+    .S12 => 1.1 mm
+    .S15 => 1.1 mm
+    .S17 => 1.1 mm
+    .S20 => 1.3 mm
+    .S25 => 1.3 mm
+    .S30 => 1.6 mm
+    .S35 => 1.6 mm
+    .S40 => 1.85 mm
+    .S45 => 1.85 mm
+    .S50 => 2.15 mm
+    .S55 => 2.15 mm
+    .S60 => 2.15 mm
+} }
+
+pub fn ext_circlip_thickness(code: CirclipCodeExt) -> Length ensures result >= 1.0 mm && result <= 2.0 mm { match code {
+    .S10 => 1.0 mm
+    .S12 => 1.0 mm
+    .S15 => 1.0 mm
+    .S17 => 1.0 mm
+    .S20 => 1.2 mm
+    .S25 => 1.2 mm
+    .S30 => 1.5 mm
+    .S35 => 1.5 mm
+    .S40 => 1.75 mm
+    .S45 => 1.75 mm
+    .S50 => 2.0 mm
+    .S55 => 2.0 mm
+    .S60 => 2.0 mm
+} }
+
+pub fn int_circlip_bore_d(code: CirclipCodeInt) -> Length ensures result >= 22 mm && result <= 80 mm { match code {
+    .B22 => 22 mm
+    .B26 => 26 mm
+    .B28 => 28 mm
+    .B32 => 32 mm
+    .B35 => 35 mm
+    .B40 => 40 mm
+    .B42 => 42 mm
+    .B47 => 47 mm
+    .B52 => 52 mm
+    .B62 => 62 mm
+    .B72 => 72 mm
+    .B80 => 80 mm
+} }
+
+pub fn int_circlip_groove_d(code: CirclipCodeInt) -> Length ensures result >= 23.0 mm && result <= 83.5 mm { match code {
+    .B22 => 23.0 mm
+    .B26 => 27.2 mm
+    .B28 => 29.4 mm
+    .B32 => 33.7 mm
+    .B35 => 37.0 mm
+    .B40 => 42.5 mm
+    .B42 => 44.5 mm
+    .B47 => 49.5 mm
+    .B52 => 55.0 mm
+    .B62 => 65.0 mm
+    .B72 => 75.5 mm
+    .B80 => 83.5 mm
+} }
+
+pub fn int_circlip_groove_w(code: CirclipCodeInt) -> Length ensures result >= 1.1 mm && result <= 2.65 mm { match code {
+    .B22 => 1.1 mm
+    .B26 => 1.3 mm
+    .B28 => 1.3 mm
+    .B32 => 1.3 mm
+    .B35 => 1.6 mm
+    .B40 => 1.85 mm
+    .B42 => 1.85 mm
+    .B47 => 1.85 mm
+    .B52 => 2.15 mm
+    .B62 => 2.15 mm
+    .B72 => 2.65 mm
+    .B80 => 2.65 mm
+} }
+
+pub fn int_circlip_thickness(code: CirclipCodeInt) -> Length ensures result >= 1.0 mm && result <= 2.5 mm { match code {
+    .B22 => 1.0 mm
+    .B26 => 1.2 mm
+    .B28 => 1.2 mm
+    .B32 => 1.2 mm
+    .B35 => 1.5 mm
+    .B40 => 1.75 mm
+    .B42 => 1.75 mm
+    .B47 => 1.75 mm
+    .B52 => 2.0 mm
+    .B62 => 2.0 mm
+    .B72 => 2.5 mm
+    .B80 => 2.5 mm
+} }
+
+/// Nominal groove thrust capacity using full circumference pi * nominal_d per standard DIN 471/472 practice; reflect open-gap, edge-margin, and corner-radius derating in allow_bearing.
+pub fn groove_thrust_capacity(nominal_d: Length, groove_depth: Length, allow_bearing: Stress) -> Force requires nominal_d > 0 mm && groove_depth > 0 mm && allow_bearing > 0 MPa, "positive groove geometry and bearing stress" ensures result > 0 N { allow_bearing * pi * nominal_d * groove_depth }
+
+/// Nominal ring shear capacity using full circumference pi * nominal_d per standard DIN 471/472 practice; reflect open-gap and corner-radius derating in allow_shear.
+pub fn ring_shear_capacity(nominal_d: Length, thickness: Length, allow_shear: Stress) -> Force requires nominal_d > 0 mm && thickness > 0 mm && allow_shear > 0 MPa, "positive ring geometry and shear stress" ensures result > 0 N { allow_shear * pi * nominal_d * thickness }
+
+pub part ExternalCirclip(code: CirclipCodeExt = .S30 per "DIN 471:2011#4", axial_thrust: Force = 8 kN given "retained axial thrust load", allow_groove_bearing: Stress = 240 MPa per "DIN 471:2011#4", allow_ring_shear: Stress = 360 MPa per "DIN 471:2011#4") requires axial_thrust >= 0 N && allow_groove_bearing > 0 MPa && allow_ring_shear > 0 MPa, "valid thrust load and allowable stresses" {
+    let d1: Length = ext_circlip_shaft_d(code)
+    let d2: Length = ext_circlip_groove_d(code)
+    let m: Length = ext_circlip_groove_w(code)
+    let s: Length = ext_circlip_thickness(code)
+    let t_g: Length = 0.5 * (d1 - d2)
+    let f_groove: Force = groove_thrust_capacity(d1, t_g, allow_groove_bearing)
+    let f_ring: Force = ring_shear_capacity(d1, s, allow_ring_shear)
+    let f_cap: Force = min(f_groove, f_ring)
+    let shoulder_area: Area = 0.25 * pi * (d1 ^ 2 - d2 ^ 2)
+    port axial_port: AxialLoad(axial_thrust, 0 m/s, 0 m, 0 Nm, shoulder_area)
+    port groove: CirclipGroove(.Bidirectional, axial_thrust, d1, d2, m)
+    invariant d2 < d1 && m > s && t_g > 0 mm per "DIN 471:2011#4", "DIN 471 external groove clears shaft diameter and ring thickness"
+    invariant axial_thrust <= f_cap per "DIN 471:2011#4", "axial thrust stays within governing groove and ring capacity"
+}
+
+pub part InternalCirclip(code: CirclipCodeInt = .B62 per "DIN 472:2011#4", axial_thrust: Force = 25 kN given "retained bore thrust load", allow_groove_bearing: Stress = 240 MPa per "DIN 472:2011#4", allow_ring_shear: Stress = 360 MPa per "DIN 472:2011#4") requires axial_thrust >= 0 N && allow_groove_bearing > 0 MPa && allow_ring_shear > 0 MPa, "valid thrust load and allowable stresses" {
+    let d1: Length = int_circlip_bore_d(code)
+    let d2: Length = int_circlip_groove_d(code)
+    let m: Length = int_circlip_groove_w(code)
+    let s: Length = int_circlip_thickness(code)
+    let t_g: Length = 0.5 * (d2 - d1)
+    let f_groove: Force = groove_thrust_capacity(d1, t_g, allow_groove_bearing)
+    let f_ring: Force = ring_shear_capacity(d1, s, allow_ring_shear)
+    let f_cap: Force = min(f_groove, f_ring)
+    let shoulder_area: Area = 0.25 * pi * (d2 ^ 2 - d1 ^ 2)
+    port axial_port: AxialLoad(axial_thrust, 0 m/s, 0 m, 0 Nm, shoulder_area)
+    port groove: CirclipGroove(.Bidirectional, axial_thrust, d1, d2, m)
+    invariant d2 > d1 && m > s && t_g > 0 mm per "DIN 472:2011#4", "DIN 472 internal groove exceeds bore diameter and clears ring thickness"
+    invariant axial_thrust <= f_cap per "DIN 472:2011#4", "axial thrust stays within governing groove and ring capacity"
+}
+
+pub invariant ext_groove_below_shaft(code: CirclipCodeExt) per "DIN 471:2011#4" { ext_circlip_groove_d(code) < ext_circlip_shaft_d(code) && ext_circlip_groove_w(code) > ext_circlip_thickness(code) }
+
+pub invariant int_groove_above_bore(code: CirclipCodeInt) per "DIN 472:2011#4" { int_circlip_groove_d(code) > int_circlip_bore_d(code) && int_circlip_groove_w(code) > int_circlip_thickness(code) }
+
+pub prop groove_capacity_grows_with_depth(t: Length in 0.2 mm..2.0 mm) per "DIN 471:2011#4" { groove_thrust_capacity(30 mm, t + 0.1 mm, 240 MPa) > groove_thrust_capacity(30 mm, t, 240 MPa) }
+
+test "DIN 471 external and DIN 472 internal retaining rings" {
+    let ext = ExternalCirclip(code: .S30, axial_thrust: 8 kN, allow_groove_bearing: 240 MPa, allow_ring_shear: 360 MPa)
+    let int_r = InternalCirclip(code: .B62, axial_thrust: 25 kN, allow_groove_bearing: 240 MPa, allow_ring_shear: 360 MPa)
+    let f_ext = groove_thrust_capacity(ext_circlip_shaft_d(ext.code), 0.5 * (ext_circlip_shaft_d(ext.code) - ext_circlip_groove_d(ext.code)), ext.allow_groove_bearing)
+    let f_int = groove_thrust_capacity(int_circlip_bore_d(int_r.code), 0.5 * (int_circlip_groove_d(int_r.code) - int_circlip_bore_d(int_r.code)), int_r.allow_groove_bearing)
+    invariant ext_circlip_groove_d(ext.code) == 28.6 mm && ext_circlip_groove_w(ext.code) == 1.6 mm, "DIN 471 30 mm groove exact"
+    invariant int_circlip_groove_d(int_r.code) == 65.0 mm && int_circlip_groove_w(int_r.code) == 2.15 mm, "DIN 472 62 mm groove exact"
+    invariant abs(f_ext - 15.833627 kN) < 0.000001 kN, "S30 groove bearing thrust capacity exact"
+    invariant abs(f_int - 70.120348 kN) < 0.000001 kN, "B62 groove bearing thrust capacity exact"
+}

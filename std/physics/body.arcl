@@ -1,0 +1,70 @@
+arcl 0.1.0
+
+/// Continuum mechanics classification for a physical body.
+pub enum BodyKind {
+    Rigid,
+    Deformable,
+    Cloth,
+    Fluid,
+}
+
+/// Isotropic linear-elastic constitutive parameters for a continuum material.
+pub trait Constitutive {
+    youngs_modulus: Pressure,
+    poisson: Ratio,
+    yield_strength: Pressure,
+    density: Density,
+}
+
+/// A continuum body with bulk inertial, elastic, yield, and damping properties.
+pub part ContinuumBody(
+    kind: BodyKind = .Rigid,
+    mass: Mass = 1 kg,
+    youngs_modulus: Pressure = 205 GPa,
+    poisson: Ratio = 0.29,
+    yield_strength: Pressure = 360 MPa,
+    density: Density = 7850 kg/m3,
+    damping: Ratio = 0.02,
+) {
+    invariant mass > 0 kg, "mass must be positive"
+    invariant youngs_modulus > 0 Pa, "Young's modulus must be positive"
+    invariant poisson >= 0 && poisson < 0.5, "Poisson's ratio must lie in [0, 0.5)"
+    invariant yield_strength > 0 Pa, "yield strength must be positive"
+    invariant density > 0 kg/m3, "density must be positive"
+    invariant damping >= 0, "damping ratio must be non-negative"
+}
+
+/// Engineering axial strain from deformed and rest lengths.
+pub fn axial_strain(current_len: Length, rest_len: Length) -> Ratio
+  requires current_len >= 0 m && rest_len > 0 m, "current length must be non-negative and rest length positive" {
+    (current_len - rest_len) / rest_len
+}
+
+/// Uniaxial Hookean stress for a linear-elastic material.
+pub fn hooke_stress(strain: Ratio, youngs_modulus: Pressure) -> Pressure
+  requires youngs_modulus > 0 Pa, "Young's modulus must be positive" {
+    strain * youngs_modulus
+}
+
+/// Static yield safety factor from material yield strength and peak stress.
+pub fn yield_safety_factor(yield_strength: Pressure, peak_stress: Pressure) -> Ratio
+  requires yield_strength > 0 Pa && peak_stress > 0 Pa, "yield strength and peak stress must be positive"
+  ensures result > 0 {
+    yield_strength / peak_stress
+}
+
+/// Plane-stress von Mises equivalent stress from normal and shear components.
+pub fn von_mises_plane(sx: Pressure, sy: Pressure, txy: Pressure) -> Pressure
+  ensures result >= 0 Pa {
+    sqrt((sx ^ 2) - sx * sy + (sy ^ 2) + 3 * (txy ^ 2))
+}
+
+test "continuum body, Hooke stress, safety factor, and von Mises" {
+    let b = ContinuumBody(kind: .Deformable, mass: 2 kg, youngs_modulus: 200 GPa, poisson: 0.3, yield_strength: 400 MPa, density: 7850 kg/m3, damping: 0.02)
+    let eps = axial_strain(100.1 mm, 100 mm)
+    let sig = hooke_stress(eps, b.youngs_modulus)
+    invariant abs(eps - 0.001) < 1e-9, "0.1 mm extension on 100 mm is 0.1 percent strain"
+    invariant abs(sig - 200 MPa) < 0.01 MPa, "Hookean stress equals E * strain"
+    invariant abs(yield_safety_factor(b.yield_strength, sig) - 2.0) < 1e-6, "400 MPa yield at 200 MPa stress gives SF 2"
+    invariant abs(von_mises_plane(100 MPa, 0 MPa, 0 MPa) - 100 MPa) < 0.01 MPa, "uniaxial von Mises equals axial stress"
+}

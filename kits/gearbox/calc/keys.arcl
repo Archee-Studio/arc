@@ -1,0 +1,19 @@
+arcl 0.1.0
+
+use std.mcad.fasteners.key.{key_for, key_of_width, key_section, key_stock}
+
+pub part KeySeat(place: Text, shaft_d: Length, hub: Length, setback: Length, torque: Torque, limit: Stress, given_width: Length = 0 mm, given_length: Length = 0 mm, given_at: Length = -1 mm) {
+    about = "Parallel key for one hub: section from TCVN 2261 / ISO 2491, length the longest standard one within 0.9 of the hub, centred in the hub; hub crushing stress check"
+    size = key_section(size: if given_width > 0 mm { key_of_width(given_width) } else { key_for(shaft_d) })
+    width = size.width
+    height = size.height
+    depth = size.shaft_depth
+    hub_depth = size.hub_depth
+    length = if given_length > 0 mm { given_length } else { key_stock(0.9 * hub) }
+    at = if given_at >= 0 mm { given_at } else { (hub - length) / 2 - setback }
+    lift = height - depth
+    code = "${width / (1 mm)}x${height / (1 mm)}x${length / (1 mm)}"
+    pressure = 2 * torque * (1 rad) / (shaft_d * length * (height - depth))
+    warning = if pressure > limit { "the key ${code} of the ${place} is pressed with ${round(pressure / (1 MPa))} MPa, more than the ${limit / (1 MPa)} MPa allowed" } else { "" }
+    invariant length <= hub, "a key is longer than its hub"
+}

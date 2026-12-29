@@ -1,0 +1,19 @@
+[package]
+name = "arc-eval"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-syntax.workspace = true
+arc-units.workspace = true
+arc-math.workspace = true
+arc-geom.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+arc-air.workspace = true
+arc-check.workspace = true
+
+[lints]
+workspace = true

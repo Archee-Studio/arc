@@ -1,0 +1,182 @@
+namespace arc_math_blood
+
+priv fn f64_is_finite(x: f64) -> bool {
+    (std.f64.to_bits(x) & 0x7ff0000000000000u64) != 0x7ff0000000000000u64
+}
+
+@derive(Copy, Show)
+pub struct ToleranceBand {
+    pub nominal: f64,
+    pub upper: f64,
+    pub lower: f64,
+}
+
+@derive(Copy, Show)
+pub struct StackupTerm {
+    pub sensitivity: f64,
+    pub band: ToleranceBand,
+}
+
+pub fn ToleranceBand.symmetric(nom: f64, tol: f64) -> ToleranceBand fails { MathError } {
+    if !f64_is_finite(nom) || !f64_is_finite(tol) || tol < 0.0 {
+        fail .InvalidInterval
+    }
+    ToleranceBand { nominal: nom, upper: tol, lower: -tol }
+}
+
+pub fn ToleranceBand.asymmetric(nom: f64, upper: f64, lower: f64) -> ToleranceBand fails { MathError } {
+    if !f64_is_finite(nom) || !f64_is_finite(upper) || !f64_is_finite(lower) || upper < lower {
+        fail .InvalidInterval
+    }
+    ToleranceBand { nominal: nom, upper, lower }
+}
+
+pub fn ToleranceBand.from_limits(min: f64, max: f64) -> ToleranceBand fails { MathError } {
+    if !f64_is_finite(min) || !f64_is_finite(max) || max < min {
+        fail .InvalidInterval
+    }
+    let half_span = 0.5 * (max - min)
+    let mid = if f64_is_finite(half_span) { min + half_span } else { 0.5 * min + 0.5 * max }
+    let upper = max - mid
+    let lower = min - mid
+    if !f64_is_finite(mid) || !f64_is_finite(upper) || !f64_is_finite(lower) {
+        fail .InvalidInterval
+    }
+    ToleranceBand { nominal: mid, upper, lower }
+}
+
+pub fn ToleranceBand.to_interval(b: ToleranceBand) -> Interval fails { MathError } {
+    let lo = f64_next_down(b.nominal + b.lower)
+    let hi = f64_next_up(b.nominal + b.upper)
+    Interval.new(lo, hi)?
+}
+
+pub fn ToleranceBand.width(b: ToleranceBand) -> f64 {
+    b.upper - b.lower
+}
+
+pub fn ToleranceBand.midpoint(b: ToleranceBand) -> f64 {
+    b.nominal + (0.5 * b.upper + 0.5 * b.lower)
+}
+
+priv fn validate_band(b: ToleranceBand) -> bool fails { MathError } {
+    if !f64_is_finite(b.nominal) || !f64_is_finite(b.upper) || !f64_is_finite(b.lower) {
+        fail .InvalidInterval
+    }
+    if b.upper < b.lower {
+        fail .InvalidInterval
+    }
+    let lo = b.nominal + b.lower
+    let hi = b.nominal + b.upper
+    if !f64_is_finite(lo) || !f64_is_finite(hi) {
+        fail .InvalidInterval
+    }
+    true
+}
+
+pub fn worst_case_stackup(terms: Vec<StackupTerm>) -> ToleranceBand fails { MathError } {
+    let acc = Interval { lo: 0.0, hi: 0.0 }
+    for term in terms {
+        if !f64_is_finite(term.sensitivity) {
+            fail .DomainError
+        }
+        let _ = validate_band(term.band)?
+        let sens_iv = Interval.point(term.sensitivity)?
+        let term_iv = term.band.to_interval()?
+        acc = acc.add(sens_iv.mul(term_iv))
+    }
+    if !f64_is_finite(acc.lo) || !f64_is_finite(acc.hi) {
+        fail .InvalidInterval
+    }
+    ToleranceBand.from_limits(acc.lo, acc.hi)?
+}
+
+pub fn rss_stackup(terms: Vec<StackupTerm>, sigma: f64, shift_factor: f64) -> ToleranceBand fails { MathError } {
+    if !f64_is_finite(sigma) || !f64_is_finite(shift_factor) || sigma <= 0.0 || shift_factor <= 0.0 {
+        fail .DomainError
+    }
+    let mean = 0.0
+    let max_contrib = 0.0
+    for term in terms {
+        if !f64_is_finite(term.sensitivity) {
+            fail .DomainError
+        }
+        let _ = validate_band(term.band)?
+        mean = mean + term.sensitivity * term.band.midpoint()
+        let half_tol = 0.5 * term.band.width()
+        let contrib = std.f64.abs(term.sensitivity * half_tol)
+        if !f64_is_finite(contrib) {
+            fail .DomainError
+        }
+        if contrib > max_contrib {
+            max_contrib = contrib
+        }
+    }
+    if !f64_is_finite(mean) {
+        fail .DomainError
+    }
+    if max_contrib == 0.0 {
+        return ToleranceBand.symmetric(mean, 0.0)?
+    }
+    let scaled_sq = 0.0
+    for term in terms {
+        let half_tol = 0.5 * term.band.width()
+        let scaled = std.f64.abs(term.sensitivity * half_tol) / max_contrib
+        scaled_sq = scaled_sq + scaled * scaled
+    }
+    let rss_half = shift_factor * (sigma / 3.0) * max_contrib * std.f64.sqrt(scaled_sq)
+    if !f64_is_finite(rss_half) {
+        fail .DomainError
+    }
+    ToleranceBand.symmetric(mean, rss_half)?
+}
+
+@derive(Copy, Eq, Show)
+pub enum FeatureSense {
+    Internal,
+    External,
+}
+
+@derive(Copy, Eq, Show)
+pub enum MaterialBound {
+    Maximum,
+    Least,
+}
+
+pub fn bonus_tolerance(
+    actual_size: f64,
+    mmc_size: f64,
+    lmc_size: f64,
+    sense: FeatureSense,
+    bound: MaterialBound,
+) -> f64 fails { MathError } {
+    if !f64_is_finite(actual_size) || !f64_is_finite(mmc_size) || !f64_is_finite(lmc_size) {
+        fail .DomainError
+    }
+    match sense {
+        .Internal => {
+            if mmc_size > lmc_size {
+                fail .InvalidInterval
+            }
+            if actual_size < mmc_size || actual_size > lmc_size {
+                fail .DomainError
+            }
+            match bound {
+                .Least => lmc_size - actual_size
+                .Maximum => actual_size - mmc_size
+            }
+        }
+        .External => {
+            if lmc_size > mmc_size {
+                fail .InvalidInterval
+            }
+            if actual_size < lmc_size || actual_size > mmc_size {
+                fail .DomainError
+            }
+            match bound {
+                .Least => actual_size - lmc_size
+                .Maximum => mmc_size - actual_size
+            }
+        }
+    }
+}

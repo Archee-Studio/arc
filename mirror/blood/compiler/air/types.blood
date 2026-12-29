@@ -1,0 +1,274 @@
+namespace arc_air_blood
+
+pub const FORMAT_MAJOR: u64 = 0
+pub const FORMAT_MINOR: u64 = 1
+pub const FORMAT_PATCH: u64 = 0
+pub const HEADER_SIZE: u64 = 128
+pub const SECTION_ENTRY_SIZE: u64 = 32
+pub const ENDIAN_MARK: u64 = 0x01020304
+pub const FILE_DIGEST_START: u64 = 0x70
+
+pub const FLAG_ZSTD_COLD: u8 = 1u8
+pub const FLAG_HAS_PROOFS: u8 = 2u8
+pub const FLAG_HAS_SPANS: u8 = 4u8
+
+pub const GRANT_NONE: u64 = 0
+pub const GRANT_FS_READ: u64 = 1
+pub const GRANT_FS_WRITE: u64 = 2
+pub const GRANT_GPU_COMPUTE: u64 = 4
+pub const GRANT_NATIVE_FFI: u64 = 8
+pub const GRANT_PROCESS: u64 = 16
+pub const GRANT_ALL_KNOWN: u64 = 31
+
+pub const SEAL_DOMAIN: str = "arc.air.seal.0.1.0"
+pub const BODY_DOMAIN: str = "arc.air.body.0.1.0"
+
+pub fn digests_equal(a: [u8; 32], b: [u8; 32]) -> bool {
+    for i in 0..32u64 {
+        if a[i] != b[i] {
+            return false
+        }
+    }
+    true
+}
+
+pub fn zero_digest() -> [u8; 32] {
+    [0u8; 32]
+}
+
+@derive(Copy, Eq, Show)
+pub enum Phase {
+    Unit,
+    Linked,
+    Solved,
+}
+
+pub fn Phase.as_u8(p: Phase) -> u8 {
+    match p {
+        .Unit => 0u8
+        .Linked => 1u8
+        .Solved => 2u8
+    }
+}
+
+pub fn phase_from_u8(raw: u8) -> Option<Phase> {
+    if raw == 0u8 { return .Some(.Unit) }
+    if raw == 1u8 { return .Some(.Linked) }
+    if raw == 2u8 { return .Some(.Solved) }
+    .None
+}
+
+@derive(Copy, Eq, Show)
+pub enum SectionKind {
+    Strings,
+    Types,
+    Interface,
+    EffectsGrants,
+    RegionsDag,
+    Equations,
+    Relations,
+    PortNets,
+    GeomOps,
+    Provenance,
+    SolvedVals,
+    BrepBlob,
+    MeshBlob,
+    FieldTable,
+    Proofs,
+    Spans,
+}
+
+pub fn SectionKind.as_u16(k: SectionKind) -> u64 {
+    match k {
+        .Strings => 0x01
+        .Types => 0x02
+        .Interface => 0x03
+        .EffectsGrants => 0x04
+        .RegionsDag => 0x10
+        .Equations => 0x11
+        .Relations => 0x12
+        .PortNets => 0x13
+        .GeomOps => 0x14
+        .Provenance => 0x15
+        .SolvedVals => 0x20
+        .BrepBlob => 0x21
+        .MeshBlob => 0x22
+        .FieldTable => 0x23
+        .Proofs => 0x24
+        .Spans => 0x30
+    }
+}
+
+pub fn section_kind_from_u16(raw: u64) -> Option<SectionKind> {
+    if raw == 0x01 { return .Some(.Strings) }
+    if raw == 0x02 { return .Some(.Types) }
+    if raw == 0x03 { return .Some(.Interface) }
+    if raw == 0x04 { return .Some(.EffectsGrants) }
+    if raw == 0x10 { return .Some(.RegionsDag) }
+    if raw == 0x11 { return .Some(.Equations) }
+    if raw == 0x12 { return .Some(.Relations) }
+    if raw == 0x13 { return .Some(.PortNets) }
+    if raw == 0x14 { return .Some(.GeomOps) }
+    if raw == 0x15 { return .Some(.Provenance) }
+    if raw == 0x20 { return .Some(.SolvedVals) }
+    if raw == 0x21 { return .Some(.BrepBlob) }
+    if raw == 0x22 { return .Some(.MeshBlob) }
+    if raw == 0x23 { return .Some(.FieldTable) }
+    if raw == 0x24 { return .Some(.Proofs) }
+    if raw == 0x30 { return .Some(.Spans) }
+    .None
+}
+
+pub fn SectionKind.is_hot(k: SectionKind) -> bool {
+    let code = k.as_u16()
+    code >= 0x01 && code <= 0x04
+}
+
+pub fn SectionKind.is_body(k: SectionKind) -> bool {
+    let code = k.as_u16()
+    code >= 0x10 && code <= 0x24
+}
+
+@derive(Copy, Eq, Show)
+pub enum SectionCodec {
+    Raw,
+    Zstd,
+}
+
+pub fn SectionCodec.as_u8(c: SectionCodec) -> u8 {
+    match c {
+        .Raw => 0u8
+        .Zstd => 1u8
+    }
+}
+
+pub fn section_codec_from_u8(raw: u8) -> Option<SectionCodec> {
+    if raw == 0u8 { return .Some(.Raw) }
+    if raw == 1u8 { return .Some(.Zstd) }
+    .None
+}
+
+@derive(Copy, Show)
+pub struct AirInterval {
+    pub lo: f64,
+    pub hi: f64,
+}
+
+pub fn AirInterval.is_valid(iv: AirInterval) -> bool {
+    std.f64.is_finite(iv.lo) && std.f64.is_finite(iv.hi) && iv.lo <= iv.hi
+}
+
+pub fn AirInterval.overlaps(a: AirInterval, b: AirInterval) -> bool {
+    a.lo <= b.hi && b.lo <= a.hi
+}
+
+@derive(Copy, Eq, Show)
+pub struct SemVer {
+    pub major: u64,
+    pub minor: u64,
+    pub patch: u64,
+}
+
+pub fn SemVer.new(major: u64, minor: u64, patch: u64) -> SemVer {
+    SemVer { major, minor, patch }
+}
+
+pub fn SemVer.compatible_with(v: SemVer, required: SemVer) -> bool {
+    if v.major != required.major {
+        return false
+    }
+    if v.major == 0 {
+        return v.minor == required.minor && v.patch >= required.patch
+    }
+    v.minor > required.minor || (v.minor == required.minor && v.patch >= required.patch)
+}
+
+pub fn SemVer.format(v: SemVer) -> str {
+    "${v.major}.${v.minor}.${v.patch}"
+}
+
+@derive(Copy, Eq, Show)
+pub struct GrantSet {
+    pub bits: u64,
+}
+
+pub fn GrantSet.union(a: GrantSet, b: GrantSet) -> GrantSet {
+    GrantSet { bits: a.bits | b.bits }
+}
+
+pub fn GrantSet.missing_from(req: GrantSet, approved: GrantSet) -> GrantSet {
+    GrantSet { bits: req.bits & (0xffffffffffffffffu64 ^ approved.bits) }
+}
+
+pub fn GrantSet.is_empty(g: GrantSet) -> bool {
+    g.bits == 0
+}
+
+pub fn GrantSet.has_unknown_bits(g: GrantSet) -> bool {
+    (g.bits & (0xffffffffffffffffu64 ^ GRANT_ALL_KNOWN)) != 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum PortDomain {
+    Mechanical,
+    Fluid,
+    Thermal,
+    Electrical,
+    Signal,
+}
+
+@derive(Copy, Eq, Show)
+pub enum PortDirection {
+    In,
+    Out,
+    Bidirectional,
+}
+
+pub fn PortDirection.can_connect(from_dir: PortDirection, to_dir: PortDirection) -> bool {
+    match (from_dir, to_dir) {
+        (.Out, .In) => true
+        (.Out, .Bidirectional) => true
+        (.Bidirectional, .In) => true
+        (.Bidirectional, .Bidirectional) => true
+        _ => false
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum SymbolKind {
+    Part,
+    Port,
+    Type,
+    Enum,
+    Layer,
+    Rule,
+    Const,
+}
+
+@derive(Eq, Show)
+pub struct EffectNeed {
+    pub service: str,
+    pub constraint: Option<str>,
+}
+
+@derive(Eq, Show)
+pub struct EffectProvide {
+    pub service: str,
+    pub layer: str,
+    pub digest: [u8; 32],
+}
+
+@derive(Eq, Show)
+pub struct DepSeal {
+    pub package: str,
+    pub min_version: SemVer,
+    pub expected_seal: Option<[u8; 32]>,
+}
+
+@derive(Eq, Show)
+pub struct Connection {
+    pub from_pkg: str,
+    pub from_port: str,
+    pub to_pkg: str,
+    pub to_port: str,
+}

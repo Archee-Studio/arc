@@ -1,0 +1,225 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+use std.core.norm.FitCategory
+
+pub enum B41FitFamily {
+    RunningClearance
+    LocationalClearance
+    LocationalTransition
+    LocationalInterference
+    ForceShrink
+}
+
+pub enum B41FitClass {
+    Rc1
+    Rc2
+    Rc3
+    Rc4
+    Rc5
+    Rc6
+    Rc7
+    Rc8
+    Rc9
+    Lc1
+    Lc2
+    Lc3
+    Lc4
+    Lc5
+    Lc6
+    Lc7
+    Lc8
+    Lc9
+    Lc10
+    Lc11
+    Lt1
+    Lt2
+    Lt3
+    Lt4
+    Lt5
+    Lt6
+    Ln1
+    Ln2
+    Ln3
+    Fn1
+    Fn2
+    Fn3
+    Fn4
+    Fn5
+}
+
+pub layer asme_b4_1_1967: NormStandard {
+    body = "ASME"
+    code = "B4.1"
+    edition = "1967-R2020"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn b41_mil_to_mm(mils: Ratio) -> Length { mils * 0.0254 mm }
+
+pub fn b41_size_scale(nominal: Length) -> Ratio requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" ensures result >= 0.6 && result <= 2.2 { if nominal <= 6.1 mm { 0.6 } else if nominal <= 10.2 mm { 0.75 } else if nominal <= 18.0 mm { 0.9 } else if nominal <= 30.2 mm { 1.0 } else if nominal <= 50.0 mm { 1.25 } else if nominal <= 80.0 mm { 1.6 } else { 2.0 } }
+
+pub fn b41_fit_family(fit: B41FitClass) -> B41FitFamily { match fit {
+    .Rc1 => .RunningClearance
+    .Rc2 => .RunningClearance
+    .Rc3 => .RunningClearance
+    .Rc4 => .RunningClearance
+    .Rc5 => .RunningClearance
+    .Rc6 => .RunningClearance
+    .Rc7 => .RunningClearance
+    .Rc8 => .RunningClearance
+    .Rc9 => .RunningClearance
+    .Lc1 => .LocationalClearance
+    .Lc2 => .LocationalClearance
+    .Lc3 => .LocationalClearance
+    .Lc4 => .LocationalClearance
+    .Lc5 => .LocationalClearance
+    .Lc6 => .LocationalClearance
+    .Lc7 => .LocationalClearance
+    .Lc8 => .LocationalClearance
+    .Lc9 => .LocationalClearance
+    .Lc10 => .LocationalClearance
+    .Lc11 => .LocationalClearance
+    .Lt1 => .LocationalTransition
+    .Lt2 => .LocationalTransition
+    .Lt3 => .LocationalTransition
+    .Lt4 => .LocationalTransition
+    .Lt5 => .LocationalTransition
+    .Lt6 => .LocationalTransition
+    .Ln1 => .LocationalInterference
+    .Ln2 => .LocationalInterference
+    .Ln3 => .LocationalInterference
+    .Fn1 => .ForceShrink
+    .Fn2 => .ForceShrink
+    .Fn3 => .ForceShrink
+    .Fn4 => .ForceShrink
+    .Fn5 => .ForceShrink
+} }
+
+pub fn b41_fit_category(fit: B41FitClass) -> FitCategory { match b41_fit_family(fit) {
+    .RunningClearance => .Clearance
+    .LocationalClearance => .Clearance
+    .LocationalTransition => .Transition
+    .LocationalInterference => .Interference
+    .ForceShrink => .Interference
+} }
+
+pub fn b41_min_clearance(nominal: Length, fit: B41FitClass) -> Length requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" {
+    let s = b41_size_scale(nominal)
+    b41_mil_to_mm(s * match fit {
+        .Rc1 => 0.3
+        .Rc2 => 0.3
+        .Rc3 => 0.6
+        .Rc4 => 0.6
+        .Rc5 => 1.6
+        .Rc6 => 1.6
+        .Rc7 => 2.5
+        .Rc8 => 5.0
+        .Rc9 => 7.0
+        .Lc1 => 0.0
+        .Lc2 => 0.0
+        .Lc3 => 0.0
+        .Lc4 => 0.0
+        .Lc5 => 0.0
+        .Lc6 => 0.3
+        .Lc7 => 0.6
+        .Lc8 => 1.0
+        .Lc9 => 2.5
+        .Lc10 => 4.0
+        .Lc11 => 5.0
+        .Lt1 => -0.5
+        .Lt2 => -0.8
+        .Lt3 => -1.1
+        .Lt4 => -1.4
+        .Lt5 => -1.9
+        .Lt6 => -2.2
+        .Ln1 => -0.9
+        .Ln2 => -1.6
+        .Ln3 => -2.3
+        .Fn1 => -1.4
+        .Fn2 => -2.4
+        .Fn3 => -3.1
+        .Fn4 => -4.2
+        .Fn5 => -6.2
+    })
+}
+
+pub fn b41_max_clearance(nominal: Length, fit: B41FitClass) -> Length requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" {
+    let s = b41_size_scale(nominal)
+    b41_mil_to_mm(s * match fit {
+        .Rc1 => 0.9
+        .Rc2 => 1.15
+        .Rc3 => 1.9
+        .Rc4 => 2.7
+        .Rc5 => 3.7
+        .Rc6 => 4.9
+        .Rc7 => 6.4
+        .Rc8 => 11.4
+        .Rc9 => 16.5
+        .Lc1 => 0.9
+        .Lc2 => 1.4
+        .Lc3 => 2.2
+        .Lc4 => 3.6
+        .Lc5 => 1.6
+        .Lc6 => 3.5
+        .Lc7 => 5.4
+        .Lc8 => 7.8
+        .Lc9 => 11.5
+        .Lc10 => 18.0
+        .Lc11 => 25.0
+        .Lt1 => 0.7
+        .Lt2 => 0.8
+        .Lt3 => 0.5
+        .Lt4 => 0.6
+        .Lt5 => 0.5
+        .Lt6 => 0.3
+        .Ln1 => -0.1
+        .Ln2 => -0.3
+        .Ln3 => -0.8
+        .Fn1 => -0.5
+        .Fn2 => -1.0
+        .Fn3 => -1.7
+        .Fn4 => -2.4
+        .Fn5 => -4.0
+    })
+}
+
+pub fn b41_max_interference(nominal: Length, fit: B41FitClass) -> Length requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" ensures result >= 0 mm {
+    let c_min = b41_min_clearance(nominal, fit)
+    if c_min < 0 mm { 0 mm - c_min } else { 0 mm }
+}
+
+pub fn b41_actual_min_clearance(hole_min: Length, shaft_max: Length) -> Length requires hole_min > 0 mm, "hole lower limit must be positive" requires shaft_max > 0 mm, "shaft upper limit must be positive" { hole_min - shaft_max }
+
+pub fn b41_actual_max_clearance(hole_max: Length, shaft_min: Length) -> Length requires hole_max > 0 mm, "hole upper limit must be positive" requires shaft_min > 0 mm, "shaft lower limit must be positive" { hole_max - shaft_min }
+
+pub fn b41_is_within_fit(nominal: Length, fit: B41FitClass, hole_min: Length, hole_max: Length, shaft_min: Length, shaft_max: Length) -> Bool requires nominal >= 1.0 mm && nominal <= 120.0 mm, "ASME B4.1 preferred range up to 4.73 in" requires hole_max >= hole_min, "hole upper limit must be at least lower limit" requires shaft_max >= shaft_min, "shaft upper limit must be at least lower limit" {
+    let c_min = b41_actual_min_clearance(hole_min, shaft_max)
+    let c_max = b41_actual_max_clearance(hole_max, shaft_min)
+    c_min >= b41_min_clearance(nominal, fit) && c_max <= b41_max_clearance(nominal, fit)
+}
+
+pub invariant b41_clearance_ordered(nominal: Length, fit: B41FitClass) per "ASME B4.1:1967-R2020#Table-1" { b41_max_clearance(nominal, fit) > b41_min_clearance(nominal, fit) }
+
+pub invariant b41_rc4_positive_clearance(nominal: Length) per asme_b4_1_1967.clause("Table-1") { b41_min_clearance(nominal, .Rc4) > 0 mm }
+
+pub invariant b41_lc1_non_negative_clearance(nominal: Length) per "ASME B4.1:1967-R2020#Table-2" { b41_min_clearance(nominal, .Lc1) >= 0 mm }
+
+pub invariant b41_lt3_is_transition(nominal: Length) per "ASME B4.1:1967-R2020#Table-3" { b41_min_clearance(nominal, .Lt3) < 0 mm && b41_max_clearance(nominal, .Lt3) > 0 mm }
+
+pub invariant b41_ln2_is_interference(nominal: Length) per "ASME B4.1:1967-R2020#Table-4" { b41_max_clearance(nominal, .Ln2) < 0 mm }
+
+pub invariant b41_fn5_is_interference(nominal: Length) per "ASME B4.1:1967-R2020#Table-5" { b41_max_clearance(nominal, .Fn5) < 0 mm && b41_max_interference(nominal, .Fn5) > 0 mm }
+
+pub prop b41_max_ge_min_rc4(nominal: Length in 1 mm..120 mm) per "ASME B4.1:1967-R2020#Table-1" { b41_max_clearance(nominal, .Rc4) > b41_min_clearance(nominal, .Rc4) }
+
+pub prop b41_fn5_interference_negative(nominal: Length in 1 mm..120 mm) per "ASME B4.1:1967-R2020#Table-5" { b41_max_clearance(nominal, .Fn5) < 0 mm }
+
+pub spec AsmeB41FitSpec per "ASME B4.1:1967-R2020#Table-1" {
+    per asme_b4_1_1967.clause("Table-1")
+    invariant nominal_dia >= 1 mm per "ASME B4.1:1967-R2020#Table-1", "preferred inch fit lower range"
+    invariant nominal_dia <= 120 mm per "ASME B4.1:1967-R2020#Table-1", "preferred inch fit upper range"
+    invariant rc_min_clearance > 0 mm per "ASME B4.1:1967-R2020#Table-1", "running fit maintains positive clearance"
+    invariant fn_max_clearance < 0 mm per "ASME B4.1:1967-R2020#Table-5", "force fit maintains negative clearance"
+}

@@ -1,0 +1,196 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum IsoPerfLevel {
+    PLa
+    PLb
+    PLc
+    PLd
+    PLe
+}
+
+pub enum IsoMttfdLevel {
+    Low
+    Medium
+    High
+}
+
+pub enum IsoDcLevel {
+    None
+    Low
+    Medium
+    High
+}
+
+pub enum IsoSrpsCategory {
+    CatB
+    Cat1
+    Cat2
+    Cat3
+    Cat4
+}
+
+pub enum IsoPersonalRobotType {
+    MobileServant
+    PhysicalAssistant
+    PersonCarrier
+}
+
+pub unit IsoPfh = 1 / 1 h
+
+pub layer iso_13849_1_2023: NormStandard {
+    body = "ISO"
+    code = "13849-1"
+    edition = "2023"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_13482_2014: NormStandard {
+    body = "ISO"
+    code = "13482"
+    edition = "2014"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_18646_1_2016: NormStandard {
+    body = "ISO"
+    code = "18646-1"
+    edition = "2016"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_18646_2_2019: NormStandard {
+    body = "ISO"
+    code = "18646-2"
+    edition = "2019"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn iso_13849_pfh_max(pl: IsoPerfLevel) -> IsoPfh ensures result >= 0.0000001 / h && result <= 0.0001 / h { match pl {
+    .PLa => 0.0001 / h
+    .PLb => 0.00001 / h
+    .PLc => 0.000003 / h
+    .PLd => 0.000001 / h
+    .PLe => 0.0000001 / h
+} }
+
+pub fn iso_13849_pfh_min(pl: IsoPerfLevel) -> IsoPfh ensures result >= 0.00000001 / h && result <= 0.00001 / h { match pl {
+    .PLa => 0.00001 / h
+    .PLb => 0.000003 / h
+    .PLc => 0.000001 / h
+    .PLd => 0.0000001 / h
+    .PLe => 0.00000001 / h
+} }
+
+pub fn iso_13849_pl_satisfied(pfh: IsoPfh, required: IsoPerfLevel) -> Bool requires pfh >= 0 / h, "non-negative failure probability per hour" { pfh < iso_13849_pfh_max(required) }
+
+pub fn iso_13849_mttfd_min_years(level: IsoMttfdLevel) -> Ratio ensures result >= 3 && result <= 30 { match level {
+    .Low => 3
+    .Medium => 10
+    .High => 30
+} }
+
+pub fn iso_13849_mttfd_max_years(level: IsoMttfdLevel) -> Ratio ensures result >= 10 && result <= 100 { match level {
+    .Low => 10
+    .Medium => 30
+    .High => 100
+} }
+
+pub fn iso_13849_mttfd_classify(years: Ratio) -> IsoMttfdLevel requires years >= 3, "minimum MTTFd is 3 years" { if years < 10 { .Low } else if years < 30 { .Medium } else { .High } }
+
+pub fn iso_13849_mttfd_two_channel(m1_years: Ratio, m2_years: Ratio) -> Ratio requires m1_years > 0 && m2_years > 0, "positive channel MTTFd values" ensures result > 0 && result <= 100 {
+    let raw: Ratio = (2 / 3) * (m1_years + m2_years - 1 / (1 / m1_years + 1 / m2_years))
+    min(100, raw)
+}
+
+pub fn iso_13849_dc_ratio(level: IsoDcLevel) -> Ratio ensures result >= 0 && result <= 0.99 { match level {
+    .None => 0.0
+    .Low => 0.60
+    .Medium => 0.90
+    .High => 0.99
+} }
+
+pub fn iso_13849_dc_classify(dc_ratio: Ratio) -> IsoDcLevel requires dc_ratio >= 0 && dc_ratio <= 1.0, "diagnostic coverage within unit interval" { if dc_ratio < 0.60 { .None } else if dc_ratio < 0.90 { .Low } else if dc_ratio < 0.99 { .Medium } else { .High } }
+
+pub fn iso_13849_ccf_score_min() -> Count { 65 }
+
+pub fn iso_13849_ccf_ok(score: Count) -> Bool { score >= iso_13849_ccf_score_min() }
+
+pub fn iso_13849_cat_min_dc(cat: IsoSrpsCategory) -> IsoDcLevel { match cat {
+    .CatB => .None
+    .Cat1 => .None
+    .Cat2 => .Low
+    .Cat3 => .Low
+    .Cat4 => .High
+} }
+
+pub fn iso_13849_pl_rank(pl: IsoPerfLevel) -> Count ensures result >= 1 && result <= 5 { match pl {
+    .PLa => 1
+    .PLb => 2
+    .PLc => 3
+    .PLd => 4
+    .PLe => 5
+} }
+
+pub fn iso_13482_max_speed(kind: IsoPersonalRobotType) -> Velocity ensures result >= 0.5 m/s && result <= 2.5 m/s { match kind {
+    .MobileServant => 1.5 m/s
+    .PhysicalAssistant => 0.5 m/s
+    .PersonCarrier => 2.5 m/s
+} }
+
+pub fn iso_13482_static_tip_angle(cg_height: Length, half_track: Length) -> Angle requires cg_height > 0 m && half_track > 0 m, "positive center-of-gravity and track geometry" ensures result > 0 deg && result < 90 deg { atan(half_track / cg_height) }
+
+pub fn iso_13482_stability_margin(cg_height: Length, half_track: Length, slope: Angle) -> Length requires cg_height > 0 m && half_track > 0 m, "positive center-of-gravity and track geometry" requires slope >= 0 deg && slope < 60 deg, "valid terrain slope angle" { half_track - cg_height * tan(slope) }
+
+pub fn iso_13482_stability_ratio(cg_height: Length, half_track: Length, slope: Angle) -> Ratio requires cg_height > 0 m && half_track > 0 m, "positive center-of-gravity and track geometry" requires slope > 0 deg && slope < 60 deg, "positive terrain slope angle" ensures result > 0 { half_track / (cg_height * tan(slope)) }
+
+pub fn iso_13482_stability_ok(cg_height: Length, half_track: Length, slope: Angle, min_margin: Length) -> Bool requires cg_height > 0 m && half_track > 0 m && min_margin >= 0 m, "positive stability inputs" requires slope >= 0 deg && slope < 60 deg, "valid terrain slope angle" { iso_13482_stability_margin(cg_height, half_track, slope) >= min_margin }
+
+pub fn iso_13482_speed_ok(kind: IsoPersonalRobotType, speed: Velocity) -> Bool requires speed >= 0 m/s, "speed magnitude must be non-negative" { speed <= iso_13482_max_speed(kind) }
+
+pub fn iso_18646_stopping_distance_slope(speed: Velocity, reaction_time: Time, decel: Accel, slope: Angle) -> Length requires speed >= 0 m/s && reaction_time >= 0 s, "non-negative speed and reaction time" requires slope >= 0 deg && slope < 30 deg, "valid downhill slope angle" requires decel > 9.80665 m/s^2 * sin(slope), "braking deceleration must exceed downhill gravity component" ensures result >= 0 m {
+    let eff_decel: Accel = decel - 9.80665 m/s^2 * sin(slope)
+    speed * reaction_time + (speed ^ 2) / (2 * eff_decel)
+}
+
+pub fn iso_18646_max_gradeability(friction_mu: Ratio, drive_ratio: Ratio) -> Angle requires friction_mu > 0 && friction_mu <= 1.5, "valid tire-floor friction coefficient" requires drive_ratio > 0 && drive_ratio <= 1.0, "driven weight fraction within unit interval" ensures result > 0 deg && result < 60 deg { atan(friction_mu * drive_ratio) }
+
+pub fn iso_18646_grade_pct(slope: Angle) -> Ratio requires slope >= 0 deg && slope < 45 deg, "valid grade slope angle" ensures result >= 0 { 100 * tan(slope) }
+
+pub fn iso_18646_slope_stop_ok(speed: Velocity, reaction_time: Time, decel: Accel, slope: Angle, limit: Length) -> Bool requires speed >= 0 m/s && reaction_time >= 0 s && limit > 0 m, "valid slope braking inputs" requires slope >= 0 deg && slope < 30 deg, "valid downhill slope angle" requires decel > 9.80665 m/s^2 * sin(slope), "braking deceleration must exceed downhill gravity component" { iso_18646_stopping_distance_slope(speed, reaction_time, decel, slope) <= limit }
+
+pub fn iso_10218_ssm_human_term(human_speed: Velocity, t_reaction: Time, t_stop: Time) -> Length requires human_speed >= 0 m/s && t_reaction >= 0 s && t_stop >= 0 s, "non-negative SSM human approach inputs" ensures result >= 0 m { human_speed * (t_reaction + t_stop) }
+
+pub fn iso_10218_ssm_robot_term(robot_speed: Velocity, t_reaction: Time) -> Length requires robot_speed >= 0 m/s && t_reaction >= 0 s, "non-negative SSM robot reaction inputs" ensures result >= 0 m { robot_speed * t_reaction }
+
+pub fn iso_10218_ssm_stop_term(robot_speed: Velocity, decel: Accel) -> Length requires robot_speed >= 0 m/s && decel > 0 m/s^2, "valid SSM robot braking inputs" ensures result >= 0 m { (robot_speed ^ 2) / (2 * decel) }
+
+pub fn iso_10218_ssm_distance(s_h: Length, s_r: Length, s_s: Length, intrusion_c: Length, z_d: Length, z_r: Length) -> Length requires s_h >= 0 m && s_r >= 0 m && s_s >= 0 m && intrusion_c >= 0 m && z_d >= 0 m && z_r >= 0 m, "non-negative SSM separation terms" ensures result >= s_h + s_r + s_s { s_h + s_r + s_s + intrusion_c + z_d + z_r }
+
+pub fn iso_10218_ssm_safe(current_sep: Length, s_h: Length, s_r: Length, s_s: Length, intrusion_c: Length, z_d: Length, z_r: Length) -> Bool requires current_sep >= 0 m && s_h >= 0 m && s_r >= 0 m && s_s >= 0 m && intrusion_c >= 0 m && z_d >= 0 m && z_r >= 0 m, "non-negative SSM distances" { current_sep >= iso_10218_ssm_distance(s_h, s_r, s_s, intrusion_c, z_d, z_r) }
+
+pub invariant iso_13849_pfh_decreasing() per "ISO 13849-1:2023#Table-2" { iso_13849_pfh_max(.PLa) > iso_13849_pfh_max(.PLb) && iso_13849_pfh_max(.PLb) > iso_13849_pfh_max(.PLc) && iso_13849_pfh_max(.PLc) > iso_13849_pfh_max(.PLd) && iso_13849_pfh_max(.PLd) > iso_13849_pfh_max(.PLe) }
+
+pub invariant iso_13849_dc_ordered() per "ISO 13849-1:2023#Table-6" { iso_13849_dc_ratio(.None) < iso_13849_dc_ratio(.Low) && iso_13849_dc_ratio(.Low) < iso_13849_dc_ratio(.Medium) && iso_13849_dc_ratio(.Medium) < iso_13849_dc_ratio(.High) }
+
+pub invariant iso_13849_mttfd_ordered() per "ISO 13849-1:2023#Table-4" { iso_13849_mttfd_max_years(.Low) == iso_13849_mttfd_min_years(.Medium) && iso_13849_mttfd_max_years(.Medium) == iso_13849_mttfd_min_years(.High) }
+
+pub invariant iso_13849_ccf_floor(score: Count) per "ISO 13849-1:2023#Annex-F" { iso_13849_ccf_ok(score) }
+
+pub invariant iso_13849_pl_band_ordered(pl: IsoPerfLevel) per "ISO 13849-1:2023#Table-2" { iso_13849_pfh_min(pl) < iso_13849_pfh_max(pl) }
+
+pub prop two_channel_mttfd_bounded(m1: Ratio in 5..120, m2: Ratio in 5..120) per "ISO 13849-1:2023#Annex-D" { iso_13849_mttfd_two_channel(m1, m2) <= 100 && iso_13849_mttfd_two_channel(m1, m2) > 0 }
+
+pub prop stability_margin_positive_flat(cg: Length in 0.2 m..1.2 m, track: Length in 0.2 m..0.8 m) per "ISO 13482:2014#5.3" { iso_13482_stability_margin(cg, track, 0 deg) == track }
+
+pub prop downhill_stop_exceeds_flat(v: Velocity in 0.5 m/s..2.5 m/s) per "ISO 18646-1:2016#6.2" { iso_18646_stopping_distance_slope(v, 0.2 s, 4.0 m/s^2, 8 deg) > iso_18646_stopping_distance_slope(v, 0.2 s, 4.0 m/s^2, 0 deg) }
+
+pub prop ssm_exceeds_stopping_term(s_h: Length in 0.2 m..2.0 m, s_r: Length in 0.1 m..1.0 m, s_s: Length in 0.1 m..1.5 m) per "ISO 10218-2:2011#5.5.2" { iso_10218_ssm_distance(s_h, s_r, s_s, 0.1 m, 0.05 m, 0.05 m) > s_s }
+
+pub spec IsoRoboticsExtSpec per "ISO 13849-1:2023#Table-2" {
+    invariant iso_13849_pl_satisfied(pfh, required) per "ISO 13849-1:2023#Table-2", "SRP/CS performance level PFH bound"
+    invariant iso_13849_ccf_ok(ccf_score) per "ISO 13849-1:2023#Annex-F", "common cause failure score floor"
+    invariant iso_13482_stability_ok(cg_height, half_track, slope, min_margin) per "ISO 13482:2014#5.3", "personal robot static stability margin"
+    invariant iso_10218_ssm_safe(current_sep, s_h, s_r, s_s, intrusion_c, z_d, z_r) per "ISO 10218-2:2011#5.5.2", "speed and separation monitoring distance"
+}

@@ -1,0 +1,169 @@
+arcl 0.1.0
+
+use std.core.ports.{PortDirection, Rail, Rotational, ThermalFace}
+
+pub enum MotorForm {
+    Frameless
+    Housed
+    Outrunner
+    Inrunner
+}
+
+pub enum MotorDutyClass {
+    S1Continuous
+    S2ShortTime
+    S3Intermittent
+    S6ContinuousPeriodic
+}
+
+pub enum MotorFrame {
+    Size40
+    Size60
+    Size80
+    Size90
+    Size110
+    Size130
+}
+
+pub type UnitEfficiency = Ratio where self > 0 && self <= 1
+
+pub type WindingTemp = Temperature where self >= 233.15 K && self <= 453.15 K
+
+pub port MotorMountingFace {
+    direction: PortDirection = .Bidirectional
+    outer_d: Length = 80 mm
+    axial_len: Length = 52 mm
+    mass: Mass = 0.85 kg
+}
+
+/// Representative outer diameters for Size40..Size130 catalog motor frames (not IEC 60034-1 standardized frame tables).
+pub fn frame_outer_d(f: MotorFrame) -> Length ensures result >= 40 mm && result <= 130 mm { match f {
+    .Size40 => 40 mm
+    .Size60 => 60 mm
+    .Size80 => 80 mm
+    .Size90 => 90 mm
+    .Size110 => 110 mm
+    .Size130 => 130 mm
+} }
+
+pub fn frame_length(f: MotorFrame) -> Length ensures result > 0 mm { match f {
+    .Size40 => 28 mm
+    .Size60 => 38 mm
+    .Size80 => 48 mm
+    .Size90 => 56 mm
+    .Size110 => 68 mm
+    .Size130 => 85 mm
+} }
+
+pub fn frame_mass(f: MotorFrame) -> Mass ensures result > 0 kg { match f {
+    .Size40 => 0.18 kg
+    .Size60 => 0.42 kg
+    .Size80 => 0.85 kg
+    .Size90 => 1.25 kg
+    .Size110 => 2.10 kg
+    .Size130 => 3.40 kg
+} }
+
+pub fn frame_rotor_inertia(f: MotorFrame) -> Inertia ensures result > 0 kg * m2 { match f {
+    .Size40 => 0.000012 kg * m2
+    .Size60 => 0.000048 kg * m2
+    .Size80 => 0.000150 kg * m2
+    .Size90 => 0.000260 kg * m2
+    .Size110 => 0.000620 kg * m2
+    .Size130 => 0.001450 kg * m2
+} }
+
+pub fn frame_r_th_k_per_w(f: MotorFrame) -> Ratio ensures result > 0 { match f {
+    .Size40 => 2.8
+    .Size60 => 1.9
+    .Size80 => 1.25
+    .Size90 => 1.05
+    .Size110 => 0.78
+    .Size130 => 0.55
+} }
+
+pub fn frame_cont_current(f: MotorFrame) -> Current ensures result > 0 A { match f {
+    .Size40 => 4.0 A
+    .Size60 => 8.0 A
+    .Size80 => 12.0 A
+    .Size90 => 16.0 A
+    .Size110 => 22.0 A
+    .Size130 => 30.0 A
+} }
+
+pub fn frame_peak_current(f: MotorFrame) -> Current ensures result > frame_cont_current(f) { match f {
+    .Size40 => 12.0 A
+    .Size60 => 24.0 A
+    .Size80 => 36.0 A
+    .Size90 => 48.0 A
+    .Size110 => 66.0 A
+    .Size130 => 90.0 A
+} }
+
+pub fn bldc_torque(kt_nm_per_a: Ratio, current: Current) -> Torque requires kt_nm_per_a > 0 && current >= 0 A, "positive torque constant and non-negative current" ensures result >= 0 Nm { kt_nm_per_a * (current / (1 A)) * (1 Nm) }
+
+pub fn bldc_copper_loss(current: Current, rm: Resistance) -> Power requires current >= 0 A && rm > 0 Ohm, "non-negative current and positive winding resistance" ensures result >= 0 W { (current ^ 2) * rm }
+
+pub fn bldc_motor_constant(kt_nm_per_a: Ratio, rm: Resistance) -> Ratio requires kt_nm_per_a > 0 && rm > 0 Ohm, "positive kt and winding resistance" ensures result > 0 { kt_nm_per_a / sqrt(rm / (1 Ohm)) }
+
+pub fn bldc_no_load_speed(kv_rpm_per_v: Ratio, v_bus: Voltage) -> AngularVelocity requires kv_rpm_per_v > 0 && v_bus >= 0 V, "positive kv and non-negative bus voltage" ensures result >= 0 rad/s { kv_rpm_per_v * (v_bus / (1 V)) * (1 rpm) }
+
+pub fn bldc_back_emf(kv_rpm_per_v: Ratio, omega: AngularVelocity) -> Voltage requires kv_rpm_per_v > 0 && omega >= 0 rad/s, "positive kv and non-negative speed" ensures result >= 0 V { ((omega / (1 rpm)) / kv_rpm_per_v) * (1 V) }
+
+pub fn bldc_max_current_at_speed(v_bus: Voltage, kv_rpm_per_v: Ratio, omega: AngularVelocity, rm: Resistance) -> Current requires v_bus >= 0 V && kv_rpm_per_v > 0 && omega >= 0 rad/s && rm > 0 Ohm, "valid speed-torque envelope inputs" { (v_bus - bldc_back_emf(kv_rpm_per_v, omega)) / rm }
+
+pub fn bldc_speed_at_load(v_bus: Voltage, current: Current, rm: Resistance, kv_rpm_per_v: Ratio) -> AngularVelocity requires v_bus >= 0 V && current >= 0 A && rm > 0 Ohm && kv_rpm_per_v > 0, "valid load speed inputs" { kv_rpm_per_v * ((v_bus - current * rm) / (1 V)) * (1 rpm) }
+
+pub fn bldc_mech_power(torque: Torque, omega: AngularVelocity) -> Power requires torque >= 0 Nm && omega >= 0 rad/s, "non-negative torque and speed" ensures result >= 0 W { torque * omega }
+
+pub fn bldc_efficiency(torque: Torque, omega: AngularVelocity, current: Current, rm: Resistance, core_loss: Power) -> Ratio requires torque >= 0 Nm && omega >= 0 rad/s && current >= 0 A && rm > 0 Ohm && core_loss >= 0 W, "valid efficiency inputs" {
+    let p_mech: Power = bldc_mech_power(torque, omega)
+    let p_loss: Power = bldc_copper_loss(current, rm) + core_loss
+    if p_mech + p_loss == 0 W { 0.0 } else { p_mech / (p_mech + p_loss) }
+}
+
+pub fn bldc_temp_rise(power_loss: Power, r_th_k_per_w: Ratio) -> Temp requires power_loss >= 0 W && r_th_k_per_w > 0, "non-negative loss and positive thermal resistance" ensures result >= 0 dK { power_loss / (1 W) * r_th_k_per_w * (1 dK) }
+
+pub fn bldc_winding_temp(t_ambient: Temperature, power_loss: Power, r_th_k_per_w: Ratio) -> Temperature requires power_loss >= 0 W && r_th_k_per_w > 0, "valid thermal inputs" { t_ambient + bldc_temp_rise(power_loss, r_th_k_per_w) }
+
+pub fn bldc_duty_rms_current(i_peak: Current, duty_cycle: UnitEfficiency) -> Current requires i_peak >= 0 A, "non-negative peak current" ensures result >= 0 A { i_peak * sqrt(duty_cycle) }
+
+/// BLDC motor envelope check using IEC 60034-1 duty classes and representative catalog frame ratings.
+pub part BldcMotor(frame: MotorFrame = .Size80 given "motor frame size (catalog)", form: MotorForm = .Frameless given "motor construction form", duty: MotorDutyClass = .S1Continuous per "IEC 60034-1:2022#4", kt_nm_per_a: Ratio = 0.19 given "motor torque constant in Nm/A", kv_rpm_per_v: Ratio = 50.0 given "motor velocity constant in rpm/V", rm: Resistance = 0.22 Ohm given "phase-to-phase winding resistance", v_bus: Voltage = 48 V given "DC bus supply voltage", i_cmd: Current = 10 A given "operating phase current", i_peak_cmd: Current = 28 A given "short-time peak current", duty_cycle: UnitEfficiency = 0.18 given "intermittent duty cycle fraction", omega: AngularVelocity = 1500 rpm given "operating shaft speed", core_loss: Power = 8 W given "iron and mechanical drag loss", t_ambient: Temperature = 35 degC given "ambient operating temperature", t_winding_max: WindingTemp = 130 degC given "maximum allowable winding temperature") requires kt_nm_per_a > 0 && kv_rpm_per_v > 0 && rm > 0 Ohm && v_bus > 0 V, "positive electrical constants" {
+    let i_cont_rated: Current = frame_cont_current(frame)
+    let i_peak_rated: Current = frame_peak_current(frame)
+    let r_th: Ratio = frame_r_th_k_per_w(frame)
+    let t_out: Torque = bldc_torque(kt_nm_per_a, i_cmd)
+    let t_peak: Torque = bldc_torque(kt_nm_per_a, i_peak_cmd)
+    let p_cu: Power = bldc_copper_loss(i_cmd, rm)
+    let p_loss: Power = p_cu + core_loss
+    let p_mech: Power = bldc_mech_power(t_out, omega)
+    let i_rms: Current = bldc_duty_rms_current(i_peak_cmd, duty_cycle)
+    let v_bemf: Voltage = bldc_back_emf(kv_rpm_per_v, omega)
+    let i_env: Current = bldc_max_current_at_speed(v_bus, kv_rpm_per_v, omega, rm)
+    let t_wind: Temperature = bldc_winding_temp(t_ambient, p_loss, r_th)
+    port shaft: Rotational(t_out, omega, 14 mm)
+    port bus: Rail(v_bus, i_cmd, rm, 0.02)
+    port thermal: ThermalFace(t_wind, 0 W/m2, p_loss, 2500 mm2, 0.85)
+    port mount: MotorMountingFace(.Bidirectional, frame_outer_d(frame), frame_length(frame), frame_mass(frame))
+    invariant i_cmd <= i_cont_rated && i_peak_cmd <= i_peak_rated, "current within motor rated envelope"
+    invariant t_peak >= t_out && p_mech > 0 W, "positive mechanical output and peak margin"
+    invariant v_bemf < v_bus && i_cmd <= i_env, "operating point inside voltage speed-torque envelope"
+    invariant t_wind <= t_winding_max, "winding temperature within thermal insulation class"
+    invariant duty == .S1Continuous || i_rms <= i_cont_rated per "IEC 60034-1:2022#4", "IEC 60034-1 intermittent duty RMS current safe"
+}
+
+pub invariant frame_peak_exceeds_cont(f: MotorFrame) { frame_peak_current(f) > frame_cont_current(f) }
+
+pub prop bldc_copper_loss_quadratic(i: Current in 2 A..20 A, r: Resistance in 0.1 Ohm..2.0 Ohm) { bldc_copper_loss(2 * i, r) == 4 * bldc_copper_loss(i, r) }
+
+pub prop bldc_torque_linear_in_current(i: Current in 1 A..30 A) { bldc_torque(0.2, 2 * i) == 2 * bldc_torque(0.2, i) }
+
+test "BLDC motor envelope and IEC 60034-1 thermal check" {
+    let m = BldcMotor(frame: .Size80, form: .Frameless, duty: .S3Intermittent, kt_nm_per_a: 0.19, kv_rpm_per_v: 50.0, rm: 0.22 Ohm, v_bus: 48 V, i_cmd: 10 A, i_peak_cmd: 28 A, duty_cycle: 0.18, omega: 1500 rpm, core_loss: 8 W, t_ambient: 35 degC, t_winding_max: 130 degC)
+    invariant bldc_torque(0.19, 10 A) == 1.9 Nm, "torque equals Kt * I"
+    invariant bldc_copper_loss(10 A, 0.22 Ohm) == 22 W, "copper loss equals I^2 * R"
+    invariant bldc_no_load_speed(50.0, 48 V) == 2400 rpm, "no-load speed equals Kv * Vbus"
+    invariant m.v_bus >= 24 V && bldc_motor_constant(0.19, 0.22 Ohm) > 0.4, "motor constant valid"
+    invariant bldc_efficiency(0 Nm, 0 rad/s, 0 A, 0.22 Ohm, 0 W) == 0.0, "zero input power yields zero efficiency without division by zero"
+}

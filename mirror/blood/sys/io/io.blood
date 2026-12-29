@@ -1,0 +1,379 @@
+namespace arc_sys_io_blood
+
+pub const ALIGNMENT: u64 = 8
+
+@derive(Eq, Show)
+pub enum IoCodecError {
+    Unaligned { addr: u64, align: u64 },
+    OutOfBounds { offset: u64, len: u64, total: u64 },
+    Truncated { need: u64, got: u64 },
+    Overflow { context: str },
+    InvalidAlignment { align: u64 },
+    InvalidUtf8 { detail: str },
+    InvalidBool { value: u8 },
+    InvalidTag { context: str, tag: u8 },
+    Conversion { context: str, detail: str },
+}
+
+priv fn is_pow2(v: u64) -> bool {
+    v != 0 && (v & (v - 1)) == 0
+}
+
+pub fn align_up(value: u64, align: u64) -> u64 fails { IoCodecError } {
+    if !is_pow2(align) {
+        fail .InvalidAlignment { align }
+    }
+    let rem = value % align
+    if rem == 0 {
+        return value
+    }
+    let pad = align - rem
+    if value > 0xffffffffffffffffu64 - pad {
+        fail .Overflow { context: "align_up" }
+    }
+    value + pad
+}
+
+@derive(Copy, Eq, Show)
+pub enum Severity {
+    Error,
+    Warning,
+    Note,
+    Help,
+}
+
+pub fn Severity.as_str(s: Severity) -> str {
+    match s {
+        .Error => "error"
+        .Warning => "warning"
+        .Note => "note"
+        .Help => "help"
+    }
+}
+
+@derive(Eq, Show)
+pub struct Span {
+    pub file: str,
+    pub start: u64,
+    pub end: u64,
+    pub line: u64,
+    pub col: u64,
+}
+
+pub fn Span.format(sp: Span) -> str {
+    "${sp.file}:${sp.line}:${sp.col}"
+}
+
+@derive(Eq, Show)
+pub struct Fix {
+    pub span: Span,
+    pub replacement: str,
+    pub description: str,
+}
+
+@derive(Eq, Show)
+pub struct Diagnostic {
+    pub severity: Severity,
+    pub code: str,
+    pub span: Option<Span>,
+    pub message: str,
+    pub fix: Option<Fix>,
+}
+
+pub fn diag_new(severity: Severity, code: str, message: str) -> Diagnostic {
+    Diagnostic { severity, code: code.clone(), span: .None, message: message.clone(), fix: .None }
+}
+
+pub fn Diagnostic.format(d: Diagnostic) -> str {
+    let out = "${d.severity.as_str()}[${d.code}]: ${d.message}"
+    match d.span {
+        .Some(sp) => {
+            out.push("\n  --> ")
+            out.push(sp.format())
+        }
+        .None => {}
+    }
+    match d.fix {
+        .Some(fx) => {
+            out.push("\n  = fix: ")
+            out.push(fx.description)
+            out.push(" (`")
+            out.push(fx.replacement)
+            out.push("`)")
+        }
+        .None => {}
+    }
+    out
+}
+
+pub service DiagSink {
+    fn emit(diag: Diagnostic)
+}
+
+pub struct VecSink {
+    pub items: Vec<Diagnostic>,
+}
+
+pub fn vec_sink_new() -> VecSink {
+    VecSink { items: Vec.new<Diagnostic>() }
+}
+
+pub fn VecSink.emit(mut s: VecSink, diag: Diagnostic) {
+    s.items.push(diag)
+}
+
+pub fn VecSink.len(s: VecSink) -> u64 {
+    s.items.len()
+}
+
+pub fn VecSink.is_empty(s: VecSink) -> bool {
+    s.items.is_empty()
+}
+
+pub fn VecSink.clear(mut s: VecSink) {
+    s.items.clear()
+}
+
+pub fn VecSink.error_count(s: VecSink) -> u64 {
+    let count: u64 = 0
+    for i in 0..s.items.len() {
+        if s.items[i].severity == .Error {
+            count = count + 1
+        }
+    }
+    count
+}
+
+pub fn VecSink.warning_count(s: VecSink) -> u64 {
+    let count: u64 = 0
+    for i in 0..s.items.len() {
+        if s.items[i].severity == .Warning {
+            count = count + 1
+        }
+    }
+    count
+}
+
+pub fn VecSink.has_errors(s: VecSink) -> bool {
+    s.error_count() > 0
+}
+
+pub fn VecSink.format_all(s: VecSink) -> str {
+    let parts = Vec.with_capacity<str>(s.items.len())
+    for i in 0..s.items.len() {
+        parts.push(s.items[i].format())
+    }
+    std.text.join(parts, "\n")
+}
+
+pub struct WireWriter {
+    pub buf: Vec<u8>,
+}
+
+pub fn wire_writer_new() -> WireWriter {
+    WireWriter { buf: Vec.new<u8>() }
+}
+
+pub fn WireWriter.len(w: WireWriter) -> u64 { w.buf.len() }
+pub fn WireWriter.is_empty(w: WireWriter) -> bool { w.buf.is_empty() }
+pub fn WireWriter.clear(mut w: WireWriter) { w.buf.clear() }
+pub fn WireWriter.write_u8(mut w: WireWriter, v: u8) { w.buf.push(v) }
+pub fn WireWriter.write_bool(mut w: WireWriter, v: bool) { w.buf.push(if v { 1u8 } else { 0u8 }) }
+
+pub fn WireWriter.write_u16(mut w: WireWriter, v: u64) {
+    w.buf.push((v & 255u64).to_u8())
+    w.buf.push(((v >> 8) & 255u64).to_u8())
+}
+
+pub fn WireWriter.write_u32(mut w: WireWriter, v: u64) {
+    for shift in 0..4u64 {
+        w.buf.push(((v >> (shift * 8)) & 255u64).to_u8())
+    }
+}
+
+pub fn WireWriter.write_u64(mut w: WireWriter, v: u64) {
+    for shift in 0..8u64 {
+        w.buf.push(((v >> (shift * 8)) & 255u64).to_u8())
+    }
+}
+
+pub fn WireWriter.write_i64(mut w: WireWriter, v: i64) {
+    w.write_u64(v.to_u64())
+}
+
+pub fn WireWriter.write_f64(mut w: WireWriter, v: f64) {
+    let canonical = if v == 0.0 { 0.0 } else { v }
+    w.write_u64(std.f64.to_bits(canonical))
+}
+
+pub fn WireWriter.write_raw(mut w: WireWriter, data: [u8]) {
+    for i in 0..data.len() {
+        w.buf.push(data[i])
+    }
+}
+
+pub fn WireWriter.write_bytes(mut w: WireWriter, data: [u8]) -> () fails { IoCodecError } {
+    if data.len() > 0xffffffffu64 {
+        fail .Overflow { context: "wire byte length" }
+    }
+    w.write_u32(data.len())
+    w.write_raw(data)
+}
+
+pub fn WireWriter.write_str(mut w: WireWriter, text: str) -> () fails { IoCodecError } {
+    let raw = std.bytes.of_str(text)
+    w.write_bytes(raw.view_of())?
+}
+
+pub fn WireWriter.pad_to_align(mut w: WireWriter, align: u64) -> u64 fails { IoCodecError } {
+    let target = align_up(w.buf.len(), align)?
+    let pad = target - w.buf.len()
+    for _ in 0..pad {
+        w.buf.push(0u8)
+    }
+    pad
+}
+
+pub struct WireReader {
+    pub bytes: Vec<u8>,
+    pub pos: u64,
+}
+
+pub fn wire_reader_new(data: [u8]) -> WireReader {
+    WireReader { bytes: data.to_vec(), pos: 0 }
+}
+
+pub fn WireReader.remaining(r: WireReader) -> u64 {
+    if r.pos >= r.bytes.len() { 0 } else { r.bytes.len() - r.pos }
+}
+
+pub fn WireReader.is_empty(r: WireReader) -> bool {
+    r.remaining() == 0
+}
+
+pub fn WireReader.take(mut r: WireReader, len: u64) -> Vec<u8> fails { IoCodecError } {
+    if r.pos > 0xffffffffffffffffu64 - len {
+        fail .Overflow { context: "wire reader offset" }
+    }
+    let end = r.pos + len
+    if end > r.bytes.len() {
+        fail .Truncated { need: end, got: r.bytes.len() }
+    }
+    let out = Vec.with_capacity<u8>(len)
+    for i in r.pos..end {
+        out.push(r.bytes[i])
+    }
+    r.pos = end
+    out
+}
+
+pub fn WireReader.read_u8(mut r: WireReader) -> u8 fails { IoCodecError } {
+    let raw = r.take(1)?
+    raw[0]
+}
+
+pub fn WireReader.read_bool(mut r: WireReader) -> bool fails { IoCodecError } {
+    let b = r.read_u8()?
+    if b == 0u8 { return false }
+    if b == 1u8 { return true }
+    fail .InvalidBool { value: b }
+}
+
+pub fn WireReader.read_u16(mut r: WireReader) -> u64 fails { IoCodecError } {
+    let raw = r.take(2)?
+    raw[0].to_u64() | (raw[1].to_u64() << 8)
+}
+
+pub fn WireReader.read_u32(mut r: WireReader) -> u64 fails { IoCodecError } {
+    let raw = r.take(4)?
+    let acc: u64 = 0
+    for i in 0..4u64 {
+        acc = acc | (raw[i].to_u64() << (i * 8))
+    }
+    acc
+}
+
+pub fn WireReader.read_u64(mut r: WireReader) -> u64 fails { IoCodecError } {
+    let raw = r.take(8)?
+    let acc: u64 = 0
+    for i in 0..8u64 {
+        acc = acc | (raw[i].to_u64() << (i * 8))
+    }
+    acc
+}
+
+pub fn WireReader.read_i64(mut r: WireReader) -> i64 fails { IoCodecError } {
+    r.read_u64()?.to_i64()
+}
+
+pub fn WireReader.read_f64(mut r: WireReader) -> f64 fails { IoCodecError } {
+    std.f64.from_bits(r.read_u64()?)
+}
+
+pub fn WireReader.read_bytes(mut r: WireReader) -> Vec<u8> fails { IoCodecError } {
+    let len = r.read_u32()?
+    r.take(len)?
+}
+
+pub fn WireReader.read_str(mut r: WireReader) -> str fails { IoCodecError } {
+    let raw = r.read_bytes()?
+    match try std.text.from_utf8(raw) {
+        .Ok(s) => s
+        .Err(_) => fail .InvalidUtf8 { detail: "invalid utf-8 sequence" }
+    }
+}
+
+pub fn WireReader.skip_padding(mut r: WireReader, align: u64) -> u64 fails { IoCodecError } {
+    let target = align_up(r.pos, align)?
+    let pad = target - r.pos
+    let skipped = r.take(pad)?
+    for i in 0..skipped.len() {
+        if skipped[i] != 0u8 {
+            fail .InvalidTag { context: "alignment padding", tag: skipped[i] }
+        }
+    }
+    pad
+}
+
+pub struct AlignedView {
+    pub bytes: Vec<u8>,
+    pub base_addr: u64,
+}
+
+pub fn aligned_view_new(data: [u8], base_addr: u64) -> AlignedView fails { IoCodecError } {
+    if base_addr % ALIGNMENT != 0 {
+        fail .Unaligned { addr: base_addr, align: ALIGNMENT }
+    }
+    AlignedView { bytes: data.to_vec(), base_addr }
+}
+
+pub fn AlignedView.slice(v: AlignedView, offset: u64, len: u64) -> Vec<u8> fails { IoCodecError } {
+    if offset > 0xffffffffffffffffu64 - len {
+        fail .Overflow { context: "aligned slice" }
+    }
+    let end = offset + len
+    if end > v.bytes.len() {
+        fail .OutOfBounds { offset, len, total: v.bytes.len() }
+    }
+    let out = Vec.with_capacity<u8>(len)
+    for i in offset..end {
+        out.push(v.bytes[i])
+    }
+    out
+}
+
+pub fn AlignedView.read_u32_le(v: AlignedView, offset: u64) -> u64 fails { IoCodecError } {
+    let raw = v.slice(offset, 4)?
+    let r = wire_reader_new(raw.view_of())
+    r.read_u32()?
+}
+
+pub fn AlignedView.read_u64_le(v: AlignedView, offset: u64) -> u64 fails { IoCodecError } {
+    let raw = v.slice(offset, 8)?
+    let r = wire_reader_new(raw.view_of())
+    r.read_u64()?
+}
+
+pub fn AlignedView.read_f64_le(v: AlignedView, offset: u64) -> f64 fails { IoCodecError } {
+    std.f64.from_bits(v.read_u64_le(offset)?)
+}

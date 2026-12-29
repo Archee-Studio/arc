@@ -1,0 +1,82 @@
+namespace arc_provenance_blood
+
+priv fn std_id(body: str, code: str, edition: Option<str>) -> StandardId {
+    StandardId {
+        body: body.clone(),
+        code: code.clone(),
+        edition: edition.clone(),
+    }
+}
+
+test "blood 0 governing coherence flags ASME Y14.5 in ISO 1101 scope and allows bridge" {
+    let g = new_graph()
+    let iso = must_add(mut g, move .Normative { reference: norm("ISO", "1101", .Some("2017"), .Some("17.2")) }, mut Vec.new<u64>())
+    let asme = must_add(mut g, move .Normative { reference: norm("ASME", "Y14.5", .Some("2018"), .Some("10.3")) }, mut Vec.new<u64>())
+    let _check = must_add(mut g, move .Derived, mut deps2(iso, asme))
+
+    let unbridged_scope = GoverningScope {
+        primary: std_id("ISO", "1101", .Some("2017")),
+        allowed_bridges: Vec.new<StandardBridgeRecord>(),
+    }
+    let r1 = check_governing_coherence(g, unbridged_scope)
+    assert r1.aligned_nodes.len() == 1
+    assert r1.aligned_nodes[0] == iso
+    assert r1.bridged_nodes.len() == 0
+    assert r1.conflicts.len() == 1
+    assert r1.conflicts[0].id == asme
+
+    let bridges = Vec.new<StandardBridgeRecord>()
+    bridges.push(StandardBridgeRecord {
+        from: std_id("ISO", "1101", .Some("2017")),
+        to: std_id("ASME", "Y14.5", .Some("2018")),
+        note: "envelope equivalence QA-204",
+    })
+    let bridged_scope = GoverningScope {
+        primary: std_id("ISO", "1101", .Some("2017")),
+        allowed_bridges: bridges,
+    }
+    let r2 = check_governing_coherence(g, bridged_scope)
+    assert r2.aligned_nodes.len() == 1
+    assert r2.bridged_nodes.len() == 1
+    assert r2.bridged_nodes[0].id == asme
+    assert r2.bridged_nodes[0].bridge_note == "envelope equivalence QA-204"
+    assert r2.conflicts.len() == 0
+}
+
+test "blood 0 parse_pinned_hex validates 64 hex blake3 digests" {
+    let valid = "0123456789abcdefABCDEF00112233445566778899aabbccddeeff0011223344"
+    match try parse_pinned_hex(valid) {
+        .Ok(bytes) => {
+            assert bytes.len() == 32
+            assert bytes[0] == 1u8
+            assert bytes[1] == 35u8
+            assert bytes[7] == 239u8
+            assert bytes[8] == 171u8
+            assert bytes[31] == 68u8
+        }
+        .Err(_) => {
+            assert false
+        }
+    }
+
+    match try parse_pinned_hex("deadbeef") {
+        .Ok(_) => assert false
+        .Err(err) => {
+            match err {
+                .InvalidHexDigest => assert true
+                _ => assert false
+            }
+        }
+    }
+
+    let bad = "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    match try parse_pinned_hex(bad) {
+        .Ok(_) => assert false
+        .Err(err) => {
+            match err {
+                .InvalidHexDigest => assert true
+                _ => assert false
+            }
+        }
+    }
+}

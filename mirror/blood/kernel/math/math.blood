@@ -1,0 +1,503 @@
+namespace arc_math_blood
+
+pub const DIM_STEP: i64 = 6
+priv const I16_MIN: i64 = -32768
+priv const I16_MAX: i64 = 32767
+
+@derive(Copy, Eq, Show)
+pub enum MathError {
+    DimOverflow,
+    NonExactRoot,
+    ZeroDenominator,
+    InvalidInterval,
+    DivisionByZero,
+    DomainError,
+    InvalidGraph,
+}
+
+priv fn checked_i16(v: i64) -> i64 fails { MathError } {
+    if v < I16_MIN || v > I16_MAX {
+        fail .DimOverflow
+    }
+    v
+}
+
+priv fn checked_add_i16(a: i64, b: i64) -> i64 fails { MathError } {
+    checked_i16(a + b)?
+}
+
+priv fn checked_sub_i16(a: i64, b: i64) -> i64 fails { MathError } {
+    checked_i16(a - b)?
+}
+
+priv fn checked_mul_i16(a: i64, b: i64) -> i64 fails { MathError } {
+    checked_i16(a * b)?
+}
+
+priv fn checked_div_exact(a: i64, root: i64) -> i64 fails { MathError } {
+    if a % root != 0 {
+        fail .NonExactRoot
+    }
+    a / root
+}
+
+priv fn gcd_i64(a: i64, b: i64) -> i64 {
+    let ax = if a < 0 { -a } else { a }
+    let by = if b < 0 { -b } else { b }
+    loop (x: i64 = ax, y: i64 = by) {
+        if y == 0 {
+            break if x == 0 { 1 } else { x }
+        }
+        continue(y, x % y)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub struct Dims {
+    pub l: i64,
+    pub m: i64,
+    pub t: i64,
+    pub i: i64,
+    pub theta: i64,
+    pub n: i64,
+    pub j: i64,
+    pub angle: i64,
+}
+
+pub fn dims_dimensionless() -> Dims { Dims { l: 0, m: 0, t: 0, i: 0, theta: 0, n: 0, j: 0, angle: 0 } }
+pub fn dims_length() -> Dims { Dims { l: 6, m: 0, t: 0, i: 0, theta: 0, n: 0, j: 0, angle: 0 } }
+pub fn dims_pressure() -> Dims { Dims { l: -6, m: 6, t: -12, i: 0, theta: 0, n: 0, j: 0, angle: 0 } }
+pub fn dims_torque() -> Dims { Dims { l: 12, m: 6, t: -12, i: 0, theta: 0, n: 0, j: 0, angle: -6 } }
+pub fn dims_energy() -> Dims { Dims { l: 12, m: 6, t: -12, i: 0, theta: 0, n: 0, j: 0, angle: 0 } }
+pub fn dims_angular_velocity() -> Dims { Dims { l: 0, m: 0, t: -6, i: 0, theta: 0, n: 0, j: 0, angle: 6 } }
+pub fn dims_frequency() -> Dims { Dims { l: 0, m: 0, t: -6, i: 0, theta: 0, n: 0, j: 0, angle: 0 } }
+pub fn dims_fracture_toughness() -> Dims { Dims { l: -3, m: 6, t: -12, i: 0, theta: 0, n: 0, j: 0, angle: 0 } }
+
+pub fn Dims.mul(a: Dims, b: Dims) -> Dims fails { MathError } {
+    Dims {
+        l: checked_add_i16(a.l, b.l)?,
+        m: checked_add_i16(a.m, b.m)?,
+        t: checked_add_i16(a.t, b.t)?,
+        i: checked_add_i16(a.i, b.i)?,
+        theta: checked_add_i16(a.theta, b.theta)?,
+        n: checked_add_i16(a.n, b.n)?,
+        j: checked_add_i16(a.j, b.j)?,
+        angle: checked_add_i16(a.angle, b.angle)?,
+    }
+}
+
+pub fn Dims.div(a: Dims, b: Dims) -> Dims fails { MathError } {
+    Dims {
+        l: checked_sub_i16(a.l, b.l)?,
+        m: checked_sub_i16(a.m, b.m)?,
+        t: checked_sub_i16(a.t, b.t)?,
+        i: checked_sub_i16(a.i, b.i)?,
+        theta: checked_sub_i16(a.theta, b.theta)?,
+        n: checked_sub_i16(a.n, b.n)?,
+        j: checked_sub_i16(a.j, b.j)?,
+        angle: checked_sub_i16(a.angle, b.angle)?,
+    }
+}
+
+pub fn Dims.pow_int(a: Dims, exp: i64) -> Dims fails { MathError } {
+    Dims {
+        l: checked_mul_i16(a.l, exp)?,
+        m: checked_mul_i16(a.m, exp)?,
+        t: checked_mul_i16(a.t, exp)?,
+        i: checked_mul_i16(a.i, exp)?,
+        theta: checked_mul_i16(a.theta, exp)?,
+        n: checked_mul_i16(a.n, exp)?,
+        j: checked_mul_i16(a.j, exp)?,
+        angle: checked_mul_i16(a.angle, exp)?,
+    }
+}
+
+pub fn Dims.nth_root(a: Dims, root: i64) -> Dims fails { MathError } {
+    if root <= 0 {
+        fail .NonExactRoot
+    }
+    Dims {
+        l: checked_div_exact(a.l, root)?,
+        m: checked_div_exact(a.m, root)?,
+        t: checked_div_exact(a.t, root)?,
+        i: checked_div_exact(a.i, root)?,
+        theta: checked_div_exact(a.theta, root)?,
+        n: checked_div_exact(a.n, root)?,
+        j: checked_div_exact(a.j, root)?,
+        angle: checked_div_exact(a.angle, root)?,
+    }
+}
+
+pub fn Dims.pow_rational(a: Dims, num: i64, den: i64) -> Dims fails { MathError } {
+    if den == 0 {
+        fail .ZeroDenominator
+    }
+    let n = if den < 0 { -num } else { num }
+    let d = if den < 0 { -den } else { den }
+    let g = gcd_i64(n, d)
+    let rooted = a.nth_root(d / g)?
+    rooted.pow_int(n / g)?
+}
+
+pub fn f64_next_up(x: f64) -> f64 {
+    let bits = std.f64.to_bits(x)
+    if std.f64.is_nan(x) || bits == 0x7ff0000000000000u64 {
+        return x
+    }
+    if x == 0.0 {
+        return std.f64.from_bits(1u64)
+    }
+    if bits < 0x8000000000000000u64 {
+        return std.f64.from_bits(bits + 1u64)
+    }
+    std.f64.from_bits(bits - 1u64)
+}
+
+pub fn f64_next_down(x: f64) -> f64 {
+    -f64_next_up(-x)
+}
+
+priv fn min4(a: f64, b: f64, c: f64, d: f64) -> f64 {
+    std.f64.min(std.f64.min(a, b), std.f64.min(c, d))
+}
+
+priv fn max4(a: f64, b: f64, c: f64, d: f64) -> f64 {
+    std.f64.max(std.f64.max(a, b), std.f64.max(c, d))
+}
+
+@derive(Copy, Show)
+pub struct Interval {
+    pub lo: f64,
+    pub hi: f64,
+}
+
+pub fn Interval.new(lo: f64, hi: f64) -> Interval fails { MathError } {
+    if std.f64.is_nan(lo) || std.f64.is_nan(hi) || lo > hi {
+        fail .InvalidInterval
+    }
+    Interval { lo, hi }
+}
+
+pub fn Interval.point(v: f64) -> Interval fails { MathError } {
+    Interval.new(v, v)?
+}
+
+pub fn Interval.contains(a: Interval, x: f64) -> bool {
+    !std.f64.is_nan(x) && x >= a.lo && x <= a.hi
+}
+
+pub fn Interval.width(a: Interval) -> f64 {
+    a.hi - a.lo
+}
+
+pub fn Interval.add(a: Interval, b: Interval) -> Interval {
+    Interval {
+        lo: f64_next_down(a.lo + b.lo),
+        hi: f64_next_up(a.hi + b.hi),
+    }
+}
+
+pub fn Interval.sub(a: Interval, b: Interval) -> Interval {
+    Interval {
+        lo: f64_next_down(a.lo - b.hi),
+        hi: f64_next_up(a.hi - b.lo),
+    }
+}
+
+pub fn Interval.mul(a: Interval, b: Interval) -> Interval {
+    let p0 = a.lo * b.lo
+    let p1 = a.lo * b.hi
+    let p2 = a.hi * b.lo
+    let p3 = a.hi * b.hi
+    Interval {
+        lo: f64_next_down(min4(p0, p1, p2, p3)),
+        hi: f64_next_up(max4(p0, p1, p2, p3)),
+    }
+}
+
+pub fn Interval.div(a: Interval, b: Interval) -> Interval fails { MathError } {
+    if b.contains(0.0) {
+        fail .DivisionByZero
+    }
+    let q0 = a.lo / b.lo
+    let q1 = a.lo / b.hi
+    let q2 = a.hi / b.lo
+    let q3 = a.hi / b.hi
+    Interval {
+        lo: f64_next_down(min4(q0, q1, q2, q3)),
+        hi: f64_next_up(max4(q0, q1, q2, q3)),
+    }
+}
+
+pub fn Interval.sqr(a: Interval) -> Interval {
+    let l2 = a.lo * a.lo
+    let h2 = a.hi * a.hi
+    if a.contains(0.0) {
+        return Interval {
+            lo: 0.0,
+            hi: f64_next_up(std.f64.max(l2, h2)),
+        }
+    }
+    Interval {
+        lo: std.f64.max(f64_next_down(std.f64.min(l2, h2)), 0.0),
+        hi: f64_next_up(std.f64.max(l2, h2)),
+    }
+}
+
+pub fn Interval.sqrt(a: Interval) -> Interval fails { MathError } {
+    if std.f64.is_nan(a.lo) || std.f64.is_nan(a.hi) || a.lo < 0.0 {
+        fail .DomainError
+    }
+    let lo = if a.lo == 0.0 { 0.0 } else { std.f64.max(f64_next_down(std.f64.sqrt(a.lo)), 0.0) }
+    let hi = if a.hi == 0.0 { 0.0 } else { f64_next_up(std.f64.sqrt(a.hi)) }
+    Interval { lo, hi }
+}
+
+@derive(Copy, Show)
+pub struct Dual {
+    pub val: f64,
+    pub der: f64,
+}
+
+pub fn Dual.constant(val: f64) -> Dual { Dual { val, der: 0.0 } }
+pub fn Dual.var(val: f64) -> Dual { Dual { val, der: 1.0 } }
+pub fn Dual.add(a: Dual, b: Dual) -> Dual { Dual { val: a.val + b.val, der: a.der + b.der } }
+pub fn Dual.sub(a: Dual, b: Dual) -> Dual { Dual { val: a.val - b.val, der: a.der - b.der } }
+pub fn Dual.mul(a: Dual, b: Dual) -> Dual { Dual { val: a.val * b.val, der: a.der * b.val + a.val * b.der } }
+
+pub fn Dual.div(a: Dual, b: Dual) -> Dual fails { MathError } {
+    if b.val == 0.0 {
+        fail .DivisionByZero
+    }
+    let val = a.val / b.val
+    Dual { val, der: (a.der - val * b.der) / b.val }
+}
+
+pub fn Dual.sqrt(a: Dual) -> Dual fails { MathError } {
+    if std.f64.is_nan(a.val) || a.val <= 0.0 {
+        fail .DomainError
+    }
+    let s = std.f64.sqrt(a.val)
+    Dual { val: s, der: a.der / (2.0 * s) }
+}
+
+pub struct IncidenceGraph {
+    pub n_eqs: u64,
+    pub n_vars: u64,
+    pub row_ptr: Vec<u64>,
+    pub col_idx: Vec<u64>,
+}
+
+@derive(Copy, Eq, Show)
+pub enum BlockKind {
+    Scalar,
+    Coupled,
+}
+
+@derive(Show)
+pub struct BltBlock {
+    pub eqs: Vec<u64>,
+    pub vars: Vec<u64>,
+    pub kind: BlockKind,
+}
+
+@derive(Copy, Eq, Show)
+pub enum BltStatus {
+    Balanced,
+    UnderConstrained,
+    OverConstrained,
+    UnderAndOverConstrained,
+}
+
+pub struct BltResult {
+    pub status: BltStatus,
+    pub blocks: Vec<BltBlock>,
+    pub free_vars: Vec<u64>,
+    pub redundant_eqs: Vec<u64>,
+}
+
+priv fn augment_eq(
+    eq_idx: u64,
+    graph: IncidenceGraph,
+    mut visited: Vec<bool>,
+    mut var_to_eq: Vec<Option<u64>>,
+) -> bool {
+    let start = graph.row_ptr[eq_idx]
+    let end = graph.row_ptr[eq_idx + 1]
+    for pos in start..end {
+        let v = graph.col_idx[pos]
+        if visited[v] {
+            continue
+        }
+        visited[v] = true
+        let can_take = match var_to_eq[v] {
+            .None => true
+            .Some(prev_eq) => augment_eq(prev_eq, graph, mut visited, mut var_to_eq)
+        }
+        if can_take {
+            var_to_eq[v] = .Some(eq_idx)
+            return true
+        }
+    }
+    false
+}
+
+@derive(Copy)
+priv struct TarjanFrame {
+    node: u64,
+    edge_pos: u64,
+}
+
+pub fn blt_decompose(graph: IncidenceGraph) -> BltResult fails { MathError } {
+    let n_eqs = graph.n_eqs
+    let n_vars = graph.n_vars
+    if graph.row_ptr.len() != n_eqs + 1 {
+        fail .InvalidGraph
+    }
+    if graph.row_ptr[0] > graph.col_idx.len() {
+        fail .InvalidGraph
+    }
+    for r in 0..n_eqs {
+        if graph.row_ptr[r + 1] < graph.row_ptr[r] || graph.row_ptr[r + 1] > graph.col_idx.len() {
+            fail .InvalidGraph
+        }
+    }
+    for col in graph.col_idx {
+        if col >= n_vars {
+            fail .InvalidGraph
+        }
+    }
+
+    let var_to_eq = Vec.filled<Option<u64>>(n_vars, .None)
+    for eq_idx in 0..n_eqs {
+        let visited = Vec.filled<bool>(n_vars, false)
+        let _ = augment_eq(eq_idx, graph, mut visited, mut var_to_eq)
+    }
+
+    let eq_to_var = Vec.filled<Option<u64>>(n_eqs, .None)
+    let free_vars = Vec.new<u64>()
+    for v in 0..n_vars {
+        match var_to_eq[v] {
+            .Some(eq_idx) => { eq_to_var[eq_idx] = .Some(v) }
+            .None => { free_vars.push(v) }
+        }
+    }
+
+    let redundant_eqs = Vec.new<u64>()
+    for eq_idx in 0..n_eqs {
+        if eq_to_var[eq_idx].is_none() {
+            redundant_eqs.push(eq_idx)
+        }
+    }
+
+    let dep_row = Vec.with_capacity<u64>(n_eqs + 1)
+    let dep_col = Vec.new<u64>()
+    dep_row.push(0)
+    for eq_idx in 0..n_eqs {
+        match eq_to_var[eq_idx] {
+            .Some(assigned_v) => {
+                let start = graph.row_ptr[eq_idx]
+                let end = graph.row_ptr[eq_idx + 1]
+                for pos in start..end {
+                    let v = graph.col_idx[pos]
+                    if v == assigned_v {
+                        continue
+                    }
+                    match var_to_eq[v] {
+                        .Some(dep_eq) => { dep_col.push(dep_eq) }
+                        .None => {}
+                    }
+                }
+            }
+            .None => {}
+        }
+        dep_row.push(dep_col.len())
+    }
+
+    let next_index: u64 = 0
+    let indices = Vec.filled<Option<u64>>(n_eqs, .None)
+    let lowlink = Vec.filled<u64>(n_eqs, 0)
+    let on_stack = Vec.filled<bool>(n_eqs, false)
+    let tarjan_stack = Vec.new<u64>()
+    let call_stack = Vec.new<TarjanFrame>()
+    let blocks = Vec.new<BltBlock>()
+
+    for start in 0..n_eqs {
+        if eq_to_var[start].is_none() || indices[start].is_some() {
+            continue
+        }
+        indices[start] = .Some(next_index)
+        lowlink[start] = next_index
+        next_index = next_index + 1
+        tarjan_stack.push(start)
+        on_stack[start] = true
+        call_stack.push(TarjanFrame { node: start, edge_pos: dep_row[start] })
+
+        while !call_stack.is_empty() {
+            let top = call_stack.len() - 1
+            let frame = call_stack[top]
+            let v = frame.node
+            let end_pos = dep_row[v + 1]
+            if frame.edge_pos < end_pos {
+                let w = dep_col[frame.edge_pos]
+                call_stack[top] = TarjanFrame { node: v, edge_pos: frame.edge_pos + 1 }
+                if indices[w].is_none() {
+                    indices[w] = .Some(next_index)
+                    lowlink[w] = next_index
+                    next_index = next_index + 1
+                    tarjan_stack.push(w)
+                    on_stack[w] = true
+                    call_stack.push(TarjanFrame { node: w, edge_pos: dep_row[w] })
+                } else if on_stack[w] {
+                    let w_idx = indices[w] ?? 0u64
+                    if w_idx < lowlink[v] {
+                        lowlink[v] = w_idx
+                    }
+                }
+            } else {
+                call_stack.truncate(top)
+                let v_idx = indices[v] ?? 0u64
+                let v_low = lowlink[v]
+                if !call_stack.is_empty() {
+                    let parent = call_stack[call_stack.len() - 1].node
+                    if v_low < lowlink[parent] {
+                        lowlink[parent] = v_low
+                    }
+                }
+                if v_low == v_idx {
+                    let comp_eqs = Vec.new<u64>()
+                    while !tarjan_stack.is_empty() {
+                        let last = tarjan_stack.len() - 1
+                        let w = tarjan_stack[last]
+                        tarjan_stack.truncate(last)
+                        on_stack[w] = false
+                        comp_eqs.push(w)
+                        if w == v {
+                            break
+                        }
+                    }
+                    comp_eqs.sort()
+                    let comp_vars = Vec.new<u64>()
+                    for e in comp_eqs {
+                        match eq_to_var[e] {
+                            .Some(mv) => { comp_vars.push(mv) }
+                            .None => {}
+                        }
+                    }
+                    comp_vars.sort()
+                    let kind = if comp_eqs.len() <= 1 { BlockKind.Scalar } else { BlockKind.Coupled }
+                    blocks.push(BltBlock { eqs: comp_eqs, vars: comp_vars, kind })
+                }
+            }
+        }
+    }
+
+    let status = match (free_vars.is_empty(), redundant_eqs.is_empty()) {
+        (true, true) => BltStatus.Balanced
+        (false, true) => BltStatus.UnderConstrained
+        (true, false) => BltStatus.OverConstrained
+        (false, false) => BltStatus.UnderAndOverConstrained
+    }
+
+    BltResult { status, blocks, free_vars, redundant_eqs }
+}

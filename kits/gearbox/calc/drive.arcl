@@ -1,0 +1,73 @@
+arcl 0.1.0
+
+use calc.duty.{Duty}
+
+use choices.{GearChoices, LossChoices}
+
+pub part Drive(duty: Duty, gears: GearChoices, losses: LossChoices) {
+    about = "Speed, power and torque of every shaft, and the ratio left for the helical pair"
+    worm_speed = gears.motor_speed / gears.belt_ratio
+    wheel_speed = worm_speed / gears.worm_ratio
+    helical_ratio = wheel_speed / duty.speed
+    output_power = duty.power / (losses.bearings * losses.coupling)
+    middle_power = output_power / (losses.bearings * losses.helical)
+    worm_power = middle_power / (losses.bearings * losses.worm)
+    motor_power = worm_power / (losses.bearings * losses.belt)
+    worm_torque = worm_power / worm_speed
+    middle_torque = middle_power / wheel_speed
+    output_torque = output_power / duty.speed
+    invariant helical_ratio >= 1, "the belt and the worm already slow the shaft below its duty speed; lower belt_ratio or worm_ratio"
+}
+
+pub part WormPair(gears: GearChoices) {
+    about = "Worm and wheel without profile shift: standard cylindrical worm geometry (ISO 10828:2015 / DIN 3975:2017)"
+    let m = gears.worm_module
+    let few = gears.worm_starts <= 2
+    module = m
+    starts = gears.worm_starts
+    q = gears.worm_q
+    teeth = round(gears.worm_ratio * gears.worm_starts)
+    centre = m * (q + teeth) / 2
+    worm_pitch_d = m * q
+    worm_tip_d = m * (q + 2)
+    worm_root_d = m * (q - 2.4)
+    worm_length = m * (if few { 11 + 0.06 * teeth } else { 12.5 + 0.09 * teeth })
+    lead = atan(starts / q)
+    wheel_pitch_d = m * teeth
+    wheel_throat_d = m * (teeth + 2)
+    wheel_root_d = m * (teeth - 2.4)
+    wheel_outside_d = wheel_throat_d + 6 * m / (starts + 2)
+    wheel_width = worm_tip_d * (if few { 0.75 } else { 0.67 })
+    invariant abs(gears.worm_ratio * gears.worm_starts - teeth) < 0.001, "worm_ratio times worm_starts must be a whole number of wheel teeth"
+    invariant teeth >= 28, "a worm wheel under 28 teeth is undercut; raise worm_starts"
+}
+
+pub part ToothPair(ratio: Ratio, gears: GearChoices) {
+    about = "Helical pair at a given centre distance (ISO 21771:2007); tooth counts and helix are used when given and computed when empty"
+    let m = gears.module
+    let a = gears.centre
+    let reach = 2 * a * cos(8 deg) / m
+    module = m
+    centre = a
+    pinion_teeth = if gears.pinion_teeth > 0 { gears.pinion_teeth } else { floor(reach / (ratio + 1)) }
+    gear_teeth = if gears.gear_teeth > 0 { gears.gear_teeth } else { min(round(pinion_teeth * ratio), floor(reach) - pinion_teeth) }
+    let fill = m * (pinion_teeth + gear_teeth) / (2 * a)
+    helix = if gears.helix > 0 deg { gears.helix } else { acos(min(fill, 1)) }
+    pinion_helix = if gears.gear_hand == "left" { helix } else { -helix }
+    gear_helix = -pinion_helix
+    gives = gear_teeth / pinion_teeth
+    let stretch = m / cos(helix)
+    pinion_pitch_d = stretch * pinion_teeth
+    gear_pitch_d = stretch * gear_teeth
+    gear_tip_d = gear_pitch_d + 2 * m
+    gear_root_d = gear_pitch_d - 2.5 * m
+    gear_width = gears.width
+    pinion_width = gears.width + 5 mm
+    let miss = abs(stretch * (pinion_teeth + gear_teeth) / 2 - a)
+    let allowed = if a <= 125 mm { 0.032 mm } else { if a <= 280 mm { 0.04 mm } else { if a <= 560 mm { 0.055 mm } else { 0.07 mm } } }
+    invariant fill <= 1, "these teeth do not fit in the centre distance; take fewer teeth or a smaller module"
+    invariant helix >= 8 deg && helix <= 20 deg, "the helix leaves 8 to 20 deg; change the teeth, the module or the centre distance"
+    invariant miss <= allowed, "teeth, module and helix do not add up to the centre distance"
+    invariant abs(gives / ratio - 1) <= 0.04, "the teeth miss the wanted ratio by more than 4 percent"
+    invariant min(pinion_teeth, gear_teeth) >= 17 * cos(helix) ^ 3, "the smaller gear is undercut; give it more teeth"
+}

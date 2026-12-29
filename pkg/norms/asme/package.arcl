@@ -1,0 +1,9 @@
+arcl 0.1.0
+
+package {
+    name: "pkg.asme"
+    version: "0.1.0"
+    grants: []
+    deps: ["std"]
+    description: "ASME normative citation package (ASME Y14.5-2018, ASME BPVC-VIII-1:2023)"
+}

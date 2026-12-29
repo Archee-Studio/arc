@@ -1,0 +1,72 @@
+arcl 0.1.0
+
+pub enum BodyRegion {
+    SkullForehead
+    Neck
+    BackShoulders
+    Chest
+    Abdomen
+    UpperArm
+    ForearmWrist
+    HandFingers
+}
+
+pub fn cobot_max_force_quasi(region: BodyRegion) -> Force ensures result >= 110 N && result <= 210 N { match region {
+    .SkullForehead => 130 N
+    .Neck => 150 N
+    .BackShoulders => 210 N
+    .Chest => 140 N
+    .Abdomen => 110 N
+    .UpperArm => 150 N
+    .ForearmWrist => 160 N
+    .HandFingers => 140 N
+} }
+
+pub fn cobot_spring_k_n_per_mm(region: BodyRegion) -> Ratio ensures result >= 10 && result <= 150 { match region {
+    .SkullForehead => 150
+    .Neck => 50
+    .BackShoulders => 35
+    .Chest => 25
+    .Abdomen => 10
+    .UpperArm => 30
+    .ForearmWrist => 40
+    .HandFingers => 75
+} }
+
+pub fn cobot_effective_mass(m_robot: Mass, m_payload: Mass) -> Mass requires m_robot > 0 kg && m_payload >= 0 kg, "positive robot mass and non-negative payload" ensures result > 0 kg { 0.5 * m_robot + m_payload }
+
+pub fn cobot_reduced_mass(m_eff: Mass, m_body: Mass) -> Mass requires m_eff > 0 kg && m_body > 0 kg, "positive effective masses" ensures result > 0 kg { (m_eff * m_body) / (m_eff + m_body) }
+
+pub fn cobot_max_force_transient(region: BodyRegion) -> Force ensures result >= 130 N && result <= 420 N {
+    let f_quasi: Force = cobot_max_force_quasi(region)
+    match region {
+        .SkullForehead => f_quasi
+        _ => 2 * f_quasi
+    }
+}
+
+pub fn cobot_safe_speed_limit(region: BodyRegion, m_eff: Mass, m_body: Mass) -> Velocity requires m_eff > 0 kg && m_body > 0 kg, "positive collision masses" ensures result > 0 m/s {
+    let f_trans: Force = cobot_max_force_transient(region)
+    let mu_kg: Ratio = cobot_reduced_mass(m_eff, m_body) / (1 kg)
+    let k_n_per_m: Ratio = cobot_spring_k_n_per_mm(region) * 1000
+    ((f_trans / (1 N)) / sqrt(mu_kg * k_n_per_m)) * (1 m/s)
+}
+
+pub fn cobot_impact_force(v_rel: Velocity, region: BodyRegion, m_eff: Mass, m_body: Mass) -> Force requires v_rel >= 0 m/s && m_eff > 0 kg && m_body > 0 kg, "valid transient contact inputs" ensures result >= 0 N {
+    let mu_kg: Ratio = cobot_reduced_mass(m_eff, m_body) / (1 kg)
+    let k_n_per_m: Ratio = cobot_spring_k_n_per_mm(region) * 1000
+    (v_rel / (1 m/s)) * sqrt(mu_kg * k_n_per_m) * (1 N)
+}
+
+pub prop cobot_impact_scales_with_speed(v: Velocity in 0.05 m/s..0.4 m/s) { cobot_impact_force(2 * v, .Chest, 5 kg, 40 kg) == 2 * cobot_impact_force(v, .Chest, 5 kg, 40 kg) }
+
+test "ISO/TS 15066 cobot effective mass, transient force, and safe speed limit" {
+    invariant cobot_max_force_quasi(.Chest) == 140 N && cobot_max_force_transient(.Chest) == 280 N, "chest transient limit is twice quasi-static"
+    invariant cobot_max_force_transient(.SkullForehead) == 130 N, "skull transient limit matches quasi-static"
+    invariant cobot_spring_k_n_per_mm(.Chest) == 25, "chest spring constant is 25 N/mm"
+    invariant abs(cobot_effective_mass(6 kg, 2 kg) - 5 kg) < 1e-6 kg, "effective mass equals 0.5 * m_robot + m_payload"
+    invariant abs(cobot_reduced_mass(20 kg, 20 kg) - 10 kg) < 1e-6 kg, "reduced mass of equal 20 kg bodies is 10 kg"
+    invariant abs(cobot_safe_speed_limit(.Chest, 20 kg, 20 kg) - 0.56 m/s) < 1e-6 m/s, "chest safe speed limit is 0.56 m/s"
+    invariant abs(cobot_impact_force(0.56 m/s, .Chest, 20 kg, 20 kg) - 280 N) < 1e-6 N, "impact force at safe speed matches transient limit"
+    invariant cobot_impact_force(0 m/s, .Chest, 20 kg, 20 kg) == 0 N, "zero speed yields zero impact force"
+}

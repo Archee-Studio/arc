@@ -1,0 +1,49 @@
+arcl 0.1.0
+
+use std.physics.field.{GravityField, WindField, gravity_force, wind_drag_force}
+use std.physics.contact.{CollisionSurface}
+
+/// A draped cloth sheet mesh coupled to gravity, wind drag, and contact constraints.
+pub part ClothSheet(
+    width: Length = 2.15 m,
+    height: Length = 1.55 m,
+    cols: Count = 54,
+    rows: Count = 34,
+    total_mass: Mass = 1.2 kg,
+    gather: Ratio = 0.82,
+    stretch_stiffness: Ratio = 0.96,
+    bend_stiffness: Ratio = 0.34,
+    pin_every: Count = 5,
+    gravity: GravityField = GravityField(),
+    wind: WindField = WindField(),
+    collision: CollisionSurface = CollisionSurface(kind: .Sphere, margin: 18 mm, self_collide: true),
+) {
+    triangles: Count = 2 * cols * rows
+    vertices: Count = (cols + 1) * (rows + 1)
+    area: Area = width * height
+    weight: Force = if gravity.active { gravity_force(total_mass, gravity.g) } else { 0 N }
+    wind_load: Force = if wind.active { wind_drag_force(wind.air_density, wind.speed, area * gather, 1.2) } else { 0 N }
+    pin_count: Count = floor(cols / max(pin_every, 1)) + 1
+    load_per_pin: Force = hypot(weight, wind_load) / pin_count
+
+    invariant width > 0 m && height > 0 m, "cloth sheet dimensions must be positive"
+    invariant total_mass > 0 kg, "cloth sheet total mass must be positive"
+    invariant cols >= 4 && rows >= 4, "cloth mesh requires at least 4 columns and 4 rows"
+    invariant gather > 0.2 && gather <= 1.0, "gather ratio must lie in (0.2, 1.0]"
+    invariant stretch_stiffness > 0 && stretch_stiffness <= 1, "stretch stiffness must lie in (0, 1]"
+    invariant bend_stiffness >= 0 && bend_stiffness <= 1, "bend stiffness must lie in [0, 1]"
+    invariant pin_every >= 1, "pin spacing must be at least 1 column"
+    invariant triangles > 0 && vertices > 0 && area > 0 m2, "cloth mesh geometry must be non-degenerate"
+    invariant pin_count >= 1 && weight >= 0 N && wind_load >= 0 N && load_per_pin >= 0 N, "cloth sheet pin loads must be non-negative"
+    invariant collision.margin >= 0 mm, "collision margin must be non-negative"
+}
+
+test "cloth sheet mesh counts and pin loads" {
+    let c = ClothSheet()
+    invariant c.triangles == 3672, "54 by 34 grid has 3672 triangles"
+    invariant c.vertices == 1925, "54 by 34 grid has 1925 vertices"
+    invariant c.pin_count == 11, "54 columns pinned every 5 gives 11 pins"
+    invariant c.weight > 11.7 N && c.weight < 11.8 N, "1.2 kg cloth sheet weight near 11.77 N"
+    invariant c.wind_load > 30 N && c.wind_load < 35 N, "4 m/s wind drag load near 32 N"
+    invariant c.load_per_pin > 2 N && c.load_per_pin < 4 N, "resultant load distributed across 11 pins"
+}

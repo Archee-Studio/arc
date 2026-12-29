@@ -1,0 +1,129 @@
+arcl 0.1.0
+
+use std.core.norm.StandardBridge
+
+pub enum TcvnBridgeId {
+    Tcvn2244Iso286
+    Tcvn13700Iso10218
+    Tcvn7583Iso128
+    Tcvn7284Iso3098
+    Tcvn2261Iso2491
+    Qcvn09Iec61000
+}
+
+pub enum TcvnAdoptionMode {
+    IdenticalAdoption
+    ModifiedWithDelta
+}
+
+pub layer Tcvn2244ToIso286: StandardBridge {
+    source_standard = "TCVN 2244:1999"
+    target_standard = "ISO 286-2:2010"
+    rule_id = "TCVN2244-eq-ISO286-limits-fits"
+    lossless = true
+    fn bridge_note(feature: Text) -> Text { "identical adoption of ISO 286 limits and fits; delegate tolerance tables directly to ISO 286" }
+}
+
+pub layer Tcvn13700ToIso10218: StandardBridge {
+    source_standard = "TCVN 13700:2023"
+    target_standard = "ISO 10218-1:2011"
+    rule_id = "TCVN13700-eq-ISO10218-robot-safety"
+    lossless = true
+    fn bridge_note(feature: Text) -> Text { "identical adoption of ISO 10218 industrial robot safety requirements without formula duplication" }
+}
+
+pub layer Tcvn7583ToIso128: StandardBridge {
+    source_standard = "TCVN 7583-1:2006"
+    target_standard = "ISO 128-30:2001"
+    rule_id = "TCVN7583-mod-ISO128-plus-TCVN3821-deltas"
+    lossless = false
+    fn bridge_note(feature: Text) -> Text { "apply TCVN 3821 deltas: 185x55 mm title block, 20/5/5/5 mm margins, 7.0 mm shelf-dot callouts, decimal comma" }
+}
+
+pub layer Tcvn7284ToIso3098: StandardBridge {
+    source_standard = "TCVN 7284-0:2003"
+    target_standard = "ISO 3098-0:1997"
+    rule_id = "TCVN7284-eq-ISO3098-lettering"
+    lossless = true
+    fn bridge_note(feature: Text) -> Text { "identical adoption of ISO 3098 technical lettering proportions and stroke widths" }
+}
+
+pub layer Tcvn2261ToIso2491: StandardBridge {
+    source_standard = "TCVN 2261:1977"
+    target_standard = "ISO 2491:1974"
+    rule_id = "TCVN2261-eq-ISO2491-parallel-keys"
+    lossless = true
+    fn bridge_note(feature: Text) -> Text { "parallel key cross-sections and N9/h9 or JS9/h9 keyway tolerances align directly with ISO 2491" }
+}
+
+pub layer Qcvn09ToIec61000: StandardBridge {
+    source_standard = "QCVN 09:2019-BKHCN"
+    target_standard = "IEC 61000-3-2:2018"
+    rule_id = "QCVN09-eq-IEC61000-CISPR-emc"
+    lossless = true
+    fn bridge_note(feature: Text) -> Text { "national EMC mandatory limits harmonized with IEC 61000 and CISPR test methods" }
+}
+
+pub fn tcvn_bridge_lossless(id: TcvnBridgeId) -> Bool { match id {
+    .Tcvn2244Iso286 => true
+    .Tcvn13700Iso10218 => true
+    .Tcvn7583Iso128 => false
+    .Tcvn7284Iso3098 => true
+    .Tcvn2261Iso2491 => true
+    .Qcvn09Iec61000 => true
+} }
+
+pub fn tcvn_bridge_adoption_mode(id: TcvnBridgeId) -> TcvnAdoptionMode { match id {
+    .Tcvn2244Iso286 => .IdenticalAdoption
+    .Tcvn13700Iso10218 => .IdenticalAdoption
+    .Tcvn7583Iso128 => .ModifiedWithDelta
+    .Tcvn7284Iso3098 => .IdenticalAdoption
+    .Tcvn2261Iso2491 => .IdenticalAdoption
+    .Qcvn09Iec61000 => .IdenticalAdoption
+} }
+
+pub fn tcvn_bridge_requires_delta(id: TcvnBridgeId) -> Bool { !tcvn_bridge_lossless(id) }
+
+pub fn tcvn_bridge_source_code(id: TcvnBridgeId) -> Text { match id {
+    .Tcvn2244Iso286 => "TCVN 2244:1999"
+    .Tcvn13700Iso10218 => "TCVN 13700:2023"
+    .Tcvn7583Iso128 => "TCVN 7583-1:2006"
+    .Tcvn7284Iso3098 => "TCVN 7284-0:2003"
+    .Tcvn2261Iso2491 => "TCVN 2261:1977"
+    .Qcvn09Iec61000 => "QCVN 09:2019-BKHCN"
+} }
+
+pub fn tcvn_bridge_target_code(id: TcvnBridgeId) -> Text { match id {
+    .Tcvn2244Iso286 => "ISO 286-2:2010"
+    .Tcvn13700Iso10218 => "ISO 10218-1:2011"
+    .Tcvn7583Iso128 => "ISO 128-30:2001"
+    .Tcvn7284Iso3098 => "ISO 3098-0:1997"
+    .Tcvn2261Iso2491 => "ISO 2491:1974"
+    .Qcvn09Iec61000 => "IEC 61000-3-2:2018"
+} }
+
+pub invariant tcvn_2244_lossless_iso_286(lossless_flag: Bool) per "TCVN 2244:1999#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn2244Iso286) }
+
+pub invariant tcvn_13700_lossless_iso_10218(lossless_flag: Bool) per "TCVN 13700:2023#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn13700Iso10218) }
+
+pub invariant tcvn_7583_delta_required(delta_flag: Bool) per "TCVN 7583-1:2006#1" { delta_flag == tcvn_bridge_requires_delta(.Tcvn7583Iso128) }
+
+pub invariant tcvn_7284_lossless_iso_3098(lossless_flag: Bool) per "TCVN 7284-0:2003#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn7284Iso3098) }
+
+pub invariant tcvn_2261_lossless_iso_2491(lossless_flag: Bool) per "TCVN 2261:1977#1" { lossless_flag == tcvn_bridge_lossless(.Tcvn2261Iso2491) }
+
+pub invariant qcvn_09_lossless_iec_61000(lossless_flag: Bool) per "QCVN 09:2019-BKHCN#1" { lossless_flag == tcvn_bridge_lossless(.Qcvn09Iec61000) }
+
+pub prop tcvn_bridge_delta_complement_7583() per "TCVN 7583-1:2006#1" { tcvn_bridge_requires_delta(.Tcvn7583Iso128) && !tcvn_bridge_lossless(.Tcvn7583Iso128) }
+
+pub prop tcvn_bridge_identical_no_delta() per "TCVN 2244:1999#1" { tcvn_bridge_lossless(.Tcvn2244Iso286) && !tcvn_bridge_requires_delta(.Tcvn2244Iso286) }
+
+pub spec TcvnInternationalBridgeSpec per "TCVN 2244:1999#1" {
+    per "TCVN 2244:1999#1"
+    invariant iso286_lossless == true per "TCVN 2244:1999#1", "TCVN 2244 equals ISO 286"
+    invariant iso10218_lossless == true per "TCVN 13700:2023#1", "TCVN 13700 equals ISO 10218"
+    invariant iso128_lossless == false per "TCVN 7583-1:2006#1", "TCVN 7583 requires TCVN 3821 drafting deltas"
+    invariant iso3098_lossless == true per "TCVN 7284-0:2003#1", "TCVN 7284 equals ISO 3098"
+    invariant iso2491_lossless == true per "TCVN 2261:1977#1", "TCVN 2261 aligns with ISO 2491"
+    invariant iec61000_lossless == true per "QCVN 09:2019-BKHCN#1", "QCVN 09 harmonizes with IEC 61000"
+}

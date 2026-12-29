@@ -1,0 +1,50 @@
+namespace arc_geom_blood
+
+priv fn bsdf_approx(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "blood 0 exact box and cylinder z signed distances" {
+    let he = Vec3 { x: 2.0, y: 3.0, z: 4.0 }
+    assert bsdf_approx(sdf_box(Vec3 { x: 0.0, y: 0.0, z: 0.0 }, he), -2.0, 1e-12)
+    assert bsdf_approx(sdf_box(Vec3 { x: 2.0, y: 0.0, z: 0.0 }, he), 0.0, 1e-12)
+    assert bsdf_approx(sdf_box(Vec3 { x: 5.0, y: 7.0, z: 4.0 }, he), 5.0, 1e-12)
+
+    assert bsdf_approx(sdf_cylinder_z(Vec3 { x: 0.0, y: 0.0, z: 0.0 }, 2.0, 5.0), -2.0, 1e-12)
+    assert bsdf_approx(sdf_cylinder_z(Vec3 { x: 2.0, y: 0.0, z: 1.0 }, 2.0, 5.0), 0.0, 1e-12)
+    assert bsdf_approx(sdf_cylinder_z(Vec3 { x: 0.0, y: 0.0, z: 5.0 }, 2.0, 5.0), 0.0, 1e-12)
+    assert bsdf_approx(sdf_cylinder_z(Vec3 { x: 5.0, y: 0.0, z: 9.0 }, 2.0, 5.0), 5.0, 1e-12)
+}
+
+test "blood 0 polynomial smooth min and smooth subtraction blend cleanly" {
+    assert bsdf_approx(smooth_min(1.0, 3.0, 0.0), 1.0, 1e-12)
+    assert bsdf_approx(smooth_min(2.0, 2.0, 1.0), 1.75, 1e-12)
+    assert smooth_min(1.0, 1.2, 0.8) < 1.0
+    assert bsdf_approx(smooth_min(1.0, 5.0, 0.5), 1.0, 1e-12)
+
+    assert bsdf_approx(smooth_sub(-1.0, 2.0, 0.0), -1.0, 1e-12)
+    assert bsdf_approx(smooth_sub(-5.0, -2.0, 0.0), 2.0, 1e-12)
+    assert bsdf_approx(smooth_sub(0.0, 0.0, 1.0), 0.25, 1e-12)
+    assert smooth_sub(-0.1, 0.1, 0.8) > -0.1
+}
+
+test "blood 0 finite difference gradient descent step lowers smooth sdf loss" {
+    let center_a = 0.0
+    let center_b = 4.0
+    let half_ext = 0.5
+    let k = 0.5
+    let target_d = 0.25
+    let x0 = 1.4
+    let l0 = sdf_smooth_loss_1d(x0, center_a, center_b, half_ext, k, target_d)
+    let x1 = sdf_fd_grad_step_1d(x0, center_a, center_b, half_ext, k, target_d, 1e-5, 0.4)
+    let l1 = sdf_smooth_loss_1d(x1, center_a, center_b, half_ext, k, target_d)
+    assert x1 < x0
+    assert l1 < l0
+
+    let cur = x1
+    for _i in 0..25 {
+        cur = sdf_fd_grad_step_1d(cur, center_a, center_b, half_ext, k, target_d, 1e-5, 0.4)
+    }
+    let l_final = sdf_smooth_loss_1d(cur, center_a, center_b, half_ext, k, target_d)
+    assert l_final < 1e-6
+}

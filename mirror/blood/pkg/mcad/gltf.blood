@@ -1,0 +1,246 @@
+namespace arc_mcad_blood
+
+pub fn stl_header_size() -> u64 { 80 }
+pub fn stl_triangle_bytes() -> u64 { 50 }
+pub fn glb_header_size() -> u64 { 12 }
+pub fn glb_chunk_header_size() -> u64 { 8 }
+pub fn glb_version() -> u64 { 2 }
+pub fn glb_chunk_json() -> u64 { 0x4e4f534a }
+pub fn glb_chunk_bin() -> u64 { 0x004e4942 }
+pub fn generator_text() -> str { "arc-mcad 0.1.0" }
+
+@derive(Copy, Eq, Show)
+pub enum GltfError {
+    EmptyMesh,
+    IntegerOverflow,
+    StlTruncated,
+    InvalidStlHeader,
+    StlSizeMismatch,
+    GlbTruncated,
+    InvalidGlbMagic,
+    UnsupportedGlbVersion,
+    GlbLengthMismatch,
+    GlbUnaligned,
+    InvalidChunkType,
+    EmptyChunk,
+}
+
+@derive(Copy, Eq, Show)
+pub struct GlbHeader {
+    pub version: u64,
+    pub total_length: u64,
+}
+
+@derive(Copy, Eq, Show)
+pub struct GlbSummary {
+    pub header: GlbHeader,
+    pub json_chunk_len: u64,
+    pub bin_chunk_len: u64,
+    pub chunk_count: u64,
+}
+
+pub fn align4(value: u64) -> u64 fails { GltfError } {
+    let rem = value % 4
+    if rem == 0 {
+        return value
+    }
+    let pad = 4 - rem
+    if value > max_u32() - pad {
+        fail .IntegerOverflow
+    }
+    value + pad
+}
+
+pub fn stl_expected_bytes(tri_count: u64) -> u64 fails { GltfError } {
+    if tri_count == 0 {
+        fail .EmptyMesh
+    }
+    if tri_count > max_u32() {
+        fail .IntegerOverflow
+    }
+    let max_tris = (max_u32() - 84) / 50
+    if tri_count > max_tris {
+        fail .IntegerOverflow
+    }
+    84 + 50 * tri_count
+}
+
+pub fn push_u32_le(mut out: Vec<u8>, value: u64) fails { GltfError } {
+    if value > max_u32() {
+        fail .IntegerOverflow
+    }
+    out.push((value & 0xff).to_u8())
+    out.push(((value >> 8) & 0xff).to_u8())
+    out.push(((value >> 16) & 0xff).to_u8())
+    out.push(((value >> 24) & 0xff).to_u8())
+}
+
+pub fn read_u32_le(bytes: Vec<u8>, offset: u64) -> u64 fails { GltfError } {
+    let n = bytes.len()
+    if offset > n || n - offset < 4 {
+        fail .GlbTruncated
+    }
+    let b0 = bytes[offset].to_u64()
+    let b1 = bytes[offset + 1].to_u64()
+    let b2 = bytes[offset + 2].to_u64()
+    let b3 = bytes[offset + 3].to_u64()
+    b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+}
+
+pub fn build_stl_frame(tri_count: u64) -> Vec<u8> fails { GltfError } {
+    let total = stl_expected_bytes(tri_count)?
+    let out = Vec.with_capacity<u8>(total)
+    let gen = generator_text()
+    for i in 0..gen.len() {
+        out.push(gen.byte(i))
+    }
+    if 80u64 > out.len() {
+        out.resize_u8(80u64, 0u8)
+    }
+    push_u32_le(mut out, tri_count)?
+    if total > out.len() {
+        out.resize_u8(total, 0u8)
+    }
+    out
+}
+
+pub fn validate_stl_frame(bytes: Vec<u8>) -> u64 fails { GltfError } {
+    let n = bytes.len()
+    if n < 84 {
+        fail .StlTruncated
+    }
+    let gen = generator_text()
+    for i in 0..gen.len() {
+        if bytes[i] != gen.byte(i) {
+            fail .InvalidStlHeader
+        }
+    }
+    let tri_count = read_u32_le(bytes, 80)?
+    let expected = stl_expected_bytes(tri_count)?
+    if n != expected {
+        fail .StlSizeMismatch
+    }
+    tri_count
+}
+
+priv fn validate_chunk_len(chunk_len: u64) -> u64 fails { GltfError } {
+    if chunk_len == 0 {
+        fail .EmptyChunk
+    }
+    if chunk_len % 4 != 0 {
+        fail .GlbUnaligned
+    }
+    chunk_len
+}
+
+pub fn build_glb_frame(json_bytes: Vec<u8>, bin_bytes: Vec<u8>) -> Vec<u8> fails { GltfError } {
+    if json_bytes.len() == 0 {
+        fail .EmptyChunk
+    }
+    if bin_bytes.len() == 0 {
+        fail .EmptyChunk
+    }
+    let json_padded = align4(json_bytes.len())?
+    let bin_padded = align4(bin_bytes.len())?
+    let fixed: u64 = 28
+    if json_padded > max_u32() - fixed {
+        fail .IntegerOverflow
+    }
+    let partial = fixed + json_padded
+    if bin_padded > max_u32() - partial {
+        fail .IntegerOverflow
+    }
+    let total = partial + bin_padded
+
+    let out = Vec.with_capacity<u8>(total)
+    out.push(0x67u8)
+    out.push(0x6cu8)
+    out.push(0x54u8)
+    out.push(0x46u8)
+    push_u32_le(mut out, glb_version())?
+    push_u32_le(mut out, total)?
+
+    push_u32_le(mut out, json_padded)?
+    push_u32_le(mut out, glb_chunk_json())?
+    for i in 0..json_bytes.len() {
+        out.push(json_bytes[i])
+    }
+    let json_pad = json_padded - json_bytes.len()
+    for _ in 0..json_pad {
+        out.push(0x20u8)
+    }
+
+    push_u32_le(mut out, bin_padded)?
+    push_u32_le(mut out, glb_chunk_bin())?
+    for i in 0..bin_bytes.len() {
+        out.push(bin_bytes[i])
+    }
+    let bin_pad = bin_padded - bin_bytes.len()
+    for _ in 0..bin_pad {
+        out.push(0u8)
+    }
+    out
+}
+
+pub fn validate_glb_frame(bytes: Vec<u8>) -> GlbSummary fails { GltfError } {
+    let n = bytes.len()
+    if n < 12 {
+        fail .GlbTruncated
+    }
+    if bytes[0] != 0x67u8 || bytes[1] != 0x6cu8 || bytes[2] != 0x54u8 || bytes[3] != 0x46u8 {
+        fail .InvalidGlbMagic
+    }
+    let version = read_u32_le(bytes, 4)?
+    if version != glb_version() {
+        fail .UnsupportedGlbVersion
+    }
+    let declared = read_u32_le(bytes, 8)?
+    if declared % 4 != 0 {
+        fail .GlbUnaligned
+    }
+    if declared != n {
+        fail .GlbLengthMismatch
+    }
+
+    let offset: u64 = 12
+    let json_len = read_u32_le(bytes, offset)?
+    let json_type = read_u32_le(bytes, offset + 4)?
+    if json_type != glb_chunk_json() {
+        fail .InvalidChunkType
+    }
+    let json_ok = validate_chunk_len(json_len)?
+    if n - (offset + 8) < json_ok {
+        fail .GlbTruncated
+    }
+    offset = offset + 8 + json_ok
+
+    let bin_len = read_u32_le(bytes, offset)?
+    let bin_type = read_u32_le(bytes, offset + 4)?
+    if bin_type != glb_chunk_bin() {
+        fail .InvalidChunkType
+    }
+    let bin_ok = validate_chunk_len(bin_len)?
+    if n - (offset + 8) < bin_ok {
+        fail .GlbTruncated
+    }
+    offset = offset + 8 + bin_ok
+
+    let chunks: u64 = 2
+    while offset < n {
+        let extra_len = read_u32_le(bytes, offset)?
+        let _extra_type = read_u32_le(bytes, offset + 4)?
+        let extra_ok = validate_chunk_len(extra_len)?
+        if n - (offset + 8) < extra_ok {
+            fail .GlbTruncated
+        }
+        offset = offset + 8 + extra_ok
+        chunks = chunks + 1
+    }
+
+    GlbSummary {
+        header: GlbHeader { version, total_length: declared },
+        json_chunk_len: json_ok,
+        bin_chunk_len: bin_ok,
+        chunk_count: chunks,
+    }
+}

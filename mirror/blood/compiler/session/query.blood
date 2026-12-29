@@ -1,0 +1,351 @@
+namespace arc_session_blood
+
+pub const DEPS_DOMAIN: str = "arc.query.deps.0.1.0"
+pub const NODE_DOMAIN: str = "arc.query.node.0.1.0"
+pub const MANIFEST_DOMAIN: str = "arc.query.manifest.0.1.0"
+pub const PAYLOAD_DOMAIN: str = "arc.query.payload.0.1.0"
+
+priv const ABSENT_TAG: u8 = 0u8
+priv const PRESENT_TAG: u8 = 1u8
+
+priv fn query_opt_digests_equal(a: Option<[u8; 32]>, b: Option<[u8; 32]>) -> bool {
+    match a {
+        .None => match b {
+            .None => true
+            .Some(_) => false
+        }
+        .Some(da) => match b {
+            .None => false
+            .Some(db) => digests_equal(da, db)
+        }
+    }
+}
+
+priv fn push_digest_bytes(mut buf: std.bytes.Bytes, d: [u8; 32]) {
+    for i in 0..32u64 {
+        buf.push_byte(d[i])
+    }
+}
+
+priv fn push_vec_u64_le(mut out: Vec<u8>, v: u64) {
+    for i in 0..8u64 {
+        out.push(((v >> (i * 8)) & 255u64).to_u8())
+    }
+}
+
+priv fn push_vec_digest(mut out: Vec<u8>, d: [u8; 32]) {
+    for i in 0..32u64 {
+        out.push(d[i])
+    }
+}
+
+priv fn read_vec_u64_le(bytes: [u8], pos: u64) -> u64 fails { QueryError } {
+    if pos + 8 > bytes.len() {
+        fail .Codec { detail: "unexpected eof reading u64" }
+    }
+    let acc: u64 = 0
+    for i in 0..8u64 {
+        acc = acc | (bytes[pos + i].to_u64() << (i * 8))
+    }
+    acc
+}
+
+priv fn read_vec_digest(bytes: [u8], pos: u64) -> [u8; 32] fails { QueryError } {
+    if pos + 32 > bytes.len() {
+        fail .Codec { detail: "unexpected eof reading digest" }
+    }
+    let d = [0u8; 32]
+    for i in 0..32u64 {
+        d[i] = bytes[pos + i]
+    }
+    d
+}
+
+@derive(Eq, Show)
+pub enum QueryError {
+    Codec { detail: str },
+    Cycle { stage: str, key_tag: u64 },
+    MissingInput { name: str },
+}
+
+@derive(Copy, Eq, Show)
+pub struct QueryStats {
+    pub hits: u64,
+    pub misses: u64,
+    pub early_cutoffs: u64,
+}
+
+@derive(Eq, Show)
+pub struct DepEntry {
+    pub key: [u8; 32],
+    pub value: Option<[u8; 32]>,
+}
+
+pub struct DepSet {
+    pub entries: Vec<DepEntry>,
+}
+
+pub fn dep_set_new() -> DepSet {
+    DepSet { entries: Vec.new<DepEntry>() }
+}
+
+pub fn DepSet.len(ds: DepSet) -> u64 { ds.entries.len() }
+pub fn DepSet.is_empty(ds: DepSet) -> bool { ds.entries.is_empty() }
+
+priv fn find_dep(ds: DepSet, key: [u8; 32]) -> Option<u64> {
+    for i in 0..ds.entries.len() {
+        if digests_equal(ds.entries[i].key, key) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn DepSet.record_present(mut ds: DepSet, key: [u8; 32], digest: [u8; 32]) {
+    match find_dep(ds, key) {
+        .Some(idx) => { ds.entries[idx].value = .Some(digest) }
+        .None => { ds.entries.push(DepEntry { key, value: .Some(digest) }) }
+    }
+}
+
+pub fn DepSet.record_absent(mut ds: DepSet, key: [u8; 32]) {
+    match find_dep(ds, key) {
+        .Some(idx) => { ds.entries[idx].value = .None }
+        .None => { ds.entries.push(DepEntry { key, value: .None }) }
+    }
+}
+
+pub fn DepSet.get(ds: DepSet, key: [u8; 32]) -> Option<Option<[u8; 32]>> {
+    match find_dep(ds, key) {
+        .Some(idx) => .Some(ds.entries[idx].value)
+        .None => .None
+    }
+}
+
+pub fn DepSet.digest(ds: DepSet) -> [u8; 32] {
+    let buf = std.bytes.Bytes.new()
+    buf.push_u64_le(DEPS_DOMAIN.len())
+    buf.push_str(DEPS_DOMAIN)
+    buf.push_u64_le(ds.entries.len())
+    for i in 0..ds.entries.len() {
+        let e = ds.entries[i]
+        push_digest_bytes(mut buf, e.key)
+        match e.value {
+            .None => buf.push_byte(ABSENT_TAG)
+            .Some(d) => {
+                buf.push_byte(PRESENT_TAG)
+                push_digest_bytes(mut buf, d)
+            }
+        }
+    }
+    std.hash.blake3(buf.view_of())
+}
+
+pub fn DepSet.encode(ds: DepSet) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    push_vec_u64_le(mut out, ds.entries.len())
+    for i in 0..ds.entries.len() {
+        let e = ds.entries[i]
+        push_vec_digest(mut out, e.key)
+        match e.value {
+            .None => out.push(ABSENT_TAG)
+            .Some(d) => {
+                out.push(PRESENT_TAG)
+                push_vec_digest(mut out, d)
+            }
+        }
+    }
+    out
+}
+
+pub fn dep_set_decode(bytes: [u8]) -> DepSet fails { QueryError } {
+    let count = read_vec_u64_le(bytes, 0)?
+    let pos: u64 = 8
+    let ds = dep_set_new()
+    for _ in 0..count {
+        let key = read_vec_digest(bytes, pos)?
+        pos = pos + 32
+        if pos >= bytes.len() {
+            fail .Codec { detail: "unexpected eof reading dep tag" }
+        }
+        let tag = bytes[pos]
+        pos = pos + 1
+        if tag == ABSENT_TAG {
+            ds.record_absent(key)
+        } else if tag == PRESENT_TAG {
+            let val = read_vec_digest(bytes, pos)?
+            pos = pos + 32
+            ds.record_present(key, val)
+        } else {
+            fail .Codec { detail: "invalid dep presence tag" }
+        }
+    }
+    if pos != bytes.len() {
+        fail .Codec { detail: "trailing bytes in encoded dep set" }
+    }
+    ds
+}
+
+pub struct InputEntry {
+    pub key: [u8; 32],
+    pub data: Vec<u8>,
+    pub digest: [u8; 32],
+}
+
+pub struct MemoEntry {
+    pub node_key: [u8; 32],
+    pub stage_version: u64,
+    pub output_digest: [u8; 32],
+    pub output_bytes: Vec<u8>,
+    pub deps: DepSet,
+    pub verified_rev: u64,
+}
+
+pub struct QueryDb {
+    pub inputs: Vec<InputEntry>,
+    pub memos: Vec<MemoEntry>,
+    pub active: Vec<[u8; 32]>,
+    pub revision: u64,
+    pub stats: QueryStats,
+}
+
+pub fn query_db_new() -> QueryDb {
+    QueryDb {
+        inputs: Vec.new<InputEntry>(),
+        memos: Vec.new<MemoEntry>(),
+        active: Vec.new<[u8; 32]>(),
+        revision: 1,
+        stats: QueryStats { hits: 0, misses: 0, early_cutoffs: 0 },
+    }
+}
+
+pub fn query_node_key(stage_name: str, version: u64, input_digest: [u8; 32]) -> [u8; 32] {
+    let buf = std.bytes.Bytes.new()
+    buf.push_u64_le(NODE_DOMAIN.len())
+    buf.push_str(NODE_DOMAIN)
+    buf.push_u64_le(stage_name.len())
+    buf.push_str(stage_name)
+    buf.push_u64_le(version)
+    push_digest_bytes(mut buf, input_digest)
+    std.hash.blake3(buf.view_of())
+}
+
+priv fn find_input(db: QueryDb, key: [u8; 32]) -> Option<u64> {
+    for i in 0..db.inputs.len() {
+        if digests_equal(db.inputs[i].key, key) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn find_memo(db: QueryDb, node_key: [u8; 32]) -> Option<u64> {
+    for i in 0..db.memos.len() {
+        if digests_equal(db.memos[i].node_key, node_key) {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+pub fn QueryDb.set_input(mut db: QueryDb, key: [u8; 32], data: [u8]) {
+    let digest = std.hash.blake3(data)
+    match find_input(db, key) {
+        .Some(idx) => {
+            if digests_equal(db.inputs[idx].digest, digest) {
+                return
+            }
+            db.inputs[idx].data = data.to_vec()
+            db.inputs[idx].digest = digest
+            db.revision = db.revision + 1
+        }
+        .None => {
+            db.inputs.push(InputEntry { key, data: data.to_vec(), digest })
+            db.revision = db.revision + 1
+        }
+    }
+}
+
+pub fn QueryDb.input_digest(db: QueryDb, key: [u8; 32]) -> Option<[u8; 32]> {
+    match find_input(db, key) {
+        .Some(idx) => .Some(db.inputs[idx].digest)
+        .None => .None
+    }
+}
+
+pub fn QueryDb.inputs_match(db: QueryDb, deps: DepSet) -> bool {
+    for i in 0..deps.entries.len() {
+        let e = deps.entries[i]
+        if !query_opt_digests_equal(db.input_digest(e.key), e.value) {
+            return false
+        }
+    }
+    true
+}
+
+pub fn QueryDb.begin_stage(mut db: QueryDb, stage: str, node_key: [u8; 32]) -> () fails { QueryError } {
+    for i in 0..db.active.len() {
+        if digests_equal(db.active[i], node_key) {
+            fail .Cycle { stage: stage.clone(), key_tag: node_key[0].to_u64() }
+        }
+    }
+    db.active.push(node_key)
+}
+
+pub fn QueryDb.end_stage(mut db: QueryDb) {
+    if !db.active.is_empty() {
+        db.active.truncate(db.active.len() - 1)
+    }
+}
+
+pub fn QueryDb.lookup_green(mut db: QueryDb, node_key: [u8; 32], stage_version: u64) -> Option<Vec<u8>> {
+    match find_memo(db, node_key) {
+        .None => .None
+        .Some(idx) => {
+            if db.memos[idx].stage_version != stage_version {
+                return .None
+            }
+            let green = db.memos[idx].verified_rev == db.revision || db.inputs_match(db.memos[idx].deps)
+            if !green {
+                return .None
+            }
+            db.memos[idx].verified_rev = db.revision
+            db.stats.hits = db.stats.hits + 1
+            .Some(db.memos[idx].output_bytes.clone())
+        }
+    }
+}
+
+pub fn QueryDb.record_memo(
+    mut db: QueryDb,
+    node_key: [u8; 32],
+    stage_version: u64,
+    output_bytes: [u8],
+    deps: DepSet,
+) -> [u8; 32] {
+    let out_digest = std.hash.blake3(output_bytes)
+    db.stats.misses = db.stats.misses + 1
+    match find_memo(db, node_key) {
+        .Some(idx) => {
+            if digests_equal(db.memos[idx].output_digest, out_digest) {
+                db.stats.early_cutoffs = db.stats.early_cutoffs + 1
+            }
+            db.memos[idx].stage_version = stage_version
+            db.memos[idx].output_digest = out_digest
+            db.memos[idx].output_bytes = output_bytes.to_vec()
+            db.memos[idx].deps = deps
+            db.memos[idx].verified_rev = db.revision
+        }
+        .None => {
+            db.memos.push(MemoEntry {
+                node_key,
+                stage_version,
+                output_digest: out_digest,
+                output_bytes: output_bytes.to_vec(),
+                deps,
+                verified_rev: db.revision,
+            })
+        }
+    }
+    out_digest
+}

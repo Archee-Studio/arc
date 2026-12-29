@@ -1,0 +1,52 @@
+use arc_solid::V3;
+
+pub(crate) use crate::ink::flat::P2;
+
+pub(crate) const VIEWS: [&str; 10] = [
+    "front",
+    "top",
+    "left",
+    "right",
+    "bottom",
+    "section",
+    "section_top",
+    "section_front",
+    "half",
+    "iso",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Camera {
+    pub(crate) right: V3,
+    pub(crate) up: V3,
+    pub(crate) toward: V3,
+}
+
+impl Camera {
+    const fn new(right: V3, up: V3, toward: V3) -> Self {
+        Self { right, up, toward }
+    }
+
+    #[must_use]
+    pub(crate) fn named(name: &str) -> Option<Self> {
+        let minus = |v: V3| V3::new(-v.x, -v.y, -v.z);
+        Some(match name {
+            "front" | "section" | "section_front" | "half" => Self::new(V3::X, V3::Z, minus(V3::Y)),
+            "top" | "section_top" => Self::new(V3::X, V3::Y, V3::Z),
+            "bottom" => Self::new(V3::X, minus(V3::Y), minus(V3::Z)),
+            "left" => Self::new(minus(V3::Y), V3::Z, minus(V3::X)),
+            "right" => Self::new(V3::Y, V3::Z, V3::X),
+            "iso" => {
+                let toward = V3::new(-1.0, -1.0, 1.0).unit();
+                let right = V3::new(1.0, -1.0, 0.0).unit();
+                Self::new(right, toward.cross(right), toward)
+            }
+            _ => return None,
+        })
+    }
+
+    #[must_use]
+    pub(crate) fn flat(&self, p: V3) -> P2 {
+        P2::new(self.right.dot(p), self.up.dot(p))
+    }
+}

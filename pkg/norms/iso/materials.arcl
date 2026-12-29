@@ -1,0 +1,177 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum IsoMaterial {
+    C45
+    Alloy40Cr
+    Alloy42CrMo4
+    EN_GJL_150
+    EN_GJL_200
+    CuSn10P
+    Al6061_T6
+    Al7075_T6
+    Ti6Al4V
+    SS316L
+}
+
+pub layer iso_683_1_2018: NormStandard {
+    body = "ISO"
+    code = "683-1"
+    edition = "2018"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_185_2020: NormStandard {
+    body = "ISO"
+    code = "185"
+    edition = "2020"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_1338_1977: NormStandard {
+    body = "ISO"
+    code = "1338"
+    edition = "1977"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_6361_2_2014: NormStandard {
+    body = "ISO"
+    code = "6361-2"
+    edition = "2014"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_5832_3_2021: NormStandard {
+    body = "ISO"
+    code = "5832-3"
+    edition = "2021"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iso_15510_2014: NormStandard {
+    body = "ISO"
+    code = "15510"
+    edition = "2014"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn iso_mat_density(mat: IsoMaterial) -> Density ensures result >= 2700 kg/m^3 && result <= 8700 kg/m^3 { match mat {
+    .C45 => 7850 kg/m^3
+    .Alloy40Cr => 7850 kg/m^3
+    .Alloy42CrMo4 => 7850 kg/m^3
+    .EN_GJL_150 => 7150 kg/m^3
+    .EN_GJL_200 => 7200 kg/m^3
+    .CuSn10P => 8700 kg/m^3
+    .Al6061_T6 => 2700 kg/m^3
+    .Al7075_T6 => 2810 kg/m^3
+    .Ti6Al4V => 4430 kg/m^3
+    .SS316L => 8000 kg/m^3
+} }
+
+pub fn iso_mat_youngs_modulus(mat: IsoMaterial) -> Stress ensures result >= 69 GPa && result <= 210 GPa { match mat {
+    .C45 => 210 GPa
+    .Alloy40Cr => 210 GPa
+    .Alloy42CrMo4 => 210 GPa
+    .EN_GJL_150 => 95 GPa
+    .EN_GJL_200 => 105 GPa
+    .CuSn10P => 110 GPa
+    .Al6061_T6 => 69 GPa
+    .Al7075_T6 => 71.7 GPa
+    .Ti6Al4V => 113.8 GPa
+    .SS316L => 193 GPa
+} }
+
+pub fn iso_mat_poissons_ratio(mat: IsoMaterial) -> Ratio ensures result >= 0.25 && result <= 0.35 { match mat {
+    .C45 => 0.29
+    .Alloy40Cr => 0.29
+    .Alloy42CrMo4 => 0.29
+    .EN_GJL_150 => 0.26
+    .EN_GJL_200 => 0.26
+    .CuSn10P => 0.34
+    .Al6061_T6 => 0.33
+    .Al7075_T6 => 0.33
+    .Ti6Al4V => 0.342
+    .SS316L => 0.30
+} }
+
+pub fn iso_mat_shear_modulus(mat: IsoMaterial) -> Stress ensures result > 0 GPa { iso_mat_youngs_modulus(mat) / (2 * (1 + iso_mat_poissons_ratio(mat))) }
+
+pub fn iso_mat_yield_stress(mat: IsoMaterial) -> Stress ensures result >= 150 MPa && result <= 880 MPa { match mat {
+    .C45 => 490 MPa
+    .Alloy40Cr => 650 MPa
+    .Alloy42CrMo4 => 750 MPa
+    .EN_GJL_150 => 150 MPa
+    .EN_GJL_200 => 200 MPa
+    .CuSn10P => 160 MPa
+    .Al6061_T6 => 276 MPa
+    .Al7075_T6 => 503 MPa
+    .Ti6Al4V => 880 MPa
+    .SS316L => 205 MPa
+} }
+
+pub fn iso_mat_uts(mat: IsoMaterial) -> Stress ensures result >= 150 MPa && result <= 1000 MPa { match mat {
+    .C45 => 700 MPa
+    .Alloy40Cr => 850 MPa
+    .Alloy42CrMo4 => 1000 MPa
+    .EN_GJL_150 => 150 MPa
+    .EN_GJL_200 => 200 MPa
+    .CuSn10P => 300 MPa
+    .Al6061_T6 => 310 MPa
+    .Al7075_T6 => 572 MPa
+    .Ti6Al4V => 950 MPa
+    .SS316L => 515 MPa
+} }
+
+pub fn iso_mat_allow_bending(mat: IsoMaterial) -> Stress ensures result >= 70 MPa && result <= 360 MPa { match mat {
+    .C45 => 250 MPa
+    .Alloy40Cr => 300 MPa
+    .Alloy42CrMo4 => 340 MPa
+    .EN_GJL_150 => 70 MPa
+    .EN_GJL_200 => 90 MPa
+    .CuSn10P => 110 MPa
+    .Al6061_T6 => 110 MPa
+    .Al7075_T6 => 190 MPa
+    .Ti6Al4V => 360 MPa
+    .SS316L => 140 MPa
+} }
+
+pub fn iso_mat_allow_contact(mat: IsoMaterial) -> Stress ensures result >= 210 MPa && result <= 750 MPa { match mat {
+    .C45 => 580 MPa
+    .Alloy40Cr => 650 MPa
+    .Alloy42CrMo4 => 750 MPa
+    .EN_GJL_150 => 300 MPa
+    .EN_GJL_200 => 360 MPa
+    .CuSn10P => 260 MPa
+    .Al6061_T6 => 210 MPa
+    .Al7075_T6 => 350 MPa
+    .Ti6Al4V => 620 MPa
+    .SS316L => 320 MPa
+} }
+
+pub fn iso_mat_is_ductile(mat: IsoMaterial) -> Bool { match mat {
+    .EN_GJL_150 => false
+    .EN_GJL_200 => false
+    _ => true
+} }
+
+pub fn iso_mat_allow_stress(mat: IsoMaterial, safety_factor: Ratio) -> Stress requires safety_factor >= 1.0, "safety factor must be at least unity" ensures result > 0 MPa { iso_mat_yield_stress(mat) / safety_factor }
+
+pub fn iso_mat_allow_shear_stress(mat: IsoMaterial, safety_factor: Ratio) -> Stress requires safety_factor >= 1.0, "safety factor must be at least unity" ensures result > 0 MPa { iso_mat_yield_stress(mat) / (sqrt(3) * safety_factor) }
+
+pub invariant iso_mat_uts_ge_yield(mat: IsoMaterial) per "ISO 683-1:2018#Table-5" { iso_mat_uts(mat) >= iso_mat_yield_stress(mat) }
+
+pub invariant iso_mat_contact_gt_bending(mat: IsoMaterial) per "ISO 683-1:2018#Table-5" { iso_mat_allow_contact(mat) > iso_mat_allow_bending(mat) }
+
+pub prop alloy_steel_stronger_than_c45() per "ISO 683-1:2018#Table-5" { iso_mat_yield_stress(.Alloy42CrMo4) > iso_mat_yield_stress(.Alloy40Cr) && iso_mat_yield_stress(.Alloy40Cr) > iso_mat_yield_stress(.C45) }
+
+pub prop shear_modulus_below_youngs(mat: IsoMaterial) per "ISO 683-1:2018#Table-5" { iso_mat_shear_modulus(mat) < iso_mat_youngs_modulus(mat) }
+
+pub prop titanium_lighter_than_steel() per "ISO 5832-3:2021#4" { iso_mat_density(.Ti6Al4V) < iso_mat_density(.C45) && iso_mat_yield_stress(.Ti6Al4V) > iso_mat_yield_stress(.C45) }
+
+pub spec IsoMaterialsSpec per "ISO 683-1:2018#Table-5" {
+    invariant iso_mat_uts(mat) >= iso_mat_yield_stress(mat) per "ISO 683-1:2018#Table-5", "UTS at least yield stress"
+    invariant iso_mat_poissons_ratio(mat) > 0 && iso_mat_poissons_ratio(mat) < 0.5 per "ISO 185:2020#Table-1", "physical Poisson ratio bounds"
+    invariant iso_mat_density(mat) > 0 kg/m^3 per "ISO 1338:1977#4", "positive mass density"
+}

@@ -1,0 +1,68 @@
+namespace arc_dev_blood
+
+test "scans all public arcl declaration kinds" {
+    let src = "arcl 0.1.0\n// pub bogus Ignored {}\npub part Shaft(d: Length) { let s = \"pub bogus { nope }\" }\npub port Duct { bore: Length = 10 mm }\npub fn hoop(p: Pressure, r: Length, t: Length) -> Stress requires t > 0 m { p * r / t }\npub type PositiveLength = Length where self > 0 m\npub enum Fit { Clearance, Transition }\npub trait Ambient { temp: Temp }\npub layer Earth: Ambient { temp = 288 K }\npub unit Bar = 100000 Pa\npub invariant pos(x: Length) per \"ISO 286\" { x > 0 m }\npub prop mon(x: Length in 1 mm..10 mm) { x > 0 m }\npub spec VesselSpec per \"ASME\" { invariant x > 0 m }\n"
+    let decls = match try scan_pub_decls(src) {
+        .Ok(v) => v
+        .Err(_) => {
+            assert false
+            Vec.new<SigDecl>()
+        }
+    }
+    assert decls.len() == 11
+    assert decls[0].kind == .Part
+    assert decls[0].name == "Shaft"
+    assert decls[1].kind == .Port
+    assert decls[2].kind == .Fn
+    assert decls[2].name == "hoop"
+    assert decls[3].kind == .Type
+    assert decls[4].kind == .Enum
+    assert decls[5].kind == .Trait
+    assert decls[6].kind == .Layer
+    assert decls[7].kind == .Unit
+    assert decls[8].kind == .Invariant
+    assert decls[9].kind == .Prop
+    assert decls[10].kind == .Spec
+}
+
+priv fn scan_pub_decls_err_code(src: str) -> u64 {
+    match try scan_pub_decls(src) {
+        .Ok(_) => 0
+        .Err(DevErr.UnknownDeclKind) => 1
+        .Err(DevErr.MissingTypeAssign) => 2
+        .Err(DevErr.MissingParamList) => 3
+        .Err(DevErr.UnclosedHeaderDelim) => 4
+        .Err(_) => 9
+    }
+}
+
+test "rejects malformed pub declarations" {
+    assert scan_pub_decls_err_code("pub widget Broken {}") == 1
+    assert scan_pub_decls_err_code("pub type NoEq") == 2
+    assert scan_pub_decls_err_code("pub fn no_parens -> Length { 1 m }") == 3
+    assert scan_pub_decls_err_code("pub fn unclosed(a: Length { a }") == 4
+}
+
+test "validates doc zero-drift rules" {
+    let clean = "---\nid: demo\n---\n# Demo\nSee [grammar](grammar.md#top) and [ext](https://example.com/a.md).\n```\n[ignored](nope.md)\n```\n"
+    let r_clean = check_doc_content(clean, true)
+    assert !r_clean.too_large
+    assert !r_clean.has_box_art
+    assert !r_clean.has_status_column
+    assert !r_clean.has_status_frontmatter
+    assert r_clean.link_count == 1
+
+    let bad_status = "---\nstatus: wip\n---\n| Name | Status |\n"
+    let r_status = check_doc_content(bad_status, true)
+    assert r_status.has_status_column
+    assert r_status.has_status_frontmatter
+
+    let bad_art = "# Diagram\n┌─┐\n"
+    let r_art = check_doc_content(bad_art, true)
+    assert r_art.has_box_art
+
+    let links = extract_relative_md_links("See [a](a.md) and [b](sub/b.md#sec) and [c](/abs.md).")
+    assert links.len() == 2
+    assert links[0] == "a.md"
+    assert links[1] == "sub/b.md"
+}

@@ -1,0 +1,457 @@
+namespace arc_eval_blood
+
+@derive(Copy, Eq, Show)
+pub enum KinError {
+    ZeroDenominator,
+    Overflow,
+    DivisionByZero,
+    NonFiniteValue,
+    InvalidDimension,
+    InvalidRange,
+    InfeasibleRodLength,
+    UnknownJoint,
+    InvalidStepCount,
+}
+
+@derive(Copy, Eq, Show)
+pub enum JointKindLower {
+    Fixed,
+    Revolute,
+    Prismatic,
+    Continuous,
+    Cylindrical,
+    Spherical,
+    Coupled,
+}
+
+pub fn joint_kind_name(kind: JointKindLower) -> str {
+    match kind {
+        .Fixed => "fixed"
+        .Revolute => "revolute"
+        .Prismatic => "prismatic"
+        .Continuous => "continuous"
+        .Cylindrical => "cylindrical"
+        .Spherical => "spherical"
+        .Coupled => "coupled"
+    }
+}
+
+pub fn parse_joint_kind(name: str) -> Option<JointKindLower> {
+    if name == "fixed" {
+        return .Some(.Fixed)
+    }
+    if name == "revolute" {
+        return .Some(.Revolute)
+    }
+    if name == "prismatic" {
+        return .Some(.Prismatic)
+    }
+    if name == "continuous" {
+        return .Some(.Continuous)
+    }
+    if name == "cylindrical" {
+        return .Some(.Cylindrical)
+    }
+    if name == "spherical" {
+        return .Some(.Spherical)
+    }
+    if name == "coupled" {
+        return .Some(.Coupled)
+    }
+    .None
+}
+
+@derive(Copy, Eq, Show)
+pub struct ExactRatio {
+    pub numer: i64,
+    pub denom: u64,
+}
+
+priv const KIN_I64_MAX: i64 = 9223372036854775807
+priv const KIN_I64_MIN_SAFE: i64 = -9223372036854775807
+priv const KIN_U64_MAX: u64 = 18446744073709551615u64
+priv const KIN_I64_MAX_U64: u64 = 9223372036854775807u64
+
+priv fn abs_to_u64(x: i64) -> u64 fails { KinError } {
+    if x < KIN_I64_MIN_SAFE {
+        fail .Overflow
+    }
+    let ax = if x < 0 { -x } else { x }
+    ax.to_u64()
+}
+
+priv fn gcd_u64(a: u64, b: u64) -> u64 {
+    loop (x: u64 = a, y: u64 = b) {
+        if y == 0u64 {
+            break if x == 0u64 { 1u64 } else { x }
+        }
+        continue(y, x % y)
+    }
+}
+
+priv fn checked_mul_u64(a: u64, b: u64) -> u64 fails { KinError } {
+    if a == 0u64 || b == 0u64 {
+        return 0u64
+    }
+    if a > KIN_U64_MAX / b {
+        fail .Overflow
+    }
+    a * b
+}
+
+pub fn ratio_new(numer: i64, denom: u64) -> ExactRatio fails { KinError } {
+    if denom == 0u64 {
+        fail .ZeroDenominator
+    }
+    if numer == 0 {
+        return ExactRatio { numer: 0, denom: 1u64 }
+    }
+    let mag = abs_to_u64(numer)?
+    let g = gcd_u64(mag, denom)
+    let r_mag = mag / g
+    if r_mag > KIN_I64_MAX_U64 {
+        fail .Overflow
+    }
+    let r_num = r_mag.to_i64()
+    let signed_num = if numer < 0 { -r_num } else { r_num }
+    ExactRatio { numer: signed_num, denom: denom / g }
+}
+
+pub fn ratio_from_int(n: i64) -> ExactRatio fails { KinError } {
+    ratio_new(n, 1u64)?
+}
+
+pub fn ratio_eq(a: ExactRatio, b: ExactRatio) -> bool {
+    a.numer == b.numer && a.denom == b.denom
+}
+
+pub fn ratio_mul(a: ExactRatio, b: ExactRatio) -> ExactRatio fails { KinError } {
+    let ra = ratio_new(a.numer, a.denom)?
+    let rb = ratio_new(b.numer, b.denom)?
+    if ra.numer == 0 || rb.numer == 0 {
+        return ExactRatio { numer: 0, denom: 1u64 }
+    }
+    let na = abs_to_u64(ra.numer)?
+    let nb = abs_to_u64(rb.numer)?
+    let g1 = gcd_u64(na, rb.denom)
+    let g2 = gcd_u64(nb, ra.denom)
+    let p_num = checked_mul_u64(na / g1, nb / g2)?
+    let p_den = checked_mul_u64(ra.denom / g2, rb.denom / g1)?
+    if p_num > KIN_I64_MAX_U64 {
+        fail .Overflow
+    }
+    let neg = (ra.numer < 0) != (rb.numer < 0)
+    let mag_i64 = p_num.to_i64()
+    let signed = if neg { -mag_i64 } else { mag_i64 }
+    ratio_new(signed, p_den)?
+}
+
+pub fn ratio_div(a: ExactRatio, b: ExactRatio) -> ExactRatio fails { KinError } {
+    if b.denom == 0u64 {
+        fail .ZeroDenominator
+    }
+    if b.numer == 0 {
+        fail .DivisionByZero
+    }
+    let b_mag = abs_to_u64(b.numer)?
+    if b.denom > KIN_I64_MAX_U64 {
+        fail .Overflow
+    }
+    let d_i64 = b.denom.to_i64()
+    let inv_num = if b.numer < 0 { -d_i64 } else { d_i64 }
+    let inv = ratio_new(inv_num, b_mag)?
+    ratio_mul(a, inv)?
+}
+
+pub fn ratio_to_f64(r: ExactRatio) -> f64 fails { KinError } {
+    if r.denom == 0u64 {
+        fail .ZeroDenominator
+    }
+    let out = r.numer.to_f64() / r.denom.to_f64()
+    if !std.f64.is_finite(out) {
+        fail .NonFiniteValue
+    }
+    out
+}
+
+pub fn ratio_chain_product(stages: Vec<ExactRatio>) -> ExactRatio fails { KinError } {
+    let acc = ExactRatio { numer: 1, denom: 1u64 }
+    let n = stages.len()
+    loop (i: u64 = 0u64, cur: ExactRatio = acc) {
+        if i >= n { break cur }
+        let next = ratio_mul(cur, stages[i])?
+        continue(i + 1u64, next)
+    }
+}
+
+pub fn propagate_angular_velocity(
+    driver_omega: f64,
+    stages: Vec<ExactRatio>,
+) -> f64 fails { KinError } {
+    if !std.f64.is_finite(driver_omega) {
+        fail .NonFiniteValue
+    }
+    let total_ratio = ratio_chain_product(stages)?
+    let out = driver_omega * ratio_to_f64(total_ratio)?
+    if !std.f64.is_finite(out) {
+        fail .NonFiniteValue
+    }
+    out
+}
+
+pub fn propagate_angular_velocity_trace(
+    driver_omega: f64,
+    stages: Vec<ExactRatio>,
+) -> Vec<f64> fails { KinError } {
+    if !std.f64.is_finite(driver_omega) {
+        fail .NonFiniteValue
+    }
+    let out = Vec.new<f64>()
+    let cur = driver_omega
+    out.push(cur)
+    let n = stages.len()
+    let _ = loop (i: u64 = 0u64, w: f64 = cur) {
+        if i >= n { break w }
+        let r = ratio_to_f64(stages[i])?
+        let nw = w * r
+        if !std.f64.is_finite(nw) {
+            fail .NonFiniteValue
+        }
+        out.push(nw)
+        continue(i + 1u64, nw)
+    }
+    out
+}
+
+@derive(Copy, Eq, Show)
+pub struct SiDims {
+    pub m: i32,
+    pub kg: i32,
+    pub s: i32,
+    pub a: i32,
+    pub k: i32,
+    pub mol: i32,
+    pub cd: i32,
+    pub rad: i32,
+}
+
+pub fn si_dims_dimensionless() -> SiDims {
+    SiDims { m: 0, kg: 0, s: 0, a: 0, k: 0, mol: 0, cd: 0, rad: 0 }
+}
+
+pub fn si_dims_length() -> SiDims {
+    SiDims { m: 6, kg: 0, s: 0, a: 0, k: 0, mol: 0, cd: 0, rad: 0 }
+}
+
+pub fn si_dims_angle() -> SiDims {
+    SiDims { m: 0, kg: 0, s: 0, a: 0, k: 0, mol: 0, cd: 0, rad: 6 }
+}
+
+pub fn si_dims_eq(x: SiDims, y: SiDims) -> bool {
+    x.m == y.m && x.kg == y.kg && x.s == y.s && x.a == y.a && x.k == y.k && x.mol == y.mol && x.cd == y.cd && x.rad == y.rad
+}
+
+@derive(Copy, Show)
+pub struct JointLimit {
+    pub lo: f64,
+    pub hi: f64,
+    pub dims: SiDims,
+}
+
+pub fn validate_joint_range(kind: JointKindLower, limit: JointLimit) -> () fails { KinError } {
+    if !std.f64.is_finite(limit.lo) || !std.f64.is_finite(limit.hi) {
+        fail .NonFiniteValue
+    }
+    if limit.lo > limit.hi {
+        fail .InvalidRange
+    }
+    match kind {
+        .Revolute => {
+            if !si_dims_eq(limit.dims, si_dims_angle()) {
+                fail .InvalidDimension
+            }
+        }
+        .Continuous => {
+            if !si_dims_eq(limit.dims, si_dims_angle()) {
+                fail .InvalidDimension
+            }
+        }
+        .Prismatic => {
+            if !si_dims_eq(limit.dims, si_dims_length()) {
+                fail .InvalidDimension
+            }
+        }
+        .Fixed => {
+            if !si_dims_eq(limit.dims, si_dims_dimensionless()) {
+                fail .InvalidDimension
+            }
+        }
+        .Coupled => {
+            if !si_dims_eq(limit.dims, si_dims_angle()) && !si_dims_eq(limit.dims, si_dims_length()) {
+                fail .InvalidDimension
+            }
+        }
+        .Cylindrical => {
+            if !si_dims_eq(limit.dims, si_dims_length()) && !si_dims_eq(limit.dims, si_dims_angle()) {
+                fail .InvalidDimension
+            }
+        }
+        .Spherical => {
+            if !si_dims_eq(limit.dims, si_dims_angle()) {
+                fail .InvalidDimension
+            }
+        }
+    }
+    ()
+}
+
+pub struct CouplingEdge {
+    pub driver: str,
+    pub driven: str,
+    pub ratio: ExactRatio,
+}
+
+pub struct JointValueEntry {
+    pub name: str,
+    pub value: f64,
+}
+
+priv fn find_entry_index(entries: Vec<JointValueEntry>, name: str) -> Option<u64> {
+    let n = entries.len()
+    loop (i: u64 = 0u64) {
+        if i >= n { break .None }
+        if entries[i].name == name {
+            break .Some(i)
+        }
+        continue(i + 1u64)
+    }
+}
+
+pub fn propagate_coupling_graph(
+    couplings: Vec<CouplingEdge>,
+    mut values: Vec<JointValueEntry>,
+) -> () fails { KinError } {
+    let m = couplings.len()
+    let _ = loop (pass: u64 = 0u64) {
+        if pass >= m { break () }
+        let changed = false
+        let _ = loop (i: u64 = 0u64) {
+            if i >= m { break () }
+            let driver_opt = find_entry_index(values, couplings[i].driver)
+            match driver_opt {
+                .Some(didx) => {
+                    let r = ratio_to_f64(couplings[i].ratio)?
+                    let driven_val = values[didx].value * r
+                    if !std.f64.is_finite(driven_val) {
+                        fail .NonFiniteValue
+                    }
+                    match find_entry_index(values, couplings[i].driven) {
+                        .Some(prev_idx) => {
+                            if std.f64.abs(values[prev_idx].value - driven_val) > 1e-15 {
+                                values[prev_idx] = JointValueEntry {
+                                    name: values[prev_idx].name.clone(),
+                                    value: driven_val,
+                                }
+                                changed = true
+                            }
+                        }
+                        .None => {
+                            values.push(JointValueEntry {
+                                name: couplings[i].driven.clone(),
+                                value: driven_val,
+                            })
+                            changed = true
+                        }
+                    }
+                }
+                .None => {}
+            }
+            continue(i + 1u64)
+        }
+        if !changed {
+            break ()
+        }
+        continue(pass + 1u64)
+    }
+    ()
+}
+
+@derive(Copy, Show)
+pub struct SliderCrankState {
+    pub theta_rad: f64,
+    pub piston_x: f64,
+    pub stroke_disp: f64,
+    pub rod_angle_rad: f64,
+    pub tdc: f64,
+    pub bdc: f64,
+}
+
+pub fn check_slider_crank_geometry(crank_radius: f64, rod_length: f64) -> () fails { KinError } {
+    if !std.f64.is_finite(crank_radius) || !std.f64.is_finite(rod_length) {
+        fail .NonFiniteValue
+    }
+    if crank_radius <= 0.0 || rod_length <= crank_radius {
+        fail .InfeasibleRodLength
+    }
+    ()
+}
+
+pub fn slider_crank_tdc(crank_radius: f64, rod_length: f64) -> f64 fails { KinError } {
+    check_slider_crank_geometry(crank_radius, rod_length)?
+    crank_radius + rod_length
+}
+
+pub fn slider_crank_bdc(crank_radius: f64, rod_length: f64) -> f64 fails { KinError } {
+    check_slider_crank_geometry(crank_radius, rod_length)?
+    rod_length - crank_radius
+}
+
+pub fn slider_crank_eval(
+    crank_radius: f64,
+    rod_length: f64,
+    theta_rad: f64,
+) -> SliderCrankState fails { KinError } {
+    check_slider_crank_geometry(crank_radius, rod_length)?
+    if !std.f64.is_finite(theta_rad) {
+        fail .NonFiniteValue
+    }
+    let (sin_t, cos_t) = std.f64.sin_cos(theta_rad)
+    let rs = crank_radius * sin_t
+    let disc = std.f64.max(0.0, rod_length * rod_length - rs * rs)
+    let piston_x = crank_radius * cos_t + std.f64.sqrt(disc)
+    let ratio = std.f64.max(-1.0, std.f64.min(1.0, rs / rod_length))
+    let rod_angle = -std.f64.asin(ratio)
+    let tdc = crank_radius + rod_length
+    let bdc = rod_length - crank_radius
+    let stroke_disp = tdc - piston_x
+    SliderCrankState {
+        theta_rad,
+        piston_x,
+        stroke_disp,
+        rod_angle_rad: rod_angle,
+        tdc,
+        bdc,
+    }
+}
+
+pub fn sample_slider_crank(
+    crank_radius: f64,
+    rod_length: f64,
+    steps: u64,
+) -> Vec<SliderCrankState> fails { KinError } {
+    check_slider_crank_geometry(crank_radius, rod_length)?
+    if steps == 0u64 {
+        fail .InvalidStepCount
+    }
+    let out = Vec.new<SliderCrankState>()
+    let two_pi = 2.0 * std.f64.PI
+    let denom = if steps > 1u64 { (steps - 1u64).to_f64() } else { 1.0 }
+    let _ = loop (i: u64 = 0u64) {
+        if i >= steps { break () }
+        let t = if steps <= 1u64 { 0.0 } else { i.to_f64() / denom }
+        let st = slider_crank_eval(crank_radius, rod_length, t * two_pi)?
+        out.push(st)
+        continue(i + 1u64)
+    }
+    out
+}

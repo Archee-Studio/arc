@@ -1,0 +1,249 @@
+namespace arc_paper_blood
+
+@derive(Copy, Eq, Show)
+pub enum SheetSize {
+    A4,
+    A3,
+    A2,
+    A1,
+    A0,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ProjectionKind {
+    FirstAngleIso,
+    ThirdAngleAsme,
+}
+
+@derive(Copy, Show)
+pub struct SheetDims {
+    pub width_mm: f64,
+    pub height_mm: f64,
+}
+
+@derive(Copy, Eq, Show)
+pub struct IsoScale {
+    pub numer: u64,
+    pub denom: u64,
+}
+
+@derive(Copy, Show)
+pub struct Rect2D {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+@derive(Show)
+pub struct ThreeViewLayout {
+    pub sheet: SheetSize,
+    pub projection: ProjectionKind,
+    pub scale: IsoScale,
+    pub border: Rect2D,
+    pub title_block: Rect2D,
+    pub front: Rect2D,
+    pub top: Rect2D,
+    pub left: Rect2D,
+}
+
+@derive(Copy, Show)
+pub enum DrawError {
+    InvalidDimension,
+    ScaleOutOfRange,
+    LayoutOverlap,
+}
+
+priv fn f64_is_finite(x: f64) -> bool {
+    x == x && (x - x) == 0.0
+}
+
+priv fn f64_max(a: f64, b: f64) -> f64 {
+    if a >= b { a } else { b }
+}
+
+pub fn sheet_dimensions_mm(sheet: SheetSize) -> SheetDims {
+    match sheet {
+        .A4 => SheetDims { width_mm: 297.0, height_mm: 210.0 },
+        .A3 => SheetDims { width_mm: 420.0, height_mm: 297.0 },
+        .A2 => SheetDims { width_mm: 594.0, height_mm: 420.0 },
+        .A1 => SheetDims { width_mm: 841.0, height_mm: 594.0 },
+        .A0 => SheetDims { width_mm: 1189.0, height_mm: 841.0 },
+    }
+}
+
+pub fn iso_scale_factor(s: IsoScale) -> f64 {
+    s.numer.to_f64() / s.denom.to_f64()
+}
+
+pub fn iso_5455_scales() -> Vec<IsoScale> {
+    [
+        IsoScale { numer: 50, denom: 1 },
+        IsoScale { numer: 20, denom: 1 },
+        IsoScale { numer: 10, denom: 1 },
+        IsoScale { numer: 5, denom: 1 },
+        IsoScale { numer: 2, denom: 1 },
+        IsoScale { numer: 1, denom: 1 },
+        IsoScale { numer: 1, denom: 2 },
+        IsoScale { numer: 1, denom: 5 },
+        IsoScale { numer: 1, denom: 10 },
+        IsoScale { numer: 1, denom: 20 },
+        IsoScale { numer: 1, denom: 50 },
+        IsoScale { numer: 1, denom: 100 },
+        IsoScale { numer: 1, denom: 200 },
+        IsoScale { numer: 1, denom: 500 },
+        IsoScale { numer: 1, denom: 1000 },
+        IsoScale { numer: 1, denom: 2000 },
+        IsoScale { numer: 1, denom: 5000 },
+        IsoScale { numer: 1, denom: 10000 },
+    ]
+}
+
+pub fn pick_iso_scale(
+    model_w_m: f64,
+    model_h_m: f64,
+    avail_w_mm: f64,
+    avail_h_mm: f64,
+) -> IsoScale fails { DrawError } {
+    if !f64_is_finite(model_w_m) || model_w_m <= 0.0 { fail .InvalidDimension }
+    if !f64_is_finite(model_h_m) || model_h_m <= 0.0 { fail .InvalidDimension }
+    if !f64_is_finite(avail_w_mm) || avail_w_mm <= 0.0 { fail .InvalidDimension }
+    if !f64_is_finite(avail_h_mm) || avail_h_mm <= 0.0 { fail .InvalidDimension }
+
+    let w_mm = model_w_m * 1000.0
+    let h_mm = model_h_m * 1000.0
+    let scales = iso_5455_scales()
+    for i in 0..scales.len() {
+        let s = scales[i]
+        let f = iso_scale_factor(s)
+        if w_mm * f <= avail_w_mm && h_mm * f <= avail_h_mm {
+            return s
+        }
+    }
+    fail .ScaleOutOfRange
+}
+
+pub fn rect_overlaps(a: Rect2D, b: Rect2D) -> bool {
+    a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0
+}
+
+pub fn rect_contains(outer: Rect2D, inner: Rect2D) -> bool {
+    inner.x0 >= outer.x0 && inner.y0 >= outer.y0 && inner.x1 <= outer.x1 && inner.y1 <= outer.y1
+}
+
+pub fn layout_three_views(
+    sheet: SheetSize,
+    projection: ProjectionKind,
+    span_x_m: f64,
+    span_y_m: f64,
+    span_z_m: f64,
+) -> ThreeViewLayout fails { DrawError } {
+    if !f64_is_finite(span_x_m) || span_x_m <= 0.0 { fail .InvalidDimension }
+    if !f64_is_finite(span_y_m) || span_y_m <= 0.0 { fail .InvalidDimension }
+    if !f64_is_finite(span_z_m) || span_z_m <= 0.0 { fail .InvalidDimension }
+
+    let dims = sheet_dimensions_mm(sheet)
+    let margin_left = 20.0
+    let margin_other = 10.0
+    let pad = 10.0
+    let gap = 18.0
+    let title_w = 180.0
+    let title_h = match sheet {
+        .A4 => 32.0,
+        _ => 36.0,
+    }
+    let border = Rect2D {
+        x0: margin_left,
+        y0: margin_other,
+        x1: dims.width_mm - margin_other,
+        y1: dims.height_mm - margin_other,
+    }
+    let title_block = Rect2D {
+        x0: border.x1 - title_w,
+        y0: border.y0,
+        x1: border.x1,
+        y1: border.y0 + title_h,
+    }
+    let zone = Rect2D {
+        x0: border.x0 + pad,
+        y0: title_block.y1 + pad,
+        x1: border.x1 - pad,
+        y1: border.y1 - pad,
+    }
+
+    let zone_w = zone.x1 - zone.x0
+    let zone_h = zone.y1 - zone.y0
+    let avail_w = zone_w - gap
+    let avail_h = zone_h - gap
+    if avail_w <= 0.0 || avail_h <= 0.0 { fail .LayoutOverlap }
+
+    let total_w_m = span_x_m + span_y_m
+    let total_h_m = span_z_m + span_y_m
+    let scale = pick_iso_scale(total_w_m, total_h_m, avail_w, avail_h)?
+    let s = iso_scale_factor(scale) * 1000.0
+
+    let col_main_w = span_x_m * s
+    let col_side_w = span_y_m * s
+    let row_main_h = span_z_m * s
+    let row_top_h = span_y_m * s
+
+    let used_w = f64_max(col_main_w + gap + col_side_w, 0.0)
+    let used_h = f64_max(row_main_h + gap + row_top_h, 0.0)
+    let ox = zone.x0 + 0.5 * (zone_w - used_w)
+    let oy = zone.y0 + 0.5 * (zone_h - used_h)
+
+    let front = match projection {
+        .FirstAngleIso => Rect2D {
+            x0: ox,
+            y0: oy + row_top_h + gap,
+            x1: ox + col_main_w,
+            y1: oy + row_top_h + gap + row_main_h,
+        },
+        .ThirdAngleAsme => Rect2D {
+            x0: ox + col_side_w + gap,
+            y0: oy,
+            x1: ox + col_side_w + gap + col_main_w,
+            y1: oy + row_main_h,
+        },
+    }
+    let top = match projection {
+        .FirstAngleIso => Rect2D {
+            x0: ox,
+            y0: oy,
+            x1: ox + col_main_w,
+            y1: oy + row_top_h,
+        },
+        .ThirdAngleAsme => Rect2D {
+            x0: ox + col_side_w + gap,
+            y0: oy + row_main_h + gap,
+            x1: ox + col_side_w + gap + col_main_w,
+            y1: oy + row_main_h + gap + row_top_h,
+        },
+    }
+    let left = match projection {
+        .FirstAngleIso => Rect2D {
+            x0: ox + col_main_w + gap,
+            y0: oy + row_top_h + gap,
+            x1: ox + col_main_w + gap + col_side_w,
+            y1: oy + row_top_h + gap + row_main_h,
+        },
+        .ThirdAngleAsme => Rect2D {
+            x0: ox,
+            y0: oy,
+            x1: ox + col_side_w,
+            y1: oy + row_main_h,
+        },
+    }
+
+    if rect_overlaps(front, top) || rect_overlaps(front, left) || rect_overlaps(top, left) {
+        fail .LayoutOverlap
+    }
+    if rect_overlaps(front, title_block) || rect_overlaps(top, title_block) || rect_overlaps(left, title_block) {
+        fail .LayoutOverlap
+    }
+    if !rect_contains(zone, front) || !rect_contains(zone, top) || !rect_contains(zone, left) {
+        fail .LayoutOverlap
+    }
+
+    ThreeViewLayout { sheet, projection, scale, border, title_block, front, top, left }
+}

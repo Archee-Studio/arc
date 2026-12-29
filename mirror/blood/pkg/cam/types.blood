@@ -1,0 +1,248 @@
+namespace arc_cam_blood
+
+priv const PI_F64: f64 = 3.14159265358979323846
+priv const TWO_PI_F64: f64 = 6.28318530717958647692
+priv const COORD_EPS: f64 = 1e-9
+priv const MAX_STEPS: u64 = 50000
+
+@derive(Copy, Eq, Show)
+pub enum ToolKind {
+    Endmill,
+    Ballnose,
+    Drill,
+}
+
+@derive(Show)
+pub enum CamError {
+    InvalidTool { field: str },
+    InvalidStock { field: str },
+    InvalidCuttingParams { field: str },
+    InvalidOperation { reason: str },
+    InvalidToolpath { reason: str },
+    RapidCollision { move_index: u64 },
+    FluteDepthExceeded { move_index: u64 },
+    ClearanceViolation,
+    ExcessiveSpindlePower,
+    TooManySteps,
+}
+
+@derive(Copy, Show)
+pub struct Vec3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+@derive(Copy, Show)
+pub struct Aabb3 {
+    pub min: Vec3,
+    pub max: Vec3,
+}
+
+@derive(Copy, Show)
+pub struct Tool {
+    pub number: u64,
+    pub kind: ToolKind,
+    pub diameter_mm: f64,
+    pub flutes: u64,
+    pub flute_length_mm: f64,
+    pub max_rpm: f64,
+    pub surface_speed_m_min: f64,
+    pub chip_load_mm: f64,
+}
+
+@derive(Show)
+pub struct StockBox {
+    pub part_bounds: Aabb3,
+    pub stock_bounds: Aabb3,
+    pub xy_allowance_mm: f64,
+    pub top_allowance_mm: f64,
+    pub bottom_allowance_mm: f64,
+}
+
+@derive(Copy, Show)
+pub struct MaterialSpec {
+    pub kc_n_mm2: f64,
+    pub max_power_kw: f64,
+    pub efficiency: f64,
+}
+
+@derive(Copy, Show)
+pub struct CuttingParams {
+    pub spindle_rpm: f64,
+    pub clamped_to_max_rpm: bool,
+    pub feed_mm_min: f64,
+    pub plunge_feed_mm_min: f64,
+    pub mrr_cm3_min: f64,
+    pub cutting_power_kw: f64,
+}
+
+@derive(Copy, Eq, Show)
+pub enum MoveKind {
+    Rapid,
+    Linear,
+    ArcCw,
+    ArcCcw,
+    Drill,
+}
+
+@derive(Show)
+pub struct Move {
+    pub kind: MoveKind,
+    pub to: Vec3,
+    pub i: f64,
+    pub j: f64,
+    pub r_plane_z: f64,
+    pub peck_depth_mm: f64,
+    pub feed_mm_min: f64,
+}
+
+pub struct Operation {
+    pub name: str,
+    pub tool_number: u64,
+    pub spindle_rpm: f64,
+    pub safe_z: f64,
+    pub moves: Vec<Move>,
+}
+
+pub struct Toolpath {
+    pub program_name: str,
+    pub version: str,
+    pub safe_z: f64,
+    pub operations: Vec<Operation>,
+}
+
+pub struct EmittedProgram {
+    pub gcode: str,
+    pub digest: u64,
+    pub line_count: u64,
+    pub cut_distance_mm: f64,
+    pub rapid_distance_mm: f64,
+}
+
+priv fn is_finite(x: f64) -> bool {
+    x == x && (x - x) == 0.0
+}
+
+priv fn abs_f64(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+priv fn min_f64(a: f64, b: f64) -> f64 {
+    if a <= b { a } else { b }
+}
+
+priv fn max_f64(a: f64, b: f64) -> f64 {
+    if a >= b { a } else { b }
+}
+
+priv fn wrap_angle(a: f64) -> f64 {
+    let x = a
+    loop {
+        if x <= PI_F64 { break }
+        x = x - TWO_PI_F64
+    }
+    loop {
+        if x >= -PI_F64 { break }
+        x = x + TWO_PI_F64
+    }
+    x
+}
+
+priv fn cos_approx(theta: f64) -> f64 {
+    let x = wrap_angle(theta)
+    let x2 = x * x
+    let term = 1.0
+    let sum = 1.0
+    for k in 1..10u64 {
+        let kf = k.to_f64()
+        let d1 = 2.0 * kf - 1.0
+        let d2 = 2.0 * kf
+        term = -term * x2 / (d1 * d2)
+        sum = sum + term
+    }
+    sum
+}
+
+priv fn sin_approx(theta: f64) -> f64 {
+    let x = wrap_angle(theta)
+    let x2 = x * x
+    let term = x
+    let sum = x
+    for k in 1..10u64 {
+        let kf = k.to_f64()
+        let d1 = 2.0 * kf
+        let d2 = 2.0 * kf + 1.0
+        term = -term * x2 / (d1 * d2)
+        sum = sum + term
+    }
+    sum
+}
+
+priv fn sqrt_approx(v: f64) -> f64 {
+    if v <= 0.0 {
+        return 0.0
+    }
+    let guess = if v > 1.0 { v * 0.5 } else { 1.0 }
+    for _ in 0..24u64 {
+        guess = 0.5 * (guess + v / guess)
+    }
+    guess
+}
+
+priv fn dist3(a: Vec3, b: Vec3) -> f64 {
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    let dz = b.z - a.z
+    sqrt_approx(dx * dx + dy * dy + dz * dz)
+}
+
+priv fn norm_zero(v: f64) -> f64 {
+    if abs_f64(v) <= COORD_EPS { 0.0 } else { v }
+}
+
+priv fn round_to_i64(v: f64) -> i64 {
+    let x = norm_zero(v)
+    if x >= 0.0 {
+        (x + 0.5).to_i64()
+    } else {
+        (x - 0.5).to_i64()
+    }
+}
+
+priv fn fmt_fixed3(v: f64) -> str {
+    let scaled = round_to_i64(v * 1000.0)
+    let neg = scaled < 0
+    let mag = if neg { -scaled } else { scaled }
+    let whole = mag / 1000
+    let frac = mag % 1000
+    let frac_str = if frac < 10 {
+        "00$frac"
+    } else if frac < 100 {
+        "0$frac"
+    } else {
+        "$frac"
+    }
+    if neg {
+        "-$whole.$frac_str"
+    } else {
+        "$whole.$frac_str"
+    }
+}
+
+priv fn fmt_fixed1(v: f64) -> str {
+    let scaled = round_to_i64(v * 10.0)
+    let neg = scaled < 0
+    let mag = if neg { -scaled } else { scaled }
+    let whole = mag / 10
+    let frac = mag % 10
+    if neg {
+        "-$whole.$frac"
+    } else {
+        "$whole.$frac"
+    }
+}
+
+priv fn fmt_tool_num(n: u64) -> str {
+    if n < 10 { "0$n" } else { "$n" }
+}

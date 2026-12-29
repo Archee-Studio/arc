@@ -1,0 +1,50 @@
+namespace arc_paper_blood
+
+priv fn ic_approx(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "blood 0 cutaway objective balances info gain against area penalty" {
+    assert ic_approx(cutaway_objective(8.0, 10.0, 0.2, 0.5), 0.7, 1e-12)
+    assert ic_approx(cutaway_objective(10.0, 10.0, 0.5, 0.4), 0.8, 1e-12)
+    assert cutaway_objective(8.0, 10.0, 0.1, 0.5) > cutaway_objective(8.0, 10.0, 0.4, 0.5)
+    assert ic_approx(cutaway_objective(5.0, 0.0, 0.2, 0.5), 0.0, 1e-12)
+}
+
+test "blood 0 cutaway interval coverage and plane selection pick richest plane" {
+    let features = Vec.new<CutawayFeature1D>()
+    features.push(CutawayFeature1D { lo: 0.0, hi: 2.0, weight: 1.0 })
+    features.push(CutawayFeature1D { lo: 1.0, hi: 4.0, weight: 5.0 })
+    features.push(CutawayFeature1D { lo: 2.0, hi: 5.0, weight: 4.0 })
+
+    assert ic_approx(cutaway_total_info(features), 10.0, 1e-12)
+    assert ic_approx(cutaway_plane_info(features, 0.5), 1.0, 1e-12)
+    assert ic_approx(cutaway_plane_info(features, 2.0), 10.0, 1e-12)
+    assert ic_approx(cutaway_plane_info(features, 3.0), 9.0, 1e-12)
+    assert ic_approx(cutaway_interval_coverage(features, 1.0, 2.5), 3.6666666666666665, 1e-9)
+
+    let planes = Vec.new<f64>()
+    planes.push(0.5)
+    planes.push(2.0)
+    planes.push(3.0)
+
+    let ratios = Vec.new<f64>()
+    ratios.push(0.1)
+    ratios.push(0.25)
+    ratios.push(0.2)
+
+    let best = select_best_cutaway_plane(features, planes, ratios, 0.4)
+    assert ic_approx(best.plane_pos, 2.0, 1e-12)
+    assert ic_approx(best.info_captured, 10.0, 1e-12)
+    assert ic_approx(best.total_info, 10.0, 1e-12)
+    assert ic_approx(best.score, 0.9, 1e-12)
+
+    let ratios_heavy = Vec.new<f64>()
+    ratios_heavy.push(0.1)
+    ratios_heavy.push(0.8)
+    ratios_heavy.push(0.15)
+
+    let best_pen = select_best_cutaway_plane(features, planes, ratios_heavy, 0.4)
+    assert ic_approx(best_pen.plane_pos, 3.0, 1e-12)
+    assert ic_approx(best_pen.info_captured, 9.0, 1e-12)
+}

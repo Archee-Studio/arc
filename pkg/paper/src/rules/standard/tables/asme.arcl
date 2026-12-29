@@ -1,0 +1,21 @@
+arc 0.1.0
+
+part asme {
+  cad = {
+    extends = "ISO"
+    adoption = "COR"
+    projection = "third"
+    numbers = "circle"
+    margins = { left = 10 mm, top = 10 mm, right = 10 mm, bottom = 10 mm }
+    style = { comma = false }
+    defaults = { general = "ASME Y14.5", basic_rack = "AGMA 201.02" }
+    shafts = { units = { torque = "lbf*in" } }
+    layers = {
+      outline = { width = 0.6 mm }
+      thin = { width = 0.3 mm }
+      dim = { width = 0.3 mm }
+      hidden = { width = 0.3 mm, dash = [3.2 mm, 1.6 mm] }
+      center = { width = 0.3 mm, dash = [19 mm, 1.6 mm, 3.2 mm, 1.6 mm] }
+    }
+  }
+}

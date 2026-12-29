@@ -1,0 +1,104 @@
+namespace arc_math_blood
+
+test "blood 0 SI-8 fracture toughness, torque vs energy, and error guards" {
+    let m_half = dims_length().nth_root(2)?
+    let k_ic = dims_pressure().mul(m_half)?
+    assert k_ic == dims_fracture_toughness()
+    assert dims_torque() != dims_energy()
+    assert dims_angular_velocity() != dims_frequency()
+
+    let r32 = dims_length().pow_rational(1, 2)?
+    assert r32 == m_half
+
+    let bad_root = try dims_length().nth_root(4)
+    assert bad_root.is_err()
+
+    let bad_ovf = try dims_length().pow_int(10000)
+    assert bad_ovf.is_err()
+}
+
+test "blood 0 outward-rounded Interval guards IEEE-754 bounds" {
+    let a = Interval.point(0.1)?
+    let b = Interval.point(0.2)?
+    let sum = a.add(b)
+    assert sum.lo <= 0.3
+    assert sum.hi > 0.3
+    assert sum.contains(0.3)
+
+    let one = Interval.point(1.0)?
+    let three = Interval.point(3.0)?
+    let third = one.div(three)?
+    assert third.lo < 1.0 / 3.0
+    assert third.hi > 1.0 / 3.0
+    assert third.mul(three).contains(1.0)
+
+    let two = Interval.point(2.0)?
+    let rt = two.sqrt()?
+    assert rt.sqr().contains(2.0)
+
+    let straddle = Interval.new(-1.0, 2.0)?
+    assert straddle.sqr().lo == 0.0
+    let div0 = try one.div(straddle)
+    assert div0.is_err()
+    let sq_neg = try straddle.sqrt()
+    assert sq_neg.is_err()
+}
+
+test "blood 0 Dual derivative of turbopump shaft shear stress" {
+    let torque = 1200.0
+    let r = Dual.var(0.025)
+    let r3 = r.mul(r).mul(r)
+    let num = Dual.constant(2.0 * torque / std.f64.PI)
+    let tau = num.div(r3)?
+    let expected_val = 2.0 * torque / (std.f64.PI * 0.025 * 0.025 * 0.025)
+    let expected_der = -3.0 * expected_val / 0.025
+    assert std.f64.abs(tau.val - expected_val) < 1e-6
+    assert std.f64.abs(tau.der - expected_der) < 1e-3
+}
+
+test "blood 0 Tarjan BLT SCC causalizes RC chain, coupled loop, and singular systems" {
+    let rc = IncidenceGraph {
+        n_eqs: 3,
+        n_vars: 3,
+        row_ptr: [0, 1, 3, 5],
+        col_idx: [0, 0, 1, 1, 2],
+    }
+    let rc_blt = blt_decompose(rc)?
+    assert rc_blt.status == .Balanced
+    assert rc_blt.blocks.len() == 3
+    assert rc_blt.blocks[0].eqs[0] == 0
+    assert rc_blt.blocks[1].eqs[0] == 1
+    assert rc_blt.blocks[2].eqs[0] == 2
+    assert rc_blt.blocks[0].kind == .Scalar
+
+    let coupled = IncidenceGraph {
+        n_eqs: 2,
+        n_vars: 2,
+        row_ptr: [0, 2, 4],
+        col_idx: [0, 1, 0, 1],
+    }
+    let c_blt = blt_decompose(coupled)?
+    assert c_blt.status == .Balanced
+    assert c_blt.blocks.len() == 1
+    assert c_blt.blocks[0].kind == .Coupled
+
+    let under = IncidenceGraph {
+        n_eqs: 1,
+        n_vars: 2,
+        row_ptr: [0, 2],
+        col_idx: [0, 1],
+    }
+    let u_blt = blt_decompose(under)?
+    assert u_blt.status == .UnderConstrained
+    assert u_blt.free_vars.len() == 1
+
+    let over = IncidenceGraph {
+        n_eqs: 3,
+        n_vars: 2,
+        row_ptr: [0, 2, 4, 6],
+        col_idx: [0, 1, 0, 1, 0, 1],
+    }
+    let o_blt = blt_decompose(over)?
+    assert o_blt.status == .OverConstrained
+    assert o_blt.redundant_eqs.len() == 1
+}

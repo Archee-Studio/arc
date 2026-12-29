@@ -1,0 +1,12 @@
+arc 0.1.0
+
+part gb {
+  cad = {
+    extends = "ISO"
+    adoption = "MOD"
+    projection = "first"
+    margins = { left = 25 mm, top = 5 mm, right = 5 mm, bottom = 5 mm }
+    style = { comma = false }
+    defaults = { general = "GB/T 1804-m" }
+  }
+}

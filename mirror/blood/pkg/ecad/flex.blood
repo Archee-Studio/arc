@@ -1,0 +1,89 @@
+namespace arc_ecad_blood
+
+pub fn ipc2223_min_static_bend_ratio() -> f64 { 10.0 }
+pub fn ipc2223_min_multilayer_bend_ratio() -> f64 { 20.0 }
+pub fn ipc2223_min_dynamic_bend_ratio() -> f64 { 20.0 }
+
+@derive(Copy, Eq, Show)
+pub enum BendMode {
+    Static,
+    Dynamic,
+}
+
+@derive(Show)
+pub struct FlexZone {
+    pub name: str,
+    pub bend_mode: BendMode,
+    pub bend_radius_mm: f64,
+    pub flex_thickness_mm: f64,
+    pub copper_layers_in_bend: u64,
+}
+
+@derive(Show)
+pub struct BendCheckResult {
+    pub zone_name: str,
+    pub measured_radius_mm: f64,
+    pub min_required_radius_mm: f64,
+    pub ratio: f64,
+    pub min_ratio: f64,
+    pub passed: bool,
+}
+
+pub fn ipc2223_min_bend_ratio(mode: BendMode, copper_layers: u64) -> f64 {
+    match mode {
+        .Dynamic => ipc2223_min_dynamic_bend_ratio(),
+        .Static => {
+            if copper_layers > 2 {
+                ipc2223_min_multilayer_bend_ratio()
+            } else {
+                ipc2223_min_static_bend_ratio()
+            }
+        }
+    }
+}
+
+pub fn ipc2223_min_bend_radius_mm(
+    thickness_mm: f64,
+    mode: BendMode,
+    copper_layers: u64,
+) -> f64 fails { PcbError } {
+    if !pcb_f64_is_finite(thickness_mm) {
+        fail .NonFiniteValue
+    }
+    if thickness_mm <= 0.0 {
+        fail .InvalidLayerThickness
+    }
+    if copper_layers == 0 {
+        fail .NonPositiveValue
+    }
+    let ratio = ipc2223_min_bend_ratio(mode, copper_layers)
+    let min_r = ratio * thickness_mm
+    if !pcb_f64_is_finite(min_r) {
+        fail .NonFiniteValue
+    }
+    min_r
+}
+
+pub fn check_bend_radius(zone: FlexZone) -> BendCheckResult fails { PcbError } {
+    if !pcb_f64_is_finite(zone.bend_radius_mm) || zone.bend_radius_mm <= 0.0 {
+        fail .NonPositiveValue
+    }
+    let min_ratio = ipc2223_min_bend_ratio(zone.bend_mode, zone.copper_layers_in_bend)
+    let min_req = ipc2223_min_bend_radius_mm(
+        zone.flex_thickness_mm,
+        zone.bend_mode,
+        zone.copper_layers_in_bend,
+    )?
+    let ratio = zone.bend_radius_mm / zone.flex_thickness_mm
+    if !pcb_f64_is_finite(ratio) {
+        fail .NonFiniteValue
+    }
+    BendCheckResult {
+        zone_name: zone.name.clone(),
+        measured_radius_mm: zone.bend_radius_mm,
+        min_required_radius_mm: min_req,
+        ratio,
+        min_ratio,
+        passed: zone.bend_radius_mm + 1e-9 >= min_req,
+    }
+}

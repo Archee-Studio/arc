@@ -1,0 +1,119 @@
+arcl 0.1.0
+
+/// Building storey level defined by datum elevation and floor-to-floor height.
+pub part Level(
+    name: Text = "L1",
+    elevation: Length = 0 m,
+    floor_to_floor: Length = 3.6 m,
+) {
+    next_elevation: Length = elevation + floor_to_floor
+    invariant floor_to_floor > 0 m, "floor-to-floor height must be positive"
+    invariant next_elevation > elevation, "next storey elevation must exceed current elevation"
+}
+
+/// Rectangular structural framing bay with tributary area, LRFD factored pressure, and column axial load.
+pub part StructuralBay(
+    span_x: Length = 6 m,
+    span_y: Length = 6 m,
+    dead_load: Pressure = 4.5 kPa,
+    live_load: Pressure = 2.5 kPa,
+    load_factor_dead: Ratio = 1.2,
+    load_factor_live: Ratio = 1.6,
+) {
+    tributary_area: Area = span_x * span_y
+    service_pressure: Pressure = dead_load + live_load
+    factored_pressure: Pressure = factored_area_load(dead_load, live_load, load_factor_dead, load_factor_live)
+    column_axial_load: Force = factored_pressure * tributary_area
+    invariant span_x > 0 m && span_y > 0 m, "structural bay spans must be positive"
+    invariant dead_load >= 0 Pa && live_load >= 0 Pa, "dead and live area loads must be non-negative"
+    invariant load_factor_dead >= 1 && load_factor_live >= 1, "LRFD load factors must be at least 1"
+    invariant tributary_area > 0 m2, "tributary area must be positive"
+    invariant service_pressure >= 0 Pa, "service area pressure must be non-negative"
+    invariant factored_pressure >= service_pressure, "factored area pressure must be at least service pressure"
+    invariant column_axial_load >= 0 N, "factored column axial load must be non-negative"
+}
+
+/// Rectangular structural beam member with cross-sectional properties and span deflection bound.
+pub part BeamMember(
+    span: Length = 6 m,
+    width: Length = 300 mm,
+    depth: Length = 500 mm,
+    youngs_modulus: Pressure = 30 GPa,
+    max_deflection_ratio: Ratio = 360,
+) {
+    section_area: Area = width * depth
+    second_moment: SecondMomentArea = width * (depth ^ 3) / 12
+    allowable_deflection: Length = deflection_limit(span, max_deflection_ratio)
+    invariant span > 0 m, "beam span must be positive"
+    invariant width > 0 mm, "beam width must be positive"
+    invariant depth > 0 mm, "beam depth must be positive"
+    invariant youngs_modulus > 0 Pa, "beam Young's modulus must be positive"
+    invariant max_deflection_ratio >= 180, "deflection ratio divisor must be at least 180"
+    invariant section_area > 0 m2, "beam section area must be positive"
+    invariant second_moment > 0 m4, "beam second moment of area must be positive"
+    invariant allowable_deflection > 0 mm, "allowable beam deflection must be positive"
+}
+
+/// Factored LRFD area load pressure from dead and live loads: q_u = f_d * D + f_l * L.
+pub fn factored_area_load(dead: Pressure, live: Pressure, fd: Ratio, fl: Ratio) -> Pressure
+  requires dead >= 0 Pa && live >= 0 Pa, "dead and live loads must be non-negative"
+  requires fd >= 0 && fl >= 0, "load factors must be non-negative"
+  ensures result >= 0 Pa {
+    fd * dead + fl * live
+}
+
+/// Maximum midspan bending moment for a simply supported beam under total uniformly distributed load: M_max = W * L / (8 * 1 rad).
+pub fn simple_beam_max_moment(udl_force: Force, span: Length) -> Torque
+  requires udl_force >= 0 N, "total uniformly distributed load must be non-negative"
+  requires span > 0 m, "beam span must be positive"
+  ensures result >= 0 Nm {
+    udl_force * span / (8 * (1 rad))
+}
+
+/// Serviceability deflection limit delta_allow = span / divisor.
+pub fn deflection_limit(span: Length, divisor: Ratio) -> Length
+  requires span > 0 m, "member span must be positive"
+  requires divisor > 0, "deflection divisor must be positive"
+  ensures result > 0 m {
+    span / divisor
+}
+
+/// Uniform axial stress in a column cross-section: sigma = N / A.
+pub fn column_stress(axial_force: Force, section_area: Area) -> Pressure
+  requires axial_force >= 0 N, "axial force magnitude must be non-negative"
+  requires section_area > 0 m2, "section area must be positive"
+  ensures result >= 0 Pa {
+    axial_force / section_area
+}
+
+/// Steady-state thermal transmittance (U-value) of a homogeneous envelope layer: U = k / t.
+pub fn thermal_u_value(conductivity: ThermalConductivity, thickness: Length) -> HeatTransferCoeff
+  requires conductivity > 0 W/m/K, "thermal conductivity must be positive"
+  requires thickness > 0 mm, "envelope thickness must be positive"
+  ensures result > 0 W/m2/K {
+    conductivity / thickness
+}
+
+/// Serviceability guard checking that actual deflection stays within the span/divisor limit.
+pub invariant deflection_ok(actual: Length, span: Length, divisor: Ratio) {
+    actual >= 0 mm && span > 0 m && divisor > 0 && actual <= deflection_limit(span, divisor)
+}
+
+test "structural level, bay loads, beam capacity, and thermal U-value" {
+    let lvl = Level(name: "L1", elevation: 0 m, floor_to_floor: 3.6 m)
+    let bay = StructuralBay(span_x: 6 m, span_y: 6 m, dead_load: 4.5 kPa, live_load: 2.5 kPa, load_factor_dead: 1.2, load_factor_live: 1.6)
+    let beam = BeamMember(span: 6 m, width: 300 mm, depth: 500 mm, youngs_modulus: 30 GPa, max_deflection_ratio: 360)
+    let m_max = simple_beam_max_moment(80 kN, beam.span)
+    let sigma_col = column_stress(bay.column_axial_load, beam.section_area)
+    let u_wall = thermal_u_value(0.04 W/m/K, 200 mm)
+    invariant abs(lvl.next_elevation - 3.6 m) < 0.001 m, "L1 next elevation is 3.6 m"
+    invariant abs(bay.tributary_area - 36 m2) < 0.001 m2, "6 m by 6 m bay tributary area is 36 m2"
+    invariant abs(bay.service_pressure - 7 kPa) < 0.001 kPa, "service pressure equals dead plus live load"
+    invariant abs(bay.factored_pressure - 9.4 kPa) < 0.001 kPa, "LRFD factored pressure equals 1.2D + 1.6L"
+    invariant abs(bay.column_axial_load - 338.4 kN) < 0.01 kN, "column axial load equals factored pressure times tributary area"
+    invariant abs(beam.section_area - 0.15 m2) < 0.0001 m2, "300 mm by 500 mm beam section area is 0.15 m2"
+    invariant abs(beam.allowable_deflection - 16.667 mm) < 0.01 mm, "L/360 deflection limit on 6 m span is 16.67 mm"
+    invariant abs(m_max - 60000 Nm) < 0.01 Nm, "80 kN total UDL on 6 m simple span gives 60 kNm peak moment"
+    invariant abs(sigma_col - 2.256 MPa) < 0.001 MPa, "column axial stress equals N / A"
+    invariant abs(u_wall - 0.2 W/m2/K) < 0.001 W/m2/K, "200 mm insulation with k = 0.04 W/m/K has U = 0.2 W/m2/K"
+}

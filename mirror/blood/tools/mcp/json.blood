@@ -1,0 +1,255 @@
+namespace arc_mcp_blood
+
+priv const MAX_DEPTH: u64 = 64
+
+@derive(Show)
+pub enum JsonVal {
+    Null,
+    Bool { value: bool },
+    Int { value: i64 },
+    Str { value: str },
+    Arr { items: Vec<JsonVal> },
+    Obj { keys: Vec<str>, vals: Vec<JsonVal> },
+}
+
+@derive(Copy, Eq, Show)
+pub enum McpErr {
+    JsonBad,
+    DuplicateTool,
+}
+
+priv struct Cursor {
+    src: str,
+    pos: u64,
+}
+
+priv fn peek(c: Cursor) -> Option<u8> {
+    if c.pos >= c.src.len() { return .None }
+    .Some(c.src.byte(c.pos))
+}
+
+priv fn next_byte(mut c: Cursor) -> u8 fails { McpErr } {
+    if c.pos >= c.src.len() { fail McpErr.JsonBad }
+    let b = c.src.byte(c.pos)
+    c.pos = c.pos + 1
+    b
+}
+
+priv fn skip_ws(mut c: Cursor) {
+    while c.pos < c.src.len() {
+        let b = c.src.byte(c.pos)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 { c.pos = c.pos + 1 } else { return }
+    }
+}
+
+priv fn expect_lit(mut c: Cursor, lit: str) fails { McpErr } {
+    for i in 0..lit.len() {
+        if next_byte(mut c)? != lit.byte(i) { fail McpErr.JsonBad }
+    }
+}
+
+priv fn parse_str(mut c: Cursor) -> str fails { McpErr } {
+    if next_byte(mut c)? != 34u8 { fail McpErr.JsonBad }
+    let out = std.bytes.Bytes.new()
+    while c.pos < c.src.len() {
+        let b = next_byte(mut c)?
+        if b == 34u8 {
+            return try { out.to_str()? } catch { _ => fail McpErr.JsonBad }
+        }
+        if b == 92u8 {
+            let e = next_byte(mut c)?
+            if e == 34u8 { out.push_byte(34u8) }
+            else if e == 92u8 { out.push_byte(92u8) }
+            else if e == 47u8 { out.push_byte(47u8) }
+            else if e == 98u8 { out.push_byte(8u8) }
+            else if e == 102u8 { out.push_byte(12u8) }
+            else if e == 110u8 { out.push_byte(10u8) }
+            else if e == 114u8 { out.push_byte(13u8) }
+            else if e == 116u8 { out.push_byte(9u8) }
+            else { fail McpErr.JsonBad }
+        } else if b < 32u8 {
+            fail McpErr.JsonBad
+        } else {
+            out.push_byte(b)
+        }
+    }
+    fail McpErr.JsonBad
+}
+
+priv fn parse_int(mut c: Cursor) -> JsonVal fails { McpErr } {
+    let start = c.pos
+    if peek(c) == .Some(45u8) { c.pos = c.pos + 1 }
+    match peek(c) {
+        .Some(48u8) => {
+            c.pos = c.pos + 1
+            match peek(c) {
+                .Some(d) => { if d >= 48u8 && d <= 57u8 { fail McpErr.JsonBad } }
+                .None => {}
+            }
+        }
+        .Some(d) => {
+            if d < 49u8 || d > 57u8 { fail McpErr.JsonBad }
+            while c.pos < c.src.len() {
+                let ch = c.src.byte(c.pos)
+                if ch >= 48u8 && ch <= 57u8 { c.pos = c.pos + 1 } else { break }
+            }
+        }
+        .None => fail McpErr.JsonBad
+    }
+    let n = try { std.num.parse_i64(c.src[start..c.pos])? } catch { _ => fail McpErr.JsonBad }
+    .Int { value: n }
+}
+
+priv fn parse_arr(mut c: Cursor, depth: u64) -> JsonVal fails { McpErr } {
+    let _open = next_byte(mut c)?
+    skip_ws(mut c)
+    let items = Vec.new<JsonVal>()
+    if peek(c) == .Some(93u8) {
+        c.pos = c.pos + 1
+        return .Arr { items: move items }
+    }
+    while true {
+        skip_ws(mut c)
+        let v = parse_val(mut c, depth)?
+        items.push(move v)
+        skip_ws(mut c)
+        let sep = next_byte(mut c)?
+        if sep == 93u8 { return .Arr { items: move items } }
+        if sep != 44u8 { fail McpErr.JsonBad }
+    }
+    fail McpErr.JsonBad
+}
+
+priv fn keys_has(keys: Vec<str>, target: str) -> bool {
+    for k in keys {
+        if k == target { return true }
+    }
+    false
+}
+
+priv fn parse_obj(mut c: Cursor, depth: u64) -> JsonVal fails { McpErr } {
+    let _open = next_byte(mut c)?
+    skip_ws(mut c)
+    let keys = Vec.new<str>()
+    let vals = Vec.new<JsonVal>()
+    if peek(c) == .Some(125u8) {
+        c.pos = c.pos + 1
+        return .Obj { keys: move keys, vals: move vals }
+    }
+    while true {
+        skip_ws(mut c)
+        let k = parse_str(mut c)?
+        if keys_has(keys, k) { fail McpErr.JsonBad }
+        skip_ws(mut c)
+        if next_byte(mut c)? != 58u8 { fail McpErr.JsonBad }
+        skip_ws(mut c)
+        let v = parse_val(mut c, depth)?
+        keys.push(move k)
+        vals.push(move v)
+        skip_ws(mut c)
+        let sep = next_byte(mut c)?
+        if sep == 125u8 { return .Obj { keys: move keys, vals: move vals } }
+        if sep != 44u8 { fail McpErr.JsonBad }
+    }
+    fail McpErr.JsonBad
+}
+
+priv fn parse_val(mut c: Cursor, depth: u64) -> JsonVal fails { McpErr } {
+    if depth > MAX_DEPTH { fail McpErr.JsonBad }
+    match peek(c) {
+        .Some(110u8) => { expect_lit(mut c, "null")?; .Null }
+        .Some(116u8) => { expect_lit(mut c, "true")?; .Bool { value: true } }
+        .Some(102u8) => { expect_lit(mut c, "false")?; .Bool { value: false } }
+        .Some(34u8) => .Str { value: parse_str(mut c)? }
+        .Some(91u8) => parse_arr(mut c, depth + 1)?
+        .Some(123u8) => parse_obj(mut c, depth + 1)?
+        .Some(b) => {
+            if b == 45u8 || (b >= 48u8 && b <= 57u8) { parse_int(mut c)? } else { fail McpErr.JsonBad }
+        }
+        .None => fail McpErr.JsonBad
+    }
+}
+
+pub fn parse_json(src: str) -> JsonVal fails { McpErr } {
+    let c = Cursor { src: src.clone(), pos: 0 }
+    skip_ws(mut c)
+    let val = parse_val(mut c, 0)?
+    skip_ws(mut c)
+    if c.pos < c.src.len() { fail McpErr.JsonBad }
+    val
+}
+
+priv fn hex_digit(n: u8) -> u8 {
+    if n < 10u8 { 48u8 + n } else { 87u8 + n }
+}
+
+priv fn write_escaped(mut out: std.bytes.Bytes, text: str) {
+    out.push_byte(34u8)
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b == 34u8 { out.push_str("\\\"") }
+        else if b == 92u8 { out.push_str("\\\\") }
+        else if b == 8u8 { out.push_str("\\b") }
+        else if b == 12u8 { out.push_str("\\f") }
+        else if b == 10u8 { out.push_str("\\n") }
+        else if b == 13u8 { out.push_str("\\r") }
+        else if b == 9u8 { out.push_str("\\t") }
+        else if b < 32u8 {
+            out.push_str("\\u00")
+            out.push_byte(hex_digit(b / 16u8))
+            out.push_byte(hex_digit(b % 16u8))
+        } else { out.push_byte(b) }
+    }
+    out.push_byte(34u8)
+}
+
+priv fn sorted_indices(keys: Vec<str>) -> Vec<u64> {
+    let n = keys.len()
+    let idxs = Vec.with_capacity<u64>(n)
+    for i in 0..n { idxs.push(i) }
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if keys[idxs[j]] < keys[idxs[i]] {
+                let tmp = idxs[i]
+                idxs[i] = idxs[j]
+                idxs[j] = tmp
+            }
+        }
+    }
+    idxs
+}
+
+priv fn write_val(mut out: std.bytes.Bytes, v: JsonVal) {
+    match v {
+        .Null => out.push_str("null")
+        .Bool { value } => out.push_str(if value { "true" } else { "false" })
+        .Int { value } => out.push_i64(value)
+        .Str { value } => write_escaped(mut out, value)
+        .Arr { items } => {
+            out.push_byte(91u8)
+            for i in 0..items.len() {
+                if i > 0 { out.push_byte(44u8) }
+                write_val(mut out, items[i])
+            }
+            out.push_byte(93u8)
+        }
+        .Obj { keys, vals } => {
+            let order = sorted_indices(keys)
+            out.push_byte(123u8)
+            for i in 0..order.len() {
+                if i > 0 { out.push_byte(44u8) }
+                let idx = order[i]
+                write_escaped(mut out, keys[idx])
+                out.push_byte(58u8)
+                write_val(mut out, vals[idx])
+            }
+            out.push_byte(125u8)
+        }
+    }
+}
+
+pub fn encode_canonical(v: JsonVal) -> str fails { McpErr } {
+    let out = std.bytes.Bytes.new()
+    write_val(mut out, v)
+    try { out.to_str()? } catch { _ => fail McpErr.JsonBad }
+}

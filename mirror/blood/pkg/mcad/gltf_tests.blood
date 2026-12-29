@@ -1,0 +1,92 @@
+namespace arc_mcad_blood
+
+priv fn make_bin_payload(byte_len: u64) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(byte_len)
+    for i in 0..byte_len {
+        out.push((i & 0xff).to_u8())
+    }
+    out
+}
+
+test "blood 0 validates binary stl sizing and header for rotor hub and actuator housing" {
+    let rotor_hub_tris: u64 = 192
+    let rotor_stl = build_stl_frame(rotor_hub_tris)?
+    assert rotor_stl.len() == 84 + 50 * rotor_hub_tris
+    let got_tris = validate_stl_frame(rotor_stl)?
+    assert got_tris == rotor_hub_tris
+
+    let housing_tris: u64 = 12
+    let housing_stl = build_stl_frame(housing_tris)?
+    assert housing_stl.len() == 684
+    assert validate_stl_frame(housing_stl)? == 12
+
+    let bad_empty = try stl_expected_bytes(0)
+    assert bad_empty.is_err()
+
+    let bad_overflow = try stl_expected_bytes(90000000)
+    assert bad_overflow.is_err()
+
+    let corrupt = build_stl_frame(12)?
+    corrupt[0] = 0x58u8
+    let bad_hdr = try validate_stl_frame(corrupt)
+    assert bad_hdr.is_err()
+
+    let truncated = build_stl_frame(12)?
+    let _ = truncated.pop()?
+    let bad_size = try validate_stl_frame(truncated)
+    assert bad_size.is_err()
+}
+
+test "blood 0 builds and validates 4-byte-aligned glb frame for injector pintle" {
+    let json = bytes_from_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"arc-mcad 0.1.0\"}}")
+    let pintle_bin = make_bin_payload(240)
+    let glb = build_glb_frame(json, pintle_bin)?
+    let summary = validate_glb_frame(glb)?
+    assert summary.header.version == 2
+    assert summary.header.total_length == glb.len()
+    assert summary.header.total_length % 4 == 0
+    assert summary.json_chunk_len % 4 == 0
+    assert summary.bin_chunk_len == 240
+    assert summary.chunk_count == 2
+
+    let unaligned_json = bytes_from_str("{}")
+    let unaligned_bin = make_bin_payload(25)
+    let glb_padded = build_glb_frame(unaligned_json, unaligned_bin)?
+    let summary_padded = validate_glb_frame(glb_padded)?
+    assert summary_padded.json_chunk_len == 4
+    assert summary_padded.bin_chunk_len == 28
+}
+
+test "blood 0 rejects corrupted glb header and chunk framing" {
+    let json = bytes_from_str("{\"asset\":{\"version\":\"2.0\"}}")
+    let bin = make_bin_payload(24)
+    let glb = build_glb_frame(json, bin)?
+
+    let bad_magic = glb.clone()
+    bad_magic[0] = 0x5au8
+    assert (try validate_glb_frame(bad_magic)).is_err()
+
+    let bad_ver = glb.clone()
+    bad_ver[4] = 1u8
+    assert (try validate_glb_frame(bad_ver)).is_err()
+
+    let bad_len = glb.clone()
+    bad_len.push(0u8)
+    assert (try validate_glb_frame(bad_len)).is_err()
+
+    let bad_chunk = glb.clone()
+    bad_chunk[16] = 0x11u8
+    assert (try validate_glb_frame(bad_chunk)).is_err()
+
+    let empty_bin: Vec<u8> = []
+    assert (try build_glb_frame(json, empty_bin)).is_err()
+
+    let bad_align = Vec.with_capacity<u8>(30)
+    bad_align.push(0x67u8)
+    bad_align.push(0x6cu8)
+    bad_align.push(0x54u8)
+    bad_align.push(0x46u8)
+    push_u32_le(mut bad_align, 2)?
+    push_u32_le(mut bad_align, 30)?
+    assert (try validate_glb_frame(bad_align)).is_err()
+}

@@ -1,0 +1,162 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum TransmissionLineType {
+    Microstrip
+    Stripline
+    DiffMicrostrip
+    DiffStripline
+}
+
+pub enum ImpedanceTarget {
+    Se50Ohm
+    Diff90Ohm
+    Diff100Ohm
+}
+
+pub unit deg_k_per_w = 1 K/W
+
+pub unit w_per_m2k = 1 W / (m ^ 2 * K)
+
+pub layer ipc_2141a_std: NormStandard {
+    body = "IPC"
+    code = "2141A"
+    edition = "2004"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn ln_positive(x: Ratio) -> Ratio requires x >= 0.25 && x <= 16.0, "argument inside accurate range-reduced ln domain" {
+    let reduced_1 = if x >= 4.0 { x / 4.0 } else if x >= 2.0 { x / 2.0 } else if x < 0.5 { x * 2.0 } else { x }
+    let shift = if x >= 4.0 { 2.0 } else if x >= 2.0 { 1.0 } else if x < 0.5 { -1.0 } else { 0.0 }
+    let u = if reduced_1 >= 1.5 { reduced_1 / 2.0 } else { reduced_1 }
+    let s = if reduced_1 >= 1.5 { shift + 1.0 } else { shift }
+    let y = (u - 1.0) / (u + 1.0)
+    let y2 = y * y
+    let ln_u = 2.0 * y * (1.0 + y2 / 3.0 + (y2 * y2) / 5.0 + (y2 * y2 * y2) / 7.0)
+    ln_u + s * 0.6931471805599453
+}
+
+pub fn target_impedance(target: ImpedanceTarget) -> Resistance ensures result >= 50 Ohm { match target {
+    .Se50Ohm => 50 Ohm
+    .Diff90Ohm => 90 Ohm
+    .Diff100Ohm => 100 Ohm
+} }
+
+pub fn typical_w_over_h_fr4(line: TransmissionLineType, target: ImpedanceTarget) -> Ratio ensures result > 0.2 && result < 3.0 { match line {
+    .Microstrip => match target {
+        .Se50Ohm => 1.85
+        .Diff90Ohm => 1.10
+        .Diff100Ohm => 0.90
+    }
+    .Stripline => match target {
+        .Se50Ohm => 0.85
+        .Diff90Ohm => 0.50
+        .Diff100Ohm => 0.42
+    }
+    .DiffMicrostrip => match target {
+        .Se50Ohm => 1.80
+        .Diff90Ohm => 1.15
+        .Diff100Ohm => 0.95
+    }
+    .DiffStripline => match target {
+        .Se50Ohm => 0.82
+        .Diff90Ohm => 0.55
+        .Diff100Ohm => 0.45
+    }
+} }
+
+pub fn microstrip_z0(trace_width: Length, copper_t: Length, dielectric_h: Length, er: Ratio) -> Resistance requires trace_width > 0 mm, "trace width must be positive" requires copper_t > 0 um, "copper thickness must be positive" requires dielectric_h > 0 mm, "dielectric height must be positive" requires er >= 1.0 && er <= 12.0, "relative permittivity within PCB substrate bounds" ensures result > 0 Ohm {
+    let arg = (5.98 * dielectric_h) / (0.8 * trace_width + copper_t)
+    let clamped = min(15.5, max(1.1, arg))
+    let z = (87.0 / sqrt(er + 1.41)) * ln_positive(clamped)
+    z * (1 Ohm)
+}
+
+pub fn stripline_z0(trace_width: Length, copper_t: Length, plane_spacing_b: Length, er: Ratio) -> Resistance requires trace_width > 0 mm, "trace width must be positive" requires copper_t > 0 um, "copper thickness must be positive" requires plane_spacing_b > 0 mm, "plane-to-plane dielectric spacing must be positive" requires er >= 1.0 && er <= 12.0, "relative permittivity within PCB substrate bounds" ensures result > 0 Ohm {
+    let arg = (4.0 * plane_spacing_b) / (0.67 * pi * (0.8 * trace_width + copper_t))
+    let clamped = min(15.5, max(1.1, arg))
+    let z = (60.0 / sqrt(er)) * ln_positive(clamped)
+    z * (1 Ohm)
+}
+
+pub fn microstrip_er_eff(trace_width: Length, dielectric_h: Length, er: Ratio) -> Ratio requires trace_width > 0 mm, "trace width must be positive" requires dielectric_h > 0 mm, "dielectric height must be positive" requires er >= 1.0, "relative permittivity must be at least 1" ensures result >= 1.0 {
+    let term = 1.0 / sqrt(1.0 + 12.0 * (dielectric_h / trace_width))
+    0.5 * (er + 1.0) + 0.5 * (er - 1.0) * term
+}
+
+pub fn signal_prop_velocity(er_eff: Ratio) -> Velocity requires er_eff >= 1.0, "effective permittivity must be at least unity" ensures result > 0 m/s { (299792458 m/s) / sqrt(er_eff) }
+
+pub fn signal_knee_freq(rise_time: Time) -> Frequency requires rise_time > 0 s, "edge rise time must be positive" ensures result > 0 Hz { 0.5 / rise_time }
+
+pub fn crosstalk_3w_center_pitch(trace_width: Length) -> Length requires trace_width > 0 mm, "trace width must be positive" ensures result >= 3.0 * trace_width { 3.0 * trace_width }
+
+pub fn crosstalk_3w_edge_gap(trace_width: Length) -> Length requires trace_width > 0 mm, "trace width must be positive" ensures result >= 2.0 * trace_width { 2.0 * trace_width }
+
+pub fn via_stub_quarter_wave_freq(stub_length: Length, er: Ratio) -> Frequency requires stub_length > 0 mm, "via stub length must be positive" requires er >= 1.0, "dielectric constant must be at least unity" ensures result > 0 Hz { signal_prop_velocity(er) / (4.0 * stub_length) }
+
+pub fn diff_pair_max_skew_length(max_skew_time: Time, er_eff: Ratio) -> Length requires max_skew_time >= 0 s, "skew budget must be non-negative" requires er_eff >= 1.0, "effective permittivity must be at least unity" ensures result >= 0 mm { signal_prop_velocity(er_eff) * max_skew_time }
+
+pub fn thermal_via_single_r(drill_dia: Length, plating_t: Length, board_t: Length) -> deg_k_per_w requires drill_dia > 0 mm, "via drill diameter must be positive" requires plating_t > 0 um && plating_t * 2.0 < drill_dia, "plating wall strictly inside drill diameter" requires board_t > 0 mm, "board thickness must be positive" ensures result > 0 K/W {
+    let area = pi * (drill_dia - plating_t) * plating_t
+    let k_cu = 385 W / (1 m * 1 K)
+    board_t / (k_cu * area)
+}
+
+pub fn thermal_via_array_r(single_r: deg_k_per_w, via_count: Count) -> deg_k_per_w requires single_r > 0 K/W, "single via resistance must be positive" requires via_count >= 1, "at least one thermal via required" ensures result > 0 K/W { single_r / via_count }
+
+pub fn thermal_via_grid_density(via_count: Count, pad_area: Area) -> Ratio requires via_count >= 1, "at least one via required" requires pad_area > 0 mm^2, "pad area must be positive" ensures result > 0.0 { via_count / (pad_area / (100 mm^2)) }
+
+pub fn copper_pour_min_area(power_diss: Power, delta_t: Temp, h_conv: w_per_m2k) -> Area requires power_diss >= 0 W, "dissipated power must be non-negative" requires delta_t > 0 K, "allowable rise must be positive" requires h_conv > 0 W / (m ^ 2 * K), "convection coefficient must be positive" ensures result >= 0 mm^2 { power_diss / (h_conv * delta_t) }
+
+pub fn junction_temp_estimate(t_ambient: Temp, power_diss: Power, r_theta_ja: deg_k_per_w) -> Temp requires power_diss >= 0 W, "dissipated power must be non-negative" requires r_theta_ja >= 0 K/W, "thermal resistance must be non-negative" ensures result >= t_ambient { t_ambient + power_diss * r_theta_ja }
+
+pub invariant impedance_within_ten_percent(z_actual: Resistance, target: ImpedanceTarget) per "IPC-2141A:2004#4.1.2" {
+    let z_nom = target_impedance(target)
+    z_actual >= z_nom * 0.90 && z_actual <= z_nom * 1.10
+}
+
+pub invariant microstrip_z0_on_target(trace_width: Length, copper_t: Length, dielectric_h: Length, er: Ratio, z_nom: Resistance) per "IPC-2141A:2004#4.2.1" {
+    let z = microstrip_z0(trace_width, copper_t, dielectric_h, er)
+    z >= z_nom * 0.90 && z <= z_nom * 1.10
+}
+
+pub invariant stripline_z0_on_target(trace_width: Length, copper_t: Length, plane_spacing_b: Length, er: Ratio, z_nom: Resistance) per "IPC-2141A:2004#4.2.2" {
+    let z = stripline_z0(trace_width, copper_t, plane_spacing_b, er)
+    z >= z_nom * 0.90 && z <= z_nom * 1.10
+}
+
+pub invariant crosstalk_3w_rule(center_pitch: Length, trace_width: Length) per "IPC-2141A:2004#5.2.3" { center_pitch >= crosstalk_3w_center_pitch(trace_width) }
+
+pub invariant crosstalk_5w_aggressor_rule(center_pitch: Length, trace_width: Length) per "IPC-2141A:2004#5.2.3" { center_pitch >= 5.0 * trace_width }
+
+pub invariant via_stub_resonance_margin(stub_length: Length, er: Ratio, rise_time: Time) per "IPC-2141A:2004#6.3.1" { via_stub_quarter_wave_freq(stub_length, er) >= 2.0 * signal_knee_freq(rise_time) }
+
+pub invariant diff_pair_skew_matched(delta_len: Length, max_skew_time: Time, er_eff: Ratio) per "IPC-2141A:2004#5.4.1" { delta_len >= 0 mm && delta_len <= diff_pair_max_skew_length(max_skew_time, er_eff) }
+
+pub invariant thermal_via_array_resistance_cap(drill_dia: Length, plating_t: Length, board_t: Length, via_count: Count, r_max: deg_k_per_w) per "IPC-2141A:2004#7.1" {
+    let r_single = thermal_via_single_r(drill_dia, plating_t, board_t)
+    thermal_via_array_r(r_single, via_count) <= r_max
+}
+
+pub invariant thermal_via_density_min(via_count: Count, pad_area: Area) per "IPC-2141A:2004#7.2" { thermal_via_grid_density(via_count, pad_area) >= 64.0 }
+
+pub invariant copper_pour_dissipation_ok(pour_area: Area, power_diss: Power, delta_t: Temp, h_conv: w_per_m2k) per "IPC-2141A:2004#7.3" { pour_area >= copper_pour_min_area(power_diss, delta_t, h_conv) }
+
+pub invariant junction_temp_below_max(t_ambient: Temp, power_diss: Power, r_theta_ja: deg_k_per_w, t_j_max: Temp) per "IPC-2141A:2004#7.3" { junction_temp_estimate(t_ambient, power_diss, r_theta_ja) <= t_j_max }
+
+pub prop microstrip_z0_decreases_with_width(width: Length in 0.1 mm..0.6 mm) { microstrip_z0(width + 0.05 mm, 34.8 um, 0.2 mm, 4.2) < microstrip_z0(width, 34.8 um, 0.2 mm, 4.2) }
+
+pub prop stripline_z0_decreases_with_width(width: Length in 0.1 mm..0.4 mm) { stripline_z0(width + 0.05 mm, 34.8 um, 0.4 mm, 4.2) < stripline_z0(width, 34.8 um, 0.4 mm, 4.2) }
+
+pub prop shorter_stub_raises_resonance(stub: Length in 0.2 mm..1.5 mm) { via_stub_quarter_wave_freq(stub, 4.2) > via_stub_quarter_wave_freq(stub + 0.2 mm, 4.2) }
+
+pub prop more_thermal_vias_lowers_resistance(n: Count in 4..32) { thermal_via_array_r(50 K/W, n + 4) < thermal_via_array_r(50 K/W, n) }
+
+pub spec IpcHighSpeedThermalSpec per "IPC-2141A:2004#4.2" {
+    per ipc_2141a_std.clause("4.2")
+    invariant se_target == 50 Ohm per "IPC-2141A:2004#4.1.2", "single-ended controlled impedance target"
+    invariant diff_usb == 90 Ohm per "IPC-2141A:2004#4.1.2", "differential USB controlled impedance target"
+    invariant diff_eth == 100 Ohm per "IPC-2141A:2004#4.1.2", "differential Ethernet controlled impedance target"
+    invariant via_density >= 64.0 per "IPC-2141A:2004#7.2", "minimum thermal via density per square centimeter"
+}

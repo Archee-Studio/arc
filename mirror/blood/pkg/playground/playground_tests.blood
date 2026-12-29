@@ -1,0 +1,194 @@
+namespace arc_playground_blood
+
+priv fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+priv fn turbopump_rpm_knob() -> KnobDef {
+    KnobDef {
+        input: "rpm",
+        name: "Shaft Speed",
+        unit: "rpm",
+        from: 2000.0,
+        to: 12000.0,
+        at: 6000.0,
+        step: .Some(100.0),
+    }
+}
+
+priv fn blade_stress_rule() -> MetricRule {
+    MetricRule {
+        input: "rpm",
+        name: "blade_stress",
+        at: 258.0,
+        power: 2.0,
+        most: 750.0,
+        unit: "MPa",
+        hot: "impeller|blade",
+    }
+}
+
+test "blood 0 validates knob ranges and rejects invalid bounds" {
+    let ok = turbopump_rpm_knob()
+    assert validate_knob_range(ok)?
+
+    let inverted = KnobDef {
+        input: "rpm",
+        name: "Bad Range",
+        unit: "rpm",
+        from: 9000.0,
+        to: 3000.0,
+        at: 6000.0,
+        step: .None,
+    }
+    assert (try validate_knob_range(inverted)).is_err()
+
+    let zero_span = KnobDef {
+        input: "rpm",
+        name: "Zero Span",
+        unit: "rpm",
+        from: 6000.0,
+        to: 6000.0,
+        at: 6000.0,
+        step: .None,
+    }
+    assert (try validate_knob_range(zero_span)).is_err()
+
+    let out_of_range = KnobDef {
+        input: "rpm",
+        name: "Default High",
+        unit: "rpm",
+        from: 2000.0,
+        to: 12000.0,
+        at: 13000.0,
+        step: .Some(50.0),
+    }
+    assert (try validate_knob_range(out_of_range)).is_err()
+
+    let bad_step = KnobDef {
+        input: "rpm",
+        name: "Zero Step",
+        unit: "rpm",
+        from: 2000.0,
+        to: 12000.0,
+        at: 6000.0,
+        step: .Some(0.0),
+    }
+    assert (try validate_knob_range(bad_step)).is_err()
+
+    let empty_id = KnobDef {
+        input: "   ",
+        name: "Missing Input",
+        unit: "rpm",
+        from: 2000.0,
+        to: 12000.0,
+        at: 6000.0,
+        step: .None,
+    }
+    assert (try validate_knob_range(empty_id)).is_err()
+}
+
+test "blood 0 evaluates power law stress limit crossing and clamped sweep" {
+    let knob = turbopump_rpm_knob()
+    let rule = blade_stress_rule()
+
+    let nominal = eval_power_rule(rule, 6000.0, 6000.0)?
+    assert approx_eq(nominal.value, 258.0, 1e-9)
+    assert nominal.passed
+
+    let overspeed = eval_power_rule(rule, 6000.0, 10400.0)?
+    let expected = 258.0 * (10400.0 / 6000.0) * (10400.0 / 6000.0)
+    assert approx_eq(overspeed.value, expected, 1e-6)
+    assert overspeed.value > 750.0
+    assert !overspeed.passed
+
+    let samples: Vec<f64> = [500.0, 4000.0, 6000.0, 10000.0, 10400.0, 15000.0]
+    let pass_count = clamp_and_sweep_pass_count(knob, rule, samples)?
+    assert pass_count == 4
+
+    let bad_rule = MetricRule {
+        input: "rpm",
+        name: "bad_limit",
+        at: 258.0,
+        power: 2.0,
+        most: 0.0,
+        unit: "MPa",
+        hot: "impeller",
+    }
+    assert (try eval_power_rule(bad_rule, 6000.0, 6000.0)).is_err()
+}
+
+test "blood 0 enforces 4 seat 3 slow seat foreground priority preemption" {
+    assert (try new_priority_queue(4, 4)).is_err()
+    assert (try new_priority_queue(1, 1)).is_err()
+    assert (try new_priority_queue(4, 0)).is_err()
+
+    let q = default_priority_queue()
+    assert queue_invariant_holds(q)
+    assert q.total_seats == 4
+    assert q.max_slow_seats == 3
+
+    q = enqueue_job(q, .Slow)
+    q = enqueue_job(q, .Slow)
+    q = enqueue_job(q, .Slow)
+    q = enqueue_job(q, .Slow)
+
+    let r1 = try_dispatch_next(q)
+    assert r1.outcome == .StartedSlow
+    q = r1.state
+    let r2 = try_dispatch_next(q)
+    assert r2.outcome == .StartedSlow
+    q = r2.state
+    let r3 = try_dispatch_next(q)
+    assert r3.outcome == .StartedSlow
+    q = r3.state
+    assert q.active_slow == 3
+    assert q.queued_slow == 1
+    assert queue_invariant_holds(q)
+
+    let r4 = try_dispatch_next(q)
+    assert r4.outcome == .Queued
+    q = r4.state
+    assert q.active_slow == 3
+
+    q = enqueue_job(q, .Fast)
+    assert can_admit_foreground(q)
+    let r5 = try_dispatch_next(q)
+    assert r5.outcome == .StartedFast
+    q = r5.state
+    assert q.active_fast == 1
+    assert q.active_slow == 3
+    assert queue_invariant_holds(q)
+
+    q = enqueue_job(q, .Fast)
+    let r6 = try_dispatch_next(q)
+    assert r6.outcome == .Queued
+    q = r6.state
+
+    q = complete_job(q, .Slow)?
+    assert !can_admit_background(q)
+    let r7 = try_dispatch_next(q)
+    assert r7.outcome == .StartedFast
+    q = r7.state
+    assert q.active_fast == 2
+    assert q.active_slow == 2
+    assert q.queued_fast == 0
+    assert q.queued_slow == 1
+    assert queue_invariant_holds(q)
+
+    let r8 = try_dispatch_next(q)
+    assert r8.outcome == .Queued
+    q = r8.state
+
+    q = complete_job(q, .Fast)?
+    let r9 = try_dispatch_next(q)
+    assert r9.outcome == .StartedSlow
+    q = r9.state
+    assert q.active_fast == 1
+    assert q.active_slow == 3
+    assert q.queued_slow == 0
+    assert queue_invariant_holds(q)
+
+    q = complete_job(q, .Fast)?
+    assert (try complete_job(q, .Fast)).is_err()
+}

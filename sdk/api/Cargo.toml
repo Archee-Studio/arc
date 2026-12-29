@@ -1,0 +1,25 @@
+[package]
+name = "arc-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-air.workspace = true
+arc-check.workspace = true
+arc-paper.workspace = true
+arc-emit.workspace = true
+arc-eval.workspace = true
+arc-geom.workspace = true
+arc-link.workspace = true
+arc-lint.workspace = true
+arc-mcad.workspace = true
+arc-mesh.workspace = true
+arc-provenance.workspace = true
+arc-syntax.workspace = true
+arc-sys-fs.workspace = true
+blake3.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

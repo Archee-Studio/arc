@@ -1,0 +1,104 @@
+namespace arc_mcad_blood
+
+priv fn bom_approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let d = a - b
+    let ad = if d < 0.0 { -d } else { d }
+    ad <= tol
+}
+
+test "blood 0 rolls up BOM mass COM and parallel-axis inertia" {
+    let parts = Vec.new<BomPartEntry>()
+    parts.push(BomPartEntry {
+        part_number: "ARC-101",
+        revision: "A",
+        name: "housing_half",
+        material: "Al6061-T6",
+        quantity: 2,
+        density_kg_m3: 2700.0,
+        volume_m3: 0.001,
+        surface_area_m2: 0.08,
+        centroid_m: BomPoint3 { x: 0.0, y: 0.0, z: 0.0 },
+        ixx: 0.01,
+        iyy: 0.02,
+        izz: 0.03,
+    })
+    parts.push(BomPartEntry {
+        part_number: "ARC-102",
+        revision: "A",
+        name: "shaft_core",
+        material: "Ti6Al4V",
+        quantity: 1,
+        density_kg_m3: 4430.0,
+        volume_m3: 0.001,
+        surface_area_m2: 0.04,
+        centroid_m: BomPoint3 { x: 0.2, y: 0.0, z: 0.0 },
+        ixx: 0.005,
+        iyy: 0.008,
+        izz: 0.008,
+    })
+    let summary = rollup_bom_parts(parts)?
+    assert summary.unique_lines == 2
+    assert summary.total_part_count == 3
+    assert bom_approx_eq(summary.total_mass_kg, 9.83, 1e-9)
+    assert bom_approx_eq(summary.total_volume_m3, 0.003, 1e-12)
+    assert bom_approx_eq(summary.total_surface_area_m2, 0.20, 1e-12)
+    let expected_x = (4.43 * 0.2) / 9.83
+    assert bom_approx_eq(summary.center_of_mass_m.x, expected_x, 1e-9)
+    assert bom_approx_eq(summary.center_of_mass_m.y, 0.0, 1e-12)
+    assert bom_approx_eq(summary.ixx_com, 0.025, 1e-9)
+    assert summary.iyy_com > 0.048
+    assert summary.izz_com > 0.068
+}
+
+test "blood 0 rejects empty BOM zero quantity and conflicting part revisions" {
+    let empty = Vec.new<BomPartEntry>()
+    assert (try rollup_bom_parts(empty)).is_err()
+
+    let zero_qty = Vec.new<BomPartEntry>()
+    zero_qty.push(BomPartEntry {
+        part_number: "ARC-200",
+        revision: "A",
+        name: "flange",
+        material: "SS316L",
+        quantity: 0,
+        density_kg_m3: 8000.0,
+        volume_m3: 0.0005,
+        surface_area_m2: 0.02,
+        centroid_m: BomPoint3 { x: 0.0, y: 0.0, z: 0.0 },
+        ixx: 0.001,
+        iyy: 0.001,
+        izz: 0.001,
+    })
+    assert (try rollup_bom_parts(zero_qty)).is_err()
+
+    let conflict = Vec.new<BomPartEntry>()
+    conflict.push(BomPartEntry {
+        part_number: "ARC-300",
+        revision: "B",
+        name: "impeller",
+        material: "Inconel718",
+        quantity: 1,
+        density_kg_m3: 8190.0,
+        volume_m3: 0.002,
+        surface_area_m2: 0.1,
+        centroid_m: BomPoint3 { x: 0.0, y: 0.0, z: 0.0 },
+        ixx: 0.01,
+        iyy: 0.01,
+        izz: 0.02,
+    })
+    conflict.push(BomPartEntry {
+        part_number: "ARC-300",
+        revision: "B",
+        name: "impeller",
+        material: "Al6061-T6",
+        quantity: 1,
+        density_kg_m3: 2700.0,
+        volume_m3: 0.002,
+        surface_area_m2: 0.1,
+        centroid_m: BomPoint3 { x: 0.0, y: 0.0, z: 0.0 },
+        ixx: 0.01,
+        iyy: 0.01,
+        izz: 0.02,
+    })
+    assert (try rollup_bom_parts(conflict)).is_err()
+}

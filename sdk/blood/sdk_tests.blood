@@ -1,0 +1,127 @@
+namespace arc_sdk
+
+test "encodes deterministic check and emit requests" {
+    let paths = Vec.new<str>()
+    paths.push("std/mcad/drives/gear.arcl")
+    paths.push("kits/gearbox/sheet/gear.arcl")
+    let req = CheckRequest { paths, strict_release: true }
+    let encoded = encode_check_request(req)?
+    assert encoded == "{\"api_version\":\"0.1.0\",\"op\":\"check\",\"paths\":[\"std/mcad/drives/gear.arcl\",\"kits/gearbox/sheet/gear.arcl\"],\"strict_release\":true}"
+
+    let views = Vec.new<EmitView>()
+    views.push(.Ir)
+    views.push(.Dxf)
+    views.push(.Step)
+    let emit_json = encode_emit_request("kits/gearbox/housing/base.arcl", views, "out")?
+    assert emit_json == "{\"api_version\":\"0.1.0\",\"op\":\"emit\",\"out_dir\":\"out\",\"path\":\"kits/gearbox/housing/base.arcl\",\"views\":[\"ir\",\"dxf\",\"step\"]}"
+
+    let extra_views = Vec.new<EmitView>()
+    extra_views.push(.Pdf)
+    extra_views.push(.Png)
+    extra_views.push(.Sdf)
+    extra_views.push(.Typst)
+    extra_views.push(.Latex)
+    let extra_json = encode_emit_request("kits/gearbox/housing/base.arcl", extra_views, "out")?
+    assert extra_json == "{\"api_version\":\"0.1.0\",\"op\":\"emit\",\"out_dir\":\"out\",\"path\":\"kits/gearbox/housing/base.arcl\",\"views\":[\"pdf\",\"png\",\"sdf\",\"typst\",\"latex\"]}"
+
+    let empty_views = Vec.new<EmitView>()
+    let bad = try encode_emit_request("kits/gearbox/housing/base.arcl", empty_views, "out")
+    assert bad.is_err()
+}
+
+test "parses valid and error check summary envelopes" {
+    let ok_json = "{\"ok\":true,\"units\":[{\"file\":\"std/mcad/drives/gear.arcl\",\"ok\":true,\"lint_errors\":0,\"lint_warnings\":4},{\"file\":\"kits/gearbox/sheet/gear.arcl\",\"ok\":true,\"lint_errors\":0,\"lint_warnings\":0}]}"
+    let ok_sum = parse_check_summary(ok_json)?
+    assert ok_sum.ok
+    assert ok_sum.unit_count == 2
+    assert ok_sum.lint_errors == 0
+    assert ok_sum.lint_warnings == 4
+    match ok_sum.error {
+        .None => {}
+        .Some(_) => { assert false }
+    }
+
+    let err_json = "{\"ok\":false,\"exit_code\":2,\"error\":\"missing file: bad.arcl\"}"
+    let err_sum = parse_check_summary(err_json)?
+    assert !err_sum.ok
+    assert err_sum.unit_count == 0
+    match err_sum.error {
+        .Some(msg) => { assert msg == "missing file: bad.arcl" }
+        .None => { assert false }
+    }
+
+    let unit_err_json = "{\"ok\":false,\"units\":[{\"file\":\"bad.arcl\",\"ok\":false,\"error\":\"dimension mismatch\"}]}"
+    let unit_sum = parse_check_summary(unit_err_json)?
+    assert !unit_sum.ok
+    assert unit_sum.unit_count == 1
+    match unit_sum.error {
+        .Some(msg) => { assert msg == "dimension mismatch" }
+        .None => { assert false }
+    }
+
+    let malformed = try parse_check_summary("not json")
+    assert malformed.is_err()
+}
+
+test "builds deterministic cli argv for check and emit" {
+    let paths = Vec.new<str>()
+    paths.push("kits/gearbox/sheet/gear.arcl")
+    let check_argv = build_check_argv(CheckRequest { paths, strict_release: true })?
+    assert check_argv.len() == 4
+    assert check_argv[0] == "check"
+    assert check_argv[1] == "--json"
+    assert check_argv[2] == "--strict-release"
+    assert check_argv[3] == "kits/gearbox/sheet/gear.arcl"
+
+    let views = Vec.new<EmitView>()
+    views.push(.Ir)
+    views.push(.Bom)
+    views.push(.Svg)
+    views.push(.Dxf)
+    let emit_argv = build_emit_argv("kits/gearbox/housing/base.arcl", views, "build/out")?
+    assert emit_argv.len() == 7
+    assert emit_argv[0] == "build"
+    assert emit_argv[1] == "kits/gearbox/housing/base.arcl"
+    assert emit_argv[2] == "--emit"
+    assert emit_argv[3] == "ir,bom,svg,dxf"
+    assert emit_argv[4] == "-o"
+    assert emit_argv[5] == "build/out"
+    assert emit_argv[6] == "--json"
+}
+
+test "parses ISO and TCVN norm references" {
+    let iso = parse_norm_ref("ISO 286-2:2010#Table-1")?
+    assert iso.body == "ISO"
+    assert iso.code == "286-2"
+    assert NormRef.is_dated(iso)
+    match iso.edition {
+        .Some(ed) => { assert ed == "2010" }
+        .None => { assert false }
+    }
+    match iso.clause {
+        .Some(cl) => { assert cl == "Table-1" }
+        .None => { assert false }
+    }
+
+    let tcvn = parse_norm_ref("TCVN 5575:2012#7.4.1")?
+    assert tcvn.body == "TCVN"
+    assert tcvn.code == "5575"
+    match tcvn.edition {
+        .Some(ed) => { assert ed == "2012" }
+        .None => { assert false }
+    }
+    match tcvn.clause {
+        .Some(cl) => { assert cl == "7.4.1" }
+        .None => { assert false }
+    }
+
+    let bad = try parse_norm_ref("INVALID")
+    assert bad.is_err()
+}
+
+test "escapes JSON control characters in request strings" {
+    let views = Vec.new<EmitView>()
+    views.push(.Ir)
+    let encoded = encode_emit_request("a\nb\rc\"d.arcl", views, "out\tdir")?
+    assert encoded == "{\"api_version\":\"0.1.0\",\"op\":\"emit\",\"out_dir\":\"out\\tdir\",\"path\":\"a\\nb\\rc\\\"d.arcl\",\"views\":[\"ir\"]}"
+}

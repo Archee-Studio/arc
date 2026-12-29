@@ -1,0 +1,23 @@
+arcl 0.1.0
+
+pub trait Shop {
+    process: Text,
+    material: Text,
+    min_wall: Length,
+    min_feature: Length,
+    general_tol: Length,
+    surface_ra: Length,
+    yield_strength: Stress,
+    ultimate_strength: Stress,
+}
+
+pub layer Cnc5Axis: Shop {
+    process = "5-Axis CNC Milling"
+    material = "Al 7075-T651"
+    min_wall = 0.8 mm
+    min_feature = 0.4 mm
+    general_tol = 0.025 mm
+    surface_ra = 0.0016 mm
+    yield_strength = 503 MPa
+    ultimate_strength = 572 MPa
+}

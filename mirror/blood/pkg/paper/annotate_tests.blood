@@ -1,0 +1,169 @@
+namespace arc_paper_blood
+
+priv fn annot_approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let d = a - b
+    let ad = if d < 0.0 { -d } else { d }
+    ad <= tol
+}
+
+test "blood 0 formats tolerances and computes material limits" {
+    let fit = DimCallout {
+        nominal_mm: 40.0,
+        diametral: true,
+        is_internal: true,
+        tolerance: .IsoFit { class_name: "H7/k6", upper_um: 25.0, lower_um: 2.0 },
+    }
+    assert format_dim_callout(fit) == "Ø40 H7/k6 (+0.025/+0.002)"
+    assert annot_approx_eq(max_material_size_mm(fit)?, 40.002, 1e-9)
+    assert annot_approx_eq(least_material_size_mm(fit)?, 40.025, 1e-9)
+    assert annot_approx_eq(tolerance_band_mm(fit)?, 0.023, 1e-9)
+
+    let sym = DimCallout {
+        nominal_mm: 40.0,
+        diametral: true,
+        is_internal: false,
+        tolerance: .Symmetric { tol_mm: 0.05 },
+    }
+    assert format_dim_callout(sym) == "Ø40.00 ±0.05"
+    assert annot_approx_eq(max_material_size_mm(sym)?, 40.05, 1e-9)
+    assert annot_approx_eq(least_material_size_mm(sym)?, 39.95, 1e-9)
+    assert annot_approx_eq(tolerance_band_mm(sym)?, 0.10, 1e-9)
+
+    let asym = DimCallout {
+        nominal_mm: 40.0,
+        diametral: true,
+        is_internal: true,
+        tolerance: .Asymmetric { upper_mm: 0.025, lower_mm: 0.0 },
+    }
+    assert format_dim_callout(asym) == "Ø40.00 +0.025/-0.000"
+}
+
+test "blood 0 computes GD&T MMC LMC and RFS bonus tolerance and formats frame" {
+    let pos = GdtFrame {
+        symbol: .Position,
+        diametral: true,
+        tolerance_mm: 0.05,
+        modifier: .Mmc,
+        datums: [
+            DatumRef { label: "A", modifier: .Rfs },
+            DatumRef { label: "B", modifier: .Rfs },
+        ],
+        standard_rule: .AsmeY145Envelope,
+        has_projected: false,
+        projected_mm: 0.0,
+    }
+    assert format_gdt_frame(pos) == "POS Ø0.05 (M) | A | B"
+    assert annot_approx_eq(effective_tolerance_mm(pos, 8.04, 8.00, true)?, 0.09, 1e-9)
+    assert annot_approx_eq(effective_tolerance_mm(pos, 39.97, 40.00, false)?, 0.08, 1e-9)
+
+    let lmc_pos = GdtFrame {
+        symbol: .Position,
+        diametral: true,
+        tolerance_mm: 0.05,
+        modifier: .Lmc,
+        datums: [DatumRef { label: "A", modifier: .Rfs }],
+        standard_rule: .Iso8015Independency,
+        has_projected: false,
+        projected_mm: 0.0,
+    }
+    assert annot_approx_eq(effective_tolerance_mm(lmc_pos, 8.02, 8.06, true)?, 0.09, 1e-9)
+    assert annot_approx_eq(effective_tolerance_mm(lmc_pos, 40.03, 40.00, false)?, 0.08, 1e-9)
+
+    let rfs_pos = GdtFrame {
+        symbol: .Position,
+        diametral: true,
+        tolerance_mm: 0.05,
+        modifier: .Rfs,
+        datums: [DatumRef { label: "A", modifier: .Rfs }],
+        standard_rule: .Iso8015Independency,
+        has_projected: false,
+        projected_mm: 0.0,
+    }
+    assert annot_approx_eq(effective_tolerance_mm(rfs_pos, 8.04, 8.00, true)?, 0.05, 1e-9)
+
+    let sf = SurfaceFinish { ra_um: 0.4, has_rz: true, rz_um: 2.5, has_lay: true, lay: "=" }
+    assert format_surface_finish(sf) == "Ra 0.4 / Rz 2.5 ="
+}
+
+test "blood 0 rejects invalid GD&T and tolerance specs" {
+    let valid_set = AnnotationSet {
+        dimensions: [
+            DimCallout {
+                nominal_mm: 40.0,
+                diametral: true,
+                is_internal: true,
+                tolerance: .IsoFit { class_name: "H7/k6", upper_um: 25.0, lower_um: 2.0 },
+            },
+        ],
+        gdt_frames: [
+            GdtFrame {
+                symbol: .Flatness,
+                diametral: false,
+                tolerance_mm: 0.01,
+                modifier: .Rfs,
+                datums: [],
+                standard_rule: .Iso8015Independency,
+                has_projected: false,
+                projected_mm: 0.0,
+            },
+        ],
+        datum_flags: [DatumFlag { label: "A" }],
+        surface_finishes: [SurfaceFinish { ra_um: 0.4, has_rz: false, rz_um: 0.0, has_lay: false, lay: "" }],
+    }
+    assert validate_annotations(valid_set)?
+
+    let form_with_datum = GdtFrame {
+        symbol: .Flatness,
+        diametral: false,
+        tolerance_mm: 0.01,
+        modifier: .Rfs,
+        datums: [DatumRef { label: "A", modifier: .Rfs }],
+        standard_rule: .Iso8015Independency,
+        has_projected: false,
+        projected_mm: 0.0,
+    }
+    assert (try validate_gdt_frame(form_with_datum)).is_err()
+
+    let runout_no_datum = GdtFrame {
+        symbol: .CircularRunout,
+        diametral: false,
+        tolerance_mm: 0.02,
+        modifier: .Rfs,
+        datums: [],
+        standard_rule: .Iso8015Independency,
+        has_projected: false,
+        projected_mm: 0.0,
+    }
+    assert (try validate_gdt_frame(runout_no_datum)).is_err()
+
+    let dup_datum = GdtFrame {
+        symbol: .Position,
+        diametral: true,
+        tolerance_mm: 0.05,
+        modifier: .Mmc,
+        datums: [
+            DatumRef { label: "A", modifier: .Rfs },
+            DatumRef { label: "a", modifier: .Rfs },
+        ],
+        standard_rule: .AsmeY145Envelope,
+        has_projected: false,
+        projected_mm: 0.0,
+    }
+    assert (try validate_gdt_frame(dup_datum)).is_err()
+
+    let inverted_asym = DimCallout {
+        nominal_mm: 40.0,
+        diametral: true,
+        is_internal: true,
+        tolerance: .Asymmetric { upper_mm: -0.01, lower_mm: 0.02 },
+    }
+    assert (try validate_dim_callout(inverted_asym)).is_err()
+
+    let empty_fit = DimCallout {
+        nominal_mm: 40.0,
+        diametral: true,
+        is_internal: true,
+        tolerance: .IsoFit { class_name: "  ", upper_um: 25.0, lower_um: 0.0 },
+    }
+    assert (try validate_dim_callout(empty_fit)).is_err()
+}

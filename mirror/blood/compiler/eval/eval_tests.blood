@@ -1,0 +1,91 @@
+namespace arc_eval_blood
+
+test "blood 0 multi-stage recursive LOX turbopump expands with deterministic topo hashes" {
+    let res = expand_recursive_chain(
+        "Turbopump",
+        "turbopump",
+        "next",
+        3,
+        3000,
+        60,
+        250000,
+        32u64,
+        false,
+    )?
+    assert res.total_instances == 3u64
+    assert res.leaf_path == "turbopump.next.next"
+    assert res.all_invariants_ok
+    assert res.last_tip_speed == 180000
+    assert res.root_topo_hash != res.leaf_topo_hash
+    assert res.leaf_topo_hash == derive_topo_hash("Turbopump", "turbopump.next.next")
+}
+
+test "blood 0 6-DOF recursive humanoid kinematic arm produces 6 deterministic instances" {
+    let arm = expand_recursive_chain(
+        "KinematicJoint",
+        "arm",
+        "next",
+        6,
+        120,
+        320,
+        50000,
+        32u64,
+        false,
+    )?
+    assert arm.total_instances == 6u64
+    assert arm.leaf_path == "arm.next.next.next.next.next"
+    assert arm.all_invariants_ok
+}
+
+test "blood 0 order-independent DAG evaluation resolves forward references" {
+    let nodes = Vec.new<ExprNode>()
+    nodes.push(.Var("omega"))
+    nodes.push(.Var("radius_mm"))
+    nodes.push(.Mul(0u64, 1u64))
+    nodes.push(.IntLit(3000))
+    nodes.push(.IntLit(60))
+
+    let bindings = Vec.new<BindingDef>()
+    bindings.push(BindingDef { name: "tip_speed", root: 2u64 })
+    bindings.push(BindingDef { name: "omega", root: 3u64 })
+    bindings.push(BindingDef { name: "radius_mm", root: 4u64 })
+
+    let params = Vec.new<EvaluatedField>()
+    let fields = eval_dag_bindings(nodes, bindings, params, 1000u64)?
+    assert fields.len() == 3u64
+    assert fields[0].name == "tip_speed"
+    match fields[0].value {
+        .Int(v) => assert v == 180000
+        _ => assert false
+    }
+}
+
+test "blood 0 rejects cyclic bindings and runaway recursion depth limit" {
+    let nodes = Vec.new<ExprNode>()
+    nodes.push(.Var("b"))
+    nodes.push(.IntLit(1))
+    nodes.push(.Add(0u64, 1u64))
+    nodes.push(.Var("a"))
+    nodes.push(.Add(3u64, 1u64))
+
+    let bindings = Vec.new<BindingDef>()
+    bindings.push(BindingDef { name: "a", root: 2u64 })
+    bindings.push(BindingDef { name: "b", root: 4u64 })
+
+    let params = Vec.new<EvaluatedField>()
+    let cyclic = try eval_dag_bindings(nodes, bindings, params, 1000u64)
+    assert cyclic.is_err()
+
+    let runaway = try expand_recursive_chain(
+        "RunawayPump",
+        "pump",
+        "next",
+        3,
+        3000,
+        60,
+        250000,
+        5u64,
+        true,
+    )
+    assert runaway.is_err()
+}

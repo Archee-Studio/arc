@@ -1,0 +1,95 @@
+namespace arc_lsp_blood
+
+test "blood 0 content-length framing round-trip and errors" {
+    let payload = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"textDocument/hover\"}"
+    let wire = encode_frame(payload)
+    let f1 = decode_frame(wire)?
+    assert f1.payload == payload
+    assert f1.consumed == wire.len()
+
+    let with_extra = "Content-Type: application/vscode-jsonrpc; charset=utf-8\r\ncontent-length: 2\r\n\r\n{}${wire}"
+    let d1 = decode_frame(with_extra)?
+    assert d1.payload == "{}"
+    let rest = with_extra[d1.consumed..with_extra.len()]
+    let d2 = decode_frame(rest)?
+    assert d2.payload == payload
+
+    let bad_missing = try decode_frame("Content-Type: text/plain\r\n\r\n{}")
+    assert bad_missing.is_err()
+
+    let bad_dup = try decode_frame("Content-Length: 2\r\nContent-Length: 2\r\n\r\n{}")
+    assert bad_dup.is_err()
+
+    let bad_len = try decode_frame("Content-Length: abc\r\n\r\n{}")
+    assert bad_len.is_err()
+
+    let bad_short = try decode_frame("Content-Length: 10\r\n\r\n{}")
+    assert bad_short.is_err()
+
+    let bad_hdr = try decode_frame("Content-Length 2\r\n\r\n{}")
+    assert bad_hdr.is_err()
+}
+
+test "blood 0 line index maps offsets and clamps bounds" {
+    let doc = "arcl 0.1.0\npub part Inducer(\n    flow: MassFlow = 42 kg/s,\n)"
+    let li = LineIndex.build(doc)
+    assert li.line_count() == 4
+    let p0 = li.position_at(0)
+    assert p0.line == 0 && p0.col == 0
+    let p1 = li.position_at(11)
+    assert p1.line == 1 && p1.col == 0
+    let p2 = li.position_at(15)
+    assert p2.line == 1 && p2.col == 4
+    assert li.offset_at(Position.new(1, 4)) == 15
+    assert li.offset_at(Position.new(2, 4)) == 33
+    assert li.offset_at(Position.new(99, 99)) == doc.len()
+    let pend = li.position_at(9999)
+    assert pend.line == 3 && pend.col == 1
+}
+
+test "blood 0 doc store early cutoff ignores trivia and catches semantic edits" {
+    let base = "pub part Inducer(flow: MassFlow = 42 kg/s given \"cycle deck // rev 4\") { invariant flow > 0 kg/s }"
+    let spaced = "pub   part  Inducer(\n  flow: MassFlow = 42 kg/s given \"cycle deck // rev 4\"\n) {\n  invariant flow > 0 kg/s\n}"
+    let comment_changed = "pub part Inducer(flow: MassFlow = 42 kg/s given \"cycle deck // rev 5\") { invariant flow > 0 kg/s }"
+    let flow_changed = "pub part Inducer(flow: MassFlow = 45 kg/s given \"cycle deck // rev 4\") { invariant flow > 0 kg/s }"
+
+    let uri = "file:/turbopump.arcl"
+    let store = DocStore.new()
+    let u1 = store.open(uri, 1, base)
+    assert u1.semantic_changed
+    assert u1.prev_hash == .None
+    assert store.doc_count() == 1
+
+    let u2 = store.change(uri, 2, spaced)?
+    assert !u2.semantic_changed
+    assert u2.hash == u1.hash
+    assert u2.prev_hash == .Some(u1.hash)
+    assert store.offset_at(uri, Position.new(1, 2))? == 23
+
+    let u3 = store.change(uri, 3, comment_changed)?
+    assert u3.semantic_changed
+
+    let u4 = store.change(uri, 4, flow_changed)?
+    assert u4.semantic_changed
+
+    let stale = try store.change(uri, 2, base)
+    assert stale.is_err()
+
+    assert store.close(uri)
+    assert !store.close(uri)
+    assert store.doc_count() == 0
+
+    let missing = try store.change(uri, 5, base)
+    assert missing.is_err()
+}
+
+test "blood 0 handles flight controller pcb doc and line comment" {
+    let pcb_a = "pub part BuckRegulator28To5(v_in: Voltage = 28 V) { port bus_in: Rail(v_in, 0.8 A, 0.02 Ohm) }"
+    let pcb_b = "pub part BuckRegulator28To5(v_in: Voltage = 28 V) {\n  // 28V nominal bus\n  port bus_in: Rail(v_in, 0.8 A, 0.02 Ohm)\n}"
+    let store = DocStore.new()
+    let o = store.open("file:/flight_pcb.arcl", 1, pcb_a)
+    assert o.semantic_changed
+    let c = store.change("file:/flight_pcb.arcl", 2, pcb_b)?
+    assert !c.semantic_changed
+    assert c.line_count == 4
+}

@@ -1,0 +1,20 @@
+[package]
+name = "arc-paper-design"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-syntax = { package = "arc-paper-syntax", path = "../syntax" }
+arc-solid.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+blake3 = "1.8.5"
+sha2 = "0.11.3"
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "allow", check-cfg = [] }
+
+[lints.clippy]
+all = "allow"

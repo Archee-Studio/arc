@@ -1,0 +1,141 @@
+arcl 0.1.0
+
+use calc.fits.{ShaftFit}
+
+use housing.hardware.{HardwareChoices}
+
+use housing.layout.{HousingChoices}
+
+use std.mcad.bearings.bearing.{AngularContactCode, DeepGrooveCode, TaperedRollerCode}
+
+use std.paper.sheet.{Open}
+
+/// Drive and gear tooth choices; tooth counts and helix left at 0 are computed automatically.
+pub part GearChoices(motor_speed: AngularVelocity, belt_ratio: Ratio, worm_ratio: Ratio, worm_starts: Count, worm_module: Length, worm_q: Ratio, centre: Length, module: Length, pinion_teeth: Count = 0, gear_teeth: Count = 0, helix: Angle = 0 deg, width: Length, gear_hand: Text) {
+    about = "How the drive and the gears are built; pinion_teeth, gear_teeth and helix may stay empty, then they are computed"
+    invariant motor_speed > 0 rpm, "give motor_speed"
+    invariant belt_ratio > 0, "give belt_ratio"
+    invariant worm_ratio > 0, "give worm_ratio"
+    invariant worm_starts > 0, "give worm_starts"
+    invariant worm_module > 0 mm, "give worm_module"
+    invariant worm_q > 0, "give worm_q"
+    invariant centre > 0 mm, "give centre"
+    invariant module > 0 mm, "give module"
+    invariant width > 0 mm, "give width"
+    invariant gear_hand == "left" || gear_hand == "right", "choose gear_hand, left or right"
+}
+
+/// Share of power passed on by each stage; bearings counts one pair.
+pub part LossChoices(belt: Ratio, worm: Ratio, helical: Ratio, bearings: Ratio, coupling: Ratio) {
+    about = "Share of the power that each stage passes on; bearings counts one pair"
+    invariant belt > 0, "give belt loss factor"
+    invariant worm > 0, "give worm loss factor"
+    invariant helical > 0, "give helical loss factor"
+    invariant bearings > 0, "give bearings loss factor"
+    invariant coupling > 0, "give coupling loss factor"
+    invariant belt <= 1 && worm <= 1 && helical <= 1 && bearings <= 1 && coupling <= 1, "no stage passes on more power than it gets"
+}
+
+/// Shaft I dimensions and bearing choices; key_length left at 0 mm is computed automatically.
+pub part WormShaftChoices(end_d: Length, end_length: Length, sleeve_length: Length, seat_d: Length, step_d: Length, shoulder_d: Length, inset: Length, ring_length: Length, left_step: Length, left_shoulder: Length, right_shoulder: Length, right_step: Length, far_play: Length, tail: Length, fixed_bearing: TaperedRollerCode, fixed_code: Text, fixed_rating: Force, fixed_lean: Angle, far_bearing: DeepGrooveCode, far_code: Text, far_rating: Force, belt_pull: Force, key_length: Length = 0 mm, key_at: Length = -1 mm) {
+    about = "Shaft I: a pair of tapered bearings holds the driven end, a ball bearing floats at the far end; the key may stay empty"
+    invariant end_d > 0 mm, "give end_d"
+    invariant end_length > 0 mm, "give end_length"
+    invariant sleeve_length > 0 mm, "give sleeve_length"
+    invariant seat_d > 0 mm, "give seat_d"
+    invariant step_d > 0 mm, "give step_d"
+    invariant shoulder_d > 0 mm, "give shoulder_d"
+    invariant inset >= 0 mm, "give inset"
+    invariant ring_length > 0 mm, "give ring_length"
+    invariant left_step > 0 mm, "give left_step"
+    invariant left_shoulder > 0 mm, "give left_shoulder"
+    invariant right_shoulder > 0 mm, "give right_shoulder"
+    invariant right_step > 0 mm, "give right_step"
+    invariant far_play >= 0 mm, "give far_play"
+    invariant tail >= 0 mm, "give tail"
+    invariant fixed_code != "", "give fixed_code"
+    invariant fixed_rating > 0 kN, "give fixed_rating"
+    invariant fixed_lean > 0 deg, "give fixed_lean"
+    invariant far_code != "", "give far_code"
+    invariant far_rating > 0 kN, "give far_rating"
+    invariant belt_pull >= 0 N, "give belt_pull"
+    invariant end_d < seat_d && seat_d < step_d && step_d < shoulder_d, "the worm shaft must step up from its end to the shoulder: end_d, seat_d, step_d, shoulder_d"
+}
+
+/// Shaft II dimensions and bearing choices; key lengths left at 0 mm are computed automatically.
+pub part MiddleShaftChoices(seat_d: Length, gear_seat_d: Length, collar_d: Length, collar_length: Length, left_gap: Length, right_gap: Length, bearing: AngularContactCode, bearing_code: Text, bearing_rating: Force, bearing_static: Force, bearing_lean: Angle, key_width: Length = 0 mm, pinion_key: Length = 0 mm, pinion_key_at: Length = -1 mm, wheel_key: Length = 0 mm, wheel_key_at: Length = -1 mm) {
+    about = "Shaft II: a gap ring, the pinion, a collar, the worm wheel and a gap ring between two angular bearings; the keys may stay empty"
+    invariant seat_d > 0 mm, "give seat_d"
+    invariant gear_seat_d > 0 mm, "give gear_seat_d"
+    invariant collar_d > 0 mm, "give collar_d"
+    invariant collar_length > 0 mm, "give collar_length"
+    invariant left_gap > 0 mm, "give left_gap"
+    invariant right_gap > 0 mm, "give right_gap"
+    invariant bearing_code != "", "give bearing_code"
+    invariant bearing_rating > 0 kN, "give bearing_rating"
+    invariant bearing_static > 0 kN, "give bearing_static"
+    invariant bearing_lean > 0 deg, "give bearing_lean"
+    invariant seat_d < gear_seat_d && gear_seat_d < collar_d, "the middle shaft must step up from bearing to gear to collar: seat_d, gear_seat_d, collar_d"
+}
+
+/// Shaft III dimensions and bearing choices; key lengths left at 0 mm are computed automatically.
+pub part OutputShaftChoices(end_d: Length, end_length: Length, sleeve_length: Length, seat_d: Length, gear_seat_d: Length, hub_length: Length, left_gap: Length, right_gap: Length, tail: Length, bearing: AngularContactCode, bearing_code: Text, bearing_rating: Force, bearing_static: Force, bearing_lean: Angle, coupling_pull: Force, end_key: Length = 0 mm, end_key_at: Length = -1 mm, gear_key: Length = 0 mm, gear_key_at: Length = -1 mm) {
+    about = "Shaft III: a gap ring, the driven gear and a gap ring between two angular bearings, and the coupling end; the keys may stay empty"
+    invariant end_d > 0 mm, "give end_d"
+    invariant end_length > 0 mm, "give end_length"
+    invariant sleeve_length > 0 mm, "give sleeve_length"
+    invariant seat_d > 0 mm, "give seat_d"
+    invariant gear_seat_d > 0 mm, "give gear_seat_d"
+    invariant hub_length > 0 mm, "give hub_length"
+    invariant left_gap > 0 mm, "give left_gap"
+    invariant right_gap > 0 mm, "give right_gap"
+    invariant tail >= 0 mm, "give tail"
+    invariant bearing_code != "", "give bearing_code"
+    invariant bearing_rating > 0 kN, "give bearing_rating"
+    invariant bearing_static > 0 kN, "give bearing_static"
+    invariant bearing_lean > 0 deg, "give bearing_lean"
+    invariant coupling_pull >= 0 N, "give coupling_pull"
+    invariant end_d < seat_d && seat_d < gear_seat_d, "the output shaft must step up from its end to the gear: end_d, seat_d, gear_seat_d"
+}
+
+/// ISO shaft fits under bearings, hubs, and external coupling ends.
+pub part FitChoices(bearing: ShaftFit, hub: ShaftFit, end: ShaftFit) {
+    about = "Fits of the shafts: under the bearings, under the gears, and at the driven and driving ends"
+}
+
+/// Material designations for shafts, gears, keys, and built worm wheel parts.
+pub part MaterialChoices(worm_shaft: Text = "", shafts: Text = "", gears: Text = "", keys: Text = "", wheel_rim: Text = "", wheel_hub: Text = "") {
+    about = "Materials of the shafts and of what turns with them"
+    invariant worm_shaft != "", "give worm_shaft material"
+    invariant shafts != "", "give shafts material"
+    invariant gears != "", "give gears material"
+    invariant keys != "", "give keys material"
+    invariant wheel_rim != "", "give wheel_rim material"
+    invariant wheel_hub != "", "give wheel_hub material"
+}
+
+/// Orientation of the three shafts in the reducer housing.
+pub part LayoutChoices(worm_on_top: Bool = true, input_left: Bool = true, output_front: Bool = true, pinion_first: Bool = true) {
+    about = "Spatial arrangement of the three shafts supported by this housing"
+    invariant worm_on_top, "this housing supports worm_on_top = true only"
+    invariant input_left, "this housing supports input_left = true only"
+    invariant output_front, "this housing supports output_front = true only"
+    invariant pinion_first, "this housing supports pinion_first = true only"
+}
+
+/// Optional reported power and torque cell overrides for legacy sheet reproduction.
+pub part ReportedData(power_motor: Text = "", power_i: Text = "", power_ii: Text = "", power_iii: Text = "", power_out: Text = "", torque_motor: Text = "", torque_i: Text = "", torque_ii: Text = "", torque_iii: Text = "", torque_out: Text = "") {
+    about = "Optional reported table cells; empty strings fall back to computed values"
+}
+
+/// Drawing sheet size, scale, views, optional cutaway outlines, and optional reported table data.
+pub part SheetChoices(sheet: Text = "A0", scale: Ratio = 0.5, views: List<Text> = ["front", "left", "section"], open: List<Open> = [], reported: ReportedData = ReportedData()) {
+    about = "Drawing sheet layout and optional view cutaways or reported table values"
+    invariant sheet != "", "give sheet"
+    invariant scale > 0, "give scale"
+}
+
+/// Full set of designer choices, grouped by concern.
+pub part Choices(gears: GearChoices, losses: LossChoices, worm_shaft: WormShaftChoices, middle_shaft: MiddleShaftChoices, output_shaft: OutputShaftChoices, fits: FitChoices, materials: MaterialChoices, layout: LayoutChoices = LayoutChoices(), housing: HousingChoices = HousingChoices(), hardware: HardwareChoices = HardwareChoices(), sheet: SheetChoices = SheetChoices()) {
+    about = "Every choice of the designer, one group for each kind of part"
+}

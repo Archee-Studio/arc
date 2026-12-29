@@ -1,0 +1,103 @@
+arcl 0.1.0
+
+pub enum PortDirection {
+    Inlet,
+    Outlet,
+    Bidirectional,
+}
+
+pub enum FluidPhase {
+    Liquid,
+    Gas,
+    TwoPhase,
+    Supercritical,
+}
+
+pub type PositiveLength = Length where self > 0 m
+pub type PositiveArea = Area where self > 0 m2
+pub type PositivePressure = Pressure where self > 0 Pa
+/// Non-negative mass flow (>= 0) to allow zero-flow idle port defaults.
+pub type PositiveMassFlow = MassFlow where self >= 0 kg/s
+/// Non-negative voltage (>= 0) to allow unpowered idle rail defaults.
+pub type PositiveVoltage = Voltage where self >= 0 V
+/// Non-negative current (>= 0) to allow idle rail defaults.
+pub type PositiveCurrent = Current where self >= 0 A
+pub type PositiveResistance = Resistance where self > 0 Ohm
+pub type PositiveTemp = Temp where self > 0 K
+pub type UnitRatio = Ratio where self >= 0 && self <= 1
+
+pub port Rotational {
+    torque: Torque = 0 Nm,
+    omega: AngularVelocity = 0 rad/s,
+    shaft_dia: PositiveLength = 25 mm,
+    fit_class: Text = "H7/k6",
+    direction: PortDirection = .Bidirectional,
+}
+
+pub port Frame6Dof {
+    pos_x: Length = 0 m,
+    pos_y: Length = 0 m,
+    pos_z: Length = 0 m,
+    roll: Angle = 0 rad,
+    pitch: Angle = 0 rad,
+    yaw: Angle = 0 rad,
+    vel_linear: Velocity = 0 m/s,
+    vel_angular: AngularVelocity = 0 rad/s,
+    force: Force = 0 N,
+    moment: Torque = 0 Nm,
+    direction: PortDirection = .Bidirectional,
+}
+
+pub port AxialLoad {
+    force: Force = 0 N,
+    velocity: Velocity = 0 m/s,
+    displacement: Length = 0 m,
+    bending: Torque = 0 Nm,
+    section_area: PositiveArea = 1000 mm2,
+    direction: PortDirection = .Bidirectional,
+}
+
+pub port Duct {
+    pressure: PositivePressure = 101.325 kPa,
+    mass_flow: PositiveMassFlow = 0 kg/s,
+    temp: PositiveTemp = 293.15 K,
+    density: Density = 1.225 kg/m3,
+    bore_dia: PositiveLength = 50 mm,
+    phase: FluidPhase = .Gas,
+    direction: PortDirection = .Bidirectional,
+}
+
+pub port ThermalFace {
+    temp: PositiveTemp = 293.15 K,
+    heat_flux: HeatFlux = 0 W/m2,
+    heat_rate: Power = 0 W,
+    area: PositiveArea = 100 mm2,
+    emissivity: UnitRatio = 0.85,
+    direction: PortDirection = .Bidirectional,
+}
+
+pub port Rail {
+    voltage: PositiveVoltage = 0 V,
+    current: PositiveCurrent = 0 A,
+    impedance: Resistance = 50 Ohm,
+    ripple_pct: UnitRatio = 0.01,
+    direction: PortDirection = .Bidirectional,
+}
+
+pub port SignalBus {
+    voltage: PositiveVoltage = 3.3 V,
+    current: PositiveCurrent = 10 mA,
+    impedance: PositiveResistance = 120 Ohm,
+    bit_rate: Frequency = 1 MHz,
+    channels: Count = 1,
+    differential: Bool = false,
+    direction: PortDirection = .Bidirectional,
+}
+
+pub invariant compatible_pressure_rating(p_src: Pressure, p_dst: Pressure) {
+    p_src > 0 Pa && p_dst >= p_src
+}
+
+pub invariant compatible_voltage_rail(v_src: Voltage, v_dst: Voltage, tol: Ratio) {
+    tol >= 0 && tol <= 1 && v_src >= v_dst * (1 - tol) && v_src <= v_dst * (1 + tol)
+}

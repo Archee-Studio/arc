@@ -1,0 +1,183 @@
+{
+  "scopeName": "source.arc",
+  "patterns": [
+    { "include": "#doc-comments" },
+    { "include": "#comments" },
+    { "include": "#raw-string" },
+    { "include": "#string" },
+    { "include": "#header" },
+    { "include": "#use" },
+    { "include": "#declarations" },
+    { "include": "#constants" },
+    { "include": "#si-types" },
+    { "include": "#keywords" },
+    { "include": "#fit" },
+    { "include": "#anchor" },
+    { "include": "#numbers" },
+    { "include": "#operators" },
+    { "include": "#calls" },
+    { "include": "#types" }
+  ],
+  "repository": {
+    "doc-comments": {
+      "name": "comment.line.documentation.arcl",
+      "match": "//[/!].*$"
+    },
+    "comments": {
+      "name": "comment.line.double-slash.arcl",
+      "match": "//.*$"
+    },
+    "raw-string": {
+      "name": "string.quoted.other.raw.arcl",
+      "begin": "\\br\"",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.arcl" } },
+      "end": "\"",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.arcl" } }
+    },
+    "string": {
+      "name": "string.quoted.double.arcl",
+      "begin": "\"",
+      "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.arcl" } },
+      "end": "\"|(?=$)",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.arcl" } },
+      "patterns": [
+        { "name": "constant.character.escape.arcl", "match": "\\\\." },
+        { "name": "constant.character.escape.arcl", "match": "\\$\\$" },
+        {
+          "name": "meta.interpolation.arcl",
+          "begin": "\\$\\{",
+          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.arcl" } },
+          "end": "\\}|(?=\"|$)",
+          "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.arcl" } },
+          "patterns": [
+            { "include": "#constants" },
+            { "include": "#numbers" },
+            { "include": "#operators" }
+          ]
+        },
+        {
+          "name": "variable.other.interpolation.arcl",
+          "match": "\\$[A-Za-z_][A-Za-z0-9_]*"
+        }
+      ]
+    },
+    "header": {
+      "match": "^\\s*(arcl)\\s+(\\d+\\.\\d+\\.\\d+)\\b",
+      "captures": {
+        "1": { "name": "keyword.other.arcl" },
+        "2": { "name": "constant.numeric.arcl" }
+      }
+    },
+    "use": {
+      "match": "^\\s*(use)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)",
+      "captures": {
+        "1": { "name": "keyword.other.arcl" },
+        "2": { "name": "entity.name.namespace.arcl" }
+      }
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(pub)\\s+(part|fn|enum|trait|layer|type|unit|port|spec|invariant|prop|test)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.modifier.arcl" },
+            "2": { "name": "keyword.declaration.arcl" },
+            "3": { "name": "entity.name.type.arcl" }
+          }
+        },
+        {
+          "match": "\\b(part|enum|trait|layer|type|unit|port|spec)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.arcl" },
+            "2": { "name": "entity.name.type.arcl" }
+          }
+        },
+        {
+          "match": "\\b(fn|invariant|prop|test)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "keyword.declaration.arcl" },
+            "2": { "name": "entity.name.function.arcl" }
+          }
+        },
+        {
+          "match": "\\b(for)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(in)\\b",
+          "captures": {
+            "1": { "name": "keyword.control.arcl" },
+            "2": { "name": "variable.parameter.arcl" },
+            "3": { "name": "keyword.operator.word.arcl" }
+          }
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        { "name": "constant.language.boolean.arcl", "match": "\\b(true|false)\\b" },
+        { "name": "constant.language.math.arcl", "match": "\\b(pi)\\b" },
+        { "name": "variable.language.self.arcl", "match": "\\b(self)\\b" }
+      ]
+    },
+    "si-types": {
+      "name": "support.type.si8.arcl",
+      "match": "\\b(Length|Mass|Time|Current|Temperature|Temp|Amount|Luminous|Angle|Area|Volume|Density|Velocity|Speed|Acceleration|Accel|AngularVelocity|AngVel|Inertia|Viscosity|DynViscosity|SpecificHeat|Frequency|Force|Torque|Energy|Pressure|Stress|Power|MassFlow|HeatFlux|HeatTransferCoeff|ThermalConductivity|Charge|Voltage|Resistance|Impedance|Conductance|Capacitance|Inductance|MagneticFlux|MagneticFluxDensity|SolidAngle|FractureToughness|SecondMomentArea|Scalar|Dimensionless|Ratio)\\b"
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.arcl", "match": "\\b(if|else|match|for|case|where|forall|exists)\\b" },
+        { "name": "keyword.operator.word.arcl", "match": "\\b(as|in|on|per|given|measured|assumed)\\b" },
+        { "name": "storage.modifier.arcl", "match": "\\b(pub)\\b" },
+        {
+          "name": "keyword.other.arcl",
+          "match": "\\b(arcl|use|package|workspace|part|port|fn|type|enum|trait|layer|let|unit|invariant|prop|spec|test|solve|eq|rel|connect|join|cut|requires|ensures|needs|provide|minimize|maximize)\\b"
+        }
+      ]
+    },
+    "fit": {
+      "match": "(@)\\s*([A-Za-z]{1,2}(?:1[0-8]|[0-9])(?:/[A-Za-z]{1,2}(?:1[0-8]|[0-9]))?)\\b",
+      "captures": {
+        "1": { "name": "keyword.operator.arcl" },
+        "2": { "name": "constant.other.fit.arcl" }
+      }
+    },
+    "anchor": {
+      "name": "variable.other.anchor.arcl",
+      "match": "@[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*"
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "match": "(\\+)(\\d[\\d_]*(?:\\.\\d+)?)(/)(\\-)(\\d[\\d_]*(?:\\.\\d+)?)",
+          "captures": {
+            "1": { "name": "keyword.operator.arcl" },
+            "2": { "name": "constant.numeric.arcl" },
+            "3": { "name": "punctuation.separator.arcl" },
+            "4": { "name": "keyword.operator.arcl" },
+            "5": { "name": "constant.numeric.arcl" }
+          }
+        },
+        {
+          "match": "\\b(\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d[\\d_]*)?)\\s*((?:[fpnumcdhkMGTµμ]?(?:m|g|s|A|K|mol|cd|rad|sr|Hz|N|Pa|bar|J|W|C|V|F|Ohm|ohm|Ω|S|Wb|T|H|L|l)|kg|t|min|hr|h|day|dK|dC|dF|degC|degF|°C|°F|Δ°C|Δ°F|deg|rev|rpm|Nm|atm|psi|in|ft|lbm|lbf)(?:\\^-?[1-6])?(?:[/*](?:[fpnumcdhkMGTµμ]?(?:m|g|s|A|K|mol|cd|rad|sr|Hz|N|Pa|bar|J|W|C|V|F|Ohm|ohm|Ω|S|Wb|T|H|L|l)|kg|t|min|hr|h|day|dK|dC|dF|degC|degF|°C|°F|Δ°C|Δ°F|deg|rev|rpm|Nm|atm|psi|in|ft|lbm|lbf)(?:\\^-?[1-6])?)*)(?![A-Za-z0-9_])",
+          "captures": {
+            "1": { "name": "constant.numeric.arcl" },
+            "2": { "name": "keyword.other.unit.arcl" }
+          }
+        },
+        {
+          "name": "constant.numeric.arcl",
+          "match": "\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d[\\d_]*)?\\b"
+        }
+      ]
+    },
+    "operators": {
+      "name": "keyword.operator.arcl",
+      "match": "\\.\\.=|\\.\\.|\\+-|±|\\|>|->|=>|<=|>=|==|!=|&&|\\|\\||[@<>+\\-*/^%!=|]"
+    },
+    "calls": {
+      "name": "support.function.arcl",
+      "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()"
+    },
+    "types": {
+      "name": "entity.name.type.arcl",
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+    }
+  }
+}

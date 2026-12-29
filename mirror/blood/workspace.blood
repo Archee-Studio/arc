@@ -1,0 +1,10 @@
+Workspace {
+    members: [
+        "sys/*"
+        "kernel/*"
+        "compiler/*"
+        "pkg/*"
+        "sdk/*"
+        "tools/*"
+    ]
+}

@@ -1,0 +1,68 @@
+namespace arc_emit_blood
+
+@derive(Copy, Eq, Show)
+pub enum ViewKind {
+    Ir,
+    Doc,
+    Bom,
+    Wasm,
+    Draw2d,
+    Model3d,
+    Cam,
+    Pcb,
+    Robot,
+}
+
+pub fn ViewKind.dir_name(k: ViewKind) -> str {
+    match k {
+        .Ir => "ir"
+        .Doc => "doc"
+        .Bom => "bom"
+        .Wasm => "wasm"
+        .Draw2d => "2d"
+        .Model3d => "3d"
+        .Cam => "cam"
+        .Pcb => "pcb"
+        .Robot => "robot"
+    }
+}
+
+pub struct ArtifactEntry {
+    pub rel_path: str,
+    pub byte_len: u64,
+    pub digest: u64,
+}
+
+pub struct ArtifactManifest {
+    pub entries: Vec<ArtifactEntry>,
+    pub manifest_digest: u64,
+    pub total_bytes: u64,
+}
+
+pub struct BomEntry {
+    pub body_digest: u64,
+    pub package: str,
+    pub instance_name: str,
+}
+
+pub struct BomLine {
+    pub body_digest: u64,
+    pub representative_name: str,
+    pub qty: u64,
+    pub packages: Vec<str>,
+}
+
+pub struct SolvedParam {
+    pub name: str,
+    pub value: f64,
+}
+
+@derive(Show)
+pub enum EmitError {
+    EmptyArtifactPath,
+    UnsafeArtifactPath { path: str },
+    DuplicateArtifactPath { path: str },
+    NonFiniteParam { name: str },
+    DuplicateParamName { name: str },
+    EmptyParamName,
+}

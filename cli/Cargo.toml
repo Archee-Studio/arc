@@ -1,0 +1,44 @@
+[package]
+name = "arc-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "arc"
+path = "src/main.rs"
+
+[dependencies]
+arc-air.workspace = true
+arc-api.workspace = true
+arc-cam.workspace = true
+arc-check.workspace = true
+arc-paper.workspace = true
+arc-session.workspace = true
+arc-ecad.workspace = true
+arc-emit.workspace = true
+arc-eval.workspace = true
+arc-geom.workspace = true
+arc-link.workspace = true
+arc-lint.workspace = true
+arc-lsp.workspace = true
+arc-mcad.workspace = true
+arc-mcp.workspace = true
+arc-mesh.workspace = true
+arc-playground = { path = "../pkg/playground", version = "0.1.0" }
+arc-resolve.workspace = true
+arc-prove.workspace = true
+arc-provenance.workspace = true
+arc-robotics.workspace = true
+arc-sim.workspace = true
+arc-solve.workspace = true
+arc-syntax.workspace = true
+arc-sys-fs.workspace = true
+arc-sys-io.workspace = true
+arc-units.workspace = true
+blake3.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,266 @@
+namespace arc_solve_blood
+
+@derive(Copy, Eq, Show)
+pub enum RenardSeries {
+    R5,
+    R10,
+    R20,
+}
+
+@derive(Copy, Show)
+pub struct StackupContribSpec {
+    pub nominal: f64,
+    pub tol_plus: f64,
+    pub tol_minus: f64,
+    pub sensitivity: f64,
+    pub sigma_level: f64,
+}
+
+@derive(Show)
+pub struct StackupAnalysis {
+    pub mean: f64,
+    pub wc_half: f64,
+    pub wc_min: f64,
+    pub wc_max: f64,
+    pub wc_pass: bool,
+    pub rss_half: f64,
+    pub rss_sigma: f64,
+    pub rss_min: f64,
+    pub rss_max: f64,
+    pub rss_pass: bool,
+    pub cp: f64,
+    pub cpk: f64,
+}
+
+pub fn stackup_worst_case_half(tols: Vec<f64>) -> f64 fails { SolveError } {
+    let total = 0.0
+    for i in 0..tols.len() {
+        if !std.f64.is_finite(tols[i]) {
+            fail .NonFinite
+        }
+        total = total + std.f64.abs(tols[i])
+    }
+    total
+}
+
+pub fn stackup_rss_half(tols: Vec<f64>) -> f64 fails { SolveError } {
+    let sq_sum = 0.0
+    for i in 0..tols.len() {
+        if !std.f64.is_finite(tols[i]) {
+            fail .NonFinite
+        }
+        let t = tols[i]
+        sq_sum = sq_sum + t * t
+    }
+    std.f64.sqrt(sq_sum)
+}
+
+pub fn stackup_cp(target_min: f64, target_max: f64, sigma: f64) -> f64 fails { SolveError } {
+    if !std.f64.is_finite(target_min) || !std.f64.is_finite(target_max) || target_min > target_max {
+        fail .InvalidInterval
+    }
+    if !std.f64.is_finite(sigma) || sigma <= 0.0 {
+        fail .DomainError
+    }
+    (target_max - target_min) / (6.0 * sigma)
+}
+
+pub fn stackup_cpk(target_min: f64, target_max: f64, mean: f64, sigma: f64) -> f64 fails { SolveError } {
+    if !std.f64.is_finite(target_min) || !std.f64.is_finite(target_max) || target_min > target_max {
+        fail .InvalidInterval
+    }
+    if !std.f64.is_finite(mean) || !std.f64.is_finite(sigma) || sigma <= 0.0 {
+        fail .DomainError
+    }
+    let cpu = (target_max - mean) / (3.0 * sigma)
+    let cpl = (mean - target_min) / (3.0 * sigma)
+    std.f64.min(cpu, cpl)
+}
+
+pub fn analyze_stackup_summary(
+    target_min: f64,
+    target_max: f64,
+    contribs: Vec<StackupContribSpec>,
+) -> StackupAnalysis fails { SolveError } {
+    if !std.f64.is_finite(target_min) || !std.f64.is_finite(target_max) || target_min > target_max {
+        fail .InvalidInterval
+    }
+    let mean = 0.0
+    let wc_min = 0.0
+    let wc_max = 0.0
+    let var_sum = 0.0
+    let half_sq_sum = 0.0
+
+    for i in 0..contribs.len() {
+        let c = contribs[i]
+        if !std.f64.is_finite(c.nominal)
+            || !std.f64.is_finite(c.tol_plus)
+            || !std.f64.is_finite(c.tol_minus)
+            || !std.f64.is_finite(c.sensitivity)
+            || !std.f64.is_finite(c.sigma_level)
+        {
+            fail .NonFinite
+        }
+        if c.tol_plus < 0.0 || c.tol_minus < 0.0 || c.sigma_level <= 0.0 {
+            fail .DomainError
+        }
+        let half = 0.5 * (c.tol_plus + c.tol_minus)
+        let center = c.nominal + 0.5 * (c.tol_plus - c.tol_minus)
+        let scaled_half = std.f64.abs(c.sensitivity) * half
+        let sigma_i = scaled_half / c.sigma_level
+        mean = mean + c.sensitivity * center
+        var_sum = var_sum + sigma_i * sigma_i
+        half_sq_sum = half_sq_sum + scaled_half * scaled_half
+        let lo_raw = c.nominal - c.tol_minus
+        let hi_raw = c.nominal + c.tol_plus
+        if c.sensitivity >= 0.0 {
+            wc_min = wc_min + c.sensitivity * lo_raw
+            wc_max = wc_max + c.sensitivity * hi_raw
+        } else {
+            wc_min = wc_min + c.sensitivity * hi_raw
+            wc_max = wc_max + c.sensitivity * lo_raw
+        }
+    }
+
+    let wc_half = 0.5 * (wc_max - wc_min)
+    let rss_sigma = std.f64.sqrt(var_sum)
+    let rss_half = std.f64.sqrt(half_sq_sum)
+    let rss_min = mean - 3.0 * rss_sigma
+    let rss_max = mean + 3.0 * rss_sigma
+    let wc_pass = wc_min >= target_min && wc_max <= target_max
+    let rss_pass = rss_min >= target_min && rss_max <= target_max
+    let cp = if rss_sigma > 0.0 { stackup_cp(target_min, target_max, rss_sigma)? } else if wc_pass { 1e300 } else { 0.0 }
+    let cpk = if rss_sigma > 0.0 { stackup_cpk(target_min, target_max, mean, rss_sigma)? } else if wc_pass { 1e300 } else { 0.0 }
+
+    StackupAnalysis {
+        mean,
+        wc_half,
+        wc_min,
+        wc_max,
+        wc_pass,
+        rss_half,
+        rss_sigma,
+        rss_min,
+        rss_max,
+        rss_pass,
+        cp,
+        cpk,
+    }
+}
+
+pub fn renard_series_steps(series: RenardSeries) -> u64 {
+    match series {
+        .R5 => 5u64
+        .R10 => 10u64
+        .R20 => 20u64
+    }
+}
+
+priv fn renard_r5_mantissa(idx: u64) -> f64 {
+    if idx == 0u64 { 1.0 }
+    else if idx == 1u64 { 1.6 }
+    else if idx == 2u64 { 2.5 }
+    else if idx == 3u64 { 4.0 }
+    else { 6.3 }
+}
+
+priv fn renard_r10_mantissa(idx: u64) -> f64 {
+    if idx == 0u64 { 1.0 }
+    else if idx == 1u64 { 1.25 }
+    else if idx == 2u64 { 1.6 }
+    else if idx == 3u64 { 2.0 }
+    else if idx == 4u64 { 2.5 }
+    else if idx == 5u64 { 3.15 }
+    else if idx == 6u64 { 4.0 }
+    else if idx == 7u64 { 5.0 }
+    else if idx == 8u64 { 6.3 }
+    else { 8.0 }
+}
+
+priv fn renard_r20_mantissa(idx: u64) -> f64 {
+    if idx == 0u64 { 1.0 }
+    else if idx == 1u64 { 1.12 }
+    else if idx == 2u64 { 1.25 }
+    else if idx == 3u64 { 1.4 }
+    else if idx == 4u64 { 1.6 }
+    else if idx == 5u64 { 1.8 }
+    else if idx == 6u64 { 2.0 }
+    else if idx == 7u64 { 2.24 }
+    else if idx == 8u64 { 2.5 }
+    else if idx == 9u64 { 2.8 }
+    else if idx == 10u64 { 3.15 }
+    else if idx == 11u64 { 3.55 }
+    else if idx == 12u64 { 4.0 }
+    else if idx == 13u64 { 4.5 }
+    else if idx == 14u64 { 5.0 }
+    else if idx == 15u64 { 5.6 }
+    else if idx == 16u64 { 6.3 }
+    else if idx == 17u64 { 7.1 }
+    else if idx == 18u64 { 8.0 }
+    else { 9.0 }
+}
+
+priv fn renard_mantissa(series: RenardSeries, idx: u64) -> f64 {
+    match series {
+        .R5 => renard_r5_mantissa(idx)
+        .R10 => renard_r10_mantissa(idx)
+        .R20 => renard_r20_mantissa(idx)
+    }
+}
+
+priv fn normalize_decade(value: f64) -> (f64, f64) {
+    let m: f64 = value
+    let scale: f64 = 1.0
+    while m >= 10.0 {
+        m = m / 10.0
+        scale = scale * 10.0
+    }
+    while m < 1.0 {
+        m = m * 10.0
+        scale = scale / 10.0
+    }
+    (m, scale)
+}
+
+pub fn snap_renard(value: f64, series: RenardSeries) -> f64 fails { SolveError } {
+    if !std.f64.is_finite(value) || value <= 0.0 {
+        fail .DomainError
+    }
+    let norm = normalize_decade(value)
+    let m = norm.0
+    let scale = norm.1
+    let log_m = std.f64.ln(m)
+    let steps = renard_series_steps(series)
+    let best = 1.0
+    let best_err = std.f64.abs(log_m)
+    for i in 1u64..steps {
+        let cand = renard_mantissa(series, i)
+        let err = std.f64.abs(log_m - std.f64.ln(cand))
+        if err < best_err {
+            best_err = err
+            best = cand
+        }
+    }
+    let err_ten = std.f64.abs(log_m - std.f64.ln(10.0))
+    if err_ten < best_err {
+        best = 10.0
+    }
+    best * scale
+}
+
+pub fn snap_renard_up(value: f64, series: RenardSeries) -> f64 fails { SolveError } {
+    if !std.f64.is_finite(value) || value <= 0.0 {
+        fail .DomainError
+    }
+    let norm = normalize_decade(value)
+    let m = norm.0
+    let scale = norm.1
+    let steps = renard_series_steps(series)
+    for i in 0u64..steps {
+        let cand = renard_mantissa(series, i)
+        if cand + 1e-12 >= m {
+            return cand * scale
+        }
+    }
+    10.0 * scale
+}

@@ -1,0 +1,80 @@
+namespace arc_prove_blood
+
+priv fn build_turbopump_margin_nodes() -> Vec<FlatNode> {
+    let nodes = Vec.new<FlatNode>()
+    nodes.push(FlatNode { op: .Var, lhs: 0, rhs: 0, val: 0.0 })
+    nodes.push(FlatNode { op: .Var, lhs: 1, rhs: 0, val: 0.0 })
+    nodes.push(FlatNode { op: .Mul, lhs: 0, rhs: 1, val: 0.0 })
+    nodes.push(FlatNode { op: .Pow2, lhs: 2, rhs: 0, val: 0.0 })
+    nodes.push(FlatNode { op: .Const, lhs: 0, rhs: 0, val: 8190.0 })
+    nodes.push(FlatNode { op: .Mul, lhs: 4, rhs: 3, val: 0.0 })
+    nodes.push(FlatNode { op: .Const, lhs: 0, rhs: 0, val: 1.03e9 })
+    nodes.push(FlatNode { op: .Div, lhs: 6, rhs: 5, val: 0.0 })
+    nodes.push(FlatNode { op: .Const, lhs: 0, rhs: 0, val: 1.5 })
+    nodes.push(FlatNode { op: .Ge, lhs: 7, rhs: 8, val: 0.0 })
+    nodes
+}
+
+priv fn make_box(a: Interval, b: Interval) -> Vec<Interval> {
+    let box_bounds = Vec.new<Interval>()
+    box_bounds.push(a)
+    box_bounds.push(b)
+    box_bounds
+}
+
+test "blood 0 proves turbopump tip-speed burst margin" {
+    let nodes = build_turbopump_margin_nodes()
+    let safe_box = make_box(
+        Interval { lo: 2000.0, hi: 2200.0 },
+        Interval { lo: 0.115, hi: 0.120 },
+    )
+    let cfg = ProofConfig { max_boxes: 4096, max_depth: 24, min_width: 1.0e-12 }
+    let outcome = prove_bound(nodes, safe_box, cfg)
+    match outcome {
+        .Proved { boxes_checked, min_margin_lo } => {
+            assert boxes_checked >= 1
+            assert min_margin_lo >= 0.0
+        }
+        _ => assert false
+    }
+}
+
+test "blood 0 finds counterexample for overspeed turbopump rotor" {
+    let nodes = build_turbopump_margin_nodes()
+    let overspeed = make_box(
+        Interval { lo: 2200.0, hi: 2900.0 },
+        Interval { lo: 0.115, hi: 0.125 },
+    )
+    let cfg = ProofConfig { max_boxes: 4096, max_depth: 24, min_width: 1.0e-12 }
+    let outcome = prove_bound(nodes, overspeed, cfg)
+    match outcome {
+        .Counterexample { point, boxes_checked } => {
+            assert point.len() == 2
+            assert boxes_checked >= 1
+        }
+        _ => assert false
+    }
+}
+
+test "blood 0 returns unknown when box budget is exhausted" {
+    let nodes = build_turbopump_margin_nodes()
+    let borderline = make_box(
+        Interval { lo: 2000.0, hi: 2700.0 },
+        Interval { lo: 0.105, hi: 0.125 },
+    )
+    let tiny = ProofConfig { max_boxes: 1, max_depth: 16, min_width: 1.0e-12 }
+    let outcome = prove_bound(nodes, borderline, tiny)
+    match outcome {
+        .Unknown { reason, boxes_checked } => {
+            assert boxes_checked == 1
+            match reason {
+                .BoxBudgetExhausted { explored, pending } => {
+                    assert explored == 1
+                    assert pending >= 1
+                }
+                _ => assert false
+            }
+        }
+        _ => assert false
+    }
+}

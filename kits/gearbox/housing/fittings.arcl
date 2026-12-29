@@ -1,0 +1,198 @@
+arcl 0.1.0
+
+use std.mcad.fasteners.hole.{hole}
+
+use std.mcad.shape.{block, cylinder, extrude, hex, revolve, tube}
+
+use std.paper.sheet.{Cad, Thread}
+
+pub part InspectionGasket(opening_w: Length = 100 mm, opening_h: Length = 120 mm, margin_x: Length = 18 mm, margin_y: Length = 15 mm, thick: Length = 1.5 mm, corner_r: Length = 6 mm, bolt_hole_d: Length = 9 mm, bolt_edge_x: Length = 8 mm, bolt_edge_y: Length = 11.5 mm) {
+    name = "Inspection cover gasket"
+    material = "Rubber"
+    let total_len = opening_w + 2 * margin_x
+    let total_h = opening_h + 2 * margin_y
+    let opening_cut_depth = 2 * thick + 1 mm
+    let hole_depth = 2 * thick
+    invariant opening_w > 0 mm && opening_h > 0 mm && thick > 0 mm, "inspection_gasket_positive"
+    invariant margin_x > 0 mm && margin_y > 0 mm && corner_r >= 0 mm, "inspection_gasket_margins"
+    invariant corner_r <= total_len / 2 && corner_r <= total_h / 2, "inspection_gasket_corner_r"
+    invariant bolt_hole_d > 0 mm && bolt_edge_x > bolt_hole_d / 2 && bolt_edge_x < margin_x, "inspection_gasket_bolt_x"
+    invariant bolt_edge_y > bolt_hole_d / 2 && bolt_edge_y < margin_y, "inspection_gasket_bolt_y"
+    body = block(length: total_len, width: thick, height: total_h, round: corner_r, corners: ["left top", "left bottom", "right top", "right bottom"])
+    opening = cut(block(length: opening_w, width: opening_cut_depth, height: opening_h))
+    holes = hole(d: bolt_hole_d, depth: hole_depth)
+    join opening in body.back {
+        centred = true
+    }
+    join holes in body.back {
+        left = [bolt_edge_x, total_len - bolt_edge_x]
+        bottom = [bolt_edge_y, total_h - bolt_edge_y]
+    }
+}
+
+pub part InspectionCover(opening_w: Length = 100 mm, opening_h: Length = 120 mm, margin_x: Length = 18 mm, margin_y: Length = 15 mm, thick: Length = 5.7 mm, corner_r: Length = 6 mm, bolt_hole_d: Length = 9 mm, bolt_edge_x: Length = 8 mm, bolt_edge_y: Length = 11.5 mm) {
+    name = "Inspection cover"
+    material = "Steel CT3"
+    let total_len = opening_w + 2 * margin_x
+    let total_h = opening_h + 2 * margin_y
+    let hole_depth = thick + 2.3 mm
+    invariant opening_w > 0 mm && opening_h > 0 mm && thick > 0 mm, "inspection_cover_positive"
+    invariant margin_x > 0 mm && margin_y > 0 mm && corner_r >= 0 mm, "inspection_cover_margins"
+    invariant corner_r <= total_len / 2 && corner_r <= total_h / 2, "inspection_cover_corner_r"
+    invariant bolt_hole_d > 0 mm && bolt_edge_x > bolt_hole_d / 2 && bolt_edge_x < margin_x, "inspection_cover_bolt_x"
+    invariant bolt_edge_y > bolt_hole_d / 2 && bolt_edge_y < margin_y, "inspection_cover_bolt_y"
+    body = block(length: total_len, width: thick, height: total_h, round: corner_r, corners: ["left top", "left bottom", "right top", "right bottom"])
+    holes = hole(d: bolt_hole_d, depth: hole_depth)
+    join holes in body.back {
+        left = [bolt_edge_x, total_len - bolt_edge_x]
+        bottom = [bolt_edge_y, total_h - bolt_edge_y]
+    }
+}
+
+pub part BreatherGasket(thread_d: Length = 27 mm per "ARC REDUCER-1:2026#breather-plug", od: Length = 38.3 mm per "ARC REDUCER-1:2026#breather-plug", thick: Length = 1.0 mm per "ARC REDUCER-1:2026#breather-plug") {
+    name = "Breather gasket"
+    material = "Rubber"
+    invariant thread_d > 0 mm && thick > 0 mm per "ARC REDUCER-1:2026#breather-plug", "breather_gasket_positive"
+    invariant od > thread_d per "ARC REDUCER-1:2026#breather-plug", "breather_gasket_od"
+    body = tube(d: od, bore: thread_d, length: thick)
+}
+
+pub part BreatherBody(thread_d: Length = 27 mm per "ARC REDUCER-1:2026#breather-plug", pitch: Length = 2 mm per "ARC REDUCER-1:2026#breather-plug", stem_len: Length = 14.5 mm per "ARC REDUCER-1:2026#breather-plug", collar_d: Length = 36.3 mm per "ARC REDUCER-1:2026#breather-plug", collar_len: Length = 5.6 mm per "ARC REDUCER-1:2026#breather-plug", neck_d: Length = 25.0 mm per "ARC REDUCER-1:2026#breather-plug", neck_len: Length = 13.0 mm per "ARC REDUCER-1:2026#breather-plug", bore_d: Length = 15.3 mm per "ARC REDUCER-1:2026#breather-plug") {
+    name = "Breather body"
+    material = "Steel CT3"
+    let stem_chamfer = 0.75 * pitch
+    let relief_d = thread_d - 1.5 * pitch
+    let relief_len = 1 mm
+    let baffle_d = neck_d * 0.88
+    let baffle_len = 1.5 mm
+    let bore_len = stem_len + relief_len + collar_len + neck_len per "ARC REDUCER-1:2026#breather-plug"
+    invariant thread_d > 0 mm && pitch > 0 mm && bore_d > 0 mm per "ARC REDUCER-1:2026#breather-plug", "breather_body_positive"
+    invariant stem_len > 0 mm && collar_len > 0 mm && neck_len > 0 mm per "ARC REDUCER-1:2026#breather-plug", "breather_body_lengths"
+    invariant collar_d > thread_d && relief_d > bore_d && neck_d > bore_d && baffle_d > bore_d per "ARC REDUCER-1:2026#breather-plug", "breather_body_clearances"
+    stem = cylinder(d: thread_d, length: stem_len, start_chamfer: stem_chamfer, cad: Cad { thread: Thread { size: "M${thread_d / (1 mm)}", pitch: pitch } })
+    relief = cylinder(d: relief_d, length: relief_len)
+    collar = cylinder(d: collar_d, length: collar_len, end_chamfer: 0.5 mm)
+    neck = cylinder(d: neck_d, length: neck_len, end_chamfer: 0.4 mm)
+    baffle_plate = cylinder(d: baffle_d, length: baffle_len, end_chamfer: 0.3 mm)
+    bore = cut(cylinder(d: bore_d, length: bore_len))
+    join stem, relief, collar, neck, baffle_plate
+    join bore in stem.start {
+        centred = true
+    }
+}
+
+pub part BreatherCap(collar_d: Length = 36.3 mm per "ARC REDUCER-1:2026#breather-plug", head_len: Length = 6.0 mm per "ARC REDUCER-1:2026#breather-plug", skirt_d: Length = 32.3 mm per "ARC REDUCER-1:2026#breather-plug", skirt_bore: Length = 25.1 mm per "ARC REDUCER-1:2026#breather-plug", skirt_len: Length = 15.5 mm per "ARC REDUCER-1:2026#breather-plug", vent_d: Length = 3.0 mm per "ARC REDUCER-1:2026#breather-plug") {
+    name = "Breather cap"
+    material = "Steel CT3"
+    let baffle_d = 10.0 mm
+    let baffle_len = 1.5 mm
+    let vent_len = skirt_d + 1.7 mm
+    let vent_at = 2.0 mm
+    invariant collar_d > 0 mm && head_len > 0 mm && skirt_len > 0 mm && vent_d > 0 mm per "ARC REDUCER-1:2026#breather-plug", "breather_cap_positive"
+    invariant skirt_d > skirt_bore && collar_d >= skirt_d && skirt_bore > baffle_d per "ARC REDUCER-1:2026#breather-plug", "breather_cap_clearances"
+    invariant vent_at > vent_d / 2 && vent_at + vent_d / 2 < skirt_len per "ARC REDUCER-1:2026#breather-plug", "breather_cap_vent_pos"
+    head = cylinder(d: collar_d, length: head_len, end_chamfer: 0.8 mm, cad: Cad { knurl: "diamond" })
+    skirt = tube(d: skirt_d, bore: skirt_bore, length: skirt_len)
+    baffle = cylinder(d: baffle_d, length: baffle_len, end_chamfer: 0.5 mm)
+    vent_holes = cut(cylinder(d: vent_d, length: vent_len))
+    join skirt, baffle on head.start {
+        centred = true
+    }
+    join vent_holes in skirt.side {
+        at = vent_at
+        around = [45, 135] deg
+    }
+}
+
+pub part BreatherPlug(thread_d: Length = 27 mm per "ARC REDUCER-1:2026#breather-plug", pitch: Length = 2 mm per "ARC REDUCER-1:2026#breather-plug", lift: Length = 18.0 mm per "ARC REDUCER-1:2026#breather-plug", stem_len: Length = 14.5 mm per "ARC REDUCER-1:2026#breather-plug", collar_d: Length = 36.3 mm per "ARC REDUCER-1:2026#breather-plug", collar_len: Length = 5.6 mm per "ARC REDUCER-1:2026#breather-plug", neck_d: Length = 25.0 mm per "ARC REDUCER-1:2026#breather-plug", neck_len: Length = 13.0 mm per "ARC REDUCER-1:2026#breather-plug", bore_d: Length = 15.3 mm per "ARC REDUCER-1:2026#breather-plug", head_len: Length = 6.0 mm per "ARC REDUCER-1:2026#breather-plug", skirt_d: Length = 32.3 mm per "ARC REDUCER-1:2026#breather-plug", skirt_bore: Length = 25.1 mm per "ARC REDUCER-1:2026#breather-plug", skirt_len: Length = 15.5 mm per "ARC REDUCER-1:2026#breather-plug", vent_d: Length = 3.0 mm per "ARC REDUCER-1:2026#breather-plug") {
+    name = "Breather"
+    material = "Steel CT3"
+    let cap_lift = lift
+    invariant cap_lift > 0 mm per "ARC REDUCER-1:2026#breather-plug", "breather_plug_lift"
+    invariant skirt_bore > neck_d per "ARC REDUCER-1:2026#breather-plug", "breather_plug_skirt_clear"
+    lower = BreatherBody(thread_d: thread_d, pitch: pitch, stem_len: stem_len, collar_d: collar_d, collar_len: collar_len, neck_d: neck_d, neck_len: neck_len, bore_d: bore_d)
+    cap = BreatherCap(collar_d: collar_d, head_len: head_len, skirt_d: skirt_d, skirt_bore: skirt_bore, skirt_len: skirt_len, vent_d: vent_d)
+    join cap.head on lower.collar.end {
+        centred = true
+        lift = cap_lift
+    }
+}
+
+pub part OilScraper(length: Length = 12.6 mm, width: Length = 6.5 mm, height: Length = 10 mm) {
+    name = "Oil scraper"
+    material = "Rubber"
+    bends = true
+    invariant length > 0 mm && width > 0 mm && height > 0 mm, "oil_scraper_positive"
+    body = block(length: length, width: width, height: height)
+}
+
+pub part DrainPlug(thread_d: Length = 20 mm per "ARC REDUCER-1:2026#drain-plug", pitch: Length = 1.5 mm per "ARC REDUCER-1:2026#drain-plug", thread_len: Length = 14.1 mm per "ARC REDUCER-1:2026#drain-plug", flange_d: Length = 30 mm per "ARC REDUCER-1:2026#drain-plug", flange_len: Length = 4.4 mm per "ARC REDUCER-1:2026#drain-plug", hex_af: Length = 21 mm per "ARC REDUCER-1:2026#drain-plug", head_len: Length = 9 mm per "ARC REDUCER-1:2026#drain-plug") {
+    name = "Drain plug"
+    material = "Steel CT3"
+    cad = Cad { whole: true }
+    let start_chamfer = pitch
+    let undercut_d = thread_d - 2.5 mm
+    let undercut_len = 2.5 mm
+    invariant thread_d > 0 mm && pitch > 0 mm && thread_len > 0 mm per "ARC REDUCER-1:2026#drain-plug", "drain_plug_positive"
+    invariant flange_d > thread_d && flange_len > 0 mm && hex_af > 0 mm && head_len > 0 mm per "ARC REDUCER-1:2026#drain-plug", "drain_plug_proportions"
+    invariant undercut_d > 0 mm && undercut_d < thread_d per "ARC REDUCER-1:2026#drain-plug", "drain_plug_undercut"
+    invariant flange_d >= hex_af per "ARC REDUCER-1:2026#drain-plug", "drain_plug_flange_covers_hex"
+    body = cylinder(d: thread_d, length: thread_len, view: "right", start_chamfer: start_chamfer, cad: Cad { thread: Thread { size: "M${thread_d / (1 mm)}", pitch: pitch } })
+    undercut = cylinder(d: undercut_d, length: undercut_len, view: "right")
+    flange = cylinder(d: flange_d, length: flange_len, view: "right")
+    head = extrude(view: "right", length: head_len, outline: hex(hex_af), cad: Cad { hex: hex_af })
+    join body, undercut, flange, head
+}
+
+pub part DrainGasket(thread_d: Length = 20 mm per "ARC REDUCER-1:2026#drain-plug", od: Length = 30 mm per "ARC REDUCER-1:2026#drain-plug", thick: Length = 2.6 mm per "ARC REDUCER-1:2026#drain-plug") {
+    name = "Drain plug gasket"
+    material = "Rubber"
+    invariant thread_d > 0 mm && thick > 0 mm per "ARC REDUCER-1:2026#drain-plug", "drain_gasket_positive"
+    invariant od > thread_d per "ARC REDUCER-1:2026#drain-plug", "drain_gasket_od"
+    body = tube(d: od, bore: thread_d, length: thick, view: "right")
+}
+
+pub fn dipstick_stem_len(tip_len: Length, gauge_len: Length, top_len: Length) -> Length { tip_len + gauge_len + top_len }
+
+pub part Dipstick(thread_d: Length = 12 mm per "ARC REDUCER-1:2026#oil-dipstick", pitch: Length = 1.5 mm per "ARC REDUCER-1:2026#oil-dipstick", stem_d: Length = 6 mm per "ARC REDUCER-1:2026#oil-dipstick", tip_len: Length = 15.6 mm per "ARC REDUCER-1:2026#oil-dipstick", gauge_len: Length = 22.5 mm per "ARC REDUCER-1:2026#oil-dipstick", top_len: Length = 74.8 mm per "ARC REDUCER-1:2026#oil-dipstick", neck_len: Length = 11.0 mm per "ARC REDUCER-1:2026#oil-dipstick", washer_d: Length = 18 mm per "ARC REDUCER-1:2026#oil-dipstick", washer_t: Length = 1.2 mm per "ARC REDUCER-1:2026#oil-dipstick", knob_d: Length = 18 mm per "ARC REDUCER-1:2026#oil-dipstick", knob_len: Length = 6 mm per "ARC REDUCER-1:2026#oil-dipstick") {
+    name = "Oil dipstick"
+    material = "Steel CT3"
+    cad = Cad { whole: true }
+    let tip_chamfer = 0.25 * stem_d
+    let collar_len = thread_d
+    let collar_r_end = knob_d / 2 - 0.5 mm
+    let collar_r_neck = thread_d / 2
+    let collar_r_base = knob_d / 2 - 1.0 mm
+    let knob_start_ch = 0.075 * knob_len
+    let knob_end_ch = 0.15 * knob_len
+    invariant tip_len > 0 mm && gauge_len > 0 mm && top_len > 0 mm per "ARC REDUCER-1:2026#oil-dipstick", "dipstick_stem_lengths"
+    invariant dipstick_stem_len(tip_len, gauge_len, top_len) > gauge_len per "ARC REDUCER-1:2026#oil-dipstick", "dipstick_total_stem"
+    invariant stem_d > 0 mm && thread_d > stem_d && neck_len > 0 mm per "ARC REDUCER-1:2026#oil-dipstick", "dipstick_neck"
+    invariant washer_d > thread_d && washer_t > 0 mm && knob_d > thread_d && knob_len > 0 mm per "ARC REDUCER-1:2026#oil-dipstick", "dipstick_head"
+    invariant collar_len > 7.0 mm && collar_r_base > collar_r_neck && collar_r_end > collar_r_neck per "ARC REDUCER-1:2026#oil-dipstick", "dipstick_collar"
+    stem_tip = cylinder(d: stem_d, length: tip_len, view: "top", start_chamfer: tip_chamfer)
+    stem_gauge = cylinder(d: stem_d, length: gauge_len, view: "top", cad: Cad { knurl: "diamond" })
+    stem_top = cylinder(d: stem_d, length: top_len, view: "top")
+    neck = cylinder(d: thread_d, length: neck_len, view: "top", cad: Cad { thread: Thread { size: "M${thread_d / (1 mm)}", pitch: pitch } })
+    seal_washer = tube(d: washer_d, bore: thread_d, length: washer_t, view: "top")
+    collar = revolve(view: "top", outline: [[0 mm, 0 mm], [collar_len, 0 mm], [collar_len, collar_r_end], [collar_len - 2.0 mm, collar_r_neck, 3 mm], [5.0 mm, collar_r_neck, 3 mm], [3.0 mm, collar_r_base], [0 mm, collar_r_base]])
+    knob = cylinder(d: knob_d, length: knob_len, view: "top", start_chamfer: knob_start_ch, end_chamfer: knob_end_ch, cad: Cad { knurl: "diamond" })
+    join stem_gauge on stem_tip.end {
+        centred = true
+    }
+    join stem_top on stem_gauge.end {
+        centred = true
+    }
+    join neck on stem_top.end {
+        centred = true
+    }
+    join seal_washer on neck.end {
+        centred = true
+    }
+    join collar on seal_washer.end {
+        centred = true
+    }
+    join knob on collar.end {
+        centred = true
+    }
+}

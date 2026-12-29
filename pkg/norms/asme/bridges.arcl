@@ -1,0 +1,119 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+use std.core.norm.StandardBridge
+
+pub enum BridgeDirection {
+    AsmeToIso
+    IsoToAsme
+}
+
+pub enum RobotSafetyPart {
+    Part1Robot
+    Part2System
+}
+
+pub enum GearRatingMethod {
+    Bending
+    ContactPitting
+}
+
+pub enum GearDeltaFlag {
+    GeometryFactorDelta
+    DynamicFactorDelta
+    LoadDistributionDelta
+    MaterialSNDelta
+}
+
+pub layer ansi_ria_r15_06_2012: NormStandard {
+    body = "ANSI/RIA"
+    code = "R15.06"
+    edition = "2012"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer agma_2001_d04_2004: NormStandard {
+    body = "AGMA"
+    code = "2001-D04"
+    edition = "2004"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer AsmeY145ToIso1101: StandardBridge {
+    source_standard = "ASME Y14.5-2018"
+    target_standard = "ISO 1101:2017 / ISO 8015:2011"
+    rule_id = "ASME-Rule1-Envelope-vs-ISO8015-Independency"
+    lossless = false
+    fn bridge_note(feature: Text) -> Text { "lossy: ASME Rule #1 imposes envelope perfect form at MMC and defaults to RFS; ISO 8015 defaults to independency unless (E) is emitted" }
+}
+
+pub layer AnsiRiaR1506ToIso10218: StandardBridge {
+    source_standard = "ANSI/RIA R15.06:2012"
+    target_standard = "ISO 10218-1:2011 / ISO 10218-2:2011"
+    rule_id = "R1506-Harmonized-ISO10218"
+    lossless = true
+    fn bridge_note(feature: Text) -> Text { "lossless: ANSI/RIA R15.06-2012 Parts 1 and 2 are nationally adopted from ISO 10218-1 and ISO 10218-2" }
+}
+
+pub layer AsmeB41ToIso286: StandardBridge {
+    source_standard = "ASME B4.1:1967-R2020"
+    target_standard = "ISO 286-2:2010"
+    rule_id = "B41-Inch-Bands-vs-ISO286-Metric"
+    lossless = false
+    fn bridge_note(feature: Text) -> Text { "lossy: inch preferred fit bands RC/LC/LT/LN/FN do not align identically with metric ISO 286-2 IT grades or nominal steps" }
+}
+
+pub layer Agma2001ToIso6336: StandardBridge {
+    source_standard = "AGMA 2001-D04:2004"
+    target_standard = "ISO 6336-1:2019"
+    rule_id = "AGMA-J-I-Kv-vs-ISO-YF-KH-Kv"
+    lossless = false
+    fn bridge_note(feature: Text) -> Text { "lossy: AGMA geometry factors (J, I), dynamic factor Kv, and allowable S-N curves differ structurally from ISO 6336 factors" }
+}
+
+pub fn y145_to_iso8015_modifier_tag(has_rule1_envelope: Bool, has_independency_i: Bool) -> Text { if has_independency_i { "ISO8015-Default" } else if has_rule1_envelope { "Rule#1->(E)" } else { "Verify-Envelope" } }
+
+pub fn y145_to_iso1101_is_lossless(has_explicit_i: Bool) -> Bool { has_explicit_i }
+
+pub fn r1506_equivalent_iso_clause(safety_part: RobotSafetyPart) -> Text { match safety_part {
+    .Part1Robot => "ISO 10218-1:2011"
+    .Part2System => "ISO 10218-2:2011"
+} }
+
+pub fn r1506_stopping_distance_margin(max_stopping_distance: Length, minimum_safe_distance: Length) -> Length requires max_stopping_distance >= 0 m, "stopping distance must be non-negative" requires minimum_safe_distance >= 0 m, "minimum safe distance must be non-negative" { minimum_safe_distance - max_stopping_distance }
+
+pub fn b41_inch_to_iso_nominal_mm(nominal_in: Ratio) -> Length requires nominal_in > 0, "nominal inch diameter must be positive" ensures result > 0 mm { nominal_in * 25.4 mm }
+
+pub fn b41_to_iso286_approx_fit_label(fit_code: Text) -> Text { if fit_code == "RC4" { "H8/f7" } else if fit_code == "RC2" { "H7/g6" } else if fit_code == "LC1" { "H7/h6" } else if fit_code == "LT3" { "H7/k6" } else if fit_code == "LN2" { "H7/p6" } else if fit_code == "FN2" { "H7/s6" } else { "Unmapped" } }
+
+pub fn agma_dynamic_factor_kv(pitch_line_velocity: Velocity, quality_qv: Ratio) -> Ratio requires pitch_line_velocity >= 0 m/s, "pitch line velocity must be non-negative" requires quality_qv >= 6 && quality_qv <= 12, "AGMA transmission accuracy number Qv in [6, 12]" ensures result >= 1.0 {
+    let b = 0.25 * (12 - quality_qv) ^ (2 / 3)
+    let a = 50 + 56 * (1 - b)
+    let v_mps = pitch_line_velocity / (1 m/s)
+    ((a + sqrt(200 * v_mps)) / a) ^ b
+}
+
+pub fn agma_to_iso6336_kv_delta(agma_kv: Ratio, iso_kv: Ratio) -> Ratio requires agma_kv >= 1.0, "AGMA dynamic factor must be at least 1.0" requires iso_kv >= 1.0, "ISO dynamic factor must be at least 1.0" { agma_kv - iso_kv }
+
+pub fn agma_geometry_factor_note(method: GearRatingMethod) -> Text { match method {
+    .Bending => "AGMA J-factor vs ISO 6336 YF*YS*Ybeta"
+    .ContactPitting => "AGMA I-factor vs ISO 6336 ZH*ZE*Zepsilon*Zbeta"
+} }
+
+pub invariant bridge_y145_iso_envelope_explicit(has_rule1: Bool, has_i: Bool) per "ASME Y14.5-2018#5.8.1" { has_rule1 || has_i }
+
+pub invariant bridge_r1506_iso10218_harmonized(max_stopping_distance: Length, minimum_safe_distance: Length) per "ANSI/RIA R15.06:2012#5.1" { r1506_stopping_distance_margin(max_stopping_distance, minimum_safe_distance) >= 0 m }
+
+pub invariant bridge_b41_iso286_mm_positive(nominal_in: Ratio) per "ASME B4.1:1967-R2020#Table-1" { b41_inch_to_iso_nominal_mm(nominal_in) > 0 mm }
+
+pub invariant bridge_agma_kv_ge_unity(pitch_line_velocity: Velocity, quality_qv: Ratio) per agma_2001_d04_2004.clause("10") { agma_dynamic_factor_kv(pitch_line_velocity, quality_qv) >= 1.0 }
+
+pub prop bridge_r1506_margin_non_negative(stop_d: Length in 0.1 m..1.0 m, extra: Length in 0 m..2.0 m) per "ANSI/RIA R15.06:2012#5.1" { r1506_stopping_distance_margin(stop_d, stop_d + extra) >= 0 m }
+
+pub spec AsmeIsoBridgeSpec per "ANSI/RIA R15.06:2012#5.1" {
+    per ansi_ria_r15_06_2012.clause("5.1")
+    invariant stop_margin >= 0 m per "ANSI/RIA R15.06:2012#5.1", "robot protective stop distance margin"
+    invariant agma_kv >= 1.0 per agma_2001_d04_2004.clause("10"), "AGMA dynamic factor lower bound"
+    invariant nominal_mm > 0 mm per "ASME B4.1:1967-R2020#Table-1", "positive metric equivalent nominal"
+}

@@ -1,0 +1,162 @@
+arcl 0.1.0
+
+use std.env.code.{NormStandard, SafetyCode}
+
+pub enum QcvnLiftingDuty {
+    LightDuty
+    MediumDuty
+    HeavyDuty
+    PersonnelLift
+}
+
+pub enum QcvnElecProtectionClass {
+    ClassI
+    ClassII
+    ClassIII
+}
+
+pub enum QcvnEmcEnvironment {
+    Residential
+    Industrial
+}
+
+pub enum QcvnGuardApertureBand {
+    FingerSlot
+    HandOpening
+    ArmOpening
+}
+
+pub layer qcvn_01_2008_bldtbxh: NormStandard {
+    body = "QCVN"
+    code = "01"
+    edition = "2008-BLDTBXH"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer qcvn_04_2009_bkhcn: NormStandard {
+    body = "QCVN"
+    code = "04"
+    edition = "2009-BKHCN"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer qcvn_09_2019_bkhcn: NormStandard {
+    body = "QCVN"
+    code = "09"
+    edition = "2019-BKHCN"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer qcvn_24_2016_byt: NormStandard {
+    body = "QCVN"
+    code = "24"
+    edition = "2016-BYT"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer qcvn_27_2016_byt: NormStandard {
+    body = "QCVN"
+    code = "27"
+    edition = "2016-BYT"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer Qcvn01PressureVessel: SafetyCode {
+    code_id = "QCVN 01:2008-BLDTBXH"
+    yield_factor = 1.5
+    burst_factor = 2.4
+    proof_factor = 1.25
+    fatigue_cycles = 1000000
+    fn margin_ok(stress: Stress, allowable: Stress) -> Bool { stress > 0 Pa && allowable >= stress * yield_factor }
+}
+
+pub layer Qcvn01LiftingGear: SafetyCode {
+    code_id = "QCVN 01:2008-BLDTBXH"
+    yield_factor = 2.0
+    burst_factor = 5.0
+    proof_factor = 1.25
+    fatigue_cycles = 1000000
+    fn margin_ok(stress: Stress, allowable: Stress) -> Bool { stress > 0 Pa && allowable >= stress * yield_factor }
+}
+
+pub fn qcvn_01_hydro_test_pressure(design_p: Pressure, hydro_factor: Ratio) -> Pressure requires design_p > 0 Pa, "design pressure must be positive" requires hydro_factor >= 1.25, "QCVN 01 minimum hydrostatic test factor 1.25" ensures result >= design_p * 1.25 { design_p * hydro_factor }
+
+pub fn qcvn_01_wire_rope_sf_min(duty: QcvnLiftingDuty) -> Ratio ensures result >= 5.0 { match duty {
+    .LightDuty => 5.0
+    .MediumDuty => 5.5
+    .HeavyDuty => 6.0
+    .PersonnelLift => 10.0
+} }
+
+pub fn qcvn_01_wire_rope_allowable_load(min_breaking_load: Force, duty: QcvnLiftingDuty) -> Force requires min_breaking_load > 0 N, "wire rope breaking load must be positive" ensures result > 0 N { min_breaking_load / qcvn_01_wire_rope_sf_min(duty) }
+
+pub fn qcvn_01_static_load_test_factor() -> Ratio ensures result == 1.25 { 1.25 }
+
+pub fn qcvn_01_dynamic_load_test_factor() -> Ratio ensures result == 1.1 { 1.1 }
+
+pub fn qcvn_04_min_insulation_resistance(cls: QcvnElecProtectionClass) -> Resistance ensures result >= 1 MOhm { match cls {
+    .ClassI => 2 MOhm
+    .ClassII => 7 MOhm
+    .ClassIII => 1 MOhm
+} }
+
+pub fn qcvn_04_max_leakage_current(cls: QcvnElecProtectionClass) -> Current ensures result <= 0.75 mA { match cls {
+    .ClassI => 0.75 mA
+    .ClassII => 0.25 mA
+    .ClassIII => 0.5 mA
+} }
+
+pub fn qcvn_04_max_earth_bond_resistance() -> Resistance ensures result == 0.1 Ohm { 0.1 Ohm }
+
+pub fn qcvn_09_emc_margin_db(env: QcvnEmcEnvironment) -> Ratio ensures result >= 3.0 { match env {
+    .Residential => 6.0
+    .Industrial => 3.0
+} }
+
+pub fn qcvn_09_emc_max_emission_db(limit_db: Ratio, env: QcvnEmcEnvironment) -> Ratio requires limit_db > 6.0, "emission limit must exceed compliance margin" ensures result < limit_db { limit_db - qcvn_09_emc_margin_db(env) }
+
+pub fn qcvn_noise_limit_dba(shift_hours: Time) -> Ratio requires shift_hours > 0 hr, "shift duration must be positive" ensures result >= 82.0 && result <= 94.0 { if shift_hours <= 1 hr { 94.0 } else if shift_hours <= 2 hr { 91.0 } else if shift_hours <= 4 hr { 88.0 } else if shift_hours <= 8 hr { 85.0 } else { 82.0 } }
+
+pub fn qcvn_vibration_hand_arm_limit() -> Accel ensures result == 5.0 m/s^2 { 5.0 m/s^2 }
+
+pub fn qcvn_vibration_whole_body_limit() -> Accel ensures result == 1.15 m/s^2 { 1.15 m/s^2 }
+
+pub fn qcvn_guard_min_safety_distance(band: QcvnGuardApertureBand) -> Length ensures result >= 120 mm { match band {
+    .FingerSlot => 120 mm
+    .HandOpening => 230 mm
+    .ArmOpening => 850 mm
+} }
+
+pub invariant qcvn_01_hydro_factor_cap(factor: Ratio) per "QCVN 01:2008-BLDTBXH#4.3" { factor >= 1.25 }
+
+pub invariant qcvn_01_wire_rope_sf_cap(sf: Ratio) per "QCVN 01:2008-BLDTBXH#6.2" { sf >= 5.0 }
+
+pub invariant qcvn_04_insulation_ok(r_ins: Resistance, cls: QcvnElecProtectionClass) per "QCVN 04:2009-BKHCN#2.1" { r_ins >= qcvn_04_min_insulation_resistance(cls) }
+
+pub invariant qcvn_04_leakage_ok(i_leak: Current, cls: QcvnElecProtectionClass) per "QCVN 04:2009-BKHCN#2.2" { i_leak >= 0 mA && i_leak <= qcvn_04_max_leakage_current(cls) }
+
+pub invariant qcvn_04_earth_bond_ok(r_earth: Resistance) per "QCVN 04:2009-BKHCN#2.3" { r_earth >= 0 Ohm && r_earth <= 0.1 Ohm }
+
+pub invariant qcvn_09_emc_margin_ok(measured_db: Ratio, limit_db: Ratio, env: QcvnEmcEnvironment) per "QCVN 09:2019-BKHCN#2.2" { measured_db <= qcvn_09_emc_max_emission_db(limit_db, env) }
+
+pub invariant qcvn_noise_cap_ok(level_dba: Ratio, shift_hours: Time) per "QCVN 24:2016-BYT#2.1" { level_dba <= qcvn_noise_limit_dba(shift_hours) }
+
+pub invariant qcvn_vibration_hand_arm_ok(a_rms: Accel) per "QCVN 27:2016-BYT#2.1" { a_rms >= 0 m/s^2 && a_rms <= 5.0 m/s^2 }
+
+pub invariant qcvn_vibration_whole_body_ok(a_rms: Accel) per "QCVN 27:2016-BYT#2.2" { a_rms >= 0 m/s^2 && a_rms <= 1.15 m/s^2 }
+
+pub invariant qcvn_guard_clearance_ok(distance: Length, band: QcvnGuardApertureBand) per "TCVN 6720:2000#4.2" { distance >= qcvn_guard_min_safety_distance(band) }
+
+pub prop qcvn_01_hydro_exceeds_design(design_p: Pressure in 100 kPa..5 MPa, factor: Ratio in 1.25..2.0) per "QCVN 01:2008-BLDTBXH#4.3" { qcvn_01_hydro_test_pressure(design_p, factor) >= design_p * 1.25 }
+
+pub prop qcvn_01_wire_rope_load_bounded(mbl: Force in 10 kN..500 kN) per "QCVN 01:2008-BLDTBXH#6.2" { qcvn_01_wire_rope_allowable_load(mbl, .LightDuty) * 5.0 == mbl }
+
+pub spec QcvnMandatorySafetySpec per "QCVN 01:2008-BLDTBXH#4.3" {
+    per qcvn_01_2008_bldtbxh.clause("4.3")
+    invariant hydro_factor >= 1.25 per "QCVN 01:2008-BLDTBXH#4.3", "hydrostatic proof test factor"
+    invariant wire_rope_sf >= 5.0 per "QCVN 01:2008-BLDTBXH#6.2", "minimum wire rope safety factor"
+    invariant earth_bond_ohm <= 0.1 Ohm per "QCVN 04:2009-BKHCN#2.3", "protective earth continuity limit"
+    invariant emc_margin_db >= 3.0 per "QCVN 09:2019-BKHCN#2.2", "industrial EMC compliance margin"
+    invariant noise_dba <= 85.0 per "QCVN 24:2016-BYT#2.1", "8-hour occupational noise limit"
+    invariant guard_dist >= 120 mm per "TCVN 6720:2000#4.2", "minimum machinery guard reach distance"
+}

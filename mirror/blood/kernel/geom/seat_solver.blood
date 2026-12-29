@@ -1,0 +1,53 @@
+namespace arc_geom_blood
+
+@derive(Copy, Show)
+pub struct SeatSpanCheck {
+    pub required_m: f64,
+    pub actual_m: f64,
+    pub tol_m: f64,
+}
+
+pub fn seat_span_delta_m(check: SeatSpanCheck) -> f64 {
+    check.actual_m - check.required_m
+}
+
+pub fn seat_span_ok(check: SeatSpanCheck) -> bool {
+    if !std.f64.is_finite(check.required_m)
+        || !std.f64.is_finite(check.actual_m)
+        || !std.f64.is_finite(check.tol_m)
+    {
+        return false
+    }
+    if check.tol_m < 0.0 {
+        return false
+    }
+    std.f64.abs(seat_span_delta_m(check)) <= check.tol_m
+}
+
+pub fn datum_span_covers(available_m: f64, span_m: f64, allowance_m: f64) -> bool {
+    if !std.f64.is_finite(available_m)
+        || !std.f64.is_finite(span_m)
+        || !std.f64.is_finite(allowance_m)
+    {
+        return false
+    }
+    if available_m <= 0.0 || span_m <= 0.0 || allowance_m < 0.0 {
+        return false
+    }
+    available_m >= span_m + allowance_m
+}
+
+pub fn propagate_symmetric_seat_shift(
+    nominal_width_m: f64,
+    new_width_m: f64,
+    nominal_pos_m: f64,
+) -> f64 {
+    let half_delta = 0.5 * (new_width_m - nominal_width_m)
+    if nominal_pos_m > 0.0 {
+        nominal_pos_m + half_delta
+    } else if nominal_pos_m < 0.0 {
+        nominal_pos_m - half_delta
+    } else {
+        0.0
+    }
+}

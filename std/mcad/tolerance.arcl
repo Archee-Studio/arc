@@ -1,0 +1,37 @@
+arcl 0.1.0
+
+/// Bilateral linear tolerance band around a nominal dimension.
+pub part ToleranceBand(nominal: Length, plus: Length = 0.1 mm, minus: Length = 0.1 mm) {
+    invariant plus >= 0 mm, "upper deviation must be non-negative"
+    invariant minus >= 0 mm, "lower deviation must be non-negative"
+    upper = nominal + plus
+    lower = nominal - minus
+    span = plus + minus
+    invariant upper >= nominal && lower <= nominal && span >= 0 mm, "tolerance bounds bracket nominal with non-negative span"
+}
+
+/// Worst-case minimum clearance margin from nominal gap and summed half-tolerances.
+pub fn worst_case_margin(nominal_gap: Length, total_half_tol: Length) -> Length requires total_half_tol >= 0 mm, "total half-tolerance must be non-negative" { nominal_gap - total_half_tol }
+
+/// Root-sum-square (RSS) half-band combining two independent tolerance half-bands.
+pub fn rss_half_band_2(t1: Length, t2: Length) -> Length requires t1 >= 0 mm && t2 >= 0 mm, "component tolerances must be non-negative" ensures result >= 0 mm { sqrt(t1 ^ 2 + t2 ^ 2) }
+
+/// Root-sum-square (RSS) half-band combining three independent tolerance half-bands.
+pub fn rss_half_band_3(t1: Length, t2: Length, t3: Length) -> Length requires t1 >= 0 mm && t2 >= 0 mm && t3 >= 0 mm, "component tolerances must be non-negative" ensures result >= 0 mm { sqrt(t1 ^ 2 + t2 ^ 2 + t3 ^ 2) }
+
+/// Minimum diametral or linear clearance between hole lower limit and shaft upper limit.
+pub fn min_clearance(hole_min: Length, shaft_max: Length) -> Length requires hole_min > 0 mm && shaft_max > 0 mm, "hole and shaft dimensions must be positive" { hole_min - shaft_max }
+
+/// Maximum diametral or linear clearance between hole upper limit and shaft lower limit.
+pub fn max_clearance(hole_max: Length, shaft_min: Length) -> Length requires hole_max > 0 mm && shaft_min > 0 mm, "hole and shaft dimensions must be positive" { hole_max - shaft_min }
+
+test "tolerance band and stackup helpers" {
+    let band = ToleranceBand(nominal: 20 mm, plus: 0.25 mm, minus: 0.125 mm)
+    invariant abs(band.upper - 20.25 mm) < 1 nm && abs(band.lower - 19.875 mm) < 1 nm, "bilateral limits match"
+    invariant abs(band.span - 0.375 mm) < 1 nm, "tolerance span equals plus plus minus"
+    invariant abs(worst_case_margin(1.0 mm, 0.25 mm) - 0.75 mm) < 1 nm, "worst-case margin exact"
+    invariant abs(rss_half_band_2(3 mm, 4 mm) - 5 mm) < 1 nm, "2-term RSS half-band matches 3-4-5 triangle"
+    invariant abs(rss_half_band_3(2 mm, 3 mm, 6 mm) - 7 mm) < 1 nm, "3-term RSS half-band matches 2-3-6-7 quadruple"
+    invariant abs(min_clearance(20.0 mm, 19.95 mm) - 0.05 mm) < 1 nm, "minimum clearance matches"
+    invariant abs(max_clearance(20.02 mm, 19.93 mm) - 0.09 mm) < 1 nm, "maximum clearance matches"
+}

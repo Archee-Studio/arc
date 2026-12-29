@@ -1,0 +1,377 @@
+namespace arc_ecad_blood
+
+@derive(Copy, Eq, Show)
+pub enum LayerClass {
+    Internal,
+    ExternalUncoated,
+    ExternalConformal,
+}
+
+@derive(Copy, Eq, Show)
+pub enum ViolationKind {
+    Clearance,
+    TraceWidth,
+    CurrentCapacity,
+    AnnularRing,
+    EdgeKeepout,
+    DiffPairSkew,
+    UnroutedNet,
+}
+
+@derive(Copy, Show)
+pub enum PcbError {
+    NonPositiveValue,
+    NonFiniteValue,
+    InvalidVoltage,
+    InvalidLayerThickness,
+    InvalidDrillDiameter,
+}
+
+@derive(Copy, Show)
+pub struct Point2D {
+    pub x_mm: f64,
+    pub y_mm: f64,
+}
+
+@derive(Copy, Show)
+pub struct RectOutline {
+    pub min_x_mm: f64,
+    pub min_y_mm: f64,
+    pub max_x_mm: f64,
+    pub max_y_mm: f64,
+}
+
+@derive(Show)
+pub struct TraceSeg {
+    pub net: str,
+    pub layer: str,
+    pub start: Point2D,
+    pub end: Point2D,
+    pub width_mm: f64,
+}
+
+@derive(Show)
+pub struct ViaSpec {
+    pub net: str,
+    pub pos: Point2D,
+    pub pad_dia_mm: f64,
+    pub drill_mm: f64,
+}
+
+@derive(Show)
+pub struct DiffPairSpec {
+    pub name: str,
+    pub len_pos_mm: f64,
+    pub len_neg_mm: f64,
+    pub max_skew_mm: f64,
+}
+
+@derive(Show)
+pub struct DrcFinding {
+    pub kind: ViolationKind,
+    pub net: str,
+    pub measured_mm: f64,
+    pub required_mm: f64,
+}
+
+pub fn pcb_f64_is_finite(x: f64) -> bool {
+    x == x && (x - x) == 0.0
+}
+
+priv fn pcb_f64_abs(x: f64) -> f64 {
+    if x < 0.0 { -x } else { x }
+}
+
+priv fn f64_min(a: f64, b: f64) -> f64 {
+    if a <= b { a } else { b }
+}
+
+priv fn f64_max(a: f64, b: f64) -> f64 {
+    if a >= b { a } else { b }
+}
+
+pub fn copper_oz_to_um(oz: f64) -> f64 fails { PcbError } {
+    if !pcb_f64_is_finite(oz) { fail .NonFiniteValue }
+    if oz <= 0.0 { fail .NonPositiveValue }
+    oz * 34.798
+}
+
+pub fn copper_oz_to_mils(oz: f64) -> f64 fails { PcbError } {
+    if !pcb_f64_is_finite(oz) { fail .NonFiniteValue }
+    if oz <= 0.0 { fail .NonPositiveValue }
+    oz * 1.37
+}
+
+pub fn ipc2221_trace_area_sq_mils(
+    current_a: f64,
+    temp_rise_c: f64,
+    is_internal: bool,
+) -> f64 fails { PcbError } {
+    if !pcb_f64_is_finite(current_a) || !pcb_f64_is_finite(temp_rise_c) {
+        fail .NonFiniteValue
+    }
+    if current_a < 0.0 || temp_rise_c <= 0.0 {
+        fail .NonPositiveValue
+    }
+    if current_a == 0.0 {
+        return 0.0
+    }
+    let k = if is_internal { 0.024 } else { 0.048 }
+    let b = 0.44
+    let c = 0.725
+    let denom = k * std.f64.pow(temp_rise_c, b)
+    std.f64.pow(current_a / denom, 1.0 / c)
+}
+
+pub fn ipc2221_min_trace_width_mm(
+    current_a: f64,
+    copper_oz: f64,
+    temp_rise_c: f64,
+    is_internal: bool,
+) -> f64 fails { PcbError } {
+    let area_sq_mils = ipc2221_trace_area_sq_mils(current_a, temp_rise_c, is_internal)?
+    let thickness_mils = copper_oz_to_mils(copper_oz)?
+    let width_mils = area_sq_mils / thickness_mils
+    width_mils * 0.0254
+}
+
+pub fn ipc2221_min_clearance_mm(v_peak: f64, layer_cls: LayerClass) -> f64 fails { PcbError } {
+    if !pcb_f64_is_finite(v_peak) { fail .NonFiniteValue }
+    if v_peak < 0.0 { fail .InvalidVoltage }
+    match layer_cls {
+        .Internal => {
+            if v_peak <= 30.0 { 0.05 }
+            else if v_peak <= 100.0 { 0.10 }
+            else if v_peak <= 300.0 { 0.20 }
+            else if v_peak <= 500.0 { 0.25 }
+            else { 0.25 + 0.0025 * (v_peak - 500.0) }
+        }
+        .ExternalUncoated => {
+            if v_peak <= 30.0 { 0.10 }
+            else if v_peak <= 150.0 { 0.60 }
+            else if v_peak <= 300.0 { 1.25 }
+            else if v_peak <= 500.0 { 2.50 }
+            else { 2.50 + 0.005 * (v_peak - 500.0) }
+        }
+        .ExternalConformal => {
+            if v_peak <= 30.0 { 0.05 }
+            else if v_peak <= 100.0 { 0.13 }
+            else if v_peak <= 300.0 { 0.40 }
+            else if v_peak <= 500.0 { 0.80 }
+            else { 0.80 + 0.00305 * (v_peak - 500.0) }
+        }
+    }
+}
+
+pub fn microstrip_z0_ohm(w_mm: f64, t_mm: f64, h_mm: f64, er: f64) -> f64 fails { PcbError } {
+    if !pcb_f64_is_finite(w_mm) || !pcb_f64_is_finite(t_mm) || !pcb_f64_is_finite(h_mm) || !pcb_f64_is_finite(er) {
+        fail .NonFiniteValue
+    }
+    if w_mm <= 0.0 || t_mm <= 0.0 || h_mm <= 0.0 || er <= 0.0 {
+        fail .InvalidLayerThickness
+    }
+    let ratio = (5.98 * h_mm) / (0.8 * w_mm + t_mm)
+    if ratio <= 1.0 { fail .InvalidLayerThickness }
+    (87.0 / std.f64.sqrt(er + 1.41)) * std.f64.ln(ratio)
+}
+
+pub fn microstrip_zdiff_ohm(w_mm: f64, t_mm: f64, h_mm: f64, s_mm: f64, er: f64) -> f64 fails { PcbError } {
+    if !pcb_f64_is_finite(s_mm) || s_mm <= 0.0 { fail .NonPositiveValue }
+    let z0 = microstrip_z0_ohm(w_mm, t_mm, h_mm, er)?
+    2.0 * z0 * (1.0 - 0.48 * std.f64.exp(-0.96 * s_mm / h_mm))
+}
+
+pub fn dist_point_to_segment(p: Point2D, a: Point2D, b: Point2D) -> f64 {
+    let abx = b.x_mm - a.x_mm
+    let aby = b.y_mm - a.y_mm
+    let len_sq = abx * abx + aby * aby
+    if len_sq <= 1e-18 {
+        let dx = p.x_mm - a.x_mm
+        let dy = p.y_mm - a.y_mm
+        return std.f64.sqrt(dx * dx + dy * dy)
+    }
+    let raw_t = ((p.x_mm - a.x_mm) * abx + (p.y_mm - a.y_mm) * aby) / len_sq
+    let t = f64_max(0.0, f64_min(1.0, raw_t))
+    let cx = a.x_mm + t * abx
+    let cy = a.y_mm + t * aby
+    let dx = p.x_mm - cx
+    let dy = p.y_mm - cy
+    std.f64.sqrt(dx * dx + dy * dy)
+}
+
+priv fn orient2d(a: Point2D, b: Point2D, c: Point2D) -> f64 {
+    (b.x_mm - a.x_mm) * (c.y_mm - a.y_mm) - (b.y_mm - a.y_mm) * (c.x_mm - a.x_mm)
+}
+
+priv fn on_segment(a: Point2D, b: Point2D, p: Point2D) -> bool {
+    let eps = 1e-12
+    p.x_mm >= f64_min(a.x_mm, b.x_mm) - eps
+        && p.x_mm <= f64_max(a.x_mm, b.x_mm) + eps
+        && p.y_mm >= f64_min(a.y_mm, b.y_mm) - eps
+        && p.y_mm <= f64_max(a.y_mm, b.y_mm) + eps
+}
+
+pub fn segments_intersect(a: Point2D, b: Point2D, c: Point2D, d: Point2D) -> bool {
+    let o1 = orient2d(a, b, c)
+    let o2 = orient2d(a, b, d)
+    let o3 = orient2d(c, d, a)
+    let o4 = orient2d(c, d, b)
+    if (o1 > 0.0 && o2 < 0.0 || o1 < 0.0 && o2 > 0.0)
+        && (o3 > 0.0 && o4 < 0.0 || o3 < 0.0 && o4 > 0.0) {
+        return true
+    }
+    let eps = 1e-12
+    if pcb_f64_abs(o1) <= eps && on_segment(a, b, c) { return true }
+    if pcb_f64_abs(o2) <= eps && on_segment(a, b, d) { return true }
+    if pcb_f64_abs(o3) <= eps && on_segment(c, d, a) { return true }
+    if pcb_f64_abs(o4) <= eps && on_segment(c, d, b) { return true }
+    false
+}
+
+pub fn dist_segment_to_segment(a: Point2D, b: Point2D, c: Point2D, d: Point2D) -> f64 {
+    if segments_intersect(a, b, c, d) {
+        return 0.0
+    }
+    let d1 = dist_point_to_segment(a, c, d)
+    let d2 = dist_point_to_segment(b, c, d)
+    let d3 = dist_point_to_segment(c, a, b)
+    let d4 = dist_point_to_segment(d, a, b)
+    f64_min(f64_min(d1, d2), f64_min(d3, d4))
+}
+
+pub fn check_trace_clearance(
+    a: TraceSeg,
+    b: TraceSeg,
+    required_mm: f64,
+) -> Option<DrcFinding> {
+    if a.layer != b.layer || a.net == b.net {
+        return .None
+    }
+    let center_dist = dist_segment_to_segment(a.start, a.end, b.start, b.end)
+    let gap = center_dist - (a.width_mm + b.width_mm) * 0.5
+    if gap + 1e-9 < required_mm {
+        return .Some(DrcFinding {
+            kind: .Clearance,
+            net: a.net.clone(),
+            measured_mm: gap,
+            required_mm,
+        })
+    }
+    .None
+}
+
+pub fn check_annular_ring(v: ViaSpec, min_ring_mm: f64) -> Option<DrcFinding> fails { PcbError } {
+    if v.drill_mm <= 0.0 || v.pad_dia_mm <= 0.0 {
+        fail .InvalidDrillDiameter
+    }
+    let ring = (v.pad_dia_mm - v.drill_mm) * 0.5
+    if ring + 1e-9 < min_ring_mm {
+        return .Some(DrcFinding {
+            kind: .AnnularRing,
+            net: v.net.clone(),
+            measured_mm: ring,
+            required_mm: min_ring_mm,
+        })
+    }
+    .None
+}
+
+pub fn check_edge_keepout(
+    outline: RectOutline,
+    pos: Point2D,
+    copper_radius_mm: f64,
+    keepout_mm: f64,
+) -> Option<DrcFinding> {
+    let d_left = pos.x_mm - outline.min_x_mm
+    let d_right = outline.max_x_mm - pos.x_mm
+    let d_bot = pos.y_mm - outline.min_y_mm
+    let d_top = outline.max_y_mm - pos.y_mm
+    let min_d = f64_min(f64_min(d_left, d_right), f64_min(d_bot, d_top)) - copper_radius_mm
+    if min_d + 1e-9 < keepout_mm {
+        return .Some(DrcFinding {
+            kind: .EdgeKeepout,
+            net: "EDGE",
+            measured_mm: min_d,
+            required_mm: keepout_mm,
+        })
+    }
+    .None
+}
+
+pub fn check_diff_pair_skew(pair: DiffPairSpec) -> Option<DrcFinding> {
+    let skew = pcb_f64_abs(pair.len_pos_mm - pair.len_neg_mm)
+    if skew > pair.max_skew_mm + 1e-9 {
+        return .Some(DrcFinding {
+            kind: .DiffPairSkew,
+            net: pair.name.clone(),
+            measured_mm: skew,
+            required_mm: pair.max_skew_mm,
+        })
+    }
+    .None
+}
+
+pub fn gerber_header() -> str {
+    "%FSLAX46Y46*%\n%MOMM*%\n%LPD*%\n"
+}
+
+priv fn round_scaled_i64(mm: f64, scale: f64) -> i64 fails { PcbError } {
+    if !pcb_f64_is_finite(mm) { fail .NonFiniteValue }
+    let scaled = mm * scale
+    let rounded = if scaled >= 0.0 {
+        std.f64.floor(scaled + 0.5)
+    } else {
+        std.f64.ceil(scaled - 0.5)
+    }
+    if rounded > 9999999999.0 || rounded < -9999999999.0 {
+        fail .NonFiniteValue
+    }
+    rounded.to_i64()
+}
+
+pub fn gerber_coord_46(mm: f64) -> i64 fails { PcbError } {
+    round_scaled_i64(mm, 1000000.0)?
+}
+
+pub fn gerber_draw_line(
+    x0_mm: f64,
+    y0_mm: f64,
+    x1_mm: f64,
+    y1_mm: f64,
+) -> str fails { PcbError } {
+    let ix0 = gerber_coord_46(x0_mm)?
+    let iy0 = gerber_coord_46(y0_mm)?
+    let ix1 = gerber_coord_46(x1_mm)?
+    let iy1 = gerber_coord_46(y1_mm)?
+    "X${ix0}Y${iy0}D02*\nX${ix1}Y${iy1}D01*\n"
+}
+
+pub fn excellon_header() -> str {
+    "M48\nMETRIC,TZ\n"
+}
+
+pub fn excellon_tool_line(tool_num: u64, dia_mm: f64) -> str fails { PcbError } {
+    if !pcb_f64_is_finite(dia_mm) || dia_mm <= 0.0 {
+        fail .InvalidDrillDiameter
+    }
+    let scaled = round_scaled_i64(dia_mm, 10000.0)?
+    let whole = scaled / 10000
+    let frac = scaled % 10000
+    let tag = if tool_num < 10 { "T0${tool_num}" } else { "T${tool_num}" }
+    let frac_s = if frac < 10 {
+        "000${frac}"
+    } else if frac < 100 {
+        "00${frac}"
+    } else if frac < 1000 {
+        "0${frac}"
+    } else {
+        "${frac}"
+    }
+    "${tag}C${whole}.${frac_s}\n"
+}
+
+pub fn excellon_hit(x_mm: f64, y_mm: f64) -> str fails { PcbError } {
+    let ix = round_scaled_i64(x_mm, 1000.0)?
+    let iy = round_scaled_i64(y_mm, 1000.0)?
+    "X${ix}Y${iy}\n"
+}

@@ -1,0 +1,25 @@
+namespace arc_mcad_blood
+
+@derive(Copy, Eq, Show)
+pub struct CircleDepthEvidence {
+    pub has_perp_depth_line: bool,
+    pub has_thru_note: bool,
+}
+
+pub fn circle_needs_depth_question(ev: CircleDepthEvidence) -> bool {
+    !ev.has_perp_depth_line && !ev.has_thru_note
+}
+
+pub fn single_view_needs_thickness_question(view_count: i64, has_thickness_note: bool) -> bool {
+    view_count <= 1i64 && !has_thickness_note
+}
+
+pub fn lift_match_score_pct(matched: i64, total: i64) -> f64 {
+    if total <= 0i64 || matched <= 0i64 {
+        return 0.0
+    }
+    if matched >= total {
+        return 100.0
+    }
+    100.0 * (matched.to_f64() / total.to_f64())
+}

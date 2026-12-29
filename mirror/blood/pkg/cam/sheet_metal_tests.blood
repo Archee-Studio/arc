@@ -1,0 +1,21 @@
+namespace arc_cam_blood
+
+test "blood 0 sheet-metal bend allowance and minimum radius guard" {
+    let t = 0.002
+    let r = 0.001
+    let k = 0.44
+    let angle = 0.5 * PI_F64
+    let ba = sheet_bend_allowance_m(t, r, angle, k)?
+    let expected_ba = angle * (r + k * t)
+    assert abs_f64(ba - expected_ba) < 1e-12
+
+    let chk = check_sheet_bend(t, r, angle, k)?
+    let expected_bd = 2.0 * (r + t) - expected_ba
+    assert abs_f64(chk.deduction_m - expected_bd) < 1e-9
+    assert abs_f64(chk.min_bend_radius_m - 0.001) < 1e-12
+
+    assert sheet_bend_radius_ok(0.002, 0.001)
+    assert !sheet_bend_radius_ok(0.002, 0.0009)
+    assert (try sheet_bend_allowance_m(0.002, 0.0008, angle, k)).is_err()
+    assert (try sheet_bend_allowance_m(0.002, 0.001, angle, 0.0)).is_err()
+}

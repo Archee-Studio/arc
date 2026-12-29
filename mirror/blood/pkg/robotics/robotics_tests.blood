@@ -1,0 +1,69 @@
+namespace arc_robotics_blood
+
+test "blood 0 gruebler-kutzbach mobility classifies serial and closed-loop mechanisms" {
+    let arm = humanoid_arm_model()
+    let rep = analyze_mobility(arm, 0, 0, 0)?
+    assert rep.body_count == 7
+    assert rep.tree_joint_count == 6
+    assert rep.independent_loops == 0
+    assert rep.mobility == 6
+    assert rep.actuated_dof == 6
+    assert rep.class == .FullyActuated
+
+    let loop_rep = analyze_mobility(arm, 1, 3, 0)?
+    assert loop_rep.independent_loops == 1
+    assert loop_rep.mobility == 3
+    assert loop_rep.class == .Overactuated
+
+    let rigid_rep = analyze_mobility(arm, 2, 3, 0)?
+    assert rigid_rep.mobility <= 0
+    assert rigid_rep.class == .Overconstrained
+}
+
+test "blood 0 analytical delta ik and fk round-trip accurately" {
+    let p = DeltaParams {
+        base_radius_m: 0.20,
+        effector_radius_m: 0.05,
+        upper_arm_m: 0.18,
+        forearm_m: 0.40,
+        z_min_m: -0.50,
+        z_max_m: -0.20,
+    }
+    let targets = Vec.new<Vec3>()
+    targets.push(Vec3 { x: 0.0, y: 0.0, z: -0.35 })
+    targets.push(Vec3 { x: 0.08, y: -0.05, z: -0.32 })
+    targets.push(Vec3 { x: -0.06, y: 0.07, z: -0.38 })
+    for i in 0..targets.len() {
+        let tgt = targets[i]
+        let q = delta_ik(p, tgt)?
+        let fk = delta_fk(p, q)?
+        let err = fk.sub(tgt).norm()
+        assert err < 1e-5
+    }
+    let unreachable = Vec3 { x: 1.5, y: 0.0, z: -0.35 }
+    assert (try delta_ik(p, unreachable)).is_err()
+
+    let bad_p = DeltaParams {
+        base_radius_m: 0.05,
+        effector_radius_m: 0.20,
+        upper_arm_m: 0.18,
+        forearm_m: 0.40,
+        z_min_m: -0.50,
+        z_max_m: -0.20,
+    }
+    assert (try delta_ik(bad_p, Vec3 { x: 0.0, y: 0.0, z: -0.35 })).is_err()
+}
+
+test "blood 0 emits deterministic escaped mjcf xml with actuators" {
+    let arm = humanoid_arm_model()
+    let xml_a = emit_mjcf(arm)?
+    let xml_b = emit_mjcf(arm)?
+    assert xml_a == xml_b
+    assert xml_a.contains("<mujoco model=\"humanoid_arm_6dof\">")
+    assert xml_a.contains("<worldbody>")
+    assert xml_a.contains("<body name=\"torso_base\">")
+    assert xml_a.contains("<joint axis=\"")
+    assert xml_a.contains("<actuator>")
+    assert xml_a.contains("joint=\"j4_elbow_pitch\"")
+    assert xml_a.contains("</mujoco>")
+}

@@ -1,0 +1,9 @@
+/target/
+.DS_Store
+*.swp
+*.swo
+.scratch/
+__pycache__/
+*.pyc
+.pytest_cache/
+.blood/

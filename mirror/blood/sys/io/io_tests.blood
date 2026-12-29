@@ -1,0 +1,74 @@
+namespace arc_sys_io_blood
+
+test "blood 0 align_up and wire roundtrip with negative zero canonicalization" {
+    assert align_up(0, 8)? == 0
+    assert align_up(1, 8)? == 8
+    assert align_up(8, 8)? == 8
+    assert align_up(13, 8)? == 16
+    assert (try align_up(10, 0)).is_err()
+    assert (try align_up(10, 6)).is_err()
+
+    let w = wire_writer_new()
+    w.write_u8(42u8)
+    w.write_bool(true)
+    w.write_u16(513)
+    w.write_u32(0x01020304)
+    w.write_u64(0x1122334455667788)
+    w.write_f64(-0.0)
+    w.write_str("turbopump")?
+    let pad = w.pad_to_align(8)?
+    assert w.len() % 8 == 0
+    let _ = pad
+
+    let r = wire_reader_new(w.buf.view_of())
+    assert r.read_u8()? == 42u8
+    assert r.read_bool()?
+    assert r.read_u16()? == 513
+    assert r.read_u32()? == 0x01020304
+    assert r.read_u64()? == 0x1122334455667788
+    assert std.f64.to_bits(r.read_f64()?) == 0u64
+    assert r.read_str()? == "turbopump"
+    let _ = r.skip_padding(8)?
+    assert r.is_empty()
+}
+
+test "blood 0 aligned view and wire error guards" {
+    let w = wire_writer_new()
+    w.write_u64(0xdeadbeefcafebabe)
+    w.write_f64(48.8924)
+
+    assert (try aligned_view_new(w.buf.view_of(), 3)).is_err()
+    let view = aligned_view_new(w.buf.view_of(), 64)?
+    assert view.read_u64_le(0)? == 0xdeadbeefcafebabe
+    assert std.f64.abs(view.read_f64_le(8)? - 48.8924) < 1e-12
+    assert (try view.slice(12, 8)).is_err()
+
+    let bad = Vec.new<u8>()
+    bad.push(2u8)
+    let br = wire_reader_new(bad.view_of())
+    assert (try br.read_bool()).is_err()
+}
+
+test "blood 0 diagnostics vec sink counts and format" {
+    let sink = vec_sink_new()
+    assert sink.is_empty()
+    assert !sink.has_errors()
+    sink.emit(diag_new(.Warning, "W001", "tolerance near limit"))
+    let sp = Span { file: "pump.arcl", start: 0, end: 8, line: 4, col: 3 }
+    let fx = Fix { span: sp, replacement: "42 mm", description: "increase shaft diameter" }
+    sink.emit(Diagnostic {
+        severity: .Error,
+        code: "E012",
+        span: .Some(Span { file: "pump.arcl", start: 0, end: 8, line: 4, col: 3 }),
+        message: "shear stress exceeds limit",
+        fix: .Some(fx),
+    })
+    assert sink.len() == 2
+    assert sink.has_errors()
+    assert sink.error_count() == 1
+    assert sink.warning_count() == 1
+    let text = sink.format_all()
+    assert text.contains("warning[W001]")
+    assert text.contains("error[E012]")
+    assert text.contains("pump.arcl:4:3")
+}

@@ -1,0 +1,56 @@
+namespace arc_session_blood
+
+test "blood 0 dep set encode decode and absent vs present digest" {
+    let k1 = std.hash.blake3(std.bytes.of_str("input:pump").view_of())
+    let d1 = std.hash.blake3(std.bytes.of_str("rev1").view_of())
+    let k2 = std.hash.blake3(std.bytes.of_str("input:missing").view_of())
+
+    let ds = dep_set_new()
+    ds.record_present(k1, d1)
+    ds.record_absent(k2)
+    assert ds.len() == 2
+
+    let encoded = ds.encode()
+    let decoded = dep_set_decode(encoded.view_of())?
+    assert decoded.len() == 2
+    assert digests_equal(ds.digest(), decoded.digest())
+
+    let bad = encoded.clone()
+    bad.push(0u8)
+    assert (try dep_set_decode(bad.view_of())).is_err()
+
+    let ds_alt = dep_set_new()
+    ds_alt.record_present(k1, d1)
+    assert !digests_equal(ds.digest(), ds_alt.digest())
+}
+
+test "blood 0 query db memo hit, invalidation, early cutoff, and cycle guard" {
+    let db = query_db_new()
+    let k_src = std.hash.blake3(std.bytes.of_str("shaft.arcl").view_of())
+    db.set_input(k_src, std.bytes.of_str("d = 40 mm").view_of())
+    assert db.revision == 2
+
+    db.set_input(k_src, std.bytes.of_str("d = 40 mm").view_of())
+    assert db.revision == 2
+
+    let nkey = query_node_key("check", 1, k_src)
+    let deps = dep_set_new()
+    deps.record_present(k_src, db.input_digest(k_src) ?? [0u8; 32])
+
+    db.begin_stage("check", nkey)?
+    assert (try db.begin_stage("check", nkey)).is_err()
+    db.end_stage()
+
+    let _ = db.record_memo(nkey, 1, std.bytes.of_str("ok-air").view_of(), deps)
+    assert db.lookup_green(nkey, 1).is_some()
+    assert db.stats.hits == 1
+    assert db.stats.misses == 1
+
+    db.set_input(k_src, std.bytes.of_str("d = 42 mm").view_of())
+    assert db.lookup_green(nkey, 1).is_none()
+
+    let deps2 = dep_set_new()
+    deps2.record_present(k_src, db.input_digest(k_src) ?? [0u8; 32])
+    let _ = db.record_memo(nkey, 1, std.bytes.of_str("ok-air").view_of(), deps2)
+    assert db.stats.early_cutoffs == 1
+}

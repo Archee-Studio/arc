@@ -1,0 +1,115 @@
+namespace arc_math_blood
+
+priv const RAT_I64_MAX: i64 = 9223372036854775807
+priv const RAT_I64_MIN_SAFE: i64 = -9223372036854775807
+
+@derive(Copy, Eq, Show)
+pub struct Rational {
+    pub num: i64,
+    pub den: i64,
+}
+
+priv fn rat_abs_checked(x: i64) -> i64 fails { MathError } {
+    if x < RAT_I64_MIN_SAFE {
+        fail .DomainError
+    }
+    if x < 0 { -x } else { x }
+}
+
+priv fn rat_gcd(a: i64, b: i64) -> i64 fails { MathError } {
+    let ax = rat_abs_checked(a)?
+    let by = rat_abs_checked(b)?
+    loop (x: i64 = ax, y: i64 = by) {
+        if y == 0 {
+            break if x == 0 { 1 } else { x }
+        }
+        continue(y, x % y)
+    }
+}
+
+priv fn rat_checked_mul(a: i64, b: i64) -> i64 fails { MathError } {
+    if a == 0 || b == 0 {
+        return 0
+    }
+    let aa = rat_abs_checked(a)?
+    let bb = rat_abs_checked(b)?
+    if aa > RAT_I64_MAX / bb {
+        fail .DomainError
+    }
+    a * b
+}
+
+priv fn rat_checked_add(a: i64, b: i64) -> i64 fails { MathError } {
+    if a < RAT_I64_MIN_SAFE || b < RAT_I64_MIN_SAFE {
+        fail .DomainError
+    }
+    if b > 0 && a > RAT_I64_MAX - b {
+        fail .DomainError
+    }
+    if b < 0 && a < RAT_I64_MIN_SAFE - b {
+        fail .DomainError
+    }
+    a + b
+}
+
+pub fn rat_new(num: i64, den: i64) -> Rational fails { MathError } {
+    if den == 0 {
+        fail .ZeroDenominator
+    }
+    if num == 0 {
+        return Rational { num: 0, den: 1 }
+    }
+    if num < RAT_I64_MIN_SAFE || den < RAT_I64_MIN_SAFE {
+        fail .DomainError
+    }
+    let n = if den < 0 { -num } else { num }
+    let d = if den < 0 { -den } else { den }
+    let g = rat_gcd(n, d)?
+    Rational { num: n / g, den: d / g }
+}
+
+pub fn rat_add(a: Rational, b: Rational) -> Rational fails { MathError } {
+    if a.den <= 0 || b.den <= 0 {
+        fail .ZeroDenominator
+    }
+    if a.num == 0 {
+        return rat_new(b.num, b.den)?
+    }
+    if b.num == 0 {
+        return rat_new(a.num, a.den)?
+    }
+    let g = rat_gcd(a.den, b.den)?
+    let a_div = a.den / g
+    let b_div = b.den / g
+    let t1 = rat_checked_mul(a.num, b_div)?
+    let t2 = rat_checked_mul(b.num, a_div)?
+    let num = rat_checked_add(t1, t2)?
+    let den = rat_checked_mul(a_div, b.den)?
+    rat_new(num, den)?
+}
+
+pub fn rat_mul(a: Rational, b: Rational) -> Rational fails { MathError } {
+    if a.den <= 0 || b.den <= 0 {
+        fail .ZeroDenominator
+    }
+    if a.num == 0 || b.num == 0 {
+        return Rational { num: 0, den: 1 }
+    }
+    let g1 = rat_gcd(a.num, b.den)?
+    let g2 = rat_gcd(b.num, a.den)?
+    let num = rat_checked_mul(a.num / g1, b.num / g2)?
+    let den = rat_checked_mul(a.den / g2, b.den / g1)?
+    rat_new(num, den)?
+}
+
+pub fn rat_div(a: Rational, b: Rational) -> Rational fails { MathError } {
+    if a.den <= 0 || b.den <= 0 || b.num == 0 {
+        fail .DivisionByZero
+    }
+    let inv = rat_new(b.den, b.num)?
+    rat_mul(a, inv)?
+}
+
+pub fn rat_eq(a: Rational, b: Rational) -> bool {
+    a.num == b.num && a.den == b.den
+}

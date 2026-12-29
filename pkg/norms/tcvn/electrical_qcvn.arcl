@@ -1,0 +1,158 @@
+arcl 0.1.0
+
+use std.env.code.NormStandard
+
+pub enum TcvnEarthingScheme {
+    TN_S
+    TN_C_S
+    TT
+    IT
+}
+
+pub enum TcvnConductorMetal {
+    Copper
+    Aluminum
+}
+
+pub enum TcvnCableInsulation {
+    PVC70
+    XLPE90
+}
+
+pub enum TcvnWorkshopEnv {
+    DrySwitchroom
+    HumidDustyWorkshop
+    WashdownOutdoor
+    CoastalHeavyRain
+}
+
+pub enum TcvnStarterCoordType {
+    Type1
+    Type2
+}
+
+pub layer tcvn_7447_4_41_2010: NormStandard {
+    body = "TCVN"
+    code = "7447-4-41"
+    edition = "2010"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer tcvn_7447_5_52_2010: NormStandard {
+    body = "TCVN"
+    code = "7447-5-52"
+    edition = "2010"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer tcvn_9385_2012: NormStandard {
+    body = "TCVN"
+    code = "9385"
+    edition = "2012"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer qcvn_12_2011_bxd: NormStandard {
+    body = "QCVN"
+    code = "12"
+    edition = "2011-BXD"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub fn tcvn_7447_earth_loop_max(scheme: TcvnEarthingScheme) -> Resistance ensures result >= 4 Ohm && result <= 10 Ohm { match scheme {
+    .TN_S => 4 Ohm
+    .TN_C_S => 4 Ohm
+    .TT => 10 Ohm
+    .IT => 10 Ohm
+} }
+
+pub fn tcvn_9385_lightning_ground_max(explosive_zone: Bool) -> Resistance ensures result >= 4 Ohm && result <= 10 Ohm { if explosive_zone { 4 Ohm } else { 10 Ohm } }
+
+pub fn tcvn_7447_tropical_ambient_ref() -> Temp ensures result == 40 degC { 40 degC }
+
+pub fn tcvn_7447_temp_derating(ambient: Temp, ins: TcvnCableInsulation) -> Ratio requires ambient >= 25 degC && ambient <= 50 degC, "tropical ambient temperature table range" ensures result >= 0.71 && result <= 1.0 { match ins {
+    .PVC70 => if ambient <= 30 degC { 1.0 } else if ambient <= 35 degC { 0.94 } else if ambient <= 40 degC { 0.87 } else if ambient <= 45 degC { 0.79 } else { 0.71 }
+    .XLPE90 => if ambient <= 30 degC { 1.0 } else if ambient <= 35 degC { 0.96 } else if ambient <= 40 degC { 0.91 } else if ambient <= 45 degC { 0.87 } else { 0.82 }
+} }
+
+pub fn tcvn_7447_tropical_derating_40c(ins: TcvnCableInsulation) -> Ratio ensures result >= 0.87 && result <= 0.91 { match ins {
+    .PVC70 => 0.87
+    .XLPE90 => 0.91
+} }
+
+pub fn tcvn_7447_metal_ampacity_factor(metal: TcvnConductorMetal) -> Ratio ensures result >= 0.78 && result <= 1.0 { match metal {
+    .Copper => 1.0
+    .Aluminum => 0.78
+} }
+
+pub fn tcvn_7447_derated_ampacity(base_ampacity: Current, ambient: Temp, ins: TcvnCableInsulation, metal: TcvnConductorMetal, grouping_k: Ratio) -> Current requires base_ampacity > 0 A, "base conductor ampacity must be positive" requires ambient >= 25 degC && ambient <= 50 degC, "tropical ambient temperature table range" requires grouping_k > 0 && grouping_k <= 1.0, "circuit grouping factor bound" ensures result > 0 A && result <= base_ampacity { base_ampacity * tcvn_7447_temp_derating(ambient, ins) * tcvn_7447_metal_ampacity_factor(metal) * grouping_k }
+
+pub fn tcvn_7447_voltage_drop_limit(is_power_circuit: Bool) -> Ratio ensures result >= 0.03 && result <= 0.05 { if is_power_circuit { 0.05 } else { 0.03 } }
+
+pub fn qcvn_12_min_ip_solid_digit(env: TcvnWorkshopEnv) -> Count ensures result >= 4 && result <= 6 { match env {
+    .DrySwitchroom => 4
+    .HumidDustyWorkshop => 5
+    .WashdownOutdoor => 5
+    .CoastalHeavyRain => 6
+} }
+
+pub fn qcvn_12_min_ip_liquid_digit(env: TcvnWorkshopEnv) -> Count ensures result >= 4 && result <= 5 { match env {
+    .DrySwitchroom => 4
+    .HumidDustyWorkshop => 4
+    .WashdownOutdoor => 5
+    .CoastalHeavyRain => 5
+} }
+
+pub fn qcvn_12_min_ip_code(env: TcvnWorkshopEnv) -> Text { match env {
+    .DrySwitchroom => "IP44"
+    .HumidDustyWorkshop => "IP54"
+    .WashdownOutdoor => "IP55"
+    .CoastalHeavyRain => "IP65"
+} }
+
+pub fn qcvn_12_touch_voltage_limit_humid() -> Voltage ensures result == 25 V { 25 V }
+
+pub fn qcvn_12_overload_setpoint_min(motor_flc: Current) -> Current requires motor_flc > 0 A, "motor full-load current must be positive" ensures result > motor_flc { 1.05 * motor_flc }
+
+pub fn qcvn_12_overload_setpoint_max(motor_flc: Current) -> Current requires motor_flc > 0 A, "motor full-load current must be positive" ensures result > motor_flc { 1.2 * motor_flc }
+
+pub fn qcvn_12_magnetic_trip_min(motor_flc: Current) -> Current requires motor_flc > 0 A, "motor full-load current must be positive" ensures result >= 8.0 * motor_flc { 8.0 * motor_flc }
+
+pub fn qcvn_12_magnetic_trip_max(motor_flc: Current) -> Current requires motor_flc > 0 A, "motor full-load current must be positive" ensures result <= 12.0 * motor_flc { 12.0 * motor_flc }
+
+pub fn qcvn_12_min_breaking_capacity(fault_current: Current, coord: TcvnStarterCoordType) -> Current requires fault_current > 0 A, "prospective fault current must be positive" ensures result >= fault_current { match coord {
+    .Type1 => fault_current
+    .Type2 => 1.25 * fault_current
+} }
+
+pub invariant tcvn_7447_earth_loop_ok(r_earth: Resistance, scheme: TcvnEarthingScheme) per tcvn_7447_4_41_2010.clause("411.4") { r_earth > 0 Ohm && r_earth <= tcvn_7447_earth_loop_max(scheme) }
+
+pub invariant tcvn_9385_lightning_earth_ok(r_lightning: Resistance, explosive_zone: Bool) per tcvn_9385_2012.clause("5.4.2") { r_lightning > 0 Ohm && r_lightning <= tcvn_9385_lightning_ground_max(explosive_zone) }
+
+pub invariant tcvn_7447_cable_ampacity_ok(load_i: Current, base_ampacity: Current, ambient: Temp, ins: TcvnCableInsulation, metal: TcvnConductorMetal, grouping_k: Ratio) per tcvn_7447_5_52_2010.clause("523.1") { load_i > 0 A && load_i <= tcvn_7447_derated_ampacity(base_ampacity, ambient, ins, metal, grouping_k) }
+
+pub invariant tcvn_7447_voltage_drop_ok(drop_ratio: Ratio, is_power_circuit: Bool) per tcvn_7447_5_52_2010.clause("525") { drop_ratio >= 0 && drop_ratio <= tcvn_7447_voltage_drop_limit(is_power_circuit) }
+
+pub invariant qcvn_12_ip_rating_ok(solid_digit: Count, liquid_digit: Count, env: TcvnWorkshopEnv) per "QCVN 12:2011-BXD#2.3" { solid_digit >= qcvn_12_min_ip_solid_digit(env) && liquid_digit >= qcvn_12_min_ip_liquid_digit(env) }
+
+pub invariant qcvn_12_humid_touch_voltage_ok(u_touch: Voltage) per "QCVN 12:2011-BXD#2.4" { u_touch >= 0 V && u_touch <= qcvn_12_touch_voltage_limit_humid() }
+
+pub invariant qcvn_12_overload_setting_ok(i_set: Current, motor_flc: Current) per "QCVN 12:2011-BXD#2.6" { i_set >= qcvn_12_overload_setpoint_min(motor_flc) && i_set <= qcvn_12_overload_setpoint_max(motor_flc) }
+
+pub invariant qcvn_12_magnetic_trip_ok(i_mag: Current, motor_flc: Current) per "QCVN 12:2011-BXD#2.6" { i_mag >= qcvn_12_magnetic_trip_min(motor_flc) && i_mag <= qcvn_12_magnetic_trip_max(motor_flc) }
+
+pub invariant qcvn_12_breaking_capacity_ok(i_cu: Current, fault_current: Current, coord: TcvnStarterCoordType) per "QCVN 12:2011-BXD#2.6" { i_cu >= qcvn_12_min_breaking_capacity(fault_current, coord) }
+
+pub prop tcvn_7447_xlpe_exceeds_pvc_40c(base_a: Current in 10 A..200 A) per tcvn_7447_5_52_2010.clause("523.1") { tcvn_7447_derated_ampacity(base_a, 40 degC, .XLPE90, .Copper, 1.0) > tcvn_7447_derated_ampacity(base_a, 40 degC, .PVC70, .Copper, 1.0) }
+
+pub prop tcvn_7447_copper_exceeds_alu_40c(base_a: Current in 10 A..200 A) per tcvn_7447_5_52_2010.clause("523.1") { tcvn_7447_derated_ampacity(base_a, 40 degC, .PVC70, .Copper, 1.0) > tcvn_7447_derated_ampacity(base_a, 40 degC, .PVC70, .Aluminum, 1.0) }
+
+pub spec TcvnElectricalTropicalSpec per "QCVN 12:2011-BXD#2.3" {
+    per qcvn_12_2011_bxd.clause("2.3")
+    invariant earth_tns_ohm <= 4 Ohm per tcvn_7447_4_41_2010.clause("411.4"), "TN-S earth loop resistance cap"
+    invariant earth_tt_ohm <= 10 Ohm per tcvn_7447_4_41_2010.clause("411.4"), "TT earth loop resistance cap"
+    invariant lightning_ohm <= 10 Ohm per tcvn_9385_2012.clause("5.4.2"), "lightning protection earth resistance cap"
+    invariant derating_40c_pvc == 0.87 per tcvn_7447_5_52_2010.clause("523.1"), "PVC70 tropical 40 C derating factor"
+    invariant workshop_ip_solid >= 5 && workshop_ip_liquid >= 4 per "QCVN 12:2011-BXD#2.3", "humid workshop minimum IP54"
+    invariant touch_voltage <= 25 V per "QCVN 12:2011-BXD#2.4", "humid workshop touch voltage limit"
+}

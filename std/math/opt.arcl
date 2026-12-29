@@ -1,0 +1,100 @@
+arcl 0.1.0
+
+/// Normalized three-term design objective weighting mass, cost, and energy loss.
+pub part DesignObjective(
+    weight_mass: Ratio = 0.5,
+    weight_cost: Ratio = 0.3,
+    weight_loss: Ratio = 0.2,
+) {
+    invariant weight_mass >= 0, "mass weight must be non-negative"
+    invariant weight_cost >= 0, "cost weight must be non-negative"
+    invariant weight_loss >= 0, "loss weight must be non-negative"
+    invariant abs(weight_mass + weight_cost + weight_loss - 1) < 1e-6, "objective weights must sum to 1"
+}
+
+/// Clamps a dimensionless ratio x into the closed interval [lo, hi].
+pub fn clamp_ratio(x: Ratio, lo: Ratio, hi: Ratio) -> Ratio
+  requires lo <= hi, "lower bound must not exceed upper bound"
+  ensures result >= lo && result <= hi {
+    min(max(x, lo), hi)
+}
+
+/// Linear interpolation between a and b at parameter t: a + (b - a) * t.
+pub fn lerp_ratio(a: Ratio, b: Ratio, t: Ratio) -> Ratio {
+    a + (b - a) * t
+}
+
+/// Inverse linear interpolation mapping x in [a, b] to normalized parameter t = (x - a) / (b - a).
+pub fn inv_lerp_ratio(a: Ratio, b: Ratio, x: Ratio) -> Ratio
+  requires b != a, "interpolation endpoints must be distinct" {
+    (x - a) / (b - a)
+}
+
+/// Cubic Hermite smoothstep interpolation clamped to [0, 1] between edge0 and edge1.
+pub fn smoothstep(edge0: Ratio, edge1: Ratio, x: Ratio) -> Ratio
+  requires edge1 != edge0, "smoothstep edges must be distinct"
+  ensures result >= 0 && result <= 1 {
+    let t = clamp_ratio((x - edge0) / (edge1 - edge0), 0, 1)
+    (t ^ 2) * (3 - 2 * t)
+}
+
+/// Returns true when 2D minimization objective vector (a1, a2) strictly Pareto-dominates (b1, b2).
+pub fn pareto_dominates_2d(a1: Ratio, a2: Ratio, b1: Ratio, b2: Ratio) -> Bool {
+    a1 <= b1 && a2 <= b2 && (a1 < b1 || a2 < b2)
+}
+
+/// Weighted linear scalarization across three normalized objective terms.
+pub fn weighted_score_3(
+    v1: Ratio,
+    w1: Ratio,
+    v2: Ratio,
+    w2: Ratio,
+    v3: Ratio,
+    w3: Ratio,
+) -> Ratio {
+    v1 * w1 + v2 * w2 + v3 * w3
+}
+
+/// One-sided quadratic barrier penalty for inequality constraint violation: 0.5 * k * max(v, 0)^2.
+pub fn quadratic_penalty(violation: Ratio, stiffness: Ratio) -> Ratio
+  requires stiffness >= 0, "penalty stiffness must be non-negative"
+  ensures result >= 0 {
+    if violation > 0 { 0.5 * stiffness * (violation ^ 2) } else { 0 }
+}
+
+/// Scaled relative residual norm guarded by unit floor: error_norm / max(ref_norm, 1).
+pub fn relative_residual(error_norm: Ratio, ref_norm: Ratio) -> Ratio
+  requires error_norm >= 0 && ref_norm >= 0, "norms must be non-negative"
+  ensures result >= 0 {
+    error_norm / max(ref_norm, 1)
+}
+
+/// Returns true when the scaled relative residual meets or falls below tolerance tol.
+pub fn converged(error_norm: Ratio, ref_norm: Ratio, tol: Ratio) -> Bool
+  requires error_norm >= 0 && ref_norm >= 0 && tol > 0, "norms must be non-negative and tolerance positive" {
+    relative_residual(error_norm, ref_norm) <= tol
+}
+
+test "design objective weights and numerical optimization primitives" {
+    let obj = DesignObjective()
+    let score = weighted_score_3(0.4, obj.weight_mass, 0.6, obj.weight_cost, 0.5, obj.weight_loss)
+    invariant clamp_ratio(-0.5, 0, 1) == 0, "clamp below lower bound returns lo"
+    invariant abs(clamp_ratio(0.4, 0, 1) - 0.4) < 1e-9, "clamp inside interval preserves x"
+    invariant clamp_ratio(1.5, 0, 1) == 1, "clamp above upper bound returns hi"
+    invariant abs(lerp_ratio(10, 20, 0.25) - 12.5) < 1e-9, "linear interpolation at t = 0.25"
+    invariant abs(inv_lerp_ratio(10, 20, 12.5) - 0.25) < 1e-9, "inverse linear interpolation recovers t"
+    invariant smoothstep(0, 1, -0.5) == 0, "smoothstep clamps below edge0 to 0"
+    invariant abs(smoothstep(0, 1, 0.25) - 0.15625) < 1e-9, "smoothstep cubic value at 0.25"
+    invariant abs(smoothstep(0, 1, 0.5) - 0.5) < 1e-9, "smoothstep midpoint is 0.5"
+    invariant smoothstep(0, 1, 1.5) == 1, "smoothstep clamps above edge1 to 1"
+    invariant pareto_dominates_2d(1, 2, 1, 3), "strict improvement in one objective dominates"
+    invariant !pareto_dominates_2d(1, 2, 1, 2), "identical vectors do not dominate"
+    invariant !pareto_dominates_2d(1, 3, 2, 2), "tradeoff vectors do not dominate"
+    invariant abs(score - 0.48) < 1e-9, "weighted score matches sum of v_i * w_i"
+    invariant quadratic_penalty(-0.2, 100) == 0, "satisfied constraint incurs zero penalty"
+    invariant abs(quadratic_penalty(0.2, 100) - 2) < 1e-9, "quadratic penalty equals 0.5 * k * v^2"
+    invariant abs(relative_residual(0.02, 4) - 0.005) < 1e-9, "relative residual scales by ref_norm"
+    invariant abs(relative_residual(0.02, 0.5) - 0.02) < 1e-9, "relative residual floors denominator at 1"
+    invariant converged(0.02, 4, 0.01), "0.005 residual converges within 0.01 tolerance"
+    invariant !converged(0.02, 0.5, 0.01), "0.02 residual exceeds 0.01 tolerance"
+}

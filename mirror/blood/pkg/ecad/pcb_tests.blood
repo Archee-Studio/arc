@@ -1,0 +1,134 @@
+namespace arc_ecad_blood
+
+pub fn pcb_approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    let d = a - b
+    let ad = if d < 0.0 { -d } else { d }
+    ad <= tol
+}
+
+test "blood 0 ipc2221 trace width for 28V flight controller rail" {
+    let t1_um = copper_oz_to_um(1.0)?
+    assert pcb_approx_eq(t1_um, 34.798, 1e-3)
+
+    let w_ext_2oz = ipc2221_min_trace_width_mm(6.0, 2.0, 20.0, false)?
+    assert pcb_approx_eq(w_ext_2oz, 1.1743, 1e-3)
+
+    let w_ext_2oz_10c = ipc2221_min_trace_width_mm(6.0, 2.0, 10.0, false)?
+    assert w_ext_2oz_10c > w_ext_2oz && pcb_approx_eq(w_ext_2oz_10c, 1.789, 1e-2)
+
+    let w_int_1oz = ipc2221_min_trace_width_mm(3.2, 1.0, 20.0, true)?
+    let w_ext_1oz = ipc2221_min_trace_width_mm(3.2, 1.0, 20.0, false)?
+    assert w_int_1oz > w_ext_1oz
+
+    let bad = try ipc2221_min_trace_width_mm(-1.0, 1.0, 10.0, false)
+    assert bad.is_err()
+}
+
+test "blood 0 ipc2221 spacing table matches flight pcb rules" {
+    let c28_ext = ipc2221_min_clearance_mm(28.0, .ExternalUncoated)?
+    let c28_int = ipc2221_min_clearance_mm(28.0, .Internal)?
+    let c28_coat = ipc2221_min_clearance_mm(28.0, .ExternalConformal)?
+    assert pcb_approx_eq(c28_ext, 0.10, 1e-9)
+    assert pcb_approx_eq(c28_int, 0.05, 1e-9)
+    assert pcb_approx_eq(c28_coat, 0.05, 1e-9)
+
+    let c48_ext = ipc2221_min_clearance_mm(48.0, .ExternalUncoated)?
+    assert pcb_approx_eq(c48_ext, 0.60, 1e-9)
+
+    let c400_int = ipc2221_min_clearance_mm(400.0, .Internal)?
+    assert pcb_approx_eq(c400_int, 0.25, 1e-9)
+}
+
+test "blood 0 microstrip impedance and differential pair" {
+    let z0 = microstrip_z0_ohm(0.28, 0.035, 0.18, 4.2)?
+    assert z0 > 45.0 && z0 < 62.0
+
+    let zdiff = microstrip_zdiff_ohm(0.20, 0.035, 0.18, 0.15, 4.2)?
+    assert zdiff > 70.0 && zdiff < 120.0
+}
+
+test "blood 0 segment clearance, annular ring, keepout, and diff skew drc" {
+    let t_28v = TraceSeg {
+        net: "VIN_28V",
+        layer: "F.Cu",
+        start: Point2D { x_mm: 10.0, y_mm: 10.0 },
+        end: Point2D { x_mm: 40.0, y_mm: 10.0 },
+        width_mm: 1.8,
+    }
+    let t_3v3_ok = TraceSeg {
+        net: "VCC_3V3",
+        layer: "F.Cu",
+        start: Point2D { x_mm: 10.0, y_mm: 11.5 },
+        end: Point2D { x_mm: 40.0, y_mm: 11.5 },
+        width_mm: 0.4,
+    }
+    let t_3v3_bad = TraceSeg {
+        net: "VCC_3V3",
+        layer: "F.Cu",
+        start: Point2D { x_mm: 10.0, y_mm: 11.15 },
+        end: Point2D { x_mm: 40.0, y_mm: 11.15 },
+        width_mm: 0.4,
+    }
+    let f_ok = check_trace_clearance(t_28v, t_3v3_ok, 0.127)
+    match f_ok {
+        .Some(_) => { assert false }
+        .None => {}
+    }
+    let f_bad = check_trace_clearance(t_28v, t_3v3_bad, 0.127)
+    match f_bad {
+        .Some(v) => {
+            assert v.kind == .Clearance
+            assert v.measured_mm < 0.127
+        }
+        .None => { assert false }
+    }
+
+    let via_ok = ViaSpec { net: "GND", pos: Point2D { x_mm: 20.0, y_mm: 20.0 }, pad_dia_mm: 0.60, drill_mm: 0.30 }
+    let via_bad = ViaSpec { net: "GND", pos: Point2D { x_mm: 22.0, y_mm: 20.0 }, pad_dia_mm: 0.36, drill_mm: 0.30 }
+    match check_annular_ring(via_ok, 0.05)? {
+        .Some(_) => { assert false }
+        .None => {}
+    }
+    match check_annular_ring(via_bad, 0.05)? {
+        .Some(v) => { assert v.kind == .AnnularRing }
+        .None => { assert false }
+    }
+
+    let outline = RectOutline { min_x_mm: 0.0, min_y_mm: 0.0, max_x_mm: 80.0, max_y_mm: 60.0 }
+    match check_edge_keepout(outline, Point2D { x_mm: 0.4, y_mm: 10.0 }, 0.2, 0.5) {
+        .Some(v) => { assert v.kind == .EdgeKeepout }
+        .None => { assert false }
+    }
+
+    let can_ok = DiffPairSpec { name: "CAN_FD", len_pos_mm: 32.10, len_neg_mm: 32.22, max_skew_mm: 0.25 }
+    let can_bad = DiffPairSpec { name: "CAN_FD", len_pos_mm: 32.10, len_neg_mm: 32.80, max_skew_mm: 0.25 }
+    match check_diff_pair_skew(can_ok) {
+        .Some(_) => { assert false }
+        .None => {}
+    }
+    match check_diff_pair_skew(can_bad) {
+        .Some(v) => { assert v.kind == .DiffPairSkew }
+        .None => { assert false }
+    }
+}
+
+test "blood 0 gerber and excellon deterministic formatting" {
+    let gh = gerber_header()
+    assert gh.contains("%FSLAX46Y46*%")
+    assert gh.contains("%MOMM*%")
+    let line = gerber_draw_line(10.0, 20.5, 40.0, 20.5)?
+    assert line.contains("X10000000Y20500000D02*")
+    assert line.contains("X40000000Y20500000D01*")
+
+    let eh = excellon_header()
+    assert eh.contains("M48")
+    assert eh.contains("METRIC,TZ")
+    let tool = excellon_tool_line(1, 0.30)?
+    assert tool == "T01C0.3000\n"
+    let hole = excellon_tool_line(2, 3.20)?
+    assert hole == "T02C3.2000\n"
+    let rounded_tool = excellon_tool_line(3, 0.25456)?
+    assert rounded_tool == "T03C0.2546\n"
+    let hit = excellon_hit(4.0, 56.0)?
+    assert hit == "X4000Y56000\n"
+}

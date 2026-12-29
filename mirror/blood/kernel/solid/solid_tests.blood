@@ -1,0 +1,74 @@
+namespace arc_solid_blood
+
+priv fn approx_eq(a: f64, b: f64, tol: f64) -> bool {
+    std.f64.abs(a - b) <= tol
+}
+
+test "blood 0 v3 pose roundtrip and box3 ray hit_span" {
+    let rot = Pose.about_x(std.f64.PI * 0.5)
+    let shifted = Pose.shift(V3.new(10.0, 20.0, 30.0))
+    let pose = shifted.then(rot)
+    let inv = pose.inverse()
+    let pt = V3.new(1.5, 2.5, -0.5)
+    let world = pose.apply(pt)
+    let back = inv.apply(world)
+    assert approx_eq(back.x, pt.x, 1e-6)
+    assert approx_eq(back.y, pt.y, 1e-6)
+    assert approx_eq(back.z, pt.z, 1e-6)
+    assert pose.then(inv).same(pose_identity(), 1e-6)
+
+    let housing = Box3 { low: V3.new(0.0, -5.0, -5.0), high: V3.new(10.0, 5.0, 5.0) }
+    assert housing.holds(V3.new(5.0, 0.0, 0.0), 0.0)
+    assert housing.hit(V3.new(-4.0, 0.0, 0.0), v3_x())
+    assert !housing.hit(V3.new(-4.0, 9.0, 0.0), v3_x())
+    match housing.hit_span(V3.new(-4.0, 0.0, 0.0), RayInv.new(v3_x())) {
+        .Some((near, far)) => {
+            assert approx_eq(near, 4.0, 1e-9)
+            assert approx_eq(far, 14.0, 1e-9)
+        }
+        .None => assert false
+    }
+}
+
+test "blood 0 turbopump housing extrusion with bore subtraction and slice" {
+    let outer = outline_circle(0.0, 0.0, 0.05)
+    let bore = outline_circle(0.0, 0.0, 0.02)
+    let wall = leaf_new("turbopump/housing", .Extrude { outline: outer, length: 0.12 }, pose_identity())
+    let hole = leaf_new("turbopump/bore", .Extrude { outline: bore, length: 0.12 }, pose_identity()).hole()
+    let leaves = Vec.new<Leaf>()
+    leaves.push(wall)
+    leaves.push(hole)
+    let body = Body { path: "turbopump", leaves }
+
+    assert !body.contains(V3.new(0.06, 0.0, 0.0))
+    assert body.contains(V3.new(0.06, 0.035, 0.0))
+    assert !body.contains(V3.new(0.06, 0.07, 0.0))
+
+    let moved = body.shifted(V3.new(0.0, 0.0, 0.5))
+    assert moved.contains(V3.new(0.06, 0.035, 0.5))
+    assert !moved.contains(V3.new(0.06, 0.035, 0.0))
+
+    let curves = slice_leaf(wall, V3.new(0.06, 0.0, 0.0), v3_x())
+    assert curves.len() == 2
+}
+
+test "blood 0 feature kind compaction and cryo injector turn slice" {
+    let plain_only = Vec.new<FeatureKind>()
+    plain_only.push(.Plain)
+    plain_only.push(.Plain)
+    assert compact_kinds(plain_only).is_empty()
+
+    let mixed = Vec.new<FeatureKind>()
+    mixed.push(.Chamfer)
+    mixed.push(.Plain)
+    assert compact_kinds(mixed).len() == 2
+
+    let prof = outline_rect(0.0, 0.01, 0.08, 0.03)
+    let tau = 2.0 * std.f64.PI
+    let sleeve = leaf_new("cryo_injector/sleeve", .Turn { outline: prof, sweep: tau }, pose_identity())
+    assert sleeve.contains(V3.new(0.04, 0.02, 0.0))
+    assert !sleeve.contains(V3.new(0.04, 0.005, 0.0))
+
+    let rings = slice_leaf(sleeve, V3.new(0.04, 0.0, 0.0), v3_x())
+    assert rings.len() == 2
+}
