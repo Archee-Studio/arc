@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use crate::geom::{Aabb3, TopoId, Vec3};
 
 use crate::mesh::error::MeshError;
@@ -86,8 +84,6 @@ impl<T: Copy, const N: usize> SmallStack<T, N> {
 pub struct Lbvh {
     nodes: Vec<Node>,
     root: usize,
-    prim_count: usize,
-    mesh: Option<Arc<TriMesh>>,
 }
 
 impl Lbvh {
@@ -130,7 +126,7 @@ impl Lbvh {
                 is_leaf: true,
                 prim_index: only.1,
             };
-            return Ok(Self { nodes: vec![leaf], root: 0, prim_count: 1, mesh: None });
+            return Ok(Self { nodes: vec![leaf], root: 0 });
         }
 
         let internal_count = n - 1;
@@ -212,7 +208,7 @@ impl Lbvh {
             }
         }
 
-        Ok(Self { nodes, root: 0, prim_count: n, mesh: None })
+        Ok(Self { nodes, root: 0 })
     }
 
     pub fn from_mesh(mesh: &TriMesh) -> Result<Self, MeshError> {
@@ -224,18 +220,7 @@ impl Lbvh {
         for ti in 0..mesh.indices.len() {
             boxes.push(mesh.triangle_aabb(ti)?);
         }
-        let mut bvh = Self::from_aabbs(&boxes)?;
-        bvh.mesh = Some(Arc::new(mesh.clone()));
-        Ok(bvh)
-    }
-
-    pub(crate) fn attached_mesh(&self) -> Option<&TriMesh> {
-        self.mesh.as_deref()
-    }
-
-    #[must_use]
-    pub fn primitive_count(&self) -> usize {
-        self.prim_count
+        Self::from_aabbs(&boxes)
     }
 
     #[must_use]
@@ -464,50 +449,5 @@ impl Lbvh {
             }
         }
         best.ok_or(MeshError::EmptyMesh)
-    }
-
-    #[must_use]
-    pub fn min_distance_to_aabb(&self, query: Aabb3) -> Option<(usize, f64)> {
-        let mut best_sq = f64::INFINITY;
-        let mut best_idx = None;
-        let mut stack = SmallStack::<usize, STACK_CAP>::with_first(0, self.root);
-        while let Some(idx) = stack.pop() {
-            let Some(node) = self.nodes.get(idx) else {
-                continue;
-            };
-            let lb = node.aabb.distance_sq_to_aabb(query);
-            if lb >= best_sq {
-                continue;
-            }
-            if node.is_leaf {
-                best_sq = lb;
-                best_idx = Some(node.prim_index);
-            } else {
-                let dl = self
-                    .nodes
-                    .get(node.left)
-                    .map_or(f64::INFINITY, |n| n.aabb.distance_sq_to_aabb(query));
-                let dr = self
-                    .nodes
-                    .get(node.right)
-                    .map_or(f64::INFINITY, |n| n.aabb.distance_sq_to_aabb(query));
-                if dl <= dr {
-                    if dr < best_sq {
-                        stack.push(node.right);
-                    }
-                    if dl < best_sq {
-                        stack.push(node.left);
-                    }
-                } else {
-                    if dl < best_sq {
-                        stack.push(node.left);
-                    }
-                    if dr < best_sq {
-                        stack.push(node.right);
-                    }
-                }
-            }
-        }
-        best_idx.map(|i| (i, best_sq.sqrt()))
     }
 }

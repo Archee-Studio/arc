@@ -78,7 +78,6 @@ struct ClashCheck {
     broad_clashes: Vec<(usize, usize)>,
     narrow_clash_count: usize,
     clear_clash_count: usize,
-    nearest: Option<(usize, f64)>,
 }
 
 fn run_clash_check() -> Result<ClashCheck, MeshError> {
@@ -119,13 +118,11 @@ fn run_clash_check() -> Result<ClashCheck, MeshError> {
 
     let clashes = bvh_a.find_mesh_clashes(&mesh_a, &bvh_b, &mesh_b)?;
     let clear = bvh_a.find_mesh_clashes(&mesh_a, &bvh_c, &mesh_c)?;
-    let nearest = broad_bvh.min_distance_to_aabb(aabb_c);
 
     Ok(ClashCheck {
         broad_clashes,
         narrow_clash_count: clashes.len(),
         clear_clash_count: clear.len(),
-        nearest,
     })
 }
 
@@ -137,11 +134,6 @@ fn actuator_housing_and_manifold_clash_detection() {
         assert_eq!(check.broad_clashes, vec![(0, 1)]);
         assert!(check.narrow_clash_count > 0);
         assert_eq!(check.clear_clash_count, 0);
-        assert!(check.nearest.is_some());
-        if let Some((idx, dist)) = check.nearest {
-            assert_eq!(idx, 2);
-            assert!(dist.abs() < 1e-12);
-        }
     }
 }
 
