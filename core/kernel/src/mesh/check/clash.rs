@@ -32,6 +32,22 @@ pub struct ClashFinding {
     pub topo_b: TopoId,
 }
 
+fn under(path: &str, name: &str) -> bool {
+    path.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
+}
+
+impl ClashFinding {
+    #[must_use]
+    pub fn stated(&self, shared: &[Vec<String>]) -> bool {
+        let at = |group: &[String], path: &str| group.iter().position(|name| under(path, name));
+        shared.iter().any(|group| {
+            let pair = at(group, &self.body_a).zip(at(group, &self.body_b));
+            pair.is_some_and(|(a, b)| a != b)
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DuplicatePlacement {
     pub body_a: String,

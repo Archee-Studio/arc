@@ -67,10 +67,6 @@ pub use glb::codec::{
 pub use glb::scene::{
     encode_glb_rich_scene, encode_glb_scene, GlbExtraVal, GlbNodePart, RichGlbNodePart,
 };
-pub use glb::scene_helpers::{
-    axis_orientation, dummy_box_mesh, dummy_box_solid, dummy_box_solid_with_extent,
-    encode_fallback_glb_parts, mesh_from_profile_op, sanitize_part_name, solid_surface_to_trimesh,
-};
 pub use iges::emit::emit_iges;
 pub use iges::look::{look_iges, IgesSummary};
 pub use material::{PbrMaterial, SurfaceFinish};

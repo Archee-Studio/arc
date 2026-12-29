@@ -20,8 +20,11 @@ use crate::server::{PlaygroundOptions, start_background};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const SAMPLE_ARCL: &str = "\
+use std.mcad.shape.{cylinder}
+
 pub part DeltaArm(upper: Length = 400 mm, radius: Length = 20 mm) {
     let limit: Length = 500 mm
+    arm = cylinder(2 * radius, upper)
     require upper <= limit, \"upper arm exceeds reach limit\"
     require radius >= 10 mm, \"radius too small\"
 }

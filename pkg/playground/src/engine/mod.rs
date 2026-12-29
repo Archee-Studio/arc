@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use arc_compiler::syntax::parse;
+use arc_machine::{Machine, MachineError, machine};
 
 use crate::engine::check::{
     CheckProblem, CheckReport, evaluate_invariants, evaluate_rules, run_full_geometry_checks,
@@ -17,7 +18,6 @@ use crate::engine::override_val::apply_param_overrides;
 use crate::error::PlaygroundError;
 use crate::knobs::{MachineKnobSpec, resolve_contained_path, validate_values};
 use crate::server::queue::{Lane, PriorityQueue};
-use crate::scene::build_glb_from_file;
 use crate::scene::paper::encode_model_glb;
 
 const CACHE_CAP: usize = 128;
@@ -140,7 +140,6 @@ impl PlaygroundEngine {
             return Ok(CheckReport {
                 pass: problems.is_empty(),
                 problems,
-                stress: BTreeMap::new(),
             });
         };
 
@@ -174,7 +173,6 @@ impl PlaygroundEngine {
             let report = CheckReport {
                 pass: false,
                 problems,
-                stress: BTreeMap::new(),
             };
             self.check_cache
                 .lock()
@@ -183,22 +181,24 @@ impl PlaygroundEngine {
             return Ok(report);
         }
 
-        evaluate_invariants(&parsed.file, &mut problems);
+        let (path, read) = self.reader(&file_path, &patched)?;
+        evaluate_invariants(&path, &read, &parsed.file, &mut problems);
 
-        let stress = if full {
-            let file_label = file_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(rel_file.as_str());
-            run_full_geometry_checks(&spec.id, file_label, &patched, &parsed.file, &mut problems)?
-        } else {
-            BTreeMap::new()
-        };
+        if full {
+            match self.solve(&file_path, &patched)? {
+                Ok(machine) => run_full_geometry_checks(&spec.id, machine, &mut problems)?,
+                Err(MachineError::Empty(_)) => {}
+                Err(why) => problems.push(CheckProblem {
+                    at: spec.id.clone(),
+                    cause: "compile".to_owned(),
+                    message: why.to_string(),
+                }),
+            }
+        }
 
         let report = CheckReport {
             pass: problems.is_empty(),
             problems,
-            stress,
         };
         self.check_cache
             .lock()
@@ -239,23 +239,12 @@ impl PlaygroundEngine {
             return Ok(cached);
         }
         let patched = apply_param_overrides(&raw_source, spec, &normalized);
-        let bytes = if arc_paper::drawable(&patched) {
-            self.build_paper_glb(&file_path, &patched)?
-        } else {
-            let parsed = parse(&patched);
-            if !parsed.errors.is_empty() {
-                let msg = parsed
-                    .errors
-                    .first()
-                    .map_or_else(|| "parse failed".to_owned(), |e| e.message.clone());
-                return Err(PlaygroundError::Compile(msg));
-            }
-            let file_label = file_path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or(rel_file.as_str());
-            build_glb_from_file(&spec.id, file_label, &patched, &parsed.file)?
-        };
+        let machine = self
+            .solve(&file_path, &patched)?
+            .map_err(|why| PlaygroundError::Compile(why.to_string()))?;
+        let model = arc_paper::drawn(machine)
+            .map_err(|why| PlaygroundError::Compile(why.to_string()))?;
+        let bytes = encode_model_glb(&model)?;
         self.glb_cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -263,22 +252,34 @@ impl PlaygroundEngine {
         Ok(bytes)
     }
 
-    fn build_paper_glb(
+    fn solve(
         &self,
         target_path: &Path,
         patched: &str,
-    ) -> Result<Vec<u8>, PlaygroundError> {
+    ) -> Result<Result<Machine, MachineError>, PlaygroundError> {
+        let (path, read) = self.reader(target_path, patched)?;
+        Ok(machine(&path, &read, None))
+    }
+
+    fn reader(
+        &self,
+        target_path: &Path,
+        patched: &str,
+    ) -> Result<(String, impl Fn(&str) -> Option<String>), PlaygroundError> {
         let canon_target = fs::canonicalize(target_path)?;
         let target_abs_str = canon_target.to_string_lossy().replace('\\', "/");
         let canon_root = fs::canonicalize(&self.root_dir).ok();
         let canon_parent = canon_target.parent().and_then(|p| fs::canonicalize(p).ok());
-        let reader = |req: &str| -> Option<String> {
+        let root_dir = self.root_dir.clone();
+        let patched = patched.to_owned();
+        let path = target_abs_str.clone();
+        let reader = move |req: &str| -> Option<String> {
             if req.is_empty() || req.contains('\0') {
                 return None;
             }
             let norm_req = req.replace('\\', "/");
             if norm_req == target_abs_str {
-                return Some(patched.to_owned());
+                return Some(patched.clone());
             }
             let req_path = Path::new(req);
             let resolved = if req_path.is_absolute() {
@@ -289,7 +290,7 @@ impl PlaygroundEngine {
                     return None;
                 }
                 canon
-            } else if let Ok(p) = resolve_contained_path(&self.root_dir, &norm_req) {
+            } else if let Ok(p) = resolve_contained_path(&root_dir, &norm_req) {
                 p
             } else if let Some(ref parent) = canon_parent
                 && let Ok(p) = resolve_contained_path(parent, &norm_req)
@@ -299,13 +300,11 @@ impl PlaygroundEngine {
                 return None;
             };
             if resolved == canon_target {
-                return Some(patched.to_owned());
+                return Some(patched.clone());
             }
             fs::read_to_string(resolved).ok()
         };
-        let model = arc_paper::model(&target_abs_str, &reader)
-            .map_err(|err| PlaygroundError::Compile(err.to_string()))?;
-        encode_model_glb(&model)
+        Ok((path, reader))
     }
 
     pub fn sweep_edges(

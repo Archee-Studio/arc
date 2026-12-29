@@ -1,17 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use arc_compiler::eval::seat_lower::lower_and_solve_seats;
-use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_part};
-use arc_kernel::mesh::{check_assembly_clashes, check_motion_clashes, solve_assembly_order};
+use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_program};
+use arc_cad::mcad::{skin_to_trimesh, skins};
+use arc_kernel::geom::Transform3;
+use arc_kernel::mesh::{AssemblyBody, check_assembly_clashes, solve_assembly_order};
+use arc_machine::Machine;
 use arc_compiler::syntax::{File, ItemKind};
 
 use crate::error::PlaygroundError;
 use crate::json::{JsonVal, encode_json};
 use crate::knobs::MachineKnobSpec;
-use crate::scene::extract_scene_from_file;
-use crate::scene::fea::compute_stress_summary;
 
-const MOTION_CLASH_STEPS: usize = 17;
+const METRES: f64 = 1e-3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckProblem {
@@ -24,7 +25,6 @@ pub struct CheckProblem {
 pub struct CheckReport {
     pub pass: bool,
     pub problems: Vec<CheckProblem>,
-    pub stress: BTreeMap<String, f64>,
 }
 
 impl CheckReport {
@@ -43,20 +43,21 @@ impl CheckReport {
             })
             .collect();
         let _ = root.insert("problems".to_owned(), JsonVal::Arr(probs));
-        if !self.stress.is_empty() {
-            let stress_map = self
-                .stress
-                .iter()
-                .filter(|(_, v)| v.is_finite())
-                .map(|(k, v)| (k.clone(), JsonVal::Float(*v)))
-                .collect();
-            let _ = root.insert("stress".to_owned(), JsonVal::Obj(stress_map));
-        }
         encode_json(&JsonVal::Obj(root))
     }
 }
 
-pub(crate) fn evaluate_invariants(file: &File, problems: &mut Vec<CheckProblem>) {
+pub(crate) fn evaluate_invariants(
+    path: &str,
+    read: &dyn Fn(&str) -> Option<String>,
+    file: &File,
+    problems: &mut Vec<CheckProblem>,
+) {
+    let find = |name: &str| {
+        arc_std::text(name)
+            .or_else(|| arc_std::norms::text(name))
+            .map_or_else(|| read(name), |text| Some(text.into()))
+    };
     let eval_cfg = EvalConfig {
         fail_on_invariant: false,
         ..EvalConfig::default()
@@ -74,7 +75,7 @@ pub(crate) fn evaluate_invariants(file: &File, problems: &mut Vec<CheckProblem>)
             if has_defaulted_part && part.params.iter().any(|p| p.default.is_none()) {
                 continue;
             }
-            match eval_part(file, &part.name, &[], &eval_cfg) {
+            match eval_program(path, &part.name, &[], &find, &eval_cfg) {
                 Ok(evaluated) => {
                     collect_part_problems(&evaluated, problems);
                     if has_seat_records(&evaluated) {
@@ -115,18 +116,24 @@ pub(crate) fn evaluate_invariants(file: &File, problems: &mut Vec<CheckProblem>)
 
 pub(crate) fn run_full_geometry_checks(
     spec_id: &str,
-    file_label: &str,
-    patched: &str,
-    file: &File,
+    machine: Machine,
     problems: &mut Vec<CheckProblem>,
-) -> Result<BTreeMap<String, f64>, PlaygroundError> {
-    let scene = extract_scene_from_file(spec_id, file_label, patched, file)?;
-    let bodies = scene.to_assembly_bodies();
-    if bodies.is_empty() {
-        return Ok(BTreeMap::new());
+) -> Result<(), PlaygroundError> {
+    let mut bodies = Vec::with_capacity(machine.bodies.len());
+    for (name, skin) in skins(&machine.bodies)? {
+        bodies.push(AssemblyBody {
+            mesh: skin_to_trimesh(&name, &skin, METRES)?,
+            name,
+            part_type: String::new(),
+            pose: Transform3::IDENTITY,
+            bends: false,
+        });
     }
+    let pairs = machine.design.overlaps.into_iter().map(|(a, b)| vec![a, b]);
+    let shared: Vec<Vec<String>> = machine.design.shared.into_iter().chain(pairs).collect();
     let clash_report = check_assembly_clashes(&bodies, 0.0)?;
-    for clash in clash_report.clashes {
+    let unstated = clash_report.clashes.into_iter().filter(|clash| !clash.stated(&shared));
+    for clash in unstated {
         problems.push(CheckProblem {
             at: format!("{spec_id}.{}", clash.body_a),
             cause: "clash".to_owned(),
@@ -148,23 +155,6 @@ pub(crate) fn run_full_geometry_checks(
             ),
         });
     }
-    let steps = scene.sample_motion_steps(MOTION_CLASH_STEPS);
-    if !steps.is_empty() {
-        let motion_clashes = check_motion_clashes(&bodies, &steps, 0.0)?;
-        for mc in motion_clashes {
-            problems.push(CheckProblem {
-                at: format!("{spec_id}.{}", mc.finding.body_a),
-                cause: "clash".to_owned(),
-                message: format!(
-                    "{spec_id}.{} and {spec_id}.{} clash at {:.1} deg ({:.2} mm)",
-                    mc.finding.body_a,
-                    mc.finding.body_b,
-                    mc.angle_deg,
-                    mc.finding.penetration_m * 1000.0
-                ),
-            });
-        }
-    }
     let order = solve_assembly_order(&bodies, None)?;
     for blocked in order.blocked {
         problems.push(CheckProblem {
@@ -173,7 +163,7 @@ pub(crate) fn run_full_geometry_checks(
             message: format!("{spec_id}.{blocked} has no collision-free assembly path"),
         });
     }
-    Ok(compute_stress_summary(&scene))
+    Ok(())
 }
 
 pub(crate) fn evaluate_rules(

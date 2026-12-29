@@ -3,7 +3,6 @@ pub(crate) mod codec;
 #[cfg(test)]
 mod rich_tests;
 pub(crate) mod scene;
-pub(crate) mod scene_helpers;
 pub(crate) mod scene_json;
 
 pub(crate) use scene::{

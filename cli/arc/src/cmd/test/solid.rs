@@ -35,19 +35,6 @@ struct Loaded {
     missing: String,
 }
 
-fn under(path: &str, name: &str) -> bool {
-    path.strip_prefix(name)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
-}
-
-fn stated(clash: &ClashFinding, shared: &[Vec<String>]) -> bool {
-    let at = |group: &[String], path: &str| group.iter().position(|name| under(path, name));
-    shared.iter().any(|group| {
-        let pair = at(group, &clash.body_a).zip(at(group, &clash.body_b));
-        pair.is_some_and(|(a, b)| a != b)
-    })
-}
-
 fn load_bodies(fs: &dyn Fs, file: &str) -> Result<Loaded, DriveError> {
     let machine = match crate::sheet::machine(fs, file) {
         Ok(machine) => machine,
@@ -138,7 +125,7 @@ pub(crate) fn check_geometry(
         (allowed, report.clashes) = report
             .clashes
             .into_iter()
-            .partition(|clash| stated(clash, &shared));
+            .partition(|clash| clash.stated(&shared));
         if !report.clashes.is_empty() || !report.duplicates.is_empty() {
             failed = true;
         }

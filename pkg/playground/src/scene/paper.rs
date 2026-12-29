@@ -79,7 +79,7 @@ impl FeaScalars {
     }
 }
 
-pub fn encode_model_glb(model: &Model) -> Result<Vec<u8>, PlaygroundError> {
+pub(crate) fn encode_model_glb(model: &Model) -> Result<Vec<u8>, PlaygroundError> {
     let solid_parts = model
         .solid_parts()
         .map_err(|err| PlaygroundError::Compile(err.to_string()))?;

@@ -8,6 +8,7 @@ license.workspace = true
 arc-cad.workspace = true
 arc-compiler.workspace = true
 arc-kernel.workspace = true
+arc-machine.workspace = true
 arc-paper.workspace = true
 arc-sim.workspace = true
 arc-std.workspace = true

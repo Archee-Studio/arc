@@ -51,6 +51,12 @@ impl From<arc_cad::mcad::GltfError> for PlaygroundError {
     }
 }
 
+impl From<arc_cad::mcad::McadError> for PlaygroundError {
+    fn from(err: arc_cad::mcad::McadError) -> Self {
+        Self::Glb(err.to_string())
+    }
+}
+
 impl From<arc_sim::SimError> for PlaygroundError {
     fn from(err: arc_sim::SimError) -> Self {
         Self::Eval(err.to_string())

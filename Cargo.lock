@@ -142,6 +142,7 @@ dependencies = [
  "arc-cad",
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-paper",
  "arc-sim",
  "arc-std",
