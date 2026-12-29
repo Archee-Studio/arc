@@ -9,13 +9,8 @@ const TRI_H: f64 = 3.0;
 const SHELF_EXT: f64 = 2.5;
 const RIPPLE_GAP: f64 = 1.2;
 const RIPPLE_RATIOS: [f64; 3] = [1.0, 2.0 / 3.0, 1.0 / 3.0];
-const BATH_MIN_STEP: f64 = 4.0;
-const BATH_MAX_STEP: f64 = 6.0;
-const BATH_TARGET_ROWS: f64 = 12.0;
-const BATH_MIN_DASH: f64 = 3.0;
-const BATH_MAX_DASH: f64 = 11.0;
-const BATH_DASH_RATIO: f64 = 1.4;
-const BATH_GAP_RATIO: f64 = 0.65;
+const BATH_STEP: f64 = 3.2;
+const BATH_CLEAR: f64 = 1.2;
 const MIN_SEG_PAPER: f64 = 0.75;
 
 fn safe_scale(scale: f64) -> f64 {
@@ -118,22 +113,23 @@ fn bath_ripples(
 ) {
     let s = safe_scale(scale);
     let (floor, _) = axis_span(medium.room, medium.up);
-    let depth_span = (medium.high - floor).max(1.0);
-    let paper_step = (depth_span * s / BATH_TARGET_ROWS).clamp(BATH_MIN_STEP, BATH_MAX_STEP);
-    let step = paper_step / s;
-    let paper_dash = (paper_step * BATH_DASH_RATIO).clamp(BATH_MIN_DASH, BATH_MAX_DASH);
-    let dash_len = paper_dash / s;
-    let gap_len = dash_len * BATH_GAP_RATIO;
-    let stride = dash_len + gap_len;
+    let step = BATH_STEP / s;
+    let (dash_len, stride) = (step, 2.0 * step);
     let min_seg = MIN_SEG_PAPER / s;
-    let top = Path2::Line(P2::new(from, medium.high), P2::new(to, medium.high));
-    out.extend(sifted(&top, FINE, free).into_iter().map(|path| Stroke {
-        ink: style.stroke(),
-        path,
-    }));
-    let mut y = medium.high - step * 0.75;
+    let levels = bath_callouts(medium, style);
+    let near = |y: f64| {
+        levels
+            .iter()
+            .any(|(level, ..)| (level - y).abs() < BATH_CLEAR / s)
+    };
+    let mut y = medium.high - step;
     let mut row_idx = 0u32;
-    while y > floor {
+    while y > floor + BATH_CLEAR / s {
+        if near(y) {
+            row_idx += 1;
+            y -= step;
+            continue;
+        }
         let row = Path2::Line(P2::new(from, y), P2::new(to, y));
         let phase = if row_idx.is_multiple_of(2) {
             0.0
@@ -435,17 +431,6 @@ pub(crate) fn emit(
     }
 }
 
-fn format_elev(at: f64, floor: f64, style: LevelInk) -> String {
-    let val = ((at - floor) * 10.0).round() / 10.0;
-    if !val.is_finite() || val <= 0.0 {
-        return String::new();
-    }
-    match style {
-        LevelInk::Hidden => format!(", {val:.1}\u{a0}mm trên đáy").replace('.', ","),
-        LevelInk::Thin => format!(", {val:.1}\u{a0}mm above floor"),
-    }
-}
-
 pub(crate) fn bath_callouts(medium: &Medium, style: LevelInk) -> Vec<(f64, String, bool)> {
     let (floor, _) = axis_span(medium.room, medium.up);
     let (hi_head, lo_head) = match style {
@@ -458,20 +443,17 @@ pub(crate) fn bath_callouts(medium: &Medium, style: LevelInk) -> Vec<(f64, Strin
     for (y, text, above) in &medium.words {
         if text.trim().is_empty() {
             let head = if *above { hi_head } else { lo_head };
-            let label = format!("{head}{}", format_elev(*y, floor, style));
-            out.push((*y, label, *above));
+            out.push((*y, head.to_owned(), *above));
         } else {
             out.push((*y, text.clone(), *above));
         }
     }
     if !has_hi {
-        let label = format!("{hi_head}{}", format_elev(medium.high, floor, style));
-        out.push((medium.high, label, true));
+        out.push((medium.high, hi_head.to_owned(), true));
     }
     if !has_lo {
         let lo_y = floor + (medium.high - floor) * 0.7;
-        let label = format!("{lo_head}{}", format_elev(lo_y, floor, style));
-        out.push((lo_y, label, false));
+        out.push((lo_y, lo_head.to_owned(), false));
     }
     out
 }

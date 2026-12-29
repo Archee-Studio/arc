@@ -25,9 +25,12 @@ const GAP: f64 = 0.8;
 const FINE: u32 = 240;
 const SLIDES: u32 = 80;
 const RISES: u32 = 8;
+const REACHES: u32 = 20;
 const STEP: f64 = 3.0;
 const OUT: f64 = 5.0;
 const LEADER_COST: f64 = 24.0;
+const LINE_COST: f64 = 2.0;
+const BESIDE: f64 = 1.5;
 const NEAR_MARGIN: f64 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,7 +155,8 @@ pub(crate) fn label(center: &Center, frame: &Frame, around: Box2) -> Option<Labe
         to,
         text,
         above,
-        ..
+        mode,
+        style,
     } = center
     else {
         return None;
@@ -218,6 +222,37 @@ pub(crate) fn label(center: &Center, frame: &Frame, around: Box2) -> Option<Labe
                             + if usual { 0.0 } else { 8.0 };
                         choices.push((far, rows.collect()));
                     }
+                }
+            }
+        }
+    }
+    if *mode == DrawMode::Bath {
+        let inward = if mid.x < around.low.mix(around.high, 0.5).x {
+            1.0
+        } else {
+            -1.0
+        };
+        let long = wide(text, TEXT);
+        for (tip, way) in [(b, 1.0), (a, -1.0)] {
+            let far = if way == inward { LINE_COST } else { 2.0 * LEADER_COST };
+            for slide in 0..=REACHES {
+                let slide = STEP * f64::from(slide);
+                let start = tip.shift(way * (slide + STEP / 2.0), 0.0);
+                let end = start.shift(way * (long + STEP / 2.0), 0.0);
+                if end.x < around.low.x || end.x > around.high.x {
+                    break;
+                }
+                for (up, usual) in [(BESIDE, *above), (-BESIDE - TEXT, !*above)] {
+                    choices.push((
+                        far + slide / 5.0 + if usual { 0.0 } else { LINE_COST },
+                        vec![
+                            Item::Stroke(Stroke {
+                                ink: style.stroke(),
+                                path: Path2::Line(tip, end),
+                            }),
+                            words(start.shift(way * long / 2.0, up), text, Anchor::Middle),
+                        ],
+                    ));
                 }
             }
         }

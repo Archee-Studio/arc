@@ -46,11 +46,6 @@ fn parse_views(value: Option<&Value>) -> Option<Vec<String>> {
     }
 }
 
-fn format_level(word: &str, at: f64, floor: f64, above: &str) -> String {
-    let deep = ((at - floor) * 10.0).round() / 10.0;
-    format!("{word}, {deep}\u{a0}mm {above}")
-}
-
 fn capitalize(word: &str) -> String {
     let mut chars = word.chars();
     let Some(first) = chars.next() else {
@@ -186,7 +181,6 @@ fn parse_one(
         }
     }
     let tongue = Tongue::of(root);
-    let above = tongue.say("above the floor");
     let words = if let Some(low_at) = low {
         let hi_word = value
             .field("highest")
@@ -197,8 +191,8 @@ fn parse_one(
             .and_then(Value::text)
             .map_or_else(|| default_label(&tongue, kind, "lowest"), str::to_owned);
         vec![
-            (high, format_level(&hi_word, high, floor, &above), true),
-            (low_at, format_level(&lo_word, low_at, floor, &above), false),
+            (high, hi_word, true),
+            (low_at, lo_word, false),
         ]
     } else {
         let word = value
@@ -206,7 +200,7 @@ fn parse_one(
             .or_else(|| value.field("highest"))
             .and_then(Value::text)
             .map_or_else(|| default_label(&tongue, kind, "label"), str::to_owned);
-        vec![(high, format_level(&word, high, floor, &above), true)]
+        vec![(high, word, true)]
     };
     let views = parse_views(value.field("views"));
     Ok(Medium {

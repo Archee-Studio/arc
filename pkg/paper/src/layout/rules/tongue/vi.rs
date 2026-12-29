@@ -32,7 +32,6 @@ pub(super) const WORDS: &[(&str, &str)] = &[
     ("Assembly drawing", "Bản vẽ lắp"),
     ("Highest oil level", "Mức dầu cao nhất"),
     ("Lowest oil level", "Mức dầu thấp nhất"),
-    ("above the floor", "trên đáy"),
     ("Highest", "Cao nhất"),
     ("Lowest", "Thấp nhất"),
     ("level", "mức"),
