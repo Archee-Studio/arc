@@ -11,7 +11,7 @@ Reference: [rustc-dev-guide](https://rustc-dev-guide.rust-lang.org/), [Cargo](ht
 
 ## Adopt
 
-1. **`no_std`-style platform layering:** `kernel/` and `compiler/` execute zero OS syscalls directly; host I/O sits behind `sys/` traits so native and `wasm32` share one codebase.
+1. **`no_std`-style platform layering:** `core/kernel` and `compiler` execute zero OS syscalls directly; host I/O sits behind `core/sys` traits so native and `wasm32` share one codebase.
 2. **Strict IR lowering (`AST -> HIR -> Air<Unit|Linked|Solved> -> Views`):** surface sugar never leaks into solvers; target handles never leak into types.
 3. **Coherent traits & static monomorphization:** domain behavior attaches via typed `port`s, `trait`s, and `layer`s resolved statically before numerical hot loops—zero string-keyed bags.
 4. **Deterministic lockfiles (`Arc.lock`) & integrated CLI:** reproducible offline-first resolution without external tool sprawl.
@@ -20,5 +20,5 @@ Reference: [rustc-dev-guide](https://rustc-dev-guide.rust-lang.org/), [Cargo](ht
 ## Do Not Copy
 
 - Explicit lifetimes or borrow syntax in `.arcl` (values and equations are pure and immutable).
-- Coarse crate-only recompilation units (use fine-grained `compiler/session` + `.air` Hot-Tier seals).
+- Coarse crate-only recompilation units (use fine-grained `compiler/src/front/cache` + `.air` Hot-Tier seals).
 - Opaque procedural macros and $2^N$ boolean feature-flag matrices (use pure typed `part`s and `provide` layers).

@@ -19,5 +19,5 @@ sig:
 
 arcl:
     cargo build -p arc-cli --bin arc
-    ./target/debug/arc check $(find std pkg/norms kits/gearbox -name '*.arcl' | sort)
-    ./target/debug/arc test $(find std kits/gearbox -name '*.arcl' | sort)
+    ./target/debug/arc check $(find std -name '*.arcl' | sort)
+    ./target/debug/arc test $(find std -path 'std/norms/*' -prune -o -name '*.arcl' -print | sort)

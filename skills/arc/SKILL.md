@@ -5,7 +5,7 @@ description: Write, check, gate, verify, link, and emit Arc (.arcl 0.1.0) physic
 
 # Arc `.arcl 0.1.0` Agent Skill
 
-One `.arcl` source compiles to sealed `.air 0.1.0` IR and downstream engineering views (`2d`, `3d`, `cam`, `pcb`, `robot`, `bom`, `wasm`, `ir`, `doc`). Use workspace-relative paths with `arc` (`sys/fs` rejects paths escaping cwd).
+One `.arcl` source compiles to sealed `.air 0.1.0` IR and downstream engineering views (`2d`, `3d`, `cam`, `pcb`, `robot`, `bom`, `wasm`, `ir`, `doc`). Use workspace-relative paths with `arc` (`core/sys/src/fs` rejects paths escaping cwd).
 
 ## Rule #1: 2D Paper -> 3D Solid -> Sim/Mfg Pipeline
 
@@ -41,7 +41,7 @@ arc skill [index|pipeline|paper|std|solvers|quick|full]     # alias: arc --skill
 | `40 mm @ H7/k6 per "ISO 286-2:2010#Table-1"` | `standard("ISO 286-2", "H7/k6")` | Normative fit `@` + dated `per` citation. |
 | `40 mm +- 0.05 mm` or `40 mm (+0.025 / -0.000 mm)` | `tol(40, 0.05)` | Tolerances compile to exact `Interval<Q>`. |
 | `per "NASA-STD-5012B:2019#4.2"` | `per "NASA-STD-5012B"` | Edition year required; undated triggers `ARC-L003`. |
-| `per iso_286_2_2010.clause("Table-1")` | hard-coded standard enum | Standards live in `pkg/norms/*` as typed `NormRef`. |
+| `per iso_286_2_2010.clause("Table-1")` | hard-coded standard enum | Standards live in `std/norms/*` as typed `NormRef`. |
 | `join a in b { ... }` / `join a on b { ... }` | `connect a -> b` for CAD mates | `join` places geometry; `connect` wires conservation nets. |
 | `connect inlet -> outlet` | `connect(inlet, outlet)` | Effort-flow conservation (`sum flow = 0`, shared effort). |
 | `rel coaxial(a, b)` | `eq a == b` for geometry | `rel` expresses geometric/kinematic predicates. |
@@ -63,7 +63,7 @@ arc skill [index|pipeline|paper|std|solvers|quick|full]     # alias: arc --skill
 4. **Four-Origin Provenance:** `given "..."`, `measured "..."`, `assumed "..."` (`ARC-L002` under `--strict-release`), or dated `per "..."` / `per mod.clause("...")` (`ARC-L003`).
 5. **Terraform Provider Model:** Zero domain nouns in core `.arcl`. Callers bind `needs { ... }` lexically with `provide { ... } { ... }`; `grants` default to empty.
 
-**`ProblemIr -> SolverRegistry -> VerificationCertificate`** (`pkg/sim/src/solver_ir.rs`, `std/core/solver.arcl`):
+**`ProblemIr -> SolverRegistry -> VerificationCertificate`** (`engines/sim/src/solver_ir.rs`, `std/core/solver.arcl`):
 - 6 canonical forms: `Algebraic`, `Elliptic`, `Eigen`, `DynamicsContact`, `ConservationFlow`, `ProofOpt`.
 - Untrusted research or external solvers, AI surrogate, and GPU backends implement `SolverBackend` (`trusted: false`). `verify_candidate` checks true residual & conservation error before sealing a BLAKE3 `VerificationCertificate` (`arc.physics.cert.0.1.0`); failures automatically fall back to deterministic classical solvers (`used_fallback: true`, e.g. `arc.builtin.pcg`).
 
@@ -72,7 +72,7 @@ arc skill [index|pipeline|paper|std|solvers|quick|full]     # alias: arc --skill
 1. **`core`** (`ports`, `norm`, `budget`, `reliability`, `solver`, `dimension`) — SI-8 ports, GD&T/fits, `SolverForm`, `VerificationPolicy`, dimensional realms.
 2. **`control`** (`feedback`) — feedback loops, stability margins, control contracts.
 3. **`physics`** (`body`, `cloth`, `contact`, `electromag`, `field`, `fluid`, `thermal`, `waves`) — continuum laws.
-4. **`math`** (`mechanics`, `fluid`, `elec`, `opt`) — first-principles equations & optimization.
+4. **`math`** (`mechanics`, `elec`, `opt`) — first-principles equations & optimization.
 5. **`mcad`** (`shape`, `material`, `mesh`, `tolerance`, `bearings/`, `drives/`, `fasteners/`, `seals/`).
 6. **`ecad`** (`circuit`, `pcb`) — KCL/KVL/Ohm/Joule, `Rail`/`SignalBus`, PCB stackup/DRC.
 7. **`robotics`** (`kinematics`, `safety`, `actuators/`, `drives/`) — SE(3) frames, ISO/TS 15066.
@@ -80,7 +80,7 @@ arc skill [index|pipeline|paper|std|solvers|quick|full]     # alias: arc --skill
 9. **`bim`** (`structure`) — structural members, grids, envelopes, civil load paths.
 10. **`paper`** (`sheet`) — `Cad`, `Title`, `Table`, `Dim`, `Mark`, `Detail`, `Open`, `Medium`, `Split` + DWG/DXF drafting (`--emit dwg`, switchable `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`, zero overlap, fits, sections, cutaways).
 
-Environment layers: `std/env/{ambient,fluid,shop,code}.arcl`. Norm packs (`pkg/norms/`, 50 `.arcl` files): **`ISO`**, **`TCVN`**, **`ASME`**, **`IEC`**, **`IPC`**.
+Environment layers: `std/env/{ambient,fluid,shop,code}.arcl`. Norm packs (`std/norms/`, 50 `.arcl` files): **`ISO`**, **`TCVN`**, **`ASME`**, **`IEC`**, **`IPC`**.
 
 ## Everyday `std` Signature Card
 
@@ -96,12 +96,12 @@ Environment layers: `std/env/{ambient,fluid,shop,code}.arcl`. Norm packs (`pkg/n
   - Functions: `worst_case_span`, `rss_stackup_2`, `mmc_bonus`, `mmc_bonus_shaft`, `effective_tol`, `classify_fit`
 - **`std.env`** (`std/env/{ambient,fluid,shop,code}.arcl`)
   - `EarthSeaLevel`, `EarthGravity`, `Water20C`, `MineralOilIsoVg46`, `Cnc5Axis`, `DefaultDrawingCode`, `DefaultSafetyCode`
-- **`std.math`** (`std/math/{mechanics,fluid,elec,opt}.arcl`)
-  - `tip_speed`, `hoop_stress`, `shaft_shear`, `slenderness_ratio`, `safety_factor`, `min_wall_thin_shell`, `reynolds_number`, `ohms_power`, `buck_duty_cycle`, `inductor_ripple_current`
+- **`std.math`** (`std/math/{mechanics,elec,opt}.arcl`)
+  - `tip_speed`, `hoop_stress`, `shaft_shear`, `slenderness_ratio`, `safety_factor`, `min_wall_thin_shell`, `ohms_power`, `buck_duty_cycle`, `inductor_ripple_current`
 <!-- END GENERATED: guide-std -->
 
 ## Deep References
 
 - [references/](references/): `language.md`, `traps.md`, `packages.md`, `errors.md`.
 - Signature indexes (`arc-dev gen-sig`): `std.sig`, `pkg.sig` (`ISO`/`TCVN`/`ASME`/`IEC`/`IPC`), `kits.sig`.
-- First-party kits: [../../kits/gearbox/](../../kits/gearbox/) (`{calc,shafts,housing,sheet}`).
+- First-party kits: [../../std/kits/gearbox/](../../std/kits/gearbox/) (`{calc,shafts,housing,sheet}`).

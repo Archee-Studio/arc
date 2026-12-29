@@ -1,0 +1,53 @@
+namespace arc_sdk_blood
+
+test "blood 0 api emit views and json codecs" {
+    assert API_VERSION == "0.1.0"
+    let all = emit_view_all()
+    assert all.len() == 10
+    assert emit_view_from_str("step") == .Some(.Step)
+    assert emit_view_from_str("glb") == .Some(.Glb)
+    assert emit_view_from_str("unknown").is_none()
+
+    assert json_escape("a\"b\\c\nd") == "a\\\"b\\\\c\\nd"
+
+    let chk = CheckOutput {
+        seal_id: "aa11",
+        body_id: "bb22",
+        parts: 3,
+        ports: 6,
+        air_bytes: 512,
+        lint_warnings: 0,
+    }
+    let chk_json = encode_check_json(chk)
+    assert chk_json == "{\"seal_id\":\"aa11\",\"body_id\":\"bb22\",\"parts\":3,\"ports\":6,\"air_bytes\":512,\"lint_warnings\":0}"
+
+    let nr = NormRefOutput {
+        body: "ISO",
+        code: "286-2",
+        edition: .Some("2010"),
+        clause: .None,
+        canonical_id: "ISO 286-2:2010",
+    }
+    let nr_json = encode_norm_ref_json(nr)
+    assert nr_json.contains("\"edition\":\"2010\"")
+    assert nr_json.contains("\"clause\":null")
+
+    let arts = Vec.new<EmittedArtifact>()
+    arts.push(EmittedArtifact { view: .Step, path: "out/pump.step", bytes_len: 1024, blake3_hex: "deadbeef" })
+    let em_json = encode_emit_json(EmitOutput { world_digest: "cafebabe", artifacts: arts })
+    assert em_json.contains("\"view\":\"step\"")
+    assert em_json.contains("\"bytes_len\":1024")
+}
+
+test "blood 0 api session in-memory source storage and validation" {
+    let s = arc_session_in_memory()
+    assert (try s.write_source("", "part P {}")).is_err()
+    assert (try ArcSession.validate_lint_name("   ")).is_err()
+    assert ArcSession.normalize_arcl_name("pump") == "pump.arcl"
+    assert ArcSession.normalize_arcl_name("pump.arcl") == "pump.arcl"
+
+    s.write_source("turbopump.arcl", "arcl 0.1.0\npart Turbopump {}")?
+    let src = s.read_source("turbopump.arcl")?
+    assert src.contains("Turbopump")
+    assert (try s.read_source("missing.arcl")).is_err()
+}

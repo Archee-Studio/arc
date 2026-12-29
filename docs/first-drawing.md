@@ -19,21 +19,21 @@ arc --skill pipeline
 From the repository root:
 
 ```sh
-arc check kits/gearbox/golden.arcl
-arc test kits/gearbox/verify_laws.arcl
-arc gate kits/gearbox/golden_gear.arcl --stage paper
+arc check std/kits/gearbox/golden.arcl
+arc test std/kits/gearbox/verify_laws.arcl
+arc gate std/kits/gearbox/golden_gear.arcl --stage paper
 ```
 
-`kits/gearbox` is a declarative constructor `WormHelicalReducer(duty, choices)` built on `std/` and first-class norm packs (`ISO`, `TCVN`, `ASME`, `IEC`, `IPC`).
+`std/kits/gearbox` is a declarative constructor `WormHelicalReducer(duty, choices)` built on `std/` and first-class norm packs (`ISO`, `TCVN`, `ASME`, `IEC`, `IPC`).
 
-- `kits/gearbox/golden.arcl` passes a 7.41 kW, 13.96 rpm conveyor duty and full reference choices.
-- `kits/gearbox/second_duty.arcl` passes a 4.0 kW, 22 rpm duty with empty overrides so every shaft, bearing, key, housing wall, and fastener sizes itself from physical laws.
+- `std/kits/gearbox/golden.arcl` passes a 7.41 kW, 13.96 rpm conveyor duty and full reference choices.
+- `std/kits/gearbox/second_duty.arcl` passes a 4.0 kW, 22 rpm duty with empty overrides so every shaft, bearing, key, housing wall, and fastener sizes itself from physical laws.
 
 ## 3. Build 2D paper drawings (SVG, DXF, DWG, PDF, PNG)
 
 ```sh
-arc build kits/gearbox/golden_gear.arcl --emit svg,dxf,dwg,pdf,png -o out/gear
-arc build kits/gearbox/golden.arcl --emit svg,pdf,dwg -o out/assembly
+arc build std/kits/gearbox/golden_gear.arcl --emit svg,dxf,dwg,pdf,png -o out/gear
+arc build std/kits/gearbox/golden.arcl --emit svg,pdf,dwg -o out/assembly
 ```
 
 | File | For |
@@ -47,21 +47,21 @@ arc build kits/gearbox/golden.arcl --emit svg,pdf,dwg -o out/assembly
 Switch the CAD drawing backend between the built-in pure Rust DWG/DXF engine and the external `cadaver` CLI at any time:
 
 ```sh
-arc build kits/gearbox/golden_gear.arcl --emit dwg --drawing-backend builtin -o out/gear
-arc build kits/gearbox/golden_gear.arcl --emit dwg --drawing-backend cadaver -o out/gear
+arc build std/kits/gearbox/golden_gear.arcl --emit dwg --drawing-backend builtin -o out/gear
+arc build std/kits/gearbox/golden_gear.arcl --emit dwg --drawing-backend cadaver -o out/gear
 ```
 
 ## 4. Build 3D geometry and inspect in Playground
 
 ```sh
-arc build kits/gearbox/golden.arcl --emit step,stl,glb -o out/solid
-arc playground kits/gearbox/golden.arcl
+arc build std/kits/gearbox/golden.arcl --emit step,stl,glb -o out/solid
+arc playground std/kits/gearbox/golden.arcl
 ```
 
 ## 5. Run the 2D -> 3D -> Verify gate
 
 ```sh
-arc gate kits/gearbox/golden_gear.arcl --stage all
+arc gate std/kits/gearbox/golden_gear.arcl --stage all
 ```
 
 Pure 2D workloads (`Dim0..Dim2`) stop cleanly after Stage 1 with zero 3D/simulation overhead. Workloads with explicit `Dim2 -> Dim3` or `Dim3 -> Dim4` bridges run Stage 2 (3D clash/motion/order) and Stage 3 (FEA, tests, interval proofs).

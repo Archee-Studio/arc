@@ -1,19 +1,19 @@
 ---
 id: formats
 version: 0.1.0
-owns: [compiler/emit, pkg/mcad, pkg/paper, pkg/cam, pkg/ecad, pkg/robotics, pkg/sim, pkg/bim, pkg/norms]
+owns: [compiler/src/back/emit, engines/cad, engines/paper, engines/sim, engines/playground, std/norms]
 topics: [formats, codecs, import, export, emit, step, dxf, dwg, glb, gerber, spice, urdf, mjcf, gcode, nastran, gmsh, ansys, vtk, ifc]
 ---
 
 # Engineering Formats Atlas 0.1.0
 
-Arc maps engineering formats across physical-systems history (1956 MIT APT to `.air 0.1.0`) into one strict DAG: primary formats that drive fabrication, simulation, robotics, and review, alongside legacy, proprietary, and specialized formats. Every codec lives in a leaf `pkg/*` crate—never inside `sys/`, `kernel/`, or `compiler/`.
+Arc maps engineering formats across physical-systems history (1956 MIT APT to `.air 0.1.0`) into one strict DAG: primary formats that drive fabrication, simulation, robotics, and review, alongside legacy, proprietary, and specialized formats. Every codec lives in a leaf `engines/*` crate—never inside `core/sys`, `core/kernel`, or `compiler`.
 
 ## Three Operations
 
 - **`import`** (`arc import`) — translates an external file into `.arcl` / IR with an explicit `ImportReport` listing every entity imported and skipped (never silent loss); `--dry-run` summarizes container metadata without writing.
 - **`export`** (`arc export`) — writes or updates an external format for a downstream tool (`--in-place` preserves untouched foreign metadata).
-- **`emit`** (`arc build --emit`) — compiles deterministic, BLAKE3-stamped downstream views from `Air<Solved>` via `arc-sys-fs`.
+- **`emit`** (`arc build --emit`) — compiles deterministic, BLAKE3-stamped downstream views from `Air<Solved>` via `arc-sys` (`core/sys/src/fs`).
 
 ## Why One `.arcl` + `.air` Replaces Siloed Formats
 
@@ -25,7 +25,7 @@ Arc maps engineering formats across physical-systems history (1956 MIT APT to `.
 
 Bold extensions mark primary contracts. `Ops` states the compiler contract (`emit`, `import`, `import+emit`, `import+export+emit`, or `bridge` for proprietary vendor containers).
 
-### 1. Mechanical B-Rep & Parametric CAD (`pkg/mcad`)
+### 1. Mechanical B-Rep & Parametric CAD (`engines/cad/src/mcad`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -40,15 +40,15 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.catpart`, `.catproduct` | Dassault CATIA V5 | 1998 | `bridge` |
 | `.prt`, `.asm` | PTC Creo / Siemens NX | 1987 | `bridge` |
 
-`pkg/mcad` also supplies PMI diffs (`pmi_diff`, backing `arc diff`), involute gear tooth geometry (`involute_tooth`), 3D harness routing (`harness_route`), and the manufacturing/DFM proofs lifted out of `kernel/` (`reach`, `cast_proof`, `dfm_proofs`).
+`engines/cad/src/mcad` also supplies PMI diffs (`pmi_diff`, backing `arc diff`), involute gear tooth geometry (`involute_tooth`), 3D harness routing (`harness_route`), and manufacturing/DFM proofs (`reach`, `cast_proof`, `dfm_proofs`).
 
-### 2. 2D Drafting, Drawings & Vector Sheets (`pkg/paper`)
+### 2. 2D Drafting, Drawings & Vector Sheets (`engines/paper`)
 
-`pkg/paper` turns the 3D model of an `.arcl` file into a formal sheet. It is the only drawing engine:
+`engines/paper` (`arc-paper`: `lower`, `project`, `layout`, `codec`, `ink`) turns the 3D model of an `.arcl` file into a formal sheet. It is the only drawing engine:
 
-- **Sheet:** `model` reads the design; `Drawing` holds the views, sections, sizes, tables, title block, paper and scale, and writes SVG, DXF, PDF and PNG.
-- **Zoom:** `zoom` crops an SVG sheet to a named part or view (`arc build --focus`).
-- **Plain views:** `plain` draws three simple views from a bare mesh, for designs that have no sheet.
+- **Sheet:** `lower` reads the design; `project` projects views and sections; `layout` places sizes, tables, title block, paper and scale; `ink` draws primitives; `codec` writes SVG, DXF, DWG, PDF, and PNG using `CadaverCodec` (primary) with `AcadrustCodec` fallback.
+- **Zoom:** `layout/zoom.rs` crops an SVG sheet to a named part or view (`arc build --focus`).
+- **Plain views:** `plain.rs` draws three simple views from a bare mesh, for designs that have no sheet.
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.ai` | Adobe Illustrator Vector | 1987 | `bridge` |
 | `.wmf`, `.emf` | Windows Metafile | 1988 | `import` |
 
-### 3. 3D Meshes, Visual Assets & Real-Time Scenes (`pkg/mcad`)
+### 3. 3D Meshes, Visual Assets & Real-Time Scenes (`engines/cad/src/mcad`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -78,7 +78,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.wrl`, `.x3d` | ISO 19776 VRML / X3D | 1994 | `import` |
 | `.off` | Geomview Object File Format | 1990 | `import` |
 
-### 4. 3D Scanning, Point Clouds, Metrology & Additive (`pkg/mcad`)
+### 4. 3D Scanning, Point Clouds, Metrology & Additive (`engines/cad/src/mcad`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -93,7 +93,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.dmis` | ISO 22093 CMM Inspection | 1985 | `import+emit` |
 | `.vdb` | OpenVDB Sparse Voxels | 2012 | `import` |
 
-### 5. CAM, CNC Machining & Tooling (`pkg/cam`)
+### 5. CAM, CNC Machining & Tooling (`engines/cad/src/cam`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -108,9 +108,9 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.mtc` | ANSI/MTC1.4 MTConnect | 2008 | `import` |
 | `.job` | Laser / Waterjet Nesting | 1995 | `emit` |
 
-`pkg/cam` also includes sheet-metal unfolding (`sheet_metal`, lifted from `kernel/geom`, and `flat_pattern`), 2D `nesting`, and `trochoidal` clearing planners.
+`engines/cad/src/cam` also includes sheet-metal unfolding (`sheet_metal` and `flat_pattern`), 2D `nesting`, and `trochoidal` clearing planners.
 
-### 6. Electronics, PCB Fabrication & EDA (`pkg/ecad`)
+### 6. Electronics, PCB Fabrication & EDA (`engines/cad/src/ecad`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.s2p`, `.snp` | Touchstone RF S-Parameters | 1984 | `import` |
 | `.gds`, `.lef`, `.def` | Calma GDSII / IC Physical | 1971 | `import+emit` |
 
-### 7. CAE, FEA, CFD & Scientific Simulation (`pkg/sim`)
+### 7. CAE, FEA, CFD & Scientific Simulation (`engines/sim`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -140,9 +140,9 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.exo`, `.e` | Sandia Exodus II FEA | 1992 | `import+emit` |
 | `.foam`, `.xdmf` | OpenFOAM / XDMF Fields | 2004 | `import+emit` |
 
-`pkg/sim` pairs these adapters with a built-in pure-Rust quadratic tet solver (`c3d10`), structural FEA (`fea`), and modal frequency response (`modal_frf`).
+`engines/sim` pairs these adapters (`fea`, `calculix`, `mujoco`, `spice`, `solvers`) with a built-in pure-Rust quadratic tet solver (`c3d10`), structural FEA (`fea`), and modal frequency response (`modal_frf`).
 
-### 8. Robotics, Multibody Dynamics & Systems (`pkg/robotics`)
+### 8. Robotics, Multibody Dynamics & Systems (`engines/cad/src/robotics`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -157,7 +157,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.mcap` | Foxglove / ROS 2 Telemetry | 2022 | `import` |
 | `.bvh`, `.trc` | Kinematic Motion Capture | 1995 | `import` |
 
-### 9. Civil, Architecture, BIM & Geospatial (`pkg/bim`)
+### 9. Civil, Architecture, BIM & Geospatial (`engines/cad/src/bim`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -172,7 +172,7 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.kml`, `.kmz` | OGC Keyhole Markup | 2005 | `import` |
 | `.cobie` | NBIMS Facility Handover | 2007 | `emit` |
 
-### 10. IR, Compute, Proofs, BOM & Dossiers (`compiler/emit`)
+### 10. IR, Compute, Proofs, BOM & Dossiers (`compiler/src/back/emit`)
 
 | Ext | Format / Spec | Era | Ops |
 | --- | --- | --- | --- |
@@ -187,22 +187,22 @@ Bold extensions mark primary contracts. `Ops` states the compiler contract (`emi
 | `.lean` | [Lean 4](https://lean-lang.org/) Proof Certificates | 2021 | `emit` |
 | `.h5`, `.nc` | HDF5 / NetCDF Field Archives | 1989 | `import+emit` |
 
-### 11. Interactive Playground (`pkg/playground`)
+### 11. Interactive Playground (`engines/playground`)
 
-`pkg/playground` embeds a self-contained, zero-CDN loopback HTTP server launched via `arc playground [FILE] [--port N] [--knobs DIR]` (default `127.0.0.1:4173`). It serves:
+`engines/playground` embeds a self-contained, zero-CDN loopback HTTP server launched via `arc playground [FILE] [--port N] [--knobs DIR]` (default `127.0.0.1:4173`). It serves:
 
 - **Viewer & Arc Texture:** interactive GLB scene with `Metal` and `CAD` modes, self-hosted typography, and toggleable Arc Texture surface rendering.
 - **Live agent-driven sliders:** discovers `.knobs.json` specs (editable by agents via MCP `arc_playground_knob` and listed via `arc_playground_list`) and rebuilds parametric previews on slider change.
 - **Loopback endpoints:** `GET /health`, `GET /knobs`, `GET /model`, `GET /live` (SSE reload), `POST /check`, `POST /full`, `POST /edges`, and `POST /glb`.
 
-### 12. Normative Standard Packs (`pkg/norms`, `arc-norms`)
+### 12. Normative Standard Packs (`std/norms`, `std/src/norms.rs`)
 
-`pkg/norms` is a first-class workspace crate (`arc-norms`) shipping 50 dated pure-`.arcl` standard-pack files behind explicit `NormRef` provenance citations:
+`std/norms` lives inside `arc-std` (`std`) and ships 50 dated pure-`.arcl` standard-pack files behind explicit `NormRef` provenance citations, backed by `std/src/{crosswalk,materials,norms}.rs`:
 
 | Pack | Path | Scope |
 | --- | --- | --- |
-| **ISO** | `pkg/norms/iso` | Fits (`ISO 286-2:2010`), general tolerances, GD&T, gears, bearings, fasteners, seals, materials, drafting, robotics |
-| **TCVN** | `pkg/norms/tcvn` | Drafting (`TCVN 3821`), steel structures (`TCVN 5575`), bridges, cranes/conveyors, welds/castings, QCVN electrical and safety |
-| **ASME** | `pkg/norms/asme` | GD&T (`Y14.5`), fits (`B4`), threads (`B1`), shafts/keys (`B17`), BPVC VIII, piping (`B31`), springs/welds, bridges |
-| **IEC** | `pkg/norms/iec` | Insulation, IP enclosures, EMC, power/motors, batteries/sensors, machine safety |
-| **IPC** | `pkg/norms/ipc` | Clearance, trace ampacity, land patterns, flex bend, high-speed/thermal, assembly/soldering |
+| **ISO** | `std/norms/iso` | Fits (`ISO 286-2:2010`), general tolerances, GD&T, gears, bearings, fasteners, seals, materials, drafting, robotics |
+| **TCVN** | `std/norms/tcvn` | Drafting (`TCVN 3821`), steel structures (`TCVN 5575`), bridges, cranes/conveyors, welds/castings, QCVN electrical and safety |
+| **ASME** | `std/norms/asme` | GD&T (`Y14.5`), fits (`B4`), threads (`B1`), shafts/keys (`B17`), BPVC VIII, piping (`B31`), springs/welds, bridges |
+| **IEC** | `std/norms/iec` | Insulation, IP enclosures, EMC, power/motors, batteries/sensors, machine safety |
+| **IPC** | `std/norms/ipc` | Clearance, trace ampacity, land patterns, flex bend, high-speed/thermal, assembly/soldering |

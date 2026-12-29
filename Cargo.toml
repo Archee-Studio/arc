@@ -1,44 +1,16 @@
 [workspace]
 members = [
-    "sys/fs",
-    "sys/io",
-    "sys/mem",
-    "sys/hw",
-    "kernel/units",
-    "kernel/math",
-    "kernel/geom",
-    "kernel/mesh",
-    "kernel/solid",
-    "kernel/physics",
-    "compiler/syntax",
-    "compiler/air",
-    "compiler/link",
-    "compiler/prove",
-    "compiler/provenance",
-    "compiler/solve",
-    "compiler/emit",
-    "compiler/session",
-    "cli",
-    "compiler/resolve",
-    "compiler/check",
-    "compiler/lint",
-    "compiler/eval",
+    "core/sys",
+    "core/kernel",
+    "compiler",
     "std",
-    "pkg/norms",
-    "pkg/paper",
-    "pkg/cam",
-    "pkg/mcad",
-    "pkg/robotics",
-    "pkg/sim",
-    "pkg/bim",
-    "pkg/ecad",
-    "pkg/playground",
-    "sdk/api",
+    "engines/paper",
+    "engines/cad",
+    "engines/sim",
+    "engines/playground",
     "sdk/rust",
-    "tools/dev",
-    "tools/lsp",
-    "tools/mcp",
-    "tools/maxtok",
+    "cli/arc",
+    "cli/dev",
 ]
 resolver = "3"
 
@@ -49,38 +21,15 @@ license = "Apache-2.0"
 repository = "https://github.com/Archee-Studio/arc"
 
 [workspace.dependencies]
-arc-units = { path = "kernel/units", version = "0.1.0" }
-arc-solid = { path = "kernel/solid", version = "0.1.0" }
-arc-geom = { path = "kernel/geom", version = "0.1.0" }
-arc-air = { path = "compiler/air", version = "0.1.0" }
-arc-api = { path = "sdk/api", version = "0.1.0" }
-arc-sys-fs = { path = "sys/fs", version = "0.1.0" }
-arc-sys-io = { path = "sys/io", version = "0.1.0" }
-arc-sys-hw = { path = "sys/hw", version = "0.1.0" }
-arc-math = { path = "kernel/math", version = "0.1.0" }
-arc-link = { path = "compiler/link", version = "0.1.0" }
-arc-syntax = { path = "compiler/syntax", version = "0.1.0" }
-arc-provenance = { path = "compiler/provenance", version = "0.1.0" }
-arc-mesh = { path = "kernel/mesh", version = "0.1.0" }
-arc-physics = { path = "kernel/physics", version = "0.1.0" }
-arc-check = { path = "compiler/check", version = "0.1.0" }
+arc-sys = { path = "core/sys", version = "0.1.0" }
+arc-kernel = { path = "core/kernel", version = "0.1.0" }
+arc-compiler = { path = "compiler", version = "0.1.0" }
 arc-std = { path = "std", version = "0.1.0" }
-arc-norms = { path = "pkg/norms", version = "0.1.0" }
-arc-eval = { path = "compiler/eval", version = "0.1.0" }
-arc-solve = { path = "compiler/solve", version = "0.1.0" }
-arc-prove = { path = "compiler/prove", version = "0.1.0" }
-arc-emit = { path = "compiler/emit", version = "0.1.0" }
-arc-session = { path = "compiler/session", version = "0.1.0" }
-arc-resolve = { path = "compiler/resolve", version = "0.1.0" }
-arc-lint = { path = "compiler/lint", version = "0.1.0" }
-arc-lsp = { path = "tools/lsp", version = "0.1.0" }
-arc-mcp = { path = "tools/mcp", version = "0.1.0" }
-arc-paper = { path = "pkg/paper", version = "0.1.0" }
-arc-cam = { path = "pkg/cam", version = "0.1.0" }
-arc-mcad = { path = "pkg/mcad", version = "0.1.0" }
-arc-ecad = { path = "pkg/ecad", version = "0.1.0" }
-arc-robotics = { path = "pkg/robotics", version = "0.1.0" }
-arc-sim = { path = "pkg/sim", version = "0.1.0" }
+arc-paper = { path = "engines/paper", version = "0.1.0" }
+arc-cad = { path = "engines/cad", version = "0.1.0" }
+arc-sim = { path = "engines/sim", version = "0.1.0" }
+arc-playground = { path = "engines/playground", version = "0.1.0" }
+arc-sdk = { path = "sdk/rust", version = "0.1.0" }
 blake3 = "1.8.5"
 thiserror = "2"
 
@@ -120,8 +69,5 @@ cast_sign_loss = "warn"
 [profile.dev.package.arc-paper]
 opt-level = 3
 
-[profile.dev.package.arc-mesh]
-opt-level = 3
-
-[profile.dev.package.arc-solid]
+[profile.dev.package.arc-kernel]
 opt-level = 3

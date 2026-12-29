@@ -34,11 +34,11 @@ Brutally honest list of mistakes that fail `check`, `units`, `lint`, `link`, or 
 
 ## What Core `.arcl` Intentionally Omits
 
-By design (Terraform provider model), core `.arcl`, `sys/`, `kernel/`, and `compiler/` contain **zero** domain knowledge:
+By design (Terraform provider model), core `.arcl`, `core/sys`, `core/kernel`, and `compiler` contain **zero** domain knowledge:
 
 - No hardcoded bolts, threads, bearings, gears, steel profiles, pipes, or PCB footprints.
 - No hardcoded ISO, ASME, IPC, NASA, or TCVN tables or enums in the compiler.
 - No ambient filesystem, network, clock, or randomness calls inside `.arcl`.
 - No mutable variables, `return` statements, explicit lifetimes, borrow checking, or opaque proc macros.
 - No OOP inheritance hierarchies or global singletons (use `trait` + `layer` + `needs`/`provide`).
-- No built-in "CAD engine" or "EDA engine" inside `compiler/` — every format codec lives in a leaf `pkg/*` crate.
+- No built-in "CAD engine" or "EDA engine" inside `compiler` — every format codec lives in a leaf `engines/*` crate.

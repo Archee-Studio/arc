@@ -50,5 +50,5 @@ jobs:
           cargo build -p arc-cli --bin arc
           ARC_BIN=./target/debug/arc
           if [ -f ./target/debug/arc.exe ]; then ARC_BIN=./target/debug/arc.exe; fi
-          "$ARC_BIN" check $(find std pkg/norms kits/gearbox -name '*.arcl' | sort)
-          "$ARC_BIN" test $(find std kits/gearbox -name '*.arcl' | sort)
+          "$ARC_BIN" check $(find std -name '*.arcl' | sort)
+          "$ARC_BIN" test $(find std -path 'std/norms/*' -prune -o -name '*.arcl' -print | sort)

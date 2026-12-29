@@ -1,6 +1,6 @@
 # Packages, Layers, Lockfile & Format Atlas
 
-Arc uses a **Terraform provider model** for physical engineering: core `.arcl` carries zero domain catalogs or standards; everything enters via digest-pinned packages (`pkg/*`) and lexical `layer`/`provide` bindings.
+Arc uses a **Terraform provider model** for physical engineering: core `.arcl` carries zero domain catalogs or standards; everything enters via digest-pinned packages (`std/norms/*`, `engines/*`) and lexical `layer`/`provide` bindings.
 
 ## Manifests (`package.arcl` & `workspace.arcl`)
 
@@ -29,21 +29,21 @@ workspace turbopump_workspace {
     grants: []
     members: [
         "std"
-        "pkg/norms/iso"
-        "pkg/norms/asme"
+        "std/norms/iso"
+        "std/norms/asme"
         "turbopump"
     ]
 }
 ```
 
-- **First-class norm crate (`pkg/norms`, `arc-norms`):** bundles 50 dated pure-`.arcl` standard-pack files across `ISO` (`pkg/norms/iso`), `TCVN` (`pkg/norms/tcvn`), `ASME` (`pkg/norms/asme`), `IEC` (`pkg/norms/iec`), and `IPC` (`pkg/norms/ipc`).
-- **Scalable `std/` and kits:** `std/` organizes pure `.arcl` modules under `core/{ports,norm}`, `env/{ambient,fluid,shop,code}`, `math/{mechanics,fluid,elec}`, `mcad/{shape,fasteners,bearings,drives,seals}`, `paper/sheet`, and `robotics/{actuators,drives,safety}`. First-party hardware kits live under `kits/gearbox/{calc,shafts,housing,sheet}` (`grants: []`).
+- **First-class norm packs (`std/norms`, `std/src/{crosswalk,materials,norms}.rs`):** bundles 50 dated pure-`.arcl` standard-pack files across `ISO` (`std/norms/iso`), `TCVN` (`std/norms/tcvn`), `ASME` (`std/norms/asme`), `IEC` (`std/norms/iec`), and `IPC` (`std/norms/ipc`).
+- **Scalable `std/` and kits:** `std/` organizes pure `.arcl` modules across 11 domains: `core/{ports,norm,budget,reliability,solver,dimension}`, `env/{ambient,fluid,shop,code}`, `math/{mechanics,elec,opt}`, `physics/{body,cloth,contact,electromag,field,fluid,thermal,waves}`, `control/feedback`, `mcad/{material,mechanisms,mesh,shape,tolerance,bearings,drives,fasteners,seals}`, `ecad/{circuit,pcb}`, `robotics/{kinematics,safety,actuators,drives}`, `cam/process`, `bim/structure`, and `paper/sheet`. First-party hardware kits live under `std/kits/gearbox/{calc,shafts,housing,sheet}` (`grants: []`).
 - Dependency sources encoded canonically in `DepSource`: `path:<rel>`, `registry:<semver>`, `git:<url>@<rev>`.
 - Visibility: `pub(pkg)` stays package-private and excluded from `.air` `seal_id`; `pub use` re-exports facade items.
 
 ## Resolution, MVS & Single-Physical-Truth Rule
 
-- `compiler/resolve` resolves workspaces deterministically using Minimum Version Selection (MVS) with SemVer `0.1.0` compatibility.
+- `compiler/src/front/resolve` resolves workspaces deterministically using Minimum Version Selection (MVS) with SemVer `0.1.0` compatibility.
 - **Single physical truth:** standard-truth packages (`is_standard_truth`) cannot appear at two different versions in one link graph (`StandardTruthConflict`).
 - **Major-version rule:** conflicting major/incompatible versions (`IncompatibleVersion`) or conflicting sources (`ConflictingSource`) fail resolution immediately.
 - **Acyclic graph:** dependency cycles fail with `DependencyCycle`.
@@ -75,7 +75,7 @@ Dependencies cannot escalate silently. Every requested bit must be explicitly ap
 
 ## Linking & Hot-Tier Incremental Seals
 
-`compiler/link` reads only the `.air` Hot Tier (`0x01..0x04`) plus lazy ICF body references (`0x14`):
+`compiler/src/mid/link` reads only the `.air` Hot Tier (`0x01..0x04`) plus lazy ICF body references (`0x14`):
 
 1. Verify `seal_id` without heap string allocation (`HotUnitView<'a>`).
 2. Check SemVer coherence, `DepSeal` digests, and root-approved `grants`.
@@ -92,18 +92,18 @@ Three verbs separate lossy import, metadata-preserving export, and deterministic
 - `arc export <FILE> [--in-place] [--format EXT] [-o OUT]` — preserves untouched foreign metadata with `--in-place`.
 - `arc build --emit <LIST>` — deterministic BLAKE3-stamped views from `Air<Solved>`.
 
-| Domain (`pkg/*`) | Primary Formats |
+| Domain (`engines/*`, `std/norms/*`) | Primary Formats |
 | --- | --- |
-| Mechanical B-Rep (`pkg/mcad`) | `.step`/`.stp`, `.igs`/`.iges`, `.x_t`/`.x_b`, `.3dm`, `.jt`, `.sldprt`/`.sldasm`, `.scad` (plus lifted `reach`, `cast_proof`, `dfm_proofs`) |
-| 2D Drafting (`pkg/paper`) | `.dxf`, `.svg`, `.dwg`, `.pdf` |
-| 3D Meshes (`pkg/mcad`) | `.glb`, `.stl`, `.obj`/`.mtl`, `.gltf`, `.usd`/`.usda`/`.usdc` |
-| Scanning & Additive (`pkg/mcad`) | `.3mf`, `.brep`/`.brp`/`.ply`, `.e57`, `.qif` |
-| CAM / CNC (`pkg/cam`) | `.gcode`/`.nc`/`.tap` (plus lifted `sheet_metal` unfolding) |
-| Electronics / PCB (`pkg/ecad`) | `.gbr`, `.drl`/`.xln`, `.kicad_pcb`/`.kicad_sch`, `.ipc2581`, `.cir`/`.sp` |
-| CAE / FEA / CFD (`pkg/sim`) | `.msh`, `.bdf`/`.nas`, `.cdb`/`.ans`, `.vtk`/`.vtu`, `.cgns`, `.m`/`.mat` |
-| Robotics (`pkg/robotics`) | `.urdf`/`.xacro`, `.mjcf`, `.sdf`, `.mo` |
-| Civil / BIM (`pkg/bim`) | `.ifc` |
-| Norm Packs (`pkg/norms`, `arc-norms`) | 50 pure `.arcl` files: `ISO`, `TCVN`, `ASME`, `IEC`, `IPC` |
-| IR, Compute & Docs (`compiler/emit`) | `.air`, `.wat`/`.wasm`, `.typ` |
+| Mechanical B-Rep (`engines/cad/src/mcad`) | `.step`/`.stp`, `.igs`/`.iges`, `.x_t`/`.x_b`, `.3dm`, `.jt`, `.sldprt`/`.sldasm`, `.scad` (plus `reach`, `cast_proof`, `dfm_proofs`) |
+| 2D Drafting (`engines/paper`) | `.dxf`, `.svg`, `.dwg`, `.pdf`, `.png` (`CadaverCodec` primary + `AcadrustCodec` fallback) |
+| 3D Meshes (`engines/cad/src/mcad`) | `.glb`, `.stl`, `.obj`/`.mtl`, `.gltf`, `.usd`/`.usda`/`.usdc` |
+| Scanning & Additive (`engines/cad/src/mcad`) | `.3mf`, `.brep`/`.brp`/`.ply`, `.e57`, `.qif` |
+| CAM / CNC (`engines/cad/src/cam`) | `.gcode`/`.nc`/`.tap` (plus `sheet_metal` unfolding) |
+| Electronics / PCB (`engines/cad/src/ecad`) | `.gbr`, `.drl`/`.xln`, `.kicad_pcb`/`.kicad_sch`, `.ipc2581`, `.cir`/`.sp` |
+| CAE / FEA / CFD (`engines/sim`) | `.msh`, `.bdf`/`.nas`, `.cdb`/`.ans`, `.vtk`/`.vtu`, `.cgns`, `.m`/`.mat` |
+| Robotics (`engines/cad/src/robotics`) | `.urdf`/`.xacro`, `.mjcf`, `.sdf`, `.mo` |
+| Civil / BIM (`engines/cad/src/bim`) | `.ifc` |
+| Norm Packs (`std/norms`) | 50 pure `.arcl` files: `ISO`, `TCVN`, `ASME`, `IEC`, `IPC` |
+| IR, Compute & Docs (`compiler/src/back/emit`) | `.air`, `.wat`/`.wasm`, `.typ` |
 
 Full historical format atlas across all engineering domains: see [docs/interfaces/formats.md](../../../docs/interfaces/formats.md).

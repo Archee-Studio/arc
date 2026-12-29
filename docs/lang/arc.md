@@ -11,7 +11,7 @@ Machines are physical systems, not pictures. Drawings, 3D solids, simulation mes
 
 ## Three Frontiers, One Abstract Core
 
-| Frontier | Disciplines (`pkg/*`) | Effort / Flow Port Pairs |
+| Frontier | Disciplines (`engines/*`) | Effort / Flow Port Pairs |
 | --- | --- | --- |
 | **Mechanics** | CAD, 2D drafting (`paper`), CAM/CNC, FEA/CAE, CFD/Thermal, DFM, DFA, ECO, BOM | Force / Velocity, Torque / Angular velocity, Pressure / Mass flow, Temp / Heat flux |
 | **Robotics** | Kinematics, MBD dynamics, actuators, sensors, URDF/MJCF, safety statecharts | Joint torque / Joint velocity, Pose / Twist, Signal / Event |
@@ -26,33 +26,32 @@ Civil, AEC, and BIM are ordinary packages on the same core.
 3. **Purity:** bit-identical outputs, zero ambient I/O or network, four-origin provenance (`given`, `measured`, `assumed`, `per` normative citation per [W3C PROV](https://www.w3.org/TR/prov-dm/) & [RFC 5141](https://www.rfc-editor.org/rfc/rfc5141)).
 4. **Type System:** exact SI-8 dimensions (`[L, M, T, I, Θ, N, J, angle]`, `DIM_STEP = 6`), `Interval<Q>` tolerances, SMT-checked refinements (`where`), typed physical `port`s, static `needs`/`provide` layers.
 5. **Compiled Views:** one immutable `Air<Solved>` emits `2d`, `3d`, `cam`, `pcb`, `robot`, `bom`, `wasm`, `ir`, and `doc` ([compiler.md](../arch/compiler.md)).
-6. **Abstraction:** zero "engines" and zero domain knowledge inside `sys/`, `kernel/`, or `compiler/`; domains live in `pkg/*` and `std/`.
+6. **Abstraction:** zero "engines" and zero domain knowledge inside `core/sys`, `core/kernel`, or `compiler`; domains live in `engines/*` and `std/`.
 7. **Linkable Modularity:** separate `.air` compilation units with 256-bit BLAKE3 interface seals, cross-package port linking, ICF, and root-approved `grants` ([linker.md](../arch/linker.md)).
 
 ## Engineering Craft
 
-- **Formal Verification of Arc itself:** core kernel and `.air` invariants carry machine-checked [Kani](https://model-checking.github.io/kani/) CBMC proof harnesses, [Lean 4](https://lean-lang.org/) proof obligations from `arc-prove`, and 1:1 Blood 0 mirrors (`Rust 0 -> Blood 0 -> Rust 1`).
+- **Formal Verification of Arc itself:** core kernel and `.air` invariants carry machine-checked [Kani](https://model-checking.github.io/kani/) CBMC proof harnesses, [Lean 4](https://lean-lang.org/) proof obligations from `compiler/src/back/prove`, and 1:1 Blood 0 mirrors (`Rust 0 -> Blood 0 -> Rust 1`).
 - **First-Principles Thinking:** physical laws (SI-8 lattice, conservation networks, outward-rounded intervals, persistent `TopoId`s) replace ad-hoc tables and heuristics.
 - **Seam Engineering:** every host and compiler boundary sits behind one narrow trait or binary tier (`Fs`, `GpuDevice`, `ViewEmitter`, `HotUnitView<'a>`).
-- **Deep Modules, Lean Interfaces:** heavy solvers and parsers hide behind minimal `src/lib.rs` facades; every source file stays under 5,000 tokens (`maxtok`).
+- **Deep Modules, Lean Interfaces:** heavy solvers and parsers hide behind minimal `src/lib.rs` facades; every source file stays under 5,000 tokens (`arc-dev audit-size`).
 
 ## Layer Boundaries
 
 | Layer | Owns | Allowed Dependencies | Forbidden |
 | --- | --- | --- | --- |
-| `sys/` | `fs`, `io`, `mem`, `hw` (all OS/GPU I/O seams) | Rust std / OS | kernel, compiler, std, pkg, domain nouns |
-| `kernel/` | `units`, `math`, `geom`, `solid`, `mesh`, `physics` | `sys/` | compiler, std, pkg, domain nouns |
-| `compiler/` | 12 pure passes (`syntax`..`session`, zero `pkg/*`; `sdk/api` moved to `sdk/`) | `sys/`, `kernel/` | `pkg/`, `kits/`, `sdk/`, `cli/`, domain nouns |
-| `std/` | Pure `.arcl` library (`core/{ports,norm}`, `env/{ambient,fluid,shop,code}`, `math/{mechanics,fluid,elec}`, `mcad/{shape,fasteners,bearings,drives,seals}`, `paper/sheet`, `robotics/{actuators,drives,safety}`) | language/units only | `pkg/`, `kits/`, Rust backends |
-| `pkg/` | Domain writers, proofs & first-class norm crate (`mcad`, `paper`, `cam`, `ecad`, `robotics`, `sim`, `bim`, `playground`, `norms` / `arc-norms`) | `sys/`, `kernel/`, `compiler/`, `std/` | `kits/`, `sdk/`, `cli/` |
-| `kits/` | Pure `.arcl` parametric machine constructors (`gearbox/{calc,shafts,housing,sheet}`) | `std/` only (`grants: []`) | Rust code, `pkg.paper` or any `pkg.*` import |
-| `sdk/` & `cli/` | Host facade (`sdk/api`), 3 SDKs (`sdk/rust`, `sdk/python`, `sdk/blood`), `cli/`, `tools/` | All layers below | — |
+| `core/sys` (`arc-sys`) | `fs`, `hw`, `io` (canonical `json`, `hash`, `xml`, `wire`, `diag`) | Rust std / OS | kernel, compiler, std, engines, domain nouns |
+| `core/kernel` (`arc-kernel`) | `units`, `math`, `geom`, `solid`, `mesh`, `physics` | `core/sys` | compiler, std, engines, domain nouns |
+| `compiler` (`arc-compiler`) | `front/{syntax,provenance,resolve,check,lint,cache}`, `mid/{eval,air,link}`, `back/{solve,prove,emit}` | `core/sys`, `core/kernel` | `engines/`, `sdk/`, `cli/`, domain nouns |
+| `std` (`arc-std`) | 11 pure `.arcl` domains + `std/norms/{iso,tcvn,asme,iec,ipc}` + `std/src/{crosswalk,materials,norms}.rs` + `std/kits/gearbox/{calc,shafts,housing,sheet}` | language/units only | `engines/`, `sdk/`, `cli/` |
+| `engines/` | `paper` (`arc-paper`), `cad` (`arc-cad`: `mcad`, `ecad`, `cam`, `bim`, `robotics`), `sim` (`arc-sim`: `fea`, `calculix`, `mujoco`, `spice`, `solvers`), `playground` (`arc-playground`) | `core/sys`, `core/kernel`, `compiler`, `std` | `sdk/`, `cli/` |
+| `sdk/` & `cli/` | `sdk/rust` (`arc-sdk`), `sdk/python`, `sdk/blood`, `cli/arc` (`arc-cli` + `lsp` + `mcp`), `cli/dev` (`arc-dev`), `cli/editors` (`grammar/`, `vscode/`) | All layers below | — |
 
 ## Iron Laws
 
-- Strict one-way DAG: `sys/` -> `kernel/` -> `compiler/` (12) -> `std/` -> `pkg/` & `kits/` -> `sdk/` & `cli/`.
-- Pure `.arcl` library: `std/` ships `core/{ports,norm}`, `env/{ambient,fluid,shop,code}`, `math/{mechanics,fluid,elec}`, 20 mechanical modules under `std/mcad/{shape,fasteners,bearings,drives,seals}`, 8 robotics modules under `std/robotics/{actuators,drives,safety}`, and drawing sheet records in `std/paper/sheet`; `pkg/norms/` (`arc-norms`) is a first-class workspace crate supplying 50 dated standard-pack files across `ISO`, `TCVN`, `ASME`, `IEC`, and `IPC`.
-- Interactive review: `pkg/playground` embeds a self-contained loopback viewer (`arc playground`) with `Metal`/`CAD` modes, Arc Texture rendering, and live agent-driven sliders backed by `.knobs.json` (`arc_playground_knob`).
+- Strict one-way DAG across 11 crates: `core/sys` -> `core/kernel` -> `compiler` -> `std` -> `engines/*` -> `sdk/rust` & `cli/{arc,dev}`.
+- Pure `.arcl` library: `std/` ships 11 domains: `core/{ports,norm,budget,reliability,solver,dimension}`, `env/{ambient,fluid,shop,code}`, `math/{mechanics,elec,opt}`, `physics/{body,cloth,contact,electromag,field,fluid,thermal,waves}`, `control/feedback`, 26 mechanical modules under `std/mcad/` (`material`, `mechanisms`, `mesh`, `shape`, `tolerance`, `bearings/`, `drives/`, `fasteners/`, `seals/`), `ecad/{circuit,pcb}`, 10 robotics modules under `std/robotics/` (`kinematics`, `safety`, `actuators/`, `drives/`), `cam/process`, `bim/structure`, and `paper/sheet`; `std/norms/` supplies 50 dated standard-pack files across `ISO`, `TCVN`, `ASME`, `IEC`, and `IPC`, and `std/kits/gearbox/` ships pure `.arcl` hardware kits (`grants: []`).
+- Interactive review: `engines/playground` embeds a self-contained loopback viewer (`arc playground`) with `Metal`/`CAD` modes, Arc Texture rendering, and live agent-driven sliders backed by `.knobs.json` (`arc_playground_knob`).
 - One canonical owner per concern; zero duplicate parsers, unit tables, or sidecar caches.
 - SemVer `0.1.0` everywhere (`major` = breaking, `minor` = additive, `patch` = fix).
 - Unrun checks report `not run`, never `pass`.

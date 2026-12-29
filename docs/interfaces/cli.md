@@ -1,7 +1,7 @@
 ---
 id: cli
 version: 0.1.0
-owns: [cli, compiler/session, tools/lsp, tools/mcp]
+owns: [cli/arc, cli/dev, cli/editors, compiler/src/front/cache]
 topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-dx]
 ---
 
@@ -15,7 +15,7 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 | --- | --- |
 | `cargo` | Package/workspace scoping (`-p`, `--workspace`, `--manifest-path`), reproducibility locks (`--locked`, `--offline`, `--frozen`), verbosity (`-q`, `-v`), diagnostic docs (`--explain CODE`), single-letter aliases (`b`, `c`, `t`, `r`), clean subcommands (`new`, `check`, `test`, `build`, `doc`, `clean`, `pkg`/`add`/`remove`). |
 | `rustc` | Explicit multi-artifact `--emit=KIND[=PATH]` list, strict `--deny`/`--warn` lint levels, deterministic exit codes, structured JSON diagnostic envelopes (`--error-format=json`). |
-| `blood` | Compact 1-screen `--help` vs `--help-all` split; uniform global flags (`--json`, `--format=tty\|compact\|json`, `--color`, `--no-color`, `--all-errors`, `--self-profile`); agent-native codebase verbs (`map`, `show`, `guide`, `rewrite --apply`, `lint --fix --dry-run`); reproducible property testing (`--seed`, `--fuzz`, `--replay TOKEN`, `-x`, `--failed`). |
+| `blood` | Compact 1-screen `--help` vs `--help-all` split; uniform global flags (`--json`, `--format=tty\|compact\|json`, `-q/--quiet`); agent-native codebase verbs (`map`, `show`, `guide`, `rewrite --apply`, `lint --fix --dry-run`); reproducible property testing (`--seed`, `--fuzz`, `--replay TOKEN`, `-x`, `--failed`). |
 
 ## Everyday Verbs (`arc --help`)
 
@@ -52,18 +52,18 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 
 ## `--emit` Compiled View Targets
 
-`arc build --emit <comma-list>` accepts any subset of views registered by `compiler/emit` and `pkg/*`:
+`arc build --emit <comma-list>` accepts any subset of views registered by `compiler/src/back/emit` and `engines/*`:
 
 `ir` (`.air`), `bom` (`.csv`, `.json`), `dossier`/`doc` (`.md`), `typst` (`.typ`), `latex` (`.tex`), `wat`/`wasm` (`.wat`), `stl`, `obj`, `glb`, `step`, `iges`, `3mf`, `ply`, `svg`, `dxf`, `dwg` (backend: `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`), `pdf`, `png`, `gcode`, `gerber`, `excellon`, `kicad`, `urdf`, `sdf`, `mjcf`.
 
 ## MCP Tools (`arc mcp`, 10 Tools)
 
-`tools/mcp` exposes ten JSON-RPC tools over stdio for coding agents:
+`cli/arc/src/mcp` exposes ten JSON-RPC tools over stdio for coding agents (with LSP built into `cli/arc/src/lsp`):
 
 | Tool | Purpose |
 | --- | --- |
 | `arc_parse` | Parse `.arcl 0.1.0` source and return green hash, outline, and diagnostics |
-| `arc_fmt` | Canonically format `.arcl 0.1.0` source via `arc-syntax` |
+| `arc_fmt` | Canonically format `.arcl 0.1.0` source via `compiler/src/front/syntax` |
 | `arc_norm_ref` | Parse and canonicalize engineering standard citations (`body`, `code`, `edition`, `clause`) |
 | `arc_check` | Parse, type-check, and lint `.arcl` source or a workspace file |
 | `arc_sig` | Extract compact public API signature and norm refs from `.arcl` source or a file |
@@ -75,7 +75,7 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 
 ## Global Flags & Exit Codes
 
-Every verb accepts: `-p, --package PKG`, `--workspace`, `--manifest-path PATH`, `--json`, `--format=tty|compact|json`, `--color auto|always|never`, `--no-color`, `--offline`, `--locked`, `--frozen`, `--all-errors`, `--self-profile`, `-q, --quiet`, `-v, --verbose`, `-h, --help`, `-V, --version`.
+Every verb accepts: `--workspace`, `--json`, `--format=tty|compact|json`, `--locked`, `--frozen`, `-q, --quiet`, `-h, --help`, `-V, --version`, `--skill [PAGE]`.
 
 | Exit Code | Meaning |
 | --- | --- |

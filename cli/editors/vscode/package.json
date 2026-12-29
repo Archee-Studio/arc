@@ -1,0 +1,54 @@
+{
+  "name": "arc",
+  "displayName": "Arc",
+  "description": "Diagnostics, hover, navigation, formatting, and completion for .arcl files via arc-lsp.",
+  "version": "0.1.0",
+  "publisher": "archee-studio",
+  "license": "Apache-2.0",
+  "repository": "https://github.com/Archee-Studio/arc",
+  "private": true,
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "main": "./main.js",
+  "scripts": {
+    "prepackage": "cp ../grammar/arc.json grammar.json && cp ../../../LICENSE LICENSE",
+    "package": "bun build extension.js --outfile main.js --target node --format cjs --external vscode --minify && bunx @vscode/vsce package --no-dependencies --out arc-0.1.0.vsix"
+  },
+  "files": [
+    "main.js",
+    "language-configuration.json",
+    "grammar.json",
+    "LICENSE"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "arcl",
+        "aliases": ["Arc"],
+        "extensions": [".arcl"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "arcl",
+        "scopeName": "source.arc",
+        "path": "./grammar.json"
+      }
+    ],
+    "configuration": {
+      "title": "Arc",
+      "properties": {
+        "arc.path": {
+          "type": "string",
+          "default": "arc",
+          "description": "Path to the arc CLI executable (provides arc-lsp via `arc lsp`)."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "vscode-languageclient": "9.0.1"
+  }
+}

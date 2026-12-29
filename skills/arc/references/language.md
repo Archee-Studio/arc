@@ -47,7 +47,7 @@ use std.robotics.safety
 use pkg.iso.iso_286_2_2010 as iso
 ```
 
-First-class norm packs live under `pkg/norms/` (`arc-norms`): `ISO`, `TCVN`, `ASME`, `IEC`, and `IPC`.
+First-class norm packs live under `std/norms/` (inside `arc-std`): `ISO`, `TCVN`, `ASME`, `IEC`, and `IPC`.
 
 Multi-line lists are newline-separated; commas are only required when two items share one line. `arc fmt` omits trailing commas on multi-line lists. Underscore separators work in numbers (`1_000_000 Pa`, `0.000_195 Pa * s`).
 
@@ -96,7 +96,7 @@ Multi-line lists are newline-separated; commas are only required when two items 
 - `measured "CMM lot IN718-042"` — physical bench or metrology record.
 - `assumed "purge barrier differential"` — temporary placeholder (`ARC-L002` error under `--strict-release`).
 - `per "ISO 286-2:2010#Table-1"` — RFC-5141 dated citation (`ARC-L003` if undated or conflicting edition within file).
-- `per iso_286_2_2010.clause("Table-1")` — typed `NormRef` expression from a `pkg/*` standard module.
+- `per iso_286_2_2010.clause("Table-1")` — typed `NormRef` expression from a `std/norms/*` standard module (imported as `pkg.*`).
 
 ## Control & Verification
 

@@ -1,13 +1,13 @@
 use std::fmt;
 
-pub use arc_emit::EmitError;
-pub use arc_emit::dossier_latex::emit_latex_dossier;
-pub use arc_emit::dossier_model::{
+pub use arc_compiler::emit::EmitError;
+pub use arc_compiler::emit::dossier_latex::emit_latex_dossier;
+pub use arc_compiler::emit::dossier_model::{
     CalcChapter, CalcCheck, CalcEquation, CalcTable, CalculationBook, DossierBomRow,
 };
-pub use arc_emit::dossier_typst::emit_typst_dossier;
-pub use arc_mcad::DfmError;
-pub use arc_mcad::dfm::{
+pub use arc_compiler::emit::dossier_typst::emit_typst_dossier;
+pub use arc_cad::mcad::DfmError;
+pub use arc_cad::mcad::dfm::{
     ALUMINUM_CTE_PER_K, BearingThermalInput, BearingThermalReport, BucklingRegime,
     CAST_IRON_CTE_PER_K, ColumnBucklingInput, ColumnBucklingReport, EndFixity, HousingMaterial,
     InterferenceFitInput, InterferenceFitReport, MarinFactors, ParentMaterial, STEEL_CTE_PER_K,
@@ -15,13 +15,13 @@ pub use arc_mcad::dfm::{
     check_bearing_thermal_expansion, check_euler_johnson_buckling, check_interference_fit,
     check_shaft_fatigue_goodman, check_thread_engagement,
 };
-pub use arc_prove::corners::{
+pub use arc_compiler::prove::corners::{
     CornerVerdict, IsoFit, ParamBand, evaluate_all_corners, iso286_band, iso286_fit,
 };
-pub use arc_prove::{Interval, ProveError};
-pub use arc_solve::SolveError;
-pub use arc_solve::opt::{Dual, IsoSeries, SnapMode, pareto_front, snap_iso_preferred};
-pub use arc_solve::stackup_mc::{
+pub use arc_compiler::prove::{Interval, ProveError};
+pub use arc_compiler::solve::SolveError;
+pub use arc_compiler::solve::opt::{Dual, IsoSeries, SnapMode, pareto_front, snap_iso_preferred};
+pub use arc_compiler::solve::stackup_mc::{
     DEFAULT_MC_SAMPLES, DEFAULT_MC_SEED, StackContrib, StackupReport, StackupSpec, analyze_stackup,
     analyze_stackup_with_config,
 };
