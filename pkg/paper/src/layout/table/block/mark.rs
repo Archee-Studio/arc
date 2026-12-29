@@ -1,4 +1,5 @@
 mod rank;
+pub(crate) mod shore;
 
 use std::collections::HashMap;
 use std::collections::hash_map::DefaultHasher;
@@ -456,8 +457,10 @@ pub(crate) fn balloons_cached(
         texts: &sizes.plates,
         rules: &rules,
         dims: &dims,
+        outlines: &outline_segs,
+        shut,
     };
-    ranked(spots, &ground)
+    ranked(spots, &ground, wishes)
         .iter()
         .map(|spot| marked(form, spot))
         .collect()

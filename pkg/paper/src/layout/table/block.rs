@@ -7,7 +7,7 @@ use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Shape, V3};
 
 pub(crate) use crate::layout::table::block::mark::{
-    Count, Reach, RingMemo, balloons_cached, clamp_sheet, renumber, wishes,
+    Count, Reach, RingMemo, balloons_cached, clamp_sheet, renumber, shore::title as beside, wishes,
 };
 
 pub(crate) use crate::layout::order::Order;

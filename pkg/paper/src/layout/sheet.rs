@@ -269,7 +269,12 @@ fn lay(
     order.notes.extend(wrong.into_iter().map(Note));
     let many = bodies.len() > 1;
     if !quiet && only.is_none() && (many || (!bent && !chained && order.plate.is_none())) {
-        let extra = draft::overall(bodies, &reach, &written);
+        let drawn = if many {
+            deal::extent(&views, reach)
+        } else {
+            reach
+        };
+        let extra = draft::overall(bodies, &drawn, &written);
         sizes.extend(deal::uncovered(extra, &sizes));
     }
     if !quiet && many {

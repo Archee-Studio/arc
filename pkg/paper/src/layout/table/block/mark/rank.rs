@@ -1,7 +1,8 @@
 use crate::ink::flat::{Box2, P2};
 use crate::layout::check::clash::Plate;
 use crate::layout::check::clash::map::seg_hits_box;
-use crate::project::part::ring::{Form, Side, Spot, crossed};
+use crate::layout::table::block::mark::shore::{body, clipped};
+use crate::project::part::ring::{Form, Side, Spot, Wish, crossed};
 
 const SIDES: [Side; 4] = [Side::Left, Side::Top, Side::Right, Side::Bottom];
 const APART: f64 = 0.5;
@@ -12,6 +13,11 @@ const COVER: f64 = 1000.0;
 const SIZE: f64 = 40.0;
 const FLAT: f64 = 0.35;
 const LEAN: f64 = 60.0;
+const EDGE: f64 = 6.0;
+const ALIKE: f64 = 0.99;
+const FAR: f64 = 45.0;
+const TRIES: usize = 4;
+const MOVES: usize = 4;
 
 type Seg = (P2, P2);
 
@@ -21,16 +27,32 @@ pub(crate) struct Ground<'a> {
     pub(crate) texts: &'a [Plate],
     pub(crate) rules: &'a [Seg],
     pub(crate) dims: &'a [Seg],
+    pub(crate) outlines: &'a [Seg],
+    pub(crate) shut: [bool; 4],
 }
 
-struct Row<'a> {
+#[derive(Clone)]
+struct Row {
     side: Side,
-    spots: Vec<&'a Spot>,
+    spots: Vec<Spot>,
 }
 
 struct Rest {
     boxes: Vec<Box2>,
     leads: Vec<Seg>,
+}
+
+struct Line {
+    at: f64,
+    shut: Vec<(f64, f64)>,
+}
+
+impl Line {
+    fn blocked(&self, along: f64) -> bool {
+        self.shut
+            .iter()
+            .any(|(low, high)| *low < along && along < *high)
+    }
 }
 
 fn level(side: Side) -> bool {
@@ -41,7 +63,25 @@ fn along(side: Side, p: P2) -> f64 {
     if level(side) { p.x } else { -p.y }
 }
 
+fn put(side: Side, line: f64, at: f64) -> P2 {
+    if level(side) {
+        P2::new(at, line)
+    } else {
+        P2::new(line, -at)
+    }
+}
+
 impl Ground<'_> {
+    fn open(&self, side: Side) -> bool {
+        let [top, right, left, bottom] = self.shut;
+        !match side {
+            Side::Top => top,
+            Side::Right => right,
+            Side::Left => left,
+            Side::Bottom => bottom,
+        }
+    }
+
     fn many(&self, spot: &Spot) -> Form {
         self.form.many(spot.numbers.len())
     }
@@ -69,14 +109,6 @@ impl Ground<'_> {
         near.unwrap_or(Side::Top)
     }
 
-    fn put(&self, side: Side, at: f64) -> P2 {
-        if level(side) {
-            P2::new(at, self.line(side))
-        } else {
-            P2::new(self.line(side), -at)
-        }
-    }
-
     fn lead(&self, spot: &Spot, center: P2) -> Seg {
         (spot.tip, self.many(spot).end(center, spot.tip))
     }
@@ -91,63 +123,121 @@ impl Ground<'_> {
         long + APART
     }
 
-    fn places(&self, row: &Row<'_>, start: f64, pitch: f64) -> Vec<P2> {
+    fn strip(&self, row: &Row, at: f64) -> Box2 {
+        let deep = row.spots.iter().map(|spot| spot.numbers.len()).max();
+        let form = self.form.many(deep.unwrap_or(1));
+        let mut own = form.space(put(row.side, at, 0.0), row.side);
+        match row.side {
+            Side::Top => own.high.y = own.high.y.max(self.area.high.y + APART),
+            Side::Bottom => own.low.y = own.low.y.min(self.area.low.y - APART),
+            Side::Left | Side::Right => own = self.form.space(put(row.side, at, 0.0), row.side),
+        }
+        own
+    }
+
+    fn lines(&self, row: &Row, rest: &Rest) -> Vec<Line> {
+        let outer = self.line(row.side);
+        let mut all = vec![outer];
+        if level(row.side) && !self.outlines.is_empty() {
+            let out = self.form.out(row.side);
+            let edge = body(row.side, self.area, self.outlines);
+            let near = if row.side == Side::Top {
+                edge + out
+            } else {
+                edge - out
+            };
+            if near.is_finite() && (near - outer).abs() > 1.0 {
+                all.push(near);
+            }
+        }
+        let each = all.into_iter().map(|at| {
+            let strip = self.strip(row, at);
+            let (low, high) = if level(row.side) {
+                (strip.low.x, strip.high.x)
+            } else {
+                (-strip.high.y, -strip.low.y)
+            };
+            let long = Box2 {
+                low: if level(row.side) {
+                    P2::new(-1e5, strip.low.y)
+                } else {
+                    P2::new(strip.low.x, -1e5)
+                },
+                high: if level(row.side) {
+                    P2::new(1e5, strip.high.y)
+                } else {
+                    P2::new(strip.high.x, 1e5)
+                },
+            };
+            let grown = |from: f64, to: f64| (from.min(to) - high, from.max(to) - low);
+            let rules = self.rules.iter().filter_map(|(a, b)| {
+                let (a, b) = clipped((*a, *b), long, level(row.side))?;
+                Some(grown(along(row.side, a), along(row.side, b)))
+            });
+            let boxes = self.texts.iter().map(Plate::bounds);
+            let boxes = boxes.chain(rest.boxes.iter().copied());
+            let boxes = boxes
+                .filter(|own| own.meets(long))
+                .map(|own| grown(along(row.side, own.low), along(row.side, own.high)));
+            Line {
+                at,
+                shut: rules.chain(boxes).collect(),
+            }
+        });
+        each.collect()
+    }
+
+    fn places(&self, row: &Row, line: &Line, start: f64, pitch: f64, last: f64) -> Option<Vec<P2>> {
         let mut at = start;
         let mut out = Vec::with_capacity(row.spots.len());
         for spot in &row.spots {
-            out.push(self.put(row.side, at));
+            while line.blocked(at) {
+                at += pitch;
+                if at > last {
+                    return None;
+                }
+            }
+            if at > last {
+                return None;
+            }
+            out.push(put(row.side, line.at, at));
             at += pitch;
             if !level(row.side) {
                 at += self.many(spot).deep();
             }
         }
-        out
+        Some(out)
     }
 
-    fn cost(&self, row: &Row<'_>, places: &[P2], rest: &Rest) -> f64 {
-        let leads: Vec<Seg> = row
+    fn cost(&self, row: &Row, places: &[P2], rest: &Rest) -> f64 {
+        let pairs: Vec<(Seg, Box2)> = row
             .spots
             .iter()
             .zip(places)
-            .map(|(spot, at)| self.lead(spot, *at))
+            .map(|(spot, at)| (self.lead(spot, *at), self.many(spot).space(*at, row.side)))
             .collect();
         let mut sum = 0.0;
-        for (index, (lead, (spot, at))) in
-            leads.iter().zip(row.spots.iter().zip(places)).enumerate()
-        {
-            let later = leads.iter().skip(index + 1).chain(&rest.leads);
+        for (index, (lead, _)) in pairs.iter().enumerate() {
+            let later = pairs.iter().skip(index + 1).map(|own| &own.0);
+            let later = later.chain(&rest.leads);
             sum += CROSS * tally(later.filter(|other| crossed(*lead, **other)));
-            let own = self.many(spot).space(*at, row.side);
-            let held = |other: &&Box2| own.meets(**other);
-            sum += CROSS * tally(rest.boxes.iter().filter(held));
-            let through = |other: &&Box2| seg_hits_box(lead.0, lead.1, **other);
-            sum += COVER * tally(rest.boxes.iter().filter(through));
-            let others = row.spots.iter().zip(places).enumerate();
-            let struck = others.filter(|(slot, (spot, at))| {
-                *slot != index
-                    && seg_hits_box(lead.0, lead.1, self.many(spot).space(**at, row.side))
-            });
-            sum += COVER * tally(struck);
-            let blocked = |rule: &&Seg| seg_hits_box(rule.0, rule.1, own);
-            sum += COVER * tally(self.rules.iter().filter(blocked));
-            let inked = |text: &&Plate| over(text, own);
-            sum += COVER * tally(self.texts.iter().filter(inked));
+            let own = pairs.iter().enumerate().filter(|(slot, _)| *slot != index);
+            let boxes = own.map(|(_, own)| &own.1).chain(&rest.boxes);
+            sum += COVER * tally(boxes.filter(|own| seg_hits_box(lead.0, lead.1, **own)));
             sum += SIZE * tally(self.dims.iter().filter(|dim| crossed(*lead, **dim)));
-            let way = lead.0.way(lead.1);
-            let steep = if level(row.side) { way.y } else { way.x };
-            sum += LEAN * (FLAT - steep.abs()).max(0.0) + lead.0.to(lead.1);
+            sum += lean(row.side, *lead) + lead.0.to(lead.1);
         }
         sum
     }
 
-    fn order(&self, row: &mut Row<'_>, places: &[P2]) -> bool {
+    fn order(&self, row: &mut Row, places: &[P2]) -> bool {
         let mut any = false;
         for _ in 0..row.spots.len() {
             let mut still = true;
             for index in 1..row.spots.len() {
                 let (Some(one), Some(two), Some(a), Some(b)) = (
-                    row.spots.get(index - 1).copied(),
-                    row.spots.get(index).copied(),
+                    row.spots.get(index - 1),
+                    row.spots.get(index),
                     places.get(index - 1),
                     places.get(index),
                 ) else {
@@ -166,7 +256,57 @@ impl Ground<'_> {
         any
     }
 
-    fn best(&self, row: &Row<'_>, rest: &Rest) -> Option<(f64, Vec<P2>)> {
+    fn nearest(&self, row: &mut Row, places: &[P2], rest: &Rest, wishes: &[Wish]) -> bool {
+        let mut any = false;
+        for index in 0..row.spots.len() {
+            let (Some(spot), Some(at)) = (row.spots.get(index), places.get(index)) else {
+                continue;
+            };
+            let [number] = spot.numbers.as_slice() else {
+                continue;
+            };
+            let others: Vec<Seg> = row
+                .spots
+                .iter()
+                .zip(places)
+                .enumerate()
+                .filter(|(slot, _)| *slot != index)
+                .map(|(_, (spot, at))| self.lead(spot, *at))
+                .chain(rest.leads.iter().copied())
+                .collect();
+            let form = self.many(spot);
+            let cost = |tip: P2, beside: &[P2]| {
+                let lead = (tip, form.end(*at, tip));
+                let way = lead.0.way(lead.1);
+                let hit = |rules: &[Seg]| tally(rules.iter().filter(|own| crossed(lead, **own)));
+                let texts = self.texts.iter().map(Plate::bounds);
+                let struck = texts.filter(|own| seg_hits_box(lead.0, lead.1, *own));
+                let alike = beside.iter().filter(|own| own.dot(way).abs() > ALIKE);
+                CROSS * hit(&others)
+                    + COVER * tally(struck)
+                    + SIZE * (hit(self.dims) + tally(alike))
+                    + EDGE * hit(self.outlines)
+                    + lean(row.side, lead)
+                    + lead.0.to(lead.1)
+            };
+            let own = wishes.iter().filter(|wish| wish.numbers == [*number]);
+            let tips = own.flat_map(|wish| &wish.tips);
+            let now = tips.clone().find(|tip| tip.at.to(spot.tip) < 1e-6);
+            let now = cost(spot.tip, now.map_or(&[][..], |tip| tip.beside.as_slice()));
+            let best = tips
+                .map(|tip| (cost(tip.at, &tip.beside), tip.at))
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, tip)) = best.filter(|best| best.0 < now - 1.0)
+                && let Some(spot) = row.spots.get_mut(index)
+            {
+                spot.tip = tip;
+                any = true;
+            }
+        }
+        any
+    }
+
+    fn best(&self, row: &Row, rest: &Rest, line: &Line) -> Option<(f64, Vec<P2>)> {
         let (one, two) = (
             along(row.side, self.area.low),
             along(row.side, self.area.high),
@@ -186,10 +326,12 @@ impl Ground<'_> {
             let long = pitch.mul_add(count, extra);
             let (mut start, last) = ((low - unit).min(high - long), (high + unit - long).max(low));
             while start <= last {
-                let places = self.places(row, start, pitch);
-                let cost = self.cost(row, &places, rest);
-                if found.as_ref().is_none_or(|best| cost < best.0 - 1e-9) {
-                    found = Some((cost, places));
+                let places = self.places(row, line, start, pitch, high + unit);
+                if let Some(places) = places {
+                    let cost = self.cost(row, &places, rest);
+                    if found.as_ref().is_none_or(|best| cost < best.0 - 1e-9) {
+                        found = Some((cost, places));
+                    }
                 }
                 start += START;
             }
@@ -198,38 +340,48 @@ impl Ground<'_> {
         found
     }
 
-    fn lined(&self, row: &mut Row<'_>, rest: &Rest) -> Option<Vec<P2>> {
+    fn lined(&self, row: &Row, rest: &Rest, wishes: &[Wish]) -> Option<(Row, Vec<P2>)> {
+        let lines = self.lines(row, rest);
         let now: Vec<P2> = row.spots.iter().map(|spot| spot.center).collect();
-        let before = self.cost(row, &now, rest);
-        let mut found = self.best(row, rest)?;
-        for _ in 0..3 {
-            if !self.order(row, &found.1) {
-                break;
+        let shut = |line: &Line| tally(now.iter().filter(|at| line.blocked(along(row.side, **at))));
+        let before = self.cost(row, &now, rest) + COVER * lines.first().map_or(0.0, shut);
+        let mut kept: Option<(f64, Row, Vec<P2>)> = None;
+        for line in &lines {
+            let mut own = Row {
+                side: row.side,
+                spots: row.spots.clone(),
+            };
+            let Some(mut found) = self.best(&own, rest, line) else {
+                continue;
+            };
+            for _ in 0..3 {
+                let turned = self.order(&mut own, &found.1);
+                if !self.nearest(&mut own, &found.1, rest, wishes) && !turned {
+                    break;
+                }
+                let Some(next) = self.best(&own, rest, line) else {
+                    break;
+                };
+                found = next;
             }
-            found = self.best(row, rest)?;
+            let cost = found.0;
+            if kept.as_ref().is_none_or(|kept| cost < kept.0 + COVER / 2.0) {
+                kept = Some((cost, own, found.1));
+            }
         }
-        (found.0 < before + COVER / 2.0).then_some(found.1)
+        kept.filter(|kept| kept.0 < before + COVER / 2.0)
+            .map(|(_, row, places)| (row, places))
     }
+}
+
+fn lean(side: Side, lead: Seg) -> f64 {
+    let way = lead.0.way(lead.1);
+    let steep = if level(side) { way.y } else { way.x };
+    LEAN * (FLAT - steep.abs()).max(0.0)
 }
 
 fn tally<T>(items: impl Iterator<Item = T>) -> f64 {
     items.fold(0.0, |sum, _| sum + 1.0)
-}
-
-fn over(text: &Plate, own: Box2) -> bool {
-    let (low, high) = (own.low, own.high);
-    let corners = [low, P2::new(high.x, low.y), high, P2::new(low.x, high.y)];
-    corners
-        .iter()
-        .zip(corners.iter().cycle().skip(1))
-        .any(|(a, b)| {
-            let line = crate::layout::check::clash::Rule {
-                a: *a,
-                b: *b,
-                ink: crate::ink::flat::Ink::Dim,
-            };
-            text.span(&line, 0.25).is_some()
-        })
 }
 
 pub(crate) fn taken(side: Side, area: Box2, form: Form, dims: &[Seg]) -> bool {
@@ -239,6 +391,8 @@ pub(crate) fn taken(side: Side, area: Box2, form: Form, dims: &[Seg]) -> bool {
         texts: &[],
         rules: &[],
         dims,
+        outlines: &[],
+        shut: [false; 4],
     };
     let line = ground.line(side);
     let long = (along(side, area.high) - along(side, area.low)).abs();
@@ -251,107 +405,155 @@ pub(crate) fn taken(side: Side, area: Box2, form: Form, dims: &[Seg]) -> bool {
     })
 }
 
-pub(crate) fn ranked(spots: Vec<Spot>, ground: &Ground<'_>) -> Vec<Spot> {
-    let mut rows: Vec<Row<'_>> = SIDES
+fn around(ground: &Ground<'_>, rows: &[Row], placed: &[Vec<P2>], index: usize) -> Rest {
+    let mut rest = Rest {
+        boxes: Vec::new(),
+        leads: Vec::new(),
+    };
+    let others = rows.iter().zip(placed).enumerate();
+    for (_, (row, places)) in others.filter(|(slot, _)| *slot != index) {
+        for (spot, at) in row.spots.iter().zip(places) {
+            rest.boxes.push(ground.many(spot).space(*at, row.side));
+            rest.leads.push(ground.lead(spot, *at));
+        }
+    }
+    rest
+}
+
+fn settle(
+    ground: &Ground<'_>,
+    (rows, placed): (&mut Vec<Row>, &mut Vec<Vec<P2>>),
+    index: usize,
+    wishes: &[Wish],
+) -> bool {
+    let rest = around(ground, rows, placed, index);
+    let found = rows
+        .get(index)
+        .filter(|row| !row.spots.is_empty())
+        .and_then(|row| ground.lined(row, &rest, wishes));
+    if let Some((own, places)) = found
+        && let (Some(row), Some(slot)) = (rows.get_mut(index), placed.get_mut(index))
+    {
+        *row = own;
+        *slot = places;
+        return true;
+    }
+    false
+}
+
+fn grade(ground: &Ground<'_>, rows: &[Row], placed: &[Vec<P2>]) -> f64 {
+    let each = rows.iter().zip(placed).enumerate();
+    each.map(|(index, (row, places))| {
+        let rest = around(ground, rows, placed, index);
+        let leads = row.spots.iter().zip(places);
+        let struck = leads.map(|(spot, at)| {
+            let lead = ground.lead(spot, *at);
+            EDGE * tally(ground.outlines.iter().filter(|own| crossed(lead, **own)))
+        });
+        ground.cost(row, places, &rest) + struck.sum::<f64>()
+    })
+    .sum()
+}
+
+fn roam(
+    ground: &Ground<'_>,
+    (rows, placed): (&mut Vec<Row>, &mut Vec<Vec<P2>>),
+    wishes: &[Wish],
+) -> bool {
+    let mut far: Vec<(f64, usize, usize)> = Vec::new();
+    for (index, (row, places)) in rows.iter().zip(placed.iter()).enumerate() {
+        for (slot, (spot, at)) in row.spots.iter().zip(places).enumerate() {
+            let lead = ground.lead(spot, *at);
+            let long = lead.0.to(lead.1);
+            if long > FAR && spot.numbers.len() == 1 {
+                far.push((long, index, slot));
+            }
+        }
+    }
+    far.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let now = grade(ground, rows, placed);
+    for (_, from, slot) in far.into_iter().take(TRIES) {
+        let mut best: Option<(f64, Vec<Row>, Vec<Vec<P2>>)> = None;
+        for to in (0..rows.len()).filter(|to| *to != from) {
+            let (mut next, mut at) = (rows.clone(), placed.clone());
+            let (Some(row), Some(places)) = (next.get_mut(from), at.get_mut(from)) else {
+                continue;
+            };
+            let mut spot = row.spots.remove(slot);
+            places.remove(slot);
+            let Some(row) = next.get_mut(to).filter(|row| ground.open(row.side)) else {
+                continue;
+            };
+            spot.up = row.side == Side::Top;
+            spot.center = put(row.side, ground.line(row.side), along(row.side, spot.tip));
+            let own = along(row.side, spot.tip);
+            let before = |other: &Spot| along(row.side, other.tip) < own;
+            let place = row.spots.iter().filter(|other| before(other)).count();
+            if let Some(places) = at.get_mut(to) {
+                places.insert(place, spot.center);
+            }
+            row.spots.insert(place, spot);
+            if !settle(ground, (&mut next, &mut at), to, wishes) {
+                continue;
+            }
+            settle(ground, (&mut next, &mut at), from, wishes);
+            let cost = grade(ground, &next, &at);
+            if cost < best.as_ref().map_or(now - FAR, |best| best.0) {
+                best = Some((cost, next, at));
+            }
+        }
+        if let Some((_, next, at)) = best {
+            (*rows, *placed) = (next, at);
+            return true;
+        }
+    }
+    false
+}
+
+pub(crate) fn ranked(spots: Vec<Spot>, ground: &Ground<'_>, wishes: &[Wish]) -> Vec<Spot> {
+    let mut rows: Vec<Row> = SIDES
         .into_iter()
         .map(|side| Row {
             side,
-            spots: spots
-                .iter()
-                .filter(|spot| ground.side(spot) == side)
-                .collect(),
+            spots: Vec::new(),
         })
         .collect();
+    for spot in spots {
+        let side = ground.side(&spot);
+        if let Some(row) = rows.iter_mut().find(|row| row.side == side) {
+            row.spots.push(spot);
+        }
+    }
     let mut placed: Vec<Vec<P2>> = Vec::new();
     for row in &mut rows {
+        let side = row.side;
         row.spots
-            .sort_by(|a, b| along(row.side, a.center).total_cmp(&along(row.side, b.center)));
+            .sort_by(|a, b| along(side, a.center).total_cmp(&along(side, b.center)));
         placed.push(row.spots.iter().map(|spot| spot.center).collect());
     }
     for index in 0..rows.len() {
-        let mut rest = Rest {
-            boxes: Vec::new(),
-            leads: Vec::new(),
-        };
-        for (slot, (row, places)) in rows.iter().zip(&placed).enumerate() {
-            if slot == index {
-                continue;
-            }
-            for (spot, at) in row.spots.iter().zip(places) {
-                rest.boxes.push(ground.many(spot).space(*at, row.side));
-                rest.leads.push(ground.lead(spot, *at));
-            }
-        }
-        let Some(row) = rows.get_mut(index).filter(|row| row.spots.len() > 1) else {
-            continue;
-        };
-        let held = row.spots.clone();
-        match (ground.lined(row, &rest), placed.get_mut(index)) {
-            (Some(found), Some(places)) => *places = found,
-            _ => row.spots = held,
+        settle(ground, (&mut rows, &mut placed), index, wishes);
+    }
+    for _ in 0..MOVES {
+        if !roam(ground, (&mut rows, &mut placed), wishes) {
+            break;
         }
     }
-    let mut out = Vec::with_capacity(spots.len());
-    for (row, places) in rows.iter().zip(&placed) {
-        let each = row.spots.iter().zip(places).map(|(spot, at)| Spot {
-            center: *at,
-            ..(*spot).clone()
-        });
+    let mut out = Vec::new();
+    for (row, places) in rows.into_iter().zip(placed) {
+        let each = row
+            .spots
+            .into_iter()
+            .zip(places)
+            .map(|(spot, center)| Spot { center, ..spot });
+        let mut each: Vec<Spot> = each.collect();
         if matches!(row.side, Side::Left | Side::Bottom) {
-            let mut turned: Vec<Spot> = each.collect();
-            turned.reverse();
-            out.extend(turned);
-        } else {
-            out.extend(each);
+            each.reverse();
         }
+        out.extend(each);
     }
     out
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ink::norm::Number;
-    use crate::project::part::ring::Stand;
-
-    #[test]
-    fn numbers_stand_in_one_even_row_and_leaders_do_not_cross() {
-        let area = Box2 {
-            low: P2::new(0.0, 0.0),
-            high: P2::new(200.0, 100.0),
-        };
-        let form = Form::new(Stand::Shelf, Number::USUAL);
-        let top = area.high.y + form.out(Side::Top);
-        let spot = |number: usize, tip: f64, at: f64| Spot {
-            numbers: vec![number],
-            up: true,
-            tip: P2::new(tip, 80.0),
-            center: P2::new(at, top),
-        };
-        let spots = vec![
-            spot(1, 90.0, 20.0),
-            spot(2, 30.0, 45.0),
-            spot(3, 120.0, 130.0),
-            spot(4, 170.0, 150.0),
-        ];
-        let ground = Ground {
-            area,
-            form,
-            texts: &[],
-            rules: &[],
-            dims: &[],
-        };
-        let out = ranked(spots, &ground);
-        let steps: Vec<f64> = out
-            .iter()
-            .zip(out.iter().skip(1))
-            .map(|(a, b)| b.center.x - a.center.x)
-            .collect();
-        let first = steps.first().copied().unwrap_or_default();
-        assert!(first > 0.0 && steps.iter().all(|step| (step - first).abs() < 1e-6));
-        let leads: Vec<Seg> = out.iter().map(|own| ground.lead(own, own.center)).collect();
-        for (index, one) in leads.iter().enumerate() {
-            assert!(leads.iter().skip(index + 1).all(|two| !crossed(*one, *two)));
-        }
-    }
-}
+mod tests;

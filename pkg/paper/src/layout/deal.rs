@@ -10,7 +10,7 @@ use crate::layout::deal::span::{NEAR, dedup, noted, on};
 pub(crate) use crate::layout::deal::need::needed;
 pub(crate) use crate::layout::deal::span::{same_axial_span, uncovered, whole};
 
-pub(crate) use crate::ink::flat::{Box2, P2, Path2, bounds};
+pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, bounds};
 pub(crate) use crate::ink::paper::STACK;
 pub(crate) use crate::ink::surface::{faced, gap, rim, touches};
 use crate::layout::draft::{is_round_span, round_pair, span_on};
@@ -474,10 +474,11 @@ pub(crate) fn extent(views: &[View], reach: Box3) -> Box3 {
     let ends = |way: V3| {
         let mut found: Option<(f64, f64)> = None;
         for view in views.iter().filter(full) {
-            let Some(area) = bounds(&view.strokes) else {
+            let solid = view.strokes.iter().filter(|own| own.ink != Ink::Center);
+            let area = solid.filter_map(|own| bounds(std::slice::from_ref(own)));
+            let Some(Box2 { low, high }) = area.reduce(Box2::joined) else {
                 continue;
             };
-            let Box2 { low, high } = area;
             for (along, a, b) in [
                 (view.camera.right.dot(way), low.x, high.x),
                 (view.camera.up.dot(way), low.y, high.y),
