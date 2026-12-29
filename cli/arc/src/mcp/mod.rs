@@ -1,4 +1,5 @@
 mod analysis;
+mod catalog;
 mod error;
 mod frame;
 mod json;

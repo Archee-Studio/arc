@@ -1,8 +1,8 @@
 ---
 title: Open-Source Foundations & Ecosystem Credits
 version: 0.1.0
-owns: [Cargo.toml, engines, sdk, cli, mirror/blood]
-topics: [oss, credits, rust, blood, kani, mujoco, calculix, gmsh, ezdxf, open3d, ngspice, kicad]
+owns: [Cargo.toml, pkg, sdk, cli, mirror/blood]
+topics: [oss, credits, rust, blood, opentofu, kani, mujoco, calculix, gmsh, ezdxf, open3d, ngspice, kicad]
 ---
 
 # Open-Source Foundations & Ecosystem Credits
@@ -15,6 +15,7 @@ Arc stands on decades of open-source systems programming, formal verification, c
 | --- | --- | --- | --- |
 | **Rust** | Core compiler, kernel, CLI, packages, and WASM target (`edition 2024`, `unsafe_code = "forbid"`) | Apache-2.0 / MIT | [rust-lang.org](https://www.rust-lang.org) |
 | **Blood** | Algebraic-effect reference language and parallel `Rust 0 -> Blood 0 -> Rust 1` verification mirror (`mirror/blood/`, `sdk/blood/`) | Apache-2.0 / MIT | [anomalyco/blood](https://github.com/anomalyco/blood) |
+| **OpenTofu** | Declarative desired-state DAG, plan/diff/gate workflow, thin-core provider protocol, and open-governance design model (`docs/meta/opentofu.md`) | MPL-2.0 | [opentofu/opentofu](https://github.com/opentofu/opentofu) |
 | **Kani / CBMC** | Bounded model checking for SI-8 units, exact rational/interval math, and `.air` binary framing | Apache-2.0 / MIT | [model-checking/kani](https://github.com/model-checking/kani) |
 | **BLAKE3** | Content-addressed digests for `.air` seals, `TopoId` anchors, and reproducible artifact manifests | CC0 / Apache-2.0 | [BLAKE3-team/BLAKE3](https://github.com/BLAKE3-team/BLAKE3) |
 | **thiserror** | Structured zero-boilerplate error enums across workspace crates | MIT / Apache-2.0 | [dtolnay/thiserror](https://github.com/dtolnay/thiserror) |
@@ -38,29 +39,29 @@ Arc stands on decades of open-source systems programming, formal verification, c
 
 | Project | Role in Arc | License | Link |
 | --- | --- | --- | --- |
-| **MuJoCo** | Native `MJCF` compilation target (`engines/cad/src/robotics`) and live rigid-body, contact, closed-loop, and tendon simulation bridge (`engines/sim/src/mujoco`, `sdk/python`) | Apache-2.0 | [google-deepmind/mujoco](https://github.com/google-deepmind/mujoco) |
-| **CalculiX (`ccx`)** | 3D solid linear static FEA `.inp` / `.frd` solver adapter paired with Arc's built-in pure-Rust Tet4/Tet10 solver (`engines/sim/src/calculix`) | GPL-2.0 | [Dhondtguido/CalculiX](https://github.com/Dhondtguido/CalculiX) |
-| **Gmsh** | `.msh` tetrahedral/hexahedral mesh import/export and element quality inspection (`engines/sim/src/fea`) | GPL-2.0 | [gmsh.info](https://gmsh.info) |
-| **VTK / ParaView** | `.vtk` unstructured grid and field visualization interchange (`engines/sim/src/fea`) | BSD-3-Clause | [vtk.org](https://vtk.org) |
-| **OpenFOAM** | CFD mesh and boundary-condition interoperability target (`engines/sim`) | GPL-3.0 | [openfoam.org](https://openfoam.org) |
-| **URDF / SDF (Gazebo)** | Open robotics kinematics and dynamics interchange emitted by `engines/cad/src/robotics` | Apache-2.0 | [sdformat.org](http://sdformat.org) |
+| **MuJoCo** | Native `MJCF` compilation target (`pkg/cad/src/robotics`) and live rigid-body, contact, closed-loop, and tendon simulation bridge (`pkg/sim/src/mujoco`, `sdk/python`) | Apache-2.0 | [google-deepmind/mujoco](https://github.com/google-deepmind/mujoco) |
+| **CalculiX (`ccx`)** | 3D solid linear static FEA `.inp` / `.frd` solver adapter paired with Arc's built-in pure-Rust Tet4/Tet10 solver (`pkg/sim/src/calculix`) | GPL-2.0 | [Dhondtguido/CalculiX](https://github.com/Dhondtguido/CalculiX) |
+| **Gmsh** | `.msh` tetrahedral/hexahedral mesh import/export and element quality inspection (`pkg/sim/src/fea`) | GPL-2.0 | [gmsh.info](https://gmsh.info) |
+| **VTK / ParaView** | `.vtk` unstructured grid and field visualization interchange (`pkg/sim/src/fea`) | BSD-3-Clause | [vtk.org](https://vtk.org) |
+| **OpenFOAM** | CFD mesh and boundary-condition interoperability target (`pkg/sim`) | GPL-3.0 | [openfoam.org](https://openfoam.org) |
+| **URDF / SDF (Gazebo)** | Open robotics kinematics and dynamics interchange emitted by `pkg/cad/src/robotics` | Apache-2.0 | [sdformat.org](http://sdformat.org) |
 
 ## Electronics, EDA & PCB
 
 | Project | Role in Arc | License | Link |
 | --- | --- | --- | --- |
-| **KiCad** | `.kicad_sch` schematic and `.kicad_pcb` board S-expression exchange (`engines/cad/src/ecad`) | GPL-3.0 | [kicad.org](https://www.kicad.org) |
-| **ngspice** | SPICE netlist and DC/AC/transient circuit simulation bridge (`engines/cad/src/ecad`, `engines/sim/src/spice`) | BSD-3-Clause | [ngspice.sourceforge.io](https://ngspice.sourceforge.io) |
-| **IPC-2581 / Gerber X2 / Excellon** | Open PCB fabrication, drill, and assembly exchange formats (`engines/cad/src/ecad`) | Open Spec | [ipc2581.com](https://www.ipc2581.com) |
+| **KiCad** | `.kicad_sch` schematic and `.kicad_pcb` board S-expression exchange (`pkg/cad/src/ecad`) | GPL-3.0 | [kicad.org](https://www.kicad.org) |
+| **ngspice** | SPICE netlist and DC/AC/transient circuit simulation bridge (`pkg/cad/src/ecad`, `pkg/sim/src/spice`) | BSD-3-Clause | [ngspice.sourceforge.io](https://ngspice.sourceforge.io) |
+| **IPC-2581 / Gerber X2 / Excellon** | Open PCB fabrication, drill, and assembly exchange formats (`pkg/cad/src/ecad`) | Open Spec | [ipc2581.com](https://www.ipc2581.com) |
 
 ## Open Standards & Agent Architecture
 
 | Project / Spec | Role in Arc | License / Body | Link |
 | --- | --- | --- | --- |
 | **ISO / ASME / TCVN / IPC** | Pure `.arcl` norm packs under `std/norms/` governing fits, GD&T, drafting, tolerances, and PCB clearances | ISO / ASME / TCVN / IPC | [iso.org](https://www.iso.org) |
-| **glTF 2.0 / STEP AP242 / 3MF / IFC 4.3** | Open 3D PBR/animated, B-Rep/PMI, additive, and BIM interchange formats (`engines/cad/src/{mcad,bim}`) | Khronos / ISO / 3MF / buildingSMART | [khronos.org/gltf](https://www.khronos.org/gltf/) |
+| **glTF 2.0 / STEP AP242 / 3MF / IFC 4.3** | Open 3D PBR/animated, B-Rep/PMI, additive, and BIM interchange formats (`pkg/cad/src/{mcad,bim}`) | Khronos / ISO / 3MF / buildingSMART | [khronos.org/gltf](https://www.khronos.org/gltf/) |
 | **Model Context Protocol (MCP) & LSP** | Standard agent and editor server protocols built into `cli/arc/src/{mcp,lsp}` | MIT | [modelcontextprotocol.io](https://modelcontextprotocol.io) |
 
 ## Licensing Boundary
 
-Arc's 11-crate workspace (`core/sys`, `core/kernel`, `compiler`, `std`, `engines/{paper,cad,sim,playground}`, `sdk/rust`, `cli/arc`, `cli/dev`) is Apache-2.0 and links **zero** strong-copyleft (`GPL`/`LGPL`/`AGPL`) C/C++ or Python libraries. File-level weak-copyleft Rust dependencies (`acadrust` and `boolmesh`, both MPL-2.0) and bundled fonts (`ArcLettering.ttf`, OFL-1.1) are recorded in `NOTICE`. For native PDF/SVG rasterization and verification, Arc uses permissive pure-Rust crates (`pdf-writer`, `vello_cpu`, `ttf-parser`). External GPL/BSD solver binaries (`CalculiX`, `Gmsh`, `ngspice`, `OpenFOAM`, `KiCad`) are strictly optional user-installed tools invoked across clean file or subprocess boundaries.
+Arc's 11-crate workspace (`core/sys`, `core/kernel`, `compiler`, `std`, `pkg/{paper,cad,sim,playground}`, `sdk/rust`, `cli/arc`, `cli/dev`) is Apache-2.0 and links **zero** strong-copyleft (`GPL`/`LGPL`/`AGPL`) C/C++ or Python libraries. File-level weak-copyleft Rust dependencies (`acadrust` and `boolmesh`, both MPL-2.0) and bundled fonts (`ArcLettering.ttf`, OFL-1.1) are recorded in `NOTICE`. For native PDF/SVG rasterization and verification, Arc uses permissive pure-Rust crates (`pdf-writer`, `vello_cpu`, `ttf-parser`). External GPL/BSD solver binaries (`CalculiX`, `Gmsh`, `ngspice`, `OpenFOAM`, `KiCad`) are strictly optional user-installed tools invoked across clean file or subprocess boundaries.

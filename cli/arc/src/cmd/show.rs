@@ -318,6 +318,67 @@ fn count_ident_refs(source: &str, symbol: &str) -> usize {
     hits.saturating_sub(1)
 }
 
+fn show_cad_sheet(
+    fs: &dyn Fs,
+    symbol: &str,
+    file: &str,
+    global: &GlobalOpts,
+) -> Result<CliOutput, DriveError> {
+    let bytes = crate::files::read_bytes(fs, file)?;
+    let prov = arc_paper::codec::read_provenance_bytes(&bytes)?;
+    let want_all = symbol == "*" || symbol.eq_ignore_ascii_case("parts");
+    let matched: Vec<_> = prov
+        .parts
+        .iter()
+        .filter(|p| want_all || p.part == symbol || p.part.ends_with(&format!(".{symbol}")))
+        .collect();
+    if global.format == OutputFormat::Json {
+        let items: Vec<String> = matched
+            .iter()
+            .map(|p| {
+                let kinds_j: Vec<String> = p
+                    .kinds
+                    .iter()
+                    .map(|(k, c)| format!("{}:{c}", json_escape(k)))
+                    .collect();
+                format!(
+                    "{{\"part\":{},\"view_index\":{},\"entities\":{},\"kinds\":{{{}}}}}",
+                    json_escape(&p.part),
+                    p.view_index,
+                    p.entity_count,
+                    kinds_j.join(","),
+                )
+            })
+            .collect();
+        return Ok(CliOutput::ok(format!(
+            "{{\"ok\":true,\"file\":{},\"symbol\":{},\"units\":{},\"parts\":[{}]}}\n",
+            json_escape(file),
+            json_escape(symbol),
+            json_escape(&prov.units),
+            items.join(","),
+        )));
+    }
+    let mut out = format!(
+        "{file}: {} part picture(s) matching `{symbol}` (units={})\n",
+        matched.len(),
+        prov.units
+    );
+    for p in matched {
+        let kinds = p
+            .kinds
+            .iter()
+            .map(|(k, c)| format!("{k} {c}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let _w = writeln!(
+            &mut out,
+            "  {} #{}: {} line(s) ({kinds})",
+            p.part, p.view_index, p.entity_count
+        );
+    }
+    Ok(CliOutput::ok(out))
+}
+
 pub fn cmd_show(
     fs: &dyn Fs,
     symbol: &str,
@@ -325,6 +386,12 @@ pub fn cmd_show(
     opts: ShowOpts,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
+    if let Some(file) = path {
+        let lower = file.to_ascii_lowercase();
+        if lower.ends_with(".dxf") || lower.ends_with(".dwg") {
+            return show_cad_sheet(fs, symbol, file, global);
+        }
+    }
     let ShowOpts { sig, ports, provenance, callers, docs } = opts;
     let inputs = path.map_or_else(Vec::new, |p| vec![p.to_owned()]);
     let files = collect_arcl_files(fs, &inputs)?;

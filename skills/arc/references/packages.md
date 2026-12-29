@@ -1,6 +1,6 @@
 # Packages, Layers, Lockfile & Format Atlas
 
-Arc uses a **Terraform provider model** for physical engineering: core `.arcl` carries zero domain catalogs or standards; everything enters via digest-pinned packages (`std/norms/*`, `engines/*`) and lexical `layer`/`provide` bindings.
+Arc uses a **Terraform provider model** for physical engineering: core `.arcl` carries zero domain catalogs or standards; everything enters via digest-pinned packages (`std/norms/*`, `pkg/*`) and lexical `layer`/`provide` bindings.
 
 ## Manifests (`package.arcl` & `workspace.arcl`)
 
@@ -92,17 +92,17 @@ Three verbs separate lossy import, metadata-preserving export, and deterministic
 - `arc export <FILE> [--in-place] [--format EXT] [-o OUT]` — preserves untouched foreign metadata with `--in-place`.
 - `arc build --emit <LIST>` — deterministic BLAKE3-stamped views from `Air<Solved>`.
 
-| Domain (`engines/*`, `std/norms/*`) | Primary Formats |
+| Domain (`pkg/*`, `std/norms/*`) | Primary Formats |
 | --- | --- |
-| Mechanical B-Rep (`engines/cad/src/mcad`) | `.step`/`.stp`, `.igs`/`.iges`, `.x_t`/`.x_b`, `.3dm`, `.jt`, `.sldprt`/`.sldasm`, `.scad` (plus `reach`, `cast_proof`, `dfm_proofs`) |
-| 2D Drafting (`engines/paper`) | `.dxf`, `.svg`, `.dwg`, `.pdf`, `.png` (`CadaverCodec` primary + `AcadrustCodec` fallback) |
-| 3D Meshes (`engines/cad/src/mcad`) | `.glb`, `.stl`, `.obj`/`.mtl`, `.gltf`, `.usd`/`.usda`/`.usdc` |
-| Scanning & Additive (`engines/cad/src/mcad`) | `.3mf`, `.brep`/`.brp`/`.ply`, `.e57`, `.qif` |
-| CAM / CNC (`engines/cad/src/cam`) | `.gcode`/`.nc`/`.tap` (plus `sheet_metal` unfolding) |
-| Electronics / PCB (`engines/cad/src/ecad`) | `.gbr`, `.drl`/`.xln`, `.kicad_pcb`/`.kicad_sch`, `.ipc2581`, `.cir`/`.sp` |
-| CAE / FEA / CFD (`engines/sim`) | `.msh`, `.bdf`/`.nas`, `.cdb`/`.ans`, `.vtk`/`.vtu`, `.cgns`, `.m`/`.mat` |
-| Robotics (`engines/cad/src/robotics`) | `.urdf`/`.xacro`, `.mjcf`, `.sdf`, `.mo` |
-| Civil / BIM (`engines/cad/src/bim`) | `.ifc` |
+| Mechanical B-Rep (`pkg/cad/src/mcad`) | `.step`/`.stp`, `.igs`/`.iges`, `.x_t`/`.x_b`, `.3dm`, `.jt`, `.sldprt`/`.sldasm`, `.scad` (plus `reach`, `cast_proof`, `dfm_proofs`) |
+| 2D Drafting (`pkg/paper`) | `.dxf`, `.svg`, `.dwg`, `.pdf`, `.png` (`CadaverCodec` primary + `AcadrustCodec` fallback) |
+| 3D Meshes (`pkg/cad/src/mcad`) | `.glb`, `.stl`, `.obj`/`.mtl`, `.gltf`, `.usd`/`.usda`/`.usdc` |
+| Scanning & Additive (`pkg/cad/src/mcad`) | `.3mf`, `.brep`/`.brp`/`.ply`, `.e57`, `.qif` |
+| CAM / CNC (`pkg/cad/src/cam`) | `.gcode`/`.nc`/`.tap` (plus `sheet_metal` unfolding) |
+| Electronics / PCB (`pkg/cad/src/ecad`) | `.gbr`, `.drl`/`.xln`, `.kicad_pcb`/`.kicad_sch`, `.ipc2581`, `.cir`/`.sp` |
+| CAE / FEA / CFD (`pkg/sim`) | `.msh`, `.bdf`/`.nas`, `.cdb`/`.ans`, `.vtk`/`.vtu`, `.cgns`, `.m`/`.mat` |
+| Robotics (`pkg/cad/src/robotics`) | `.urdf`/`.xacro`, `.mjcf`, `.sdf`, `.mo` |
+| Civil / BIM (`pkg/cad/src/bim`) | `.ifc` |
 | Norm Packs (`std/norms`) | 50 pure `.arcl` files: `ISO`, `TCVN`, `ASME`, `IEC`, `IPC` |
 | IR, Compute & Docs (`compiler/src/back/emit`) | `.air`, `.wat`/`.wasm`, `.typ` |
 

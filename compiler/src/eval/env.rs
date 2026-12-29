@@ -1,0 +1,183 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::syntax::{
+    EnumDecl, Expr, File, FnDecl, InvariantDecl, ItemKind, LayerBinding, LayerDecl, PartDecl,
+    UnitDecl,
+};
+
+use crate::eval::error::EvalError;
+use crate::eval::value::Value;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EvalConfig {
+    pub max_depth: usize,
+    pub max_steps: usize,
+    pub fail_on_invariant: bool,
+}
+
+impl Default for EvalConfig {
+    fn default() -> Self {
+        Self {
+            max_depth: 64,
+            max_steps: 2_000_000,
+            fail_on_invariant: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct LayerEntry {
+    pub values: BTreeMap<String, Expr>,
+    pub methods: BTreeMap<String, FnDecl>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ProgramEnv {
+    pub uses: BTreeMap<String, (usize, String)>,
+    pub absent: BTreeMap<String, String>,
+    pub parts: BTreeMap<String, PartDecl>,
+    pub fns: BTreeMap<String, FnDecl>,
+    pub layers: BTreeMap<String, LayerEntry>,
+    pub enums: BTreeMap<String, EnumDecl>,
+    pub invariants: BTreeMap<String, InvariantDecl>,
+    pub units: BTreeMap<String, UnitDecl>,
+}
+
+impl ProgramEnv {
+    pub fn from_file(file: &File) -> Self {
+        let mut parts = BTreeMap::new();
+        let mut fns = BTreeMap::new();
+        let mut layers = BTreeMap::new();
+        let mut enums = BTreeMap::new();
+        let mut invariants = BTreeMap::new();
+        let mut units = BTreeMap::new();
+
+        for item in &file.items {
+            match &item.kind {
+                ItemKind::Part(decl) => {
+                    let _ = parts.insert(decl.name.clone(), decl.clone());
+                }
+                ItemKind::Fn(decl) => {
+                    let _ = fns.insert(decl.name.clone(), decl.clone());
+                }
+                ItemKind::Layer(decl) => {
+                    let entry = build_layer_entry(decl);
+                    let _ = layers.insert(decl.name.clone(), entry);
+                }
+                ItemKind::Enum(decl) => {
+                    let _ = enums.insert(decl.name.clone(), decl.clone());
+                }
+                ItemKind::Invariant(decl) => {
+                    let _ = invariants.insert(decl.name.clone(), decl.clone());
+                }
+                ItemKind::Unit(decl) => {
+                    let _ = units.insert(decl.name.clone(), decl.clone());
+                }
+                ItemKind::Use(_)
+                | ItemKind::Package(_)
+                | ItemKind::Workspace(_)
+                | ItemKind::Port(_)
+                | ItemKind::Type(_)
+                | ItemKind::Trait(_)
+                | ItemKind::Prop(_)
+                | ItemKind::Spec(_)
+                | ItemKind::Test(_) => {}
+            }
+        }
+
+        Self {
+            uses: BTreeMap::new(),
+            absent: BTreeMap::new(),
+            parts,
+            fns,
+            layers,
+            enums,
+            invariants,
+            units,
+        }
+    }
+}
+
+fn build_layer_entry(decl: &LayerDecl) -> LayerEntry {
+    let mut values = BTreeMap::new();
+    let mut methods = BTreeMap::new();
+    for binding in &decl.bindings {
+        match binding {
+            LayerBinding::Value { name, value, .. } => {
+                let _ = values.insert(name.clone(), value.clone());
+            }
+            LayerBinding::Method { decl: fn_decl, .. } => {
+                let _ = methods.insert(fn_decl.name.clone(), fn_decl.as_ref().clone());
+            }
+        }
+    }
+    LayerEntry { values, methods }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayerRef {
+    pub home: usize,
+    pub name: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Scope {
+    pub home: usize,
+    pub locals: BTreeMap<String, Value>,
+    pub lazy: BTreeMap<String, Expr>,
+    pub memo: BTreeMap<String, Value>,
+    pub visiting: BTreeSet<String>,
+    pub active_layers: Vec<LayerRef>,
+    pub path: String,
+    pub depth: usize,
+    pub next_child_hint: Option<String>,
+}
+
+impl Scope {
+    #[must_use]
+    pub fn root(path: String) -> Self {
+        Self {
+            home: 0,
+            locals: BTreeMap::new(),
+            lazy: BTreeMap::new(),
+            memo: BTreeMap::new(),
+            visiting: BTreeSet::new(),
+            active_layers: Vec::new(),
+            path,
+            depth: 0,
+            next_child_hint: None,
+        }
+    }
+
+    #[must_use]
+    pub fn child_call(&self, home: usize, path: String, depth: usize) -> Self {
+        Self {
+            home,
+            locals: BTreeMap::new(),
+            lazy: BTreeMap::new(),
+            memo: BTreeMap::new(),
+            visiting: BTreeSet::new(),
+            active_layers: self.active_layers.clone(),
+            path,
+            depth,
+            next_child_hint: None,
+        }
+    }
+
+    pub fn insert_lazy(&mut self, name: String, expr: Expr) -> Result<(), EvalError> {
+        if self.lazy.contains_key(&name) || self.locals.contains_key(&name) {
+            return Err(EvalError::DuplicateBinding { name });
+        }
+        let _ = self.lazy.insert(name, expr);
+        Ok(())
+    }
+
+    pub(crate) fn pin_layer(&mut self, target: &LayerRef) {
+        if let Some(pos) = self.active_layers.iter().rposition(|layer| layer == target) {
+            let layer = self.active_layers.remove(pos);
+            self.active_layers.push(layer);
+        } else {
+            self.active_layers.push(target.clone());
+        }
+    }
+}

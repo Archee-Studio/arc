@@ -7,7 +7,7 @@ topics: [sys, fs, memfs, nativefs, tracked-fs, io, json, hash, xml, wire, diag, 
 
 # System Substrate (`core/sys`, `arc-sys`)
 
-`core/sys` is separate from `std/`. `std/` is pure `.arcl` library code; `core/sys` (`arc-sys`) is the privileged Rust host and hardware substrate powering `core/kernel`, `compiler`, and `engines/*` across native OS, WASI, and `wasm32`.
+`core/sys` is separate from `std/`. `std/` is pure `.arcl` library code; `core/sys` (`arc-sys`) is the privileged Rust host and hardware substrate powering `core/kernel`, `compiler`, and `pkg/*` across native OS, WASI, and `wasm32`.
 
 ## Modules
 

@@ -52,7 +52,7 @@ topics: [cli, subcommands, flags, cargo, rustc, blood, json, exit-codes, agent-d
 
 ## `--emit` Compiled View Targets
 
-`arc build --emit <comma-list>` accepts any subset of views registered by `compiler/src/back/emit` and `engines/*`:
+`arc build --emit <comma-list>` accepts any subset of views registered by `compiler/src/back/emit` and `pkg/*`:
 
 `ir` (`.air`), `bom` (`.csv`, `.json`), `dossier`/`doc` (`.md`), `typst` (`.typ`), `latex` (`.tex`), `wat`/`wasm` (`.wat`), `stl`, `obj`, `glb`, `step`, `iges`, `3mf`, `ply`, `svg`, `dxf`, `dwg` (backend: `--drawing-backend builtin|cadaver|auto` or `ARC_DRAWING_BACKEND`), `pdf`, `png`, `gcode`, `gerber`, `excellon`, `kicad`, `urdf`, `sdf`, `mjcf`.
 

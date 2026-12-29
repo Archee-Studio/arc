@@ -1,13 +1,13 @@
 ---
 id: linker
 version: 0.1.0
-owns: [compiler/src/mid/link, package.arcl, workspace.arcl]
+owns: [compiler/src/link, package.arcl, workspace.arcl]
 topics: [link, seal_id, eco, port-nets, conservation, icf, grants, needs, provide, world_digest]
 ---
 
-# Linker (`compiler/src/mid/link`)
+# Linker (`compiler/src/link`)
 
-`compiler/src/mid/link` links sealed package artifacts (`Air<Unit>`) into one closed `Air<Linked>` by zero-copy reading **only** the Hot Tier (`0x01..0x04`) plus lazy ICF body refs (`0x14`), never parsing Warm/Cold geometry or mesh blobs ([ir.md](../lang/ir.md)).
+`compiler/src/link` links sealed package artifacts (`Air<Unit>`) into one closed `Air<Linked>` by zero-copy reading **only** the Hot Tier (`0x01..0x04`) plus lazy ICF body refs (`0x14`), never parsing Warm/Cold geometry or mesh blobs ([ir.md](../lang/ir.md)).
 
 ## Link Passes
 

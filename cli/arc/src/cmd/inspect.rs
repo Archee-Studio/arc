@@ -202,6 +202,84 @@ pub fn cmd_map(
     Ok(CliOutput::ok(out))
 }
 
+fn is_cad_sheet(file: &str, bytes: &[u8]) -> bool {
+    let lower = file.to_ascii_lowercase();
+    lower.ends_with(".dxf") || lower.ends_with(".dwg") || bytes.get(..4) == Some(b"AC10".as_slice())
+}
+
+fn import_cad_sheet(
+    file: &str,
+    bytes: &[u8],
+    dry_run: bool,
+    report: bool,
+    global: &GlobalOpts,
+) -> Result<CliOutput, DriveError> {
+    let prov = arc_paper::codec::read_provenance_bytes(bytes)?;
+    let kind_name = if bytes.get(..4) == Some(b"AC10".as_slice()) { "dwg" } else { "dxf" };
+    if global.format == OutputFormat::Json {
+        let parts_j: Vec<String> = prov
+            .parts
+            .iter()
+            .map(|p| {
+                let kinds_j: Vec<String> = p
+                    .kinds
+                    .iter()
+                    .map(|(k, c)| format!("{}:{c}", json_escape(k)))
+                    .collect();
+                format!(
+                    "{{\"part\":{},\"view_index\":{},\"group\":{},\"entities\":{},\"kinds\":{{{}}},\"low\":[{:.3},{:.3}],\"high\":[{:.3},{:.3}]}}",
+                    json_escape(&p.part),
+                    p.view_index,
+                    json_escape(&p.group_name),
+                    p.entity_count,
+                    kinds_j.join(","),
+                    p.low.first().copied().unwrap_or(0.0),
+                    p.low.get(1).copied().unwrap_or(0.0),
+                    p.high.first().copied().unwrap_or(0.0),
+                    p.high.get(1).copied().unwrap_or(0.0),
+                )
+            })
+            .collect();
+        let layers_j: Vec<String> = prov
+            .layers
+            .iter()
+            .map(|(k, c)| format!("{}:{c}", json_escape(k)))
+            .collect();
+        return Ok(CliOutput::ok(format!(
+            "{{\"ok\":true,\"format\":{},\"dry_run\":{dry_run},\"report\":{report},\"units\":{},\"imported_entities\":{},\"skipped_entities\":0,\"layers\":{{{}}},\"parts\":[{}]}}\n",
+            json_escape(kind_name),
+            json_escape(&prov.units),
+            prov.entity_count,
+            layers_j.join(","),
+            parts_j.join(","),
+        )));
+    }
+    let prefix = if dry_run { "import --dry-run" } else { "import" };
+    let mut out = format!(
+        "{prefix} {file} ({kind_name}): units={}, entities={}, layers={}, part pictures={}\n",
+        prov.units,
+        prov.entity_count,
+        prov.layers.len(),
+        prov.parts.len()
+    );
+    if report || !prov.parts.is_empty() {
+        for p in &prov.parts {
+            let kinds = p
+                .kinds
+                .iter()
+                .map(|(k, c)| format!("{k} {c}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _w = writeln!(
+                &mut out,
+                "  {} #{}: {} line(s) ({kinds})",
+                p.part, p.view_index, p.entity_count
+            );
+        }
+    }
+    Ok(CliOutput::ok(out))
+}
+
 pub fn cmd_import(
     fs: &mut dyn Fs,
     file: &str,
@@ -211,6 +289,9 @@ pub fn cmd_import(
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
     let bytes = read_bytes(fs, file)?;
+    if is_cad_sheet(file, &bytes) {
+        return import_cad_sheet(file, &bytes, dry_run, report, global);
+    }
     let fmt = FormatProbe::detect(file, &bytes);
     let text = String::from_utf8(bytes)
         .map_err(|err| DriveError::Io(format!("invalid UTF-8 in `{file}`: {err}")))?;

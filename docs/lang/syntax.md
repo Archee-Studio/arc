@@ -7,7 +7,7 @@ topics: [syntax, terraform-model, rust, blood, units, tolerances, topo-id, quant
 
 # `.arcl` 0.1.0 Syntax Reference
 
-Core `.arcl` follows the **Terraform Provider Model** for physical hardware: the core language knows zero domain nouns (no bolts, PCBs, gears, turbines, steel beams, or ISO/TCVN tables). Every physical catalog, standard, and view enters through `std/norms/*` / `engines/*` packages and lexical `layer`/`provide` blocks.
+Core `.arcl` follows the **Terraform Provider Model** for physical hardware: the core language knows zero domain nouns (no bolts, PCBs, gears, turbines, steel beams, or ISO/TCVN tables). Every physical catalog, standard, and view enters through `std/norms/*` / `pkg/*` packages and lexical `layer`/`provide` blocks.
 
 ## Keyword Budget (46 Core Keywords, Zero Domain Nouns)
 
@@ -47,7 +47,7 @@ Core `.arcl` follows the **Terraform Provider Model** for physical hardware: the
 - Ghost proof bindings (`proof let ...`), explicit termination (`decreases n`), and negative test assertions (`test "overload" expect_fail { ... }`).
 - Declarative `rewrite.arcl` rules and `@deprecated` migration hooks for `arc rewrite --apply`.
 
-### E. Mechanical Tolerances & GD&T Annotations (Core Primitives + `std/norms/{iso,asme}` / `engines/paper` / `engines/cad/src/mcad`)
+### E. Mechanical Tolerances & GD&T Annotations (Core Primitives + `std/norms/{iso,asme}` / `pkg/paper` / `pkg/cad/src/mcad`)
 - **Dimensional tolerances** compiling to exact `Interval<Q>`: symmetric (`40 mm +- 0.05 mm`, `10 kOhm +- 1%`), asymmetric/bilateral (`40 mm (+0.025 / -0.000 mm)`), limit (`39.975..=40.025 mm`), ISO 286 fits (`40 mm @ H7/k6 per "ISO 286-2:2010#Table-1"`), general tolerance layers (`provide { Iso2768mK }`), and stackup modes (`.worst_case()`, `.rss(sigma: 3)`).
 - **GD&T feature-control frames** (ASME Y14.5-2018 / ISO 1101:2017) built from `#anchor` `TopoId`s + `rel` + `per`: datums (`datum A = housing#base_face`), form (`flatness`, `cylindricity`), profile (`profile_surface`), orientation (`perpendicularity`, `parallelism`), location (`position` with `.MMC`/`.LMC`/`.RFS` bonus tolerance & `.Projected`), runout (`circular_runout`, `total_runout`), and surface finish (`shaft#journal @ Ra(0.4 um) per "ISO 21920-1:2021"`).
-- **Zero compiler hardcoding:** `std/norms/iso` and `std/norms/asme` own fit deviation tables and GD&T frame semantics; `engines/paper` emits feature-control frames and datum flags onto SVG/DXF sheets; `engines/cad/src/mcad` carries AP242 PMI tags.
+- **Zero compiler hardcoding:** `std/norms/iso` and `std/norms/asme` own fit deviation tables and GD&T frame semantics; `pkg/paper` emits feature-control frames and datum flags onto SVG/DXF sheets; `pkg/cad/src/mcad` carries AP242 PMI tags.

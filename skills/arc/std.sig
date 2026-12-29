@@ -1,4 +1,4 @@
-# arc-dev gen-sig std (2511 symbols) @generated
+# arc-dev gen-sig std (2578 symbols) @generated
 # query: rg -i 'WORD' skills/arc/std.sig
 std.bim.structure.Level(name: Text = "L1", elevation: Length = 0 m, floor_to_floor: Length = 3.6 m)
 std.bim.structure.StructuralBay(span_x: Length = 6 m, span_y: Length = 6 m, dead_load: Pressure = 4.5 kPa, live_load: Pressure = 2.5 kPa, load_factor_dead: Ratio = 1.2, load_factor_live: Ratio = 1.6)
@@ -349,6 +349,7 @@ std.mcad.drives.bevel.bevel_axial_force(ft: Force, pressure_angle: Angle, pitch_
 std.mcad.drives.bevel.BevelGearPair(form: BevelToothForm = .Straight, m: BevelModule = 4 mm, z1: Count = 18, z2: Count = 36, face_width: Length = 24 mm, pressure_angle: Angle = 20 deg, pinion_torque: Torque = 120 Nm, pinion_omega: AngularVelocity = 900 rpm, pinion_bore: Length = 24 mm, gear_bore: Length = 40 mm) requires z1 >= 12 && z2 >= 12 && face_width > 0 mm && pressure_angle > 0 deg && pressure_angle <= 30 deg, "valid gear geometry" requires pinion_torque >= 0 Nm && pinion_omega >= 0 rpm && pinion_bore > 0 mm && gear_bore > 0 mm, "valid load and bores"
 std.mcad.drives.bevel.bevel_cone_angles_sum_right(z1: Count in 12..30, z2: Count in 12..60)
 std.mcad.drives.bevel.bevel_face_width_limit_is_third(r: Length in 30 mm..300 mm)
+std.mcad.drives.bevel.bevel_gear(module: Length, teeth: Count, mate: Count, width: Length, bore: Length, bore_fit: Text = "H7", pressure_angle: Angle = 20 deg, hub_d: Length = 0 mm, hub_length: Length = 0 mm, bore_chamfer: Length = 0 mm) requires module > 0 mm && teeth >= 8 && mate >= 8 && width > 0 mm && bore > 0 mm && pressure_angle > 0 deg && pressure_angle < 45 deg && hub_d >= 0 mm && hub_length >= 0 mm && bore_chamfer >= 0 mm, "a bevel gear needs positive module, teeth >= 8, mate >= 8, width and bore"
 std.mcad.drives.chain.ChainCode {C06B, C08B, C10B, C12B, C16B}
 std.mcad.drives.chain.ChainStrand
 std.mcad.drives.chain.chain_pitch(code: ChainCode) -> Length
@@ -384,6 +385,27 @@ std.mcad.drives.coupling.ShaftCoupling(kind: CouplingType = .ElasticPin per "DIN
 std.mcad.drives.coupling.coupling_bore_ordered(size: CouplingSize) per "DIN 740-1:1986#4"
 std.mcad.drives.coupling.coupling_pcd_inside_od(size: CouplingSize) per "DIN 740-1:1986#4"
 std.mcad.drives.coupling.coupling_bolt_shear_grows_with_torque(t: Torque in 50 Nm..400 Nm) per "DIN 740-1:1986#4"
+std.mcad.drives.elastic_coupling.ElasticPinSize {T6_3, T16, T31_5, T63, T125, T250, T500, T1000, T2000}
+std.mcad.drives.elastic_coupling.ElasticCouplingPort
+std.mcad.drives.elastic_coupling.ep_rated_torque(size: ElasticPinSize) -> Torque
+std.mcad.drives.elastic_coupling.ep_max_bore(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_max_rpm(size: ElasticPinSize) -> AngularVelocity
+std.mcad.drives.elastic_coupling.ep_outside_d(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_pitch_circle_d(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_pin_count(size: ElasticPinSize) -> Count
+std.mcad.drives.elastic_coupling.ep_gap(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_bushed_flange_len(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_pinned_flange_len(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_bush_od(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_bush_len(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_pin_d(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_arm_len(size: ElasticPinSize) -> Length
+std.mcad.drives.elastic_coupling.ep_select_size(design_torque: Torque) -> ElasticPinSize
+std.mcad.drives.elastic_coupling.ep_pin_shear_stress(torque: Torque, size: ElasticPinSize) -> Stress
+std.mcad.drives.elastic_coupling.ep_bush_bearing_stress(torque: Torque, size: ElasticPinSize) -> Stress
+std.mcad.drives.elastic_coupling.ElasticPinCoupling(torque: Torque = 180 Nm given "nominal transmitted torque", service_factor: Ratio = 1.25 given "driven machine service factor", bore1: Length = 32 mm @ H7/k6 per "ISO 286-2:2010#Table-1", bore2: Length = 32 mm @ H7/k6 per "ISO 286-2:2010#Table-1", omega: AngularVelocity = 1500 rpm given "nominal shaft speed", allow_pin_shear: Stress = 60 MPa given "allowable steel pin shear", allow_bush_pressure: Stress = 3.0 MPa given "allowable rubber bush bearing pressure") requires torque >= 0 Nm && service_factor >= 1.0 && omega >= 0 rpm, "valid coupling duty inputs" requires bore1 > 0 mm && bore2 > 0 mm, "positive shaft bores"
+std.mcad.drives.elastic_coupling.ep_pitch_inside_outside(size: ElasticPinSize)
+std.mcad.drives.elastic_coupling.ep_pin_shear_scales_with_torque(t: Torque in 20 Nm..200 Nm)
 std.mcad.drives.flange.FlangeDN {DN25, DN40, DN50, DN65, DN80, DN100, DN150, DN200}
 std.mcad.drives.flange.FlangePN {PN10, PN16, PN25, PN40}
 std.mcad.drives.flange.FlangeFace
@@ -613,6 +635,48 @@ std.mcad.fasteners.washer.plain_washer_clears_bolt(size: WasherSize) per "ISO 70
 std.mcad.fasteners.washer.spring_washer_clears_bolt(size: WasherSize) per "DIN 127:1987#4"
 std.mcad.fasteners.washer.plain_washer_exceeds_spring_od(size: WasherSize) per "ISO 7089:2000#4"
 std.mcad.fasteners.washer.spring_washer(size: WasherSize, standard: Text = "DIN 127")
+std.mcad.fittings.DrainPlugKind {Cylindrical, Tapered}
+std.mcad.fittings.OilSightGlassKind {Flat, Dome}
+std.mcad.fittings.GreaseNippleSize {M6x1, M8x1, M10x1}
+std.mcad.fittings.HousingPort
+std.mcad.fittings.sight_glass_od(aperture_d: Length) -> Length
+std.mcad.fittings.grease_nipple_thread_d(size: GreaseNippleSize) -> Length
+std.mcad.fittings.grease_nipple_hex(size: GreaseNippleSize) -> Length
+std.mcad.fittings.grease_nipple_height(size: GreaseNippleSize) -> Length
+std.mcad.fittings.dipstick_stem_len(tip_len: Length, gauge_len: Length, top_len: Length) -> Length
+std.mcad.fittings.breather_vent_area(vent_d: Length, vent_count: Count) -> Area
+std.mcad.fittings.oil_flinger_rim(outer_d: Length, shaft_d: Length) -> Length
+std.mcad.fittings.BreatherPlug(thread_d: Length = 27 mm per "ARC REDUCER-1:2026#breather-plug", pitch: Length = 2 mm per "ARC REDUCER-1:2026#breather-plug", stem_len: Length = 14.5 mm per "ARC REDUCER-1:2026#breather-plug", collar_d: Length = 36.3 mm per "ARC REDUCER-1:2026#breather-plug", collar_len: Length = 5.6 mm per "ARC REDUCER-1:2026#breather-plug", neck_d: Length = 25.0 mm per "ARC REDUCER-1:2026#breather-plug", neck_len: Length = 13.0 mm per "ARC REDUCER-1:2026#breather-plug", bore_d: Length = 15.3 mm per "ARC REDUCER-1:2026#breather-plug", skirt_d: Length = 32.3 mm per "ARC REDUCER-1:2026#breather-plug", skirt_bore: Length = 25.1 mm per "ARC REDUCER-1:2026#breather-plug", vent_d: Length = 3.0 mm per "ARC REDUCER-1:2026#breather-plug", vent_count: Count = 4 per "ARC REDUCER-1:2026#breather-plug") requires thread_d > 0 mm && pitch > 0 mm && bore_d > 0 mm, "positive breather thread and bore" requires stem_len > 0 mm && collar_len > 0 mm && neck_len > 0 mm, "positive breather lengths"
+std.mcad.fittings.BreatherGasket(thread_d: Length = 27 mm per "ARC REDUCER-1:2026#breather-plug", od: Length = 38.3 mm per "ARC REDUCER-1:2026#breather-plug", thick: Length = 1.0 mm per "ARC REDUCER-1:2026#breather-plug") requires thread_d > 0 mm && thick > 0 mm, "positive breather gasket size"
+std.mcad.fittings.DrainPlug(kind: DrainPlugKind = .Cylindrical per "DIN 910:2001#4", thread_d: Length = 20 mm per "DIN 910:2001#4", pitch: Length = 1.5 mm per "DIN 910:2001#4", thread_len: Length = 15 mm per "DIN 910:2001#4", flange_d: Length = 30 mm per "DIN 910:2001#4", flange_len: Length = 4.4 mm per "DIN 910:2001#4", hex_af: Length = 22 mm per "DIN 910:2001#4", head_len: Length = 9 mm per "DIN 910:2001#4") requires thread_d > 0 mm && pitch > 0 mm && thread_len > 0 mm, "positive drain plug thread" requires head_len > 0 mm && hex_af > 0 mm, "positive drain plug drive head"
+std.mcad.fittings.DrainGasket(thread_d: Length = 20 mm per "ARC REDUCER-1:2026#drain-plug", od: Length = 30 mm per "ARC REDUCER-1:2026#drain-plug", thick: Length = 2.6 mm per "ARC REDUCER-1:2026#drain-plug") requires thread_d > 0 mm && thick > 0 mm, "positive drain gasket size"
+std.mcad.fittings.OilDipstick(thread_d: Length = 12 mm per "ARC REDUCER-1:2026#oil-dipstick", pitch: Length = 1.5 mm per "ARC REDUCER-1:2026#oil-dipstick", stem_d: Length = 6 mm per "ARC REDUCER-1:2026#oil-dipstick", tip_len: Length = 15.6 mm per "ARC REDUCER-1:2026#oil-dipstick", gauge_len: Length = 22.5 mm per "ARC REDUCER-1:2026#oil-dipstick", top_len: Length = 74.8 mm per "ARC REDUCER-1:2026#oil-dipstick", neck_len: Length = 11.0 mm per "ARC REDUCER-1:2026#oil-dipstick", washer_d: Length = 18 mm per "ARC REDUCER-1:2026#oil-dipstick", washer_t: Length = 1.2 mm per "ARC REDUCER-1:2026#oil-dipstick", knob_d: Length = 18 mm per "ARC REDUCER-1:2026#oil-dipstick", knob_len: Length = 6 mm per "ARC REDUCER-1:2026#oil-dipstick") requires stem_d > 0 mm && thread_d > stem_d && neck_len > 0 mm, "valid dipstick stem and threaded neck"
+std.mcad.fittings.OilSightGlass(kind: OilSightGlassKind = .Flat per "GOST 12851:1967#4", aperture_d: Length = 32 mm per "GOST 12851:1967#4", body_t: Length = 8 mm per "GOST 12851:1967#4", flange_len: Length = 12 mm per "GOST 12851:1967#4", bolt_count: Count = 4 per "GOST 12851:1967#4") requires aperture_d >= 12 mm && aperture_d <= 80 mm && body_t > 0 mm && flange_len > 0 mm, "valid sight glass envelope"
+std.mcad.fittings.InspectionCover(opening_w: Length = 100 mm per "ARC REDUCER-1:2026#inspection-cover", opening_h: Length = 120 mm per "ARC REDUCER-1:2026#inspection-cover", margin_x: Length = 18 mm per "ARC REDUCER-1:2026#inspection-cover", margin_y: Length = 15 mm per "ARC REDUCER-1:2026#inspection-cover", thick: Length = 5.7 mm per "ARC REDUCER-1:2026#inspection-cover", corner_r: Length = 6 mm per "ARC REDUCER-1:2026#inspection-cover", bolt_hole_d: Length = 9 mm per "ISO 273:1979#4", bolt_edge_x: Length = 8 mm per "ARC REDUCER-1:2026#inspection-cover", bolt_edge_y: Length = 11.5 mm per "ARC REDUCER-1:2026#inspection-cover") requires opening_w > 0 mm && opening_h > 0 mm && thick > 0 mm, "positive inspection cover dimensions" requires margin_x > 0 mm && margin_y > 0 mm && corner_r >= 0 mm, "positive inspection cover margins"
+std.mcad.fittings.InspectionGasket(opening_w: Length = 100 mm per "ARC REDUCER-1:2026#inspection-cover", opening_h: Length = 120 mm per "ARC REDUCER-1:2026#inspection-cover", margin_x: Length = 18 mm per "ARC REDUCER-1:2026#inspection-cover", margin_y: Length = 15 mm per "ARC REDUCER-1:2026#inspection-cover", thick: Length = 1.5 mm per "ARC REDUCER-1:2026#inspection-cover", bolt_hole_d: Length = 9 mm per "ISO 273:1979#4", bolt_edge_x: Length = 8 mm per "ARC REDUCER-1:2026#inspection-cover", bolt_edge_y: Length = 11.5 mm per "ARC REDUCER-1:2026#inspection-cover") requires opening_w > 0 mm && opening_h > 0 mm && thick > 0 mm, "positive inspection gasket dimensions"
+std.mcad.fittings.GreaseNipple(size: GreaseNippleSize = .M10x1 per "DIN 71412:2005#4", head_d: Length = 6.7 mm per "DIN 71412:2005#4", check_ball_d: Length = 2.5 mm per "DIN 71412:2005#4") requires head_d > 0 mm && check_ball_d > 0 mm, "positive grease nipple ball and head"
+std.mcad.fittings.OilFlingerRing(shaft_d: Length = 40 mm @ H7/k6 per "ISO 286-2:2010#Table-1", outer_d: Length = 64 mm given "splash ring outer diameter", width: Length = 6 mm given "flinger axial width", wall_t: Length = 3 mm given "radial ring thickness", omega: AngularVelocity = 1500 rpm given "shaft speed") requires shaft_d > 0 mm && outer_d > shaft_d && width > 0 mm && wall_t > 0 mm, "valid oil flinger dimensions"
+std.mcad.fittings.sight_glass_od_exceeds_aperture(d: Length in 12 mm..80 mm) per "GOST 12851:1967#4"
+std.mcad.fittings.dipstick_stem_positive_sum(tip: Length in 10 mm..30 mm, gauge: Length in 15 mm..40 mm, top: Length in 40 mm..100 mm)
+std.mcad.hardware.EyeboltSize {M8, M10, M12, M16, M20, M24, M30, M36}
+std.mcad.hardware.BearingCoverKind {Closed, Open}
+std.mcad.hardware.ShaftEndPlateKind {SingleScrew, DoubleScrew, LockWire}
+std.mcad.hardware.BearingCapSeat
+std.mcad.hardware.eyebolt_thread_d(size: EyeboltSize) -> Length
+std.mcad.hardware.eyebolt_ring_od(size: EyeboltSize) -> Length
+std.mcad.hardware.eyebolt_ring_id(size: EyeboltSize) -> Length
+std.mcad.hardware.eyebolt_wll_axial(size: EyeboltSize) -> Force
+std.mcad.hardware.eyebolt_collar_d(size: EyeboltSize) -> Length
+std.mcad.hardware.cap_bolt_d(bearing_od: Length) -> Length
+std.mcad.hardware.cap_bolt_count(bearing_od: Length) -> Count
+std.mcad.hardware.cap_bolt_pcd(bearing_od: Length) -> Length
+std.mcad.hardware.cap_flange_od(bearing_od: Length) -> Length
+std.mcad.hardware.LiftingEyebolt(size: EyeboltSize = .M12 per "DIN 580:2010#4", thread_len: Length = 20.5 mm per "DIN 580:2010#4", load_force: Force = 2.5 kN given "axial hoist load", safety_factor: Ratio = 1.0 given "additional rigging factor", sling_angle: Angle = 0 deg given "angle from vertical axis") requires thread_len > 0 mm && load_force >= 0 kN && safety_factor >= 1.0, "valid eyebolt load inputs" requires sling_angle >= 0 deg && sling_angle <= 45 deg, "DIN 580 limits sling angle to 45 degrees"
+std.mcad.hardware.BearingCap(kind: BearingCoverKind = .Open per "ARC REDUCER-1:2026#cover-fasteners", bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", shaft_d: Length = 35 mm given "shaft diameter passing through open cap", flange_t: Length = 10 mm per "ARC REDUCER-1:2026#cover-fasteners", pilot_len: Length = 8 mm per "ARC REDUCER-1:2026#cover-fasteners", wall_t: Length = 7 mm per "ARC REDUCER-1:2026#cover-fasteners", seal_od: Length = 55 mm per "DIN 3760:1976#4") requires bearing_od >= 30 mm && flange_t > 0 mm && pilot_len > 0 mm && wall_t > 0 mm, "positive bearing cap dimensions"
+std.mcad.hardware.BearingSleeve(bearing_od: Length = 80 mm @ H7 per "ISO 286-2:2010#Table-1", sleeve_od: Length = 100 mm @ h6 per "ISO 286-2:2010#Table-1", flange_od: Length = 136 mm per "ARC REDUCER-1:2026#bearing-sleeve", sleeve_len: Length = 52 mm given "bearing cartridge axial length", flange_t: Length = 12 mm per "ARC REDUCER-1:2026#bearing-sleeve", bolt_count: Count = 6 per "ARC REDUCER-1:2026#bearing-sleeve") requires bearing_od > 0 mm && sleeve_len > flange_t && flange_t > 0 mm && bolt_count >= 4, "valid bearing sleeve envelope"
+std.mcad.hardware.ShaftEndPlate(kind: ShaftEndPlateKind = .DoubleScrew per "TCVN 1890:1976#4", shaft_d: Length = 40 mm @ h6 per "ISO 286-2:2010#Table-1", plate_od: Length = 54 mm per "TCVN 1890:1976#4", plate_t: Length = 6 mm per "TCVN 1890:1976#4", screw_d: Length = 8 mm per "ISO 4017:2022#4", axial_load: Force = 2.0 kN given "axial retention load", allow_bearing: Stress = 120 MPa given "plate bearing stress limit") requires shaft_d >= 12 mm && plate_od > shaft_d && plate_t > 0 mm && screw_d > 0 mm && axial_load >= 0 kN, "valid shaft end plate geometry"
+std.mcad.hardware.eyebolt_wll_monotonic_m12_m24() per "DIN 580:2010#4"
+std.mcad.hardware.bearing_cap_pcd_inside_flange(d: Length in 30 mm..250 mm)
 std.mcad.material.EngineeringMaterial(name: Text, youngs_modulus: Pressure, poisson: Ratio, yield_strength: Pressure, density: Density, friction: Ratio = 0.2)
 std.mcad.material.shear_modulus(e: Pressure, nu: Ratio) -> Pressure
 std.mcad.material.bulk_modulus(e: Pressure, nu: Ratio) -> Pressure
@@ -674,14 +738,15 @@ std.mcad.shape.hex(across: Length) -> Outline
 std.mcad.shape.cylinder(d: Length, length: Length, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, start_round: Length = 0 mm, end_round: Length = 0 mm, start_fillet: Length = 0 mm, end_fillet: Length = 0 mm, view: Text = "", cad: Cad = Cad {}) requires d > 0 mm && length > 0 mm, "a cylinder needs a size"
 std.mcad.shape.tube(d: Length, bore: Length, length: Length, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, start_mouth: Length = 0 mm, end_mouth: Length = 0 mm, start_round: Length = 0 mm, end_round: Length = 0 mm, view: Text = "", cad: Cad = Cad {}, mesh: Teeth = Teeth {}) requires d > bore && bore > 0 mm && length > 0 mm, "a tube needs a wall and a length"
 std.mcad.shape.cone(d: Length, d_end: Length, length: Length, view: Text = "", cad: Cad = Cad {}) requires d >= 0 mm && d_end >= 0 mm && length > 0 mm, "a cone needs a size"
-std.mcad.shape.block(length: Length, width: Length, height: Length, round: Length = 0 mm, corners: List<Text> = [], start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, cad: Cad = Cad {}) requires length > 0 mm && width > 0 mm && height > 0 mm, "a block needs a size"
-std.mcad.shape.extrude(outline: Outline, length: Length, start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, view: Text = "", cad: Cad = Cad {}) requires length > 0 mm, "an extrusion needs a length"
-std.mcad.shape.revolve(outline: Outline, sweep: Angle = 360 deg, view: Text = "", cad: Cad = Cad {}) requires sweep > 0 deg && sweep <= 360 deg, "a revolve sweep must be in (0, 360] deg"
+std.mcad.shape.block(length: Length, width: Length, height: Length, round: Length = 0 mm, chamfer: Length = 0 mm, corners: List<Text> = [], start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, draft: Angle = 0 deg, pull: Text = "", cad: Cad = Cad {}) requires length > 0 mm && width > 0 mm && height > 0 mm, "a block needs a size"
+std.mcad.shape.extrude(outline: Outline, length: Length, start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, draft: Angle = 0 deg, pull: Text = "", view: Text = "", along: Text = "", cad: Cad = Cad {}) requires length > 0 mm, "an extrusion needs a length"
+std.mcad.shape.revolve(outline: Outline, sweep: Angle = 360 deg, view: Text = "", along: Text = "", cad: Cad = Cad {}) requires sweep > 0 deg && sweep <= 360 deg, "a revolve sweep must be in (0, 360] deg"
 std.mcad.shape.sweep(path: Outline, d: Length, bore: Length = 0 mm, bend: Length = 0 mm, cad: Cad = Cad {}) requires d > 0 mm && bore >= 0 mm && bore < d && bend >= 0 mm, "a sweep needs a positive outside diameter and bore < d"
 std.mcad.shape.fillet(r: Length, edges: List<Text>) requires r > 0 mm, "a fillet needs a radius"
+std.mcad.shape.chamfer(size: Length, edges: List<Text>) requires size > 0 mm, "a chamfer needs a size"
 std.mcad.shape.Teeth(section: Outline = [], count: Count = 0, twist: Angle = 0 deg)
 std.mcad.shape.Arc(at: List<Length> = [], r: Length = 0 mm, from: List<Length> = [], to: List<Length> = [], hollow: Bool = false, round: Length = 0 mm)
-std.mcad.shape.involute(module: Length, teeth: Count, shift: Ratio = 0, helix: Angle = 0 deg) requires module > 0 mm && teeth >= 6, "an involute tooth needs a module and at least six teeth"
+std.mcad.shape.involute(module: Length, teeth: Count, shift: Ratio = 0, helix: Angle = 0 deg, cone: Angle = 0 deg) requires module > 0 mm && teeth >= 6, "an involute tooth needs a module and at least six teeth" requires cone >= 0 deg && cone < 90 deg && (helix == 0 deg || cone == 0 deg), "an involute cone angle must be in [0, 90) deg and cannot combine with helix"
 std.mcad.tolerance.ToleranceBand(nominal: Length, plus: Length = 0.1 mm, minus: Length = 0.1 mm)
 std.mcad.tolerance.worst_case_margin(nominal_gap: Length, total_half_tol: Length) -> Length
 std.mcad.tolerance.rss_half_band_2(t1: Length, t2: Length) -> Length
@@ -2241,7 +2306,9 @@ std.norms.tcvn.welds_castings.tcvn_1656_draft_angle_ok(draft: Angle, wall_height
 std.norms.tcvn.welds_castings.tcvn_1691_throat_below_leg(leg_h: Length in 3 mm..25 mm) per tcvn_1691_1975.clause("3.2")
 std.norms.tcvn.welds_castings.tcvn_1656_steel_shrinks_more_than_iron(nominal: Length in 10 mm..1000 mm) per tcvn_1656_1975.clause("2.1")
 std.norms.tcvn.welds_castings.TcvnWeldsAndCastingsSpec per tcvn_1691_1975.clause("3.2")
-std.paper.sheet.Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", views: List<Text> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, title: Title = Title {}, tables: List<Table> = [], notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Bool = false, mend: Bool = true, circles: List<Length> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false)
+std.paper.sheet.Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", projection: Text = "", units: Text = "", views: List<Text> = [], aux: List<Aux> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, margins: Margins = Margins {}, zones: Bool = false, picture: Bool = false, title: Title = Title {}, corner: List<Text> = [], heading: Text = "", tables: List<Table> = [], tolerance_table: Text = "", iso2768: Text = "", notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", finish: Text = "", edges: List<Length> = [], accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, phantom: Bool = true, thru: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Bool = false, mend: Bool = true, circles: List<Length> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, section_path: List<List<Length>> = [], half: Text = "", short: List<List<Length>> = [], open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false)
+std.paper.sheet.Margins(left: Length = 10 mm, top: Length = 10 mm, right: Length = 10 mm, bottom: Length = 10 mm)
+std.paper.sheet.Aux(of: Text = "", whole: Bool = false, moved: Bool = false)
 std.paper.sheet.Thread(size: Text = "", pitch: Length = 0 mm)
 std.paper.sheet.Tolerances(d: List<Length> = [], length: List<Length> = [], width: List<Length> = [], height: List<Length> = [])
 std.paper.sheet.Style(comma: Bool = false, hatch: List<Length> = [], pitch: Length = 0 mm)
@@ -2251,7 +2318,7 @@ std.paper.sheet.Row(name: Text, sign: Text = "", value: Text = "")
 std.paper.sheet.Dim(diameter: Text = "", kind: Text = "", form: Text = "", side: Text = "", view: Text = "")
 std.paper.sheet.Mark(datum: Text = "", tolerance: Text = "", value: Length = 0 mm, to: Text = "", ra: Ratio = 0, machined: Bool = false, face: Text = "", faces: List<Text> = [], side: Text = "", view: Text = "")
 std.paper.sheet.Detail(of: Text, view: Text, r: Length, scale: Ratio = 1, boundary: Text = "")
-std.paper.sheet.Open(of: Text = "", mode: Text = "", view: Text = "", at: List<Length> = [], slice: List<Text> = [], outline: List<List<Length>> = [], exclude: List<Text> = [])
+std.paper.sheet.Open(of: Text = "", mode: Text = "", view: Text = "", half: Text = "", span: Ratio = 0.5, pad: Length = 2 mm, at: Length = 0 mm, r: Length = 0 mm, margin: Length = 0 mm, slice: List<Text> = [], outline: List<List<Length>> = [], exclude: List<Text> = [])
 std.paper.sheet.Medium(of: Text = "", kind: Text = "", mode: Text = "", low: Length = 0 mm, high: Length = 0 mm, views: List<Text> = [])
 std.paper.sheet.SheetOf(of: Text, accuracy: Text = "")
 std.paper.sheet.Split(split: List<Text> = [])

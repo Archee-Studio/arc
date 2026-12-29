@@ -74,4 +74,4 @@ A passed check is not a signature. Review the drawing, inspect every `assumed` b
 
 - `arc --skill paper` for 2D-first drafting, `lint_2d`, and drawing backends.
 - `arc --skill std` for the full `std/` catalog across mechanics, fluids, thermal, ECAD, CAM, BIM, and robotics.
-- [CLI Reference](interfaces/cli.md) and [First Principles](first_principles.md).
+- [CLI Reference](interfaces/cli.md) and [First Principles](first-principles.md).
