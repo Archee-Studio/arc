@@ -300,7 +300,9 @@ fn draw(
             continue;
         };
         if on_plane {
-            faces.push(path);
+            if state != State::Meshed {
+                faces.push(path);
+            }
         } else if state != State::Meshed || path.length() >= 1.2 {
             let ink = if state == State::Visible { Ink::Outline } else { Ink::Hidden };
             strokes.push(Stroke { ink, path });
@@ -504,7 +506,7 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
         ..Seen::default()
     };
     let names: Vec<Arc<str>> = all.iter().map(|body| body.path.as_str().into()).collect();
-    let mut cut: Vec<Vec<Path2>> = vec![Vec::new(); hatched];
+    let mut cut: Vec<Vec<Path2>> = vec![Vec::new(); all.len()];
     let mut over = Vec::new();
     for ((index, _), (strokes, faces)) in lines.iter().zip(drawn) {
         if jobs.get(*index).is_some_and(|job| !job.1) {
@@ -521,11 +523,12 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
         }
     }
     if let Some(plane) = scene.plane {
-        for ((body, faces), job) in all.iter().zip(&mut cut).zip(&jobs) {
+        for (index, ((body, faces), job)) in all.iter().zip(&mut cut).zip(&jobs).enumerate() {
             if !job.1 {
                 continue;
             }
-            if !crate::project::view::section::closed(faces) {
+            let skin = index >= hatched;
+            if !skin && !crate::project::view::section::closed(faces) {
                 let leaves = body.leaves.iter().filter(|leaf| !leaf.path.is_empty());
                 let lines: Vec<Line> = leaves
                     .flat_map(|leaf| std::iter::once(leaf.clone()).chain(leaf.shells()))
@@ -557,12 +560,13 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
                     ink: Ink::Outline,
                     path,
                 }));
-            if crate::project::view::section::closed(faces) {
+            if skin || crate::project::view::section::closed(faces) {
                 continue;
             }
             face::mend(scene, (&shade, body, plane), &over, (faces, &mut seen.strokes));
         }
     }
+    cut.truncate(hatched);
     if let Some(plane) = scene.plane {
         for (faces, body) in cut.iter_mut().zip(scene.bodies) {
             crate::project::view::keep::parted(faces, body, &scene.camera, plane);
