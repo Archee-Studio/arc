@@ -17,6 +17,7 @@ const SHAPES: [&str; 10] = [
     "cylinder", "tube", "cone", "block", "extrude", "revolve", "sweep", "fillet", "chamfer", "cut",
 ];
 const PAPER: &str = "Paper";
+const DRAWN: [&str; 3] = [PAPER, "View", "Mark"];
 const CALLS: [&str; 1] = ["involute"];
 const ROW: [&str; 3] = ["name", "sign", "value"];
 const SIZED: [&str; 2] = ["d", "d_end"];
@@ -233,6 +234,12 @@ fn convert_value(
             Value::List(out)
         }
         EvalValue::PartInstance(part) => {
+            if DRAWN.contains(&part.part_name.as_str()) && !is_record(part) {
+                return Err(PaperError::Design(format!(
+                    "{path} writes `{0}(…)`; write `{0} {{ … }}` with only the fields it gives",
+                    part.part_name
+                )));
+            }
             let name = part.part_name.as_str();
             if CALLS.contains(&name) {
                 eval_involute(part, solved)?
@@ -262,17 +269,25 @@ fn convert_shape_node(
     solved: Option<&SolvedOverlay>,
 ) -> Result<Node, PaperError> {
     let mut facts = Vec::new();
+    let mut bands = Vec::new();
     for (key, value) in &part.fields {
         if !SIZED.contains(&key.as_str()) && blank(value) {
             continue;
         }
         let converted = if let Some(found) = overlay_qty(solved, &path, key) {
             Value::Number(size_qty(found)?)
+        } else if let EvalValue::Interval(band) = value {
+            let (middle, limits) = own::banded(key, band.lo(), band.hi()).ok_or_else(|| {
+                PaperError::Design(format!("{path}.{key} is an angle, and only a length takes a tolerance"))
+            })?;
+            bands.push((key.clone(), limits));
+            middle
         } else {
             convert_value(value, solved, &path)?
         };
         facts.push(Fact::new(key.clone(), converted, true, false));
     }
+    own::tolerate(&mut facts, bands);
     own::read(&mut facts, true);
     let role = facts
         .iter()
@@ -324,6 +339,9 @@ fn convert_part_node(
             continue;
         };
         let is_input = part.inputs.contains(field_name);
+        if matches!(value, EvalValue::Interval(_)) {
+            continue;
+        }
         if let EvalValue::PartInstance(held) = value {
             let held_name = held.part_name.as_str();
             if held_name == PAPER {

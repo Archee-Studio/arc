@@ -1,6 +1,6 @@
 use super::model::Fact;
 use super::paper::put;
-use super::value::Value;
+use super::value::{Quantity, Value};
 
 const TOOTHED: [&str; 4] = ["toothed", "bevel", "worm", "worm wheel"];
 const KINDS: [&str; 3] = ["part", "cast", "turned"];
@@ -13,11 +13,49 @@ const TEXTS: [(&str, &[&str]); 4] = [
 const LENGTHS: [&str; 2] = ["hex", "throat"];
 const ANGLES: [&str; 2] = ["slant", "slope"];
 const FLAGS: [&str; 3] = ["whole", "hex_both", "split"];
+const TURNS: [&str; 4] = ["angle", "draft", "sweep", "twist"];
 const LONG: [i16; 5] = [6, 0, 0, 0, 0];
 
 fn thread(text: &str) -> bool {
     text.strip_prefix('M')
         .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+}
+
+fn length(metres: f64) -> Value {
+    Value::Number(Quantity::length((metres * 1e9).round() / 1e6))
+}
+
+pub(super) fn banded(name: &str, low: f64, high: f64) -> Option<(Value, Value)> {
+    if TURNS.contains(&name) {
+        return None;
+    }
+    let half = (high - low) / 2.0;
+    let limits = Value::List(vec![length(half), length(-half)]);
+    Some((length(f64::midpoint(low, high)), limits))
+}
+
+pub(super) fn tolerate(facts: &mut Vec<Fact>, bands: Vec<(String, Value)>) {
+    if bands.is_empty() {
+        return;
+    }
+    let cad = facts.iter().find(|fact| fact.name == "cad").map(|f| &f.value);
+    let mut fields = match cad {
+        Some(Value::Record(fields)) => fields.clone(),
+        _ => Vec::new(),
+    };
+    let told = fields.iter().find(|(name, _)| name == "tolerances");
+    let mut limits = match told {
+        Some((_, Value::Record(limits))) => limits.clone(),
+        _ => Vec::new(),
+    };
+    for (name, band) in bands {
+        if !limits.iter().any(|(known, _)| *known == name) {
+            limits.push((name, band));
+        }
+    }
+    put(&mut fields, "tolerances", Value::Record(limits));
+    facts.retain(|fact| fact.name != "cad");
+    facts.push(Fact::new("cad".to_owned(), Value::Record(fields), false, false));
 }
 
 pub(super) fn read(facts: &mut Vec<Fact>, solid: bool) {

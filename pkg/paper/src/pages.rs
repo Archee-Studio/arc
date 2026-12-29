@@ -7,7 +7,6 @@ use crate::lower::model::bodies;
 use crate::lower::paper::{Fields, apply_views, cad, put};
 use crate::lower::{Design, Node, Value};
 use crate::project::view::planes::settle;
-use crate::tallied;
 
 const SHARED: [&str; 5] = ["standard", "language", "limits", "general", "roughness"];
 const SIGNED: [&str; 6] = [
@@ -32,7 +31,7 @@ fn copies(root: &Node, path: &str) -> usize {
     count
 }
 
-fn title(sheet: &Value, own: Option<&Value>, (page, pages): (usize, usize)) -> Value {
+fn title(sheet: &Value, own: Option<&Value>, count: usize, (page, pages): (usize, usize)) -> Value {
     let mut out: Fields = SIGNED
         .iter()
         .filter_map(|name| {
@@ -40,6 +39,7 @@ fn title(sheet: &Value, own: Option<&Value>, (page, pages): (usize, usize)) -> V
             Some(((*name).to_owned(), value.clone()))
         })
         .collect();
+    put(&mut out, "quantity", Value::Text(count.to_string()));
     if let Some(Value::Record(fields)) = own {
         for (name, value) in fields {
             put(&mut out, name, value.clone());
@@ -64,7 +64,12 @@ fn page(model: &Model, sheet: &Value, row: &Value, at: (usize, usize)) -> Result
     root.poses = vec![Pose::default()];
     root.host = None;
     let own_title = root.hint("cad", "title").cloned();
-    let title = title(sheet, own_title.as_ref(), at);
+    let title = title(
+        sheet,
+        own_title.as_ref(),
+        copies(&model.design.root, &of),
+        at,
+    );
     let views = match row.field("views") {
         Some(Value::List(views)) => views.clone(),
         _ => Vec::new(),
@@ -93,7 +98,6 @@ fn page(model: &Model, sheet: &Value, row: &Value, at: (usize, usize)) -> Result
         return Err(missing(format!("`{of}` has no solid")));
     }
     settle(&mut design.root, &solids).map_err(PaperError::Design)?;
-    tallied(&mut design, Some(copies(&model.design.root, &of)), None);
     let made = Model {
         design,
         bodies: solids,

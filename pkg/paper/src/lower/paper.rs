@@ -60,6 +60,16 @@ fn items(value: Option<&Value>) -> Vec<Value> {
     }
 }
 
+fn flat(value: Option<&Value>) -> Vec<Value> {
+    items(value)
+        .into_iter()
+        .flat_map(|one| match one {
+            Value::List(inner) => inner,
+            other => vec![other],
+        })
+        .collect()
+}
+
 fn copied(from: &Value, names: &[(&str, &str)]) -> Fields {
     names
         .iter()
@@ -278,7 +288,7 @@ fn marks(given: &Value, fields: &mut Fields) -> Vec<Told> {
         .into_iter()
         .filter(|name| matches!(name.text(), Some("front" | "left" | "right")))
         .collect();
-    for mark in items(Some(given)) {
+    for mark in flat(Some(given)) {
         let has = |name: &str| filled(&mark, name).is_some();
         if let Some(listed) = mark.field("sizes") {
             let empty = matches!(listed, Value::List(items) if items.is_empty());
@@ -450,7 +460,7 @@ pub(super) fn apply(node: &mut Node, paper: &Value) -> Result<(), PaperError> {
     fields.push(word("general", &general));
     fields.push(("limits".to_owned(), Value::Flag(true)));
     let mut views = Views::default();
-    for value in items(paper.field("views")) {
+    for value in flat(paper.field("views")) {
         views.read(node, &value)?;
     }
     views.write(&mut fields);
