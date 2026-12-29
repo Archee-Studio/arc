@@ -2,7 +2,7 @@
 id: sys
 version: 0.1.0
 owns: [core/sys]
-topics: [sys, fs, memfs, nativefs, tracked-fs, io, json, hash, xml, wire, diag, hw, simd, pool]
+topics: [sys, fs, memfs, nativefs, io, json, hash, xml, wire, diag]
 ---
 
 # System Substrate (`core/sys`, `arc-sys`)
@@ -13,9 +13,8 @@ topics: [sys, fs, memfs, nativefs, tracked-fs, io, json, hash, xml, wire, diag, 
 
 | Module | Path | Owns |
 | --- | --- | --- |
-| `fs` | `core/sys/src/fs` | `Fs` trait, path-escaped `NativeFs`, `MemFs`, `TrackedFs` (`arc.sys.fs.trace.0.1.0` 256-bit BLAKE3 over reads + absences), `normalize_path` |
+| `fs` | `core/sys/src/fs` | `Fs` trait, path-escaped `NativeFs`, `MemFs`, `normalize_path` |
 | `io` | `core/sys/src/io` | Canonical `json` codec/parser, `hash`, `xml`, canonical LE `WireReader`/`WireWriter` (`-0.0` normalized), structured `DiagSink` |
-| `hw` | `core/sys/src/hw` | `HwProfile` (`SimdTier`), `CACHE_LINE_BYTES`, deterministic ordered thread pool (`DeterministicPool`) |
 
 ## Laws
 

@@ -90,17 +90,6 @@ impl WireWriter {
     pub fn write_str(&mut self, text: &str) -> Result<(), IoCodecError> {
         self.write_bytes(text.as_bytes())
     }
-
-    pub fn pad_to_align(&mut self, align: usize) -> Result<usize, IoCodecError> {
-        let target = align_up(self.buf.len(), align)?;
-        let pad = target
-            .checked_sub(self.buf.len())
-            .ok_or(IoCodecError::Overflow {
-                context: "wire alignment padding",
-            })?;
-        self.buf.resize(target, 0);
-        Ok(pad)
-    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -226,41 +215,4 @@ impl<'a> WireReader<'a> {
             }
         }
     }
-
-    pub fn skip_padding(&mut self, align: usize) -> Result<usize, IoCodecError> {
-        let saved = self.pos;
-        let target = align_up(self.pos, align)?;
-        let pad = target
-            .checked_sub(self.pos)
-            .ok_or(IoCodecError::Overflow {
-                context: "wire skip padding",
-            })?;
-        let skipped = self.take(pad)?;
-        for &byte in skipped {
-            if byte != 0 {
-                self.pos = saved;
-                return Err(IoCodecError::InvalidTag {
-                    context: "alignment padding",
-                    tag: byte,
-                });
-            }
-        }
-        Ok(pad)
-    }
-}
-
-fn align_up(value: usize, align: usize) -> Result<usize, IoCodecError> {
-    if align == 0 || !align.is_power_of_two() {
-        return Err(IoCodecError::InvalidAlignment { align });
-    }
-    let rem = value % align;
-    if rem == 0 {
-        return Ok(value);
-    }
-    let pad = align
-        .checked_sub(rem)
-        .ok_or(IoCodecError::Overflow { context: "align_up" })?;
-    value
-        .checked_add(pad)
-        .ok_or(IoCodecError::Overflow { context: "align_up" })
 }

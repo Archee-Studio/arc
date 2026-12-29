@@ -8,7 +8,7 @@ Strict one-way dependencies across 11 Rust workspace crates, zero domain nouns i
 
 `core/sys` -> `core/kernel` -> `compiler` -> `std` -> `pkg/{paper,cad,sim,playground}` -> `sdk/rust` & `cli/{arc,dev}`
 
-- `core/sys` (`arc-sys`): `fs` (`Fs`, `MemFs`, `NativeFs`, `TrackedFs`), `hw` (`HwProfile`, `DeterministicPool`), `io` (canonical `json`, `hash`, `xml`, `wire`, `diag`) for native + `wasm32`.
+- `core/sys` (`arc-sys`): `fs` (`Fs`, `MemFs`, `NativeFs`), `io` (canonical `json`, `hash`, `xml`, `wire`, `diag`) for native + `wasm32`.
 - `core/kernel` (`arc-kernel`): `units` (exact SI-8, `DIM_STEP = 6`), `math`, `geom`, `solid`, `mesh`, `physics` primitives (domain proofs live in `pkg/cad/{cam,mcad}`).
 - `compiler` (`arc-compiler`): pure pipeline with `syntax, provenance, resolve, check, lint, cache`, `eval, air, link`, `solve, prove, emit`; zero `pkg/*` deps.
 - `std` (`arc-std`): pure `.arcl` library across 5 domains (`std/{cam,core,env,mcad,paper}`), first-class norm packs `std/norms/{iso,tcvn,asme,iec,ipc}`, Rust shelf `std/src/{crosswalk,materials,norms}.rs`, and first-party pure `.arcl` hardware kits `std/kits/gearbox/{calc,shafts,housing,sheet}` (`grants: []`).

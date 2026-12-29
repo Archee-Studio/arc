@@ -2,10 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use arc_sys::fs::{
-    Fs, FsError, FsTrace, MemFs, NativeFs, TRACE_DOMAIN, TraceEntry, TrackedFs, digest_trace,
-    normalize_path,
-};
+use arc_sys::fs::{Fs, FsError, MemFs, NativeFs, normalize_path};
 
 static TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -311,90 +308,4 @@ fn native_fs_write_atomic_concurrent_same_target() {
         assert!(data.iter().all(|&b| b == tag));
     }
     assert_eq!(fs.list("shared"), Ok(vec!["state.arc".to_owned()]));
-}
-
-#[test]
-fn tracked_fs_records_absence_and_hashes_deterministically() {
-    let mut base = MemFs::new();
-    assert_eq!(base.write_atomic("turbopump/impeller.arc", b"blade-rev1"), Ok(()));
-    assert_eq!(base.write_atomic("flight_pcb/board.arc", b"6layer"), Ok(()));
-
-    let tracked = TrackedFs::new(base.clone());
-    assert_eq!(tracked.exists("cryo_injector/missing.arc"), Ok(false));
-    assert!(matches!(
-        tracked.read("cryo_injector/missing.arc"),
-        Err(FsError::NotFound { .. })
-    ));
-    assert_eq!(tracked.read("turbopump/impeller.arc"), Ok(b"blade-rev1".to_vec()));
-    assert!(matches!(
-        tracked.list("cryo_injector"),
-        Err(FsError::NotFound { .. })
-    ));
-    assert_eq!(
-        tracked.list(""),
-        Ok(vec!["flight_pcb".to_owned(), "turbopump".to_owned()])
-    );
-
-    assert_eq!(tracked.trace_count(), Ok(5));
-    assert_eq!(FsTrace::trace_count(&tracked), Ok(5));
-    assert_eq!(FsTrace::trace_digest(&tracked), tracked.digest());
-
-    let trace = match tracked.trace() {
-        Ok(t) => t,
-        Err(err) => {
-            assert_eq!(err.to_string(), "");
-            return;
-        }
-    };
-    assert_eq!(trace.len(), 5);
-    assert!(matches!(
-        trace.first(),
-        Some(TraceEntry::Exists { path, present: false }) if path == "cryo_injector/missing.arc"
-    ));
-    assert!(matches!(
-        trace.get(1),
-        Some(TraceEntry::Read { path, content_digest: None }) if path == "cryo_injector/missing.arc"
-    ));
-    assert!(matches!(
-        trace.get(3),
-        Some(TraceEntry::List { dir, entries: None }) if dir == "cryo_injector"
-    ));
-
-    let digest_a = tracked.digest();
-    let digest_direct = Ok(digest_trace(&trace));
-    assert_eq!(digest_a, digest_direct);
-    assert_eq!(TRACE_DOMAIN, "arc.sys.fs.trace.0.1.0");
-
-    let mut modified = base;
-    assert_eq!(modified.write_atomic("turbopump/impeller.arc", b"blade-rev2"), Ok(()));
-    let tracked_b = TrackedFs::new(modified);
-    assert_eq!(tracked_b.exists("cryo_injector/missing.arc"), Ok(false));
-    assert!(tracked_b.read("cryo_injector/missing.arc").is_err());
-    assert_eq!(tracked_b.read("turbopump/impeller.arc"), Ok(b"blade-rev2".to_vec()));
-    assert!(tracked_b.list("cryo_injector").is_err());
-    assert!(tracked_b.list("").is_ok());
-
-    assert_ne!(digest_a, tracked_b.digest());
-
-    let framed_one = vec![
-        TraceEntry::Exists {
-            path: "ab".to_owned(),
-            present: true,
-        },
-        TraceEntry::Exists {
-            path: "c".to_owned(),
-            present: true,
-        },
-    ];
-    let framed_two = vec![
-        TraceEntry::Exists {
-            path: "a".to_owned(),
-            present: true,
-        },
-        TraceEntry::Exists {
-            path: "bc".to_owned(),
-            present: true,
-        },
-    ];
-    assert_ne!(digest_trace(&framed_one), digest_trace(&framed_two));
 }

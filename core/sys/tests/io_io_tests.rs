@@ -16,7 +16,6 @@ fn wire_round_trip_is_deterministic_and_zero_copy() {
     w1.write_f64(-0.0);
     assert_eq!(w1.write_str("turbopump.lox_outlet"), Ok(()));
     assert_eq!(w1.write_bytes(b"cryo_injector"), Ok(()));
-    assert!(w1.pad_to_align(8).is_ok());
     w1.write_u64(0xCAFE_BABE_DEAD_BEEF);
 
     let mut w2 = WireWriter::new();
@@ -31,7 +30,6 @@ fn wire_round_trip_is_deterministic_and_zero_copy() {
     w2.write_f64(0.0);
     assert_eq!(w2.write_str("turbopump.lox_outlet"), Ok(()));
     assert_eq!(w2.write_bytes(b"cryo_injector"), Ok(()));
-    assert!(w2.pad_to_align(8).is_ok());
     w2.write_u64(0xCAFE_BABE_DEAD_BEEF);
 
     assert_eq!(w1.as_bytes(), w2.as_bytes());
@@ -48,7 +46,6 @@ fn wire_round_trip_is_deterministic_and_zero_copy() {
     assert_eq!(r.read_f64().map(f64::to_bits), Ok(0.0_f64.to_bits()));
     assert_eq!(r.read_str(), Ok("turbopump.lox_outlet"));
     assert_eq!(r.read_bytes(), Ok(b"cryo_injector".as_slice()));
-    assert!(r.skip_padding(8).is_ok());
     assert_eq!(r.read_u64(), Ok(0xCAFE_BABE_DEAD_BEEF));
     assert!(r.is_empty());
     assert!(matches!(r.read_u8(), Err(IoCodecError::Truncated { .. })));
@@ -94,18 +91,6 @@ fn wire_reader_rejects_huge_length_and_preserves_pos_on_error() {
         Err(IoCodecError::InvalidUtf8 { .. })
     ));
     assert_eq!(r_str.pos(), 0);
-
-    let bad_pad = [1, 0xAA, 0, 0];
-    let mut r_pad = WireReader::new(&bad_pad);
-    assert_eq!(r_pad.read_u8(), Ok(1));
-    assert!(matches!(
-        r_pad.skip_padding(4),
-        Err(IoCodecError::InvalidTag {
-            context: "alignment padding",
-            tag: 0xAA
-        })
-    ));
-    assert_eq!(r_pad.pos(), 1);
 }
 
 #[test]
