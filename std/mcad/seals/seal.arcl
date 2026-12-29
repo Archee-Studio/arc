@@ -101,22 +101,23 @@ pub part LipSeal(material: SealElastomer = .NBR, shaft_d: Length = 45 mm @ h11 p
 
 /// A shaft seal with a spring behind its lip. Its closed back is the start; the open side looks at the oil.
 pub part lip_seal(d: Length, outside: Length, width: Length, title: Text = "Shaft seal", number: Text = "", metal: Text = "NBR") require outside > d && d > 0 mm && width > 0 mm, "a shaft seal needs a wall and a width" {
-    about = "a rotary shaft seal: a U with a lip on the shaft and a spring behind the lip, DIN 3760 form A"
+    about = "a rotary shaft seal: a U open to the oil, one leg pressed into the cover, the other a slim lip that leans to the oil and rests on the shaft, with a spring in its groove, DIN 3760 form A"
     name = title
     code = number
     material = metal
     density = 1200 kg/m^3
     let low = d / 2
     let wall = (outside - d) / 2
-    let spring_r = 0.11 * min(wall, width)
-    let lip = 0.7 * width
-    let nest = low + 0.3 * wall
-    let leg = low + 0.36 * wall
-    let case = low + 0.8 * wall
-    ring = revolve(cad: Cad { hatch: true }, outline: [[0 mm, low + 0.24 * wall], [0.46 * width, low], [0.6 * width, low], [0.92 * width, low + 0.12 * wall], [0.92 * width, leg], [lip + spring_r, leg], [lip + spring_r, nest - spring_r, spring_r], [lip - spring_r, nest - spring_r, spring_r], [lip - spring_r, leg], [0.24 * width, low + 0.38 * wall], [0.24 * width, case], [width, case], [width, low + wall], [0 mm, low + wall]])
+    let spring_r = 0.1 * min(wall, width)
+    let spring_x = 0.7 * width
+    let nest = low + 0.257 * wall
+    let leg = low + 0.29 * wall
+    let case = low + 0.79 * wall
+    let back = 0.25 * width
+    ring = revolve(cad: Cad { hatch: true }, outline: [[0 mm, low + 0.245 * wall], [back, low + 0.2 * wall, 0.4 * width], [0.59 * width, low], [0.71 * width, low], [0.91 * width, low + 0.09 * wall], [0.91 * width, leg], [spring_x + spring_r, leg], [spring_x + spring_r, nest - spring_r, spring_r], [spring_x - spring_r, nest - spring_r, spring_r], [spring_x - spring_r, leg], [back, low + 0.31 * wall], [back, case, 0.05 * wall], [width, case], [width, low + wall], [0 mm, low + wall]])
     spring = revolve(cad: Cad { hatch: false }, outline: [[0 mm, nest - spring_r, spring_r], [2 * spring_r, nest - spring_r, spring_r], [2 * spring_r, nest + spring_r, spring_r], [0 mm, nest + spring_r, spring_r]])
     join spring on ring {
-        at = lip - spring_r
+        at = spring_x - spring_r
     }
 }
 
