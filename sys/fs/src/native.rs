@@ -2,6 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use crate::error::FsError;
 use crate::path::normalize_path;
@@ -9,6 +10,7 @@ use crate::traits::Fs;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 const MAX_TEMP_ATTEMPTS: usize = 16;
+const MAX_RENAME_ATTEMPTS: u64 = 16;
 
 #[derive(Clone, Debug)]
 pub struct NativeFs {
@@ -150,7 +152,18 @@ impl Fs for NativeFs {
             file.write_all(data)?;
             file.sync_all()?;
             drop(file);
-            fs::rename(&tmp, &target)?;
+            for attempt in 0..MAX_RENAME_ATTEMPTS {
+                match fs::rename(&tmp, &target) {
+                    Ok(()) => return Ok(()),
+                    Err(err)
+                        if err.kind() == io::ErrorKind::PermissionDenied
+                            && attempt + 1 < MAX_RENAME_ATTEMPTS =>
+                    {
+                        std::thread::sleep(Duration::from_millis(attempt + 1));
+                    }
+                    Err(err) => return Err(err),
+                }
+            }
             Ok(())
         })();
         if let Err(err) = write_result {
