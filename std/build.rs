@@ -65,6 +65,11 @@ fn main() -> Result<(), io::Error> {
         if folder.is_dir() {
             collect(&folder, &format!("std/{domain}"), &mut stdout, &mut std_found)?;
         }
+        let file = root.join(format!("{domain}.arcl"));
+        if file.is_file() {
+            writeln!(stdout, "cargo:rerun-if-changed={}", file.display())?;
+            std_found.push((format!("std/{domain}.arcl"), file));
+        }
     }
     write_table(&out_dir.join("shelf.rs"), std_found)?;
 

@@ -198,7 +198,7 @@ impl CadCodec for CadaverCodec {
     }
 
     fn encode_pdf(&self, sheet: &Sheet) -> Result<Vec<u8>, PaperError> {
-        print::pdf(sheet).map_err(PaperError::Write)
+        print::pdf(&[sheet]).map_err(PaperError::Write)
     }
 
     fn encode_png(&self, sheet: &Sheet) -> Result<Vec<u8>, PaperError> {

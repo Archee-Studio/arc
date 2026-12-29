@@ -187,38 +187,53 @@ fn embed(pdf: &mut Pdf, font: &Font, ids: [Ref; 5], used: &BTreeMap<u16, (char, 
     pdf.stream(data, DATA);
 }
 
-pub(crate) fn pdf(sheet: &Sheet) -> Result<Vec<u8>, String> {
-    pdf_plot_colored(&Plot::of(sheet), sheet.look.shade_tints())
+pub(crate) fn pdf(sheets: &[&Sheet]) -> Result<Vec<u8>, String> {
+    let plots: Vec<(Plot, &[[f32; 3]])> = sheets
+        .iter()
+        .map(|sheet| (Plot::of(sheet), sheet.look.shade_tints()))
+        .collect();
+    pdf_plot_colored(&plots)
 }
 
-pub(crate) fn pdf_plot_colored(sheet: &Plot, tints: &[[f32; 3]]) -> Result<Vec<u8>, String> {
-    if !sheet.width.is_finite()
-        || !sheet.height.is_finite()
-        || sheet.width <= 0.0
-        || sheet.height <= 0.0
+pub(crate) fn pdf_plot_colored(sheets: &[(Plot, &[[f32; 3]])]) -> Result<Vec<u8>, String> {
+    let sound = |side: f64| side.is_finite() && side > 0.0;
+    if sheets.is_empty()
+        || !sheets
+            .iter()
+            .all(|(sheet, _)| sound(sheet.width) && sound(sheet.height))
     {
         return Err("the sheet size must be finite and positive".to_owned());
     }
     let font = Font::shared()?;
     let mut used = BTreeMap::new();
-    let content = drawn(sheet, tints, font, &mut used).finish();
     let mut pdf = Pdf::new();
     let [root, tree, page, ink, about] = [1, 2, 3, 4, 5].map(Ref::new);
     let fonts = [6, 7, 8, 9, 10].map(Ref::new);
     let [font_root, ..] = fonts;
+    let more = (11..).step_by(2).map(|id| (Ref::new(id), Ref::new(id + 1)));
+    let pages: Vec<(Ref, Ref)> = std::iter::once((page, ink))
+        .chain(more)
+        .take(sheets.len())
+        .collect();
+    let count = i32::try_from(pages.len()).map_err(|err| err.to_string())?;
     pdf.catalog(root).pages(tree);
-    pdf.pages(tree).kids([page]).count(1);
+    pdf.pages(tree)
+        .kids(pages.iter().map(|(page, _)| *page))
+        .count(count);
     let size = |side: f64| small(side * POINT);
-    let mut one = pdf.page(page);
-    one.parent(tree)
-        .media_box(Rect::new(0.0, 0.0, size(sheet.width), size(sheet.height)))
-        .contents(ink);
-    one.resources().fonts().pair(Name(b"F"), font_root);
-    one.finish();
-    pdf.stream(ink, &content);
+    for ((sheet, tints), (page, ink)) in sheets.iter().zip(pages) {
+        let content = drawn(sheet, tints, font, &mut used).finish();
+        let mut one = pdf.page(page);
+        one.parent(tree)
+            .media_box(Rect::new(0.0, 0.0, size(sheet.width), size(sheet.height)))
+            .contents(ink);
+        one.resources().fonts().pair(Name(b"F"), font_root);
+        one.finish();
+        pdf.stream(ink, &content);
+    }
     let mut info = pdf.document_info(about);
     info.creator(TextStr("Arc 0.1.0"));
-    if let Some(source) = &sheet.source {
+    if let Some(source) = sheets.first().and_then(|(sheet, _)| sheet.source.as_ref()) {
         info.keywords(TextStr(source));
     }
     info.finish();
@@ -253,7 +268,7 @@ mod tests {
                 height,
                 ..Plot::default()
             };
-            assert!(pdf_plot_colored(&plot, &[]).is_err());
+            assert!(pdf_plot_colored(&[(plot, &[])]).is_err());
         }
     }
 
