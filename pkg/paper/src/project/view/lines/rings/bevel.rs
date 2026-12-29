@@ -6,7 +6,7 @@ use arc_kernel::solid::{Box3, Outline, Shape, V3};
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 use crate::project::view::lines::Center;
 use crate::project::view::lines::rings::{
-    Context, END_ON, SIDE_ON, TurnAxis, box_ends, emit_circle, in_view,
+    Context, END_ON, SIDE_ON, TurnAxis, box_ends, emit_pitch, in_view,
 };
 
 const ANGLE_EPS: f64 = 1e-4;
@@ -243,9 +243,9 @@ pub(crate) fn emit(
         let origin = primary.map_or(pose.at, |turn| turn.origin);
         let center = ctx.camera.flat(origin);
         for &r in explicit {
-            emit_circle(seen, center, r, depth, ctx.clip, out);
+            emit_pitch(ctx, seen, (center, r, depth), out);
         }
-        emit_circle(seen, center, spec.pitch_r, depth, ctx.clip, out);
+        emit_pitch(ctx, seen, (center, spec.pitch_r, depth), out);
         return;
     }
     if dot >= SIDE_ON {

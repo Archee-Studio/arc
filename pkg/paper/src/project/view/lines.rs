@@ -23,6 +23,7 @@ use crate::project::view::fit::settle;
 use crate::project::view::sight::{Plane, project};
 
 const FOOT: f64 = 1.0;
+const SEEN_TURN: f64 = 2.0;
 const NEAR: f64 = 0.05;
 const COL_NEAR: f64 = 1e-3;
 const MIN_OVER: f64 = 2.0;
@@ -135,13 +136,19 @@ fn drawn(outline: &Outline, (a, b): (P2, P2), strokes: &[Stroke]) -> Option<f64>
                     .iter()
                     .any(|vertex| (vertex.y - r).abs() < NEAR)
         };
-        return strokes
-            .iter()
-            .filter_map(|stroke| match stroke.path {
-                Path2::Arc { center, radius, .. } if round(radius, center) => Some(radius),
-                _ => None,
-            })
-            .reduce(f64::max);
+        let rounds = strokes.iter().filter_map(|stroke| match stroke.path {
+            Path2::Arc {
+                center,
+                radius,
+                sweep,
+                ..
+            } if round(radius, center) => Some((radius, sweep.abs())),
+            _ => None,
+        });
+        let (r, turn) = rounds.fold((0.0_f64, 0.0), |(r, turn), (own, sweep)| {
+            (r.max(own), turn + sweep)
+        });
+        return (turn > SEEN_TURN).then_some(r);
     }
     let level: Vec<f64> = outline
         .edges()
@@ -164,11 +171,9 @@ fn drawn(outline: &Outline, (a, b): (P2, P2), strokes: &[Stroke]) -> Option<f64>
     shown.then(|| outline.bounds().1.1)
 }
 
-fn foot(body: &Body, leaf: &Leaf) -> bool {
+fn foot(ground: f64, leaf: &Leaf) -> bool {
     let up = leaf.cut && leaf.pose.x.z.abs() > 1.0 - 1e-6;
-    up && body
-        .bounds()
-        .is_some_and(|bounds| leaf.bounds.low.z < bounds.low.z + FOOT)
+    up && leaf.bounds.low.z < ground + FOOT
 }
 
 pub(crate) fn centers(
@@ -194,11 +199,19 @@ pub(crate) fn centers_clipped(
         Held::Through(plane) => !plane.clears(b) && !plane.back().clears(b),
     };
     let thin = matches!(held, Held::Through(_));
-    let kept = bodies
+    let lows = bodies.iter().filter_map(Body::bounds).map(|b| b.low.z);
+    let ground = lows.fold(f64::INFINITY, f64::min);
+    let kept: Vec<(&Body, Option<Vec<Stroke>>)> = bodies
         .iter()
-        .filter(|body| body.bounds().is_some_and(|b| near(&b)));
-    let leaves = kept.flat_map(|body| body.leaves.iter().map(move |leaf| (body, leaf)));
-    for (body, leaf) in leaves.filter(|(_, leaf)| !leaf.fill) {
+        .enumerate()
+        .filter(|(_, body)| body.bounds().is_some_and(|b| near(&b)))
+        .map(|(index, body)| (body, clip.drawn_of(index, body)))
+        .collect();
+    let leaves = kept.iter().flat_map(|(body, own)| {
+        let own = own.as_deref().unwrap_or(strokes);
+        body.leaves.iter().map(move |leaf| (*body, own, leaf))
+    });
+    for (body, strokes, leaf) in leaves.filter(|(_, _, leaf)| !leaf.fill) {
         let Shape::Turn { outline, sweep } = &leaf.shape else {
             continue;
         };
@@ -215,7 +228,7 @@ pub(crate) fn centers_clipped(
             }
             let shown = flat < 1e-6 || (flat - (b - a).size()).abs() < 1e-6;
             let radius = drawn(outline, (camera.flat(a), camera.flat(b)), strokes)
-                .or_else(|| foot(body, leaf).then_some(high.1));
+                .or_else(|| foot(ground, leaf).then_some(high.1));
             if shown && let Some(r) = radius {
                 let center = straight(camera, a, b, r);
                 let depth = camera.toward.dot(a).max(camera.toward.dot(b));
@@ -559,6 +572,9 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
     }
     let mut others = merge(&others);
     settle(&mut others);
+    others.retain(|stroke| {
+        stroke.path.closed() || stroke.path.length() * frame.scale >= MIN_STUB
+    });
     for stroke in others {
         items.push(Item::Stroke(Stroke {
             ink: Ink::Center,

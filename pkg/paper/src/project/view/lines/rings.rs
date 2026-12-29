@@ -21,6 +21,7 @@ const PLANE_TOL: f64 = 0.05;
 const RAD_TOL: f64 = 0.05;
 const DEDUP_TOL: f64 = 0.2;
 const SIDE_TOL: f64 = 0.5;
+const MOSTLY: f64 = 0.7;
 
 struct TurnAxis {
     body: usize,
@@ -233,6 +234,31 @@ fn emit_circle(
     }
 }
 
+fn emit_pitch(
+    ctx: &Context<'_>,
+    seen: &mut Vec<(P2, f64)>,
+    (center, radius, depth): (P2, f64, f64),
+    out: &mut Vec<Center>,
+) {
+    let mut made = Vec::new();
+    emit_circle(seen, center, radius, depth, ctx.clip, &mut made);
+    let round = |stroke: &Stroke| {
+        matches!(stroke.path, Path2::Arc { center: at, radius: r, .. }
+            if at.to(center) < DEDUP_TOL && r > MOSTLY * radius)
+    };
+    let gear = ctx.strokes.is_none_or(|strokes| strokes.iter().any(round));
+    let left: f64 = made
+        .iter()
+        .map(|center| match center {
+            Center::Path(path) => path.length(),
+            _ => 0.0,
+        })
+        .sum();
+    if gear || left > MOSTLY * TAU * radius {
+        out.extend(made);
+    }
+}
+
 fn side_visible(strokes: &[Stroke], camera: &Camera, ends: (V3, V3), radii: &[f64]) -> bool {
     let a = camera.flat(ends.0);
     let b = camera.flat(ends.1);
@@ -350,7 +376,7 @@ fn walk_circles(
                         },
                     );
                     for (r, _) in radii {
-                        emit_circle(seen, center, r, depth, ctx.clip, out);
+                        emit_pitch(ctx, seen, (center, r, depth), out);
                     }
                 }
             } else if dot < SIDE_ON {

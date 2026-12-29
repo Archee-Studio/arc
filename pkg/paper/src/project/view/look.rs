@@ -307,7 +307,8 @@ fn shown<'a>(
             .map_or(Held::All, Held::Behind);
         let strokes = settled(&made.strokes);
         let sight = (&camera, strokes.as_slice());
-        let clip = lines::Clip::build(bodies, &keep, &made.cut, (plane, &local_pieces), &camera);
+        let clip = lines::Clip::build(bodies, &keep, &made.cut, (plane, &local_pieces), &camera)
+            .knowing(&made.traces, &made.cut);
         let mut centers = lines::centers_clipped(root, bodies, sight, held, &clip);
         if name != "iso" {
             for m in media.iter().filter(|m| m.shows(name)) {

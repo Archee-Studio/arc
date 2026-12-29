@@ -2,12 +2,12 @@ use std::f64::consts::TAU;
 
 use arc_kernel::solid::{Body, Shape};
 
-pub(crate) use crate::ink::flat::{Box2, P2, Path2, sampled};
+pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke, sampled};
 use crate::project::view::camera::Camera;
 use crate::project::view::detail::sifted;
 use crate::project::view::open::Piece;
 use crate::project::view::section::Loop;
-use crate::project::view::sight::Plane;
+use crate::project::view::sight::{Plane, Trace};
 
 const DEPTH_EPS: f64 = 0.5;
 const EPS: f64 = 1e-6;
@@ -32,11 +32,37 @@ struct Mask {
 
 pub(crate) struct Clip {
     masks: Vec<Mask>,
+    traces: Vec<Trace>,
+    cut: Vec<usize>,
 }
 
 impl Clip {
     pub(crate) const fn empty() -> Self {
-        Self { masks: Vec::new() }
+        Self {
+            masks: Vec::new(),
+            traces: Vec::new(),
+            cut: Vec::new(),
+        }
+    }
+
+    pub(crate) fn knowing(self, traces: &[Trace], cut: &[(usize, Vec<Loop>)]) -> Self {
+        Self {
+            traces: traces.to_vec(),
+            cut: cut.iter().map(|(index, _)| *index).collect(),
+            ..self
+        }
+    }
+
+    pub(crate) fn drawn_of(&self, index: usize, body: &Body) -> Option<Vec<Stroke>> {
+        if self.traces.is_empty() || self.cut.contains(&index) {
+            return None;
+        }
+        let own = self.traces.iter().filter(|(name, _)| **name == *body.path);
+        let stroke = |(_, path): &Trace| Stroke {
+            ink: Ink::Outline,
+            path: path.clone(),
+        };
+        Some(own.map(stroke).collect())
     }
 
     pub(crate) fn build(
@@ -96,7 +122,10 @@ impl Clip {
                 }
             }
         }
-        Self { masks }
+        Self {
+            masks,
+            ..Self::empty()
+        }
     }
 
     pub(crate) fn clip_line(&self, a: P2, b: P2, depth: f64) -> Option<Vec<(P2, P2)>> {
