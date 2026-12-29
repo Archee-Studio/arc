@@ -2,18 +2,8 @@ use crate::air::{FORMAT_MAJOR, FORMAT_MINOR, FORMAT_PATCH, SectionCodec, parse_d
 
 use crate::emit::error::EmitError;
 use crate::emit::format::push_json_escaped;
-use crate::emit::registry::ViewEmitter;
-use crate::emit::types::{Artifact, EmitInput, ViewKind};
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct IrEmitter;
-
-impl IrEmitter {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
+use crate::emit::types::Compiled;
+use arc_sys::format::{Carries, File, Format, Made, Work, unmarked};
 
 fn codec_name(codec: SectionCodec) -> &'static str {
     match codec {
@@ -22,7 +12,7 @@ fn codec_name(codec: SectionCodec) -> &'static str {
     }
 }
 
-fn render_ir_summary_json(input: &EmitInput<'_>) -> Result<String, EmitError> {
+fn render_ir_summary_json(input: &Compiled) -> Result<String, EmitError> {
     let header = input.linked.packet.header;
     let sections = parse_directory(&input.linked.packet.bytes, &header)?;
     let m = &input.linked.metrics;
@@ -31,7 +21,7 @@ fn render_ir_summary_json(input: &EmitInput<'_>) -> Result<String, EmitError> {
     out.push_str("{\n");
     out.push_str("  \"schema\": \"arc.ir.summary.0.1.0\",\n");
     out.push_str("  \"design\": ");
-    push_json_escaped(&mut out, input.design_name);
+    push_json_escaped(&mut out, &input.design_name);
     out.push_str(",\n");
     out.push_str(&format!(
         "  \"format_version\": \"{FORMAT_MAJOR}.{FORMAT_MINOR}.{FORMAT_PATCH}\",\n"
@@ -92,15 +82,23 @@ fn render_ir_summary_json(input: &EmitInput<'_>) -> Result<String, EmitError> {
     Ok(out)
 }
 
-impl ViewEmitter for IrEmitter {
-    fn kind(&self) -> ViewKind {
-        ViewKind::Ir
-    }
-
-    fn emit(&self, input: &EmitInput<'_>) -> Result<Vec<Artifact>, EmitError> {
-        let air_artifact = Artifact::new("ir/design.air", input.linked.packet.bytes.clone())?;
-        let summary_json = render_ir_summary_json(input)?;
-        let summary_artifact = Artifact::new("ir/ir.summary.json", summary_json.into_bytes())?;
-        Ok(vec![air_artifact, summary_artifact])
-    }
+fn write(work: &Work<'_>) -> Result<Made, String> {
+    let input = work.shelf.need::<Compiled>()?;
+    let summary = render_ir_summary_json(&input).map_err(|err| err.to_string())?;
+    let air = File::new("ir/design.air", input.linked.packet.bytes.clone());
+    Ok(Made {
+        files: vec![air, File::new("ir/ir.summary.json", summary)],
+        ..Made::default()
+    })
 }
+
+pub(crate) const FORMAT: Format = Format {
+    name: "ir",
+    endings: &["air"],
+    settings: &[],
+    carries: Carries::Machine,
+    without: "",
+    known: unmarked,
+    write: Some(write),
+    read: None,
+};

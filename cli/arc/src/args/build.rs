@@ -100,9 +100,6 @@ pub(crate) fn parse_build(args: &[String]) -> Result<Command, DriveError> {
     if into.is_some() && emit.len() > 1 {
         return Err(DriveError::Usage("`--into` takes one format".to_owned()));
     }
-    if emit.is_empty() && into.is_none() {
-        emit.push("ir".to_owned());
-    }
     Ok(Command::Build(BuildArgs {
         units,
         emit,

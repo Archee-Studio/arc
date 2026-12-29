@@ -1,27 +1,22 @@
-pub mod bom_emitter;
-pub mod capability;
-pub mod dossier_emitter;
+mod bom_emitter;
+mod dossier_emitter;
 pub mod dossier_latex;
 pub mod dossier_model;
 pub mod dossier_typst;
 pub mod error;
 mod format;
-pub mod ir_emitter;
-pub mod registry;
+mod ir_emitter;
 pub mod types;
-pub mod wat_emitter;
+mod wat_emitter;
 
-pub use bom_emitter::{BomEmitter};
-pub use capability::{
-    ArtifactFamily, EmitFormat, TargetCapability, all_capabilities, capability_of,
-    deterministic_formats, formats_in_family,
-};
-pub use dossier_emitter::DossierEmitter;
+use arc_sys::format::Format;
+
 pub use error::EmitError;
-pub use ir_emitter::IrEmitter;
-pub use registry::{EmitRegistry, ViewEmitter};
-pub use types::{
-    Artifact, ArtifactSet, BomLine, EmitInput, MANIFEST_DOMAIN, PackageSummary, SolvedParam,
-    ViewKind, WatExpr, WatFunction, validate_rel_path,
-};
-pub use wat_emitter::WatParametricEmitter;
+pub use types::{BomLine, Compiled, PackageSummary, SolvedParam, WatExpr, WatFunction};
+
+pub const FORMATS: [Format; 4] = [
+    ir_emitter::FORMAT,
+    bom_emitter::FORMAT,
+    dossier_emitter::FORMAT,
+    wat_emitter::FORMAT,
+];

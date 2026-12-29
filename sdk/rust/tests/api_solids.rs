@@ -1,15 +1,8 @@
 use arc_cad::mcad::validate_glb;
-use arc_sdk::{ArcSession, EmitView};
+use arc_sdk::ArcSession;
 use arc_sys::fs::Fs;
 
-const SHAPED: [EmitView; 6] = [
-    EmitView::Stl,
-    EmitView::Obj,
-    EmitView::Glb,
-    EmitView::Step,
-    EmitView::Svg,
-    EmitView::Dxf,
-];
+const SHAPED: [&str; 6] = ["stl", "obj", "glb", "step", "svg", "dxf"];
 
 fn plate(length: u32) -> String {
     format!(
@@ -40,7 +33,7 @@ fn a_design_with_no_solid_is_refused_and_writes_nothing() {
     let source = "pub part Valve(p: Pressure = 10 MPa per given(\"spec\")) {\n    require p > 0 MPa, \"positive\"\n}\n";
     let mut session = ArcSession::in_memory();
     for view in SHAPED {
-        let res = session.emit_views("valve", source, "out", &[EmitView::Bom, view]);
+        let res = session.emit_views("valve", source, "out", &["bom", view]);
         assert!(res.is_err_and(|err| err.to_string().contains("has no solid")), "{view}");
     }
     assert!(!session.fs().exists("out/bom.csv").unwrap_or(true));

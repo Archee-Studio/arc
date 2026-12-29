@@ -71,7 +71,7 @@ pub fn encode_emit_json(out: &EmitOutput) -> String {
             buf.push(',');
         }
         buf.push_str("{\"view\":");
-        push_json_str(&mut buf, art.view.as_str());
+        push_json_str(&mut buf, &art.view);
         buf.push_str(",\"path\":");
         push_json_str(&mut buf, &art.path);
         buf.push_str(&format!(",\"bytes_len\":{}", art.bytes_len));

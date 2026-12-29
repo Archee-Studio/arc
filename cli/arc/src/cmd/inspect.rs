@@ -1,18 +1,14 @@
 use std::fmt::Write as _;
 
-use arc_cad::mcad::{
-    CadFormat, FormatProbe, SOLID_FORMATS, lift_ply_ascii, lift_step, look_iges, look_step,
-    parse_3mf_model, parse_xyz,
-};
 use arc_compiler::syntax::{ItemKind, OriginKind, Stmt, parse};
+use arc_sys::format::{Format, Found, detect};
 use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
 use crate::cmd::show::collect_part_info;
 use crate::error::DriveError;
-use crate::files::{collect_arcl_files, ident_from_path, pkg_name_from_path, read_bytes, read_utf8};
+use crate::files::{collect_arcl_files, ident_from_path, read_bytes, read_utf8};
 use crate::render::{CliOutput, OutputFormat, json_escape};
-use crate::scene::focus_2d::{FocusOpts, render_focused_svg};
 
 #[derive(Clone, Copy, Debug)]
 pub struct MapOpts {
@@ -21,15 +17,6 @@ pub struct MapOpts {
     pub assumptions: bool,
     pub outline: bool,
     pub docs: bool,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct ExportOpts<'a> {
-    pub file: &'a str,
-    pub dest: &'a str,
-    pub format_ext: &'a str,
-    pub focus: FocusOpts<'a>,
-    pub drawing_backend: Option<&'a str>,
 }
 
 pub fn cmd_map(
@@ -157,86 +144,9 @@ pub fn cmd_map(
     Ok(CliOutput::ok(out))
 }
 
-fn is_cad_sheet(file: &str, bytes: &[u8]) -> bool {
-    let lower = file.to_ascii_lowercase();
-    lower.ends_with(".dxf") || lower.ends_with(".dwg") || bytes.get(..4) == Some(b"AC10".as_slice())
-}
-
-fn import_cad_sheet(
-    file: &str,
-    bytes: &[u8],
-    dry_run: bool,
-    report: bool,
-    global: &GlobalOpts,
-) -> Result<CliOutput, DriveError> {
-    let prov = arc_paper::codec::read_provenance_bytes(bytes)?;
-    let kind_name = if bytes.get(..4) == Some(b"AC10".as_slice()) { "dwg" } else { "dxf" };
-    if global.format == OutputFormat::Json {
-        let parts_j: Vec<String> = prov
-            .parts
-            .iter()
-            .map(|p| {
-                let kinds_j: Vec<String> = p
-                    .kinds
-                    .iter()
-                    .map(|(k, c)| format!("{}:{c}", json_escape(k)))
-                    .collect();
-                format!(
-                    "{{\"part\":{},\"view_index\":{},\"group\":{},\"entities\":{},\"kinds\":{{{}}},\"low\":[{:.3},{:.3}],\"high\":[{:.3},{:.3}]}}",
-                    json_escape(&p.part),
-                    p.view_index,
-                    json_escape(&p.group_name),
-                    p.entity_count,
-                    kinds_j.join(","),
-                    p.low.first().copied().unwrap_or(0.0),
-                    p.low.get(1).copied().unwrap_or(0.0),
-                    p.high.first().copied().unwrap_or(0.0),
-                    p.high.get(1).copied().unwrap_or(0.0),
-                )
-            })
-            .collect();
-        let layers_j: Vec<String> = prov
-            .layers
-            .iter()
-            .map(|(k, c)| format!("{}:{c}", json_escape(k)))
-            .collect();
-        return Ok(CliOutput::ok(format!(
-            "{{\"ok\":true,\"format\":{},\"dry_run\":{dry_run},\"report\":{report},\"units\":{},\"imported_entities\":{},\"skipped_entities\":0,\"layers\":{{{}}},\"parts\":[{}]}}\n",
-            json_escape(kind_name),
-            json_escape(&prov.units),
-            prov.entity_count,
-            layers_j.join(","),
-            parts_j.join(","),
-        )));
-    }
-    let prefix = if dry_run { "import --dry-run" } else { "import" };
-    let mut out = format!(
-        "{prefix} {file} ({kind_name}): units={}, entities={}, layers={}, part pictures={}\n",
-        prov.units,
-        prov.entity_count,
-        prov.layers.len(),
-        prov.parts.len()
-    );
-    if report || !prov.parts.is_empty() {
-        for p in &prov.parts {
-            let kinds = p
-                .kinds
-                .iter()
-                .map(|(k, c)| format!("{k} {c}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let _w = writeln!(
-                &mut out,
-                "  {} #{}: {} line(s) ({kinds})",
-                p.part, p.view_index, p.entity_count
-            );
-        }
-    }
-    Ok(CliOutput::ok(out))
-}
-
 pub fn cmd_import(
     fs: &mut dyn Fs,
+    rows: &[Format],
     file: &str,
     out_path: Option<&str>,
     dry_run: bool,
@@ -244,48 +154,17 @@ pub fn cmd_import(
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
     let bytes = read_bytes(fs, file)?;
-    if is_cad_sheet(file, &bytes) {
-        return import_cad_sheet(file, &bytes, dry_run, report, global);
-    }
-    let fmt = FormatProbe::detect(file, &bytes);
-    let text = String::from_utf8(bytes)
-        .map_err(|err| DriveError::Io(format!("invalid UTF-8 in `{file}`: {err}")))?;
-
-    let (kind_name, imported, skipped, summary) = match fmt {
-        CadFormat::Step => {
-            if dry_run {
-                let info = look_step(&text)?;
-                ("step", info.entity_count, 0_usize, format!("schema={}, entities={}, points={}", info.schema, info.entity_count, info.cartesian_point_count))
-            } else {
-                let lifted = lift_step(&text)?;
-                (
-                    "step",
-                    lifted.report.lifted_entities,
-                    lifted.report.skipped_entities.len(),
-                    format!("tris={}, verts={}", lifted.mesh.triangle_count(), lifted.mesh.vertex_count()),
-                )
-            }
-        }
-        CadFormat::Iges => {
-            let info = look_iges(&text)?;
-            ("iges", info.directory_entries, 0_usize, format!("directory_entries={}, points={}", info.directory_entries, info.point_count))
-        }
-        CadFormat::Ply => {
-            let ply = lift_ply_ascii(&text)?;
-            ("ply", ply.vertex_count.saturating_add(ply.face_count), 0_usize, format!("verts={}, faces={}", ply.vertex_count, ply.face_count))
-        }
-        CadFormat::Xyz => {
-            let (_pts, stats) = parse_xyz(&text, 3.0)?;
-            ("xyz", stats.point_count, 0_usize, format!("points={}", stats.point_count))
-        }
-        CadFormat::ThreeMf => {
-            let model = parse_3mf_model(&text)?;
-            ("3mf", model.mesh.triangle_count(), 0_usize, format!("unit={}, tris={}", model.unit, model.mesh.triangle_count()))
-        }
-        CadFormat::Unknown => {
-            return Err(DriveError::Usage(format!("unsupported external format for `{file}`")));
-        }
+    let row = detect(rows, file, &bytes);
+    let known = || {
+        let reads: Vec<&str> = rows.iter().filter(|row| row.read.is_some()).map(|row| row.name).collect();
+        DriveError::Usage(format!("no format fits `{file}`; arc reads {}", reads.join(", ")))
     };
+    let row = row.ok_or_else(known)?;
+    let read = row
+        .read
+        .ok_or_else(|| DriveError::Usage(format!("arc writes `{}` and does not read it", row.name)))?;
+    let Found { count: imported, skipped, summary, lines } = read(&bytes).map_err(DriveError::Refused)?;
+    let kind_name = row.name;
 
     if !dry_run
         && let Some(dest) = out_path
@@ -300,59 +179,18 @@ pub fn cmd_import(
 
     if global.format == OutputFormat::Json {
         return Ok(CliOutput::ok(format!(
-            "{{\"ok\":true,\"format\":{},\"dry_run\":{dry_run},\"report\":{report},\"imported_entities\":{imported},\"skipped_entities\":{skipped},\"summary\":{}}}\n",
+            "{{\"ok\":true,\"format\":{},\"dry_run\":{dry_run},\"report\":{report},\"imported_entities\":{imported},\"skipped_entities\":{skipped},\"summary\":{},\"lines\":[{}]}}\n",
             json_escape(kind_name),
-            json_escape(&summary)
+            json_escape(&summary),
+            lines.iter().map(|line| json_escape(line)).collect::<Vec<_>>().join(",")
         )));
     }
     let prefix = if dry_run { "import --dry-run" } else { "import" };
-    Ok(CliOutput::ok(format!(
+    let mut out = format!(
         "{prefix} {file} ({kind_name}): imported={imported}, skipped={skipped} ({summary})\n"
-    )))
-}
-
-pub fn cmd_export(
-    fs: &mut dyn Fs,
-    opts: ExportOpts<'_>,
-    global: &GlobalOpts,
-) -> Result<CliOutput, DriveError> {
-    let ExportOpts { file, dest, format_ext, focus, drawing_backend } = opts;
-    let backend = crate::sheet::parse_backend(drawing_backend)?;
-    let source = read_utf8(fs, file)?;
-    let pkg = pkg_name_from_path(file);
-    let ext = match format_ext.trim_start_matches('.').to_ascii_lowercase().as_str() {
-        "stp" => "step".to_owned(),
-        other => other.to_owned(),
-    };
-
-    let bytes = if ext == "svg" {
-        render_focused_svg(fs, file, &source, focus)?.into_bytes()
-    } else if crate::sheet::release(&ext).is_some() || matches!(ext.as_str(), "pdf" | "png") {
-        let drawing = crate::sheet::load(fs, file)?.draw();
-        crate::sheet::encode_with_engine(&drawing, &ext, backend)?
-    } else if SOLID_FORMATS.contains(&ext.as_str()) {
-        crate::sheet::Solids::load(fs, file)?.write(&pkg, &ext)?
-    } else {
-        return Err(DriveError::Usage(format!(
-            "unsupported `--into` format `{ext}` ({}|svg|dxf|dwg|pdf|png)",
-            SOLID_FORMATS.join("|")
-        )));
-    };
-    fs.write_atomic(dest, &bytes)?;
-    let digest = blake3::hash(&bytes).to_hex().to_string();
-
-    if global.format == OutputFormat::Json {
-        return Ok(CliOutput::ok(format!(
-            "{{\"ok\":true,\"format\":{},\"path\":{},\"bytes\":{},\"blake3\":{}}}\n",
-            json_escape(&ext),
-            json_escape(dest),
-            bytes.len(),
-            json_escape(&digest)
-        )));
+    );
+    for line in lines.iter().filter(|_| report) {
+        let _w = writeln!(&mut out, "  {line}");
     }
-    Ok(CliOutput::ok(format!(
-        "wrote `{dest}` ({ext}, {} bytes, blake3:{})\n",
-        bytes.len(),
-        digest.get(..12).unwrap_or(&digest)
-    )))
+    Ok(CliOutput::ok(out))
 }

@@ -4,11 +4,11 @@ use arc_kernel::geom::{BrepArena, TopoId, Transform3, Vec3};
 use arc_kernel::mesh::{tessellate_solid, validate_watertight, TessOptions};
 use arc_cad::mcad::{
     emit_3mf_model, emit_iges, emit_ply_ascii, emit_step_mesh, emit_step_solid, emit_xyz,
-    lift_ply_ascii, lift_step, look_iges, look_step, parse_3mf_model, parse_xyz, read_and_probe,
-    write_text_artifact, CadFormat, FormatProbe, StepError, CODEC_VERSION, GENERATOR,
+    lift_ply_ascii, lift_step, look_iges, look_step, parse_3mf_model, parse_xyz,
+    FORMATS, StepError, CODEC_VERSION, GENERATOR,
     STEP_SCHEMA_AP242,
 };
-use arc_sys::fs::MemFs;
+use arc_sys::format::detect;
 
 fn check(cond: bool, msg: String) -> Result<(), String> {
     if cond {
@@ -305,7 +305,7 @@ fn ply_and_3mf_lossless_round_trip_and_xyz_stats() -> Result<(), String> {
 }
 
 #[test]
-fn format_probe_and_mem_fs_round_trip() -> Result<(), String> {
+fn every_format_is_known_by_its_first_bytes() -> Result<(), String> {
     let (arena, solid_id) = build_turbopump_rotor_housing()?;
     let mesh = tessellate_solid(&arena, solid_id, TessOptions::default()).map_err(|err| err.to_string())?;
     let step = emit_step_solid("housing", &arena, solid_id, TessOptions::default())
@@ -316,32 +316,25 @@ fn format_probe_and_mem_fs_round_trip() -> Result<(), String> {
         .map_err(|err| err.to_string())?;
     let mf = emit_3mf_model("housing", &mesh).map_err(|err| err.to_string())?;
 
-    let mut fs = MemFs::new();
     let cases = [
-        ("cad/housing.step", step.as_str(), CadFormat::Step),
-        ("cad/housing.stp", step.as_str(), CadFormat::Step),
-        ("cad/housing.igs", iges.as_str(), CadFormat::Iges),
-        ("scan/housing.ply", ply.as_str(), CadFormat::Ply),
-        ("scan/cloud.xyz", xyz.as_str(), CadFormat::Xyz),
-        ("print/housing.3mf", mf.as_str(), CadFormat::ThreeMf),
+        ("cad/housing.step", step.as_str(), "step"),
+        ("cad/housing.stp", step.as_str(), "step"),
+        ("cad/housing.igs", iges.as_str(), "iges"),
+        ("scan/housing.ply", ply.as_str(), "ply"),
+        ("scan/cloud.xyz", xyz.as_str(), "xyz"),
+        ("print/housing.3mf", mf.as_str(), "3mf"),
     ];
-
     for (path, content, expected) in cases {
-        let wrote_fmt = write_text_artifact(&mut fs, path, content).map_err(|err| err.to_string())?;
-        check(wrote_fmt == expected, format!("{path}: wrote format {wrote_fmt:?} != {expected:?}"))?;
-        let (read_fmt, text) = read_and_probe(&fs, path).map_err(|err| err.to_string())?;
-        check(read_fmt == expected, format!("{path}: read format {read_fmt:?} != {expected:?}"))?;
-        check(text == content, format!("{path}: fs content mismatch"))?;
+        for path in [path, "no_ending"] {
+            let row = detect(&FORMATS, path, content.as_bytes()).ok_or(format!("{path}: no format"))?;
+            check(row.name == expected, format!("{path}: {} is not {expected}", row.name))?;
+            let read = row.read.ok_or(format!("{expected}: no reader"))?;
+            let found = read(content.as_bytes())?;
+            check(found.count > 0, format!("{path}: nothing was read"))?;
+        }
     }
-
-    check(
-        FormatProbe::from_extension("part.iges") == CadFormat::Iges,
-        "expected .iges extension match".to_owned(),
-    )?;
-    check(
-        FormatProbe::detect("blob.bin", &[0x00, 0xff, 0x10]) == CadFormat::Unknown,
-        "expected Unknown for binary blob".to_owned(),
-    )?;
+    check(detect(&FORMATS, "part.iges", b"").is_some_and(|row| row.name == "iges"), "by ending".to_owned())?;
+    check(detect(&FORMATS, "blob.bin", &[0x00, 0xff, 0x10]).is_none(), "a blob has no format".to_owned())?;
     Ok(())
 }
 

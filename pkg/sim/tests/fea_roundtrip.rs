@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use arc_kernel::geom::{Aabb3, Vec3};
+use arc_sys::format::detect;
 use arc_sim::fea::{
-    BcEntry, BcKind, CaeElement, CaeFormat, CaeMesh, CaeNode, ElementKind, MaterialSpec,
-    detect_format, emit_ansys_cdb, emit_gmsh_msh41, emit_nastran_bdf, emit_vtk_legacy,
+    BcEntry, BcKind, CaeElement, CaeMesh, CaeNode, ElementKind, MaterialSpec,
+    FORMATS, emit_ansys_cdb, emit_gmsh_msh41, emit_nastran_bdf, emit_vtk_legacy,
     lift_ansys_cdb, lift_gmsh_msh41, lift_nastran_bdf, lift_vtk_legacy, validate_mesh_quality,
 };
 
@@ -174,7 +175,7 @@ fn roundtrip_launch_tower_and_rotor_hub_across_all_codecs() {
         assert!(msh_a.is_ok());
         assert_eq!(msh_a.as_ref().ok(), msh_b.as_ref().ok());
         if let (Ok(msh_text), Ok(&aabb0)) = (msh_a, orig_aabb.as_ref()) {
-            assert_eq!(detect_format(msh_text.as_bytes()).ok(), Some(CaeFormat::GmshMsh41));
+            assert_eq!(detect(&FORMATS, "", msh_text.as_bytes()).map(|row| row.name), Some("msh"));
             let lifted = lift_gmsh_msh41(&msh_text);
             assert!(lifted.is_ok());
             if let Ok((lm, rep)) = lifted {
@@ -194,7 +195,7 @@ fn roundtrip_launch_tower_and_rotor_hub_across_all_codecs() {
         assert!(bdf_a.is_ok());
         assert_eq!(bdf_a.as_ref().ok(), bdf_b.as_ref().ok());
         if let (Ok(bdf_text), Ok(&aabb0)) = (bdf_a, orig_aabb.as_ref()) {
-            assert_eq!(detect_format(bdf_text.as_bytes()).ok(), Some(CaeFormat::NastranBdf));
+            assert_eq!(detect(&FORMATS, "", bdf_text.as_bytes()).map(|row| row.name), Some("bdf"));
             let lifted = lift_nastran_bdf(&bdf_text);
             assert!(lifted.is_ok());
             if let Ok((lm, rep)) = lifted {
@@ -214,7 +215,7 @@ fn roundtrip_launch_tower_and_rotor_hub_across_all_codecs() {
         assert!(cdb_a.is_ok());
         assert_eq!(cdb_a.as_ref().ok(), cdb_b.as_ref().ok());
         if let (Ok(cdb_text), Ok(&aabb0)) = (cdb_a, orig_aabb.as_ref()) {
-            assert_eq!(detect_format(cdb_text.as_bytes()).ok(), Some(CaeFormat::AnsysCdb));
+            assert_eq!(detect(&FORMATS, "", cdb_text.as_bytes()).map(|row| row.name), Some("cdb"));
             let lifted = lift_ansys_cdb(&cdb_text);
             assert!(lifted.is_ok());
             if let Ok((lm, rep)) = lifted {
@@ -233,7 +234,7 @@ fn roundtrip_launch_tower_and_rotor_hub_across_all_codecs() {
         assert!(vtk_a.is_ok());
         assert_eq!(vtk_a.as_ref().ok(), vtk_b.as_ref().ok());
         if let (Ok(vtk_text), Ok(&aabb0)) = (vtk_a, orig_aabb.as_ref()) {
-            assert_eq!(detect_format(vtk_text.as_bytes()).ok(), Some(CaeFormat::VtkLegacy));
+            assert_eq!(detect(&FORMATS, "", vtk_text.as_bytes()).map(|row| row.name), Some("vtk"));
             let lifted = lift_vtk_legacy(&vtk_text);
             assert!(lifted.is_ok());
             if let Ok((lm, rep)) = lifted {

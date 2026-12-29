@@ -1,7 +1,6 @@
-use crate::emit::error::EmitError;
 use crate::emit::format::{push_csv_field, push_json_escaped};
-use crate::emit::registry::ViewEmitter;
-use crate::emit::types::{Artifact, BomLine, EmitInput, ViewKind};
+use crate::emit::types::{BomLine, Compiled};
+use arc_sys::format::{Carries, File, Format, Made, Work, unmarked};
 
 fn render_bom_csv(lines: &[BomLine]) -> String {
     let mut out = String::with_capacity(lines.len().saturating_mul(96).saturating_add(64));
@@ -18,7 +17,7 @@ fn render_bom_csv(lines: &[BomLine]) -> String {
     out
 }
 
-fn render_bom_json(input: &EmitInput<'_>, lines: &[BomLine]) -> String {
+fn render_bom_json(input: &Compiled, lines: &[BomLine]) -> String {
     let total_instances: usize = lines.iter().map(|line| line.qty).sum();
     let unique_lines = lines.len();
 
@@ -26,7 +25,7 @@ fn render_bom_json(input: &EmitInput<'_>, lines: &[BomLine]) -> String {
     out.push_str("{\n");
     out.push_str("  \"schema\": \"arc.bom.0.1.0\",\n");
     out.push_str("  \"design\": ");
-    push_json_escaped(&mut out, input.design_name);
+    push_json_escaped(&mut out, &input.design_name);
     out.push_str(",\n");
     out.push_str(&format!(
         "  \"world_digest\": \"{}\",\n",
@@ -64,27 +63,27 @@ fn render_bom_json(input: &EmitInput<'_>, lines: &[BomLine]) -> String {
     out
 }
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct BomEmitter;
-
-impl BomEmitter {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
+fn write(work: &Work<'_>) -> Result<Made, String> {
+    let input = work.shelf.need::<Compiled>()?;
+    if let Some(why) = &input.missing {
+        return Err(format!("no parts list: {why}"));
     }
+    let mut made = Made::default();
+    if input.parts.is_empty() {
+        made.notes.push(format!("`{}` has no solid part, so its parts list is empty", work.name));
+    }
+    made.files.push(File::new("bom/bom.csv", render_bom_csv(&input.parts)));
+    made.files.push(File::new("bom/bom.json", render_bom_json(&input, &input.parts)));
+    Ok(made)
 }
 
-impl ViewEmitter for BomEmitter {
-    fn kind(&self) -> ViewKind {
-        ViewKind::Bom
-    }
-
-    fn emit(&self, input: &EmitInput<'_>) -> Result<Vec<Artifact>, EmitError> {
-        let csv = render_bom_csv(input.parts);
-        let json = render_bom_json(input, input.parts);
-        Ok(vec![
-            Artifact::new("bom/bom.csv", csv.into_bytes())?,
-            Artifact::new("bom/bom.json", json.into_bytes())?,
-        ])
-    }
-}
+pub(crate) const FORMAT: Format = Format {
+    name: "bom",
+    endings: &["csv", "json"],
+    settings: &[],
+    carries: Carries::Table,
+    without: "shapes and sizes",
+    known: unmarked,
+    write: Some(write),
+    read: None,
+};

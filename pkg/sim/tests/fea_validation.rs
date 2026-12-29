@@ -3,11 +3,12 @@ use std::collections::BTreeMap;
 use arc_kernel::geom::{BrepArena, Transform3, Vec3};
 use arc_kernel::mesh::{TessOptions, tessellate_solid};
 use arc_sim::fea::{
-    CaeElement, CaeFormat, CaeMesh, CaeNode, ElementKind, MaterialSpec, digest_bytes,
+    CaeElement, CaeMesh, CaeNode, ElementKind, MaterialSpec, digest_bytes, emit_ansys_cdb,
+    emit_gmsh_msh41, emit_nastran_bdf, emit_vtk_legacy,
     format_nastran_float_8, lift_gmsh_msh41, lift_nastran_bdf, parse_nastran_float, probe_bytes,
-    read_mesh_from_fs, validate_mesh_quality, write_mesh_to_fs,
+    read_mesh_from_fs, validate_mesh_quality,
 };
-use arc_sys::fs::MemFs;
+use arc_sys::fs::{Fs, MemFs};
 
 fn approx_rel(a: f64, b: f64, tol: f64) -> bool {
     let scale = b.abs().max(1.0);
@@ -143,22 +144,21 @@ fn converts_kernel_trimesh_and_writes_via_memfs_probe() {
                 assert!(validate_mesh_quality(&mesh).is_ok());
 
                 let mut fs = MemFs::new();
-                for fmt in [
-                    CaeFormat::GmshMsh41,
-                    CaeFormat::NastranBdf,
-                    CaeFormat::AnsysCdb,
-                    CaeFormat::VtkLegacy,
-                ] {
-                    let path = format!("out/flange.{}", fmt.extension());
-                    let d1 = write_mesh_to_fs(&mut fs, &path, &mesh, fmt, "turbopump_flange");
-                    let d2 = write_mesh_to_fs(&mut fs, &path, &mesh, fmt, "turbopump_flange");
-                    assert!(d1.is_ok());
-                    assert_eq!(d1.as_ref().ok(), d2.as_ref().ok());
+                let written = [
+                    ("msh", emit_gmsh_msh41(&mesh)),
+                    ("bdf", emit_nastran_bdf(&mesh)),
+                    ("cdb", emit_ansys_cdb(&mesh)),
+                    ("vtk", emit_vtk_legacy(&mesh, "turbopump_flange")),
+                ];
+                for (fmt, text) in written {
+                    let path = format!("out/flange.{fmt}");
+                    let text = text.unwrap_or_default();
+                    assert!(fs.write_atomic(&path, text.as_bytes()).is_ok());
                     let loaded = read_mesh_from_fs(&fs, &path);
                     assert!(loaded.is_ok());
-                    if let (Ok(hex), Ok((probe, lm))) = (d1, loaded) {
+                    if let Ok((probe, lm)) = loaded {
                         assert_eq!(probe.format, fmt);
-                        assert_eq!(probe.digest_hex, hex);
+                        assert_eq!(probe.digest_hex, digest_bytes(text.as_bytes()));
                         assert_eq!(lm.nodes.len(), mesh.nodes.len());
                         assert_eq!(lm.elements.len(), mesh.elements.len());
                     }

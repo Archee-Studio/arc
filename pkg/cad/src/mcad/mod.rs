@@ -8,6 +8,7 @@ pub mod check {
 }
 pub mod dfm;
 mod error;
+mod formats;
 mod glb;
 mod iges {
     pub(crate) mod emit;
@@ -22,7 +23,6 @@ mod pmi {
     pub mod diff;
     pub(crate) mod step;
 }
-mod probe;
 mod step;
 
 pub const CODEC_VERSION: &str = "0.1.0";
@@ -56,6 +56,7 @@ pub use dfm::{
     check_interference_fit, check_shaft_fatigue_goodman, check_thread_engagement,
 };
 pub use error::{BomError, GltfError, McadError, StepError};
+pub use formats::FORMATS;
 pub use glb::anim::{
     build_cutaway_clip, build_explode_clip, build_motion_clip, build_radial_explode_clip,
     build_spin_track, AnimChannelKind, AnimClip, AnimTrack, RawJointTrack,
@@ -74,7 +75,7 @@ pub use mesh_io::obj::encode_obj;
 pub use mesh_io::scan::{emit_ply_ascii, emit_xyz, lift_ply_ascii, parse_xyz, PlyInspection, XyzStats};
 pub use mesh_io::solids::{
     emit_step_solids, encode_glb_rich_solids, encode_glb_solids, encode_stl_solids,
-    skin_to_trimesh, skins, write_solids, NamedSkin, RichSolidPart, Stated, SOLID_FORMATS,
+    skin_to_trimesh, skins, NamedSkin, RichSolidPart, Stated,
 };
 pub use mesh_io::stl::{encode_stl_binary, STL_HEADER_SIZE, STL_TRIANGLE_BYTES};
 pub use mesh_io::threemf::{emit_3mf_model, parse_3mf_model, ThreeMfModel};
@@ -88,7 +89,6 @@ pub use pmi::bundle::{
 };
 pub use pmi::diff as pmi_diff;
 pub use pmi::step::{emit_step_mesh_with_pmi, emit_step_with_pmi, import_step_pmi};
-pub use probe::{read_and_probe, write_text_artifact, CadFormat, FormatProbe};
 pub use step::emit::{emit_step_mesh, emit_step_solid};
 pub use step::lift::{lift_step, look_step};
 pub use step::model::{

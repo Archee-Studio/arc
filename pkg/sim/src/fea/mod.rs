@@ -22,10 +22,7 @@ pub use model::{
 pub use nastran::{
     emit_nastran_bdf, format_nastran_float_8, lift_nastran_bdf, parse_nastran_float,
 };
-pub use probe::{
-    CaeFormat, CaeProbe, detect_format, digest_bytes, encode_mesh, probe_bytes,
-    read_mesh_from_fs, write_mesh_to_fs,
-};
+pub use probe::{CaeProbe, FORMATS, digest_bytes, probe_bytes, read_mesh_from_fs};
 pub use quality::{
     QualityReport, bar2_length, hex8_signed_volume, quad4_min_corner_area, tet4_signed_volume,
     tri3_area, validate_mesh_quality,

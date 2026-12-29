@@ -9,6 +9,7 @@ pub mod drawing_pack;
 mod emit;
 pub mod engineering;
 mod error;
+pub mod formats;
 mod inspect;
 mod session;
 mod types;
@@ -18,11 +19,10 @@ pub const API_VERSION: &str = "0.1.0";
 pub use codec::{
     encode_check_json, encode_emit_json, encode_map_json, encode_norm_ref_json, json_escape,
 };
-pub use emit::sizes;
 pub use error::ApiError;
 pub use session::ArcSession;
 pub use types::{
-    CheckOutput, EmitOutput, EmitView, EmittedArtifact, EvalOutput, FmtOutput, LinkOutput,
+    CheckOutput, EmitOutput, EmittedArtifact, EvalOutput, FmtOutput, LinkOutput,
     LintFindingOutput, LintOutput, MapOutput, NormRefOutput, RewriteOutput,
 };
 
@@ -112,7 +112,7 @@ impl<F: Fs> ArcClient<F> {
         name: &str,
         source: &str,
         out_dir: &str,
-        views: &[EmitView],
+        views: &[&str],
     ) -> Result<EmitOutput, ApiError> {
         self.session.emit_views(name, source, out_dir, views)
     }

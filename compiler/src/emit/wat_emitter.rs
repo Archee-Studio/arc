@@ -2,18 +2,8 @@ use std::collections::BTreeSet;
 
 use crate::emit::error::EmitError;
 use crate::emit::format::{format_canonical_f64, normalize_zero};
-use crate::emit::registry::ViewEmitter;
-use crate::emit::types::{Artifact, EmitInput, SolvedParam, ViewKind, WatExpr, WatFunction};
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct WatParametricEmitter;
-
-impl WatParametricEmitter {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
+use arc_sys::format::{Carries, File, Format, Made, Work, unmarked};
+use crate::emit::types::{Compiled, SolvedParam, WatExpr, WatFunction};
 
 fn sanitize_ident(raw: &str) -> Result<String, EmitError> {
     if raw.is_empty() {
@@ -200,13 +190,25 @@ pub(crate) fn render_wat(
     Ok(out)
 }
 
-impl ViewEmitter for WatParametricEmitter {
-    fn kind(&self) -> ViewKind {
-        ViewKind::Wasm
+fn write(work: &Work<'_>) -> Result<Made, String> {
+    let input = work.shelf.need::<Compiled>()?;
+    let text = render_wat(&input.solved_params, &input.wat_functions);
+    let text = text.map_err(|err| err.to_string())?;
+    let mut made = Made::from(File::new("wasm/design.wat", text));
+    if input.solved_params.is_empty() {
+        let why = input.missing.as_deref().unwrap_or("the design has no solid part");
+        made.notes.push(format!("the wat file holds no sizes: {why}"));
     }
-
-    fn emit(&self, input: &EmitInput<'_>) -> Result<Vec<Artifact>, EmitError> {
-        let wat = render_wat(input.solved_params, input.wat_functions)?;
-        Ok(vec![Artifact::new("wasm/design.wat", wat.into_bytes())?])
-    }
+    Ok(made)
 }
+
+pub(crate) const FORMAT: Format = Format {
+    name: "wat",
+    endings: &["wat"],
+    settings: &[],
+    carries: Carries::Table,
+    without: "shapes and materials",
+    known: unmarked,
+    write: Some(write),
+    read: None,
+};

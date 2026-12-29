@@ -7,16 +7,12 @@ use crate::mcad::glb::{
     encode_glb_rich_scene, encode_glb_scene, GlbExtraVal, GlbNodePart, RichGlbNodePart,
 };
 use crate::mcad::material::PbrMaterial;
-use crate::mcad::mesh_io::obj::encode_obj;
-use crate::mcad::mesh_io::scan::emit_ply_ascii;
 use crate::mcad::mesh_io::stl::encode_stl_binary;
 use crate::mcad::step::brep::step;
 
 const METRES: f64 = 1e-3;
 
 const UNSTATED: &str = "not stated";
-
-pub const SOLID_FORMATS: [&str; 5] = ["step", "stl", "obj", "ply", "glb"];
 
 pub type NamedSkin = (String, Skin);
 pub type Stated<'a> = &'a dyn Fn(&str) -> Option<String>;
@@ -66,7 +62,7 @@ pub fn skin_to_trimesh(name: &str, skin: &Skin, scale: f64) -> Result<TriMesh, G
     Ok(out)
 }
 
-fn joined(parts: &[NamedSkin]) -> Result<TriMesh, GltfError> {
+pub(crate) fn joined(parts: &[NamedSkin]) -> Result<TriMesh, GltfError> {
     let mut out = TriMesh::default();
     for (path, skin) in parts {
         let part = skin_to_trimesh(path, skin, 1.0)?;
@@ -98,22 +94,6 @@ pub fn skins(bodies: &[Body]) -> Result<Vec<NamedSkin>, McadError> {
         Ok((body.path.clone(), skin))
     });
     made.collect()
-}
-
-pub fn write_solids(
-    format: &str,
-    name: &str,
-    parts: &[NamedSkin],
-    material: Stated<'_>,
-) -> Result<Vec<u8>, McadError> {
-    Ok(match format {
-        "step" => emit_step_solids(name, parts)?,
-        "stl" => encode_stl_solids(name, parts)?,
-        "obj" => encode_obj(name, &joined(parts)?)?.into_bytes(),
-        "ply" => emit_ply_ascii(&joined(parts)?)?.into_bytes(),
-        "glb" => encode_glb_solids(parts, material)?,
-        other => return Err(McadError::Format(other.to_owned())),
-    })
 }
 
 pub fn emit_step_solids(name: &str, parts: &[NamedSkin]) -> Result<Vec<u8>, StepError> {

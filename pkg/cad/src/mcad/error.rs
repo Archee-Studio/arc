@@ -120,6 +120,4 @@ pub enum McadError {
     Bom(#[from] BomError),
     #[error("{part}: this solid cannot be meshed: {why}")]
     Body { part: String, why: String },
-    #[error("no solid format `{0}`")]
-    Format(String),
 }

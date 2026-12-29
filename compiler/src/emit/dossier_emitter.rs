@@ -1,19 +1,8 @@
 use crate::air::PortDomain;
 
-use crate::emit::error::EmitError;
 use crate::emit::format::{format_canonical_f64, format_dims};
-use crate::emit::registry::ViewEmitter;
-use crate::emit::types::{Artifact, EmitInput, PackageSummary, ViewKind};
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DossierEmitter;
-
-impl DossierEmitter {
-    #[must_use]
-    pub const fn new() -> Self {
-        Self
-    }
-}
+use crate::emit::types::{Compiled, PackageSummary};
+use arc_sys::format::{Carries, File, Format, Made, Work, unmarked};
 
 fn domain_name(domain: PortDomain) -> &'static str {
     match domain {
@@ -25,7 +14,7 @@ fn domain_name(domain: PortDomain) -> &'static str {
     }
 }
 
-fn render_dossier_md(input: &EmitInput<'_>) -> String {
+fn render_dossier_md(input: &Compiled) -> String {
     let mut out = String::with_capacity(2048);
     out.push_str(&format!("# Engineering Dossier: {}\n\n", input.design_name));
     out.push_str("- Format: `arc.dossier.0.1.0`\n");
@@ -116,11 +105,12 @@ fn render_dossier_md(input: &EmitInput<'_>) -> String {
     ));
     out.push_str("\n## Parts\n\n");
     if input.parts.is_empty() {
-        out.push_str("_No solid parts._\n");
+        let why = input.missing.as_deref().unwrap_or("the design has no solid part");
+        out.push_str(&format!("_No parts list: {why}._\n"));
     } else {
         out.push_str("| No | Name | Qty | Material |\n");
         out.push_str("| --- | --- | --- | --- |\n");
-        for line in input.parts {
+        for line in &input.parts {
             out.push_str(&format!(
                 "| {} | {} | {} | {} |\n",
                 line.number, line.name, line.qty, line.material
@@ -151,13 +141,18 @@ fn render_dossier_md(input: &EmitInput<'_>) -> String {
     out
 }
 
-impl ViewEmitter for DossierEmitter {
-    fn kind(&self) -> ViewKind {
-        ViewKind::Doc
-    }
-
-    fn emit(&self, input: &EmitInput<'_>) -> Result<Vec<Artifact>, EmitError> {
-        let md = render_dossier_md(input);
-        Ok(vec![Artifact::new("doc/dossier.md", md.into_bytes())?])
-    }
+fn write(work: &Work<'_>) -> Result<Made, String> {
+    let input = work.shelf.need::<Compiled>()?;
+    Ok(File::new("doc/dossier.md", render_dossier_md(&input)).into())
 }
+
+pub(crate) const FORMAT: Format = Format {
+    name: "dossier",
+    endings: &["md"],
+    settings: &[],
+    carries: Carries::Table,
+    without: "shapes",
+    known: unmarked,
+    write: Some(write),
+    read: None,
+};

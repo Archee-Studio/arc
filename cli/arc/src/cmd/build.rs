@@ -1,98 +1,217 @@
 use std::fmt::Write as _;
 
-use arc_compiler::air::SemVer;
+use arc_compiler::link::WorkspacePolicy;
 use arc_compiler::lint::{LintConfig, lint_named_file};
-use arc_sys::io::Severity;
-use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, ViewKind};
-use arc_compiler::link::{WorkspacePolicy, link_machine};
-use arc_cad::mcad::SOLID_FORMATS;
-use arc_machine::{Machine, MachineError};
+use arc_paper::{Sheets, sheets};
+use arc_sdk::formats::{Asked, asked, stage, write_all};
+use arc_sys::format::{Carries, File, Format, Made, Shelf, Wish, Work, ending};
 use arc_sys::fs::Fs;
+use arc_sys::io::Severity;
 
 use crate::args::{BuildArgs, GlobalOpts};
 use crate::cmd::check::compile_file;
 use crate::cmd::core::cmd_link;
-use crate::cmd::inspect::{ExportOpts, cmd_export};
 use crate::cmd::judge::judge;
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{join_path, pkg_name_from_path, read_utf8, resolve_primary_arcl};
 use crate::render::{CliOutput, OutputFormat, json_escape};
-use crate::scene::focus_2d::{FocusOpts, apply_focus_to_svg, focus_drawing, try_render_2d_svg};
+use crate::scene::dossier::{self, Source};
+use crate::scene::focus_2d::flat_sheet;
 
-#[derive(Clone, Copy, Debug)]
-pub struct BuildOpts<'a> {
-    pub path: Option<&'a str>,
-    pub emit_list: &'a [String],
-    pub out_dir: &'a str,
-    pub profile: &'a str,
-    pub focus: FocusOpts<'a>,
-    pub drawing_backend: Option<&'a str>,
-    pub release: bool,
+const LINKED: &str = "air";
+
+#[must_use]
+pub fn formats() -> Vec<Format> {
+    let mut rows = arc_sdk::formats::formats();
+    rows.extend(dossier::FORMATS);
+    rows.extend(arc_sim::fea::FORMATS);
+    rows
 }
 
-pub fn cmd_build_args(
+fn jobs(rows: &[Format], args: &BuildArgs) -> Result<Vec<Asked>, DriveError> {
+    let named: Vec<&str> = match args.into.as_deref() {
+        Some(dest) if args.emit.is_empty() => vec![ending(dest)],
+        _ => args.emit.iter().map(String::as_str).collect(),
+    };
+    if named == [""] {
+        let text = "the file name has no ending, so its format is not known; add one, such as `part.step`";
+        return Err(DriveError::Usage(text.to_owned()));
+    }
+    if named.is_empty() {
+        let whole = rows.iter().filter(|row| row.carries == Carries::Machine);
+        return Ok(whole.map(|row| (*row, None)).collect());
+    }
+    let jobs = named.into_iter().map(|name| asked(rows, name));
+    jobs.collect::<Result<_, _>>().map_err(DriveError::Usage)
+}
+
+pub fn cmd_build(
     fs: &mut dyn Fs,
+    rows: &[Format],
     args: &BuildArgs,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
-    let emit: Vec<String> = args.emit.iter().map(|t| canonical_target(t)).collect();
-    let focus = FocusOpts { query: args.focus.as_deref(), width_px: args.focus_width };
-    let path = args.units.first().map(String::as_str);
-    if emit.iter().any(|t| t == "air") {
+    if args.emit.iter().any(|name| name == LINKED) {
         return build_air(fs, args, global);
     }
-    if let Some(dest) = args.into.as_deref() {
-        let name = dest.rsplit('/').next().unwrap_or(dest);
-        let format = emit
-            .first()
-            .map(String::as_str)
-            .or_else(|| name.rsplit_once('.').map(|(_, e)| e))
-            .map_or_else(|| "step".to_owned(), str::to_ascii_lowercase);
-        let file = resolve_primary_arcl(fs, path)?;
-        let warnings = if args.release || is_sheet_target(&format) {
-            sheet_reasons(fs, &file, &read_utf8(fs, &file)?)?
-        } else {
-            Vec::new()
-        };
-        if args.release && !warnings.is_empty() {
-            return Ok(refused(&file, &warnings, global));
-        }
-        let mut out = cmd_export(
-            fs,
-            ExportOpts {
-                file: &file,
-                dest,
-                format_ext: &format,
-                focus,
-                drawing_backend: args.drawing_backend.as_deref(),
-            },
-            global,
-        )?;
-        for reason in warnings {
-            let _w = writeln!(&mut out.stderr, "warning: {reason}");
-        }
-        return Ok(out);
+    let jobs = jobs(rows, args)?;
+    let file = resolve_primary_arcl(fs, args.units.first().map(String::as_str))?;
+    let source = read_utf8(fs, &file)?;
+    let pkg = pkg_name_from_path(&file);
+    let unit = compile_file(fs, &pkg, &file, &source)?;
+    let solved = match crate::sheet::machine(fs, &file) {
+        Err(DriveError::Machine(why)) => Err(why),
+        other => Ok(other?),
+    };
+    let unsolved = solved.as_ref().err().map(|why| format!("{why}: the digest covers the source only"));
+    let (digest, shelf) = stage(&pkg, &unit, &WorkspacePolicy::default(), solved)?;
+    let _held = shelf.put(Source(source.clone()));
+    let wish = Wish {
+        focus: args.focus.clone(),
+        width_px: args.focus_width,
+        engine: args.drawing_backend.clone(),
+    };
+    let on_sheet = jobs.iter().any(|(row, _)| row.carries == Carries::Sheet);
+    if on_sheet && let Some(flat) = flat_sheet(&source)? {
+        let _held = shelf.put(flat);
     }
-    cmd_build(
-        fs,
-        BuildOpts {
-            path,
-            emit_list: &emit,
-            out_dir: args.out_dir.as_deref().unwrap_or("target/arc"),
-            profile: &args.profile,
-            focus,
-            drawing_backend: args.drawing_backend.as_deref(),
-            release: args.release,
-        },
-        global,
-    )
+    let warnings = if args.release || on_sheet {
+        sheet_reasons(&file, &source, &pkg, &wish, &shelf)?
+    } else {
+        Vec::new()
+    };
+    if args.release && !warnings.is_empty() {
+        return Ok(refused(&file, &warnings, global));
+    }
+
+    let mut notes: Vec<String> = Vec::new();
+    let mut files: Vec<(&str, File)> = Vec::new();
+    for (name, made) in write_all(&jobs, &pkg, &wish, &shelf).map_err(DriveError::Refused)? {
+        let Made { files: own, notes: said, .. } = made;
+        let own = match args.into.as_deref() {
+            Some(dest) => vec![single(own, name, dest, &mut notes)?],
+            None => own.into_iter().map(|file| File { path: join_path(args.out_dir.as_deref().unwrap_or("target/arc"), &file.path), ..file }).collect(),
+        };
+        files.extend(own.into_iter().map(|file| (name, file)));
+        notes.extend(said);
+    }
+    if let Some(drawn) = shelf.find::<Sheets>() {
+        notes.extend(drawn.notes());
+    } else if on_sheet && let Some(flat) = shelf.find::<arc_paper::FlatSheet>() {
+        notes.extend(flat.notes.iter().cloned());
+    }
+    notes.extend(unsolved);
+    for (row, _) in jobs.iter().filter(|(row, _)| !row.without.is_empty()) {
+        notes.push(format!("{} does not carry {}", row.name, row.without));
+    }
+    for (_, file) in &files {
+        fs.write_atomic(&file.path, &file.bytes)?;
+    }
+    if args.into.is_some() && let Some((name, file)) = files.first() {
+        return Ok(one(name, file, &warnings, &notes, global));
+    }
+    Ok(told(&pkg, &args.profile, &digest.to_string(), &files, &warnings, &notes, global))
 }
 
-fn canonical_target(raw: &str) -> String {
-    match raw.to_ascii_lowercase().as_str() {
-        "stp" => "step".to_owned(),
-        other => other.to_owned(),
+fn single(
+    files: Vec<File>,
+    name: &str,
+    dest: &str,
+    notes: &mut Vec<String>,
+) -> Result<File, DriveError> {
+    let at = files.iter().position(|file| file.ending() == ending(dest)).unwrap_or(0);
+    let mut kept = None;
+    for (index, file) in files.into_iter().enumerate() {
+        if index == at {
+            kept = Some(file);
+        } else {
+            notes.push(format!("`{}` is not in this file; `--emit {name}` writes it", file.path));
+        }
     }
+    let kept = kept.ok_or_else(|| DriveError::Refused(format!("{name} wrote nothing")))?;
+    Ok(File { path: dest.to_owned(), ..kept })
+}
+
+fn finger(bytes: &[u8]) -> String {
+    blake3::hash(bytes).to_hex().to_string()
+}
+
+fn short(digest: &str) -> &str {
+    digest.get(..12).unwrap_or(digest)
+}
+
+fn aside(mut out: String, warnings: &[String], notes: &[String]) -> CliOutput {
+    for note in notes {
+        let _w = writeln!(&mut out, "  note: {note}");
+    }
+    let mut errs = String::new();
+    for reason in warnings {
+        let _w = writeln!(&mut errs, "warning: {reason}");
+    }
+    CliOutput::fail(0, out, errs)
+}
+
+fn one(name: &str, file: &File, warnings: &[String], notes: &[String], global: &GlobalOpts) -> CliOutput {
+    let digest = finger(&file.bytes);
+    if global.format == OutputFormat::Json {
+        return CliOutput::ok(format!(
+            "{{\"ok\":true,\"format\":{},\"path\":{},\"bytes\":{},\"blake3\":{},\"warnings\":[{}],\"notes\":[{}]}}\n",
+            json_escape(name),
+            json_escape(&file.path),
+            file.bytes.len(),
+            json_escape(&digest),
+            json_list(warnings),
+            json_list(notes)
+        ));
+    }
+    let head = format!(
+        "wrote `{}` ({name}, {} bytes, blake3:{})\n",
+        file.path,
+        file.bytes.len(),
+        short(&digest)
+    );
+    aside(head, warnings, notes)
+}
+
+fn told(
+    pkg: &str,
+    profile: &str,
+    digest: &str,
+    files: &[(&str, File)],
+    warnings: &[String],
+    notes: &[String],
+    global: &GlobalOpts,
+) -> CliOutput {
+    if global.format == OutputFormat::Json {
+        let items: Vec<String> = files
+            .iter()
+            .map(|(_, file)| {
+                format!(
+                    "{{\"path\":{},\"bytes\":{},\"blake3\":{}}}",
+                    json_escape(&file.path),
+                    file.bytes.len(),
+                    json_escape(&finger(&file.bytes))
+                )
+            })
+            .collect();
+        return CliOutput::ok(format!(
+            "{{\"ok\":true,\"profile\":{},\"world_digest\":{},\"artifacts\":[{}],\"warnings\":[{}],\"notes\":[{}]}}\n",
+            json_escape(profile),
+            json_escape(digest),
+            items.join(","),
+            json_list(warnings),
+            json_list(notes)
+        ));
+    }
+    let mut out = format!(
+        "built `{pkg}` ({profile}) -> {} artifact(s), world_digest={digest}\n",
+        files.len()
+    );
+    for (_, file) in files {
+        let digest = finger(&file.bytes);
+        let _w = writeln!(&mut out, "  {} ({} bytes, blake3:{})", file.path, file.bytes.len(), short(&digest));
+    }
+    aside(out, warnings, notes)
 }
 
 fn build_air(
@@ -110,240 +229,13 @@ fn build_air(
     cmd_link(fs, &args.units, Some(&dest), global)
 }
 
-pub fn cmd_build(
-    fs: &mut dyn Fs,
-    opts: BuildOpts<'_>,
-    global: &GlobalOpts,
-) -> Result<CliOutput, DriveError> {
-    let BuildOpts { path, emit_list, out_dir, profile, focus, drawing_backend, release } = opts;
-    let backend = crate::sheet::parse_backend(drawing_backend)?;
-    let file = resolve_primary_arcl(fs, path)?;
-    let source = read_utf8(fs, &file)?;
-    let pkg = pkg_name_from_path(&file);
-    let unit = compile_file(fs, &pkg, &file, &source)?;
-    let unit_bytes = unit.packet.bytes.clone();
-    let solved = crate::sheet::machine(fs, &file);
-    if emit_list.iter().any(|t| t == "bom")
-        && let Err(DriveError::Machine(why)) = &solved
-        && !matches!(why, MachineError::Empty(_))
-    {
-        return Err(DriveError::Refused(format!("no parts list: {why}")));
-    }
-    let pack = solved.as_ref().ok().map(Machine::pack);
-    let linked = link_machine(&[unit_bytes.as_slice()], &WorkspacePolicy::default(), pack)?;
-    let parts = solved.as_ref().map(arc_paper::parts_list).unwrap_or_default();
-    let sizes = solved.as_ref().map(arc_sdk::sizes).unwrap_or_default();
-
-    let writes_sheet = emit_list.iter().any(|t| is_sheet_target(t));
-    let warnings = if release || writes_sheet {
-        sheet_reasons(fs, &file, &source)?
-    } else {
-        Vec::new()
-    };
-    if release && !warnings.is_empty() {
-        return Ok(refused(&file, &warnings, global));
-    }
-
-    let pkg_summary = PackageSummary {
-        name: pkg.clone(),
-        version: SemVer::new(0, 1, 0),
-        seal_id: unit.seal_id,
-        body_id: unit.body_id,
-    };
-    let emit_input = EmitInput {
-        design_name: &pkg,
-        packages: &[pkg_summary],
-        linked: &linked,
-        parts: &parts,
-        solved_params: &sizes,
-        wat_functions: &[],
-    };
-
-    let mut notes: Vec<String> = Vec::new();
-    let unsolved = solved.as_ref().err().map(|why| format!("{why}: the parts list is empty and the digest covers the source only"));
-    let mut written: Vec<(String, usize, String)> = Vec::new();
-    let mut record = |fs_ref: &mut dyn Fs, name: &str, bytes: &[u8]| -> Result<(), DriveError> {
-        let dest = join_path(out_dir, name);
-        fs_ref.write_atomic(&dest, bytes)?;
-        let digest = blake3::hash(bytes).to_hex().to_string();
-        written.push((dest, bytes.len(), digest));
-        Ok(())
-    };
-
-    let registry = EmitRegistry::with_builtins();
-    let mut core_views = Vec::new();
-    let mut dossier_targets = Vec::new();
-    let mut solid_targets = Vec::new();
-    let mut sheets = Vec::new();
-
-    for target in emit_list {
-        match target.as_str() {
-            "ir" => core_views.push(ViewKind::Ir),
-            "bom" => core_views.push(ViewKind::Bom),
-            "dossier" | "doc" => core_views.push(ViewKind::Doc),
-            "wat" | "wasm" => core_views.push(ViewKind::Wasm),
-            "typst" | "latex" => dossier_targets.push(target.as_str()),
-            other if SOLID_FORMATS.contains(&other) => solid_targets.push(other),
-            other if is_sheet_target(other) => sheets.push(other),
-            other => {
-                return Err(DriveError::Usage(format!(
-                    "unsupported --emit target `{other}`"
-                )));
-            }
-        }
-    }
-
-    let solids = if solid_targets.is_empty() {
-        None
-    } else {
-        Some(crate::sheet::Solids::load(fs, &file)?)
-    };
-
-    if !core_views.is_empty() {
-        let set = registry.emit_views(&core_views, &emit_input)?;
-        for art in set.artifacts {
-            record(fs, &art.rel_path, &art.bytes)?;
-        }
-    }
-
-    if !sheets.is_empty() {
-        let only_svg = sheets.iter().all(|kind| *kind == "svg");
-        let svg_2d = if only_svg { try_render_2d_svg(&source)? } else { None };
-        if let Some((raw_svg, mut sheet_notes)) = svg_2d {
-            let (svg, zoom) = apply_focus_to_svg(&raw_svg, focus)?;
-            if let Some(z) = zoom {
-                sheet_notes.push(format!(
-                    "focused `{}` -> matched {:?}, viewBox=({:.2}, {:.2}, {:.2}, {:.2})",
-                    z.query, z.matched_names, z.viewbox.0, z.viewbox.1, z.viewbox.2, z.viewbox.3
-                ));
-            }
-            record(fs, &format!("{pkg}.svg"), svg.as_bytes())?;
-            notes = sheet_notes;
-        } else {
-            let model = crate::sheet::load(fs, &file)?;
-            let more: Vec<(String, arc_paper::Drawing)> = model
-                .pages()?
-                .into_iter()
-                .map(|(name, page)| (name, page.draw()))
-                .collect();
-            let drawing = model.draw();
-            let mut sheet_notes = drawing.notes.clone();
-            for (name, page) in &more {
-                sheet_notes.extend(page.notes.iter().map(|note| format!("{name}: {note}")));
-            }
-            for kind in sheets {
-                if kind == "svg" && focus.query.is_some() {
-                    let (svg, zoom) = focus_drawing(&drawing, focus)?;
-                    if let Some(z) = zoom {
-                        sheet_notes.push(format!(
-                            "focused `{}` -> matched {:?}, viewBox=({:.2}, {:.2}, {:.2}, {:.2})",
-                            z.query, z.matched_names, z.viewbox.0, z.viewbox.1, z.viewbox.2, z.viewbox.3
-                        ));
-                    }
-                    record(fs, &format!("{pkg}.svg"), svg.as_bytes())?;
-                } else {
-                    let ext = crate::sheet::sheet_extension(kind);
-                    let bytes = if kind == "pdf" {
-                        let pages: Vec<&arc_paper::Drawing> =
-                            more.iter().map(|(_, page)| page).collect();
-                        drawing.pdf_with(&pages)?
-                    } else {
-                        crate::sheet::encode_with_engine(&drawing, kind, backend)?
-                    };
-                    record(fs, &format!("{pkg}.{ext}"), &bytes)?;
-                    if crate::sheet::release(kind).is_some() {
-                        let resolved = arc_paper::resolve_backend(backend);
-                        sheet_notes.push(format!("drawing_backend={}", resolved.as_str()));
-                    }
-                }
-                if kind != "pdf" {
-                    let ext = crate::sheet::sheet_extension(kind);
-                    for (name, page) in &more {
-                        let bytes = crate::sheet::encode_with_engine(page, kind, backend)?;
-                        record(fs, &format!("{pkg}.{name}.{ext}"), &bytes)?;
-                    }
-                }
-            }
-            notes = sheet_notes;
-        }
-    }
-
-    for target in dossier_targets {
-        match target {
-            "typst" => {
-                let typ = crate::scene::dossier::emit_typst_from_source(
-                    &pkg,
-                    linked.world_digest,
-                    &source,
-                )?;
-                record(fs, &format!("{pkg}.typ"), typ.as_bytes())?;
-            }
-            "latex" => {
-                let tex = crate::scene::dossier::emit_latex_from_source(
-                    &pkg,
-                    linked.world_digest,
-                    &source,
-                )?;
-                record(fs, &format!("{pkg}.tex"), tex.as_bytes())?;
-            }
-            _ => {}
-        }
-    }
-
-    if let Some(solids) = solids {
-        for kind in solid_targets {
-            record(fs, &format!("{pkg}.{kind}"), &solids.write(&pkg, kind)?)?;
-        }
-    }
-
-    if global.format == OutputFormat::Json {
-        let items: Vec<String> = written
-            .iter()
-            .map(|(p, len, dig)| {
-                format!(
-                    "{{\"path\":{},\"bytes\":{len},\"blake3\":{}}}",
-                    json_escape(p),
-                    json_escape(dig)
-                )
-            })
-            .collect();
-        return Ok(CliOutput::ok(format!(
-            "{{\"ok\":true,\"profile\":{},\"world_digest\":{},\"artifacts\":[{}],\"warnings\":[{}]}}\n",
-            json_escape(profile),
-            json_escape(&linked.world_digest.to_string()),
-            items.join(","),
-            json_list(&warnings)
-        )));
-    }
-    let mut out = format!(
-        "built `{pkg}` ({profile}) -> {} artifact(s), world_digest={}\n",
-        written.len(),
-        linked.world_digest
-    );
-    for (p, len, dig) in written {
-        let short = dig.get(..12).unwrap_or(&dig);
-        let _w = writeln!(&mut out, "  {p} ({len} bytes, blake3:{short})");
-    }
-    for note in notes.into_iter().chain(unsolved) {
-        let _w = writeln!(&mut out, "  note: {note}");
-    }
-    let mut errs = String::new();
-    for reason in warnings {
-        let _w = writeln!(&mut errs, "warning: {reason}");
-    }
-    Ok(CliOutput::fail(0, out, errs))
-}
-
-fn is_sheet_target(target: &str) -> bool {
-    matches!(
-        target,
-        "svg" | "dxf" | "dxf-binary" | "dxf-r12"
-            | "dwg" | "dwg-r2018" | "dwg-r2013" | "dwg-r2010" | "dwg-r2007" | "dwg-r2004" | "dwg-r2000"
-            | "pdf" | "png"
-    )
-}
-
-fn sheet_reasons(fs: &dyn Fs, file: &str, source: &str) -> Result<Vec<String>, DriveError> {
+fn sheet_reasons(
+    file: &str,
+    source: &str,
+    name: &str,
+    wish: &Wish,
+    shelf: &Shelf,
+) -> Result<Vec<String>, DriveError> {
     let mut reasons: Vec<String> = lint_named_file(file, source, &LintConfig::new())
         .findings
         .iter()
@@ -351,7 +243,8 @@ fn sheet_reasons(fs: &dyn Fs, file: &str, source: &str) -> Result<Vec<String>, D
         .map(|f| format!("{}: {}", f.rule.code(), f.diagnostic.message))
         .collect();
     if arc_paper::drawable(source) {
-        reasons.extend(judge(&crate::sheet::load(fs, file)?.draw()));
+        let work = Work { name, setting: None, wish, shelf };
+        reasons.extend(judge(&sheets(&work).map_err(DriveError::Refused)?.main));
     }
     Ok(reasons)
 }

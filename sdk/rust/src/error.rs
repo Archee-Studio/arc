@@ -18,6 +18,8 @@ pub enum ApiError {
     Parse { file: String, message: String },
     #[error("empty input: {context}")]
     InvalidInput { context: &'static str },
+    #[error("{0}")]
+    Format(String),
     #[error(transparent)]
     Check(#[from] CheckError),
     #[error(transparent)]

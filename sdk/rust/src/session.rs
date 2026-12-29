@@ -8,7 +8,7 @@ use crate::inspect::{
     run_eval_part, run_fmt, run_lint, run_map, run_norm_ref, run_rewrite_pin_norm,
 };
 use crate::types::{
-    CheckOutput, EmitOutput, EmitView, EvalOutput, FmtOutput, LinkOutput, LintOutput, MapOutput,
+    CheckOutput, EmitOutput, EvalOutput, FmtOutput, LinkOutput, LintOutput, MapOutput,
     NormRefOutput, RewriteOutput,
 };
 
@@ -114,7 +114,7 @@ impl<F: Fs> ArcSession<F> {
         name: &str,
         source: &str,
         out_dir: &str,
-        views: &[EmitView],
+        views: &[&str],
     ) -> Result<EmitOutput, ApiError> {
         run_emit_views(&mut self.fs, name, source, out_dir, views)
     }

@@ -38,6 +38,12 @@ macro_rules! sign {
 }
 
 const TINY: f64 = 1e-12;
+const DOT: f64 = 1e-9;
+
+fn dot(edge: &Edge) -> bool {
+    let first = edge.points.first().copied().unwrap_or_default();
+    edge.points.iter().all(|point| (*point - first).size() < DOT)
+}
 
 fn dedup_points(points: &[V3]) -> Vec<V3> {
     let mut clean: Vec<V3> = Vec::with_capacity(points.len());
@@ -212,7 +218,7 @@ impl Book {
         Ok(self.add(&format!("EDGE_CURVE('',#{a},#{b},#{curve},.T.)")))
     }
 
-    fn face(&mut self, part: &str, face: &Face, edges: &[usize]) -> Result<usize, StepError> {
+    fn face(&mut self, part: &str, face: &Face, edges: &[Option<usize>]) -> Result<usize, StepError> {
         let mut bounds = Vec::new();
         for ring in &face.loops {
             let mut sides = Vec::with_capacity(ring.len());
@@ -223,7 +229,11 @@ impl Book {
                         part: part.to_owned(),
                         index: *edge_index,
                     })?;
+                let Some(edge) = edge else { continue };
                 sides.push(self.add(&format!("ORIENTED_EDGE('',*,*,#{edge},{})", sign!(*along))));
+            }
+            if sides.is_empty() && !ring.is_empty() {
+                continue;
             }
             let ring = self.add(&format!("EDGE_LOOP('',{})", list(&sides)));
             bounds.push(self.add(&format!("FACE_BOUND('',#{ring},.T.)")));
@@ -255,7 +265,7 @@ impl Book {
     }
 
     fn solids(&mut self, name: &str, brep: &Brep) -> Result<Vec<usize>, StepError> {
-        let corners: Vec<usize> = brep
+        let mut corners: Vec<usize> = brep
             .corners
             .iter()
             .map(|p| {
@@ -264,7 +274,20 @@ impl Book {
             })
             .collect();
         let mut edges = Vec::with_capacity(brep.edges.len());
+        for edge in brep.edges.iter().filter(|edge| dot(edge)) {
+            let (Some(kept), Some(gone)) = (corners.get(edge.ends.0), corners.get(edge.ends.1)) else {
+                continue;
+            };
+            let (kept, gone) = (*kept, *gone);
+            for corner in corners.iter_mut().filter(|corner| **corner == gone) {
+                *corner = kept;
+            }
+        }
         for (index, edge) in brep.edges.iter().enumerate() {
+            if dot(edge) {
+                edges.push(None);
+                continue;
+            }
             let id = self
                 .edge(edge, &corners)
                 .map_err(|reason| StepError::Edge {
@@ -272,7 +295,7 @@ impl Book {
                     index,
                     reason,
                 })?;
-            edges.push(id);
+            edges.push(Some(id));
         }
         let mut shells = Vec::new();
         for shell in &brep.shells {

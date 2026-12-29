@@ -1,18 +1,15 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use arc_compiler::air::{Digest, EffectProvide, SemVer};
 use arc_compiler::check::compile_unit;
-use arc_paper::{drawn, parts_list};
-use arc_compiler::emit::{EmitInput, EmitRegistry, PackageSummary, SolvedParam, ViewKind};
-use arc_compiler::link::{WorkspacePolicy, link_machine, link_units};
-use arc_kernel::units::Dims;
-use arc_cad::mcad::write_solids;
-use arc_machine::{Machine, machine};
+use arc_compiler::link::{WorkspacePolicy, link_units};
+use arc_machine::machine;
+use arc_sys::format::Wish;
 use arc_sys::fs::Fs;
 
 use crate::error::ApiError;
-use crate::types::{EmitOutput, EmitView, EmittedArtifact, LinkOutput};
-
+use crate::formats::{asked, formats, stage, write_all};
+use crate::types::{EmitOutput, EmittedArtifact, LinkOutput};
 
 fn unit_file_name(name: &str) -> String {
     if name.ends_with(".arcl") {
@@ -33,7 +30,7 @@ fn join_out_path(out_dir: &str, rel_path: &str) -> String {
 
 fn write_artifact<F: Fs>(
     fs: &mut F,
-    view: EmitView,
+    view: &str,
     out_dir: &str,
     rel_path: &str,
     bytes: &[u8],
@@ -42,26 +39,11 @@ fn write_artifact<F: Fs>(
     fs.write_atomic(&path, bytes)?;
     let blake3_hex = blake3::hash(bytes).to_hex().to_string();
     Ok(EmittedArtifact {
-        view,
+        view: view.to_owned(),
         path,
         bytes_len: bytes.len(),
         blake3_hex,
     })
-}
-
-fn core_view_kind(view: EmitView) -> Option<ViewKind> {
-    match view {
-        EmitView::Ir => Some(ViewKind::Ir),
-        EmitView::Bom => Some(ViewKind::Bom),
-        EmitView::Dossier => Some(ViewKind::Doc),
-        EmitView::Wat => Some(ViewKind::Wasm),
-        EmitView::Stl
-        | EmitView::Obj
-        | EmitView::Glb
-        | EmitView::Svg
-        | EmitView::Dxf
-        | EmitView::Step => None,
-    }
 }
 
 fn ambient_emit_policy(needs: &[String], provides: &[(String, String)]) -> WorkspacePolicy {
@@ -87,74 +69,12 @@ fn ambient_emit_policy(needs: &[String], provides: &[(String, String)]) -> Works
     }
 }
 
-#[must_use]
-pub fn sizes(machine: &Machine) -> Vec<SolvedParam> {
-    let mut seen = BTreeSet::new();
-    let mut out = Vec::new();
-    for node in machine.design.root.walk() {
-        for fact in node.facts.iter().filter(|fact| !fact.hidden) {
-            let Some(size) = fact.value.number().filter(|size| size.base.is_finite()) else {
-                continue;
-            };
-            let [length, mass, time, heat, angle] = size.dims;
-            let plain = |name: &str| {
-                name.replace(|letter: char| !letter.is_ascii_alphanumeric(), "_").to_ascii_lowercase()
-            };
-            let own = format!("{}.{}", node.path, fact.name);
-            let mut name = own.clone();
-            let mut turn = 2_usize;
-            while !seen.insert(plain(&name)) {
-                name = format!("{own}.{turn}");
-                turn = turn.saturating_add(1);
-            }
-            out.push(SolvedParam {
-                name,
-                value: size.base,
-                unit: size.unit.clone().unwrap_or_default(),
-                dims: Dims([length, mass, time, 0, heat, 0, 0, angle]),
-            });
-        }
-    }
-    out
-}
-
-fn shaped(
-    name: &str,
-    machine: Machine,
-    views: &[EmitView],
-) -> Result<BTreeMap<EmitView, Vec<u8>>, ApiError> {
-    let mut out = BTreeMap::new();
-    let solid = |view: &EmitView| {
-        matches!(view, EmitView::Stl | EmitView::Obj | EmitView::Glb | EmitView::Step)
-    };
-    let sheet = |view: &EmitView| matches!(view, EmitView::Svg | EmitView::Dxf);
-    if views.iter().any(solid) {
-        let parts = machine.skins()?;
-        let material = |path: &str| machine.design.root.stated(path, "material");
-        for view in views.iter().copied().filter(solid) {
-            let _old = out.insert(view, write_solids(view.as_str(), name, &parts, &material)?);
-        }
-    }
-    if views.iter().any(sheet) {
-        let drawing = drawn(machine)?.draw();
-        for view in views.iter().copied().filter(sheet) {
-            let bytes = if view == EmitView::Dxf {
-                drawing.dxf()?
-            } else {
-                drawing.svg().into_bytes()
-            };
-            let _old = out.insert(view, bytes);
-        }
-    }
-    Ok(out)
-}
-
 pub(crate) fn run_emit_views<F: Fs>(
     fs: &mut F,
     name: &str,
     source: &str,
     out_dir: &str,
-    views: &[EmitView],
+    views: &[&str],
 ) -> Result<EmitOutput, ApiError> {
     if name.trim().is_empty() {
         return Err(ApiError::InvalidInput {
@@ -172,7 +92,6 @@ pub(crate) fn run_emit_views<F: Fs>(
     }
     let file_name = unit_file_name(name);
     let unit = compile_unit(name, SemVer::new(0, 1, 0), &[(file_name.as_str(), source)])?;
-    let unit_bytes = unit.packet.bytes.clone();
     let policy = ambient_emit_policy(&unit.checked.needs, &unit.checked.provides);
     let read = |path: &str| {
         if path == file_name {
@@ -180,55 +99,19 @@ pub(crate) fn run_emit_views<F: Fs>(
         }
         String::from_utf8(fs.read(path).ok()?).ok()
     };
-    let solved = machine(&file_name, &read, None);
-    let pack = solved.as_ref().ok().map(Machine::pack);
-    let linked = link_machine(&[unit_bytes.as_slice()], &policy, pack)?;
-    let parts = solved.as_ref().map(parts_list).unwrap_or_default();
-    let sizes = solved.as_ref().map(sizes).unwrap_or_default();
-
-    let pkg_summary = PackageSummary {
-        name: name.to_owned(),
-        version: SemVer::new(0, 1, 0),
-        seal_id: unit.seal_id,
-        body_id: unit.body_id,
-    };
-    let emit_input = EmitInput {
-        design_name: name,
-        packages: &[pkg_summary],
-        linked: &linked,
-        parts: &parts,
-        solved_params: &sizes,
-        wat_functions: &[],
-    };
-
-    let registry = EmitRegistry::with_builtins();
-    let mut seen = BTreeSet::new();
+    let rows = formats();
+    let jobs = views.iter().map(|view| asked(&rows, view));
+    let jobs = jobs.collect::<Result<Vec<_>, _>>().map_err(ApiError::Format)?;
+    let (digest, shelf) = stage(name, &unit, &policy, machine(&file_name, &read, None))?;
+    let made = write_all(&jobs, name, &Wish::default(), &shelf).map_err(ApiError::Format)?;
     let mut artifacts = Vec::new();
-    let made: BTreeMap<EmitView, Vec<u8>> = if views.iter().any(|view| core_view_kind(*view).is_none()) {
-        shaped(name, solved?, views)?
-    } else {
-        BTreeMap::new()
-    };
-
-    for &view in views {
-        if !seen.insert(view) {
-            continue;
-        }
-        if let Some(kind) = core_view_kind(view) {
-            let set = registry.emit_views(&[kind], &emit_input)?;
-            for art in &set.artifacts {
-                artifacts.push(write_artifact(fs, view, out_dir, &art.rel_path, &art.bytes)?);
-            }
-            continue;
-        }
-
-        if let Some(bytes) = made.get(&view) {
-            artifacts.push(write_artifact(fs, view, out_dir, &format!("{name}.{view}"), bytes)?);
+    for (view, made) in made {
+        for file in made.files {
+            artifacts.push(write_artifact(fs, view, out_dir, &file.path, &file.bytes)?);
         }
     }
-
     Ok(EmitOutput {
-        world_digest: linked.world_digest.to_string(),
+        world_digest: digest.to_string(),
         artifacts,
     })
 }

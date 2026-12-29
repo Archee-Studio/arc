@@ -1,5 +1,5 @@
 use arc_sdk::{
-    API_VERSION, ArcClient, EmitView, encode_check_json, encode_emit_json, encode_map_json,
+    API_VERSION, ArcClient, encode_check_json, encode_emit_json, encode_map_json,
     encode_norm_ref_json,
 };
 
@@ -114,8 +114,8 @@ fn check_example_pipeline(name: &str, source: &str, expect_strict_clean: bool) -
     )?;
 
     let views = [
-        EmitView::Ir,
-        EmitView::Bom,
+        "ir",
+        "bom",
     ];
     let emitted_a = client_a
         .emit(name, source, "out", &views)

@@ -1,7 +1,7 @@
-use std::collections::BTreeSet;
-
-use arc_cad::mcad::{SOLID_FORMATS, validate_glb};
-use arc_cli::{EXIT_FAIL, EXIT_OK, run_cli};
+use arc_cad::mcad::validate_glb;
+use arc_cli::cmd::build::formats;
+use arc_cli::{EXIT_FAIL, EXIT_OK, run_cli, run_with};
+use arc_sys::format::{Carries, File, Format, unmarked};
 use arc_sys::fs::{Fs, MemFs};
 
 const BRACKET: &str = r#"use std.mcad.shape.{block}
@@ -41,33 +41,102 @@ fn shop() -> MemFs {
     fs
 }
 
+fn written() -> Vec<Format> {
+    formats().into_iter().filter(|row| row.write.is_some()).collect()
+}
+
+fn files(fs: &MemFs, folder: &str) -> Vec<Vec<u8>> {
+    let mut found = Vec::new();
+    let mut open = vec![folder.to_owned()];
+    while let Some(at) = open.pop() {
+        for name in fs.list(&at).unwrap_or_default() {
+            let path = format!("{at}/{name}");
+            if fs.is_dir(&path).unwrap_or(false) {
+                open.push(path);
+            } else {
+                found.push(fs.read(&path).unwrap_or_default());
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
 #[test]
-fn two_designs_give_two_files_in_every_solid_format() {
+fn two_designs_give_two_files_in_every_format() {
     let mut fs = shop();
-    let list = SOLID_FORMATS.join(",");
-    for name in ["bracket", "spindle"] {
-        let file = format!("{name}.arcl");
-        let out = run_cli(&args(&["build", &file, "--emit", &list, "-o", "out"]), &mut fs);
-        assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
+    let sheet = |wide: u32| BRACKET.replace("120 mm", &format!("{wide} mm"));
+    for name in written().iter().flat_map(|row| arc_sys::format::names(&[*row])) {
+        for (folder, wide) in [("a", 120), ("b", 150), ("c", 120)] {
+            assert!(fs.write_atomic("bracket.arcl", sheet(wide).as_bytes()).is_ok());
+            let out = format!("{folder}/{name}");
+            let call = args(&["build", "bracket.arcl", "--emit", &name, "--drawing-backend", "builtin", "-o", &out]);
+            let said = run_cli(&call, &mut fs);
+            assert_eq!(said.exit_code, EXIT_OK, "{name}: {}", said.stderr);
+        }
+        let read = |folder: &str| files(&fs, &format!("{folder}/{name}"));
+        assert!(!read("a").is_empty() && read("a").iter().all(|file| !file.is_empty()), "{name} is empty");
+        assert_ne!(read("a"), read("b"), "{name} does not follow the design");
+        assert_eq!(read("a"), read("c"), "{name} changes by itself");
     }
-    for format in SOLID_FORMATS {
-        let read = |name: &str| fs.read(&format!("out/{name}.{format}")).unwrap_or_default();
-        let (bracket, spindle) = (read("bracket"), read("spindle"));
-        assert!(!bracket.is_empty() && !spindle.is_empty(), "{format} is empty");
-        let shape = |bytes: &[u8]| {
-            let text = String::from_utf8_lossy(bytes).replace("spindle", "bracket");
-            text.lines().map(str::to_owned).collect::<BTreeSet<_>>()
-        };
-        assert_ne!(shape(&bracket), shape(&spindle), "{format} does not follow the design");
-        let into = format!("one.{format}");
-        let out = run_cli(&args(&["build", "bracket.arcl", "--into", &into]), &mut fs);
-        assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
-        assert_eq!(fs.read(&into).unwrap_or_default(), bracket, "{format}");
+}
+
+#[test]
+fn one_file_holds_the_same_bytes_as_a_folder() {
+    let mut fs = shop();
+    for row in written() {
+        let ending = row.endings.first().copied().unwrap_or(row.name);
+        let into = format!("one.{ending}");
+        let engine = ["--drawing-backend", "builtin"];
+        let one = run_cli(&args(&["build", "bracket.arcl", engine[0], engine[1], "--into", &into]), &mut fs);
+        let folder = format!("all/{}", row.name);
+        let all = run_cli(&args(&["build", "bracket.arcl", engine[0], engine[1], "--emit", row.name, "-o", &folder]), &mut fs);
+        assert_eq!((one.exit_code, all.exit_code), (EXIT_OK, EXIT_OK), "{}{}", one.stderr, all.stderr);
+        let own = fs.read(&into).unwrap_or_default();
+        assert!(files(&fs, &folder).contains(&own), "{}", row.name);
     }
-    let glb = fs.read("out/bracket.glb").unwrap_or_default();
+    let glb = fs.read("one.glb").unwrap_or_default();
     assert!(validate_glb(&glb).is_ok());
-    let text = String::from_utf8_lossy(&glb);
-    assert!(text.contains("Al6061-T6"), "the material is the stated one");
+    assert!(String::from_utf8_lossy(&glb).contains("Al6061-T6"), "the material is the stated one");
+}
+
+#[test]
+fn a_format_says_what_it_does_not_carry() {
+    let mut fs = shop();
+    let stl = run_cli(&args(&["build", "bracket.arcl", "--into", "one.stl"]), &mut fs);
+    assert!(stl.stdout.contains("stl does not carry part names"), "{}", stl.stdout);
+    let pdf = run_cli(&args(&["build", "bracket.arcl", "--into", "one.pdf", "--focus", "base"]), &mut fs);
+    assert!(pdf.stdout.contains("pdf cannot show only `base`"), "{}", pdf.stdout);
+    let help = run_cli(&args(&["build", "--help"]), &mut fs);
+    for row in written() {
+        assert!(help.stdout.contains(row.name) && row.without.is_empty() == (row.carries == Carries::Machine), "{}", row.name);
+    }
+}
+
+#[test]
+fn a_new_format_is_one_row() {
+    let mut fs = shop();
+    let mut rows = formats();
+    rows.push(Format {
+        name: "count",
+        endings: &["cnt"],
+        settings: &[],
+        carries: Carries::Solid,
+        without: "shapes",
+        known: unmarked,
+        write: Some(|work| {
+            let machine = work.shelf.need::<arc_machine::Machine>()?;
+            Ok(File::new(format!("{}.cnt", work.name), machine.bodies.len().to_string()).into())
+        }),
+        read: None,
+    });
+    let out = run_with(&args(&["build", "bracket.arcl", "--into", "one.cnt"]), &mut fs, &rows);
+    assert_eq!(out.exit_code, EXIT_OK, "{}", out.stderr);
+    assert_eq!(fs.read("one.cnt").unwrap_or_default(), b"1");
+    let near = run_with(&args(&["build", "bracket.arcl", "--emit", "cuont"]), &mut fs, &rows);
+    assert!(near.stderr.contains("arc writes") && near.stderr.contains("count"), "{}", near.stderr);
+    let near = run_cli(&args(&["build", "bracket.arcl", "--emit", "stpp"]), &mut fs);
+    assert!(near.stderr.contains("no format `stpp`; did you mean `step`?"), "{}", near.stderr);
 }
 
 #[test]
@@ -101,7 +170,8 @@ fn the_parts_list_and_the_digest_come_from_the_solved_machine() {
 #[test]
 fn a_design_with_no_solid_says_so_and_writes_nothing() {
     let mut fs = shop();
-    for format in SOLID_FORMATS {
+    let solid = [Carries::Solid, Carries::Mesh, Carries::Sheet];
+    for format in written().iter().filter(|row| solid.contains(&row.carries)).map(|row| row.name) {
         let list = format!("bom,{format}");
         let into = format!("valve.{format}");
         for call in [
@@ -129,7 +199,7 @@ fn formats_without_a_writer_are_refused() {
         ] {
             let out = run_cli(&call, &mut fs);
             assert_ne!(out.exit_code, EXIT_OK, "stdout: {}", out.stdout);
-            assert!(out.stderr.contains("unsupported"), "{}", out.stderr);
+            assert!(out.stderr.contains("does not write it"), "{}", out.stderr);
         }
     }
 }
