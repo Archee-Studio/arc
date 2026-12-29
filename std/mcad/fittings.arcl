@@ -158,7 +158,7 @@ pub part oil_ring(d: Length, hub: Length, seat: Length, length: Length, wall: Le
     require pitch >= 2 mm && pitch <= 3 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the grooves of an oil ring stand 2 to 3 mm apart"
     require abs(gap - 0.4 mm) <= 0.05 mm per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring runs 0.4 mm off the bore of its seat"
     require out >= 1 mm && out <= 2 mm per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring stands 1 to 2 mm past the inner wall"
-    require abs(3 * out - rim) <= 0.05 mm per given("one third past the wall, two thirds in the bore"), "one third of the rim stands past the inner wall and two thirds inside the bore"
+    require abs(3 * out - rim) <= 0.05 mm, "one third of the rim stands past the inner wall and two thirds inside the bore"
     require rim_start >= 1 mm && rim_end <= length, "the rim fits on its hub between the bearing and the gear"
     require hub > d && hub < 2 * root per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub is as high as the shoulder of the shaft"
     require hub < seat - (seat - d) / 3, "the hub does not touch the outer ring of the bearing"
