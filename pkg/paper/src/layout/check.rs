@@ -1,5 +1,6 @@
 pub(crate) mod clash;
 mod layout;
+pub(crate) mod verdict;
 
 use crate::lower::{Quantity, Value};
 use serde::Serialize;

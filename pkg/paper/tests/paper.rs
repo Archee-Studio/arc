@@ -113,3 +113,19 @@ fn second_duty_builds_a_different_gearbox() {
         assert!(svg.contains("5,65"), "missing second duty motor power");
     }
 }
+
+#[test]
+fn a_view_too_large_for_its_sheet_is_drawn_smaller() -> Result<(), PaperError> {
+    let wide = FLANGE
+        .replace("outer: Length = 120 mm", "outer: Length = 600 mm")
+        .replace("sheet: \"A3\"", "sheet: \"A4\", scale: 1");
+    let read = |_: &str| Some(wide.clone());
+    let drawing = model("flange.arcl", &read)?.draw();
+    assert!(
+        drawing.notes.iter().any(|note| note.contains("1:1 does not fit the A4")),
+        "{:?}",
+        drawing.notes
+    );
+    assert_eq!(drawing.faults(), Vec::<String>::new());
+    Ok(())
+}

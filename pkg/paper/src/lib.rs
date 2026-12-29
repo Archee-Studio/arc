@@ -33,6 +33,7 @@ pub use crate::project::facts::Known;
 pub use crate::project::parts::{BevelToothHint, GearToothHint, SolidPart};
 
 pub(crate) use crate::codec::print::TALL;
+use crate::layout::check::verdict::verdict;
 pub(crate) use crate::layout::rules::standard::place;
 pub(crate) use crate::layout::sheet::{compose, tallied};
 use crate::lower::{Design, Node, SolvedOverlay, lower_evaluated};
@@ -193,6 +194,16 @@ impl Drawing {
     #[must_use]
     pub fn lint_2d(&self, policy: &Lint2dPolicy) -> Lint2dReport {
         lint_2d::audit_sheet_2d(&self.sheet, policy)
+    }
+
+    #[must_use]
+    pub fn faults(&self) -> Vec<String> {
+        let lint = self.lint_2d(&Lint2dPolicy {
+            check_leader_crossings: false,
+            ..Lint2dPolicy::default()
+        });
+        let found = lint.findings.into_iter().map(|finding| finding.message);
+        verdict(&self.sheet).into_iter().chain(found).collect()
     }
 
     pub fn pdf(&self) -> Result<Vec<u8>, PaperError> {

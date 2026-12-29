@@ -220,15 +220,11 @@ fn run_paper_stage(
                 lint_text_overlaps = lint.text_overlaps;
                 lint_leader_crossings = lint.leader_crossings;
                 lint_out_of_bounds = lint.out_of_bounds;
-                let mut non_finite = false;
-                for f in &lint.findings {
-                    if matches!(f.kind, arc_paper::Lint2dKind::NonFiniteGeometry) {
-                        non_finite = true;
-                    }
-                    lint_findings.push(finding_to_json(f));
-                }
-                if lint.text_overlaps > 0 || lint.out_of_bounds > 0 || non_finite {
+                lint_findings.extend(lint.findings.iter().map(finding_to_json));
+                let faults = drawing.faults();
+                if !faults.is_empty() {
                     sheet_ok = false;
+                    sheet_error = Some(faults.join("; "));
                 }
                 sheet_note_count = drawing.notes.len();
                 for note in drawing.notes {
