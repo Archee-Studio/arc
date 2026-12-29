@@ -14,6 +14,8 @@ pub enum DriveError {
     Syntax(String),
     #[error("filesystem error: {0}")]
     Fs(#[from] arc_sys::fs::FsError),
+    #[error("{0}")]
+    Refused(String),
     #[error("check error: {0}")]
     Check(#[from] arc_compiler::check::CheckError),
     #[error("air error: {0}")]
@@ -74,6 +76,7 @@ impl DriveError {
             | Self::Core(_)
             | Self::Io(_) => EXIT_USAGE,
             Self::Check(_)
+            | Self::Refused(_)
             | Self::Syntax(_)
             | Self::Air(_)
             | Self::Api(_)

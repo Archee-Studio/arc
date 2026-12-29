@@ -1,12 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::syntax::{Expr, FnDecl, Span, TraitDecl, TraitField, TypeExpr, UnaryOp};
+use crate::syntax::{
+    Expr, FnDecl, Span, StringSegment, TraitDecl, TraitField, TypeExpr, UnaryOp, parse_expr_str,
+    parse_interpolated_segments,
+};
 
 use crate::check::error::CheckError;
 use crate::check::hir::Ty;
 use crate::check::typeck::Checker;
 use crate::check::typeck::builtins::is_builtin_const;
-use crate::check::typeck::join::{check_descriptor_field, check_join_options};
+use crate::check::near::{listed, meant};
+use crate::check::typeck::inputs::{Given, taught};
+use crate::check::typeck::join::{check_descriptor_field, is_builtin_struct_target};
 use crate::check::typeck::ops::{
     bind_pattern, check_asym_tol_value, check_binary_op, check_bool_cond,
     check_fit_value, check_tol_value, unify_pair,
@@ -43,9 +48,18 @@ impl Checker<'_> {
                 _ => {}
             }
         }
+        let known: Vec<&str> = decl
+            .fields
+            .iter()
+            .filter_map(|field| match field {
+                TraitField::Field { name, .. } | TraitField::Method { name, .. } => Some(name.as_str()),
+                TraitField::AssocType { .. } => None,
+            })
+            .collect();
         Err(CheckError::UnresolvedSymbol {
             kind: "trait field",
             name: format!("{root}.{name}"),
+            hint: format!("{}; it has {}", meant(name, known.iter().copied()), listed(known)),
             span,
         })
     }
@@ -57,23 +71,80 @@ impl Checker<'_> {
         expr: &Expr,
         env: &BTreeMap<String, Ty>,
     ) -> Result<Ty, CheckError> {
+        match self.infer(file, label, expr, env) {
+            Err(fault) if self.program.is_some() => {
+                self.found.push(fault);
+                Ok(Ty::Unknown)
+            }
+            other => other,
+        }
+    }
+
+    fn check_text(
+        &mut self,
+        file: &str,
+        label: &str,
+        content: &str,
+        env: &BTreeMap<String, Ty>,
+        span: Span,
+    ) -> Result<(), CheckError> {
+        if self.program.is_none() || !content.contains('$') {
+            return Ok(());
+        }
+        let before = self.found.len();
+        for piece in parse_interpolated_segments(content) {
+            match piece {
+                StringSegment::Literal(_) => {}
+                StringSegment::Var(name) => {
+                    let _ = self.check_expr(file, label, &Expr::Ident { name, span }, env)?;
+                }
+                StringSegment::Expr(source) => {
+                    let (read, wrong) = parse_expr_str(&source);
+                    if let Some(err) = wrong.first() {
+                        let message = format!("`{source}` in a text: {}", err.message);
+                        self.found.push(taught(message, span));
+                    } else {
+                        let _ = self.check_expr(file, label, &read, env)?;
+                    }
+                }
+            }
+        }
+        for fault in self.found.iter_mut().skip(before) {
+            *fault = taught(fault.to_string(), span);
+        }
+        Ok(())
+    }
+
+    fn infer(
+        &mut self,
+        file: &str,
+        label: &str,
+        expr: &Expr,
+        env: &BTreeMap<String, Ty>,
+    ) -> Result<Ty, CheckError> {
         match expr {
             Expr::Int { .. } => Ok(Ty::U32),
             Expr::Float { .. } => Ok(Ty::F64),
             Expr::Bool { .. } => Ok(Ty::Bool),
-            Expr::Str { .. } | Expr::RawStr { .. } => Ok(Ty::Str),
+            Expr::RawStr { .. } => Ok(Ty::Str),
+            Expr::Str { value, span } => {
+                self.check_text(file, label, value, env, *span)?;
+                Ok(Ty::Str)
+            }
             Expr::DotVariant { .. } | Expr::Error { .. } => Ok(Ty::Unknown),
             Expr::SelfRef { .. } => Ok(env.get("self").cloned().unwrap_or(Ty::Unknown)),
             Expr::Quantity { unit, span, .. } => {
                 unit_expr_to_ty_with_table(unit, self.table, *span)
             }
-            Expr::Ident { name, .. } => {
+            Expr::Ident { name, span } => {
                 if let Some(ty) = env.get(name) {
                     Ok(ty.clone())
                 } else if is_builtin_const(name) {
                     Ok(Ty::Qty(arc_kernel::units::Dims::DIMENSIONLESS))
                 } else if let Some(known) = self.table.fns.get(name) {
                     self.fn_value(&known.decl)
+                } else if self.program.is_some() && !self.is_known(name, env) {
+                    Err(self.no_such("name", name, env, *span))
                 } else {
                     Ok(Ty::Unknown)
                 }
@@ -167,7 +238,24 @@ impl Checker<'_> {
                 {
                     return self.check_trait_field(root, &offer.decl, name, *span);
                 }
-                let _ = self.check_expr(file, label, target, env)?;
+                if let Expr::Ident { name: root, .. } = target.as_ref()
+                    && !env.contains_key(root)
+                    && let Some(program) = self.program
+                {
+                    if let Some(home) = program.find_trait(0, root)
+                        && let Some(offer) = program.modules.get(home.module).and_then(|one| one.traits.get(&home.name))
+                    {
+                        return self.check_trait_field(root, offer, name, *span);
+                    }
+                    if program.find_enum(0, root).is_some() {
+                        let fault = self.variant(root, name, *span);
+                        return fault.map_or_else(|| Ok(Ty::Enum(root.clone())), Err);
+                    }
+                }
+                let of = self.check_expr(file, label, target, env)?;
+                if self.program.is_some() {
+                    return self.field(&of, name, *span);
+                }
                 Ok(Ty::Unknown)
             }
             Expr::Index { target, index, .. } => {
@@ -192,13 +280,9 @@ impl Checker<'_> {
             } => {
                 let vty = self.check_expr(file, label, value, env)?;
                 for h in hosts {
-                    let _ = self.check_expr(file, label, h, env)?;
+                    self.check_place(file, label, h, env)?;
                 }
-                let mut opt_tys = Vec::with_capacity(options.len());
-                for opt in options {
-                    opt_tys.push(self.check_expr(file, label, &opt.value, env)?);
-                }
-                check_join_options(options, &opt_tys)?;
+                self.check_options(file, label, options, env)?;
                 Ok(vty)
             }
             Expr::FactoredUnit { expr, unit, span } => {
@@ -212,6 +296,30 @@ impl Checker<'_> {
                 ..
             } => {
                 let op_name = target.segments.last().map(String::as_str).unwrap_or("");
+                if let (Some(_), [name]) = (self.program, target.segments.as_slice()) {
+                    if let Some(takes) = self.takes(name) {
+                        let mut given = Vec::with_capacity(fields.len());
+                        for one in fields {
+                            let bare = Expr::Ident { name: one.name.clone(), span: one.span };
+                            let value = one.value.as_ref().unwrap_or(&bare);
+                            given.push(Given {
+                                name: Some(&one.name),
+                                ty: self.check_expr(file, label, value, env)?,
+                                expr: one.value.as_ref(),
+                                span: one.span,
+                            });
+                        }
+                        self.bind(&takes, &given, spread.is_none(), target.span)?;
+                        if let Some(rest) = spread {
+                            let _ = self.check_expr(file, label, rest, env)?;
+                        }
+                        return Ok(takes.gives);
+                    }
+                    if !is_builtin_struct_target(target) && !self.is_known(name, env) {
+                        let fault = self.no_such("part", name, env, target.span);
+                        self.found.push(fault);
+                    }
+                }
                 for f in fields {
                     if let Some(ref v) = f.value {
                         let fty = self.check_expr(file, label, v, env)?;
@@ -255,7 +363,10 @@ impl Checker<'_> {
                     None => Ok(Ty::Unit),
                 }
             }
-            Expr::Provide { body, .. } => self.check_expr(file, label, body, env),
+            Expr::Provide { layers, body, .. } => {
+                self.check_layer_names(layers)?;
+                self.check_expr(file, label, body, env)
+            }
             Expr::If {
                 cond,
                 then_branch,
@@ -332,93 +443,6 @@ impl Checker<'_> {
                     ret: Box::new(ret),
                 })
             }
-        }
-    }
-
-    fn check_factored_unit(
-        &mut self,
-        file: &str,
-        label: &str,
-        expr: &Expr,
-        unit_ty: &Ty,
-        env: &BTreeMap<String, Ty>,
-        span: Span,
-    ) -> Result<Ty, CheckError> {
-        let unit_dims = unit_ty.dims().unwrap_or(arc_kernel::units::Dims::DIMENSIONLESS);
-        match expr {
-            Expr::Paren { inner, .. } => {
-                self.check_factored_unit(file, label, inner, unit_ty, env, span)
-            }
-            Expr::Range { start, end, .. } => {
-                self.check_factored_bound(file, label, start, unit_dims, env, span)?;
-                self.check_factored_bound(file, label, end, unit_dims, env, span)?;
-                Ok(Ty::Range(Box::new(unit_ty.clone())))
-            }
-            Expr::List { items, .. } => {
-                let mut elem = unit_ty.clone();
-                let mut saw_item = false;
-                for it in items {
-                    let it_ty = self.check_factored_unit(file, label, it, unit_ty, env, span)?;
-                    if !saw_item {
-                        elem = it_ty;
-                        saw_item = true;
-                    } else {
-                        elem = unify_pair("list", elem, it_ty, span)?;
-                    }
-                }
-                Ok(Ty::List(Box::new(elem)))
-            }
-            _ => {
-                let ty = self.check_expr(file, label, expr, env)?;
-                match ty {
-                    Ty::Unknown => Ok(unit_ty.clone()),
-                    other if other.is_numeric_scalar() => Ok(unit_ty.clone()),
-                    Ty::Qty(d) if d == arc_kernel::units::Dims::DIMENSIONLESS => Ok(unit_ty.clone()),
-                    Ty::Qty(d) | Ty::AffineQty(d) => Err(CheckError::DimensionMismatch {
-                        op: "unit",
-                        lhs: d,
-                        rhs: unit_dims,
-                        span,
-                    }),
-                    other => Err(CheckError::TypeMismatch {
-                        expected: "numeric scalar".to_owned(),
-                        found: other.display_name(),
-                        span,
-                    }),
-                }
-            }
-        }
-    }
-
-    fn check_factored_bound(
-        &mut self,
-        file: &str,
-        label: &str,
-        expr: &Expr,
-        unit_dims: arc_kernel::units::Dims,
-        env: &BTreeMap<String, Ty>,
-        span: Span,
-    ) -> Result<(), CheckError> {
-        let ty = self.check_expr(file, label, expr, env)?;
-        match ty {
-            Ty::Unknown => Ok(()),
-            other if other.is_numeric_scalar() => Ok(()),
-            Ty::Qty(d) | Ty::AffineQty(d)
-                if d == unit_dims || d == arc_kernel::units::Dims::DIMENSIONLESS =>
-            {
-                Ok(())
-            }
-            Ty::Qty(d) | Ty::AffineQty(d) => Err(CheckError::DimensionMismatch {
-                op: "..",
-                lhs: d,
-                rhs: unit_dims,
-                span,
-            }),
-            other => Err(CheckError::TypeMismatch {
-                expected: format!("numeric scalar or qty[{unit_dims}]"),
-                found: other.display_name(),
-                span,
-            }),
         }
     }
 }

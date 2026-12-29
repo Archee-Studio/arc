@@ -1,6 +1,9 @@
 pub mod error;
 pub mod hir;
 mod layers;
+mod near;
+mod say;
+mod teach;
 pub mod lower;
 pub mod resolve;
 mod termination;
@@ -12,9 +15,12 @@ pub use hir::{
     SpanRecord, Ty, units_to_air_dims,
 };
 pub use layers::layer_gaps;
+pub use near::nearest;
+pub use teach::{Lives, faults};
 pub use lower::{check_unit, compile_unit};
 pub use resolve::{SymbolTable, resolve_files};
 pub use typeck::check_resolved;
+pub use typeck::join::JOIN_WORDS;
 pub use typeck::types::{resolve_type_expr, resolve_type_str};
 pub use typeck::units::unit_expr_to_dims;
 

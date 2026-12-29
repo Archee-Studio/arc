@@ -2,81 +2,84 @@ use crate::syntax::Span;
 use arc_kernel::units::Dims;
 use thiserror::Error;
 
+use crate::check::say;
+
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum CheckError {
-    #[error("parse error in {file}: {message} at {span:?}")]
+    #[error("parse error in {file}: {message}")]
     Parse {
         file: String,
         message: String,
         span: Span,
     },
-    #[error("duplicate symbol `{name}` at {second:?} (first defined at {first:?})")]
+    #[error("`{name}` is already defined in this file")]
     DuplicateSymbol {
         name: String,
         first: Span,
         second: Span,
     },
-    #[error("unresolved {kind} `{name}` at {span:?}")]
+    #[error("there is no {kind} `{name}`{hint}")]
     UnresolvedSymbol {
         kind: &'static str,
         name: String,
+        hint: String,
         span: Span,
     },
-    #[error("unguarded recursive part `{part}` at {span:?}")]
+    #[error("unguarded recursive part `{part}`")]
     UnguardedRecursion { part: String, span: Span },
-    #[error("non-decreasing recursive part `{part}` for parameter `{param}` at {span:?}")]
+    #[error("non-decreasing recursive part `{part}` for parameter `{param}`")]
     NonDecreasingRecursion {
         part: String,
         param: String,
         span: Span,
     },
-    #[error("unknown type `{name}` at {span:?}")]
+    #[error("unknown type `{name}`")]
     UnknownType { name: String, span: Span },
-    #[error("unknown unit `{unit}`: {detail} at {span:?}")]
+    #[error("unknown unit `{unit}`: {detail}")]
     UnknownUnit {
         unit: String,
         detail: String,
         span: Span,
     },
-    #[error("dimension mismatch for `{op}`: left has {lhs}, right has {rhs} at {span:?}")]
+    #[error("`{op}` needs two of the same kind: one side is {}, the other {}", say::dims(*lhs), say::dims(*rhs))]
     DimensionMismatch {
         op: &'static str,
         lhs: Dims,
         rhs: Dims,
         span: Span,
     },
-    #[error("type mismatch: expected {expected}, found {found} at {span:?}")]
+    #[error("type mismatch: expected {expected}, found {found}")]
     TypeMismatch {
         expected: String,
         found: String,
         span: Span,
     },
-    #[error("invalid port domain `{domain}` on port `{port}` at {span:?}")]
+    #[error("invalid port domain `{domain}` on port `{port}`")]
     InvalidPortDomain {
         port: String,
         domain: String,
         span: Span,
     },
-    #[error("invalid port direction `{direction}` on port `{port}` at {span:?}")]
+    #[error("invalid port direction `{direction}` on port `{port}`")]
     InvalidPortDirection {
         port: String,
         direction: String,
         span: Span,
     },
-    #[error("invalid port connection `{from}` -> `{to}`: {reason} at {span:?}")]
+    #[error("invalid port connection `{from}` -> `{to}`: {reason}")]
     InvalidPortConnection {
         from: String,
         to: String,
         reason: String,
         span: Span,
     },
-    #[error("invalid normative citation `{citation}`: {detail} at {span:?}")]
+    #[error("invalid normative citation `{citation}`: {detail}")]
     InvalidNormRef {
         citation: String,
         detail: String,
         span: Span,
     },
-    #[error("provenance error: {detail} at {span:?}")]
+    #[error("provenance error: {detail}")]
     Provenance { detail: String, span: Span },
     #[error("`{caller}` uses `{what}`, which needs `{wanted}`: {}", ways_out(.wanted, .layers))]
     MissingLayer {
@@ -87,6 +90,8 @@ pub enum CheckError {
         layers: Vec<String>,
         span: Span,
     },
+    #[error("{message}")]
+    Taught { message: String, span: Span },
     #[error("air encoding error: {detail}")]
     Air { detail: String },
 }
@@ -108,6 +113,7 @@ impl CheckError {
             | Self::InvalidPortConnection { span, .. }
             | Self::InvalidNormRef { span, .. }
             | Self::MissingLayer { span, .. }
+            | Self::Taught { span, .. }
             | Self::Provenance { span, .. } => Some(*span),
             Self::DuplicateSymbol { second, .. } => Some(*second),
             Self::Air { .. } => None,

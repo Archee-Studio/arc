@@ -1,77 +1,31 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use crate::syntax::{Expr, Param, Span, Stmt};
+use crate::syntax::{Expr, Span, Stmt};
 
 use crate::check::error::CheckError;
 use crate::check::hir::Ty;
 use crate::check::typeck::Checker;
 use crate::check::typeck::builtins::check_builtin_call;
+use crate::check::typeck::inputs::Given;
 use crate::check::typeck::join::check_descriptor_field;
 use crate::check::typeck::ops::{
-    bind_pattern, check_binding_type, check_bool_cond, check_dim_pair,
+    bind_pattern, check_bool_cond, check_dim_pair,
 };
-use crate::check::typeck::types::resolve_type_expr_with_params;
+
+fn givens<'e>(args: &'e [Expr], names: &'e [Option<String>], tys: Vec<Ty>) -> Vec<Given<'e>> {
+    args.iter()
+        .zip(tys)
+        .enumerate()
+        .map(|(at, (expr, ty))| Given {
+            name: names.get(at).and_then(Option::as_deref),
+            ty,
+            expr: Some(expr),
+            span: expr.span(),
+        })
+        .collect()
+}
 
 impl Checker<'_> {
-    fn check_fn_args(
-        &self,
-        target: (&str, &[Param]),
-        ftp: &BTreeSet<String>,
-        args: (&[Ty], &[Option<String>]),
-        op: &'static str,
-        span: Span,
-    ) -> Result<(), CheckError> {
-        let (arg_tys, arg_names) = args;
-        let (name, params) = target;
-        let mut bound = vec![false; params.len()];
-        let given = arg_tys.len();
-        for (idx, at) in arg_tys.iter().enumerate() {
-            let place = match arg_names.get(idx).and_then(Option::as_deref) {
-                Some(pname) => params.iter().position(|p| p.name == pname),
-                None => (idx < params.len()).then_some(idx),
-            };
-            let Some(place) = place else {
-                if let Some(Some(pname)) = arg_names.get(idx) {
-                    return Err(CheckError::TypeMismatch {
-                        expected: format!("known parameter of `{name}`"),
-                        found: format!("parameter `{pname}`"),
-                        span,
-                    });
-                }
-                return Err(CheckError::TypeMismatch {
-                    expected: format!("{} argument(s) for `{name}`", params.len()),
-                    found: format!("{given} argument(s)"),
-                    span,
-                });
-            };
-            let Some(p) = params.get(place) else {
-                continue;
-            };
-            if let Some(slot) = bound.get_mut(place) {
-                if *slot {
-                    return Err(CheckError::TypeMismatch {
-                        expected: format!("unique argument for parameter `{}`", p.name),
-                        found: format!("repeated argument for `{}`", p.name),
-                        span,
-                    });
-                }
-                *slot = true;
-            }
-            let pty = resolve_type_expr_with_params(&p.ty, self.table, ftp)?;
-            check_dim_pair(op, &pty, at, span)?;
-        }
-        for (p, is_bound) in params.iter().zip(bound.iter()) {
-            if !*is_bound && p.default.is_none() {
-                return Err(CheckError::TypeMismatch {
-                    expected: format!("argument for required parameter `{}` of `{name}`", p.name),
-                    found: format!("{given} argument(s)"),
-                    span,
-                });
-            }
-        }
-        Ok(())
-    }
-
     pub(crate) fn check_call(
         &mut self,
         file: &str,
@@ -83,12 +37,11 @@ impl Checker<'_> {
     ) -> Result<Ty, CheckError> {
         let (args, arg_names) = call_args;
         let declared = match callee {
-            Expr::Ident { name, .. } if !env.contains_key(name) => {
-                self.table.fns.get(name).map(|known| (name, known))
-            }
+            Expr::Ident { name, .. } if !env.contains_key(name) => self.takes(name),
             _ => None,
         };
-        let callee_ty = if declared.is_some() {
+        let named = matches!(callee, Expr::Ident { name, .. } if !env.contains_key(name));
+        let callee_ty = if named && (declared.is_some() || self.program.is_some()) {
             Ty::Unknown
         } else {
             self.check_expr(file, label, callee, env)?
@@ -110,27 +63,18 @@ impl Checker<'_> {
             }
             return Ok(*ret);
         }
-        if let Some((name, fn_ref)) = declared {
-            let ftp: BTreeSet<String> = fn_ref
-                .decl
-                .type_params
-                .iter()
-                .map(|tp| tp.name.clone())
-                .collect();
-            self.check_fn_args(
-                (name, &fn_ref.decl.params),
-                &ftp,
-                (&arg_tys, arg_names),
-                "call",
-                span,
-            )?;
-            if let Some(ref ret) = fn_ref.decl.ret_ty {
-                return resolve_type_expr_with_params(ret, self.table, &ftp);
-            }
-        } else if let Expr::Ident { name, .. } = callee {
+        if let Some(takes) = declared {
+            let given = givens(args, arg_names, arg_tys);
+            self.bind(&takes, &given, true, span)?;
+            return Ok(takes.gives);
+        }
+        if let Expr::Ident { name, .. } = callee {
             let expr_refs: Vec<Option<&Expr>> = args.iter().map(Some).collect();
             if let Some(ret) = check_builtin_call(name, &arg_tys, &expr_refs, span)? {
                 return Ok(ret);
+            }
+            if named && self.program.is_some() && self.unknown_call(name, env) {
+                return Err(self.no_such("function or part", name, env, span));
             }
             for (idx, aty) in arg_tys.iter().enumerate() {
                 if let Some(Some(aname)) = arg_names.get(idx) {
@@ -171,32 +115,15 @@ impl Checker<'_> {
                             Ok(Ty::Bool)
                         };
                     }
-                    if let Some(fn_ref) = self.table.fns.get(name) {
-                        let ftp: BTreeSet<String> = fn_ref
-                            .decl
-                            .type_params
-                            .iter()
-                            .map(|tp| tp.name.clone())
-                            .collect();
-                        let mut all_tys = Vec::with_capacity(args.len().saturating_add(1));
-                        let mut all_names = Vec::with_capacity(arg_names.len().saturating_add(1));
-                        all_tys.push(lhs_ty);
-                        all_names.push(None);
+                    if let Some(takes) = self.takes(name) {
+                        let mut tys = Vec::with_capacity(args.len());
                         for a in args {
-                            all_tys.push(self.check_expr(file, label, a, env)?);
+                            tys.push(self.check_expr(file, label, a, env)?);
                         }
-                        all_names.extend(arg_names.iter().cloned());
-                        self.check_fn_args(
-                            (name, &fn_ref.decl.params),
-                            &ftp,
-                            (&all_tys, &all_names),
-                            "|>",
-                            span,
-                        )?;
-                        if let Some(ref ret) = fn_ref.decl.ret_ty {
-                            return resolve_type_expr_with_params(ret, self.table, &ftp);
-                        }
-                        return Ok(Ty::Unknown);
+                        let mut given = vec![Given { name: None, ty: lhs_ty, expr: None, span }];
+                        given.extend(givens(args, arg_names, tys));
+                        self.bind(&takes, &given, true, span)?;
+                        return Ok(takes.gives);
                     }
                     let mut all_tys = Vec::with_capacity(args.len().saturating_add(1));
                     let mut all_exprs = Vec::with_capacity(args.len().saturating_add(1));
@@ -213,24 +140,10 @@ impl Checker<'_> {
                 self.check_expr(file, label, rhs, env)
             }
             Expr::Ident { name, .. } => {
-                if let Some(fn_ref) = self.table.fns.get(name) {
-                    let ftp: BTreeSet<String> = fn_ref
-                        .decl
-                        .type_params
-                        .iter()
-                        .map(|tp| tp.name.clone())
-                        .collect();
-                    self.check_fn_args(
-                        (name, &fn_ref.decl.params),
-                        &ftp,
-                        (&[lhs_ty], &[]),
-                        "|>",
-                        span,
-                    )?;
-                    if let Some(ref ret) = fn_ref.decl.ret_ty {
-                        return resolve_type_expr_with_params(ret, self.table, &ftp);
-                    }
-                    return Ok(Ty::Unknown);
+                if let Some(takes) = self.takes(name) {
+                    let given = [Given { name: None, ty: lhs_ty, expr: None, span }];
+                    self.bind(&takes, &given, true, span)?;
+                    return Ok(takes.gives);
                 }
                 if let Some(ret) = check_builtin_call(name, &[lhs_ty], &[None], span)? {
                     return Ok(ret);
@@ -270,7 +183,27 @@ impl Checker<'_> {
         Ok(())
     }
 
+    fn unknown_call(&self, name: &str, env: &BTreeMap<String, Ty>) -> bool {
+        const FLAT: [&str; 6] = ["motion", "pose", "material", "finish", "cut", "loft"];
+        !(FLAT.contains(&name) || self.is_known(name, env))
+    }
+
     pub(crate) fn check_stmt(
+        &mut self,
+        file: &str,
+        label: &str,
+        stmt: &Stmt,
+        env: &mut BTreeMap<String, Ty>,
+    ) -> Result<(), CheckError> {
+        let result = self.read_stmt(file, label, stmt, env);
+        if let (Err(_), Stmt::Let { name, pattern, .. }) = (&result, stmt) {
+            env.insert(name.clone(), Ty::Unknown);
+            pattern.iter().for_each(|one| bind_pattern(one, &Ty::Unknown, env));
+        }
+        self.keep(result)
+    }
+
+    fn read_stmt(
         &mut self,
         file: &str,
         label: &str,
@@ -290,14 +223,7 @@ impl Checker<'_> {
                     self.record_origin(file, name, o, env)?;
                 }
                 let vty = self.check_expr(file, name, value, env)?;
-                let bound_ty = check_binding_type(
-                    ty.as_ref(),
-                    vty,
-                    value,
-                    self.table,
-                    &self.type_params,
-                    *span,
-                )?;
+                let bound_ty = self.check_binding(ty.as_ref(), vty, value, *span)?;
                 if let Some(pat) = pattern {
                     bind_pattern(pat, &bound_ty, env);
                 }

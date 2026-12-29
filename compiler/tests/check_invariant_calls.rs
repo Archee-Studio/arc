@@ -88,12 +88,7 @@ pub part bad_rig() {
             "inv_alias_bad_unit",
             &[("rules.arcl", rules), ("main.arcl", bad_alias)]
         ),
-        CheckError::DimensionMismatch {
-            op: "call",
-            lhs: Dims::LENGTH,
-            rhs: Dims::FREQUENCY,
-            ..
-        }
+        CheckError::Taught { message, .. } if message.contains("is a length, such as `40 mm`; this is a frequency")
     ));
 }
 
@@ -109,12 +104,7 @@ fn rejects_wrong_units_return_type_and_arity_on_invariant_calls() {
     );
     assert!(matches!(
         check_err("inv_bad_unit", &[("main.arcl", &bad_unit)]),
-        CheckError::DimensionMismatch {
-            op: "call",
-            lhs: Dims::FREQUENCY,
-            rhs: Dims::LENGTH,
-            ..
-        }
+        CheckError::Taught { message, .. } if message.contains("`f_sig` of `nyquist_ok` is a frequency, such as `50 Hz`; this is a length")
     ));
 
     let bad_pipe_unit = format!(
@@ -122,12 +112,7 @@ fn rejects_wrong_units_return_type_and_arity_on_invariant_calls() {
     );
     assert!(matches!(
         check_err("inv_bad_pipe_unit", &[("main.arcl", &bad_pipe_unit)]),
-        CheckError::DimensionMismatch {
-            op: "|>",
-            lhs: Dims::FREQUENCY,
-            rhs: Dims::LENGTH,
-            ..
-        }
+        CheckError::Taught { message, .. } if message.contains("`f_sig` of `nyquist_ok` is a frequency, such as `50 Hz`; this is a length")
     ));
 
     let bad_fn_val_unit = format!(
@@ -156,7 +141,7 @@ fn rejects_wrong_units_return_type_and_arity_on_invariant_calls() {
     );
     assert!(matches!(
         check_err("inv_too_few", &[("main.arcl", &too_few)]),
-        CheckError::TypeMismatch { .. }
+        CheckError::Taught { message, .. } if message.contains("`nyquist_ok` needs `f_sample`")
     ));
 
     let too_many = format!(
@@ -164,7 +149,7 @@ fn rejects_wrong_units_return_type_and_arity_on_invariant_calls() {
     );
     assert!(matches!(
         check_err("inv_too_many", &[("main.arcl", &too_many)]),
-        CheckError::TypeMismatch { .. }
+        CheckError::Taught { message, .. } if message.contains("`nyquist_ok` is given 3 inputs")
     ));
 
     let unknown_named = format!(
@@ -172,7 +157,7 @@ fn rejects_wrong_units_return_type_and_arity_on_invariant_calls() {
     );
     assert!(matches!(
         check_err("inv_unknown_named", &[("main.arcl", &unknown_named)]),
-        CheckError::TypeMismatch { .. }
+        CheckError::Taught { message, .. } if message.contains("`nyquist_ok` has no `freq`")
     ));
 
     let repeated_named = format!(
@@ -180,6 +165,6 @@ fn rejects_wrong_units_return_type_and_arity_on_invariant_calls() {
     );
     assert!(matches!(
         check_err("inv_repeated_named", &[("main.arcl", &repeated_named)]),
-        CheckError::TypeMismatch { .. }
+        CheckError::Taught { message, .. } if message.contains("`nyquist_ok` is given `f_sig` twice")
     ));
 }

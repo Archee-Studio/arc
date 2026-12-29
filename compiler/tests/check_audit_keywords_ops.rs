@@ -245,7 +245,7 @@ pub part p() { let y = 5 kg |> need_len }
 "#;
     assert!(matches!(
         check_err("bad_pipe", bad_pipe),
-        CheckError::DimensionMismatch { op: "|>", .. }
+        CheckError::Taught { message, .. } if message == "`x` of `need_len` is a length, such as `40 mm`; this is a mass"
     ));
 
     let bad_for_var = r#"pub part p() {

@@ -38,23 +38,23 @@ pub layer iso_13849_1_2023: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn iso_13849_pfh_max(pl: IsoPerfLevel) -> IsoPfh require result >= 0.0000001 / h && result <= 0.0001 / h { match pl {
-    .PLa => 0.0001 / h
-    .PLb => 0.00001 / h
-    .PLc => 0.000003 / h
-    .PLd => 0.000001 / h
-    .PLe => 0.0000001 / h
+pub fn iso_13849_pfh_max(pl: IsoPerfLevel) -> IsoPfh require result >= 0.0000001 / (1 h) && result <= 0.0001 / (1 h) { match pl {
+    .PLa => 0.0001 / (1 h)
+    .PLb => 0.00001 / (1 h)
+    .PLc => 0.000003 / (1 h)
+    .PLd => 0.000001 / (1 h)
+    .PLe => 0.0000001 / (1 h)
 } }
 
-pub fn iso_13849_pfh_min(pl: IsoPerfLevel) -> IsoPfh require result >= 0.00000001 / h && result <= 0.00001 / h { match pl {
-    .PLa => 0.00001 / h
-    .PLb => 0.000003 / h
-    .PLc => 0.000001 / h
-    .PLd => 0.0000001 / h
-    .PLe => 0.00000001 / h
+pub fn iso_13849_pfh_min(pl: IsoPerfLevel) -> IsoPfh require result >= 0.00000001 / (1 h) && result <= 0.00001 / (1 h) { match pl {
+    .PLa => 0.00001 / (1 h)
+    .PLb => 0.000003 / (1 h)
+    .PLc => 0.000001 / (1 h)
+    .PLd => 0.0000001 / (1 h)
+    .PLe => 0.00000001 / (1 h)
 } }
 
-pub fn iso_13849_pl_satisfied(pfh: IsoPfh, required: IsoPerfLevel) -> Bool require pfh >= 0 / h, "non-negative failure probability per hour" { pfh < iso_13849_pfh_max(required) }
+pub fn iso_13849_pl_satisfied(pfh: IsoPfh, required: IsoPerfLevel) -> Bool require pfh >= 0 / (1 h), "non-negative failure probability per hour" { pfh < iso_13849_pfh_max(required) }
 
 pub fn iso_13849_mttfd_min_years(level: IsoMttfdLevel) -> Ratio require result >= 3 && result <= 30 { match level {
     .Low => 3

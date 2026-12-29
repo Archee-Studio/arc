@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
-use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, layer_gaps};
+use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, faults, layer_gaps};
 use arc_compiler::lint::{LintConfig, LintReport};
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
@@ -110,6 +110,31 @@ fn try_compile_with_siblings(
         .map(|unit| (unit, loaded.len()))
 }
 
+fn located(file: &str, source: &str, fault: &CheckError) -> String {
+    let code = if matches!(fault, CheckError::MissingLayer { .. }) { "LAYER" } else { "CHECK" };
+    let (line, col) = fault.span().map_or((1, 1), |span| span.line_col(source));
+    format!("{file}:{line}:{col}: error[{code}]: {fault}")
+}
+
+fn faults_of(fs: &dyn Fs, file: &str) -> Vec<CheckError> {
+    let read = |path: &str| read_source_with_embedded(fs, path);
+    let mut found = faults(file, &read, &arc_std::home);
+    found.extend(layer_gaps(file, &read));
+    found
+}
+
+pub(crate) fn compile_file(fs: &dyn Fs, pkg: &str, file: &str, source: &str) -> Result<CompiledUnit, DriveError> {
+    let refused = |found: &[CheckError]| {
+        let lines: Vec<String> = found.iter().map(|one| located(file, source, one)).collect();
+        DriveError::Refused(lines.join("\n"))
+    };
+    let found = faults_of(fs, file);
+    if !found.is_empty() {
+        return Err(refused(&found));
+    }
+    compile_unit(pkg, SemVer::new(0, 1, 0), &[(file, source)]).map_err(|err| refused(&[err]))
+}
+
 struct CheckState<'a> {
     global: &'a GlobalOpts,
     lint_cfg: LintConfig,
@@ -188,21 +213,26 @@ impl<'a> CheckState<'a> {
         }
     }
 
-    fn has_layer_gaps(&mut self, fs: &dyn Fs, file: &str, source: &str) -> bool {
-        let gaps = layer_gaps(file, &|path| read_source_with_embedded(fs, path));
-        for gap in &gaps {
-            let (line, col) = gap.span().map_or((1, 1), |span| span.line_col(source));
-            let _w = writeln!(&mut self.errs, "{file}:{line}:{col}: error[LAYER]: {gap}");
-            if self.global.format == OutputFormat::Json {
-                self.entries_json.push(format!(
-                    "{{\"file\":{},\"ok\":false,\"error\":{}}}",
-                    json_escape(file),
-                    json_escape(&gap.to_string())
-                ));
-            }
+    fn has_faults(&mut self, fs: &dyn Fs, file: &str, source: &str) -> bool {
+        let found = faults_of(fs, file);
+        for fault in &found {
+            self.report(file, source, fault);
         }
-        self.failed |= !gaps.is_empty();
-        !gaps.is_empty()
+        self.failed |= !found.is_empty();
+        !found.is_empty()
+    }
+
+    fn report(&mut self, file: &str, source: &str, fault: &CheckError) {
+        self.failed = true;
+        let _w = writeln!(&mut self.errs, "{}", located(file, source, fault));
+        if self.global.format == OutputFormat::Json {
+            let (line, col) = fault.span().map_or((1, 1), |span| span.line_col(source));
+            self.entries_json.push(format!(
+                "{{\"file\":{},\"ok\":false,\"line\":{line},\"col\":{col},\"error\":{}}}",
+                json_escape(file),
+                json_escape(&fault.to_string())
+            ));
+        }
     }
 
     fn check_package_group(
@@ -230,7 +260,7 @@ impl<'a> CheckState<'a> {
                     );
                 }
             }
-            let _ = self.has_layer_gaps(fs, file, &source);
+            let _ = parsed.errors.is_empty() && self.has_faults(fs, file, &source);
             loaded.push((file.clone(), source));
         }
         let (mut lint_errors, mut lint_warnings) = (0_usize, 0_usize);
@@ -420,7 +450,7 @@ pub fn cmd_check(
             }
             continue;
         }
-        if state.has_layer_gaps(fs, file, &source) {
+        if state.has_faults(fs, file, &source) {
             continue;
         }
         let pkg = pkg_name_from_path(file);
@@ -434,15 +464,7 @@ pub fn cmd_check(
                     state.record_unit(file, &pkg, &unit, &lint, sib_count);
                     continue;
                 }
-                state.failed = true;
-                let _w = writeln!(&mut state.errs, "{file}: error[CHECK]: {err}");
-                if global.format == OutputFormat::Json {
-                    state.entries_json.push(format!(
-                        "{{\"file\":{},\"ok\":false,\"error\":{}}}",
-                        json_escape(file),
-                        json_escape(&err.to_string())
-                    ));
-                }
+                state.report(file, &source, &err);
             }
         }
     }
