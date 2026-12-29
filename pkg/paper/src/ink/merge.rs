@@ -1,10 +1,12 @@
 use std::f64::consts::TAU;
 
 use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke, bows};
+use crate::ink::paper::Item;
 use crate::ink::weld::weld;
 
 const NEAR: f64 = 1e-3;
 const COVER: f64 = 0.03;
+const LEAST: f64 = 2.0;
 
 fn union(mut spans: Vec<(f64, f64)>, gap: f64) -> Vec<(f64, f64)> {
     spans.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -28,6 +30,65 @@ fn minus(spans: Vec<(f64, f64)>, taken: &[(f64, f64)]) -> Vec<(f64, f64)> {
             .collect();
     }
     left
+}
+
+fn laid(items: &[Item], own: usize, (a, b): (P2, P2)) -> Vec<(f64, f64)> {
+    let way = a.way(b);
+    let long = a.to(b);
+    let span = |(p, q): (P2, P2)| {
+        let local = |p: P2| {
+            let off = P2::new(p.x - a.x, p.y - a.y);
+            (off.dot(way), off.dot(way.left()).abs())
+        };
+        let ((from, up), (to, down)) = (local(p), local(q));
+        let (from, to) = (from.min(to), from.max(to));
+        (up < COVER && down < COVER && to > NEAR && from < long - NEAR).then_some((from, to))
+    };
+    let mut out = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        match item {
+            Item::Dim(dim) => out.extend(dim.lines().into_iter().filter_map(span)),
+            Item::Stroke(Stroke {
+                ink,
+                path: Path2::Line(p, q),
+            }) if index != own => {
+                let first = p.to(*q) > long + NEAR || (p.to(*q) > long - NEAR && index < own);
+                if *ink == Ink::Outline || (*ink == Ink::Center && first) {
+                    out.extend(span((*p, *q)));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+pub(crate) fn once(items: &mut Vec<Item>) {
+    let mut out = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        let Item::Stroke(Stroke {
+            ink: Ink::Center,
+            path: Path2::Line(a, b),
+        }) = item
+        else {
+            out.push(item.clone());
+            continue;
+        };
+        let taken = laid(items, index, (*a, *b));
+        if taken.is_empty() {
+            out.push(item.clone());
+            continue;
+        }
+        let way = a.way(*b);
+        let left = minus(vec![(0.0, a.to(*b))], &taken);
+        out.extend(left.into_iter().filter(|(from, to)| to - from > LEAST).map(|(from, to)| {
+            Item::Stroke(Stroke {
+                ink: Ink::Center,
+                path: Path2::Line(a.along(way, from), a.along(way, to)),
+            })
+        }));
+    }
+    *items = out;
 }
 
 struct Row {

@@ -126,6 +126,7 @@ pub(crate) fn drawn(
     }
     anchor(&mut items);
     open(&mut items);
+    crate::ink::merge::once(&mut items);
     clear::knockout(&mut items);
     let area = areas(&items);
     Cell {
