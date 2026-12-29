@@ -115,11 +115,7 @@ impl Shot<'_> {
     pub(crate) fn take(&self, plane: Option<Plane>) -> Made {
         let hidden = self.hidden && plane.is_none();
         let bores = self.bores && plane.is_none();
-        let Self { bodies, camera, .. } = *self;
-        let aligned = fastener::align_view(bodies, self.hexes, &camera);
-        let (bodies, hexes) = aligned
-            .as_ref()
-            .map_or((bodies, self.hexes), |(b, h)| (b.as_slice(), h.as_slice()));
+        let Self { bodies, hexes, camera, .. } = *self;
         let mut keep = kept(bodies, self.keep, plane);
         for (flag, exc) in keep.iter_mut().zip(self.excluded) {
             *flag |= *exc;
@@ -186,6 +182,7 @@ impl Shot<'_> {
             camera,
             plane,
         };
+        roll_sight.clear(self.rollings, &mut seen.strokes);
         seen.strokes.extend(roll_sight.seen(self.rollings));
         if plane.is_none() {
             let etched = etch::seen(self.etches, bodies, &camera);

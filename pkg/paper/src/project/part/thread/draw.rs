@@ -91,6 +91,12 @@ impl<'a> Look<'a> {
             _ if thread.hole => level,
             _ => level + thread.major + ABOVE,
         };
+        let flank = if thread.hole {
+            deep
+        } else {
+            let rise = thread.major.mul_add(thread.major, -(thread.minor * thread.minor));
+            level + rise.max(0.0).sqrt() + ABOVE
+        };
         let thin = if thread.hole {
             thread.major
         } else {
@@ -114,7 +120,7 @@ impl<'a> Look<'a> {
                 .copied()
                 .unwrap_or((*from, *to));
             let at = |x: f64, r: f64| pose.apply(V3::X * x) + across * r;
-            let mut line = |a: V3, b: V3, kind: Ink| {
+            let mut line = |a: V3, b: V3, kind: Ink, deep: f64| {
                 let curve = Curve::Line { a, b };
                 if hole {
                     let path = project(&curve, &self.camera, 0.0, 1.0);
@@ -128,14 +134,14 @@ impl<'a> Look<'a> {
             };
             for r in [thin, -thin] {
                 for (a, b) in free(root, &filled) {
-                    line(at(a, r), at(b, r), Ink::Thin);
+                    line(at(a, r), at(b, r), Ink::Thin, flank);
                 }
             }
             for x in [*from, *to] {
                 let rim = x < thread.mouth.0 + SAME || x > thread.mouth.1 - SAME;
                 if !rim && !filled.iter().any(|(a, b)| *a < x && x < *b) {
                     let end_ink = if thread.hole { Ink::Outline } else { Ink::Thin };
-                    line(at(x, -thread.major), at(x, thread.major), end_ink);
+                    line(at(x, -thread.major), at(x, thread.major), end_ink, deep);
                 }
             }
         }

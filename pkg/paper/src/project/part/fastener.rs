@@ -6,7 +6,6 @@ use std::f64::consts::TAU;
 use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, V3};
 
-pub(crate) use crate::project::part::fastener::crown::align_view;
 pub(crate) use crate::project::part::fastener::split::{Split, read as read_splits};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
@@ -29,7 +28,6 @@ pub(crate) struct Hex {
     pub(crate) corners: Vec<(f64, f64)>,
     pub(crate) both: bool,
     pub(crate) both_explicit: bool,
-    pub(crate) hinted: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -132,7 +130,6 @@ fn read_one(node: &Node, inherited: Inherited) -> Option<Hex> {
         corners,
         both,
         both_explicit: explicit_both.is_some(),
-        hinted,
     })
 }
 
@@ -248,9 +245,9 @@ impl Sight<'_> {
     ) {
         let center_3d = hex.pose.at + hex.pose.x * z_pos;
         let center = self.camera.flat(center_3d);
-        let r = hex.across * 0.485;
+        let r = hex.across * 0.5;
         let deep = self.camera.toward.dot(center_3d) + ABOVE;
-        self.emit_ring(Ink::Thin, center, r, deep, seen, out);
+        self.emit_ring(Ink::Outline, center, r, deep, seen, out);
     }
 
     fn turn_face(&self, leaf: &Leaf, axis: V3) -> Option<TurnFace> {
@@ -470,7 +467,7 @@ impl Sight<'_> {
                 } else {
                     (End::Start, 0.0)
                 };
-                if both || visible == free {
+                if both || Some(visible) == free {
                     self.face_circle(hex, face_z, &mut seen, &mut out);
                 }
                 self.collar_rings(hex, &mut seen, &mut out);
@@ -478,7 +475,7 @@ impl Sight<'_> {
                 if both {
                     self.side_chamfer(hex, End::Start, &mut out);
                     self.side_chamfer(hex, End::Finish, &mut out);
-                } else {
+                } else if let Some(free) = free {
                     self.side_chamfer(hex, free, &mut out);
                 }
             }

@@ -3,7 +3,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Pose, Shape, V3};
 
-pub(crate) use crate::ink::flat::{Ink, Path2, Stroke};
+pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 pub(crate) use crate::project::view::camera::Camera;
 pub(crate) use crate::project::view::sight::Plane;
 
@@ -11,22 +11,20 @@ const ABOVE: f64 = 0.02;
 const FLAT: f64 = 1e-3;
 const ON_AXIS: f64 = 1.0;
 
-const CENTER_EXT: f64 = 1.05;
-const CAGE_RATIO: f64 = 0.92;
+const CENTER_EXT: f64 = 1.25;
 const END_RATIO: f64 = 0.94;
+const RIM: f64 = 0.02;
 
 #[derive(Clone, Copy, Debug)]
 struct TaperBox {
     x_mid: f64,
     r_mid: f64,
     length: f64,
-    thick_l: f64,
-    thick_s: f64,
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Kind {
-    Ball(Option<f64>),
+    Ball,
     Taper(f64, Option<TaperBox>),
     Cylinder,
     Seal,
@@ -155,15 +153,13 @@ fn taper_box(node: &Node, slope: f64) -> Option<TaperBox> {
         x_mid: f64::midpoint(p_l.0, p_s.0),
         r_mid: f64::midpoint(p_l.1, p_s.1),
         length,
-        thick_l,
-        thick_s,
     })
 }
 
 fn read_one(node: &Node) -> Option<Rolling> {
     let text = node.hint("cad", "rolling").and_then(Value::text)?;
     let kind = match text {
-        "ball" => Kind::Ball(read_angle(node)),
+        "ball" => Kind::Ball,
         "taper" => {
             let slope = match node.hint("cad", "slope") {
                 Some(_) => read_angle(node)?,
@@ -293,122 +289,33 @@ impl Sight<'_> {
                 continue;
             }
             match roll.kind {
-                Kind::Ball(slope) => {
+                Kind::Ball => {
                     let ext = half_x.min(half_r) * 1.35;
-                    let a0 = self.camera.flat(c - axis * ext);
-                    let a1 = self.camera.flat(c + axis * ext);
-                    let r0 = self.camera.flat(c - rad * ext);
-                    let r1 = self.camera.flat(c + rad * ext);
-                    out.push(Stroke {
-                        ink: Ink::Center,
-                        path: Path2::Line(a0, a1),
-                    });
-                    out.push(Stroke {
-                        ink: Ink::Center,
-                        path: Path2::Line(r0, r1),
-                    });
-                    if let Some(angle) = slope {
-                        let contact_dir = (rad * (sign * angle.cos()) + axis * angle.sin()).unit();
-                        let contact_ext = half_x.min(half_r) * 1.32;
-                        let k0 = self.camera.flat(c - contact_dir * contact_ext);
-                        let k1 = self.camera.flat(c + contact_dir * contact_ext);
+                    for way in [axis, rad] {
                         out.push(Stroke {
-                            ink: Ink::Thin,
-                            path: Path2::Line(k0, k1),
+                            ink: Ink::Center,
+                            path: Path2::Line(self.camera.flat(c - way * ext), self.camera.flat(c + way * ext)),
                         });
                     }
                 }
                 Kind::Taper(slope, shape) => {
                     let (sin_s, cos_s) = slope.sin_cos();
-                    let cos_safe = cos_s.max(0.2);
                     let dir = (axis * cos_s - rad * (sign * sin_s)).unit();
-                    let perp = (rad * (sign * cos_s) + axis * sin_s).unit();
-                    if let Some(tbox) = shape {
-                        let rc = roll.pose.at + axis * tbox.x_mid + rad * (sign * tbox.r_mid);
-                        let half_l = tbox.length * 0.5;
-                        let span = half_l * CENTER_EXT;
-                        let p0 = self.camera.flat(rc - dir * span);
-                        let p1 = self.camera.flat(rc + dir * span);
-                        out.push(Stroke {
-                            ink: Ink::Center,
-                            path: Path2::Line(p0, p1),
-                        });
-                        let half_w = 0.5 * CAGE_RATIO;
-                        let cage_l = tbox.thick_l * half_w;
-                        let cage_s = tbox.thick_s * half_w;
-                        let w_far = 0.5 * (1.0 + END_RATIO);
-                        let w_near = 0.5 * (1.0 - END_RATIO);
-                        let cage_0 = cage_l * w_far + cage_s * w_near;
-                        let cage_1 = cage_l * w_near + cage_s * w_far;
-                        let s_end = half_l * END_RATIO;
-                        for side_sign in [-1.0, 1.0] {
-                            let c0 = self
-                                .camera
-                                .flat(rc - dir * s_end + perp * (side_sign * cage_0));
-                            let c1 = self
-                                .camera
-                                .flat(rc + dir * s_end + perp * (side_sign * cage_1));
-                            out.push(Stroke {
-                                ink: Ink::Thin,
-                                path: Path2::Line(c0, c1),
-                            });
-                        }
-                    } else {
-                        let raw = span_r - len_x * slope.tan();
-                        let cos_2s = (2.0 * slope).cos();
-                        let thick = if raw > 0.0 && cos_2s > 0.1 {
-                            (raw * cos_s / cos_2s).min(span_r * 0.85)
-                        } else {
-                            span_r * 0.32 * cos_s
-                        };
-                        let cage = (thick * 0.5) * CAGE_RATIO;
-                        let max_x = half_x * END_RATIO;
-                        let max_r = half_r * END_RATIO;
-                        let limit_x = (max_x - cage * sin_s).max(0.0) / cos_safe;
-                        let limit_r = if sin_s > 1e-4 {
-                            (max_r - cage * cos_s).max(0.0) / sin_s
-                        } else {
-                            limit_x
-                        };
-                        let half_len = limit_x.min(limit_r).max(0.0);
-                        let span = half_len * CENTER_EXT;
-                        let p0 = self.camera.flat(c - dir * span);
-                        let p1 = self.camera.flat(c + dir * span);
-                        out.push(Stroke {
-                            ink: Ink::Center,
-                            path: Path2::Line(p0, p1),
-                        });
-                        let c0_lo = self.camera.flat(c - dir * half_len - perp * cage);
-                        let c1_lo = self.camera.flat(c + dir * half_len - perp * cage);
-                        let c1_hi = self.camera.flat(c + dir * half_len + perp * cage);
-                        let c0_hi = self.camera.flat(c - dir * half_len + perp * cage);
-                        for (a, b) in [
-                            (c0_lo, c1_lo),
-                            (c1_lo, c1_hi),
-                            (c1_hi, c0_hi),
-                            (c0_hi, c0_lo),
-                        ] {
-                            out.push(Stroke {
-                                ink: Ink::Thin,
-                                path: Path2::Line(a, b),
-                            });
-                        }
-                    }
+                    let (middle, half) = shape.map_or_else(
+                        || (c, (half_x * END_RATIO / cos_s.max(0.2)).min(half_r / sin_s.max(0.05))),
+                        |own| (roll.pose.at + axis * own.x_mid + rad * (sign * own.r_mid), own.length * 0.5),
+                    );
+                    let span = dir * (half * CENTER_EXT);
+                    out.push(Stroke {
+                        ink: Ink::Center,
+                        path: Path2::Line(self.camera.flat(middle - span), self.camera.flat(middle + span)),
+                    });
                 }
                 Kind::Cylinder => {
-                    let ax = half_x * 1.28;
-                    let rx = half_r * 1.25;
-                    let a0 = self.camera.flat(c - axis * ax);
-                    let a1 = self.camera.flat(c + axis * ax);
-                    let r0 = self.camera.flat(c - rad * rx);
-                    let r1 = self.camera.flat(c + rad * rx);
+                    let span = axis * (half_x * 1.28);
                     out.push(Stroke {
                         ink: Ink::Center,
-                        path: Path2::Line(a0, a1),
-                    });
-                    out.push(Stroke {
-                        ink: Ink::Center,
-                        path: Path2::Line(r0, r1),
+                        path: Path2::Line(self.camera.flat(c - span), self.camera.flat(c + span)),
                     });
                 }
                 Kind::Seal => {
@@ -423,7 +330,7 @@ impl Sight<'_> {
                     let spring_r = half_x.min(half_r) * 0.18;
                     let spring_c = self.camera.flat(c - rad * (sign * half_r * 0.52));
                     let gap = spring_r * 1.15;
-                    let push_clipped = |a: crate::ink::flat::P2, b: crate::ink::flat::P2, out: &mut Vec<Stroke>| {
+                    let push_clipped = |a: P2, b: P2, out: &mut Vec<Stroke>| {
                         let dx = b.x - a.x;
                         let dy = b.y - a.y;
                         let len_sq = dx.mul_add(dx, dy * dy);
@@ -471,6 +378,35 @@ impl Sight<'_> {
                     });
                 }
             }
+        }
+    }
+
+    pub(crate) fn clear(&self, rollings: &[Rolling], strokes: &mut Vec<Stroke>) {
+        let toward = self.camera.toward;
+        for roll in rollings.iter().filter(|roll| matches!(roll.kind, Kind::Ball)) {
+            let axis = roll.pose.x;
+            let side = toward.cross(axis);
+            if self.plane.is_none() || axis.dot(toward).abs() > FLAT || side.size() < 1e-6 {
+                continue;
+            }
+            let flat = |way: V3| {
+                let (from, to) = (self.camera.flat(roll.pose.at), self.camera.flat(roll.pose.at + way));
+                (from, from.way(to))
+            };
+            let ((from, along), (_, out)) = (flat(axis), flat(side.unit()));
+            let middle = f64::midpoint(roll.radii.0, roll.radii.1);
+            strokes.retain(|stroke| {
+                let Path2::Line(a, b) = stroke.path else {
+                    return true;
+                };
+                let edge = |p: P2| {
+                    let rel = P2::new(p.x - from.x, p.y - from.y);
+                    let x = rel.dot(along);
+                    ((x - roll.ends.0).abs() < RIM || (x - roll.ends.1).abs() < RIM)
+                        && rel.dot(out).abs() < middle + RIM
+                };
+                stroke.ink != Ink::Outline || !(edge(a) && edge(b))
+            });
         }
     }
 

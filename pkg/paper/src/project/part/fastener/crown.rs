@@ -1,6 +1,6 @@
-use std::f64::consts::{FRAC_PI_3, FRAC_PI_6, PI, TAU};
+use std::f64::consts::{PI, TAU};
 
-use arc_kernel::solid::{Body, Leaf, Pose, Shape};
+use arc_kernel::solid::{Body, Shape, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 use crate::project::part::fastener::{End, FLAT, Hex, Sight};
@@ -58,90 +58,6 @@ pub(crate) fn arc(center: P2, radius: f64, start: P2, end: P2) -> Option<Path2> 
     })
 }
 
-fn coaxial_body(body: &Body, hex: &Hex, leaf_idx: usize) -> bool {
-    let axis = hex.pose.x.unit();
-    body.leaves.iter().enumerate().all(|(idx, leaf)| {
-        if idx == leaf_idx {
-            return true;
-        }
-        let Shape::Turn { sweep, .. } = leaf.shape else {
-            return false;
-        };
-        if sweep < TAU - 1e-3 {
-            return false;
-        }
-        if leaf.pose.x.unit().dot(axis).abs() < 1.0 - EDGE_TOL {
-            return false;
-        }
-        let delta = leaf.pose.at - hex.pose.at;
-        (delta - axis * delta.dot(axis)).size() < 0.05
-    })
-}
-
-fn three_face_pose(hex: &Hex, camera: &Camera) -> Option<Pose> {
-    if hex.corners.len() != 6 || hex.pose.x.dot(camera.toward).abs() >= FLAT {
-        return None;
-    }
-    let axis = hex.pose.x.unit();
-    let side = camera.toward.cross(axis);
-    let side_len = side.size();
-    if side_len < 1e-6 {
-        return None;
-    }
-    let side = side * (1.0 / side_len);
-    let &(u0, v0) = hex.corners.first()?;
-    let w0 = hex.pose.y * u0 + hex.pose.z * v0;
-    let alpha = camera.toward.dot(w0).atan2(side.dot(w0));
-    let rem = (alpha + FRAC_PI_6).rem_euclid(FRAC_PI_3) - FRAC_PI_6;
-    if rem.abs() <= EDGE_TOL {
-        return None;
-    }
-    let (s, c) = (-rem).sin_cos();
-    let new_y = hex.pose.y * c + axis.cross(hex.pose.y) * s;
-    Some(Pose::new(hex.pose.at, hex.pose.x, new_y))
-}
-
-pub(crate) fn align_view(
-    bodies: &[Body],
-    hexes: &[Hex],
-    camera: &Camera,
-) -> Option<(Vec<Body>, Vec<Hex>)> {
-    let mut updates: Vec<(usize, usize, usize, Pose)> = Vec::new();
-    for (hi, hex) in hexes.iter().enumerate() {
-        if !hex.hinted && !double_ended(bodies, hex) && bodies.len() <= 1 {
-            continue;
-        }
-        let Some(rotated) = three_face_pose(hex, camera) else {
-            continue;
-        };
-        let found = bodies.iter().enumerate().find_map(|(bi, body)| {
-            let li = body.leaves.iter().position(|leaf| {
-                !leaf.cut && leaf.path == hex.path && (leaf.pose.at - hex.pose.at).size() < EDGE_TOL
-            })?;
-            coaxial_body(body, hex, li).then_some((bi, li))
-        });
-        if let Some((bi, li)) = found {
-            updates.push((hi, bi, li, rotated));
-        }
-    }
-    if updates.is_empty() {
-        return None;
-    }
-    let mut next_bodies = bodies.to_vec();
-    let mut next_hexes = hexes.to_vec();
-    for (hi, bi, li, rotated) in updates {
-        if let Some(hex) = next_hexes.get_mut(hi) {
-            hex.pose = rotated;
-        }
-        if let Some(body) = next_bodies.get_mut(bi)
-            && let Some(leaf) = body.leaves.get_mut(li)
-        {
-            *leaf = Leaf::new(leaf.path.clone(), leaf.shape.clone(), rotated).like(leaf);
-        }
-    }
-    Some((next_bodies, next_hexes))
-}
-
 fn owner_leaf<'a>(bodies: &'a [Body], hex: &Hex) -> Option<(&'a Body, usize)> {
     bodies.iter().find_map(|body| {
         body.leaves
@@ -183,8 +99,8 @@ pub(crate) fn double_ended(bodies: &[Body], hex: &Hex) -> bool {
             continue;
         }
         let (low, high) = outline.bounds();
-        let a = (leaf.pose.apply(arc_kernel::solid::V3::X * low.0) - hex.pose.at).dot(axis);
-        let b = (leaf.pose.apply(arc_kernel::solid::V3::X * high.0) - hex.pose.at).dot(axis);
+        let a = (leaf.pose.apply(V3::X * low.0) - hex.pose.at).dot(axis);
+        let b = (leaf.pose.apply(V3::X * high.0) - hex.pose.at).dot(axis);
         if a.min(b) <= FREE_END_TOL && a.max(b) >= hex.length - FREE_END_TOL {
             through_bore = true;
         }
@@ -192,9 +108,9 @@ pub(crate) fn double_ended(bodies: &[Body], hex: &Hex) -> bool {
     through_bore
 }
 
-pub(crate) fn free_end(bodies: &[Body], hex: &Hex) -> End {
+pub(crate) fn free_end(bodies: &[Body], hex: &Hex) -> Option<End> {
     let Some((owner, hex_idx)) = owner_leaf(bodies, hex) else {
-        return End::Start;
+        return Some(End::Start);
     };
     let axis = hex.pose.x.unit();
     let uy = hex.pose.y.unit();
@@ -213,7 +129,7 @@ pub(crate) fn free_end(bodies: &[Body], hex: &Hex) -> End {
         for x in [bounds.low.x, bounds.high.x] {
             for y in [bounds.low.y, bounds.high.y] {
                 for z in [bounds.low.z, bounds.high.z] {
-                    let rel = leaf.pose.apply(arc_kernel::solid::V3::new(x, y, z)) - hex.pose.at;
+                    let rel = leaf.pose.apply(V3::new(x, y, z)) - hex.pose.at;
                     let lx = rel.dot(axis);
                     let ly = rel.dot(uy);
                     let lz = rel.dot(uz);
@@ -240,10 +156,10 @@ pub(crate) fn free_end(bodies: &[Body], hex: &Hex) -> End {
             touches_finish = true;
         }
     }
-    if touches_start && !touches_finish {
-        End::Finish
-    } else {
-        End::Start
+    match (touches_start, touches_finish) {
+        (true, true) => None,
+        (true, false) => Some(End::Finish),
+        _ => Some(End::Start),
     }
 }
 
@@ -255,12 +171,12 @@ pub(crate) fn cleared(sight: &Sight<'_>, hex: &Hex) -> bool {
     let Some(plane) = sight.plane else {
         return false;
     };
-    let all_ahead = hex.corners.iter().all(|(u, v)| {
+    let ahead = |p: V3| plane.toward.dot(p - plane.at) > EDGE_TOL;
+    let touched = hex.corners.iter().any(|(u, v)| {
         let base = hex.pose.at + hex.pose.y * *u + hex.pose.z * *v;
-        plane.toward.dot(base - plane.at) > -1e-6
-            && plane.toward.dot(base + hex.pose.x * hex.length - plane.at) > -1e-6
+        ahead(base) || ahead(base + hex.pose.x * hex.length)
     });
-    if !all_ahead {
+    if !touched {
         return false;
     }
     !sight.bodies.iter().zip(sight.keep).any(|(b, keep)| {
@@ -396,10 +312,10 @@ pub(crate) fn apply(sight: &Sight<'_>, hexes: &[Hex], strokes: &mut Vec<Stroke>,
                     base_traces,
                     &mut dropped,
                 );
-            } else {
+            } else if let Some(free) = free_end(sight.bodies, hex) {
                 trim_end(
                     hex,
-                    free_end(sight.bodies, hex),
+                    free,
                     &sight.camera,
                     owner,
                     base_strokes,
