@@ -91,6 +91,7 @@ fn page(model: &Model, sheet: &Value, row: &Value, at: (usize, usize)) -> Result
         root,
         overlaps: Vec::new(),
         shared: Vec::new(),
+        order: Vec::new(),
     };
     let solids = design.bodies()?;
     if solids.is_empty() {

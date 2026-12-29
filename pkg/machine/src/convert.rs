@@ -3,9 +3,8 @@ use std::collections::BTreeMap;
 use arc_compiler::eval::{EvaluatedJoin, EvaluatedPart, PLACE_OPTIONS, Value as EvalValue};
 use arc_kernel::solid::Pose;
 
-use super::model::{Fact, Node, Seat};
+use super::model::{Fact, Join, Node, Seat};
 use super::own;
-use super::place::RawJoin;
 use super::tooth::{Lean, involute};
 use super::unit::DIM_STEP;
 use super::value::{Quantity, Value};
@@ -284,7 +283,9 @@ fn convert_shape_node(
         } else {
             convert_value(value, solved, &path)?
         };
-        facts.push(Fact::new(key.clone(), converted, true, false));
+        let mut fact = Fact::new(key.clone(), converted, true, false);
+        fact.per = part.per.get(key).cloned();
+        facts.push(fact);
     }
     own::tolerate(&mut facts, bands);
     own::read(&mut facts, true);
@@ -317,6 +318,8 @@ fn convert_shape_node(
         topo_id: Some(part.topo_id),
         paper: None,
         gone: Vec::new(),
+        per: part.per.get("").cloned(),
+        joins: Vec::new(),
         nodes: Vec::new(),
     })
 }
@@ -396,7 +399,9 @@ fn convert_part_node(
         } else {
             convert_value(value, solved, &path)?
         };
-        facts.push(Fact::new(field_name.clone(), converted, is_input, false));
+        let mut fact = Fact::new(field_name.clone(), converted, is_input, false);
+        fact.per = part.per.get(field_name).cloned();
+        facts.push(fact);
     }
     own::read(&mut facts, false);
     if !part.joins.is_empty() {
@@ -431,6 +436,8 @@ fn convert_part_node(
         topo_id: Some(part.topo_id),
         paper,
         gone: Vec::new(),
+        per: part.per.get("").cloned(),
+        joins: Vec::new(),
         nodes,
     })
 }
@@ -459,7 +466,7 @@ fn convert_place_value(value: &EvalValue) -> Value {
 
 pub(crate) fn convert_joins(
     joins: &JoinsMap,
-) -> Result<BTreeMap<String, Vec<RawJoin>>, MachineError> {
+) -> Result<BTreeMap<String, Vec<Join>>, MachineError> {
     let mut out = BTreeMap::new();
     for (path, items) in joins {
         let mut converted = Vec::with_capacity(items.len());
@@ -475,7 +482,7 @@ pub(crate) fn convert_joins(
             }
             if join.kind != arc_compiler::syntax::JoinKind::Chain && join.targets.len() > 1 {
                 for target in &join.targets {
-                    converted.push(RawJoin {
+                    converted.push(Join {
                         kind: join.kind,
                         targets: vec![target.clone()],
                         hosts: join.hosts.clone(),
@@ -483,7 +490,7 @@ pub(crate) fn convert_joins(
                     });
                 }
             } else {
-                converted.push(RawJoin {
+                converted.push(Join {
                     kind: join.kind,
                     targets: join.targets.clone(),
                     hosts: join.hosts.clone(),

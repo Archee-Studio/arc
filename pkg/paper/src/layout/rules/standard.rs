@@ -205,12 +205,7 @@ pub(crate) fn ruled(design: &Design, wrong: &mut Vec<String>) -> Design {
     let mut out = design.clone();
     match out.root.facts.iter_mut().find(|fact| fact.name == "cad") {
         Some(fact) => fact.value = all,
-        None => out.root.facts.push(Fact {
-            name: "cad".to_owned(),
-            value: all,
-            input: false,
-            hidden: true,
-        }),
+        None => out.root.facts.push(Fact::new("cad".to_owned(), all, false, true)),
     }
     Figure::of(&out.root).write(&mut out.root);
     tongue.marks(&mut out.root);

@@ -14,6 +14,8 @@ pub enum MachineError {
     Syntax(String),
     #[error("{0}")]
     Design(String),
+    #[error("this .air does not hold a machine arc can read: {0}")]
+    Air(String),
     #[error("`{0}` has no solid")]
     Empty(String),
 }

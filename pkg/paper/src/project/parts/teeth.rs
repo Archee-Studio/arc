@@ -5,7 +5,6 @@ use arc_kernel::solid::{Body, Leaf, Shape, V3};
 
 pub use self::bevel::BevelToothHint;
 pub(super) use self::bevel::extract_bevel_teeth;
-use super::own_text;
 
 pub(super) const EPS: f64 = 1e-6;
 pub(super) const MIN_TEETH: u32 = 4;
@@ -360,7 +359,7 @@ fn extract_worm_hint(node: &Node, worm_node: &Node, body: &Body) -> Option<GearT
         .and_then(angle_rad)
         .or_else(|| angle_fact(node, &["lead", "lead_angle"]))
         .unwrap_or(0.0);
-    let code = own_text(node, "code").or_else(|| own_text(worm_node, "code"));
+    let code = node.own_text("code").or_else(|| worm_node.own_text("code"));
     let module_mm = length_fact(worm_node, &["module", "m"])
         .or_else(|| length_fact(node, &["module", "m"]))
         .or_else(|| code.and_then(|c| parse_code_number(c, 'm')))

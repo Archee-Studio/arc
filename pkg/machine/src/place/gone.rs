@@ -3,24 +3,24 @@ use std::collections::{HashMap, HashSet};
 use crate::value::Value;
 
 use super::Placer;
-use super::types::{Found, RawJoin, Wrong, join_option};
+use super::types::{Found, Join, Wrong, join_option};
 
 fn named(raw: &str) -> Option<&str> {
     raw.split('.').next().filter(|name| !name.is_empty())
 }
 
-fn names(join: &RawJoin) -> impl Iterator<Item = &str> {
+fn names(join: &Join) -> impl Iterator<Item = &str> {
     join.targets
         .iter()
         .chain(&join.hosts)
         .filter_map(|raw| named(raw))
 }
 
-pub(super) fn touches(join: &RawJoin, gone: &HashSet<String>) -> bool {
+pub(super) fn touches(join: &Join, gone: &HashSet<String>) -> bool {
     !gone.is_empty() && names(join).any(|name| gone.contains(name))
 }
 
-fn closure<'a>(joins: &'a [RawJoin], mut pending: Vec<&'a str>) -> HashSet<String> {
+fn closure<'a>(joins: &'a [Join], mut pending: Vec<&'a str>) -> HashSet<String> {
     let mut gone = HashSet::new();
     if pending.is_empty() {
         return gone;
@@ -50,7 +50,7 @@ fn closure<'a>(joins: &'a [RawJoin], mut pending: Vec<&'a str>) -> HashSet<Strin
 }
 
 impl Placer<'_> {
-    pub(super) fn join_active(&self, join: &RawJoin) -> Found<bool> {
+    pub(super) fn join_active(&self, join: &Join) -> Found<bool> {
         let Some(val) = join_option(join, "when") else {
             return Ok(true);
         };

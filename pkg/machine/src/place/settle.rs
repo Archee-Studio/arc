@@ -17,6 +17,30 @@ fn short_host(raw: &str) -> &str {
 }
 
 impl Placed {
+    fn stood(&mut self, child: usize, hosts: impl IntoIterator<Item = usize>) {
+        if self.order.iter().any(|(known, _)| *known == child) {
+            return;
+        }
+        let mut on: Vec<usize> = Vec::new();
+        for host in hosts {
+            if host != child && !on.contains(&host) {
+                on.push(host);
+            }
+        }
+        self.order.push((child, on));
+    }
+
+    fn stand_free(&mut self, blends: bool) {
+        for index in 0..self.children.len() {
+            let ready = self.children.get(index).is_some_and(|child| {
+                !child.poses.is_empty() && (blends || !self.shaped.contains(&index))
+            });
+            if ready {
+                self.stood(index, []);
+            }
+        }
+    }
+
     pub(super) fn push_meets(&mut self, mover: &str, meets: &[String]) {
         match meets {
             [] => {}
@@ -61,6 +85,7 @@ impl Placer<'_> {
                 "leave one thing without a join; the others are placed on it",
             ));
         }
+        placed.stand_free(false);
         let mut queue = Schedule::new(placed, &links);
         let stands = std::mem::take(&mut placed.stands);
         let mut placed_by: Vec<Option<String>> = vec![None; placed.children.len()];
@@ -74,6 +99,8 @@ impl Placer<'_> {
                 {
                     *slot = stand.hosts.first().map(|h| h.name.clone());
                 }
+                let bases = stand.hosts.iter().chain(&stand.from);
+                placed.stood(stand.mover.child, bases.map(|base| base.spot.child));
                 queue.placed(stand.mover.child);
                 continue;
             }
@@ -102,6 +129,7 @@ impl Placer<'_> {
                 if let Some(child) = placed.children.get_mut(link.host) {
                     child.poses = reversed;
                     queue.placed(link.host);
+                    placed.stood(link.host, [link.mover]);
                 }
                 if let Some(child) = placed.children.get_mut(link.mover) {
                     child.shifts.extend(moved(link.shifts, &found));
@@ -156,6 +184,9 @@ impl Placer<'_> {
                 child.poses = poses;
                 child.shifts.extend(moved(link.shifts, &host));
             }
+            if placed_any {
+                placed.stood(link.mover, [link.host]);
+            }
             if placed_any
                 && let Some(slot) = placed_by.get_mut(link.mover)
                 && slot.is_none()
@@ -168,6 +199,7 @@ impl Placer<'_> {
                 });
             }
         }
+        placed.stand_free(true);
         let first = placed.children.first().map(|child| child.name.clone());
         let mut waiting = placed
             .children

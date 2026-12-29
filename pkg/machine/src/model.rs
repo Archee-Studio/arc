@@ -1,10 +1,11 @@
 mod body;
 
+use std::collections::BTreeMap;
+
+use arc_compiler::syntax::JoinKind;
 use arc_kernel::geom::TopoId;
 use arc_kernel::solid::{Body, Box3, FeatureKind, Pose, Shape, Trim, V3};
-use serde::{Deserialize, Deserializer, Serialize};
 
-use super::text::intern;
 use crate::error::MachineError;
 use super::value::{Quantity, Value};
 
@@ -20,7 +21,7 @@ pub struct Shift {
     pub middle: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Even {
     pub from: V3,
     pub to: V3,
@@ -36,43 +37,13 @@ pub struct Moved {
     pub bodies: Vec<Body>,
 }
 
-#[derive(Deserialize)]
-struct ShiftWire {
-    name: String,
-    size: Quantity,
-    from: V3,
-    to: V3,
-    stated: bool,
-    middle: bool,
-}
-
-impl<'de> Deserialize<'de> for Shift {
-    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        let moved = ShiftWire::deserialize(from)?;
-        Ok(Self {
-            name: intern(moved.name),
-            size: moved.size,
-            from: moved.from,
-            to: moved.to,
-            stated: moved.stated,
-            middle: moved.middle,
-        })
-    }
-}
-
-impl Serialize for Shift {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let size = Value::Number(self.size.clone());
-        serializer.collect_map([(self.name, size)])
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Fact {
     pub name: String,
     pub value: Value,
     pub input: bool,
     pub hidden: bool,
+    pub per: Option<String>,
 }
 
 impl Fact {
@@ -83,11 +54,12 @@ impl Fact {
             value,
             input,
             hidden,
+            per: None,
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Piece {
     pub shape: Shape,
     pub pose: Pose,
@@ -95,17 +67,31 @@ pub struct Piece {
     pub trims: Vec<Trim>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Round {
     pub size: f64,
     pub pieces: Vec<Piece>,
     pub kind: FeatureKind,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seat {
     pub hosts: Vec<String>,
     pub lifted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Join {
+    pub kind: JoinKind,
+    pub targets: Vec<String>,
+    pub hosts: Vec<String>,
+    pub options: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub path: String,
+    pub on: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -132,6 +118,8 @@ pub struct Node {
     pub topo_id: Option<TopoId>,
     pub paper: Option<Value>,
     pub gone: Vec<String>,
+    pub per: Option<String>,
+    pub joins: Vec<Join>,
     pub nodes: Vec<Self>,
 }
 
@@ -140,6 +128,7 @@ pub struct Design {
     pub root: Node,
     pub overlaps: Vec<(String, String)>,
     pub shared: Vec<Vec<String>>,
+    pub order: Vec<Step>,
 }
 
 pub type Fields = Vec<(String, Value)>;
@@ -166,11 +155,23 @@ impl Design {
             root,
             overlaps: self.overlaps.clone(),
             shared: self.shared.clone(),
+            order: self.order.clone(),
         })
     }
 }
 
 impl Node {
+    #[must_use]
+    pub fn own_text(&self, name: &str) -> Option<&str> {
+        let text = self.fact(name).and_then(Value::text).map(str::trim);
+        text.filter(|text| !text.is_empty())
+    }
+
+    #[must_use]
+    pub fn stated(&self, path: &str, name: &str) -> Option<String> {
+        self.inherited(path, |node| node.own_text(name).map(str::to_owned))
+    }
+
     #[must_use]
     pub fn fact(&self, name: &str) -> Option<&Value> {
         self.facts
@@ -208,6 +209,8 @@ impl Node {
             topo_id: None,
             paper: None,
             gone: Vec::new(),
+            per: None,
+            joins: Vec::new(),
             nodes: Vec::new(),
         }
     }
@@ -227,6 +230,22 @@ impl Node {
             .iter()
             .find(|node| node.name == first)
             .and_then(|node| node.find(rest))
+    }
+
+    pub fn inherited<T>(&self, path: &str, own: impl Fn(&Self) -> Option<T>) -> Option<T> {
+        let rest = path.strip_prefix(self.path.as_str())?;
+        if !rest.is_empty() && !rest.starts_with(['.', '#']) {
+            return None;
+        }
+        let mut node = self;
+        let mut found = own(self);
+        let names = rest.split('#').next()?.split('.');
+        for name in names.filter(|name| !name.is_empty()) {
+            let Some(next) = node.find(name) else { break };
+            node = next;
+            found = own(node).or(found);
+        }
+        found
     }
 
     pub fn walk(&self) -> Box<dyn Iterator<Item = &Self> + '_> {

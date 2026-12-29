@@ -4,16 +4,18 @@ mod fit;
 mod kind;
 mod model;
 mod own;
+mod part;
 mod place;
 mod root;
 mod text;
 mod tooth;
 mod unit;
 mod value;
+mod wire;
 
 use std::collections::BTreeMap;
 
-use arc_compiler::air::{AirPacket, SolvedPhase};
+use arc_compiler::air::{AirPacket, SectionKind, SolvedPhase, read_section};
 use arc_kernel::solid::Body;
 use arc_kernel::units::Quantity as Solved;
 
@@ -21,17 +23,34 @@ pub use convert::plain_part;
 pub use error::MachineError;
 pub use fit::limits_um;
 pub use kind::{Bevel, Path, Trace, bevel, edge, face, line, spot, trace, traces};
-pub use model::{Design, Even, Fact, Fields, Moved, Node, Piece, Shift, bodies, put};
+pub use model::{Design, Even, Fact, Fields, Join, Moved, Node, Piece, Shift, Step, bodies, put};
+pub use part::{Part, Size, density};
 pub use text::{damerau_levenshtein, edit_dist, intern, nearest};
 pub use unit::{Dims, Unit, unit};
 pub use value::{Quantity, Value};
 
 pub type Reader<'a> = &'a dyn Fn(&str) -> Option<String>;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Machine {
     pub design: Design,
     pub bodies: Vec<Body>,
+}
+
+impl Machine {
+    #[must_use]
+    pub fn pack(&self) -> Vec<u8> {
+        wire::pack(&self.design)
+    }
+
+    pub fn from_air(bytes: &[u8]) -> Result<Self, MachineError> {
+        let found = read_section(bytes, SectionKind::Machine)
+            .map_err(|err| MachineError::Air(err.to_string()))?
+            .ok_or_else(|| MachineError::Air("it was written without one".to_owned()))?;
+        let design = wire::unpack(found)?;
+        let bodies = design.bodies()?;
+        Ok(Self { design, bodies })
+    }
 }
 
 fn overlay(packet: &AirPacket<SolvedPhase>) -> Result<BTreeMap<String, Solved>, MachineError> {

@@ -1,5 +1,5 @@
 use arc_kernel::mesh::{Skin, skin_of};
-use arc_machine::{Node, Value};
+use arc_machine::Node;
 use arc_kernel::solid::Body;
 
 use crate::error::PaperError;
@@ -20,31 +20,6 @@ pub struct SolidPart {
     pub bevel_teeth: Option<BevelToothHint>,
 }
 
-fn own_text<'a>(node: &'a Node, key: &str) -> Option<&'a str> {
-    node.fact(key)
-        .and_then(Value::text)
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-}
-
-fn inherit_text(root: &Node, path: &str, key: &str) -> Option<String> {
-    let tail = path.strip_prefix(root.path.as_str())?;
-    if !tail.is_empty() && !tail.starts_with(['.', '#']) {
-        return None;
-    }
-    let rest = tail.split('#').next()?;
-    let mut node = root;
-    let mut found = own_text(root, key);
-    for segment in rest.split('.').filter(|segment| !segment.is_empty()) {
-        let Some(next) = node.find(segment) else {
-            break;
-        };
-        node = next;
-        found = own_text(node, key).or(found);
-    }
-    found.map(str::to_owned)
-}
-
 fn leaf_segment(path: &str) -> String {
     path.rsplit('.')
         .find(|segment| !segment.is_empty())
@@ -56,9 +31,9 @@ pub(crate) fn solid_parts(root: &Node, bodies: &[Body]) -> Result<Vec<SolidPart>
     let mut out = Vec::with_capacity(bodies.len());
     for body in bodies {
         let skin = skin_of(body).map_err(|err| PaperError::Write(format!("{err:?}")))?;
-        let display_name = inherit_text(root, &body.path, "name")
+        let display_name = root.stated(&body.path, "name")
             .unwrap_or_else(|| leaf_segment(&body.path));
-        let material = inherit_text(root, &body.path, "material")
+        let material = root.stated(&body.path, "material")
             .unwrap_or_else(|| DEFAULT_MATERIAL.to_owned());
         let gear_teeth = teeth::extract_gear_teeth(root, body);
         let bevel_teeth = teeth::extract_bevel_teeth(root, body);
@@ -78,7 +53,7 @@ pub(crate) fn solid_parts(root: &Node, bodies: &[Body]) -> Result<Vec<SolidPart>
 mod tests {
     use arc_machine::{Node, Value};
 
-    use super::{DEFAULT_MATERIAL, inherit_text, leaf_segment};
+    use super::{DEFAULT_MATERIAL, leaf_segment};
 
     #[test]
     fn inherits_material_and_name_with_fallbacks() -> Result<(), String> {
@@ -102,26 +77,26 @@ mod tests {
         root.nodes.push(housing);
         root.nodes.push(shaft);
 
-        let housing_mat = inherit_text(&root, "pump.housing#1", "material")
+        let housing_mat = root.stated("pump.housing#1", "material")
             .unwrap_or_else(|| DEFAULT_MATERIAL.to_owned());
-        let housing_name = inherit_text(&root, "pump.housing#1", "name")
+        let housing_name = root.stated("pump.housing#1", "name")
             .unwrap_or_else(|| leaf_segment("pump.housing#1"));
         if housing_mat != "Al 6061" || housing_name != "Main Housing" {
             return Err(format!("unexpected housing: {housing_mat} / {housing_name}"));
         }
 
-        let shaft_mat = inherit_text(&root, "pump.shaft", "material")
+        let shaft_mat = root.stated("pump.shaft", "material")
             .unwrap_or_else(|| DEFAULT_MATERIAL.to_owned());
-        let shaft_name = inherit_text(&root, "pump.shaft", "name")
+        let shaft_name = root.stated("pump.shaft", "name")
             .unwrap_or_else(|| leaf_segment("pump.shaft"));
         if shaft_mat != "4140" || shaft_name != "shaft" {
             return Err(format!("unexpected shaft: {shaft_mat} / {shaft_name}"));
         }
 
         let plain = Node::told("Plain", "plain".to_owned(), Vec::new());
-        let plain_mat = inherit_text(&plain, "plain", "material")
+        let plain_mat = plain.stated("plain", "material")
             .unwrap_or_else(|| DEFAULT_MATERIAL.to_owned());
-        let plain_name = inherit_text(&plain, "plain", "name")
+        let plain_name = plain.stated("plain", "name")
             .unwrap_or_else(|| leaf_segment("plain"));
         if plain_mat != "Steel" || plain_name != "plain" {
             return Err(format!("unexpected plain: {plain_mat} / {plain_name}"));

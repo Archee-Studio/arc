@@ -1,7 +1,7 @@
 use arc_compiler::syntax::JoinKind;
 
 use super::stand::{Base, Look};
-use super::types::RawJoin;
+use super::types::Join;
 use super::way::Way;
 
 const FLAT: [(&str, [Way; 2]); 6] = [
@@ -13,7 +13,7 @@ const FLAT: [(&str, [Way; 2]); 6] = [
     ("bottom", [Way::Front, Way::Left]),
 ];
 
-pub(super) fn reword(join: &RawJoin, hosts: &[Base]) -> String {
+pub(super) fn reword(join: &Join, hosts: &[Base]) -> String {
     let look = hosts.first().map(|host| host.look);
     let enters = join.kind == JoinKind::In && !join.hosts.is_empty();
     let last = match look {

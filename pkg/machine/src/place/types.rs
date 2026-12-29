@@ -1,6 +1,7 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::fmt;
 
+pub(super) use crate::model::Join;
 use crate::model::{Even, Round, Seat, Shift};
 use crate::value::Value;
 use arc_kernel::solid::{Pose, V3};
@@ -8,14 +9,6 @@ use arc_compiler::syntax::JoinKind;
 
 use super::cove::Cove;
 use super::stand::Stand;
-
-#[derive(Clone, Debug)]
-pub(crate) struct RawJoin {
-    pub(crate) kind: JoinKind,
-    pub(crate) targets: Vec<String>,
-    pub(crate) hosts: Vec<String>,
-    pub(crate) options: BTreeMap<String, Value>,
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Wrong {
@@ -77,6 +70,8 @@ pub(super) struct Placed {
     pub(super) gone: HashSet<String>,
     pub(super) stands: Vec<Stand>,
     pub(super) coves: Vec<Cove>,
+    pub(super) shaped: HashSet<usize>,
+    pub(super) order: Vec<(usize, Vec<usize>)>,
 }
 
 pub(super) struct Link {
@@ -98,11 +93,11 @@ pub(super) fn path_text(path: &[String]) -> String {
     path.join(".")
 }
 
-pub(super) fn join_chain(join: &RawJoin) -> Vec<NamedPath> {
+pub(super) fn join_chain(join: &Join) -> Vec<NamedPath> {
     join.targets.iter().map(|t| parse_path(t)).collect()
 }
 
-pub(super) fn join_host(join: &RawJoin) -> Option<(PlaceKind, NamedPath)> {
+pub(super) fn join_host(join: &Join) -> Option<(PlaceKind, NamedPath)> {
     let first = join.hosts.first()?;
     let place = match join.kind {
         JoinKind::In => PlaceKind::In,
@@ -111,7 +106,7 @@ pub(super) fn join_host(join: &RawJoin) -> Option<(PlaceKind, NamedPath)> {
     Some((place, parse_path(first)))
 }
 
-pub(super) fn join_also(join: &RawJoin) -> Vec<NamedPath> {
+pub(super) fn join_also(join: &Join) -> Vec<NamedPath> {
     join.hosts
         .get(1..)
         .unwrap_or_default()
@@ -120,7 +115,7 @@ pub(super) fn join_also(join: &RawJoin) -> Vec<NamedPath> {
         .collect()
 }
 
-pub(super) fn join_option<'a>(join: &'a RawJoin, name: &str) -> Option<&'a Value> {
+pub(super) fn join_option<'a>(join: &'a Join, name: &str) -> Option<&'a Value> {
     join.options.get(name)
 }
 

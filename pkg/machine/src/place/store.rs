@@ -1,10 +1,9 @@
 use std::collections::BTreeMap;
 
-use crate::model::{Fact, Node, Piece, Seat};
+use crate::model::{Fact, Join, Node, Piece, Seat};
 use crate::value::Value;
 use arc_kernel::solid::{FeatureKind, Pose};
 
-use super::types::RawJoin;
 
 #[derive(Clone, Debug)]
 pub(super) struct RawPiece {
@@ -29,7 +28,7 @@ pub(super) struct Entry {
     pub(super) piece_edge_kinds: Vec<Vec<FeatureKind>>,
     pub(super) home: Option<usize>,
     pub(super) children: Vec<usize>,
-    pub(super) joins: Vec<RawJoin>,
+    pub(super) joins: Vec<Join>,
     pub(super) exports: Vec<(String, String)>,
 }
 
@@ -88,6 +87,8 @@ impl Entry {
             topo_id: None,
             paper: None,
             gone: Vec::new(),
+            per: None,
+            joins: Vec::new(),
             nodes: Vec::new(),
         }
     }
@@ -101,7 +102,7 @@ pub(super) struct Store {
 impl Store {
     pub(super) fn from_tree(
         root: &mut Node,
-        joins_by_path: &BTreeMap<String, Vec<RawJoin>>,
+        joins_by_path: &BTreeMap<String, Vec<Join>>,
     ) -> (Self, usize) {
         let mut store = Self::default();
         let root_id = store.push_node(root, None, joins_by_path);
@@ -112,7 +113,7 @@ impl Store {
         &mut self,
         node: &mut Node,
         home: Option<usize>,
-        joins_by_path: &BTreeMap<String, Vec<RawJoin>>,
+        joins_by_path: &BTreeMap<String, Vec<Join>>,
     ) -> usize {
         let id = self.entries.len();
         let joins = joins_by_path.get(&node.path).cloned().unwrap_or_default();

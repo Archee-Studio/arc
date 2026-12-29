@@ -6,7 +6,7 @@ use super::orient;
 use super::spot::axis;
 use super::things::Things;
 use super::types::{
-    Found, Link, PlaceKind, Placed, RawJoin, Wrong, join_also, join_chain, join_host, path_text,
+    Found, Link, PlaceKind, Placed, Join, Wrong, join_also, join_chain, join_host, path_text,
 };
 use super::{Placer, thing_path};
 
@@ -14,7 +14,7 @@ impl Placer<'_> {
     pub(super) fn link(
         &self,
         id: usize,
-        join: &RawJoin,
+        join: &Join,
         things: &Things,
         links: &mut Vec<Link>,
         placed: &mut Placed,

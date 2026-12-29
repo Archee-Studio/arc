@@ -23,7 +23,7 @@ mod types;
 mod way;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use arc_kernel::solid::{FeatureKind, Box3, Pose, Trim};
@@ -31,7 +31,7 @@ use arc_kernel::solid::{FeatureKind, Box3, Pose, Trim};
 use crate::error::MachineError;
 use crate::convert::{JoinsMap, convert_joins};
 use crate::kind::{KINDS, Sizes, blends as kind_blends, build_shape, face, kind};
-use crate::model::{Design, Node, Piece, Seat};
+use crate::model::{Design, Join, Node, Piece, Seat, Step};
 use crate::value::Value;
 
 use self::core::joined;
@@ -42,7 +42,7 @@ use things::{Lookup, Things};
 use crate::text::nearest;
 use types::{Child, Found, Placed, blends, end_of, start_of};
 
-pub(crate) use types::{RawJoin, Wrong};
+pub(crate) use types::Wrong;
 
 struct Placer<'a> {
     store: &'a Store,
@@ -250,10 +250,11 @@ impl<'a> Placer<'a> {
                 .collect(),
             ..Placed::default()
         };
-        for child in &mut placed.children {
+        for (index, child) in placed.children.iter_mut().enumerate() {
             let child_entry = self.entry(child.id)?;
             if child_entry.solid && blends(&child_entry.of) {
                 child.poses = vec![Pose::default()];
+                let _ = placed.shaped.insert(index);
             }
         }
         let mut links = Vec::new();
@@ -378,17 +379,49 @@ fn populate_pieces(node: &mut Node) -> Result<(), MachineError> {
     Ok(())
 }
 
+fn joined_by(node: &mut Node, joins: &BTreeMap<String, Vec<Join>>) {
+    node.joins = joins.get(&node.path).cloned().unwrap_or_default();
+    for child in &mut node.nodes {
+        joined_by(child, joins);
+    }
+}
+
+fn steps(placer: &Placer<'_>, id: usize, out: &mut Vec<Step>) -> Found<()> {
+    if placer.entry(id)?.solid {
+        return Ok(());
+    }
+    let placed = placer.place(id)?;
+    let path = |index: usize| -> Found<String> {
+        let child = placed.children.get(index);
+        let child = child.ok_or_else(|| Wrong::new("missing placed child", "check the joins"))?;
+        Ok(placer.entry(child.id)?.path.clone())
+    };
+    for (index, hosts) in &placed.order {
+        out.push(Step {
+            path: path(*index)?,
+            on: hosts.iter().map(|host| path(*host)).collect::<Found<_>>()?,
+        });
+        if let Some(child) = placed.children.get(*index) {
+            steps(placer, child.id, out)?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn run(
     mut root: Node,
     joins: &JoinsMap,
 ) -> Result<Design, MachineError> {
     populate_pieces(&mut root)?;
     let joins_by_path = convert_joins(joins)?;
+    joined_by(&mut root, &joins_by_path);
     let (mut store, root_id) = Store::from_tree(&mut root, &joins_by_path);
     let mut waived = Waived::default();
+    let mut order = Vec::new();
     let refills = {
         let placer = Placer::new(&store);
         apply_node(&placer, &mut root, root_id, &mut waived)
+            .and_then(|()| steps(&placer, root_id, &mut order))
             .map_err(|wrong| MachineError::Design(wrong.to_string()))?;
         placer.refills.into_inner()
     };
@@ -404,5 +437,6 @@ pub(crate) fn run(
         root,
         overlaps: waived.0,
         shared: waived.1,
+        order,
     })
 }

@@ -27,12 +27,7 @@ fn cad(root: &mut Node) -> Option<&mut Vec<(String, Value)>> {
 fn told(root: &mut Node, name: &str, value: Value) {
     match root.facts.iter_mut().find(|fact| fact.name == name) {
         Some(fact) => fact.value = value,
-        None => root.facts.push(Fact {
-            name: name.to_owned(),
-            value,
-            input: false,
-            hidden: true,
-        }),
+        None => root.facts.push(Fact::new(name.to_owned(), value, false, true)),
     }
 }
 

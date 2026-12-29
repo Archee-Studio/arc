@@ -9,7 +9,7 @@ use super::reword::reword;
 use super::spot::Spot;
 use super::things::Things;
 use super::types::{
-    Found, NamedPath, PlaceKind, Placed, RawJoin, Wrong, join_also, join_chain, join_host,
+    Found, NamedPath, PlaceKind, Placed, Join, Wrong, join_also, join_chain, join_host,
     parse_path, path_text,
 };
 use super::way::{WAYS, Way, listed};
@@ -136,7 +136,7 @@ impl Placer<'_> {
         Ok(done(spot, if spot.face { Look::Face } else { Look::Whole }))
     }
 
-    pub(super) fn stands(&self, id: usize, join: &RawJoin, things: &Things) -> Found<bool> {
+    pub(super) fn stands(&self, id: usize, join: &Join, things: &Things) -> Found<bool> {
         let Some((_, path)) = join_host(join) else {
             return self.told(join, things);
         };
@@ -159,7 +159,7 @@ impl Placer<'_> {
         self.spot(id, inner, things)
     }
 
-    fn told(&self, join: &RawJoin, things: &Things) -> Found<bool> {
+    fn told(&self, join: &Join, things: &Things) -> Found<bool> {
         let chain = join_chain(join);
         let has_host = join_host(join).is_some();
         let mut first_view: Option<(String, Way)> = None;
@@ -223,7 +223,7 @@ impl Placer<'_> {
     pub(super) fn stand(
         &self,
         id: usize,
-        join: &RawJoin,
+        join: &Join,
         things: &Things,
         placed: &mut Placed,
     ) -> Found<()> {
