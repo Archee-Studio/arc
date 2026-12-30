@@ -15,7 +15,7 @@ const MAX_LARGE_GAP: f64 = 4.5;
 const CIRCLE_ROUNDNESS: f64 = 0.90;
 const SEAL_SECTION_DEPTH: f64 = 4.0;
 const SHIM_THICK: f64 = 2.0;
-const SHIM_SLENDER: f64 = 10.0;
+const SHIM_SLENDER: f64 = 5.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ThinRule {
