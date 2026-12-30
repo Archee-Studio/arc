@@ -308,3 +308,19 @@ pub part bolt(size: BoltSize, length: Length, full: Bool = false, title: Text = 
     shank = cylinder(d: table.d, length: length, end_chamfer: table.d / 10)
     join head, shank
 }
+
+/// A stud, threaded at both ends. It starts at the end that takes the nut; `length` stands out of the casting and `into` is screwed into it: 1.25 d in cast iron, 1 d in steel, 2 d in light metal.
+pub part stud(size: BoltSize, length: Length, into: Length = 1.25 * bolt_nominal_dia(size) per "DIN 939:1995", title: Text = "Stud", metal: Text = "") require length > into && into > 0 mm, "a stud stands further out than it is screwed in" {
+    about = "a stud, M3 to M36, threaded at both ends; it starts at the end that takes the nut"
+    table = thread_size(size: size)
+    name = "${title} ${size} x ${length / (1 mm)}"
+    code = "${size}x${length / (1 mm)}"
+    standard = "DIN 939"
+    material = metal
+    pitch = table.pitch
+    minor_d = table.minor_d
+    thread = bolt_thread_length(size, length)
+    cad = Cad { whole: true }
+    shank = cylinder(d: table.d, length: length + into, start_chamfer: table.d / 10, end_chamfer: table.d / 10)
+    join shank
+}
