@@ -4,7 +4,7 @@ use arc_cad::cam::flat_pattern::{
     FlatCamParams, FlatLayer, build_flat_pattern_cam, build_flat_pattern_cam_from_stations,
 };
 
-use arc_cad::cam::sheet_metal::{FlangeLeg, unfold_flange_chain};
+use arc_cad::cam::sheet_metal::{FlangeLeg, flat_flange_chain};
 
 #[test]
 fn flat_pattern_cam_bridges_geom_and_emits_layers_and_gcode() {
@@ -13,7 +13,7 @@ fn flat_pattern_cam_bridges_geom_and_emits_layers_and_gcode() {
         FlangeLeg { length_m: 0.080, bend_angle_rad: FRAC_PI_2, inner_radius_m: 0.003 },
         FlangeLeg { length_m: 0.060, bend_angle_rad: 0.0, inner_radius_m: 0.003 },
     ];
-    let pattern = unfold_flange_chain(0.002, 0.42, &legs);
+    let pattern = flat_flange_chain(0.002, 0.42, &legs);
     assert!(pattern.is_ok());
     let params = FlatCamParams {
         part_width_mm: 120.0,

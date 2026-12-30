@@ -189,17 +189,17 @@ fn place(machine: &Machine, page: &Page<'_>) -> Option<(String, String)> {
         .iter()
         .zip(&high)
         .zip(names)
-        .map(|((lo, hi), name)| format!("{name} {}", mm((lo + hi) / 2.0)))
+        .map(|((lo, hi), _)| mm((lo + hi) / 2.0))
         .collect();
     let size: Vec<String> = low
         .iter()
         .zip(&high)
         .zip(names)
-        .map(|((lo, hi), name)| format!("{name} {}", mm(hi - lo)))
+        .map(|((lo, hi), _)| mm(hi - lo))
         .collect();
     Some((
-        format!("centre {} mm", at.join(", ")),
-        format!("{} mm", size.join(" x ")),
+        format!("centre ({}) mm along x, y, z", at.join(", ")),
+        format!("{} mm along x, y, z", size.join(" x ")),
     ))
 }
 
@@ -207,7 +207,7 @@ fn way(join: &Join) -> &'static str {
     match join.kind {
         arc_compiler::syntax::JoinKind::On => "sits on",
         arc_compiler::syntax::JoinKind::In => "sits in",
-        arc_compiler::syntax::JoinKind::Chain => "is chained to",
+        arc_compiler::syntax::JoinKind::Chain => "lies on the axis with",
     }
 }
 
@@ -276,7 +276,10 @@ fn told(owner: &Node, join: &Join) -> (String, Vec<String>, bool) {
         .map(|(name, value)| option_words(name, value))
         .collect();
     let numbers = join.options.values().any(typed);
-    let line = if hosts.is_empty() {
+    let line = if matches!(join.kind, arc_compiler::syntax::JoinKind::Chain) {
+        let targets: Vec<String> = join.targets.iter().map(|name| format!("{}.{name}", owner.path)).collect();
+        format!("lies one after the other along the axis with {}", targets.join(", "))
+    } else if hosts.is_empty() {
         way(join).to_owned()
     } else {
         format!("{} {}", way(join), hosts.join(", "))
@@ -297,9 +300,12 @@ fn group_joins(machine: &Machine, node: &Node) -> Vec<(String, String, Vec<Strin
                 let full = |name: &String| format!("{}.{name}", owner.path);
                 let targets = join.targets.iter().map(full).any(|path| under(&path, group));
                 let held = join.hosts.iter().map(full).any(|path| under(&path, group));
-                if targets && !held {
+                if targets && !held && !join.hosts.is_empty() {
                     let (line, options, numbers) = told(owner, join);
-                    found.push((group.to_owned(), line, options, numbers));
+                    let one = (group.to_owned(), line, options, numbers);
+                    if !found.contains(&one) {
+                        found.push(one);
+                    }
                 }
             }
         }
@@ -355,16 +361,13 @@ fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str, short
         let _written = writeln!(text, "Part: {}", node.of);
     }
     let mut how = Vec::new();
-    for (line, options, numbers) in &joined {
-        let told = if options.is_empty() {
-            line.clone()
-        } else {
-            format!("{line} ({})", options.join(", "))
-        };
-        how.push(told);
-        if *numbers {
-            let _written = writeln!(text, "Placed by numbers typed in the design: {}", options.join(", "));
-        }
+    let mut options: Vec<String> = Vec::new();
+    let mut numbers = false;
+    let mut group_note = String::new();
+    for (line, own, typed) in &joined {
+        how.push(line.clone());
+        options.extend(own.iter().cloned());
+        numbers = numbers || *typed;
     }
     if joined.is_empty() {
         let above = group_joins(machine, node);
@@ -373,13 +376,17 @@ fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str, short
         } else if above.is_empty() {
             how.push("the first thing placed".to_owned());
         }
-        for (group, line, options, numbers) in &above {
-            let tail = if options.is_empty() { String::new() } else { format!(" ({})", options.join(", ")) };
-            how.push(format!("first of its group `{group}`, which {line}{tail}"));
-            if *numbers {
-                let _written = writeln!(text, "Group `{group}` is placed by numbers typed in the design: {}", options.join(", "));
-            }
+        for (group, line, own, typed) in &above {
+            how.push(format!("first of its group `{group}`, which {line}"));
+            options.extend(own.iter().cloned());
+            numbers = numbers || *typed;
+            group_note = format!("the group `{group}` is ");
         }
+    }
+    if numbers {
+        let _written = writeln!(text, "Placed: {group_note}by numbers typed in the design: {}", options.join(", "));
+    } else if !options.is_empty() {
+        let _written = writeln!(text, "Placed: {group_note}by touching, no number typed: {}", options.join(", "));
     }
     let _written = writeln!(text, "Joined: {}", how.join("; "));
     if let (Some(centre), Some(size)) = (&centre, &size) {
@@ -415,13 +422,12 @@ fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str, short
         ("count", Json::Number(count)),
         ("joined", lines(&how)),
     ];
-    if !joined.is_empty() {
-        let typed: Vec<String> = joined
-            .iter()
-            .filter(|(_, _, numbers)| *numbers)
-            .flat_map(|(_, options, _)| options.clone())
-            .collect();
-        fields.push(("typed", lines(&typed)));
+    if !options.is_empty() {
+        let by = if numbers { "numbers typed in the design" } else { "touching" };
+        fields.push((
+            "placed",
+            Json::Object(vec![("by", Json::text(by)), ("how", lines(&options))]),
+        ));
     }
     if let (Some(centre), Some(size)) = (centre, size) {
         fields.push(("where", Json::text(centre)));

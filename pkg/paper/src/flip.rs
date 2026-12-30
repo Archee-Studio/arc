@@ -407,6 +407,7 @@ fn paint(layer: &Layer, ghost: &Layer, cam: &Camera, xray: bool) -> Vec<u8> {
             }
         }
     }
+    ring(&mut grid, ghost);
     let [ow, oh] = cam.size;
     let mut data = Vec::with_capacity(ow * oh * 3);
     for y in 0..oh {
@@ -427,6 +428,48 @@ fn paint(layer: &Layer, ghost: &Layer, cam: &Camera, xray: bool) -> Vec<u8> {
         }
     }
     data
+}
+
+fn ring(grid: &mut [[f64; 3]], layer: &Layer) {
+    let [w, h] = layer.size;
+    let mut low = [usize::MAX; 2];
+    let mut high = [0_usize; 2];
+    for (at, key) in layer.key.iter().enumerate() {
+        if *key != u64::MAX {
+            let (x, y) = (at % w, at / w);
+            low = [low[0].min(x), low[1].min(y)];
+            high = [high[0].max(x), high[1].max(y)];
+        }
+    }
+    if low[0] == usize::MAX {
+        return;
+    }
+    let side = (high[0] - low[0]).max(high[1] - low[1]);
+    if side * 12 > w.min(h) {
+        return;
+    }
+    let centre = [
+        f64::from(u32::try_from((low[0] + high[0]) / 2).unwrap_or(0)),
+        f64::from(u32::try_from((low[1] + high[1]) / 2).unwrap_or(0)),
+    ];
+    let radius = f64::from(u32::try_from(side).unwrap_or(0)) / 2.0 + 14.0 * f64::from(u32::try_from(SUPER).unwrap_or(2));
+    let steps = 720_u32;
+    for step in 0..steps {
+        let angle = f64::from(step) / f64::from(steps) * std::f64::consts::TAU;
+        for grow in [0.0, 1.0, 2.0] {
+            let at = [
+                centre[0] + (radius + grow) * angle.cos(),
+                centre[1] + (radius + grow) * angle.sin(),
+            ];
+            if at[0] < 0.0 || at[1] < 0.0 {
+                continue;
+            }
+            let (x, y) = (to_len(at[0] + 1.0) - 1, to_len(at[1] + 1.0) - 1);
+            if x < w && y < h && let Some(slot) = grid.get_mut(y * w + x) {
+                *slot = NEW_LINE.map(f64::from);
+            }
+        }
+    }
 }
 
 fn to_byte(value: f64) -> u8 {

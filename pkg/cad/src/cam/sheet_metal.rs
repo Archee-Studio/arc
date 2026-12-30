@@ -288,7 +288,7 @@ pub fn bend_deduction(
     Ok(2.0 * ossb - ba)
 }
 
-pub fn unfold_flange_chain(
+pub fn flat_flange_chain(
     thickness_m: f64,
     k_factor: f64,
     legs: &[FlangeLeg],

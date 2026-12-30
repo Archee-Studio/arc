@@ -63,7 +63,8 @@ fn a_page_tells_its_join_its_material_and_what_is_typed() {
     assert!(book.contains("sits on unit.plate.base.top"), "{book}");
     assert!(book.contains("sits on unit.pin.body.end"), "{book}");
     assert!(book.contains("1 mm off the face"), "{book}");
-    assert!(book.contains("numbers typed in the design"), "{book}");
+    assert!(book.contains("\"by\":\"numbers typed in the design\""), "{book}");
+    assert!(book.contains("\"by\":\"touching\""), "{book}");
     assert!(book.contains("\"material\":\"Al6061-T6\"") && book.contains("\"material\":\"C45\""), "{book}");
     assert!(book.contains("\"cuts\":[\"seat\"]"), "a hole is told on the page of its part: {book}");
 }

@@ -15,7 +15,7 @@ pub use model::{
 };
 pub use sheet_metal::{
     BendFlange, BendLine, FlangeLeg, FlatPattern, SheetMetalSpec, bend_allowance, bend_deduction,
-    build_single_bend_mesh, extrude_profile_drafted, unfold_flange_chain,
+    build_single_bend_mesh, extrude_profile_drafted, flat_flange_chain,
 };
 pub use slice_pocket::{plan_rectangular_pocket, plan_z_level_contour, slice_mesh_profile_xy};
 pub use toolpath::{

@@ -2,7 +2,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use arc_cad::cam::sheet_metal::{
     bend_allowance, bend_deduction, build_single_bend_mesh, extrude_profile_drafted,
-    unfold_flange_chain, FlangeLeg,
+    flat_flange_chain, FlangeLeg,
 };
 use arc_kernel::geom::{GeomError, Profile2, ProfilePt};
 
@@ -77,7 +77,7 @@ fn sheet_metal_bend_math_dfm_guard_and_l_bracket_mesh() -> Result<(), String> {
         FlangeLeg { length_m: 0.050, bend_angle_rad: FRAC_PI_2, inner_radius_m: r },
         FlangeLeg { length_m: 0.040, bend_angle_rad: 0.0, inner_radius_m: r },
     ];
-    let flat = unfold_flange_chain(t, k, &legs).map_err(err_str)?;
+    let flat = flat_flange_chain(t, k, &legs).map_err(err_str)?;
     let expected_flat = 0.050 + 0.040 - bd;
     ensure((flat.flat_length_m - expected_flat).abs() < 1e-9, "flat length mismatch")?;
     ensure(flat.bend_lines.len() == 1, "expected one bend line")?;
