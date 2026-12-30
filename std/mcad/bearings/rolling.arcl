@@ -63,7 +63,7 @@ pub fn ball_inner(d: Length, outside: Length, width: Length, corner: Length) -> 
     let half = sqrt(ball * ball - step * step)
     let b = width / 2
     let r = min(min(corner, 0.12 * wall), 0.2 * width)
-    [[0 mm, low, r], [width, low, r], [width, mid - step, r / 2], [b + half, mid - step], [b, mid - ball * ball / step, ball], [b - half, mid - step], [0 mm, mid - step, r / 2]]
+    [[0 mm, low, r], [width, low, r], [width, mid - step], [b + half, mid - step], [b, mid - ball * ball / step, ball], [b - half, mid - step], [0 mm, mid - step]]
 }
 
 /// The outer ring of a ball bearing, cut along its axis; its shoulders are equal on both sides of the ball.
@@ -76,7 +76,7 @@ pub fn ball_outer(d: Length, outside: Length, width: Length, corner: Length) -> 
     let half = sqrt(ball * ball - step * step)
     let b = width / 2
     let r = min(min(corner, 0.12 * wall), 0.2 * width)
-    [[0 mm, mid + step, r / 2], [b - half, mid + step], [b, mid + ball * ball / step, ball], [b + half, mid + step], [width, mid + step, r / 2], [width, high, r], [0 mm, high, r]]
+    [[0 mm, mid + step], [b - half, mid + step], [b, mid + ball * ball / step, ball], [b + half, mid + step], [width, mid + step], [width, high, r], [0 mm, high, r]]
 }
 
 /// The circle a ball draws in a cut, one ball radius from where the ring of balls starts.

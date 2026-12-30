@@ -141,11 +141,12 @@ pub part gear(module: Length, teeth: Count, width: Length, bore: Length, bore_fi
     }, length: width, start_mouth: mouth_chamfer, end_mouth: mouth_chamfer, cad: Cad { dims: ["bore", "d", "chamfer"] })
     require bore_fit == "H6" || bore_fit == "H7" || bore_fit == "H8", "the bore fit is H6, H7 or H8"
     pocket_l = cut(revolve(outline: [[0 mm, r_p_in, f_end], [p_deep, r_p_in_web, f_web], [p_deep, r_p_out_web, f_web], [0 mm, r_p_out]]))
-    pocket_r = cut(revolve(outline: [[p_w - p_deep, r_p_in_web, f_web], [p_w, r_p_in, f_end], [p_w, r_p_out], [p_w - p_deep, r_p_out_web, f_web]]))
+    pocket_r = cut(revolve(outline: [[0 mm, r_p_in_web, f_web], [p_deep, r_p_in, f_end], [p_deep, r_p_out], [0 mm, r_p_out_web, f_web]]))
     join pocket_l on rim {
         count = if webbed { 1 } else { 0 }
     }
     join pocket_r on rim {
+        at = p_w - p_deep
         count = if webbed { 1 } else { 0 }
     }
     light = cut(cylinder(d: hole_d, length: hole_len, start_fillet: f_hole, end_fillet: f_hole, cad: Cad { dims: ["d"] }))
