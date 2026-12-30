@@ -4,6 +4,7 @@ use std::f64::consts::{PI, TAU};
 
 use arc_kernel::solid::{Body, V3};
 
+use crate::error::MachineError;
 use crate::gear::{Form, Gear, gears};
 use crate::model::Design;
 use crate::roll::{element, named};
@@ -211,6 +212,22 @@ fn rolling(design: &Design, bodies: &[Body]) -> Vec<Roll> {
 }
 
 impl Motion {
+    pub(crate) fn runs(&self, [one, two]: &[String; 2]) -> Result<(), MachineError> {
+        let holds = |body: &str, gear: &str| {
+            let body = body.split('#').next().unwrap_or_default();
+            gear.strip_prefix(body).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        let same = |pair: &&Pair| {
+            (holds(&pair.a, one) && holds(&pair.b, two)) || (holds(&pair.a, two) && holds(&pair.b, one))
+        };
+        if self.pairs.iter().any(|pair| same(&pair)) {
+            return Ok(());
+        }
+        Err(MachineError::Design(format!(
+            "`{one}` and `{two}` do not mesh where they stand; the tips of two bevel gears meet in one point and their cones add up to the angle between the shafts, and a worm crosses its wheel at a right angle, half of both pitch diameters away, all with one module"
+        )))
+    }
+
     pub(crate) fn of(design: &Design, bodies: &[Body]) -> Self {
         let mut gears = gears(design, bodies);
         let meshes = meshed(&mut gears);

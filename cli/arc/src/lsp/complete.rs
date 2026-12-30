@@ -214,8 +214,8 @@ pub(crate) fn complete(desk: &Desk<'_>, doc: &OpenDoc, offset: usize) -> Vec<Com
         return offer.done();
     }
     if frame.label.is_none() && frame.join {
-        for word in JOIN_WORDS.iter().filter(|word| !frame.given.iter().any(|one| one == *word)) {
-            offer.add(word, CompletionKind::Option, "place of the join");
+        for word in JOIN_WORDS.iter().filter(|word| !frame.given.iter().any(|one| one == word.name)) {
+            offer.add(word.name, CompletionKind::Option, word.does);
         }
         return offer.done();
     }

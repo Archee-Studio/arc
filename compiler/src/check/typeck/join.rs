@@ -5,42 +5,12 @@ use crate::syntax::{Expr, JoinOption, Span};
 use arc_kernel::units::Dims;
 
 use crate::check::error::CheckError;
-use crate::check::near::{listed, meant};
-use crate::check::say;
-use crate::check::typeck::words::join_setting;
+use crate::check::typeck::words::{JoinWord, join_kind, join_setting, no_join_word};
 use crate::check::typeck::Checker;
 use crate::check::typeck::inputs::taught;
 use crate::check::hir::Ty;
 
-pub const JOIN_WORDS: [&str; 37] = [
-    "left", "right", "front", "back", "top", "bottom", "centred", "pitch", "from", "at",
-    "across", "lift", "around", "r", "mirror", "grid", "step", "mesh", "travel", "fit",
-    "flush", "tangent", "facing", "pad", "carries", "gap", "axis", "nut", "washer", "centre",
-    "angle", "tilt", "yaw", "count", "flip", "overlap", "round",
-];
-const MOVING: [&str; 6] = ["when", "kind", "range", "ratio", "torque_limit", "speed_limit"];
-
-fn option_kind(name: &str) -> Option<Dims> {
-    match name {
-        "at" | "across" | "lift" | "r" | "pad" | "gap" | "round" | "centre" => Some(Dims::LENGTH),
-        "angle" | "tilt" | "yaw" => Some(Dims::ANGLE),
-        _ => None,
-    }
-}
-
-fn check_option_unit(option: &JoinOption, ty: &Ty) -> Result<(), CheckError> {
-    let mut inner = ty;
-    while let Ty::List(item) = inner {
-        inner = item;
-    }
-    match (option_kind(&option.name), inner) {
-        (Some(want), Ty::Qty(got)) if want != *got && !got.is_dimensionless() => Err(taught(
-            format!("`{}` of a join is {}; this is {}", option.name, say::wanted(&Ty::Qty(want)), say::kind(inner)),
-            option.value.span(),
-        )),
-        _ => Ok(()),
-    }
-}
+const MOVING: [&str; 6] = ["kind", "axis", "range", "ratio", "torque_limit", "speed_limit"];
 
 impl Checker<'_> {
     pub(crate) fn check_options(
@@ -57,10 +27,8 @@ impl Checker<'_> {
                 tys.push(self.check_expr(file, label, &option.value, env)?);
                 continue;
             }
-            if !JOIN_WORDS.contains(&name) && !MOVING.contains(&name) {
-                let near = meant(name, JOIN_WORDS);
-                let more = if near.is_empty() { format!("; it takes {}", listed(JOIN_WORDS)) } else { near };
-                self.keep(Err(taught(format!("a join takes no `{name}`{more}"), option.span)))?;
+            if JoinWord::named(name).is_none() && !MOVING.contains(&name) {
+                self.keep(Err(taught(no_join_word(name), option.span)))?;
             }
             if PLACE_OPTIONS.contains(&name) {
                 self.check_place(file, label, &option.value, env)?;
@@ -68,7 +36,7 @@ impl Checker<'_> {
                 continue;
             }
             let ty = self.check_expr(file, label, &option.value, env)?;
-            self.keep(check_option_unit(option, &ty))?;
+            self.keep(join_kind(option, &ty).map_or(Ok(()), Err))?;
             self.keep(join_setting(name, &option.value).map_or(Ok(()), Err))?;
             tys.push(ty);
         }

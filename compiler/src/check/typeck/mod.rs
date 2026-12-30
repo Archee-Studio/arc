@@ -11,7 +11,7 @@ pub(crate) mod part;
 pub(crate) mod ports;
 pub(crate) mod types;
 pub(crate) mod units;
-mod words;
+pub(crate) mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
 

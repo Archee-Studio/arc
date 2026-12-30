@@ -88,10 +88,12 @@ pub fn machine(
     let known = solved.map(overlay).transpose()?;
     let part = root::evaluate(path, read)?;
     let (raw, joins) = convert::convert(&part, known.as_ref())?;
-    let design = place::run(raw, &joins)?;
+    let (design, corners) = place::run(raw, &joins)?;
     let bodies = design.bodies()?;
     if bodies.is_empty() {
         return Err(MachineError::Empty(path.to_owned()));
     }
-    Ok(Machine::new(design, bodies))
+    let made = Machine::new(design, bodies);
+    corners.iter().try_for_each(|pair| made.motion.runs(pair))?;
+    Ok(made)
 }

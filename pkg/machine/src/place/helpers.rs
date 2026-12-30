@@ -139,28 +139,3 @@ pub(crate) fn mirror_pose(pose: Pose, plane: &str) -> Result<Pose, String> {
     let y = reflect(pose.y)?;
     Ok(Pose::new(at, x, y))
 }
-
-#[must_use]
-pub(crate) fn mesh_center_distance(
-    module_mm: f64,
-    z1: f64,
-    z2: f64,
-    helix_angle_rad: f64,
-) -> Option<f64> {
-    if !module_mm.is_finite()
-        || !z1.is_finite()
-        || !z2.is_finite()
-        || !helix_angle_rad.is_finite()
-        || module_mm <= 0.0
-        || z1 <= 0.0
-        || z2 <= 0.0
-    {
-        return None;
-    }
-    let cos_beta = helix_angle_rad.cos();
-    if cos_beta.abs() < 1e-6 {
-        return None;
-    }
-    let dist = module_mm * (z1 + z2) / (2.0 * cos_beta.abs());
-    dist.is_finite().then_some(dist)
-}

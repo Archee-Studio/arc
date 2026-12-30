@@ -1,0 +1,20 @@
+use std.mcad.drives.gear.{gear}
+use std.mcad.shape.{cylinder}
+
+pub part Mesh() {
+    let lean = 15 deg
+    fast = cylinder(d: 30 mm, length: 80 mm)
+    slow = cylinder(d: 30 mm, length: 80 mm)
+    pinion = gear(module: 2 mm, teeth: 24, helix: lean, width: 24 mm, bore: 30 mm)
+    wheel = gear(module: 2 mm, teeth: 60, helix: -lean, width: 20 mm, bore: 30 mm)
+    join pinion on fast {
+        at = 20 mm
+    }
+    join wheel on slow {
+        at = 22 mm
+    }
+    join wheel on pinion {
+        mesh = true
+        around = 90 deg
+    }
+}

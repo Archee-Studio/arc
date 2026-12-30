@@ -2,38 +2,14 @@ use std::collections::BTreeMap;
 
 use super::helpers::{facing_to_flip, mirror_pose};
 use crate::value::{Quantity, Value};
-use arc_compiler::check::JOIN_WORDS;
+use arc_compiler::check::{JoinWord, no_join_word};
 use arc_kernel::solid::Pose;
 
-use crate::text::nearest;
 use super::spot::Spot;
 use super::types::{Found, Wrong};
 
 pub(super) const NUMBERS: [&str; 7] = ["at", "across", "lift", "around", "angle", "tilt", "yaw"];
 pub(super) const LONG: [i16; 5] = [6, 0, 0, 0, 0];
-
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct JoinFlags(u8);
-
-impl JoinFlags {
-    pub(super) const MESH: u8 = 1 << 0;
-    pub(super) const FLUSH: u8 = 1 << 1;
-    pub(super) const TANGENT: u8 = 1 << 2;
-    pub(super) const NUT: u8 = 1 << 3;
-    pub(super) const WASHER: u8 = 1 << 4;
-
-    pub(super) const fn has(self, bit: u8) -> bool {
-        (self.0 & bit) != 0
-    }
-
-    pub(super) const fn set(&mut self, bit: u8) {
-        self.0 |= bit;
-    }
-
-    pub(super) const fn clear(&mut self, bit: u8) {
-        self.0 &= !bit;
-    }
-}
 
 #[derive(Clone, Debug)]
 pub(super) struct Fields {
@@ -49,15 +25,8 @@ pub(super) struct Fields {
     pub(super) mirror: Option<String>,
     pub(super) grid: Option<(usize, usize)>,
     pub(super) step_xy: Option<(f64, f64)>,
-    pub(super) step_order: Option<i32>,
-    pub(super) flags: JoinFlags,
-    pub(super) travel: Option<(Option<f64>, Option<f64>, bool)>,
-    pub(super) fit: Option<String>,
-    pub(super) facing: Option<String>,
-    pub(super) pad: Option<f64>,
-    pub(super) carries: Option<String>,
+    pub(super) mesh: bool,
     pub(super) gap: Option<f64>,
-    pub(super) axis: Option<String>,
 }
 
 impl Default for Fields {
@@ -75,15 +44,8 @@ impl Default for Fields {
             mirror: None,
             grid: None,
             step_xy: None,
-            step_order: None,
-            flags: JoinFlags::default(),
-            travel: None,
-            fit: None,
-            facing: None,
-            pad: None,
-            carries: None,
+            mesh: false,
             gap: None,
-            axis: None,
         }
     }
 }
@@ -95,7 +57,7 @@ impl Fields {
             .last()
             .is_some_and(|name| matches!(name.as_str(), "start" | "end"));
         if self.centre.is_some()
-            || self.flags.has(JoinFlags::MESH)
+            || self.mesh
             || self.radius.is_some()
             || self.grid.is_some()
         {
@@ -163,14 +125,6 @@ fn parse_overlap(scope_path: &str, value: &Value, out: &mut Fields) -> Found<()>
     Ok(())
 }
 
-fn parse_flag_bit(out: &mut Fields, bit: u8, flag: bool) {
-    if flag {
-        out.flags.set(bit);
-    } else {
-        out.flags.clear(bit);
-    }
-}
-
 fn parse_option(scope_path: &str, name: &str, value: &Value, out: &mut Fields) -> Found<()> {
     match (name, value) {
         ("count", Value::Number(quantity)) => {
@@ -207,12 +161,6 @@ fn parse_option(scope_path: &str, name: &str, value: &Value, out: &mut Fields) -
             }
             out.radius = Some(size.base);
         }
-        ("pad", Value::Number(size)) if size.dims == LONG || size.base == 0.0 => {
-            if size.base < 0.0 {
-                return Err(bad("pad", "a non-negative pad height"));
-            }
-            out.pad = Some(size.base);
-        }
         ("gap", Value::Number(size)) if size.dims == LONG || size.base == 0.0 => {
             out.gap = Some(size.base);
         }
@@ -247,25 +195,12 @@ fn parse_option(scope_path: &str, name: &str, value: &Value, out: &mut Fields) -
                 _ => return Err(bad("step", "two lengths [sx, sy]")),
             }
         }
-        ("step", Value::Number(q)) if q.dims == [0; 5] => {
-            let rounded = q.base.round();
-            if (q.base - rounded).abs() > 1e-9 || rounded < 0.0 {
-                return Err(bad("step", "a non-negative whole step number"));
-            }
-            out.step_order = (0..=10_000).find(|n| (f64::from(*n) - rounded).abs() < 1e-9);
-        }
         ("facing", Value::Text(dir)) => {
             let flip = facing_to_flip(dir)
                 .map_err(|msg| Wrong::new(msg, "write facing = \"out\" or facing = \"in\""))?;
             out.flip = flip;
-            out.facing = Some(dir.clone());
         }
-        ("axis", Value::Text(ax)) => out.axis = Some(ax.clone()),
-        ("mesh", Value::Flag(flag)) => parse_flag_bit(out, JoinFlags::MESH, *flag),
-        ("flush", Value::Flag(flag)) => parse_flag_bit(out, JoinFlags::FLUSH, *flag),
-        ("tangent", Value::Flag(flag)) => parse_flag_bit(out, JoinFlags::TANGENT, *flag),
-        ("nut", Value::Flag(flag)) => parse_flag_bit(out, JoinFlags::NUT, *flag),
-        ("washer", Value::Flag(flag)) => parse_flag_bit(out, JoinFlags::WASHER, *flag),
+        ("mesh", Value::Flag(flag)) => out.mesh = *flag,
         ("round", _) => return Err(bad("round", "a radius, such as 5 mm")),
         ("flip", Value::Flag(flag)) => out.flip = *flag,
         ("overlap", _) => parse_overlap(scope_path, value, out)?,
@@ -273,11 +208,10 @@ fn parse_option(scope_path: &str, name: &str, value: &Value, out: &mut Fields) -
         ("count", _) => return Err(bad("count", "a whole number")),
         ("flip", _) => return Err(bad("flip", "true or false")),
         _ => {
-            let fix = nearest(name, JOIN_WORDS).map_or_else(
-                || format!("a join takes {}", JOIN_WORDS.join(", ")),
-                |near| format!("did you mean `{near}`?"),
-            );
-            return Err(Wrong::new(format!("a join takes no `{name}`"), fix));
+            return Err(JoinWord::named(name).map_or_else(
+                || Wrong::new(no_join_word(name), ""),
+                |word| Wrong::new(word.told(), ""),
+            ));
         }
     }
     Ok(())
@@ -290,38 +224,6 @@ pub(super) fn parse_fields(scope_path: &str, options: &BTreeMap<String, Value>) 
     for (name, value) in options {
         let name = name.as_str();
         if name == "when" {
-            continue;
-        }
-        if name == "fit" {
-            let Some(code) = value.text() else {
-                return Err(bad("fit", "an ISO 286 fit class such as k6 or H7"));
-            };
-            out.fit = Some(code.to_owned());
-            continue;
-        }
-        if name == "travel" {
-            match value {
-                Value::Number(q) if q.dims == LONG || q.base == 0.0 => {
-                    out.travel = Some((Some(0.0), Some(q.base), true));
-                }
-                Value::List(items) => {
-                    let [a, b] = items.as_slice() else {
-                        return Err(bad("travel", "a travel range such as 0..150 mm"));
-                    };
-                    let start = a.number().map(|q| q.base);
-                    let end = b.number().map(|q| q.base);
-                    out.travel = Some((start, end, true));
-                }
-                _ => return Err(bad("travel", "a travel range such as 0..150 mm")),
-            }
-            continue;
-        }
-        if name == "carries" {
-            let text = match value {
-                Value::Text(s) => s.clone(),
-                other => other.to_string(),
-            };
-            out.carries = Some(text);
             continue;
         }
         if name == "around"

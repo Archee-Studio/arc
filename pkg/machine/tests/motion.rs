@@ -94,3 +94,25 @@ fn a_worm_has_a_thread_and_its_wheel_has_teeth() -> Result<(), String> {
     assert_eq!(crests(own(&solid, "wheel")?, 0.0, 107.0, (0.0, 0.0)), 40);
     Ok(())
 }
+
+#[test]
+fn a_mesh_places_a_gear_checks_a_placed_one_and_lets_the_teeth_run_in_each_other() -> Result<(), String> {
+    let pair = made("mesh.arcl", ("", ""))?;
+    let found = pair.motion.pairs.first().ok_or("no pair")?;
+    assert_eq!(found.teeth, (24.0, 60.0));
+    assert!(pair.motion.faults.is_empty());
+    let wheel = pair.bodies.iter().find(|body| body.path.ends_with("wheel"));
+    let span = wheel.and_then(arc_kernel::solid::Body::bounds).ok_or("no wheel")?;
+    let far = 84.0 / 15.0_f64.to_radians().cos();
+    let middle = (span.low + span.high) * 0.5;
+    assert!((middle.x - 32.0).abs() < 1e-6 && (middle.y.hypot(middle.z) - far).abs() < 1e-3, "{middle:?}");
+    assert_eq!(pair.design.shared, [["mesh.wheel", "mesh.pinion"]]);
+    let refused = |change: (&str, &str), said: &str| {
+        let err = made("mesh.arcl", change).err().unwrap_or_default();
+        if err.contains(said) { Ok(()) } else { Err(err) }
+    };
+    refused(("helix: -lean", "helix: lean"), "lean opposite ways: helix = -15 deg for `wheel`")?;
+    refused(("module: 2 mm, teeth: 60", "module: 3 mm, teeth: 60"), "their modules are 3 mm and 2 mm")?;
+    refused(("join wheel on slow", "join slow on fast.end {\n at = 85 mm\n }\n join wheel on slow"), "stand 85 mm apart, but 24 and 60 teeth of module 2 mm at a helix of 15 deg need 86.963 mm")?;
+    refused(("join wheel on pinion", "join slow on pinion"), "`slow` has no teeth")
+}

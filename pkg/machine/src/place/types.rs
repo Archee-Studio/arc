@@ -8,6 +8,7 @@ use arc_kernel::solid::{Pose, V3};
 use arc_compiler::syntax::JoinKind;
 
 use super::cove::Cove;
+use super::mesh::Mesh;
 use super::stand::Stand;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,6 +70,7 @@ pub(super) struct Placed {
     pub(super) meets: Vec<Vec<String>>,
     pub(super) gone: HashSet<String>,
     pub(super) stands: Vec<Stand>,
+    pub(super) meshes: Vec<Mesh>,
     pub(super) coves: Vec<Cove>,
     pub(super) said: Vec<(usize, usize)>,
     pub(super) plain: Vec<usize>,
@@ -76,6 +78,7 @@ pub(super) struct Placed {
     pub(super) order: Vec<(usize, Vec<usize>)>,
 }
 
+#[derive(Clone, Debug)]
 pub(super) struct Link {
     pub(super) mover: usize,
     pub(super) host: usize,

@@ -1,12 +1,14 @@
 use crate::model::Shift;
+use crate::value::Value;
 use arc_kernel::solid::{Pose, V3};
 
-use super::fields::{JoinFlags, NUMBERS, parse_fields};
+use super::fields::{NUMBERS, parse_fields};
 use super::orient;
 use super::spot::axis;
 use super::things::Things;
 use super::types::{
-    Found, Link, PlaceKind, Placed, Join, Wrong, join_also, join_chain, join_host, path_text,
+    Found, Link, PlaceKind, Placed, Join, Wrong, join_also, join_chain, join_host, join_option,
+    path_text,
 };
 use super::{Placer, thing_path};
 
@@ -19,6 +21,10 @@ impl Placer<'_> {
         links: &mut Vec<Link>,
         placed: &mut Placed,
     ) -> Found<()> {
+        if join_option(join, "mesh").and_then(Value::flag) == Some(true) {
+            let fields = parse_fields(&self.entry(id)?.path, &join.options)?;
+            return self.mesh(id, join, &fields, things, placed);
+        }
         if self.stands(id, join, things)? {
             return self.stand(id, join, things, placed);
         }
@@ -118,17 +124,7 @@ impl Placer<'_> {
             }
         };
         let hub = base.then(&Pose::shift(middle));
-        let mut poses = orient::poses(&fields, &host, &hub, &mount, order);
-        if fields.flags.has(JoinFlags::MESH)
-            && fields.lists.first().is_none_or(Vec::is_empty)
-            && fields.lists.get(1).is_none_or(Vec::is_empty)
-            && let Some(dist) = self.gear_mesh_distance(mover.id, host.id)?
-        {
-            poses = poses
-                .into_iter()
-                .map(|p| Pose::shift(V3::new(0.0, dist, 0.0)).then(&p))
-                .collect();
-        }
+        let poses = orient::poses(&fields, &host, &hub, &mount, order);
         let seat = host.seat(&hub, fields.list(3).first().copied().unwrap_or(0.0));
         let mut shifts = Vec::new();
         if let Some((at, across)) = &fields.centre {

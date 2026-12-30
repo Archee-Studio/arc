@@ -10,6 +10,7 @@ mod helpers;
 mod lean;
 mod link;
 mod matter;
+mod mesh;
 mod orient;
 mod reword;
 mod row;
@@ -36,6 +37,7 @@ use crate::value::Value;
 
 use self::core::joined;
 use gone::touches;
+use mesh::Mesh;
 use spot::Spot;
 use store::{Entry, Store};
 use things::{Lookup, Things};
@@ -264,7 +266,9 @@ impl<'a> Placer<'a> {
             }
         }
         placed.gone = gone;
+        Self::paired(&placed, &mut links)?;
         self.settle(&mut placed, links)?;
+        Self::run_together(&placed)?;
         placed.positions.clone_from(&things.positions);
         let before = placed.clone();
         let first = self
@@ -293,7 +297,12 @@ fn thing_path(path: &[String], spot: &Spot) -> String {
         .join(".")
 }
 
-type Waived = (Vec<(String, String)>, Vec<Vec<String>>);
+#[derive(Default)]
+struct Waived {
+    overlaps: Vec<(String, String)>,
+    meets: Vec<Vec<String>>,
+    corners: Vec<[String; 2]>,
+}
 
 fn apply_node(
     placer: &Placer<'_>,
@@ -307,8 +316,9 @@ fn apply_node(
         return Ok(());
     }
     let placed = placer.place(id)?;
-    waived.0.extend(placed.overlaps.iter().cloned());
-    waived.1.extend(placed.meets.iter().cloned());
+    waived.overlaps.extend(placed.overlaps.iter().cloned());
+    waived.meets.extend(placed.meets.iter().cloned());
+    waived.corners.extend(placed.meshes.iter().filter_map(Mesh::corner));
     node.gone = placed.gone.iter().cloned().collect();
     node.gone.sort();
     node.nodes.retain(|child| !placed.gone.contains(&child.name));
@@ -422,7 +432,7 @@ fn steps(placer: &Placer<'_>, id: usize, out: &mut Vec<Step>) -> Found<()> {
 pub(crate) fn run(
     mut root: Node,
     joins: &JoinsMap,
-) -> Result<Design, MachineError> {
+) -> Result<(Design, Vec<[String; 2]>), MachineError> {
     populate_pieces(&mut root)?;
     let joins_by_path = convert_joins(joins)?;
     joined_by(&mut root, &joins_by_path);
@@ -444,10 +454,11 @@ pub(crate) fn run(
         }
     }
     store.restore_tree(&mut root, root_id);
-    Ok(Design {
+    let design = Design {
         root,
-        overlaps: waived.0,
-        shared: waived.1,
+        overlaps: waived.overlaps,
+        shared: waived.meets,
         order,
-    })
+    };
+    Ok((design, waived.corners))
 }

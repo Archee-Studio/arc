@@ -1,4 +1,4 @@
-use super::helpers::{mesh_center_distance, resolve_export_chain};
+use super::helpers::resolve_export_chain;
 use crate::value::Value;
 use arc_kernel::solid::Pose;
 
@@ -115,27 +115,5 @@ impl Placer<'_> {
             }
         }
         Ok(Some(Err((id, pose))))
-    }
-
-    pub(super) fn gear_mesh_distance(&self, mover_id: usize, host_id: usize) -> Found<Option<f64>> {
-        let num = |node_id: usize, keys: &[&str]| -> Option<f64> {
-            let entry = self.store.get(node_id)?;
-            for key in keys {
-                if let Some(q) = entry.fact(key).and_then(Value::number) {
-                    return Some(q.base);
-                }
-            }
-            None
-        };
-        let m = num(mover_id, &["module", "m"]).or_else(|| num(host_id, &["module", "m"]));
-        let z1 = num(mover_id, &["z", "teeth"]);
-        let z2 = num(host_id, &["z", "teeth"]);
-        let beta = num(mover_id, &["beta", "helix_angle"])
-            .or_else(|| num(host_id, &["beta", "helix_angle"]))
-            .unwrap_or(0.0);
-        match (m, z1, z2) {
-            (Some(m), Some(z1), Some(z2)) => Ok(mesh_center_distance(m, z1, z2, beta)),
-            _ => Ok(None),
-        }
     }
 }

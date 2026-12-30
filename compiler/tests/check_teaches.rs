@@ -230,6 +230,9 @@ fn a_misspelled_setting_of_a_join_is_refused() {
         format!("bar = cylinder(d: 40 mm, length: 60 mm)\n    cap = cylinder(d: 60 mm, length: 10 mm)\n    join cap on bar.end {{\n        {option}\n    }}")
     };
     one(&join(r#"facing = "outt""#), "`facing` of a join cannot be `outt`; did you mean `out`?");
-    one(&join(r#"fit = "zz9""#), "ISO 286 has no fit class `zz9`");
-    assert_eq!(inside(&join(r#"fit = "H7/k6""#)), Vec::<String>::new());
+    one(&join(r#"fit = "H7/k6""#), "a join takes no `fit`: a fit belongs to the size: `d: 40 mm @ k6`");
+    one(&join("nut = true"), "a join takes no `nut`: a nut is a part of its own");
+    one(&join("mesh = 3 mm"), "`mesh` of a join is true or false, as in `join wheel on pinion { mesh = true }`; this is a length");
+    one(&join("flip = \"yes\""), "`flip` of a join is true or false, as in `join ring on shaft { at = 40 mm, flip = true }`; this is a text");
+    one(&join("lift = true"), "`lift` of a join is a length, as in");
 }
