@@ -9,8 +9,10 @@ use crate::project::view::lines::{Center, NEAR};
 
 const MIN_DOT: f64 = 0.15;
 const MAX_DOT: f64 = 0.99;
+const END_ON: f64 = 1.0 + 1e-9;
 const PERP_TOL: f64 = 0.15;
 const RAD_TOL: f64 = 0.05;
+const EDGE: f64 = 0.15;
 
 fn cylinder_radius(outline: &Outline) -> Option<f64> {
     let (_, high) = outline.bounds();
@@ -40,7 +42,13 @@ pub(crate) fn cone(outline: &Outline) -> bool {
             >= 2
 }
 
-fn entry_point(cut: &Leaf, host: &Leaf, camera: &Camera) -> Option<(V3, f64)> {
+struct Mouth {
+    at: V3,
+    along: V3,
+    radius: f64,
+}
+
+fn mouths(cut: &Leaf, host: &Leaf, camera: &Camera, most: f64) -> Option<Vec<Mouth>> {
     let Shape::Turn {
         outline: cut_out,
         sweep: cut_sweep,
@@ -55,12 +63,12 @@ fn entry_point(cut: &Leaf, host: &Leaf, camera: &Camera) -> Option<(V3, f64)> {
     else {
         return None;
     };
-    if !cut.cut || host.cut || *cut_sweep < TAU - 1e-6 || *host_sweep < TAU - 1e-6 {
+    if !cut.cut || *cut_sweep < TAU - 1e-6 || *host_sweep < TAU - 1e-6 {
         return None;
     }
     let d = cut.pose.x.unit();
     let dot = d.dot(camera.toward).abs();
-    if !(MIN_DOT..=MAX_DOT).contains(&dot) {
+    if !(MIN_DOT..=most).contains(&dot) {
         return None;
     }
     let axis = host.pose.x.unit();
@@ -92,16 +100,22 @@ fn entry_point(cut: &Leaf, host: &Leaf, camera: &Camera) -> Option<(V3, f64)> {
     let t1 = (-b + root) / (2.0 * a);
     let (host_lo, host_hi) = host_out.bounds();
     let half_cut = (cut_hi.0 - cut_lo.0) / 2.0 + NEAR;
-    let best = [t0, t1]
+    let hits = [t0, t1]
         .into_iter()
         .filter(|t| t.abs() <= half_cut)
         .map(|t| mid + d * t)
         .filter(|hit| {
             let axial = (*hit - host.pose.at).dot(axis);
             axial >= host_lo.0 + NEAR && axial <= host_hi.0 - NEAR
+        });
+    Some(
+        hits.map(|at| Mouth {
+            at,
+            along: axis * cut_r,
+            radius: cut_r,
         })
-        .max_by(|p, q| camera.toward.dot(*p).total_cmp(&camera.toward.dot(*q)))?;
-    Some((best, cut_r))
+        .collect(),
+    )
 }
 
 fn near_stroke(center: P2, radius: f64, strokes: &[Stroke]) -> bool {
@@ -112,11 +126,20 @@ fn near_stroke(center: P2, radius: f64, strokes: &[Stroke]) -> bool {
 }
 
 pub(crate) fn entry(body: &Body, cut: &Leaf, camera: &Camera) -> Option<(V3, f64)> {
-    body.leaves
-        .iter()
-        .filter(|leaf| !leaf.cut && !leaf.fill)
-        .filter_map(|host| entry_point(cut, host, camera))
-        .max_by(|a, b| camera.toward.dot(a.0).total_cmp(&camera.toward.dot(b.0)))
+    let found = all(body, cut, camera, (MAX_DOT, false));
+    nearest(found.iter(), camera).map(|mouth| (mouth.at, mouth.radius))
+}
+
+fn nearest<'a>(found: impl Iterator<Item = &'a Mouth>, camera: &Camera) -> Option<&'a Mouth> {
+    found.max_by(|a, b| camera.toward.dot(a.at).total_cmp(&camera.toward.dot(b.at)))
+}
+
+fn all(body: &Body, cut: &Leaf, camera: &Camera, (most, bored): (f64, bool)) -> Vec<Mouth> {
+    let hosts = body.leaves.iter().filter(|leaf| !leaf.fill && (bored || !leaf.cut));
+    hosts
+        .filter_map(|host| mouths(cut, host, camera, most))
+        .flatten()
+        .collect()
 }
 
 const SIDE_ON: f64 = 0.2;
@@ -132,10 +155,20 @@ pub(crate) fn push(
     if cut.pose.x.dot(camera.toward).abs() < SIDE_ON {
         return;
     }
-    let hit = entry(body, cut, camera);
-    let Some((at, r)) = hit else {
+    let found = all(body, cut, camera, (END_ON, true));
+    let edge = |p: V3| {
+        let flat = camera.flat(p);
+        let mut paths = strokes.iter().map(|stroke| &stroke.path);
+        paths.any(|path| (0..=64).any(|step| path.at(f64::from(step) / 64.0).to(flat) < EDGE))
+    };
+    let drawn = found
+        .iter()
+        .filter(|mouth| edge(mouth.at + mouth.along) && edge(mouth.at - mouth.along));
+    let own = all(body, cut, camera, (END_ON, false));
+    let Some(mouth) = nearest(drawn, camera).or_else(|| nearest(own.iter(), camera)) else {
         return;
     };
+    let (at, r) = (mouth.at, mouth.radius);
     let flat = camera.flat(at);
     if !near_stroke(flat, r, strokes) {
         return;

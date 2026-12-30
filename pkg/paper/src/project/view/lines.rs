@@ -41,6 +41,7 @@ const MIN_STUB: f64 = 4.0;
 const MARK_PART: f64 = 0.35;
 const MARK_MIN: f64 = 2.0;
 const MARK_MAX: f64 = 3.0;
+const MARK_TINY: f64 = 3.0;
 const ROOM: f64 = 1.4;
 const DISC: f64 = 0.25;
 const SCREW: f64 = 12.0;
@@ -575,7 +576,13 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
         }
         let over = overshoot(len, frame.scale);
         let mark_over = if frame.scale.is_finite() && frame.scale > 0.0 {
-            (MARK_PART * len * frame.scale).clamp(MARK_MIN, MARK_MAX) / frame.scale
+            let paper = len * frame.scale;
+            let least = if paper < MARK_TINY {
+                MARK_PART * paper
+            } else {
+                MARK_MIN
+            };
+            (MARK_PART * paper).clamp(least, MARK_MAX) / frame.scale
         } else {
             0.0
         };
