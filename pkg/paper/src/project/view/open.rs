@@ -1,4 +1,5 @@
 mod blend;
+mod border;
 mod edge;
 mod mask;
 mod spot;
@@ -24,6 +25,7 @@ const EDGE: f64 = 1e-6;
 const BOW: u32 = 48;
 const RIMS: u32 = 8;
 const RIM: f64 = 0.03;
+const SPOTS: u32 = 12;
 const FAR: f64 = 1e4;
 const SHAVED: f64 = 0.02;
 const LOOSE: f64 = 0.8;
@@ -45,6 +47,7 @@ pub(crate) struct Piece {
     target: String,
     masks: Vec<Vec<P2>>,
     want: Vec<Box2>,
+    names: Vec<(String, Box3)>,
 }
 
 fn part(seen: &Glimpse, held: &dyn Fn(P2) -> bool) -> Glimpse {
@@ -94,18 +97,21 @@ impl Piece {
             target: String::new(),
             masks: Vec::new(),
             want: Vec::new(),
+            names: Vec::new(),
         }
     }
 
     pub(crate) fn wanted(
         plane: Option<Plane>,
         want: Vec<Box2>,
+        names: Vec<(String, Box3)>,
         camera: Camera,
         exclude: Vec<String>,
     ) -> Self {
         Self {
             exclude,
             want,
+            names,
             ..Self::plain(plane, Vec::new(), 0.0, camera)
         }
         .scaled(0.1)
@@ -176,6 +182,62 @@ impl Piece {
         out
     }
 
+    fn meets(&self, body: &Body, camera: &Camera, p: P2) -> bool {
+        let one = std::slice::from_ref(body);
+        self.plane.is_some_and(|plane| {
+            unmask::on_plane_solid(one, &[true], camera, plane, p)
+                || unmask::in_front(one, &[true], camera, plane, p)
+        })
+    }
+
+    fn hosts<'a>(
+        &self,
+        named: &[P2],
+        (bodies, active): (&'a [Body], &[bool]),
+        camera: &Camera,
+    ) -> Vec<&'a Body> {
+        let spots: Vec<P2> = Box2::around(named.iter().copied()).map_or_else(Vec::new, |area| {
+            let step = |index: u32| (f64::from(index) + 0.5) / f64::from(SPOTS);
+            let across = area.high.x - area.low.x;
+            let tall = area.high.y - area.low.y;
+            let row = |j: u32| {
+                (0..SPOTS).map(move |i| area.low.shift(across * step(i), tall * step(j)))
+            };
+            (0..SPOTS).flat_map(row).collect()
+        });
+        let crossed = |body: &Body| {
+            self.plane.zip(body.bounds()).is_some_and(|(plane, area)| plane.holds(&area))
+        };
+        bodies
+            .iter()
+            .zip(active)
+            .filter(|(body, active)| **active && crossed(body))
+            .map(|(body, _)| body)
+            .filter(|body| spots.iter().any(|p| self.meets(body, camera, *p)))
+            .collect()
+    }
+
+    fn named(&self, bodies: &[Body], camera: &Camera) -> Vec<P2> {
+        let mut out = Vec::new();
+        for (name, area) in &self.names {
+            let leaves = bodies.iter().flat_map(|body| {
+                let own = spot::matches_prefix(&body.path, name);
+                body.leaves.iter().filter(move |leaf| own || spot::matches_prefix(&leaf.path, name))
+            });
+            let known = out.len();
+            for leaf in leaves.filter(|leaf| area.holds(leaf.bounds.middle(), SHAVED)) {
+                let edges = leaf.edges().into_iter();
+                out.extend(edges.flat_map(|edge| {
+                    (0..=RIMS).map(move |index| edge.at(f64::from(index) / f64::from(RIMS)))
+                }));
+            }
+            if out.len() == known {
+                out.extend(area.corners());
+            }
+        }
+        out.into_iter().map(|p| camera.flat(p)).collect()
+    }
+
     pub(crate) fn is_wanted(&self) -> bool {
         !self.want.is_empty()
     }
@@ -184,19 +246,27 @@ impl Piece {
         &self,
         bodies: &[Body],
         camera: &Camera,
-        solid: &dyn Fn(P2) -> bool,
+        (solid, active): (&dyn Fn(P2) -> bool, &[bool]),
         steps: &Steps,
         scale: f64,
     ) -> Self {
-        if !self.want.is_empty() {
-            return self.shaped(solid, scale);
-        }
-        if self.corners.len() < 3 {
-            return self.clone();
-        }
-        let shaped = edge::shape(&self.corners, &self.target, bodies, camera, solid, steps, scale);
-        let reach = Box2::around(shaped.ring.iter().copied());
         let mut out = self.clone();
+        if !self.names.is_empty() {
+            let named = self.named(bodies, camera);
+            let hosts = self.hosts(&named, (bodies, active), camera);
+            let home = |p: P2| hosts.iter().any(|body| self.meets(body, camera, p));
+            let ends = |p: P2, past: P2| {
+                let from = camera.right * past.x + camera.up * past.y - camera.toward * FAR;
+                steps.on(p) || hosts.iter().all(|body| body.spans(from, camera.toward).is_empty())
+            };
+            let ground = border::Ground { home: &home, solid, ends: &ends };
+            out.corners = border::border(&named, &ground, scale).unwrap_or_default();
+        }
+        if out.corners.len() < 3 {
+            return out;
+        }
+        let shaped = edge::shape(&out.corners, &out.target, bodies, camera, solid, steps, scale);
+        let reach = Box2::around(shaped.ring.iter().copied());
         out.ring = shaped.ring;
         out.breaks = shaped.breaks;
         out.reach = reach;
@@ -466,7 +536,7 @@ pub(crate) fn mend(
         unmask::on_plane_solid(bodies, opened, camera, plane, p)
             || unmask::in_front(bodies, opened, camera, plane, p)
     };
-    let mut piece = piece.refined(bodies, camera, &solid, &Steps::default(), scale);
+    let mut piece = piece.refined(bodies, camera, (&solid, opened), &Steps::default(), scale);
     let ring_box = piece
         .reach
         .or_else(|| Box2::around(piece.ring.iter().copied()));
@@ -558,7 +628,7 @@ pub(crate) fn cover(
             };
             let solid = |p: P2| solid_at(piece, camera, (bodies, active), p);
             let mut out = piece
-                .refined(bodies, camera, &solid, &steps, scale)
+                .refined(bodies, camera, (&solid, active), &steps, scale)
                 .edged(&plain.strokes);
             if let Some(plane) = out.plane {
                 let ring_box = out.reach.or_else(|| Box2::around(out.ring.iter().copied()));

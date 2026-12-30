@@ -112,7 +112,7 @@ pub(crate) enum Mode {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Spot {
     pub(crate) around: Box3,
-    pub(crate) also: Vec<Box3>,
+    pub(crate) also: Vec<(String, Box3)>,
     pub(crate) path: String,
     pub(crate) view: Option<String>,
     pub(crate) margin: Option<f64>,
@@ -144,6 +144,10 @@ impl Spot {
             && self.half.is_none()
             && self.r.is_none()
             && self.ring.is_empty()
+    }
+
+    pub(crate) fn partial(&self, bodies: &[Body]) -> bool {
+        !bodies.iter().any(|body| matches_prefix(&body.path, &self.path))
     }
 
     pub(crate) const fn polygon(&self) -> bool {
@@ -300,11 +304,13 @@ impl Spot {
             );
         }
         if self.fresh() {
-            let boxes = std::iter::once(&self.around).chain(&self.also);
-            let flat = boxes.filter_map(|b| Box2::around(b.corners().map(|p| camera.flat(p))));
+            let own = (self.path.clone(), self.around);
+            let names: Vec<(String, Box3)> = std::iter::once(own).chain(self.also.clone()).collect();
+            let flat = |area: &Box3| Box2::around(area.corners().map(|p| camera.flat(p)));
             return Piece::wanted(
                 plane,
-                flat.collect(),
+                names.iter().filter_map(|(_, area)| flat(area)).collect(),
+                names,
                 *camera,
                 self.exclude.clone(),
             );
@@ -399,6 +405,14 @@ fn paths(root: &Node, value: &Value, name: &str) -> Vec<String> {
     items.into_iter().filter(|s| !s.is_empty()).collect()
 }
 
+fn whole(root: &Node, path: &str) -> String {
+    let bare: Vec<&str> = path
+        .split('.')
+        .filter_map(|step| step.split('#').next())
+        .collect();
+    format!("{}.{}", root.path, bare.join("."))
+}
+
 fn one(root: &Node, value: &Value) -> Result<Spot, String> {
     let named = value.text();
     let listed: Vec<&str> = match value.field("of") {
@@ -417,10 +431,11 @@ fn one(root: &Node, value: &Value) -> Result<Spot, String> {
     })?;
     let mut also = Vec::new();
     for more in listed.iter().skip(1) {
-        also.push(spot(root, more).ok_or_else(|| {
+        let area = spot(root, more).ok_or_else(|| {
             let fix = lost(root, more);
             format!("cad.open asks for `{more}`, which is not here; {fix}")
-        })?);
+        })?;
+        also.push((whole(root, more), area));
     }
     let size = |name: &str| {
         value
@@ -471,14 +486,10 @@ fn one(root: &Node, value: &Value) -> Result<Spot, String> {
             Some(number)
         }
     };
-    let bare: Vec<&str> = path
-        .split('.')
-        .filter_map(|step| step.split('#').next())
-        .collect();
     Ok(Spot {
         around,
         also,
-        path: format!("{}.{}", root.path, bare.join(".")),
+        path: whole(root, path),
         view: value.field("view").and_then(Value::text).map(str::to_owned),
         margin: size("margin"),
         named: named.is_some() || value.field("margin").is_some(),

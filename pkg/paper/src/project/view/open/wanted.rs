@@ -5,6 +5,7 @@ pub(crate) use crate::ink::flat::{Box2, P2};
 const CELL: f64 = 0.4;
 const MAX_CELLS: f64 = 420.0;
 const PAD: f64 = 6.0;
+const ROOM: f64 = 20.0;
 const NEAR: f64 = 8.0;
 const SPILL: f64 = 2.5;
 const SOFT: f64 = 5.0;
@@ -162,12 +163,12 @@ fn softened(ring: &[P2], reach: usize) -> Vec<P2> {
 pub(crate) fn room(want: &[Box2], scale: f64) -> Option<Box2> {
     let paper = 1.0 / scale.max(1e-9);
     let all = want.iter().flat_map(|b| [b.low, b.high]);
-    Box2::around(all).map(|b| b.padded(PAD * paper))
+    Box2::around(all).map(|b| b.padded(ROOM * paper))
 }
 
 pub(crate) fn shape(want: &[Box2], solid: &dyn Fn(P2) -> bool, scale: f64) -> Option<Vec<P2>> {
     let paper = 1.0 / scale.max(1e-9);
-    let area = room(want, scale)?.padded((NEAR + SPILL + 2.0) * paper);
+    let area = room(want, scale)?.padded((NEAR + SPILL + 2.0 + PAD - ROOM) * paper);
     let wide = area.high.x - area.low.x;
     let tall = area.high.y - area.low.y;
     let cell = (CELL * paper).max(wide.max(tall) / MAX_CELLS);

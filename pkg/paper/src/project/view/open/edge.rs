@@ -132,6 +132,15 @@ pub(crate) struct Steps {
 }
 
 impl Steps {
+    pub(crate) fn on(&self, p: P2) -> bool {
+        self.drawn.iter().any(|(a, b)| {
+            let long = a.to(*b);
+            let along = P2::new(p.x - a.x, p.y - a.y).dot(a.way(*b));
+            let off = cross(P2::new(p.x - a.x, p.y - a.y), a.way(*b)).abs();
+            long > MIN_LEN && along >= -SHARED && along <= long + SHARED && off <= SHARED
+        })
+    }
+
     fn hold(&self, a: P2, b: P2) -> bool {
         let near = |p: P2, (c, d): (P2, P2)| {
             let long = c.to(d);

@@ -415,7 +415,7 @@ pub(crate) fn cover_view(
     let mut piece_keeps = Vec::with_capacity(here.len());
     for spot in &here {
         let mut piece = spot.piece(&camera, 0.0).scaled(scale);
-        let auto = if spot.ringed_spot() {
+        let auto = if spot.ringed_spot() || spot.fresh() && spot.partial(bodies) {
             vec![false; bodies.len()]
         } else {
             auto_sliced(bodies, fixed, &spot.path)
