@@ -361,7 +361,7 @@ fn is_soft_material(root: &Node, body: &Body) -> bool {
     let low = text.to_lowercase();
     [
         "nbr", "rubber", "cao su", "felt", "phớt", "gioăng", "gasket", "ptfe", "viton", "epdm",
-        "silicone", "plastic", "nylon", "pom",
+        "silicone", "plastic", "nylon", "pom", "copper",
     ]
     .iter()
     .any(|word| low.contains(word))
