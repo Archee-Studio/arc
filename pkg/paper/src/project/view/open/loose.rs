@@ -45,7 +45,10 @@ impl Room<'_> {
         let touch = TOUCH / self.scale;
         let cut = |p: P2| self.rims.iter().any(|rim| within(rim, p, touch));
         let hugs = |p: P2| self.rims.iter().any(|rim| within(rim, p, HUGS / self.scale));
-        let own = |path: &&Path2| !PROBES.iter().all(|at| hugs(path.at(*at))) && (self.inner)(path);
+        let bordered = |path: &Path2| PROBES.iter().filter(|at| cut(path.at(**at))).count() >= 2;
+        let own = |path: &&Path2| {
+            !PROBES.iter().all(|at| hugs(path.at(*at))) && !bordered(path) && (self.inner)(path)
+        };
         let behind: Vec<Path2> = paths.iter().filter(own).cloned().collect();
         let held = |path: &Path2| ends(path).into_iter().filter(|p| cut(*p)).collect::<Vec<P2>>();
         let tails = |path: &Path2| {
@@ -96,7 +99,19 @@ pub(crate) fn settled(mut made: Made, piece: &Piece, (bodies, cast): (&[Body], &
         return made;
     }
     let touch = TOUCH / scale;
-    let lost = |part: &Path2| gone.iter().any(|own| same(part, own, touch));
+    let all_rims: Vec<Path2> = made
+        .cut
+        .iter()
+        .flat_map(|(_, faces)| faces.iter().flat_map(around))
+        .collect();
+    let on_rim = |path: &Path2| {
+        PROBES
+            .iter()
+            .filter(|at| all_rims.iter().any(|rim| within(rim, path.at(**at), touch)))
+            .count()
+            >= 2
+    };
+    let lost = |part: &Path2| !on_rim(part) && gone.iter().any(|own| same(part, own, touch));
     let kept = |path: &Path2| {
         let parts = clipped(path, &open);
         if parts.iter().any(lost) { parts.into_iter().filter(|part| !lost(part)).collect() } else { vec![path.clone()] }
@@ -137,5 +152,11 @@ mod tests {
         assert_eq!(left(&[line((0.0, 30.0), (100.0, 30.0))]), 0);
         assert_eq!(left(&[line((40.0, 60.0), (40.0, 0.0))]), 0);
         assert_eq!(left(&[line((40.0, 60.0), (40.0, 52.0))]), 0);
+    }
+
+    #[test]
+    fn a_cut_face_border_edge_that_extends_past_the_rim_stays() {
+        assert_eq!(left(&[line((0.0, 20.0), (0.0, 80.0))]), 0);
+        assert_eq!(left(&[line((0.0, 0.0), (0.0, 60.0))]), 0);
     }
 }
