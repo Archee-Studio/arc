@@ -393,7 +393,7 @@ pub(crate) fn met(strokes: &[Stroke], camera: &Camera, (at, look): (V3, V3), rea
         (run.z, &mut out.low.z, &mut out.high.z, (from.z, to.z)),
     ] {
         if part.abs() > 0.999 {
-            (*a, *b) = (side.0.min(side.1), side.0.max(side.1));
+            (*a, *b) = (side.0.min(side.1).max(*a), side.0.max(side.1).min(*b));
         }
     }
     out

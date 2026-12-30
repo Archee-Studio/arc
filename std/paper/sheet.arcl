@@ -42,7 +42,7 @@ pub part Dim<Limits>(diameter: Text = "", kind: Text = "", label: Text = "", tol
 pub part Mark(datum: Text = "", tolerance: Text = "", value: Length = 0 mm, to: Text = "", ra: Ratio = 0, rz: Ratio = 0, machined: Bool = false, face: Text = "", faces: List<Text> = [], side: Text = "", view: Text = "") {
 }
 
-/// A cross-section through a round part, drawn square to its axis and kept to the part named in `around`.
+/// A cross-section through a round part, square to its axis. `around` names the part it is kept to: then only the cut itself is drawn, seen towards the side where more of that part lies.
 pub part Cut(of: Text, around: Text = "", scale: Ratio = 0) {
 }
 

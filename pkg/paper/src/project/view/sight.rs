@@ -389,7 +389,7 @@ fn draw(
                 .iter()
                 .all(|t| plane.toward.dot(curve.at(*t) - plane.at).abs() < 1e-4)
         });
-    if scene.only_cut && cut && !on_plane {
+    if scene.only_cut && cut && !on_plane && line.kind != Kind::Bore {
         return (strokes, faces);
     }
     let line = Line {

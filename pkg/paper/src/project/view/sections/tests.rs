@@ -187,3 +187,25 @@ fn clip_helpers_trim_strokes_and_crosses_to_section_bounds() -> Result<(), Strin
     }
     Ok(())
 }
+
+#[test]
+fn a_section_looks_at_the_side_with_more_of_the_part() -> Result<(), String> {
+    let front = Camera::named("front").ok_or_else(|| "missing front camera".to_owned())?;
+    let looks = |low: f64, high: f64| {
+        let mut job = super::Job {
+            index: 0,
+            camera: front,
+            plane: crate::project::view::sight::Plane { at: V3::default(), toward: front.toward },
+            round: true,
+            around: None,
+            scale: None,
+        };
+        let bounds = Box3 { low: V3::new(-9.0, low, -9.0), high: V3::new(9.0, high, 9.0) };
+        job.look_at_more(&bounds);
+        -job.camera.toward.y
+    };
+    if looks(-10.0, 40.0) < 0.0 || looks(-10.0, 10.0) < 0.0 || looks(-40.0, 10.0) > 0.0 {
+        return Err("the section looks away from the larger rest".to_owned());
+    }
+    Ok(())
+}

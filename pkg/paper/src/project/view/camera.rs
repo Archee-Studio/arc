@@ -52,6 +52,11 @@ impl Camera {
     }
 
     #[must_use]
+    pub(crate) fn turned(&self) -> Self {
+        Self::new(-self.right, self.up, -self.toward)
+    }
+
+    #[must_use]
     pub(crate) fn flat(&self, p: V3) -> P2 {
         P2::new(self.right.dot(p), self.up.dot(p))
     }

@@ -2,7 +2,7 @@ mod extent;
 
 use std::borrow::Cow;
 
-use arc_kernel::solid::{Body, Box3, Pose, Shape, V3};
+use arc_kernel::solid::{Body, Box3, Leaf, Pose, Shape, V3};
 
 use crate::ink::flat::{Box2, P2, Stroke};
 use crate::layout::order::Order;
@@ -16,11 +16,12 @@ use crate::project::view::keep::kept;
 use crate::project::view::level;
 use crate::project::view::lines::{self, Center, Held};
 use crate::project::view::look::{Bench, Shot};
-use crate::project::view::open::{self, Made, Piece, Spot};
+use crate::project::view::open::{self, Made, Piece, Spot, matches_prefix};
 use crate::project::view::share::share_lpt;
 use crate::project::view::sections::extent::solid;
 use crate::project::view::sight::{Glimpse, Plane, Scene, see};
 
+const MORE: f64 = 1.5;
 const AXIS_TOL: f64 = 1e-3;
 const PAPER_PAD: f64 = 4.0;
 const FLAT_TOL: f64 = 1e-9;
@@ -51,6 +52,20 @@ struct Job {
     round: bool,
     around: Option<(Box3, String)>,
     scale: Option<f64>,
+}
+
+impl Job {
+    fn look_at_more(&mut self, bounds: &Box3) {
+        let toward = self.camera.toward;
+        let deep = |way: V3| {
+            let found = bounds.corners().map(|p| way.dot(p - self.plane.at));
+            found.into_iter().fold(0.0, f64::max)
+        };
+        if deep(toward) > MORE * deep(-toward) {
+            self.camera = self.camera.turned();
+            self.plane.toward = self.camera.toward;
+        }
+    }
 }
 
 struct Built {
@@ -303,12 +318,13 @@ struct Near {
 }
 
 impl Near {
-    fn of(shot: &Shot<'_>, bounds: &Box3) -> Self {
+    fn of(shot: &Shot<'_>, bounds: &Box3, plane: Plane) -> Self {
+        let cut = |b: &Box3| !plane.clears(b) && !plane.back().clears(b);
         let index: Vec<usize> = shot
             .bodies
             .iter()
             .enumerate()
-            .filter(|(_, body)| body.bounds().is_some_and(|b| b.meets(bounds, 0.0)))
+            .filter(|(_, body)| body.bounds().is_some_and(|b| b.meets(bounds, 0.0) && cut(&b)))
             .map(|(index, _)| index)
             .collect();
         let pick = |flags: &[bool]| {
@@ -337,11 +353,20 @@ impl Near {
         size: (f64, f64),
     ) -> (Made, Option<Box2>, Option<Piece>) {
         let camera = shot.camera;
+        let here = |path: &str| {
+            let own = |leaf: &Leaf| matches_prefix(&leaf.path, path);
+            self.bodies.iter().any(|body| matches_prefix(path, &body.path) || body.leaves.iter().any(own))
+        };
+        let threads: Vec<_> = shot.threads.iter().filter(|own| here(&own.path)).cloned().collect();
+        let hexes: Vec<_> = shot.hexes.iter().filter(|own| here(&own.path)).cloned().collect();
         let made = Shot {
             bodies: &self.bodies,
+            threads: &threads,
+            hexes: &hexes,
             keep: &self.keep,
             excluded: &self.excluded,
             helices: &[],
+            flat: true,
             ..shot
         }
         .take(Some(plane));
@@ -352,6 +377,12 @@ impl Near {
             .flat_map(|(_, loops)| loops.iter().flatten());
         let shown = bounds.corners().map(|p| camera.flat(p));
         let limit = Box2::around(faces.map(|(p, _)| *p).chain(shown));
+        for (index, _) in &made.cut {
+            if let Some((body, tip)) = self.bodies.get(*index).zip(made.tips.get_mut(*index)) {
+                let level = camera.toward * camera.toward.dot(plane.at);
+                tip.spots.retain(|p| body.contains(camera.right * p.x + camera.up * p.y + level));
+            }
+        }
         for (index, _) in &mut made.cut {
             if let Some(whole) = self.index.get(*index) {
                 *index = *whole;
@@ -517,7 +548,7 @@ fn section(job: &Job, ctx: &Context<'_>, pad: f64) -> Built {
     let name = format!("section {}", letter(job.index));
     let mut used = vec![false; ctx.spots.len()];
     let (made, bodies, keep, limit, piece) = if let Some((bounds, target)) = &job.around {
-        let near = Near::of(&shot, bounds);
+        let near = Near::of(&shot, bounds, plane);
         let (made, limit, piece) = near.cut(shot, plane, *bounds, target.clone(), (pad, ctx.scale));
         let Near { bodies, keep, .. } = near;
         (made, Cow::Owned(bodies), Cow::Owned(keep), limit, piece)
@@ -622,6 +653,8 @@ pub(crate) fn build(
             Ok(mut own) => {
                 if let Some((bounds, target)) = &mut own.around {
                     *bounds = solid(ctx.shot.bodies, target).unwrap_or(*bounds);
+                    let bounds = *bounds;
+                    own.look_at_more(&bounds);
                 }
                 jobs.push(own);
             }
@@ -642,7 +675,7 @@ pub(crate) fn build(
             trace: Center::Trace {
                 at: job.plane.at,
                 look,
-                reach: *ctx.reach,
+                reach: job.around.as_ref().map_or(*ctx.reach, |(bounds, _)| *bounds),
                 mark: letter(job.index),
             },
             look: job.round.then_some(look),
