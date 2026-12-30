@@ -2,6 +2,7 @@ mod class;
 mod key;
 mod pair;
 mod ring;
+mod sort;
 mod tail;
 
 use std::f64::consts::TAU;
@@ -10,6 +11,7 @@ use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Box3, Shape, V3};
 
 pub(crate) use crate::project::part::mate::class::{is_fit_class, prune_covered_rounds};
+use crate::project::part::mate::sort::Sort;
 pub(crate) use crate::project::part::mate::tail::{Tail, tails};
 
 use crate::layout::marks::{Size, Written};
@@ -49,6 +51,8 @@ enum Mate {
         label: String,
         path: String,
         hole: Option<String>,
+        kind: (usize, bool),
+        main: bool,
     },
     Slot(key::SlotMate),
 }
@@ -104,6 +108,7 @@ impl Mate {
                 r,
                 label,
                 path,
+                kind,
                 ..
             } => Size::Round {
                 from,
@@ -116,6 +121,7 @@ impl Mate {
                 twins: Vec::new(),
                 path,
                 own: true,
+                kind,
             },
             Self::Slot(slot) => slot.into_size(),
         }
@@ -136,7 +142,12 @@ fn same_round_site((af, at): (V3, V3), al: &str, (bf, bt): (V3, V3), bl: &str) -
 
 fn covered_by_combined(candidate: &Mate, all: &[Mate]) -> Option<usize> {
     let Mate::Round {
-        from, to, r, label, ..
+        from,
+        to,
+        r,
+        label,
+        kind: (_, false),
+        ..
     } = candidate
     else {
         return None;
@@ -384,6 +395,7 @@ fn round_mate(
     (low, high): (f64, f64),
     fit: &str,
     hole: Option<&str>,
+    (kind, main): ((usize, bool), bool),
     written: &Written,
 ) -> Mate {
     let number = written.number(&Quantity::length(2.0 * seat.r));
@@ -394,6 +406,8 @@ fn round_mate(
         label: format!("\u{2300}{number} {fit}"),
         path: seat.path.to_owned(),
         hole: hole.map(str::to_owned),
+        kind,
+        main,
     }
 }
 
@@ -408,6 +422,7 @@ fn format_class(hole: Option<&str>, pin: Option<&str>) -> Option<String> {
 fn pairs(root: &Node, bodies: &[Body], written: &Written) -> Vec<Mate> {
     let seats = seats(root, bodies);
     let body_bounds: Vec<Option<Box3>> = bodies.iter().map(Body::bounds).collect();
+    let sort = Sort::new(root, bodies);
     let mut seats_by_body: Vec<Vec<usize>> = vec![Vec::new(); bodies.len()];
     for (idx, seat) in seats.iter().enumerate() {
         if let Some(bucket) = seats_by_body.get_mut(seat.body) {
@@ -486,7 +501,8 @@ fn pairs(root: &Node, bodies: &[Body], written: &Written) -> Vec<Mate> {
                     spans.push(ends);
                 }
                 matched = true;
-                out.push(round_mate(seat, ends, &fit, shut, written));
+                let sorted = sort.of(seat.body, other, (seat.kind, ring.is_some()));
+                out.push(round_mate(seat, ends, &fit, shut, sorted, written));
             }
             if kind == SeatKind::Hole
                 && !matched
@@ -494,11 +510,12 @@ fn pairs(root: &Node, bodies: &[Body], written: &Written) -> Vec<Mate> {
                 && !is_toothed(root, seat.path)
                 && let Some(fit) = format_class(seat.fit, None)
             {
-                out.push(round_mate(seat, (0.0, seat.long), &fit, None, written));
+                let sorted = ((sort.kind(seat.body), false), true);
+                out.push(round_mate(seat, (0.0, seat.long), &fit, None, sorted, written));
             }
         }
     }
-    ring::append_unmated(root, bodies, written, &mut out);
+    ring::append_unmated(root, bodies, written, &sort, &mut out);
     out.extend(
         key::mates(root, bodies, written)
             .into_iter()
@@ -577,7 +594,10 @@ pub(crate) fn fits(
     for (idx, _) in dropped.into_iter().rev() {
         kept.remove(idx);
     }
-    (kept.into_iter().map(Mate::into_size).collect(), owners)
+    let aside = sort::aside(&kept);
+    let kept = kept.into_iter().zip(aside);
+    let kept = kept.filter(|own| !own.1).map(|own| own.0.into_size());
+    (kept.collect(), owners)
 }
 
 pub(crate) fn axes(fits: &[Size]) -> Vec<(V3, V3)> {

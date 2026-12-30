@@ -169,6 +169,7 @@ pub(crate) fn tails(root: &Node, bodies: &[Body], axles: &[Axle], written: &Writ
                     twins: Vec::new(),
                     path: seat.path.to_owned(),
                     own: true,
+                    kind: (0, false),
                 },
             });
         }

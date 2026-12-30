@@ -184,6 +184,7 @@ pub(crate) fn dedup_rounds<'a>(
             label,
             at,
             own,
+            kind: (0, _),
             ..
         } = size
         else {

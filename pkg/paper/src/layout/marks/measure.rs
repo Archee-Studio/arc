@@ -77,6 +77,7 @@ pub(crate) enum Size {
         twins: Vec<V3>,
         path: String,
         own: bool,
+        kind: (usize, bool),
     },
     Angle {
         center: V3,
@@ -269,6 +270,7 @@ impl Tape<'_> {
                 .collect(),
             path: seat.node.path.clone(),
             own: quantity.fit.is_some(),
+            kind: (0, false),
         });
     }
 

@@ -18,7 +18,10 @@ const COVERED: f64 = 40.0;
 const OVERHANG: f64 = 8.0;
 const ASIDE: f64 = 0.3;
 const BESIDE: f64 = 6.0;
+const CLEAR: f64 = 8.0;
 const KEYED: f64 = 0.3;
+const LATER: f64 = 8.0;
+const OFF: f64 = 0.4;
 const PRESSED: f64 = 6.0;
 const SAMPLES: [f64; 11] = [
     -0.5, -0.45, -0.4, -0.35, -0.2, 0.0, 0.2, 0.35, 0.4, 0.45, 0.5,
@@ -36,6 +39,8 @@ struct Bore<'s> {
     r: f64,
     label: &'s str,
     value: f64,
+    kind: usize,
+    small: bool,
 }
 
 fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
@@ -47,6 +52,7 @@ fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
         value,
         at: None,
         own: true,
+        kind,
         ..
     } = size
     else {
@@ -57,14 +63,17 @@ fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
     let long = a.to(b);
     let way = a.way(b);
     let square = way.x.abs() < 1e-6 || way.y.abs() < 1e-6;
-    let wide = wide(label, TEXT) <= OVER * 2.0 * r && 2.0 * r > LEAST * ARROW;
+    let small = wide(label, TEXT) > OVER * 2.0 * r;
+    let wide = (kind.0 > 0 || !small) && 2.0 * r > LEAST * ARROW;
     (long > 1e-6 && square && wide && !thread_label(label)).then_some(Bore {
+        small,
         from: a,
         way,
         long,
         r,
         label,
         value: *value,
+        kind: kind.0,
     })
 }
 
@@ -73,6 +82,14 @@ pub(crate) fn seats(size: &Size, frame: &Frame) -> bool {
 }
 
 impl Bore<'_> {
+    fn same(&self, other: &Self) -> bool {
+        let side = self.way.left();
+        let off = (other.from.dot(side) - self.from.dot(side)).abs();
+        let level = self.way.dot(other.way.left()).abs() < 1e-6;
+        let alike = self.kind == other.kind || !self.label.contains('/');
+        self.kind > 0 && alike && self.label == other.label && level && off < 0.1
+    }
+
     fn dim(&self, at: f64, beside: bool) -> Dim {
         let across = if self.way.x.abs() < 1e-6 {
             P2::new(1.0, 0.0)
@@ -121,7 +138,7 @@ impl Bore<'_> {
             .iter()
             .filter(|tip| !edges().any(|rule| rule.gap(**tip) < TOUCH))
             .fold(0.0, |sum, _| sum + 20.0);
-        let beside = away && loose > 0.0;
+        let beside = away && (loose > 0.0 || self.small);
         let dim = self.dim(at, beside);
         let mut own = Page::default();
         own.add(&Item::Dim(dim.clone()));
@@ -142,16 +159,21 @@ impl Bore<'_> {
             let lines = dim.spot.as_ref().map_or(0.0, |spot| {
                 along(spot.starts.0, dim.a) + along(spot.starts.1, dim.b)
             });
-            BESIDE + lines
+            let off = (-at).max(at - self.long);
+            BESIDE + lines + 3.0 * (CLEAR - off).max(0.0)
         } else {
-            loose
+            loose + if self.small { 100.0 } else { 0.0 }
         };
         let covered = SAMPLES.iter().any(|by| {
             let spot = words.along(across, by * half);
             cut.iter().any(|part| part.contains(spot))
         });
         let middle = words.dot(across);
-        let over = edges().any(|rule| {
+        let held = |p: P2| {
+            let on = p.dot(self.way) - self.from.dot(self.way);
+            on > -TOUCH && on < self.long + TOUCH
+        };
+        let over = edges().filter(|rule| !(held(rule.a) && held(rule.b))).any(|rule| {
                 let (s, t) = (rule.a.dot(across) - middle, rule.b.dot(across) - middle);
                 let deep = words.dot(across.left());
                 let (u, v) = (rule.a.dot(across.left()) - deep, rule.b.dot(across.left()) - deep);
@@ -187,11 +209,12 @@ impl Bore<'_> {
         let hit = near.filter(|rule| field.clip_line(rule.a, rule.b).is_some());
         let struck = hit.fold(0.0_f64, |sum, rule| {
             let level = (rule.b.dot(across.left()) - rule.a.dot(across.left())).abs() < 0.1;
-            sum + if level { 4.0 } else { 1.0 }
+            sum + if level { 1.0 } else { 0.3 }
         });
         let struck = struck.min(40.0);
-        let cost = 0.1f64.mul_add(off, 0.5 * past) + bare + struck + met;
-        (cost + if along { 6.0 } else { 0.0 }, dim)
+        let stay = if self.label.contains('/') { 1.0 } else { 0.1 };
+        let cost = OFF.mul_add(off, stay * past) + bare + struck + met;
+        (cost + if along { 30.0 } else { 0.0 }, dim)
     }
 }
 
@@ -200,7 +223,17 @@ pub(crate) fn lay(sizes: &[&Size], frame: &Frame, items: &mut Vec<Item>, others:
     if bores.is_empty() {
         return;
     }
-    bores.sort_by(|a, b| a.r.total_cmp(&b.r));
+    bores.sort_by(|a, b| {
+        let first = |own: &Bore<'_>| own.from.x - own.from.y;
+        a.r.total_cmp(&b.r).then(first(a).total_cmp(&first(b)))
+    });
+    let mut sites: Vec<Vec<Bore<'_>>> = Vec::new();
+    for bore in bores {
+        match sites.iter_mut().find(|own| own.iter().any(|own| own.same(&bore))) {
+            Some(own) => own.push(bore),
+            None => sites.push(vec![bore]),
+        }
+    }
     let mut solid = Page::default();
     for item in others {
         if matches!(item, Item::Stroke(stroke) if stroke.ink != Ink::Center) {
@@ -225,14 +258,20 @@ pub(crate) fn lay(sizes: &[&Size], frame: &Frame, items: &mut Vec<Item>, others:
             dims.push(dim.clone());
         }
     }
-    for bore in bores {
-        let half = bore.long / 2.0;
-        let steps = std::iter::successors(Some(0.0), |by| Some(by + STEP));
-        let steps = steps.take_while(|by| *by <= half + PAST);
-        let best = steps
-            .flat_map(|by| [half + by, half - by])
-            .map(|at| bore.cost(at, (&solid, &cut), (&drawn, &dims)))
-            .reduce(|a, b| if b.0 < a.0 - 1e-9 { b } else { a });
+    for own in sites {
+        let later = std::iter::successors(Some(0.0), |by| Some(by + LATER));
+        let tries = own.iter().zip(later).flat_map(|(bore, later)| {
+            let half = bore.long / 2.0;
+            let steps = std::iter::successors(Some(0.0), |by| Some(by + STEP));
+            let steps = steps.take_while(move |by| *by <= half + PAST);
+            let spots = steps.flat_map(move |by| [half + by, half - by]);
+            let (solid, cut, drawn, dims) = (&solid, &cut, &drawn, &dims);
+            spots.map(move |at| {
+                let (cost, dim) = bore.cost(at, (solid, cut), (drawn, dims));
+                (cost + later, dim)
+            })
+        });
+        let best = tries.reduce(|a, b| if b.0 < a.0 - 1e-9 { b } else { a });
         let Some((_, dim)) = best else { continue };
         drawn.add(&Item::Dim(dim.clone()));
         dims.push(dim.clone());

@@ -116,7 +116,7 @@ pub(crate) fn fit_covers(combined: &str, single: &str) -> bool {
 const COVER_GAP_RATIO: f64 = 0.10;
 const COVER_GAP_MAX: f64 = 15.0;
 
-fn coaxial_within(
+pub(crate) fn coaxial_within(
     (af, at): (V3, V3),
     (bf, bt): (V3, V3),
     (parallel, near): (f64, f64),
@@ -171,7 +171,12 @@ pub(crate) fn prune_covered_rounds(sizes: &mut Vec<Size>) {
     }
     sizes.retain(|size| {
         let Size::Round {
-            from, to, r, label, ..
+            from,
+            to,
+            r,
+            label,
+            kind: (_, false),
+            ..
         } = size
         else {
             return true;

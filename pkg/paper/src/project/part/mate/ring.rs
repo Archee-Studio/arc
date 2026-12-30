@@ -6,7 +6,7 @@ use arc_kernel::solid::{Body, Shape, V3};
 use crate::layout::marks::Written;
 use crate::project::part::mate::{
     DEFAULT_BORE_FIT, DEFAULT_LARGE_PIN_FIT, DEFAULT_PIN_FIT, Mate, NEAR, PARALLEL, Seat, SeatKind,
-    class, fact_fit, node_at, parent_at, spans_overlap,
+    class, fact_fit, node_at, parent_at, sort::Sort, spans_overlap,
 };
 
 fn ring_params(kind: &str, r: f64) -> Option<(&'static str, &'static str, &'static str)> {
@@ -98,8 +98,14 @@ fn already_covered(from: V3, to: V3, r: f64, emitted: &[Mate]) -> bool {
     })
 }
 
-pub(crate) fn append_unmated(root: &Node, bodies: &[Body], written: &Written, out: &mut Vec<Mate>) {
-    for body in bodies {
+pub(crate) fn append_unmated(
+    root: &Node,
+    bodies: &[Body],
+    written: &Written,
+    sort: &Sort,
+    out: &mut Vec<Mate>,
+) {
+    for (index, body) in bodies.iter().enumerate() {
         for leaf in &body.leaves {
             let Shape::Turn { outline, sweep } = &leaf.shape else {
                 continue;
@@ -139,6 +145,8 @@ pub(crate) fn append_unmated(root: &Node, bodies: &[Body], written: &Written, ou
                 label: format!("\u{2300}{number} {fit}"),
                 path: node.path.clone(),
                 hole: None,
+                kind: (sort.kind(index), true),
+                main: true,
             });
         }
     }

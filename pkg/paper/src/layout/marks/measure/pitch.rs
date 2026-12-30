@@ -24,6 +24,7 @@ impl Tape<'_> {
             twins: Vec::new(),
             path: child.path.clone(),
             own: false,
+            kind: (0, false),
         });
     }
 
