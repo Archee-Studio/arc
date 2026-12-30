@@ -263,18 +263,18 @@ pub fn bolt_row_length(length: Length) -> Length require length > 0 mm, "a bolt 
     max(10 mm, ceil(length / step - 0.000001) * step)
 }
 
-/// Length of a bolt through `grip` and a spring washer of thickness `washer` into a nut, so that its end stands past the nut by 0.2 of the diameter and at most one more millimetre. To buy one, use bolt_stock_length.
-pub fn bolt_length_through(size: BoltSize, grip: Length, washer: Length = 0 mm) -> Length require grip > 0 mm, "a bolt clamps something" { ceil((grip + washer + nut_height_max(bolt_nut_size(size)) + 0.2 * bolt_nominal_dia(size)) / 1 mm - 0.000001) * 1 mm }
+/// Length of a bolt through `grip` and a spring washer of thickness `washer` into a nut, so that its end stands past the nut by 0.35 of the diameter and at most one more millimetre. To buy one, use bolt_stock_length.
+pub fn bolt_length_through(size: BoltSize, grip: Length, washer: Length = 0 mm) -> Length require grip > 0 mm, "a bolt clamps something" { ceil((grip + washer + nut_height_max(bolt_nut_size(size)) + 0.35 * bolt_nominal_dia(size)) / 1 mm - 0.000001) * 1 mm }
 
 /// The shortest bolt that is sold and goes through `grip` and a spring washer of thickness `washer` into a nut.
 pub fn bolt_stock_length(size: BoltSize, grip: Length, washer: Length = 0 mm) -> Length require grip > 0 mm, "a bolt clamps something" { bolt_row_length(bolt_length_through(size, grip, washer)) }
 
 test "a bolt from the shelf is long enough and at most one step longer" {
-    require bolt_stock_length(.M12, 70 mm, 3 mm) == 90 mm && bolt_length_through(.M12, 70 mm, 3 mm) == 87 mm
+    require bolt_stock_length(.M12, 70 mm, 3 mm) == 90 mm && bolt_length_through(.M12, 70 mm, 3 mm) == 89 mm
 }
 
-test "a bolt end stands out by 0.2 of the diameter and one millimetre at most" (size: BoltSize, grip: Length in 10 mm..90 mm) per "ISO 888:2012" {
-    bolt_length_through(size, grip) - grip - nut_height_max(bolt_nut_size(size)) <= 0.2 * bolt_nominal_dia(size) + 1 mm
+test "a bolt end stands out by 0.35 of the diameter and one millimetre at most" (size: BoltSize, grip: Length in 10 mm..90 mm) per "ISO 888:2012" {
+    bolt_length_through(size, grip) - grip - nut_height_max(bolt_nut_size(size)) <= 0.35 * bolt_nominal_dia(size) + 1 mm
 }
 
 /// Bolt, nut and washer sizes of one thread; hole is the clearance hole, inner the washer bore, minor_d the thread root.
