@@ -156,9 +156,19 @@ fn span_tree(axes: &[(V3, V3)], around: Box3, written: &Written, out: &mut Vec<S
     }
 }
 
+fn measured(axles: &[Axle]) -> Vec<(V3, V3)> {
+    let beside = |own: usize, way: V3| {
+        let mut others = axles.iter().enumerate().filter(|(index, _)| *index != own);
+        others.any(|(_, other)| other.way.cross(way).size() < LEVEL)
+    };
+    let all = axles.iter().enumerate();
+    all.filter(|(index, axle)| axle.square() || beside(*index, axle.way))
+        .map(|(_, axle)| (axle.at, axle.way))
+        .collect()
+}
+
 fn apart(axles: &[Axle], around: Box3, written: &Written, out: &mut Vec<Size>) {
-    let axes: Vec<(V3, V3)> = axles.iter().map(|axle| (axle.at, axle.way)).collect();
-    span_tree(&axes, around, written, out);
+    span_tree(&measured(axles), around, written, out);
 }
 
 struct Hole {

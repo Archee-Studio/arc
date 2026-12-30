@@ -100,16 +100,17 @@ pub(crate) fn axles(bodies: &[Body]) -> Vec<Axle> {
     }
     let most = out.iter().map(|axle| axle.bulk).fold(0.0, f64::max);
     out.retain(|axle| {
-        let square = [axle.way.x, axle.way.y, axle.way.z]
-            .iter()
-            .any(|own| own.abs() > 1.0 - 1e-6);
-        axle.bulk > most * if square { SLIM } else { LEANT }
+        axle.bulk > most * if axle.square() { SLIM } else { LEANT }
     });
     out.sort_by(|a, b| b.bulk.total_cmp(&a.bulk));
     out
 }
 
 impl Axle {
+    pub(crate) fn square(&self) -> bool {
+        [self.way.x, self.way.y, self.way.z].iter().any(|own| own.abs() > 1.0 - 1e-6)
+    }
+
     pub(crate) fn owns(&self, index: usize) -> bool {
         self.own == index || self.owners.contains(&index)
     }
