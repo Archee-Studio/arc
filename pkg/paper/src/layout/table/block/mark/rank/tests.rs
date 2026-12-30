@@ -113,3 +113,11 @@ fn a_row_stands_beside_a_shaft_end_and_takes_the_nearest_screw() {
             .any(|own| own.numbers == [1] && own.tip.x < 100.0)
     );
 }
+
+#[test]
+fn a_leader_beside_a_long_outline_costs_more_than_one_that_crosses_it() {
+    let wall = (P2::new(0.0, 0.0), P2::new(40.0, 0.0));
+    assert!(runs((P2::new(38.0, 1.0), P2::new(-10.0, -1.0)), wall));
+    assert!(!runs((P2::new(38.0, 1.0), P2::new(10.0, -20.0)), wall));
+    assert!(!runs((P2::new(38.0, 6.0), P2::new(-10.0, 5.0)), wall));
+}

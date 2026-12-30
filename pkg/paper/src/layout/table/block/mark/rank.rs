@@ -17,6 +17,10 @@ const DOT: f64 = 0.9;
 const ALIKE: f64 = 0.99;
 const MOST: f64 = 0.5;
 const MOVES: usize = 4;
+const RUN: f64 = 8.0;
+const LEVEL: f64 = 0.985;
+const CLOSE: f64 = 1.5;
+const BESIDE: f64 = 60.0;
 
 type Seg = (P2, P2);
 
@@ -238,7 +242,11 @@ impl Ground<'_> {
             .zip(places)
             .map(|(spot, at)| (self.lead(spot, *at), self.many(spot).space(*at, row.side)))
             .collect();
-        let bare = |lead: Seg| lean(row.side, lead) + lead.0.to(lead.1);
+        let bare = |lead: Seg| {
+            BESIDE * tally(self.outlines.iter().filter(|own| runs(lead, **own)))
+                + lean(row.side, lead)
+                + lead.0.to(lead.1)
+        };
         let mut sum: f64 = pairs.iter().map(|(lead, _)| bare(*lead)).sum();
         let own = row.spots.iter().zip(places).zip(&pairs);
         let own = own.filter(|((spot, at), ((tip, end), _))| {
@@ -323,6 +331,7 @@ impl Ground<'_> {
                     + COVER * tally(struck)
                     + SIZE * (hit(self.dims) + tally(alike))
                     + EDGE * hit(self.outlines)
+                    + BESIDE * tally(self.outlines.iter().filter(|own| runs(lead, **own)))
                     + SIZE * tally(self.outlines.iter().filter(|own| gap(**own, tip) < DOT))
                     + lean(row.side, lead)
                     + lead.0.to(lead.1)
@@ -419,6 +428,14 @@ fn gap((a, b): Seg, p: P2) -> f64 {
     }
     let way = a.way(b);
     a.along(way, (p.dot(way) - a.dot(way)).clamp(0.0, long)).to(p)
+}
+
+fn runs(lead: Seg, own: Seg) -> bool {
+    let long = own.0.to(own.1);
+    let way = own.0.way(own.1);
+    long > RUN
+        && lead.0.way(lead.1).dot(way).abs() > LEVEL
+        && [0.0, 0.25, 0.5, 0.75, 1.0].iter().filter(|t| gap(lead, own.0.along(way, **t * long)) < CLOSE).count() > 1
 }
 
 fn tally<T>(items: impl Iterator<Item = T>) -> f64 {
