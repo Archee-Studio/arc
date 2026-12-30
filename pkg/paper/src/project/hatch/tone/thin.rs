@@ -4,7 +4,7 @@ use crate::project::hatch::tone::{LoopInfo, inspect, island_indices, orient};
 pub(crate) use crate::project::view::section::Loop;
 
 const SMALL_SEAL_PAPER: f64 = 6.0;
-const SOFT_MIN_GAP: f64 = 1.4;
+const SOFT_MIN_GAP: f64 = 1.05;
 const SMALL_METAL_PAPER: f64 = 10.0;
 const CLIP_PAPER: f64 = 2.5;
 const SEAL_SECTION_DEPTH: f64 = 4.0;
@@ -204,7 +204,7 @@ pub(crate) fn group_gaps(
     for (group, area, perim, depth) in measured {
         let gap = match kind {
             HatchKind::Soft if depth > 0.0 && depth <= SMALL_SEAL_PAPER => {
-                base_gap.min((depth / 3.0).max(SOFT_MIN_GAP))
+                base_gap.min((depth / 5.0).max(SOFT_MIN_GAP))
             }
             HatchKind::Soft => base_gap.max(SOFT_MIN_GAP),
             HatchKind::Ring if group.len() == 2 && 2.0 * area <= SMALL_METAL_PAPER * perim => {

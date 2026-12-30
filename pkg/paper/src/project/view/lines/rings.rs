@@ -21,7 +21,6 @@ const SIDE_ON: f64 = 1e-4;
 const PLANE_TOL: f64 = 0.05;
 const RAD_TOL: f64 = 0.05;
 const DEDUP_TOL: f64 = 0.2;
-const SIDE_TOL: f64 = 0.5;
 const MOSTLY: f64 = 0.7;
 
 struct TurnAxis {
@@ -244,7 +243,16 @@ fn emit_end_arc(
     out: &mut Vec<Center>,
 ) {
     let mut made = Vec::new();
-    let clip = (!matches!(ctx.held, Held::All)).then_some(ctx.clip).flatten();
+    let keep_whole = matches!(ctx.held, Held::All)
+        && front::coaxial_seen(
+            ctx.clip,
+            ctx.bodies,
+            ctx.camera,
+            center,
+            (END_ON, DEDUP_TOL),
+            ctx.turns.entries.iter().map(|t| (t.body, t.origin, t.axis)),
+        );
+    let clip = if keep_whole { None } else { ctx.clip };
     emit_circle(seen, center, radius, depth, clip, &mut made);
     let round = |s: &Stroke| matches!(s.path, Path2::Arc { center: at, radius: r, .. } if at.to(center) < DEDUP_TOL && r > MOSTLY * radius);
     let gear = ctx.strokes.is_none_or(|strokes| strokes.iter().any(round));
@@ -262,36 +270,6 @@ fn emit_end_arc(
 
 fn emit_pitch(ctx: &Context<'_>, seen: &mut Vec<(P2, f64)>, circle: (P2, f64, f64), out: &mut Vec<Center>) {
     emit_end_arc(ctx, seen, circle, Center::Path, out);
-}
-
-fn side_visible(strokes: &[Stroke], camera: &Camera, ends: (V3, V3), radii: &[f64]) -> bool {
-    let a = camera.flat(ends.0);
-    let b = camera.flat(ends.1);
-    let len = a.to(b);
-    if len <= SIDE_TOL {
-        return false;
-    }
-    let way = a.way(b);
-    let normal = way.left();
-    strokes.iter().any(|stroke| {
-        if stroke.ink != Ink::Outline {
-            return false;
-        }
-        let Path2::Line(p, q) = stroke.path else {
-            return false;
-        };
-        let dp = P2::new(p.x - a.x, p.y - a.y);
-        let dq = P2::new(q.x - a.x, q.y - a.y);
-        let n_p = dp.dot(normal);
-        let n_q = dq.dot(normal);
-        if (n_p - n_q).abs() > 0.1 {
-            return false;
-        }
-        let dist = n_p.abs();
-        let (t0, t1) = (dp.dot(way), dq.dot(way));
-        let overlap = t0.max(t1).min(len) - t0.min(t1).max(0.0);
-        overlap > SIDE_TOL && radii.iter().any(|r| (dist - r).abs() <= SIDE_TOL)
-    })
 }
 
 fn shares(node: &Node, body: &Body) -> bool {
@@ -407,13 +385,16 @@ fn walk_circles(
                     if let Some((p0, p1)) = ends
                         && bounds.is_none_or(|b| in_view(ctx.held, &b))
                     {
+                        if matched.is_some_and(|turn| front::unseen(ctx.clip, ctx.bodies, turn.body)) {
+                            continue;
+                        }
                         if ctx.bodies.len() > 1
                             && let Some(strokes) = ctx.strokes
                         {
                             if let Some(turn) = matched {
                                 check_radii.push(turn.radius);
                             }
-                            if !side_visible(strokes, ctx.camera, (p0, p1), &check_radii) {
+                            if !front::side_visible(strokes, ctx.camera, (p0, p1), &check_radii) {
                                 continue;
                             }
                         }
