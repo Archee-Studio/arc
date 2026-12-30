@@ -253,7 +253,11 @@ pub(crate) fn centers_clipped(
                     }
                     _ => None,
                 };
-                clip.push(center, depth, arms, &mut out);
+                if !leaf.cut && flat > 1e-6 && high.1 < SCREW {
+                    clip.through(center, depth, &mut out);
+                } else {
+                    clip.push(center, depth, arms, &mut out);
+                }
             } else if leaf.cut {
                 bores::push(body, leaf, camera, strokes, clip, &mut out);
             }

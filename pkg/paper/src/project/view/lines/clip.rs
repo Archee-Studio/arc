@@ -129,6 +129,10 @@ impl Clip {
     }
 
     pub(crate) fn clip_line(&self, a: P2, b: P2, depth: f64) -> Option<Vec<(P2, P2)>> {
+        self.clip_line_by(a, b, depth, false)
+    }
+
+    fn clip_line_by(&self, a: P2, b: P2, depth: f64, through: bool) -> Option<Vec<(P2, P2)>> {
         if self.masks.is_empty() || a.to(b) <= MIN_SEG {
             return None;
         }
@@ -140,6 +144,7 @@ impl Clip {
             .filter(|m| {
                 m.depth > depth + DEPTH_EPS
                     && m.box2.meets(query)
+                    && (!through || m.axis.is_some())
                     && m.axis.is_none_or(|ax| ax.dot(dir).abs() < PARALLEL_AXIS)
             })
             .collect();
@@ -184,6 +189,26 @@ impl Clip {
             .filter(|(p, q)| p.to(*q) > MIN_SEG)
             .collect();
         Some(spans)
+    }
+
+    pub(crate) fn through(
+        &self,
+        center: crate::project::view::lines::Center,
+        depth: f64,
+        out: &mut Vec<crate::project::view::lines::Center>,
+    ) {
+        use crate::project::view::lines::Center;
+        match center {
+            Center::Path(Path2::Line(p, q)) => match self.clip_line_by(p, q, depth, true) {
+                None => out.push(Center::Path(Path2::Line(p, q))),
+                Some(spans) => out.extend(
+                    spans
+                        .into_iter()
+                        .map(|(u, v)| Center::Path(Path2::Poly(vec![u, v]))),
+                ),
+            },
+            other => self.push(other, depth, None, out),
+        }
     }
 
     pub(crate) fn push(
