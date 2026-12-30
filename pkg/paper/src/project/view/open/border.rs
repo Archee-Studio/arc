@@ -1,14 +1,16 @@
 pub(crate) use crate::ink::flat::{Box2, P2};
 
 const PAD: f64 = 4.0;
+const WIDE_PAD: f64 = 7.0;
 const LEAST: f64 = 2.5;
-const LIMIT: f64 = 16.0;
+const LIMIT: f64 = 10.0;
 const CLEAR: f64 = 1.0;
 const SCANS: u32 = 9;
 const FINE: f64 = 0.25;
 const ROUND: u32 = 12;
 const PARTS: usize = 96;
 const STOPS: usize = 8;
+const BOW: f64 = 0.45;
 const SOFT: f64 = 0.16;
 const SWAY: f64 = 0.03;
 const SWAY_LEAST: f64 = 0.6;
@@ -208,14 +210,39 @@ fn run(shape: &[P2], (from, to): (P2, P2)) -> Vec<P2> {
     out
 }
 
+fn filled(named: &[P2], want: Box2, open: &dyn Fn(usize) -> Option<f64>) -> (Vec<P2>, bool) {
+    let mut out = named.to_vec();
+    let mut bowed = false;
+    for side in (0..4).filter(|side| open(*side).is_some()) {
+        let (out_way, edge) = (way(side), far(want, side));
+        out.extend(named.iter().map(|p| p.along(out_way, edge - p.dot(out_way))));
+    }
+    for side in 0..4 {
+        let next = side + 1;
+        let alone = open(side).is_none()
+            && open(next).is_none()
+            && open(side + 2).is_some()
+            && open(side + 3).is_some();
+        if alone {
+            let (a, b) = (way(side), way(next));
+            let corner = P2::default().along(a, far(want, side)).along(b, far(want, next));
+            let lean = a.along(b, 1.0);
+            let near = out.iter().copied().max_by(|p, q| p.dot(lean).total_cmp(&q.dot(lean)));
+            out.extend(near.map(|near| near.mix(corner, BOW)));
+            bowed = true;
+        }
+    }
+    (out, bowed)
+}
+
 pub(crate) fn border(named: &[P2], ground: &Ground<'_>, scale: f64) -> Option<Vec<P2>> {
     let paper = 1.0 / scale.max(1e-9);
     let want = Box2::around(named.iter().copied())?;
     let exits: Vec<Option<f64>> = (0..4).map(|side| exit(want, side, ground, paper)).collect();
     let open = |side: usize| exits.get(side % 4).copied().flatten();
-    let shape = grown(named, PAD * paper);
     let keep = grown(named, LEAST * paper);
     let Some(first) = (0..4).find(|side| open(*side).is_some() && open(side + 1).is_none()) else {
+        let shape = grown(named, PAD * paper);
         return Some(if open(0).is_some() {
             grown(named, LIMIT * paper / 2.0)
         } else {
@@ -225,7 +252,6 @@ pub(crate) fn border(named: &[P2], ground: &Ground<'_>, scale: f64) -> Option<Ve
                 .collect()
         });
     };
-    let wide = Box2::around(shape.iter().copied())?;
     let reach = |side: usize| {
         let gone = open(side).unwrap_or(0.0);
         far(want, side) + gone
@@ -234,6 +260,9 @@ pub(crate) fn border(named: &[P2], ground: &Ground<'_>, scale: f64) -> Option<Ve
         let (u, v) = (way(a.0), way(b.0));
         P2::new(u.x.mul_add(a.1, v.x * b.1), u.y.mul_add(a.1, v.y * b.1))
     };
+    let (filled, bowed) = filled(named, want, &open);
+    let shape = grown(&filled, if bowed { WIDE_PAD } else { PAD } * paper);
+    let wide = Box2::around(shape.iter().copied())?;
     let mut out: Vec<P2> = Vec::new();
     let mut side = first;
     while side < first + 4 {
@@ -259,8 +288,8 @@ pub(crate) fn border(named: &[P2], ground: &Ground<'_>, scale: f64) -> Option<Ve
             };
             out.extend((0..=STOPS).map(place));
         } else {
-            let line = at_length(&run(&shape, (from, to)), PARTS);
-            out.extend(at_length(&eased(&line, &keep), STOPS));
+            let line = eased(&at_length(&run(&shape, (from, to)), PARTS), &keep);
+            out.extend(at_length(&line, STOPS));
         }
         side = stop;
     }
