@@ -104,6 +104,13 @@ pub enum EvalError {
         parts: usize,
     },
 
+    #[error("`{name}` is absent because `{cond}` is false; {fix}")]
+    Absent {
+        name: String,
+        cond: String,
+        fix: String,
+    },
+
     #[error("missing field '{field}' on '{target}'")]
     MissingField { target: String, field: String },
 

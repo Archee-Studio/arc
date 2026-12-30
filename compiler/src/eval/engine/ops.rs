@@ -249,11 +249,25 @@ impl Evaluator {
         };
         match lookup_value_field(&val, name)? {
             Some(field) => Ok(field),
-            None => Err(EvalError::MissingField {
+            None => Err(self.absent_or(scope, target, name).unwrap_or(EvalError::MissingField {
                 target: target_label,
                 field: name.to_owned(),
-            }),
+            })),
         }
+    }
+
+    fn absent_or(&mut self, scope: &Scope, target: &Expr, field: &str) -> Option<EvalError> {
+        let Expr::Ident { name, .. } = target else {
+            return None;
+        };
+        let cond = crate::syntax::format_expr(crate::eval::engine::part::omitted(scope.lazy.get(name)?)?);
+        let off = matches!(scope.memo.get(name), Some(Value::Bool(false)))
+            || matches!(scope.memo.get(name), Some(Value::PartInstance(held)) if held.part_name == "cut" && held.fields.values().next() == Some(&Value::Bool(false)));
+        off.then(|| EvalError::Absent {
+            name: name.clone(),
+            cond: cond.clone(),
+            fix: format!("read `{field}` of it only `if {cond}`, or give `{name}` an `else`"),
+        })
     }
 }
 

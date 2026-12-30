@@ -144,7 +144,29 @@ pub(crate) fn eval_part_instance(
     let mut absent = Vec::new();
     chosen(&decl.members, &taken, &mut live, &mut absent);
     absent.retain(|name| !fields.contains_key(name));
+    let mut left_out = BTreeMap::new();
+    for member in &live {
+        if let Some((name, cond)) = lacking(evaluator, &mut scope, member)? {
+            absent.push(name.clone());
+            let _ = left_out.insert(name, cond);
+        }
+    }
     let joins = spread(eval_joins(evaluator, &mut scope, &decl.members, &live)?, &fields)?;
+    for join in &joins {
+        let off = join_off(join);
+        for host in join.hosts.iter().filter_map(|host| host.split('.').next()) {
+            if let Some(cond) = left_out.get(host)
+                && !off
+                && !join.targets.iter().all(|target| left_out.contains_key(target.split('.').next().unwrap_or(target)))
+            {
+                return Err(EvalError::Absent {
+                    name: host.to_owned(),
+                    cond: cond.clone(),
+                    fix: format!("join it only `when {cond}`, or give `{host}` an `else`"),
+                });
+            }
+        }
+    }
     let heads = |names: &[String]| -> Vec<String> {
         let first = names.iter().filter_map(|name| name.split('.').next());
         first.map(str::to_owned).collect()
@@ -163,6 +185,9 @@ pub(crate) fn eval_part_instance(
                 None => continue,
             },
         };
+        if left_out.contains_key(&name) {
+            continue;
+        }
         let parts = placed(&name, &joined, &mut fields, &mut children);
         if held {
             lets.extend(parts.iter().cloned());
@@ -189,6 +214,51 @@ pub(crate) fn eval_part_instance(
         absent,
         per,
     })
+}
+
+fn join_off(join: &EvaluatedJoin) -> bool {
+    matches!(join.options.get("when"), Some(Value::Bool(false)))
+}
+
+pub(crate) fn omitted(expr: &Expr) -> Option<&Expr> {
+    match expr {
+        Expr::If {
+            cond,
+            else_branch: None,
+            ..
+        } => Some(cond),
+        Expr::Paren { inner, .. } => omitted(inner),
+        Expr::Call { callee, args, .. }
+            if matches!(callee.as_ref(), Expr::Ident { name, .. } if name == "cut") =>
+        {
+            args.first().and_then(omitted)
+        }
+        _ => None,
+    }
+}
+
+fn lacking(
+    evaluator: &mut Evaluator,
+    scope: &mut Scope,
+    member: &PartMember,
+) -> Result<Option<(String, String)>, EvalError> {
+    let (name, value) = match member {
+        PartMember::Assign { name, value, .. }
+        | PartMember::Let {
+            name,
+            value,
+            pattern: None,
+            ..
+        } => (name, value),
+        _ => return Ok(None),
+    };
+    let Some(cond) = omitted(value) else {
+        return Ok(None);
+    };
+    if evaluator.eval_expr(scope, cond)?.as_bool()? {
+        return Ok(None);
+    }
+    Ok(Some((name.clone(), crate::syntax::format_expr(cond))))
 }
 
 fn placed(

@@ -312,6 +312,11 @@ impl Evaluator {
             if let Some(ref base) = prev_hint {
                 scope.next_child_hint = Some(indexed_path(base, idx));
             }
+            if let Some(cond) = crate::eval::engine::part::omitted(item)
+                && !self.eval_expr(scope, cond)?.as_bool()?
+            {
+                continue;
+            }
             out.push(self.eval_expr(scope, item)?);
         }
         scope.next_child_hint = prev_hint;
