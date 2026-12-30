@@ -185,6 +185,63 @@ fn moved(strokes: &[Stroke]) -> Vec<(usize, Vec<Path2>)> {
     out
 }
 
+fn turned(own: &[(usize, &Stroke)]) -> Vec<(usize, Vec<Path2>)> {
+    struct Ring {
+        index: usize,
+        center: P2,
+        radius: f64,
+        from: f64,
+        sweep: f64,
+    }
+    let rings: Vec<Ring> = own
+        .iter()
+        .filter_map(|(index, stroke)| match (stroke.ink, &stroke.path) {
+            (
+                Ink::Outline,
+                Path2::Arc {
+                    center,
+                    radius,
+                    from,
+                    sweep,
+                },
+            ) => Some(Ring {
+                index: *index,
+                center: *center,
+                radius: *radius,
+                from: from.min(from + sweep),
+                sweep: sweep.abs(),
+            }),
+            _ => None,
+        })
+        .collect();
+    let near = |a: &Ring, b: &Ring| {
+        a.center.to(b.center) < SAME && (SAME..APART).contains(&(a.radius - b.radius).abs())
+    };
+    let most = |ring: &Ring| {
+        let same = rings.iter().filter(|other| other.center.to(ring.center) < SAME);
+        same.map(|other| other.radius).fold(0.0, f64::max)
+    };
+    let hides = |over: &Ring, under: &Ring| {
+        let outer = over.radius > under.radius;
+        near(over, under) && outer == (over.radius.max(under.radius) > most(under) - SAME)
+    };
+    let covered = |under: &Ring| {
+        let steps: Vec<f64> = (0..=24_u32)
+            .map(|step| under.sweep.mul_add(f64::from(step) / 24.0, under.from))
+            .collect();
+        let seen = steps.iter().filter(|angle| {
+            rings.iter().filter(|over| hides(over, under)).any(|over| {
+                (*angle - over.from).rem_euclid(2.0 * PI) <= over.sweep + 1e-6
+            })
+        });
+        10 * seen.count() >= 9 * steps.len()
+    };
+    let lost = rings
+        .iter()
+        .filter(|ring| ring.radius > 3.0 * APART && covered(ring));
+    lost.map(|ring| (ring.index, Vec::new())).collect()
+}
+
 fn merged(strokes: &[Stroke], own: &[usize]) -> Vec<(usize, Vec<Path2>)> {
     let own = || {
         own.iter()
@@ -195,7 +252,7 @@ fn merged(strokes: &[Stroke], own: &[usize]) -> Vec<(usize, Vec<Path2>)> {
         return Vec::new();
     };
     let middle = area.low.mix(area.high, 0.5);
-    let mut out = Vec::new();
+    let mut out = turned(&own().collect::<Vec<_>>());
     for runs in runs(own(), Ink::Outline).values() {
         let normal = runs.first().map_or_else(P2::default, |run| run.way.left());
         let wide = (area.high.x - area.low.x)
@@ -326,6 +383,27 @@ mod tests {
                 _ => None,
             })
             .sum()
+    }
+
+    #[test]
+    fn the_circle_of_a_small_chamfer_is_left_out_beside_the_edge() {
+        let ring = |radius: f64, sweep: f64| Stroke {
+            ink: Ink::Outline,
+            path: Path2::Arc {
+                center: P2::default(),
+                radius,
+                from: 0.0,
+                sweep,
+            },
+        };
+        let left = |strokes: Vec<Stroke>| {
+            let owners = vec![Some(Arc::from("wheel")); strokes.len()];
+            spread(strokes, &owners).0.len()
+        };
+        let full = 2.0 * PI;
+        assert_eq!(left(vec![ring(50.0, full), ring(49.5, full)]), 1);
+        assert_eq!(left(vec![ring(50.0, full), ring(48.0, full)]), 2);
+        assert_eq!(left(vec![ring(50.0, 1.0), ring(49.5, full)]), 2);
     }
 
     #[test]
