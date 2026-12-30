@@ -35,7 +35,7 @@ const MAX_RATIO: f64 = 0.35;
 const TINY_OVER: f64 = 0.5;
 const MIN_STUB: f64 = 4.0;
 const MARK_PART: f64 = 0.35;
-const MARK_MIN: f64 = 1.5;
+const MARK_MIN: f64 = 2.0;
 const MARK_MAX: f64 = 3.0;
 const ROOM: f64 = 1.4;
 const DISC: f64 = 0.25;
@@ -122,9 +122,17 @@ fn trimmed(body: &Body, camera: &Camera, ends: (V3, V3), r: f64) -> [f64; 4] {
 fn drawn((outline, hole): (&Outline, bool), (a, b): (P2, P2), strokes: &[Stroke]) -> Option<f64> {
     if a.to(b) < 1e-6 {
         let room = if hole { ROOM } else { 1.0 };
+        let (small, big) = outline
+            .vertices
+            .iter()
+            .map(|v| v.y)
+            .filter(|y| *y > NEAR)
+            .fold((f64::MAX, 0.0_f64), |(lo, hi), y| (lo.min(y), hi.max(y)));
         let round = |r: f64, at: P2| {
             let mut wide = outline.vertices.iter().map(|v| v.y);
-            at.to(a) < NEAR && wide.any(|y| r > y - NEAR && r < y * room + NEAR)
+            at.to(a) < NEAR
+                && (wide.any(|y| r > y - NEAR && r < y * room + NEAR)
+                    || (!hole && r > small - NEAR && r < big + NEAR))
         };
         let rounds = strokes.iter().filter_map(|stroke| match stroke.path {
             Path2::Arc {
