@@ -13,8 +13,9 @@ const BATH_STEP: f64 = 3.8;
 const BATH_LEAST: f64 = 1.6;
 const BATH_MOST: f64 = 3.2;
 const BATH_CLEAR: f64 = 1.2;
-const BATH_FLOOR: f64 = 0.9;
-const STUMP: f64 = 1.0;
+const BATH_FLOOR: f64 = 0.5;
+const BATH_DUTY: f64 = 0.65;
+const STUMP: f64 = 0.35;
 const FINE: u32 = 240;
 const MIN_SEG_PAPER: f64 = 0.75;
 
@@ -115,15 +116,20 @@ fn bath(
     out: &mut Vec<Stroke>,
 ) {
     let s = safe_scale(scale);
-    let dash = bath_step(s);
-    let stride = 2.0 * dash;
+    let step = bath_step(s);
+    let stride = 2.0 * step;
+    let dash = stride * BATH_DUTY;
     let rows: Vec<(f64, Vec<Span>)> = heights(levels, floor, s)
         .into_iter()
         .map(|y| (y, spans(y)))
         .collect();
     let start = wall(&rows, stride / 100.0) - dash / 2.0;
     for (row, (y, spans)) in rows.into_iter().enumerate() {
-        let phase = if row.is_multiple_of(2) { start } else { start + dash };
+        let phase = if row.is_multiple_of(2) {
+            start
+        } else {
+            start + stride / 2.0
+        };
         for (low, high) in spans {
             let mut x = ((low - phase) / stride).floor() * stride + phase;
             while x < high {
@@ -408,5 +414,83 @@ pub(crate) fn emit(medium: &Medium, wet: &Wet<'_>, out: &mut Vec<Stroke>) {
             | MediumKind::Fuel
             | MediumKind::Liquid => fill_horizontal(floor, top, from, to, scale, free, out),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BATH_DUTY, P2, Path2, bath, bath_step};
+
+    #[test]
+    fn bath_dashes_meet_wall_and_keep_short_stubs() {
+        let mut strokes = Vec::new();
+        bath(
+            &[20.0, 12.0],
+            0.0,
+            1.0,
+            &|y| {
+                if y < 4.0 {
+                    vec![(y * 0.25, 19.6)]
+                } else {
+                    vec![(y * 0.25, 20.0)]
+                }
+            },
+            &|p| p.x >= p.y * 0.25 && p.x <= 20.0 && p.y >= 0.0,
+            &mut strokes,
+        );
+        let segs: Vec<(f64, f64, f64)> = strokes
+            .into_iter()
+            .filter_map(|s| match s.path {
+                Path2::Line(a, b) => Some((a.y, a.x.min(b.x), a.x.max(b.x))),
+                _ => None,
+            })
+            .collect();
+        let step = bath_step(1.0);
+        let stride = 2.0 * step;
+        let max_gap = stride * (1.0 - BATH_DUTY) / 2.0 + 1e-6;
+        assert!(!segs.is_empty());
+        assert!(segs.iter().all(|(_, lo, hi)| *lo >= -1e-6 && *hi <= 20.0 + 1e-6));
+        assert!(segs.iter().any(|(_, _, hi)| (20.0 - *hi).abs() < 1e-6));
+        let mut by_row: Vec<(f64, f64)> = Vec::new();
+        for (y, _, hi) in &segs {
+            if *y < 4.0 {
+                continue;
+            }
+            if let Some(entry) = by_row.iter_mut().find(|(ry, _)| (*ry - *y).abs() < 1e-6) {
+                entry.1 = entry.1.max(*hi);
+            } else {
+                by_row.push((*y, *hi));
+            }
+        }
+        assert!(by_row.len() >= 2);
+        let gap_right = by_row
+            .iter()
+            .map(|(_, hi)| 20.0 - *hi)
+            .fold(0.0_f64, f64::max);
+        assert!(gap_right <= max_gap);
+        assert!(
+            segs.iter()
+                .filter(|(y, _, _)| *y < 4.0)
+                .any(|(_, _, hi)| (19.6 - *hi).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn bath_keeps_clipped_stub_at_wall_and_bounds_free() {
+        let mut strokes = Vec::new();
+        let levels = [10.0];
+        let edge = |y: f64| if y < 6.0 { 10.45 } else { 10.0 };
+        bath(
+            &levels,
+            0.0,
+            1.0,
+            &|y| vec![(0.0, edge(y))],
+            &|p: P2| p.x >= 0.0 && p.x <= edge(p.y) && p.y >= 0.0,
+            &mut strokes,
+        );
+        assert!(strokes.iter().any(|s| match s.path {
+            Path2::Line(a, b) => a.y < 6.0 && (a.x.max(b.x) - 10.45).abs() < 1e-6,
+            _ => false,
+        }));
     }
 }
