@@ -365,8 +365,10 @@ fn shown<'a>(
         let planes = whole.into_iter().chain(local).collect();
         let title = if bent.is_some() {
             Some(format!("{mark}-{mark}"))
+        } else if name == "section_top" {
+            plane.and_then(|plane| cuts::lifted(root, (bodies, &keep), plane))
         } else {
-            (cut && Some(name) != main && name != "section_top").then(|| UNNAMED.to_owned())
+            (cut && Some(name) != main).then(|| UNNAMED.to_owned())
         };
         let mut filled = made.cut;
         filled.retain(|(body, _)| {
