@@ -242,16 +242,13 @@ impl Sight<'_> {
             (lo - 1e-6..=hi + 1e-6).contains(&x)
                 && self.open(flat + toward * (deep - toward.dot(flat)))
         };
-        let mut emit = |u0, y0, u1, y1| {
+        let mut emit = |ink, u0, y0, u1, y1| {
             let a = self.camera.flat(core + along * u0 + side * y0);
             let b = self.camera.flat(core + along * u1 + side * y1);
             out.extend(
                 clipped(&Path2::Line(a, b), &held)
                     .into_iter()
-                    .map(|path| Stroke {
-                        ink: Ink::Thin,
-                        path,
-                    }),
+                    .map(|path| Stroke { ink, path }),
             );
         };
         let cap = f64::from(MAX_STEPS);
@@ -266,7 +263,7 @@ impl Sight<'_> {
                 let pitch = k.pitch.max(floor_pitch).max((2.0 * hy) / cap);
                 let mut draw = |y: f64| {
                     let shift = k.r.mul_add(k.r, -(y * y)).max(0.0).sqrt() * d;
-                    emit(lo_p - shift, y, hi_p - shift, y);
+                    emit(Ink::Thin, lo_p - shift, y, hi_p - shift, y);
                 };
                 if pitch >= hy {
                     draw(-0.5 * hy);
@@ -287,13 +284,13 @@ impl Sight<'_> {
                     let slope = sign * tan;
                     sym(step, max_c, |off| {
                         if let Some((u0, y0, u1, y1)) = clip_diag(hx, hy, slope, off) {
-                            emit(mid + u0, y0, mid + u1, y1);
+                            emit(Ink::Thin, mid + u0, y0, mid + u1, y1);
                         }
                     });
                 }
                 if d.abs() < 1e-3 {
-                    emit(lo_p, -hy, lo_p, hy);
-                    emit(hi_p, -hy, hi_p, hy);
+                    emit(Ink::Outline, lo_p, -hy, lo_p, hy);
+                    emit(Ink::Outline, hi_p, -hy, hi_p, hy);
                 }
             }
         }
