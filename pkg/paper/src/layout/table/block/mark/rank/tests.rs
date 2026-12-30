@@ -29,6 +29,7 @@ fn numbers_stand_in_one_even_row_and_leaders_do_not_cross() {
         rules: &[],
         dims: &[],
         outlines: &[],
+        walls: &[],
         shut: [false; 4],
     };
     let out = ranked(spots, &ground, &[]);
@@ -76,6 +77,7 @@ fn a_row_stands_beside_a_shaft_end_and_takes_the_nearest_screw() {
         rules: &outline,
         dims: &[],
         outlines: &outline,
+        walls: &walls(&outline),
         shut: [false, true, true, true],
     };
     let far = P2::new(280.0, 90.0);
@@ -116,8 +118,9 @@ fn a_row_stands_beside_a_shaft_end_and_takes_the_nearest_screw() {
 
 #[test]
 fn a_leader_beside_a_long_outline_costs_more_than_one_that_crosses_it() {
-    let wall = (P2::new(0.0, 0.0), P2::new(40.0, 0.0));
-    assert!(runs((P2::new(38.0, 1.0), P2::new(-10.0, -1.0)), wall));
-    assert!(!runs((P2::new(38.0, 1.0), P2::new(10.0, -20.0)), wall));
-    assert!(!runs((P2::new(38.0, 6.0), P2::new(-10.0, 5.0)), wall));
+    let walls = walls(&[(P2::new(0.0, 0.0), P2::new(40.0, 0.0))]);
+    let runs = |lead: Seg| walls.iter().any(|own| runs(lead, own));
+    assert!(runs((P2::new(38.0, 1.0), P2::new(-10.0, -1.0))));
+    assert!(!runs((P2::new(38.0, 1.0), P2::new(10.0, -20.0))));
+    assert!(!runs((P2::new(38.0, 6.0), P2::new(-10.0, 5.0))));
 }

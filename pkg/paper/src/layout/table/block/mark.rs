@@ -17,7 +17,7 @@ pub(crate) use crate::project::part::ring::{
     COINCIDENT_OVERLAP, Field, Form, HatchRegion, Side, Spot, Stand, Tip, Wish, inset_frame,
     ring_hatched, ring_in,
 };
-use crate::layout::table::block::mark::rank::{Ground, ranked, taken};
+use crate::layout::table::block::mark::rank::{Ground, ranked, taken, walls};
 use crate::layout::table::block::{BESIDE, MOST, NAMES, PART, Tag};
 pub(crate) use crate::project::view::sight::Glimpse;
 
@@ -458,6 +458,7 @@ pub(crate) fn balloons_cached(
         rules: &rules,
         dims: &dims,
         outlines: &outline_segs,
+        walls: &walls(&outline_segs),
         shut,
     };
     ranked(spots, &ground, wishes)

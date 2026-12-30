@@ -31,6 +31,7 @@ pub(crate) struct Ground<'a> {
     pub(crate) rules: &'a [Seg],
     pub(crate) dims: &'a [Seg],
     pub(crate) outlines: &'a [Seg],
+    pub(crate) walls: &'a [Wall],
     pub(crate) shut: [bool; 4],
 }
 
@@ -242,11 +243,7 @@ impl Ground<'_> {
             .zip(places)
             .map(|(spot, at)| (self.lead(spot, *at), self.many(spot).space(*at, row.side)))
             .collect();
-        let bare = |lead: Seg| {
-            BESIDE * tally(self.outlines.iter().filter(|own| runs(lead, **own)))
-                + lean(row.side, lead)
-                + lead.0.to(lead.1)
-        };
+        let bare = |lead: Seg| lean(row.side, lead) + lead.0.to(lead.1);
         let mut sum: f64 = pairs.iter().map(|(lead, _)| bare(*lead)).sum();
         let own = row.spots.iter().zip(places).zip(&pairs);
         let own = own.filter(|((spot, at), ((tip, end), _))| {
@@ -331,7 +328,7 @@ impl Ground<'_> {
                     + COVER * tally(struck)
                     + SIZE * (hit(self.dims) + tally(alike))
                     + EDGE * hit(self.outlines)
-                    + BESIDE * tally(self.outlines.iter().filter(|own| runs(lead, **own)))
+                    + BESIDE * tally(self.walls.iter().filter(|own| runs(lead, own)))
                     + SIZE * tally(self.outlines.iter().filter(|own| gap(**own, tip) < DOT))
                     + lean(row.side, lead)
                     + lead.0.to(lead.1)
@@ -430,12 +427,22 @@ fn gap((a, b): Seg, p: P2) -> f64 {
     a.along(way, (p.dot(way) - a.dot(way)).clamp(0.0, long)).to(p)
 }
 
-fn runs(lead: Seg, own: Seg) -> bool {
-    let long = own.0.to(own.1);
-    let way = own.0.way(own.1);
-    long > RUN
-        && lead.0.way(lead.1).dot(way).abs() > LEVEL
-        && [0.0, 0.25, 0.5, 0.75, 1.0].iter().filter(|t| gap(lead, own.0.along(way, **t * long)) < CLOSE).count() > 1
+pub(crate) struct Wall {
+    from: P2,
+    way: P2,
+    long: f64,
+}
+
+pub(crate) fn walls(outlines: &[Seg]) -> Vec<Wall> {
+    let wall = |own: &Seg| Wall { from: own.0, way: own.0.way(own.1), long: own.0.to(own.1) };
+    outlines.iter().map(wall).filter(|own| own.long > RUN).collect()
+}
+
+fn runs(lead: Seg, own: &Wall) -> bool {
+    lead.0.way(lead.1).dot(own.way).abs() > LEVEL && {
+        let near = |t: &&f64| gap(lead, own.from.along(own.way, **t * own.long)) < CLOSE;
+        [0.0, 0.25, 0.5, 0.75, 1.0].iter().filter(near).count() > 1
+    }
 }
 
 fn tally<T>(items: impl Iterator<Item = T>) -> f64 {
@@ -450,6 +457,7 @@ pub(crate) fn taken(side: Side, area: Box2, form: Form, dims: &[Seg]) -> bool {
         rules: &[],
         dims,
         outlines: &[],
+        walls: &[],
         shut: [false; 4],
     };
     let line = ground.line(side);
