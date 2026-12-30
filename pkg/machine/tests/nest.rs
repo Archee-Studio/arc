@@ -375,3 +375,20 @@ fn a_part_with_a_view_stands_on_a_slanted_face_and_leads_a_row() -> Result<(), S
     assert_eq!(turned, None);
     Ok(())
 }
+
+#[test]
+fn a_key_fills_the_slots_of_its_shaft_and_its_hub() -> Result<(), String> {
+    let keyed = made("keyed.arcl", ("", ""))?;
+    let solid = |path: &str, x: f64, r: f64| {
+        [(0.0, r), (0.0, -r), (r, 0.0), (-r, 0.0)]
+            .into_iter()
+            .filter(|(y, z)| filled(&keyed, path, (x, *y, *z)))
+            .count()
+    };
+    assert_eq!((solid("keyed.axle", 27.0, 16.0), solid("keyed.axle", 55.0, 16.0)), (3, 4));
+    assert_eq!((solid("keyed.key", 27.0, 16.0), solid("keyed.key", 55.0, 16.0)), (1, 0));
+    assert_eq!((solid("keyed.wheel.body", 27.0, 21.0), solid("keyed.key", 27.0, 21.0)), (3, 1));
+    assert_eq!((solid("keyed.axle", 66.0, 17.3), solid("keyed.axle", 70.0, 17.3)), (0, 4));
+    assert!(keyed.parts().iter().any(|part| part.name == "Parallel key 10 x 8 x 45"));
+    Ok(())
+}

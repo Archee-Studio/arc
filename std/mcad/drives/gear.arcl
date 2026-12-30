@@ -76,9 +76,13 @@ pub part HelicalGear(m: GearModule = 4 mm per "ISO 53-1:1998#4", z: Count = 24, 
 
 pub fn gear_circles_ordered(m: GearModule, z: Count, beta: GearHelix) -> Bool { gear_tip_dia(m, z, beta) > gear_pitch_dia(m, z, beta) && gear_pitch_dia(m, z, beta) > gear_root_dia(m, z, beta) }
 
-test "gear_helical_pitch_exceeds_spur" (m: GearModule in 2 mm..10 mm, z: Count in 17..80, beta: GearHelix in 5 deg..35 deg) { gear_pitch_dia(m, z, beta) > gear_pitch_dia(m, z, 0 deg) }
+test "gear_helical_pitch_exceeds_spur" (m: GearModule in 2 mm..10 mm, z: Count in 17..80, beta: GearHelix in 5 deg..35 deg) {
+    gear_pitch_dia(m, z, beta) > gear_pitch_dia(m, z, 0 deg)
+}
 
-test "gear_center_distance_symmetric" (m: GearModule in 2 mm..8 mm, z1: Count in 17..40, z2: Count in 20..80) { gear_center_distance(m, z1, z2, 15 deg) == gear_center_distance(m, z2, z1, 15 deg) }
+test "gear_center_distance_symmetric" (m: GearModule in 2 mm..8 mm, z1: Count in 17..40, z2: Count in 20..80) {
+    gear_center_distance(m, z1, z2, 15 deg) == gear_center_distance(m, z2, z1, 15 deg)
+}
 
 test "ISO 2203 helical gear geometry and undercut check" {
     let g = HelicalGear(m: 4 mm, z: 24, beta: 15 deg, hand: .RightHand, b: 48 mm, bore_d: 35 mm, torque: 320 Nm, omega: 900 rpm, y_form: 2.6, allow_bending: 240 MPa)
@@ -90,7 +94,7 @@ test "ISO 2203 helical gear geometry and undercut check" {
 
 /// A toothed wheel with true involute teeth; a large one gets a webbed blank with hub and lightening holes.
 pub part gear(module: Length, teeth: Count, width: Length, bore: Length, bore_fit: Text = "H7", helix: Angle = 0 deg, chamfer: Length = 0 mm, bore_chamfer: Length = chamfer, solid: Bool = false) {
-    about = "a toothed wheel, drawn as its tip, pitch and root circles, with true teeth in STEP, STL and GLB; a helix and its mate have opposite signs; large gears (pitch_d >= 180 mm) build a webbed blank with hub, drafted web, fillets and lightening holes unless solid = true; for a key, join a hub_keyway on it; bore_fit is the class of the bore on its shaft"
+    about = "a toothed wheel, drawn as its tip, pitch and root circles, with true teeth in STEP, STL and GLB; a helix and its mate have opposite signs; large gears (pitch_d >= 180 mm) build a webbed blank with hub, drafted web, fillets and lightening holes unless solid = true; for a key, join a hub_keyway of std.mcad.fasteners.key on its rim; two gears run together with join wheel on pinion { mesh = true }; bore_fit is the class of the bore on its shaft"
     name = "Gear ${module / (1 mm)} x ${teeth}"
     pitch_d = module * teeth / cos(helix) per "ISO 21771:2007"
     tip_d = pitch_d + 2 * module per "ISO 53-1:1998#4"

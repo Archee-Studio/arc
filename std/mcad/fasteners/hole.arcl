@@ -19,3 +19,13 @@ pub part tapped_hole(size: BoltSize, thread: Length, depth: Length = thread + bo
     let r = minor_d / 2
     bore = cut(revolve(outline: [[0 mm, 0 mm], [depth + r / tan(60 deg), 0 mm], [depth, r], [thread, r], [thread, d / 2], [0 mm, d / 2]]))
 }
+
+/// The relief groove at the shoulder of a ground seat, DIN 509 form E. It cuts by itself and starts at the shoulder: join groove on seat { at = 0 mm }, or on seat.end with flip = true.
+pub part relief_groove(d: Length) require d >= 10 mm, "a groove needs a seat of 10 mm or more" {
+    about = "the relief groove a grinding wheel runs into at a shoulder, DIN 509 form E; d is the seat; it starts at the shoulder: join groove on seat { at = 0 mm }; where the seat ends at the shoulder, add its length and flip = true"
+    width = if d <= 18 mm { 2 mm } else if d <= 80 mm { 2.5 mm } else { 4 mm }
+    deep = if d <= 18 mm { 0.2 mm } else if d <= 80 mm { 0.3 mm } else { 0.4 mm }
+    r = if d <= 80 mm { 0.6 mm } else { 1 mm }
+    let low = d / 2 - deep
+    ring = cut(revolve(outline: [[0 mm, d / 2], [0 mm, low, deep], [width - deep / tan(15 deg), low, r], [width, d / 2]]))
+}

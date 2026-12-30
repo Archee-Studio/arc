@@ -1,3 +1,7 @@
+use std.mcad.shape.{extrude}
+
+use std.paper.sheet.{Cad, Tolerances}
+
 pub enum KeySize {
     K2x2
     K3x3
@@ -194,6 +198,43 @@ pub part key_section(size: KeySize) {
     shaft_depth = key_shaft_depth(size) per "TCVN 2261:1977"
     hub_depth = key_hub_depth(size) per "TCVN 2261:1977"
     top_d = key_top_d(size) per "TCVN 2261:1977"
+}
+
+/// The parallel key of a shaft, form A with round ends, or form B with square ones. Put it in its slot: join key in slot.end.
+pub part parallel_key(shaft_d: Length, length: Length, square: Bool = false, metal: Text = "C45") {
+    about = "a parallel key, form A or B, with the section that belongs to the shaft diameter; it stands on the floor of a shaft_keyway: join key in slot.end; key_stock gives the longest key a seat takes"
+    section = key_section(size: key_for(shaft_d))
+    width = section.width
+    height = section.height
+    require length >= width, "the key is at least as long as it is wide"
+    name = "Parallel key ${width / (1 mm)} x ${height / (1 mm)} x ${length / (1 mm)}"
+    let form = if square { "B" } else { "A" }
+    code = "ISO 773 ${form}"
+    material = metal
+    cad = Cad { whole: true }
+    let r = if square { 0 mm } else { 0.499 * width }
+    let b = width / 2
+    body = extrude(outline: [[0 mm, -b, r], [length, -b, r], [length, b, r], [0 mm, b, r]], length: height)
+}
+
+/// The slot of a parallel key in a shaft. It cuts by itself: join slot in seat.side { at = 5 mm }, where at is the start of the slot.
+pub part shaft_keyway(shaft_d: Length, length: Length, square: Bool = false) {
+    about = "the slot of a parallel key in a shaft, as deep as its section asks; join it in the round side: join slot in seat.side { at = 5 mm }"
+    section = key_section(size: key_for(shaft_d))
+    let r = if square { 0 mm } else { 0.499 * section.width }
+    let b = section.width / 2
+    let over = if section.width <= 6 mm { 0.1 mm } else if section.width <= 32 mm { 0.2 mm } else { 0.3 mm }
+    pocket = cut(extrude(outline: [[0 mm, -b, r], [length, -b, r], [length, b, r], [0 mm, b, r]], length: section.shaft_depth, cad: Cad { tolerances: Tolerances { height: [over, 0 mm] } }))
+}
+
+/// The slot of a parallel key through a hub. It cuts by itself: join slot on wheel.rim.
+pub part hub_keyway(bore: Length, length: Length) {
+    about = "the slot of a parallel key along the bore of a hub, over its whole length; it lies over a shaft_keyway joined with no around: join slot on wheel.rim"
+    section = key_section(size: key_for(bore))
+    let b = section.width / 2
+    let far = bore / 2 + section.hub_depth
+    let over = if section.width <= 6 mm { 0.1 mm } else if section.width <= 32 mm { 0.2 mm } else { 0.3 mm }
+    pocket = cut(extrude(outline: [[b, 0 mm], [-b, 0 mm], [-b, far], [b, far]], length: length, cad: Cad { tolerances: Tolerances { height: [over, 0 mm] } }))
 }
 
 test "TCVN 2261 parallel key lookup, section, and stock length" {
