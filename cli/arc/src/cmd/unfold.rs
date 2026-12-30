@@ -15,7 +15,7 @@ use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
 use crate::error::DriveError;
-use crate::files::{join_path, read_utf8};
+use crate::files::{join_path, read_utf8, validate_out_path};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 use crate::saved::Saved;
 
@@ -140,6 +140,9 @@ pub fn cmd_unfold(
     since: Option<&str>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
+    if let Some(folder) = out {
+        validate_out_path(fs, folder)?;
+    }
     if !file.ends_with(".arcl") {
         return Err(DriveError::Usage(format!(
             "`{file}` is not an .arcl file; use `arc show FILE.arcl --unfold`"

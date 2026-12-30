@@ -243,7 +243,23 @@ impl<'a> LintCtx<'a> {
 
     pub(crate) fn finish_unused_bindings(&mut self, bindings: Vec<BindingEntry>) {
         for entry in bindings {
-            if entry.used || entry.name.starts_with('_') {
+            if entry.used
+                || entry.name.starts_with('_')
+                || matches!(
+                    entry.name.as_str(),
+                    "name"
+                        | "material"
+                        | "paper"
+                        | "about"
+                        | "cad"
+                        | "density"
+                        | "source"
+                        | "title"
+                        | "notes"
+                        | "table"
+                        | "tables"
+                )
+            {
                 continue;
             }
             let ident_span = find_binding_ident_span(self.source, entry.span, &entry.name);

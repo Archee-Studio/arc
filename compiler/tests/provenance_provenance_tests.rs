@@ -108,6 +108,13 @@ fn rejects_malformed_normative_references() {
             "expected error for '{raw}'"
         );
     }
+
+    let comma_err = parse_norm_ref("ISO 606:2015, chain 20B-2");
+    assert!(matches!(
+        comma_err,
+        Err(ProvenanceError::InvalidNormRef { ref reason, .. })
+            if reason.contains("expected <Standard>:<Year>#<Clause> (e.g. \"ISO 606:2015#20B-2\")")
+    ));
 }
 
 #[test]

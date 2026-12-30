@@ -8,7 +8,7 @@ use arc_sys::fs::Fs;
 use crate::args::GlobalOpts;
 use crate::cmd::show::collect_part_info;
 use crate::error::DriveError;
-use crate::files::{collect_arcl_files, ident_from_path, read_bytes, read_utf8};
+use crate::files::{collect_arcl_files, ident_from_path, read_bytes, read_utf8, validate_out_path};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
 #[derive(Clone, Copy, Debug)]
@@ -120,6 +120,11 @@ pub fn cmd_import(
     report: bool,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
+    if !dry_run
+        && let Some(dest) = out_path
+    {
+        validate_out_path(fs, dest)?;
+    }
     let bytes = read_bytes(fs, file)?;
     let row = detect(rows, file, &bytes);
     let known = || {

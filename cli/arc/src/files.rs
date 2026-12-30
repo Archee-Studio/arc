@@ -1,6 +1,17 @@
-use arc_sys::fs::Fs;
+use arc_sys::fs::{Fs, FsError, normalize_path};
 
 use crate::error::DriveError;
+
+pub fn validate_out_path(fs: &dyn Fs, path: &str) -> Result<(), DriveError> {
+    let result = normalize_path(path).and_then(|_norm| fs.exists(path));
+    match result {
+        Ok(_) => Ok(()),
+        Err(FsError::Escape { .. }) => Err(DriveError::Usage(format!(
+            "path escape rejected: '{path}'; run arc from the workspace root with a workspace-relative -o path"
+        ))),
+        Err(other) => Err(DriveError::Fs(other)),
+    }
+}
 
 pub fn read_utf8(fs: &dyn Fs, path: &str) -> Result<String, DriveError> {
     if !fs.exists(path)? {

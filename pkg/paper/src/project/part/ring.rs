@@ -17,7 +17,7 @@ pub(crate) use self::row::inset_frame;
 use self::row::{part_in, settle};
 pub(crate) use self::weigh::COINCIDENT_OVERLAP;
 use self::weigh::{
-    bad_route, bounded_memo, bounded_with, leader_cost, leader_cost_memo_capped, struck, total_with,
+    bad_route, bounded_memo, leader_cost, leader_cost_memo_capped, struck, total_with,
 };
 
 pub(crate) use crate::layout::check::clash::Plate;

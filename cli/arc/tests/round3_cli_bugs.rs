@@ -118,3 +118,35 @@ fn check_and_collect_deduplicate_dot_slash_and_mixed_paths() {
     assert_eq!(pkg_chk.exit_code, EXIT_OK, "stderr: {} stdout: {}", pkg_chk.stderr, pkg_chk.stdout);
     assert!(pkg_chk.stdout.contains("\"parts\":1"), "{}", pkg_chk.stdout);
 }
+
+#[test]
+fn output_paths_outside_workspace_are_rejected_before_loading() {
+    let mut fs = MemFs::new();
+    assert!(fs.write_atomic("bad.arcl", b"pub part Broken( {\n").is_ok());
+
+    for (cmd, bad_path) in [
+        (&["build", "missing.arcl", "--emit", "png,pdf", "-o", "../escape"][..], "../escape"),
+        (&["build", "missing.arcl", "--emit", "bom", "-o", "/tmp/escape"][..], "/tmp/escape"),
+        (&["build", "missing.arcl", "--emit", "bom", "-o", "../../outputs"][..], "../../outputs"),
+        (&["build", "bad.arcl", "--emit", "bom", "-o", "../escape"][..], "../escape"),
+        (&["build", "missing.arcl", "--into", "../out.step"][..], "../out.step"),
+        (&["build", "missing.arcl", "--emit", "air", "-o", "/tmp/out.air"][..], "/tmp/out.air"),
+        (&["show", "missing.arcl", "--unfold", "-o", "../out"][..], "../out"),
+        (&["show", "missing.arcl", "--unfold", "-o", "/tmp/out"][..], "/tmp/out"),
+        (&["import", "missing.step", "-o", "../out.arcl"][..], "../out.arcl"),
+    ] {
+        let out = run_cli(&args(cmd), &mut fs);
+        assert_eq!(out.exit_code, EXIT_USAGE, "{cmd:?}: stdout={} stderr={}", out.stdout, out.stderr);
+        let want = format!("path escape rejected: '{bad_path}'; run arc from the workspace root with a workspace-relative -o path");
+        assert!(out.stderr.contains(&want), "{cmd:?}: {}", out.stderr);
+        assert!(!out.stderr.contains("missing file"), "{cmd:?}: {}", out.stderr);
+    }
+
+    let json_out = run_cli(&args(&["build", "missing.arcl", "-o", "../escape", "--json"]), &mut fs);
+    assert_eq!(json_out.exit_code, EXIT_USAGE);
+    assert!(json_out.stdout.contains("path escape rejected: '../escape'"), "{}", json_out.stdout);
+
+    let ok_rel = run_cli(&args(&["build", "missing.arcl", "-o", "out"]), &mut fs);
+    assert_eq!(ok_rel.exit_code, EXIT_USAGE);
+    assert!(ok_rel.stderr.contains("missing file"), "{}", ok_rel.stderr);
+}

@@ -132,6 +132,35 @@ fn rule_l004_unused_private_binding_and_underscore_opt_out() {
 }
 
 #[test]
+fn rule_l004_exempts_reserved_metadata_bindings() {
+    let src = r#"pub part FlangeMetadata() {
+    name = "Raised face flange"
+    material = "P245GH"
+    paper = "A2"
+    about = "suction flange"
+    cad = "flange.step"
+    density = 7850 kg/m^3
+    source = "mill sheet"
+    title = "DN100 flange"
+    notes = "deburr edges"
+    table = "T1"
+    tables = "T1-T2"
+    let unused_margin: Pressure = 2 MPa
+    require true, "metadata fields are exempt"
+}
+"#;
+    let rep = lint_file(src, &LintConfig::new());
+    assert_eq!(rep.parse_error_count, 0);
+    assert_eq!(rep.count_of(LintRuleId::UnusedPrivateBinding), 1);
+    assert!(
+        rep.findings
+            .iter()
+            .filter(|f| f.rule == LintRuleId::UnusedPrivateBinding)
+            .all(|f| f.diagnostic.message.contains("unused_margin"))
+    );
+}
+
+#[test]
 fn rule_l005_duplicate_connection() {
     let src = r#"pub part CryoLoop(flow: MassFlow = 42 kg/s) {
     port suction: Duct(0.45 MPa, flow, 90.19 K)
