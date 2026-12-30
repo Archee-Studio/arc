@@ -10,7 +10,7 @@ const LEAST: f64 = 2e-3;
 const THIN: f64 = 0.03;
 const AROUND: i32 = 144;
 const HALVES: i32 = 40;
-const SNAP: f64 = 0.1;
+const SNAP: f64 = 0.4;
 
 impl Edge {
     pub(in crate::place::blend) const fn k(&self) -> P {
