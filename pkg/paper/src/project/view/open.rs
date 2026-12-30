@@ -20,6 +20,7 @@ pub(crate) use crate::project::view::open::unmask::unmask;
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke, bows};
 use crate::project::view::camera::Camera;
 use crate::project::view::detail::{clipped, sifted};
+use crate::project::view::keep::kept;
 use crate::project::view::section::{Loop, loops};
 use crate::project::view::sight::{Glimpse, Plane, Seen, Trace};
 
@@ -680,7 +681,8 @@ pub(crate) fn cover(
     let pieces: Vec<Piece> = shaped
         .iter()
         .zip(&fixed_sets)
-        .map(|(piece, piece_fixed)| {
+        .enumerate()
+        .map(|(index, (piece, piece_fixed))| {
             let mut out = piece.edged(&plain.strokes);
             if let Some(plane) = out.plane {
                 let ring_box = out.reach.or_else(|| Box2::around(out.ring.iter().copied()));
@@ -723,7 +725,17 @@ pub(crate) fn cover(
         .iter()
         .map(|body| Box2::around(body.bounds()?.corners().map(|p| camera.flat(p))))
         .collect();
-    for (index, (piece, active)) in pieces.iter().zip(&active_sets).enumerate() {
+    let gone_sets: Vec<Vec<bool>> = pieces
+        .iter()
+        .zip(&active_sets)
+        .zip(&fixed_sets)
+        .map(|((piece, active), held)| {
+            let stays = kept(bodies, held, piece.plane);
+            let own = bodies.iter().zip(active).zip(stays);
+            own.map(|((body, active), stays)| *active || !(stays || piece.excludes(&body.path))).collect()
+        })
+        .collect();
+    for (index, (piece, active)) in pieces.iter().zip(&gone_sets).enumerate() {
         let others: Vec<(&Piece, &Vec<bool>)> = pieces
             .iter()
             .zip(&active_sets)
