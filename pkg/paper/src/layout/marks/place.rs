@@ -2,6 +2,7 @@ pub(crate) mod bore;
 mod near;
 pub(crate) mod slot;
 mod trim;
+mod wall;
 
 pub(crate) use crate::layout::marks::place::near::{LOCAL, crosses, inside, only_side, outer_span};
 use crate::layout::marks::place::trim::{in_hatch, met, spill, thread_label};
@@ -312,23 +313,6 @@ impl Board<'_> {
         }
     }
 
-    fn edge(&self, around: Box2, way: P2) -> Option<Side> {
-        let area = self.area;
-        let ends = if way.x.abs() > way.y.abs() {
-            [
-                (Side::Before, around.low.x - area.low.x),
-                (Side::Beside, area.high.x - around.high.x),
-            ]
-        } else {
-            [
-                (Side::Below, around.low.y - area.low.y),
-                (Side::Above, area.high.y - around.high.y),
-            ]
-        };
-        let near = ends.into_iter().min_by(|a, b| a.1.total_cmp(&b.1));
-        near.filter(|(_, off)| *off < NEAR).map(|(side, _)| side)
-    }
-
     fn round(&mut self, size: &Size) {
         let Size::Round {
             from,
@@ -526,6 +510,10 @@ fn annotate_in(
         Size::Note { .. } => -1.0,
     };
     spans.sort_by(|a, b| key(a).total_cmp(&key(b)));
+    let walls = match scope {
+        Scope::Assembly => board.walls(&mut spans, strokes),
+        Scope::Part => Vec::new(),
+    };
     for size in spans {
         match size {
             Size::Span {
@@ -568,6 +556,7 @@ fn annotate_in(
     slot::anchor(&mut board.items, area, others);
     tidy(&mut board.items, others, (area, row));
     compact(&mut board.items, others, (area, row));
+    board.items.extend(walls);
     bore::lay(&seated, frame, &mut board.items, others);
     let bends = others.iter().filter_map(|item| match item {
         Item::Stroke(Stroke { path: Path2::Line(..), .. }) => None,
