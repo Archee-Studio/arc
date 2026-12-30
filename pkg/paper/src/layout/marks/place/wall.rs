@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use super::{Board, NEAR};
 use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 use crate::ink::paper::{Dim, Item, TEXT, wide};
@@ -83,7 +85,6 @@ impl Board<'_> {
         });
         let known: Vec<f64> = known.collect();
         let steps = std::iter::successors(Some(self.area.low.y + ROOM), |at| Some(at + STEP));
-        let steps = known.into_iter().chain(steps.take_while(|at| *at < a.y));
         let fits = |y: f64| {
             let ends = (P2::new(low, y), P2::new(high, y));
             let held = axis(low, y) && axis(high, y);
@@ -91,7 +92,13 @@ impl Board<'_> {
             let slide = slides.filter(|_| held).find(|slide| free(&page, ends, label, *slide));
             slide.map(|slide| (y, slide))
         };
-        let (y, slide) = steps.into_iter().find_map(fits)?;
+        let beside = known.into_iter().find_map(fits);
+        let (y, slide) = beside.or_else(|| {
+            let open: Vec<(f64, f64)> = steps.take_while(|at| *at < a.y).filter_map(fits).collect();
+            let middle = f64::midpoint(open.first()?.0, open.last()?.0);
+            let off = |(y, slide): &(f64, f64)| (slide.abs(), (y - middle).abs());
+            open.into_iter().min_by(|one, two| off(one).partial_cmp(&off(two)).unwrap_or(Ordering::Equal))
+        })?;
         let (p, q) = (P2::new(low, y), P2::new(high, y));
         Some(Item::Dim(Dim {
             a: p,
