@@ -1,12 +1,13 @@
 use arc_kernel::solid::{Body, Box3, Leaf, Outline, Pose, Shape, V3, touch};
 
-pub(crate) use crate::ink::flat::{P2, Path2};
+pub(crate) use crate::ink::flat::{Box2, P2, Path2};
 use crate::project::view::camera::Camera;
 use crate::project::view::sight::{Plane, Scene};
 
 const EVEN: f64 = 0.2;
 const BALL: f64 = 0.02;
 const PROBES: u8 = 9;
+const GRID: u32 = 8;
 const ROOMY: f64 = 0.3;
 const SKIN: f64 = 0.02;
 const ROOM_LEAST: f64 = 0.05;
@@ -232,6 +233,19 @@ pub(crate) fn astride(
             (1..8).contains(&inside)
         })
     };
+    let through = |body: &Body| {
+        let around = body.bounds().and_then(|b| Box2::around(b.corners().map(|p| camera.flat(p))));
+        around.is_some_and(|b| {
+            let step = |index: u32| f64::from(index) / f64::from(GRID);
+            let at = |(i, j): (u32, u32)| {
+                P2::new(
+                    (b.high.x - b.low.x).mul_add(step(i), b.low.x),
+                    (b.high.y - b.low.y).mul_add(step(j), b.low.y),
+                )
+            };
+            (0..=GRID).flat_map(|i| (0..=GRID).map(move |j| (i, j))).any(|spot| holds(at(spot)))
+        })
+    };
     let mut out: Vec<bool> = bodies
         .iter()
         .zip(&ahead)
@@ -242,7 +256,7 @@ pub(crate) fn astride(
         return out;
     }
     for ((body, own), ahead) in bodies.iter().zip(&mut out).zip(&ahead) {
-        *own |= *ahead && first.iter().any(|other| touch(other, body, SKIN));
+        *own |= *ahead && !through(body) && first.iter().any(|other| touch(other, body, SKIN));
     }
     out
 }
