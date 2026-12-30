@@ -292,6 +292,11 @@ impl Pool {
         shared(&air(&self.slab, &near, self.wide, y), &self.around(y))
     }
 
+    pub(crate) fn dry(&self, bodies: &[Body], p: P2) -> bool {
+        let at = self.slab.at(p);
+        !bodies.iter().any(|body| body.contains(at))
+    }
+
     pub(crate) fn holds(&self, bodies: &[Body], p: P2) -> bool {
         let at = self.slab.at(p);
         let mut near = self.near.iter().filter_map(|index| bodies.get(*index));

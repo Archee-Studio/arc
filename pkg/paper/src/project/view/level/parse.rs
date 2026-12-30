@@ -179,6 +179,7 @@ fn parse_one(
         up,
         high,
         words,
+        brief: low.is_some() && ["highest", "lowest"].iter().all(|name| value.field(name).is_none()),
         views,
         room: OnceLock::new(),
     })

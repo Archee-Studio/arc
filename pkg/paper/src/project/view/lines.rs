@@ -91,6 +91,7 @@ pub(crate) enum Center {
         to: P2,
         text: String,
         open: [bool; 2],
+        shelf: Option<(P2, P2)>,
         mode: crate::project::view::level::DrawMode,
     },
 }

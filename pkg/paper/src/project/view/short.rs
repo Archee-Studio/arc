@@ -219,8 +219,11 @@ fn center(fold: &Fold, center: &mut Center) {
     let flat = |p: P2| P2::new(fold.x(p.x), p.y);
     match center {
         Center::Path(Path2::Line(a, b))
-        | Center::Thin(a, b)
-        | Center::Level { from: a, to: b, .. } => (*a, *b) = (flat(*a), flat(*b)),
+        | Center::Thin(a, b) => (*a, *b) = (flat(*a), flat(*b)),
+        Center::Level { from, to, shelf, .. } => {
+            (*from, *to) = (flat(*from), flat(*to));
+            *shelf = shelf.map(|(tip, knee)| (flat(tip), flat(knee)));
+        }
         Center::Path(path) => {
             let p = path.at(0.5);
             *path = path.moved(1.0, 0.0, P2::new(fold.x(p.x) - p.x, 0.0));
@@ -324,8 +327,11 @@ fn quarter(view: &mut View, back: bool) {
             Center::Path(path) => *path = path.moved(1.0, angle, P2::default()),
             Center::Thin(a, b)
             | Center::Radial(a, b, _)
-            | Center::Bolt(a, b, _)
-            | Center::Level { from: a, to: b, .. } => (*a, *b) = (go(*a), go(*b)),
+            | Center::Bolt(a, b, _) => (*a, *b) = (go(*a), go(*b)),
+            Center::Level { from, to, shelf, .. } => {
+                (*from, *to) = (go(*from), go(*to));
+                *shelf = shelf.map(|(tip, knee)| (go(tip), go(knee)));
+            }
             Center::Cross(at, arms) => {
                 *at = go(*at);
                 if back {

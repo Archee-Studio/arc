@@ -2,6 +2,7 @@ mod draw;
 mod fill;
 mod parse;
 mod pool;
+mod shelf;
 
 use std::sync::OnceLock;
 
@@ -122,6 +123,7 @@ pub(crate) struct Medium {
     pub(crate) up: V3,
     pub(crate) high: f64,
     pub(crate) words: Vec<(f64, String)>,
+    pub(crate) brief: bool,
     pub(crate) views: Option<Vec<String>>,
     room: OnceLock<pool::Room>,
 }
@@ -172,6 +174,7 @@ fn told<'a>(centers: &'a [Center], frame: &Frame) -> Vec<Told<'a>> {
                 text,
                 open,
                 mode,
+                ..
             } = center
             else {
                 return None;
@@ -276,6 +279,9 @@ fn led(rows: &[Told<'_>], right: bool, rise: f64, around: Box2) -> Vec<Item> {
 }
 
 pub(crate) fn label(centers: &[Center], frame: &Frame, around: Box2) -> Option<Label> {
+    if let Some(own) = shelf::label(centers, frame) {
+        return Some(own);
+    }
     let rows = told(centers, frame);
     let first = rows.first()?;
     let mut choices = Vec::new();
@@ -323,6 +329,7 @@ pub(crate) fn once<'a>(views: impl Iterator<Item = &'a mut Vec<Center>>) {
     let mut views: Vec<&mut Vec<Center>> = views.collect();
     let long = |centers: &[Center]| {
         centers.iter().fold(0.0, |long: f64, center| match center {
+            Center::Level { shelf: Some(_), .. } => f64::INFINITY,
             Center::Level { from, to, text, .. } if !text.is_empty() => long.max(from.to(*to)),
             _ => long,
         })
@@ -337,8 +344,9 @@ pub(crate) fn once<'a>(views: impl Iterator<Item = &'a mut Vec<Center>>) {
             continue;
         }
         for center in centers.iter_mut() {
-            if let Center::Level { text, .. } = center {
+            if let Center::Level { text, shelf, .. } = center {
                 text.clear();
+                *shelf = None;
             }
         }
     }

@@ -8,7 +8,7 @@ use crate::project::view::camera::Camera;
 use crate::project::view::detail::sifted;
 use crate::project::view::level::draw::{Wet, emit};
 use crate::project::view::level::pool::{Pool, Span};
-use crate::project::view::level::Medium;
+use crate::project::view::level::{Medium, shelf};
 use crate::project::view::lines::Center;
 use crate::project::view::open::Piece;
 use crate::project::view::sight::Plane;
@@ -135,9 +135,29 @@ impl FillJob {
                 .collect();
             let long = |cut: &[Vec<Line>]| cut.iter().flatten().map(Line::long).sum::<f64>();
             let most = laid.iter().map(|cut| long(cut)).fold(0.0, f64::max);
-            let told = laid.iter().position(|cut| long(cut) >= most);
+            let own = self.cuts.iter().filter(|cut| cut.medium == index);
+            let shelves: Vec<Option<[(P2, P2); 2]>> = own
+                .zip(&laid)
+                .map(|(cut, lines)| {
+                    let whole = |lines: &Vec<Line>| match lines.as_slice() {
+                        [line] => Some(line.span),
+                        _ => None,
+                    };
+                    let [(high, _), (low, _)] = medium.words.as_slice() else {
+                        return None;
+                    };
+                    let span = lines.first().and_then(whole).filter(|_| medium.brief)?;
+                    cut.window?;
+                    let dry = |p: P2| self.shown(cut.window, p) && cut.pool.dry(bodies, p);
+                    shelf::found(span, (*high, *low), FINE / self.fine, &dry)
+                })
+                .collect();
+            let shelved = shelves.iter().position(Option::is_some);
+            let told = shelved.or_else(|| laid.iter().position(|cut| long(cut) >= most));
             for (at, cut) in laid.iter().enumerate() {
+                let mut own = shelves.get(at).copied().flatten().into_iter().flatten();
                 for ((y, text), lines) in medium.words.iter().zip(cut) {
+                    let shelf = own.next().filter(|_| told == Some(at));
                     let best = lines
                         .iter()
                         .enumerate()
@@ -157,6 +177,7 @@ impl FillJob {
                                 String::new()
                             },
                             open: line.open,
+                            shelf: shelf.filter(|_| best == Some(place)),
                             mode: medium.mode,
                         });
                     }
