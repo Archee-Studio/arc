@@ -8,6 +8,7 @@ const SMALL_METAL_PAPER: f64 = 10.0;
 const CLIP_PAPER: f64 = 2.5;
 const SEAL_SECTION_DEPTH: f64 = 4.0;
 const SHIM: f64 = 1.05;
+const SHIM_SHEET: f64 = 60.0;
 const SHIM_THICK: f64 = 2.0;
 const SHIM_SLENDER: f64 = 5.0;
 
@@ -117,7 +118,8 @@ fn group_is_thin(group: &[usize], infos: &[LoopInfo], rule: ThinRule) -> bool {
             }
         }
         ThinRule::Plate { limit, least, wide } => {
-            let shim = least <= limit * SHIM && wide >= least * SHIM_SLENDER;
+            let shim = |most: f64, slender: f64| least <= limit * most && wide >= least * slender;
+            let shim = shim(SHIM, SHIM_SLENDER) || shim(SHIM_THICK, SHIM_SHEET);
             let edge = group.iter().filter_map(|idx| infos.get(*idx));
             let depth = edge.map(|info| min_width(&info.poly)).fold(0.0, f64::max);
             (shim && depth <= least * 1.02)
