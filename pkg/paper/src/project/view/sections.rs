@@ -423,6 +423,11 @@ fn clip_centers(centers: Vec<Center>, bounds: Box2) -> Vec<Center> {
                     out.push(Center::Path(part));
                 }
             }
+            Center::Hidden(path) => {
+                for part in clipped(&path, &has) {
+                    out.push(Center::Hidden(part));
+                }
+            }
             Center::Cross(p, arms) => {
                 if has(p) {
                     let [right, up, left, down] = arms;

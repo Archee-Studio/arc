@@ -287,6 +287,9 @@ impl Clip {
             Center::Path(path) => {
                 out.extend(self.clip_path(&path, depth).into_iter().map(Center::Path));
             }
+            Center::Hidden(path) => {
+                out.extend(self.clip_path(&path, depth).into_iter().map(Center::Hidden));
+            }
             other => out.push(other),
         }
     }

@@ -266,6 +266,10 @@ pub(crate) fn partial(root: &Node, bodies: &[Body], views: &mut Vec<View>) -> Ve
                         let parts = clipped(&p, &inside);
                         parts.into_iter().next().map(Center::Path)
                     }
+                    Center::Hidden(p) => {
+                        let parts = clipped(&p, &inside);
+                        parts.into_iter().next().map(Center::Hidden)
+                    }
                     Center::Cross(at, arms) => inside(at).then(|| {
                         let cap = (wanted.r - at.to(center)).max(2.0) * 0.92;
                         Center::Cross(at, arms.map(|arm| arm.min(cap)))

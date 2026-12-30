@@ -65,6 +65,7 @@ fn overshoot(len: f64, scale: f64) -> f64 {
 #[derive(Clone, Debug)]
 pub(crate) enum Center {
     Path(Path2),
+    Hidden(Path2),
     Thin(P2, P2),
     Cross(P2, [f64; 4]),
     Radial(P2, P2, f64),
@@ -439,6 +440,7 @@ impl Center {
                 | Self::Level { .. }
                 | Self::Ring { .. }
                 | Self::Path(Path2::Arc { .. })
+                | Self::Hidden(Path2::Arc { .. })
         )
     }
 
@@ -446,8 +448,10 @@ impl Center {
         let at = match self {
             Self::Cross(at, _) | Self::Radial(at, _, _) | Self::Bolt(at, _, _) | Self::Ring { at, .. } => *at,
             Self::Thin(a, b) => a.mix(*b, 0.5),
-            Self::Path(Path2::Arc { center, .. }) => *center,
-            Self::Path(path) => path.at(0.5),
+            Self::Path(Path2::Arc { center, .. }) | Self::Hidden(Path2::Arc { center, .. }) => {
+                *center
+            }
+            Self::Path(path) | Self::Hidden(path) => path.at(0.5),
             Self::Trace { .. } | Self::Steps { .. } | Self::Level { .. } | Self::Look { .. } => {
                 return true;
             }
@@ -481,6 +485,14 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                 ink: Ink::Outline,
                 path: path.clone(),
             }),
+            Center::Hidden(path) => {
+                if path.closed() || path.length() * frame.scale >= MIN_STUB {
+                    items.push(Item::Stroke(Stroke {
+                        ink: Ink::Hidden,
+                        path: frame.path(path),
+                    }));
+                }
+            }
             Center::Thin(a, b) => {
                 if a.to(*b) > 1e-6 {
                     items.push(Item::Stroke(Stroke {

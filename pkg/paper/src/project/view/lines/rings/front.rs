@@ -71,6 +71,7 @@ pub(crate) fn clear(
     made.into_iter()
         .flat_map(|center| match center {
             Center::Path(path) => kept(&path).into_iter().map(Center::Path).collect(),
+            Center::Hidden(path) => kept(&path).into_iter().map(Center::Hidden).collect(),
             Center::Thin(a, b) => kept(&Path2::Line(a, b))
                 .iter()
                 .map(|part| Center::Thin(part.at(0.0), part.at(1.0)))

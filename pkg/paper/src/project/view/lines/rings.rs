@@ -236,34 +236,32 @@ fn emit_circle(
     }
 }
 
-fn emit_pitch(
+fn emit_end_arc(
     ctx: &Context<'_>,
     seen: &mut Vec<(P2, f64)>,
     (center, radius, depth): (P2, f64, f64),
+    wrap: fn(Path2) -> Center,
     out: &mut Vec<Center>,
 ) {
     let mut made = Vec::new();
-    let clip = if matches!(ctx.held, Held::All) {
-        None
-    } else {
-        ctx.clip
-    };
+    let clip = (!matches!(ctx.held, Held::All)).then_some(ctx.clip).flatten();
     emit_circle(seen, center, radius, depth, clip, &mut made);
-    let round = |stroke: &Stroke| {
-        matches!(stroke.path, Path2::Arc { center: at, radius: r, .. }
-            if at.to(center) < DEDUP_TOL && r > MOSTLY * radius)
-    };
+    let round = |s: &Stroke| matches!(s.path, Path2::Arc { center: at, radius: r, .. } if at.to(center) < DEDUP_TOL && r > MOSTLY * radius);
     let gear = ctx.strokes.is_none_or(|strokes| strokes.iter().any(round));
-    let left: f64 = made
-        .iter()
-        .map(|center| match center {
-            Center::Path(path) => path.length(),
-            _ => 0.0,
-        })
-        .sum();
+    let left: f64 = made.iter().map(|c| match c {
+        Center::Path(p) | Center::Hidden(p) => p.length(),
+        _ => 0.0,
+    }).sum();
     if gear || left > MOSTLY * TAU * radius {
-        out.extend(made);
+        out.extend(made.into_iter().map(|c| match c {
+            Center::Path(p) => wrap(p),
+            other => other,
+        }));
     }
+}
+
+fn emit_pitch(ctx: &Context<'_>, seen: &mut Vec<(P2, f64)>, circle: (P2, f64, f64), out: &mut Vec<Center>) {
+    emit_end_arc(ctx, seen, circle, Center::Path, out);
 }
 
 fn side_visible(strokes: &[Stroke], camera: &Camera, ends: (V3, V3), radii: &[f64]) -> bool {
@@ -374,17 +372,15 @@ fn walk_circles(
                 if bounds.is_none_or(|b| in_view(ctx.held, &b)) {
                     let origin = primary.map_or(pose.at, |turn| turn.origin);
                     let center = ctx.camera.flat(origin);
-                    let depth = bounds.map_or_else(
-                        || ctx.camera.toward.dot(origin),
-                        |b| {
-                            b.corners()
-                                .into_iter()
-                                .map(|p| ctx.camera.toward.dot(p))
-                                .fold(f64::NEG_INFINITY, f64::max)
-                        },
-                    );
+                    let depth = bounds_depth(ctx.camera, bounds, origin);
                     for (r, _) in radii {
                         emit_pitch(ctx, seen, (center, r, depth), out);
+                    }
+                    if kind == Some(Kind::WormWheel)
+                        && let Some(turn) = primary
+                        && let Some(root_r) = pitch::root_radius(node, turn.radius * 2.0)
+                    {
+                        emit_end_arc(ctx, seen, (center, root_r, depth), Center::Hidden, out);
                     }
                 }
             } else if dot < SIDE_ON {
@@ -421,15 +417,8 @@ fn walk_circles(
                                 continue;
                             }
                         }
-                        let depth = bounds.map_or_else(
-                            || ctx.camera.toward.dot(p0).max(ctx.camera.toward.dot(p1)),
-                            |b| {
-                                b.corners()
-                                    .into_iter()
-                                    .map(|p| ctx.camera.toward.dot(p))
-                                    .fold(f64::NEG_INFINITY, f64::max)
-                            },
-                        );
+                        let depth = bounds_depth(ctx.camera, bounds, V3::new(p0.x, p0.y, p0.z))
+                            .max(ctx.camera.toward.dot(p1));
                         let mut made = Vec::new();
                         throat::push(
                             ctx.camera,
@@ -462,10 +451,13 @@ fn walk_circles(
     }
 
     if out.len() > start && ctx.strokes.is_some() && matches!(ctx.held, Held::All) {
-        let end_on = out
-            .iter()
-            .skip(start)
-            .all(|item| matches!(item, Center::Path(Path2::Arc { sweep, .. }) if sweep.abs() > TAU - 1e-3));
+        let end_on = out.iter().skip(start).all(|item| {
+            matches!(
+                item,
+                Center::Path(Path2::Arc { sweep, .. }) | Center::Hidden(Path2::Arc { sweep, .. })
+                    if sweep.abs() > TAU - 1e-3
+            )
+        });
         if !end_on {
             let local = crate::layout::marks::reach(node, &Pose::default());
             let turn = ctx.turns.resolve(node, pose, local, None).map(|turn| turn.bounds);
@@ -527,11 +519,15 @@ fn emit_ring(
     pts: &[V3],
     out: &mut Vec<Center>,
 ) {
-    let depth = pts
-        .iter()
-        .map(|p| ctx.camera.toward.dot(*p))
-        .fold(f64::NEG_INFINITY, f64::max);
+    let depth = pts.iter().map(|p| ctx.camera.toward.dot(*p)).fold(f64::NEG_INFINITY, f64::max);
     emit_circle(seen, center, radius, depth, ctx.clip, out);
+}
+
+fn bounds_depth(camera: &Camera, bounds: Option<Box3>, origin: V3) -> f64 {
+    bounds.map_or_else(
+        || camera.toward.dot(origin),
+        |b| b.corners().into_iter().map(|p| camera.toward.dot(p)).fold(f64::NEG_INFINITY, f64::max),
+    )
 }
 
 pub(crate) fn emit_clipped(

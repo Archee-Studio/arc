@@ -30,6 +30,15 @@ fn angle_fact(node: &Node, names: &[&str]) -> Option<f64> {
     })
 }
 
+pub(crate) fn root_radius(node: &Node, outer_d: f64) -> Option<f64> {
+    let root_d = length_fact(node, &["root_d"])?;
+    if !root_d.is_finite() || root_d <= 0.1 || outer_d <= root_d {
+        return None;
+    }
+    let pitch_ok = length_fact(node, &["pitch_d"]).is_none_or(|pitch| pitch > root_d);
+    pitch_ok.then_some(root_d / 2.0)
+}
+
 pub(crate) fn radius(node: &Node, outer_d: f64) -> Option<f64> {
     let pitch_d = length_fact(node, &["pitch_d"]).or_else(|| {
         let module = length_fact(node, &["module", "m"])?;

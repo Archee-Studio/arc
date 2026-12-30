@@ -270,6 +270,10 @@ fn kept(center: Center, held: &dyn Fn(P2) -> bool) -> Option<Center> {
             let mut parts = detail::clipped(&path, held).into_iter();
             parts.next().map(Center::Path)
         }
+        Center::Hidden(path) => {
+            let mut parts = detail::clipped(&path, held).into_iter();
+            parts.next().map(Center::Hidden)
+        }
         Center::Cross(at, arms) => held(at).then_some(Center::Cross(at, arms)),
         Center::Radial(at, hub, arm) => held(at).then_some(Center::Radial(at, hub, arm)),
         Center::Bolt(at, hub, arm) => held(at).then_some(Center::Bolt(at, hub, arm)),
