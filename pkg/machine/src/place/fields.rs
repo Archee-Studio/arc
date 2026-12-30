@@ -70,6 +70,27 @@ impl Fields {
         }
     }
 
+    fn heard(&self, options: &BTreeMap<String, Value>) -> Found<()> {
+        const MIDDLE: &str = "`centre = [at, across]` moves the middle of the set";
+        let (grid, ring) = (self.grid.is_some(), self.radius.is_some());
+        let idle: [(bool, &str, &[&str], &str); 4] = [
+            (grid, "beside `grid`", &["r", "count", "around"], "write two joins"),
+            (grid, "beside `grid`", &["at", "across"], MIDDLE),
+            (ring, "beside `r`", &["at", "across"], MIDDLE),
+            (!grid, "without `grid`", &["step"], "write `grid = [3, 2]` with it, or `pitch` with `count` for one row"),
+        ];
+        for (holds, beside, names, fix) in idle {
+            let given = names.iter().find(|name| options.contains_key(**name));
+            if let Some(name) = given.filter(|_| holds) {
+                return Err(Wrong::new(format!("`{name}` does nothing {beside}"), fix));
+            }
+        }
+        if grid && self.step_xy.is_none() {
+            return Err(Wrong::new("`grid` needs `step`, the spacing of its rows and columns", "write step = [30 mm, 20 mm]"));
+        }
+        Ok(())
+    }
+
     pub(super) fn list(&self, index: usize) -> Vec<f64> {
         self.lists
             .get(index)
@@ -269,5 +290,6 @@ pub(super) fn parse_fields(scope_path: &str, options: &BTreeMap<String, Value>) 
             "remove `count`, or use `pitch` with `count` for even spacing",
         ));
     }
+    out.heard(options)?;
     Ok(out)
 }

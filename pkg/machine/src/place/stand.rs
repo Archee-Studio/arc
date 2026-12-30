@@ -17,6 +17,7 @@ use super::{Placer, thing_path};
 
 const OWN: [&str; 3] = ["centred", "pitch", "from"];
 const OLD: [&str; 5] = ["at", "across", "around", "centre", "flip"];
+const RINGS: [&str; 5] = ["r", "grid", "step", "mirror", "gap"];
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Look {
@@ -298,6 +299,12 @@ impl Placer<'_> {
                             "`{other}` does not go with a side, a `view` or a distance from a side"
                         ),
                         reword(join, &out.hosts),
+                    ));
+                }
+                other if RINGS.contains(&other) => {
+                    return Err(Wrong::new(
+                        format!("`{other}` does nothing beside a side, a `view` or a distance from a side"),
+                        "a list of distances, such as left = [20 mm, 80 mm], or `pitch` with `count` makes more of them",
                     ));
                 }
                 _ => {

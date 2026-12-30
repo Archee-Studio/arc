@@ -392,3 +392,37 @@ fn a_key_fills_the_slots_of_its_shaft_and_its_hub() -> Result<(), String> {
     assert!(keyed.parts().iter().any(|part| part.name == "Parallel key 10 x 8 x 45"));
     Ok(())
 }
+
+#[test]
+fn an_option_that_would_do_nothing_is_refused() -> Result<(), String> {
+    let post = "    base = block(length: 10 mm, width: 80 mm, height: 80 mm)\n    pin = cylinder(d: 6 mm, length: 5 mm)\n    join pin on";
+    let sides = |options: &str| {
+        let text = format!("use std.mcad.shape.{{block, cylinder}}\n\npub part Post() {{\n{post} {options}\n}}\n");
+        let read = move |name: &str| (name == "post.arcl").then(|| text.clone());
+        machine("post.arcl", &read, None).map_err(|err| err.to_string())
+    };
+    let one = sides("base.end { r = 25 mm }")?;
+    assert!((leaves(&one, "pin"), reaches(&one)) == (1, 15.0));
+    assert!(filled(&one, "post", (12.0, 25.0, 0.0)) != filled(&one, "post", (12.0, 0.0, 25.0)));
+    assert_eq!(leaves(&sides("base.end { grid = [2, 3], step = [30 mm, 20 mm] }")?, "pin"), 6);
+    for (options, said) in [
+        ("base.end { grid = [2, 3], step = [30 mm, 20 mm], at = 5 mm }", "`at` does nothing beside `grid`"),
+        ("base.end { r = 25 mm, count = 3, across = 5 mm }", "`across` does nothing beside `r`"),
+        ("base.end { step = [30 mm, 20 mm] }", "`step` does nothing without `grid`"),
+        ("base.end { grid = [2, 3] }", "`grid` needs `step`"),
+        ("base.top { centred = true, r = 25 mm }", "`r` does nothing beside a side"),
+    ] {
+        let err = sides(options).err().unwrap_or_default();
+        assert!(err.contains(said), "{options}: {err}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_overlap_is_stated_by_true_or_by_the_name_of_the_other_part() -> Result<(), String> {
+    let stated = made("press.arcl", ("", ""))?.design;
+    assert_eq!(stated.overlaps, [("ov.stud".to_owned(), "ov.plate".to_owned())]);
+    let named = made("press.arcl", ("overlap = true", "overlap = plate"))?.design;
+    assert_eq!((named.overlaps.len(), named.shared), (0, vec![vec!["ov.stud".to_owned(), "ov.plate".to_owned()]]));
+    Ok(())
+}

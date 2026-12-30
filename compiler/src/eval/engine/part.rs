@@ -446,7 +446,10 @@ fn eval_join_options(
                     let names: Result<Vec<String>, _> = items.iter().map(place_name).collect();
                     Value::List(names?.into_iter().map(Value::Text).collect())
                 }
-                one => Value::Text(place_name(one)?),
+                one => match place_name(one) {
+                    Ok(name) => Value::Text(name),
+                    Err(_) => evaluator.eval_expr(scope, one)?,
+                },
             }
         } else {
             evaluator.eval_expr(scope, &option.value)?

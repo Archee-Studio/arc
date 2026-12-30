@@ -51,11 +51,7 @@ pub(super) fn poses(
         let (sx, sy) = fields.step_xy.unwrap_or((0.0, 0.0));
         if let Ok(offsets) = grid_offsets(nx, ny, sx, sy) {
             let lift = fields.list(2).first().copied().unwrap_or(0.0);
-            let spin = turn(
-                fields.list(4).first().copied().unwrap_or(0.0),
-                fields.list(5).first().copied().unwrap_or(0.0),
-                fields.list(6).first().copied().unwrap_or(0.0),
-            );
+            let spin = of(fields);
             for (at, across) in offsets {
                 let spun = Pose::shift(order(at, across, lift)).then(&spin);
                 out.push(hub.then(&spun).then(mount));
@@ -64,23 +60,14 @@ pub(super) fn poses(
         }
     }
     if let Some(radius) = fields.radius
-        && fields.count > 1
         && let Ok(n) = usize::try_from(fields.count)
-        && let Ok(offsets) = around_offsets(
-            n,
-            radius,
-            fields.list(3).first().copied().unwrap_or(0.0),
-        )
     {
         let lift = fields.list(2).first().copied().unwrap_or(0.0);
-        let spin = turn(
-            fields.list(4).first().copied().unwrap_or(0.0),
-            fields.list(5).first().copied().unwrap_or(0.0),
-            fields.list(6).first().copied().unwrap_or(0.0),
-        );
-        for (at, across, _) in offsets {
-            let spun = Pose::shift(order(at, across, lift)).then(&spin);
-            out.push(hub.then(&spun).then(mount));
+        for around in fields.list(3) {
+            for (at, across, _) in around_offsets(n, radius, around).unwrap_or_default() {
+                let spun = Pose::shift(order(at, across, lift)).then(&of(fields));
+                out.push(hub.then(&spun).then(mount));
+            }
         }
         return maybe_mirror(out, fields.mirror.as_deref());
     }

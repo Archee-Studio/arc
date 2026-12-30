@@ -482,7 +482,8 @@ pub(crate) fn convert_joins(
         for join in items {
             let mut options = BTreeMap::new();
             for (key, value) in &join.options {
-                let val = if PLACE_OPTIONS.contains(&key.as_str()) {
+                let named = matches!(value, EvalValue::Text(_) | EvalValue::List(_));
+                let val = if named && PLACE_OPTIONS.contains(&key.as_str()) {
                     convert_place_value(value)
                 } else {
                     convert_value(value, None, path)?
