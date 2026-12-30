@@ -43,7 +43,7 @@ pub layer Iso: Drafting {
     arrow = 3 mm
     pitch = 10 mm
     font = "isocpeur.ttf"
-    lean = 0 deg
+    lean = 15 deg
     outline = Line { name: "OUTLINE", colour: 7, width: 0.5 mm }
     hidden = Line { name: "HIDDEN", colour: 4, width: 0.25 mm, dash: [3, 0.75] mm }
     centre = Line { name: "CENTER", colour: 1, width: 0.25 mm, dash: [12, 1.5, 1.5, 1.5] mm }

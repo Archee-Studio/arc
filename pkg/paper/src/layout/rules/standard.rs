@@ -313,6 +313,7 @@ const PENS: [(Ink, &str); 8] = [
     (Ink::Thin, "thin"),
 ];
 
+const LEAN: f64 = std::f64::consts::PI / 12.0;
 const KEYS: [&str; 5] = ["name", "color", "width", "line", "dash"];
 
 fn whole(value: &Value) -> Option<i16> {
@@ -389,7 +390,7 @@ impl Look {
                 .collect(),
             spare: pen(Ink::Thin, None),
             font: font.unwrap_or("isocpeur.ttf").to_owned(),
-            lean: lean.filter(|lean| lean.abs() < 1.0).unwrap_or(0.0),
+            lean: lean.filter(|lean| lean.abs() < 1.0).unwrap_or(LEAN),
             comma: comma.and_then(Value::flag) == Some(true),
             margins: Margins::of(cad),
             projection,
