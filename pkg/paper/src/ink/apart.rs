@@ -9,6 +9,9 @@ pub(crate) const BESIDE: f64 = APART + 0.2;
 const SAME: f64 = 0.05;
 const TURNS: f64 = 180.0;
 const SHARE: f64 = 0.25;
+const TAIL: f64 = 8.0;
+const LEVEL: f64 = 0.99;
+const STEPS: u32 = 96;
 
 type Owner = Option<Arc<str>>;
 
@@ -204,6 +207,73 @@ fn merged(strokes: &[Stroke], own: &[usize]) -> Vec<(usize, Vec<Path2>)> {
     out
 }
 
+fn tailed(strokes: &[Stroke], own: &[usize]) -> Vec<(usize, Vec<Path2>)> {
+    let thick = || {
+        let own = own.iter().filter_map(|index| Some((*index, strokes.get(*index)?)));
+        own.filter(|(_, stroke)| stroke.ink == Ink::Outline)
+    };
+    let curves: Vec<&Path2> = thick()
+        .map(|(_, stroke)| &stroke.path)
+        .filter(|path| matches!(path, Path2::Arc { .. }))
+        .collect();
+    let end = |a: P2, b: P2, index: usize| {
+        let way = a.way(b);
+        let turned = |curve: &&Path2| {
+            let on = |t: f64, past: f64| {
+                let (start, next) = (curve.at(t), curve.at(past));
+                let long = start.to(b);
+                let level = (start.dot(way.left()) - b.dot(way.left())).abs() < SAME;
+                let along = start.to(next) > SAME && start.way(next).dot(way) > LEVEL;
+                let beside = (1..=STEPS).any(|step| {
+                    curve.at(t + (past - t).signum() * f64::from(step) / f64::from(STEPS)).to(b) < APART
+                });
+                let ahead = (b.dot(way) - start.dot(way)) > SAME && start.dot(way) - a.dot(way) > SAME;
+                (level && ahead && along && beside && long < TAIL).then_some(start)
+            };
+            on(0.0, 0.05).or_else(|| on(1.0, 0.95))
+        };
+        let found = curves.iter().find_map(turned)?;
+        let met = |stroke: &Stroke| {
+            let ends = [stroke.path.at(0.0), stroke.path.at(1.0)];
+            ends.iter().any(|p| p.to(b) < SAME)
+        };
+        let others = strokes.iter().enumerate();
+        let near: Vec<(usize, &Stroke)> = others
+            .filter(|(other, stroke)| *other != index && met(stroke))
+            .collect();
+        let stub = |(_, stroke): &(usize, &Stroke)| {
+            matches!(stroke.path, Path2::Line(p, q) if p.to(q) < APART)
+        };
+        near.iter().all(stub).then(|| {
+            let stubs = near.iter().map(|(other, _)| (*other, Vec::new()));
+            (found, stubs.collect::<Vec<_>>())
+        })
+    };
+    thick()
+        .filter_map(|(index, stroke)| {
+            let Path2::Line(a, b) = stroke.path else {
+                return None;
+            };
+            let (from, to) = (end(b, a, index), end(a, b, index));
+            let mut out: Vec<(usize, Vec<Path2>)> = Vec::new();
+            let mut ends = [a, b];
+            for (own, found) in ends.iter_mut().zip([from, to]) {
+                if let Some((at, stubs)) = found {
+                    *own = at;
+                    out.extend(stubs);
+                }
+            }
+            let [from, to] = ends;
+            let moved = from.to(a) + to.to(b) > SAME;
+            moved.then(|| {
+                out.push((index, vec![Path2::Line(from, to)]));
+                out
+            })
+        })
+        .flatten()
+        .collect()
+}
+
 pub(crate) fn spread(strokes: Vec<Stroke>, owners: &[Owner]) -> (Vec<Stroke>, Vec<Owner>) {
     let mut parts: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (index, owner) in owners.iter().enumerate() {
@@ -213,7 +283,9 @@ pub(crate) fn spread(strokes: Vec<Stroke>, owners: &[Owner]) -> (Vec<Stroke>, Ve
     }
     let mut fresh: BTreeMap<usize, Vec<Path2>> = moved(&strokes).into_iter().collect();
     for own in parts.values() {
+        let tails = tailed(&strokes, own);
         fresh.extend(merged(&strokes, own));
+        fresh.extend(tails);
     }
     let mut out = Vec::with_capacity(strokes.len());
     let mut whose = Vec::with_capacity(strokes.len());
@@ -266,5 +338,27 @@ mod tests {
     fn a_line_as_long_as_its_neighbour_is_a_double() {
         let out = kept([(0.0, 0.0), (13.0, 0.0)]);
         assert!(length_at(&out, 0.6) < 1e-6);
+    }
+
+    #[test]
+    fn a_line_that_runs_past_its_round_ends_where_the_round_begins() {
+        let line = |a: (f64, f64), b: (f64, f64)| Stroke {
+            ink: Ink::Outline,
+            path: Path2::Line(P2::new(a.0, a.1), P2::new(b.0, b.1)),
+        };
+        let round = Stroke {
+            ink: Ink::Outline,
+            path: Path2::Arc {
+                center: P2::new(0.0, -30.0),
+                radius: 30.0,
+                from: std::f64::consts::FRAC_PI_2,
+                sweep: std::f64::consts::FRAC_PI_2,
+            },
+        };
+        let strokes = vec![line((60.0, 0.0), (-5.0, 0.0)), line((-5.0, 0.0), (-5.0, -0.42)), round];
+        let owners: Vec<Owner> = vec![Some(Arc::from("part")); 3];
+        let out = spread(strokes, &owners).0;
+        assert_eq!(out.len(), 2);
+        assert!((length_at(&out, 0.0) - 60.0).abs() < 1e-6);
     }
 }

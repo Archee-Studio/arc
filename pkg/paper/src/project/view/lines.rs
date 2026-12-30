@@ -30,6 +30,7 @@ use crate::project::view::sight::{Plane, project};
 
 const FOOT: f64 = 1.0;
 const SEEN_TURN: f64 = 2.0;
+const RINGED: f64 = 1.2;
 const NEAR: f64 = 0.05;
 const COL_NEAR: f64 = 1e-3;
 const MIN_OVER: f64 = 2.0;
@@ -175,6 +176,14 @@ fn drawn((outline, hole): (&Outline, bool), (a, b): (P2, P2), strokes: &[Stroke]
     shown.then(|| outline.bounds().1.1)
 }
 
+fn ringed(at: P2, strokes: &[Stroke]) -> bool {
+    let turn = strokes.iter().map(|stroke| match stroke.path {
+        Path2::Arc { center, sweep, .. } if stroke.ink == Ink::Outline && center.to(at) < NEAR => sweep.abs(),
+        _ => 0.0,
+    });
+    turn.sum::<f64>() > RINGED
+}
+
 fn foot(ground: f64, leaf: &Leaf) -> bool {
     let up = leaf.cut && leaf.pose.x.z.abs() > 1.0 - 1e-6;
     up && leaf.bounds.low.z < ground + FOOT
@@ -239,7 +248,7 @@ pub(crate) fn centers_clipped(
             let ends = (camera.flat(a), camera.flat(b));
             let radius = drawn((outline, leaf.cut), ends, strokes)
                 .filter(|_| own.is_none_or(|own| drawn((outline, leaf.cut), ends, own).is_some()))
-                .or_else(|| foot(ground, leaf).then_some(high.1))
+                .or_else(|| (foot(ground, leaf) && (flat > 1e-6 || ringed(ends.0, strokes))).then_some(high.1))
                 .or_else(|| (!leaf.cut && flat > 1e-6 && high.1 < SCREW && head::rests(ends, high.1, strokes)).then_some(high.1));
             if shown && let Some(r) = radius {
                 let (a, b) = if !leaf.cut && flat > 1e-6 && high.1 < SCREW {

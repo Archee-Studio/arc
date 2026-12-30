@@ -4,6 +4,7 @@ use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Pose, Shape, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
+use crate::project::view::sight::Plane;
 use crate::project::part::fastener::{ABOVE, FLAT, Sight, Trace};
 pub(crate) use crate::project::view::detail::clipped;
 
@@ -310,8 +311,18 @@ pub(crate) fn apply(
     traces: &[Trace],
 ) {
     let crate::project::view::camera::Camera { right, up, toward } = sight.camera;
+    let gone = |body: &Body, keep: bool| {
+        let above = |plane: Plane| body.bounds().is_some_and(|own| plane.clears(&own));
+        !keep && sight.plane.is_some_and(above)
+    };
+    let there = |split: &&Split| {
+        let owned = |body: &Body| !owners(std::slice::from_ref(body), split).is_empty();
+        let mut all = sight.bodies.iter().zip(sight.keep);
+        all.any(|(body, keep)| owned(body) && !gone(body, *keep))
+    };
     let mut ranked: Vec<Ranked<'_>> = splits
         .iter()
+        .filter(there)
         .filter(|split| split.pose.x.dot(toward).abs() < FLAT)
         .filter_map(|split| {
             let axis = split.pose.x;

@@ -561,7 +561,15 @@ fn emit_inner(
     if root.hint("cad", "phantom").and_then(Value::flag) != Some(false) {
         walk_circles(root, &Pose::default(), &ctx, &mut seen, out);
     }
-    pcd::detect(&ctx, &mut seen, out);
+    let mut bolted = Vec::new();
+    pcd::detect(&ctx, &mut seen, &mut bolted);
+    out.retain(|center| match center {
+        Center::Cross(at, _) => !bolted.iter().any(
+            |own| matches!(own, Center::Bolt(p, ..) | Center::Radial(p, ..) if p.to(*at) < PLANE_TOL),
+        ),
+        _ => true,
+    });
+    out.extend(bolted);
 }
 
 #[cfg(test)]
