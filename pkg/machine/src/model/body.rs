@@ -1,4 +1,4 @@
-use arc_kernel::solid::{Body, FeatureKind, Leaf, Pose};
+use arc_kernel::solid::{Body, Box3, FeatureKind, Leaf, Pose, V3};
 
 use super::Node;
 use super::bite::bites;
@@ -267,6 +267,22 @@ pub fn bodies(root: &Node) -> Result<Vec<Body>, BodyError> {
     gather(root, &Pose::default(), "", &mut out)?;
     for body in &mut out {
         spare(root, body);
+        held_in(body);
     }
     Ok(out)
+}
+
+fn held_in(body: &mut Body) {
+    let metal = body.leaves.iter().filter(|leaf| !leaf.cut && !leaf.fill);
+    let Some(room) = Box3::around(metal.flat_map(|leaf| [leaf.bounds.low, leaf.bounds.high])) else {
+        return;
+    };
+    for leaf in body.leaves.iter_mut().filter(|leaf| !leaf.cut && leaf.fill) {
+        let (low, high) = (leaf.bounds.low, leaf.bounds.high);
+        let low = V3::new(low.x.max(room.low.x), low.y.max(room.low.y), low.z.max(room.low.z));
+        let high = V3::new(high.x.min(room.high.x), high.y.min(room.high.y), high.z.min(room.high.z));
+        if low.x <= high.x && low.y <= high.y && low.z <= high.z {
+            leaf.bounds = Box3 { low, high };
+        }
+    }
 }

@@ -285,3 +285,31 @@ fn a_cast_part_gets_its_inner_rounds_by_itself() -> Result<(), String> {
     assert!(own(33.9, 70.0, 14.05) && own(39.9, 70.0, 20.0));
     Ok(())
 }
+
+fn box_of(made: &Machine) -> Vec<f64> {
+    let spans = made.bodies.iter().filter_map(arc_kernel::solid::Body::bounds);
+    let all: Vec<_> = spans.flat_map(|span| [span.low, span.high]).collect();
+    let fold = |pick: fn(f64, f64) -> f64, at: fn(&arc_kernel::solid::V3) -> f64, start: f64| {
+        all.iter().map(at).fold(start, pick)
+    };
+    vec![
+        fold(f64::min, |p| p.x, f64::MAX),
+        fold(f64::min, |p| p.y, f64::MAX),
+        fold(f64::min, |p| p.z, f64::MAX),
+        fold(f64::max, |p| p.x, f64::MIN),
+        fold(f64::max, |p| p.y, f64::MIN),
+        fold(f64::max, |p| p.z, f64::MIN),
+    ]
+}
+
+#[test]
+fn the_rounds_of_a_cast_part_do_not_change_its_box() -> Result<(), String> {
+    let with = made("cast.arcl", ("", ""))?;
+    let without = made("cast.arcl", ("kind: \"cast\"", "kind: \"part\""))?;
+    let grown = |made: &Machine| made.bodies.iter().map(|body| body.leaves.len()).sum::<usize>();
+    assert!(grown(&with) > grown(&without));
+    for (a, b) in box_of(&with).iter().zip(box_of(&without)) {
+        assert!((a - b).abs() < 1e-6, "{a} {b}");
+    }
+    Ok(())
+}
