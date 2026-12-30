@@ -119,6 +119,8 @@ pub(crate) fn entry(body: &Body, cut: &Leaf, camera: &Camera) -> Option<(V3, f64
         .max_by(|a, b| camera.toward.dot(a.0).total_cmp(&camera.toward.dot(b.0)))
 }
 
+const SIDE_ON: f64 = 0.2;
+
 pub(crate) fn push(
     body: &Body,
     cut: &Leaf,
@@ -127,6 +129,9 @@ pub(crate) fn push(
     clip: &Clip,
     out: &mut Vec<Center>,
 ) {
+    if cut.pose.x.dot(camera.toward).abs() < SIDE_ON {
+        return;
+    }
     let hit = entry(body, cut, camera);
     let Some((at, r)) = hit else {
         return;

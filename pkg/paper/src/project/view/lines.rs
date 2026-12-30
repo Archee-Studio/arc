@@ -458,7 +458,7 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                 } else {
                     hub.way(*p)
                 };
-                for way in [radial, radial.left()] {
+                for way in [radial] {
                     segs.push(Seg {
                         a: p.along(way, -*r),
                         b: p.along(way, *r),
