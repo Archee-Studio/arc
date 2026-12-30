@@ -1,6 +1,7 @@
 pub(crate) mod bores;
 mod clip;
 mod gaps;
+mod bolt;
 mod head;
 mod join;
 mod rings;
@@ -40,8 +41,6 @@ const ROOM: f64 = 1.4;
 const DISC: f64 = 0.25;
 const SCREW: f64 = 12.0;
 const WHOLE: f64 = 20.0;
-const HEAD: f64 = 1.65;
-const HEAD_PASS: f64 = 2.0;
 const CUT_GAP: f64 = 2.0;
 const BAND: f64 = 0.004;
 const CUT_LONG: f64 = 6.0;
@@ -225,6 +224,11 @@ pub(crate) fn centers_clipped(
                 .or_else(|| foot(ground, leaf).then_some(high.1))
                 .or_else(|| (!leaf.cut && flat > 1e-6 && high.1 < SCREW && head::rests(ends, high.1, strokes)).then_some(high.1));
             if shown && let Some(r) = radius {
+                let (a, b) = if !leaf.cut && flat > 1e-6 && high.1 < SCREW {
+                    bolt::stem(body, leaf, (a, b))
+                } else {
+                    (a, b)
+                };
                 let center = straight(camera, a, b, r);
                 let depth = camera.toward.dot(a).max(camera.toward.dot(b));
                 let arms =
@@ -454,32 +458,7 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                     });
                 }
             }
-            Center::Bolt(p, hub, r) => {
-                let radial = if hub.to(*p) < 1e-6 {
-                    P2::new(1.0, 0.0)
-                } else {
-                    hub.way(*p)
-                };
-                let reach = HEAD * r + HEAD_PASS / frame.scale.max(1e-9);
-                let ring = hub.to(*p);
-                items.push(Item::Stroke(Stroke {
-                    ink: Ink::Thin,
-                    path: frame.path(&Path2::Line(p.along(radial, -reach), p.along(radial, reach))),
-                }));
-                if ring > 1e-6 {
-                    let half = (reach / ring).min(std::f64::consts::FRAC_PI_2);
-                    let mid = (p.y - hub.y).atan2(p.x - hub.x);
-                    items.push(Item::Stroke(Stroke {
-                        ink: Ink::Center,
-                        path: frame.path(&Path2::Arc {
-                            center: *hub,
-                            radius: ring,
-                            from: mid - half,
-                            sweep: 2.0 * half,
-                        }),
-                    }));
-                }
-            }
+            Center::Bolt(p, hub, r) => bolt::draw(*p, *hub, *r, frame, &mut items),
             Center::Cross(p, r) => {
                 let [right, up, left, down] = *r;
                 let end = |len: f64| if len > 1e-6 { End::Mark } else { End::Flush };
