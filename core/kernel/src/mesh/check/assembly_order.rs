@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 
 use crate::geom::{Aabb3, Vec3};
 
-use crate::mesh::check::clash::{transform_mesh, AssemblyBody};
+use crate::mesh::check::clash::{meant, transform_mesh, AssemblyBody};
 use crate::mesh::check::depth::{Solid, CONTACT_M};
 use crate::mesh::error::MeshError;
 use crate::mesh::spatial::lbvh::Lbvh;
@@ -205,6 +205,7 @@ fn find_free_direction(
     items: &[OrderBody],
     dirs: &[Vec3],
     sweep_len: f64,
+    shared: &[Vec<String>],
 ) -> Result<Option<Vec3>, MeshError> {
     let Some(mover) = items.get(idx) else {
         return Ok(None);
@@ -213,7 +214,7 @@ fn find_free_direction(
     for &dir in dirs.iter().chain(&own) {
         let mut is_blocked = false;
         for (j, other) in items.iter().enumerate() {
-            if j == idx || other.removed || other.bends {
+            if j == idx || other.removed || other.bends || meant(shared, &mover.name, &other.name) {
                 continue;
             }
             if body_blocked_by(mover, other, dir, sweep_len)? {
@@ -249,6 +250,7 @@ fn build_disclosure(
 pub fn solve_assembly_order(
     bodies: &[AssemblyBody],
     max_bodies: Option<usize>,
+    shared: &[Vec<String>],
 ) -> Result<AssemblyOrderReport, MeshError> {
     let total = bodies.len();
     let checked = match max_bodies {
@@ -311,7 +313,7 @@ pub fn solve_assembly_order(
             if item.removed {
                 continue;
             }
-            let free = find_free_direction(i, &items, &dirs, sweep_len)?;
+            let free = find_free_direction(i, &items, &dirs, sweep_len, shared)?;
             let picked = if item.bends {
                 free.or_else(|| dirs.first().copied())
             } else {

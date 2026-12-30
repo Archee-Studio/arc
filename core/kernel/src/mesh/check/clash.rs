@@ -37,14 +37,18 @@ fn under(path: &str, name: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
 }
 
+pub(crate) fn meant(shared: &[Vec<String>], a: &str, b: &str) -> bool {
+    let at = |group: &[String], path: &str| group.iter().position(|name| under(path, name));
+    shared.iter().any(|group| {
+        let pair = at(group, a).zip(at(group, b));
+        pair.is_some_and(|(a, b)| a != b)
+    })
+}
+
 impl ClashFinding {
     #[must_use]
     pub fn stated(&self, shared: &[Vec<String>]) -> bool {
-        let at = |group: &[String], path: &str| group.iter().position(|name| under(path, name));
-        shared.iter().any(|group| {
-            let pair = at(group, &self.body_a).zip(at(group, &self.body_b));
-            pair.is_some_and(|(a, b)| a != b)
-        })
+        meant(shared, &self.body_a, &self.body_b)
     }
 }
 

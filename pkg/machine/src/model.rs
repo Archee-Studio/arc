@@ -253,6 +253,20 @@ impl Node {
         found
     }
 
+    #[must_use]
+    pub fn mesh_hint(&self, a: &str, b: &str) -> Option<String> {
+        let sized = |node: &Self, name: &str| node.fact(name).and_then(Value::number).is_some();
+        let gear = |node: &Self| (sized(node, "module") && sized(node, "teeth")).then_some(());
+        self.inherited(a, gear).and(self.inherited(b, gear))?;
+        let plain = |path: &str| path.split('#').next().unwrap_or_default().to_owned();
+        let (a, b) = (plain(a), plain(b));
+        let same = a.split('.').zip(b.split('.')).take_while(|(one, two)| one == two).count();
+        let own = |path: &str| path.split('.').skip(same).collect::<Vec<_>>().join(".");
+        let (one, two) = (own(&a), own(&b));
+        let apart = !one.is_empty() && !two.is_empty();
+        apart.then(|| format!("two gears that run together are joined: join {one} on {two} {{ mesh = true }}"))
+    }
+
     pub fn walk(&self) -> Box<dyn Iterator<Item = &Self> + '_> {
         Box::new(std::iter::once(self).chain(self.nodes.iter().flat_map(Self::walk)))
     }

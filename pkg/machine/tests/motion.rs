@@ -107,6 +107,9 @@ fn a_mesh_places_a_gear_checks_a_placed_one_and_lets_the_teeth_run_in_each_other
     let middle = (span.low + span.high) * 0.5;
     assert!((middle.x - 32.0).abs() < 1e-6 && (middle.y.hypot(middle.z) - far).abs() < 1e-3, "{middle:?}");
     assert_eq!(pair.design.shared, [["mesh.wheel", "mesh.pinion"]]);
+    let hint = pair.design.root.mesh_hint("mesh.pinion", "mesh.wheel").unwrap_or_default();
+    assert!(hint.ends_with("join pinion on wheel { mesh = true }"), "{hint}");
+    assert_eq!(pair.design.root.mesh_hint("mesh.fast", "mesh.wheel"), None);
     let refused = |change: (&str, &str), said: &str| {
         let err = made("mesh.arcl", change).err().unwrap_or_default();
         if err.contains(said) { Ok(()) } else { Err(err) }

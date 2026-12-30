@@ -92,7 +92,7 @@ fn a_pin_of_the_bore_size_touches_and_a_larger_one_clashes() {
     let check = |radius: f64| {
         let bodies = pin_in_hub(radius)?;
         let report = check_assembly_clashes(&bodies, 0.0)?;
-        let order = solve_assembly_order(&bodies, None)?;
+        let order = solve_assembly_order(&bodies, None, &[])?;
         Ok::<_, MeshError>((report, order.blocked.len()))
     };
     for radius in [0.020, 0.019] {
@@ -106,6 +106,9 @@ fn a_pin_of_the_bore_size_touches_and_a_larger_one_clashes() {
     let depths: Vec<f64> = found.iter().flat_map(|(report, _)| &report.clashes).map(|clash| clash.penetration_m).collect();
     assert!(matches!(depths.as_slice(), [depth] if (depth - 0.001).abs() < 1.5e-4), "{found:?}");
     assert!(matches!(found, Ok((_, 2))), "{found:?}");
+    let pair = [vec!["pin".to_owned(), "hub".to_owned()]];
+    let stated = pin_in_hub(0.021).and_then(|bodies| solve_assembly_order(&bodies, None, &pair));
+    assert!(stated.is_ok_and(|order| order.complete));
 }
 
 #[test]
@@ -282,7 +285,7 @@ fn assembly_order_uses_64_dirs_for_8_radial_rods_and_flexible_instanced_orings()
             });
         }
 
-        let full = solve_assembly_order(&bodies, None)?;
+        let full = solve_assembly_order(&bodies, None, &[])?;
         assert!(full.complete, "incomplete: {full:?}");
         assert!(full.blocked.is_empty());
         assert_eq!(full.checked_bodies, bodies.len());
@@ -290,7 +293,7 @@ fn assembly_order_uses_64_dirs_for_8_radial_rods_and_flexible_instanced_orings()
         assert_eq!(full.order.len(), bodies.len());
         assert_eq!(full.order.iter().filter(|s| s.flexible).count(), 2);
 
-        let limited = solve_assembly_order(&bodies, Some(5))?;
+        let limited = solve_assembly_order(&bodies, Some(5), &[])?;
         assert!(!limited.complete);
         assert_eq!(limited.checked_bodies, 5);
         assert_eq!(limited.skipped_bodies, bodies.len() - 5);

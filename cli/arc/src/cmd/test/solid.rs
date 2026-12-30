@@ -4,7 +4,7 @@ use arc_kernel::geom::seat_solver::SeatSolution;
 use arc_kernel::geom::Transform3;
 use arc_kernel::solid::V3;
 use arc_cad::mcad::{skin_to_trimesh, skins};
-use arc_machine::MachineError;
+use arc_machine::{MachineError, Node};
 use arc_sim::solid::{Found, Strength, strengths};
 use arc_kernel::mesh::{
     AssemblyBody, AssemblyOrderReport, ClashFinding, ClashReport, check_assembly_clashes,
@@ -34,6 +34,7 @@ const NO_CASE: &str = "the design states no load and no support; write `sim = Si
 struct Loaded {
     bodies: Vec<AssemblyBody>,
     shared: Vec<Vec<String>>,
+    root: Option<Node>,
     missing: String,
     strength: Vec<Strength>,
 }
@@ -67,6 +68,7 @@ fn load_bodies(fs: &dyn Fs, file: &str, fea: bool) -> Result<Loaded, DriveError>
     Ok(Loaded {
         bodies,
         shared: machine.design.shared.into_iter().chain(pairs).collect(),
+        root: Some(machine.design.root),
         missing: String::new(),
         strength,
     })
@@ -117,7 +119,7 @@ pub(crate) fn check_geometry(
         });
     }
 
-    let Loaded { bodies, shared, missing, strength } = load_bodies(fs, file, opts.fea)?;
+    let Loaded { bodies, shared, root, missing, strength } = load_bodies(fs, file, opts.fea)?;
     let tol_m = opts.clearance_mm * 1e-3;
 
     let mut clash_report: Option<ClashReport> = None;
@@ -136,7 +138,7 @@ pub(crate) fn check_geometry(
         }
         clash_report = Some(report);
 
-        let order = solve_assembly_order(&bodies, opts.max_bodies)?;
+        let order = solve_assembly_order(&bodies, opts.max_bodies, &shared)?;
         if !order.blocked.is_empty() {
             failed = true;
         }
@@ -166,6 +168,7 @@ pub(crate) fn check_geometry(
         missing: &missing,
         clash: clash_report.as_ref(),
         allowed: &allowed,
+        root: root.as_ref(),
         order: order_report.as_ref(),
         strength,
         seats: seat_solution.as_ref(),
@@ -274,6 +277,7 @@ struct SolidReport<'a> {
     missing: &'a str,
     clash: Option<&'a ClashReport>,
     allowed: &'a [ClashFinding],
+    root: Option<&'a Node>,
     order: Option<&'a AssemblyOrderReport>,
     strength: Result<&'a [Strength], &'a str>,
     seats: Option<&'a SeatSolution>,
@@ -301,6 +305,9 @@ fn render_human(v: &SolidReport<'_>) -> String {
                 c.suggested_move.y * 1000.0,
                 c.suggested_move.z * 1000.0
             );
+            if let Some(hint) = v.root.and_then(|root| root.mesh_hint(&c.body_a, &c.body_b)) {
+                let _w = writeln!(&mut out, "      {hint}");
+            }
         }
         for c in v.allowed {
             let _w = writeln!(

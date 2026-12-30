@@ -155,7 +155,7 @@ pub(crate) fn run_full_geometry_checks(
             ),
         });
     }
-    let order = solve_assembly_order(&bodies, None)?;
+    let order = solve_assembly_order(&bodies, None, &shared)?;
     for blocked in order.blocked {
         problems.push(CheckProblem {
             at: format!("{spec_id}.{blocked}"),

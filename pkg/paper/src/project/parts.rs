@@ -69,7 +69,8 @@ pub(crate) fn run_into(root: &Node, bodies: &[Body], stated: &[Vec<String>]) -> 
     let mut out = Vec::new();
     for (index, a) in bodies.iter().enumerate() {
         for b in bodies.iter().skip(index + 1) {
-            let text = format!("{} and {} run into each other", plain(a), plain(b));
+            let hint = root.mesh_hint(&a.path, &b.path).map_or_else(String::new, |hint| format!("; {hint}"));
+            let text = format!("{} and {} run into each other{hint}", plain(a), plain(b));
             if !out.contains(&text)
                 && !screwed(a)
                 && !screwed(b)
