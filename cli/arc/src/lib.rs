@@ -100,6 +100,9 @@ fn dispatch(parsed: ParsedCli, fs: &mut dyn Fs, rows: &[Format]) -> Result<CliOu
                 g,
             )
         }
+        Command::Unfold { file, out } => {
+            crate::cmd::unfold::cmd_unfold(fs, &file, out.as_deref(), g)
+        }
         Command::Import { file, out, dry_run, report } => {
             cmd_import(fs, rows, &file, out.as_deref(), dry_run, report, g)
         }

@@ -58,6 +58,7 @@ pub fn help_verb(verb: &str) -> &'static str {
         "show" => concat!(
             "Usage: arc show [PATH...] [--deps] [--ports] [--outline] [--docs]\n",
             "       arc show <SYM> [PATH] [--sig] [--ports] [--provenance] [--callers] [--docs]\n",
+            "       arc show <FILE.arcl> --unfold [-o DIR]    flip through the machine as it is made\n",
         ),
         "fmt" => "Usage: arc fmt [PATH...] [--check]\n",
         "import" => "Usage: arc import <FILE> [-o OUT.arcl] [--dry-run] [--report]\n",

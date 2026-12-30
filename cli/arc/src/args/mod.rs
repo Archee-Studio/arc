@@ -68,6 +68,10 @@ pub enum Command {
         callers: bool,
         docs: bool,
     },
+    Unfold {
+        file: String,
+        out: Option<String>,
+    },
     Import {
         file: String,
         out: Option<String>,

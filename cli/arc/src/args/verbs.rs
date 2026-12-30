@@ -124,13 +124,23 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
     let mut deps = false;
     let mut outline = false;
     let mut after_dd = false;
-    for arg in args {
+    let mut unfold = false;
+    let mut out = None;
+    let mut at = 0_usize;
+    while let Some(arg) = args.get(at) {
+        at = at.saturating_add(1);
         if after_dd {
             pos.push(arg.clone());
             continue;
         }
         match arg.as_str() {
             "--" => after_dd = true,
+            "--unfold" => unfold = true,
+            "-o" | "--out" => {
+                let mut last = at.saturating_sub(1);
+                out = Some(next_val(args, &mut last, arg)?);
+                at = last.saturating_add(1);
+            }
             "--sig" => sig = true,
             "--ports" => ports = true,
             "--provenance" => provenance = true,
@@ -143,6 +153,17 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
             }
             _ => pos.push(arg.clone()),
         }
+    }
+    if unfold {
+        return match (pos.as_slice(), sig || ports || provenance || callers || docs || deps || outline) {
+            ([file], false) => Ok(Command::Unfold { file: file.clone(), out }),
+            _ => Err(DriveError::Usage(
+                "`--unfold` takes one .arcl file and no other show flag: `arc show FILE.arcl --unfold [-o DIR]`".to_owned(),
+            )),
+        };
+    }
+    if out.is_some() {
+        return Err(DriveError::Usage("`-o` belongs to `--unfold`: `arc show FILE.arcl --unfold -o DIR`".to_owned()));
     }
     let symbol_flag = sig || provenance || callers;
     let map_flag = deps || outline;
