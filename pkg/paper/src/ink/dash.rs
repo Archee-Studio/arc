@@ -1,4 +1,4 @@
-const MARK: f64 = 2.5;
+const MARK: f64 = 1.5;
 
 pub(crate) fn short_mark(length: f64, dash: &[f64]) -> Option<f64> {
     let period: f64 = dash.iter().sum();
@@ -50,6 +50,23 @@ mod tests {
             let period: f64 = parts.iter().sum();
             let long = parts.first().copied().unwrap_or_default();
             assert!((length / 2.0).rem_euclid(period) < long, "{length} {parts:?}");
+        }
+    }
+
+    #[test]
+    fn short_centre_marks_emit_symmetric_dash_arrays() {
+        let dash = [8.4, 1.0, 2.1, 1.0];
+        for length in [1.86, 2.34, 8.27, 11.5] {
+            let (parts, offset) = fit_dash(length, &dash);
+            assert_eq!(parts.len(), 6, "{length} {parts:?}");
+            assert!(offset.abs() < 1e-9);
+            assert!(parts.iter().all(|part| *part > 0.0));
+            let visible = parts.first().copied().unwrap_or_default()
+                + parts.get(1).copied().unwrap_or_default()
+                + parts.get(2).copied().unwrap_or_default()
+                + parts.get(3).copied().unwrap_or_default()
+                + parts.get(4).copied().unwrap_or_default();
+            assert!((visible - length).abs() < 1e-9, "{length} {visible} {parts:?}");
         }
     }
 }

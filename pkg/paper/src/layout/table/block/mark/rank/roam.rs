@@ -3,6 +3,7 @@ use crate::layout::table::block::mark::rank::{EDGE, Ground, Rest, Row, along, pu
 use crate::project::part::ring::{Side, Spot, Wish, crossed};
 
 const FAR: f64 = 45.0;
+const GAIN: f64 = 20.0;
 const TRIES: usize = 4;
 
 fn around(ground: &Ground<'_>, rows: &[Row], placed: &[Vec<P2>], index: usize) -> Rest {
@@ -98,7 +99,12 @@ pub(super) fn roam(
             }
             settle(ground, (&mut next, &mut at), from, wishes);
             let cost = grade(ground, &next, &at);
-            if cost < best.as_ref().map_or(now - FAR, |best| best.0) {
+            let gate = if next.get(to).is_some_and(|row| row.side == Side::Top) {
+                GAIN
+            } else {
+                FAR
+            };
+            if cost < best.as_ref().map_or(now - gate, |best| best.0) {
                 best = Some((cost, next, at));
             }
         }

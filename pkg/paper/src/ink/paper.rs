@@ -505,7 +505,7 @@ impl Dim {
             p.mix(q, 0.5).along(way, self.slide)
         };
         Words {
-            at: middle.along(up, 1.0),
+            at: middle.along(up, 1.65),
             text: self.label.clone(),
             height,
             turn,

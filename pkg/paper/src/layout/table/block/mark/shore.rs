@@ -3,9 +3,9 @@ use crate::ink::paper::{Anchor, Item, Words};
 use crate::layout::plan::{extent, span};
 use crate::project::part::ring::Side;
 
-const FLAT: f64 = 0.35;
-const LEAN: f64 = 60.0;
-const UPRIGHT: f64 = 0.95;
+const FLAT: f64 = 0.45;
+const LEAN: f64 = 150.0;
+const UPRIGHT: f64 = 0.90;
 const STEEP: f64 = 900.0;
 const LONG: f64 = 70.0;
 const FAR: f64 = 4.0;
@@ -89,4 +89,18 @@ pub(crate) fn lean(side: Side, lead: (P2, P2)) -> f64 {
     let past = (lead.0.to(lead.1) - LONG).max(0.0);
     let flat = LEAN * (FLAT - steep.abs()).max(0.0);
     STEEP.mul_add((steep.abs() - UPRIGHT).max(0.0), FAR.mul_add(past, flat))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flat_and_upright_leaders_pay_strong_penalties() {
+        let top_good = lean(Side::Top, (P2::new(0.0, 0.0), P2::new(10.0, 14.0)));
+        let top_flat = lean(Side::Top, (P2::new(0.0, 0.0), P2::new(20.0, 4.0)));
+        let top_steep = lean(Side::Top, (P2::new(0.0, 0.0), P2::new(2.0, 20.0)));
+        assert!(top_flat > top_good + 30.0, "{top_flat} vs {top_good}");
+        assert!(top_steep > top_good + 50.0, "{top_steep} vs {top_good}");
+    }
 }

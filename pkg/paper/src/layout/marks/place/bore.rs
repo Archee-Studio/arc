@@ -1,8 +1,9 @@
+mod band;
 mod pair;
 
 use std::sync::Arc;
 
-pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
+pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2};
 pub(crate) use crate::ink::paper::{ARROW, Dim, Item, Spot, TEXT, wide};
 pub(crate) use crate::layout::check::clash::Page;
 use crate::layout::marks::Size;
@@ -26,7 +27,7 @@ const ROOM: f64 = 40.0;
 const BALLS: f64 = 18.0;
 const EDGE: f64 = 0.1;
 const OUTWARD: f64 = 12.0;
-const LYING: f64 = 12.0;
+const LYING: f64 = 24.0;
 const THIN: f64 = 6.0;
 const LATER: f64 = 8.0;
 const OFF: f64 = 0.4;
@@ -37,7 +38,7 @@ const SAMPLES: [f64; 11] = [
 ];
 const TOUCH: f64 = 0.2;
 const ALONG: f64 = 1.5;
-const GAP: f64 = 1.0;
+const GAP: f64 = 1.65;
 const NEAR: f64 = 30.0;
 const CHORD: f64 = 0.3;
 
@@ -437,37 +438,7 @@ fn pieces(path: &Path2, field: &Knockout) -> Option<Vec<Path2>> {
 }
 
 pub(crate) fn clear(items: &mut Vec<Item>, parts: &mut Vec<(Arc<str>, Path2)>) {
-    let letters = items
-        .iter()
-        .filter(|item| matches!(item, Item::Dim(dim) if dim.bare && dim.spot.is_some()));
-    let field = Knockout::from_items(&letters.cloned().collect::<Vec<_>>());
-    if field.is_empty() {
-        return;
-    }
-    let stroked = |ink: Ink| matches!(ink, Ink::Outline | Ink::Hidden | Ink::Thin);
-    *items = std::mem::take(items)
-        .into_iter()
-        .flat_map(|item| match &item {
-            Item::Stroke(stroke) if stroked(stroke.ink) => match pieces(&stroke.path, &field) {
-                Some(kept) => {
-                    let ink = stroke.ink;
-                    let cut = kept
-                        .into_iter()
-                        .map(|path| Item::Stroke(Stroke { ink, path }));
-                    cut.collect()
-                }
-                None => vec![item],
-            },
-            _ => vec![item],
-        })
-        .collect();
-    *parts = std::mem::take(parts)
-        .into_iter()
-        .flat_map(|(name, path)| match pieces(&path, &field) {
-            Some(kept) => kept.into_iter().map(|path| (name.clone(), path)).collect(),
-            None => vec![(name, path)],
-        })
-        .collect();
+    band::clear(items, parts, pieces);
 }
 
 #[cfg(test)]

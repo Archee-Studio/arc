@@ -202,26 +202,29 @@ impl Sight<'_> {
         let Some(plane) = self.plane else {
             return false;
         };
-        if clears(k, plane) {
-            return true;
-        }
-        if below(k, plane) {
-            return false;
-        }
         let exact = |b: &Body| {
             b.leaves
                 .iter()
                 .any(|l| l.path == k.path && (l.pose.at - k.pose.at).size() < 1e-3)
         };
         let has_exact = self.bodies.iter().any(exact);
-        self.bodies.iter().zip(self.keep).any(|(b, keep)| {
-            !keep
-                && if has_exact {
-                    exact(b)
-                } else {
-                    b.leaves.iter().any(|l| l.path == k.path)
-                }
-        })
+        let owned = |b: &Body| {
+            if has_exact {
+                exact(b)
+            } else {
+                b.leaves.iter().any(|l| l.path == k.path)
+            }
+        };
+        if self.bodies.iter().zip(self.keep).any(|(b, keep)| *keep && owned(b)) {
+            return false;
+        }
+        if clears(k, plane) {
+            return true;
+        }
+        if below(k, plane) {
+            return false;
+        }
+        self.bodies.iter().zip(self.keep).any(|(b, keep)| !keep && owned(b))
     }
 
     fn emit_one(&self, k: &Knurl, out: &mut Vec<Stroke>) {
@@ -246,7 +249,7 @@ impl Sight<'_> {
         let (side, core) = (raw * (1.0 / len), k.pose.at);
         let cardinal = toward.x.abs().max(toward.y.abs()).max(toward.z.abs()) > 1.0 - 1e-6;
         let straight_ends = k.kind == Kind::Diamond
-            && (d.abs() < 1e-3 || (cardinal && hi - lo >= 2.0 * k.r));
+            && (d.abs() < 1e-3 || (cardinal && d.abs() < 0.7 && hi - lo >= 2.0 * k.r));
         let (lo_p, hi_p) = (lo * sin_t, hi * sin_t);
         let u_lo = if straight_ends {
             lo_p
@@ -432,5 +435,59 @@ mod tests {
         let rims: Vec<&Stroke> = strokes.iter().filter(|s| s.ink == Ink::Outline).collect();
         assert!(!rims.is_empty());
         assert!(rims.iter().all(|s| !matches!(s.path, Path2::Line(..))));
+    }
+
+    #[test]
+    fn kept_part_above_section_plane_is_not_shut() {
+        let outline = arc_kernel::solid::Outline::polygon(&[
+            (0.0, 0.0),
+            (5.0, 0.0),
+            (5.0, 9.0),
+            (0.0, 9.0),
+        ]);
+        let body = Body {
+            path: "dipstick.knob".to_owned(),
+            leaves: vec![arc_kernel::solid::Leaf::new(
+                "dipstick.knob",
+                Shape::Turn {
+                    outline,
+                    sweep: std::f64::consts::TAU,
+                },
+                Pose::default(),
+            )],
+        };
+        let knurl = Knurl {
+            path: "dipstick.knob".to_owned(),
+            pose: Pose::default(),
+            ends: (0.0, 5.0),
+            r: 9.0,
+            kind: Kind::Diamond,
+            pitch: DEF_PITCH,
+        };
+        let plane = Some(Plane {
+            at: V3::new(0.0, 0.0, -20.0),
+            toward: V3::Z,
+        });
+        let camera = Camera::named("top").unwrap_or(Camera {
+            right: V3::X,
+            up: V3::Y,
+            toward: -V3::Z,
+        });
+        let kept = Sight {
+            bodies: from_ref(&body),
+            keep: &[true],
+            camera,
+            plane,
+            scale: 1.0,
+        };
+        let cut = Sight {
+            bodies: from_ref(&body),
+            keep: &[false],
+            camera,
+            plane,
+            scale: 1.0,
+        };
+        assert!(!kept.shut(&knurl));
+        assert!(cut.shut(&knurl));
     }
 }
