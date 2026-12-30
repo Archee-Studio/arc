@@ -389,7 +389,7 @@ pub(crate) fn listed(rooms: &[String], path: &str) -> bool {
 }
 
 pub(crate) fn see(scene: &Scene<'_>) -> Seen {
-    let teeth = Teeth::new(scene.bodies, scene.plain);
+    let teeth = Teeth::new(scene.bodies, scene.plain, scene.camera.toward);
     let mut all = Vec::new();
     let mut cuts = Vec::new();
     for (index, (body, whole)) in scene.bodies.iter().zip(scene.whole).enumerate() {
@@ -467,6 +467,9 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
             let body_shells = all_shells.get(*index).map_or(&[][..], Vec::as_slice);
             let (mut found, side_count) =
                 curves(body, body_shells, *leaf, scene.camera.toward, only);
+            if let Some(leaf) = own {
+                found.retain(|line| !teeth.bare_wheel(&body.path, leaf, &line.curve));
+            }
             let whole = if in_room { side_count } else { found.len() };
             for line in found.iter_mut().take(whole) {
                 line.kind = kind;
