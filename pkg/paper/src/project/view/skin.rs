@@ -123,12 +123,16 @@ pub(crate) fn skins(
     camera: &Camera,
     windows: &[Piece],
     scale: f64,
+    soft: &[bool],
 ) -> Vec<(usize, Vec<Loop>)> {
     let toward = camera.toward;
     let boxes: Vec<Option<Box3>> = bodies.iter().map(Body::bounds).collect();
     let mut out = Vec::new();
     for (index, (body, around)) in bodies.iter().zip(&boxes).enumerate() {
         let Some(around) = around else { continue };
+        if soft.get(index).copied().unwrap_or(false) {
+            continue;
+        }
         let sheet = turned(body).unwrap_or_else(|| flat(around));
         if sheet.thick * scale > SOFT_SOLID || sheet.normal.dot(toward).abs() > SQUARE {
             continue;

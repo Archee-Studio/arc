@@ -341,7 +341,7 @@ fn non_empty_material(n: &Node) -> Option<&str> {
         .filter(|t| !t.trim().is_empty())
 }
 
-fn is_soft_material(root: &Node, body: &Body) -> bool {
+fn material_text(root: &Node, body: &Body) -> Option<String> {
     let mut node = root;
     let start = root.path.len() + 1;
     let mut mat = non_empty_material(node);
@@ -355,13 +355,28 @@ fn is_soft_material(root: &Node, body: &Body) -> bool {
             mat = Some(own);
         }
     }
-    let Some(text) = mat else {
+    mat.map(str::to_lowercase)
+}
+
+fn is_soft_material(root: &Node, body: &Body) -> bool {
+    let Some(low) = material_text(root, body) else {
         return false;
     };
-    let low = text.to_lowercase();
     [
         "nbr", "rubber", "cao su", "felt", "phớt", "gioăng", "gasket", "ptfe", "viton", "epdm",
         "silicone", "plastic", "nylon", "pom", "copper",
+    ]
+    .iter()
+    .any(|word| low.contains(word))
+}
+
+pub(crate) fn is_gasket_material(root: &Node, body: &Body) -> bool {
+    let Some(low) = material_text(root, body) else {
+        return false;
+    };
+    [
+        "nbr", "rubber", "cao su", "felt", "phớt", "gioăng", "gasket", "ptfe", "viton", "epdm",
+        "silicone", "plastic", "nylon", "pom",
     ]
     .iter()
     .any(|word| low.contains(word))

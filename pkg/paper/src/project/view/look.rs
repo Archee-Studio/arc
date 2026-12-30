@@ -352,7 +352,11 @@ fn shown<'a>(
         };
         let mut filled = made.cut;
         if plane.is_none() && bent.is_none() && name != "iso" {
-            filled.extend(skins(bodies, &camera, &made.windows, scale));
+            let soft: Vec<bool> = bodies
+                .iter()
+                .map(|body| crate::project::hatch::is_gasket_material(root, body))
+                .collect();
+            filled.extend(skins(bodies, &camera, &made.windows, scale, &soft));
         }
         let view = View {
             name: task.name.clone(),
