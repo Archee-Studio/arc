@@ -1,6 +1,8 @@
 mod ball;
+mod clip;
 mod face;
 mod fill;
+mod lean;
 
 use crate::model::{Piece, Round};
 use crate::value::{Quantity, Value};
@@ -12,11 +14,14 @@ use super::spot::Spot;
 use super::store::RawPiece;
 use super::types::{Found, Placed, Wrong};
 use ball::{Bar, balls};
+use clip::Lap;
 use face::{Rim, planes, sections};
 use fill::{Fill, Made, Short, Site};
+use lean::{leans, leant};
 
 const HALVES: i32 = 30;
 const LEAST: f64 = 0.1;
+const SKIN: f64 = 1e-6;
 
 #[derive(Clone, Debug)]
 pub(super) struct Cove {
@@ -35,7 +40,7 @@ struct Pair<'o> {
     own: &'o One,
     host: &'o One,
     rest: Body,
-    rims: Vec<Vec<Rim>>,
+    laps: Vec<Lap>,
 }
 
 impl Placed {
@@ -68,11 +73,14 @@ fn part(leaves: Vec<Leaf>) -> Body {
     }
 }
 
-fn rims(own: &Body, host: &One) -> Vec<Vec<Rim>> {
+fn faces(host: &One) -> Vec<Pose> {
     let mut faces: Vec<Pose> = Vec::new();
     for leaf in host.body.leaves.iter().filter(|leaf| leaf.cut == host.cut) {
         for plane in planes(&leaf.shape) {
             let mut plane = leaf.pose.then(&plane);
+            if leans(leaf) && !leaf.contains(plane.at - plane.x * SKIN) {
+                continue;
+            }
             if host.cut {
                 plane = Pose::new(plane.at, -plane.x, plane.y);
             }
@@ -84,15 +92,30 @@ fn rims(own: &Body, host: &One) -> Vec<Vec<Rim>> {
             }
         }
     }
+    faces
+}
+
+fn around(leaf: &Leaf, face: &Pose) -> Vec<Vec<Rim>> {
+    let found = sections(&leaf.shape, &leaf.back.then(face));
+    let seated = found.into_iter().map(|mut rims| {
+        for rim in &mut rims {
+            rim.face = leaf.pose.then(&rim.face);
+        }
+        leant(leaf, rims)
+    });
+    seated.collect()
+}
+
+fn laps(own: &Body, host: &One) -> Vec<Lap> {
     let mut out = Vec::new();
-    for leaf in own.leaves.iter().filter(|leaf| !leaf.cut) {
-        for face in &faces {
-            let found = sections(&leaf.shape, &leaf.back.then(face));
-            out.extend(found.into_iter().map(|mut rims| {
-                for rim in &mut rims {
-                    rim.face = leaf.pose.then(&rim.face);
-                }
-                rims
+    for face in faces(host) {
+        let below = Pose::new(face.at, -face.x, face.y);
+        let ground = host.body.leaves.iter().filter(|leaf| !leaf.cut && !host.cut);
+        let edges: Vec<Rim> = ground.flat_map(|leaf| around(leaf, &below)).flatten().collect();
+        for leaf in own.leaves.iter().filter(|leaf| !leaf.cut) {
+            out.extend(around(leaf, &face).into_iter().map(|own| Lap {
+                own,
+                host: edges.clone(),
             }));
         }
     }
@@ -108,8 +131,8 @@ fn filled(pairs: &[Pair<'_>], r: f64) -> Result<Made, Short> {
             rest: &pair.rest,
             r,
         };
-        for rims in &pair.rims {
-            site.fills(rims, &mut out)?;
+        for lap in &pair.laps {
+            site.fills(lap, &mut out)?;
         }
     }
     Ok(out)
@@ -136,16 +159,6 @@ impl Placer<'_> {
                 continue;
             };
             let room = index == cove.host && self.cuts(child.id)? == Some(true);
-            let leans = |raw: &RawPiece| raw.trims.iter().any(|trim| trim.kind == FeatureKind::Draft);
-            if !room && self.raws(child.id)?.iter().any(leans) {
-                return Ok(Some(Wrong::new(
-                    format!(
-                        "`round` cannot follow the leaning walls of `{}` yet",
-                        child.name
-                    ),
-                    "leave it out here, and round that edge last: fillet { r = 3 mm, edges = [\"rib.start floor.top\"] }",
-                )));
-            }
             let entry = self.entry(child.id)?;
             let what = if !entry.solid && !entry.fused && !room {
                 "is a part of its own"
@@ -231,7 +244,7 @@ fn round(size: f64, fills: Vec<Fill>) -> Round {
         shape: fill.shape,
         pose: fill.pose,
         cut: false,
-        trims: Vec::new(),
+        trims: fill.trims,
     });
     Round {
         size,
@@ -267,7 +280,7 @@ fn joined(placed: &Placed, ones: &[One], cove: &Cove) -> Result<Made, Wrong> {
                 own,
                 host,
                 rest: part(rest.collect()),
-                rims: rims(&own.body, host),
+                laps: laps(&own.body, host),
             });
         }
     }

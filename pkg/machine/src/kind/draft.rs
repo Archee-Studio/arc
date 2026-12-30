@@ -2,7 +2,8 @@ use arc_kernel::solid::{FeatureKind, Outline, Pose, Shape, Trim, V3};
 
 use super::bevel::Bevel;
 use super::build::{Sizes, corners, flat};
-use super::trim::{self, trims};
+use super::tilt::Face;
+use super::trim::{self, Wall, trims};
 use crate::value::Wrong;
 
 const OVER: f64 = 1.0;
@@ -114,6 +115,75 @@ pub(super) fn run(sizes: &Sizes<'_>) -> Option<(bool, f64)> {
     Some((up, run * angle.tan()))
 }
 
+pub(super) fn walled(sizes: &Sizes<'_>, length: f64, last: bool) -> Wall {
+    let lean = sizes.length("draft").unwrap_or(0.0);
+    if pulled(sizes).unwrap_or(false) {
+        Wall::default()
+    } else if last == sizes.cut() {
+        Wall {
+            inward: 0.0,
+            lean: -lean,
+        }
+    } else {
+        Wall {
+            inward: lean.tan() * length,
+            lean,
+        }
+    }
+}
+
+pub(super) fn tilted(
+    sizes: &Sizes<'_>,
+    outline: &Outline,
+    length: f64,
+    last: bool,
+) -> Result<Option<(Vec<Face>, Face)>, Wrong> {
+    let angle = sizes.length("draft").unwrap_or(0.0);
+    if angle.abs() < 1e-12 || !pulled(sizes)? {
+        return Ok(None);
+    }
+    let (low, high) = span(sizes);
+    let (full, rise) = if sizes.cut() {
+        (high, -angle.sin())
+    } else {
+        (low, angle.sin())
+    };
+    let boxed = sizes.length("width").is_some();
+    let end = if last {
+        Face {
+            at: V3::new(length, 0.0, full),
+            out: V3::new(angle.cos(), 0.0, rise),
+        }
+    } else {
+        Face {
+            at: V3::new(0.0, 0.0, full),
+            out: V3::new(-angle.cos(), 0.0, rise),
+        }
+    };
+    let area: f64 = outline
+        .chords(1e-2)
+        .iter()
+        .map(|(a, b)| a.0.mul_add(b.1, -(b.0 * a.1)))
+        .sum();
+    let sign = if area < 0.0 { -1.0 } else { 1.0 };
+    let wall = |edge: arc_kernel::solid::Edge| {
+        let (y, z) = edge.normal(0.5);
+        let round = edge.round().is_some();
+        let out = if round {
+            V3::default()
+        } else if boxed && z.abs() < 0.5 {
+            V3::new(0.0, y * sign * angle.cos(), rise)
+        } else {
+            V3::new(0.0, y * sign, z * sign)
+        };
+        Face {
+            at: V3::new(0.0, edge.a.0, if boxed && z.abs() < 0.5 { full } else { edge.a.1 }),
+            out,
+        }
+    };
+    Ok(Some((outline.edges().map(wall).collect(), end)))
+}
+
 pub(super) fn leant(sizes: &Sizes<'_>, name: &str, face: Pose) -> Pose {
     let angle = sizes.length("draft").unwrap_or(0.0);
     let ends = matches!(name, "start" | "end");
@@ -175,6 +245,7 @@ pub(super) fn drafted(
                 size,
                 round: false,
                 last: !widens,
+                wall: Wall::default(),
             },
         ) {
             Ok(raws) => raws,

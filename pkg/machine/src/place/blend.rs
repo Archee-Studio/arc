@@ -208,7 +208,8 @@ impl Placer<'_> {
             for round in &child.rounds {
                 for piece in &round.pieces {
                     let leaf = Leaf::new(String::new(), piece.shape.clone(), piece.pose)
-                        .with_kind(round.kind);
+                        .with_kind(round.kind)
+                        .trimmed(&piece.trims);
                     lumps.push(Lump {
                         child: index,
                         solid: child.id,

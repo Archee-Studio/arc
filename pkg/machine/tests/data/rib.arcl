@@ -1,0 +1,29 @@
+use std.mcad.shape.{block, cylinder, extrude}
+
+pub part Rib() {
+    name = "Rib"
+    wall = block(length: 160 mm, width: 12 mm, height: 220 mm)
+    boss = cylinder(view: "front", d: 90 mm, length: 50 mm)
+    foot = block(length: 160 mm, width: 70 mm, height: 16 mm)
+    let upper = extrude(view: "left", length: 10 mm, outline: [[0 mm, 0 mm], [40 mm, 0 mm], [0 mm, 70 mm]])
+    let lower = extrude(view: "left", length: 10 mm, outline: [[0 mm, 0 mm], [50 mm, 0 mm], [35 mm, 60 mm], [0 mm, 60 mm]])
+    join foot on wall {
+        back = 0 mm
+        bottom = 0 mm
+        centred = true
+        round = 5 mm
+    }
+    join boss on wall.front {
+        centred = true
+    }
+    join upper on wall.front {
+        centred = true
+        bottom = 140 mm
+        round = 5 mm
+    }
+    join lower on wall.front {
+        centred = true
+        bottom = 16 mm
+        round = 5 mm
+    }
+}

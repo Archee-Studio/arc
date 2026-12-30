@@ -5,6 +5,7 @@ use arc_kernel::solid::{Edge, Outline, Pose, Shape, V3};
 const SAME: f64 = 1e-9;
 const PEEK: f64 = 1e-6;
 const FLAT: f64 = 0.05;
+const NICK: f64 = 0.01;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Rim {
@@ -40,7 +41,7 @@ impl Rim {
     }
 }
 
-fn turned(before: &Edge, after: &Edge) -> f64 {
+pub(super) fn turned(before: &Edge, after: &Edge) -> f64 {
     let way = |edge: &Edge, s: f64| {
         let (y, z) = edge.normal(s);
         let sign = if edge.bulge < -SAME { -1.0 } else { 1.0 };
@@ -242,12 +243,18 @@ pub(super) fn planes(shape: &Shape) -> Vec<Pose> {
     let face = |at: V3, out: V3| Pose::new(at, out, out.normal());
     match shape {
         Shape::Extrude { outline, length } => {
-            let ends = [face(V3::default(), -V3::X), face(V3::X * *length, V3::X)];
-            let edges = round(outline).into_iter();
-            let flat = edges.filter(|edge| edge.bulge.abs() < SAME);
+            let edges = round(outline);
+            let beside = edges.first().map_or((0.0, 0.0), |edge| {
+                let ((y, z), (across, up)) = (edge.at(0.5), edge.normal(0.5));
+                let sign = if edge.bulge < -SAME { -NICK } else { NICK };
+                (across.mul_add(-sign, y), up.mul_add(-sign, z))
+            });
+            let end = |x: f64| V3::new(x, beside.0, beside.1);
+            let ends = [face(end(0.0), -V3::X), face(end(*length), V3::X)];
+            let flat = edges.into_iter().filter(|edge| edge.bulge.abs() < SAME);
             let sides = flat.map(|edge| {
-                let (y, z) = edge.normal(0.5);
-                face(V3::new(0.0, edge.a.0, edge.a.1), V3::new(0.0, y, z))
+                let ((y, z), (across, up)) = (edge.at(0.5), edge.normal(0.5));
+                face(V3::new(length / 2.0, y, z), V3::new(0.0, across, up))
             });
             ends.into_iter().chain(sides).collect()
         }

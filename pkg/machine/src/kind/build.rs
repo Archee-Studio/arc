@@ -7,7 +7,8 @@ use arc_kernel::solid::{FeatureKind, Outline, Pose, Shape, Trim, V3, Vertex, com
 
 use super::bevel::Bevel;
 use super::corner::cornered;
-use super::draft::drafted;
+use super::draft::{drafted, tilted, walled};
+use super::tilt::rounded;
 use super::trim::{self, trims};
 use super::{Kind, Raw};
 use crate::value::{Value, Wrong};
@@ -136,32 +137,34 @@ pub(super) fn pushed(
     for ((size, round), last) in [((start_end, start_round), false), ((last_end, last_round), true)]
     {
         if size.along > 0.0 {
-            cuts.extend(trims(&outline, length, trim::Trim { size, round, last })?);
+            let tilt = tilted(sizes, &outline, length, last)?.filter(|_| round);
+            if let Some((walls, end)) = tilt {
+                cuts.extend(rounded(&walls, end, size.along)?);
+                continue;
+            }
+            let wall = walled(sizes, length, last);
+            cuts.extend(trims(&outline, length, trim::Trim { size, round, last, wall })?);
         }
     }
-    if sizes.cut() {
-        lean.extend(cuts.drain(..).map(|raw| Trim {
-            shape: raw.shape,
-            pose: raw.pose,
-            kind: raw.kind,
-        }));
-    }
+    lean.extend(cuts.into_iter().map(|raw| Trim {
+        shape: raw.shape,
+        pose: raw.pose,
+        kind: raw.kind,
+    }));
     if start_end.along + last_end.along > length + 1e-9 {
         return Err(Wrong::new(
             "the chamfers or rounds are larger than the shape",
             "make them smaller",
         ));
     }
-    let mut out = vec![Raw {
+    Ok(vec![Raw {
         shape: Shape::Extrude { outline, length },
         pose: Pose::default(),
         hollow: false,
         trims: lean,
         kind: FeatureKind::Plain,
         edge_kinds,
-    }];
-    out.append(&mut cuts);
-    Ok(out)
+    }])
 }
 
 fn boxed(sizes: &Sizes<'_>) -> Result<(Outline, Vec<FeatureKind>), Wrong> {

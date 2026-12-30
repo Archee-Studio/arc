@@ -1,4 +1,4 @@
-use std::f64::consts::TAU;
+use std::f64::consts::FRAC_PI_2;
 
 use arc_kernel::solid::{Edge, FeatureKind, Outline, Pose, Shape, V3, Vertex};
 
@@ -13,6 +13,13 @@ pub(super) struct Trim {
     pub(super) size: Bevel,
     pub(super) round: bool,
     pub(super) last: bool,
+    pub(super) wall: Wall,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Wall {
+    pub(super) inward: f64,
+    pub(super) lean: f64,
 }
 
 impl Trim {
@@ -24,21 +31,39 @@ impl Trim {
         }
     }
 
+    fn reach(self) -> f64 {
+        let half = f64::midpoint(FRAC_PI_2, self.wall.lean);
+        self.size.along / half.tan()
+    }
+
+    fn deep(self) -> f64 {
+        let deep = if self.round {
+            self.reach()
+        } else {
+            self.size.deep
+        };
+        self.wall.inward + deep
+    }
+
     fn profile(self, length: f64, over: f64) -> Vec<(f64, f64, f64)> {
-        let Bevel { along, deep, .. } = self.size;
-        let bulge = -(TAU / 16.0).tan();
+        let (Bevel { along, .. }, Wall { inward, lean }) = (self.size, self.wall);
+        let deep = self.deep();
         let points = if self.round {
+            let bulge = -((FRAC_PI_2 - lean) / 4.0).tan();
+            let (sin, cos) = lean.sin_cos();
+            let (beside, low) = (self.reach().mul_add(-sin, inward), self.reach() * cos);
             vec![
-                (0.0, along, bulge),
+                (beside, low, bulge),
                 (deep, 0.0, 0.0),
                 (deep, -OVER, 0.0),
                 (-over, -OVER, 0.0),
-                (-over, along, 0.0),
+                (-over, low, 0.0),
             ]
         } else {
+            let slope = along / lean.tan().mul_add(along, self.size.deep);
             vec![
-                (-over, (along / deep).mul_add(over, along), 0.0),
-                ((deep / along).mul_add(OVER, deep), -OVER, 0.0),
+                (-over, slope.mul_add(over + deep, 0.0), 0.0),
+                (OVER / slope + deep, -OVER, 0.0),
                 (-over, -OVER, 0.0),
             ]
         };
@@ -94,7 +119,7 @@ fn around(edge: &Edge, trim: Trim, length: f64) -> Result<Option<Raw>, Wrong> {
         return Ok(None);
     };
     let outer = round.sweep > 0.0;
-    if outer && trim.size.deep > round.radius + 1e-9 {
+    if outer && trim.deep() > round.radius + 1e-9 {
         return Err(Wrong::new(
             "the rounded or chamfered end is larger than the corner radius",
             "make it smaller than the radius of the corners",
@@ -184,7 +209,7 @@ pub(super) fn trims(outline: &Outline, length: f64, trim: Trim) -> Result<Vec<Ra
     }
     let more = |turn: f64| {
         if turn > 1e-6 {
-            2.0 * trim.size.deep + OVER
+            2.0 * trim.deep() + OVER
         } else {
             0.0
         }

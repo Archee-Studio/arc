@@ -2,6 +2,7 @@ mod bevel;
 mod build;
 mod corner;
 mod draft;
+mod tilt;
 mod trail;
 mod trim;
 

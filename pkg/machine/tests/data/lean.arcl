@@ -1,0 +1,16 @@
+use std.mcad.shape.{block, extrude}
+
+pub part Lean(along: Text = "up") {
+    name = "Lean"
+    base = block(length: 200 mm, width: 80 mm, height: 20 mm)
+    let post = block(length: 20 mm, width: 80 mm, height: 60 mm)
+    let boss = extrude(view: "front", length: 60 mm, draft: 8 deg, pull: along, start_round: 5 mm, outline: [[0 mm, 0 mm], [15 mm, 50 mm], [65 mm, 50 mm], [80 mm, 0 mm]])
+    join boss on base.top {
+        left = 40 mm
+        front = 0 mm
+    }
+    join post on base.top {
+        left = 120 mm
+        front = 0 mm
+    }
+}

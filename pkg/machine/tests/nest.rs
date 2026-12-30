@@ -177,3 +177,64 @@ fn a_hollow_half_dome_is_joined_whole() -> Result<(), String> {
     assert!((lid.low.x - base.low.x).abs() < 1e-6 && (lid.low.y - base.low.y).abs() < 1e-6, "{lid:?}");
     Ok(())
 }
+
+fn probe(file: &str, body: &str, swap: (&str, &str)) -> Result<impl Fn(f64, f64, f64) -> bool, String> {
+    let machine = made(file, swap)?;
+    let own = machine.bodies.iter().find(|own| own.path == body).cloned();
+    let own = own.ok_or(format!("no {body} in {:?}", paths(&machine)))?;
+    let low = own.bounds().map(|span| span.low).ok_or("nothing is drawn")?;
+    Ok(move |x: f64, y: f64, z: f64| {
+        own.contains(arc_kernel::solid::V3::new(low.x + x, low.y + y, low.z + z))
+    })
+}
+
+#[test]
+fn a_leaned_boss_melts_into_its_flange_and_runs_out_at_the_edge() -> Result<(), String> {
+    let there = probe("lug.arcl", "lug", ("", ""))?;
+    for x in [79.0, 161.0] {
+        assert!(there(x, 30.0, 14.5), "{x}");
+        assert!(!there(x, 30.0, 17.0), "{x}");
+    }
+    for x in [75.5, 164.5] {
+        assert!(!there(x, 30.0, 14.5), "{x}");
+    }
+    assert!(!there(120.0, -0.1, 14.5) && !there(79.0, 1.0, 14.5));
+    assert!(there(120.0, 10.0, 53.0) && !there(120.0, 4.0, 53.5));
+    let bare = probe("lug.arcl", "lug", ("        round = 4 mm\n", ""))?;
+    assert!(!bare(79.0, 30.0, 14.5));
+    Ok(())
+}
+
+#[test]
+fn an_eye_plate_melts_into_a_round_lid() -> Result<(), String> {
+    let there = probe("eye.arcl", "eye", ("", ""))?;
+    let far = 120.0 / 2.0_f64.sqrt();
+    let at = |out: f64| (120.0 - (120.0 + out) / 2.0_f64.sqrt(), (120.0 + out) / 2.0_f64.sqrt());
+    assert!(there(120.0 - far + 5.0, 60.0, far - 5.0));
+    let ((x, z), (wide, high)) = (at(-3.0), at(3.0));
+    assert!(there(x, 49.0, z), "the round of the plate fills the corner on the lid");
+    assert!(!there(wide, 48.0, high));
+    let bare = probe("eye.arcl", "eye", ("        round = 6 mm\n", ""))?;
+    assert!(there(x, 49.0, z) && bare(x, 60.0, z));
+    Ok(())
+}
+
+#[test]
+fn the_round_of_a_leaned_end_follows_it_and_spares_the_neighbour() -> Result<(), String> {
+    let there = probe("lean.arcl", "lean", ("", ""))?;
+    let lean = 8.0_f64.to_radians().tan();
+    assert!(there(80.0, 20.0 * lean + 0.3, 40.0) && !there(80.0, 20.0 * lean - 0.3, 40.0));
+    assert!(!there(80.0, 60.0 - 49.0 * lean - 0.8, 69.5));
+    assert!(there(80.0, 60.0 - 49.0 * lean - 6.0, 69.5));
+    assert!(there(80.0, 49.0 * lean + 0.8, 69.5));
+    for z in [30.0, 50.0, 79.0] {
+        assert!(there(120.5, 59.5, z), "{z}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_round_with_no_room_anywhere_is_still_refused() {
+    let wide = made("lug.arcl", ("round = 4 mm", "round = 60 mm")).err().unwrap_or_default();
+    assert!(wide.contains("a round of 60 mm does not fit"), "{wide}");
+}

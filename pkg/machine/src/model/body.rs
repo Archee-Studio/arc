@@ -60,6 +60,7 @@ fn rounds(child: &Node, pose: &Pose, out: &mut Vec<Leaf>) {
             let placed = pose.then(&piece.pose);
             let leaf = Leaf::new(child.path.clone(), piece.shape.clone(), placed)
                 .with_kind(round.kind)
+                .trimmed(&piece.trims)
                 .filling();
             if piece.cut { leaf.hole() } else { leaf }
         }));

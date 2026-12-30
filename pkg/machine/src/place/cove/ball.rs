@@ -40,19 +40,17 @@ fn ball(one: &Tip, two: &Tip, up: &Tip) -> Fill {
     } else {
         -two.way
     };
-    Fill {
-        shape: Shape::Turn {
-            outline: Outline {
-                vertices: vec![
-                    vertex(0.0, 0.0, 0.0),
-                    vertex(0.0, r, 0.0),
-                    vertex(r, r, (PI / 8.0).tan()),
-                ],
-            },
-            sweep: FRAC_PI_2,
+    let shape = Shape::Turn {
+        outline: Outline {
+            vertices: vec![
+                vertex(0.0, 0.0, 0.0),
+                vertex(0.0, r, 0.0),
+                vertex(r, r, (PI / 8.0).tan()),
+            ],
         },
-        pose: Pose::new(one.at + (one.way + two.way) * r, up.way, from),
-    }
+        sweep: FRAC_PI_2,
+    };
+    Fill::new(shape, Pose::new(one.at + (one.way + two.way) * r, up.way, from))
 }
 
 pub(super) fn balls(bars: &[Bar]) -> Vec<Fill> {
