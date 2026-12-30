@@ -69,3 +69,42 @@ fn the_top_line_of_a_flange_ends_where_it_curls_up_into_a_boss() -> Result<(), S
         Err(format!("{lines:?}"))
     }
 }
+
+#[test]
+fn a_casting_keeps_one_hatch_in_every_view_however_thin_the_cut() -> Result<(), String> {
+    let source = r#"use std.mcad.shape.{block}
+
+use std.paper.sheet.{Cad}
+
+pub part Main() {
+    name = "Base"
+    material = "GG20"
+    cad = Cad { sheet: "A2", scale: 1, kind: "cast", views: ["section", "section_top", "section_left"] }
+    slab = block(length: 240 mm, width: 160 mm, height: 60 mm)
+    fin = block(length: 8 mm, width: 160 mm, height: 80 mm)
+    join fin on slab.top {
+        left = 100 mm
+        front = 0 mm
+        round = 0 mm
+    }
+}
+"#;
+    let svg = model("base.arcl", &|_| Some(source.to_owned()))
+        .map(|model| model.draw().svg())
+        .map_err(|err| err.to_string())?;
+    let looks: Vec<(&str, &str)> = svg
+        .split("<pattern ")
+        .skip(1)
+        .filter_map(|rest| {
+            let gap = rest.split_once("width=\"")?.1.split_once('"')?.0;
+            let turn = rest.split_once("rotate(")?.1.split_once(')')?.0;
+            Some((gap, turn))
+        })
+        .collect();
+    match looks.as_slice() {
+        [first, others @ ..] if !others.is_empty() && others.iter().all(|own| own == first) => {
+            Ok(())
+        }
+        _ => Err(format!("{looks:?}")),
+    }
+}

@@ -1,5 +1,3 @@
-use std::f64::consts::PI;
-
 use crate::ink::apart::BESIDE;
 pub(crate) use crate::ink::flat::P2;
 use crate::project::hatch::tone::{LoopInfo, inspect, island_indices, orient};
@@ -7,12 +5,6 @@ pub(crate) use crate::project::view::section::Loop;
 
 const SMALL_SEAL_PAPER: f64 = 6.0;
 const SMALL_METAL_PAPER: f64 = 10.0;
-const LARGE_METAL_START: f64 = 20.0;
-const LARGE_METAL_FULL: f64 = 55.0;
-const LARGE_METAL_BASE: f64 = 2.5;
-const LARGE_METAL_MIN_AREA: f64 = 1000.0;
-const MAX_LARGE_GAP: f64 = 4.5;
-const CIRCLE_ROUNDNESS: f64 = 0.90;
 const SEAL_SECTION_DEPTH: f64 = 4.0;
 const SHIM_THICK: f64 = 2.0;
 const SHIM_SLENDER: f64 = 5.0;
@@ -62,14 +54,6 @@ fn convex_hull(mut pts: Vec<P2>) -> Vec<P2> {
     upper.pop();
     lower.extend(upper);
     lower
-}
-
-pub(crate) fn longest_patch(loops: &[Loop]) -> f64 {
-    inspect(loops)
-        .iter()
-        .filter_map(|info| info.box2)
-        .map(|own| (own.high.x - own.low.x).max(own.high.y - own.low.y))
-        .fold(0.0, f64::max)
 }
 
 pub(crate) fn min_width(poly: &[P2]) -> f64 {
@@ -183,20 +167,6 @@ pub(crate) fn split_thin(loops: Vec<Loop>, rule: ThinRule) -> (Vec<Loop>, Vec<Lo
     }
 }
 
-fn is_round_island(group_len: usize, area: f64, perim: f64) -> bool {
-    let roundness = 4.0 * PI * area.max(0.0) / (perim * perim).max(1e-9);
-    group_len == 1 && roundness >= CIRCLE_ROUNDNESS
-}
-
-fn large_metal_gap(base_gap: f64, depth: f64, area: f64) -> f64 {
-    if depth <= LARGE_METAL_START || area < LARGE_METAL_MIN_AREA {
-        return base_gap;
-    }
-    let t = ((depth - LARGE_METAL_START) / (LARGE_METAL_FULL - LARGE_METAL_START)).clamp(0.0, 1.0);
-    let scaled = t.mul_add(MAX_LARGE_GAP - LARGE_METAL_BASE, LARGE_METAL_BASE);
-    base_gap.max(scaled).min(MAX_LARGE_GAP)
-}
-
 pub(crate) fn group_gaps(
     loops: Vec<Loop>,
     base_gap: f64,
@@ -217,16 +187,6 @@ pub(crate) fn group_gaps(
             (group, area, perim, depth)
         })
         .collect();
-    let (metal_depth, metal_area) = if kind != HatchKind::Soft {
-        measured
-            .iter()
-            .filter(|(group, area, perim, _)| !is_round_island(group.len(), *area, *perim))
-            .fold((0.0_f64, 0.0_f64), |(max_d, sum_a), (_, area, _, depth)| {
-                (max_d.max(*depth), sum_a + area.max(0.0))
-            })
-    } else {
-        (0.0, 0.0)
-    };
     let mut buckets: Vec<(f64, Vec<usize>)> = Vec::new();
     for (group, area, perim, depth) in measured {
         let gap = match kind {
@@ -236,22 +196,7 @@ pub(crate) fn group_gaps(
             HatchKind::Ring if group.len() == 2 && 2.0 * area <= SMALL_METAL_PAPER * perim => {
                 base_gap.min((2.0 * area / perim / 6.5).max(BESIDE))
             }
-            HatchKind::Metal | HatchKind::Ring => {
-                if is_round_island(group.len(), area, perim)
-                    && depth > 0.0
-                    && depth <= SMALL_METAL_PAPER
-                {
-                    base_gap.min((depth / 6.5).max(BESIDE))
-                } else {
-                    let (span, cut_area) = if metal_depth > 0.0 {
-                        (metal_depth, metal_area)
-                    } else {
-                        (depth, area.max(0.0))
-                    };
-                    large_metal_gap(base_gap, span, cut_area).max(BESIDE)
-                }
-            }
-            _ => base_gap,
+            _ => base_gap.max(BESIDE),
         };
         let rounded = (gap * 100.0).round() / 100.0;
         if let Some((_, list)) = buckets

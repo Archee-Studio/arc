@@ -489,7 +489,7 @@ fn shown<'a>(
         }
     }
     level::once(views.iter_mut().map(|view| &mut view.centers));
-    hatch::color_views(order.root, bodies, &mut views);
+    hatch::color_views(order.root, bodies, &mut views, scale);
     (
         views,
         level::FillSet::new(media, bodies, fill_jobs),

@@ -6,7 +6,7 @@ use crate::project::hatch::tone::group::pitch_rank;
 pub(crate) const ANGLES: [f64; 6] = [
     FRAC_PI_4, -FRAC_PI_4, FRAC_PI_6, -FRAC_PI_6, FRAC_PI_3, -FRAC_PI_3,
 ];
-pub(crate) const SCALES: [f64; 4] = [1.0, 0.72, 1.38, 1.72];
+pub(crate) const SCALES: [f64; 4] = [1.0, 0.8, 1.25, 1.5];
 pub(crate) const PHASES: [f64; 3] = [0.0, 0.33, 0.67];
 pub(crate) const TONE_COUNT: usize = ANGLES.len() * SCALES.len() * PHASES.len();
 

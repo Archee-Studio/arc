@@ -10,12 +10,12 @@ use arc_machine::Node;
 pub(crate) use crate::ink::flat::{Box2, P2, Path2, bows};
 pub(crate) use crate::ink::norm::{SOFT_SOLID, SOLID};
 use crate::layout::sheet::View;
-use crate::project::hatch::{Tone, fine_factor, is_soft_material};
+use crate::project::hatch::is_soft_material;
 pub(crate) use crate::project::view::section::Loop;
 
 pub(crate) use crate::project::hatch::tone::solve::palette;
 pub(crate) use crate::project::hatch::tone::thin::{
-    HatchKind, ThinRule, group_gaps, longest_patch, split_thin,
+    HatchKind, ThinRule, group_gaps, split_thin,
 };
 
 pub(crate) fn loop_metrics(points: &Loop) -> (f64, f64) {
@@ -273,7 +273,7 @@ fn regions_touch(a: &Region, b: &Region, eps: f64) -> bool {
     })
 }
 
-fn build_regions(entries: &[(usize, Vec<Loop>)]) -> Vec<Region> {
+fn build_regions(entries: &[(usize, &Vec<Loop>)]) -> Vec<Region> {
     let mut index_by_body: HashMap<usize, usize> = HashMap::new();
     let mut buckets: Vec<(usize, Vec<&Loop>)> = Vec::new();
     for (body, loops) in entries {
@@ -341,12 +341,6 @@ fn adjacency(regions: &[Region], eps: f64) -> Vec<Vec<usize>> {
         }
     }
     adj
-}
-
-#[derive(Clone, Copy, Debug)]
-struct BodyStyle {
-    fine: f64,
-    cross: bool,
 }
 
 fn bridge_solid(raw_adj: &[Vec<usize>], solid_flags: &[bool]) -> Vec<Vec<usize>> {
@@ -419,183 +413,113 @@ fn add_gear_edges(regions: &[Region], adj: &mut [Vec<usize>], reaches: &[f64]) {
     }
 }
 
-fn color_cut_styled(
-    entries: &[(usize, Vec<Loop>)],
-    rings: &[Option<usize>],
-    styles: &HashMap<usize, BodyStyle>,
-    scale: f64,
-    reaches: &[f64],
-) -> Vec<(usize, usize)> {
-    let regions = build_regions(entries);
-    let solid_flags: Vec<bool> = regions
-        .iter()
-        .map(|region| {
-            let kind = if styles.get(&region.body).is_some_and(|s| s.cross) {
-                HatchKind::Soft
-            } else {
-                HatchKind::Metal
+struct Seen {
+    area: Vec<f64>,
+    beside: Vec<Vec<usize>>,
+}
+
+impl Seen {
+    fn add(&mut self, view: &View, soft: &[bool], (scale, reaches): (f64, &[f64])) {
+        let entries: Vec<(usize, &Vec<Loop>)> =
+            view.cut.iter().map(|(tone, own)| (tone.body, own)).collect();
+        let regions = build_regions(&entries);
+        let solid: Vec<bool> = regions
+            .iter()
+            .map(|region| {
+                let kind = if soft.get(region.body).copied().unwrap_or(false) {
+                    HatchKind::Soft
+                } else {
+                    HatchKind::Metal
+                };
+                thin::is_solid_region(&region.loops, kind, scale, SOLID, SOFT_SOLID)
+            })
+            .collect();
+        let mut touching = adjacency(&regions, solve::touch_eps(scale));
+        add_gear_edges(&regions, &mut touching, reaches);
+        let touching = bridge_solid(&touching, &solid);
+        for (region, others) in regions.iter().zip(&touching) {
+            if let Some(area) = self.area.get_mut(region.body) {
+                *area += region.area;
+            }
+            let Some(beside) = self.beside.get_mut(region.body) else {
+                continue;
             };
-            thin::is_solid_region(&region.loops, kind, scale, SOLID, SOFT_SOLID)
+            for other in others.iter().filter_map(|other| regions.get(*other)) {
+                if !beside.contains(&other.body) {
+                    beside.push(other.body);
+                }
+            }
+        }
+    }
+}
+
+pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View], sheet: f64) {
+    let rings = group::body_rings(root, bodies);
+    let reaches = group::body_gear_reach(root, bodies);
+    let soft: Vec<bool> = bodies.iter().map(|body| is_soft_material(root, body)).collect();
+    let mut seen = Seen {
+        area: vec![0.0; bodies.len()],
+        beside: vec![Vec::new(); bodies.len()],
+    };
+    let mut shown: Vec<usize> = Vec::new();
+    for view in views.iter_mut() {
+        for (tone, _) in &mut view.cut {
+            let size = bodies.get(tone.body).and_then(Body::bounds);
+            tone.wide = size.map_or(f64::MAX, |bounds| {
+                let size = bounds.size();
+                let mut sides = [size.x, size.y, size.z];
+                sides.sort_by(f64::total_cmp);
+                let [_, middle, _] = sides;
+                middle
+            });
+            tone.cross = soft.get(tone.body).copied().unwrap_or(false);
+            tone.ring = rings.get(tone.body).copied().flatten().is_some();
+            shown.push(tone.body);
+        }
+        let scale = view.scale.unwrap_or(sheet);
+        seen.add(view, &soft, (scale, &reaches));
+    }
+    shown.sort_unstable();
+    shown.dedup();
+    let place: HashMap<usize, usize> = shown.iter().enumerate().map(|(at, body)| (*body, at)).collect();
+    let beside: Vec<Vec<usize>> = shown
+        .iter()
+        .map(|body| {
+            let own = seen.beside.get(*body).into_iter().flatten();
+            own.filter_map(|other| place.get(other).copied()).collect()
         })
         .collect();
-    let mut raw_adj = adjacency(&regions, solve::touch_eps(scale));
-    add_gear_edges(&regions, &mut raw_adj, reaches);
-    let adj = bridge_solid(&raw_adj, &solid_flags);
-    let bodies: Vec<usize> = regions.iter().map(|r| r.body).collect();
-    let (group_of, groups, group_ring) = group::build_groups(&bodies, rings);
-    let group_adj = group::group_adjacency(&adj, &group_of, &groups);
+    let fines: HashMap<usize, f64> = views
+        .iter()
+        .flat_map(|view| &view.cut)
+        .map(|(tone, _)| (tone.body, tone.fine(sheet)))
+        .collect();
+    let (group_of, groups, group_ring) = group::build_groups(&shown, &rings);
+    let group_beside = group::group_adjacency(&beside, &group_of, &groups);
     let meta: Vec<solve::GroupMeta> = groups
         .iter()
         .enumerate()
         .map(|(gid, members)| {
-            let mut group_fines = Vec::new();
-            let mut area = 0.0;
-            let mut min_body = usize::MAX;
-            let mut cross = false;
-            for &idx in members {
-                let Some(region) = regions.get(idx) else {
-                    continue;
-                };
-                let style = styles.get(&region.body).copied().unwrap_or(BodyStyle {
-                    fine: 1.0,
-                    cross: false,
-                });
-                if !group_fines
-                    .iter()
-                    .any(|seen: &f64| (*seen - style.fine).abs() < 1e-6)
-                {
-                    group_fines.push(style.fine);
+            let own = || members.iter().filter_map(|at| shown.get(*at).copied());
+            let mut found: Vec<f64> = Vec::new();
+            for fine in own().filter_map(|body| fines.get(&body).copied()) {
+                if found.iter().all(|known| (known - fine).abs() >= 1e-6) {
+                    found.push(fine);
                 }
-                cross |= style.cross;
-                area += region.area;
-                min_body = min_body.min(region.body);
             }
-            if group_fines.is_empty() {
-                group_fines.push(1.0);
-            }
-            let is_ring = group_ring.get(gid).copied().flatten().is_some();
             solve::GroupMeta {
-                fines: group_fines,
-                area,
-                min_body,
-                is_ring,
-                cross,
+                fines: found,
+                area: own().filter_map(|body| seen.area.get(body)).sum(),
+                min_body: own().min().unwrap_or(usize::MAX),
+                is_ring: group_ring.get(gid).copied().flatten().is_some(),
+                cross: own().any(|body| soft.get(body).copied().unwrap_or(false)),
             }
         })
         .collect();
-    let assigned = solve::solve_groups(&meta, &group_adj);
-    regions
-        .iter()
-        .enumerate()
-        .map(|(idx, region)| {
-            let color = group_of
-                .get(idx)
-                .and_then(|gid| assigned.get(*gid))
-                .copied()
-                .flatten()
-                .unwrap_or(0);
-            (region.body, color)
-        })
-        .collect()
-}
-
-pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View]) {
-    let rings = group::body_rings(root, bodies);
-    let reaches = group::body_gear_reach(root, bodies);
-    let parts: Vec<(f64, bool)> = bodies
-        .iter()
-        .map(|body| {
-            let size = body.bounds().map(|bounds| bounds.size());
-            let wide = size.map_or(f64::MAX, |size| size.x.max(size.y).max(size.z));
-            (wide, is_soft_material(root, body))
-        })
-        .collect();
-    for view in views {
-        if view.cut.is_empty() {
-            continue;
-        }
-        let scale = view.scale.unwrap_or(1.0);
-        let grouped: Vec<(usize, Vec<Loop>)> = view
-            .cut
-            .drain(..)
-            .map(|(tone, loops)| (tone.body, loops))
-            .collect();
-        let styles: HashMap<usize, BodyStyle> = grouped
-            .iter()
-            .map(|(body_idx, loops)| {
-                let (wide, cross) = parts.get(*body_idx).copied().unwrap_or((f64::MAX, false));
-                let ring = rings.get(*body_idx).copied().flatten().is_some();
-                (
-                    *body_idx,
-                    BodyStyle {
-                        fine: fine_factor(loops, (wide, scale), ring, cross),
-                        cross,
-                    },
-                )
-            })
-            .collect();
-        let color_map: HashMap<usize, usize> =
-            color_cut_styled(&grouped, &rings, &styles, scale, &reaches)
-                .into_iter()
-                .collect();
-        for (body_idx, loops) in grouped {
-            let BodyStyle { fine, cross } = styles.get(&body_idx).copied().unwrap_or(BodyStyle {
-                fine: 1.0,
-                cross: false,
-            });
-            let ring = rings.get(body_idx).copied().flatten();
-            let gear_reach = reaches.get(body_idx).copied().unwrap_or(0.0);
-            let step = color_map.get(&body_idx).copied().unwrap_or(0);
-            let tone = Tone {
-                body: body_idx,
-                step,
-                fine,
-                wide: parts.get(body_idx).map_or(f64::MAX, |own| own.0),
-                cross,
-                ring,
-                gear_reach,
-            };
-            view.cut.push((tone, loops));
-        }
+    let solved = solve::solve_groups(&meta, &group_beside);
+    for (tone, _) in views.iter_mut().flat_map(|view| &mut view.cut) {
+        let group = place.get(&tone.body).and_then(|at| group_of.get(*at));
+        let step = group.and_then(|gid| solved.get(*gid)).copied().flatten();
+        tone.step = step.unwrap_or(0);
     }
-}
-
-pub(crate) fn recolor(cut: &[(Tone, Vec<Loop>)], scale: f64) -> Vec<Tone> {
-    if cut.is_empty() {
-        return Vec::new();
-    }
-    let max_body = cut.iter().map(|(tone, _)| tone.body).max().unwrap_or(0);
-    let mut rings = vec![None; max_body.saturating_add(1)];
-    let mut reaches = vec![0.0; max_body.saturating_add(1)];
-    let mut styles: HashMap<usize, BodyStyle> = HashMap::new();
-    let entries: Vec<(usize, Vec<Loop>)> = cut
-        .iter()
-        .map(|(tone, loops)| {
-            if let Some(slot) = rings.get_mut(tone.body) {
-                *slot = tone.ring;
-            }
-            if let Some(slot) = reaches.get_mut(tone.body) {
-                *slot = tone.gear_reach;
-            }
-            styles.insert(
-                tone.body,
-                BodyStyle {
-                    fine: fine_factor(loops, (tone.wide, scale), tone.ring.is_some(), tone.cross),
-                    cross: tone.cross,
-                },
-            );
-            (tone.body, loops.clone())
-        })
-        .collect();
-    let color_map: HashMap<usize, usize> =
-        color_cut_styled(&entries, &rings, &styles, scale, &reaches)
-            .into_iter()
-            .collect();
-    cut.iter()
-        .map(|(tone, _)| Tone {
-            step: color_map.get(&tone.body).copied().unwrap_or(tone.step),
-            fine: styles.get(&tone.body).map_or(tone.fine, |own| own.fine),
-            ..*tone
-        })
-        .collect()
 }

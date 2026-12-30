@@ -4,7 +4,6 @@ use std::sync::Arc;
 use arc_machine::Node;
 use arc_kernel::solid::{Body, V3};
 
-use crate::project::hatch;
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 pub(crate) use crate::ink::merge::{merge, near, path_bounds, runs_on};
 pub(crate) use crate::ink::paper::Item;
@@ -128,18 +127,17 @@ impl View {
     pub(crate) fn hatched(
         &self,
         frame: &Frame,
-        gaps: (f64, f64),
+        (sheet, gap): (f64, f64),
         items: &mut Vec<Item>,
     ) -> Vec<(Arc<str>, P2)> {
         let origin = frame.flat(self.planes.first().map_or(V3::default(), |(p, _)| p.at));
         let mut faces = Vec::new();
-        let tones = hatch::recolor(&self.cut, frame.scale);
-        for (index, (tone, (_, found))) in tones.into_iter().zip(&self.cut).enumerate() {
+        for (index, (tone, found)) in self.cut.iter().enumerate() {
             let mut loops = found.clone();
             for p in loops.iter_mut().flatten() {
                 p.0 = frame.path(&Path2::Line(p.0, p.0)).at(0.0);
             }
-            for mut hatch in tone.hatches(loops, (frame.scale, gaps)) {
+            for mut hatch in tone.hatches(loops, (frame.scale, sheet, gap)) {
                 hatch.origin = origin;
                 let first = hatch.loops.first().and_then(|points| points.first());
                 if let (Some(Some(name)), Some((at, _))) = (self.faced.get(index), first) {

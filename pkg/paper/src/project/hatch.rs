@@ -5,10 +5,10 @@ mod tone;
 use arc_kernel::solid::{Body, Leaf, Shade, Shape, V3};
 use arc_machine::{Node, Value};
 
-pub(crate) use crate::project::hatch::tone::{color_views, recolor};
+pub(crate) use crate::project::hatch::tone::color_views;
 
 pub(crate) use crate::ink::norm::{
-    HATCH_RING, HATCH_SMALL, HATCH_SOFT, SMALL_PART, SMALL_PATCH, SOFT_SOLID, SOLID,
+    HATCH_RING, HATCH_SOFT, SOFT_SOLID, SOLID,
 };
 pub(crate) use crate::ink::paper::Hatch;
 pub(crate) use crate::project::part::axle::{Axle, best};
@@ -215,32 +215,35 @@ pub(crate) fn ribs(root: &Node, bodies: &[Body], plane: Option<Plane>) -> Vec<St
     out
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+const BY_SIZE: [(f64, f64); 6] = [
+    (6.0, 0.4),
+    (16.0, 0.6),
+    (60.0, 0.9),
+    (120.0, 1.1),
+    (200.0, 1.35),
+    (320.0, 1.5),
+];
+
+pub(crate) fn by_size(wide: f64) -> f64 {
+    let first = BY_SIZE.first().map_or(1.0, |own| own.1);
+    let last = BY_SIZE.last().map_or(1.0, |own| own.1);
+    if BY_SIZE.first().is_some_and(|own| wide <= own.0) {
+        return first;
+    }
+    let between = BY_SIZE.iter().zip(BY_SIZE.iter().skip(1));
+    let mut steps = between.filter(|(_, high)| wide <= high.0);
+    steps.next().map_or(last, |(low, high)| {
+        (high.1 - low.1).mul_add((wide - low.0) / (high.0 - low.0), low.1)
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Tone {
     pub(crate) body: usize,
     pub(crate) step: usize,
-    fine: f64,
     wide: f64,
     cross: bool,
-    ring: Option<usize>,
-    gear_reach: f64,
-}
-
-pub(crate) fn fine_factor(
-    loops: &[Loop],
-    (wide, scale): (f64, f64),
     ring: bool,
-    cross: bool,
-) -> f64 {
-    if cross {
-        HATCH_SOFT
-    } else if ring {
-        HATCH_RING
-    } else if wide * scale < SMALL_PART && tone::longest_patch(loops) * scale < SMALL_PATCH {
-        HATCH_SMALL
-    } else {
-        1.0
-    }
 }
 
 impl Tone {
@@ -248,29 +251,40 @@ impl Tone {
         let tone = |body: usize| Self {
             body,
             step: body,
-            fine: 1.0,
             wide: f64::MAX,
             cross: false,
-            ring: None,
-            gear_reach: 0.0,
+            ring: false,
         };
         cut.into_iter()
             .map(|(body, loops)| (tone(body), loops))
             .collect()
     }
 
-    pub(crate) fn hatches(self, loops: Vec<Loop>, (scale, gaps): (f64, (f64, f64))) -> Vec<Hatch> {
+    pub(crate) fn fine(self, sheet: f64) -> f64 {
+        if self.cross {
+            HATCH_SOFT
+        } else if self.ring {
+            HATCH_RING
+        } else {
+            by_size(self.wide * sheet)
+        }
+    }
+
+    pub(crate) fn hatches(
+        self,
+        loops: Vec<Loop>,
+        (scale, sheet, gap): (f64, f64, f64),
+    ) -> Vec<Hatch> {
         if loops.is_empty() {
             return Vec::new();
         }
         let (turn, ratio, phase) = tone::palette(self.step);
-        let turn = if self.fine < 1.0 {
+        let turn = if self.fine(sheet) < 1.0 {
             std::f64::consts::FRAC_PI_4.copysign(turn)
         } else {
             turn
         };
-        let usual = gaps.0 * self.fine;
-        let gap = usual * ratio;
+        let gap = gap * self.fine(sheet) * ratio;
         let rule = if self.cross {
             tone::ThinRule::Section {
                 hydraulic: SOFT_SOLID,
@@ -294,7 +308,7 @@ impl Tone {
         if !thick.is_empty() {
             let kind = if self.cross {
                 tone::HatchKind::Soft
-            } else if self.ring.is_some() {
+            } else if self.ring {
                 tone::HatchKind::Ring
             } else {
                 tone::HatchKind::Metal

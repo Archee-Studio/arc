@@ -17,6 +17,7 @@ use crate::project::view::{facing, level, lines};
 
 pub(crate) struct Pen<'p> {
     pub(crate) style: Style,
+    pub(crate) sheet: f64,
     pub(crate) written: &'p Written,
     pub(crate) form: ring::Form,
     pub(crate) tongue: Tongue,
@@ -60,7 +61,7 @@ pub(crate) fn drawn(
     if let Some(fills) = pen.fills {
         fills.draw(&view.name, frame, &mut items);
     }
-    let faces = view.hatched(frame, pen.style.hatch, &mut items);
+    let faces = view.hatched(frame, (pen.sheet, pen.style.hatch.0), &mut items);
     let centers = lines::draw(&mut view.centers.iter(), frame);
     let marks: Vec<Item> = lines::draw(&mut view.centers.iter().filter(|own| !own.trace()), frame)
         .into_iter()

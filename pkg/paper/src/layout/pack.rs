@@ -90,6 +90,7 @@ impl Pack<'_> {
         let view = self.views.get(index)?;
         let pen = Pen {
             style: self.style.squeezed(row),
+            sheet: scale,
             written: self.written,
             form,
             tongue: self.tongue,
