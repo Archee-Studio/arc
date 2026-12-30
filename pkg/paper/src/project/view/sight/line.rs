@@ -7,6 +7,7 @@ use crate::project::view::sight::Plane;
 use crate::project::view::sight::ring::NEAR;
 
 const STEP: f64 = 0.05;
+const ON: f64 = 0.01;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -22,12 +23,29 @@ pub(crate) struct Line {
     pub(crate) outline: bool,
     pub(crate) kind: Kind,
     pub(crate) owners: [Option<usize>; 2],
+    pub(crate) tails: Vec<(V3, V3)>,
 }
 
 impl Line {
     const fn of(mut self, one: Option<usize>, two: Option<usize>) -> Self {
         self.owners = [one, two];
         self
+    }
+
+    fn before(mut self, tails: &[(V3, V3)]) -> Self {
+        if let Some(area) = self.curve.bounds().filter(|_| self.kind != Kind::Runout) {
+            let met = |(a, b): &&(V3, V3)| area.holds(a.mix(*b, 0.5), ON);
+            self.tails.extend(tails.iter().filter(met));
+        }
+        self
+    }
+
+    pub(crate) fn ends_before(&self, p: V3) -> bool {
+        self.tails.iter().any(|(a, b)| {
+            let (way, size) = ((*b - *a).unit(), (*b - *a).size());
+            let along = (p - *a).dot(way).clamp(0.0, size);
+            (p - *a - way * along).size() < ON
+        })
     }
 }
 
@@ -128,11 +146,16 @@ pub(crate) fn curves(
     if ends.is_empty() {
         return (out, side_count);
     }
+    let tails: Vec<(V3, V3)> = ends
+        .iter()
+        .filter_map(|(leaf, shell)| Some(foot(leaf, shell, toward)?.tail()))
+        .collect();
     let sides = out.len() - side_count;
     out.retain(|line| {
         line.kind == Kind::Runout || !ends.iter().any(|(leaf, shell)| fades(line, leaf, shell))
     });
     let side_count = out.len().saturating_sub(sides);
+    let out = out.into_iter().map(|line| line.before(&tails)).collect();
     (out, side_count)
 }
 
@@ -203,43 +226,68 @@ fn dying(leaf: &Leaf, shell: &Leaf) -> bool {
     leaf.fill && shell.kind == FeatureKind::Blend && matches!(leaf.shape, Shape::Turn { .. })
 }
 
-fn runout(leaf: &Leaf, shell: &Leaf, toward: V3) -> Vec<Line> {
+struct Foot {
+    low: V3,
+    foot: V3,
+    way: V3,
+    rise: V3,
+    r: f64,
+}
+
+impl Foot {
+    fn start(&self) -> V3 {
+        self.foot - self.way * self.r
+    }
+
+    fn tail(&self) -> (V3, V3) {
+        (self.start(), self.foot)
+    }
+}
+
+fn foot(leaf: &Leaf, shell: &Leaf, toward: V3) -> Option<Foot> {
     let (up, out) = (leaf.pose.x, shell.pose.x);
     if out.dot(toward).abs() < 0.5 {
-        return Vec::new();
+        return None;
     }
     let high = |p: V3| (p - leaf.pose.at).dot(up);
     let spots = seams(leaf, shell)
         .into_iter()
         .flat_map(|curve| [curve.at(0.0), curve.at(1.0)]);
     let spots: Vec<V3> = spots.collect();
-    let last = spots.iter().max_by(|a, b| high(**a).total_cmp(&high(**b)));
-    let round = leaf.shape.outline().edges().find_map(|edge| edge.round());
-    let (Some(last), Some(round)) = (last, round) else {
-        return Vec::new();
-    };
-    let far = |p: &V3| (*p - *last).size();
+    let last = *spots
+        .iter()
+        .max_by(|a, b| high(**a).total_cmp(&high(**b)))?;
+    let round = leaf.shape.outline().edges().find_map(|edge| edge.round())?;
+    let far = |p: &V3| (*p - last).size();
     let ground = spots.iter().filter(|p| high(**p) < NEAR);
-    let Some(low) = ground.max_by(|a, b| far(a).total_cmp(&far(b))) else {
+    let low = *ground.max_by(|a, b| far(a).total_cmp(&far(b)))?;
+    let rise = (up - out * up.dot(out)).unit();
+    let way = rise.cross(out);
+    Some(Foot {
+        low,
+        foot: last - rise * (high(last) / rise.dot(up)),
+        way: if way.dot(last - low) < 0.0 { -way } else { way },
+        rise,
+        r: round.radius,
+    })
+}
+
+fn runout(leaf: &Leaf, shell: &Leaf, toward: V3) -> Vec<Line> {
+    let Some(foot) = foot(leaf, shell, toward) else {
         return Vec::new();
     };
-    let (r, rise) = (round.radius, (up - out * up.dot(out)).unit());
-    let way = rise.cross(out);
-    let way = if way.dot(*last - *low) < 0.0 {
-        -way
-    } else {
-        way
-    };
-    let foot = *last - rise * (high(*last) / rise.dot(up));
-    let start = foot - way * r;
+    let (start, r) = (foot.start(), foot.r);
     let arc = Curve::Arc {
-        center: start + rise * r,
-        u: -rise * r,
-        v: way * r,
+        center: start + foot.rise * r,
+        u: -foot.rise * r,
+        v: foot.way * r,
         sweep: FRAC_PI_2,
     };
-    let edge = Curve::Line { a: *low, b: start };
-    let long = (start - *low).dot(way) > NEAR;
+    let edge = Curve::Line {
+        a: foot.low,
+        b: start,
+    };
+    let long = (start - foot.low).dot(foot.way) > NEAR;
     let lines = long.then_some(edge).into_iter().chain([arc]);
     lines
         .map(|curve| Line {
@@ -247,6 +295,7 @@ fn runout(leaf: &Leaf, shell: &Leaf, toward: V3) -> Vec<Line> {
             outline: false,
             kind: Kind::Runout,
             owners: [None; 2],
+            tails: Vec::new(),
         })
         .collect()
 }
@@ -265,6 +314,7 @@ fn sides(leaf: &Leaf, toward: V3) -> Vec<Line> {
         outline: true,
         kind: Kind::Plain,
         owners: [None; 2],
+        tails: Vec::new(),
     }));
     out.retain(|line| line.curve.length() > NEAR);
     out
@@ -276,6 +326,7 @@ const fn edge(curve: Curve) -> Line {
         outline: false,
         kind: Kind::Plain,
         owners: [None; 2],
+        tails: Vec::new(),
     }
 }
 

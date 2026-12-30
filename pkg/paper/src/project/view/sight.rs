@@ -144,6 +144,7 @@ impl Eye<'_> {
             outline,
             kind,
             owners,
+            ..
         } = line;
         let fine = *kind == Kind::Fine;
         let (p, tangent) = (curve.at(t), curve.tangent(t));
@@ -157,6 +158,9 @@ impl Eye<'_> {
                 (true, false) if self.hidden => State::Hidden,
                 _ => State::Nothing,
             };
+        }
+        if line.ends_before(p) {
+            return State::Nothing;
         }
         if !outline && self.toes.iter().any(|toe| toe.holds(p, RING_NEAR)) {
             return State::Nothing;
@@ -387,6 +391,7 @@ fn draw(
         outline: line.outline && !on_plane,
         kind: line.kind,
         owners: line.owners,
+        tails: line.tails.clone(),
     };
     let uncut = scene.plane.is_none();
     for (from, to, state) in eye.runs(&line) {
@@ -632,6 +637,7 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
                         outline: false,
                         kind: Kind::Fine,
                         owners: [None; 2],
+                        tails: Vec::new(),
                     })
                     .collect();
                 for (_, found) in share(&lines, |line| draw(scene, &shade, *job, line, &teeth)) {
