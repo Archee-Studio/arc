@@ -62,6 +62,11 @@ fn views_of(node: &arc_machine::Node) -> Vec<String> {
     }
 }
 
+fn stands_for(asked: &str, name: &str, drawn: &[String]) -> bool {
+    let same = || Camera::named(asked).is_some_and(|own| Camera::named(name) == Some(own));
+    asked == name || (!drawn.iter().any(|own| own == asked) && same())
+}
+
 fn shown<'a>(
     order: &mut Order<'_>,
     (bodies, axles, reach): (&'a [Body], &[Axle], &Box3),
@@ -181,13 +186,15 @@ fn shown<'a>(
                 (0, spare - 1)
             }
         };
+        let cut = name.starts_with("section");
         let own: Vec<String> = rooms
             .iter()
+            .filter(|_| !cut)
             .cloned()
             .chain(
                 named
                     .iter()
-                    .filter(|(_, views)| views.is_empty() || views.contains(name))
+                    .filter(|(_, views)| (views.is_empty() && !cut) || views.iter().any(|own| stands_for(own, name, &names)))
                     .map(|(path, _)| path.clone()),
             )
             .collect();
@@ -231,6 +238,7 @@ fn shown<'a>(
             hexes: &hexes,
             rollings: &rollings,
             upper: task.key.upper,
+            sliced: cut && !task.key.rooms.is_empty(),
             camera,
             hidden: task.key.hidden,
             bores: task.key.bores,
@@ -423,6 +431,7 @@ fn shown<'a>(
                     hexes: &hexes,
                     rollings: &rollings,
                     upper: false,
+                    sliced: false,
                     camera,
                     hidden: false,
                     bores: false,

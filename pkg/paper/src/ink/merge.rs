@@ -6,6 +6,7 @@ use crate::ink::weld::weld;
 
 const NEAR: f64 = 1e-3;
 const COVER: f64 = 0.03;
+const TWIN: f64 = 0.3;
 const LEAST: f64 = 2.0;
 
 fn union(mut spans: Vec<(f64, f64)>, gap: f64) -> Vec<(f64, f64)> {
@@ -227,12 +228,13 @@ pub(crate) fn path_bounds(path: &Path2, pad: f64) -> Option<Box2> {
 }
 
 fn covered(path: &Path2, kept: &[(Stroke, Option<Box2>)], ink: Ink) -> bool {
+    let reach = if ink == Ink::Hidden { TWIN } else { COVER };
     let under = |p: P2| {
         kept.iter()
             .filter(|(stroke, box2)| {
                 (stroke.ink == Ink::Outline || stroke.ink == ink) && box2.is_none_or(|b| b.holds(p))
             })
-            .any(|(stroke, _)| near(&stroke.path, p))
+            .any(|(stroke, _)| within(&stroke.path, p, reach))
     };
     match path {
         Path2::Poly(points) if points.len() > 12 => points.iter().all(|p| under(*p)),
@@ -261,10 +263,14 @@ pub(crate) fn runs_on(path: &Path2, stroke: &Path2) -> bool {
 }
 
 pub(crate) fn near(path: &Path2, p: P2) -> bool {
+    within(path, p, COVER)
+}
+
+fn within(path: &Path2, p: P2, reach: f64) -> bool {
     let segment = |a: P2, b: P2| {
         let size = a.to(b).max(1e-12);
         let t = (P2::new(p.x - a.x, p.y - a.y).dot(a.way(b)) / size).clamp(0.0, 1.0);
-        a.mix(b, t).to(p) < COVER
+        a.mix(b, t).to(p) < reach
     };
     match path {
         Path2::Line(a, b) => segment(*a, *b),
@@ -276,8 +282,8 @@ pub(crate) fn near(path: &Path2, p: P2) -> bool {
         } => {
             let angle = (p.y - center.y).atan2(p.x - center.x);
             let start = if *sweep < 0.0 { from + sweep } else { *from };
-            let slack = COVER / radius.max(1e-9);
-            (center.to(p) - radius).abs() < COVER
+            let slack = reach / radius.max(1e-9);
+            (center.to(p) - radius).abs() < reach
                 && (angle - start + slack).rem_euclid(TAU) <= sweep.abs() + 2.0 * slack
         }
         Path2::Poly(points) => points.windows(2).any(|pair| match *pair {
@@ -354,13 +360,13 @@ pub(crate) fn merge(strokes: &[Stroke]) -> Vec<Stroke> {
     let mut kept_boxes: Vec<(Stroke, Option<Box2>)> = out
         .into_iter()
         .map(|stroke| {
-            let b = path_bounds(&stroke.path, COVER);
+            let b = path_bounds(&stroke.path, TWIN);
             (stroke, b)
         })
         .collect();
     for stroke in polys {
         if stroke.path.length() > NEAR && !covered(&stroke.path, &kept_boxes, stroke.ink) {
-            let b = path_bounds(&stroke.path, COVER);
+            let b = path_bounds(&stroke.path, TWIN);
             kept_boxes.push((stroke.clone(), b));
         }
     }

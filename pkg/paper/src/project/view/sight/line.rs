@@ -1,4 +1,4 @@
-use std::f64::consts::FRAC_PI_2;
+use std::f64::consts::{FRAC_PI_2, TAU};
 
 use arc_kernel::solid::{Body, Box3, Curve, FeatureKind, Leaf, Shape, V3, seams};
 
@@ -24,6 +24,7 @@ pub(crate) struct Line {
     pub(crate) kind: Kind,
     pub(crate) owners: [Option<usize>; 2],
     pub(crate) tails: Vec<(V3, V3)>,
+    pub(crate) caps: Vec<Stub>,
 }
 
 impl Line {
@@ -41,7 +42,7 @@ impl Line {
     }
 
     pub(crate) fn ends_before(&self, p: V3) -> bool {
-        self.tails.iter().any(|(a, b)| {
+        self.caps.iter().any(|cap| cap.on(p)) || self.tails.iter().any(|(a, b)| {
             let (way, size) = ((*b - *a).unit(), (*b - *a).size());
             let along = (p - *a).dot(way).clamp(0.0, size);
             (p - *a - way * along).size() < ON
@@ -130,11 +131,17 @@ pub(crate) fn curves(
     let stubs = stubs(body, toward);
     if !stubs.is_empty() {
         let mut rest = out.split_off(side_count);
-        let stays = |line: &Line| line.outline || !stubs.iter().any(|stub| stub.holds(line));
+        let gone = |line: &Line, stub: &Stub| (stub.cap || !line.outline) && stub.holds(line);
+        let stays = |line: &Line| !stubs.iter().any(|stub| gone(line, stub));
         out.retain(stays);
         rest.retain(stays);
         side_count = out.len();
         out.append(&mut rest);
+        for line in out.iter_mut().filter(|line| !line.outline) {
+            let area = line.curve.bounds();
+            let near = |stub: &&Stub| stub.cap && area.is_some_and(|area| area.meets(&stub.area, NEAR));
+            line.caps = stubs.iter().filter(near).copied().collect();
+        }
     }
     let ends: Vec<(&Leaf, &Leaf)> = body
         .leaves
@@ -168,7 +175,9 @@ fn fades(line: &Line, leaf: &Leaf, shell: &Leaf) -> bool {
         && spots.iter().any(|p| high(*p) > NEAR)
 }
 
-struct Stub {
+#[derive(Clone, Copy)]
+pub(crate) struct Stub {
+    cap: bool,
     area: Box3,
     at: V3,
     way: V3,
@@ -180,6 +189,10 @@ impl Stub {
             let p = line.curve.at(*t);
             (p - self.at).dot(self.way).abs() < NEAR && self.area.holds(p, NEAR)
         })
+    }
+
+    fn on(&self, p: V3) -> bool {
+        (p - self.at).dot(self.way).abs() < ON && self.area.holds(p, NEAR)
     }
 }
 
@@ -205,13 +218,52 @@ fn stubs(body: &Body, toward: V3) -> Vec<Stub> {
         .into_iter()
         .filter(|(at, way)| body.contains(*at + *way * STEP - off * STEP + on * (8.0 * STEP)))
         .map(|(at, way)| Stub {
+            cap: false,
             area: leaf.bounds,
             at,
             way,
         })
         .collect()
     });
-    ends.collect()
+    let ended = body.leaves.iter().filter(|leaf| leaf.cut && leaf.kind == FeatureKind::Fillet);
+    ends.chain(ended.flat_map(|leaf| tips(body, leaf))).collect()
+}
+
+fn tips(body: &Body, leaf: &Leaf) -> Vec<Stub> {
+    let (outline, ends) = match &leaf.shape {
+        Shape::Extrude { outline, length } => (outline, [(0.0, -1.0), (*length, 1.0)]),
+        Shape::Turn { outline, sweep } if *sweep < TAU - 1e-6 => (outline, [(0.0, -1.0), (*sweep, 1.0)]),
+        Shape::Turn { .. } => return Vec::new(),
+    };
+    let Some(round) = outline.edges().find_map(|edge| edge.round()) else {
+        return Vec::new();
+    };
+    let (x, y) = round.center;
+    let far = |p: &(f64, f64)| (p.0 - x).hypot(p.1 - y);
+    let corners = outline.vertices.iter().map(|corner| (corner.x, corner.y));
+    let Some(corner) = corners.max_by(|a, b| far(a).total_cmp(&far(b))) else {
+        return Vec::new();
+    };
+    let (dx, dy) = ((corner.0 - x) / far(&corner), (corner.1 - y) / far(&corner));
+    let past = |r: f64| (dx.mul_add(r, x), dy.mul_add(r, y));
+    let spots = [far(&corner) + 2.0 * STEP, f64::midpoint(far(&corner), round.radius)].map(past);
+    let (axis, side) = (leaf.pose.x, leaf.pose.y);
+    let up = axis.cross(side);
+    let made = ends.map(|(by, sign)| match leaf.shape {
+        Shape::Extrude { .. } => {
+            let at = leaf.pose.at + axis * by;
+            (at, axis * sign, spots.map(|spot| at + side * spot.0 + up * spot.1))
+        }
+        Shape::Turn { .. } => {
+            let (sin, cos) = f64::sin_cos(by);
+            let out = side * cos + up * sin;
+            let spots = spots.map(|spot| leaf.pose.at + axis * spot.0 + out * spot.1);
+            (leaf.pose.at, axis.cross(out) * sign, spots)
+        }
+    });
+    let free = |(_, way, spots): &(V3, V3, [V3; 2])| spots.iter().any(|spot| !body.contains(*spot + *way * STEP));
+    let found = made.into_iter().filter(free);
+    found.map(|(at, way, _)| Stub { cap: true, area: leaf.bounds, at, way }).collect()
 }
 
 fn soft(leaf: &Leaf) -> bool {
@@ -296,6 +348,7 @@ fn runout(leaf: &Leaf, shell: &Leaf, toward: V3) -> Vec<Line> {
             kind: Kind::Runout,
             owners: [None; 2],
             tails: Vec::new(),
+            caps: Vec::new(),
         })
         .collect()
 }
@@ -315,6 +368,7 @@ fn sides(leaf: &Leaf, toward: V3) -> Vec<Line> {
         kind: Kind::Plain,
         owners: [None; 2],
         tails: Vec::new(),
+        caps: Vec::new(),
     }));
     out.retain(|line| line.curve.length() > NEAR);
     out
@@ -327,6 +381,7 @@ const fn edge(curve: Curve) -> Line {
         kind: Kind::Plain,
         owners: [None; 2],
         tails: Vec::new(),
+        caps: Vec::new(),
     }
 }
 

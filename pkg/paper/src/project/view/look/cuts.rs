@@ -108,6 +108,7 @@ pub(crate) struct Shot<'a> {
     pub(crate) hexes: &'a [Hex],
     pub(crate) rollings: &'a [Rolling],
     pub(crate) upper: bool,
+    pub(crate) sliced: bool,
     pub(crate) camera: Camera,
     pub(crate) hidden: bool,
     pub(crate) bores: bool,
@@ -116,7 +117,7 @@ pub(crate) struct Shot<'a> {
 impl Shot<'_> {
     pub(crate) fn take(&self, plane: Option<Plane>) -> Made {
         let hidden = self.hidden && plane.is_none();
-        let bores = self.bores && plane.is_none();
+        let bores = self.bores && (plane.is_none() || self.sliced);
         let Self { bodies, hexes, camera, .. } = *self;
         let mut keep = kept(bodies, self.keep, plane);
         for (flag, exc) in keep.iter_mut().zip(self.excluded) {

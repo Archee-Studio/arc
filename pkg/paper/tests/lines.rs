@@ -30,3 +30,21 @@ fn an_axis_stands_over_its_own_part_and_not_over_the_whole_view() -> Result<(), 
     assert!(chains.iter().all(|line| long(line) < 60.0), "{chains:?}");
     Ok(())
 }
+
+#[test]
+fn a_named_wall_is_dashed_all_round_under_its_flange_in_the_cut_from_above() -> Result<(), String> {
+    let dashes = lines("casing.arcl", "h")?;
+    let size = |line: &Line| (line[0] - line[2]).hypot(line[1] - line[3]).round();
+    let count = |want: f64| dashes.iter().filter(|line| (size(line) - want).abs() < 0.5).count();
+    assert_eq!((dashes.len(), count(80.0), count(92.0)), (4, 2, 2), "{dashes:?}");
+    Ok(())
+}
+
+#[test]
+fn a_round_that_ends_at_a_corner_draws_no_line_across_its_end() -> Result<(), String> {
+    let edges = lines("casing.arcl", "o")?;
+    let short = |line: &&Line| line[0] < 260.0 && (line[0] - line[2]).abs() < 0.1 && (line[1] - line[3]).abs() < 7.0;
+    let across: Vec<&Line> = edges.iter().filter(short).collect();
+    assert!(across.is_empty(), "{across:?}");
+    Ok(())
+}

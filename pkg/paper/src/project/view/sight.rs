@@ -3,6 +3,7 @@ mod line;
 mod middle;
 mod mouth;
 pub(crate) mod poly;
+mod rim;
 mod ring;
 
 use std::sync::Arc;
@@ -397,6 +398,7 @@ fn draw(
         kind: line.kind,
         owners: line.owners,
         tails: line.tails.clone(),
+        caps: line.caps.clone(),
     };
     let uncut = scene.plane.is_none();
     for (from, to, state) in eye.runs(&line) {
@@ -566,7 +568,8 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
                 let round = leaf.cut && matches!(leaf.shape, Shape::Turn { .. });
                 (scene.rooms.is_empty() && round) || in_room
             });
-            let kind = match (tooth, bore) {
+            let edge = own.filter(|leaf| in_room && !leaf.cut);
+            let kind = match (tooth, bore && edge.is_none()) {
                 (true, _) => Kind::Tooth,
                 (false, true) => Kind::Bore,
                 (false, false) => Kind::Plain,
@@ -582,6 +585,13 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
             let whole = if in_room { side_count } else { found.len() };
             for line in found.iter_mut().take(whole).filter(|line| line.kind != Kind::Runout) {
                 line.kind = kind;
+            }
+            let named = body.leaves.iter().filter(|leaf| !leaf.cut && listed(scene.rooms, &leaf.path));
+            for leaf in named {
+                let plain = found.iter_mut().filter(|line| line.kind == Kind::Plain);
+                for line in plain.filter(|line| rim::rim((body, leaf), &line.curve, scene.camera.toward)) {
+                    line.kind = Kind::Bore;
+                }
             }
             found
         },
@@ -643,6 +653,7 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
                         kind: Kind::Fine,
                         owners: [None; 2],
                         tails: Vec::new(),
+                        caps: Vec::new(),
                     })
                     .collect();
                 for (_, found) in share(&lines, |line| draw(scene, &shade, *job, line, &teeth)) {
