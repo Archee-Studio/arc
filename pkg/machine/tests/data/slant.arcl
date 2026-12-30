@@ -1,0 +1,29 @@
+use std.mcad.shape.{block, cylinder, extrude, tube}
+
+pub part Stick(thread_d: Length = 12 mm) {
+    rod = cylinder(d: thread_d, length: 40 mm, view: "top")
+    collar = cylinder(d: 18 mm, length: 4 mm, view: "top")
+    join collar on rod.end {
+        centred = true
+    }
+}
+
+pub part Washer() {
+    body = tube(d: 18 mm, bore: 12 mm, length: 2 mm, view: "top")
+}
+
+pub part Slant() {
+    wall = extrude(view: "front", length: 60 mm, outline: [[0 mm, 0 mm], [80 mm, 0 mm], [80 mm, 40 mm], [40 mm, 80 mm], [0 mm, 80 mm]])
+    bore = cut(cylinder(d: 12 mm, length: 50 mm))
+    join bore in wall.side3 {
+        centred = true
+    }
+    washer = Washer()
+    join washer.body on wall.side3 {
+        centred = true
+    }
+    stick = Stick()
+    join stick.collar on washer.body.end {
+        centred = true
+    }
+}

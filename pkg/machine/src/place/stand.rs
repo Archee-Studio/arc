@@ -160,47 +160,49 @@ impl Placer<'_> {
     }
 
     fn told(&self, join: &Join, things: &Things) -> Found<bool> {
-        let chain = join_chain(join);
         let has_host = join_host(join).is_some();
-        let mut first_view: Option<(String, Way)> = None;
-        let mut unviewed = false;
-        for path in &chain {
+        for path in &join_chain(join) {
             let child = path.first().map_or("", String::as_str);
-            let Some((_, thing)) = things.position(child).and_then(|index| things.get(index))
-            else {
-                continue;
-            };
-            let Some(way) = self.view(*thing)? else {
-                unviewed = true;
-                continue;
-            };
-            if has_host {
+            let thing = things.position(child).and_then(|index| things.get(index));
+            if let Some((_, thing)) = thing
+                && has_host
+                && self.view(*thing)?.is_some()
+            {
                 return Ok(true);
             }
-            if let Some((ref prev_child, prev_way)) = first_view {
-                if way != prev_way {
-                    return Err(Wrong::new(
-                        format!(
-                            "`{prev_child}` has `view = \"{}\"`, but `{child}` has `view = \"{}\"`, so they cannot be stacked",
-                            prev_way.name(),
-                            way.name()
-                        ),
-                        format!(
-                            "give every stacked solid the same `view`, or say where it goes: `join {child} on OTHER.top {{ centred = true }}`"
-                        ),
-                    ));
-                }
-            } else {
-                first_view = Some((child.to_owned(), way));
-            }
-        }
-        if let (Some((child, _)), true) = (first_view, unviewed) {
-            return Err(Wrong::new(
-                format!("`{child}` says how it stands with `view`, so it cannot be stacked"),
-                format!("say where it goes: `join {child} on OTHER.top {{ centred = true }}`"),
-            ));
         }
         Ok(false)
+    }
+
+    fn row_way(&self, placed: &Placed, first: usize) -> Found<Option<Way>> {
+        let rows = placed.rows.iter().filter(|row| row.contains(&first));
+        for child in std::iter::once(first).chain(rows.flatten().copied()) {
+            if let Some(child) = placed.children.get(child)
+                && let Some(way) = self.view(child.id)?
+            {
+                return Ok(Some(way));
+            }
+        }
+        Ok(None)
+    }
+
+    pub(super) fn looks(&self, placed: &Placed) -> Found<()> {
+        for child in placed.rows.iter().flatten().filter_map(|index| placed.children.get(*index)) {
+            let (Some(way), Some(pose)) = (self.view(child.id)?, child.poses.first()) else {
+                continue;
+            };
+            if pose.x.dot(way.out()) < 1.0 - 1e-6 {
+                let has = Way::facing(pose.x).map_or_else(
+                    || "lean".to_owned(),
+                    |other| format!("run to the {}", other.name()),
+                );
+                return Err(Wrong::new(
+                    format!("`{}` has `view = \"{}\"`, but the things it is in a row with {has}", child.name, way.name()),
+                    "give the first of the row this `view` and leave it out in the others",
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn sources(&self, id: usize, value: &Value, things: &Things) -> Found<Vec<Base>> {
@@ -371,8 +373,9 @@ impl Placer<'_> {
         let Some(first) = (0..placed.children.len()).find(open) else {
             return Ok(placed.children.is_empty());
         };
+        let way = self.row_way(placed, first)?;
         if let Some(child) = placed.children.get_mut(first) {
-            let way = self.view(child.id)?.unwrap_or(Way::Right);
+            let way = way.unwrap_or(Way::Right);
             child.poses = vec![way.pose()];
         }
         Ok(true)

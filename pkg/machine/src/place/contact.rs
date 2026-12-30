@@ -145,13 +145,12 @@ impl Solve<'_, '_> {
             (None, Some(away)) if !stays => away,
             _ => Way::Right,
         };
-        if !self.frame.straight && (view.is_some() || stays) {
-            return Err(Wrong::new(
-                format!("`{}` stands straight, but the face slopes", self.stand.name),
-                "leave `view` out, so that its length runs away from the face; a block becomes an extrude",
-            ));
-        }
-        let turn = way.pose().then(&super::orient::of(&self.stand.fields));
+        let own = super::orient::of(&self.stand.fields);
+        let turn = if !self.frame.straight && (view.is_some() || stays) {
+            self.frame.tipped(&way.pose()).then(&own)
+        } else {
+            way.pose().then(&own)
+        };
         let Some(mass) = placer.mass(spot.id, &turn)? else {
             return Err(Wrong::new(
                 format!("`{}` has no solid geometry", self.stand.name),

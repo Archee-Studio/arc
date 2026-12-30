@@ -63,6 +63,14 @@ impl Placer<'_> {
                 shifts: Vec::new(),
             });
         }
+        let mut views = Vec::with_capacity(spots.len());
+        for spot in &spots {
+            let thing = things.get(spot.child).map_or(spot.id, |(_, thing)| *thing);
+            views.push(self.view(thing)?);
+        }
+        if views.iter().any(|view| Some(view) != views.first()) {
+            placed.rows.push(spots.iter().map(|spot| spot.child).collect());
+        }
         for pair in spots.windows(2) {
             placed.cove(&fields, pair);
         }

@@ -355,3 +355,23 @@ fn what_lies_wholly_inside_the_metal_is_told() -> Result<(), String> {
     assert!(thin.contains("`slot.collar` adds nothing: it lies inside the metal of `slot`"), "{thin}");
     Ok(())
 }
+
+#[test]
+fn a_part_with_a_view_stands_on_a_slanted_face_and_leads_a_row() -> Result<(), String> {
+    let slant = made("slant.arcl", ("", ""))?;
+    let wall = slant.bodies.iter().find(|body| body.path == "slant");
+    let span = wall.and_then(arc_kernel::solid::Body::bounds).ok_or("no wall")?;
+    let spot = |far: f64| {
+        let at = 60.0 + far / 2.0_f64.sqrt();
+        (span.low.x + at, f64::midpoint(span.low.y, span.high.y), span.low.z + at)
+    };
+    assert!(filled(&slant, "slant.stick", spot(4.0)), "{:?}", spot(4.0));
+    assert!(filled(&slant, "slant.stick", spot(-30.0)));
+    assert!(!filled(&slant, "slant.stick", spot(6.5)));
+    let row = made("row.arcl", ("", ""))?;
+    let span = row.bodies.first().and_then(arc_kernel::solid::Body::bounds).ok_or("no row")?;
+    assert!((span.high.y - span.low.y - 60.0).abs() < 1e-6, "{span:?}");
+    let turned = made("row.arcl", ("join end, seal, front", "join seal, end, front")).err();
+    assert_eq!(turned, None);
+    Ok(())
+}

@@ -62,6 +62,20 @@ impl Frame {
         }
     }
 
+    pub(super) fn tipped(&self, level: &Pose) -> Pose {
+        let out = self.back.x;
+        let up = [Way::Top, Way::Bottom, Way::Right, Way::Left, Way::Back, Way::Front]
+            .into_iter()
+            .map(Way::out)
+            .fold(V3::Z, |best, way| if way.dot(out) > best.dot(out) + 1e-9 { way } else { best });
+        let about = up.cross(out);
+        let (sin, cos) = (about.size(), up.dot(out));
+        let about = about.unit();
+        let lean = |way: V3| way * cos + about.cross(way) * sin + about * (about.dot(way) * (1.0 - cos));
+        let tilted = Pose::new(V3::default(), lean(level.x), lean(level.y));
+        self.back.inverse().then(&tilted)
+    }
+
     pub(super) fn find(&self, way: Way) -> Option<(usize, bool)> {
         self.sides
             .iter()

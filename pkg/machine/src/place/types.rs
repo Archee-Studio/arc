@@ -71,6 +71,7 @@ pub(super) struct Placed {
     pub(super) gone: HashSet<String>,
     pub(super) stands: Vec<Stand>,
     pub(super) meshes: Vec<Mesh>,
+    pub(super) rows: Vec<Vec<usize>>,
     pub(super) coves: Vec<Cove>,
     pub(super) said: Vec<(usize, usize)>,
     pub(super) plain: Vec<usize>,

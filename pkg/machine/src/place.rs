@@ -268,6 +268,7 @@ impl<'a> Placer<'a> {
         placed.gone = gone;
         Self::paired(&placed, &mut links)?;
         self.settle(&mut placed, links)?;
+        self.looks(&placed)?;
         Self::run_together(&placed)?;
         placed.positions.clone_from(&things.positions);
         let before = placed.clone();
