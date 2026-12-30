@@ -272,6 +272,7 @@ fn kept(center: Center, held: &dyn Fn(P2) -> bool) -> Option<Center> {
         }
         Center::Cross(at, arms) => held(at).then_some(Center::Cross(at, arms)),
         Center::Radial(at, hub, arm) => held(at).then_some(Center::Radial(at, hub, arm)),
+        Center::Bolt(at, hub, arm) => held(at).then_some(Center::Bolt(at, hub, arm)),
         other => Some(other),
     }
 }

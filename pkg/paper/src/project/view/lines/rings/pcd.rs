@@ -13,7 +13,6 @@ const PCD_TOL: f64 = 0.05;
 const PCD_MIN_R: f64 = 2.0;
 const MIN_RING_COUNT: usize = 3;
 const RECT_GAP_RATIO: f64 = 1.03;
-const ARC_REACH: f64 = 2.4;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FeatureRole {
@@ -301,18 +300,8 @@ fn detect_tier(
         }
         let hub = ctx.camera.flat(origin + u * c2.x + v * c2.y);
         if ctx.arcs {
-            let reach = group.outer_r * ARC_REACH;
-            let half = (reach / pcd_r).min(FRAC_PI_2);
             for p in visible {
-                let at = ctx.camera.flat(p);
-                let mid = (at.y - hub.y).atan2(at.x - hub.x);
-                out.push(Center::Path(Path2::Arc {
-                    center: hub,
-                    radius: pcd_r,
-                    from: mid - half,
-                    sweep: 2.0 * half,
-                }));
-                out.push(Center::Radial(at, hub, reach));
+                out.push(Center::Bolt(ctx.camera.flat(p), hub, group.outer_r));
             }
         } else {
             emit_ring(ctx, seen, hub, pcd_r, &visible, out);

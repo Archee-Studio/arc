@@ -181,7 +181,7 @@ fn center(fold: &Fold, center: &mut Center) {
             *path = path.moved(1.0, 0.0, P2::new(fold.x(p.x) - p.x, 0.0));
         }
         Center::Cross(at, _) | Center::Ring { at, .. } | Center::Look { at, .. } => *at = flat(*at),
-        Center::Radial(at, hub, _) => (*at, *hub) = (flat(*at), flat(*hub)),
+        Center::Radial(at, hub, _) | Center::Bolt(at, hub, _) => (*at, *hub) = (flat(*at), flat(*hub)),
         Center::Trace { at, reach, .. } => (*at, *reach) = (fold.point(*at), fold.area(reach)),
         Center::Steps { stops, .. } => {
             for stop in stops {

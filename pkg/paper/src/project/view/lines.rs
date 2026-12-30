@@ -40,6 +40,8 @@ const ROOM: f64 = 1.4;
 const DISC: f64 = 0.25;
 const SCREW: f64 = 12.0;
 const WHOLE: f64 = 20.0;
+const HEAD: f64 = 1.65;
+const HEAD_PASS: f64 = 2.0;
 const CUT_GAP: f64 = 2.0;
 const BAND: f64 = 0.004;
 const CUT_LONG: f64 = 6.0;
@@ -61,6 +63,7 @@ pub(crate) enum Center {
     Thin(P2, P2),
     Cross(P2, [f64; 4]),
     Radial(P2, P2, f64),
+    Bolt(P2, P2, f64),
     Trace {
         at: V3,
         look: V3,
@@ -392,7 +395,7 @@ impl Center {
 
     pub(crate) fn among(&self, frame: &Frame, spots: &[P2]) -> bool {
         let at = match self {
-            Self::Cross(at, _) | Self::Radial(at, _, _) | Self::Ring { at, .. } => *at,
+            Self::Cross(at, _) | Self::Radial(at, _, _) | Self::Bolt(at, _, _) | Self::Ring { at, .. } => *at,
             Self::Thin(a, b) => a.mix(*b, 0.5),
             Self::Path(Path2::Arc { center, .. }) => *center,
             Self::Path(path) => path.at(0.5),
@@ -449,6 +452,32 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                         b: p.along(way, *r),
                         ends: (End::Mark, End::Mark),
                     });
+                }
+            }
+            Center::Bolt(p, hub, r) => {
+                let radial = if hub.to(*p) < 1e-6 {
+                    P2::new(1.0, 0.0)
+                } else {
+                    hub.way(*p)
+                };
+                let reach = HEAD * r + HEAD_PASS / frame.scale.max(1e-9);
+                let ring = hub.to(*p);
+                items.push(Item::Stroke(Stroke {
+                    ink: Ink::Thin,
+                    path: frame.path(&Path2::Line(p.along(radial, -reach), p.along(radial, reach))),
+                }));
+                if ring > 1e-6 {
+                    let half = (reach / ring).min(std::f64::consts::FRAC_PI_2);
+                    let mid = (p.y - hub.y).atan2(p.x - hub.x);
+                    items.push(Item::Stroke(Stroke {
+                        ink: Ink::Center,
+                        path: frame.path(&Path2::Arc {
+                            center: *hub,
+                            radius: ring,
+                            from: mid - half,
+                            sweep: 2.0 * half,
+                        }),
+                    }));
                 }
             }
             Center::Cross(p, r) => {

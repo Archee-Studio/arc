@@ -273,6 +273,7 @@ pub(crate) fn partial(root: &Node, bodies: &[Body], views: &mut Vec<View>) -> Ve
                         let cap = (wanted.r - at.to(center)).max(2.0) * 0.92;
                         Center::Radial(at, hub, arm.min(cap))
                     }),
+                    Center::Bolt(at, hub, arm) => inside(at).then_some(Center::Bolt(at, hub, arm)),
                     other => Some(other),
                 })
                 .collect();
