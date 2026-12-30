@@ -211,8 +211,9 @@ impl Site<'_> {
         let ends = [(run.from, -way), (run.to, way)];
         rim.edge.round().is_none()
             && ends.into_iter().any(|(s, way)| {
-                let p = rim.at(s) + way * PEEK + rim.out(s) * PEEK - rim.up() * PEEK;
-                self.rest.contains(p) && !self.host.contains(p)
+                let p = rim.at(s) + (way + rim.out(s)) * PEEK;
+                let (low, high) = (p - rim.up() * PEEK, p + rim.up() * PEEK);
+                self.rest.contains(low) && !self.host.contains(low) && !self.rest.contains(high)
             })
     }
 
