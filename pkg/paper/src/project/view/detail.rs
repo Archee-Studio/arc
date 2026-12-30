@@ -7,7 +7,7 @@ pub(crate) use crate::project::view::detail::clip::clipped;
 use crate::project::view::detail::clip::{
     Boundary, boundary, circle_stroke, clip_partial, clip_strokes, in_edge,
 };
-pub(crate) use crate::project::view::detail::clip::{face, flowing, round, sifted};
+pub(crate) use crate::project::view::detail::clip::{face, round, sifted};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2};
 use crate::layout::sheet::View;

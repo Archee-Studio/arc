@@ -120,19 +120,6 @@ impl Piece {
         self
     }
 
-    pub(crate) fn with_exclude(
-        plane: Option<Plane>,
-        ring: Vec<P2>,
-        slack: f64,
-        camera: Camera,
-        exclude: Vec<String>,
-    ) -> Self {
-        Self {
-            exclude,
-            ..Self::plain(plane, ring, slack, camera)
-        }
-    }
-
     pub(crate) fn with_corners(
         plane: Option<Plane>,
         ring: Vec<P2>,

@@ -51,7 +51,7 @@ pub part Detail(of: Text, view: Text, r: Length, scale: Ratio = 1, boundary: Tex
 }
 
 /// A part cut open on one view.
-pub part Open(of: Text = "", mode: Text = "", view: Text = "", half: Text = "", span: Ratio = 0.5, pad: Length = 2 mm, at: Length = 0 mm, r: Length = 0 mm, margin: Length = 0 mm, slice: List<Text> = [], outline: List<List<Length>> = [], exclude: List<Text> = []) {
+pub part Open(of: Text = "", mode: Text = "", view: Text = "", at: Length = 0 mm, margin: Length = 0 mm, slice: List<Text> = [], exclude: List<Text> = []) {
 }
 
 /// The liquid or gas in the empty space of the part that names it, up to its highest level.
