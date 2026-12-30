@@ -37,6 +37,7 @@ pub(crate) struct Rolling {
     ends: (f64, f64),
     radii: (f64, f64),
     kind: Kind,
+    cage: Option<(f64, f64)>,
 }
 
 fn read_angle(node: &Node) -> Option<f64> {
@@ -178,6 +179,7 @@ fn read_one(node: &Node) -> Option<Rolling> {
         ends: bounds.ends,
         radii: bounds.radii,
         kind,
+        cage: None,
     })
 }
 
@@ -216,25 +218,41 @@ impl Rolling {
     }
 }
 
-fn walk(node: &Node, poses: &[Pose], out: &mut Vec<Rolling>) {
+fn cage(node: &Node) -> Option<(f64, f64)> {
+    let role = |child: &&Node| {
+        ["ring", "rolling"]
+            .iter()
+            .all(|word| child.hint("cad", word).is_none())
+    };
+    let around = node.nodes.iter().filter(role).find_map(turn_bounds)?;
+    Some(around.radii)
+}
+
+fn walk(node: &Node, poses: &[Pose], held: Option<(f64, f64)>, out: &mut Vec<Rolling>) {
     if let Some(roll) = read_one(node) {
         out.extend(poses.iter().map(|pose| Rolling {
             pose: pose.then(&roll.pose),
+            cage: held.filter(|held| roll.radii.0 < held.0 && held.1 < roll.radii.1),
             ..roll.clone()
         }));
     }
+    let rolls = node
+        .nodes
+        .iter()
+        .any(|child| child.hint("cad", "rolling").is_some());
+    let held = rolls.then(|| cage(node)).flatten();
     for child in &node.nodes {
         let placed: Vec<Pose> = poses
             .iter()
             .flat_map(|pose| child.poses.iter().map(|inner| pose.then(inner)))
             .collect();
-        walk(child, &placed, out);
+        walk(child, &placed, held, out);
     }
 }
 
 pub(crate) fn read(root: &Node) -> Vec<Rolling> {
     let mut out = Vec::new();
-    walk(root, &[Pose::default()], &mut out);
+    walk(root, &[Pose::default()], None, &mut out);
     out
 }
 
@@ -286,6 +304,23 @@ impl Sight<'_> {
                     sweep: TAU,
                 },
             });
+        }
+        let step = TAU / f64::from(BALLS);
+        for radius in roll.cage.into_iter().flat_map(|(low, high)| [low, high]) {
+            let near = radius.mul_add(radius, r_mid.mul_add(r_mid, -(ball * ball)))
+                / (2.0 * radius * r_mid);
+            let behind = near.clamp(-1.0, 1.0).acos();
+            for k in 0..BALLS {
+                out.push(Stroke {
+                    ink: Ink::Outline,
+                    path: Path2::Arc {
+                        center: middle,
+                        radius,
+                        from: step.mul_add(f64::from(k), FRAC_PI_2 + behind),
+                        sweep: 2.0f64.mul_add(-behind, step),
+                    },
+                });
+            }
         }
     }
 

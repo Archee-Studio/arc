@@ -53,7 +53,7 @@ pub fn trb_number(c: TaperedRollerCode) -> Text { match c {
     .T30310 => "30310"
 } }
 
-/// The inner ring of a deep groove ball bearing, cut along its axis.
+/// The inner ring of a ball bearing, cut along its axis; its shoulders are equal on both sides of the ball.
 pub fn ball_inner(d: Length, outside: Length, width: Length, corner: Length) -> Outline {
     let wall = (outside - d) / 2
     let low = d / 2
@@ -66,7 +66,7 @@ pub fn ball_inner(d: Length, outside: Length, width: Length, corner: Length) -> 
     [[0 mm, low, r], [width, low, r], [width, mid - step, r / 2], [b + half, mid - step], [b, mid - ball * ball / step, ball], [b - half, mid - step], [0 mm, mid - step, r / 2]]
 }
 
-/// The outer ring of a deep groove ball bearing, cut along its axis.
+/// The outer ring of a ball bearing, cut along its axis; its shoulders are equal on both sides of the ball.
 pub fn ball_outer(d: Length, outside: Length, width: Length, corner: Length) -> Outline {
     let wall = (outside - d) / 2
     let high = outside / 2
@@ -86,6 +86,16 @@ pub fn ball_circle(d: Length, outside: Length) -> Outline {
     [[0 mm, mid - ball, ball], [2 * ball, mid - ball, ball], [2 * ball, mid + ball, ball], [0 mm, mid + ball, ball]]
 }
 
+/// Half the width of the cage of a ball bearing; as a ring it is as high as it is wide and lies between the balls.
+pub fn cage_half(d: Length, outside: Length) -> Length { (outside - d) / 10 }
+
+/// The cage that holds the balls apart, cut along its axis.
+pub fn ball_cage(d: Length, outside: Length) -> Outline {
+    let half = cage_half(d, outside)
+    let mid = (d + outside) / 4
+    [[0 mm, mid - half], [2 * half, mid - half], [2 * half, mid + half], [0 mm, mid + half]]
+}
+
 /// A deep groove ball bearing of any size.
 pub part ball_bearing(d: Length, outside: Length, width: Length, corner: Length = 1.5 mm, title: Text = "Ball bearing", number: Text = "") require outside > d && d > 0 mm && width > 0.33 * (outside - d), "a ball bearing is wider than its balls" {
     about = "a deep groove ball bearing by its bore, outside diameter and width"
@@ -96,9 +106,13 @@ pub part ball_bearing(d: Length, outside: Length, width: Length, corner: Length 
     inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: ball_inner(d, outside, width, corner))
     outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: ball_outer(d, outside, width, corner))
     balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball" }, outline: ball_circle(d, outside))
+    cage = revolve(cad: Cad { hatch: false, dims: false }, outline: ball_cage(d, outside))
     join outer on inner
     join balls on inner {
         at = width / 2 - 0.1625 * (outside - d)
+    }
+    join cage on inner {
+        at = width / 2 - cage_half(d, outside)
     }
 }
 
@@ -203,9 +217,13 @@ pub part bearing(size: DeepGrooveCode, corner: Length = 1.5 mm) {
     inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: ball_inner(table.d, table.outside, table.width, corner))
     outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: ball_outer(table.d, table.outside, table.width, corner))
     balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball" }, outline: ball_circle(table.d, table.outside))
+    cage = revolve(cad: Cad { hatch: false, dims: false }, outline: ball_cage(table.d, table.outside))
     join outer on inner
     join balls on inner {
         at = table.width / 2 - 0.1625 * (table.outside - table.d)
+    }
+    join cage on inner {
+        at = table.width / 2 - cage_half(table.d, table.outside)
     }
 }
 
@@ -241,9 +259,13 @@ pub part angular_bearing(size: AngularContactCode, corner: Length = 1.5 mm) {
     inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: [[0 mm, low, r_s], [w, low, r_s], [w, mid - ball, r_mid], [b - tip, mid - ball, ball], [b - side, low + ring], [0 mm, low + ring, r_in]])
     outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: [[0 mm, mid + ball, r_mid], [b + tip, mid + ball, ball], [b + side, high - ring], [w, high - ring, r_in], [w, high, r_s], [0 mm, high, r_s]])
     balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball", slope: 25 deg }, outline: [[b - ball, mid - ball, ball], [b + ball, mid - ball, ball], [b + ball, mid + ball, ball], [b - ball, mid + ball, ball]])
+    cage = revolve(cad: Cad { hatch: false, dims: false }, outline: ball_cage(table.d, table.outside))
     join outer on inner
     join balls on inner {
         at = b - ball
+    }
+    join cage on inner {
+        at = b - cage_half(table.d, table.outside)
     }
 }
 
