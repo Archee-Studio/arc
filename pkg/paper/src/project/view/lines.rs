@@ -4,6 +4,7 @@ mod gaps;
 mod bolt;
 mod head;
 mod join;
+mod rib;
 mod rings;
 
 pub(crate) use crate::project::view::lines::clip::Clip;
@@ -239,8 +240,14 @@ pub(crate) fn centers_clipped(
                 };
                 let center = straight(camera, a, b, r);
                 let depth = camera.toward.dot(a).max(camera.toward.dot(b));
-                let arms =
-                    matches!(center, Center::Cross(..)).then(|| trimmed(body, camera, (a, b), r));
+                let arms = match center {
+                    Center::Cross(at, _) => {
+                        let arms = trimmed(body, camera, (a, b), r);
+                        let run = rib::reach(at, r, strokes);
+                        Some([0, 1, 2, 3].map(|i| if arms[i] > 0.0 { arms[i].max(run[i]) } else { 0.0 }))
+                    }
+                    _ => None,
+                };
                 clip.push(center, depth, arms, &mut out);
             } else if leaf.cut {
                 bores::push(body, leaf, camera, strokes, clip, &mut out);
