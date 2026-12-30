@@ -298,6 +298,7 @@ impl Tone {
                 tone::HatchKind::Metal
             };
             for (group_loops, group_gap) in tone::group_gaps(thick, gap, kind) {
+                let phase = edge_phase(&group_loops, turn, group_gap, phase);
                 out.push(Hatch {
                     loops: group_loops,
                     turn,
@@ -310,6 +311,28 @@ impl Tone {
         }
         out
     }
+}
+
+fn edge_phase(loops: &[Loop], turn: f64, gap: f64, phase: f64) -> f64 {
+    let (sin, cos) = turn.sin_cos();
+    let along = |p: crate::ink::flat::P2| -p.x * sin + p.y * cos;
+    let mut best: Option<(f64, f64)> = None;
+    for ring in loops {
+        let next = ring.iter().cycle().skip(1);
+        for ((a, bulge), (b, _)) in ring.iter().zip(next) {
+            let long = a.to(*b);
+            let flat = (b.x - a.x) * -sin + (b.y - a.y) * cos;
+            if *bulge != 0.0 || long < 3.0 * gap || flat.abs() > 1e-3 * long {
+                continue;
+            }
+            let off = (along(*a) - phase * gap).rem_euclid(gap);
+            let near = off.min(gap - off);
+            if near > 0.03 * gap && near < 0.3 * gap && best.is_none_or(|(_, len)| long > len) {
+                best = Some((off, long));
+            }
+        }
+    }
+    best.map_or(phase, |(off, _)| phase + off / gap)
 }
 
 fn non_empty_material(n: &Node) -> Option<&str> {
