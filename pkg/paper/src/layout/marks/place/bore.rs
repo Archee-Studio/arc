@@ -28,6 +28,7 @@ const THIN: f64 = 6.0;
 const LATER: f64 = 8.0;
 const OFF: f64 = 0.4;
 const PRESSED: f64 = 6.0;
+const STRANGE: f64 = 30.0;
 const SAMPLES: [f64; 11] = [
     -0.5, -0.45, -0.4, -0.35, -0.2, 0.0, 0.2, 0.35, 0.4, 0.45, 0.5,
 ];
@@ -266,7 +267,16 @@ impl Bore<'_> {
             .into_iter()
             .zip([dim.b, dim.a])
             .filter(|(tip, to)| cut.iter().any(|part| part.contains(tip.along(tip.way(*to), 1.0))));
-        let met = 0.5f64.mul_add(metal, met) + tight.fold(0.0, |sum, _| sum + PRESSED);
+        let home = self.dim(self.long / 2.0, false);
+        let strange = |(tip, to): &(P2, P2)| {
+            let seat = if tip.to(dim.a) < tip.to(dim.b) { home.a } else { home.b };
+            let way = tip.way(*to);
+            let held = cut.iter().find(|part| part.contains(tip.along(way, 1.0)));
+            let own = held.is_some_and(|part| part.contains(seat.along(way, 1.0)));
+            away && !own && self.label.contains('/')
+        };
+        let press = |pair: (P2, P2)| if strange(&pair) { STRANGE } else { PRESSED };
+        let met = 0.5f64.mul_add(metal, met) + tight.map(press).sum::<f64>();
         let field = Knockout::from_items(&[Item::Dim(dim.clone())]);
         let near = solid
             .rules
@@ -448,4 +458,39 @@ pub(crate) fn clear(items: &mut Vec<Item>, parts: &mut Vec<(Arc<str>, Path2)>) {
             None => vec![(name, path)],
         })
         .collect();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fit_beside_its_seat_does_not_stand_on_the_metal_of_another_part() {
+        let bore = Bore {
+            from: P2::new(0.0, 0.0),
+            way: P2::new(0.0, 1.0),
+            long: 8.0,
+            r: 40.0,
+            label: "⌀80 H7/d11",
+            value: 80.0,
+            kind: 1,
+            ring: false,
+            small: false,
+            past: None,
+            inner: 0.0,
+        };
+        let ring = |low: f64, high: f64, from: f64| {
+            let corners = [(low, from), (high, from), (high, 24.0), (low, 24.0)];
+            HatchRegion::from_loops(&[corners.map(|(x, y)| (P2::new(x, y), 0.0)).to_vec()])
+        };
+        let pair = |from: f64| -> Vec<HatchRegion> {
+            [ring(-40.0, -30.0, from), ring(30.0, 40.0, from)].into_iter().flatten().collect()
+        };
+        let (cut, same) = (pair(8.5), pair(0.0));
+        let page = Page::default();
+        let cost = |at: f64, cut: &[HatchRegion]| bore.cost(at, (&page, cut), (&page, &[])).0;
+        assert!(cost(16.0, &cut) > cost(16.0, &[]) + 2.0 * STRANGE);
+        assert!(cost(16.0, &same) < cost(16.0, &cut) - STRANGE);
+        assert!((cost(4.0, &cut) - cost(4.0, &[])).abs() < 1e-6);
+    }
 }
