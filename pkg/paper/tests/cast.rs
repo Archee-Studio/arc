@@ -31,3 +31,10 @@ fn no_line_is_drawn_where_two_cast_rounds_meet() -> Result<(), String> {
         Err(format!("{seams:?}"))
     }
 }
+
+#[test]
+fn a_casting_with_its_rounds_is_one_closed_solid() -> Result<(), String> {
+    let read = |file: &str| fs::read_to_string(format!("{DATA}{file}")).ok();
+    let model = model("rib.arcl", &read).map_err(|err| err.to_string())?;
+    model.skins().map(|_| ()).map_err(|err| err.to_string())
+}

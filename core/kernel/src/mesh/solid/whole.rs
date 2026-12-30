@@ -240,7 +240,9 @@ fn built(
             None => leaf.bounds,
             Some(bounds) => bounds.joined(&leaf.bounds),
         });
-        let next = shelf.close(leaf, detail).map_err(broken)?;
+        let next = shelf
+            .close(leaf, detail)
+            .map_err(|why| broken(format!("`{}`: {why}", leaf.path)))?;
         made = Some(match made {
             None => next,
             Some(held) => compute_boolean(&held, &next, OpType::Add).map_err(broken)?,

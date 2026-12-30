@@ -8,7 +8,7 @@ mod lean;
 
 use crate::model::{Piece, Round};
 use crate::value::{Quantity, Value};
-use arc_kernel::solid::{Body, FeatureKind, Leaf, Pose};
+use arc_kernel::solid::{Body, FeatureKind, Leaf, Pose, Shape};
 
 use super::Placer;
 use super::fields::Fields;
@@ -28,6 +28,7 @@ const LEAST: f64 = 0.1;
 const SKIN: f64 = 1e-6;
 const TOP: f64 = 1e-7;
 const BRIM: f64 = 0.05;
+const THIN: f64 = 1e-6;
 
 #[derive(Clone, Debug)]
 pub(super) struct Cove {
@@ -347,7 +348,11 @@ impl Placer<'_> {
 }
 
 fn round(size: f64, fills: Vec<Fill>, kind: FeatureKind) -> Round {
-    let pieces = fills.into_iter().map(|fill| Piece {
+    let solid = |fill: &Fill| match &fill.shape {
+        Shape::Extrude { length, .. } => *length > THIN,
+        Shape::Turn { sweep, .. } => *sweep > THIN,
+    };
+    let pieces = fills.into_iter().filter(solid).map(|fill| Piece {
         shape: fill.shape,
         pose: fill.pose,
         cut: false,
