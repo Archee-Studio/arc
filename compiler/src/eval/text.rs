@@ -80,6 +80,10 @@ impl Evaluator {
         scope.next_child_hint = hint;
         Ok(Value::Text(out))
     }
+
+    pub(crate) fn rule_text(&mut self, scope: &mut Scope, content: &str) -> Result<String, EvalError> {
+        written(self.eval_text(scope, content)?)
+    }
 }
 
 #[cfg(test)]

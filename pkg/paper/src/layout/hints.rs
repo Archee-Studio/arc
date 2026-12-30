@@ -33,6 +33,7 @@ pub(crate) const CAD_HINTS: &[HintSpec] = &[
     active("layer"),
     active("layers"),
     active("font"),
+    active("lean"),
     active("views"),
     active("sections"),
     active("scale"),

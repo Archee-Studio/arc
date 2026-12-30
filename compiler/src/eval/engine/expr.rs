@@ -356,9 +356,10 @@ impl Evaluator {
                 Stmt::Require { expr, message, .. } => {
                     let passed = self.eval_expr(&mut block_scope, expr)?.as_bool()?;
                     if !passed {
+                        let text = message.as_deref().unwrap_or("invariant violated");
                         return Err(EvalError::InvariantFailed {
+                            message: self.rule_text(&mut block_scope, text)?,
                             path: block_scope.path.clone(),
-                            message: message.clone().unwrap_or_else(|| "invariant violated".to_owned()),
                         });
                     }
                 }

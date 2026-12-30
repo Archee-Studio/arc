@@ -63,3 +63,12 @@ fn what_cannot_be_settled_stops_the_build() -> Result<(), String> {
     refused("a: Length in 1 mm..9 mm\nb: Length in 1 mm..9 mm\nrequire a + b == 8 mm", "1 equations for 2 unknowns")?;
     refused("wall: Length in 2 mm..40 mm\nrequire p * r / wall == 160 MPa\nrequire wall > 20 mm, \"too thin\"", "too thin")
 }
+
+#[test]
+fn the_text_of_a_rule_carries_its_numbers() -> Result<(), String> {
+    refused(
+        "wall = 3 mm\nrequire wall >= 5 mm, \"the wall is ${wall / (1 mm)} mm and needs 5 mm\"",
+        "the wall is 3 mm and needs 5 mm",
+    )?;
+    refused("wall = 6 mm\nrequire wall >= 5 mm, \"the wall is ${wall}\"", "size with a unit")
+}

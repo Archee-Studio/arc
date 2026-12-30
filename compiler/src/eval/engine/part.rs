@@ -125,8 +125,9 @@ pub(crate) fn eval_part_instance(
     let mut invariants = Vec::with_capacity(pending_invariants.len());
     for (at, inv) in pending_invariants.into_iter().enumerate() {
         let passed = settled.contains(&at) || evaluator.eval_expr(&mut scope, &inv.expr)?.as_bool()?;
+        let message = inv.message.map(|text| evaluator.rule_text(&mut scope, &text)).transpose()?;
         invariants.push(EvaluatedInvariant {
-            message: inv.message.clone(),
+            message: message.clone(),
             origin: inv.origin.as_ref().map(format_origin),
             passed,
             file: evaluator.program.paths.get(home).cloned().unwrap_or_default(),
@@ -135,7 +136,7 @@ pub(crate) fn eval_part_instance(
         if evaluator.config.fail_on_invariant && !passed {
             return Err(EvalError::InvariantFailed {
                 path,
-                message: inv.message.unwrap_or_else(|| "invariant violated".to_owned()),
+                message: message.unwrap_or_else(|| "invariant violated".to_owned()),
             });
         }
     }
