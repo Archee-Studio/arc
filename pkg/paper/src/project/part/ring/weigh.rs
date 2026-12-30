@@ -324,6 +324,77 @@ pub(crate) fn covers(space: Box2, text: &Plate) -> bool {
     text.holds(middle, 0.0) || edges.any(|edge| text.span(&edge, 0.0).is_some())
 }
 
+pub(crate) fn pick_hits_obstacle(
+    pick: &Pick<'_>,
+    leader: (P2, P2),
+    space: Box2,
+    index: &Index<'_>,
+) -> bool {
+    let lbox = Box2::spanned(leader.0, leader.1).padded(2.0);
+    let pad = 0.8 + 1e-6;
+    let qbox = Box2 {
+        low: P2::new(
+            lbox.low.x.max(space.low.x - pad),
+            lbox.low.y.max(space.low.y - pad),
+        ),
+        high: P2::new(
+            lbox.high.x.min(space.high.x + pad),
+            lbox.high.y.min(space.high.y + pad),
+        ),
+    };
+    let hits_rule = qbox.low.x <= qbox.high.x
+        && qbox.low.y <= qbox.high.y
+        && index.rules_in(qbox, |rule| pick.holds(rule));
+    hits_rule || index.texts_in(space, |text| covers(space, text))
+}
+
+pub(crate) fn pair_cost(
+    a: (&Pick<'_>, Box2, (P2, P2), Box2),
+    b: (&Pick<'_>, Box2, (P2, P2), Box2),
+) -> f64 {
+    if !a.1.meets(b.1) {
+        return 0.0;
+    }
+    let near = b.0.holds(a.2) || a.0.holds(b.2);
+    let over = a.3.meets(b.3);
+    let hit = if near || over || crossed(a.2, b.2) {
+        STRUCK
+    } else {
+        0.0
+    };
+    hit + tight(a.2, b.2)
+}
+
+pub(crate) fn pick_unary_memo(
+    pick: &Pick<'_>,
+    (leader, space): ((P2, P2), Box2),
+    field: &Field<'_>,
+    index: &Index<'_>,
+    memo: &mut crate::project::part::ring::cache::Memo<'_>,
+    limit: f64,
+) -> f64 {
+    let tip = pick.wish.tips.iter().find(|tip| tip.at == pick.tip);
+    let extra = tip.map_or(0.0, |tip| {
+        leader_cost_memo_capped(
+            field,
+            tip,
+            (pick.center, pick.form, pick.side),
+            index,
+            memo,
+            limit,
+        )
+    });
+    if extra >= limit {
+        return f64::MAX;
+    }
+    let obstacle = if pick_hits_obstacle(pick, leader, space, index) {
+        STRUCK
+    } else {
+        0.0
+    };
+    extra + obstacle
+}
+
 pub(crate) fn total_with(picks: &[Pick<'_>], field: &Field<'_>, index: &Index<'_>) -> f64 {
     bounded_with(picks, field, index, f64::MAX)
 }
@@ -398,37 +469,16 @@ fn bounded_inner(
             return f64::MAX;
         }
         sum += extra;
-        let lbox = Box2::spanned(leader.0, leader.1).padded(2.0);
-        let pad = 0.8 + 1e-6;
-        let qbox = Box2 {
-            low: P2::new(
-                lbox.low.x.max(space.low.x - pad),
-                lbox.low.y.max(space.low.y - pad),
-            ),
-            high: P2::new(
-                lbox.high.x.min(space.high.x + pad),
-                lbox.high.y.min(space.high.y + pad),
-            ),
-        };
-        let hits_rule = qbox.low.x <= qbox.high.x
-            && qbox.low.y <= qbox.high.y
-            && index.rules_in(qbox, |rule| pick.holds(rule));
-        let hits_text = !hits_rule && index.texts_in(space, |text| covers(space, text));
-        if hits_rule || hits_text {
+        if pick_hits_obstacle(pick, leader, space, index) {
             sum += STRUCK;
         }
         for (other, &(other_area, other_leader, other_space)) in
             picks.iter().zip(&cache).skip(idx + 1)
         {
-            if !area.meets(other_area) {
-                continue;
-            }
-            let near = other.holds(leader) || pick.holds(other_leader);
-            let over = space.meets(other_space);
-            if near || over || crossed(leader, other_leader) {
-                sum += STRUCK;
-            }
-            sum += tight(leader, other_leader);
+            sum += pair_cost(
+                (pick, area, leader, space),
+                (other, other_area, other_leader, other_space),
+            );
         }
     }
     sum

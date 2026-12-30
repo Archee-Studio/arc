@@ -13,7 +13,7 @@ use crate::cmd::check::compile_file;
 use crate::cmd::core::cmd_link;
 use crate::cmd::judge::judge;
 use crate::error::{DriveError, EXIT_FAIL};
-use crate::files::{join_path, pkg_name_from_path, read_utf8, resolve_primary_arcl};
+use crate::files::{join_path, pkg_name_from_path, read_utf8, resolve_primary_arcl, validate_out_path};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 use crate::scene::dossier::{self, Source};
 use crate::scene::focus_2d::flat_sheet;
@@ -51,6 +51,12 @@ pub fn cmd_build(
     args: &BuildArgs,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
+    if let Some(dir) = args.out_dir.as_deref() {
+        validate_out_path(fs, dir)?;
+    }
+    if let Some(dest) = args.into.as_deref() {
+        validate_out_path(fs, dest)?;
+    }
     if args.emit.iter().any(|name| name == LINKED) {
         return build_air(fs, args, global);
     }

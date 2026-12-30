@@ -26,6 +26,7 @@ const MANY: f64 = 2.0;
 const LONG: f64 = 3.0;
 const EDGE: f64 = 15.0;
 const PAST: f64 = 3.0;
+const MAX_SETTLE_ROUNDS: usize = 24;
 
 type Line = (P2, P2);
 type Number<'a> = &'a dyn Fn(&[Item]) -> Vec<Item>;
@@ -420,7 +421,7 @@ impl Desk {
         self.shift(&[], room);
         self.label(&[]);
         let mut best: Option<(f64, Self, Vec<Item>)> = None;
-        loop {
+        for _ in 0..MAX_SETTLE_ROUNDS {
             let drawn = self.drawn();
             let signs = number(&drawn);
             let cost = cost(&drawn, &signs);

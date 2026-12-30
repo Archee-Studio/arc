@@ -221,7 +221,10 @@ fn split_code_and_edition(
             return Err(invalid(raw, "empty standard code before edition"));
         }
         if !is_valid_edition(edition) {
-            return Err(invalid(raw, "invalid edition token after ':'"));
+            return Err(invalid(
+                raw,
+                "invalid edition token after ':'; expected <Standard>:<Year>#<Clause> (e.g. \"ISO 606:2015#20B-2\")",
+            ));
         }
         return Ok((code.to_owned(), Some(edition.to_owned())));
     }

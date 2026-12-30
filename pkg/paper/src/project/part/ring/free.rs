@@ -6,7 +6,7 @@ use crate::project::part::ring::index::Index;
 use crate::project::part::ring::row::even as evened;
 use crate::project::part::ring::weigh::{coincident_outline, covers, struck};
 use crate::project::part::ring::{
-    APART, Field, Pick, SIDES, STRUCK, Side, bounded_memo, crossed, part_in, settle, total_with,
+    APART, Field, Pick, SIDES, STRUCK, Side, bounded_memo, crossed, part_in, settle,
 };
 
 const ROUNDS: usize = 4;
@@ -152,11 +152,8 @@ fn own(picks: &[Pick<'_>], slot: usize, index: &Index<'_>, hits: &mut HitCache) 
     cut + 2 * met.count()
 }
 
-pub(crate) fn crossings_with(picks: &[Pick<'_>], index: &Index<'_>) -> usize {
-    let mut hits = HitCache::default();
-    (0..picks.len())
-        .map(|slot| own(picks, slot, index, &mut hits))
-        .sum()
+fn crossings_cached(picks: &[Pick<'_>], index: &Index<'_>, hits: &mut HitCache) -> usize {
+    (0..picks.len()).map(|slot| own(picks, slot, index, hits)).sum()
 }
 
 fn part(picks: &[Pick<'_>], changed: &[bool], index: &Index<'_>, hits: &mut HitCache) -> usize {
@@ -244,8 +241,8 @@ pub(crate) fn free<'w>(
 ) -> Vec<Pick<'w>> {
     let mut memo = Memo::default();
     let mut hit_cache = HitCache::default();
-    let mut now_cross = crossings_with(&picks, index);
-    let mut now_total = total_with(&picks, field, index);
+    let mut now_cross = crossings_cached(&picks, index, &mut hit_cache);
+    let mut now_total = bounded_memo(&picks, field, index, f64::MAX, &mut memo);
     let mut base_hits: Vec<bool> = picks.iter().map(|pick| pick_hits(pick, index)).collect();
     let mut now_hits = base_hits.iter().filter(|&&h| h).count();
     for _ in 0..ROUNDS {
@@ -273,11 +270,14 @@ pub(crate) fn free<'w>(
                 .padded(pick_leader.0.to(pick_leader.1).max(APART) * 2.0);
             let mut diff = vec![false; picks.len()];
             let mut eval = |layout: Layout, slack: f64, next: &mut Vec<Pick<'w>>| -> bool {
-                if overlaps(next) {
-                    return false;
-                }
+                let mut any_changed = false;
                 for (flag, (a, b)) in diff.iter_mut().zip(picks.iter().zip(next.iter())) {
-                    *flag = a.tip != b.tip || a.center != b.center || a.side != b.side;
+                    let changed = a.tip != b.tip || a.center != b.center || a.side != b.side;
+                    *flag = changed;
+                    any_changed |= changed;
+                }
+                if !any_changed || overlaps(next) {
+                    return false;
                 }
                 let mut hits = now_hits;
                 for (idx, &changed) in diff.iter().enumerate() {
@@ -403,7 +403,7 @@ pub(crate) fn free<'w>(
     settle(&mut level, field.area, index);
     if !overlaps(&level)
         && obstacle_hits(&level, index) <= base_hits
-        && crossings_with(&level, index) <= base_cross
+        && crossings_cached(&level, index, &mut hit_cache) <= base_cross
     {
         return level;
     }
@@ -413,7 +413,7 @@ pub(crate) fn free<'w>(
         let mut row = picks.clone();
         evened(&mut row, field.area, side, index);
         part_in(&mut row, Some(field.area));
-        let c = crossings_with(&row, index);
+        let c = crossings_cached(&row, index, &mut hit_cache);
         let h = obstacle_hits(&row, index);
         if !overlaps(&row) && h <= best_hits && c <= best_cross {
             best_cross = c;
