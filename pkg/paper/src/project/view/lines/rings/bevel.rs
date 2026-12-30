@@ -370,6 +370,7 @@ mod tests {
         let bodies = [body];
         let camera = Camera::named("front").ok_or_else(|| "missing front camera".to_owned())?;
         let ctx = Context {
+            arcs: false,
             bodies: &bodies,
             camera: &camera,
             held: Held::All,

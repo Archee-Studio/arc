@@ -34,6 +34,7 @@ fn explicit_circles_skip_nodes_outside_bodies() -> Result<(), String> {
     );
     let other = wheel_body("asm.housing");
     let absent_ctx = Context {
+        arcs: false,
         bodies: std::slice::from_ref(&other),
         camera: &camera,
         held: Held::All,
@@ -55,6 +56,7 @@ fn explicit_circles_skip_nodes_outside_bodies() -> Result<(), String> {
 
     let own = wheel_body("asm.wheel");
     let present_ctx = Context {
+        arcs: false,
         bodies: std::slice::from_ref(&own),
         camera: &camera,
         held: Held::All,
