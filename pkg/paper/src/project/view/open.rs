@@ -44,6 +44,7 @@ pub(crate) struct Piece {
     sliced: Vec<bool>,
     corners: Vec<P2>,
     breaks: Vec<Path2>,
+    laid: Vec<(P2, P2)>,
     target: String,
     masks: Vec<Vec<P2>>,
     want: Vec<Box2>,
@@ -94,6 +95,7 @@ impl Piece {
             sliced: Vec::new(),
             corners: Vec::new(),
             breaks: Vec::new(),
+            laid: Vec::new(),
             target: String::new(),
             masks: Vec::new(),
             want: Vec::new(),
@@ -269,8 +271,13 @@ impl Piece {
         let reach = Box2::around(shaped.ring.iter().copied());
         out.ring = shaped.ring;
         out.breaks = shaped.breaks;
+        out.laid = shaped.laid;
         out.reach = reach;
         out
+    }
+
+    fn laid_on(&self, p: P2) -> bool {
+        self.laid.iter().any(|side| lies(p, *side))
     }
 
     fn sides(&self) -> Vec<(P2, P2)> {
@@ -434,6 +441,13 @@ impl Piece {
             known.spots.extend(own.spots);
         }
     }
+}
+
+fn lies(p: P2, (a, b): (P2, P2)) -> bool {
+    let off = P2::new(p.x - a.x, p.y - a.y);
+    let way = a.way(b);
+    let along = off.dot(way);
+    along >= -SHAVED && along <= a.to(b) + SHAVED && way.left().dot(off).abs() <= SHAVED
 }
 
 fn oblong(low: P2, high: P2) -> Vec<P2> {
@@ -644,10 +658,21 @@ pub(crate) fn cover(
         known.area += rest.area;
         known.spots.extend(rest.spots);
     }
+    let made: Vec<(P2, P2)> = out
+        .strokes
+        .iter()
+        .filter(|stroke| stroke.ink == Ink::Outline)
+        .filter_map(|stroke| match stroke.path {
+            Path2::Line(a, b) => Some((a, b)),
+            _ => None,
+        })
+        .collect();
+    let covered = |p: P2| made.iter().any(|side| lies(p, *side));
     for stroke in &plain.strokes {
         let edge = stroke.ink == Ink::Outline;
         let shown = |piece: &Piece, p: P2| piece.holds(p) && !(edge && piece.rim(p));
-        let free = |p: P2| !pieces.iter().any(|piece| shown(piece, p));
+        let laid = |p: P2| edge && pieces.iter().any(|piece| piece.laid_on(p)) && !covered(p);
+        let free = |p: P2| laid(p) || !pieces.iter().any(|piece| shown(piece, p));
         let parts = clipped(&stroke.path, &free).into_iter();
         out.strokes.extend(parts.map(|path| Stroke {
             ink: stroke.ink,

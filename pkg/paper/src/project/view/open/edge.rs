@@ -53,6 +53,7 @@ enum Kind {
 pub(crate) struct Shaped {
     pub(crate) ring: Vec<P2>,
     pub(crate) breaks: Vec<Path2>,
+    pub(crate) laid: Vec<(P2, P2)>,
 }
 
 fn cross(a: P2, b: P2) -> f64 {
@@ -141,21 +142,23 @@ impl Steps {
         })
     }
 
-    fn hold(&self, a: P2, b: P2) -> bool {
-        let near = |p: P2, (c, d): (P2, P2)| {
-            let long = c.to(d);
-            let off = P2::new(p.x - c.x, p.y - c.y);
-            let way = c.way(d);
-            let along = off.dot(way);
-            long > MIN_LEN
-                && along >= -SHARED
-                && along <= long + SHARED
-                && cross(off, way).abs() <= SHARED
-        };
-        let within = |step: &(P2, P2)| near(a, *step) && near(b, *step);
-        let around = |step: &(P2, P2)| near(step.0, (a, b)) && near(step.1, (a, b));
-        self.drawn.iter().any(within) || self.shared.iter().any(|step| within(step) || around(step))
+    fn drawn_side(&self, a: P2, b: P2) -> bool {
+        self.drawn.iter().any(|step| touches(a, *step) && touches(b, *step))
     }
+
+    fn hold(&self, a: P2, b: P2) -> bool {
+        let around = |step: &(P2, P2)| touches(step.0, (a, b)) && touches(step.1, (a, b));
+        let within = |step: &(P2, P2)| touches(a, *step) && touches(b, *step);
+        self.drawn_side(a, b) || self.shared.iter().any(|step| within(step) || around(step))
+    }
+}
+
+fn touches(p: P2, (c, d): (P2, P2)) -> bool {
+    let long = c.to(d);
+    let off = P2::new(p.x - c.x, p.y - c.y);
+    let way = c.way(d);
+    let along = off.dot(way);
+    long > MIN_LEN && along >= -SHARED && along <= long + SHARED && cross(off, way).abs() <= SHARED
 }
 
 fn cuts_solid(a: P2, b: P2, outward: P2, solid: &dyn Fn(P2) -> bool) -> bool {
@@ -347,6 +350,7 @@ pub(crate) fn shape_with(
         return Shaped {
             ring: corners.to_vec(),
             breaks: Vec::new(),
+            laid: Vec::new(),
         };
     }
     let at = |index: usize| corners.get(index % count).copied().unwrap_or_default();
@@ -426,7 +430,11 @@ pub(crate) fn shape_with(
         line.push(sb);
         breaks.push(Path2::Poly(line));
     }
-    Shaped { ring, breaks }
+    let laid = (0..count)
+        .map(|index| (at(index), at(index + 1)))
+        .filter(|(a, b)| steps.drawn_side(*a, *b))
+        .collect();
+    Shaped { ring, breaks, laid }
 }
 
 #[cfg(test)]
@@ -454,6 +462,23 @@ mod tests {
             if (top - 30.0).abs() > 1e-9 {
                 return Err(format!("the shared side bends to {top}"));
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_side_on_a_drawn_outline_is_handed_back_so_the_outline_stays() -> Result<(), String> {
+        let camera = Camera::named("front").ok_or("no front camera")?;
+        let corners = [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)];
+        let corners: Vec<P2> = corners.iter().map(|(x, y)| P2::new(*x, *y)).collect();
+        let line = vec![(P2::new(50.0, 30.0), P2::new(-10.0, 30.0))];
+        let solid = |_: P2| true;
+        let drawn = Steps { shared: Vec::new(), drawn: line.clone() };
+        let shared = Steps { shared: line, drawn: Vec::new() };
+        let on = shape(&corners, "", &[], &camera, &solid, &drawn, 1.0);
+        let off = shape(&corners, "", &[], &camera, &solid, &shared, 1.0);
+        if on.laid.len() != 1 || !off.laid.is_empty() {
+            return Err(format!("{} and {} sides handed back", on.laid.len(), off.laid.len()));
         }
         Ok(())
     }
