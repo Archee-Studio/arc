@@ -52,6 +52,16 @@ pub(crate) fn look<'a>(
     shown(order, scene, threads, fits, (&spots, memo))
 }
 
+fn views_of(node: &arc_machine::Node) -> Vec<String> {
+    match node.hint("cad", "views") {
+        Some(Value::List(items)) => items
+            .iter()
+            .filter_map(|item| item.text().map(str::to_owned))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn shown<'a>(
     order: &mut Order<'_>,
     (bodies, axles, reach): (&'a [Body], &[Axle], &Box3),
@@ -75,19 +85,18 @@ fn shown<'a>(
         .filter(|n| n.hint("cad", "hatch").and_then(Value::flag) == Some(false))
         .map(|n| n.path.clone())
         .collect();
-    let mut rooms = if single || order.hidden().is_some() {
+    let rooms = if single || order.hidden().is_some() {
         Vec::new()
     } else {
         crate::project::view::keep::rooms(bodies)
     };
-    rooms.extend(
-        order
-            .root
-            .walk()
-            .skip(1)
-            .filter(|n| n.hint("cad", "hidden").and_then(Value::flag) == Some(true))
-            .map(|n| n.path.clone()),
-    );
+    let named: Vec<(String, Vec<String>)> = order
+        .root
+        .walk()
+        .skip(1)
+        .filter(|n| n.hint("cad", "hidden").and_then(Value::flag) == Some(true))
+        .map(|n| (n.path.clone(), views_of(n)))
+        .collect();
     let (etches, wrong) = etch::read(order.root);
     order.notes.extend(wrong.into_iter().map(Note));
     let (helices, wrong) = helix::read(order.root);
@@ -172,10 +181,21 @@ fn shown<'a>(
                 (0, spare - 1)
             }
         };
+        let own: Vec<String> = rooms
+            .iter()
+            .cloned()
+            .chain(
+                named
+                    .iter()
+                    .filter(|(_, views)| views.is_empty() || views.contains(name))
+                    .map(|(path, _)| path.clone()),
+            )
+            .collect();
         let key = Key {
             name: name.clone(),
             hidden: hidden && name != "iso" && name != "half",
-            bores: (bores || !rooms.is_empty()) && name != "iso" && name != "half",
+            bores: (bores || !own.is_empty()) && name != "iso" && name != "half",
+            rooms: own,
             upper: name == "half" && side == Side::Lower,
         };
         let cached = memo.get(&key, &spots);
@@ -204,7 +224,7 @@ fn shown<'a>(
             keep: &keep,
             excluded: &[],
             plain: &plain,
-            rooms: &rooms,
+            rooms: &task.key.rooms,
             threads,
             etches: &etches,
             helices: &helices,

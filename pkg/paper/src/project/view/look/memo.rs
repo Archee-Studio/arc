@@ -37,6 +37,7 @@ pub(crate) struct Key {
     pub(crate) hidden: bool,
     pub(crate) bores: bool,
     pub(crate) upper: bool,
+    pub(crate) rooms: Vec<String>,
 }
 
 struct Kept {
