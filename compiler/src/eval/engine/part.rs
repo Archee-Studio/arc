@@ -12,6 +12,7 @@ use crate::eval::ops::lit::format_origin;
 use crate::eval::value::{EvaluatedInvariant, EvaluatedJoin, EvaluatedPart, Value, derive_part_topo_id};
 
 pub const PLACE_OPTIONS: [&str; 2] = ["from", "overlap"];
+const SHARED_LISTS: [&str; 8] = ["from", "overlap", "grid", "step", "axis", "range", "centre", "travel"];
 
 #[derive(Debug, Clone)]
 struct PendingInvariant {
@@ -143,7 +144,7 @@ pub(crate) fn eval_part_instance(
     let mut absent = Vec::new();
     chosen(&decl.members, &taken, &mut live, &mut absent);
     absent.retain(|name| !fields.contains_key(name));
-    let joins = eval_joins(evaluator, &mut scope, &decl.members, &live)?;
+    let joins = spread(eval_joins(evaluator, &mut scope, &decl.members, &live)?, &fields)?;
     let heads = |names: &[String]| -> Vec<String> {
         let first = names.iter().filter_map(|name| name.split('.').next());
         first.map(str::to_owned).collect()
@@ -152,20 +153,26 @@ pub(crate) fn eval_part_instance(
         .iter()
         .flat_map(|join| [heads(&join.targets), heads(&join.hosts)].concat())
         .collect();
-    let lets: Vec<String> = live
-        .iter()
-        .filter_map(|member| match member {
-            PartMember::Let { name, .. } => Some(name),
-            _ => None,
-        })
-        .filter(|name| joined.contains(*name) && children.contains_key(*name))
-        .cloned()
-        .collect();
-    let named = live.iter().filter_map(|member| match member {
-        PartMember::Let { name, .. } if lets.contains(name) => Some(name.clone()),
-        _ => assigned(member),
-    });
-    let order = named.collect();
+    let mut lets = Vec::new();
+    let mut order = Vec::new();
+    for member in &live {
+        let (name, held) = match member {
+            PartMember::Let { name, .. } => (name.clone(), true),
+            _ => match assigned(member) {
+                Some(name) => (name, false),
+                None => continue,
+            },
+        };
+        let parts = placed(&name, &joined, &mut fields, &mut children);
+        if held {
+            lets.extend(parts.iter().cloned());
+            order.extend(parts);
+        } else if parts.is_empty() {
+            order.push(name);
+        } else {
+            order.extend(parts);
+        }
+    }
     let topo_id = derive_part_topo_id(&path, &decl.name)?;
 
     Ok(EvaluatedPart {
@@ -182,6 +189,102 @@ pub(crate) fn eval_part_instance(
         absent,
         per,
     })
+}
+
+fn placed(
+    name: &str,
+    joined: &BTreeSet<String>,
+    fields: &mut BTreeMap<String, Value>,
+    children: &mut BTreeMap<String, EvaluatedPart>,
+) -> Vec<String> {
+    if children.contains_key(name) {
+        return joined.contains(name).then(|| name.to_owned()).into_iter().collect();
+    }
+    let Some(Value::List(items)) = fields.get(name).cloned() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let one = |index: usize| format!("{name}[{index}]");
+    if !(0..items.len()).any(|index| joined.contains(&one(index))) {
+        return out;
+    }
+    for (index, item) in items.into_iter().enumerate() {
+        let one = one(index);
+        if let Value::PartInstance(part) = &item {
+            let _ = children.insert(one.clone(), part.as_ref().clone());
+            let _ = fields.insert(one.clone(), item);
+            out.push(one);
+        }
+    }
+    out
+}
+
+fn spread(
+    joins: Vec<EvaluatedJoin>,
+    fields: &BTreeMap<String, Value>,
+) -> Result<Vec<EvaluatedJoin>, EvalError> {
+    let parts = |target: &str| {
+        let list = target.split('.').next().unwrap_or(target);
+        match fields.get(list) {
+            Some(Value::List(items)) => Some((list.to_owned(), items.len())),
+            _ => None,
+        }
+    };
+    let mut out = Vec::new();
+    for join in joins {
+        if !join.targets.iter().any(|target| parts(target).is_some()) {
+            out.push(join);
+            continue;
+        }
+        let mut chain = Vec::new();
+        for target in &join.targets {
+            let Some((list, count)) = parts(target) else {
+                chain.push((target.clone(), join.options.clone()));
+                continue;
+            };
+            let rest = target.strip_prefix(list.as_str()).unwrap_or_default();
+            for index in 0..count {
+                let options = own_options(&join.options, &list, (index, count))?;
+                chain.push((format!("{list}[{index}]{rest}"), options));
+            }
+        }
+        if join.kind == JoinKind::Chain {
+            let targets = chain.into_iter().map(|(target, _)| target).collect();
+            out.push(EvaluatedJoin { targets, ..join });
+            continue;
+        }
+        out.extend(chain.into_iter().map(|(target, options)| EvaluatedJoin {
+            targets: vec![target],
+            kind: join.kind,
+            hosts: join.hosts.clone(),
+            options,
+        }));
+    }
+    Ok(out)
+}
+
+fn own_options(
+    options: &BTreeMap<String, Value>,
+    list: &str,
+    (index, count): (usize, usize),
+) -> Result<BTreeMap<String, Value>, EvalError> {
+    let mut out = BTreeMap::new();
+    for (name, value) in options {
+        let own = match value {
+            Value::List(places) if !SHARED_LISTS.contains(&name.as_str()) => places
+                .get(index)
+                .filter(|_| places.len() == count)
+                .ok_or_else(|| EvalError::PlacesMissing {
+                    option: name.clone(),
+                    places: places.len(),
+                    list: list.to_owned(),
+                    parts: count,
+                })?,
+            whole => whole,
+        };
+        let _ = out.insert(name.clone(), own.clone());
+    }
+    Ok(out)
 }
 
 fn bind(

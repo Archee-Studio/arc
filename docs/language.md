@@ -183,6 +183,7 @@ Holes are in `std.mcad.fasteners.hole`: `hole(d:, depth:)`, and `tapped_hole(siz
 | `join a on b.end` | `a` stands on that face |
 | `join a in b.start` | `a` goes into that face; use it for cuts and for a shaft in a bore |
 | `join a in room.bottom` | `room` is a cut: `a` stands in it, and `room` leaves `a` whole. Metal joined to anything else is taken by every cut that reaches it. The order of the lines never matters |
+| `join ribs on plate.top { left = [20 mm, 80 mm] }` | `ribs` is a list, such as `let ribs = for h in heights { Rib(high: h) }`: each part takes its own value of the list, or all take the one value. `ribs[0].web.top` names one of them |
 
 Say where on the face in braces, one option per line:
 

@@ -125,7 +125,12 @@ pub(crate) struct Seat<'v> {
 
 pub(crate) fn label(node: &Node) -> String {
     let words = |text: &str| {
-        let mut letters = text.replace('_', " ").chars().collect::<Vec<_>>();
+        let (text, count) = match text.strip_suffix(']').and_then(|text| text.split_once('[')) {
+            Some((list, index)) => (list, index.parse::<usize>().ok().map(|index| index + 1)),
+            None => (text, None),
+        };
+        let count = count.map(|count| format!(" {count}")).unwrap_or_default();
+        let mut letters = (text.replace('_', " ") + &count).chars().collect::<Vec<_>>();
         if let Some(first) = letters.first_mut() {
             *first = first.to_ascii_uppercase();
         }

@@ -96,6 +96,14 @@ pub enum EvalError {
     #[error("index {index} out of bounds for list of length {len}")]
     IndexOutOfBounds { index: i64, len: usize },
 
+    #[error("`{option}` gives {places} places for the {parts} parts of `{list}`; give one for each part, or one for all")]
+    PlacesMissing {
+        option: String,
+        places: usize,
+        list: String,
+        parts: usize,
+    },
+
     #[error("missing field '{field}' on '{target}'")]
     MissingField { target: String, field: String },
 

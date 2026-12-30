@@ -143,3 +143,37 @@ fn a_boss_meets_the_floor_of_a_rounded_room_with_a_round() -> Result<(), String>
     assert!(!filled(&pillow, "pillow", (26.0, 0.0, floor + 1.0)));
     Ok(())
 }
+
+#[test]
+fn a_list_of_parts_is_joined_in_one_join() -> Result<(), String> {
+    let ribs = made("ribs.arcl", ("", ""))?;
+    assert_eq!(paths(&ribs), ["ribs"]);
+    let from = ribs.bodies.first().and_then(arc_kernel::solid::Body::bounds).map(|span| span.low);
+    let from = from.ok_or("nothing is drawn")?;
+    let there = |x: f64, y: f64, z: f64| filled(&ribs, "ribs", (from.x + x, from.y + y, from.z + z));
+    for (x, high) in [(24.0, 40.0), (84.0, 60.0), (154.0, 70.0)] {
+        assert!(there(x, 87.0, 8.0 + high) && !there(x, 87.0, 14.0 + high), "{x}");
+    }
+    assert!(!there(54.5, 20.0, 6.0) && there(56.0, 20.0, 6.0));
+    assert!(!there(156.0, 20.0, 6.0) && there(158.0, 20.0, 6.0));
+    let short = made("ribs.arcl", ("left = [50 mm, 150 mm]", "left = [50 mm]")).err();
+    let said = short.unwrap_or_default();
+    assert!(said.contains("`left` gives 1 places for the 2 parts of `holes`"), "{said}");
+    let apart = made("ribs.arcl", ("let ribs", "ribs"))?;
+    assert_eq!(paths(&apart).len(), 4);
+    Ok(())
+}
+
+#[test]
+fn a_hollow_half_dome_is_joined_whole() -> Result<(), String> {
+    let cover = made("cover_whole.arcl", ("", ""))?;
+    let span = |path: &str| {
+        let body = cover.bodies.iter().find(|body| body.path == path);
+        body.and_then(arc_kernel::solid::Body::bounds).ok_or(format!("no {path} in {:?}", paths(&cover)))
+    };
+    let (base, lid) = (span("cover_whole")?, span("cover_whole.lid")?);
+    assert!((lid.low.z - base.high.z).abs() < 1e-6, "{lid:?}");
+    assert!((lid.high.z - lid.low.z - 60.0).abs() < 1e-6, "{lid:?}");
+    assert!((lid.low.x - base.low.x).abs() < 1e-6 && (lid.low.y - base.low.y).abs() < 1e-6, "{lid:?}");
+    Ok(())
+}

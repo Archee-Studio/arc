@@ -1,6 +1,9 @@
+use std::f64::consts::TAU;
+
 use arc_kernel::solid::{Body, Box3, Leaf, Pose, Shape, V3};
 
 use super::Placer;
+use super::store::RawPiece;
 use super::types::Found;
 use super::way::{at, set, unit};
 
@@ -81,7 +84,8 @@ impl Placer<'_> {
         }
         for child in &self.place(id)?.children {
             if self.cuts(child.id)? == Some(false) {
-                return self.round(child.id);
+                let partly = |raw: &RawPiece| matches!(raw.shape, Shape::Turn { sweep, .. } if sweep < TAU);
+                return Ok(self.round(child.id)? && !self.raws(child.id)?.iter().any(partly));
             }
         }
         Ok(false)
@@ -170,7 +174,10 @@ impl Mass {
         } else {
             plane - NEAR
         };
-        let mut spots = cells(self.span.low, self.span.high, face.axis).into_iter();
+        let standing = self.body.leaves.iter().filter(|leaf| {
+            !leaf.cut && (at(face.inner(&leaf.bounds), face.axis) - plane).abs() < NEAR
+        });
+        let mut spots = standing.flat_map(|leaf| cells(leaf.bounds.low, leaf.bounds.high, face.axis));
         spots.any(|p| self.body.contains(set(p, face.axis, deep)))
     }
 

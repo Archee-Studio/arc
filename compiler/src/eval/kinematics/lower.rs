@@ -413,6 +413,10 @@ pub(crate) fn expr_label(expr: &Expr) -> String {
         Expr::Ident { name, .. } => name.clone(),
         Expr::Anchor { target, anchor, .. } => format!("{}#{anchor}", expr_label(target)),
         Expr::Field { target, name, .. } => format!("{}.{name}", expr_label(target)),
+        Expr::Index { target, index, .. } => match index.as_ref() {
+            Expr::Int { raw, .. } => format!("{}[{raw}]", expr_label(target)),
+            _ => String::new(),
+        },
         Expr::Call { callee, .. } => expr_label(callee),
         Expr::Paren { inner, .. } => expr_label(inner),
         Expr::SelfRef { .. } => "self".to_owned(),
