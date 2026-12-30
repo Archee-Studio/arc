@@ -347,6 +347,78 @@ fn stubs(strokes: &[Stroke]) -> impl Iterator<Item = (usize, Vec<Path2>)> {
     open.map(|(index, _)| (index, Vec::new()))
 }
 
+fn hidden_tailed(strokes: &[Stroke], own: &[usize]) -> Vec<(usize, Vec<Path2>)> {
+    let curves: Vec<(usize, &Path2, f64)> = own
+        .iter()
+        .filter_map(|&index| {
+            let stroke = strokes.get(index)?;
+            if stroke.ink != Ink::Hidden {
+                return None;
+            }
+            match &stroke.path {
+                path @ Path2::Arc { radius, .. } => Some((index, path, *radius)),
+                _ => None,
+            }
+        })
+        .collect();
+    if curves.is_empty() {
+        return Vec::new();
+    }
+    let loose = |index: usize, skip: usize, end: P2| {
+        !strokes
+            .iter()
+            .enumerate()
+            .any(|(other, stroke)| other != index && other != skip && within(&stroke.path, end, MEETS))
+    };
+    let trim = |index: usize, a: P2, b: P2| {
+        let way = a.way(b);
+        let len = a.to(b);
+        let mut best: Option<f64> = None;
+        for (skip, curve, radius) in &curves {
+            if !loose(index, *skip, b) {
+                continue;
+            }
+            let cap = radius + SAME;
+            for (t, past) in [(0.0, 0.05), (1.0, 0.95)] {
+                let (start, next) = (curve.at(t), curve.at(past));
+                let off = P2::new(start.x - a.x, start.y - a.y);
+                let along = off.dot(way);
+                let aside = off.dot(way.left()).abs();
+                let tail = len - along;
+                if aside >= SAME || along <= SAME || tail <= SAME || tail > cap {
+                    continue;
+                }
+                let dir = start.way(next);
+                if dir.dot(way) > LEVEL {
+                    best = Some(best.map_or(along, |prev| prev.max(along)));
+                }
+            }
+        }
+        best.map(|along| a.along(way, along))
+    };
+    let mut out = Vec::new();
+    for &index in own {
+        let Some(Stroke {
+            ink: Ink::Hidden,
+            path: Path2::Line(a, b),
+        }) = strokes.get(index)
+        else {
+            continue;
+        };
+        let from = trim(index, *b, *a).unwrap_or(*a);
+        let to = trim(index, *a, *b).unwrap_or(*b);
+        if from.to(*a) + to.to(*b) > SAME {
+            let kept = if from.to(to) > SAME {
+                vec![Path2::Line(from, to)]
+            } else {
+                Vec::new()
+            };
+            out.push((index, kept));
+        }
+    }
+    out
+}
+
 pub(crate) fn spread(strokes: Vec<Stroke>, owners: &[Owner]) -> (Vec<Stroke>, Vec<Owner>) {
     let mut parts: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (index, owner) in owners.iter().enumerate() {
@@ -357,8 +429,10 @@ pub(crate) fn spread(strokes: Vec<Stroke>, owners: &[Owner]) -> (Vec<Stroke>, Ve
     let mut fresh: BTreeMap<usize, Vec<Path2>> = moved(&strokes).into_iter().collect();
     for own in parts.values() {
         let tails = tailed(&strokes, own);
+        let htails = hidden_tailed(&strokes, own);
         fresh.extend(merged(&strokes, own));
         fresh.extend(tails);
+        fresh.extend(htails);
     }
     fresh.extend(stubs(&strokes));
     let mut out = Vec::with_capacity(strokes.len());
@@ -471,5 +545,46 @@ mod tests {
         let roof = line(Ink::Outline, [(0.0, 6.0), (40.0, 6.0)]);
         let strokes = vec![foot.clone(), roof, line(Ink::Hidden, [(10.0, 0.0), (10.0, 6.0)])];
         assert_eq!(spread(strokes, &[None, None, None]).0.len(), 3);
+    }
+
+    #[test]
+    fn a_hidden_line_past_a_hidden_arc_trims_to_the_arc_tangent() {
+        let line = |a: (f64, f64), b: (f64, f64)| Stroke {
+            ink: Ink::Hidden,
+            path: Path2::Line(P2::new(a.0, a.1), P2::new(b.0, b.1)),
+        };
+        let corner = Stroke {
+            ink: Ink::Hidden,
+            path: Path2::Arc {
+                center: P2::new(13.2, 13.2),
+                radius: 13.2,
+                from: -std::f64::consts::FRAC_PI_2,
+                sweep: -std::f64::consts::FRAC_PI_2,
+            },
+        };
+        let strokes = vec![
+            line((100.0, 0.0), (0.0, 0.0)),
+            line((0.0, 11.73), (0.0, 80.0)),
+            line((10.0, 50.0), (55.0, 50.0)),
+            corner.clone(),
+        ];
+        let owners = vec![Some(Arc::from("wall")); strokes.len()];
+        let out = spread(strokes, &owners).0;
+        let top = out.iter().find_map(|s| match s.path {
+            Path2::Line(a, b) if a.y.abs() < 1e-6 && b.y.abs() < 1e-6 => Some((a.x, b.x)),
+            _ => None,
+        });
+        assert_eq!(top.map(|(a, b)| (a.round(), b.round())), Some((100.0, 13.0)));
+        let left = out.iter().find_map(|s| match s.path {
+            Path2::Line(a, b) if a.x.abs() < 1e-6 && b.x.abs() < 1e-6 => Some((a.y, b.y)),
+            _ => None,
+        });
+        assert_eq!(left.map(|(a, b)| (a.round(), b.round())), Some((13.0, 80.0)));
+        let far = out.iter().find_map(|s| match s.path {
+            Path2::Line(a, b) if (a.y - 50.0).abs() < 1e-6 => Some((a.x, b.x)),
+            _ => None,
+        });
+        assert_eq!(far, Some((10.0, 55.0)));
+        assert!(out.iter().all(|s| s.path.length() > SAME));
     }
 }

@@ -243,7 +243,12 @@ fn emit_pitch(
     out: &mut Vec<Center>,
 ) {
     let mut made = Vec::new();
-    emit_circle(seen, center, radius, depth, ctx.clip, &mut made);
+    let clip = if matches!(ctx.held, Held::All) {
+        None
+    } else {
+        ctx.clip
+    };
+    emit_circle(seen, center, radius, depth, clip, &mut made);
     let round = |stroke: &Stroke| {
         matches!(stroke.path, Path2::Arc { center: at, radius: r, .. }
             if at.to(center) < DEDUP_TOL && r > MOSTLY * radius)
@@ -457,11 +462,17 @@ fn walk_circles(
     }
 
     if out.len() > start && ctx.strokes.is_some() && matches!(ctx.held, Held::All) {
-        let local = crate::layout::marks::reach(node, &Pose::default());
-        let turn = ctx.turns.resolve(node, pose, local, None).map(|turn| turn.bounds);
-        if let Some(bounds) = turn.or_else(|| local.map(|own| own.moved(pose))) {
-            let made = out.split_off(start);
-            out.extend(front::clear(ctx.bodies, ctx.camera, &bounds, made));
+        let end_on = out
+            .iter()
+            .skip(start)
+            .all(|item| matches!(item, Center::Path(Path2::Arc { sweep, .. }) if sweep.abs() > TAU - 1e-3));
+        if !end_on {
+            let local = crate::layout::marks::reach(node, &Pose::default());
+            let turn = ctx.turns.resolve(node, pose, local, None).map(|turn| turn.bounds);
+            if let Some(bounds) = turn.or_else(|| local.map(|own| own.moved(pose))) {
+                let made = out.split_off(start);
+                out.extend(front::clear(ctx.bodies, ctx.camera, &bounds, made));
+            }
         }
     }
 

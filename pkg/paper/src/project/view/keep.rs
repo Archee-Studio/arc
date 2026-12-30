@@ -119,6 +119,7 @@ pub(crate) fn eased(
     kept: &[bool],
     (threaded, tapped): (&dyn Fn(&Body) -> bool, &dyn Fn(&Leaf) -> bool),
     gap: f64,
+    plane: Plane,
 ) -> Option<Vec<Body>> {
     let bars: Vec<(&Leaf, f64)> = bodies
         .iter()
@@ -127,19 +128,45 @@ pub(crate) fn eased(
         .filter(|leaf| matches!(leaf.shape, Shape::Turn { .. }))
         .map(|leaf| (leaf, leaf.shape.outline().bounds().1.1))
         .collect();
-    let room = |leaf: &Leaf| -> Option<f64> {
+    let room = |leaf: &Leaf, is_tapped: bool| -> Option<f64> {
+        if !plane.holds(&leaf.bounds) {
+            return None;
+        }
         let wide = leaf.shape.outline().bounds().1.1;
         let way = leaf.pose.x.unit();
         let inside = |(bar, r): &&(&Leaf, f64)| {
             let off = bar.pose.at - leaf.pose.at;
-            *r < wide - ROOM_LEAST
-                && bar.pose.x.unit().dot(way).abs() > 1.0 - 1e-6
+            let fits = if is_tapped {
+                *r < 12.0 && *r >= wide - ROOM_LEAST && (*r - wide).abs() < 2.0
+            } else {
+                *r < wide - ROOM_LEAST
+            };
+            fits && bar.pose.x.unit().dot(way).abs() > 1.0 - 1e-6
                 && (off - way * off.dot(way)).size() < SKIN
                 && bar.bounds.meets(&leaf.bounds, 0.0)
         };
         let most = bars.iter().filter(inside).map(|(_, r)| *r);
         let r = most.fold(f64::NEG_INFINITY, f64::max);
-        (r + gap > wide).then_some(r + gap)
+        if !r.is_finite() {
+            return None;
+        }
+        let dy = if way.dot(plane.toward).abs() < 1e-3 {
+            plane.toward.dot(leaf.pose.at - plane.at).abs()
+        } else {
+            0.0
+        };
+        if dy >= r {
+            return None;
+        }
+        if is_tapped {
+            if dy <= SKIN {
+                return None;
+            }
+            let need = r.hypot(dy);
+            return (need > wide + SKIN).then_some(need);
+        }
+        let need = (r + gap).hypot(dy);
+        (need > wide).then_some(need)
     };
     let mut out: Option<Vec<Body>> = None;
     let hosts = bodies.iter().zip(kept).enumerate();
@@ -148,10 +175,10 @@ pub(crate) fn eased(
             let Shape::Turn { outline, sweep } = &leaf.shape else {
                 continue;
             };
-            if !leaf.cut || tapped(leaf) {
+            if !leaf.cut {
                 continue;
             }
-            let Some(wide) = room(leaf) else { continue };
+            let Some(wide) = room(leaf, tapped(leaf)) else { continue };
             let (_, (_, high)) = outline.bounds();
             let mut outline = outline.clone();
             for vertex in &mut outline.vertices {
@@ -469,4 +496,56 @@ pub(crate) fn halves(body: &Body, plane: &Plane) -> Option<Body> {
     let mut half = body.clone();
     half.leaves.push(Leaf::new("", shape, pose).hole());
     Some(half)
+}
+
+#[cfg(test)]
+mod tests {
+    use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, V3};
+
+    use super::{Plane, eased};
+
+    fn bolt_and_plate(hole_y: f64, hole_r: f64) -> (Vec<Body>, Vec<bool>) {
+        let cyl = |r: f64| Shape::Turn {
+            outline: Outline::polygon(&[(0.0, 0.0), (20.0, 0.0), (20.0, r), (0.0, r)]),
+            sweep: std::f64::consts::TAU,
+        };
+        let pose = Pose::new(V3::new(0.0, hole_y, 0.0), V3::X, V3::Y);
+        let bolt = Body {
+            path: "bolt".to_owned(),
+            leaves: vec![Leaf::new("shank", cyl(4.0), pose)],
+        };
+        let plate = Body {
+            path: "plate".to_owned(),
+            leaves: vec![
+                Leaf::new(
+                    "slab",
+                    Shape::Extrude {
+                        outline: Outline::polygon(&[
+                            (-20.0, -20.0),
+                            (20.0, -20.0),
+                            (20.0, 20.0),
+                            (-20.0, 20.0),
+                        ]),
+                        length: 20.0,
+                    },
+                    Pose::new(V3::default(), V3::X, V3::Y),
+                ),
+                Leaf::new("hole", cyl(hole_r), pose).hole(),
+            ],
+        };
+        (vec![bolt, plate], vec![true, false])
+    }
+
+    #[test]
+    fn eased_accounts_for_off_axis_cut_and_skips_missed_holes() {
+        let plane = Plane { at: V3::default(), toward: V3::Y };
+        let threaded = |b: &Body| b.path == "bolt";
+        let not_tapped = |_: &Leaf| false;
+        let (hit, kept) = bolt_and_plate(1.9, 4.5);
+        let out = eased(&hit, &kept, (&threaded, &not_tapped), 1.4, plane);
+        let r = out.and_then(|bs| bs.get(1).and_then(|b| b.leaves.get(1)).map(|l| l.shape.outline().bounds().1.1));
+        assert!(r.is_some_and(|v| (v - (4.0_f64 + 1.4).hypot(1.9)).abs() < 1e-6));
+        let (miss, kept) = bolt_and_plate(5.0, 4.5);
+        assert!(eased(&miss, &kept, (&threaded, &not_tapped), 1.4, plane).is_none());
+    }
 }

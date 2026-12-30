@@ -615,7 +615,30 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
     }
     for seg in twin::single(merge_segs(extended), frame.scale) {
         let path = Path2::Line(seg.a, seg.b);
-        let brief = seg.ends == (End::Mark, End::Mark) && path.length() * frame.scale < WHOLE;
+        let paper = path.length() * frame.scale;
+        let brief = seg.ends == (End::Mark, End::Mark) && paper < WHOLE;
+        if brief && paper >= 5.0 {
+            let mid = seg.a.mix(seg.b, 0.5);
+            let way = seg.a.way(seg.b);
+            let half = paper * 0.5;
+            let core = (0.12 * paper).clamp(0.8, 2.2);
+            let gap = (0.08 * paper).clamp(0.55, 1.3);
+            if core + gap < half - 0.8 {
+                let s = frame.scale;
+                for (lo, hi) in [
+                    (-half, -(core + gap)),
+                    (-core, core),
+                    (core + gap, half),
+                ] {
+                    let piece = Path2::Line(mid.along(way, lo / s), mid.along(way, hi / s));
+                    items.push(Item::Stroke(Stroke {
+                        ink: Ink::Thin,
+                        path: frame.path(&piece),
+                    }));
+                }
+                continue;
+            }
+        }
         items.push(Item::Stroke(Stroke {
             ink: if brief { Ink::Thin } else { Ink::Center },
             path: frame.path(&path),

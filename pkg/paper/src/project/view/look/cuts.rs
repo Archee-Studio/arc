@@ -142,7 +142,7 @@ impl Shot<'_> {
             let mut holes = self.threads.iter().filter(|item| item.hole);
             !leaf.path.is_empty() && holes.any(|item| matches_prefix(&leaf.path, &item.path))
         };
-        let roomy = plane.and_then(|_| eased(bodies, keep, (&threaded, &tapped), CLEAR / scale));
+        let roomy = plane.and_then(|plane| eased(bodies, keep, (&threaded, &tapped), CLEAR / scale, plane));
         let bodies = roomy.as_deref().unwrap_or(bodies);
         let yielded = plane.and_then(|plane| yielded(bodies, (keep, self.excluded), self.plain, plane));
         let bodies = yielded.as_deref().unwrap_or(bodies);

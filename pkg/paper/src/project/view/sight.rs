@@ -19,7 +19,7 @@ use super::teeth::Teeth;
 
 use self::line::{Kind, Line, curves, melted, straight};
 use self::middle::middle;
-use self::mouth::mouth;
+use self::mouth::{fillet_wall, mouth};
 pub(crate) use self::soft::castings;
 use self::ring::{LOOSE, NEAR as RING_NEAR, PEEKS, RING, hoop_near, ring_near, smooth_near};
 
@@ -93,6 +93,7 @@ struct Eye<'a> {
     bores: bool,
     cast: bool,
     soft: bool,
+    section: bool,
     leaning: Vec<Box3>,
     toes: Vec<Box3>,
     toward: V3,
@@ -276,6 +277,7 @@ impl Eye<'_> {
         let mouth = mouth(self.body, line, self.toward);
         let state = |t: f64| match &mouth {
             Some(mouth) if mouth.in_floor(line.curve.at(t)) => State::Nothing,
+            _ if self.section && fillet_wall(self.body, line.curve.at(t), self.toward) => State::Nothing,
             _ => self.state(line, &near, t),
         };
         let mut out = Vec::new();
@@ -401,6 +403,7 @@ fn draw(
         toward: scene.camera.toward,
         cast: body.leaves.iter().any(|leaf| leaf.fill || !leaf.trims.is_empty()),
         soft: !on_plane && scene.cast.contains(&body.path),
+        section: scene.plane.is_some() && !on_plane,
         teeth,
     };
     let line = Line {

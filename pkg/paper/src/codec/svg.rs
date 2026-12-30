@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Arguments;
 
 use crate::codec::print::{Font, TALL, subset};
+use crate::codec::print::page::pen_width;
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, line_coord};
 pub(crate) use crate::ink::paper::{
     ARROW, Anchor, Item, Look, Loop, Sheet, Words, fit_dash, halo_width,
@@ -413,7 +414,7 @@ fn put(
                 .iter()
                 .map(|points| ring(points, high))
                 .collect();
-            let hatch_width = look.pen(Ink::Hatch).width;
+            let hatch_width = pen_width(look, Ink::Hatch);
             let cross = if hatch.cross {
                 format!("M0 0V{gap}")
             } else {
@@ -494,7 +495,7 @@ pub(crate) fn svg(sheet: &Sheet) -> String {
         1.0
     };
     let look = &sheet.look;
-    let width = |ink: Ink| look.pen(ink).width;
+    let width = |ink: Ink| pen_width(look, ink);
     let dash = |ink: Ink| {
         let parts = look.pen(ink).dash.iter().map(f64::to_string);
         parts.collect::<Vec<_>>().join(" ")

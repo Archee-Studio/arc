@@ -26,6 +26,49 @@ pub(crate) struct Pen<'p> {
     pub(crate) fills: Option<&'p level::FillSet<'p>>,
 }
 
+const TINY_HOLE: f64 = 2.0;
+const TINY_FLOOR: f64 = 0.4;
+const TINY_SHUT: f64 = 0.05;
+
+fn soften_tiny_holes(strokes: &mut [crate::ink::flat::Stroke]) {
+    for stroke in strokes.iter_mut() {
+        if stroke.ink != Ink::Outline {
+            continue;
+        }
+        let curved_closed = match &stroke.path {
+            Path2::Arc { sweep, .. } | Path2::Ellipse { sweep, .. } => {
+                sweep.is_finite() && sweep.abs() > std::f64::consts::TAU - 1e-3
+            }
+            Path2::Bend(points) => {
+                points.len() > 2
+                    && points
+                        .first()
+                        .zip(points.last())
+                        .is_some_and(|((a, _), (b, _))| a.to(*b) < TINY_SHUT)
+            }
+            Path2::Poly(points) => {
+                points.len() >= 8
+                    && points
+                        .first()
+                        .zip(points.last())
+                        .is_some_and(|(a, b)| a.to(*b) < TINY_SHUT)
+            }
+            Path2::Line(..) => false,
+        };
+        if !curved_closed {
+            continue;
+        }
+        let Some(area) = bounds(std::slice::from_ref(stroke)) else {
+            continue;
+        };
+        let wide = area.high.x - area.low.x;
+        let tall = area.high.y - area.low.y;
+        if wide.max(tall) <= TINY_HOLE && wide.min(tall) >= TINY_FLOOR {
+            stroke.ink = Ink::Thin;
+        }
+    }
+}
+
 pub(crate) fn drawn(
     view: &View,
     frame: &Frame,
@@ -35,7 +78,8 @@ pub(crate) fn drawn(
 ) -> Cell {
     let mut items = Vec::new();
     let (strokes, owners) = behind::behind(frame.strokes(&view.strokes), &view.owners, &view.cuts(frame));
-    let (strokes, owners) = apart::spread(strokes, &owners);
+    let (mut strokes, owners) = apart::spread(strokes, &owners);
+    soften_tiny_holes(&mut strokes);
     let empty = Box2 {
         low: P2::default(),
         high: P2::default(),
@@ -141,5 +185,33 @@ pub(crate) fn drawn(
         axes,
         faces,
         spare: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::soften_tiny_holes;
+    use crate::ink::flat::{Ink, P2, Path2, Stroke};
+
+    fn ring(radius: f64) -> Stroke {
+        let mut pts: Vec<P2> = (0..12)
+            .map(|i| {
+                let a = std::f64::consts::TAU * f64::from(i) / 12.0;
+                P2::new(radius * a.cos(), radius * a.sin())
+            })
+            .collect();
+        pts.push(P2::new(radius, 0.0));
+        Stroke {
+            ink: Ink::Outline,
+            path: Path2::Poly(pts),
+        }
+    }
+
+    #[test]
+    fn soften_tiny_holes_only_thins_small_closed_loops() {
+        let mut strokes = vec![ring(0.75), ring(2.5), ring(0.1)];
+        soften_tiny_holes(&mut strokes);
+        let inks: Vec<Ink> = strokes.iter().map(|s| s.ink).collect();
+        assert_eq!(inks, vec![Ink::Thin, Ink::Outline, Ink::Outline]);
     }
 }

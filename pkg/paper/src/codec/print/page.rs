@@ -267,18 +267,34 @@ fn hatch(hatch: &Hatch, width: f64, out: &mut Vec<Mark>) {
     }
 }
 
+pub(crate) fn pen_width(look: &Look, ink: Ink) -> f64 {
+    let width = look.pen(ink).width;
+    let outline = look.pen(Ink::Outline).width;
+    if outline <= 0.55
+        && matches!(
+            ink,
+            Ink::Thin | Ink::Hidden | Ink::Center | Ink::Dim | Ink::Hatch
+        )
+        && (width - 0.25).abs() < 1e-3
+    {
+        0.18
+    } else {
+        width
+    }
+}
+
 fn put(item: &Item, look: &Look, out: &mut Vec<Mark>) {
     match item {
         Item::Stroke(stroke) => out.push(Mark::Line {
             steps: traced(&stroke.path),
-            width: look.pen(stroke.ink).width,
+            width: pen_width(look, stroke.ink),
             dash: look.pen(stroke.ink).dash.clone(),
         }),
         Item::Words(words) => {
             out.extend(words.split().into_iter().map(|one| Mark::Text(one, true)))
         }
         Item::Dim(dim) => {
-            let dim_width = look.pen(Ink::Dim).width;
+            let dim_width = pen_width(look, Ink::Dim);
             out.extend(dim.lines().into_iter().map(|(a, b)| thin(a, b, dim_width)));
             out.extend(dim.arrows().map(|(tip, from)| arrow(tip, from, dim.head())));
             out.extend(
@@ -289,7 +305,7 @@ fn put(item: &Item, look: &Look, out: &mut Vec<Mark>) {
             );
         }
         Item::Lead(lead) => {
-            let dim_width = look.pen(Ink::Dim).width;
+            let dim_width = pen_width(look, Ink::Dim);
             for pair in lead.points.windows(2) {
                 if let [a, b] = *pair {
                     out.push(thin(a, b, dim_width));
@@ -337,7 +353,7 @@ fn put(item: &Item, look: &Look, out: &mut Vec<Mark>) {
             }
         }
         Item::Arrow { tip, from } => out.push(arrow(*tip, *from, ARROW)),
-        Item::Hatch(found) => hatch(found, look.pen(Ink::Hatch).width, out),
+        Item::Hatch(found) => hatch(found, pen_width(look, Ink::Hatch), out),
     }
 }
 
@@ -405,5 +421,17 @@ mod tests {
             sweep: f64::NAN,
         };
         assert_eq!(traced(&nan_arc).len(), 1);
+    }
+
+    #[test]
+    fn pen_width_narrows_secondary_lines_for_standard_outline() {
+        use super::{Ink, Look, pen_width};
+        let look = Look::usual();
+        assert!((pen_width(&look, Ink::Outline) - 0.5).abs() < 1e-6);
+        assert!((pen_width(&look, Ink::Thin) - 0.18).abs() < 1e-6);
+        assert!((pen_width(&look, Ink::Hidden) - 0.18).abs() < 1e-6);
+        assert!((pen_width(&look, Ink::Center) - 0.18).abs() < 1e-6);
+        assert!((pen_width(&look, Ink::Dim) - 0.18).abs() < 1e-6);
+        assert!((pen_width(&look, Ink::Hatch) - 0.18).abs() < 1e-6);
     }
 }
