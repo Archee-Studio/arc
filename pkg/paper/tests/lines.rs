@@ -83,3 +83,12 @@ fn the_gap_round_a_cut_screw_shows_nothing_of_the_washer_below() -> Result<(), S
     assert_eq!(slits.iter().filter(short).count(), 0, "{slits:?}");
     Ok(())
 }
+
+#[test]
+fn a_taper_pin_hidden_under_a_cover_leaves_no_axis_on_the_cover() -> Result<(), String> {
+    let chains = lines("pegged.arcl", "c")?;
+    let upright = |line: &&Line| (line[0] - line[2]).abs() < 0.1 && (line[1] - line[3]).abs() > 20.0;
+    let stray: Vec<&Line> = chains.iter().filter(upright).collect();
+    assert!(stray.is_empty(), "{stray:?}");
+    Ok(())
+}

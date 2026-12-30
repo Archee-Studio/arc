@@ -126,7 +126,11 @@ fn trimmed(body: &Body, camera: &Camera, ends: (V3, V3), r: f64) -> [f64; 4] {
     }
 }
 
-fn drawn((outline, hole): (&Outline, bool), (a, b): (P2, P2), strokes: &[Stroke]) -> Option<f64> {
+fn tapped(root: &Node, leaf: &Leaf) -> bool {
+    leaf.cut && root.inherited(&leaf.path, |node| node.hint("cad", "thread").map(|_| ())).is_some()
+}
+
+fn drawn((outline, hole, tapped): (&Outline, bool, bool), (a, b): (P2, P2), strokes: &[Stroke]) -> Option<f64> {
     if a.to(b) < 1e-6 {
         let room = if hole { ROOM } else { 1.0 };
         let (small, big) = outline
@@ -171,7 +175,7 @@ fn drawn((outline, hole): (&Outline, bool), (a, b): (P2, P2), strokes: &[Stroke]
             let (s, t) = (off(p).dot(way.left()), off(q).dot(way.left()));
             (s - t).abs() < 1e-3
                 && from.max(to).min(long) - from.min(to).max(0.0) > NEAR
-                && level.iter().any(|r| (s.abs() - r).abs() < NEAR)
+                && level.iter().any(|r| (s.abs() - r).abs() < NEAR || (tapped && s.abs() < *r && s.abs() > r / 2.0))
         });
     shown.then(|| outline.bounds().1.1)
 }
@@ -246,10 +250,12 @@ pub(crate) fn centers_clipped(
             let disc = flat >= 1e-6 && flat < high.1 * DISC;
             let shown = flat < 1e-6 || ((flat - (b - a).size()).abs() < 1e-6 && !disc);
             let ends = (camera.flat(a), camera.flat(b));
-            let radius = drawn((outline, leaf.cut), ends, strokes)
-                .filter(|_| own.is_none_or(|own| drawn((outline, leaf.cut), ends, own).is_some()))
+            let look = (outline, leaf.cut, tapped(root, leaf));
+            let seen = own.is_none_or(|own| !own.is_empty());
+            let radius = drawn(look, ends, strokes)
+                .filter(|_| seen && own.is_none_or(|own| drawn(look, ends, own).is_some()))
                 .or_else(|| (foot(ground, leaf) && (flat > 1e-6 || ringed(ends.0, strokes))).then_some(high.1))
-                .or_else(|| (!leaf.cut && flat > 1e-6 && high.1 < SCREW && head::rests(ends, high.1, strokes)).then_some(high.1));
+                .or_else(|| (seen && !leaf.cut && flat > 1e-6 && high.1 < SCREW && head::rests(ends, high.1, strokes)).then_some(high.1));
             if shown && let Some(r) = radius {
                 let (a, b) = if !leaf.cut && flat > 1e-6 && high.1 < SCREW {
                     bolt::stem(body, leaf, (a, b))

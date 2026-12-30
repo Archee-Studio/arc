@@ -1,0 +1,31 @@
+use std.mcad.shape.{block, cone}
+
+use std.paper.sheet.{Cad}
+
+/// Hollow cover, open below.
+pub part Cover() {
+    shell = block(length: 120 mm, width: 80 mm, height: 60 mm)
+    room = cut(block(length: 100 mm, width: 60 mm, height: 50 mm))
+    join room in shell.bottom {
+        centred = true
+    }
+}
+
+/// Taper pin.
+pub part Peg() {
+    body = cone(d: 10 mm, d_end: 10.8 mm, length: 40 mm, view: "top")
+}
+
+/// Taper pin on a base, hidden under a cover.
+pub part Pegged() {
+    cad = Cad { sheet: "A3", scale: 1, views: ["front", "left"] }
+    base = block(length: 120 mm, width: 80 mm, height: 10 mm)
+    peg = Peg()
+    cover = Cover()
+    join peg.body on base.top {
+        centred = true
+    }
+    join cover.shell on base.top {
+        centred = true
+    }
+}
