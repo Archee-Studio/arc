@@ -169,7 +169,7 @@ pub(crate) fn crossings(paths: &[Path2]) -> Vec<P2> {
 #[cfg(test)]
 mod tests {
     use crate::ink::flat::{P2, Path2};
-    use crate::project::view::section::redrawn;
+    use crate::project::view::section::{closed, redrawn};
 
     fn block(low: (f64, f64), high: (f64, f64)) -> Vec<Path2> {
         let corners = [low, (high.0, low.1), high, (low.0, high.1)];
@@ -218,5 +218,14 @@ mod tests {
         let face = redrawn(&hub, &collar, &open).unwrap_or_default();
         let long: f64 = face.iter().map(|path| path.at(0.0).to(path.at(1.0))).sum();
         assert!((long - 140.0).abs() < 1e-6, "{face:?}");
+    }
+
+    #[test]
+    fn a_face_stays_closed_when_a_side_ends_a_little_short_of_its_corner() {
+        let mut face = block((0.0, 0.0), (10.0, 10.0));
+        face.truncate(3);
+        let left = [(0.0, 10.2), (0.3, 5.0), (0.0, 0.0)];
+        face.push(Path2::Poly(left.iter().map(|p| P2::new(p.0, p.1)).collect()));
+        assert!(closed(&face));
     }
 }

@@ -63,6 +63,7 @@ pub(crate) fn closed(faces: &[Path2]) -> bool {
     let long = |paths: &[Path2]| paths.iter().filter(|path| path.length() > GAP).count();
     let mut paths = pieces(faces);
     let before = long(&paths);
+    bridge(&mut paths);
     prune(&mut paths);
     long(&paths) == before
 }
@@ -70,6 +71,7 @@ pub(crate) fn closed(faces: &[Path2]) -> bool {
 pub(crate) fn tidy(faces: &[Path2], drawn: &[Stroke], mend: bool) -> Vec<Path2> {
     let all = pieces(faces);
     let mut held = all.clone();
+    bridge(&mut held);
     prune(&mut held);
     if !mend {
         return held;
