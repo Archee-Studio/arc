@@ -31,6 +31,19 @@ impl Rim {
         -self.face.x
     }
 
+    pub(super) fn inset(&self, far: f64) -> Self {
+        let (y, z) = self.edge.normal(0.5);
+        let moved = |p: (f64, f64)| (y.mul_add(-far, p.0), z.mul_add(-far, p.1));
+        Self {
+            edge: Edge {
+                a: moved(self.edge.a),
+                b: moved(self.edge.b),
+                ..self.edge
+            },
+            ..*self
+        }
+    }
+
     pub(super) fn length(&self) -> f64 {
         self.edge.length()
     }

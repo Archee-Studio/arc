@@ -258,3 +258,14 @@ fn a_round_runs_on_behind_a_rib_that_stands_across_it() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn a_boss_at_the_border_of_a_rounded_flange_keeps_its_rounds() -> Result<(), String> {
+    let there = probe("brim.arcl", "brim", ("", ""))?;
+    for x in [79.0, 161.0] {
+        assert!(there(x, 30.0, 14.5) && !there(x, 30.0, 17.0), "{x}");
+    }
+    assert!(!there(120.0, 0.3, 13.7) && !there(120.0, 3.9, 14.5));
+    assert!(there(120.0, 5.0, 14.5));
+    Ok(())
+}

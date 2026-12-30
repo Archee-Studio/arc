@@ -5,6 +5,7 @@ use arc_kernel::solid::{Body, Outline, Pose, Shape, Trim, V3, Vertex};
 use super::ball::Bar;
 use super::clip::{Clip, Lap, beyond, dies};
 use super::face::Rim;
+use super::heel::seam;
 
 const NEAR: f64 = 1e-3;
 const SLIM: f64 = 1e-4;
@@ -412,7 +413,9 @@ impl Site<'_> {
             .iter()
             .map(|rim| match rim.lean.filter(|lean| *lean < BLUNT) {
                 Some(_) => {
-                    let found = runs(rim, |s| self.touches(rim, s));
+                    let found = runs(rim, |s| {
+                        (rim.edge.round().is_some() || !lap.over(rim.at(s))) && self.touches(rim, s)
+                    });
                     let mut found = self.through(rim, found);
                     found.retain(|run| !filled(rim, *run, &made.known));
                     found.retain(|run| self.stands(rim, f64::midpoint(run.from, run.to)));
@@ -425,6 +428,13 @@ impl Site<'_> {
             let runs = found.get(index).and_then(|runs| runs.first());
             runs.is_some_and(|run| run.from <= 0.0)
         };
+        for rim in rims.iter().filter(|rim| rim.edge.round().is_none()) {
+            let met = |s: f64| lap.brimmed(rim.at(s)) && self.stands(rim, s);
+            let met = runs(rim, met)
+                .into_iter()
+                .filter(|run| run.to - run.from > SLIM);
+            made.heels.extend(met.map(|run| seam(rim, run)));
+        }
         for (index, (rim, own)) in rims.iter().zip(&found).enumerate() {
             let (before, next) = ((index + count - 1) % count, (index + 1) % count);
             let (Some(lean), Some(prior), Some(after)) =

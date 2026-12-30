@@ -1,5 +1,6 @@
 use arc_kernel::solid::{Outline, Pose, Shape};
 
+use super::clip::SEAM;
 use super::face::Rim;
 use super::fill::{Fill, Run, Site};
 
@@ -26,6 +27,17 @@ fn last(most: f64, holds: impl Fn(f64) -> bool) -> f64 {
         }
     }
     low
+}
+
+pub(super) fn seam(rim: &Rim, run: Run) -> Fill {
+    let (a, b, up) = (rim.at(run.from), rim.at(run.to), rim.up());
+    let x = (b - a).unit();
+    let corners = [(0.0, -SEAM), (SEAM, -SEAM), (SEAM, SEAM), (0.0, SEAM)];
+    let shape = Shape::Extrude {
+        outline: Outline::polygon(&corners),
+        length: (b - a).size(),
+    };
+    Fill::new(shape, Pose::new(a, x, up))
 }
 
 impl Site<'_> {

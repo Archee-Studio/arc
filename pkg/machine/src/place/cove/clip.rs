@@ -5,11 +5,13 @@ use arc_kernel::solid::{FeatureKind, Outline, Pose, Shape, Trim, V3};
 use super::face::Rim;
 
 const NEAR: f64 = 1e-3;
+pub(super) const SEAM: f64 = 0.02;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Lap {
     pub(super) own: Vec<Rim>,
     pub(super) host: Vec<Rim>,
+    pub(super) brim: Vec<Rim>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,6 +71,23 @@ fn nearest(all: impl Iterator<Item = Clip>, (from, to): (V3, V3)) -> Option<Clip
 }
 
 impl Lap {
+    fn beside(&self, p: V3) -> impl Iterator<Item = f64> {
+        self.brim.iter().filter_map(move |rim| {
+            let (a, b) = (rim.at(0.0), rim.at(1.0));
+            let along = (p - a).dot((b - a).unit());
+            let within = (0.0..=(b - a).size()).contains(&along);
+            within.then(|| (p - a).dot(rim.out(0.5)))
+        })
+    }
+
+    pub(super) fn over(&self, p: V3) -> bool {
+        self.beside(p).any(|past| past > -2.0 * NEAR)
+    }
+
+    pub(super) fn brimmed(&self, p: V3) -> bool {
+        self.beside(p).any(|past| past.abs() < SEAM)
+    }
+
     pub(super) fn border(&self, from: V3, to: V3) -> Option<Clip> {
         let flat = self.host.iter().filter(|rim| rim.edge.round().is_none());
         let clips = flat.map(|rim| {

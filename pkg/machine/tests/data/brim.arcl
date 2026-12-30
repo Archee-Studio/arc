@@ -1,0 +1,18 @@
+use std.mcad.shape.{block, extrude}
+
+pub part Brim() {
+    name = "Brim"
+    wall = block(length: 240 mm, width: 12 mm, height: 90 mm)
+    flange = extrude(view: "top", length: 14 mm, end_round: 4 mm, outline: [[0 mm, 0 mm, 20 mm], [240 mm, 0 mm, 20 mm], [240 mm, 50 mm], [0 mm, 50 mm]])
+    let boss = extrude(view: "top", length: 40 mm, draft: 5 deg, end_round: 4 mm, outline: [[0 mm, 0 mm, 10 mm], [80 mm, 0 mm, 10 mm], [80 mm, 45 mm], [0 mm, 45 mm]])
+    join flange on wall {
+        back = 0 mm
+        bottom = 0 mm
+        centred = true
+    }
+    join boss on flange.top {
+        left = 80 mm
+        front = 4 mm
+        round = 4 mm
+    }
+}

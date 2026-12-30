@@ -23,6 +23,8 @@ use lean::{leans, leant};
 const HALVES: i32 = 30;
 const LEAST: f64 = 0.1;
 const SKIN: f64 = 1e-6;
+const TOP: f64 = 1e-7;
+const BRIM: f64 = 0.05;
 
 #[derive(Clone, Debug)]
 pub(super) struct Cove {
@@ -107,6 +109,33 @@ fn around(leaf: &Leaf, face: &Pose) -> Vec<Vec<Rim>> {
     seated.collect()
 }
 
+fn rounded(leaf: &Leaf, rim: &Rim) -> f64 {
+    if leaf.trims.is_empty() || rim.edge.round().is_some() {
+        return 0.0;
+    }
+    let (at, out) = (rim.at(0.5), rim.out(0.5));
+    let inset = |deep: f64| {
+        let holds = |far: f64| leaf.contains(at + rim.up() * deep - out * far);
+        let far = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0]
+            .into_iter()
+            .find(|far| holds(*far));
+        let (mut low, mut high) = (0.0, far.filter(|_| !holds(SKIN))?);
+        for _ in 0..HALVES {
+            let middle = f64::midpoint(low, high);
+            if holds(middle) {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        Some(high)
+    };
+    match (inset(TOP), inset(4.0 * TOP)) {
+        (Some(near), Some(deep)) => 2.0_f64.mul_add(near, -deep),
+        _ => 0.0,
+    }
+}
+
 fn laps(own: &Body, host: &One) -> Vec<Lap> {
     let mut out = Vec::new();
     for face in faces(host) {
@@ -116,14 +145,20 @@ fn laps(own: &Body, host: &One) -> Vec<Lap> {
             .leaves
             .iter()
             .filter(|leaf| !leaf.cut && !host.cut);
-        let edges: Vec<Rim> = ground
-            .flat_map(|leaf| around(leaf, &below))
-            .flatten()
-            .collect();
+        let (mut edges, mut brim): (Vec<Rim>, Vec<Rim>) = (Vec::new(), Vec::new());
+        for leaf in ground {
+            for rim in around(leaf, &below).into_iter().flatten() {
+                let far = rounded(leaf, &rim);
+                let rim = if far > BRIM { rim.inset(far) } else { rim };
+                brim.extend((far > BRIM).then_some(rim));
+                edges.push(rim);
+            }
+        }
         for leaf in own.leaves.iter().filter(|leaf| !leaf.cut) {
             out.extend(around(leaf, &face).into_iter().map(|own| Lap {
                 own,
                 host: edges.clone(),
+                brim: brim.clone(),
             }));
         }
     }
