@@ -26,6 +26,7 @@ pub(crate) enum ThinRule {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HatchKind {
     Metal,
+    Ring,
     Soft,
 }
 
@@ -159,7 +160,7 @@ pub(crate) fn is_solid_region(
             hydraulic: soft_limit / s,
             min_depth: SEAL_SECTION_DEPTH,
         },
-        HatchKind::Metal => ThinRule::Hydraulic(solid_limit / s),
+        HatchKind::Metal | HatchKind::Ring => ThinRule::Hydraulic(solid_limit / s),
     };
     island_indices(infos)
         .into_iter()
@@ -216,7 +217,7 @@ pub(crate) fn group_gaps(
             (group, area, perim, depth)
         })
         .collect();
-    let (metal_depth, metal_area) = if kind == HatchKind::Metal {
+    let (metal_depth, metal_area) = if kind != HatchKind::Soft {
         measured
             .iter()
             .filter(|(group, area, perim, _)| !is_round_island(group.len(), *area, *perim))
@@ -232,7 +233,10 @@ pub(crate) fn group_gaps(
             HatchKind::Soft if depth > 0.0 && depth <= SMALL_SEAL_PAPER => {
                 base_gap.min((depth / 5.0).max(BESIDE))
             }
-            HatchKind::Metal => {
+            HatchKind::Ring if group.len() == 2 && 2.0 * area <= SMALL_METAL_PAPER * perim => {
+                base_gap.min((2.0 * area / perim / 6.5).max(BESIDE))
+            }
+            HatchKind::Metal | HatchKind::Ring => {
                 if is_round_island(group.len(), area, perim)
                     && depth > 0.0
                     && depth <= SMALL_METAL_PAPER

@@ -294,6 +294,8 @@ impl Tone {
         if !thick.is_empty() {
             let kind = if self.cross {
                 tone::HatchKind::Soft
+            } else if self.ring.is_some() {
+                tone::HatchKind::Ring
             } else {
                 tone::HatchKind::Metal
             };
