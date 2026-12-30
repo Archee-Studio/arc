@@ -138,8 +138,16 @@ impl Spot {
         !self.ring.is_empty()
     }
 
+    pub(crate) const fn fresh(&self) -> bool {
+        self.outline.is_empty()
+            && self.half.is_none()
+            && self.r.is_none()
+            && self.ring.is_empty()
+            && matches!(self.mode, Mode::Section)
+    }
+
     pub(crate) const fn polygon(&self) -> bool {
-        !self.outline.is_empty() || self.half.is_some()
+        !self.outline.is_empty() || self.half.is_some() || self.fresh()
     }
 
     pub(crate) fn excludes(&self, path: &str) -> bool {
@@ -287,6 +295,15 @@ impl Spot {
                 *camera,
                 self.exclude.clone(),
                 self.path.clone(),
+            );
+        }
+        if self.fresh() {
+            let flat = Box2::around(self.around.corners().map(|p| camera.flat(p)));
+            return Piece::wanted(
+                plane,
+                flat.into_iter().collect(),
+                *camera,
+                self.exclude.clone(),
             );
         }
         if self.r.is_none() && deep == 0.0 {

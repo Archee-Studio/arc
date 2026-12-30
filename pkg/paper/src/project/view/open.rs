@@ -3,13 +3,15 @@ mod edge;
 mod mask;
 mod spot;
 mod unmask;
+mod route;
+mod wanted;
 
 use std::f64::consts::TAU;
 
-use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Box3, V3};
 
 pub(crate) use crate::project::view::open::spot::{Mode, Spot, broken, matches_prefix};
+pub(crate) use crate::project::view::open::route::route;
 pub(crate) use crate::project::view::open::unmask::unmask;
 
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke, bows};
@@ -42,6 +44,7 @@ pub(crate) struct Piece {
     breaks: Vec<Path2>,
     target: String,
     masks: Vec<Vec<P2>>,
+    want: Vec<Box2>,
 }
 
 fn part(seen: &Glimpse, held: &dyn Fn(P2) -> bool) -> Glimpse {
@@ -90,7 +93,31 @@ impl Piece {
             breaks: Vec::new(),
             target: String::new(),
             masks: Vec::new(),
+            want: Vec::new(),
         }
+    }
+
+    pub(crate) fn wanted(
+        plane: Option<Plane>,
+        want: Vec<Box2>,
+        camera: Camera,
+        exclude: Vec<String>,
+    ) -> Self {
+        Self {
+            exclude,
+            want,
+            ..Self::plain(plane, Vec::new(), 0.0, camera)
+        }
+        .scaled(0.1)
+    }
+
+    pub(crate) fn scaled(mut self, scale: f64) -> Self {
+        if let Some(room) = wanted::room(&self.want, scale) {
+            self.ring = oblong(room.low, room.high);
+            self.reach = Some(room);
+            self.parity = false;
+        }
+        self
     }
 
     pub(crate) fn with_exclude(
@@ -147,6 +174,14 @@ impl Piece {
         solid: &dyn Fn(P2) -> bool,
         scale: f64,
     ) -> Self {
+        if !self.want.is_empty() {
+            let mut out = self.clone();
+            if let Some(ring) = wanted::shape(&self.want, solid, scale) {
+                out.reach = Box2::around(ring.iter().copied());
+                out.ring = ring;
+            }
+            return out;
+        }
         if self.corners.len() < 3 {
             return self.clone();
         }
@@ -347,57 +382,6 @@ pub(crate) fn half(reach: &Box3, camera: &Camera, side: Side) -> Vec<Piece> {
         Piece::plain(lower, oblong(low, P2::new(high.x, 0.0)), EDGE, *camera),
         Piece::plain(upper, oblong(P2::new(low.x, 0.0), high), EDGE, *camera),
     ]
-}
-
-pub(crate) fn route(root: &Node) -> Result<Option<Vec<P2>>, String> {
-    let Some(value) = root.hint("cad", "section_path") else {
-        return Ok(None);
-    };
-    let wrong = |why: &str| {
-        format!(
-            "cad.section_path {why}; pass an even list of [along, across] length pairs seen from above, where every second step runs along and the steps between go straight across, e.g. section_path = [[0 mm, 10 mm], [40 mm, 10 mm], [40 mm, -15 mm], [90 mm, -15 mm]]"
-        )
-    };
-    let Value::List(items) = value else {
-        return Err(wrong("must be a list of [along, across] pairs"));
-    };
-    let place = |item: &Value| match item {
-        Value::List(pair) => match pair.as_slice() {
-            [x, y] => Some(P2::new(x.number()?.base, y.number()?.base)),
-            _ => None,
-        },
-        _ => None,
-    };
-    let points: Option<Vec<P2>> = items.iter().map(place).collect();
-    let points = points
-        .filter(|points| points.len() > 1)
-        .ok_or_else(|| wrong("needs at least 2 [along, across] length pairs"))?;
-    if !points.len().is_multiple_of(2) {
-        return Err(wrong(&format!("has {} points, which is odd", points.len())));
-    }
-    let bad_step = points
-        .windows(2)
-        .enumerate()
-        .find_map(|(index, pair)| match pair {
-            [a, b] if index % 2 == 0 => {
-                if (a.y - b.y).abs() >= EDGE {
-                    Some("has an along-step whose across coordinate changes")
-                } else if b.x - a.x <= EDGE {
-                    Some("has an along-step that does not increase in along")
-                } else {
-                    None
-                }
-            }
-            [a, b] if (a.x - b.x).abs() >= EDGE => {
-                Some("has an across-step whose along coordinate changes")
-            }
-            _ => None,
-        });
-    if let Some(why) = bad_step {
-        Err(wrong(why))
-    } else {
-        Ok(Some(points))
-    }
 }
 
 pub(crate) fn stepped(points: &[P2], reach: &Box3, camera: &Camera) -> Vec<Piece> {

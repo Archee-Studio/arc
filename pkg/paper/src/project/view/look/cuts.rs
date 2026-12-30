@@ -382,7 +382,7 @@ impl Bench<'_> {
                 .zip(self.keep.iter().zip(&open))
                 .map(|(body, (keep, open))| spot.excludes(&body.path) || (*keep && !open))
                 .collect();
-            let piece = spot.piece(&self.camera, DEEP);
+            let piece = spot.piece(&self.camera, DEEP).scaled(scale);
             let pieces = (self.bodies, open.as_slice(), keep.as_slice());
             let sight = (&self.camera, self.plane);
             out = open::mend(out, &piece, pieces, sight, &take(&keep), scale);
@@ -414,7 +414,7 @@ pub(crate) fn cover_view(
     let mut pieces = Vec::with_capacity(here.len());
     let mut piece_keeps = Vec::with_capacity(here.len());
     for spot in &here {
-        let mut piece = spot.piece(&camera, 0.0);
+        let mut piece = spot.piece(&camera, 0.0).scaled(scale);
         let auto = if spot.ringed_spot() {
             vec![false; bodies.len()]
         } else {
@@ -437,7 +437,8 @@ pub(crate) fn cover_view(
             for (idx, (flag, body)) in open.iter_mut().zip(bodies).enumerate() {
                 let is_sliced = sliced.get(idx).copied().unwrap_or(false);
                 let is_whole = fixed.get(idx) == Some(&true) || base_keep.get(idx) == Some(&true);
-                let targeted = !spot.path.is_empty() && matches_prefix(&body.path, &spot.path);
+                let targeted = spot.fresh()
+                    || (!spot.path.is_empty() && matches_prefix(&body.path, &spot.path));
                 let want_slice = is_sliced
                     || spot.slices(&body.path)
                     || (targeted && fixed.get(idx) != Some(&true));
