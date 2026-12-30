@@ -26,6 +26,8 @@ const PEEK: f64 = 0.01;
 const SKIN: f64 = 1e-5;
 const SIDE: f64 = 2e-3;
 const BEND: f64 = 0.04;
+const NOTCH: f64 = 0.15;
+const NOTCH_DEEP: [f64; 6] = [0.0, 0.4, 0.8, 1.2, 1.6, 2.0];
 const SHALLOW: f64 = 5e-3;
 const BEHIND: f64 = 0.6;
 const TOUCH: V3 = V3::new(PEEK, PEEK, PEEK);
@@ -89,6 +91,7 @@ struct Eye<'a> {
     cast: bool,
     leaning: Vec<Box3>,
     toes: Vec<Box3>,
+    toward: V3,
     teeth: &'a Teeth<'a>,
 }
 
@@ -208,6 +211,35 @@ impl Eye<'_> {
         }
     }
 
+    fn bridge(&self, line: &Line, near: &Near<'_>, runs: &mut Vec<(f64, f64, State)>) {
+        let side = line.curve.tangent(0.5).cross(self.toward).unit();
+        let held = |t: f64| {
+            let (p, tangent) = (line.curve.at(t), line.curve.tangent(t));
+            let air = ring_near(near, p, tangent, BEND).inside == 0;
+            air && self.open(p, tangent, None) && [-NOTCH, NOTCH].iter().any(|shift| {
+                let deep = |far: &f64| near.contains(p + side * *shift + self.toward * *far);
+                NOTCH_DEEP.iter().any(|far| deep(far) || deep(&-far))
+            })
+        };
+        let mut index = 1;
+        while index + 1 < runs.len() {
+            let (Some(before), Some(gap), Some(after)) =
+                (runs.get(index - 1).copied(), runs.get(index).copied(), runs.get(index + 1).copied())
+            else {
+                return;
+            };
+            let spots = [0.02, 0.25, 0.5, 0.75, 0.98];
+            let small = gap.2 == State::Nothing
+                && (before.2, after.2) == (State::Visible, State::Visible)
+                && spots.iter().all(|t| held(gap.0 + (gap.1 - gap.0) * t));
+            if small {
+                runs.splice(index - 1..=index + 1, [(before.0, after.1, State::Visible)]);
+            } else {
+                index += 1;
+            }
+        }
+    }
+
     fn runs(&self, line: &Line) -> Vec<(f64, f64, State)> {
         let area = line.curve.bounds().map_or(
             Box3 {
@@ -249,6 +281,9 @@ impl Eye<'_> {
             now = next;
         }
         out.push((start, 1.0, now));
+        if line.outline && matches!(line.curve, Curve::Line { .. }) {
+            self.bridge(line, &near, &mut out);
+        }
         let speck = if self.cast {
             SPECK / line.curve.length().max(SPECK)
         } else {
@@ -331,6 +366,7 @@ fn draw(
         bores: scene.bores,
         leaning: leaning(body),
         toes: toes(body, scene.camera.toward),
+        toward: scene.camera.toward,
         cast: body.leaves.iter().any(|leaf| leaf.fill || !leaf.trims.is_empty()),
         teeth,
     };
