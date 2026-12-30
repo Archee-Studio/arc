@@ -28,6 +28,7 @@ const SIDE: f64 = 2e-3;
 const BEND: f64 = 0.04;
 const SHALLOW: f64 = 5e-3;
 const BEHIND: f64 = 0.6;
+const TOUCH: V3 = V3::new(PEEK, PEEK, PEEK);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Plane {
@@ -127,11 +128,19 @@ impl Eye<'_> {
         })
     }
 
+    fn touches(&self, index: usize, p: V3) -> bool {
+        self.body.leaves.get(index).is_none_or(|leaf| {
+            let mut spots = Box3 { low: p - TOUCH, high: p + TOUCH }.corners().into_iter();
+            leaf.trims.is_empty() || leaf.contains(p) || spots.any(|spot| leaf.contains(spot))
+        })
+    }
+
     fn state(&self, line: &Line, near: &Near<'_>, t: f64) -> State {
         let Line {
             curve,
             outline,
             kind,
+            owners,
         } = line;
         let fine = *kind == Kind::Fine;
         let (p, tangent) = (curve.at(t), curve.tangent(t));
@@ -147,6 +156,9 @@ impl Eye<'_> {
             };
         }
         if !outline && self.toes.iter().any(|toe| toe.holds(p, RING_NEAR)) {
+            return State::Nothing;
+        }
+        if owners.iter().flatten().any(|index| !self.touches(*index, p)) {
             return State::Nothing;
         }
         let traced = matches!(curve, Curve::Trace(_));
@@ -338,6 +350,7 @@ fn draw(
         curve: curve.clone(),
         outline: line.outline && !on_plane,
         kind: line.kind,
+        owners: line.owners,
     };
     let uncut = scene.plane.is_none();
     for (from, to, state) in eye.runs(&line) {
@@ -582,6 +595,7 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
                         curve,
                         outline: false,
                         kind: Kind::Fine,
+                        owners: [None; 2],
                     })
                     .collect();
                 for (_, found) in share(&lines, |line| draw(scene, &shade, *job, line, &teeth)) {

@@ -21,6 +21,14 @@ pub(crate) struct Line {
     pub(crate) curve: Curve,
     pub(crate) outline: bool,
     pub(crate) kind: Kind,
+    pub(crate) owners: [Option<usize>; 2],
+}
+
+impl Line {
+    const fn of(mut self, one: Option<usize>, two: Option<usize>) -> Self {
+        self.owners = [one, two];
+        self
+    }
 }
 
 fn reaches(plane: &Plane, (a, b): (&Box3, &Box3)) -> bool {
@@ -54,24 +62,33 @@ pub(crate) fn curves(
     let mut side_count = 0;
     if let Some(leaf) = body.leaves.get(index).filter(|leaf| !melted(leaf)) {
         let shells = body_shells.get(index).map_or(&[][..], Vec::as_slice);
-        out.extend(sides(leaf, toward));
+        let mine = |curve: Curve| edge(curve).of(Some(index), None);
+        out.extend(
+            sides(leaf, toward)
+                .into_iter()
+                .map(|line| line.of(Some(index), None)),
+        );
         let (own, spared): (Vec<_>, Vec<_>) =
             shells.iter().partition(|shell| shell.path == leaf.path);
         for shell in own {
-            out.extend(sides(shell, toward));
+            out.extend(
+                sides(shell, toward)
+                    .into_iter()
+                    .map(|line| line.of(Some(index), None)),
+            );
             if dying(leaf, shell) {
                 out.extend(runout(leaf, shell, toward));
             } else {
-                out.extend(seams(leaf, shell).into_iter().map(edge));
+                out.extend(seams(leaf, shell).into_iter().map(mine));
             }
         }
         side_count = out.len();
         for shell in spared {
-            out.extend(seams(leaf, shell).into_iter().map(edge));
+            out.extend(seams(leaf, shell).into_iter().map(mine));
         }
         for (at, shell) in shells.iter().enumerate() {
             let rest = shells.iter().skip(at + 1);
-            out.extend(rest.flat_map(|other| seams(shell, other)).map(edge));
+            out.extend(rest.flat_map(|other| seams(shell, other)).map(mine));
         }
         let kept =
             |other: &Leaf| only.is_none_or(|plane| reaches(plane, (&leaf.bounds, &other.bounds)));
@@ -79,15 +96,16 @@ pub(crate) fn curves(
             if melted(other) || !kept(other) {
                 continue;
             }
-            out.extend(seams(leaf, other).into_iter().map(edge));
+            let ours = |curve: Curve| edge(curve).of(Some(index), Some(other_idx));
+            out.extend(seams(leaf, other).into_iter().map(ours));
             for shell in shells {
-                out.extend(seams(shell, other).into_iter().map(edge));
+                out.extend(seams(shell, other).into_iter().map(ours));
             }
             let other_shells = body_shells.get(other_idx).map_or(&[][..], Vec::as_slice);
             for shell in other_shells {
-                out.extend(seams(leaf, shell).into_iter().map(edge));
+                out.extend(seams(leaf, shell).into_iter().map(ours));
                 let both = shells.iter().flat_map(|own| seams(own, shell));
-                out.extend(both.map(edge));
+                out.extend(both.map(ours));
             }
         }
     }
@@ -224,6 +242,7 @@ fn runout(leaf: &Leaf, shell: &Leaf, toward: V3) -> Vec<Line> {
             curve,
             outline: false,
             kind: Kind::Runout,
+            owners: [None; 2],
         })
         .collect()
 }
@@ -241,6 +260,7 @@ fn sides(leaf: &Leaf, toward: V3) -> Vec<Line> {
         curve,
         outline: true,
         kind: Kind::Plain,
+        owners: [None; 2],
     }));
     out.retain(|line| line.curve.length() > NEAR);
     out
@@ -251,6 +271,7 @@ const fn edge(curve: Curve) -> Line {
         curve,
         outline: false,
         kind: Kind::Plain,
+        owners: [None; 2],
     }
 }
 
