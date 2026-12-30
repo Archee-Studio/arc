@@ -185,11 +185,10 @@ fn is_dwg(bytes: &[u8]) -> bool {
 fn is_dxf(bytes: &[u8]) -> bool {
     let head = String::from_utf8_lossy(bytes.get(..200).unwrap_or(bytes)).into_owned();
     let mut lines = head.lines().map(str::trim);
-    match (lines.next(), lines.next()) {
-        (Some("AutoCAD Binary DXF"), _) | (Some("0"), Some("SECTION")) => true,
-        (Some("999"), Some(_)) => true,
-        _ => false,
-    }
+    matches!(
+        (lines.next(), lines.next()),
+        (Some("AutoCAD Binary DXF"), _) | (Some("0"), Some("SECTION")) | (Some("999"), Some(_))
+    )
 }
 
 fn read_cad(bytes: &[u8]) -> Result<Found, String> {

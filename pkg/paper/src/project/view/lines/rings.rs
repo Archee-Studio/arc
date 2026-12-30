@@ -10,7 +10,7 @@ use std::f64::consts::TAU;
 use arc_machine::{Node, Value};
 use arc_kernel::solid::{Body, Box3, Leaf, Pose, Shape, V3};
 
-pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
+pub(crate) use crate::ink::flat::{P2, Path2, Stroke};
 use crate::project::view::camera::Camera;
 use crate::project::view::lines::{Center, Clip, Held};
 use crate::project::view::sight::listed;

@@ -9,7 +9,7 @@ pub(crate) use crate::codec::print::font::{Font, TALL};
 pub(crate) use crate::codec::print::pdf::pdf;
 pub(crate) use crate::codec::print::png::png;
 
-pub(super) fn f64_to_f32(value: f64) -> f32 {
+pub(crate) fn f64_to_f32(value: f64) -> f32 {
     if !value.is_finite() || value == 0.0 {
         return 0.0;
     }

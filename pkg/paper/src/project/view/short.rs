@@ -312,8 +312,8 @@ fn strokes(fold: &Fold, view: &View, tears: &Tears, lost: &mut bool) -> Vec<Stro
             let p = path.at(0.5);
             let past = |end: &Tear| p.x >= end.at(p.y) - 1e-6;
             let own = tears.iter().filter(|(_, end)| past(end));
-            let own = own.map(|(_, end)| fold.x(end.x) - end.x);
-            let by = own.last().unwrap_or_else(|| fold.x(-FAR) + FAR);
+            let mut own = own.map(|(_, end)| fold.x(end.x) - end.x);
+            let by = own.next_back().unwrap_or_else(|| fold.x(-FAR) + FAR);
             out.push(Stroke {
                 ink: stroke.ink,
                 path: path.moved(1.0, 0.0, P2::new(by, 0.0)),

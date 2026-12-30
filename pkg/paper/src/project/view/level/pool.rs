@@ -340,7 +340,7 @@ impl Pool {
             })
         };
         let full = self.core.iter().filter(|spans| !spans.is_empty()).count();
-        let stride = (full / PROBES as usize).max(1);
+        let stride = (full / usize::try_from(PROBES).unwrap_or(1)).max(1);
         let rows = self.rows().filter(|(_, spans)| !spans.is_empty());
         rows.step_by(stride).any(|(y, spans)| {
             spans.iter().any(|(low, high)| {

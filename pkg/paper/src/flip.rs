@@ -10,6 +10,7 @@ use rayon::prelude::{IndexedParallelIterator as _, IntoParallelIterator as _, Pa
 
 pub use self::cover::Thing;
 use self::paint::{encode, paint};
+use crate::codec::print::f64_to_f32;
 use crate::error::PaperError;
 use crate::project::plain::ViewDir;
 
@@ -54,8 +55,10 @@ fn mask(body: &Body, names: &[String]) -> Mask {
     if metal { mask } else { Mask::new() }
 }
 
+type MadeSkin = Result<((usize, Mask), Arc<Skin>), PaperError>;
+
 fn skins(bodies: &[Body], wanted: Vec<(usize, Mask)>) -> Result<Cache, PaperError> {
-    let made: Vec<Result<((usize, Mask), Arc<Skin>), PaperError>> = wanted
+    let made: Vec<MadeSkin> = wanted
         .into_par_iter()
         .map(|(index, mask)| {
             let body = bodies
@@ -265,7 +268,7 @@ fn fill(layer: &mut Layer, tri: [&[f64; 3]; 3], key: u64, shade: f64, is_fresh: 
             }
             let depth = w0 * a[2] + w1 * b[2] + w2 * c[2];
             let at = y * w + x;
-            let depth = depth as f32;
+            let depth = f64_to_f32(depth);
             if let Some(known) = layer.depth.get_mut(at)
                 && depth > *known
             {
@@ -274,7 +277,7 @@ fn fill(layer: &mut Layer, tri: [&[f64; 3]; 3], key: u64, shade: f64, is_fresh: 
                     *slot = key;
                 }
                 if let Some(slot) = layer.shade.get_mut(at) {
-                    *slot = shade as f32;
+                    *slot = f64_to_f32(shade);
                 }
                 if let Some(slot) = layer.fresh.get_mut(at) {
                     *slot = is_fresh;

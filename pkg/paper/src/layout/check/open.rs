@@ -32,7 +32,7 @@ fn through(soup: &Soup, id: usize, path: &Path2) -> bool {
     let Path2::Line(a, b) = path else {
         return false;
     };
-    let steps = (a.to(*b) / 2.0).ceil().max(1.0) as u32;
+    let steps = crate::layout::check::stroke::steps((a.to(*b) / 2.0).ceil().max(1.0));
     let mut met = false;
     for step in 0..=steps {
         let at = a.mix(*b, f64::from(step) / f64::from(steps));

@@ -1,6 +1,25 @@
 use std::collections::HashMap;
 
+use crate::ink::flat::cell_coord;
 pub(crate) use crate::ink::flat::{Box2, P2};
+
+fn as_f64(value: usize) -> f64 {
+    f64::from(u32::try_from(value).unwrap_or(u32::MAX))
+}
+
+fn i_f64(value: i64) -> f64 {
+    i32::try_from(value).map_or(0.0, f64::from)
+}
+
+fn to_usize(value: f64) -> usize {
+    cell_coord(value, 1.0)
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+fn to_i64(value: usize) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
 
 const CELL: f64 = 0.4;
 const MAX_CELLS: f64 = 420.0;
@@ -23,13 +42,19 @@ struct Grid {
 impl Grid {
     fn at(&self, i: usize, j: usize) -> P2 {
         P2::new(
-            self.low.x + (i as f64 + 0.5) * self.cell,
-            self.low.y + (j as f64 + 0.5) * self.cell,
+            self.low.x + (as_f64(i) + 0.5) * self.cell,
+            self.low.y + (as_f64(j) + 0.5) * self.cell,
         )
     }
 
     fn index(&self, i: usize, j: usize) -> usize {
         j * self.nx + i
+    }
+
+    fn neighbor(&self, i: usize, j: usize, di: i64, dj: i64) -> Option<usize> {
+        let a = usize::try_from(to_i64(i) + di).ok()?;
+        let b = usize::try_from(to_i64(j) + dj).ok()?;
+        (a < self.nx && b < self.ny).then(|| self.index(a, b))
     }
 }
 
@@ -40,26 +65,30 @@ fn near(grid: &Grid, from: &[bool]) -> Vec<f64> {
     let slant = std::f64::consts::SQRT_2;
     for j in 0..grid.ny {
         for i in 0..grid.nx {
-            let mut best = dist[grid.index(i, j)];
+            let here = grid.index(i, j);
+            let mut best = dist.get(here).copied().unwrap_or(big);
             for (di, dj, w) in [(-1i64, 0i64, side), (0, -1, side), (-1, -1, slant), (1, -1, slant)] {
-                let (a, b) = (i as i64 + di, j as i64 + dj);
-                if a >= 0 && b >= 0 && (a as usize) < grid.nx && (b as usize) < grid.ny {
-                    best = best.min(dist[grid.index(a as usize, b as usize)] + w);
+                if let Some(other) = grid.neighbor(i, j, di, dj).and_then(|k| dist.get(k)) {
+                    best = best.min(*other + w);
                 }
             }
-            dist[grid.index(i, j)] = best;
+            if let Some(slot) = dist.get_mut(here) {
+                *slot = best;
+            }
         }
     }
     for j in (0..grid.ny).rev() {
         for i in (0..grid.nx).rev() {
-            let mut best = dist[grid.index(i, j)];
+            let here = grid.index(i, j);
+            let mut best = dist.get(here).copied().unwrap_or(big);
             for (di, dj, w) in [(1i64, 0i64, side), (0, 1, side), (1, 1, slant), (-1, 1, slant)] {
-                let (a, b) = (i as i64 + di, j as i64 + dj);
-                if a >= 0 && b >= 0 && (a as usize) < grid.nx && (b as usize) < grid.ny {
-                    best = best.min(dist[grid.index(a as usize, b as usize)] + w);
+                if let Some(other) = grid.neighbor(i, j, di, dj).and_then(|k| dist.get(k)) {
+                    best = best.min(*other + w);
                 }
             }
-            dist[grid.index(i, j)] = best;
+            if let Some(slot) = dist.get_mut(here) {
+                *slot = best;
+            }
         }
     }
     dist
@@ -67,15 +96,14 @@ fn near(grid: &Grid, from: &[bool]) -> Vec<f64> {
 
 fn outline(grid: &Grid, inside: &[bool]) -> Vec<P2> {
     let on = |i: i64, j: i64| {
-        i >= 0
-            && j >= 0
-            && (i as usize) < grid.nx
-            && (j as usize) < grid.ny
-            && inside[grid.index(i as usize, j as usize)]
+        let (Ok(a), Ok(b)) = (usize::try_from(i), usize::try_from(j)) else {
+            return false;
+        };
+        a < grid.nx && b < grid.ny && inside.get(grid.index(a, b)).copied().unwrap_or(false)
     };
     let mut edges: HashMap<(i64, i64), Vec<(i64, i64)>> = HashMap::new();
-    for j in 0..grid.ny as i64 {
-        for i in 0..grid.nx as i64 {
+    for j in 0..to_i64(grid.ny) {
+        for i in 0..to_i64(grid.nx) {
             if !on(i, j) {
                 continue;
             }
@@ -111,7 +139,7 @@ fn outline(grid: &Grid, inside: &[bool]) -> Vec<P2> {
         }
     }
     best.iter()
-        .map(|(i, j)| P2::new(grid.low.x + *i as f64 * grid.cell, grid.low.y + *j as f64 * grid.cell))
+        .map(|(i, j)| P2::new(grid.low.x + i_f64(*i) * grid.cell, grid.low.y + i_f64(*j) * grid.cell))
         .collect()
 }
 
@@ -121,19 +149,23 @@ fn resampled(ring: &[P2], step: f64) -> Vec<P2> {
     let mut total = 0.0;
     for index in 0..count {
         lengths.push(total);
-        total += ring[index].to(ring[(index + 1) % count]);
+        if let (Some(a), Some(b)) = (ring.get(index), ring.get((index + 1) % count)) {
+            total += a.to(*b);
+        }
     }
-    let parts = (total / step).ceil().max(8.0) as usize;
+    let parts = to_usize((total / step).ceil().max(8.0));
     let mut out = Vec::with_capacity(parts);
     let mut seg = 0;
     for part in 0..parts {
-        let want = total * part as f64 / parts as f64;
-        while seg + 1 < count && lengths[seg + 1] <= want {
+        let want = total * as_f64(part) / as_f64(parts);
+        while seg + 1 < count && lengths.get(seg + 1).is_some_and(|len| *len <= want) {
             seg += 1;
         }
-        let (a, b) = (ring[seg], ring[(seg + 1) % count]);
-        let len = a.to(b).max(1e-12);
-        out.push(a.mix(b, ((want - lengths[seg]) / len).clamp(0.0, 1.0)));
+        let (Some(a), Some(b), Some(from)) = (ring.get(seg), ring.get((seg + 1) % count), lengths.get(seg)) else {
+            continue;
+        };
+        let len = a.to(*b).max(1e-12);
+        out.push(a.mix(*b, ((want - *from) / len).clamp(0.0, 1.0)));
     }
     out
 }
@@ -142,8 +174,8 @@ fn softened(ring: &[P2], reach: usize) -> Vec<P2> {
     let count = ring.len();
     let weights: Vec<f64> = (0..=2 * reach)
         .map(|k| {
-            let d = k as f64 - reach as f64;
-            (-d * d / (2.0 * (reach as f64 / 2.5).powi(2))).exp()
+            let d = as_f64(k) - as_f64(reach);
+            (-d * d / (2.0 * (as_f64(reach) / 2.5).powi(2))).exp()
         })
         .collect();
     let sum: f64 = weights.iter().sum();
@@ -151,9 +183,10 @@ fn softened(ring: &[P2], reach: usize) -> Vec<P2> {
         .map(|index| {
             let (mut x, mut y) = (0.0, 0.0);
             for (k, w) in weights.iter().enumerate() {
-                let p = ring[(index + k + count * 4 - reach) % count];
-                x += w * p.x;
-                y += w * p.y;
+                if let Some(p) = ring.get((index + k + count * 4 - reach) % count) {
+                    x += w * p.x;
+                    y += w * p.y;
+                }
             }
             P2::new(x / sum, y / sum)
         })
@@ -175,8 +208,8 @@ pub(crate) fn shape(want: &[Box2], solid: &dyn Fn(P2) -> bool, scale: f64) -> Op
     let grid = Grid {
         low: area.low,
         cell,
-        nx: (wide / cell).ceil() as usize + 1,
-        ny: (tall / cell).ceil() as usize + 1,
+        nx: to_usize((wide / cell).ceil()) + 1,
+        ny: to_usize((tall / cell).ceil()) + 1,
     };
     let count = grid.nx * grid.ny;
     let mut metal = vec![false; count];
@@ -186,12 +219,16 @@ pub(crate) fn shape(want: &[Box2], solid: &dyn Fn(P2) -> bool, scale: f64) -> Op
         for i in 0..grid.nx {
             let p = grid.at(i, j);
             let k = grid.index(i, j);
-            metal[k] = solid(p);
-            wanted[k] = want.iter().any(|b| {
-                let dx = (b.low.x - p.x).max(p.x - b.high.x).max(0.0);
-                let dy = (b.low.y - p.y).max(p.y - b.high.y).max(0.0);
-                dx.hypot(dy) <= pad
-            });
+            if let Some(slot) = metal.get_mut(k) {
+                *slot = solid(p);
+            }
+            if let Some(slot) = wanted.get_mut(k) {
+                *slot = want.iter().any(|b| {
+                    let dx = (b.low.x - p.x).max(p.x - b.high.x).max(0.0);
+                    let dy = (b.low.y - p.y).max(p.y - b.high.y).max(0.0);
+                    dx.hypot(dy) <= pad
+                });
+            }
         }
     }
     let air: Vec<bool> = metal.iter().map(|m| !*m).collect();
@@ -199,26 +236,32 @@ pub(crate) fn shape(want: &[Box2], solid: &dyn Fn(P2) -> bool, scale: f64) -> Op
     let from_air = near(&grid, &air);
     let reach = NEAR * paper / cell;
     let mut open: Vec<bool> = (0..count)
-        .map(|k| wanted[k] || (metal[k] && from_wanted[k] < reach && from_air[k] < reach))
+        .map(|k| {
+            let want_on = wanted.get(k).copied().unwrap_or(false);
+            let metal_on = metal.get(k).copied().unwrap_or(false);
+            let near_want = from_wanted.get(k).is_some_and(|d| *d < reach);
+            let near_air = from_air.get(k).is_some_and(|d| *d < reach);
+            want_on || (metal_on && near_want && near_air)
+        })
         .collect();
     let from_open = near(&grid, &open);
     let spill = SPILL * paper / cell;
-    for k in 0..count {
-        open[k] = open[k] || (!metal[k] && from_open[k] < spill);
+    for ((cell_open, cell_metal), dist) in open.iter_mut().zip(&metal).zip(&from_open) {
+        *cell_open = *cell_open || (!*cell_metal && *dist < spill);
     }
     let seal = SEAL * paper / cell;
     let grown: Vec<bool> = near(&grid, &open).iter().map(|d| *d < seal).collect();
     let outside: Vec<bool> = grown.iter().map(|g| !*g).collect();
     let back = near(&grid, &outside);
-    for k in 0..count {
-        open[k] = back[k] >= seal;
+    for (cell_open, dist) in open.iter_mut().zip(&back) {
+        *cell_open = *dist >= seal;
     }
     let ring = outline(&grid, &open);
     if ring.len() < 4 {
         return None;
     }
     let mut ring = resampled(&ring, STEP * paper);
-    let reach = ((SOFT * paper) / (STEP * paper)).round().max(1.0) as usize;
+    let reach = to_usize(((SOFT * paper) / (STEP * paper)).round().max(1.0));
     for _ in 0..PASSES {
         ring = softened(&ring, reach);
     }

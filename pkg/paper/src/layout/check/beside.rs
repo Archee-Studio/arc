@@ -94,7 +94,7 @@ pub(crate) fn beside(sheet: &Sheet, soup: &Soup, out: &mut Vec<Told>) {
             continue;
         }
         let long = seg.a.to(seg.b);
-        let steps = (long / STEP).ceil().max(1.0) as u32;
+        let steps = crate::layout::check::stroke::steps((long / STEP).ceil().max(1.0));
         let each = long / f64::from(steps);
         for step in 0..steps {
             let at = seg.a.mix(seg.b, (f64::from(step) + 0.5) / f64::from(steps));
@@ -229,8 +229,8 @@ mod tests {
         let mut out = Vec::new();
         beside(&sheet, &Soup::of(&sheet), &mut out);
         assert!(
-            out[0]
-                .say()
+            out.first()
+                .and_then(crate::layout::check::Told::say)
                 .is_some_and(|say| say.contains("in view front"))
         );
     }

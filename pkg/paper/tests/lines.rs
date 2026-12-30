@@ -26,12 +26,16 @@ fn lines(file: &str, class: &str) -> Result<Vec<Line>, String> {
     Ok(paths(file, class)?.into_iter().filter_map(line).collect())
 }
 
+fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(msg()) }
+}
+
 #[test]
 fn an_axis_stands_over_its_own_part_and_not_over_the_whole_view() -> Result<(), String> {
     let chains = lines("stand.arcl", "c")?;
     let long = |line: &Line| (line[0] - line[2]).hypot(line[1] - line[3]);
-    assert!(!chains.is_empty());
-    assert!(chains.iter().all(|line| long(line) < 60.0), "{chains:?}");
+    check(!chains.is_empty(), || "no chains".to_owned())?;
+    check(chains.iter().all(|line| long(line) < 60.0), || format!("{chains:?}"))?;
     Ok(())
 }
 
@@ -40,7 +44,7 @@ fn a_named_wall_is_dashed_all_round_under_its_flange_in_the_cut_from_above() -> 
     let dashes = lines("casing.arcl", "h")?;
     let size = |line: &Line| (line[0] - line[2]).hypot(line[1] - line[3]).round();
     let count = |want: f64| dashes.iter().filter(|line| (size(line) - want).abs() < 0.5).count();
-    assert_eq!((dashes.len(), count(80.0), count(92.0)), (4, 2, 2), "{dashes:?}");
+    check((dashes.len(), count(80.0), count(92.0)) == (4, 2, 2), || format!("{dashes:?}"))?;
     Ok(())
 }
 
@@ -49,7 +53,7 @@ fn a_round_that_ends_at_a_corner_draws_no_line_across_its_end() -> Result<(), St
     let edges = lines("casing.arcl", "o")?;
     let short = |line: &&Line| line[0] < 260.0 && (line[0] - line[2]).abs() < 0.1 && (line[1] - line[3]).abs() < 7.0;
     let across: Vec<&Line> = edges.iter().filter(short).collect();
-    assert!(across.is_empty(), "{across:?}");
+    check(across.is_empty(), || format!("{across:?}"))?;
     Ok(())
 }
 
@@ -57,7 +61,7 @@ fn a_round_that_ends_at_a_corner_draws_no_line_across_its_end() -> Result<(), St
 fn a_tapped_hole_above_the_cut_leaves_no_thread_arc_on_the_part_below() -> Result<(), String> {
     let arcs = paths("jack.arcl", "t")?;
     let arcs: Vec<&String> = arcs.iter().filter(|path| path.contains('A')).collect();
-    assert!(arcs.is_empty(), "{arcs:?}");
+    check(arcs.is_empty(), || format!("{arcs:?}"))?;
     Ok(())
 }
 
@@ -69,7 +73,7 @@ fn a_worm_opened_over_its_wheel_shows_one_root_line_and_its_teeth_below() -> Res
         let same = |line: &&Line| ((line[0] - line[2]).abs() - want).abs() < 0.1;
         edges.iter().filter(level).filter(same).count()
     };
-    assert_eq!((count(80.0), count(68.0)), (1, 1), "{edges:?}");
+    check((count(80.0), count(68.0)) == (1, 1), || format!("{edges:?}"))?;
     Ok(())
 }
 
@@ -77,10 +81,13 @@ fn a_worm_opened_over_its_wheel_shows_one_root_line_and_its_teeth_below() -> Res
 fn the_gap_round_a_cut_screw_shows_nothing_of_the_washer_below() -> Result<(), String> {
     let rings = paths("clamp.arcl", "o")?;
     let round = |r: &str| rings.iter().filter(|path| path.contains(&format!("A{r} {r}"))).count();
-    assert_eq!((round("8.0000"), round("8.1000"), round("9.0000")), (1, 0, 1), "{rings:?}");
+    check(
+        (round("8.0000"), round("8.1000"), round("9.0000")) == (1, 0, 1),
+        || format!("{rings:?}"),
+    )?;
     let slits = lines("clamp.arcl", "o")?;
     let short = |line: &&Line| (line[0] - line[2]).hypot(line[1] - line[3]) < 1.2;
-    assert_eq!(slits.iter().filter(short).count(), 0, "{slits:?}");
+    check(slits.iter().filter(short).count() == 0, || format!("{slits:?}"))?;
     Ok(())
 }
 
@@ -89,6 +96,6 @@ fn a_taper_pin_hidden_under_a_cover_leaves_no_axis_on_the_cover() -> Result<(), 
     let chains = lines("pegged.arcl", "c")?;
     let upright = |line: &&Line| (line[0] - line[2]).abs() < 0.1 && (line[1] - line[3]).abs() > 20.0;
     let stray: Vec<&Line> = chains.iter().filter(upright).collect();
-    assert!(stray.is_empty(), "{stray:?}");
+    check(stray.is_empty(), || format!("{stray:?}"))?;
     Ok(())
 }

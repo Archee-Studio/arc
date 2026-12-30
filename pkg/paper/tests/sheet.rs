@@ -34,11 +34,18 @@ fn a_cut_from_above_through_the_joint_has_no_title_by_itself() -> Result<(), Str
     titled.map_or(Ok(()), |found| Err(format!("{found:?}")))
 }
 
+fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(msg()) }
+}
+
 #[test]
 fn bought_parts_bring_a_column_for_their_standard() -> Result<(), String> {
     let words = words("box.arcl")?;
     let (head, bolt, washer) = (at(&words, "STANDARD")?, at(&words, "ISO 4014")?, at(&words, "DIN 127")?);
-    assert!((head.0 - bolt.0).abs() < 1e-6 && (head.0 - washer.0).abs() < 1e-6);
+    check(
+        (head.0 - bolt.0).abs() < 1e-6 && (head.0 - washer.0).abs() < 1e-6,
+        || format!("{head:?} {bolt:?} {washer:?}"),
+    )?;
     Ok(())
 }
 
@@ -46,7 +53,7 @@ fn bought_parts_bring_a_column_for_their_standard() -> Result<(), String> {
 fn a_note_goes_on_under_its_text_and_not_under_its_number() -> Result<(), String> {
     let words = words("box.arcl")?;
     let (first, second) = (at(&words, "1. Fill")?, at(&words, "before the first")?);
-    assert!(second.0 > first.0 + 2.0, "{first:?} {second:?}");
+    check(second.0 > first.0 + 2.0, || format!("{first:?} {second:?}"))?;
     Ok(())
 }
 
@@ -54,6 +61,6 @@ fn a_note_goes_on_under_its_text_and_not_under_its_number() -> Result<(), String
 fn a_table_asked_for_at_the_top_right_stands_there() -> Result<(), String> {
     let words = words("box.arcl")?;
     let table = at(&words, "Power, kW")?;
-    assert!(table.0 > 500.0 && table.1 < 30.0, "{table:?}");
+    check(table.0 > 500.0 && table.1 < 30.0, || format!("{table:?}"))?;
     Ok(())
 }

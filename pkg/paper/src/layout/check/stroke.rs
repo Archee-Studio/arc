@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
-use crate::ink::flat::{Ink, P2, Path2, near, sampled};
+use crate::ink::flat::{Ink, P2, Path2, cell_coord, near, sampled};
 use crate::ink::paper::{Item, Sheet};
 use crate::layout::check::Told;
 
@@ -29,7 +29,13 @@ pub(crate) struct Soup {
 }
 
 fn cell(v: f64) -> i64 {
-    (v / CELL).floor() as i64
+    cell_coord(v, CELL).unwrap_or(0)
+}
+
+pub(super) fn steps(v: f64) -> u32 {
+    cell_coord(v, 1.0)
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(1)
 }
 
 pub(crate) fn points(path: &Path2) -> Vec<P2> {
@@ -37,7 +43,7 @@ pub(crate) fn points(path: &Path2) -> Vec<P2> {
         Path2::Line(a, b) => vec![*a, *b],
         Path2::Poly(points) => points.clone(),
         _ => {
-            let count = (path.length() / STEP).ceil().clamp(8.0, 600.0) as u32;
+            let count = steps((path.length() / STEP).ceil().clamp(8.0, 600.0));
             (0..=count)
                 .map(|step| path.at(f64::from(step) / f64::from(count)))
                 .collect()
@@ -87,7 +93,7 @@ impl Soup {
             let [a, b] = *pair else { continue };
             let at = u32::try_from(self.segs.len()).unwrap_or(u32::MAX);
             self.segs.push(Seg { a, b, id });
-            let steps = (a.to(b) / (CELL / 6.0)).ceil().max(1.0) as u32;
+            let steps = steps((a.to(b) / (CELL / 6.0)).ceil().max(1.0));
             let mut last = None;
             for step in 0..=steps {
                 let p = a.mix(b, f64::from(step) / f64::from(steps));
@@ -111,7 +117,7 @@ impl Soup {
         for x in x0..=x1 {
             for y in y0..=y1 {
                 for at in self.cells.get(&(x, y)).into_iter().flatten() {
-                    if let Some(seg) = self.segs.get(*at as usize) {
+                    if let Some(seg) = usize::try_from(*at).ok().and_then(|i| self.segs.get(i)) {
                         each(seg);
                     }
                 }

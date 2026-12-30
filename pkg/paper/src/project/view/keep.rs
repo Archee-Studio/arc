@@ -114,10 +114,12 @@ pub(crate) fn kept(bodies: &[Body], marked: &[bool], plane: Option<Plane>) -> Ve
         .collect()
 }
 
+type Matchers<'a> = (&'a dyn Fn(&Body) -> bool, &'a dyn Fn(&Leaf) -> bool);
+
 pub(crate) fn eased(
     bodies: &[Body],
     kept: &[bool],
-    (threaded, tapped): (&dyn Fn(&Body) -> bool, &dyn Fn(&Leaf) -> bool),
+    (threaded, tapped): Matchers<'_>,
     gap: f64,
     plane: Plane,
 ) -> Option<Vec<Body>> {

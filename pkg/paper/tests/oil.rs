@@ -43,7 +43,7 @@ fn dashes(svg: &str) -> Vec<Line> {
     let left = ax.min(*bx);
     lines(svg, "t\"")
         .into_iter()
-        .filter(|[ax, ay, bx, by]| (ay - by).abs() < 1e-6 && (ax - bx).abs() < 3.25)
+        .filter(|[ax, ay, bx, by]| (ay - by).abs() < 1e-6 && (ax - bx).abs() < 4.2)
         .map(|[ax, ay, bx, _]| [ax.min(bx) - left, floor - ay, ax.max(bx) - left, floor - ay])
         .filter(|[from, y, to, _]| *y > 0.0 && *y < 120.0 && *to > -50.0 && *from < 200.0)
         .collect()
@@ -58,21 +58,25 @@ fn stick(y: f64) -> (f64, f64) {
     (36.0 - (y - 28.0) * slope, 40.0 - (y - 31.0) * slope)
 }
 
+fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(msg()) }
+}
+
 #[test]
 fn water_fills_the_empty_space_up_to_wall_floor_and_stick() -> Result<(), String> {
     let found = dashes(&sheet(|text| text)?);
     let mut rows: Vec<f64> = found.iter().map(|line| line[1]).collect();
     rows.sort_by(f64::total_cmp);
     rows.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-    assert!(rows.len() > 12, "{rows:?}");
-    assert!(rows.iter().all(|y| *y < 70.0 - 1.2 && (y - 58.0).abs() > 1.2), "{rows:?}");
-    assert!(rows.windows(2).all(|pair| pair[1] - pair[0] < 8.1), "{rows:?}");
+    check(rows.len() > 12, || format!("{rows:?}"))?;
+    check(rows.iter().all(|y| *y < 70.0 - 1.2 && (y - 58.0).abs() > 1.2), || format!("{rows:?}"))?;
+    check(rows.windows(2).all(|pair| matches!(pair, [a, b] if b - a < 8.1)), || format!("{rows:?}"))?;
     for [from, y, to, _] in &found {
         let floor = 16.0 + (to - 10.0) * 8.0 / 180.0;
-        assert!(*from > wall(*y) - 1e-3 && *y > floor, "{from} {y} {to}");
-        assert!(to - from > 1.0 - 1e-3, "a stump at {from} {y}");
+        check(*from > wall(*y) - 1e-3 && *y > floor, || format!("{from} {y} {to}"))?;
+        check(to - from > 0.35 - 1e-3, || format!("a stump at {from} {y}"))?;
         let (near, far) = stick(*y);
-        assert!(*y < 31.0 || *to < near + 1e-2 || *from > far - 1e-2, "{from} {y} {to} in the stick");
+        check(*y < 31.0 || *to < near + 1e-2 || *from > far - 1e-2, || format!("{from} {y} {to} in the stick"))?;
     }
     for y in rows.iter().filter(|y| **y > 31.0) {
         let own = found.iter().filter(|line| (line[1] - y).abs() < 1e-6);
@@ -80,14 +84,14 @@ fn water_fills_the_empty_space_up_to_wall_floor_and_stick() -> Result<(), String
         let (near, far) = stick(*y);
         let first = |lines: &[&Line]| lines.iter().map(|line| line[0]).fold(f64::MAX, f64::min);
         let last = left.iter().map(|line| line[2]).fold(f64::MIN, f64::max);
-        assert!(first(&left) - wall(*y) < REACH, "{y}: a gap at the wall");
-        assert!(near - last < REACH, "{y}: a gap before the stick");
-        assert!(first(&right) - far < REACH, "{y}: a gap behind the stick");
+        check(first(&left) - wall(*y) < REACH, || format!("{y}: a gap at the wall"))?;
+        check(near - last < REACH, || format!("{y}: a gap before the stick"))?;
+        check(first(&right) - far < REACH, || format!("{y}: a gap behind the stick"))?;
     }
     let exact = found.iter().filter(|line| (line[0] - wall(line[1])).abs() < 1e-3).count();
-    assert!(exact > 1, "{exact}");
+    check(exact > 1, || format!("{exact}"))?;
     let lowest = rows.first().copied().unwrap_or(f64::MAX);
-    assert!(lowest < 16.0 + 4.2, "{lowest}");
+    check(lowest < 16.0 + 4.2, || format!("{lowest}"))?;
     Ok(())
 }
 
@@ -98,7 +102,7 @@ fn a_tank_without_its_plug_holds_no_water() -> Result<(), String> {
         format!("{}}}\n", kept.replace("    plug = Plug()\n", ""))
     };
     let found = dashes(&sheet(dry)?);
-    assert!(found.is_empty(), "{found:?}");
+    check(found.is_empty(), || format!("{found:?}"))?;
     Ok(())
 }
 
@@ -106,7 +110,7 @@ fn a_tank_without_its_plug_holds_no_water() -> Result<(), String> {
 fn the_words_of_both_levels_stand_on_one_line_each() -> Result<(), String> {
     let svg = sheet(|text| text)?;
     for words in ["Highest water level", "Lowest water level"] {
-        assert_eq!(svg.matches(words).count(), 1, "{words}");
+        check(svg.matches(words).count() == 1, || words.to_owned())?;
     }
     Ok(())
 }

@@ -43,14 +43,21 @@ fn same(made: Machine, air: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(msg()) }
+}
+
 #[test]
 fn a_small_part_comes_back_whole_and_another_size_is_another_digest() -> Result<(), String> {
     let first = linked(PIN, &pin(PIN)?)?;
     let again = linked(PIN, &pin(PIN)?)?;
     let longer = linked(PIN, &pin(&PIN.replace("60 mm", "61 mm"))?)?;
-    assert_eq!(first.packet.bytes, again.packet.bytes);
-    assert_ne!(first.world_digest, longer.world_digest);
-    assert_ne!(first.packet.header.body_id, longer.packet.header.body_id);
+    check(first.packet.bytes == again.packet.bytes, || "packet bytes differ".to_owned())?;
+    check(first.world_digest != longer.world_digest, || "world digest did not change".to_owned())?;
+    check(
+        first.packet.header.body_id != longer.packet.header.body_id,
+        || "body id did not change".to_owned(),
+    )?;
     same(pin(PIN)?, &first.packet.bytes)
 }
 
@@ -68,17 +75,26 @@ fn a_part_tells_its_sizes_limits_and_reasons() -> Result<(), String> {
     let parts = made.parts();
     let part = parts.first().ok_or("no part")?;
     let given = part.sizes.iter().find(|size| size.name == "d");
-    assert_eq!(given.and_then(|size| size.per), Some("per \"order 7\""));
+    check(
+        given.and_then(|size| size.per) == Some("per \"order 7\""),
+        || format!("unexpected reason: {:?}", given.and_then(|size| size.per)),
+    )?;
     let shank = part.sizes.iter().find(|size| size.name == "shank.d");
-    assert_eq!(shank.and_then(|size| size.limits), Some((0.0, -0.021)));
+    check(
+        shank.and_then(|size| size.limits) == Some((0.0, -0.021)),
+        || format!("unexpected limits: {:?}", shank.and_then(|size| size.limits)),
+    )?;
     let order: Vec<(&str, usize)> = made
         .design
         .order
         .iter()
         .map(|step| (step.path.as_str(), step.on.len()))
         .collect();
-    assert_eq!(order, [("pin.shank", 0), ("pin.head", 1)]);
-    assert_eq!(part.joins.len(), 1);
+    check(
+        order == [("pin.shank", 0), ("pin.head", 1)],
+        || format!("unexpected order: {order:?}"),
+    )?;
+    check(part.joins.len() == 1, || format!("unexpected joins: {}", part.joins.len()))?;
     Ok(())
 }
 
@@ -88,6 +104,6 @@ fn a_damaged_file_is_refused() -> Result<(), String> {
     if let Some(byte) = air.last_mut() {
         *byte ^= 1;
     }
-    assert!(Machine::from_air(&air).is_err());
+    check(Machine::from_air(&air).is_err(), || "damaged file was accepted".to_owned())?;
     Ok(())
 }

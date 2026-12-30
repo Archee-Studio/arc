@@ -1,4 +1,21 @@
+use crate::ink::flat::cell_coord;
 pub(crate) use crate::ink::flat::{Box2, P2};
+
+fn as_f64(value: usize) -> f64 {
+    f64::from(u32::try_from(value).unwrap_or(u32::MAX))
+}
+
+fn to_u32(value: f64) -> u32 {
+    cell_coord(value, 1.0)
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+fn to_usize(value: f64) -> usize {
+    cell_coord(value, 1.0)
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0)
+}
 use crate::project::view::detail::flowing;
 
 const PAD: f64 = 4.0;
@@ -102,7 +119,7 @@ fn exit(want: Box2, side: usize, ground: &Ground<'_>, paper: f64) -> Option<f64>
     let (wide, tall) = (want.high.x - want.low.x, want.high.y - want.low.y);
     let round = wide.min(tall) > ROUND_AT * wide.max(tall);
     let reach = if round { LIMIT.max(HALF * wide.max(tall) / paper) } else { LIMIT };
-    let count = (reach / FINE) as u32;
+    let count = to_u32(reach / FINE);
     let mut most: f64 = 0.0;
     let mut beside = false;
     for scan in 0..SCANS {
@@ -153,7 +170,7 @@ fn at_length(line: &[P2], parts: usize) -> Vec<P2> {
     let mut index = 0;
     (0..=parts)
         .filter_map(|part| {
-            let want = total * part as f64 / parts as f64;
+            let want = total * as_f64(part) / as_f64(parts);
             while index + 2 < lengths.len() && lengths.get(index + 1)? <= &want {
                 index += 1;
             }
@@ -166,14 +183,14 @@ fn at_length(line: &[P2], parts: usize) -> Vec<P2> {
 
 fn soft(line: &[P2]) -> Vec<P2> {
     let last = line.len().saturating_sub(1);
-    let wide = SOFT * last as f64;
+    let wide = SOFT * as_f64(last);
     (0..=last)
         .filter_map(|index| {
-            let reach = (3.0 * wide).min(index.min(last - index) as f64) as usize;
+            let reach = to_usize((3.0 * wide).min(as_f64(index.min(last - index))));
             let (mut x, mut y, mut sum) = (0.0, 0.0, 0.0);
             for other in index - reach..=index + reach {
                 let p = line.get(other)?;
-                let off = (other as f64 - index as f64) / wide;
+                let off = (as_f64(other) - as_f64(index)) / wide;
                 let weight = (-off * off / 2.0).exp();
                 x += weight * p.x;
                 y += weight * p.y;
@@ -205,7 +222,7 @@ fn eased(line: &[P2], keep: &[P2]) -> Vec<P2> {
             .filter_map(|index| {
                 let (a, b) = (out.get(index.saturating_sub(1))?, out.get((index + 1).min(count - 1))?);
                 let left = a.way(*b).left();
-                let t = index as f64 / (count - 1) as f64;
+                let t = as_f64(index) / as_f64(count - 1);
                 let bell = (std::f64::consts::PI * t).sin();
                 Some(out.get(index)?.along(left, -worst * bell))
             })
@@ -377,7 +394,7 @@ fn drawn(
         if stop - side == 1 {
             let sway = (SWAY * from.to(to)).clamp(SWAY_LEAST * paper, SWAY_MOST * paper);
             let place = |step: usize| {
-                let t = step as f64 / STOPS as f64;
+                let t = as_f64(step) / as_f64(STOPS);
                 let wave = (std::f64::consts::TAU * t).sin();
                 from.mix(to, t).along(way(side), sway * (1.0 + wave))
             };

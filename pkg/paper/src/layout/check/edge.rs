@@ -37,7 +37,7 @@ fn bare(soup: &Soup, page: &Page, ring: &[P2]) -> Vec<P2> {
     ring.extend(ring.first().copied());
     for pair in ring.windows(2) {
         let [a, b] = *pair else { continue };
-        let steps = (a.to(b) / STEP).ceil().max(1.0) as u32;
+        let steps = crate::layout::check::stroke::steps((a.to(b) / STEP).ceil().max(1.0));
         for step in 0..steps {
             let at = a.mix(b, (f64::from(step) + 0.5) / f64::from(steps));
             if bordered(soup, at) || page.plates.iter().any(|plate| plate.holds(at, TEXT)) {
@@ -78,7 +78,9 @@ mod tests {
     use crate::ink::paper::{Hatch, Item, Sheet};
     use crate::layout::check::stroke::Soup;
 
-    fn told(sides: &[((f64, f64), (f64, f64))]) -> usize {
+    type Side = ((f64, f64), (f64, f64));
+
+    fn told(sides: &[Side]) -> usize {
         let ring = vec![
             (P2::new(0.0, 0.0), 0.0),
             (P2::new(40.0, 0.0), 0.0),
@@ -105,7 +107,7 @@ mod tests {
         out.len()
     }
 
-    const SIDES: [((f64, f64), (f64, f64)); 4] = [
+    const SIDES: [Side; 4] = [
         ((0.0, 0.0), (40.0, 0.0)),
         ((40.0, 0.0), (40.0, 30.0)),
         ((40.0, 30.0), (0.0, 30.0)),

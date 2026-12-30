@@ -288,7 +288,7 @@ pub(crate) fn label(centers: &[Center], frame: &Frame, around: Box2) -> Option<L
     let inward = first.from.mix(first.to, 0.5).x < around.low.mix(around.high, 0.5).x;
     let sides = [inward, !inward];
     for right in sides {
-        if !rows.iter().all(|row| row.open[usize::from(right)]) {
+        if !rows.iter().all(|row| row.open.get(usize::from(right)).copied().unwrap_or(false)) {
             continue;
         }
         let away = if right == inward { 0.0 } else { AWAY_COST };

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::ink::flat::{Ink, P2, Path2, near};
+use crate::ink::flat::{Ink, P2, Path2, cell_coord, near};
 use crate::ink::paper::Sheet;
 use crate::layout::check::Told;
 use crate::layout::check::stroke::{Found, Seg, Soup};
@@ -19,7 +19,7 @@ type Key = (i64, i64, i64, i64, i64);
 
 fn key(path: &Path2) -> Key {
     let (a, b) = (path.at(0.0), path.at(1.0));
-    let cell = |v: f64| (v * GRID).round() as i64;
+    let cell = |v: f64| cell_coord((v * GRID).round(), 1.0).unwrap_or(0);
     (
         cell(a.x),
         cell(a.y),
