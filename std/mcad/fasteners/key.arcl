@@ -210,6 +210,7 @@ pub part parallel_key(shaft_d: Length, length: Length, square: Bool = false, met
     name = "Parallel key ${width / (1 mm)} x ${height / (1 mm)} x ${length / (1 mm)}"
     let form = if square { "B" } else { "A" }
     code = "ISO 773 ${form}"
+    standard = "ISO 773"
     material = metal
     cad = Cad { whole: true }
     let r = if square { 0 mm } else { 0.499 * width }
