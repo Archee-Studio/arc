@@ -300,6 +300,10 @@ fn a_cast_round_is_closed_at_both_ends_or_not_made() -> Result<(), String> {
     for (x, y, z) in [(85.3, 57.5, 209.6), (85.5, 7.5, 16.5), (80.0, 7.5, 16.5)] {
         assert!(!there(x, y, z), "{x} {y} {z}");
     }
+    let foot = "back = 0 mm\n        bottom = 0 mm";
+    let typed = format!("{foot}\n        round = 8 mm");
+    let typed = probe("gusset.arcl", "gusset", (foot, &typed))?;
+    assert!(typed(85.5, 54.95, 19.05) && typed(20.0, 55.8, 18.2) && !there(20.0, 55.8, 18.2));
     Ok(())
 }
 

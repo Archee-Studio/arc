@@ -69,6 +69,28 @@ fn ball(one: &Tip, two: &Tip, up: &Tip) -> Fill {
     )
 }
 
+fn elbow(one: &Tip, two: &Tip, up: &Tip) -> Fill {
+    let (r, wide) = (one.r, up.r);
+    let vertex = |x: f64, y: f64, bulge: f64| Vertex { x, y, bulge };
+    let from = if one.way.cross(two.way).dot(up.way) > 0.0 {
+        -one.way
+    } else {
+        -two.way
+    };
+    let shape = Shape::Turn {
+        outline: Outline {
+            vertices: vec![
+                vertex(0.0, wide, 0.0),
+                vertex(0.0, wide - r, -(PI / 8.0).tan()),
+                vertex(r, wide, 0.0),
+            ],
+        },
+        sweep: FRAC_PI_2,
+    };
+    let center = one.at + (one.way + two.way) * wide;
+    Fill::new(shape, Pose::new(center, up.way, from))
+}
+
 fn passing(bars: &[Bar], one: &Tip, two: &Tip) -> Option<(usize, Tip)> {
     let mut sides = one.sides.into_iter();
     let way = sides.find(|side| side.dot(two.way).abs() < 1e-6)?;
@@ -110,17 +132,31 @@ fn threes(bars: &[Bar]) -> Vec<[(usize, Tip); 3]> {
     out
 }
 
-fn even([(_, one), (_, two), (_, up)]: &[(usize, Tip); 3]) -> bool {
-    (one.r - two.r).abs() < 1e-9 && (one.r - up.r).abs() < 1e-9
+fn sorted(three: &[(usize, Tip); 3]) -> [(usize, Tip); 3] {
+    let mut three = *three;
+    three.sort_by(|(_, a), (_, b)| a.r.total_cmp(&b.r));
+    three
+}
+
+fn paired([(_, one), (_, two), _]: &[(usize, Tip); 3]) -> bool {
+    (one.r - two.r).abs() < 1e-9
 }
 
 pub(super) fn corners(bars: &[Bar]) -> Vec<[usize; 3]> {
-    let uneven = threes(bars).into_iter().filter(|three| !even(three));
+    let each = threes(bars).into_iter().map(|three| sorted(&three));
+    let uneven = each.filter(|three| !paired(three));
     uneven.map(|three| three.map(|(index, _)| index)).collect()
 }
 
 pub(super) fn balls(bars: &[Bar]) -> Vec<Fill> {
-    let each = threes(bars).into_iter().filter(even);
-    each.map(|[(_, one), (_, two), (_, up)]| ball(&one, &two, &up))
-        .collect()
+    let each = threes(bars).into_iter().map(|three| sorted(&three));
+    let each = each.filter(paired);
+    each.map(|[(_, one), (_, two), (_, up)]| {
+        if up.r - one.r < 1e-9 {
+            ball(&one, &two, &up)
+        } else {
+            elbow(&one, &two, &up)
+        }
+    })
+    .collect()
 }

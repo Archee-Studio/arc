@@ -316,16 +316,11 @@ fn evened(nests: &mut [Nest<'_>], typed: &[Bar]) -> bool {
     for corner in corners(&only) {
         let met = corner.into_iter().filter_map(|at| bars.get(at));
         let met: Vec<&(Option<usize>, Bar)> = met.collect();
-        let given = met
-            .iter()
-            .filter(|(nest, _)| nest.is_none())
-            .map(|(_, bar)| bar.r);
-        let least = met.iter().map(|(_, bar)| bar.r).reduce(f64::min);
-        let Some(r) = given.reduce(f64::min).or(least) else {
+        let [(least, one), (middle, two), ..] = met.as_slice() else {
             continue;
         };
-        let uneven = met.iter().filter(|(_, bar)| (bar.r - r).abs() > 1e-9);
-        wants.extend(uneven.filter_map(|(nest, _)| Some(((*nest)?, r))));
+        wants.extend(middle.map(|nest| (nest, one.r)));
+        wants.extend(least.filter(|_| middle.is_none()).map(|nest| (nest, two.r)));
     }
     for (at, r) in &wants {
         if let Some(nest) = nests.get_mut(*at) {

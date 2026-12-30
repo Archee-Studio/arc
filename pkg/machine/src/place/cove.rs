@@ -21,6 +21,7 @@ use super::types::{Found, Placed, Wrong};
 use ball::balls;
 use cast::{Pairs, casts};
 use clip::Lap;
+use ends::size;
 use face::{Rim, planes, sections};
 use fill::{Fill, Short, Site};
 use lean::{leans, leant};
@@ -310,10 +311,14 @@ impl Placer<'_> {
                 .position(|child| !child.rounds.is_empty())
                 .unwrap_or(last);
         }
-        let balls = balls(&typed.bars);
-        let size = typed.bars.first().map_or(0.0, |bar| bar.r);
-        if let Some(child) = placed.children.get_mut(last).filter(|_| !balls.is_empty()) {
-            child.rounds.push(round(size, balls, FeatureKind::Round));
+        let mut balls = balls(&typed.bars);
+        balls.sort_by(|a, b| size(a).total_cmp(&size(b)));
+        if let Some(child) = placed.children.get_mut(last) {
+            for alike in balls.chunk_by(|a, b| size(a).total_cmp(&size(b)).is_eq()) {
+                let each = alike.first().map_or(0.0, size);
+                let rounds = round(each, alike.to_vec(), FeatureKind::Round);
+                child.rounds.push(rounds);
+            }
         }
         Ok(())
     }

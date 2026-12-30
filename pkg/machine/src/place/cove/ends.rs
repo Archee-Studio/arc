@@ -87,7 +87,7 @@ struct Cap {
     spots: Vec<V3>,
 }
 
-fn size(fill: &Fill) -> f64 {
+pub(super) fn size(fill: &Fill) -> f64 {
     width(&fill.shape)
 }
 
@@ -345,7 +345,13 @@ fn grazes(fill: &Fill, cap: &Cap, near: &Near<'_>, joints: &[Leaf]) -> bool {
     let low = LOW * size(fill);
     let [floor, wall] = cap.sides.map(V3::unit);
     let p = cap.corner + (floor + wall) * low - cap.way * (low / STEEP);
-    near.fills.iter().any(|leaf| leaf.contains(p)) && !joints.iter().any(|leaf| leaf.contains(p))
+    let spot = Box3 {
+        low: cap.corner,
+        high: cap.corner,
+    };
+    let mut met = joints.iter().filter(|leaf| leaf.bounds.meets(&spot, PEEK));
+    near.fills.iter().any(|leaf| leaf.contains(p))
+        && !met.any(|leaf| (width(&leaf.shape) - size(fill)).abs() < 1e-9)
 }
 
 fn closed(
