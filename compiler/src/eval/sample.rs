@@ -142,6 +142,10 @@ pub fn run_test(
         tail: tail.cloned().map(Box::new),
         span: test.span,
     };
+    let config = EvalConfig {
+        fail_on_invariant: true,
+        ..config
+    };
     let mut start = Evaluator::of(program.clone(), config);
     let mut pools = Vec::with_capacity(test.params.len());
     for param in &test.params {

@@ -50,15 +50,12 @@ fn main_part(path: &str, source: &str) -> Result<String, MachineError> {
         .ok_or_else(|| MachineError::Empty(path.to_owned()))
 }
 
-fn broken(part: &EvaluatedPart, read: Reader<'_>, out: &mut Vec<String>) {
-    for rule in part.invariants.iter().filter(|rule| !rule.passed) {
+fn broken(part: &EvaluatedPart, read: Reader<'_>) -> Vec<String> {
+    let said = part.broken_rules().into_iter().map(|rule| {
         let line = read(&rule.file).map_or(1, |source| line_of(&source, rule.start));
-        let say = rule.message.as_deref().unwrap_or("this rule must hold");
-        out.push(format!("{}:{line}: {say} ({})", rule.file, part.path));
-    }
-    for child in part.children.values() {
-        broken(child, read, out);
-    }
+        format!("{}:{line}: {} ({})", rule.file, rule.said, rule.path)
+    });
+    said.collect()
 }
 
 fn text_of(file: &str, read: Reader<'_>) -> Option<String> {
@@ -86,8 +83,7 @@ pub(crate) fn solve(path: &str, read: Reader<'_>) -> Result<EvaluatedPart, Machi
 
 pub(crate) fn evaluate(path: &str, read: Reader<'_>) -> Result<EvaluatedPart, MachineError> {
     let part = solve(path, read)?;
-    let mut wrong = Vec::new();
-    broken(&part, &|file| text_of(file, read), &mut wrong);
+    let mut wrong = broken(&part, &|file| text_of(file, read));
     wrong.sort();
     wrong.dedup();
     if wrong.is_empty() {

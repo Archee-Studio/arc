@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::syntax::{
-    BinaryOp, Expr, File, ItemKind, PartMember, Span, Stmt, UnaryOp, format_expr,
+    BinaryOp, Contract, Expr, File, ItemKind, PartMember, Span, Stmt, UnaryOp, format_expr,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +37,7 @@ pub fn unsourced(file: &File) -> Vec<Unsourced> {
                         scope.bind(&param.name, value, param.origin.is_some(), param.span);
                     }
                 }
+                scope.header(&part.contracts);
                 for member in &part.members {
                     scope.member(member);
                 }
@@ -48,6 +49,7 @@ pub fn unsourced(file: &File) -> Vec<Unsourced> {
                         scope.bind(&param.name, value, param.origin.is_some(), param.span);
                     }
                 }
+                scope.header(&function.contracts);
                 scope.expr(&function.body);
                 &function.name
             }
@@ -68,6 +70,10 @@ pub fn unsourced(file: &File) -> Vec<Unsourced> {
 impl<'a> Scope<'a> {
     fn bind(&mut self, name: &'a str, value: &'a Expr, sourced: bool, span: Span) {
         self.bound.push(Bound { name, value, sourced, span });
+    }
+
+    fn header(&mut self, rules: &'a [Contract]) {
+        self.required.extend(rules.iter().map(|rule| (&rule.expr, rule.origin.is_some())));
     }
 
     fn member(&mut self, member: &'a PartMember) {

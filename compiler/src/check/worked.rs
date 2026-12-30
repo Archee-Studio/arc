@@ -1,6 +1,6 @@
 use crate::check::error::CheckError;
 use crate::check::typeck::inputs::taught;
-use crate::eval::{EvalConfig, EvaluatedPart, Reader, Traced, trace_program};
+use crate::eval::{EvalConfig, Reader, Traced, trace_program};
 use crate::syntax::{Expr, File, ItemKind, PartDecl, PartMember, Span, parse};
 
 const STEPS: usize = 10_000_000;
@@ -27,59 +27,61 @@ fn line_of(source: &str, start: u32) -> u32 {
     Span::new(start, start).line_col(source).0
 }
 
-fn broken(part: &EvaluatedPart, out: &mut Vec<(String, String, u32, String)>) {
-    for rule in part.invariants.iter().filter(|rule| !rule.passed) {
-        let say = rule.message.clone().unwrap_or_else(|| "this rule must hold".to_owned());
-        out.push((rule.file.clone(), say, rule.start, part.path.clone()));
-    }
-    part.children.values().for_each(|child| broken(child, out));
+fn alone(part: &PartDecl) -> bool {
+    part.needs.is_none() && part.params.iter().all(|param| param.default.is_some())
 }
 
 #[must_use]
 pub fn stands_alone(path: &str, source: &str) -> bool {
     let parsed = parse(source);
-    parsed.errors.is_empty()
-        && main_part(path, &parsed.file)
-            .is_some_and(|part| part.params.iter().all(|param| param.default.is_some()))
+    parsed.errors.is_empty() && main_part(path, &parsed.file).is_some_and(alone)
 }
 
 pub fn worked(path: &str, read: Reader<'_>) -> Vec<CheckError> {
     let Some(source) = read(path) else {
         return Vec::new();
     };
-    let parsed = parse(&source);
-    let Some(main) = main_part(path, &parsed.file) else {
-        return Vec::new();
-    };
+    let file = parse(&source).file;
+    let main = main_part(path, &file).filter(|part| alone(part));
+    main.map_or_else(Vec::new, |part| worked_part(path, &source, &file, part, read))
+}
+
+fn worked_part(path: &str, source: &str, file: &File, part: &PartDecl, read: Reader<'_>) -> Vec<CheckError> {
     let config = EvalConfig {
         max_steps: STEPS,
         ..EvalConfig::default()
     };
-    let told = |message: String, file: &str, start: u32| {
-        if file == path {
+    let told = |message: String, at: &str, start: u32| {
+        if at == path {
             return taught(message, Span::new(start, start));
         }
-        let line = read(file).map_or(1, |source| line_of(&source, start));
-        let span = place_of(path, &source, &message);
-        taught(format!("{message}; the rule is at {file}:{line}"), span)
+        let line = read(at).map_or(1, |source| line_of(&source, start));
+        let span = place_in(file, part, source, &message);
+        taught(format!("{message}; the rule is at {at}:{line}"), span)
     };
-    let part = match trace_program(path, &main.name, read, &config) {
-        Ok(part) => part,
+    let whole = match trace_program(path, &part.name, read, &config) {
+        Ok(whole) => whole,
         Err(Traced { error, own, inner }) => {
             let away = inner.filter(|(file, _)| file != path).map(|(file, span)| {
                 let line = read(&file).map_or(1, |source| line_of(&source, span.start));
                 format!("; it happens at {file}:{line}")
             });
             let message = format!("{error}{}", away.unwrap_or_default());
-            return vec![taught(message, own.unwrap_or(main.span))];
+            return vec![taught(message, own.unwrap_or(part.span))];
         }
     };
-    let mut wrong = Vec::new();
-    broken(&part, &mut wrong);
-    wrong.sort();
+    let mut wrong = whole.broken_rules();
+    wrong.sort_by_key(|rule| (&rule.file, &rule.said, rule.start, &rule.path));
     wrong.dedup();
     let wrong = wrong.into_iter();
-    wrong.map(|(file, say, start, of)| told(format!("{say} (`{of}`)"), &file, start)).collect()
+    wrong
+        .map(|rule| {
+            let (at, say, of) = (rule.file.as_str(), &rule.said, &rule.path);
+            let used = region(file, part, of).filter(|_| at == path);
+            let used = used.map(|span| format!(", used at line {}", line_of(source, span.start)));
+            told(format!("{say} (`{of}`{})", used.unwrap_or_default()), at, rule.start)
+        })
+        .collect()
 }
 
 fn named<'m>(members: &'m [PartMember], wanted: &str) -> Option<(Span, Option<&'m Expr>)> {
@@ -141,9 +143,10 @@ fn quoted(message: &str) -> Vec<&str> {
 #[must_use]
 pub fn place_of(path: &str, source: &str, message: &str) -> Span {
     let parsed = parse(source);
-    let Some(main) = main_part(path, &parsed.file) else {
-        return Span::EMPTY;
-    };
+    main_part(path, &parsed.file).map_or(Span::EMPTY, |main| place_in(&parsed.file, main, source, message))
+}
+
+fn place_in(file: &File, main: &PartDecl, source: &str, message: &str) -> Span {
     let fault = message.split(';').next().unwrap_or(message);
     let root = main.name.to_ascii_lowercase();
     let under = |word: &&str| word.strip_prefix(root.as_str()).is_some_and(|rest| rest.starts_with('.'));
@@ -153,7 +156,7 @@ pub fn place_of(path: &str, source: &str, message: &str) -> Span {
         .into_iter()
         .chain(words.iter().copied())
         .filter(under)
-        .find_map(|path| region(&parsed.file, main, path));
+        .find_map(|path| region(file, main, path));
     let loose: Vec<&str> = words
         .into_iter()
         .filter(|word| !word.is_empty() && *word != root && !under(word))

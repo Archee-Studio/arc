@@ -107,8 +107,11 @@ fn place(scope: &mut Scope, open: &Open, base: f64) -> Result<(), EvalError> {
 }
 
 fn gap(evaluator: &mut Evaluator, scope: &mut Scope, eq: &Equation<'_>) -> Result<Gap, EvalError> {
-    let lhs = evaluator.eval_expr(scope, eq.lhs)?;
-    let rhs = evaluator.eval_expr(scope, eq.rhs)?;
+    let trying = core::mem::replace(&mut evaluator.trying, true);
+    let lhs = evaluator.eval_expr(scope, eq.lhs);
+    let rhs = evaluator.eval_expr(scope, eq.rhs);
+    evaluator.trying = trying;
+    let (lhs, rhs) = (lhs?, rhs?);
     match (number(&lhs), number(&rhs)) {
         (Some(left), Some(right)) => Ok(Gap {
             off: left - right,

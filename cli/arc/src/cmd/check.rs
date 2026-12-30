@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use arc_compiler::air::SemVer;
-use arc_compiler::check::{CheckError, CompiledUnit, compile_unit};
+use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, stands_alone};
 use arc_compiler::lint::{LintConfig, LintReport, unsourced};
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
@@ -29,6 +29,7 @@ struct CheckState<'a> {
     lint_cfg: LintConfig,
     failed: bool,
     bare: usize,
+    faults: usize,
     findings: Findings,
     entries_json: Vec<String>,
     out: String,
@@ -47,6 +48,7 @@ impl<'a> CheckState<'a> {
             lint_cfg,
             failed: false,
             bare: 0,
+            faults: 0,
             findings: Findings::default(),
             entries_json: Vec::new(),
             out: String::new(),
@@ -63,7 +65,9 @@ impl<'a> CheckState<'a> {
         report
     }
 
-    fn record_unit(&mut self, file: &str, pkg: &str, unit: &CompiledUnit, lint_rep: &LintReport, siblings: usize) {
+    fn record_unit(&mut self, file: &str, source: &str, unit: &CompiledUnit, lint_rep: &LintReport, siblings: usize) {
+        let pkg = pkg_name_from_path(file);
+        let run = unit.checked.parts.is_empty() || stands_alone(file, source);
         let seal_hex = unit.seal_id.to_string();
         let body_hex = unit.body_id.to_string();
         let file_hex = unit.file_digest.to_string();
@@ -74,10 +78,10 @@ impl<'a> CheckState<'a> {
                 String::new()
             };
             self.entries_json.push(format!(
-                "{{\"file\":{},\"ok\":{},\"package\":{},\"air_version\":\"0.1.0\",\"seal_id\":{},\"body_id\":{},\"file_digest\":{},\"symbols\":{},\"parts\":{},\"ports\":{},\"lint_errors\":{},\"lint_warnings\":{}{sib_field}}}",
+                "{{\"file\":{},\"ok\":{},\"package\":{},\"air_version\":\"0.1.0\",\"seal_id\":{},\"body_id\":{},\"file_digest\":{},\"symbols\":{},\"parts\":{},\"ports\":{},\"lint_errors\":{},\"lint_warnings\":{},\"rules_run\":{run}{sib_field}}}",
                 json_escape(file),
                 !lint_rep.has_errors(),
-                json_escape(pkg),
+                json_escape(&pkg),
                 json_escape(&seal_hex),
                 json_escape(&body_hex),
                 json_escape(&file_hex),
@@ -93,9 +97,10 @@ impl<'a> CheckState<'a> {
             } else {
                 String::new()
             };
+            let rules_note = if run { "" } else { ", rules not run: the part needs inputs" };
             let _w = writeln!(
                 &mut self.out,
-                "ok {file} (air 0.1.0, seal {}, body {}, {} parts, {} ports, {} lint warnings{sib_note})",
+                "ok {file} (air 0.1.0, seal {}, body {}, {} parts, {} ports, {} lint warnings{sib_note}{rules_note})",
                 seal_hex.get(..12).unwrap_or(&seal_hex),
                 body_hex.get(..12).unwrap_or(&body_hex),
                 unit.checked.parts.len(),
@@ -116,6 +121,7 @@ impl<'a> CheckState<'a> {
 
     fn report(&mut self, file: &str, source: &str, fault: &CheckError) {
         self.failed = true;
+        self.faults = self.faults.saturating_add(1);
         let _w = writeln!(&mut self.errs, "{}", located(file, source, fault));
         if self.global.format == OutputFormat::Json {
             let (line, col) = fault.span().map_or((1, 1), |span| span.line_col(source));
@@ -143,6 +149,7 @@ impl<'a> CheckState<'a> {
                 parse_failed = true;
                 self.failed = true;
                 total_parse_errors = total_parse_errors.saturating_add(parsed.errors.len());
+                self.faults = self.faults.saturating_add(parsed.errors.len());
                 for e in &parsed.errors {
                     let (line, col) = e.span.line_col(&source);
                     let _w = writeln!(
@@ -212,6 +219,7 @@ impl<'a> CheckState<'a> {
             }
             Err(err) => {
                 self.failed = true;
+                self.faults = self.faults.saturating_add(1);
                 let _w = writeln!(&mut self.errs, "{dir}: error[CHECK]: {err}");
                 if self.global.format == OutputFormat::Json {
                     let files_json: Vec<String> = group.iter().map(|p| json_escape(p)).collect();
@@ -238,7 +246,7 @@ impl<'a> CheckState<'a> {
             None => true,
         };
         self.failed |= !ratchet_ok;
-        let (errors, warnings) = (self.findings.errors, self.findings.warnings);
+        let (errors, warnings) = (self.findings.errors.saturating_add(self.faults), self.findings.warnings);
         let code = if self.failed { EXIT_FAIL } else { 0 };
         if self.global.format == OutputFormat::Json {
             let json = format!(
@@ -330,6 +338,7 @@ pub fn cmd_check(
         match verdict(fs, file, &source, &files) {
             Verdict::Unread(errors) => {
                 state.failed = true;
+                state.faults = state.faults.saturating_add(errors.len());
                 for e in &errors {
                     let (line, col) = e.span.line_col(&source);
                     let _w = writeln!(
@@ -359,7 +368,7 @@ pub fn cmd_check(
                 if !found.is_empty() {
                     continue;
                 }
-                state.record_unit(file, &pkg_name_from_path(file), &unit, &lint, siblings);
+                state.record_unit(file, &source, &unit, &lint, siblings);
             }
         }
     }

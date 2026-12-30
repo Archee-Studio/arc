@@ -1,18 +1,23 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::syntax::{Expr, JoinKind, JoinOption, Origin, PartDecl, PartMember, Pattern};
+use crate::syntax::{Expr, Origin, PartDecl, PartMember, Pattern, TypeExpr};
 
 use crate::eval::env::{Scope, Unknown};
 use crate::eval::error::EvalError;
 use crate::eval::engine::call::match_pattern;
 use crate::eval::engine::expr::Evaluator;
+use crate::eval::engine::join::{eval_joins, spread};
 use crate::eval::engine::unknown::settle;
-use crate::eval::kinematics::lower::expr_label;
 use crate::eval::ops::lit::format_origin;
 use crate::eval::value::{EvaluatedInvariant, EvaluatedJoin, EvaluatedPart, Value, derive_part_topo_id};
 
-pub const PLACE_OPTIONS: [&str; 2] = ["from", "overlap"];
-const SHARED_LISTS: [&str; 8] = ["from", "overlap", "grid", "step", "axis", "range", "centre", "travel"];
+#[derive(Debug, Default)]
+struct Pending {
+    invariants: Vec<PendingInvariant>,
+    ifs: Vec<PartMember>,
+    patterns: Vec<(Pattern, Expr)>,
+    typed: Vec<(String, TypeExpr, u32)>,
+}
 
 #[derive(Debug, Clone)]
 struct PendingInvariant {
@@ -31,6 +36,21 @@ pub(crate) fn eval_part_instance(
     depth: usize,
     args: Vec<Option<Value>>,
 ) -> Result<EvaluatedPart, EvalError> {
+    let (scope, per) = enter_part(evaluator, caller, home, decl, path, depth, args)?;
+    let inputs = (!decl.contracts.is_empty()).then(|| scope.clone());
+    build_part(evaluator, decl, scope, per)
+        .map_err(|error| inputs.and_then(|scope| evaluator.header_fault(&scope, &decl.contracts)).unwrap_or(error))
+}
+
+fn enter_part(
+    evaluator: &mut Evaluator,
+    caller: &Scope,
+    home: usize,
+    decl: &PartDecl,
+    path: String,
+    depth: usize,
+    args: Vec<Option<Value>>,
+) -> Result<(Scope, BTreeMap<String, String>), EvalError> {
     evaluator.tick()?;
     if depth > evaluator.config.max_depth {
         return Err(EvalError::RecursionLimit {
@@ -40,7 +60,7 @@ pub(crate) fn eval_part_instance(
         });
     }
     evaluator.meet_needs(caller, home, &decl.name, decl.needs.as_ref())?;
-    let mut scope = caller.child_call(home, path.clone(), depth);
+    let mut scope = caller.child_call(home, path, depth);
     let mut per = BTreeMap::new();
     if let Some(origin) = &decl.origin {
         let _ = per.insert(String::new(), format_origin(origin));
@@ -62,27 +82,23 @@ pub(crate) fn eval_part_instance(
         };
         let _ = scope.locals.insert(param.name.clone(), val);
     }
+    Ok((scope, per))
+}
 
-    let mut pending_invariants = Vec::new();
-    let mut pending_ifs = Vec::new();
-    let mut pending_patterns = Vec::new();
-    register_members(
-        &mut scope,
-        &decl.members,
-        &mut pending_invariants,
-        &mut pending_ifs,
-        &mut pending_patterns,
-    )?;
-    let taken = expand_ifs(
-        evaluator,
-        &mut scope,
-        pending_ifs,
-        &mut pending_invariants,
-        &mut pending_patterns,
-    )?;
+fn build_part(
+    evaluator: &mut Evaluator,
+    decl: &PartDecl,
+    mut scope: Scope,
+    mut per: BTreeMap<String, String>,
+) -> Result<EvaluatedPart, EvalError> {
+    let (home, path) = (scope.home, scope.path.clone());
+    let mut pending = Pending::default();
+    pending.typed.extend(decl.params.iter().map(|param| (param.name.clone(), param.ty.clone(), param.span.start)));
+    register_members(&mut scope, &decl.members, &mut pending)?;
+    let taken = expand_ifs(evaluator, &mut scope, &mut pending)?;
 
     let mut children = BTreeMap::new();
-    for (pat, expr) in pending_patterns {
+    for (pat, expr) in pending.patterns {
         let val = evaluator.eval_expr(&mut scope, &expr)?;
         let mut bindings = Vec::new();
         if !match_pattern(&pat, &val, &mut bindings)? {
@@ -102,7 +118,7 @@ pub(crate) fn eval_part_instance(
     let settled = if scope.unknowns.is_empty() {
         BTreeSet::new()
     } else {
-        let rules: Vec<&Expr> = pending_invariants.iter().map(|rule| &rule.expr).collect();
+        let rules: Vec<&Expr> = pending.invariants.iter().map(|rule| &rule.expr).collect();
         settle(evaluator, &mut scope, &rules)?
     };
 
@@ -122,21 +138,50 @@ pub(crate) fn eval_part_instance(
         let _ = fields.insert(name, value);
     }
 
-    let mut invariants = Vec::with_capacity(pending_invariants.len());
-    for (at, inv) in pending_invariants.into_iter().enumerate() {
+    let file = evaluator.program.paths.get(home).cloned().unwrap_or_default();
+    let mut invariants = Vec::with_capacity(pending.invariants.len());
+    for (name, ty, start) in pending.typed {
+        let Some(value) = fields.get(&name) else {
+            continue;
+        };
+        if let Some(wants) = evaluator.type_fault(&scope, home, &ty, value)? {
+            let said = format!("`{name}` {wants}");
+            invariants.push(EvaluatedInvariant {
+                path: path.clone(),
+                message: Some(said.clone()),
+                said,
+                origin: None,
+                passed: false,
+                file: file.clone(),
+                start,
+            });
+        }
+    }
+    for (at, inv) in pending.invariants.into_iter().enumerate() {
         let passed = settled.contains(&at) || evaluator.eval_expr(&mut scope, &inv.expr)?.as_bool()?;
+        let said = if passed {
+            String::new()
+        } else {
+            evaluator.rule_said(&mut scope, &inv.expr, inv.message.as_deref())?
+        };
         let message = inv.message.map(|text| evaluator.rule_text(&mut scope, &text)).transpose()?;
         invariants.push(EvaluatedInvariant {
-            message: message.clone(),
+            path: path.clone(),
+            message,
+            said,
             origin: inv.origin.as_ref().map(format_origin),
             passed,
-            file: evaluator.program.paths.get(home).cloned().unwrap_or_default(),
+            file: file.clone(),
             start: inv.start,
         });
-        if evaluator.config.fail_on_invariant && !passed {
+    }
+    if !evaluator.trying {
+        let start = evaluator.broken.len();
+        evaluator.broken.extend(invariants.iter().filter(|rule| !rule.passed).cloned());
+        if let Some(rule) = evaluator.broken.get(start).filter(|_| evaluator.config.fail_on_invariant) {
             return Err(EvalError::InvariantFailed {
                 path,
-                message: message.unwrap_or_else(|| "invariant violated".to_owned()),
+                message: rule.said.clone(),
             });
         }
     }
@@ -290,74 +335,6 @@ fn placed(
     out
 }
 
-fn spread(
-    joins: Vec<EvaluatedJoin>,
-    fields: &BTreeMap<String, Value>,
-) -> Result<Vec<EvaluatedJoin>, EvalError> {
-    let parts = |target: &str| {
-        let list = target.split('.').next().unwrap_or(target);
-        match fields.get(list) {
-            Some(Value::List(items)) => Some((list.to_owned(), items.len())),
-            _ => None,
-        }
-    };
-    let mut out = Vec::new();
-    for join in joins {
-        if !join.targets.iter().any(|target| parts(target).is_some()) {
-            out.push(join);
-            continue;
-        }
-        let mut chain = Vec::new();
-        for target in &join.targets {
-            let Some((list, count)) = parts(target) else {
-                chain.push((target.clone(), join.options.clone()));
-                continue;
-            };
-            let rest = target.strip_prefix(list.as_str()).unwrap_or_default();
-            for index in 0..count {
-                let options = own_options(&join.options, &list, (index, count))?;
-                chain.push((format!("{list}[{index}]{rest}"), options));
-            }
-        }
-        if join.kind == JoinKind::Chain {
-            let targets = chain.into_iter().map(|(target, _)| target).collect();
-            out.push(EvaluatedJoin { targets, ..join });
-            continue;
-        }
-        out.extend(chain.into_iter().map(|(target, options)| EvaluatedJoin {
-            targets: vec![target],
-            kind: join.kind,
-            hosts: join.hosts.clone(),
-            options,
-        }));
-    }
-    Ok(out)
-}
-
-fn own_options(
-    options: &BTreeMap<String, Value>,
-    list: &str,
-    (index, count): (usize, usize),
-) -> Result<BTreeMap<String, Value>, EvalError> {
-    let mut out = BTreeMap::new();
-    for (name, value) in options {
-        let own = match value {
-            Value::List(places) if !SHARED_LISTS.contains(&name.as_str()) => places
-                .get(index)
-                .filter(|_| places.len() == count)
-                .ok_or_else(|| EvalError::PlacesMissing {
-                    option: name.clone(),
-                    places: places.len(),
-                    list: list.to_owned(),
-                    parts: count,
-                })?,
-            whole => whole,
-        };
-        let _ = out.insert(name.clone(), own.clone());
-    }
-    Ok(out)
-}
-
 fn bind(
     scope: &mut Scope,
     name: &str,
@@ -423,144 +400,13 @@ fn assigned(member: &PartMember) -> Option<String> {
     }
 }
 
-fn place_name(expr: &Expr) -> Result<String, EvalError> {
-    let name = expr_label(expr);
-    if name.is_empty() {
-        return Err(EvalError::Unsupported {
-            what: "a join of something without a name",
-        });
-    }
-    Ok(name)
-}
-
-fn eval_join_options(
-    evaluator: &mut Evaluator,
-    scope: &mut Scope,
-    options: &[JoinOption],
-) -> Result<BTreeMap<String, Value>, EvalError> {
-    let mut out = BTreeMap::new();
-    for option in options {
-        let value = if PLACE_OPTIONS.contains(&option.name.as_str()) {
-            match &option.value {
-                Expr::List { items, .. } => {
-                    let names: Result<Vec<String>, _> = items.iter().map(place_name).collect();
-                    Value::List(names?.into_iter().map(Value::Text).collect())
-                }
-                one => match place_name(one) {
-                    Ok(name) => Value::Text(name),
-                    Err(_) => evaluator.eval_expr(scope, one)?,
-                },
-            }
-        } else {
-            evaluator.eval_expr(scope, &option.value)?
-        };
-        let _ = out.insert(option.name.clone(), value);
-    }
-    Ok(out)
-}
-
-fn declares_port(members: &[PartMember], wanted: &str) -> bool {
-    members.iter().any(|member| match member {
-        PartMember::Attributed { member, .. } => {
-            declares_port(core::slice::from_ref(member.as_ref()), wanted)
-        }
-        PartMember::Port { name, .. } => name == wanted,
-        PartMember::If {
-            then_members,
-            else_members,
-            ..
-        } => declares_port(then_members, wanted) || declares_port(else_members, wanted),
-        _ => false,
-    })
-}
-
-fn is_port(
-    evaluator: &mut Evaluator,
-    scope: &mut Scope,
-    own: &[PartMember],
-    target: &Expr,
-) -> bool {
-    match target {
-        Expr::Ident { name, .. } => declares_port(own, name),
-        Expr::Anchor { target, .. } | Expr::Index { target, .. } => {
-            is_port(evaluator, scope, own, target)
-        }
-        Expr::Field { target, name, .. } => {
-            if matches!(target.as_ref(), Expr::SelfRef { .. }) {
-                return declares_port(own, name);
-            }
-            let Ok(Value::PartInstance(child)) = evaluator.eval_expr(scope, target) else {
-                return false;
-            };
-            evaluator
-                .find_part(scope.home, &child.part_name)
-                .is_some_and(|(_, decl)| declares_port(&decl.members, name))
-        }
-        _ => false,
-    }
-}
-
-fn eval_joins(
-    evaluator: &mut Evaluator,
-    scope: &mut Scope,
-    own: &[PartMember],
-    members: &[&PartMember],
-) -> Result<Vec<EvaluatedJoin>, EvalError> {
-    let mut out = Vec::new();
-    for member in members {
-        match member {
-            PartMember::Join {
-                kind: JoinKind::Chain,
-                targets,
-                ..
-            } if targets.iter().any(|one| is_port(evaluator, scope, own, one)) => {}
-            PartMember::Join {
-                targets,
-                kind,
-                hosts,
-                options,
-                entries,
-                ..
-            } => {
-                let hosts: Result<Vec<String>, _> = hosts.iter().map(place_name).collect();
-                let hosts = hosts?;
-                let shared = eval_join_options(evaluator, scope, options)?;
-                if entries.is_empty() {
-                    let targets: Result<Vec<String>, _> = targets.iter().map(place_name).collect();
-                    out.push(EvaluatedJoin {
-                        targets: targets?,
-                        kind: *kind,
-                        hosts,
-                        options: shared,
-                    });
-                    continue;
-                }
-                for entry in entries {
-                    let mut options = shared.clone();
-                    options.extend(eval_join_options(evaluator, scope, &entry.options)?);
-                    out.push(EvaluatedJoin {
-                        targets: vec![place_name(&entry.target)?],
-                        kind: *kind,
-                        hosts: hosts.clone(),
-                        options,
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(out)
-}
-
 fn register_members(
     scope: &mut Scope,
     members: &[PartMember],
-    pending_invariants: &mut Vec<PendingInvariant>,
-    pending_ifs: &mut Vec<PartMember>,
-    pending_patterns: &mut Vec<(Pattern, Expr)>,
+    pending: &mut Pending,
 ) -> Result<(), EvalError> {
     for member in members {
-        register_member(scope, member, pending_invariants, pending_ifs, pending_patterns)?;
+        register_member(scope, member, pending)?;
     }
     Ok(())
 }
@@ -568,31 +414,32 @@ fn register_members(
 fn register_member(
     scope: &mut Scope,
     member: &PartMember,
-    pending_invariants: &mut Vec<PendingInvariant>,
-    pending_ifs: &mut Vec<PartMember>,
-    pending_patterns: &mut Vec<(Pattern, Expr)>,
+    pending: &mut Pending,
 ) -> Result<(), EvalError> {
     match member {
         PartMember::Attributed { member: inner, .. } => {
-            register_member(scope, inner, pending_invariants, pending_ifs, pending_patterns)?;
+            register_member(scope, inner, pending)?;
         }
         PartMember::Let {
             name,
             pattern,
+            ty,
             value,
             origin,
-            ..
+            span,
         } => {
             if let Some(pat) = pattern {
-                pending_patterns.push((pat.clone(), value.clone()));
+                pending.patterns.push((pat.clone(), value.clone()));
             } else {
                 bind(scope, name, value, origin.as_ref())?;
+                pending.typed.extend(ty.iter().map(|ty| (name.clone(), ty.clone(), span.start)));
             }
         }
         PartMember::Assign {
-            name, value, origin, ..
+            name, ty, value, origin, span,
         } => {
             bind(scope, name, value, origin.as_ref())?;
+            pending.typed.extend(ty.iter().map(|ty| (name.clone(), ty.clone(), span.start)));
         }
         PartMember::Require {
             expr,
@@ -601,7 +448,7 @@ fn register_member(
             span,
             ..
         } => {
-            pending_invariants.push(PendingInvariant {
+            pending.invariants.push(PendingInvariant {
                 expr: expr.clone(),
                 origin: origin.clone(),
                 message: message.clone(),
@@ -609,11 +456,12 @@ fn register_member(
             });
         }
         PartMember::If { .. } => {
-            pending_ifs.push(member.clone());
+            pending.ifs.push(member.clone());
         }
         PartMember::Unknown {
-            name, ty, domain, ..
+            name, ty, domain, span, ..
         } => {
+            pending.typed.push((name.clone(), ty.clone(), span.start));
             if scope.locals.contains_key(name) || scope.lazy.contains_key(name) {
                 return Err(EvalError::DuplicateBinding { name: name.clone() });
             }
@@ -633,14 +481,11 @@ fn register_member(
 fn expand_ifs(
     evaluator: &mut Evaluator,
     scope: &mut Scope,
-    initial_ifs: Vec<PartMember>,
-    pending_invariants: &mut Vec<PendingInvariant>,
-    pending_patterns: &mut Vec<(Pattern, Expr)>,
+    pending: &mut Pending,
 ) -> Result<BTreeMap<u32, bool>, EvalError> {
     let mut decided = BTreeMap::new();
-    let mut queue = initial_ifs;
-    while !queue.is_empty() {
-        let current = core::mem::take(&mut queue);
+    while !pending.ifs.is_empty() {
+        let current = core::mem::take(&mut pending.ifs);
         for member in current {
             if let PartMember::If {
                 cond,
@@ -653,7 +498,7 @@ fn expand_ifs(
                 let taken = evaluator.eval_expr(scope, &cond)?.as_bool()?;
                 let _ = decided.insert(span.start, taken);
                 let branch = if taken { &then_members } else { &else_members };
-                register_members(scope, branch, pending_invariants, &mut queue, pending_patterns)?;
+                register_members(scope, branch, pending)?;
             }
         }
     }

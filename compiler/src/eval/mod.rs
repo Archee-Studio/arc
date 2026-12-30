@@ -20,7 +20,7 @@ pub use fit::{classes, is_class, limits_um};
 pub use env::{EvalConfig, LayerRef, ProgramEnv, Scope};
 pub use error::EvalError;
 pub use engine::expr::Evaluator;
-pub use engine::part::PLACE_OPTIONS;
+pub use engine::join::PLACE_OPTIONS;
 pub use kinematics::SampledJointTrack;
 pub use kinematics::lower::{
     EvaluatedCoupling, EvaluatedJoint, EvaluatedKinematics, EvaluatedPose, ExactRatio,
@@ -103,7 +103,7 @@ fn eval_root(
         });
     };
     let root_scope = Scope::root(root_path.to_owned());
-    engine::part::eval_part_instance(
+    let mut whole = engine::part::eval_part_instance(
         evaluator,
         &root_scope,
         home,
@@ -111,7 +111,14 @@ fn eval_root(
         root_path.to_owned(),
         0,
         args.iter().cloned().map(Some).collect(),
-    )
+    )?;
+    let kept: Vec<EvaluatedInvariant> = whole.broken_rules().into_iter().cloned().collect();
+    for rule in core::mem::take(&mut evaluator.broken) {
+        if !kept.contains(&rule) && !whole.invariants.contains(&rule) {
+            whole.invariants.push(rule);
+        }
+    }
+    Ok(whole)
 }
 
 pub fn eval_part_source(

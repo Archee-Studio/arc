@@ -92,7 +92,7 @@ pub fn belt_arc_correction(wrap_angle: Angle) -> Ratio require wrap_angle >= 90 
 pub fn belt_speed_ratio(d1: Length, d2: Length) -> Ratio require d1 > 0 mm && d2 > 0 mm, "positive pulley diameters" require result > 0 { d2 / d1 }
 
 /// Belt drive sizing check covering narrow V-belts (ISO 4184) and synchronous timing belts (ISO 5296, ISO 13050).
-pub part BeltDrive(profile: BeltProfile = .VBeltSPA per "ISO 4184:1992", d1: Length = 125 mm, d2: Length = 250 mm, center_dist: Length = 500 mm, belt_count: Count = 2, rated_power_per_belt: Power = 4.5 kW, service_factor: Ratio = 1.2, power_in: Power = 7.5 kW, omega1: AngularVelocity = 1450 rpm) require d1 > 0 mm && d2 > 0 mm && center_dist > 0.5 * (d1 + d2), "pulleys must clear each other" require belt_count >= 1 && service_factor >= 1.0 && power_in >= 0 W, "valid belt count, service factor, and power" {
+pub part BeltDrive(profile: BeltProfile = .VBeltSPA per "ISO 4184:1992", d1: Length = 125 mm, d2: Length = 250 mm, center_dist: Length = 500 mm, belt_count: Count = 3, rated_power_per_belt: Power = 4.5 kW, service_factor: Ratio = 1.2, power_in: Power = 7.5 kW, omega1: AngularVelocity = 1450 rpm) require d1 > 0 mm && d2 > 0 mm && center_dist > 0.5 * (d1 + d2), "pulleys must clear each other" require belt_count >= 1 && service_factor >= 1.0 && power_in >= 0 W, "valid belt count, service factor, and power" {
     let min_d: Length = belt_min_pulley_dia(profile)
     let v_max: Velocity = belt_max_speed(profile)
     let d_small: Length = min(d1, d2)
@@ -124,7 +124,7 @@ test "belt_length_grows_with_center" (c: Length in 300 mm..900 mm) { belt_open_p
 test "belt_wrap_improves_with_center" (c: Length in 300 mm..900 mm) { belt_wrap_angle_small(125 mm, 250 mm, c + 50 mm) > belt_wrap_angle_small(125 mm, 250 mm, c) }
 
 test "ISO 4184 V-belt drive pitch length, wrap angle, and power check" {
-    let bd = BeltDrive(profile: .VBeltSPA, d1: 125 mm, d2: 250 mm, center_dist: 500 mm, belt_count: 2, rated_power_per_belt: 4.5 kW, service_factor: 1.2, power_in: 7.5 kW, omega1: 1450 rpm)
+    let bd = BeltDrive(profile: .VBeltSPA, d1: 125 mm, d2: 250 mm, center_dist: 500 mm, belt_count: 3, rated_power_per_belt: 4.5 kW, service_factor: 1.2, power_in: 7.5 kW, omega1: 1450 rpm)
     let l_eq = belt_open_pitch_length(100 mm, 100 mm, 400 mm)
     let alpha = belt_wrap_angle_small(bd.d1, bd.d2, bd.center_dist)
     let l_spa = belt_open_pitch_length(bd.d1, bd.d2, bd.center_dist)

@@ -134,9 +134,6 @@ pub(crate) fn compile_file(fs: &dyn Fs, pkg: &str, file: &str, source: &str) -> 
 }
 
 pub(crate) fn built(fs: &dyn Fs, file: &str, source: &str, whole: bool) -> Vec<CheckError> {
-    if !arc_paper::drawable(source) || !stands_alone(file, source) {
-        return Vec::new();
-    }
     let placed = |message: String| {
         let span = place_of(file, source, &message);
         CheckError::Taught { message, span }
@@ -144,10 +141,11 @@ pub(crate) fn built(fs: &dyn Fs, file: &str, source: &str, whole: bool) -> Vec<C
     let read = |path: &str| {
         read_source_with_embedded(fs, path).or_else(|| arc_std::norms::text(path).map(str::to_owned))
     };
-    let refused = |said: &str| {
-        let found = worked(file, &read);
-        if found.is_empty() { said.lines().map(|line| placed(line.to_owned())).collect() } else { found }
-    };
+    let found = worked(file, &read);
+    if !found.is_empty() || !arc_paper::drawable(source) || !stands_alone(file, source) {
+        return found;
+    }
+    let refused = |said: &str| said.lines().map(|line| placed(line.to_owned())).collect();
     let model = match crate::sheet::load(fs, file) {
         Ok(model) => model,
         Err(DriveError::Paper(PaperError::Machine(MachineError::Empty(_)))) => return Vec::new(),

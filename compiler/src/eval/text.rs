@@ -1,3 +1,5 @@
+use arc_kernel::units::{Quantity, parse_unit};
+
 use crate::syntax::{StringSegment, parse_expr_str, parse_interpolated_segments};
 
 use crate::eval::env::Scope;
@@ -31,6 +33,25 @@ fn number(value: f64) -> String {
         text.trim_end_matches('0').trim_end_matches('.').to_owned()
     } else {
         text
+    }
+}
+
+const UNITS: [&str; 15] = [
+    "mm", "deg", "kg", "s", "K", "N", "Nm", "MPa", "kW", "rpm", "m/s", "mm^2", "mm^3", "V", "A",
+];
+
+pub(crate) fn plain(value: &Value) -> Option<String> {
+    match value.clone().bare() {
+        Value::Qty(size) if !size.dims.is_dimensionless() => {
+            let mut units = UNITS.iter().filter_map(|name| Some((name, parse_unit(name).ok()?)));
+            let unit = units.find(|(_, unit)| unit.dims == size.dims);
+            let (name, one) = unit.and_then(|(name, unit)| Some((name, Quantity::from_unit(1.0, &unit).ok()?)))?;
+            Some(format!("{} {name}", number(size.base / one.base)))
+        }
+        Value::Text(text) => Some(format!("\"{text}\"")),
+        Value::Variant(name) => Some(format!(".{name}")),
+        value @ Value::Interval(_) => value.as_qty().ok().and_then(|size| plain(&Value::Qty(size))),
+        other => written(other).ok(),
     }
 }
 

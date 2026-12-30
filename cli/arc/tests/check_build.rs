@@ -13,7 +13,7 @@ fn run(source: &str, words: &[&str]) -> (i32, String) {
     assert!(wrote.is_ok(), "{wrote:?}");
     let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
     let out = run_cli(&words, &mut fs);
-    (out.exit_code, out.stderr)
+    (out.exit_code, out.stdout + &out.stderr)
 }
 
 fn refused(members: &str, place: &str, wanted: &str) {
@@ -43,12 +43,80 @@ fn what_build_refuses_check_refuses_with_its_place() {
         "8:5",
         "`pin.hole` removes nothing",
     );
-    refused("    peg = cylinder(d: 0 mm - 4 mm, length: 5 mm)\n    join peg on cap.end", "8:20", "`d` must be more than zero");
+    refused("    peg = cylinder(d: 0 mm - 4 mm, length: 5 mm)\n    join peg on cap.end", "8:20", "a cylinder needs a size, with `d` = -4 mm");
     refused("    paper = Paper { views: [View { from: \"front\" }], marks: [Mark { of: \"baar\", sizes: [\"diameter\"] }] }", "8:74", "`baar`");
 }
 
 #[test]
 fn a_part_that_needs_inputs_is_not_worked_out() {
     let source = "use std.mcad.shape.{cylinder}\npart Pin(d: Length) {\n    bar = cylinder(d: d, length: 60 mm)\n    require d > 50 mm, \"too thin\"\n}\n";
-    assert_eq!(run(source, &["check", "pin.arcl"]).0, EXIT_OK);
+    let (code, said) = run(source, &["check", "pin.arcl"]);
+    assert!(code == EXIT_OK && said.contains("rules not run: the part needs inputs"), "{said}");
+}
+
+const RULED: &str = r#"use std.mcad.shape.{cylinder}
+
+type Thick = Length require self > 12 mm
+
+fn half(d: Length) -> Length
+    require d > 20 mm
+    require result < 50 mm, "half of ${d / (1 mm)} mm is too much"
+{ d / 2 }
+
+fn third(d: Length) -> Thick { d / 3 }
+
+pub part Peg(d: Length) require d > 20 mm {
+    body = cylinder(d: d, length: 30 mm)
+}
+
+pub part Rod(d: Thick) {
+    body = cylinder(d: d, length: 30 mm)
+}
+
+pub part Unit() {
+    PLACE
+}
+"#;
+
+#[test]
+fn a_rule_in_a_header_is_checked_wherever_it_stands() {
+    for (place, said) in [
+        ("pin = Peg(d: 10 mm)", "`d > 20 mm` must hold, with `d` = 10 mm"),
+        ("pin = Peg(d: half(60 mm)).body", ""),
+        ("let long = Peg(d: 10 mm).d\n    pin = Peg(d: 30 mm)", "`d > 20 mm` must hold, with `d` = 10 mm"),
+        ("let pins = [for d in [30 mm, 10 mm] { Peg(d: d) }]\n    pin = Peg(d: 30 mm)", "`d > 20 mm` must hold, with `d` = 10 mm"),
+        ("pin = Peg(d: half(18 mm))", "`d > 20 mm` must hold, with `d` = 18 mm"),
+        ("pin = Peg(d: half(120 mm))", "half of 120 mm is too much"),
+        ("pin = Peg(d: third(66 mm))", ""),
+        ("pin = Peg(d: third(33 mm))", "the result of `third` is 11 mm, and `Thick` asks for `self > 12 mm`"),
+        ("rod = Rod(d: 10 mm)", "`d` is 10 mm, and `Thick` asks for `self > 12 mm`"),
+        ("let wide: Thick = 10 mm\n    pin = Peg(d: 30 mm)", "`wide` is 10 mm, and `Thick` asks for `self > 12 mm`"),
+    ] {
+        let source = RULED.replace("PLACE", place);
+        let want = i32::from(!said.is_empty());
+        for words in [&["check", "pin.arcl"][..], &["build", "pin.arcl", "--emit", "bom", "-o", "out"], &["test", "pin.arcl"]] {
+            let (code, told) = run(&source, words);
+            assert!(code == want && told.contains(said), "{words:?} {place}: {code} {told}");
+        }
+    }
+}
+
+#[test]
+fn a_broken_rule_says_where_its_part_is_used() {
+    let (_, told) = run(&RULED.replace("PLACE", "pin = Peg(d: 10 mm)"), &["check", "pin.arcl"]);
+    assert!(told.contains("(`unit.pin`, used at line 21)") && told.contains("summary: 1 errors"), "{told}");
+}
+
+#[test]
+fn a_rule_without_a_shape_is_checked() {
+    let source = "pub part Unit(p: Pressure = 10 MPa) {\n    require p > 20 MPa, \"too low\"\n}\n";
+    let (code, told) = run(source, &["check", "pin.arcl"]);
+    assert!(code == 1 && told.contains("too low"), "{told}");
+}
+
+#[test]
+fn a_test_fails_when_a_part_in_it_breaks_a_rule() {
+    let source = "pub part Seat(p: Pressure) require p > 20 MPa, \"too low\" {\n    q = 2 * p\n}\n\ntest \"seat\" {\n    let seat = Seat(p: 10 MPa)\n    require seat.q == 20 MPa\n}\n";
+    let (code, told) = run(source, &["test", "pin.arcl"]);
+    assert!(code == 1 && told.contains("too low"), "{told}");
 }

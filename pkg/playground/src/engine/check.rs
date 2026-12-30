@@ -129,8 +129,7 @@ pub(crate) fn run_full_geometry_checks(
             bends: false,
         });
     }
-    let pairs = machine.design.overlaps.into_iter().map(|(a, b)| vec![a, b]);
-    let shared: Vec<Vec<String>> = machine.design.shared.into_iter().chain(pairs).collect();
+    let shared = machine.design.stated(&machine.bodies);
     let clash_report = check_assembly_clashes(&bodies, 0.0)?;
     let unstated = clash_report.clashes.into_iter().filter(|clash| !clash.stated(&shared));
     for clash in unstated {
@@ -200,10 +199,7 @@ fn collect_part_problems(part: &EvaluatedPart, out: &mut Vec<CheckProblem>) {
             out.push(CheckProblem {
                 at: format!("{}.inv_{idx}", part.path),
                 cause: "invariant".to_owned(),
-                message: inv
-                    .message
-                    .clone()
-                    .unwrap_or_else(|| format!("require failed on {}", part.path)),
+                message: inv.said.clone(),
             });
         }
     }

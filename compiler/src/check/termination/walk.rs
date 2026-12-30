@@ -102,7 +102,7 @@ pub(crate) fn walk_members(
     Ok(())
 }
 
-fn walk_expr(
+pub(crate) fn walk_expr(
     part: &PartDecl,
     expr: &Expr,
     table: &SymbolTable,

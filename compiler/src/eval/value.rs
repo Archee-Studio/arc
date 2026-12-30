@@ -145,7 +145,9 @@ impl Value {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvaluatedInvariant {
+    pub path: String,
     pub message: Option<String>,
+    pub said: String,
     pub origin: Option<String>,
     pub passed: bool,
     pub file: String,
@@ -177,6 +179,12 @@ pub struct EvaluatedPart {
 }
 
 impl EvaluatedPart {
+    #[must_use]
+    pub fn broken_rules(&self) -> Vec<&EvaluatedInvariant> {
+        let own = self.invariants.iter().filter(|rule| !rule.passed);
+        own.chain(self.children.values().flat_map(Self::broken_rules)).collect()
+    }
+
     #[must_use]
     pub fn all_invariants_passed(&self) -> bool {
         self.invariants.iter().all(|inv| inv.passed)

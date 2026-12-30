@@ -6,7 +6,7 @@ use crate::syntax::{BinaryOp, Expr, PartDecl, Span, UnaryOp};
 
 use crate::check::error::CheckError;
 use crate::check::resolve::SymbolTable;
-use crate::check::termination::walk::walk_members;
+use crate::check::termination::walk::{walk_expr, walk_members};
 use crate::check::typeck::ops::parse_int_literal;
 
 pub(crate) type CallEdge = (String, String, bool, Span);
@@ -194,6 +194,9 @@ pub(crate) fn check_part_termination(
         &mut is_rec,
         call_edges,
     )?;
+    for rule in &part.contracts {
+        walk_expr(part, &rule.expr, table, &guards, &mut bindings, &mut is_rec, call_edges)?;
+    }
     Ok(is_rec)
 }
 

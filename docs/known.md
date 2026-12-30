@@ -5,7 +5,8 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 ## Checks
 
 - A pass is not an engineer's signature. Look at the drawing, and at the numbers without a source that `arc show FILE` lists.
-- `arc check` reads types and units but does not work the numbers out. A rule that is broken shows in `arc build`.
+- `arc check` works out one part of a file: the one named like the file, or else the last. It says `rules not run` when that part needs inputs. The rules of every other part are checked where it is used.
+- A `test` fails when a part in it breaks a rule, so a test cannot expect a rule to break. Give the part a switch, such as `enforce: false`, and test the value.
 - `arc test --fea` knows one steady case per part: no bolts pressed together, no contact between parts, no fatigue. A `require` cannot read its answer yet.
 - A size with a fit counts as its nominal size in a rule. It has no `.min` and `.max`.
 - `arc diff` compares parts lists and tolerances. It does not see a changed size inside a shape.

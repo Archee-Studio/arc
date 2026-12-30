@@ -3,7 +3,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use crate::syntax::{
-    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl, TraitDecl, TypeDecl,
+    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl, PartMember, TraitDecl, TypeDecl,
     TypeExpr,
 };
 
@@ -87,7 +87,7 @@ impl Declared {
         for item in &file.items {
             match &item.kind {
                 ItemKind::Part(decl) => {
-                    let _ = parts.insert(decl.name.clone(), decl.clone());
+                    let _ = parts.insert(decl.name.clone(), with_header_rules(decl));
                 }
                 ItemKind::Fn(decl) => {
                     let _ = fns.insert(decl.name.clone(), decl.clone());
@@ -125,6 +125,18 @@ impl Declared {
             ports,
         }
     }
+}
+
+fn with_header_rules(decl: &PartDecl) -> PartDecl {
+    let mut whole = decl.clone();
+    let header = decl.contracts.iter().map(|rule| PartMember::Require {
+        expr: rule.expr.clone(),
+        origin: rule.origin.clone(),
+        message: rule.message.clone(),
+        span: rule.span,
+    });
+    whole.members.splice(0..0, header).for_each(drop);
+    whole
 }
 
 fn build_layer_entry(decl: &LayerDecl) -> LayerEntry {

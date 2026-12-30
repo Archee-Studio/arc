@@ -10,7 +10,7 @@ use crate::eval::ops::lit::{
 };
 use crate::eval::ops::math::builtin_const;
 use crate::eval::program::Program;
-use crate::eval::value::{Value, indexed_path};
+use crate::eval::value::{EvaluatedInvariant, Value, indexed_path};
 
 #[derive(Debug)]
 pub struct Evaluator {
@@ -18,6 +18,8 @@ pub struct Evaluator {
     pub config: EvalConfig,
     pub steps: usize,
     pub(crate) fault: Option<Fault>,
+    pub(crate) trying: bool,
+    pub(crate) broken: Vec<EvaluatedInvariant>,
 }
 
 #[derive(Debug)]
@@ -40,6 +42,8 @@ impl Evaluator {
             config,
             steps: 0,
             fault: None,
+            trying: false,
+            broken: Vec::new(),
         }
     }
 
@@ -111,7 +115,7 @@ impl Evaluator {
         })
     }
 
-    fn keep(&mut self, error: &EvalError, home: usize, span: Span) {
+    pub(crate) fn keep(&mut self, error: &EvalError, home: usize, span: Span) {
         let own = (home == 0).then_some(span);
         match &mut self.fault {
             Some(known) if known.error == *error => known.own = known.own.or(own),
@@ -206,7 +210,7 @@ impl Evaluator {
             }
             Expr::Placed { value, .. } => self.eval_expr(scope, value),
             Expr::FactoredUnit { expr, unit, .. } => self.eval_factored_unit(scope, expr, unit),
-            Expr::SelfRef { .. } => Err(EvalError::Unsupported { what: "self" }),
+            Expr::SelfRef { .. } => scope.locals.get("self").cloned().ok_or(EvalError::Unsupported { what: "self" }),
             Expr::StructLit {
                 target,
                 fields,
@@ -334,10 +338,15 @@ impl Evaluator {
                 Stmt::Let {
                     name,
                     pattern,
+                    ty,
                     value,
+                    span,
                     ..
                 } => {
                     let val = self.eval_expr(&mut block_scope, value)?;
+                    if let Some(ty) = ty {
+                        self.meets_type(&block_scope, ty, &val, &format!("`{name}`"), *span)?;
+                    }
                     if let Some(pat) = pattern {
                         let mut bindings = Vec::new();
                         if !match_pattern(pat, &val, &mut bindings)? {
@@ -353,16 +362,9 @@ impl Evaluator {
                 Stmt::Expr { expr, .. } => {
                     let _ = self.eval_expr(&mut block_scope, expr)?;
                 }
-                Stmt::Require { expr, message, .. } => {
-                    let passed = self.eval_expr(&mut block_scope, expr)?.as_bool()?;
-                    if !passed {
-                        let text = message.as_deref().unwrap_or("invariant violated");
-                        return Err(EvalError::InvariantFailed {
-                            message: self.rule_text(&mut block_scope, text)?,
-                            path: block_scope.path.clone(),
-                        });
-                    }
-                }
+                Stmt::Require {
+                    expr, message, span, ..
+                } => self.meets(&mut block_scope, expr, message.as_deref(), *span)?,
             }
         }
         if let Some(tail_expr) = tail {

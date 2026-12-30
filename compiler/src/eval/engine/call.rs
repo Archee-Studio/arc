@@ -1,4 +1,4 @@
-use crate::syntax::{Expr, FnDecl, MatchArm, Param, Pattern};
+use crate::syntax::{ContractKind, Expr, FnDecl, MatchArm, Param, Pattern};
 use arc_kernel::units::Quantity;
 
 use crate::eval::env::{LayerRef, Scope};
@@ -157,6 +157,9 @@ impl Evaluator {
                     param: param.name.clone(),
                 });
             };
+            if !self.trying {
+                self.meets_type(&call_scope, &param.ty, &val, &format!("`{}` of `{target}`", param.name), param.span)?;
+            }
             let _ = call_scope.locals.insert(param.name.clone(), val);
         }
         Ok(call_scope)
@@ -173,7 +176,23 @@ impl Evaluator {
         self.meet_needs(caller, home, &decl.name, decl.needs.as_ref())?;
         let mut fn_scope =
             self.prepare_call_scope(caller, home, pinned, &decl.name, &decl.params, args)?;
-        self.eval_expr(&mut fn_scope, &decl.body)
+        if self.trying {
+            return self.eval_expr(&mut fn_scope, &decl.body);
+        }
+        for rule in decl.contracts.iter().filter(|rule| rule.kind == ContractKind::Requires) {
+            self.meets(&mut fn_scope, &rule.expr, rule.message.as_deref(), rule.span)?;
+        }
+        let result = self.eval_expr(&mut fn_scope, &decl.body)?;
+        if let Some(ty) = &decl.ret_ty {
+            self.meets_type(&fn_scope, ty, &result, &format!("the result of `{}`", decl.name), ty.span())?;
+        }
+        if decl.contracts.iter().any(|rule| rule.kind == ContractKind::Ensures) {
+            let _ = fn_scope.locals.insert("result".to_owned(), result.clone());
+        }
+        for rule in decl.contracts.iter().filter(|rule| rule.kind == ContractKind::Ensures) {
+            self.meets(&mut fn_scope, &rule.expr, rule.message.as_deref(), rule.span)?;
+        }
+        Ok(result)
     }
 
     pub(crate) fn eval_match(
