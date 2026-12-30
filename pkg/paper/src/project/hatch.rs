@@ -7,6 +7,7 @@ use arc_machine::{Node, Value};
 
 pub(crate) use crate::project::hatch::tone::color_views;
 
+use crate::ink::flat::P2;
 pub(crate) use crate::ink::norm::{
     HATCH_RING, HATCH_SOFT, SOFT_SOLID, SOLID,
 };
@@ -249,27 +250,10 @@ pub(crate) struct Tone {
 
 impl Tone {
     pub(crate) fn all(cut: Vec<(usize, Vec<Loop>)>) -> Vec<(Self, Vec<Loop>)> {
-        let tone = |body: usize| Self {
-            body,
-            step: body,
-            wide: f64::MAX,
-            least: f64::MAX,
-            cross: false,
-            ring: false,
-        };
-        cut.into_iter()
-            .map(|(body, loops)| (tone(body), loops))
-            .collect()
+        cut.into_iter().map(|(body, loops)| (Self { body, step: body, wide: f64::MAX, least: f64::MAX, cross: false, ring: false }, loops)).collect()
     }
-
     pub(crate) fn fine(self, sheet: f64) -> f64 {
-        if self.cross {
-            HATCH_SOFT
-        } else if self.ring {
-            HATCH_RING
-        } else {
-            by_size(self.wide * sheet)
-        }
+        if self.cross { HATCH_SOFT } else if self.ring { HATCH_RING } else { by_size(self.wide * sheet) }
     }
 
     pub(crate) fn hatches(
@@ -281,58 +265,98 @@ impl Tone {
             return Vec::new();
         }
         let (turn, ratio, phase) = tone::palette(self.step);
-        let turn = if self.fine(sheet) < 1.0 {
-            std::f64::consts::FRAC_PI_4.copysign(turn)
-        } else {
-            turn
-        };
+        let turn = if self.fine(sheet) < 1.0 { std::f64::consts::FRAC_PI_4.copysign(turn) } else { turn };
         let gap = gap * self.fine(sheet) * ratio;
         let rule = if self.cross {
-            tone::ThinRule::Section {
-                hydraulic: SOFT_SOLID,
-                min_depth: LIP_SEAL_DEPTH * scale,
-            }
+            tone::ThinRule::Section { hydraulic: SOFT_SOLID, min_depth: LIP_SEAL_DEPTH * scale }
         } else {
-            tone::ThinRule::Plate {
-                limit: SOLID,
-                least: self.least * scale,
-                wide: self.wide * scale,
-            }
+            tone::ThinRule::Plate { limit: SOLID, least: self.least * scale, wide: self.wide * scale }
         };
         let (thin, thick) = tone::split_thin(loops, rule);
         let mut out = Vec::new();
         if !thin.is_empty() {
-            out.push(Hatch {
-                loops: thin,
-                turn,
-                gap: 0.0,
-                cross: false,
-                phase: 0.0,
-                origin: crate::ink::flat::P2::default(),
-            });
+            out.push(Hatch { loops: thin, turn, gap: 0.0, cross: false, phase: 0.0, origin: P2::default() });
         }
         if !thick.is_empty() {
-            let kind = if self.cross {
-                tone::HatchKind::Soft
-            } else if self.ring {
-                tone::HatchKind::Ring
-            } else {
-                tone::HatchKind::Metal
-            };
-            for (group_loops, group_gap) in tone::group_gaps(thick, gap, kind) {
-                let phase = edge_phase(&group_loops, turn, group_gap, phase);
-                out.push(Hatch {
-                    loops: group_loops,
-                    turn,
-                    gap: group_gap,
-                    cross: self.cross,
-                    phase,
-                    origin: crate::ink::flat::P2::default(),
-                });
+            let kind = if self.cross { tone::HatchKind::Soft } else if self.ring { tone::HatchKind::Ring } else { tone::HatchKind::Metal };
+            let parts = if kind == tone::HatchKind::Ring {
+                let (o, i) = split_ring_loops(thick, self.wide * scale);
+                vec![(o, turn), (i, -turn)]
+            } else { vec![(thick, turn)] };
+            for (part, t) in parts.into_iter().filter(|(p, _)| !p.is_empty()) {
+                for (group_loops, group_gap) in tone::group_gaps(part, gap, kind) {
+                    let phase = edge_phase(&group_loops, t, group_gap, phase);
+                    out.push(Hatch { loops: group_loops, turn: t, gap: group_gap, cross: self.cross, phase, origin: P2::default() });
+                }
             }
         }
         out
     }
+}
+
+fn ring_poly(pts: &Loop) -> Vec<P2> {
+    let mut r = pts.clone();
+    if let Some(f) = pts.first().copied() { r.push(f); }
+    tone::bows(&r).flat_map(|b| {
+        let n: u32 = if matches!(b, tone::Path2::Line(..)) { 1 } else { 16 };
+        (0..n).map(move |i| b.at(f64::from(i) / f64::from(n)))
+    }).collect()
+}
+
+fn poly_has(p: P2, poly: &[P2]) -> bool {
+    poly.iter().zip(poly.iter().cycle().skip(1)).fold(false, |h, (a, b)| {
+        h ^ ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x).mul_add((p.y - a.y) / (b.y - a.y), a.x))
+    })
+}
+
+fn split_ring_loops(loops: Vec<Loop>, d_max: f64) -> (Vec<Loop>, Vec<Loop>) {
+    if loops.len() < 2 { return (loops, Vec::new()); }
+    let meta: Vec<_> = loops.iter().map(|lp| {
+        let poly = ring_poly(lp);
+        let box2 = tone::Box2::around(poly.iter().copied());
+        (poly, box2, tone::loop_metrics(lp).0.abs())
+    }).collect();
+    let depths: Vec<usize> = meta.iter().enumerate().map(|(i, inn)| {
+        let (Some(ib), Some(pr)) = (inn.1, inn.0.first()) else { return 0 };
+        meta.iter().enumerate().filter(|(j, out)| *j != i && out.2 > inn.2 + 1e-9
+            && out.1.is_some_and(|ob| ib.low.x <= ob.high.x + 1e-6 && ob.low.x <= ib.high.x + 1e-6
+                && ib.low.y <= ob.high.y + 1e-6 && ob.low.y <= ib.high.y + 1e-6)
+            && poly_has(*pr, &out.0)).count()
+    }).collect();
+    let mut is_in = vec![false; loops.len()];
+    if depths.iter().any(|d| *d >= 2) {
+        for (s, d) in is_in.iter_mut().zip(&depths) { *s = (*d / 2) % 2 == 1; }
+    } else {
+        let pts: Vec<_> = meta.iter().zip(&depths).enumerate().filter_map(|(i, ((_, b, _), d))| {
+            let b = (*b).filter(|_| d.is_multiple_of(2))?;
+            Some((i, P2::new(f64::midpoint(b.low.x, b.high.x), f64::midpoint(b.low.y, b.high.y)), b))
+        }).collect();
+        if pts.len() >= 2
+            && let Some((span, ca, cb)) = pts.iter().enumerate()
+                .flat_map(|(a, (_, ca, _))| pts.iter().skip(a + 1).map(move |(_, cb, _)| (ca.to(*cb), *ca, *cb)))
+                .max_by(|x, y| x.0.total_cmp(&y.0))
+            && span > 1e-6
+        {
+            let u = P2::new((cb.x - ca.x) / span, (cb.y - ca.y) / span);
+            let proj: Vec<f64> = pts.iter().map(|(_, c, _)| c.x.mul_add(u.x, c.y * u.y)).collect();
+            let mid = f64::midpoint(proj.iter().copied().fold(f64::MAX, f64::min), proj.iter().copied().fold(f64::MIN, f64::max));
+            let rs: Vec<f64> = proj.iter().map(|p| (p - mid).abs()).collect();
+            let (lo, hi) = rs.iter().copied().fold((f64::MAX, f64::MIN), |(a, b), r| (a.min(r), b.max(r)));
+            if hi - lo > 0.05 * span {
+                let cut = f64::midpoint(lo, hi);
+                for ((i, ..), r) in pts.iter().zip(&rs) {
+                    if let Some(s) = is_in.get_mut(*i) { *s = *r < cut; }
+                }
+            } else if pts.len() == 2 && d_max.is_finite() && d_max > 0.0
+                && let Some(un) = pts.iter().map(|(_, _, b)| *b).reduce(tone::Box2::joined)
+                && (un.high.x - un.low.x).mul_add(u.x.abs(), (un.high.y - un.low.y) * u.y.abs()) < 0.55 * d_max
+                && let Some((i, ..)) = pts.get(1)
+                && let Some(s) = is_in.get_mut(*i)
+            { *s = true; }
+        }
+    }
+    let (out, inn): (Vec<_>, Vec<_>) = loops.into_iter().zip(is_in).partition(|(_, f)| !f);
+    (out.into_iter().map(|(l, _)| l).collect(), inn.into_iter().map(|(l, _)| l).collect())
 }
 
 fn edge_phase(loops: &[Loop], turn: f64, gap: f64, phase: f64) -> f64 {
@@ -381,35 +405,14 @@ fn material_text(root: &Node, body: &Body) -> Option<String> {
 }
 
 fn is_soft_material(root: &Node, body: &Body) -> bool {
-    let Some(low) = material_text(root, body) else {
-        return false;
-    };
-    [
-        "nbr", "rubber", "cao su", "felt", "phớt", "gioăng", "gasket", "ptfe", "viton", "epdm",
-        "silicone", "plastic", "nylon", "pom", "copper",
-    ]
-    .iter()
-    .any(|word| low.contains(word))
+    is_gasket_material(root, body) || material_text(root, body).is_some_and(|l| l.contains("copper"))
 }
 
 pub(crate) fn is_gauze_material(root: &Node, body: &Body) -> bool {
-    material_text(root, body).is_some_and(|low| {
-        ["gauze", "wire cloth", "wire mesh"]
-            .iter()
-            .any(|word| low.contains(word))
-    })
+    material_text(root, body).is_some_and(|l| ["gauze", "wire cloth", "wire mesh"].iter().any(|w| l.contains(w)))
 }
-
 pub(crate) fn is_gasket_material(root: &Node, body: &Body) -> bool {
-    let Some(low) = material_text(root, body) else {
-        return false;
-    };
-    [
-        "nbr", "rubber", "cao su", "felt", "phớt", "gioăng", "gasket", "ptfe", "viton", "epdm",
-        "silicone", "plastic", "nylon", "pom",
-    ]
-    .iter()
-    .any(|word| low.contains(word))
+    material_text(root, body).is_some_and(|l| ["nbr", "rubber", "cao su", "felt", "phớt", "gioăng", "gasket", "ptfe", "viton", "epdm", "silicone", "plastic", "nylon", "pom"].iter().any(|w| l.contains(w)))
 }
 
 pub(crate) fn has_open_hint(root: &Node) -> bool {
@@ -471,4 +474,28 @@ pub(crate) fn keep_extra(root: &Node, first: f64, more: f64) -> bool {
                 .any(|n| n.starts_with("section") || *n == "half")
     });
     !(explicit && has_open && more * 1.5 <= first + 1e-9)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Loop {
+        vec![(P2::new(x0, y0), 0.0), (P2::new(x1, y0), 0.0), (P2::new(x1, y1), 0.0), (P2::new(x0, y1), 0.0)]
+    }
+    #[test]
+    fn ring_inner_outer_opposite_angles() {
+        let t = Tone { body: 0, step: 0, wide: 80.0, least: 17.0, cross: false, ring: true };
+        let h = t.hatches(vec![rect(-8.0, 29.0, 8.0, 36.0), rect(-8.0, 17.5, 8.0, 23.0), rect(-8.0, -23.0, 8.0, -17.5), rect(-8.0, -36.0, 8.0, -29.0)], (1.0, 1.0, 3.0));
+        assert_eq!(h.len(), 2);
+        assert!((h.first().map_or(0.0, |x| x.turn) + h.get(1).map_or(0.0, |x| x.turn)).abs() < 1e-9);
+        assert_eq!(h.first().map_or(0, |x| x.loops.len()), 2);
+        assert_eq!(h.get(1).map_or(0, |x| x.loops.len()), 2);
+        let e = t.hatches(vec![rect(-40.0, -40.0, 40.0, 40.0), rect(-32.0, -32.0, 32.0, 32.0), rect(-24.0, -24.0, 24.0, 24.0), rect(-17.5, -17.5, 17.5, 17.5)], (1.0, 1.0, 3.0));
+        assert_eq!(e.len(), 2);
+        assert!((e.first().map_or(0.0, |x| x.turn) + e.get(1).map_or(0.0, |x| x.turn)).abs() < 1e-9);
+        let half = t.hatches(vec![rect(-8.0, 29.0, 8.0, 36.0), rect(-8.0, 17.5, 8.0, 23.0)], (1.0, 1.0, 3.0));
+        assert_eq!(half.len(), 2);
+        let outer_only = t.hatches(vec![rect(-8.0, 29.0, 8.0, 36.0), rect(-8.0, -36.0, 8.0, -29.0)], (1.0, 1.0, 3.0));
+        assert_eq!(outer_only.len(), 1);
+    }
 }
