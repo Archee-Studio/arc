@@ -185,7 +185,7 @@ impl Piece {
         bodies: &[Body],
         camera: &Camera,
         solid: &dyn Fn(P2) -> bool,
-        steps: &[(P2, P2)],
+        steps: &Steps,
         scale: f64,
     ) -> Self {
         if !self.want.is_empty() {
@@ -452,6 +452,7 @@ impl Made {
 
 pub(crate) use crate::project::view::open::blend::blend;
 use crate::project::view::open::blend::blend_with;
+use crate::project::view::open::edge::Steps;
 
 pub(crate) fn mend(
     plain: Made,
@@ -465,7 +466,7 @@ pub(crate) fn mend(
         unmask::on_plane_solid(bodies, opened, camera, plane, p)
             || unmask::in_front(bodies, opened, camera, plane, p)
     };
-    let mut piece = piece.refined(bodies, camera, &solid, &[], scale);
+    let mut piece = piece.refined(bodies, camera, &solid, &Steps::default(), scale);
     let ring_box = piece
         .reach
         .or_else(|| Box2::around(piece.ring.iter().copied()));
@@ -537,6 +538,13 @@ pub(crate) fn cover(
         .iter()
         .map(|flags| flags.iter().map(|flag| !flag).collect())
         .collect();
+    let outlines = plain.strokes.iter().filter(|stroke| stroke.ink == Ink::Outline);
+    let drawn: Vec<(P2, P2)> = outlines
+        .filter_map(|stroke| match stroke.path {
+            Path2::Line(a, b) => Some((a, b)),
+            _ => None,
+        })
+        .collect();
     let sides: Vec<Vec<(P2, P2)>> = pieces.iter().map(Piece::sides).collect();
     let pieces: Vec<Piece> = pieces
         .iter()
@@ -544,7 +552,10 @@ pub(crate) fn cover(
         .enumerate()
         .map(|(index, (piece, (piece_fixed, active)))| {
             let beside = sides.iter().enumerate().filter(|(other, _)| *other != index);
-            let steps: Vec<(P2, P2)> = beside.flat_map(|(_, sides)| sides.clone()).collect();
+            let steps = Steps {
+                shared: beside.flat_map(|(_, sides)| sides.clone()).collect(),
+                drawn: drawn.clone(),
+            };
             let solid = |p: P2| solid_at(piece, camera, (bodies, active), p);
             let mut out = piece
                 .refined(bodies, camera, &solid, &steps, scale)

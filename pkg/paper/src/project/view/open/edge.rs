@@ -125,20 +125,28 @@ fn on_axis(a: P2, b: P2, axes: &[Axis]) -> bool {
     })
 }
 
-fn on_step(a: P2, b: P2, steps: &[(P2, P2)]) -> bool {
-    let near = |p: P2, (c, d): (P2, P2)| {
-        let long = c.to(d);
-        let off = P2::new(p.x - c.x, p.y - c.y);
-        let way = c.way(d);
-        let along = off.dot(way);
-        long > MIN_LEN
-            && along >= -SHARED
-            && along <= long + SHARED
-            && cross(off, way).abs() <= SHARED
-    };
-    steps
-        .iter()
-        .any(|step| (near(a, *step) && near(b, *step)) || (near(step.0, (a, b)) && near(step.1, (a, b))))
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Steps {
+    pub(crate) shared: Vec<(P2, P2)>,
+    pub(crate) drawn: Vec<(P2, P2)>,
+}
+
+impl Steps {
+    fn hold(&self, a: P2, b: P2) -> bool {
+        let near = |p: P2, (c, d): (P2, P2)| {
+            let long = c.to(d);
+            let off = P2::new(p.x - c.x, p.y - c.y);
+            let way = c.way(d);
+            let along = off.dot(way);
+            long > MIN_LEN
+                && along >= -SHARED
+                && along <= long + SHARED
+                && cross(off, way).abs() <= SHARED
+        };
+        let within = |step: &(P2, P2)| near(a, *step) && near(b, *step);
+        let around = |step: &(P2, P2)| near(step.0, (a, b)) && near(step.1, (a, b));
+        self.drawn.iter().any(within) || self.shared.iter().any(|step| within(step) || around(step))
+    }
 }
 
 fn cuts_solid(a: P2, b: P2, outward: P2, solid: &dyn Fn(P2) -> bool) -> bool {
@@ -301,7 +309,7 @@ pub(crate) fn shape(
     bodies: &[Body],
     camera: &Camera,
     solid: &dyn Fn(P2) -> bool,
-    steps: &[(P2, P2)],
+    steps: &Steps,
     scale: f64,
 ) -> Shaped {
     shape_with(
@@ -321,7 +329,7 @@ pub(crate) fn shape_with(
     bodies: &[Body],
     camera: &Camera,
     solid: &dyn Fn(P2) -> bool,
-    (rule, steps): (AxisRule, &[(P2, P2)]),
+    (rule, steps): (AxisRule, &Steps),
     scale: f64,
 ) -> Shaped {
     let eff = safe_scale(scale);
@@ -339,7 +347,7 @@ pub(crate) fn shape_with(
         .map(|index| {
             let (a, b) = (at(index), at(index + 1));
             let kept = rule == AxisRule::KeepStraight && on_axis(a, b, &axis_list);
-            if kept || on_step(a, b, steps) {
+            if kept || steps.hold(a, b) {
                 return Kind::Axis;
             }
             let left = a.way(b).left();
@@ -414,22 +422,30 @@ pub(crate) fn shape_with(
 
 #[cfg(test)]
 mod tests {
-    use super::{P2, shape};
+    use super::{P2, Steps, shape};
     use crate::project::view::camera::Camera;
 
     #[test]
-    fn a_side_two_windows_share_stays_straight_and_is_not_drawn() -> Result<(), String> {
+    fn a_side_on_another_window_or_on_an_outline_stays_straight_and_is_not_drawn() -> Result<(), String> {
         let camera = Camera::named("front").ok_or("no front camera")?;
         let corners = [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)];
         let corners: Vec<P2> = corners.iter().map(|(x, y)| P2::new(*x, *y)).collect();
-        let shared = [(P2::new(50.0, 30.0), P2::new(-10.0, 30.0))];
+        let side = vec![(P2::new(50.0, 30.0), P2::new(-10.0, 30.0))];
+        let none = Steps::default();
+        let shared = Steps { shared: side.clone(), drawn: Vec::new() };
+        let drawn = Steps { shared: Vec::new(), drawn: side };
         let solid = |_: P2| true;
-        let alone = shape(&corners, "", &[], &camera, &solid, &[], 1.0);
-        let beside = shape(&corners, "", &[], &camera, &solid, &shared, 1.0);
-        if alone.breaks.len() != beside.breaks.len() + 1 {
-            return Err(format!("{} and {} breaks", alone.breaks.len(), beside.breaks.len()));
+        let alone = shape(&corners, "", &[], &camera, &solid, &none, 1.0);
+        for steps in [shared, drawn] {
+            let beside = shape(&corners, "", &[], &camera, &solid, &steps, 1.0);
+            if alone.breaks.len() != beside.breaks.len() + 1 {
+                return Err(format!("{} and {} breaks", alone.breaks.len(), beside.breaks.len()));
+            }
+            let top = beside.ring.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+            if (top - 30.0).abs() > 1e-9 {
+                return Err(format!("the shared side bends to {top}"));
+            }
         }
-        let top = beside.ring.iter().map(|p| p.y).fold(f64::MIN, f64::max);
-        ((top - 30.0).abs() < 1e-9).then_some(()).ok_or(format!("the shared side bends to {top}"))
+        Ok(())
     }
 }
