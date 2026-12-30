@@ -41,6 +41,7 @@ struct Bore<'s> {
     label: &'s str,
     value: f64,
     kind: usize,
+    ring: bool,
     small: bool,
     past: Option<f64>,
 }
@@ -77,6 +78,7 @@ fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
         label,
         value: *value,
         kind: kind.0,
+        ring: kind.1,
     })
 }
 
@@ -89,7 +91,7 @@ impl Bore<'_> {
         let side = self.way.left();
         let off = (other.from.dot(side) - self.from.dot(side)).abs();
         let level = self.way.dot(other.way.left()).abs() < 1e-6;
-        let alike = self.kind == other.kind || !self.label.contains('/');
+        let alike = self.kind == other.kind || !(self.label.contains('/') || self.ring && other.ring);
         self.kind > 0 && alike && self.label == other.label && level && off < 0.1
     }
 
