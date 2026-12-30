@@ -1,5 +1,6 @@
 mod face;
 mod line;
+mod middle;
 pub(crate) mod poly;
 mod ring;
 
@@ -14,6 +15,7 @@ use super::share::{share, share_lpt};
 use super::teeth::Teeth;
 
 use self::line::{Kind, Line, curves, straight};
+use self::middle::middle;
 use self::ring::{
     LOOSE, NEAR as RING_NEAR, PEEKS, RING, hoop_near, ring_near, smooth_near,
 };
@@ -400,6 +402,13 @@ pub(crate) fn glimpse(index: usize, body: &Body, shade: &Shade<'_>, camera: &Cam
         .copied()
         .filter(|&index| inner(index) || !near_deep.get(index).copied().unwrap_or(false))
         .collect();
+    let cell = (
+        (flat.high.x - flat.low.x) / f64::from(GRID),
+        (flat.high.y - flat.low.y) / f64::from(GRID),
+    );
+    let calm = kept.iter().copied();
+    let calm: Vec<usize> = calm.filter(|index| middle(&open, wide, cell, *index)).collect();
+    let kept = if calm.is_empty() { kept } else { calm };
     let share = seen.iter().fold(0.0, |sum, _| sum + 1.0) / f64::from(GRID).powi(2);
     Glimpse {
         spots: kept

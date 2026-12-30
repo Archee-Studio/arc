@@ -13,6 +13,7 @@ const CROSS: f64 = 2000.0;
 const COVER: f64 = 1000.0;
 const SIZE: f64 = 40.0;
 const EDGE: f64 = 6.0;
+const DOT: f64 = 0.9;
 const ALIKE: f64 = 0.99;
 const MOST: f64 = 0.5;
 const MOVES: usize = 4;
@@ -322,6 +323,7 @@ impl Ground<'_> {
                     + COVER * tally(struck)
                     + SIZE * (hit(self.dims) + tally(alike))
                     + EDGE * hit(self.outlines)
+                    + SIZE * tally(self.outlines.iter().filter(|own| gap(**own, tip) < DOT))
                     + lean(row.side, lead)
                     + lead.0.to(lead.1)
             };
@@ -408,6 +410,15 @@ impl Ground<'_> {
         kept.filter(|kept| kept.0 < before + COVER / 2.0)
             .map(|(_, row, places)| (row, places))
     }
+}
+
+fn gap((a, b): Seg, p: P2) -> f64 {
+    let long = a.to(b);
+    if long < 1e-9 {
+        return a.to(p);
+    }
+    let way = a.way(b);
+    a.along(way, (p.dot(way) - a.dot(way)).clamp(0.0, long)).to(p)
 }
 
 fn tally<T>(items: impl Iterator<Item = T>) -> f64 {
