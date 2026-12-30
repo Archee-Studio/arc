@@ -13,6 +13,7 @@ const ON_AXIS: f64 = 1.0;
 
 const END_RATIO: f64 = 0.94;
 const RIM: f64 = 0.02;
+const BALLS: u32 = 8;
 
 #[derive(Clone, Copy, Debug)]
 struct TaperBox {
@@ -261,9 +262,43 @@ impl Sight<'_> {
         })
     }
 
+    fn crossed(&self, roll: &Rolling, plane: Plane, out: &mut Vec<Stroke>) {
+        let axis = roll.pose.x;
+        let x_mid = f64::midpoint(roll.ends.0, roll.ends.1);
+        let r_mid = f64::midpoint(roll.radii.0, roll.radii.1);
+        let center_3d = roll.pose.at + axis * x_mid;
+        if plane.toward.dot(center_3d - plane.at).abs() > ON_AXIS {
+            return;
+        }
+        let ball = 0.5 * (roll.radii.1 - roll.radii.0);
+        let middle = self.camera.flat(center_3d);
+        for k in 0..BALLS {
+            let angle = FRAC_PI_2 + TAU * f64::from(k) / f64::from(BALLS);
+            out.push(Stroke {
+                ink: Ink::Outline,
+                path: Path2::Arc {
+                    center: P2::new(
+                        middle.x + r_mid * angle.cos(),
+                        middle.y + r_mid * angle.sin(),
+                    ),
+                    radius: ball,
+                    from: 0.0,
+                    sweep: TAU,
+                },
+            });
+        }
+    }
+
     fn draw_one(&self, roll: &Rolling, plane: Plane, out: &mut Vec<Stroke>) {
         let axis = roll.pose.x;
         let toward = self.camera.toward;
+        if matches!(roll.kind, Kind::Ball)
+            && axis.dot(toward).abs() > 1.0 - FLAT
+            && axis.dot(plane.toward).abs() > 1.0 - FLAT
+        {
+            self.crossed(roll, plane, out);
+            return;
+        }
         if axis.dot(toward).abs() > FLAT || axis.dot(plane.toward).abs() > FLAT {
             return;
         }
