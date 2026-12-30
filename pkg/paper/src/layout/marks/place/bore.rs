@@ -20,6 +20,7 @@ const ASIDE: f64 = 0.3;
 const BESIDE: f64 = 6.0;
 const CLEAR: f64 = 8.0;
 const KEYED: f64 = 0.3;
+const LYING: f64 = 12.0;
 const THIN: f64 = 6.0;
 const LATER: f64 = 8.0;
 const OFF: f64 = 0.4;
@@ -217,7 +218,7 @@ impl Bore<'_> {
             sum + if rule.ink == Ink::Thin {
                 THIN
             } else if level {
-                1.0
+                LYING
             } else {
                 0.3
             }
