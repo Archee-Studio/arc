@@ -347,6 +347,8 @@ fn lay(
         .map(|v| block::Seat {
             tips: &v.tips,
             round: bounds(&v.strokes).map_or(0.0, |b| b.high.x - b.low.x + b.high.y - b.low.y),
+            area: bounds(&v.strokes),
+            under: deal::cuts(v),
             slant: v.name == "iso",
         })
         .collect();

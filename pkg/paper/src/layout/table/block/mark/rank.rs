@@ -157,9 +157,14 @@ impl Ground<'_> {
             } else {
                 edge - out
             };
-            if near.is_finite() && (near - outer).abs() > 1.0 {
-                all.push(near);
-            }
+            let tall = self.form.space(P2::default(), row.side);
+            let flush = if row.side == Side::Top {
+                self.area.high.y - tall.high.y
+            } else {
+                self.area.low.y - tall.low.y
+            };
+            let inner = [flush, near].into_iter();
+            all.extend(inner.filter(|at| at.is_finite() && (at - outer).abs() > 1.0));
         }
         let each = all.into_iter().map(|at| {
             let strip = self.strip(row, at);

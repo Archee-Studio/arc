@@ -10,6 +10,7 @@ pub(crate) use crate::layout::table::block::mark::{
     Count, Reach, RingMemo, balloons_cached, clamp_sheet, renumber, shore::title as beside, wishes,
 };
 
+pub(crate) use crate::ink::flat::Box2;
 pub(crate) use crate::layout::order::Order;
 pub(crate) use crate::layout::sheet::{Note, View};
 pub(crate) use crate::project::view::sight::Glimpse;
@@ -46,6 +47,26 @@ impl Tag {
         let seen = seen.filter(|tip| !tip.spots.is_empty());
         seen.map(|tip| tip.area).fold(0.0, f64::max)
     }
+
+    fn deep(&self, view: &Seat<'_>) -> f64 {
+        let Some(area) = view.area else {
+            return 0.0;
+        };
+        let spots = self.bodies.iter().filter_map(|body| view.tips.get(*body));
+        let least = spots
+            .flat_map(|tip| &tip.spots)
+            .map(|p| {
+                let sides = (p.x - area.low.x).min(area.high.x - p.x);
+                let low = if view.under { p.y - area.low.y } else { f64::INFINITY };
+                sides.min(low).min(area.high.y - p.y).max(0.0)
+            })
+            .fold(f64::INFINITY, f64::min);
+        if least.is_finite() {
+            DEEP * least / view.round.max(1e-9)
+        } else {
+            0.0
+        }
+    }
 }
 
 const FAINT: f64 = 2e-3;
@@ -76,6 +97,8 @@ const GLIMPSE: f64 = 0.3;
 const CROWD: f64 = 0.4;
 const FIRST: f64 = 0.35;
 const FULL: f64 = 24.0;
+const CLEAR: f64 = 4e-4;
+const DEEP: f64 = 7.0;
 
 pub(crate) fn kinds(root: &Node, bodies: &[Body]) -> Vec<Vec<usize>> {
     let (_, tags, _) = list(root, bodies);
@@ -89,7 +112,13 @@ pub(crate) fn deal(tags: Vec<Tag>, views: &[Seat<'_>]) -> (Vec<Vec<Tag>>, Vec<us
     let count: f64 = tags.iter().fold(0.0, |count, _| count + 1.0);
     let count = count.max(FULL);
     for tag in tags {
-        let areas: Vec<f64> = views.iter().map(|view| tag.area(view.tips)).collect();
+        let clear = |view: &Seat<'_>| {
+            let full = view.area.map_or(0.0, |area| {
+                (area.high.x - area.low.x) * (area.high.y - area.low.y)
+            });
+            tag.area(view.tips).min(CLEAR * full)
+        };
+        let areas: Vec<f64> = views.iter().map(clear).collect();
         let most = areas.iter().copied().fold(0.0, f64::max);
         let best = views
             .iter()
@@ -103,10 +132,10 @@ pub(crate) fn deal(tags: Vec<Tag>, views: &[Seat<'_>]) -> (Vec<Vec<Tag>>, Vec<us
                 let blind = 1.0 - (area / most).sqrt();
                 let later = match index {
                     0 => 0.0,
-                    _ if view.slant => 2.0 * FIRST,
-                    _ => FIRST,
+                    _ if view.under && !view.slant => FIRST,
+                    _ => 2.0 * FIRST,
                 };
-                (CROWD.mul_add(crowd, blind + later), index)
+                (CROWD.mul_add(crowd, blind + later) + tag.deep(view), index)
             })
             .min_by(|a, b| a.0.total_cmp(&b.0));
         match best.and_then(|(_, index)| dealt.get_mut(index)) {
@@ -120,6 +149,8 @@ pub(crate) fn deal(tags: Vec<Tag>, views: &[Seat<'_>]) -> (Vec<Vec<Tag>>, Vec<us
 pub(crate) struct Seat<'v> {
     pub(crate) tips: &'v [Glimpse],
     pub(crate) round: f64,
+    pub(crate) area: Option<Box2>,
+    pub(crate) under: bool,
     pub(crate) slant: bool,
 }
 
