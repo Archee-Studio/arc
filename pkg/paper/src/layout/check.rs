@@ -1,5 +1,7 @@
 pub(crate) mod clash;
 mod layout;
+mod open;
+mod stroke;
 pub(crate) mod verdict;
 
 use arc_machine::{Quantity, Value};
@@ -234,5 +236,7 @@ pub(crate) fn faults(sheet: &Sheet) -> Vec<Told> {
     layout::text_overlaps(&items, &frame_plates, &mut out);
     layout::frame_overflow(sheet, &items, &mut out);
     layout::balloon_overlaps(sheet, &items, &mut out);
+    let soup = stroke::Soup::of(sheet);
+    open::open(sheet, &soup, &mut out);
     out
 }
