@@ -76,7 +76,8 @@ fn doubled(runs: &[Run], middle: P2) -> Vec<(usize, Vec<Path2>)> {
         for other in runs {
             let gap = (other.off - run.off).abs();
             let outer = (other.off - middle.dot(normal)).abs() > far + SAME / 2.0;
-            if gap < SAME || gap >= APART || !outer || run.shared(other) < 3.0 * APART {
+            let stepped = other.low < run.low - gap / 2.0 && other.high > run.high + gap / 2.0;
+            if gap < SAME || gap >= APART || !outer || stepped || run.shared(other) < 3.0 * APART {
                 continue;
             }
             left = left
@@ -225,4 +226,45 @@ pub(crate) fn spread(strokes: Vec<Stroke>, owners: &[Owner]) -> (Vec<Stroke>, Ve
         }
     }
     (out, whose)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kept(ends: [(f64, f64); 2]) -> Vec<Stroke> {
+        let line = |a: (f64, f64), b: (f64, f64)| Stroke {
+            ink: Ink::Outline,
+            path: Path2::Line(P2::new(a.0, a.1), P2::new(b.0, b.1)),
+        };
+        let strokes = vec![
+            line((0.0, 0.0), (13.0, 0.0)),
+            line((ends[0].0, 0.6), (ends[1].0, 0.6)),
+            line((0.0, 0.6), (0.0, 5.0)),
+        ];
+        let owners: Vec<Owner> = vec![Some(Arc::from("part")); 3];
+        spread(strokes, &owners).0
+    }
+
+    fn length_at(strokes: &[Stroke], y: f64) -> f64 {
+        strokes
+            .iter()
+            .filter_map(|s| match s.path {
+                Path2::Line(a, b) if (a.y - y).abs() < 1e-6 && (b.y - y).abs() < 1e-6 => Some(a.to(b)),
+                _ => None,
+            })
+            .sum()
+    }
+
+    #[test]
+    fn a_shorter_line_between_two_slanted_ends_stays() {
+        let out = kept([(0.65, 0.0), (12.35, 0.0)]);
+        assert!((length_at(&out, 0.6) - 11.7).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_line_as_long_as_its_neighbour_is_a_double() {
+        let out = kept([(0.0, 0.0), (13.0, 0.0)]);
+        assert!(length_at(&out, 0.6) < 1e-6);
+    }
 }
