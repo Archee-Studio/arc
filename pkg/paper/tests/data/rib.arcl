@@ -1,0 +1,21 @@
+use std.mcad.shape.{block, extrude}
+
+use std.paper.sheet.{Cad}
+
+pub part Main() {
+    name = "Rib"
+    material = "GG20"
+    cad = Cad { sheet: "A3", kind: "cast", views: ["front", "left", "top"] }
+    wall = extrude(view: "top", length: 90 mm, draft: 5 deg, outline: [[0 mm, 0 mm], [240 mm, 0 mm], [240 mm, 30 mm], [0 mm, 30 mm]])
+    flange = block(length: 280 mm, width: 90 mm, height: 14 mm)
+    rib = block(length: 10 mm, width: 80 mm, height: 40 mm)
+    join flange on wall {
+        back = 0 mm
+        bottom = 0 mm
+        centred = true
+    }
+    join rib on flange.top {
+        left = 80 mm
+        back = 0 mm
+    }
+}

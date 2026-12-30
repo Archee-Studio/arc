@@ -93,7 +93,7 @@ pub(crate) fn curves(
         let kept =
             |other: &Leaf| only.is_none_or(|plane| reaches(plane, (&leaf.bounds, &other.bounds)));
         for (other_idx, other) in body.leaves.iter().enumerate().skip(index + 1) {
-            if melted(other) || !kept(other) {
+            if melted(other) || !kept(other) || (soft(leaf) && soft(other)) {
                 continue;
             }
             let ours = |curve: Curve| edge(curve).of(Some(index), Some(other_idx));
@@ -189,6 +189,10 @@ fn stubs(body: &Body, toward: V3) -> Vec<Stub> {
         .collect()
     });
     ends.collect()
+}
+
+fn soft(leaf: &Leaf) -> bool {
+    leaf.fill && matches!(leaf.kind, FeatureKind::Round)
 }
 
 pub(crate) fn melted(leaf: &Leaf) -> bool {
