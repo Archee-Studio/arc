@@ -362,7 +362,7 @@ pub(super) fn casts(
 }
 
 impl Placer<'_> {
-    pub(super) fn cast(&self, id: usize) -> Found<bool> {
+    pub(in crate::place) fn cast(&self, id: usize) -> Found<bool> {
         let mut at = id;
         loop {
             let entry = self.entry(at)?;

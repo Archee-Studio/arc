@@ -265,8 +265,14 @@ impl Placer<'_> {
         Ok(out)
     }
 
-    pub(super) fn coved(&self, id: usize, placed: &mut Placed, things: &Things) -> Found<()> {
-        let cast = self.cast(id)?;
+    pub(super) fn coved(
+        &self,
+        id: usize,
+        placed: &mut Placed,
+        things: &Things,
+        auto: bool,
+    ) -> Found<()> {
+        let cast = auto && self.cast(id)?;
         if placed.coves.is_empty() && !cast {
             return Ok(());
         }

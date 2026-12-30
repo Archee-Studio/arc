@@ -266,8 +266,18 @@ impl<'a> Placer<'a> {
         placed.gone = gone;
         self.settle(&mut placed, links)?;
         placed.positions.clone_from(&things.positions);
-        self.coved(id, &mut placed, &things)?;
-        self.blended(id, &mut placed, &things)?;
+        let before = placed.clone();
+        let first = self
+            .coved(id, &mut placed, &things, true)
+            .and_then(|()| self.blended(id, &mut placed, &things));
+        if let Err(wrong) = first {
+            if !self.cast(id)? {
+                return Err(wrong);
+            }
+            placed = before;
+            self.coved(id, &mut placed, &things, false)?;
+            self.blended(id, &mut placed, &things)?;
+        }
         let placed = Rc::new(placed);
         let _ = self.memo.borrow_mut().insert(id, Rc::clone(&placed));
         Ok(placed)
