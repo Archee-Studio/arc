@@ -9,7 +9,9 @@ const TRI_H: f64 = 3.0;
 const SHELF_EXT: f64 = 2.5;
 const RIPPLE_GAP: f64 = 1.2;
 const RIPPLE_RATIOS: [f64; 3] = [1.0, 2.0 / 3.0, 1.0 / 3.0];
-const BATH_STEP: f64 = 3.2;
+const BATH_STEP: f64 = 3.8;
+const BATH_LEAST: f64 = 1.6;
+const BATH_MOST: f64 = 3.2;
 const BATH_CLEAR: f64 = 1.2;
 const BATH_FLOOR: f64 = 0.9;
 const STUMP: f64 = 1.0;
@@ -61,8 +63,12 @@ pub(crate) fn draw_center(
     }
 }
 
+fn bath_step(scale: f64) -> f64 {
+    (BATH_STEP * scale).clamp(BATH_LEAST, BATH_MOST) / scale
+}
+
 fn heights(levels: &[f64], floor: f64, scale: f64) -> Vec<f64> {
-    let step = BATH_STEP / scale;
+    let step = bath_step(scale);
     let mut levels = levels.to_vec();
     levels.sort_by(|a, b| b.total_cmp(a));
     let mut out = Vec::new();
@@ -109,7 +115,7 @@ fn bath(
     out: &mut Vec<Stroke>,
 ) {
     let s = safe_scale(scale);
-    let dash = BATH_STEP / s;
+    let dash = bath_step(s);
     let stride = 2.0 * dash;
     let rows: Vec<(f64, Vec<Span>)> = heights(levels, floor, s)
         .into_iter()
