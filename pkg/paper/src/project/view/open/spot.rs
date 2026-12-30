@@ -5,7 +5,7 @@ use arc_kernel::solid::{Body, Box3};
 
 pub(crate) use crate::ink::flat::{Box2, P2};
 use crate::project::view::camera::Camera;
-use crate::project::view::detail::{flowing, lost, spot};
+use crate::project::view::detail::{flowing, found, lost, spot};
 use crate::project::view::open::Piece;
 use crate::project::view::sight::Plane;
 
@@ -413,6 +413,16 @@ fn whole(root: &Node, path: &str) -> String {
     format!("{}.{}", root.path, bare.join("."))
 }
 
+fn copies(root: &Node, path: &str) -> Vec<Box3> {
+    if path.rsplit('.').next().is_some_and(|step| step.contains('#')) {
+        return Vec::new();
+    }
+    let count = found(root, path).map_or(0, |(node, _)| node.poses.len());
+    (2..=count)
+        .filter_map(|copy| spot(root, &format!("{path}#{copy}")))
+        .collect()
+}
+
 fn one(root: &Node, value: &Value) -> Result<Spot, String> {
     let named = value.text();
     let listed: Vec<&str> = match value.field("of") {
@@ -429,13 +439,17 @@ fn one(root: &Node, value: &Value) -> Result<Spot, String> {
         let fix = lost(root, path);
         format!("cad.open asks for `{path}`, which is not here; {fix}")
     })?;
-    let mut also = Vec::new();
+    let mut also: Vec<(String, Box3)> = copies(root, path)
+        .into_iter()
+        .map(|area| (whole(root, path), area))
+        .collect();
     for more in listed.iter().skip(1) {
         let area = spot(root, more).ok_or_else(|| {
             let fix = lost(root, more);
             format!("cad.open asks for `{more}`, which is not here; {fix}")
         })?;
         also.push((whole(root, more), area));
+        also.extend(copies(root, more).into_iter().map(|area| (whole(root, more), area)));
     }
     let size = |name: &str| {
         value

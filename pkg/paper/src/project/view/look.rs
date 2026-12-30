@@ -221,6 +221,7 @@ fn shown<'a>(
         });
     }
     let root = order.root;
+    let shorts = std::sync::Mutex::new(Vec::<String>::new());
     let built = crate::project::view::share::share_lpt(&tasks, Task::weight, |task| {
         let name = task.name.as_str();
         let camera = task.camera;
@@ -315,6 +316,9 @@ fn shown<'a>(
             let saved = made.clone();
             (made, own.clone(), Some((saved, own, local_plain)))
         };
+        if let Ok(mut told) = shorts.lock() {
+            told.extend(made.windows.iter().filter_map(Piece::short).map(str::to_owned));
+        }
         let cut_plane = plane.filter(|_| cut && bent.is_none());
         let fill_job = (name != "iso" && media.iter().any(|m| m.shows(name))).then(|| {
             let pieces = match bent {
@@ -396,6 +400,14 @@ fn shown<'a>(
         };
         (view, own_used, fresh, fill_job)
     });
+    let mut missed = shorts.into_inner().unwrap_or_default();
+    missed.sort();
+    missed.dedup();
+    for name in missed {
+        order.notes.push(Note(format!(
+            "the window around `{name}` leaves part of a named solid outside its border; name the solids that carry it or give its points"
+        )));
+    }
     let mut fill_jobs = Vec::new();
     for (task, (view, own_used, fresh, fill_job)) in tasks.into_iter().zip(built) {
         Memo::apply_used(&task.name, &spots, &own_used, &mut used);

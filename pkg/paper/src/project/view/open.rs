@@ -49,6 +49,7 @@ pub(crate) struct Piece {
     masks: Vec<Vec<P2>>,
     want: Vec<Box2>,
     names: Vec<(String, Box3)>,
+    short: bool,
 }
 
 fn part(seen: &Glimpse, held: &dyn Fn(P2) -> bool) -> Glimpse {
@@ -100,6 +101,7 @@ impl Piece {
             masks: Vec::new(),
             want: Vec::new(),
             names: Vec::new(),
+            short: false,
         }
     }
 
@@ -240,6 +242,10 @@ impl Piece {
         out.into_iter().map(|p| camera.flat(p)).collect()
     }
 
+    pub(crate) fn short(&self) -> Option<&str> {
+        self.short.then(|| self.names.first().map(|(name, _)| name.as_str())).flatten()
+    }
+
     pub(crate) fn is_wanted(&self) -> bool {
         !self.want.is_empty()
     }
@@ -262,7 +268,9 @@ impl Piece {
                 steps.on(p) || hosts.iter().all(|body| body.spans(from, camera.toward).is_empty())
             };
             let ground = border::Ground { home: &home, solid, ends: &ends };
-            out.corners = border::border(&named, &ground, scale).unwrap_or_default();
+            let found = border::border(&named, &ground, scale);
+            out.short = found.as_ref().is_some_and(|found| !found.whole);
+            out.corners = found.map_or_else(Vec::new, |found| found.ring);
         }
         if out.corners.len() < 3 {
             return out;

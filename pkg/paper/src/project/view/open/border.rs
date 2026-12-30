@@ -1,9 +1,13 @@
 pub(crate) use crate::ink::flat::{Box2, P2};
+use crate::project::view::detail::flowing;
 
 const PAD: f64 = 4.0;
 const WIDE_PAD: f64 = 7.0;
 const LEAST: f64 = 2.5;
 const LIMIT: f64 = 10.0;
+const HALF: f64 = 0.5;
+const ROUND_AT: f64 = 0.8;
+const TILT: f64 = 0.17;
 const CLEAR: f64 = 1.0;
 const SCANS: u32 = 9;
 const FINE: f64 = 0.25;
@@ -12,6 +16,7 @@ const PARTS: usize = 96;
 const STOPS: usize = 8;
 const BOW: f64 = 0.45;
 const SOFT: f64 = 0.16;
+const GROW: u32 = 8;
 const SWAY: f64 = 0.03;
 const SWAY_LEAST: f64 = 0.6;
 const SWAY_MOST: f64 = 1.6;
@@ -44,6 +49,19 @@ fn hull(points: &[P2]) -> Vec<P2> {
     let mut out = half(&mut sorted.iter());
     out.extend(half(&mut sorted.iter().rev()));
     out
+}
+
+fn level(points: &[P2]) -> bool {
+    let around = hull(points);
+    let next = around.iter().cycle().skip(1);
+    let longest = around
+        .iter()
+        .zip(next)
+        .max_by(|(a, b), (c, d)| a.to(**b).total_cmp(&c.to(**d)));
+    longest.is_some_and(|(a, b)| {
+        let way = a.way(*b);
+        way.x.abs().min(way.y.abs()) < TILT
+    })
 }
 
 fn grown(points: &[P2], pad: f64) -> Vec<P2> {
@@ -79,7 +97,10 @@ fn exit(want: Box2, side: usize, ground: &Ground<'_>, paper: f64) -> Option<f64>
     let edge = far(want, side);
     let (from, to) = (-far(want, side + 3), far(want, side + 1));
     let step = FINE * paper;
-    let count = (LIMIT / FINE) as u32;
+    let (wide, tall) = (want.high.x - want.low.x, want.high.y - want.low.y);
+    let round = wide.min(tall) > ROUND_AT * wide.max(tall);
+    let reach = if round { LIMIT.max(HALF * wide.max(tall) / paper) } else { LIMIT };
+    let count = (reach / FINE) as u32;
     let mut most: f64 = 0.0;
     let mut beside = false;
     for scan in 0..SCANS {
@@ -235,22 +256,52 @@ fn filled(named: &[P2], want: Box2, open: &dyn Fn(usize) -> Option<f64>) -> (Vec
     (out, bowed)
 }
 
-pub(crate) fn border(named: &[P2], ground: &Ground<'_>, scale: f64) -> Option<Vec<P2>> {
+fn within(ring: &[P2], p: P2) -> bool {
+    let next = ring.iter().cycle().skip(1);
+    ring.iter().zip(next).fold(false, |inside, (a, b)| {
+        let crosses = (a.y > p.y) != (b.y > p.y)
+            && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x;
+        inside != crosses
+    })
+}
+
+pub(crate) struct Found {
+    pub(crate) ring: Vec<P2>,
+    pub(crate) whole: bool,
+}
+
+pub(crate) fn border(named: &[P2], ground: &Ground<'_>, scale: f64) -> Option<Found> {
     let paper = 1.0 / scale.max(1e-9);
+    let mut found = None;
+    for extra in 0..=GROW {
+        let (ring, hull) = drawn(named, ground, paper, f64::from(extra))?;
+        let curve = flowing(&ring);
+        let held = |p: &P2| within(&curve, *p) || !(ground.solid)(*p);
+        let whole = !hull || named.iter().all(held);
+        found = Some(Found { ring, whole });
+        if whole || !hull {
+            break;
+        }
+    }
+    found
+}
+
+fn drawn(named: &[P2], ground: &Ground<'_>, paper: f64, extra: f64) -> Option<(Vec<P2>, bool)> {
     let want = Box2::around(named.iter().copied())?;
     let exits: Vec<Option<f64>> = (0..4).map(|side| exit(want, side, ground, paper)).collect();
     let open = |side: usize| exits.get(side % 4).copied().flatten();
-    let keep = grown(named, LEAST * paper);
+    let keep = grown(named, (LEAST + extra) * paper);
     let Some(first) = (0..4).find(|side| open(*side).is_some() && open(side + 1).is_none()) else {
         let shape = grown(named, PAD * paper);
-        return Some(if open(0).is_some() {
+        let ring = if open(0).is_some() {
             grown(named, LIMIT * paper / 2.0)
         } else {
             at_length(&[shape.clone(), shape.first().copied().into_iter().collect()].concat(), 12)
                 .into_iter()
                 .take(12)
                 .collect()
-        });
+        };
+        return Some((ring, false));
     };
     let reach = |side: usize| {
         let gone = open(side).unwrap_or(0.0);
@@ -261,10 +312,12 @@ pub(crate) fn border(named: &[P2], ground: &Ground<'_>, scale: f64) -> Option<Ve
         P2::new(u.x.mul_add(a.1, v.x * b.1), u.y.mul_add(a.1, v.y * b.1))
     };
     let (filled, bowed) = filled(named, want, &open);
-    let shape = grown(&filled, if bowed { WIDE_PAD } else { PAD } * paper);
+    let shape = grown(&filled, (if bowed { WIDE_PAD } else { PAD } + extra) * paper);
     let wide = Box2::around(shape.iter().copied())?;
     let mut out: Vec<P2> = Vec::new();
     let mut side = first;
+    let mut hull = false;
+    let square = level(named);
     while side < first + 4 {
         let mut stop = side + 1;
         if open(side).is_some() {
@@ -288,17 +341,19 @@ pub(crate) fn border(named: &[P2], ground: &Ground<'_>, scale: f64) -> Option<Ve
             };
             out.extend((0..=STOPS).map(place));
         } else {
-            let line = eased(&at_length(&run(&shape, (from, to)), PARTS), &keep);
+            let path = at_length(&run(&shape, (from, to)), PARTS);
+            hull |= stop - side >= 3 && square;
+            let line = if hull { path } else { eased(&path, &keep) };
             out.extend(at_length(&line, STOPS));
         }
         side = stop;
     }
-    Some(out)
+    Some((out, hull))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Ground, P2, border, depth, grown};
+    use super::{Ground, P2, border, depth, flowing, grown, within};
 
     fn block(low: P2, high: P2) -> Vec<P2> {
         vec![low, P2::new(high.x, low.y), high, P2::new(low.x, high.y)]
@@ -313,7 +368,7 @@ mod tests {
         let flange = |p: P2| inside(P2::new(-200.0, -12.0), P2::new(200.0, 12.0), p);
         let ground = Ground { home: &flange, solid: &flange, ends: &|_, _| true };
         let pin = block(P2::new(-3.0, -18.0), P2::new(3.0, 18.0));
-        let ring = border(&pin, &ground, 1.0).ok_or("no border")?;
+        let ring = border(&pin, &ground, 1.0).ok_or("no border")?.ring;
         let across = |low: f64, high: f64| ring.iter().filter(move |p| p.x > low && p.x < high).count();
         if across(-6.9, 6.9) > 0 || ring.iter().any(|p| p.x.abs() > 11.0) {
             return Err(format!("the sides stand too near or too far: {ring:?}"));
@@ -331,7 +386,7 @@ mod tests {
         let both = |p: P2| inside(P2::new(-200.0, -12.0), P2::new(200.0, 12.0), p);
         let ground = Ground { home: &upper, solid: &both, ends: &|_, _| true };
         let screw = block(P2::new(-4.0, 1.0), P2::new(4.0, 30.0));
-        let ring = border(&screw, &ground, 1.0).ok_or("no border")?;
+        let ring = border(&screw, &ground, 1.0).ok_or("no border")?.ring;
         let low = ring.iter().map(|p| p.y).fold(f64::MAX, f64::min);
         if low.abs() > 1e-4 {
             return Err(format!("the window ends at {low}, the joint is at 0"));
@@ -344,7 +399,7 @@ mod tests {
         let wall = |p: P2| inside(P2::new(0.0, 0.0), P2::new(400.0, 300.0), p);
         let ground = Ground { home: &wall, solid: &wall, ends: &|_, _| true };
         let plug = block(P2::new(-10.0, 8.0), P2::new(20.0, 30.0));
-        let ring = border(&plug, &ground, 1.0).ok_or("no border")?;
+        let ring = border(&plug, &ground, 1.0).ok_or("no border")?.ring;
         let keep = grown(&plug, 2.0);
         let bow: Vec<&P2> = ring.iter().filter(|p| wall(**p)).collect();
         if bow.len() < 5 || bow.iter().any(|p| depth(&keep, **p) > 0.0) {
@@ -355,6 +410,44 @@ mod tests {
         });
         if turns.count() > 0 {
             return Err(format!("the bow bends back: {bow:?}"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_cover_with_three_closed_sides_holds_every_named_solid_and_hangs_just_below_it() -> Result<(), String> {
+        let lid = |p: P2| inside(P2::new(-300.0, -40.0), P2::new(300.0, 0.0), p)
+            || inside(P2::new(-105.0, 0.0), P2::new(105.0, 8.0), p);
+        let ground = Ground { home: &lid, solid: &lid, ends: &|_, _| true };
+        let mut named = block(P2::new(-105.0, 0.0), P2::new(105.0, 8.0));
+        named.extend(block(P2::new(-92.0, -22.0), P2::new(-82.0, 22.0)));
+        named.extend(block(P2::new(82.0, -22.0), P2::new(92.0, 22.0)));
+        let found = border(&named, &ground, 0.6667).ok_or("no border")?;
+        let ring = found.ring;
+        if !found.whole {
+            return Err(format!("the border says it misses a solid: {ring:?}"));
+        }
+        let low = ring.iter().map(|p| p.y).fold(f64::MAX, f64::min);
+        for p in &named {
+            if !within(&flowing(&ring), *p) {
+                return Err(format!("{p:?} lies outside {ring:?}"));
+            }
+        }
+        if low < -22.0 - 12.0 {
+            return Err(format!("the window hangs too low: {low}"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_round_hole_a_little_below_the_end_of_its_plate_runs_the_window_to_that_end() -> Result<(), String> {
+        let plate = |p: P2| inside(P2::new(-30.0, -300.0), P2::new(30.0, 34.0), p);
+        let ground = Ground { home: &plate, solid: &plate, ends: &|_, _| true };
+        let hole = block(P2::new(-18.0, -18.0), P2::new(18.0, 18.0));
+        let found = border(&hole, &ground, 0.6667).ok_or("no border")?;
+        let high = found.ring.iter().map(|p| p.y).fold(f64::MIN, f64::max);
+        if high < 34.0 {
+            return Err(format!("the window stops at {high}, the plate ends at 34"));
         }
         Ok(())
     }
