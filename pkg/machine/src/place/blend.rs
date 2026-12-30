@@ -226,6 +226,24 @@ impl Placer<'_> {
         Ok(())
     }
 
+    pub(super) fn blent(&self, things: &Things) -> Found<Vec<(usize, usize)>> {
+        let mut out = Vec::new();
+        for (_, id) in &things.rows {
+            let entry = self.entry(*id)?;
+            let Some(Value::List(items)) = entry.fact("edges").filter(|_| blends(&entry.of)) else {
+                continue;
+            };
+            for item in items.iter().filter_map(Value::text) {
+                let paths = Item::new(item, &things.rows).paths.into_iter();
+                let named = paths.filter_map(|path| things.position(path.first()?));
+                if let [one, two] = named.collect::<Vec<_>>().as_slice() {
+                    out.push((*one.min(two), *one.max(two)));
+                }
+            }
+        }
+        Ok(out)
+    }
+
     fn blend(
         &self,
         id: usize,

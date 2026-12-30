@@ -70,6 +70,8 @@ pub(super) struct Placed {
     pub(super) gone: HashSet<String>,
     pub(super) stands: Vec<Stand>,
     pub(super) coves: Vec<Cove>,
+    pub(super) said: Vec<(usize, usize)>,
+    pub(super) plain: Vec<usize>,
     pub(super) shaped: HashSet<usize>,
     pub(super) order: Vec<(usize, Vec<usize>)>,
 }

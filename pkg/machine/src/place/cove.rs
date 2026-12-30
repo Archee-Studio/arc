@@ -1,4 +1,5 @@
 mod ball;
+mod cast;
 mod clip;
 mod face;
 mod fill;
@@ -13,8 +14,10 @@ use super::Placer;
 use super::fields::Fields;
 use super::spot::Spot;
 use super::store::RawPiece;
+use super::things::Things;
 use super::types::{Found, Placed, Wrong};
-use ball::{Bar, balls};
+use ball::balls;
+use cast::{Pairs, casts};
 use clip::Lap;
 use face::{Rim, planes, sections};
 use fill::{Fill, Made, Short, Site};
@@ -49,11 +52,15 @@ struct Pair<'o> {
 impl Placed {
     pub(super) fn cove(&mut self, fields: &Fields, pair: &[Spot]) {
         if let (Some(r), [mover, host]) = (fields.round, pair) {
-            self.coves.push(Cove {
+            let pair = (mover.child.min(host.child), mover.child.max(host.child));
+            self.said.push(pair);
+            self.plain.extend((r <= 0.0).then_some(mover.child));
+            let cove = Cove {
                 mover: mover.child,
                 host: host.child,
                 r,
-            });
+            };
+            self.coves.extend((r > 0.0).then_some(cove));
         }
     }
 }
@@ -258,8 +265,9 @@ impl Placer<'_> {
         Ok(out)
     }
 
-    pub(super) fn coved(&self, placed: &mut Placed) -> Found<()> {
-        if placed.coves.is_empty() {
+    pub(super) fn coved(&self, id: usize, placed: &mut Placed, things: &Things) -> Found<()> {
+        let cast = self.cast(id)?;
+        if placed.coves.is_empty() && !cast {
             return Ok(());
         }
         for cove in &placed.coves {
@@ -268,10 +276,10 @@ impl Placer<'_> {
             }
         }
         let ones = self.ones(placed)?;
-        let (mut bars, mut last): (Vec<Bar>, usize) = (Vec::new(), 0);
+        let (mut typed, mut last) = (Made::default(), 0);
         for cove in std::mem::take(&mut placed.coves) {
             let made = joined(placed, &ones, &cove)?;
-            bars.extend(made.bars);
+            typed.join(&made);
             last = cove.mover;
             if let Some(child) = placed.children.get_mut(last) {
                 child
@@ -284,10 +292,49 @@ impl Placer<'_> {
                 }
             }
         }
-        let balls = balls(&bars);
-        let size = bars.first().map_or(0.0, |bar| bar.r);
+        if cast {
+            self.softened(id, placed, (things, &ones), &mut typed)?;
+            last = placed
+                .children
+                .iter()
+                .position(|child| !child.rounds.is_empty())
+                .unwrap_or(last);
+        }
+        let balls = balls(&typed.bars);
+        let size = typed.bars.first().map_or(0.0, |bar| bar.r);
         if let Some(child) = placed.children.get_mut(last).filter(|_| !balls.is_empty()) {
             child.rounds.push(round(size, balls, FeatureKind::Round));
+        }
+        Ok(())
+    }
+}
+
+impl Placer<'_> {
+    fn softened(
+        &self,
+        id: usize,
+        placed: &mut Placed,
+        (things, ones): (&Things, &[One]),
+        typed: &mut Made,
+    ) -> Found<()> {
+        let pairs = Pairs {
+            said: placed.said.clone(),
+            plain: placed.plain.clone(),
+            blent: self.blent(things)?,
+            on: self.standing(id, placed)?,
+        };
+        let (holes, flats) = (self.holes(placed)?, self.flats(id, placed, things)?);
+        for cast in casts(ones, &holes, &flats, &pairs, typed) {
+            typed.bars.extend(cast.bars);
+            let rounds = [
+                (cast.fills, FeatureKind::Round),
+                (cast.heels, FeatureKind::Blend),
+            ];
+            let rounds = rounds.into_iter().filter(|(fills, _)| !fills.is_empty());
+            let rounds = rounds.map(|(fills, kind)| round(cast.r, fills, kind));
+            if let Some(child) = placed.children.get_mut(cast.child) {
+                child.rounds.extend(rounds);
+            }
         }
         Ok(())
     }

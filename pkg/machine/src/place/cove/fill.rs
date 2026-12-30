@@ -56,6 +56,26 @@ pub(super) struct Made {
 }
 
 impl Made {
+    pub(super) fn next(&self) -> Self {
+        Self {
+            known: self.known.clone(),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn learn(&mut self, more: &Self) {
+        self.known.clone_from(&more.known);
+    }
+
+    pub(super) fn join(&mut self, more: &Self) {
+        self.known.extend_from_slice(&more.known);
+        self.bars.extend_from_slice(&more.bars);
+    }
+
+    pub(super) const fn fits(&self) -> bool {
+        self.roomy || !self.any
+    }
+
     pub(super) fn whole(self) -> Result<Self, Short> {
         if self.any && !self.roomy {
             return Err(Short::Floor);
@@ -158,7 +178,7 @@ impl Site<'_> {
         self.r / (lean / 2.0).tan()
     }
 
-    fn touches(&self, rim: &Rim, s: f64) -> bool {
+    pub(super) fn touches(&self, rim: &Rim, s: f64) -> bool {
         let p = rim.at(s) + rim.out(s) * NEAR;
         self.host.contains(p - rim.up() * NEAR) && !self.rest.contains(p + rim.up() * NEAR)
     }
@@ -504,6 +524,7 @@ impl Site<'_> {
                             made.bars.push(Bar {
                                 from: rim.at(run.from),
                                 to: rim.at(run.to),
+                                sides: [rim.out(0.5), rim.up()],
                                 r: self.r,
                             });
                         }

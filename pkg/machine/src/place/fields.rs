@@ -199,7 +199,7 @@ fn parse_option(scope_path: &str, name: &str, value: &Value, out: &mut Fields) -
             if size.base < 0.0 {
                 return Err(bad("round", "a radius of zero or more"));
             }
-            out.round = (size.base > 1e-9).then_some(size.base);
+            out.round = Some(if size.base > 1e-9 { size.base } else { 0.0 });
         }
         ("r", Value::Number(size)) if size.dims == LONG || size.base == 0.0 => {
             if size.base < 0.0 {

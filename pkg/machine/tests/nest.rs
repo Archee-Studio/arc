@@ -269,3 +269,19 @@ fn a_boss_at_the_border_of_a_rounded_flange_keeps_its_rounds() -> Result<(), Str
     assert!(there(120.0, 5.0, 14.5));
     Ok(())
 }
+
+#[test]
+fn a_cast_part_gets_its_inner_rounds_by_itself() -> Result<(), String> {
+    let there = probe("cast.arcl", "bracket", ("", ""))?;
+    for (x, y, z) in [(39.5, 70.0, 14.5), (94.5, 20.0, 14.5), (99.0, 39.5, 74.5), (94.5, 39.5, 40.0)] {
+        assert!(there(x, y, z), "{x} {y} {z}");
+    }
+    assert!(!there(36.9, 70.0, 14.5) && !there(99.0, 39.5, 77.1));
+    let bare = probe("cast.arcl", "bracket", ("kind: \"cast\"", "kind: \"part\""))?;
+    assert!(!bare(39.5, 70.0, 14.5) && !bare(94.5, 20.0, 14.5));
+    let off = probe("cast.arcl", "bracket", ("left = 40 mm", "left = 40 mm\n        round = 0 mm"))?;
+    assert!(!off(39.5, 70.0, 14.5) && off(94.5, 20.0, 14.5));
+    let own = probe("cast.arcl", "bracket", ("left = 40 mm", "left = 40 mm\n        round = 8 mm"))?;
+    assert!(own(33.9, 70.0, 14.05) && own(39.9, 70.0, 20.0));
+    Ok(())
+}
