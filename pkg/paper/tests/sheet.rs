@@ -28,8 +28,10 @@ fn at<'w>(words: &'w [Placed], start: &str) -> Result<&'w Placed, String> {
 }
 
 #[test]
-fn a_cut_from_above_through_the_joint_says_which_part_is_off() -> Result<(), String> {
-    at(&words("box.arcl")?, "Lid removed").map(|_| ())
+fn a_cut_from_above_through_the_joint_has_no_title_by_itself() -> Result<(), String> {
+    let words = words("box.arcl")?;
+    let titled = words.iter().find(|(_, _, text)| text.contains("removed") || text.contains("SECTION"));
+    titled.map_or(Ok(()), |found| Err(format!("{found:?}")))
 }
 
 #[test]

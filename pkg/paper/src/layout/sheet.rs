@@ -80,13 +80,6 @@ pub(crate) struct View {
     pub(crate) note: Option<String>,
 }
 
-impl View {
-    pub(crate) fn lettered(&self) -> bool {
-        let halves = self.title.as_deref().and_then(|title| title.split_once('-'));
-        halves.is_some_and(|(left, right)| right.starts_with(left))
-    }
-}
-
 pub(crate) fn letter(index: usize) -> char {
     ('A'..='Z').nth(index).unwrap_or('Z')
 }
@@ -220,7 +213,11 @@ fn lay(
     };
     let full = alone.map(|_| reach);
     let reach = deal::extent(&views, reach);
-    let known = (views.iter().filter(|view| view.lettered()).count(), order.third());
+    let lettered = |view: &&View| {
+        let title = view.title.as_deref();
+        title.is_some_and(|title| title.contains('-'))
+    };
+    let known = (views.iter().filter(lettered).count(), order.third());
     let wrong = facing::facing(&design.root, bodies, &mut views, known);
     order.notes.extend(wrong.into_iter().map(Note));
     deal::pitches(&design.root, &mut views);
@@ -313,7 +310,7 @@ fn lay(
     let lost = ledger::told(&unseated, &lost, extra.as_deref());
     order.told.extend(lost.map(|say| Told::fault(path, say)));
     let folded = views.iter().filter(|view| view.fold.is_some()).count();
-    let sections = views.iter().filter(|view| view.lettered()).count() + folded;
+    let sections = views.iter().filter(lettered).count() + folded;
     let wrong = detail::details(&design.root, &mut views, sections);
     order.notes.extend(wrong.into_iter().map(Note));
     apply::steer_sizes(&design.root, &mut views, (bodies.len(), &reach));

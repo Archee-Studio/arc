@@ -8,7 +8,6 @@ use crate::project::hatch::etch;
 pub(crate) use crate::project::hatch::etch::Etch;
 pub(crate) use crate::ink::flat::Box2;
 use crate::layout::sheet::{View, letter};
-use crate::layout::table::block::label;
 use crate::project::part::fastener;
 pub(crate) use crate::project::part::fastener::Hex;
 pub(crate) use crate::project::part::helix::{Helix, Sight};
@@ -31,35 +30,6 @@ pub(crate) const DEEP: f64 = 0.3;
 const CLEAR: f64 = 0.7;
 const AXLE: f64 = 2.0;
 pub(crate) const UNNAMED: &str = "SECTION";
-const LIFTED: f64 = 1.0;
-const LID: f64 = 0.3;
-
-pub(crate) fn lifted(root: &Node, (bodies, keep): (&[Body], &[bool]), plane: Plane) -> Option<String> {
-    let across = |own: &Box3| {
-        let V3 { x, y, z } = own.size();
-        let V3 { x: a, y: b, z: c } = plane.toward;
-        (y * z * a.abs()).max(x * z * b.abs()).max(x * y * c.abs())
-    };
-    let reach = |body: &Body| {
-        let solid = body.leaves.iter().filter(|leaf| !leaf.cut);
-        solid.map(|leaf| leaf.bounds).reduce(|a, b| a.joined(&b))
-    };
-    let all = bodies.iter().filter_map(reach).reduce(|a, b| a.joined(&b))?;
-    let lids = bodies.iter().zip(keep).filter(|(_, keep)| !**keep);
-    let lids = lids.filter_map(|(body, _)| {
-        let own = reach(body)?;
-        let middle = own.low + own.size() * 0.5;
-        let V3 { x, y, z } = own.size();
-        let V3 { x: a, y: b, z: c } = plane.toward;
-        let half = 0.5 * (x * a.abs() + y * b.abs() + z * c.abs());
-        let near = (middle - plane.at).dot(plane.toward) - half;
-        (near.abs() < LIFTED && across(&own) > LID * across(&all)).then(|| (body, across(&own)))
-    });
-    let (lid, _) = lids.max_by(|a, b| a.1.total_cmp(&b.1))?;
-    let path = lid.path.split('#').next()?;
-    let node = root.find(path.get(root.path.len() + 1..)?)?;
-    Some(format!("{} removed", label(node)))
-}
 
 pub(crate) fn body_material(root: &Node, body: &Body) -> Option<String> {
     let start = root.path.len() + 1;
