@@ -2,6 +2,7 @@ mod ball;
 mod clip;
 mod face;
 mod fill;
+mod heel;
 mod lean;
 
 use crate::model::{Piece, Round};
@@ -110,8 +111,15 @@ fn laps(own: &Body, host: &One) -> Vec<Lap> {
     let mut out = Vec::new();
     for face in faces(host) {
         let below = Pose::new(face.at, -face.x, face.y);
-        let ground = host.body.leaves.iter().filter(|leaf| !leaf.cut && !host.cut);
-        let edges: Vec<Rim> = ground.flat_map(|leaf| around(leaf, &below)).flatten().collect();
+        let ground = host
+            .body
+            .leaves
+            .iter()
+            .filter(|leaf| !leaf.cut && !host.cut);
+        let edges: Vec<Rim> = ground
+            .flat_map(|leaf| around(leaf, &below))
+            .flatten()
+            .collect();
         for leaf in own.leaves.iter().filter(|leaf| !leaf.cut) {
             out.extend(around(leaf, &face).into_iter().map(|own| Lap {
                 own,
@@ -127,7 +135,11 @@ fn filled(pairs: &[Pair<'_>], r: f64) -> Result<Made, Short> {
     for pair in pairs {
         let site = Site {
             own: &pair.own.body,
-            host: if pair.host.cut { &pair.rest } else { &pair.host.body },
+            host: if pair.host.cut {
+                &pair.rest
+            } else {
+                &pair.host.body
+            },
             rest: &pair.rest,
             r,
         };
@@ -135,7 +147,7 @@ fn filled(pairs: &[Pair<'_>], r: f64) -> Result<Made, Short> {
             site.fills(lap, &mut out)?;
         }
     }
-    Ok(out)
+    out.whole()
 }
 
 fn largest(pairs: &[Pair<'_>], r: f64) -> Option<f64> {
@@ -227,19 +239,26 @@ impl Placer<'_> {
             bars.extend(made.bars);
             last = cove.mover;
             if let Some(child) = placed.children.get_mut(last) {
-                child.rounds.push(round(cove.r, made.fills));
+                child
+                    .rounds
+                    .push(round(cove.r, made.fills, FeatureKind::Round));
+                if !made.heels.is_empty() {
+                    child
+                        .rounds
+                        .push(round(cove.r, made.heels, FeatureKind::Blend));
+                }
             }
         }
         let balls = balls(&bars);
         let size = bars.first().map_or(0.0, |bar| bar.r);
         if let Some(child) = placed.children.get_mut(last).filter(|_| !balls.is_empty()) {
-            child.rounds.push(round(size, balls));
+            child.rounds.push(round(size, balls, FeatureKind::Round));
         }
         Ok(())
     }
 }
 
-fn round(size: f64, fills: Vec<Fill>) -> Round {
+fn round(size: f64, fills: Vec<Fill>, kind: FeatureKind) -> Round {
     let pieces = fills.into_iter().map(|fill| Piece {
         shape: fill.shape,
         pose: fill.pose,
@@ -249,7 +268,7 @@ fn round(size: f64, fills: Vec<Fill>) -> Round {
     Round {
         size,
         pieces: pieces.collect(),
-        kind: FeatureKind::Round,
+        kind,
     }
 }
 

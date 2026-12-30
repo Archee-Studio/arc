@@ -17,7 +17,9 @@ struct Shift {
 }
 
 pub(super) fn leans(leaf: &Leaf) -> bool {
-    leaf.trims.iter().any(|trim| trim.kind == FeatureKind::Draft)
+    leaf.trims
+        .iter()
+        .any(|trim| trim.kind == FeatureKind::Draft)
 }
 
 fn entry(leaf: &Leaf, from: V3, inward: V3) -> Option<f64> {

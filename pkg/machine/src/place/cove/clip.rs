@@ -43,13 +43,19 @@ impl Clip {
                 length: size,
             },
             pose: seat.inverse().then(&face),
-            kind: if self.edge { FeatureKind::Blend } else { FeatureKind::Round },
+            kind: if self.edge {
+                FeatureKind::Blend
+            } else {
+                FeatureKind::Round
+            },
         }
     }
 }
 
 pub(super) fn dies(clips: &[Clip], p: V3) -> bool {
-    clips.iter().any(|clip| clip.edge && clip.past(p).abs() < 2.0 * NEAR)
+    clips
+        .iter()
+        .any(|clip| clip.edge && clip.past(p).abs() < 2.0 * NEAR)
 }
 
 pub(super) fn beyond(clips: &[Clip], p: V3) -> bool {

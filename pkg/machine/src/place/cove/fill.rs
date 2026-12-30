@@ -10,6 +10,7 @@ const NEAR: f64 = 1e-3;
 const SLIM: f64 = 1e-4;
 const STEPS: i32 = 48;
 const HALVES: i32 = 44;
+const BLUNT: f64 = 2.45;
 const DEEP: [f64; 5] = [0.02, 0.25, 0.5, 0.75, 1.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,8 +46,34 @@ impl Fill {
 #[derive(Debug, Default)]
 pub(super) struct Made {
     pub(super) fills: Vec<Fill>,
+    pub(super) heels: Vec<Fill>,
     pub(super) bars: Vec<Bar>,
     known: Vec<(V3, V3)>,
+    left: Vec<(V3, V3)>,
+    roomy: bool,
+    any: bool,
+}
+
+impl Made {
+    pub(super) fn whole(self) -> Result<Self, Short> {
+        if self.any && !self.roomy {
+            return Err(Short::Floor);
+        }
+        let met = |(a, b): &(V3, V3)| on(a.mix(*b, 0.5), &self.known);
+        if self.left.iter().all(met) {
+            Ok(self)
+        } else {
+            Err(Short::Wall)
+        }
+    }
+}
+
+fn on(p: V3, known: &[(V3, V3)]) -> bool {
+    known.iter().any(|(a, b)| {
+        let (way, size) = ((*b - *a).unit(), (*b - *a).size());
+        let along = (p - *a).dot(way);
+        (0.0..=size).contains(&along) && (p - *a - way * along).size() < 1e-5
+    })
 }
 
 pub(super) struct Site<'b> {
@@ -64,9 +91,9 @@ struct Profile {
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Run {
-    from: f64,
-    to: f64,
+pub(super) struct Run {
+    pub(super) from: f64,
+    pub(super) to: f64,
 }
 
 fn steps(run: Run) -> impl Iterator<Item = f64> {
@@ -118,13 +145,7 @@ fn runs(rim: &Rim, holds: impl Fn(f64) -> bool) -> Vec<Run> {
 }
 
 fn filled(rim: &Rim, run: Run, known: &[(V3, V3)]) -> bool {
-    let p = rim.at(f64::midpoint(run.from, run.to));
-    rim.edge.round().is_none()
-        && known.iter().any(|(a, b)| {
-            let (way, size) = ((*b - *a).unit(), (*b - *a).size());
-            let along = (p - *a).dot(way);
-            (0.0..=size).contains(&along) && (p - *a - way * along).size() < 1e-5
-        })
+    rim.edge.round().is_none() && on(rim.at(f64::midpoint(run.from, run.to)), known)
 }
 
 fn corner(x: f64, y: f64, bulge: f64) -> Vertex {
@@ -139,6 +160,37 @@ impl Site<'_> {
     fn touches(&self, rim: &Rim, s: f64) -> bool {
         let p = rim.at(s) + rim.out(s) * NEAR;
         self.host.contains(p - rim.up() * NEAR) && !self.rest.contains(p + rim.up() * NEAR)
+    }
+
+    fn buried(&self, rim: &Rim, s: f64) -> bool {
+        let p = rim.at(s) + rim.out(s) * NEAR;
+        self.host.contains(p - rim.up() * NEAR) && !self.host.contains(p + rim.up() * NEAR)
+    }
+
+    fn through(&self, rim: &Rim, found: Vec<Run>) -> Vec<Run> {
+        let covered = |run: Run| steps(run).all(|s| self.buried(rim, s));
+        let mut out: Vec<Run> = Vec::new();
+        for run in found {
+            let gap = out.last().map(|last| Run {
+                from: last.to,
+                to: run.from,
+            });
+            match (out.last_mut(), gap.filter(|gap| covered(*gap))) {
+                (Some(last), Some(_)) => last.to = run.to,
+                _ => out.push(run),
+            }
+        }
+        out
+    }
+
+    fn stands(&self, rim: &Rim, s: f64) -> bool {
+        let p = rim.at(s) - rim.out(s) * NEAR;
+        !rim.upright() || self.own.contains(p + rim.up() * NEAR)
+    }
+
+    fn sinks(&self, rim: &Rim, run: Run) -> bool {
+        let ends = [SLIM, 1.0 - SLIM].map(|part| (run.to - run.from).mul_add(part, run.from));
+        rim.edge.round().is_none() && !ends.into_iter().all(|s| self.stands(rim, s))
     }
 
     fn bare(&self, at: V3, out: V3, up: V3, reach: f64) -> impl Iterator<Item = V3> {
@@ -170,7 +222,13 @@ impl Site<'_> {
         self.open(rim, s, lean).next().is_none()
     }
 
-    fn clips(&self, lap: &Lap, (index, rim): (usize, &Rim), run: Run, lean: f64) -> (Vec<Clip>, bool) {
+    fn clips(
+        &self,
+        lap: &Lap,
+        (index, rim): (usize, &Rim),
+        run: Run,
+        lean: f64,
+    ) -> (Vec<Clip>, bool) {
         let (reach, mut out, mut roomy) = (self.reach(lean), Vec::new(), false);
         for s in steps(run) {
             let (at, up) = (rim.at(s), rim.up());
@@ -300,7 +358,13 @@ impl Site<'_> {
         self.fan(rim.at(s(part)), ways, rim.up(), &[]).map(Some)
     }
 
-    fn checked(&self, rim: &Rim, run: Run, (lean, clips): (f64, &[Clip]), inner: (f64, f64)) -> Result<(), Short> {
+    fn checked(
+        &self,
+        rim: &Rim,
+        run: Run,
+        (lean, clips): (f64, &[Clip]),
+        inner: (f64, f64),
+    ) -> Result<(), Short> {
         let reach = self.reach(lean);
         let tight = rim.edge.round().is_some_and(|round| {
             let hollow = round.sweep < 0.0;
@@ -329,26 +393,34 @@ impl Site<'_> {
         Ok(())
     }
 
+    fn settled(&self, rim: &Rim, run: Run, (lean, clips): (f64, &[Clip])) -> Option<Run> {
+        let reach = self.reach(lean);
+        let firm = |s: f64| {
+            let mut bare = self.bare(rim.at(s), rim.out(s), rim.up(), reach);
+            (run.from..=run.to).contains(&s) && bare.all(|p| beyond(clips, p))
+        };
+        let long = |run: &Run| run.to - run.from;
+        let found = runs(rim, firm).into_iter();
+        let most = found.max_by(|a, b| long(a).total_cmp(&long(b)))?;
+        (rim.edge.round().is_none() && long(&most) * rim.length() > reach).then_some(most)
+    }
+
     pub(super) fn fills(&self, lap: &Lap, made: &mut Made) -> Result<(), Short> {
         let rims = lap.own.as_slice();
-        let (count, mut roomy, mut any) = (rims.len(), false, false);
+        let count = rims.len();
         let found: Vec<Vec<Run>> = rims
             .iter()
-            .map(|rim| match rim.lean {
+            .map(|rim| match rim.lean.filter(|lean| *lean < BLUNT) {
                 Some(_) => {
-                    let mut found = runs(rim, |s| self.touches(rim, s));
+                    let found = runs(rim, |s| self.touches(rim, s));
+                    let mut found = self.through(rim, found);
                     found.retain(|run| !filled(rim, *run, &made.known));
+                    found.retain(|run| self.stands(rim, f64::midpoint(run.from, run.to)));
                     found
                 }
                 None => Vec::new(),
             })
             .collect();
-        for (rim, runs) in rims.iter().zip(&found) {
-            if rim.edge.round().is_none() {
-                made.known
-                    .extend(runs.iter().map(|run| (rim.at(run.from), rim.at(run.to))));
-            }
-        }
         let starts = |index: usize| {
             let runs = found.get(index).and_then(|runs| runs.first());
             runs.is_some_and(|run| run.from <= 0.0)
@@ -375,22 +447,49 @@ impl Site<'_> {
                     }
                 }
                 let (clips, full) = self.clips(lap, (index, rim), run, lean);
-                roomy = roomy || full;
+                made.roomy = made.roomy || full;
                 if dies(&clips, rim.at(0.0)) && run.from < run.to / 2.0 {
                     run.from = 0.0;
                 }
                 if dies(&clips, rim.at(1.0)) && run.to > f64::midpoint(run.from, 1.0) {
                     run.to = 1.0;
                 }
-                self.checked(rim, run, (lean, &clips), inner)?;
-                any = true;
+                let mut fits = self.checked(rim, run, (lean, &clips), inner);
+                if let Some(inside) = self
+                    .settled(rim, run, (lean, &clips))
+                    .filter(|_| fits == Err(Short::Floor))
+                {
+                    run = inside;
+                    fits = self.checked(rim, run, (lean, &clips), inner);
+                }
+                let line = (rim.at(run.from), rim.at(run.to));
+                if fits == Err(Short::Wall) && self.sinks(rim, run) {
+                    made.left.push(line);
+                    continue;
+                }
+                fits?;
+                if rim.edge.round().is_none() {
+                    made.known.push(line);
+                }
+                made.any = true;
+                for (end, beside) in [(0.0, prior), (1.0, after)] {
+                    if let Some(heel) = self.heel(rim, run, (end, beside.length())) {
+                        if end > 0.5 {
+                            run.to = heel.to;
+                        } else {
+                            run.from = heel.to;
+                        }
+                        made.heels.push(heel.fill);
+                    }
+                }
                 let round = rim.edge.round().map_or(0.0, |round| round.radius);
                 let chord = (rim.at(run.from) - rim.at(run.to)).size();
                 let size = 8.0_f64.mul_add(self.reach(lean), chord + round);
                 match self.swept(rim, run, lean) {
                     Some(fill) => made.fills.push(fill.clipped(&clips, size)),
                     None => {
-                        made.fills.push(self.straight(rim, run, lean).clipped(&clips, size));
+                        made.fills
+                            .push(self.straight(rim, run, lean).clipped(&clips, size));
                         if rim.upright() && clips.is_empty() {
                             made.bars.push(Bar {
                                 from: rim.at(run.from),
@@ -403,12 +502,10 @@ impl Site<'_> {
                 let sharp = rim.turn > 1e-6 && rim.upright() && after.upright();
                 if run.to >= 1.0 && sharp && starts(next) {
                     let ways = (rim.out(1.0), after.out(0.0));
-                    made.fills.push(self.fan(rim.at(1.0), ways, rim.up(), &clips)?);
+                    made.fills
+                        .push(self.fan(rim.at(1.0), ways, rim.up(), &clips)?);
                 }
             }
-        }
-        if any && !roomy {
-            return Err(Short::Floor);
         }
         Ok(())
     }

@@ -50,7 +50,10 @@ fn ball(one: &Tip, two: &Tip, up: &Tip) -> Fill {
         },
         sweep: FRAC_PI_2,
     };
-    Fill::new(shape, Pose::new(one.at + (one.way + two.way) * r, up.way, from))
+    Fill::new(
+        shape,
+        Pose::new(one.at + (one.way + two.way) * r, up.way, from),
+    )
 }
 
 pub(super) fn balls(bars: &[Bar]) -> Vec<Fill> {

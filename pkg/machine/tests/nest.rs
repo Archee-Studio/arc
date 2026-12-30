@@ -238,3 +238,23 @@ fn a_round_with_no_room_anywhere_is_still_refused() {
     let wide = made("lug.arcl", ("round = 4 mm", "round = 60 mm")).err().unwrap_or_default();
     assert!(wide.contains("a round of 60 mm does not fit"), "{wide}");
 }
+
+#[test]
+fn a_wall_flush_with_the_rounded_end_of_its_foot_leaves_no_notch() -> Result<(), String> {
+    let there = probe("foot.arcl", "foot", ("", ""))?;
+    for x in [0.3, 130.0, 259.7] {
+        assert!(there(x, 80.0, 29.5) && there(x, 38.0, 30.2), "{x}");
+        assert!(!there(x, 32.0, 32.5), "{x}");
+    }
+    assert!(!there(0.3, 20.0, 29.5) && there(6.0, 20.0, 29.5));
+    Ok(())
+}
+
+#[test]
+fn a_round_runs_on_behind_a_rib_that_stands_across_it() -> Result<(), String> {
+    let there = probe("rib.arcl", "rib", ("", ""))?;
+    for x in [60.0, 74.5, 76.0, 84.0, 85.5, 100.0] {
+        assert!(there(x, 57.0, 16.5), "{x}");
+    }
+    Ok(())
+}
