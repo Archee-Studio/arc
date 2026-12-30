@@ -72,10 +72,12 @@ fn parses_lengths_and_of_around_records() -> Result<(), String> {
         CutSpec::Of {
             of: "support".to_owned(),
             around: Some("centre".to_owned()),
+            scale: None,
         },
         CutSpec::Of {
             of: "sleeve".to_owned(),
             around: None,
+            scale: None,
         },
     ];
     if specs != expected {

@@ -4,6 +4,7 @@ use arc_kernel::solid::{Body, Box3, Pose, Shape, V3};
 
 use crate::ink::flat::{Box2, P2, Stroke};
 use crate::layout::order::Order;
+use crate::layout::table::block::ratio;
 use crate::layout::sheet::{Note, View, letter, settled};
 use arc_machine::{Node, Value};
 use crate::project::hatch::{self, Tone};
@@ -24,7 +25,11 @@ const FLAT_TOL: f64 = 1e-9;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CutSpec {
     At(f64),
-    Of { of: String, around: Option<String> },
+    Of {
+        of: String,
+        around: Option<String>,
+        scale: Option<f64>,
+    },
 }
 
 pub(crate) struct Context<'a> {
@@ -42,6 +47,7 @@ struct Job {
     plane: Plane,
     round: bool,
     around: Option<(Box3, String)>,
+    scale: Option<f64>,
 }
 
 struct Built {
@@ -85,9 +91,16 @@ fn parse_one(value: &Value) -> Result<CutSpec, String> {
                         .to_owned(),
                 ),
             };
+            let scale = match value.field("scale") {
+                Some(Value::Number(own)) if own.base.is_finite() && own.base > 0.0 => {
+                    Some(own.base)
+                }
+                _ => None,
+            };
             Ok(CutSpec::Of {
                 of: of.to_owned(),
                 around,
+                scale,
             })
         }
         _ => Err(
@@ -434,11 +447,14 @@ fn view(
         cut: Tone::all(made.cut),
         centers: lines.1,
         sizes: Vec::new(),
-        title: Some(format!("{mark}-{mark}")),
+        title: Some(match job.scale {
+            Some(own) => format!("{mark}-{mark} ({})", ratio(own)),
+            None => format!("{mark}-{mark}"),
+        }),
         cell: (0, spare + i32::try_from(job.index).unwrap_or(0)),
         planes: vec![(job.plane, None)],
         at: Some(job.camera.along(job.plane.at)),
-        scale: None,
+        scale: job.scale,
         fold: None,
         tips: if job.round { made.tips } else { Vec::new() },
         traces: made.traces,
@@ -544,7 +560,7 @@ fn section(job: &Job, ctx: &Context<'_>, pad: f64) -> Built {
 }
 
 fn job(root: &Node, spec: &CutSpec, index: usize, reach: &Box3) -> Result<Job, String> {
-    let (of, around) = match spec {
+    let (of, around, scale) = match spec {
         CutSpec::At(x) => {
             let camera =
                 Camera::named("left").ok_or_else(|| "there is no view `left`".to_owned())?;
@@ -563,9 +579,10 @@ fn job(root: &Node, spec: &CutSpec, index: usize, reach: &Box3) -> Result<Job, S
                 },
                 round: false,
                 around: None,
+                scale: None,
             });
         }
-        CutSpec::Of { of, around } => (of, around),
+        CutSpec::Of { of, around, scale } => (of, around, *scale),
     };
     let (at, axis) = round_plane(root, of)?;
     let camera = camera_for(axis, of)?;
@@ -585,6 +602,7 @@ fn job(root: &Node, spec: &CutSpec, index: usize, reach: &Box3) -> Result<Job, S
         },
         round: true,
         around: around.transpose()?,
+        scale,
     })
 }
 
