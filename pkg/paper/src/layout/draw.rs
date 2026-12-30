@@ -13,7 +13,7 @@ use crate::layout::sheet::{Cell, View};
 use crate::project::part::ring;
 use crate::layout::table::block;
 pub(crate) use crate::layout::table::block::{Reach, RingMemo, balloons_cached};
-use crate::project::view::{facing, level, lines};
+use crate::project::view::{behind, facing, level, lines};
 
 pub(crate) struct Pen<'p> {
     pub(crate) style: Style,
@@ -34,7 +34,8 @@ pub(crate) fn drawn(
     lost: &mut Vec<String>,
 ) -> Cell {
     let mut items = Vec::new();
-    let (strokes, owners) = apart::spread(frame.strokes(&view.strokes), &view.owners);
+    let (strokes, owners) = behind::behind(frame.strokes(&view.strokes), &view.owners, &view.cuts(frame));
+    let (strokes, owners) = apart::spread(strokes, &owners);
     let empty = Box2 {
         low: P2::default(),
         high: P2::default(),

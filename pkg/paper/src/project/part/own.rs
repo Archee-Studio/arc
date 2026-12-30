@@ -4,13 +4,15 @@ use std::sync::Arc;
 use arc_machine::Node;
 use arc_kernel::solid::{Body, V3};
 
-pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
+pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke, sampled};
 pub(crate) use crate::ink::merge::{merge, near, path_bounds, runs_on};
 pub(crate) use crate::ink::paper::Item;
 use crate::layout::sheet::View;
 use crate::layout::marks::Frame;
 use crate::project::view::axis;
+use crate::project::view::behind::Face;
 pub(crate) use crate::project::view::fit::settle;
+use crate::project::view::section::Loop;
 pub(crate) use crate::project::view::sight::Trace;
 
 pub(crate) fn settled(strokes: &[Stroke]) -> Vec<Stroke> {
@@ -122,6 +124,21 @@ impl View {
         for (view, data) in views.iter_mut().zip(owned) {
             view.apply_own(data);
         }
+    }
+
+    pub(crate) fn cuts(&self, frame: &Frame) -> Vec<Face> {
+        let own = self.cut.iter().zip(&self.faced);
+        let own = own.filter_map(|((_, found), name)| {
+            let ring = |own: &Loop| {
+                let points = sampled(own, 24).into_iter();
+                points.map(|p| frame.path(&Path2::Line(p, p)).at(0.0)).collect()
+            };
+            Some(Face {
+                owner: Arc::clone(name.as_ref()?),
+                rings: found.iter().map(ring).collect(),
+            })
+        });
+        own.collect()
     }
 
     pub(crate) fn hatched(
