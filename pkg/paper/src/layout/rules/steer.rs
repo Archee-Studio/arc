@@ -1,8 +1,9 @@
-use arc_kernel::solid::V3;
-use arc_machine::{Node, Value};
+use arc_machine::Value;
 
 pub(crate) use crate::ink::flat::{Ink, P2};
 use crate::layout::rules::standard::Look;
+
+pub(crate) mod apply;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Side {
@@ -115,22 +116,6 @@ fn norm_label(text: &str) -> String {
         .join(" ")
 }
 
-pub(crate) fn asked(root: &Node, mut spans: Vec<(V3, V3)>) -> Vec<(V3, V3)> {
-    let items = match root.hint("cad", "dims") {
-        Some(Value::List(items)) => items.as_slice(),
-        _ => &[],
-    };
-    let rules: Vec<DimRule> = items
-        .iter()
-        .filter_map(|value| DimRule::read(value).ok().flatten())
-        .collect();
-    spans.retain(|(a, b)| {
-        let label = format!("{:.0}", (*b - *a).size());
-        rules.iter().any(|rule| rule.names(&label))
-    });
-    spans
-}
-
 fn label_matches(actual: &str, wanted: &str) -> bool {
     let actual = norm_label(actual);
     let wanted = norm_label(wanted);
@@ -228,7 +213,7 @@ impl DimRule {
             .is_none_or(|wanted| wanted == name)
     }
 
-    pub(crate) fn names(&self, wanted: &str) -> bool {
+    fn names(&self, wanted: &str) -> bool {
         let label = self.label.as_deref();
         self.kind.is_none() && label.is_some_and(|label| label_matches(wanted, label))
     }

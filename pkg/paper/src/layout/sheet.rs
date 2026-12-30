@@ -39,7 +39,7 @@ pub(crate) use crate::layout::marks::{
 pub(crate) use crate::project::part::own::settled;
 use crate::project::part::thread;
 pub(crate) use crate::project::part::thread::Thread;
-use crate::layout::rules::steer;
+use crate::layout::rules::steer::apply;
 pub(crate) use crate::layout::rules::standard::{Look, Margins, commas, ruled};
 pub(crate) use crate::layout::rules::tongue::Tongue;
 use crate::layout::signs::{Mark, read};
@@ -279,7 +279,7 @@ fn lay(
             let axles = axle::axles(bodies);
             let tails = mate::tails(&design.root, bodies, &axles, &written);
             let ends = tails.iter().map(|tail| (tail.from, tail.to));
-            let ends: Vec<_> = steer::asked(&design.root, ends.collect());
+            let ends: Vec<_> = apply::asked(&design.root, ends.collect());
             let found = mount::sizes(bodies, &axles, tails, (reach, &sizes), &written);
             let found = deal::needed(found, &mut sizes, &ends, (&reach, axle::sticks(bodies, &reach)));
             sizes.extend(found);
@@ -311,7 +311,7 @@ fn lay(
     let sections = views.iter().filter(lettered).count() + folded;
     let wrong = detail::details(&design.root, &mut views, sections);
     order.notes.extend(wrong.into_iter().map(Note));
-    draft::steer_sizes(&design.root, &mut views, (bodies.len(), &reach));
+    apply::steer_sizes(&design.root, &mut views, (bodies.len(), &reach));
     if many {
         draft::parted(&mut views, &axle::axles(bodies));
     }

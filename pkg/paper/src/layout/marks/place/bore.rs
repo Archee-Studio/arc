@@ -42,6 +42,7 @@ struct Bore<'s> {
     value: f64,
     kind: usize,
     small: bool,
+    past: Option<f64>,
 }
 
 fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
@@ -51,7 +52,7 @@ fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
         r,
         label,
         value,
-        at: None,
+        at,
         own: true,
         kind,
         ..
@@ -68,6 +69,7 @@ fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
     let wide = (kind.0 > 0 || !small) && 2.0 * r > LEAST * ARROW;
     (long > 1e-6 && square && wide && !thread_label(label)).then_some(Bore {
         small,
+        past: at.map(|at| at.clamp(-CLEAR, long + CLEAR)),
         from: a,
         way,
         long,
@@ -281,7 +283,8 @@ pub(crate) fn lay(sizes: &[&Size], frame: &Frame, items: &mut Vec<Item>, others:
                 (cost + later, dim)
             })
         });
-        let best = tries.reduce(|a, b| if b.0 < a.0 - 1e-9 { b } else { a });
+        let named = own.iter().find_map(|bore| Some((0.0, bore.dim(bore.past?, true))));
+        let best = named.or_else(|| tries.reduce(|a, b| if b.0 < a.0 - 1e-9 { b } else { a }));
         let Some((_, dim)) = best else { continue };
         drawn.add(&Item::Dim(dim.clone()));
         dims.push(dim.clone());

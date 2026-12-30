@@ -10,7 +10,7 @@ use crate::layout::marks::{
 };
 use crate::project::part::axle::Axle;
 use crate::project::part::thread;
-pub(crate) use crate::layout::rules::steer::{CutKind, DimRule, Side, SpanAxis, SpanFact, SpanRole, Steer, ViewRole};
+pub(crate) use crate::layout::rules::steer::{Side, Steer, ViewRole};
 pub(crate) use crate::project::view::lines::Center;
 
 fn even(value: f64) -> f64 {
@@ -475,67 +475,6 @@ pub(crate) fn sketch(
     kept
 }
 
-pub(crate) fn steer_sizes(root: &arc_machine::Node, views: &mut [View], (count, reach): (usize, &Box3)) {
-    let limit = if count > 1 { 1 } else { usize::MAX };
-    let mut rules = Vec::new();
-    for node in root.walk().take(limit) {
-        let Some(Value::List(items)) = node.hint("cad", "dims") else {
-            continue;
-        };
-        for value in items {
-            if let Ok(Some(rule)) = DimRule::read(value) {
-                rules.push(rule);
-            }
-        }
-    }
-    if rules.is_empty() {
-        return;
-    }
-    for view in views {
-        for size in &mut view.sizes {
-            let Size::Span {
-                a,
-                b,
-                label,
-                cut,
-                base,
-                ..
-            } = size
-            else {
-                continue;
-            };
-            let (fa, fb) = (view.camera.flat(*a), view.camera.flat(*b));
-            let axis = if (fa.y - fb.y).abs() < 1e-6 && (fa.x - fb.x).abs() > 1e-6 {
-                SpanAxis::Horizontal
-            } else if (fa.x - fb.x).abs() < 1e-6 && (fa.y - fb.y).abs() > 1e-6 {
-                SpanAxis::Vertical
-            } else {
-                SpanAxis::Other
-            };
-            let fact = SpanFact {
-                cut: if *cut { CutKind::Cut } else { CutKind::Solid },
-                axis,
-                role: match base.centres {
-                    (true, true) if crate::layout::deal::grounded(*a, *b, reach) => SpanRole::Feet,
-                    (true, true) => SpanRole::Centres,
-                    _ => SpanRole::Other,
-                },
-            };
-            let own = rules.iter().filter(|rule| rule.matches_view(&view.name));
-            let own: Vec<_> = own.filter(|rule| rule.matches_span(label, fact)).collect();
-            for rule in own {
-                if rule.steer.side.is_some() {
-                    base.side = rule.steer.side;
-                    base.stated = true;
-                }
-                if let Some(limits) = rule.limits.as_ref().filter(|_| plain(label)) {
-                    label.push_str(limits);
-                }
-            }
-        }
-    }
-}
-
 pub(crate) fn parted(views: &mut [View], axles: &[Axle]) {
     let lies = |view: &View| {
         let whole = view.planes.iter().filter(|(_, around)| around.is_none());
@@ -561,7 +500,7 @@ pub(crate) fn parted(views: &mut [View], axles: &[Axle]) {
     }
 }
 
-fn plain(label: &str) -> bool {
+pub(crate) fn plain(label: &str) -> bool {
     let rest = match label.split_once("x ") {
         Some((count, rest)) if count.parse::<usize>().is_ok() => rest,
         _ => label,
