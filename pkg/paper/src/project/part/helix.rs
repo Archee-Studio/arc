@@ -8,7 +8,6 @@ pub(crate) use crate::project::view::open::matches_prefix;
 pub(crate) use crate::project::view::sight::Plane;
 
 const LOW: f64 = 0.55;
-const HIGH: f64 = 0.90;
 const LIMIT: f64 = 0.95;
 const APART: f64 = 0.045;
 const BAND_SHARE: f64 = 0.14;
@@ -348,11 +347,18 @@ impl Sight<'_> {
                     .min(span * BAND_SHARE / slant.r)
                     .min(MAX_PAPER_GAP / (eff_scale * slant.r))
             };
-            let base = picked.map_or(LOW, |proj| {
+            let reach = if slant.r <= FLAT {
+                0.0
+            } else {
+                0.5 * span * slant.turn.tan().abs() / slant.r
+            };
+            let room = (LIMIT - reach - PAIR * apart).max(0.0);
+            let low = LOW.min(room);
+            let base = picked.map_or(low, |proj| {
                 if slant.r <= FLAT {
                     LOW
                 } else {
-                    (proj.abs() / slant.r).clamp(LOW, HIGH - apart)
+                    (proj.abs() / slant.r).clamp(low, room)
                 }
             });
             for step in [-PAIR, PAIR] {
@@ -372,5 +378,42 @@ impl Sight<'_> {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helix_lines_stay_inside_outer_edge_from_end_to_end() {
+        let helix = Helix {
+            path: "wheel".to_owned(),
+            pose: Pose::default(),
+            ends: (1.5, 66.0),
+            r: 73.0,
+            root_r: 67.0,
+            turn: 17.25_f64.to_radians(),
+            worm: false,
+        };
+        let sight = Sight {
+            bodies: &[],
+            keep: &[],
+            camera: Camera {
+                right: V3::X,
+                up: V3::Y,
+                toward: V3::Z,
+            },
+            plane: None,
+            upper: true,
+            scale: 0.6667,
+        };
+        let strokes = sight.seen_toward(&[helix], Some(P2::new(33.75, 70.0)));
+        assert_eq!(strokes.len(), 2);
+        for stroke in strokes {
+            let (a, b) = (stroke.path.at(0.0), stroke.path.at(1.0));
+            assert!((a.x - 1.5).abs() < 1e-4 && (b.x - 66.0).abs() < 1e-4);
+            assert!(a.y.abs() < 73.0 && b.y.abs() < 73.0);
+        }
     }
 }

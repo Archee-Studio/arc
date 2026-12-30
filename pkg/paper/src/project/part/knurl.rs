@@ -244,9 +244,20 @@ impl Sight<'_> {
             return;
         }
         let (side, core) = (raw * (1.0 / len), k.pose.at);
+        let cardinal = toward.x.abs().max(toward.y.abs()).max(toward.z.abs()) > 1.0 - 1e-6;
+        let straight_ends = k.kind == Kind::Diamond
+            && (d.abs() < 1e-3 || (cardinal && hi - lo >= 2.0 * k.r));
         let (lo_p, hi_p) = (lo * sin_t, hi * sin_t);
-        let u_lo = d.max(0.0).mul_add(-k.r, lo_p);
-        let u_hi = (-d).max(0.0).mul_add(k.r, hi_p);
+        let u_lo = if straight_ends {
+            lo_p
+        } else {
+            d.max(0.0).mul_add(-k.r, lo_p)
+        };
+        let u_hi = if straight_ends {
+            hi_p
+        } else {
+            (-d).max(0.0).mul_add(k.r, hi_p)
+        };
         let (hx, mid, hy) = ((u_hi - u_lo) * 0.5, f64::midpoint(u_lo, u_hi), k.r * INSET);
         let held = |p: P2, slack: f64| {
             let flat = right * p.x + up * p.y;
@@ -259,8 +270,12 @@ impl Sight<'_> {
             let zc = rise.sqrt();
             let x = zc.mul_add(d, u) / sin_t;
             let deep = x.mul_add(d, zc.mul_add(sin_t, toward.dot(core))) + ABOVE;
-            (lo - slack..=hi + slack).contains(&x)
-                && self.open(flat + toward * (deep - toward.dot(flat)))
+            let in_band = if straight_ends {
+                (lo_p - slack..=hi_p + slack).contains(&u)
+            } else {
+                (lo - slack..=hi + slack).contains(&x)
+            };
+            in_band && self.open(flat + toward * (deep - toward.dot(flat)))
         };
         let mut emit = |ink, u0, y0, u1, y1| {
             let a = self.camera.flat(core + along * u0 + side * y0);
@@ -308,7 +323,7 @@ impl Sight<'_> {
                         }
                     });
                 }
-                if d.abs() < 1e-3 {
+                if straight_ends {
                     emit(Ink::Outline, lo_p, -hy, lo_p, hy);
                     emit(Ink::Outline, hi_p, -hy, hi_p, hy);
                 } else {
@@ -366,5 +381,56 @@ impl Sight<'_> {
             self.emit_one(k, &mut out);
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tilted_band(len: f64, r: f64) -> Vec<Stroke> {
+        let angle = std::f64::consts::FRAC_PI_6;
+        let (s, c) = angle.sin_cos();
+        let knurl = Knurl {
+            path: "rod".to_owned(),
+            pose: Pose {
+                at: V3::default(),
+                x: V3::new(c, 0.0, s),
+                y: V3::new(0.0, 1.0, 0.0),
+                z: V3::new(-s, 0.0, c),
+            },
+            ends: (0.0, len),
+            r,
+            kind: Kind::Diamond,
+            pitch: DEF_PITCH,
+        };
+        let sight = Sight {
+            bodies: &[],
+            keep: &[],
+            camera: Camera::named("top").unwrap_or(Camera {
+                right: V3::X,
+                up: V3::Y,
+                toward: -V3::Z,
+            }),
+            plane: None,
+            scale: 1.0,
+        };
+        sight.seen(&[knurl])
+    }
+
+    #[test]
+    fn slender_tilted_diamond_knurl_has_straight_cross_ends_in_plan() {
+        let strokes = tilted_band(24.0, 4.0);
+        let rims: Vec<&Stroke> = strokes.iter().filter(|s| s.ink == Ink::Outline).collect();
+        assert_eq!(rims.len(), 2);
+        assert!(rims.iter().all(|s| matches!(s.path, Path2::Line(..))));
+    }
+
+    #[test]
+    fn short_tilted_diamond_knob_keeps_curved_ends() {
+        let strokes = tilted_band(6.0, 8.0);
+        let rims: Vec<&Stroke> = strokes.iter().filter(|s| s.ink == Ink::Outline).collect();
+        assert!(!rims.is_empty());
+        assert!(rims.iter().all(|s| !matches!(s.path, Path2::Line(..))));
     }
 }

@@ -564,9 +564,10 @@ pub(crate) fn mend(
     made: &Made,
     scale: f64,
 ) -> Made {
+    let only_cut = plain.strokes.is_empty() && plain.cut.is_empty();
     let solid = |p: P2| {
         unmask::on_plane_solid(bodies, opened, camera, plane, p)
-            || unmask::in_front(bodies, opened, camera, plane, p)
+            || (!only_cut && unmask::in_front(bodies, opened, camera, plane, p))
     };
     let mut piece = piece.refined(bodies, camera, (&solid, opened), &Steps::default(), scale);
     let ring_box = piece
