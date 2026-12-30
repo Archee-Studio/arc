@@ -30,6 +30,24 @@ struct Fold {
 }
 
 impl Fold {
+    fn pick(&self, kept: &[usize]) -> Option<Self> {
+        let cuts: Vec<(f64, f64)> = kept
+            .iter()
+            .filter_map(|index| self.cuts.get(*index).copied())
+            .collect();
+        if cuts.is_empty() {
+            return None;
+        }
+        Some(Self {
+            way: self.way,
+            hold: self.hold,
+            cuts,
+            gap: self.gap,
+            wave: self.wave,
+            turns: self.turns,
+        })
+    }
+
     fn toward(&self, way: V3) -> Self {
         let turned = way.dot(self.way) < 0.0;
         let flip = |own: f64| if turned { -own } else { own };
@@ -138,13 +156,14 @@ fn read(root: &Node, reach: &Box3, (way, many): (V3, bool)) -> Result<Option<Fol
         }
         one => pair(one).map(|one| vec![one]),
     };
-    let mut cuts = cuts.filter(|cuts| !cuts.is_empty()).ok_or_else(wrong)?;
-    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let cuts = cuts.filter(|cuts| !cuts.is_empty()).ok_or_else(wrong)?;
+    let mut ordered = cuts.clone();
+    ordered.sort_by(|a, b| a.0.total_cmp(&b.0));
     let inside = |(a, b): &(f64, f64)| *a > ends.0 && b > a && *b < ends.1;
-    let apart = cuts
+    let apart = ordered
         .windows(2)
         .all(|pair| matches!(pair, [a, b] if a.1 < b.0));
-    if !apart || !cuts.iter().all(inside) {
+    if !apart || !ordered.iter().all(inside) {
         return Err(wrong());
     }
     let kept = cuts
@@ -219,12 +238,13 @@ fn center(fold: &Fold, center: &mut Center) {
     let flat = |p: P2| P2::new(fold.x(p.x), p.y);
     match center {
         Center::Path(Path2::Line(a, b))
+        | Center::Hidden(Path2::Line(a, b))
         | Center::Thin(a, b) => (*a, *b) = (flat(*a), flat(*b)),
         Center::Level { from, to, shelf, .. } => {
             (*from, *to) = (flat(*from), flat(*to));
             *shelf = shelf.map(|(tip, knee)| (flat(tip), flat(knee)));
         }
-        Center::Path(path) => {
+        Center::Path(path) | Center::Hidden(path) => {
             let p = path.at(0.5);
             *path = path.moved(1.0, 0.0, P2::new(fold.x(p.x) - p.x, 0.0));
         }
@@ -324,7 +344,9 @@ fn quarter(view: &mut View, back: bool) {
     }
     for own in &mut view.centers {
         match own {
-            Center::Path(path) => *path = path.moved(1.0, angle, P2::default()),
+            Center::Path(path) | Center::Hidden(path) => {
+                *path = path.moved(1.0, angle, P2::default())
+            }
             Center::Thin(a, b)
             | Center::Radial(a, b, _)
             | Center::Bolt(a, b, _) => (*a, *b) = (go(*a), go(*b)),
@@ -370,20 +392,26 @@ pub(crate) fn shorten(
     };
     let mut lost = false;
     let far = reach.size().size() + 10.0;
-    let named = broken(root);
-    let whole = |view: &View| !named.is_empty() && !named.contains(&view.name.as_str());
-    let unknown = named.iter().filter(|name| views.iter().all(|view| view.name != **name));
-    let mut wrong: Vec<String> = unknown
-        .map(|name| format!("cad.short_in names the view `{name}`, and the sheet has none of that name"))
-        .collect();
-    let broken = |view: &&mut View| view.scale.is_none() && !whole(view);
-    for view in views.iter_mut().filter(broken) {
+    let (named, mut wrong) = broken(root, fold.cuts.len());
+    let unknown = named
+        .iter()
+        .filter(|(name, _)| views.iter().all(|view| view.name != **name));
+    wrong.extend(unknown.map(|(name, _)| {
+        format!("cad.short_in names the view `{name}`, and the sheet has none of that name")
+    }));
+    for view in views.iter_mut().filter(|view| view.scale.is_none()) {
+        let Some(chosen) = chosen_cuts(&named, &view.name, fold.cuts.len()) else {
+            continue;
+        };
+        let Some(picked) = fold.pick(&chosen) else {
+            continue;
+        };
         let level = |own: V3| own.dot(way).abs() > 1.0 - 1e-9;
         if level(view.camera.right) {
-            folded(&fold.toward(view.camera.right), view, far, &mut lost);
+            folded(&picked.toward(view.camera.right), view, far, &mut lost);
         } else if many && level(view.camera.up) {
             quarter(view, false);
-            folded(&fold.toward(view.camera.up), view, far, &mut lost);
+            folded(&picked.toward(view.camera.up), view, far, &mut lost);
             quarter(view, true);
         }
     }
@@ -396,12 +424,53 @@ pub(crate) fn shorten(
     wrong
 }
 
-fn broken(root: &Node) -> Vec<&str> {
-    match root.hint("cad", "short_in") {
+fn parse_entry(entry: &str, count: usize) -> Result<(&str, Option<usize>), String> {
+    let Some((name, raw)) = entry.split_once(':') else {
+        return Ok((entry, None));
+    };
+    let index = raw.parse::<usize>().ok().filter(|i| *i < count);
+    index.map(|i| (name, Some(i))).ok_or_else(|| {
+        format!("cad.short_in entry `{entry}` picks a stretch that cad.short does not have (expected 0..{count})")
+    })
+}
+
+fn chosen_cuts(named: &[(&str, Option<usize>)], view: &str, count: usize) -> Option<Vec<usize>> {
+    if named.is_empty() {
+        return Some((0..count).collect());
+    }
+    let mut picked = Vec::new();
+    for (name, which) in named {
+        if *name != view {
+            continue;
+        }
+        match which {
+            None => return Some((0..count).collect()),
+            Some(index) => {
+                if !picked.contains(index) {
+                    picked.push(*index);
+                }
+            }
+        }
+    }
+    picked.sort_unstable();
+    (!picked.is_empty()).then_some(picked)
+}
+
+fn broken(root: &Node, count: usize) -> (Vec<(&str, Option<usize>)>, Vec<String>) {
+    let raw: Vec<&str> = match root.hint("cad", "short_in") {
         Some(Value::List(names)) => names.iter().filter_map(Value::text).collect(),
         Some(one) => one.text().into_iter().collect(),
         None => Vec::new(),
+    };
+    let mut entries = Vec::new();
+    let mut wrong = Vec::new();
+    for text in raw {
+        match parse_entry(text, count) {
+            Ok(entry) => entries.push(entry),
+            Err(message) => wrong.push(message),
+        }
     }
+    (entries, wrong)
 }
 
 fn folded(fold: &Fold, view: &mut View, far: f64, lost: &mut bool) {
@@ -446,5 +515,26 @@ fn folded(fold: &Fold, view: &mut View, far: f64, lost: &mut bool) {
         for spot in &mut tip.spots {
             spot.x = fold.x(spot.x);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{chosen_cuts, parse_entry};
+
+    #[test]
+    fn short_in_selects_all_or_indexed_stretches_per_view() {
+        let entries = [
+            parse_entry("left:0", 2),
+            parse_entry("section_top", 2),
+        ];
+        assert!(entries.iter().all(Result::is_ok));
+        let named: Vec<(&str, Option<usize>)> = entries.into_iter().flatten().collect();
+        assert_eq!(chosen_cuts(&named, "left", 2), Some(vec![0]));
+        assert_eq!(chosen_cuts(&named, "section_top", 2), Some(vec![0, 1]));
+        assert_eq!(chosen_cuts(&named, "front", 2), None);
+        assert_eq!(chosen_cuts(&[], "left", 2), Some(vec![0, 1]));
+        assert!(parse_entry("left:2", 2).is_err());
+        assert!(parse_entry("left:x", 2).is_err());
     }
 }
