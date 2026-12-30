@@ -380,7 +380,7 @@ fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str, short
             how.push(format!("first of its group `{group}`, which {line}"));
             options.extend(own.iter().cloned());
             numbers = numbers || *typed;
-            group_note = format!("the group `{group}` is ");
+            group_note = format!("group `{group}` ");
         }
     }
     if numbers {
