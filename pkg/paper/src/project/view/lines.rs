@@ -6,6 +6,7 @@ mod head;
 mod join;
 mod rib;
 mod rings;
+mod twin;
 
 pub(crate) use crate::project::view::lines::clip::Clip;
 pub(crate) use crate::project::view::lines::gaps::gaps;
@@ -577,7 +578,7 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
             ends: seg.ends,
         });
     }
-    for seg in merge_segs(extended) {
+    for seg in twin::single(merge_segs(extended), frame.scale) {
         let path = Path2::Line(seg.a, seg.b);
         let brief = seg.ends == (End::Mark, End::Mark) && path.length() * frame.scale < WHOLE;
         items.push(Item::Stroke(Stroke {
