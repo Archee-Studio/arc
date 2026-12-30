@@ -1,0 +1,96 @@
+use arc_cli::{EXIT_OK, EXIT_USAGE, run_cli};
+use arc_sys::fs::{Fs, MemFs};
+
+const UNIT: &str = r#"use std.mcad.shape.{block, cylinder}
+
+pub part Plate() {
+    material = "Al6061-T6"
+    base = block(length: 100 mm, width: 60 mm, height: 10 mm)
+    seat = cut(cylinder(d: 8 mm, length: 10 mm))
+    join seat in base.top { centred = true }
+}
+
+pub part Pin() {
+    material = "C45"
+    body = cylinder(d: 8 mm @ h6, length: 30 mm)
+}
+
+pub part Cap() {
+    material = "C45"
+    top = cylinder(d: 20 mm, length: 4 mm)
+}
+
+pub part Unit() {
+    plate = Plate()
+    pin = Pin()
+    cap = Cap()
+    join pin on plate.base.top { centred = true }
+    join cap on pin.body.end { centred = true, lift = 1 mm }
+}
+"#;
+
+fn args(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+fn unfolded() -> MemFs {
+    let mut fs = MemFs::new();
+    assert!(fs.write_atomic("unit.arcl", UNIT.as_bytes()).is_ok());
+    let said = run_cli(&args(&["show", "unit.arcl", "--unfold", "-o", "pages"]), &mut fs);
+    assert_eq!(said.exit_code, EXIT_OK, "{}", said.stderr);
+    fs
+}
+
+fn book(fs: &MemFs) -> String {
+    String::from_utf8_lossy(&fs.read("pages/pages.json").unwrap_or_default()).into_owned()
+}
+
+#[test]
+fn three_parts_give_three_pages_in_the_order_they_are_placed() {
+    let fs = unfolded();
+    let book = book(&fs);
+    assert!(book.starts_with("{\"file\":\"unit.arcl\",\"order\":\"made\",\"pages\":["), "{book}");
+    let at = |name: &str| book.find(&format!("\"path\":\"unit.{name}\"")).unwrap_or(usize::MAX);
+    assert!(at("plate") < at("pin") && at("pin") < at("cap"), "{book}");
+    assert_eq!(book.matches("\"picture\":").count(), 3, "{book}");
+}
+
+#[test]
+fn a_page_tells_its_join_its_material_and_what_is_typed() {
+    let fs = unfolded();
+    let book = book(&fs);
+    assert!(book.contains("the first thing placed"), "{book}");
+    assert!(book.contains("sits on unit.plate.base.top"), "{book}");
+    assert!(book.contains("sits on unit.pin.body.end"), "{book}");
+    assert!(book.contains("1 mm off the face"), "{book}");
+    assert!(book.contains("numbers typed in the design"), "{book}");
+    assert!(book.contains("\"material\":\"Al6061-T6\"") && book.contains("\"material\":\"C45\""), "{book}");
+    assert!(book.contains("\"cuts\":[\"seat\"]"), "a hole is told on the page of its part: {book}");
+}
+
+#[test]
+fn each_page_has_one_picture_and_the_same_size() {
+    let fs = unfolded();
+    let mut sizes = Vec::new();
+    for name in ["01-plate.png", "02-pin.png", "03-cap.png"] {
+        let png = fs.read(&format!("pages/{name}")).unwrap_or_default();
+        assert!(png.starts_with(&[0x89, b'P', b'N', b'G']), "{name}");
+        sizes.push(png.get(16..24).map(<[u8]>::to_vec));
+    }
+    assert!(sizes.iter().all(|size| size.is_some() && *size == sizes.first().cloned().flatten()));
+    let again = unfolded();
+    assert_eq!(fs.read("pages/02-pin.png").ok(), again.read("pages/02-pin.png").ok());
+}
+
+#[test]
+fn a_wrong_use_says_what_to_do() {
+    let mut fs = MemFs::new();
+    assert!(fs.write_atomic("unit.arcl", UNIT.as_bytes()).is_ok());
+    let none = run_cli(&args(&["show", "--unfold"]), &mut fs);
+    assert_eq!(none.exit_code, EXIT_USAGE);
+    assert!(none.stderr.contains("arc show FILE.arcl --unfold"), "{}", none.stderr);
+    let mixed = run_cli(&args(&["show", "unit.arcl", "--unfold", "--sig"]), &mut fs);
+    assert!(mixed.stderr.contains("no other show flag"), "{}", mixed.stderr);
+    let stray = run_cli(&args(&["show", "unit.arcl", "-o", "x"]), &mut fs);
+    assert!(stray.stderr.contains("--unfold"), "{}", stray.stderr);
+}

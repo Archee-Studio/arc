@@ -205,7 +205,14 @@ struct Draw<'a> {
     body: u64,
 }
 
-fn raster(layer: &mut Layer, cam: &Camera, draws: &[Draw<'_>], only_fresh: bool) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Take {
+    All,
+    Fresh,
+    Old,
+}
+
+fn raster(layer: &mut Layer, cam: &Camera, draws: &[Draw<'_>], take: Take) {
     let grow = f64::from(u32::try_from(SUPER).unwrap_or(2));
     let light = V3::new(-0.35, -0.55, 0.76).unit();
     for draw in draws {
@@ -223,7 +230,7 @@ fn raster(layer: &mut Layer, cam: &Camera, draws: &[Draw<'_>], only_fresh: bool)
             .collect();
         for (face, on) in draw.skin.faces.iter().zip(&draw.skin.on) {
             let is_fresh = draw.fresh.get(*on).copied().unwrap_or(true);
-            if only_fresh && !is_fresh {
+            if (take == Take::Fresh && !is_fresh) || (take == Take::Old && is_fresh) {
                 continue;
             }
             let (Some(a), Some(b), Some(c)) = (
@@ -349,7 +356,7 @@ fn widen(mask: &[bool], size: [usize; 2]) -> Vec<bool> {
     out
 }
 
-fn paint(layer: &Layer, ghost: &Layer, cam: &Camera) -> Vec<u8> {
+fn paint(layer: &Layer, ghost: &Layer, cam: &Camera, xray: bool) -> Vec<u8> {
     let [w, h] = layer.size;
     let lines = edges(layer);
     let strong: Vec<bool> = lines
@@ -359,6 +366,7 @@ fn paint(layer: &Layer, ghost: &Layer, cam: &Camera) -> Vec<u8> {
         .collect();
     let strong = widen(&strong, layer.size);
     let ghost_lines = edges(ghost);
+    let ghost_strong = if xray { widen(&ghost_lines, ghost.size) } else { Vec::new() };
     let mut grid = vec![[0.0_f64; 3]; w * h];
     for y in 0..h {
         for x in 0..w {
@@ -372,9 +380,9 @@ fn paint(layer: &Layer, ghost: &Layer, cam: &Camera) -> Vec<u8> {
             } else {
                 [OLD_FILL * shade; 3]
             };
-            let hidden = ghost.key.get(at).copied().unwrap_or(u64::MAX) != u64::MAX
-                && !layer.fresh.get(at).copied().unwrap_or(false);
-            if hidden && ghost_lines.get(at).copied().unwrap_or(false) && (x + y) / 5 % 2 == 0 {
+            let over = ghost.key.get(at).copied().unwrap_or(u64::MAX) != u64::MAX;
+            let hidden = over && !layer.fresh.get(at).copied().unwrap_or(false);
+            if hidden && !xray && ghost_lines.get(at).copied().unwrap_or(false) && (x + y) / 5 % 2 == 0 {
                 color = GHOST_LINE.map(f64::from);
             }
             if lines.get(at).copied().unwrap_or(false) {
@@ -382,6 +390,16 @@ fn paint(layer: &Layer, ghost: &Layer, cam: &Camera) -> Vec<u8> {
                 color = if fresh { NEW_LINE } else { OLD_LINE }.map(f64::from);
             }
             if strong.get(at).copied().unwrap_or(false) {
+                color = NEW_LINE.map(f64::from);
+            }
+            if xray && over {
+                let lit = f64::from(ghost.shade.get(at).copied().unwrap_or(1.0));
+                color = NEW_FILL.map(|c| c * (0.9 + 0.1 * lit));
+                if ghost_lines.get(at).copied().unwrap_or(false) {
+                    color = NEW_LINE.map(f64::from);
+                }
+            }
+            if xray && ghost_strong.get(at).copied().unwrap_or(false) {
                 color = NEW_LINE.map(f64::from);
             }
             if let Some(slot) = grid.get_mut(at) {
@@ -471,10 +489,17 @@ pub fn pictures(
                 })
                 .collect();
             let mut layer = Layer::new(big);
-            raster(&mut layer, &cam, &draws, false);
+            raster(&mut layer, &cam, &draws, Take::All);
             let mut ghost = Layer::new(big);
-            raster(&mut ghost, &cam, &draws, true);
-            encode(&paint(&layer, &ghost, &cam), cam.size)
+            raster(&mut ghost, &cam, &draws, Take::Fresh);
+            let seen = layer.key.iter().zip(&layer.fresh).filter(|(key, fresh)| **key != u64::MAX && **fresh).count();
+            let whole = ghost.key.iter().filter(|key| **key != u64::MAX).count();
+            let xray = whole > 0 && seen * 2 < whole;
+            if xray {
+                layer = Layer::new(big);
+                raster(&mut layer, &cam, &draws, Take::Old);
+            }
+            encode(&paint(&layer, &ghost, &cam, xray), cam.size)
         })
         .collect();
     made.into_iter().collect()

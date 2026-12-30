@@ -10,6 +10,7 @@ use crate::render::{CliOutput, OutputFormat, json_escape};
 
 const WIDTH: u32 = 900;
 const SIZES: usize = 12;
+const CUTS: usize = 8;
 
 enum Json {
     Text(String),
@@ -210,6 +211,38 @@ fn way(join: &Join) -> &'static str {
     }
 }
 
+fn said(value: &Value) -> String {
+    match value {
+        Value::Number(number) => match number.angle() {
+            Some(rad) => format!("{} deg", mm(rad.to_degrees())),
+            None => value.to_string(),
+        },
+        Value::List(items) => format!("[{}]", items.iter().map(said).collect::<Vec<_>>().join(", ")),
+        other => other.to_string(),
+    }
+}
+
+fn option_words(name: &str, value: &Value) -> String {
+    let shown = said(value);
+    match name {
+        "centred" => if value.flag() == Some(true) { "centred on the face".to_owned() } else { "not centred".to_owned() },
+        "front" | "back" | "left" | "right" | "top" | "bottom" => {
+            format!("{shown} from the {name} side of the host to its centre")
+        }
+        "at" => format!("{shown} along the host, from its middle"),
+        "across" => format!("{shown} across the host, from its middle"),
+        "lift" => format!("{shown} off the face"),
+        "round" => format!("cast in one piece, round {shown}"),
+        "r" => format!("ring of radius {shown}"),
+        "count" => format!("{shown} in the ring"),
+        "around" => format!("first at {shown} around"),
+        "grid" => format!("grid {shown}"),
+        "step" => format!("step {shown}"),
+        "mirror" => format!("a second copy mirrored in plane {shown}"),
+        other => format!("{other} {shown}"),
+    }
+}
+
 fn typed(value: &Value) -> bool {
     matches!(value, Value::Number(_))
         || matches!(value, Value::List(items) if items.iter().any(typed))
@@ -219,30 +252,59 @@ fn joins(machine: &Machine, node: &Node) -> Vec<(String, Vec<String>, bool)> {
     let mut found = Vec::new();
     for owner in machine.design.root.walk() {
         for join in &owner.joins {
-            let mine = join.targets.iter().any(|target| {
-                let full = format!("{}.{target}", owner.path);
-                bare(&full) == node.path || under(&node.path, &full)
-            });
-            if !mine {
-                continue;
+            let mine = join
+                .targets
+                .iter()
+                .any(|target| bare(&format!("{}.{target}", owner.path)) == node.path);
+            if mine {
+                found.push(told(owner, join));
             }
-            let hosts: Vec<String> = join
-                .hosts
-                .iter()
-                .map(|host| format!("{}.{host}", owner.path))
-                .collect();
-            let options: Vec<String> = join
-                .options
-                .iter()
-                .map(|(name, value)| format!("{name} = {value}"))
-                .collect();
-            let numbers = join.options.values().any(typed);
-            let line = if hosts.is_empty() {
-                way(join).to_owned()
-            } else {
-                format!("{} {}", way(join), hosts.join(", "))
-            };
-            found.push((line, options, numbers));
+        }
+    }
+    found
+}
+
+fn told(owner: &Node, join: &Join) -> (String, Vec<String>, bool) {
+    let hosts: Vec<String> = join
+        .hosts
+        .iter()
+        .map(|host| format!("{}.{host}", owner.path))
+        .collect();
+    let options: Vec<String> = join
+        .options
+        .iter()
+        .map(|(name, value)| option_words(name, value))
+        .collect();
+    let numbers = join.options.values().any(typed);
+    let line = if hosts.is_empty() {
+        way(join).to_owned()
+    } else {
+        format!("{} {}", way(join), hosts.join(", "))
+    };
+    (line, options, numbers)
+}
+
+fn group_joins(machine: &Machine, node: &Node) -> Vec<(String, String, Vec<String>, bool)> {
+    let mut found = Vec::new();
+    let mut group = node.path.as_str();
+    while let Some((above, _)) = group.rsplit_once('.') {
+        group = above;
+        if group == machine.design.root.path {
+            break;
+        }
+        for owner in machine.design.root.walk() {
+            for join in &owner.joins {
+                let full = |name: &String| format!("{}.{name}", owner.path);
+                let targets = join.targets.iter().map(full).any(|path| under(&path, group));
+                let held = join.hosts.iter().map(full).any(|path| under(&path, group));
+                if targets && !held {
+                    let (line, options, numbers) = told(owner, join);
+                    found.push((group.to_owned(), line, options, numbers));
+                }
+            }
+        }
+        if !found.is_empty() {
+            break;
         }
     }
     found
@@ -257,7 +319,7 @@ fn facts_of(node: &Node) -> (Vec<String>, Vec<String>, Vec<String>, Option<Strin
         if fact.name == "material" {
             material = fact.value.text().map(str::to_owned);
         } else if let Value::Number(number) = &fact.value {
-            let text = format!("{} = {}", fact.name, fact.value);
+            let text = format!("{} = {}", fact.name, said(&fact.value));
             if number.fit.is_some() {
                 fits.push(text.clone());
             }
@@ -277,16 +339,16 @@ fn lines(items: &[String]) -> Json {
     Json::List(items.iter().map(|item| Json::text(item.clone())).collect())
 }
 
-fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str) -> Json {
+fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str, short: &str) -> Json {
     let node = page.node;
     let count = copies(machine, &node.path);
     let (sizes, fits, per, material) = facts_of(node);
     let joined = joins(machine, node);
     let (centre, size) = place(machine, page).unzip();
     let title = if count > 1 {
-        format!("{count} x {}", node.name)
+        format!("{count} x {short}")
     } else {
-        node.name.clone()
+        short.to_owned()
     };
     let mut text = format!("{title} ({})\n", node.path);
     if !node.of.is_empty() && node.of != node.name {
@@ -305,11 +367,19 @@ fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str) -> Js
         }
     }
     if joined.is_empty() {
-        how.push(if page.on.is_empty() {
-            "the first thing placed".to_owned()
-        } else {
-            format!("stands on {}", page.on.join(", "))
-        });
+        let above = group_joins(machine, node);
+        if !page.on.is_empty() {
+            how.push(format!("stands on {}", page.on.join(", ")));
+        } else if above.is_empty() {
+            how.push("the first thing placed".to_owned());
+        }
+        for (group, line, options, numbers) in &above {
+            let tail = if options.is_empty() { String::new() } else { format!(" ({})", options.join(", ")) };
+            how.push(format!("first of its group `{group}`, which {line}{tail}"));
+            if *numbers {
+                let _written = writeln!(text, "Group `{group}` is placed by numbers typed in the design: {}", options.join(", "));
+            }
+        }
     }
     let _written = writeln!(text, "Joined: {}", how.join("; "));
     if let (Some(centre), Some(size)) = (&centre, &size) {
@@ -327,9 +397,16 @@ fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str) -> Js
     if !per.is_empty() {
         let _written = writeln!(text, "Per: {}", per.join("; "));
     }
-    let cuts: Vec<String> = page.cuts.iter().map(|cut| cut.path.clone()).collect();
+    let cuts: Vec<String> = page
+        .cuts
+        .iter()
+        .map(|cut| cut.path.strip_prefix(&format!("{}.", node.path)).unwrap_or(&cut.path).to_owned())
+        .collect();
     if !cuts.is_empty() {
-        let _written = writeln!(text, "Cuts and holes: {}", cuts.join(", "));
+        let more = cuts.len().saturating_sub(CUTS);
+        let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
+        let shown: Vec<String> = cuts.iter().take(CUTS).cloned().collect();
+        let _written = writeln!(text, "Cuts and holes ({}): {}{tail}", cuts.len(), shown.join(", "));
     }
     let mut fields = vec![
         ("name", Json::text(node.name.clone())),
@@ -364,6 +441,21 @@ fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str) -> Js
         ("picture", Json::text(picture.to_owned())),
         ("facts", Json::Object(fields)),
     ])
+}
+
+fn shortest(all: &[&str], path: &str) -> String {
+    let names: Vec<&str> = path.split('.').collect();
+    for take in 1..=names.len() {
+        let tail = names.get(names.len() - take..).unwrap_or_default().join(".");
+        let twins = all.iter().filter(|other| {
+            let theirs: Vec<&str> = other.split('.').collect();
+            theirs.len() >= take && theirs.get(theirs.len() - take..).unwrap_or_default().join(".") == tail
+        });
+        if twins.count() == 1 {
+            return tail;
+        }
+    }
+    path.to_owned()
 }
 
 fn slug(name: &str) -> String {
@@ -403,11 +495,13 @@ pub fn cmd_unfold(
     let pictures = arc_paper::flip::pictures(&machine.bodies, &groups, WIDTH)?;
     let stem = file.rsplit('/').next().unwrap_or(file).trim_end_matches(".arcl");
     let folder = out.map_or_else(|| format!("{stem}.unfold"), str::to_owned);
+    let paths: Vec<&str> = pages.iter().map(|page| page.node.path.as_str()).collect();
     let mut entries = Vec::new();
     for (at, (page, picture)) in pages.iter().zip(&pictures).enumerate() {
-        let name = format!("{:02}-{}.png", at + 1, slug(&page.node.name));
+        let short = shortest(&paths, page.node.path.as_str());
+        let name = format!("{:02}-{}.png", at + 1, slug(&short));
         fs.write_atomic(&join_path(&folder, &name), picture)?;
-        entries.push(page_json(&machine, page, at, &name));
+        entries.push(page_json(&machine, page, at, &name, &short));
     }
     let book = Json::Object(vec![
         ("file", Json::text(file.to_owned())),
