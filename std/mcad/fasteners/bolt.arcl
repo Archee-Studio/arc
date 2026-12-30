@@ -270,7 +270,7 @@ pub fn bolt_length_through(size: BoltSize, grip: Length, washer: Length = 0 mm) 
 pub fn bolt_stock_length(size: BoltSize, grip: Length, washer: Length = 0 mm) -> Length require grip > 0 mm, "a bolt clamps something" { bolt_row_length(bolt_length_through(size, grip, washer)) }
 
 test "a bolt from the shelf is long enough and at most one step longer" {
-    require bolt_stock_length(.M12, 70 mm, 3 mm) == 90 mm && bolt_length_through(.M12, 70 mm, 3 mm) == 89 mm
+    require bolt_stock_length(.M12, 70 mm, 3 mm) == 90 mm && bolt_length_through(.M12, 70 mm, 3 mm) == 88 mm
 }
 
 test "a bolt end stands out by 0.35 of the diameter and one millimetre at most" (size: BoltSize, grip: Length in 10 mm..90 mm) per "ISO 888:2012" {

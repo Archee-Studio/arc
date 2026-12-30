@@ -1,3 +1,5 @@
+#![expect(clippy::panic_in_result_fn, reason = "integration tests use assert macros with Result")]
+
 use std::fs;
 
 use arc_cad::cam::CamError;

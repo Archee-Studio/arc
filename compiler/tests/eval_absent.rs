@@ -1,3 +1,5 @@
+#![expect(clippy::panic_in_result_fn, reason = "integration tests use assert macros with Result")]
+
 use std::collections::BTreeMap;
 use std::error::Error;
 
@@ -82,7 +84,7 @@ fn a_cut_left_out_has_no_row() -> Outcome {
 #[test]
 fn a_list_skips_the_parts_left_out() -> Outcome {
     let part = build("    row = [Pin(), if knob { Pin() }, Pin()]")?;
-    let arc_compiler::eval::Value::List(items) = &part.fields["row"] else {
+    let Some(arc_compiler::eval::Value::List(items)) = part.fields.get("row") else {
         return Err("no list".into());
     };
     assert_eq!(items.len(), 2);

@@ -1,3 +1,5 @@
+#![expect(clippy::panic_in_result_fn, reason = "integration tests use assert macros with Result")]
+
 use std::path::PathBuf;
 
 use arc_cli::mcp::{
@@ -49,7 +51,7 @@ impl Bench {
 
 impl Drop for Bench {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.folder);
+        let _removed = std::fs::remove_dir_all(&self.folder);
     }
 }
 

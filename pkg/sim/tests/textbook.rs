@@ -1,3 +1,5 @@
+#![expect(clippy::panic_in_result_fn, reason = "integration tests use assert macros with Result")]
+
 use std::f64::consts::TAU;
 
 use arc_kernel::solid::{Body, Box3, Leaf, Outline, Pose, Shape, V3};
@@ -83,6 +85,7 @@ fn a_plate_with_a_hole_agrees_with_the_handbook() -> Result<(), String> {
     );
     let case = steel(vec![bar(length, width, thick), hole.hole()], length, V3::X * force);
     let ratio: f64 = d / width;
+    #[expect(clippy::approx_constant, reason = "Roark/Peterson stress concentration polynomial coefficient")]
     let rise = 3.0 - 3.14 * ratio + 3.667 * ratio.powi(2) - 1.527 * ratio.powi(3);
     let stress = rise * force / ((width - d) * thick);
     let solid = length * width * thick - TAU / 8.0 * d * d * thick;

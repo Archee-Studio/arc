@@ -78,7 +78,7 @@ impl Offer<'_> {
     }
 }
 
-fn inputs<'e>(entry: &'e SymbolEntry) -> impl Iterator<Item = &'e SymbolEntry> {
+fn inputs(entry: &SymbolEntry) -> impl Iterator<Item = &SymbolEntry> {
     entry.children.iter().filter(|one| one.kind == SymbolKind::Param)
 }
 

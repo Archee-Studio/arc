@@ -195,7 +195,7 @@ pub(crate) fn check_part_termination(
         call_edges,
     )?;
     for rule in &part.contracts {
-        walk_expr(part, &rule.expr, table, &guards, &mut bindings, &mut is_rec, call_edges)?;
+        walk_expr(part, &rule.expr, table, &guards, &bindings, &mut is_rec, call_edges)?;
     }
     Ok(is_rec)
 }

@@ -1,3 +1,5 @@
+#![expect(clippy::panic_in_result_fn, reason = "integration tests use assert macros with Result")]
+
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

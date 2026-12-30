@@ -79,7 +79,7 @@ fn size_of(value: &Value) -> Value {
 fn from_side(name: &str, value: &Value) -> String {
     match value.number().map(|number| number.base) {
         Some(base) if base < 0.0 => format!("{} outside the {name} side", said(&size_of(value))),
-        Some(base) if base == 0.0 => format!("level with the {name} side"),
+        Some(0.0) => format!("level with the {name} side"),
         _ => format!("{} in from the {name} side", said(value)),
     }
 }

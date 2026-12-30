@@ -6,6 +6,7 @@ use arc_compiler::syntax::{BinaryOp, Expr, PartDecl, PartMember, format_expr};
 pub(super) const DEEP: usize = 24;
 
 pub(super) type Paths = BTreeSet<String>;
+pub(super) type FoundCall<'e> = (&'e [Expr], &'e [Option<String>], usize, PartDecl);
 
 #[derive(Clone)]
 pub(super) enum Given {
@@ -182,7 +183,7 @@ impl Room<'_> {
         expr.each_child(&mut |child| self.chains(child, out));
     }
 
-    pub(super) fn call<'e>(&self, expr: &'e Expr, program: &Program, name: &str) -> Option<(&'e [Expr], &'e [Option<String>], usize, PartDecl)> {
+    pub(super) fn call<'e>(&self, expr: &'e Expr, program: &Program, name: &str) -> Option<FoundCall<'e>> {
         if let Expr::Call { callee, args, arg_names, .. } = expr {
             let made = match callee.as_ref() {
                 Expr::Ident { name, .. } => program.find_part(self.home, name),

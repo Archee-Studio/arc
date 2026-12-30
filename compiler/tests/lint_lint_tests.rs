@@ -1,5 +1,5 @@
 use arc_compiler::lint::{
-    LintConfig, LintRuleId, RatchetBudget, RatchetVerdict, RuleLevel, compare_ratchet, lint_file,
+    LintConfig, LintRuleId, RatchetBudget, RatchetVerdict, compare_ratchet, lint_file,
     lint_named_file,
 };
 use arc_sys::io::Severity;

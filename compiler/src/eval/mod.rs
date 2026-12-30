@@ -78,8 +78,9 @@ pub fn trace_program(
     part_name: &str,
     read: Reader<'_>,
     config: &EvalConfig,
-) -> Result<EvaluatedPart, Traced> {
-    let program = Program::load(path, read).map_err(|error| Traced { error, own: None, inner: None })?;
+) -> Result<EvaluatedPart, Box<Traced>> {
+    let program = Program::load(path, read)
+        .map_err(|error| Box::new(Traced { error, own: None, inner: None }))?;
     let mut evaluator = Evaluator::of(program, *config);
     eval_root(&mut evaluator, &part_name.to_ascii_lowercase(), part_name, &[]).map_err(|error| {
         let kept = evaluator.fault.take().filter(|kept| kept.error == error);
@@ -87,7 +88,7 @@ pub fn trace_program(
             let (home, span) = kept.inner;
             Some((evaluator.program.paths.get(home)?.clone(), span))
         });
-        Traced { error, own: kept.and_then(|kept| kept.own), inner }
+        Box::new(Traced { error, own: kept.and_then(|kept| kept.own), inner })
     })
 }
 

@@ -233,10 +233,10 @@ impl Book<'_> {
             }
         }
         let room = thing.room.map(|room| (three(centre_of(room), ", "), three(room.size(), " x ")));
-        if let Some((centre, size)) = &room {
-            if each.is_empty() {
-                let _written = writeln!(text, "Where: centre at ({centre}) mm; outside size {size} mm along x, y, z");
-            }
+        if let Some((centre, size)) = &room
+            && each.is_empty()
+        {
+            let _written = writeln!(text, "Where: centre at ({centre}) mm; outside size {size} mm along x, y, z");
         }
         let materials: Vec<String> = kinds.iter().filter(|kind| !kind.material.is_empty()).map(|kind| kind.material.clone()).collect();
         if let Some(own) = materials.first() {

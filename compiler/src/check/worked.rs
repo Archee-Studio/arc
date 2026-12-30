@@ -61,7 +61,8 @@ fn worked_part(path: &str, source: &str, file: &File, part: &PartDecl, read: Rea
     };
     let whole = match trace_program(path, &part.name, read, &config) {
         Ok(whole) => whole,
-        Err(Traced { error, own, inner }) => {
+        Err(traced) => {
+            let Traced { error, own, inner } = *traced;
             let away = inner.filter(|(file, _)| file != path).map(|(file, span)| {
                 let line = read(&file).map_or(1, |source| line_of(&source, span.start));
                 format!("; it happens at {file}:{line}")
