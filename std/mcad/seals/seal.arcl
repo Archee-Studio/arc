@@ -114,7 +114,7 @@ pub part lip_seal(d: Length, outside: Length, width: Length, title: Text = "Shaf
     let leg = low + 0.29 * wall
     let case = low + 0.79 * wall
     let back = 0.25 * width
-    ring = revolve(cad: Cad { hatch: true }, outline: [[0 mm, low + 0.245 * wall], [back, low + 0.2 * wall, 0.4 * width], [0.59 * width, low], [0.71 * width, low], [0.91 * width, low + 0.09 * wall], [0.91 * width, leg], [spring_x + spring_r, leg], [spring_x + spring_r, nest - spring_r, spring_r], [spring_x - spring_r, nest - spring_r, spring_r], [spring_x - spring_r, leg], [back, low + 0.31 * wall], [back, case, 0.05 * wall], [width, case], [width, low + wall], [0 mm, low + wall]])
+    ring = revolve(cad: Cad { hatch: true }, outline: [[0 mm, low + 0.245 * wall, 0.12 * width], [back, low + 0.2 * wall, 0.4 * width], [0.59 * width, low], [0.71 * width, low], [0.91 * width, low + 0.09 * wall], [0.91 * width, leg], [spring_x + spring_r, leg], [spring_x + spring_r, nest - spring_r, spring_r], [spring_x - spring_r, nest - spring_r, spring_r], [spring_x - spring_r, leg], [back, low + 0.31 * wall], [back, case, 0.05 * wall], [width, case], [width, low + wall], [0 mm, low + wall]])
     spring = revolve(cad: Cad { hatch: false }, outline: [[0 mm, nest - spring_r, spring_r], [2 * spring_r, nest - spring_r, spring_r], [2 * spring_r, nest + spring_r, spring_r], [0 mm, nest + spring_r, spring_r]])
     join spring on ring {
         at = spring_x - spring_r
