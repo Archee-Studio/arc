@@ -11,6 +11,7 @@ const THIN: f64 = 0.03;
 const AROUND: i32 = 144;
 const HALVES: i32 = 40;
 const SNAP: f64 = 0.1;
+const FAR: f64 = 2.0;
 
 impl Edge {
     pub(in crate::place::blend) const fn k(&self) -> P {
@@ -193,10 +194,22 @@ impl Edge {
         ((on - p).size() < 1e-6).then_some(t)
     }
 
+    fn slack(&self, curve: &Curve, t: f64) -> [f64; 2] {
+        let Curve::Arc { u, v, sweep, .. } = curve else {
+            return [SNAP; 2];
+        };
+        let (sin, cos) = sweep.sin_cos();
+        let over = 1.5 * (2.0 * u.size() * EPS).sqrt();
+        [*v, *v * cos - *u * sin].map(|way| {
+            let along = way.unit().dot(self.tangent(t)).abs() > 1.0 - 1e-6;
+            if along { SNAP.max(over).min(FAR) } else { SNAP }
+        })
+    }
+
     fn snapped(&self, solid: &Body, t: f64) -> f64 {
         let p = self.spot(t);
         let near = solid.leaves.iter();
-        let near = near.filter(|leaf| leaf.bounds.holds(p, SNAP));
+        let near = near.filter(|leaf| leaf.bounds.holds(p, FAR));
         let ends = near.flat_map(|leaf| {
             let curves = leaf.edges().into_iter();
             curves.flat_map(|curve| {
@@ -205,13 +218,14 @@ impl Edge {
                 let cross = matches!(curve, Curve::Line { .. })
                     && way.dot(self.tangent(t)).abs() < 1.0 - 1e-6;
                 let foot = a + way * (p - a).dot(way);
-                [a, b, if cross { foot } else { a }]
+                let [first, last] = self.slack(&curve, t);
+                [(a, first), (b, last), (if cross { foot } else { a }, SNAP)]
             })
         });
         let gap = |q: &V3| (*q - p).size();
-        let ends = ends.filter(|q| gap(q) < SNAP);
         let best = ends
-            .filter(|q| self.spot_of(*q).is_some())
+            .filter(|(q, slack)| gap(q) < *slack && self.spot_of(*q).is_some())
+            .map(|(q, _)| q)
             .min_by(|a, b| gap(a).total_cmp(&gap(b)));
         let Some(found) = best.and_then(|q| self.spot_of(q)) else {
             return t;

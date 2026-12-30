@@ -71,7 +71,63 @@ fn feature_kind(size: Size) -> FeatureKind {
     }
 }
 
-fn made(solid: &Body, lumps: &[Lump], runs: &[Run], size: Size) -> Result<Made, Short> {
+struct Chain {
+    runs: Vec<Run>,
+    named: usize,
+    left: Vec<Run>,
+}
+
+impl Chain {
+    fn drop(&mut self, index: usize) -> bool {
+        if self.runs.len() == self.named {
+            return false;
+        }
+        if index < self.named {
+            self.left.extend(self.runs.drain(self.named..));
+            return true;
+        }
+        self.left.push(self.runs.remove(index));
+        let mut held: Vec<Run> = self.runs.drain(..self.named).collect();
+        let mut at = 0;
+        while let Some(run) = held.get(at).copied() {
+            at += 1;
+            for (tip, out) in End::BOTH.map(|end| run.tip(end)) {
+                let next = |other: &mut Run| follows(other, tip, out);
+                held.extend(self.runs.extract_if(.., next));
+            }
+        }
+        self.left.append(&mut self.runs);
+        self.runs = held;
+        true
+    }
+}
+
+fn fitted(
+    solid: &Body,
+    lumps: &[Lump],
+    (runs, named): (&[Run], usize),
+    size: Size,
+) -> Result<Made, Short> {
+    let mut chain = Chain {
+        runs: runs.to_vec(),
+        named,
+        left: Vec::new(),
+    };
+    loop {
+        match made(solid, lumps, &chain, size) {
+            Ok(found) => return Ok(found),
+            Err((short, index)) if !chain.drop(index) => return Err(short),
+            Err(_) => {}
+        }
+    }
+}
+
+fn made(
+    solid: &Body,
+    lumps: &[Lump],
+    Chain { runs, left, .. }: &Chain,
+    size: Size,
+) -> Result<Made, (Short, usize)> {
     let kind = feature_kind(size);
     let site = Site { solid, size };
     let mut strips: Vec<Strip> = Vec::new();
@@ -79,10 +135,10 @@ fn made(solid: &Body, lumps: &[Lump], runs: &[Run], size: Size) -> Result<Made, 
         let smooth = End::BOTH.map(|end| {
             let (at, out) = run.tip(end);
             let rest = runs.iter().enumerate().filter(|(other, _)| *other != index);
-            let mut rest = rest.map(|(_, other)| other);
+            let mut rest = rest.map(|(_, other)| other).chain(left);
             rest.any(|other| follows(other, at, out))
         });
-        strips.push(site.strip(run, smooth)?);
+        strips.push(site.strip(run, smooth).map_err(|short| (short, index))?);
     }
     let mut out = Made {
         trims: Vec::new(),
@@ -140,8 +196,8 @@ fn made(solid: &Body, lumps: &[Lump], runs: &[Run], size: Size) -> Result<Made, 
         solid: &after,
         size,
     };
-    if strips.iter().any(|strip| !site.remains(strip)) {
-        return Err(Short::Meet);
+    if let Some(index) = strips.iter().position(|strip| !site.remains(strip)) {
+        return Err((Short::Meet, index));
     }
     Ok(out)
 }
@@ -294,9 +350,11 @@ impl Placer<'_> {
                 push(&mut runs, run);
             }
         }
+        let named = runs.len();
         grown(&solid, lumps, &mut runs);
-        let found = made(&solid, lumps, &runs, size)
-            .map_err(|short| wrong(short, &solid, lumps, &runs, size))?;
+        let chain = (runs.as_slice(), named);
+        let found = fitted(&solid, lumps, chain, size)
+            .map_err(|short| wrong(short, &solid, lumps, chain, size))?;
         self.keep(keep::KeepArgs {
             index,
             own: *own,
@@ -306,7 +364,13 @@ impl Placer<'_> {
     }
 }
 
-fn wrong(short: Short, solid: &Body, lumps: &[Lump], runs: &[Run], size: Size) -> Wrong {
+fn wrong(
+    short: Short,
+    solid: &Body,
+    lumps: &[Lump],
+    chain: (&[Run], usize),
+    size: Size,
+) -> Wrong {
     let own = wide(size);
     let word = match size {
         Size::Round(_) => "a round",
@@ -322,7 +386,7 @@ fn wrong(short: Short, solid: &Body, lumps: &[Lump], runs: &[Run], size: Size) -
     let (mut low, mut high) = (0.0, 1.0);
     for _ in 0..HALVES {
         let middle = f64::midpoint(low, high);
-        if made(solid, lumps, runs, scaled(size, middle)).is_ok() {
+        if fitted(solid, lumps, chain, scaled(size, middle)).is_ok() {
             low = middle;
         } else {
             high = middle;
