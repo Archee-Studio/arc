@@ -5,6 +5,7 @@ pub(crate) use crate::project::view::open::Spot;
 pub(crate) use crate::project::view::sight::Plane;
 
 const SLIM: f64 = 0.04;
+const LEANT: f64 = 0.1;
 const NEAR: f64 = 0.5;
 const ROOM: f64 = 1.35;
 const MOST: usize = 4;
@@ -98,7 +99,12 @@ pub(crate) fn axles(bodies: &[Body]) -> Vec<Axle> {
         }
     }
     let most = out.iter().map(|axle| axle.bulk).fold(0.0, f64::max);
-    out.retain(|axle| axle.bulk > SLIM * most);
+    out.retain(|axle| {
+        let square = [axle.way.x, axle.way.y, axle.way.z]
+            .iter()
+            .any(|own| own.abs() > 1.0 - 1e-6);
+        axle.bulk > most * if square { SLIM } else { LEANT }
+    });
     out.sort_by(|a, b| b.bulk.total_cmp(&a.bulk));
     out
 }
@@ -251,10 +257,26 @@ mod tests {
                 Shape::Turn {
                     outline: Outline {
                         vertices: vec![
-                            Vertex { x: x0, y: 0.0, bulge: 0.0 },
-                            Vertex { x: x1, y: 0.0, bulge: 0.0 },
-                            Vertex { x: x1, y: r, bulge: 0.0 },
-                            Vertex { x: x0, y: r, bulge: 0.0 },
+                            Vertex {
+                                x: x0,
+                                y: 0.0,
+                                bulge: 0.0,
+                            },
+                            Vertex {
+                                x: x1,
+                                y: 0.0,
+                                bulge: 0.0,
+                            },
+                            Vertex {
+                                x: x1,
+                                y: r,
+                                bulge: 0.0,
+                            },
+                            Vertex {
+                                x: x0,
+                                y: r,
+                                bulge: 0.0,
+                            },
                         ],
                     },
                     sweep: TAU,
@@ -275,10 +297,26 @@ mod tests {
                 Shape::Turn {
                     outline: Outline {
                         vertices: vec![
-                            Vertex { x: 160.0, y: 20.0, bulge: 0.0 },
-                            Vertex { x: 190.0, y: 20.0, bulge: 0.0 },
-                            Vertex { x: 190.0, y: 60.0, bulge: 0.0 },
-                            Vertex { x: 160.0, y: 60.0, bulge: 0.0 },
+                            Vertex {
+                                x: 160.0,
+                                y: 20.0,
+                                bulge: 0.0,
+                            },
+                            Vertex {
+                                x: 190.0,
+                                y: 20.0,
+                                bulge: 0.0,
+                            },
+                            Vertex {
+                                x: 190.0,
+                                y: 60.0,
+                                bulge: 0.0,
+                            },
+                            Vertex {
+                                x: 160.0,
+                                y: 60.0,
+                                bulge: 0.0,
+                            },
                         ],
                     },
                     sweep: TAU,
