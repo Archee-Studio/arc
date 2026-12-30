@@ -125,7 +125,7 @@ impl Pack<'_> {
     ) -> Option<Note> {
         let name = &sheet.name;
         let size = choices.iter().find(|own| own.0.0 == *name).copied();
-        let other = fixed.zip(size).filter(|_| fits).and_then(|(scale, (paper, _))| {
+        let other = fixed.zip(size).filter(|_| fits && !self.asm).and_then(|(scale, (paper, _))| {
             plan::other(scale, &|wanted| {
                 if (wanted / scale - 1.0).abs() < 1e-6 {
                     fits
