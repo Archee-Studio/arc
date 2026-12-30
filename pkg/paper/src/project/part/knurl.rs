@@ -1,22 +1,24 @@
 use std::slice::from_ref;
 use std::sync::Arc;
 
+use arc_kernel::solid::{Body, Curve, Pose, Shape, V3};
 use arc_machine::{Node, Quantity, Value};
-use arc_kernel::solid::{Body, Pose, Shape, V3};
 
 use crate::ink::apart::APART;
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 pub(crate) use crate::project::view::camera::Camera;
 pub(crate) use crate::project::view::detail::clipped;
-pub(crate) use crate::project::view::sight::{Plane, Seen};
+pub(crate) use crate::project::view::sight::{Plane, Seen, project};
 
 const ABOVE: f64 = 0.01;
-const MAX_TILT: f64 = 0.85;
+const MAX_TILT: f64 = 0.94;
 const DEF_PITCH: f64 = 0.9;
 const MIN_PITCH: f64 = 0.25;
 const MIN_PAPER_PITCH: f64 = 2.0 * APART;
 const MAX_STEPS: i32 = 20;
 const INSET: f64 = 0.996;
+const RIM: f64 = 0.1;
+const TWIN: f64 = 0.3;
 const ANGLE: f64 = std::f64::consts::FRAC_PI_4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +120,10 @@ fn clears(k: &Knurl, p: Plane) -> bool {
     d0.min(d1) - rad > -1e-6
 }
 
+fn below(k: &Knurl, p: Plane) -> bool {
+    clears(k, p.back())
+}
+
 fn clip_diag(hx: f64, hy: f64, m: f64, c: f64) -> Option<(f64, f64, f64, f64)> {
     let (ua, ub) = ((-hy - c) / m, (hy - c) / m);
     let (u0, u1) = ((-hx).max(ua.min(ub)), hx.min(ua.max(ub)));
@@ -137,6 +143,17 @@ fn sym(step: f64, limit: f64, mut f: impl FnMut(f64)) {
             f(v);
         }
     }
+}
+
+fn drawn(own: &Stroke, strokes: &[Stroke]) -> bool {
+    let near =
+        |p: P2, path: &Path2| (0..=64).any(|step| path.at(f64::from(step) / 64.0).to(p) < TWIN);
+    let mut outlines = strokes.iter().filter(|stroke| stroke.ink == Ink::Outline);
+    outlines.any(|other| {
+        [0.3, 0.5, 0.7]
+            .iter()
+            .all(|t| near(own.path.at(*t), &other.path))
+    })
 }
 
 impl Knurl {
@@ -188,6 +205,9 @@ impl Sight<'_> {
         if clears(k, plane) {
             return true;
         }
+        if below(k, plane) {
+            return false;
+        }
         let exact = |b: &Body| {
             b.leaves
                 .iter()
@@ -228,7 +248,7 @@ impl Sight<'_> {
         let u_lo = d.max(0.0).mul_add(-k.r, lo_p);
         let u_hi = (-d).max(0.0).mul_add(k.r, hi_p);
         let (hx, mid, hy) = ((u_hi - u_lo) * 0.5, f64::midpoint(u_lo, u_hi), k.r * INSET);
-        let held = |p: P2| {
+        let held = |p: P2, slack: f64| {
             let flat = right * p.x + up * p.y;
             let rel = flat - core;
             let (u, y) = (rel.dot(along), rel.dot(side));
@@ -239,14 +259,14 @@ impl Sight<'_> {
             let zc = rise.sqrt();
             let x = zc.mul_add(d, u) / sin_t;
             let deep = x.mul_add(d, zc.mul_add(sin_t, toward.dot(core))) + ABOVE;
-            (lo - 1e-6..=hi + 1e-6).contains(&x)
+            (lo - slack..=hi + slack).contains(&x)
                 && self.open(flat + toward * (deep - toward.dot(flat)))
         };
         let mut emit = |ink, u0, y0, u1, y1| {
             let a = self.camera.flat(core + along * u0 + side * y0);
             let b = self.camera.flat(core + along * u1 + side * y1);
             out.extend(
-                clipped(&Path2::Line(a, b), &held)
+                clipped(&Path2::Line(a, b), &|p| held(p, 1e-6))
                     .into_iter()
                     .map(|path| Stroke { ink, path }),
             );
@@ -291,6 +311,23 @@ impl Sight<'_> {
                 if d.abs() < 1e-3 {
                     emit(Ink::Outline, lo_p, -hy, lo_p, hy);
                     emit(Ink::Outline, hi_p, -hy, hi_p, hy);
+                } else {
+                    let front = (toward - axis * d) * (k.r / sin_t);
+                    for end in [lo, hi] {
+                        let rim = Curve::Arc {
+                            center: core + axis * end,
+                            u: side * k.r,
+                            v: front,
+                            sweep: std::f64::consts::PI,
+                        };
+                        let path = project(&rim, &self.camera, 0.0, 1.0);
+                        let parts =
+                            path.map_or_else(Vec::new, |path| clipped(&path, &|p| held(p, RIM)));
+                        out.extend(parts.into_iter().map(|path| Stroke {
+                            ink: Ink::Outline,
+                            path,
+                        }));
+                    }
                 }
             }
         }
@@ -308,7 +345,12 @@ impl Sight<'_> {
 
     pub(crate) fn add(&self, knurls: &[Knurl], seen: &mut Seen) {
         for k in knurls {
-            let strokes = self.seen(from_ref(k));
+            let mut strokes = self.seen(from_ref(k));
+            strokes.retain(|own| {
+                own.ink != Ink::Outline
+                    || matches!(own.path, Path2::Line(..))
+                    || !drawn(own, &seen.strokes)
+            });
             if let Some(body) = self.owner(k) {
                 let name: Arc<str> = body.path.as_str().into();
                 seen.traces

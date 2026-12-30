@@ -5,6 +5,7 @@ mod bolt;
 mod foot;
 mod head;
 mod join;
+mod lean;
 mod rib;
 mod rings;
 mod twin;
@@ -209,6 +210,10 @@ pub(crate) fn centers_clipped(
         .filter(|(_, body)| body.bounds().is_some_and(|b| near(&b)))
         .map(|(index, body)| (body, clip.drawn_of(index, body)))
         .collect();
+    out.extend(
+        kept.iter()
+            .filter_map(|(body, own)| lean::seen(body, camera, own.as_deref()?)),
+    );
     let leaves = kept.iter().flat_map(|(body, own)| {
         let own = own.as_deref();
         body.leaves.iter().map(move |leaf| (*body, own, leaf))

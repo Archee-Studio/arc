@@ -1,6 +1,7 @@
 mod face;
 mod line;
 mod middle;
+mod mouth;
 pub(crate) mod poly;
 mod ring;
 
@@ -16,9 +17,8 @@ use super::teeth::Teeth;
 
 use self::line::{Kind, Line, curves, melted, straight};
 use self::middle::middle;
-use self::ring::{
-    LOOSE, NEAR as RING_NEAR, PEEKS, RING, hoop_near, ring_near, smooth_near,
-};
+use self::mouth::mouth;
+use self::ring::{LOOSE, NEAR as RING_NEAR, PEEKS, RING, hoop_near, ring_near, smooth_near};
 
 const CLOSE: f64 = 4e-5;
 const SPECK: f64 = 0.04;
@@ -263,18 +263,23 @@ impl Eye<'_> {
             steps += 24;
         }
         let place = |index: i32| (f64::from(index) + 0.5) / f64::from(steps);
+        let mouth = mouth(self.body, line, self.toward);
+        let state = |t: f64| match &mouth {
+            Some(mouth) if mouth.in_floor(line.curve.at(t)) => State::Nothing,
+            _ => self.state(line, &near, t),
+        };
         let mut out = Vec::new();
         let mut start = 0.0;
-        let mut now = self.state(line, &near, place(0));
+        let mut now = state(place(0));
         for index in 1..steps {
-            let next = self.state(line, &near, place(index));
+            let next = state(place(index));
             if next == now {
                 continue;
             }
             let (mut low, mut high) = (place(index - 1), place(index));
             for _ in 0..26 {
                 let middle = f64::midpoint(low, high);
-                if self.state(line, &near, middle) == now {
+                if state(middle) == now {
                     low = middle;
                 } else {
                     high = middle;
