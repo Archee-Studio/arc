@@ -254,12 +254,13 @@ test "slim_washer_inside_the_nut" (size: WasherSize) per "GOST 6402-70" {
 }
 
 /// A split spring lock washer; its slit shows from the front.
-pub part spring_washer(size: WasherSize, standard: Text = "DIN 127") {
+pub part spring_washer(size: WasherSize, standard: Text = "DIN 127", metal: Text = "") {
     about = "a split spring lock washer; standard is DIN 127 (form B) or GOST 6402 (normal, narrower than the nut), M3 to M36"
     require standard == "DIN 127" || standard == "GOST 6402", "the standard of a spring washer is DIN 127 or GOST 6402"
     let slim = standard == "GOST 6402"
     name = "Spring washer ${size}"
     code = "${size}"
+    material = metal
     bore = spring_washer_id(size) per "DIN 127:1987#4"
     d = if slim { slim_washer_od(size) } else { spring_washer_od(size) }
     thick = if slim { slim_washer_thick(size) } else { spring_washer_thick(size) }

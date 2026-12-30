@@ -214,11 +214,12 @@ pub fn nut_bolt_size(size: NutSize) -> BoltSize { match size {
 } }
 
 /// A hexagon nut.
-pub part nut(size: NutSize) {
+pub part nut(size: NutSize, metal: Text = "") {
     about = "a hexagon nut, M3 to M36"
     table = thread_size(size: nut_bolt_size(size))
     name = "Nut ${size}"
     code = "${size}"
+    material = metal
     cad = Cad { whole: true }
     body = extrude(outline: hex(table.across), length: table.nut, cad: Cad { hex: table.across, hex_both: true })
     bore = cut(cylinder(d: table.d, length: table.nut))

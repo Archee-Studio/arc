@@ -286,11 +286,12 @@ pub part thread_size(size: BoltSize) {
 }
 
 /// A hexagon bolt; full is threaded up to the head, title is its name in the parts list.
-pub part bolt(size: BoltSize, length: Length, full: Bool = false, title: Text = "Bolt") {
+pub part bolt(size: BoltSize, length: Length, full: Bool = false, title: Text = "Bolt", metal: Text = "") {
     about = "a hexagon bolt, M3 to M36; full is threaded up to the head"
     table = thread_size(size: size)
     name = "${title} ${size} x ${length / (1 mm)}"
     code = "${size}x${length / (1 mm)}"
+    material = metal
     pitch = table.pitch
     minor_d = table.minor_d
     thread = if full { length - 2 * table.pitch } else { bolt_thread_length(size, length) }
