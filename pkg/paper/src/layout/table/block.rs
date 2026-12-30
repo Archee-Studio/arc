@@ -196,12 +196,18 @@ impl Row<'_> {
         self.name == name || own(self.node) || own(self.inner)
     }
 
+    fn toothed(&self) -> bool {
+        let own = self.node.walk().chain(self.inner.walk());
+        own.into_iter().any(|node| node.fact("module").is_some())
+    }
+
     pub(crate) fn show(&self, what: &str, number: usize) -> Option<String> {
         let text = match what {
             "number" => number.to_string(),
             "name" => self.name.clone(),
             "count" => self.count.to_string(),
             "material" => self.material.clone(),
+            "code" if self.toothed() => return None,
             _ => {
                 let value = self.node.fact(what).or_else(|| self.inner.fact(what))?;
                 value

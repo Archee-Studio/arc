@@ -258,12 +258,38 @@ impl Table {
         out
     }
 
+    fn between(mut self) -> Self {
+        let full = self.rows.iter().map(Vec::len).max().unwrap_or(0);
+        let mut cells = self.rows.iter().flatten();
+        let plain = full > 3 && cells.all(|cell| (cell.across, cell.down) == (1, 1));
+        let lean = |row: &Vec<Cell>| plain && row.len() + 1 == full;
+        if !self.rows.iter().any(lean) {
+            return self;
+        }
+        for row in &mut self.rows {
+            let ends = lean(row);
+            row.iter_mut().skip(1).for_each(|cell| cell.across = 2);
+            if ends {
+                row.insert(1, Cell::plain("", Anchor::Middle));
+                row.push(Cell::plain("", Anchor::Middle));
+            }
+        }
+        let half = |(index, width): (usize, Option<f64>)| {
+            let part = if index == 0 { 1 } else { 2 };
+            std::iter::repeat_n(width.map(|width| if index == 0 { width } else { width / 2.0 }), part)
+        };
+        let widths = std::mem::take(&mut self.widths).into_iter().enumerate();
+        self.widths = widths.flat_map(half).collect();
+        self
+    }
+
     pub(crate) fn lay(self) -> Laid {
-        let text = self.text.unwrap_or(TEXT);
+        let grid = self.between();
+        let text = grid.text.unwrap_or(TEXT);
         let mut taken: BTreeSet<(usize, usize)> = BTreeSet::new();
         let mut placed: Vec<Placed> = Vec::new();
-        let count = self.rows.len();
-        for (row, cells) in self.rows.into_iter().enumerate() {
+        let count = grid.rows.len();
+        for (row, cells) in grid.rows.into_iter().enumerate() {
             let mut column = 0;
             for mut cell in cells {
                 while taken.contains(&(row, column)) {
@@ -293,7 +319,7 @@ impl Table {
         }
         let columns: Vec<f64> = (0..wide_by)
             .map(|column| {
-                let given = self.widths.get(column).copied().flatten();
+                let given = grid.widths.get(column).copied().flatten();
                 if let Some(given) = given.filter(|w| *w > 0.0) {
                     given
                 } else {
@@ -320,12 +346,12 @@ impl Table {
             };
             let tall = own.map(|it| it.cell.tall(text).max(it.cell.folded(text, room(it))));
             let need = tall.fold(0.0, f64::max);
-            need.max(self.row.unwrap_or(2.0 * text))
+            need.max(grid.row.unwrap_or(2.0 * text))
         };
         let rows = (0..count).map(height).collect();
         Laid {
             weight: Weight::Edge,
-            title: self.title,
+            title: grid.title,
             owners,
             placed,
             columns,

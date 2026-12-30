@@ -148,7 +148,7 @@ fn tcvn() -> Value {
             ("continue", b(true)), ("row", m(8.0)), ("text", m(2.5)),
             ("columns", l(vec![
                 col("No", "number", 10.0, false), col("Code", "code", 35.0, false),
-                col("Name", "name", 60.0, true), col("Qty", "count", 12.0, false),
+                col("Name", "name", 60.0, false), col("Qty", "count", 12.0, false),
                 col("Material", "material", 30.0, false), col("Note", "note", 38.0, false),
             ])),
         ])),
