@@ -38,7 +38,7 @@ fn owns(node: &Node) -> bool {
     !node.pieces.is_empty() || node.nodes.iter().any(|child| (child.solid || child.fused) && !child.cut)
 }
 
-fn above(path: &str) -> impl Iterator<Item = &str> {
+pub(super) fn above(path: &str) -> impl Iterator<Item = &str> {
     path.char_indices().rev().filter(|(_, one)| *one == '.').filter_map(|(at, _)| path.get(..at))
 }
 

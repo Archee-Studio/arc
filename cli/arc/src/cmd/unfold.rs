@@ -1,12 +1,11 @@
+mod facts;
+mod join;
 mod json;
+mod kinds;
 mod order;
 mod things;
 
-use std::fmt::Write as _;
-
-use arc_machine::{Join, Machine, Node, Value};
 use arc_paper::flip::{Frame, Reel};
-use arc_kernel::solid::V3;
 use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
@@ -14,302 +13,12 @@ use crate::error::DriveError;
 use crate::files::join_path;
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
+use facts::{Book, Sheet};
 use json::Json;
-use things::{Thing, bare, centre_of, strip_root, under};
+use things::Thing;
 
 const WIDTH: u32 = 900;
-const SIZES: usize = 12;
-const CUTS: usize = 8;
-
-fn copies(machine: &Machine, path: &str) -> usize {
-    let root = &machine.design.root;
-    let mut node = root;
-    let mut count = node.poses.len().max(1);
-    for name in strip_root(root, path).split('.').filter(|name| !name.is_empty()) {
-        let Some(next) = node.nodes.iter().find(|child| child.name == name) else {
-            break;
-        };
-        count = count.saturating_mul(next.poses.len().max(1));
-        node = next;
-    }
-    count
-}
-
-fn mm(value: f64) -> String {
-    let text = format!("{value:.1}");
-    text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
-}
-
-fn place(page: &Thing<'_>) -> Option<(String, String)> {
-    let room = page.room?;
-    let (centre, size) = (centre_of(room), room.size());
-    let three = |v: V3, sep: &str| [v.x, v.y, v.z].map(mm).join(sep);
-    Some((
-        format!("centre ({}) mm along x, y, z", three(centre, ", ")),
-        format!("{} mm along x, y, z", three(size, " x ")),
-    ))
-}
-
-fn way(join: &Join) -> &'static str {
-    match join.kind {
-        arc_compiler::syntax::JoinKind::On => "sits on",
-        arc_compiler::syntax::JoinKind::In => "sits in",
-        arc_compiler::syntax::JoinKind::Chain => "lies on the axis with",
-    }
-}
-
-fn said(value: &Value) -> String {
-    match value {
-        Value::Number(number) => match number.angle() {
-            Some(rad) => format!("{} deg", mm(rad.to_degrees())),
-            None => value.to_string(),
-        },
-        Value::List(items) => format!("[{}]", items.iter().map(said).collect::<Vec<_>>().join(", ")),
-        other => other.to_string(),
-    }
-}
-
-fn option_words(name: &str, value: &Value) -> String {
-    let shown = said(value);
-    match name {
-        "centred" => if value.flag() == Some(true) { "centred on the face".to_owned() } else { "not centred".to_owned() },
-        "front" | "back" | "left" | "right" | "top" | "bottom" => {
-            format!("{shown} from the {name} side of the host to its centre")
-        }
-        "at" => format!("{shown} along the host, from its middle"),
-        "across" => format!("{shown} across the host, from its middle"),
-        "lift" => format!("{shown} off the face"),
-        "round" => format!("cast in one piece, round {shown}"),
-        "r" => format!("ring of radius {shown}"),
-        "count" => format!("{shown} in the ring"),
-        "around" => format!("first at {shown} around"),
-        "grid" => format!("grid {shown}"),
-        "step" => format!("step {shown}"),
-        "mirror" => format!("a second copy mirrored in plane {shown}"),
-        other => format!("{other} {shown}"),
-    }
-}
-
-fn typed(value: &Value) -> bool {
-    matches!(value, Value::Number(_))
-        || matches!(value, Value::List(items) if items.iter().any(typed))
-}
-
-fn joins(machine: &Machine, node: &Node) -> Vec<(String, Vec<String>, bool)> {
-    let mut found = Vec::new();
-    for owner in machine.design.root.walk() {
-        for join in &owner.joins {
-            let mine = join
-                .targets
-                .iter()
-                .any(|target| bare(&format!("{}.{target}", owner.path)) == node.path);
-            if mine {
-                found.push(told(owner, join));
-            }
-        }
-    }
-    found
-}
-
-fn told(owner: &Node, join: &Join) -> (String, Vec<String>, bool) {
-    let hosts: Vec<String> = join
-        .hosts
-        .iter()
-        .map(|host| format!("{}.{host}", owner.path))
-        .collect();
-    let options: Vec<String> = join
-        .options
-        .iter()
-        .map(|(name, value)| option_words(name, value))
-        .collect();
-    let numbers = join.options.values().any(typed);
-    let line = if matches!(join.kind, arc_compiler::syntax::JoinKind::Chain) {
-        let targets: Vec<String> = join.targets.iter().map(|name| format!("{}.{name}", owner.path)).collect();
-        format!("lies one after the other along the axis with {}", targets.join(", "))
-    } else if hosts.is_empty() {
-        way(join).to_owned()
-    } else {
-        format!("{} {}", way(join), hosts.join(", "))
-    };
-    (line, options, numbers)
-}
-
-fn group_joins(machine: &Machine, node: &Node) -> Vec<(String, String, Vec<String>, bool)> {
-    let mut found = Vec::new();
-    let mut group = node.path.as_str();
-    while let Some((above, _)) = group.rsplit_once('.') {
-        group = above;
-        if group == machine.design.root.path {
-            break;
-        }
-        for owner in machine.design.root.walk() {
-            for join in &owner.joins {
-                let full = |name: &String| format!("{}.{name}", owner.path);
-                let targets = join.targets.iter().map(full).any(|path| under(&path, group));
-                let held = join.hosts.iter().map(full).any(|path| under(&path, group));
-                if targets && !held && !join.hosts.is_empty() {
-                    let (line, options, numbers) = told(owner, join);
-                    let one = (group.to_owned(), line, options, numbers);
-                    if !found.contains(&one) {
-                        found.push(one);
-                    }
-                }
-            }
-        }
-        if !found.is_empty() {
-            break;
-        }
-    }
-    found
-}
-
-fn facts_of(node: &Node) -> (Vec<String>, Vec<String>, Vec<String>, Option<String>) {
-    let mut sizes = Vec::new();
-    let mut fits = Vec::new();
-    let mut per = Vec::new();
-    let mut material = None;
-    for fact in node.facts.iter().filter(|fact| !fact.hidden) {
-        if fact.name == "material" {
-            material = fact.value.text().map(str::to_owned);
-        } else if let Value::Number(number) = &fact.value {
-            let text = format!("{} = {}", fact.name, said(&fact.value));
-            if number.fit.is_some() {
-                fits.push(text.clone());
-            }
-            sizes.push(text);
-        }
-        if let Some(why) = &fact.per {
-            per.push(format!("{}: {why}", fact.name));
-        }
-    }
-    if let Some(why) = &node.per {
-        per.insert(0, why.clone());
-    }
-    (sizes, fits, per, material)
-}
-
-fn lines(items: &[String]) -> Json {
-    Json::List(items.iter().map(|item| Json::text(item.clone())).collect())
-}
-
-fn page_json(machine: &Machine, page: &Thing<'_>, at: usize, picture: &str, short: &str) -> Json {
-    let node = page.node;
-    let count = copies(machine, &node.path);
-    let (sizes, fits, per, material) = facts_of(node);
-    let joined = joins(machine, node);
-    let (centre, size) = place(page).unzip();
-    let title = if count > 1 {
-        format!("{count} x {short}")
-    } else {
-        short.to_owned()
-    };
-    let mut text = format!("{title} ({})\n", node.path);
-    if !node.of.is_empty() && node.of != node.name {
-        let _written = writeln!(text, "Part: {}", node.of);
-    }
-    let mut how = Vec::new();
-    let mut options: Vec<String> = Vec::new();
-    let mut numbers = false;
-    let mut group_note = String::new();
-    for (line, own, typed) in &joined {
-        how.push(line.clone());
-        options.extend(own.iter().cloned());
-        numbers = numbers || *typed;
-    }
-    if joined.is_empty() {
-        let above = group_joins(machine, node);
-        if !page.on.is_empty() {
-            how.push(format!("stands on {}", page.on.join(", ")));
-        } else if above.is_empty() {
-            how.push("the first thing placed".to_owned());
-        }
-        for (group, line, own, typed) in &above {
-            how.push(format!("first of its group `{group}`, which {line}"));
-            options.extend(own.iter().cloned());
-            numbers = numbers || *typed;
-            group_note = format!("group `{group}` ");
-        }
-    }
-    if numbers {
-        let _written = writeln!(text, "Placed: {group_note}by numbers typed in the design: {}", options.join(", "));
-    } else if !options.is_empty() {
-        let _written = writeln!(text, "Placed: {group_note}by touching, no number typed: {}", options.join(", "));
-    }
-    let _written = writeln!(text, "Joined: {}", how.join("; "));
-    if let (Some(centre), Some(size)) = (&centre, &size) {
-        let _written = writeln!(text, "Where: {centre}; box {size}");
-    }
-    if let Some(material) = &material {
-        let _written = writeln!(text, "Material: {material}");
-    }
-    if !sizes.is_empty() {
-        let _written = writeln!(text, "Sizes: {}", sizes.iter().take(SIZES).cloned().collect::<Vec<_>>().join(", "));
-    }
-    if !fits.is_empty() {
-        let _written = writeln!(text, "Fits: {}", fits.join(", "));
-    }
-    if !per.is_empty() {
-        let _written = writeln!(text, "Per: {}", per.join("; "));
-    }
-    let cuts: Vec<String> = page
-        .cuts
-        .iter()
-        .map(|cut| cut.path.strip_prefix(&format!("{}.", node.path)).unwrap_or(&cut.path).to_owned())
-        .collect();
-    if !cuts.is_empty() {
-        let more = cuts.len().saturating_sub(CUTS);
-        let tail = if more > 0 { format!(" and {more} more") } else { String::new() };
-        let shown: Vec<String> = cuts.iter().take(CUTS).cloned().collect();
-        let _written = writeln!(text, "Cuts and holes ({}): {}{tail}", cuts.len(), shown.join(", "));
-    }
-    let mut fields = vec![
-        ("name", Json::text(node.name.clone())),
-        ("path", Json::text(node.path.clone())),
-        ("part", Json::text(node.of.clone())),
-        ("count", Json::Number(count)),
-        ("joined", lines(&how)),
-    ];
-    if !options.is_empty() {
-        let by = if numbers { "numbers typed in the design" } else { "touching" };
-        fields.push((
-            "placed",
-            Json::Object(vec![("by", Json::text(by)), ("how", lines(&options))]),
-        ));
-    }
-    if let (Some(centre), Some(size)) = (centre, size) {
-        fields.push(("where", Json::text(centre)));
-        fields.push(("box", Json::text(size)));
-    }
-    if let Some(material) = material {
-        fields.push(("material", Json::text(material)));
-    }
-    fields.push(("sizes", lines(&sizes)));
-    fields.push(("fits", lines(&fits)));
-    fields.push(("per", lines(&per)));
-    fields.push(("cuts", lines(&cuts)));
-    Json::Object(vec![
-        ("id", Json::text(format!("{:02}", at + 1))),
-        ("title", Json::text(title)),
-        ("text", Json::text(text.trim_end().to_owned())),
-        ("picture", Json::text(picture.to_owned())),
-        ("facts", Json::Object(fields)),
-    ])
-}
-
-fn shortest(all: &[&str], path: &str) -> String {
-    let names: Vec<&str> = path.split('.').collect();
-    for take in 1..=names.len() {
-        let tail = names.get(names.len() - take..).unwrap_or_default().join(".");
-        let twins = all.iter().filter(|other| {
-            let theirs: Vec<&str> = other.split('.').collect();
-            theirs.len() >= take && theirs.get(theirs.len() - take..).unwrap_or_default().join(".") == tail
-        });
-        if twins.count() == 1 {
-            return tail;
-        }
-    }
-    path.to_owned()
-}
+const ABOUT: &str = "One page for each kind of thing placed, in an order in which nothing hides what is still to come. In a picture grey is what stands already and dark on blue is new; a thing inside is drawn through the wall. Places are in mm: x to the right along the machine, y from the front to the back, z up.";
 
 fn slug(name: &str) -> String {
     let text: String = name
@@ -338,29 +47,34 @@ pub fn cmd_unfold(
             "`{file}` places nothing, so there are no pages; give it a part that joins things"
         )));
     }
-    let single: Vec<Vec<usize>> = (0..things.len()).map(|at| vec![at]).collect();
-    let order = order::of(&things, &single, &reel);
-    let pages: Vec<&Thing<'_>> = order.iter().filter_map(|at| things.get(*at)).collect();
+    let kinds = kinds::of(&machine, &things);
+    let pages: Vec<&[usize]> = order::of(&things, &kinds.pages, &reel)
+        .into_iter()
+        .filter_map(|at| kinds.pages.get(at).map(Vec::as_slice))
+        .collect();
     let mut frames: Vec<Frame> = Vec::with_capacity(pages.len());
     let mut light: Vec<String> = Vec::new();
     for page in &pages {
-        frames.push(Frame { light: light.clone(), strong: page.names(), old: Vec::new() });
-        light.extend(page.names());
+        let strong: Vec<String> = page.iter().filter_map(|at| things.get(*at)).flat_map(Thing::names).collect();
+        frames.push(Frame { light: light.clone(), strong: strong.clone(), old: Vec::new() });
+        light.extend(strong);
     }
     let pictures = reel.pictures(&frames, None, WIDTH)?;
     let stem = file.rsplit('/').next().unwrap_or(file).trim_end_matches(".arcl");
     let folder = out.map_or_else(|| format!("{stem}.unfold"), str::to_owned);
-    let paths: Vec<&str> = pages.iter().map(|page| page.node.path.as_str()).collect();
+    let names = facts::names(&things, &kinds);
+    let facts = Book { machine: &machine, things: &things, kinds: &kinds, names };
     let mut entries = Vec::new();
     for (at, (page, picture)) in pages.iter().zip(&pictures).enumerate() {
-        let short = shortest(&paths, page.node.path.as_str());
-        let name = format!("{:02}-{}.png", at + 1, slug(&short));
+        let lead = page.first().and_then(|at| facts.names.get(*at)).map_or("", String::as_str);
+        let name = format!("{:02}-{}.png", at + 1, slug(lead));
         fs.write_atomic(&join_path(&folder, &name), picture)?;
-        entries.push(page_json(&machine, page, at, &name, &short));
+        entries.push(facts.page(&Sheet { at, members: page, picture: &name }));
     }
     let book = Json::Object(vec![
         ("file", Json::text(file.to_owned())),
         ("order", Json::text("made")),
+        ("about", Json::text(ABOUT)),
         ("pages", Json::List(entries)),
     ]);
     let mut text = String::new();

@@ -55,7 +55,7 @@ fn book(fs: &MemFs) -> String {
 fn three_parts_give_three_pages_in_the_order_they_are_placed() {
     let fs = unfolded();
     let book = book(&fs);
-    assert!(book.starts_with("{\"file\":\"unit.arcl\",\"order\":\"made\",\"pages\":["), "{book}");
+    assert!(book.starts_with("{\"file\":\"unit.arcl\",\"order\":\"made\","), "{book}");
     let at = |name: &str| book.find(&format!("\"path\":\"unit.{name}\"")).unwrap_or(usize::MAX);
     assert!(at("plate") < at("pin") && at("pin") < at("cap"), "{book}");
     assert_eq!(book.matches("\"picture\":").count(), 3, "{book}");
@@ -67,6 +67,16 @@ fn a_lid_waits_until_what_it_hides_is_in_and_its_screws_follow_it() {
     let at = |name: &str| book.find(&format!("\"path\":\"lidded.{name}\"")).unwrap_or(usize::MAX);
     assert!(at("base") < at("wheel") && at("wheel") < at("lid"), "{book}");
     assert!(at("lid") < at("screw_l") && at("screw_l") < usize::MAX, "{book}");
+}
+
+#[test]
+fn the_same_screw_twice_is_one_page_with_its_nut_and_says_where_each_stands() {
+    let book = book(&of("lidded.arcl", LIDDED));
+    assert_eq!(book.matches("\"picture\":").count(), 4, "{book}");
+    assert!(book.contains("\"title\":\"2 x Bolt M10 x 100, each with Nut M10\""), "{book}");
+    assert!(book.contains("\"path\":\"screw_l and 3 more\""), "{book}");
+    assert!(book.contains("`screw_l` at (20, 0, ") && book.contains("`screw_r` at (180, 0, "), "{book}");
+    assert!(book.contains("goes into the top of `body` of Housing lid"), "{book}");
 }
 
 #[test]
