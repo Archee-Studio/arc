@@ -14,6 +14,8 @@ const LARGE_METAL_MIN_AREA: f64 = 1000.0;
 const MAX_LARGE_GAP: f64 = 4.5;
 const CIRCLE_ROUNDNESS: f64 = 0.90;
 const SEAL_SECTION_DEPTH: f64 = 4.0;
+const SHIM_THICK: f64 = 2.0;
+const SHIM_SLENDER: f64 = 10.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ThinRule {
@@ -89,6 +91,13 @@ pub(crate) fn min_width(poly: &[P2]) -> f64 {
     if best.is_finite() { best } else { 0.0 }
 }
 
+fn longest_side(poly: &[P2]) -> f64 {
+    let hull = convex_hull(poly.to_vec());
+    hull.iter()
+        .flat_map(|a| hull.iter().map(move |b| a.to(*b)))
+        .fold(0.0, f64::max)
+}
+
 fn group_metrics(group: &[usize], infos: &[LoopInfo]) -> (f64, f64) {
     group.iter().fold((0.0, 0.0), |(area, perim), idx| {
         let Some(info) = infos.get(*idx) else {
@@ -109,11 +118,12 @@ fn group_is_thin(group: &[usize], infos: &[LoopInfo], rule: ThinRule) -> bool {
     match rule {
         ThinRule::Hydraulic(limit) => {
             if group.len() == 1 {
-                let depth = group
+                let (depth, length) = group
                     .first()
                     .and_then(|idx| infos.get(*idx))
-                    .map_or(0.0, |info| min_width(&info.poly));
-                hydraulic <= limit && depth <= limit
+                    .map_or((0.0, 0.0), |info| (min_width(&info.poly), longest_side(&info.poly)));
+                (hydraulic <= limit && depth <= limit)
+                    || (depth <= limit * SHIM_THICK && length >= depth * SHIM_SLENDER)
             } else {
                 hydraulic <= limit
             }
