@@ -206,9 +206,11 @@ fn words(at: P2, text: &str, anchor: Anchor) -> Item {
 
 fn rises(rows: &[Told<'_>]) -> Vec<f64> {
     let mut above: Option<f64> = None;
+    let last = rows.len().saturating_sub(1);
     rows.iter()
-        .map(|row| {
-            let tight = above.is_some_and(|y: f64| y - row.from.y < TIGHT);
+        .enumerate()
+        .map(|(at, row)| {
+            let tight = above.is_some_and(|y: f64| y - row.from.y < TIGHT) || (at > 0 && at == last);
             above = Some(row.from.y);
             if tight {
                 -(GAP + TEXT)
