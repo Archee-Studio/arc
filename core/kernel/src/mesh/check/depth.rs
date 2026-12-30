@@ -5,7 +5,7 @@ use crate::mesh::spatial::lbvh::Lbvh;
 use crate::mesh::tri::mesh::TriMesh;
 use crate::mesh::tri::tri_math::triangle_unit_normal;
 
-pub(crate) const CONTACT_M: f64 = 1.5e-4;
+pub const CLASH_M: f64 = 1.5e-4;
 const NEAR: f64 = 1e-9;
 const BACK: f64 = 1e-8;
 const ASIDE: f64 = 1.7e-7;
@@ -50,7 +50,7 @@ impl Solid<'_> {
         let Some(normal) = triangle_unit_normal(tri) else {
             return Ok(false);
         };
-        let by = normal.scale(CONTACT_M * 0.5);
+        let by = normal.scale(CLASH_M * 0.5);
         Ok(self.holds(spot - by)? && !self.holds(spot + by)?)
     }
 }
@@ -99,7 +99,7 @@ pub(crate) fn deepest(one: &Solid<'_>, two: &Solid<'_>) -> Result<Option<(f64, V
     let Some(area) = common(one.aabb, two.aabb)? else {
         return Ok(None);
     };
-    let pace = (area.extents().norm() / STEPS_OVER_REGION).max(CONTACT_M);
+    let pace = (area.extents().norm() / STEPS_OVER_REGION).max(CLASH_M);
     let mut best: Option<(f64, Vec3)> = None;
     for (own, other) in [(one, two), (two, one)] {
         for index in own.bvh.find_clashes_against(area) {

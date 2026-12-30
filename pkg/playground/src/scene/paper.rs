@@ -146,13 +146,9 @@ pub(crate) fn encode_model_glb(model: &Model) -> Result<Vec<u8>, PlaygroundError
 }
 
 pub(crate) fn compute_clash_counts(bodies: &[AssemblyBody]) -> BTreeMap<String, usize> {
-    const MIN_REAL_CLASH_M: f64 = 0.25e-3;
     let mut partners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     if let Ok(report) = check_assembly_clashes(bodies, 0.0) {
         for finding in report.clashes {
-            if finding.penetration_m <= MIN_REAL_CLASH_M {
-                continue;
-            }
             let _ = partners
                 .entry(finding.body_a.clone())
                 .or_default()

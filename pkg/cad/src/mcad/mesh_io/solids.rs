@@ -1,4 +1,4 @@
-use arc_kernel::geom::{TopoId, Vec3};
+use arc_kernel::geom::TopoId;
 use arc_kernel::mesh::{brep, skin_of, Skin, TriMesh};
 use arc_kernel::solid::Body;
 
@@ -31,43 +31,16 @@ pub fn skin_to_trimesh(name: &str, skin: &Skin, scale: f64) -> Result<TriMesh, G
     if !scale.is_finite() {
         return Err(GltfError::NonFiniteCoordinate { value: scale });
     }
-    let topo = TopoId::derive(name, "solid", "").map_err(arc_kernel::mesh::MeshError::from)?;
-    let mut out = TriMesh::default();
-    let vertex_count = skin.points.len();
-    out.xs.reserve(vertex_count);
-    out.ys.reserve(vertex_count);
-    out.zs.reserve(vertex_count);
-    for point in &skin.points {
-        let p = *point * scale;
-        let _idx = out.push_vertex(Vec3::new(p.x, p.y, p.z))?;
-    }
-    out.indices.reserve(skin.faces.len());
-    out.topo_tags.reserve(skin.faces.len());
-    for face in &skin.faces {
-        let mut corners = [0_u32; 3];
-        for (slot, &index) in corners.iter_mut().zip(face) {
-            let idx_u32 = u32::try_from(index)
-                .ok()
-                .ok_or(GltfError::IntegerOverflow { field: "skin.vertex_index" })?;
-            if index >= vertex_count {
-                return Err(GltfError::IndexOutOfBounds {
-                    index: idx_u32,
-                    vertex_count,
-                });
-            }
-            *slot = idx_u32;
-        }
-        out.push_triangle(corners, topo)?;
-    }
-    Ok(out)
+    Ok(TriMesh::of_skin(name, skin, scale)?)
 }
 
 pub(crate) fn joined(parts: &[NamedSkin]) -> Result<TriMesh, GltfError> {
     let mut out = TriMesh::default();
     for (path, skin) in parts {
         let part = skin_to_trimesh(path, skin, 1.0)?;
-        let base = u32::try_from(out.vertex_count())
-            .map_err(|_| GltfError::IntegerOverflow { field: "joined.vertex_index" })?;
+        let Ok(base) = u32::try_from(out.vertex_count()) else {
+            return Err(GltfError::IntegerOverflow { field: "joined.vertex_index" });
+        };
         out.xs.extend(part.xs);
         out.ys.extend(part.ys);
         out.zs.extend(part.zs);

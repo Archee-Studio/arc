@@ -59,7 +59,7 @@ fn text(rule: &Rule) -> String {
 impl<'a> Rules<'a> {
     pub(super) fn of(machine: &Machine, reads: Reads<'a>) -> Self {
         let clashes = arc_paper::run_into(machine).into_iter().filter_map(|line| {
-            let (a, b) = line.strip_suffix(" run into each other")?.split_once(" and ")?;
+            let (a, b) = line.split_once(" run into each other")?.0.split_once(" and ")?;
             Some((a.to_owned(), b.to_owned()))
         });
         Self { clashes: clashes.collect(), reads }

@@ -101,6 +101,7 @@ dependencies = [
  "arc-sys",
  "boolmesh",
  "earcut",
+ "rayon",
  "serde",
  "thiserror",
 ]
@@ -112,6 +113,7 @@ dependencies = [
  "arc-compiler",
  "arc-kernel",
  "arc-std",
+ "rayon",
  "serde",
  "thiserror",
 ]

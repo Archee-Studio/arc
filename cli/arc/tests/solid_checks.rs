@@ -243,6 +243,21 @@ fn a_stated_overlap_covers_a_shape_of_the_part_that_joins() {
 }
 
 #[test]
+fn build_and_test_name_the_same_clash() {
+    for (sunk, clash) in [("20.2 mm", false), ("20.5 mm", true)] {
+        let source = PRESSED.replace(", overlap = plate", "").replace("20.5 mm", sunk);
+        let source = source.replace("{ left = 5 mm, front = 5 mm }", "{ left = 60 mm, front = 60 mm }");
+        let mut fs = MemFs::new();
+        assert!(fs.write_atomic("press.arcl", source.as_bytes()).is_ok());
+        let test = run_cli(&args(&["test", "press.arcl"]), &mut fs);
+        assert_eq!(test.stdout.contains("CLASH press.stud <-> press"), clash, "{}", test.stdout);
+        let build = run_cli(&args(&["build", "press.arcl", "--emit", "svg", "-o", "out"]), &mut fs);
+        let said = format!("{}{}", build.stdout, build.stderr);
+        assert_eq!(said.contains("run into each other"), clash, "{said}");
+    }
+}
+
+#[test]
 fn clash_reads_the_solids_of_the_machine() {
     let mut fs = shop();
     let out = run_cli(&args(&["test", "bracket.arcl"]), &mut fs);

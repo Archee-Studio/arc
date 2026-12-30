@@ -1,15 +1,10 @@
 use std::fmt::Write as _;
 
 use arc_kernel::geom::seat_solver::SeatSolution;
-use arc_kernel::geom::Transform3;
 use arc_kernel::solid::V3;
-use arc_cad::mcad::{skin_to_trimesh, skins};
-use arc_machine::{MachineError, Node};
+use arc_machine::{Clashes, MachineError, Node, Solids};
 use arc_sim::solid::{Found, Strength, strengths};
-use arc_kernel::mesh::{
-    AssemblyBody, AssemblyOrderReport, ClashFinding, ClashReport, check_assembly_clashes,
-    solve_assembly_order,
-};
+use arc_kernel::mesh::{AssemblyOrderReport, ExtractionStep};
 use arc_compiler::check::stands_alone;
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
@@ -27,15 +22,14 @@ pub(crate) struct SolidOpts {
     pub max_bodies: Option<usize>,
 }
 
-const NO_BODY: &str = "no solid bodies";
+const NO_BODY: &str = "no solid bodies: this file only holds numbers; test the file that builds the machine";
 const NOT_PLACED: &str = "the design cannot be placed";
 const NO_MOTION: &str = "a join cannot state a movement yet";
 const NO_CASE: &str = "the design states no load and no support; write `sim = Sim { ... }` in the part";
 
 #[derive(Default)]
 struct Loaded {
-    bodies: Vec<AssemblyBody>,
-    shared: Vec<Vec<String>>,
+    solids: Solids,
     root: Option<Node>,
     missing: String,
     wrong: bool,
@@ -55,21 +49,8 @@ fn load_bodies(fs: &dyn Fs, file: &str, source: &str, fea: bool) -> Result<Loade
         Err(other) => return Err(other),
     };
     let strength = if fea { strengths(&machine) } else { Vec::new() };
-    let bodies = skins(&machine.bodies)?
-        .into_iter()
-        .map(|(name, skin)| {
-            Ok(AssemblyBody {
-                mesh: skin_to_trimesh(&name, &skin, 1e-3)?,
-                name,
-                part_type: String::new(),
-                pose: Transform3::IDENTITY,
-                bends: false,
-            })
-        })
-        .collect::<Result<_, DriveError>>()?;
     Ok(Loaded {
-        bodies,
-        shared: machine.design.stated(&machine.bodies),
+        solids: machine.design.solids(&machine.bodies)?,
         root: Some(machine.design.root),
         missing: String::new(),
         wrong: false,
@@ -122,35 +103,23 @@ pub(crate) fn check_geometry(
         });
     }
 
-    let Loaded { bodies, shared, root, missing, wrong, strength } = load_bodies(fs, file, &source, opts.fea)?;
-    let tol_m = opts.clearance_mm * 1e-3;
-
-    let mut clash_report: Option<ClashReport> = None;
-    let mut allowed: Vec<ClashFinding> = Vec::new();
-    let mut order_report: Option<AssemblyOrderReport> = None;
+    let Loaded { solids, root, missing, wrong, strength } = load_bodies(fs, file, &source, opts.fea)?;
+    let mut clash: Option<Clashes> = None;
+    let mut order: Option<AssemblyOrderReport> = None;
     let mut failed = wrong;
 
-    if !bodies.is_empty() {
-        let mut report = check_assembly_clashes(&bodies, tol_m)?;
-        (allowed, report.clashes) = report
-            .clashes
-            .into_iter()
-            .partition(|clash| clash.stated(&shared));
-        if !report.clashes.is_empty() || !report.duplicates.is_empty() {
-            failed = true;
-        }
-        clash_report = Some(report);
-
-        let order = solve_assembly_order(&bodies, opts.max_bodies, &shared)?;
-        if !order.blocked.is_empty() {
-            failed = true;
-        }
-        order_report = Some(order);
+    if !solids.bodies.is_empty() {
+        let found = solids.clashes(opts.clearance_mm)?;
+        failed |= !found.met.is_empty() || !found.twins.is_empty();
+        clash = Some(found);
+        let found = solids.order(opts.max_bodies)?;
+        failed |= !found.blocked.is_empty();
+        order = Some(found);
     }
 
     let strength = match strength.as_slice() {
         [] if !opts.fea => Err("pass --fea"),
-        [] if bodies.is_empty() => Err(missing.as_str()),
+        [] if solids.bodies.is_empty() => Err(missing.as_str()),
         [] => Err(NO_CASE),
         found => Ok(found),
     };
@@ -167,12 +136,11 @@ pub(crate) fn check_geometry(
     let view = SolidReport {
         file,
         ok: !failed,
-        body_count: bodies.len(),
+        body_count: solids.bodies.len(),
         missing: &missing,
-        clash: clash_report.as_ref(),
-        allowed: &allowed,
+        clash: clash.as_ref(),
         root: root.as_ref(),
-        order: order_report.as_ref(),
+        order: order.as_ref(),
         strength,
         seats: seat_solution.as_ref(),
         fea: opts.fea,
@@ -182,7 +150,7 @@ pub(crate) fn check_geometry(
     let placed = wrong.then(|| ("design", Tally::Failed(missing.clone())));
     let mut checks = Vec::from_iter(placed);
     checks.extend([
-        ("clash", view.clash.map_or_else(no_bodies, |r| tally(r.clashes.is_empty() && r.duplicates.is_empty()))),
+        ("clash", view.clash.map_or_else(no_bodies, |r| tally(r.met.is_empty() && r.twins.is_empty()))),
         ("assembly order", view.order.map_or_else(no_bodies, |o| tally(o.blocked.is_empty()))),
         ("motion", Tally::NotRun(NO_MOTION.to_owned())),
     ]);
@@ -280,13 +248,23 @@ struct SolidReport<'a> {
     ok: bool,
     body_count: usize,
     missing: &'a str,
-    clash: Option<&'a ClashReport>,
-    allowed: &'a [ClashFinding],
+    clash: Option<&'a Clashes>,
     root: Option<&'a Node>,
     order: Option<&'a AssemblyOrderReport>,
     strength: Result<&'a [Strength], &'a str>,
     seats: Option<&'a SeatSolution>,
     fea: bool,
+}
+
+fn along(step: &ExtractionStep) -> String {
+    let mut out = String::new();
+    if !step.with.is_empty() {
+        let _w = write!(&mut out, " with {}", step.with.join(", "));
+    }
+    for (way, long) in &step.first {
+        let _w = write!(&mut out, " by {:.1} mm along [{:.3}, {:.3}, {:.3}], then", long * 1000.0, way.x, way.y, way.z);
+    }
+    out
 }
 
 fn render_human(v: &SolidReport<'_>) -> String {
@@ -295,11 +273,11 @@ fn render_human(v: &SolidReport<'_>) -> String {
         let _w = writeln!(
             &mut out,
             "  clash: {} interference(s), {} duplicate placement(s), {} stated overlap(s)",
-            rep.clashes.len(),
-            rep.duplicates.len(),
-            v.allowed.len()
+            rep.met.len(),
+            rep.twins.len(),
+            rep.stated.len()
         );
-        for c in &rep.clashes {
+        for c in &rep.met {
             let _w = writeln!(
                 &mut out,
                 "    CLASH {} <-> {}: pen={:.3} mm, suggested_move=[{:.3}, {:.3}, {:.3}] mm",
@@ -314,7 +292,7 @@ fn render_human(v: &SolidReport<'_>) -> String {
                 let _w = writeln!(&mut out, "      {hint}");
             }
         }
-        for c in v.allowed {
+        for c in &rep.stated {
             let _w = writeln!(
                 &mut out,
                 "    STATED {} <-> {}: depth={:.3} mm",
@@ -323,7 +301,7 @@ fn render_human(v: &SolidReport<'_>) -> String {
                 c.penetration_m * 1000.0
             );
         }
-        for d in &rep.duplicates {
+        for d in &rep.twins {
             let _w = writeln!(
                 &mut out,
                 "    DUPLICATE {} <-> {}: dt={:.3} mm, drot={:.3} deg",
@@ -343,7 +321,7 @@ fn render_human(v: &SolidReport<'_>) -> String {
         let _w = writeln!(
             &mut out,
             "  assembly_order: {} removable, {} blocked, complete={} ({})",
-            ord.order.len(),
+            ord.checked_bodies.saturating_sub(ord.blocked.len()),
             ord.blocked.len(),
             ord.complete,
             ord.disclosure
@@ -351,8 +329,8 @@ fn render_human(v: &SolidReport<'_>) -> String {
         for step in &ord.order {
             let _w = writeln!(
                 &mut out,
-                "    step {}: {} dir=[{:.3}, {:.3}, {:.3}]",
-                step.step, step.name, step.direction.x, step.direction.y, step.direction.z
+                "    step {}: {}{} dir=[{:.3}, {:.3}, {:.3}]",
+                step.step, step.name, along(step), step.direction.x, step.direction.y, step.direction.z
             );
         }
         for name in &ord.blocked {
@@ -403,7 +381,7 @@ fn json_f64(v: f64) -> String {
 
 fn render_json(v: &SolidReport<'_>) -> String {
     let clashes_json = v.clash.map_or_else(String::new, |rep| {
-        rep.clashes
+        rep.met
             .iter()
             .map(|c| {
                 format!(
@@ -420,8 +398,9 @@ fn render_json(v: &SolidReport<'_>) -> String {
             .join(",")
     });
     let allowed_json = v
-        .allowed
+        .clash
         .iter()
+        .flat_map(|rep| &rep.stated)
         .map(|c| {
             format!(
                 "{{\"body_a\":{},\"body_b\":{},\"depth_mm\":{}}}",
@@ -433,7 +412,7 @@ fn render_json(v: &SolidReport<'_>) -> String {
         .collect::<Vec<_>>()
         .join(",");
     let dups_json = v.clash.map_or_else(String::new, |rep| {
-        rep.duplicates
+        rep.twins
             .iter()
             .map(|d| {
                 format!(
@@ -455,9 +434,13 @@ fn render_json(v: &SolidReport<'_>) -> String {
                 .iter()
                 .map(|s| {
                     format!(
-                        "{{\"step\":{},\"name\":{},\"direction\":[{},{},{}]}}",
+                        "{{\"step\":{},\"name\":{},\"with\":[{}],\"first\":[{}],\"direction\":[{},{},{}]}}",
                         s.step,
                         json_escape(&s.name),
+                        s.with.iter().map(|name| json_escape(name)).collect::<Vec<_>>().join(","),
+                        s.first.iter().map(|(way, long)| {
+                            format!("{{\"direction\":[{},{},{}],\"by_mm\":{}}}", json_f64(way.x), json_f64(way.y), json_f64(way.z), json_f64(long * 1000.0))
+                        }).collect::<Vec<_>>().join(","),
                         json_f64(s.direction.x),
                         json_f64(s.direction.y),
                         json_f64(s.direction.z)

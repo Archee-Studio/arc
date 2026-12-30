@@ -4,13 +4,13 @@ mod solid;
 mod spatial;
 mod tri;
 
-pub use check::assembly_order::{
-    fibonacci_sphere_directions, solve_assembly_order, AssemblyOrderReport, ExtractionStep,
-};
+pub use check::assembly_order::{solve_assembly_order, AssemblyOrderReport, ExtractionStep};
 pub use check::clash::{
     check_assembly_clashes, check_motion_clashes, AssemblyBody, ClashFinding, ClashReport,
     DuplicatePlacement, MotionClashFinding, MotionStep, under,
 };
+pub use check::depth::CLASH_M;
+pub use check::sweep::fibonacci_sphere_directions;
 pub use error::MeshError;
 pub use solid::brep::{Brep, Edge, Face, Line, Shell, brep};
 pub use solid::skin::{Detail, Skin, skin};

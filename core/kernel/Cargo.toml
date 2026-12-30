@@ -8,6 +8,7 @@ license.workspace = true
 arc-sys.workspace = true
 boolmesh = "0.2.3"
 earcut = "0.4.12"
+rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 thiserror.workspace = true
 

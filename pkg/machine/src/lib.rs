@@ -1,3 +1,4 @@
+mod clash;
 mod convert;
 mod error;
 mod fit;
@@ -25,6 +26,7 @@ use arc_compiler::eval::{EvaluatedPart, Program};
 use arc_kernel::solid::Body;
 use arc_kernel::units::Quantity as Solved;
 
+pub use clash::{Clashes, Solids};
 pub use convert::{plain_part, plain_value};
 pub use error::MachineError;
 pub use fit::limits_um;

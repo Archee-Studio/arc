@@ -53,7 +53,7 @@ pub(crate) fn closest_point_on_triangle(p: Vec3, tri: [Vec3; 3]) -> Vec3 {
     let vc = d1 * d4 - d3 * d2;
     if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
         let denom = d1 - d3;
-        let v = if denom.abs() > EPS { d1 / denom } else { 0.0 };
+        let v = if denom > 0.0 { d1 / denom } else { 0.0 };
         return a + ab.scale(v);
     }
 
@@ -67,19 +67,19 @@ pub(crate) fn closest_point_on_triangle(p: Vec3, tri: [Vec3; 3]) -> Vec3 {
     let vb = d5 * d2 - d1 * d6;
     if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
         let denom = d2 - d6;
-        let w = if denom.abs() > EPS { d2 / denom } else { 0.0 };
+        let w = if denom > 0.0 { d2 / denom } else { 0.0 };
         return a + ac.scale(w);
     }
 
     let va = d3 * d6 - d5 * d4;
     if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
         let denom = (d4 - d3) + (d5 - d6);
-        let w = if denom.abs() > EPS { (d4 - d3) / denom } else { 0.0 };
+        let w = if denom > 0.0 { (d4 - d3) / denom } else { 0.0 };
         return b + (c - b).scale(w);
     }
 
     let denom_sum = va + vb + vc;
-    if denom_sum.abs() <= EPS {
+    if denom_sum.abs() <= EPS * EPS * ab.norm_sq() * ac.norm_sq() {
         return a;
     }
     let denom = 1.0 / denom_sum;

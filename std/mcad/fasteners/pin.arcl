@@ -39,7 +39,9 @@ pub part DowelPin(diameter: Length = 10 mm @ m6 per "ISO 8734:1997#4", length: L
     require tau <= allow_shear per "ISO 8734:1997#4", "hardened dowel pin shear stress within allowable"
 }
 
-test "taper_pin_1_to_50" (d: Length in 3 mm..16 mm, len: Length in 20 mm..100 mm) per "ISO 2339:1986#4" { taper_pin_large_dia(d, len) == d + 0.02 * len }
+test "taper_pin_1_to_50" (d: Length in 3 mm..16 mm, len: Length in 20 mm..100 mm) per "ISO 2339:1986#4" {
+    taper_pin_large_dia(d, len) == d + 0.02 * len
+}
 
 test "ISO 2339 taper pin and ISO 8734 dowel pin" {
     let tp = TaperPin(d_small: 8 mm, length: 50 mm, shear_force: 6 kN, allow_shear: 120 MPa)
@@ -62,4 +64,12 @@ pub part taper_pin(d: Length, length: Length, metal: Text = "") {
     let thin = d / 2
     let thick = thick_d / 2
     body = revolve(outline: [[0 mm, 0 mm], [length, 0 mm], [length, thin - ch], [length - ch, thin + 0.01 * ch], [ch, thick - 0.01 * ch], [0 mm, thick - ch]])
+}
+
+/// The reamed hole of a taper pin; d and length are those of the pin. It starts at the wide end, sunk below the thick end of the pin.
+pub part taper_pin_hole(d: Length, length: Length, depth: Length, sunk: Length = 0 mm) require depth > 0 mm && sunk >= 0 mm && sunk < length, "the hole lies along the pin" {
+    about = "the hole a taper pin fills, 1 in 50; join it in the face where the pin goes in, with sunk as far as the thick end of the pin stands above that face"
+    let wide = (taper_pin_large_dia(d, length) - taper_pin_ratio() * sunk) / 2
+    let narrow = wide - taper_pin_ratio() * depth / 2
+    bore = cut(revolve(outline: [[0 mm, 0 mm], [depth, 0 mm], [depth, narrow], [0 mm, wide]]))
 }

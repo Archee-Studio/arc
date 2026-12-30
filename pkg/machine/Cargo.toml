@@ -8,6 +8,7 @@ license.workspace = true
 arc-compiler.workspace = true
 arc-kernel.workspace = true
 arc-std.workspace = true
+rayon = "1.12"
 serde = { version = "1", features = ["derive"] }
 thiserror.workspace = true
 

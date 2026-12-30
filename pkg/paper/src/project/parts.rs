@@ -1,17 +1,14 @@
-use arc_kernel::mesh::{Skin, skin_of, under};
-use arc_machine::Node;
-use arc_kernel::solid::{Body, overlap};
+use arc_kernel::mesh::{Skin, skin_of};
+use arc_kernel::solid::Body;
+use arc_machine::{Design, Node};
 
 use crate::error::PaperError;
-use crate::project::part::thread;
-use crate::project::view::sight::listed;
 
 mod teeth;
 
 pub use self::teeth::{BevelToothHint, GearToothHint};
 
 const DEFAULT_MATERIAL: &str = "Steel";
-const RUN_INTO: f64 = 0.5;
 
 #[derive(Debug, Clone)]
 pub struct SolidPart {
@@ -52,33 +49,22 @@ pub(crate) fn solid_parts(root: &Node, bodies: &[Body]) -> Result<Vec<SolidPart>
     Ok(out)
 }
 
-pub(crate) fn run_into(root: &Node, bodies: &[Body], stated: &[Vec<String>]) -> Vec<String> {
-    let threads = thread::read(root).0;
-    let holds = |name: &String, body: &Body| under(&body.path, name);
-    let screwed = |body: &Body| {
-        let own = |item: &thread::Thread| !item.hole && listed(std::slice::from_ref(&body.path), &item.path);
-        threads.iter().any(own)
+pub(crate) fn run_into(design: &Design, bodies: &[Body]) -> Vec<String> {
+    let found = match design.solids(bodies).and_then(|solids| solids.clashes(0.0)) {
+        Ok(found) => found,
+        Err(why) => return vec![format!("warning: the parts are not compared with each other: {why}")],
     };
-    let meant = |a: &Body, b: &Body| {
-        stated.iter().any(|group| {
-            let spot = |body: &Body| group.iter().position(|name| holds(name, body));
-            matches!((spot(a), spot(b)), (Some(one), Some(two)) if one != two)
-        })
-    };
-    let plain = |body: &Body| body.path.split('#').next().unwrap_or_default().to_owned();
+    let plain = |path: &str| path.split('#').next().unwrap_or_default().to_owned();
     let mut out = Vec::new();
-    for (index, a) in bodies.iter().enumerate() {
-        for b in bodies.iter().skip(index + 1) {
-            let hint = root.mesh_hint(&a.path, &b.path).map_or_else(String::new, |hint| format!("; {hint}"));
-            let text = format!("{} and {} run into each other{hint}", plain(a), plain(b));
-            if !out.contains(&text)
-                && !screwed(a)
-                && !screwed(b)
-                && !meant(a, b)
-                && overlap(a, b, RUN_INTO).is_some()
-            {
-                out.push(text);
-            }
+    let met = found.met.iter().map(|clash| {
+        let (a, b) = (&clash.body_a, &clash.body_b);
+        let hint = design.root.mesh_hint(a, b).map_or_else(String::new, |hint| format!("; {hint}"));
+        format!("{} and {} run into each other{hint}", plain(a), plain(b))
+    });
+    let twins = found.twins.iter().map(|twin| format!("{} and {} are the same part in the same place", twin.body_a, twin.body_b));
+    for text in met.chain(twins) {
+        if !out.contains(&text) {
+            out.push(text);
         }
     }
     out

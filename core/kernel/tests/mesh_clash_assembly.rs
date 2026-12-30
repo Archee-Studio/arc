@@ -4,7 +4,8 @@ use std::f64::consts::PI;
 use arc_kernel::geom::{BrepArena, TopoId, Transform3, Vec3};
 use arc_kernel::mesh::{
     check_assembly_clashes, check_motion_clashes, fibonacci_sphere_directions,
-    solve_assembly_order, tessellate_solid, AssemblyBody, MeshError, MotionStep, TessOptions,
+    solve_assembly_order, tessellate_solid, AssemblyBody, Lbvh, MeshError, MotionStep, TessOptions,
+    TriMesh,
 };
 
 fn opts() -> TessOptions {
@@ -298,6 +299,24 @@ fn assembly_order_uses_64_dirs_for_8_radial_rods_and_flexible_instanced_orings()
         assert_eq!(limited.checked_bodies, 5);
         assert_eq!(limited.skipped_bodies, bodies.len() - 5);
         assert!(limited.disclosure.contains("skipped"));
+        Ok(())
+    })();
+    assert!(res.is_ok(), "{res:?}");
+}
+
+#[test]
+fn a_point_on_a_small_facet_has_no_depth() {
+    let res: Result<(), MeshError> = (|| {
+        let mesh = TriMesh {
+            xs: vec![0.0, 0.0, 0.000_33],
+            ys: vec![0.0025, 0.0, 0.0025],
+            zs: vec![0.0; 3],
+            indices: vec![[0, 1, 2]],
+            topo_tags: vec![TopoId::from_bytes([1; 32])],
+        };
+        let spot = Vec3::new(0.000_15, 0.002_33, 0.0);
+        let hit = Lbvh::from_mesh(&mesh)?.min_distance_to_point(&mesh, spot)?;
+        assert!(hit.distance < 1e-9, "{hit:?}");
         Ok(())
     })();
     assert!(res.is_ok(), "{res:?}");

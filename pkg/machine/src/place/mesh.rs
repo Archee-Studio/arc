@@ -245,7 +245,7 @@ impl Placer<'_> {
     }
 
     pub(super) fn run_together(placed: &Placed) -> Found<()> {
-        let level = placed.meshes.iter().filter(|mesh| mesh.wheel.level && mesh.pinion.level);
-        level.map(|mesh| mesh.stands(placed)).collect()
+        let mut level = placed.meshes.iter().filter(|mesh| mesh.wheel.level && mesh.pinion.level);
+        level.try_for_each(|mesh| mesh.stands(placed))
     }
 }

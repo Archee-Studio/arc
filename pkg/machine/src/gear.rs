@@ -53,7 +53,7 @@ fn told(section: &[Value], teeth: f64) -> Option<Flank> {
     let mut each = 0;
     let mut left = section.len();
     let whole = usize::try_from(format!("{teeth:.0}").parse::<u32>().ok()?).ok()?;
-    if whole > 0 && left % whole == 0 {
+    if whole > 0 && left.is_multiple_of(whole) {
         each = left / whole;
         left = 0;
     }

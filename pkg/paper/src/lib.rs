@@ -53,8 +53,7 @@ pub fn parts_list(machine: &Machine) -> Vec<BomLine> {
 
 #[must_use]
 pub fn run_into(machine: &Machine) -> Vec<String> {
-    let design = &machine.design;
-    project::parts::run_into(&design.root, &machine.bodies, &design.stated(&machine.bodies))
+    project::parts::run_into(&machine.design, &machine.bodies)
 }
 
 #[must_use]
@@ -172,8 +171,7 @@ impl Model {
     pub fn draw(mut self) -> Drawing {
         project::mass::fill(&mut self.design, &self.bodies);
         let (sheet, notes) = compose(&self.design, &self.bodies, &Vec::new);
-        let meant = self.shared();
-        let clash = project::parts::run_into(&self.design.root, &self.bodies, &meant);
+        let clash = project::parts::run_into(&self.design, &self.bodies);
         let shared = self
             .design
             .overlaps

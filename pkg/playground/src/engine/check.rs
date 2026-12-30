@@ -2,17 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use arc_compiler::eval::seat_lower::lower_and_solve_seats;
 use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_program};
-use arc_cad::mcad::{skin_to_trimesh, skins};
-use arc_kernel::geom::Transform3;
-use arc_kernel::mesh::{AssemblyBody, check_assembly_clashes, solve_assembly_order};
-use arc_machine::Machine;
+use arc_machine::{Machine, MachineError};
 use arc_compiler::syntax::{File, ItemKind};
 
 use crate::error::PlaygroundError;
 use crate::json::{JsonVal, encode_json};
 use crate::knobs::MachineKnobSpec;
-
-const METRES: f64 = 1e-3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckProblem {
@@ -119,20 +114,10 @@ pub(crate) fn run_full_geometry_checks(
     machine: Machine,
     problems: &mut Vec<CheckProblem>,
 ) -> Result<(), PlaygroundError> {
-    let mut bodies = Vec::with_capacity(machine.bodies.len());
-    for (name, skin) in skins(&machine.bodies)? {
-        bodies.push(AssemblyBody {
-            mesh: skin_to_trimesh(&name, &skin, METRES)?,
-            name,
-            part_type: String::new(),
-            pose: Transform3::IDENTITY,
-            bends: false,
-        });
-    }
-    let shared = machine.design.stated(&machine.bodies);
-    let clash_report = check_assembly_clashes(&bodies, 0.0)?;
-    let unstated = clash_report.clashes.into_iter().filter(|clash| !clash.stated(&shared));
-    for clash in unstated {
+    let wrong = |why: MachineError| PlaygroundError::Compile(why.to_string());
+    let solids = machine.design.solids(&machine.bodies).map_err(wrong)?;
+    let found = solids.clashes(0.0).map_err(wrong)?;
+    for clash in found.met {
         problems.push(CheckProblem {
             at: format!("{spec_id}.{}", clash.body_a),
             cause: "clash".to_owned(),
@@ -144,7 +129,7 @@ pub(crate) fn run_full_geometry_checks(
             ),
         });
     }
-    for dup in clash_report.duplicates {
+    for dup in found.twins {
         problems.push(CheckProblem {
             at: format!("{spec_id}.{}", dup.body_a),
             cause: "duplicate".to_owned(),
@@ -154,7 +139,7 @@ pub(crate) fn run_full_geometry_checks(
             ),
         });
     }
-    let order = solve_assembly_order(&bodies, None, &shared)?;
+    let order = solids.order(None).map_err(wrong)?;
     for blocked in order.blocked {
         problems.push(CheckProblem {
             at: format!("{spec_id}.{blocked}"),
