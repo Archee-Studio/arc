@@ -41,7 +41,8 @@ impl<'a> Teeth<'a> {
         };
         let round = u.cross(*v).unit().dot(self.toward).abs() > 1.0 - 1e-6;
         let held = |whole: &&str| body.strip_prefix(*whole).is_some_and(|rest| rest.starts_with('.'));
-        round && !self.owns(&leaf.path) && self.wheels.iter().any(held)
+        let edge = || throated(leaf) && u.size() < widest(leaf) - STRICT;
+        round && self.wheels.iter().any(held) && (!self.owns(&leaf.path) || edge())
     }
 
     pub(crate) fn owns(&self, path: &str) -> bool {
@@ -68,6 +69,13 @@ fn inside(leaf: &Leaf, p: V3) -> bool {
 
 fn end_on(leaf: &Leaf, toward: V3) -> bool {
     leaf.pose.x.unit().dot(toward).abs() > 1.0 - 1e-6
+}
+
+fn widest(leaf: &Leaf) -> f64 {
+    match &leaf.shape {
+        Shape::Turn { outline, .. } => outline.bounds().1.1,
+        _ => 0.0,
+    }
 }
 
 fn throated(leaf: &Leaf) -> bool {
