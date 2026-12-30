@@ -242,6 +242,7 @@ pub(crate) struct Tone {
     pub(crate) body: usize,
     pub(crate) step: usize,
     wide: f64,
+    least: f64,
     cross: bool,
     ring: bool,
 }
@@ -252,6 +253,7 @@ impl Tone {
             body,
             step: body,
             wide: f64::MAX,
+            least: f64::MAX,
             cross: false,
             ring: false,
         };
@@ -291,7 +293,11 @@ impl Tone {
                 min_depth: LIP_SEAL_DEPTH * scale,
             }
         } else {
-            tone::ThinRule::Hydraulic(SOLID)
+            tone::ThinRule::Plate {
+                limit: SOLID,
+                least: self.least * scale,
+                wide: self.wide * scale,
+            }
         };
         let (thin, thick) = tone::split_thin(loops, rule);
         let mut out = Vec::new();

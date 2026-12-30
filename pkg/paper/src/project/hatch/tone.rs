@@ -465,12 +465,12 @@ pub(crate) fn color_views(root: &Node, bodies: &[Body], views: &mut [View], shee
     for view in views.iter_mut() {
         for (tone, _) in &mut view.cut {
             let size = bodies.get(tone.body).and_then(Body::bounds);
-            tone.wide = size.map_or(f64::MAX, |bounds| {
+            (tone.least, tone.wide) = size.map_or((f64::MAX, f64::MAX), |bounds| {
                 let size = bounds.size();
                 let mut sides = [size.x, size.y, size.z];
                 sides.sort_by(f64::total_cmp);
-                let [_, middle, _] = sides;
-                middle
+                let [least, middle, _] = sides;
+                (least, middle)
             });
             tone.cross = soft.get(tone.body).copied().unwrap_or(false);
             tone.ring = rings.get(tone.body).copied().flatten().is_some();

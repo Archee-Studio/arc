@@ -5,13 +5,16 @@ pub(crate) use crate::project::view::section::Loop;
 
 const SMALL_SEAL_PAPER: f64 = 6.0;
 const SMALL_METAL_PAPER: f64 = 10.0;
+const CLIP_PAPER: f64 = 2.5;
 const SEAL_SECTION_DEPTH: f64 = 4.0;
+const SHIM: f64 = 1.05;
 const SHIM_THICK: f64 = 2.0;
 const SHIM_SLENDER: f64 = 5.0;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum ThinRule {
     Hydraulic(f64),
+    Plate { limit: f64, least: f64, wide: f64 },
     Section { hydraulic: f64, min_depth: f64 },
 }
 
@@ -113,6 +116,13 @@ fn group_is_thin(group: &[usize], infos: &[LoopInfo], rule: ThinRule) -> bool {
                 hydraulic <= limit
             }
         }
+        ThinRule::Plate { limit, least, wide } => {
+            let shim = least <= limit * SHIM && wide >= least * SHIM_SLENDER;
+            let edge = group.iter().filter_map(|idx| infos.get(*idx));
+            let depth = edge.map(|info| min_width(&info.poly)).fold(0.0, f64::max);
+            (shim && depth <= least * 1.02)
+                || group_is_thin(group, infos, ThinRule::Hydraulic(limit))
+        }
         ThinRule::Section {
             hydraulic: limit,
             min_depth,
@@ -195,6 +205,9 @@ pub(crate) fn group_gaps(
             }
             HatchKind::Ring if group.len() == 2 && 2.0 * area <= SMALL_METAL_PAPER * perim => {
                 base_gap.min((2.0 * area / perim / 6.5).max(BESIDE))
+            }
+            HatchKind::Metal if depth > 0.0 && depth <= CLIP_PAPER => {
+                base_gap.min((depth / 2.0).max(BESIDE))
             }
             _ => base_gap.max(BESIDE),
         };
