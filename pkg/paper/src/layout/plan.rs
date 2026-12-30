@@ -32,6 +32,8 @@ const INCH: [(&str, f64, f64); 5] = [
     ("ANSI E", 1117.6, 863.6),
 ];
 
+const AIRY: f64 = 60.0;
+const AIR: [f64; 3] = [1.0, 0.6, 0.3];
 pub(crate) const GAPS: [f64; 2] = [14.0, 5.0];
 const NEAR: f64 = 3.0;
 const OUTER_PAD: f64 = 5.0;
@@ -212,6 +214,43 @@ pub(crate) fn arrange_scored(
     frame: Option<(Paper, Vec<Block>)>,
     margins: Margins,
 ) -> (Sheet, bool, f64) {
+    let Some((paper, blocks)) = frame else {
+        return arranged(cells, (scale, (gap, gap)), None, margins);
+    };
+    let made = arranged(cells, (scale, (gap, gap)), Some((paper, blocks.clone())), margins);
+    if !made.1 {
+        return made;
+    }
+    let fixed = |cell: &&Cell| cell.spare.is_empty() && !matches!(cell.fold, Some(Fold::Along(..)));
+    let span = |pick: &dyn Fn(&Cell) -> (i32, f64, f64), room: f64| {
+        let own: Vec<_> = cells.iter().filter(fixed).map(pick).collect();
+        let (lines, long) = origins(&own, gap);
+        let count = lines.iter().fold(0.0, |sum: f64, _| sum + 1.0);
+        ((room - long - 2.0 * gap) / (count + 1.0)).clamp(0.0, AIRY)
+    };
+    let (_, wide, high) = paper;
+    let across = span(
+        &|cell| (cell.at.1, cell.area.low.x, cell.area.high.x),
+        wide - margins.left - margins.right,
+    );
+    let upward = span(
+        &|cell| (-cell.at.0, cell.area.low.y, cell.area.high.y),
+        high - margins.bottom - margins.top,
+    );
+    let wider = AIR.into_iter().filter(|_| across.max(upward) > 1.0).map(|share| {
+        let gaps = (share.mul_add(across, gap), share.mul_add(upward, gap));
+        arranged(cells, (scale, gaps), Some((paper, blocks.clone())), margins)
+    });
+    let mut wider = wider.filter(|made| made.1);
+    wider.next().unwrap_or(made)
+}
+
+fn arranged(
+    cells: &[Cell],
+    (scale, (gap, row)): (f64, (f64, f64)),
+    frame: Option<(Paper, Vec<Block>)>,
+    margins: Margins,
+) -> (Sheet, bool, f64) {
     let framed = frame.is_some();
     let loose = |cell: &Cell| framed && !cell.spare.is_empty();
     let folds = |cell: &&Cell| matches!(cell.fold, Some(Fold::Along(..))) || loose(cell);
@@ -226,7 +265,7 @@ pub(crate) fn arrange_scored(
         .map(|cell| (-cell.at.0, cell.area.low.y, cell.area.high.y))
         .collect();
     let (columns, width) = origins(&across, gap);
-    let (lines, height) = origins(&upward, gap);
+    let (lines, height) = origins(&upward, row);
     let find = |list: &[(i32, f64)], key: i32| {
         list.iter()
             .find(|(known, _)| *known == key)

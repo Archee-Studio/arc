@@ -298,6 +298,7 @@ pub part bolt(size: BoltSize, length: Length, full: Bool = false, title: Text = 
     table = thread_size(size: size)
     name = "${title} ${size} x ${length / (1 mm)}"
     code = "${size}x${length / (1 mm)}"
+    standard = if full { "ISO 4017" } else { "ISO 4014" }
     material = metal
     pitch = table.pitch
     minor_d = table.minor_d

@@ -160,6 +160,15 @@ impl Stack {
     pub(crate) fn put(
         &mut self,
         place: usize,
+        size: (f64, f64),
+        draw: impl Fn(P2, &mut Vec<Item>),
+    ) {
+        self.asked((place, false), size, draw);
+    }
+
+    pub(crate) fn asked(
+        &mut self,
+        (place, corner): (usize, bool),
         (wide, high): (f64, f64),
         draw: impl Fn(P2, &mut Vec<Item>),
     ) {
@@ -178,7 +187,7 @@ impl Stack {
         });
         let preferred = if place == 4 && self.beside == Beside::AboveBom {
             self.above_bom((wide, high))
-        } else if place == 0 {
+        } else if place == 0 && !corner {
             self.beside_title_cluster((wide, high))
         } else {
             None

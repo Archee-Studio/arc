@@ -246,7 +246,21 @@ impl Pack<'_> {
             for (index, (ats, slot)) in layouts.iter().zip(&mut tried).enumerate() {
                 let (cells, order, front) = slot.get_or_insert_with(|| self.placed(&all, ats));
                 let mut wrong = Vec::new();
-                let (mut sheet, fits, loss) = if let Some(front) = front.as_ref() {
+                let corner = front.as_ref().filter(|front| front.cornered()).map(|front| Front {
+                    corner: true,
+                    ..front.clone()
+                });
+                let asked = corner.as_ref().and_then(|front| {
+                    let mut wrong = Vec::new();
+                    let blocks = front.blocks_with(size, scale, Beside::AboveBom, &mut wrong);
+                    let made = arrange_scored(cells, (scale, gap), Some((size, blocks)), self.margins);
+                    made.1.then_some((wrong, made))
+                });
+                let moved = corner.is_some() && asked.is_none();
+                let (mut sheet, fits, loss) = if let Some((said, made)) = asked {
+                    wrong = said;
+                    made
+                } else if let Some(front) = front.as_ref() {
                     let blocks = front.blocks_with(size, scale, Beside::AboveBom, &mut wrong);
                     let columns = blocks.iter().filter(|b| b.span == Span::Bom).count();
                     let multi_bom = columns > 1;
@@ -279,6 +293,9 @@ impl Pack<'_> {
                 } else {
                     arrange_scored(cells, (scale, gap), None, self.margins)
                 };
+                if moved {
+                    wrong.push("the views leave no room for the table at the top right, so it stands beside the title block; a larger sheet or a smaller scale gives it room".to_owned());
+                }
                 (sheet.text, sheet.arrow) = (self.style.text, self.style.arrow);
                 if fits
                     || index == 0

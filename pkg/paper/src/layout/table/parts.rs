@@ -13,6 +13,7 @@ const COLUMNS: [(&str, &str, f64); 4] = [
     ("QTY", "count", 15.0),
     ("MATERIAL", "material", 45.0),
 ];
+const STANDARD: (&str, &str, f64) = ("STANDARD", "standard", 28.0);
 const SPARE: [&str; 2] = ["code", "note"];
 pub(crate) const TALL_LIST: f64 = 0.68;
 pub(crate) const SHORT_LISTS: [f64; 2] = [0.5, 0.35];
@@ -159,7 +160,7 @@ fn coded(name: &str, code: &str) -> String {
     name.to_owned()
 }
 
-fn columns(given: Option<&Value>) -> Vec<Column> {
+fn columns(given: Option<&Value>, rows: &[Row<'_>]) -> Vec<Column> {
     let Some(Value::List(columns)) = given else {
         let usual = |(head, show, width): &(&str, &str, f64)| Column {
             head: (*head).to_owned(),
@@ -167,7 +168,12 @@ fn columns(given: Option<&Value>) -> Vec<Column> {
             width: Some(*width),
             anchor: Anchor::Middle,
         };
-        return COLUMNS.iter().map(usual).collect();
+        let bought = rows.iter().any(|row| row.show(STANDARD.1, 0).is_some());
+        let mut all: Vec<Column> = COLUMNS.iter().map(usual).collect();
+        if bought {
+            all.insert(2, usual(&STANDARD));
+        }
+        return all;
     };
     let own = |column: &Value| {
         let text = |name| column.field(name).and_then(Value::text);
@@ -239,7 +245,7 @@ impl Front<'_> {
             return Vec::new();
         }
         let given = custom.and_then(|value| value.field("columns"));
-        let mut columns = columns(given);
+        let mut columns = columns(given, &self.rows);
         if given.is_none() {
             let wide: f64 = columns.iter().filter_map(|column| column.width).sum();
             let spare = (flush - wide).max(0.0);

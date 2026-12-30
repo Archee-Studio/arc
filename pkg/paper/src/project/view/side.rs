@@ -27,6 +27,7 @@ const PLACES: [&str; 5] = [
     "beside title",
 ];
 const LEADING: f64 = 2.0;
+const EVEN: [f64; 5] = [0.9, 0.8, 0.7, 0.6, 0.55];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Span {
@@ -42,7 +43,7 @@ pub(crate) enum Beside {
     Along(f64),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Block {
     pub(crate) area: Box2,
     pub(crate) items: Vec<Item>,
@@ -57,10 +58,11 @@ pub(crate) struct Front<'d> {
     pub(crate) many: bool,
     pub(crate) tall: f64,
     pub(crate) heap: bool,
+    pub(crate) corner: bool,
 }
 
 struct Text {
-    lines: Vec<String>,
+    lines: Vec<(f64, String)>,
     title: Option<String>,
     under: bool,
     width: f64,
@@ -77,10 +79,11 @@ impl Text {
     fn draw(&self, low: P2, items: &mut Vec<Item>) {
         let step = self.height * LEADING;
         let mut y = low.y + self.size().1 - step;
-        let head = self.title.iter().map(|title| (title, self.height * 1.2));
-        for (line, height) in head.chain(self.lines.iter().map(|line| (line, self.height))) {
+        let head = self.title.iter().map(|title| (0.0, title, self.height * 1.2));
+        let rest = self.lines.iter().map(|(set, line)| (*set, line, self.height));
+        for (set, line, height) in head.chain(rest) {
             items.push(Item::Words(Words {
-                at: P2::new(low.x, y),
+                at: P2::new(low.x + set, y),
                 text: line.clone(),
                 height,
                 turn: 0.0,
@@ -116,6 +119,20 @@ pub(crate) fn place(value: &Value, fallback: usize, wrong: &mut Vec<String>) -> 
         })
 }
 
+fn even(text: &str, height: f64, width: f64) -> Vec<String> {
+    let usual = wrap(text, height, width);
+    let alone = |lines: &[String]| {
+        let last = lines.last().filter(|_| lines.len() > 1);
+        last.is_some_and(|last| !last.contains(' '))
+    };
+    if !alone(&usual) {
+        return usual;
+    }
+    let tries = EVEN.map(|share| wrap(text, height, share * width));
+    let mut tries = tries.into_iter().filter(|own| own.len() == usual.len() && !alone(own));
+    tries.next().unwrap_or(usual)
+}
+
 fn notes(value: &Value, room: f64, head: Option<String>, wrong: &mut Vec<String>) -> Text {
     let lines = value.field("lines").unwrap_or(value);
     let texts: Vec<&str> = match lines {
@@ -132,17 +149,26 @@ fn notes(value: &Value, room: f64, head: Option<String>, wrong: &mut Vec<String>
     let under = head.is_some();
     let many = texts.len() > 1;
     let lines = texts.iter().enumerate().flat_map(|(index, text)| {
-        let text = if many {
-            format!("{}. {text}", index + 1)
+        let lead = if many {
+            format!("{}. ", index + 1)
         } else {
-            (*text).to_owned()
+            String::new()
         };
-        wrap(&text, height, width)
+        let set = wide(&lead, height);
+        let rows = even(text, height, width - set).into_iter().enumerate();
+        rows.map(move |(row, line)| {
+            if row == 0 {
+                (0.0, format!("{lead}{line}"))
+            } else {
+                (set, line)
+            }
+        })
+        .collect::<Vec<_>>()
     });
-    let lines: Vec<String> = lines.collect();
+    let lines: Vec<(f64, String)> = lines.collect();
     let width = lines
         .iter()
-        .map(|line| wide(line, height))
+        .map(|(set, line)| set + wide(line, height))
         .fold(0.0, f64::max);
     Text {
         lines,
@@ -270,6 +296,16 @@ fn numeric_finish(text: &str) -> bool {
 }
 
 impl Front<'_> {
+    pub(crate) fn cornered(&self) -> bool {
+        let top = |value: &Value| value.field("place").and_then(Value::text) == PLACES.first().copied();
+        !self.rows.is_empty()
+            && match self.hint("tables") {
+                Some(Value::List(tables)) => tables.iter().any(top),
+                Some(one) => top(one),
+                None => false,
+            }
+    }
+
     pub(crate) fn hint(&self, name: &str) -> Option<&Value> {
         crate::layout::rules::wrap::sheet_hint(self.root, name)
     }
@@ -476,7 +512,8 @@ impl Front<'_> {
             } else {
                 Weight::Every
             });
-            stack.put(spot, laid.size(), |at, items| laid.draw(at, items));
+            let corner = self.corner && value.field("place").is_some();
+            stack.asked((spot, corner), laid.size(), |at, items| laid.draw(at, items));
         }
         stack.settle();
         if let Some(block) = zone_block {

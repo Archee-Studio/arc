@@ -104,6 +104,7 @@ pub part lip_seal(d: Length, outside: Length, width: Length, title: Text = "Shaf
     about = "a rotary shaft seal: a U open to the oil, one leg pressed into the cover, the other a slim lip that leans to the oil and rests on the shaft, with a spring in its groove, DIN 3760 form A"
     name = title
     code = number
+    standard = "DIN 3760"
     material = metal
     density = 1200 kg/m^3
     let low = d / 2

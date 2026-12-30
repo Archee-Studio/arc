@@ -1,0 +1,56 @@
+use std.mcad.fasteners.bolt.{bolt}
+use std.mcad.fasteners.washer.{spring_washer}
+use std.mcad.shape.{block, cylinder, tube}
+
+use std.paper.sheet.{Cad, Table}
+
+/// Half of a split box with the bore of its shaft.
+pub part Half(over: Bool) {
+    body = block(length: 200 mm, width: 120 mm, height: 60 mm)
+    bore = cut(cylinder(view: "front", d: 40 mm, length: 120 mm))
+    join bore in body {
+        left = 100 mm
+        front = 0 mm
+        bottom = if over { 0 mm } else { 60 mm }
+    }
+}
+
+/// Round bar.
+pub part Shaft() {
+    body = cylinder(view: "front", d: 40 mm, length: 160 mm)
+}
+
+/// Ring on the end of the shaft.
+pub part Ring() {
+    body = tube(d: 60 mm, bore: 40 mm, length: 10 mm)
+}
+
+/// Split box on a shaft, with a bolt and its washer on the lid.
+pub part Machine() {
+    cad = Cad { sheet: "A2", scale: 1, views: ["front", "section_top"], notes: ["Fill the box with oil up to the middle of the lowest ball before the first start of the machine and look at it again after two hours", "Paint the outside"], tables: [Table { place: "top right", widths: [40, 20] mm, rows: [["Power, kW", 5.5]] }] }
+    base = Half(over: false)
+    lid = Half(over: true)
+    join lid.body on base.body.top {
+        centred = true
+    }
+    shaft = Shaft()
+    join shaft.body in base.body {
+        left = 100 mm
+        front = -20 mm
+        bottom = 60 mm
+    }
+    near = Ring()
+    far = Ring()
+    join near in shaft.body.start {
+        lift = 0 mm
+    }
+    join far in shaft.body.end {
+        lift = -10 mm
+    }
+    washer = spring_washer(size: .M16)
+    join washer on lid.body.top {
+        centred = true
+    }
+    screw = bolt(size: .M16, length: 40 mm)
+    join screw on washer.ring.end
+}

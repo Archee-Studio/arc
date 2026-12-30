@@ -219,6 +219,7 @@ pub part nut(size: NutSize, metal: Text = "") {
     table = thread_size(size: nut_bolt_size(size))
     name = "Nut ${size}"
     code = "${size}"
+    standard = "ISO 4032"
     material = metal
     cad = Cad { whole: true }
     body = extrude(outline: hex(table.across), length: table.nut, cad: Cad { hex: table.across, hex_both: true })

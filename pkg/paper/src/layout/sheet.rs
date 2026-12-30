@@ -378,6 +378,7 @@ fn lay(
             > 1,
         tall: TALL_LIST,
         heap: false,
+        corner: false,
     };
     let mut wrong = Vec::new();
     let tongue = Tongue::read(&design.root, &mut wrong);
