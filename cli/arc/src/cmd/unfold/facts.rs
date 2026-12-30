@@ -31,8 +31,18 @@ pub(super) struct Sheet<'a> {
     pub change: Option<&'a Change>,
 }
 
+pub(super) const SAME_STD: &str = concat!(
+    "Both versions are built with the standard parts of Arc ",
+    env!("CARGO_PKG_VERSION"),
+    ", so a change of the standard parts since then does not show."
+);
+
 impl Sheet<'_> {
     fn json(&self, title: String, path: String, text: &str, fields: Vec<(&'static str, Json)>) -> Json {
+        let text = match self.change.filter(|_| self.at == 0) {
+            Some(_) => format!("{SAME_STD}\n{text}"),
+            None => text.to_owned(),
+        };
         Json::Object(vec![
             ("id", Json::text(format!("{:02}", self.at + 1))),
             ("title", Json::text(title)),

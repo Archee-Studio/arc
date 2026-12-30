@@ -20,7 +20,7 @@ use crate::render::{CliOutput, OutputFormat, json_escape};
 use crate::saved::Saved;
 
 use changed::{Side, What};
-use facts::{Book, Sheet};
+use facts::{Book, SAME_STD, Sheet};
 use json::Json;
 use kinds::Kinds;
 use reads::Reads;
@@ -199,7 +199,7 @@ pub fn cmd_unfold(
         )));
     }
     Ok(CliOutput::ok(match since {
-        Some(since) if count == 0 => format!("{file}: nothing differs from {since}\n"),
+        Some(since) if count == 0 => format!("{file}: nothing differs from {since}\n{SAME_STD}\n"),
         Some(since) => format!("{file}: {count} pages of what differs from {since} in {folder}\n"),
         None => format!("{file}: {count} pages in {folder}\n"),
     }))

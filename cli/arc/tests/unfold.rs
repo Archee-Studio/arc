@@ -112,6 +112,22 @@ fn a_page_says_of_each_rule_whether_it_holds_fails_or_waits() {
 }
 
 #[test]
+fn a_page_tells_the_rules_of_a_header() {
+    let source = r#"use std.mcad.shape.{cylinder}
+
+pub part Pin(d: Length) require d > 20 mm, "the pin is thin" {
+    body = cylinder(d: d, length: 30 mm)
+}
+
+pub part Unit() {
+    pin = Pin(d: 40 mm)
+}
+"#;
+    let book = book(&of("unit.arcl", source));
+    assert!(book.contains("holds: d > 20 mm (d = 40 mm), or else \\\"the pin is thin\\\""), "{book}");
+}
+
+#[test]
 fn what_differs_from_an_older_file_is_one_page_each() {
     let old = LIDDED
         .replace("d: 60 mm, length: 20 mm", "d: 50 mm, length: 20 mm")
@@ -127,6 +143,7 @@ fn what_differs_from_an_older_file_is_one_page_each() {
     let changed = book(&fs);
     assert!(changed.starts_with("{\"file\":\"now.arcl\",\"order\":\"changed\",\"since\":\"old.arcl\""), "{changed}");
     assert_eq!(changed.matches("\"picture\":").count(), 4, "{changed}");
+    assert_eq!(changed.matches("Both versions are built with the standard parts of Arc").count(), 1, "{changed}");
     assert!(changed.contains("Changed: Wheel") && changed.contains("body.d: was 50 mm, now 60 mm"), "{changed}");
     assert!(changed.contains("Added: Nut M10") && changed.contains("Gone: Wheel"), "{changed}");
     assert!(changed.contains("Moved: Bolt M10 x 100") && changed.contains("moved by (-5, 0, 0) mm"), "{changed}");
