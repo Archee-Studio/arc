@@ -39,6 +39,7 @@ pub(crate) use crate::layout::marks::{
 pub(crate) use crate::project::part::own::settled;
 use crate::project::part::thread;
 pub(crate) use crate::project::part::thread::Thread;
+use crate::layout::rules::steer;
 pub(crate) use crate::layout::rules::standard::{Look, Margins, commas, ruled};
 pub(crate) use crate::layout::rules::tongue::Tongue;
 use crate::layout::signs::{Mark, read};
@@ -277,7 +278,8 @@ fn lay(
         if only.is_none() {
             let axles = axle::axles(bodies);
             let tails = mate::tails(&design.root, bodies, &axles, &written);
-            let ends: Vec<_> = tails.iter().map(|tail| (tail.from, tail.to)).collect();
+            let ends = tails.iter().map(|tail| (tail.from, tail.to));
+            let ends: Vec<_> = steer::asked(&design.root, ends.collect());
             let found = mount::sizes(bodies, &axles, tails, (reach, &sizes), &written);
             let found = deal::needed(found, &mut sizes, &ends, (&reach, axle::sticks(bodies, &reach)));
             sizes.extend(found);
