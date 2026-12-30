@@ -7,6 +7,7 @@ use crate::project::view::section::Loop;
 
 const FINE: u32 = 240;
 const FACETS: u32 = 96;
+const BEND: u32 = 12;
 
 fn part(path: &Path2, from: f64, to: f64) -> Path2 {
     let at = |index: u32| path.at((to - from).mul_add(f64::from(index) / f64::from(FACETS), from));
@@ -25,6 +26,27 @@ fn part(path: &Path2, from: f64, to: f64) -> Path2 {
         },
         _ => Path2::Poly((0..=FACETS).map(at).collect()),
     }
+}
+
+pub(crate) fn flowing(corners: &[P2]) -> Vec<P2> {
+    let count = corners.len();
+    if count == 0 {
+        return Vec::new();
+    }
+    let at = |index: usize| corners.get(index % count).copied().unwrap_or_default();
+    let bend = |index: usize| {
+        let [a, b, c, d] = [0, 1, 2, 3].map(|step| at(index + step));
+        (0..BEND).map(move |step| {
+            let t = f64::from(step) / f64::from(BEND);
+            let mix = |a: f64, b: f64, c: f64, d: f64| {
+                let cubic = (3.0f64.mul_add(b - c, d) - a) * t;
+                let square = 4.0f64.mul_add(c, 2.0f64.mul_add(a, -5.0 * b)) - d;
+                0.5f64.mul_add(((cubic + square) * t + c - a) * t, b)
+            };
+            P2::new(mix(a.x, b.x, c.x, d.x), mix(a.y, b.y, c.y, d.y))
+        })
+    };
+    (0..count).flat_map(bend).collect()
 }
 
 pub(crate) fn clipped(path: &Path2, held: &dyn Fn(P2) -> bool) -> Vec<Path2> {

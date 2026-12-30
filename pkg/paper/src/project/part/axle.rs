@@ -6,6 +6,7 @@ pub(crate) use crate::project::view::sight::Plane;
 
 const SLIM: f64 = 0.1;
 const NEAR: f64 = 0.5;
+const ROOM: f64 = 1.35;
 const MOST: usize = 4;
 const LONG: f64 = 1.5;
 const COVERS: f64 = 0.9;
@@ -215,7 +216,7 @@ pub(crate) fn laid(views: &[View], bodies: &[Body], axles: &[Axle], lost: &[usiz
         let (Some(view), Some(reach)) = (host, around(axle, bodies, lost)) else {
             continue;
         };
-        out.push(Spot::boxed(reach, &view.name));
+        out.push(Spot::boxed(reach, &view.name, &view.camera, ROOM));
         if out.len() == MOST {
             break;
         }

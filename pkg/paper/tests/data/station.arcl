@@ -47,7 +47,7 @@ pub part Plug() {
 
 /// Water tank with its stick and its drain plug.
 pub part Station() {
-    cad = Cad { sheet: "A3", scale: 1, views: ["front", "left"], medium: [Medium { kind: "water", high: 70 mm, low: 58 mm }], open: [Open { of: "tank", view: "front" }] }
+    cad = Cad { sheet: "A3", scale: 1, views: ["front", "left"], medium: [Medium { kind: "water", high: 70 mm, low: 58 mm }], open: [Open { of: "tank", view: "front", outline: [[-160, -70], [30, -70], [40, 0], [20, 70], [-160, 70]] mm }] }
     tank = Tank()
     stick = Stick()
     plug = Plug()
