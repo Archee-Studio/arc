@@ -1,6 +1,7 @@
 pub(crate) mod clash;
 mod layout;
 mod beside;
+mod edge;
 mod open;
 mod square;
 mod stroke;
@@ -241,5 +242,6 @@ pub(crate) fn faults(sheet: &Sheet) -> Vec<Told> {
     let soup = stroke::Soup::of(sheet);
     open::open(sheet, &soup, &mut out);
     beside::beside(sheet, &soup, &mut out);
+    edge::edges(sheet, &soup, &mut out);
     out
 }
