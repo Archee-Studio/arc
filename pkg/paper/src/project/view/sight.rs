@@ -14,7 +14,7 @@ use super::keep::{bare, halves, seated};
 use super::share::{share, share_lpt};
 use super::teeth::Teeth;
 
-use self::line::{Kind, Line, curves, straight};
+use self::line::{Kind, Line, curves, melted, straight};
 use self::middle::middle;
 use self::ring::{
     LOOSE, NEAR as RING_NEAR, PEEKS, RING, hoop_near, ring_near, smooth_near,
@@ -87,6 +87,7 @@ struct Eye<'a> {
     bores: bool,
     cast: bool,
     leaning: Vec<Box3>,
+    toes: Vec<Box3>,
     teeth: &'a Teeth<'a>,
 }
 
@@ -98,6 +99,12 @@ fn leaning(body: &Body) -> Vec<Box3> {
     let drafted = |leaf: &&Leaf| leaf.trims.iter().any(|trim| trim.kind == FeatureKind::Draft);
     let solid = body.leaves.iter().filter(|leaf| !leaf.cut);
     solid.filter(drafted).map(|leaf| leaf.bounds).collect()
+}
+
+fn toes(body: &Body, toward: V3) -> Vec<Box3> {
+    let heels = body.leaves.iter().filter(|leaf| melted(leaf));
+    let above = heels.filter(|leaf| leaf.pose.x.cross(leaf.pose.y).dot(toward).abs() > 0.5);
+    above.map(|leaf| leaf.bounds).collect()
 }
 
 impl Eye<'_> {
@@ -138,6 +145,9 @@ impl Eye<'_> {
                 (true, false) if self.hidden => State::Hidden,
                 _ => State::Nothing,
             };
+        }
+        if !outline && self.toes.iter().any(|toe| toe.holds(p, RING_NEAR)) {
+            return State::Nothing;
         }
         let traced = matches!(curve, Curve::Trace(_));
         let bend = match (fine, traced) {
@@ -308,6 +318,7 @@ fn draw(
         hidden: scene.hidden,
         bores: scene.bores,
         leaning: leaning(body),
+        toes: toes(body, scene.camera.toward),
         cast: body.leaves.iter().any(|leaf| leaf.fill || !leaf.trims.is_empty()),
         teeth,
     };

@@ -6,6 +6,8 @@ pub(crate) use crate::ink::flat::{P2, Path2};
 use crate::project::view::sight::Plane;
 use crate::project::view::sight::ring::NEAR;
 
+const STEP: f64 = 0.05;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
     Plain,
@@ -50,7 +52,7 @@ pub(crate) fn curves(
 ) -> (Vec<Line>, usize) {
     let mut out = Vec::new();
     let mut side_count = 0;
-    if let Some(leaf) = body.leaves.get(index) {
+    if let Some(leaf) = body.leaves.get(index).filter(|leaf| !melted(leaf)) {
         let shells = body_shells.get(index).map_or(&[][..], Vec::as_slice);
         out.extend(sides(leaf, toward));
         let (own, spared): (Vec<_>, Vec<_>) =
@@ -74,7 +76,7 @@ pub(crate) fn curves(
         let kept =
             |other: &Leaf| only.is_none_or(|plane| reaches(plane, (&leaf.bounds, &other.bounds)));
         for (other_idx, other) in body.leaves.iter().enumerate().skip(index + 1) {
-            if !kept(other) {
+            if melted(other) || !kept(other) {
                 continue;
             }
             out.extend(seams(leaf, other).into_iter().map(edge));
@@ -88,6 +90,15 @@ pub(crate) fn curves(
                 out.extend(both.map(edge));
             }
         }
+    }
+    let stubs = stubs(body, toward);
+    if !stubs.is_empty() {
+        let mut rest = out.split_off(side_count);
+        let stays = |line: &Line| line.outline || !stubs.iter().any(|stub| stub.holds(line));
+        out.retain(stays);
+        rest.retain(stays);
+        side_count = out.len();
+        out.append(&mut rest);
     }
     let ends: Vec<(&Leaf, &Leaf)> = body
         .leaves
@@ -110,9 +121,60 @@ pub(crate) fn curves(
 fn fades(line: &Line, leaf: &Leaf, shell: &Leaf) -> bool {
     let spots = [0.02, 0.35, 0.65, 0.98].map(|t| line.curve.at(t));
     let high = |p: V3| (p - leaf.pose.at).dot(leaf.pose.x);
-    spots.iter().all(|p| {
-        leaf.bounds.holds(*p, NEAR) && (*p - shell.pose.at).dot(shell.pose.x).abs() < NEAR
-    }) && spots.iter().any(|p| high(*p) > NEAR)
+    spots
+        .iter()
+        .all(|p| leaf.bounds.holds(*p, NEAR) && (*p - shell.pose.at).dot(shell.pose.x).abs() < NEAR)
+        && spots.iter().any(|p| high(*p) > NEAR)
+}
+
+struct Stub {
+    area: Box3,
+    at: V3,
+    way: V3,
+}
+
+impl Stub {
+    fn holds(&self, line: &Line) -> bool {
+        [0.02, 0.5, 0.98].iter().all(|t| {
+            let p = line.curve.at(*t);
+            (p - self.at).dot(self.way).abs() < NEAR && self.area.holds(p, NEAR)
+        })
+    }
+}
+
+fn stubs(body: &Body, toward: V3) -> Vec<Stub> {
+    let coves = body
+        .leaves
+        .iter()
+        .filter(|leaf| leaf.fill && leaf.kind == FeatureKind::Round);
+    let ends = coves.flat_map(|leaf| {
+        let Shape::Extrude { length, .. } = leaf.shape else {
+            return Vec::new();
+        };
+        let (along, out, up) = (leaf.pose.x, leaf.pose.y, leaf.pose.x.cross(leaf.pose.y));
+        if along.dot(toward).abs() > NEAR {
+            return Vec::new();
+        }
+        let faces = out.dot(toward).abs() > up.dot(toward).abs();
+        let (off, on) = if faces { (out, up) } else { (up, out) };
+        [
+            (leaf.pose.at, -along),
+            (leaf.pose.at + along * length, along),
+        ]
+        .into_iter()
+        .filter(|(at, way)| body.contains(*at + *way * STEP - off * STEP + on * (8.0 * STEP)))
+        .map(|(at, way)| Stub {
+            area: leaf.bounds,
+            at,
+            way,
+        })
+        .collect()
+    });
+    ends.collect()
+}
+
+pub(crate) fn melted(leaf: &Leaf) -> bool {
+    leaf.fill && leaf.kind == FeatureKind::Blend
 }
 
 fn dying(leaf: &Leaf, shell: &Leaf) -> bool {
@@ -141,7 +203,11 @@ fn runout(leaf: &Leaf, shell: &Leaf, toward: V3) -> Vec<Line> {
     };
     let (r, rise) = (round.radius, (up - out * up.dot(out)).unit());
     let way = rise.cross(out);
-    let way = if way.dot(*last - *low) < 0.0 { -way } else { way };
+    let way = if way.dot(*last - *low) < 0.0 {
+        -way
+    } else {
+        way
+    };
     let foot = *last - rise * (high(*last) / rise.dot(up));
     let start = foot - way * r;
     let arc = Curve::Arc {
@@ -167,7 +233,10 @@ fn sides(leaf: &Leaf, toward: V3) -> Vec<Line> {
     if leaf.path.is_empty() {
         return out;
     }
-    let round = leaf.silhouettes(toward).into_iter().chain(leaf.profile(toward));
+    let round = leaf
+        .silhouettes(toward)
+        .into_iter()
+        .chain(leaf.profile(toward));
     out.extend(round.map(|curve| Line {
         curve,
         outline: true,
