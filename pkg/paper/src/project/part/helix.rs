@@ -20,6 +20,7 @@ const FLAT: f64 = 1e-9;
 const MOST: f64 = 1.4;
 const STUB_SHARE: f64 = 0.12;
 const PAIR: f64 = 0.35;
+const WORM_PAIR: f64 = 0.5;
 
 fn span_len(path: &Path2) -> f64 {
     let a = path.at(0.0);
@@ -282,7 +283,7 @@ impl Sight<'_> {
                 let tan_a = slant.turn.tan();
                 let limit = slant.r;
                 let dx = limit * tan_a;
-                for step in [-1.0_f64, 0.0, 1.0] {
+                for step in [-WORM_PAIR, WORM_PAIR] {
                     let cx = step.mul_add(pitch, middle);
                     let (x0, x1) = (cx + dx, cx - dx);
                     let mut t0 = 0.0_f64;
