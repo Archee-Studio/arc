@@ -22,6 +22,7 @@ const CLOSE: f64 = 4e-5;
 const SPECK: f64 = 0.04;
 const PEEK: f64 = 0.01;
 const SKIN: f64 = 1e-5;
+const SIDE: f64 = 2e-3;
 const BEND: f64 = 0.04;
 const SHALLOW: f64 = 5e-3;
 const BEHIND: f64 = 0.6;
@@ -572,7 +573,7 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
                 let at = path.at(0.5);
                 let side = path.at(0.49).way(path.at(0.51)).left();
                 let solid = |sign: f64| {
-                    let p = at.along(side, sign * SKIN);
+                    let p = at.along(side, sign * SIDE);
                     let world = right * p.x + up * p.y + toward * (toward.dot(plane.at) - SKIN);
                     body.contains(world)
                 };
