@@ -1,14 +1,11 @@
-use std::collections::BTreeMap;
-
 use crate::ink::flat::{Ink, P2, Path2};
 use crate::ink::paper::Sheet;
 use crate::layout::check::Told;
 use crate::layout::check::clash::Page;
-use crate::layout::check::stroke::{Soup, named, points};
+use crate::layout::check::stroke::{Found, Soup, points};
 
 const REACH: f64 = 0.8;
 const LEAST: f64 = 0.5;
-const SHOWN: usize = 3;
 
 const HIDDEN: f64 = 1.5;
 
@@ -54,7 +51,7 @@ fn through(soup: &Soup, id: usize, path: &Path2) -> bool {
 
 pub(crate) fn open(sheet: &Sheet, soup: &Soup, out: &mut Vec<Told>) {
     let page = Page::of(&sheet.items);
-    let mut found: BTreeMap<String, (usize, Vec<P2>)> = BTreeMap::new();
+    let mut found = Found::default();
     for (id, pen) in soup.pens.iter().enumerate() {
         if pen.ink != Ink::Outline || pen.solid || pen.path.closed() {
             continue;
@@ -74,33 +71,16 @@ pub(crate) fn open(sheet: &Sheet, soup: &Soup, out: &mut Vec<Told>) {
         };
         for end in [*first, *last] {
             if free(soup, &page, id, end) {
-                let name = named(sheet, end);
-                let slot = found.entry(name).or_insert((0, Vec::new()));
-                slot.0 += 1;
-                if slot.1.len() < SHOWN {
-                    slot.1.push(end);
-                }
+                found.add(sheet, end);
             }
         }
     }
-    for (name, (count, at)) in found {
-        let spots: Vec<String> = at
-            .iter()
-            .map(|p| format!("{:.0}, {:.0}", p.x, p.y))
-            .collect();
-        let what = if count == 1 {
-            "an outline stroke ends in the open".to_owned()
-        } else {
-            format!("{count} outline strokes end in the open")
-        };
-        out.push(Told::fault(
-            &name,
-            format!(
-                "{name}: {what}, near {} mm on the sheet; close it on the outline it should meet or remove it",
-                spots.join("; ")
-            ),
-        ));
-    }
+    found.tell(
+        out,
+        "an outline stroke ends in the open",
+        "outline strokes end in the open",
+        "close it on the outline it should meet or remove it",
+    );
 }
 
 #[cfg(test)]

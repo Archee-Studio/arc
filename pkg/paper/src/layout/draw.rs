@@ -136,6 +136,7 @@ pub(crate) fn drawn(
     crate::layout::marks::opened(&mut items, &mut parts);
     let area = areas(&items);
     Cell {
+        name: view.name.clone(),
         at: view.cell,
         fold: view.fold,
         area,

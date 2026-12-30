@@ -45,6 +45,7 @@ impl Pack<'_> {
         let at = if taken { (0, last + 1) } else { ghost.cell };
         let items = Vec::new();
         cells.push(Cell {
+            name: String::new(),
             at,
             fold: None,
             area,
@@ -88,6 +89,7 @@ impl Pack<'_> {
             .map(|view| {
                 let area = bounds(&self.frame(view, scale).strokes(&view.strokes)).unwrap_or(empty);
                 Cell {
+                    name: view.name.clone(),
                     at: view.cell,
                     fold: view.fold,
                     area,

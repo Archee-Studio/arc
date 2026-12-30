@@ -1,16 +1,16 @@
 use std::collections::BTreeMap;
 
-use crate::ink::flat::{Ink, P2, near};
+use crate::ink::flat::{Ink, P2, Path2, near};
 use crate::ink::paper::Sheet;
 use crate::layout::check::Told;
-use crate::layout::check::stroke::{Soup, named};
+use crate::layout::check::stroke::{Found, Soup};
 
 const CLOSE: f64 = 0.7;
 const APART: f64 = 0.03;
 const LONG: f64 = 3.0;
 const TURN: f64 = 0.07;
 const STEP: f64 = 0.5;
-const SHOWN: usize = 3;
+const AXIS: f64 = 0.3;
 
 fn unit(a: P2, b: P2) -> P2 {
     a.way(b)
@@ -19,6 +19,29 @@ fn unit(a: P2, b: P2) -> P2 {
 fn parallel(a: P2, b: P2, c: P2, d: P2) -> bool {
     let (u, v) = (unit(a, b), unit(c, d));
     u.x.mul_add(v.y, -(u.y * v.x)).abs() < TURN
+}
+
+fn center(path: &Path2) -> Option<(P2, Option<P2>)> {
+    match path {
+        Path2::Arc { center, .. } => Some((*center, None)),
+        Path2::Ellipse { center, major, .. } => Some((*center, Some(*major))),
+        _ => None,
+    }
+}
+
+fn round(soup: &Soup, first: usize, second: usize) -> bool {
+    let (Some(a), Some(b)) = (soup.pens.get(first), soup.pens.get(second)) else {
+        return false;
+    };
+    let (Some((c, m)), Some((d, n))) = (center(&a.path), center(&b.path)) else {
+        return false;
+    };
+    let same = match (m, n) {
+        (Some(m), Some(n)) => parallel(P2::new(0.0, 0.0), m, P2::new(0.0, 0.0), n),
+        (None, None) => true,
+        _ => false,
+    };
+    same && c.to(d) < AXIS
 }
 
 pub(crate) fn beside(sheet: &Sheet, soup: &Soup, out: &mut Vec<Told>) {
@@ -57,34 +80,18 @@ pub(crate) fn beside(sheet: &Sheet, soup: &Soup, out: &mut Vec<Told>) {
             }
         }
     }
-    let mut found: BTreeMap<String, (usize, Vec<P2>)> = BTreeMap::new();
-    for (_, (length, at)) in runs {
-        if length > LONG {
-            let slot = found.entry(named(sheet, at)).or_default();
-            slot.0 += 1;
-            if slot.1.len() < SHOWN {
-                slot.1.push(at);
-            }
+    let mut found = Found::default();
+    for ((first, second), (length, at)) in runs {
+        if length > LONG && !round(soup, first, second) {
+            found.add(sheet, at);
         }
     }
-    for (name, (count, at)) in found {
-        let spots: Vec<String> = at
-            .iter()
-            .map(|p| format!("{:.0}, {:.0}", p.x, p.y))
-            .collect();
-        let what = if count == 1 {
-            "two outline strokes run beside each other".to_owned()
-        } else {
-            format!("{count} pairs of outline strokes run beside each other")
-        };
-        out.push(Told::fault(
-            &name,
-            format!(
-                "{name}: {what} closer than {CLOSE} mm, near {} mm on the sheet; draw one stroke",
-                spots.join("; ")
-            ),
-        ));
-    }
+    found.tell(
+        out,
+        "two outline strokes run beside each other closer than 0.7 mm",
+        "pairs of outline strokes run beside each other closer than 0.7 mm",
+        "draw one stroke",
+    );
 }
 
 #[cfg(test)]
@@ -139,6 +146,48 @@ mod tests {
                 line((38.0, 0.5), (60.0, 0.5))
             ]),
             0
+        );
+    }
+
+    fn ring(at: (f64, f64), radius: f64) -> Item {
+        Item::Stroke(Stroke {
+            ink: Ink::Outline,
+            path: Path2::Arc {
+                center: P2::new(at.0, at.1),
+                radius,
+                from: 0.0,
+                sweep: std::f64::consts::TAU,
+            },
+        })
+    }
+
+    #[test]
+    fn rings_about_one_axis_are_no_fault() {
+        assert_eq!(
+            told(vec![ring((50.0, 50.0), 10.0), ring((50.0, 50.0), 10.5)]),
+            0
+        );
+    }
+
+    #[test]
+    fn rings_about_two_axes_close_together_are_a_fault() {
+        assert_eq!(
+            told(vec![ring((50.0, 50.0), 10.0), ring((50.4, 50.0), 10.0)]),
+            1
+        );
+    }
+
+    #[test]
+    fn the_note_names_the_view() {
+        let mut sheet = Sheet::blank(1.0);
+        sheet.items = vec![line((0.0, 0.0), (40.0, 0.0)), line((0.0, 0.5), (40.0, 0.5))];
+        sheet.views = vec![("front".to_owned(), [-5.0, -5.0, 50.0, 20.0])];
+        let mut out = Vec::new();
+        beside(&sheet, &Soup::of(&sheet), &mut out);
+        assert!(
+            out[0]
+                .say()
+                .is_some_and(|say| say.contains("in view front"))
         );
     }
 }

@@ -313,6 +313,8 @@ pub struct Sheet {
     pub(crate) source: Option<String>,
     pub(crate) look: Look,
     pub(crate) parts: Vec<Drawing>,
+    #[serde(skip)]
+    pub(crate) views: Vec<(String, [f64; 4])>,
 }
 
 impl Sheet {
@@ -332,6 +334,7 @@ impl Sheet {
             source: None,
             look: Look::usual(),
             parts: Vec::new(),
+            views: Vec::new(),
         }
     }
 }

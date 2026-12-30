@@ -45,6 +45,7 @@ pub(crate) use crate::layout::plan::space::space_rows;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Cell {
+    pub(crate) name: String,
     pub(crate) at: (i32, i32),
     pub(crate) fold: Option<Fold>,
     pub(crate) area: Box2,
@@ -322,10 +323,20 @@ pub(crate) fn arrange_scored(
     let mut items = Vec::new();
     let mut shades = Vec::new();
     let mut parts = Vec::new();
+    let mut views = Vec::new();
     for ((cell, by), slot) in cells.iter().zip(places).zip(floats) {
         let placed = slot.and_then(|(index, at)| Some((cell.spare.get(index)?, at)));
         let (cell, by) = placed.unwrap_or_else(|| (cell, start.shift(by.x, by.y)));
         parts.extend(drawings(cell, by));
+        views.push((
+            cell.name.clone(),
+            [
+                cell.area.low.x + by.x,
+                cell.area.low.y + by.y,
+                cell.area.high.x + by.x,
+                cell.area.high.y + by.y,
+            ],
+        ));
         items.extend(cell.items.iter().map(|item| turned(item, 0.0, by)));
         shades.extend_from_slice(&cell.shades);
     }
@@ -346,6 +357,7 @@ pub(crate) fn arrange_scored(
         source: None,
         look,
         parts,
+        views,
     };
     (sheet, fits, loss)
 }

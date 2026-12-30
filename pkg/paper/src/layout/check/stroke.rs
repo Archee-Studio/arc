@@ -1,10 +1,12 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::ink::flat::{Ink, P2, Path2, near, sampled};
 use crate::ink::paper::{Item, Sheet};
+use crate::layout::check::Told;
 
 const CELL: f64 = 3.0;
 const STEP: f64 = 0.8;
+const SHOWN: usize = 3;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Seg {
@@ -155,4 +157,59 @@ pub(crate) fn named(sheet: &Sheet, at: P2) -> String {
         }
     }
     best.1.rsplit('.').next().unwrap_or("").to_owned()
+}
+
+pub(crate) fn viewed(sheet: &Sheet, at: P2) -> String {
+    let mut best: Option<(f64, &str)> = None;
+    for (name, [x0, y0, x1, y1]) in &sheet.views {
+        if at.x < x0 - 1.0 || at.x > x1 + 1.0 || at.y < y0 - 1.0 || at.y > y1 + 1.0 {
+            continue;
+        }
+        let size = (x1 - x0) * (y1 - y0);
+        if best.is_none_or(|(known, _)| size < known) {
+            best = Some((size, name));
+        }
+    }
+    best.map(|(_, name)| name.to_owned()).unwrap_or_default()
+}
+
+#[derive(Default)]
+pub(crate) struct Found(BTreeMap<(String, String), (usize, Vec<P2>)>);
+
+impl Found {
+    pub(crate) fn add(&mut self, sheet: &Sheet, at: P2) {
+        let name = named(sheet, at);
+        let name = name.split('#').next().unwrap_or("").to_owned();
+        let slot = self.0.entry((name, viewed(sheet, at))).or_default();
+        slot.0 += 1;
+        if slot.1.len() < SHOWN {
+            slot.1.push(at);
+        }
+    }
+
+    pub(crate) fn tell(self, out: &mut Vec<Told>, one: &str, many: &str, advice: &str) {
+        for ((name, view), (count, at)) in self.0 {
+            let spots: Vec<String> = at
+                .iter()
+                .map(|p| format!("{:.0}, {:.0}", p.x, p.y))
+                .collect();
+            let what = if count == 1 {
+                one.to_owned()
+            } else {
+                format!("{count} {many}")
+            };
+            let place = if view.is_empty() {
+                name.clone()
+            } else {
+                format!("{name} in view {view}")
+            };
+            out.push(Told::fault(
+                &name,
+                format!(
+                    "{place}: {what}, near {} mm on the sheet; {advice}",
+                    spots.join("; ")
+                ),
+            ));
+        }
+    }
 }
