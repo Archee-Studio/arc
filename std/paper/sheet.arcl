@@ -1,7 +1,13 @@
-arcl 0.1.0
-
 /// How a part is drawn: its sheet, views, sizes, marks, notes and tables.
-pub part Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", views: List<Text> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, title: Title = Title {}, tables: List<Table> = [], notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Bool = false, mend: Bool = true, circles: List<Length> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false) {
+pub part Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", projection: Text = "", units: Text = "", views: List<Text> = [], aux: List<Aux> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, margins: Margins = Margins {}, zones: Bool = false, picture: Bool = false, title: Title = Title {}, corner: List<Text> = [], heading: Text = "", tables: List<Table> = [], tolerance_table: Text = "", iso2768: Text = "", notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", finish: Text = "", edges: List<Length> = [], accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, phantom: Bool = true, thru: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Text = "", mend: Bool = true, circles: List<Length> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, section_path: List<List<Length>> = [], sections: List<Cut> = [], half: Text = "", short: List<List<Length>> = [], short_in: List<Text> = [], open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false) {
+}
+
+/// Sheet frame margins around the drawing area.
+pub part Margins(left: Length = 10 mm, top: Length = 10 mm, right: Length = 10 mm, bottom: Length = 10 mm) {
+}
+
+/// An auxiliary view square to a sloped flat face.
+pub part Aux(of: Text = "", whole: Bool = false, moved: Bool = false) {
 }
 
 /// A thread shown on a round face.
@@ -9,7 +15,7 @@ pub part Thread(size: Text = "", pitch: Length = 0 mm) {
 }
 
 /// The limit deviations or the fit of the named sizes.
-pub part Tolerances(d: List<Length> = [], length: List<Length> = [], width: List<Length> = [], height: List<Length> = []) {
+pub part Tolerances<Limits>(d: Limits = [], length: Limits = [], width: Limits = [], height: Limits = []) {
 }
 
 /// The look of the sheet: decimal comma, hatch angles and row pitch.
@@ -25,15 +31,19 @@ pub part Table(place: Text, title: Text = "", widths: List<Length> = [], row: Le
 }
 
 /// One line of a table.
-pub part Row(name: Text, sign: Text = "", value: Text = "") {
+pub part Row<Cell>(name: Text, sign: Text = "", value: Cell = "") {
 }
 
 /// A size shown on a view.
-pub part Dim(diameter: Text = "", kind: Text = "", form: Text = "", side: Text = "", view: Text = "") {
+pub part Dim<Limits>(diameter: Text = "", kind: Text = "", label: Text = "", tolerance: Limits = [], form: Text = "", side: Text = "", view: Text = "") {
 }
 
 /// A datum, a form tolerance or a surface finish on a face.
-pub part Mark(datum: Text = "", tolerance: Text = "", value: Length = 0 mm, to: Text = "", ra: Ratio = 0, machined: Bool = false, face: Text = "", faces: List<Text> = [], side: Text = "", view: Text = "") {
+pub part Mark(datum: Text = "", tolerance: Text = "", value: Length = 0 mm, to: Text = "", ra: Ratio = 0, rz: Ratio = 0, machined: Bool = false, face: Text = "", faces: List<Text> = [], side: Text = "", view: Text = "") {
+}
+
+/// A cross-section through a round part, square to its axis. `around` names the part it is kept to: then only the cut itself is drawn, seen towards the side where more of that part lies.
+pub part Cut(of: Text, around: Text = "", scale: Ratio = 0) {
 }
 
 /// A detail view.
@@ -41,11 +51,11 @@ pub part Detail(of: Text, view: Text, r: Length, scale: Ratio = 1, boundary: Tex
 }
 
 /// A part cut open on one view.
-pub part Open(of: Text = "", mode: Text = "", view: Text = "", at: List<Length> = [], slice: List<Text> = [], outline: List<List<Length>> = [], exclude: List<Text> = []) {
+pub part Open(of: Text = "", mode: Text = "", view: Text = "", half: Text = "", span: Ratio = 0.5, pad: Length = 2 mm, at: Length = 0 mm, r: Length = 0 mm, margin: Length = 0 mm, slice: List<Text> = [], outline: List<List<Length>> = [], exclude: List<Text> = []) {
 }
 
-/// The liquid or gas shown inside a part.
-pub part Medium(of: Text = "", kind: Text = "", mode: Text = "", low: Length = 0 mm, high: Length = 0 mm, views: List<Text> = []) {
+/// The liquid or gas in the empty space of the part that names it, up to its highest level.
+pub part Medium(kind: Text = "", mode: Text = "", low: Length = 0 mm, high: Length = 0 mm, views: List<Text> = []) {
 }
 
 /// A part drawn on a sheet of its own.

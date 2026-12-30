@@ -4,7 +4,7 @@ pub use crate::crosswalk::{
 };
 pub use crate::materials;
 
-const SHELF: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/norms_shelf.rs"));
+pub(crate) const SHELF: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/norms_shelf.rs"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NormPack {
@@ -12,15 +12,13 @@ pub enum NormPack {
     Tcvn,
     Asme,
     Iec,
-    Ipc,
 }
 
-pub const FIRST_CLASS_PACKS: [NormPack; 5] = [
+pub const FIRST_CLASS_PACKS: [NormPack; 4] = [
     NormPack::Iso,
     NormPack::Tcvn,
     NormPack::Asme,
     NormPack::Iec,
-    NormPack::Ipc,
 ];
 
 impl NormPack {
@@ -31,7 +29,6 @@ impl NormPack {
             Self::Tcvn => "TCVN",
             Self::Asme => "ASME",
             Self::Iec => "IEC",
-            Self::Ipc => "IPC",
         }
     }
 
@@ -42,7 +39,6 @@ impl NormPack {
             Self::Tcvn => "std/norms/tcvn",
             Self::Asme => "std/norms/asme",
             Self::Iec => "std/norms/iec",
-            Self::Ipc => "std/norms/ipc",
         }
     }
 
@@ -83,8 +79,7 @@ mod tests {
     use super::{FIRST_CLASS_PACKS, NormPack, all, files_for, text};
 
     #[test]
-    fn first_class_packs_are_present_and_total_fifty_files() {
-        assert_eq!(all().len(), 50);
+    fn first_class_packs_are_present_and_cover_the_shelf() {
         let mut counted = 0usize;
         for pack in FIRST_CLASS_PACKS {
             let count = files_for(pack).count();
@@ -93,7 +88,7 @@ mod tests {
             assert_eq!(NormPack::parse(pack.code()), Some(pack));
             assert_eq!(NormPack::parse(&pack.code().to_lowercase()), Some(pack));
         }
-        assert_eq!(counted, 50);
+        assert_eq!(counted, all().len());
         assert_eq!(NormPack::parse("UNKNOWN"), None);
     }
 
@@ -103,7 +98,6 @@ mod tests {
         assert!(text("std/norms/tcvn/tcvn.arcl").is_some());
         assert!(text("std/norms/asme/asme.arcl").is_some());
         assert!(text("std/norms/iec/enclosure_ip.arcl").is_some());
-        assert!(text("std/norms/ipc/ipc.arcl").is_some());
         assert!(text("pkg/norms/iso/iso.arcl").is_some());
         assert!(text("std/norms/iso/missing.arcl").is_none());
     }

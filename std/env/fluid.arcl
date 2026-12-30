@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 pub trait FluidEnv {
     name: Text,
     density: Density,
@@ -28,4 +26,26 @@ pub layer MineralOilIsoVg46: FluidEnv {
     vapor_pressure = 1 Pa
     bulk_modulus = 1500 MPa
     cp_specific = 1950 J / (1 kg * 1 K)
+}
+
+/// Hydraulic supply line; the fluid comes from whoever builds the power unit.
+pub part SupplyLine(
+    bore: Length = 38 mm,
+    length: Length = 6 m,
+    velocity: Velocity = 3 m/s,
+    friction: Ratio = 0.025,
+) needs { FluidEnv } {
+    reynolds: Ratio = FluidEnv.density * velocity * bore / FluidEnv.dyn_viscosity
+    pressure_drop: Pressure = friction * (length / bore) * FluidEnv.density * velocity ^ 2 / 2
+    require bore > 0 m && length > 0 m, "a line has a bore and a length"
+}
+
+test "one supply line in water and in ISO VG 46 oil" {
+    let water = provide { Water20C } { SupplyLine() }
+    let oil = provide { MineralOilIsoVg46 } { SupplyLine() }
+    let nearest = provide { Water20C } { provide { MineralOilIsoVg46 } { SupplyLine() } }
+    require abs(water.reynolds - 113567.665) < 0.01, "water at 20 C"
+    require abs(oil.reynolds - 2479.5) < 0.01, "mineral oil at 40 C"
+    require water.pressure_drop > oil.pressure_drop, "the denser fluid loses more pressure"
+    require nearest.reynolds == oil.reynolds, "the nearest layer wins"
 }

@@ -7,8 +7,6 @@ Arc is licensed under the Apache License 2.0, see LICENSE. It holds and builds i
 
 In this repository
 
-pkg/paper/font/ArcLettering.ttf  OFL-1.1
-    a renamed subset of Rounded M+ 1p, Copyright 2016 The Rounded M+ Project Authors
 tools/arc/src/change/patterns.pat  MIT
     hatch patterns of ezdxf, Copyright (c) 2020, Manfred Moitzi
 

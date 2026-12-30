@@ -1,24 +1,10 @@
 use arc_compiler::syntax::{
-    ConnectEndpoint, NeedsClause, Origin, OriginKind, OriginTarget, Param, Path, PropParam,
+    NeedsClause, Origin, OriginTarget, Param, Path, TestParam,
     TypeExpr, format_expr,
 };
 
 pub(crate) fn fmt_path(path: &Path) -> String {
     path.segments.join(".")
-}
-
-pub(crate) fn fmt_connect_endpoint(ep: &ConnectEndpoint) -> String {
-    let mut out = fmt_path(&ep.path);
-    if let Some(ref anchor) = ep.anchor {
-        out.push('#');
-        out.push_str(anchor);
-    }
-    if let Some(ref index) = ep.index {
-        out.push('[');
-        out.push_str(&format_expr(index));
-        out.push(']');
-    }
-    out
 }
 
 pub(crate) fn fmt_type(ty: &TypeExpr) -> String {
@@ -29,6 +15,7 @@ pub(crate) fn fmt_type(ty: &TypeExpr) -> String {
 
 fn write_type(out: &mut String, ty: &TypeExpr) {
     match ty {
+        TypeExpr::Measure { value, .. } => out.push_str(&format_expr(value)),
         TypeExpr::Path { path, args, .. } => {
             out.push_str(&fmt_path(path));
             if !args.is_empty() {
@@ -94,15 +81,6 @@ fn write_type(out: &mut String, ty: &TypeExpr) {
     }
 }
 
-pub(crate) fn fmt_origin_kind(kind: OriginKind) -> &'static str {
-    match kind {
-        OriginKind::Given => "given",
-        OriginKind::Measured => "measured",
-        OriginKind::Assumed => "assumed",
-        OriginKind::Per => "per",
-    }
-}
-
 pub(crate) fn fmt_origin_target(target: &OriginTarget) -> String {
     match target {
         OriginTarget::Text(s) => format!("\"{s}\""),
@@ -120,8 +98,7 @@ pub(crate) fn fmt_origin_target(target: &OriginTarget) -> String {
 
 pub(crate) fn fmt_origin(origin: &Origin) -> String {
     let mut out = format!(
-        "{} {}",
-        fmt_origin_kind(origin.kind),
+        "per {}",
         fmt_origin_target(&origin.target)
     );
     if let Some(ref digest) = origin.digest {
@@ -155,7 +132,7 @@ pub(crate) fn fmt_param(param: &Param) -> String {
     out
 }
 
-pub(crate) fn fmt_prop_param(param: &PropParam) -> String {
+pub(crate) fn fmt_test_param(param: &TestParam) -> String {
     let mut out = format!("{}: {}", param.name, fmt_type(&param.ty));
     if let Some(ref dom) = param.domain {
         out.push_str(" in ");

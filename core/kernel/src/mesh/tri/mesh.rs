@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::geom::{Aabb3, TopoId, Vec3};
 
 use crate::mesh::error::MeshError;
+use crate::mesh::solid::skin::Skin;
 
 #[derive(Debug, Clone, Default)]
 pub struct TriMesh {
@@ -47,6 +48,26 @@ impl TriMesh {
         self.indices.push(tri);
         self.topo_tags.push(topo_id);
         Ok(())
+    }
+
+    pub fn of_skin(name: &str, skin: &Skin, scale: f64) -> Result<Self, MeshError> {
+        let topo = TopoId::derive(name, "solid", "")?;
+        let mut out = Self::default();
+        for point in &skin.points {
+            let p = *point * scale;
+            let _index = out.push_vertex(Vec3::new(p.x, p.y, p.z))?;
+        }
+        for face in &skin.faces {
+            let mut corners = [0_u32; 3];
+            for (slot, &index) in corners.iter_mut().zip(face) {
+                let Ok(idx) = u32::try_from(index) else {
+                    return Err(MeshError::IndexOverflow);
+                };
+                *slot = idx;
+            }
+            out.push_triangle(corners, topo)?;
+        }
+        Ok(out)
     }
 
     pub fn validate_buffers(&self) -> Result<(), MeshError> {

@@ -1,0 +1,17 @@
+use std.mcad.shape.{block, revolve}
+
+pub part Cover() {
+    dome = revolve(view: "right", sweep: 180 deg, outline: [[0 mm, 0 mm], [0 mm, 60 mm], [100 mm, 60 mm], [100 mm, 0 mm]])
+    room = cut(revolve(view: "right", sweep: 180 deg, outline: [[8 mm, 0 mm], [8 mm, 52 mm], [92 mm, 52 mm], [92 mm, 0 mm]]))
+    join room on dome {
+        left = 8 mm
+        centred = true
+        bottom = 0 mm
+    }
+}
+
+pub part CoverWhole() {
+    base = block(length: 100 mm, width: 120 mm, height: 40 mm)
+    lid = Cover()
+    join lid on base.top { centred = true }
+}

@@ -111,102 +111,6 @@ fn rejects_malformed_normative_references() {
 }
 
 #[test]
-fn turbopump_ranks_assumptions_and_traces_blame_chain() {
-    let mut g = ProvenanceGraph::new();
-    let torque = must_add(
-        &mut g,
-        Origin::Given("turbopump cycle rev 4: 340 Nm".to_owned()),
-        &[],
-    );
-    let cryo_temp = must_add(
-        &mut g,
-        Origin::Measured {
-            reading: "90.4 K".to_owned(),
-            instrument: Some("PT1000-cryo-bank-A".to_owned()),
-        },
-        &[],
-    );
-    let fit_ref = must_add(
-        &mut g,
-        Origin::Normative(must_parse("ISO 286-2:2010#Table-1")),
-        &[],
-    );
-    let nasa_ref = must_add(
-        &mut g,
-        Origin::Normative(must_parse("NASA-STD-5012B#4.3.1")),
-        &[],
-    );
-    let yield_assumed = must_add(
-        &mut g,
-        Origin::Assumed("Inconel 718 SLM cryo knockdown = 0.88".to_owned()),
-        &[],
-    );
-    let roughness_assumed = must_add(
-        &mut g,
-        Origin::Assumed("as-machined bearing journal Ra = 0.4 um".to_owned()),
-        &[],
-    );
-    let gbt_ref = must_add(
-        &mut g,
-        Origin::Normative(must_parse("GB/T 1800.2:2020#4.1")),
-        &[],
-    );
-
-    let shaft_dia = must_add(&mut g, Origin::Derived, &[torque, yield_assumed]);
-    let interference_fit = must_add(
-        &mut g,
-        Origin::Derived,
-        &[shaft_dia, fit_ref, gbt_ref, roughness_assumed],
-    );
-    let burst_margin = must_add(
-        &mut g,
-        Origin::Derived,
-        &[shaft_dia, cryo_temp, yield_assumed, nasa_ref],
-    );
-    let bearing_life = must_add(
-        &mut g,
-        Origin::Derived,
-        &[interference_fit, burst_margin],
-    );
-
-    let ranked = g.rank_assumptions();
-    assert_eq!(ranked.len(), 2);
-    let first = ranked.first();
-    let second = ranked.get(1);
-    assert_eq!(first.map(|a| a.id), Some(yield_assumed));
-    assert_eq!(first.map(|a| a.downstream_count), Some(4));
-    assert_eq!(first.map(|a| a.direct_dependents), Some(2));
-    assert_eq!(second.map(|a| a.id), Some(roughness_assumed));
-    assert_eq!(second.map(|a| a.downstream_count), Some(2));
-    assert_eq!(second.map(|a| a.direct_dependents), Some(1));
-
-    let blame = g.blame_chain(bearing_life);
-    assert_eq!(
-        blame,
-        vec![
-            torque,
-            cryo_temp,
-            fit_ref,
-            nasa_ref,
-            yield_assumed,
-            roughness_assumed,
-            gbt_ref
-        ]
-    );
-    assert!(g.blame_chain(ProvId(99)).is_empty());
-
-    let audit = g.audit_citations();
-    assert_eq!(audit.citations.len(), 3);
-    assert_eq!(audit.undated.len(), 1);
-    assert_eq!(
-        audit.undated.first().map(|c| c.id),
-        Some(nasa_ref)
-    );
-    assert!(audit.edition_conflicts.is_empty());
-    assert!(audit.has_warnings());
-}
-
-#[test]
 fn structural_tower_flags_edition_conflict_and_en_reference() {
     let mut g = ProvenanceGraph::new();
     let tcvn_2012 = must_add(
@@ -261,10 +165,10 @@ fn flight_pcb_round_trips_binary_section_and_verifies_blake3_digest() {
     );
     let pollution_deg = must_add(
         &mut g,
-        Origin::Assumed("conformal coat keeps PCB at pollution degree 2".to_owned()),
+        Origin::Source("conformal coat keeps PCB at pollution degree 2".to_owned()),
         &[],
     );
-    let vbus = must_add(&mut g, Origin::Given("48 V flight bus".to_owned()), &[]);
+    let vbus = must_add(&mut g, Origin::Source("48 V flight bus".to_owned()), &[]);
     let clearance = must_add(&mut g, Origin::Derived, &[ipc, iec, pollution_deg, vbus]);
     assert_eq!(clearance, ProvId(4));
 
@@ -320,7 +224,7 @@ fn flight_pcb_round_trips_binary_section_and_verifies_blake3_digest() {
 #[test]
 fn rejects_cycles_self_dependencies_and_duplicate_edges() {
     let mut g = ProvenanceGraph::new();
-    let a = must_add(&mut g, Origin::Given("shaft torque".to_owned()), &[]);
+    let a = must_add(&mut g, Origin::Source("shaft torque".to_owned()), &[]);
     let b = must_add(&mut g, Origin::Derived, &[a]);
     let c = must_add(&mut g, Origin::Derived, &[b]);
 
@@ -351,7 +255,6 @@ fn classifies_first_class_norm_bodies_and_pack_paths() {
             NormBody::Tcvn,
             NormBody::Asme,
             NormBody::Iec,
-            NormBody::Ipc,
         ]
     );
 
@@ -360,7 +263,6 @@ fn classifies_first_class_norm_bodies_and_pack_paths() {
         (NormBody::Tcvn, "TCVN", "std/norms/tcvn"),
         (NormBody::Asme, "ASME", "std/norms/asme"),
         (NormBody::Iec, "IEC", "std/norms/iec"),
-        (NormBody::Ipc, "IPC", "std/norms/ipc"),
     ];
     for (body, label, pack) in expected_packs {
         assert_eq!(body.as_str(), label);
@@ -383,7 +285,6 @@ fn classifies_first_class_norm_bodies_and_pack_paths() {
         ("TCVN 2261:1977#4", NormBody::Tcvn, "TCVN", "2261", "1977", "4"),
         ("ASME Y14.5:2018#3", NormBody::Asme, "ASME", "Y14.5", "2018", "3"),
         ("IEC 60034-1:2022#4", NormBody::Iec, "IEC", "60034-1", "2022", "4"),
-        ("IPC 2221B:2012#6.3", NormBody::Ipc, "IPC", "2221B", "2012", "6.3"),
         ("ISO/TS 15066:2016#5.5", NormBody::Iso, "ISO/TS", "15066", "2016", "5.5"),
         ("ISO/TR 20218-1:2018#4.1", NormBody::Iso, "ISO/TR", "20218-1", "2018", "4.1"),
         ("QCVN 01:2020#2.1", NormBody::Tcvn, "QCVN", "01", "2020", "2.1"),

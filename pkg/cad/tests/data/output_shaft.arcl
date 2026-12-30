@@ -1,0 +1,26 @@
+use std.mcad.shape.{cylinder, extrude, tube}
+
+pub part OutputShaft() {
+    material = "C45"
+    s0 = cylinder(d: 85 mm @ k6, length: 28.5 mm, start_chamfer: 1.5 mm)
+    s1 = cylinder(d: 90 mm, length: 16 mm)
+    s2 = cylinder(d: 95 mm @ k6, length: 109 mm)
+    s3 = cylinder(d: 100 mm, length: 10 mm)
+    s4 = cylinder(d: 90 mm, length: 17 mm)
+    s5 = cylinder(d: 85 mm @ k6, length: 108 mm)
+    s6 = cylinder(d: 80 mm @ k6, length: 58.8 mm, end_chamfer: 1.5 mm)
+    join s1 on s0.end
+    join s2 on s1.end
+    join s3 on s2.end
+    join s4 on s3.end
+    join s5 on s4.end
+    join s6 on s5.end
+    keyway = cut(extrude(outline: [[0 mm, -12.5 mm, 12.5 mm], [100 mm, -12.5 mm, 12.5 mm], [100 mm, 12.5 mm, 12.5 mm], [0 mm, 12.5 mm, 12.5 mm]], length: 9 mm))
+    ring_groove = cut(tube(d: 90 mm, bore: 81.5 mm, length: 3.15 mm))
+    join keyway in s2.side {
+        at = 4.5 mm
+    }
+    join ring_groove on s5 {
+        at = 60 mm
+    }
+}

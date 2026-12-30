@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::fs::error::FsError;
 
 pub trait Fs {
@@ -12,4 +14,8 @@ pub trait Fs {
     fn is_dir(&self, path: &str) -> Result<bool, FsError>;
 
     fn remove(&mut self, path: &str) -> Result<(), FsError>;
+
+    fn root(&self) -> Option<&Path> {
+        None
+    }
 }

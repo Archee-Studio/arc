@@ -4,10 +4,10 @@ use link_common as common;
 use arc_compiler::air::{
     BodyInstance, Connection, Dims, EffectNeed, EffectProvide, GrantSet, PackageInterface,
     PortDirection, PortDomain, PortSignature, SectionCodec, SectionKind, SectionPayload, SemVer,
-    decode_unit_hot, encode_unit, verify_file_digest,
+    encode_unit, verify_file_digest,
 };
 use arc_compiler::link::{
-    ChangeKind, EcoImpact, LinkError, SubjectKind, WorkspacePolicy, diff_interfaces, link_units,
+    LinkError, WorkspacePolicy, link_units,
 };
 
 use common::{
@@ -128,50 +128,6 @@ fn debug_spans_and_private_body_edits_preserve_seal_id() -> TestResult {
         a.header.body_id != c.header.body_id,
         "private body edit must change body_id",
     )
-}
-
-#[test]
-fn eco_classifies_major_port_break_and_minor_optional_addition() -> TestResult {
-    let old = turbopump_interface(8);
-    let mut minor_new = old.clone();
-    minor_new.ports.push(PortSignature {
-        name: "vibration_accel".to_owned(),
-        domain: PortDomain::Signal,
-        direction: PortDirection::Out,
-        effort_dims: Dims::DIMENSIONLESS,
-        flow_dims: Dims::DIMENSIONLESS,
-        tolerance: None,
-        required: false,
-        topo_id: 0xAA01_0099,
-    });
-    let mut major_new = old.clone();
-    if let Some(port) = major_new.ports.first_mut() {
-        port.effort_dims = Dims::FORCE;
-    }
-
-    let old_pkt = encode_unit(&old, Vec::new())?;
-    let minor_pkt = encode_unit(&minor_new, Vec::new())?;
-    let major_pkt = encode_unit(&major_new, Vec::new())?;
-
-    let old_hot = decode_unit_hot(&old_pkt.bytes)?;
-    let minor_hot = decode_unit_hot(&minor_pkt.bytes)?;
-    let major_hot = decode_unit_hot(&major_pkt.bytes)?;
-
-    let minor_rep = diff_interfaces(
-        &old_hot.interface,
-        &minor_hot.interface,
-        old_hot.seal_id,
-        minor_hot.seal_id,
-    );
-    check(minor_rep.impact == EcoImpact::Minor, "expected Minor ECO")?;
-
-    let major_rep = diff_interfaces(
-        &old_hot.interface,
-        &major_hot.interface,
-        old_hot.seal_id,
-        major_hot.seal_id,
-    );
-    check(major_rep.impact == EcoImpact::Major, "expected Major ECO")
 }
 
 #[test]
@@ -314,61 +270,6 @@ fn world_digest_distinguishes_layer_and_port_boundaries() -> TestResult {
     check(
         out1.world_digest != out2.world_digest,
         "endpoint package/port boundary must affect world_digest",
-    )
-}
-
-#[test]
-fn eco_reports_removed_need_and_provide_changes() -> TestResult {
-    let mut old = turbopump_interface(1);
-    old.provides.push(EffectProvide {
-        service: "env.Fluid".to_owned(),
-        layer: "env.CryoLOX".to_owned(),
-        digest: digest_of(b"lox-v1"),
-    });
-    let mut removed_prov = old.clone();
-    removed_prov.provides.clear();
-    let mut changed_prov = old.clone();
-    if let Some(p) = changed_prov.provides.first_mut() {
-        p.digest = digest_of(b"lox-v2");
-    }
-    let mut removed_need = old.clone();
-    removed_need.needs.clear();
-
-    let old_pkt = encode_unit(&old, Vec::new())?;
-    let rp_pkt = encode_unit(&removed_prov, Vec::new())?;
-    let cp_pkt = encode_unit(&changed_prov, Vec::new())?;
-    let rn_pkt = encode_unit(&removed_need, Vec::new())?;
-
-    let old_h = decode_unit_hot(&old_pkt.bytes)?;
-    let rp_h = decode_unit_hot(&rp_pkt.bytes)?;
-    let cp_h = decode_unit_hot(&cp_pkt.bytes)?;
-    let rn_h = decode_unit_hot(&rn_pkt.bytes)?;
-
-    let rp_rep = diff_interfaces(&old_h.interface, &rp_h.interface, old_h.seal_id, rp_h.seal_id);
-    check(rp_rep.impact == EcoImpact::Major, "removing provide must be Major")?;
-    check(
-        rp_rep.changes.iter().any(|c| {
-            c.subject == SubjectKind::EffectProvide && c.kind == ChangeKind::Removed
-        }),
-        "missing removed provide change entry",
-    )?;
-
-    let cp_rep = diff_interfaces(&old_h.interface, &cp_h.interface, old_h.seal_id, cp_h.seal_id);
-    check(cp_rep.impact == EcoImpact::Major, "changing provide digest must be Major")?;
-    check(
-        cp_rep.changes.iter().any(|c| {
-            c.subject == SubjectKind::EffectProvide && c.kind == ChangeKind::Changed("digest")
-        }),
-        "missing changed provide digest entry",
-    )?;
-
-    let rn_rep = diff_interfaces(&old_h.interface, &rn_h.interface, old_h.seal_id, rn_h.seal_id);
-    check(rn_rep.impact == EcoImpact::Minor, "removing need must be Minor")?;
-    check(
-        rn_rep.changes.iter().any(|c| {
-            c.subject == SubjectKind::EffectNeed && c.kind == ChangeKind::Removed
-        }),
-        "missing removed need change entry",
     )
 }
 

@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use calc.duty.{Duty}
 use calc.drive.{Drive, ToothPair, WormPair}
 use calc.fits.{ShaftFit, apply_shaft_fit}
@@ -9,14 +7,14 @@ use golden.{ConveyorSpec, Golden}
 use second_duty.{CompactReducer}
 
 /// Required lifetime hours scale linearly with operating years.
-pub prop duty_hours_linear_in_years(years: Ratio in 1..20) {
+test "duty_hours_linear_in_years" (years: Ratio in 1..20) {
     let base = Duty(power: 5 kW, speed: 20 rpm, years: years, days: 250, shifts: 2, shift_hours: 8, shock: 1.0)
     let twice = Duty(power: 5 kW, speed: 20 rpm, years: 2 * years, days: 250, shifts: 2, shift_hours: 8, shock: 1.0)
     abs(twice.hours - 2 * base.hours) < 0.001
 }
 
 /// Output torque scales linearly with output power at fixed speed and losses.
-pub prop drive_output_torque_linear_in_power(power: Power in 1 kW..25 kW) {
+test "drive_output_torque_linear_in_power" (power: Power in 1 kW..25 kW) {
     let g = GearChoices(motor_speed: 1450 rpm, belt_ratio: 1.5, worm_ratio: 16, worm_starts: 2, worm_module: 6.3 mm, worm_q: 10, centre: 250 mm, module: 4 mm, width: 65 mm, gear_hand: "left")
     let l = LossChoices(belt: 0.96, worm: 0.8, helical: 0.98, bearings: 0.99, coupling: 0.98)
     let r1 = Drive(duty: Duty(power: power, speed: 20 rpm, years: 2, days: 250, shifts: 2, shift_hours: 8, shock: 1.0), gears: g, losses: l)
@@ -28,16 +26,16 @@ test "golden conveyor spec and compact second duty both solve cleanly" {
     let c = ConveyorSpec()
     let gr = Golden().reducer
     let k = CompactReducer()
-    invariant abs(c.duty.power - 7.41 kW) < 0.001 kW && abs(c.duty.hours - 12672) < 0.001, "golden duty"
-    invariant abs(gr.worm_pair.centre - 250 mm) < 0.001 mm && abs(gr.tooth_pair.centre - 315 mm) < 0.001 mm, "golden centres"
-    invariant gr.tooth_pair.pinion_teeth == 29 && gr.tooth_pair.gear_teeth == 92 && abs(gr.drive.helical_ratio - 3.1501) < 0.01, "golden ratio"
-    invariant gr.drive.motor_power > c.duty.power && gr.worm_line.key.length == 63 mm && gr.middle_line.pinion_key.width == 25 mm && gr.output_line.end_key.length == 125 mm, "golden keys"
-    invariant c.worm_shaft.end_d > 0 mm && c.middle_shaft.seat_d > 0 mm && c.output_shaft.gear_seat_d > 0 mm && abs(apply_shaft_fit(c.output_shaft.seat_d, c.fits.bearing) - 110 mm) < 0.001 mm, "golden fit"
-    invariant abs(k.duty.power - 4.0 kW) < 0.001 kW && abs(k.duty.hours - 8000) < 0.001, "compact duty"
-    invariant abs(k.reducer.worm_pair.centre - 132.3 mm) < 0.001 mm && abs(k.reducer.tooth_pair.centre - 250 mm) < 0.001 mm, "compact centres"
-    invariant k.reducer.tooth_pair.pinion_teeth == 33 && k.reducer.tooth_pair.gear_teeth == 90 && abs(k.reducer.drive.helical_ratio - 2.7462) < 0.01, "compact ratio"
-    invariant k.reducer.drive.motor_power > k.duty.power && k.reducer.worm_line.key.length == 50 mm && k.reducer.middle_line.pinion_key.length == 63 mm && k.reducer.output_line.end_key.length == 100 mm, "compact keys"
-    invariant k.worm_shaft.end_d > 0 mm && k.middle_shaft.seat_d > 0 mm && k.output_shaft.gear_seat_d > 0 mm && abs(apply_shaft_fit(k.middle_shaft.seat_d, k.fits.bearing) - 55 mm) < 0.001 mm, "compact fit"
+    require abs(c.duty.power - 7.41 kW) < 0.001 kW && abs(c.duty.hours - 12672) < 0.001, "golden duty"
+    require abs(gr.worm_pair.centre - 250 mm) < 0.001 mm && abs(gr.tooth_pair.centre - 315 mm) < 0.001 mm, "golden centres"
+    require gr.tooth_pair.pinion_teeth == 29 && gr.tooth_pair.gear_teeth == 92 && abs(gr.drive.helical_ratio - 3.1501) < 0.01, "golden ratio"
+    require gr.drive.motor_power > c.duty.power && gr.worm_line.key.length == 63 mm && gr.middle_line.pinion_key.width == 25 mm && gr.output_line.end_key.length == 125 mm, "golden keys"
+    require c.worm_shaft.end_d > 0 mm && c.middle_shaft.seat_d > 0 mm && c.output_shaft.gear_seat_d > 0 mm && abs(apply_shaft_fit(c.output_shaft.seat_d, c.fits.bearing) - 110 mm) < 0.001 mm, "golden fit"
+    require abs(k.duty.power - 4.0 kW) < 0.001 kW && abs(k.duty.hours - 8000) < 0.001, "compact duty"
+    require abs(k.reducer.worm_pair.centre - 132.3 mm) < 0.001 mm && abs(k.reducer.tooth_pair.centre - 250 mm) < 0.001 mm, "compact centres"
+    require k.reducer.tooth_pair.pinion_teeth == 33 && k.reducer.tooth_pair.gear_teeth == 90 && abs(k.reducer.drive.helical_ratio - 2.7462) < 0.01, "compact ratio"
+    require k.reducer.drive.motor_power > k.duty.power && k.reducer.worm_line.key.length == 50 mm && k.reducer.middle_line.pinion_key.length == 63 mm && k.reducer.output_line.end_key.length == 100 mm, "compact keys"
+    require k.worm_shaft.end_d > 0 mm && k.middle_shaft.seat_d > 0 mm && k.output_shaft.gear_seat_d > 0 mm && abs(apply_shaft_fit(k.middle_shaft.seat_d, k.fits.bearing) - 55 mm) < 0.001 mm, "compact fit"
 }
 
 test "gearbox drive, fits, and key sizing invariants" {
@@ -49,14 +47,14 @@ test "gearbox drive, fits, and key sizing invariants" {
     let h = ToothPair(ratio: d.helical_ratio, gears: g)
     let fk: ShaftFit = .K6
     let ks = KeySeat(place: "hub", shaft_d: 30 mm, hub: 60 mm, setback: 0 mm, torque: 100 Nm, limit: 100 MPa)
-    invariant abs(duty.hours - 12000) < 0.001 && duty.shock >= 1, "duty"
-    invariant d.motor_power > d.worm_power && d.worm_power > d.middle_power && d.middle_power > d.output_power && d.output_power > duty.power, "power"
-    invariant d.output_torque > d.middle_torque && d.middle_torque > d.worm_torque && d.worm_torque > 0 Nm, "torque"
-    invariant d.worm_speed > d.wheel_speed && d.wheel_speed >= duty.speed && d.helical_ratio >= 1, "speed"
-    invariant w.teeth == 32 && abs(w.centre - 132.3 mm) < 0.001 mm && w.lead > 0 deg, "worm"
-    invariant w.worm_tip_d > w.worm_pitch_d && w.worm_pitch_d > w.worm_root_d && w.wheel_outside_d > w.wheel_throat_d && w.wheel_throat_d > w.wheel_pitch_d && w.wheel_pitch_d > w.wheel_root_d, "worm dia"
-    invariant h.pinion_teeth == 30 && h.gear_teeth == 91 && h.helix >= 8 deg && h.helix <= 20 deg && abs(h.gives / d.helical_ratio - 1) <= 0.04, "helical"
-    invariant h.pinion_helix == h.helix && h.gear_helix == -h.helix && h.gear_tip_d > h.gear_pitch_d && h.gear_pitch_d > h.gear_root_d && h.pinion_width == h.gear_width + 5 mm, "helical geom"
-    invariant abs(apply_shaft_fit(30 mm, fk) - 30 mm) < 0.001 mm && abs(apply_shaft_fit(55 mm, .H6) - 55 mm) < 0.001 mm && abs(apply_shaft_fit(80 mm, .H7) - 80 mm) < 0.001 mm && abs(apply_shaft_fit(90 mm, .J6) - 90 mm) < 0.001 mm && abs(apply_shaft_fit(100 mm, .M6) - 100 mm) < 0.001 mm && abs(apply_shaft_fit(110 mm, .N6) - 110 mm) < 0.001 mm, "fits"
-    invariant ks.width == 8 mm && ks.height == 7 mm && ks.depth == 4 mm && ks.length == 50 mm && ks.lift == 3 mm && abs(ks.at - 5 mm) < 0.001 mm && abs(ks.pressure - 44.444 MPa) < 0.01 MPa && ks.warning == "", "key"
+    require abs(duty.hours - 12000) < 0.001 && duty.shock >= 1, "duty"
+    require d.motor_power > d.worm_power && d.worm_power > d.middle_power && d.middle_power > d.output_power && d.output_power > duty.power, "power"
+    require d.output_torque > d.middle_torque && d.middle_torque > d.worm_torque && d.worm_torque > 0 Nm, "torque"
+    require d.worm_speed > d.wheel_speed && d.wheel_speed >= duty.speed && d.helical_ratio >= 1, "speed"
+    require w.teeth == 32 && abs(w.centre - 132.3 mm) < 0.001 mm && w.lead > 0 deg, "worm"
+    require w.worm_tip_d > w.worm_pitch_d && w.worm_pitch_d > w.worm_root_d && w.wheel_outside_d > w.wheel_throat_d && w.wheel_throat_d > w.wheel_pitch_d && w.wheel_pitch_d > w.wheel_root_d, "worm dia"
+    require h.pinion_teeth == 30 && h.gear_teeth == 91 && h.helix >= 8 deg && h.helix <= 20 deg && abs(h.gives / d.helical_ratio - 1) <= 0.04, "helical"
+    require h.pinion_helix == h.helix && h.gear_helix == -h.helix && h.gear_tip_d > h.gear_pitch_d && h.gear_pitch_d > h.gear_root_d && h.pinion_width == h.gear_width + 5 mm, "helical geom"
+    require abs(apply_shaft_fit(30 mm, fk) - 30 mm) < 0.001 mm && abs(apply_shaft_fit(55 mm, .H6) - 55 mm) < 0.001 mm && abs(apply_shaft_fit(80 mm, .H7) - 80 mm) < 0.001 mm && abs(apply_shaft_fit(90 mm, .J6) - 90 mm) < 0.001 mm && abs(apply_shaft_fit(100 mm, .M6) - 100 mm) < 0.001 mm && abs(apply_shaft_fit(110 mm, .N6) - 110 mm) < 0.001 mm, "fits"
+    require ks.width == 8 mm && ks.height == 7 mm && ks.depth == 4 mm && ks.length == 50 mm && ks.lift == 3 mm && abs(ks.at - 5 mm) < 0.001 mm && abs(ks.pressure - 44.444 MPa) < 0.01 MPa && ks.warning == "", "key"
 }

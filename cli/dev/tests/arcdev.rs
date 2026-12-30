@@ -84,23 +84,14 @@ fn gen_sig_std_real_repo() -> TestResult {
     require(out1.stdout == out2.stdout, "gen-sig std must be deterministic")?;
 
     let text = String::from_utf8_lossy(&out1.stdout);
-    require(
-        text.contains("std.math.mechanics.hoop_stress(pressure: Pressure, inner_radius: Length, wall_thickness: Length) -> Stress"),
-        "missing hoop_stress",
-    )?;
-    require(
-        text.contains("std.physics.fluid.reynolds_number(rho: Density, velocity: Velocity, char_len: Length, viscosity: Viscosity) -> Ratio"),
-        "missing reynolds_number",
-    )?;
     require(text.contains("std.env.ambient.EarthSeaLevel: Ambient"), "missing EarthSeaLevel")?;
-    require(text.contains("std.core.ports.PositiveLength = Length where self > 0 m"), "missing PositiveLength")?;
+    require(text.contains("std.core.ports.PositiveLength = Length require self > 0 m"), "missing PositiveLength")?;
     require(text.contains("std.core.ports.Rotational"), "missing Rotational")?;
     require(
         text.contains("std.core.norm.FitCategory {Clearance, Transition, Interference}"),
         "missing FitCategory",
     )?;
-    require(text.contains("std.core.ports.compatible_pressure_rating("), "missing invariant")?;
-    require(text.contains("std.math.mechanics.hoop_scales_linearly("), "missing prop")
+    require(text.contains("std.core.ports.compatible_pressure_rating("), "missing rule fn")
 }
 
 #[test]
@@ -123,9 +114,8 @@ fn gen_sig_pkg_real_repo_and_out_file() -> TestResult {
         text.contains("pkg.tcvn.tcvn_yield_strength(grade: TcvnSteelGrade) -> Stress"),
         "missing tcvn_yield_strength",
     )?;
-    require(text.contains("pkg.ipc.min_clearance_mm("), "missing min_clearance_mm")?;
     require(
-        text.contains("pkg.iso.IsoMechanicalSpec per \"ISO 286-2:2010#4.1\""),
+        text.contains("pkg.iso.IsoMechanicalSpec(nominal_dia: Length, general_tol: Length, line_width: Length) per \"ISO 286-2:2010#4.1\""),
         "missing IsoMechanicalSpec",
     )
 }
@@ -172,7 +162,7 @@ fn gen_sig_rejects_malformed_pub_without_partial_output() -> TestResult {
     let tmp = TempDir::new("bad_sig")?;
     let _ = tmp.write(
         "std/bad.arcl",
-        "arcl 0.1.0\npub fn ok_one(a: Length) -> Length { a }\npub widget Broken { }\n",
+        "pub fn ok_one(a: Length) -> Length { a }\npub widget Broken { }\n",
     )?;
     let out_file = tmp.path.join("should_not_exist.sig");
     let root_str = tmp.path.display().to_string();
@@ -191,17 +181,16 @@ fn gen_sig_rejects_malformed_pub_without_partial_output() -> TestResult {
 #[test]
 fn scanner_handles_comments_strings_and_all_kinds() -> TestResult {
     let src = "\
-arcl 0.1.0
 // pub bogus Ignored {}
 pub part Shaft(d: Length) {
     let msg = \"pub bogus { not a decl }\"
 }
-pub unit Bar = 100000 Pa
+pub type Bar = 100000 Pa
 pub fn multi(
     a: Length,
     b: Length,
 ) -> Length
-  requires a > 0 m, \"positive\" { a + b }
+  require a > 0 m, \"positive\" { a + b }
 ";
     let entries = scan_module_sigs("demo", "demo.arcl", src)?;
     require(entries.len() == 3, "expected 3 entries")?;
@@ -264,8 +253,8 @@ fn check_docs_catches_all_four_laws() -> TestResult {
 #[test]
 fn check_examples_counts_and_exit_codes() -> TestResult {
     let tmp = TempDir::new("examples")?;
-    let _ = tmp.write("fixtures/a.arcl", "arcl 0.1.0\n")?;
-    let _ = tmp.write("fixtures/b.arcl", "arcl 0.1.0\n")?;
+    let _ = tmp.write("fixtures/a.arcl", "")?;
+    let _ = tmp.write("fixtures/b.arcl", "")?;
     let root_str = tmp.path.display().to_string();
     let dir_str = tmp.path.join("fixtures").display().to_string();
 
@@ -386,14 +375,13 @@ fn check_docs_ignores_inline_code_and_tilde_fences() -> TestResult {
 #[test]
 fn scanner_handles_raw_strings_with_trailing_backslash() -> TestResult {
     let src = "\
-arcl 0.1.0
 let top = r\"C:\\dir\\\"
 pub part Housing(dir: Text = r\"a\\\",) {
     let path = r\"foo\\\"
     let bogus = r\"pub widget Ignored {}\"
 }
 pub fn label(p: Text = r\"x\\\") -> Text
-  requires p != \"\" { p }
+  require p != \"\" { p }
 ";
     let entries = scan_module_sigs("demo", "demo.arcl", src)?;
     require(entries.len() == 2, "expected 2 entries")?;

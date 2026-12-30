@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use common.{BomAngularBearing, BomBolt, BomHubKeyway, BomKey, BomKeyway, BomSeal, BomShim, OilFlinger, PlainSleeve}
 
 use choices.{Choices}
@@ -81,8 +79,8 @@ pub part DrivenHelicalGear(pair: ToothPair, key: KeySeat, choices: Choices) {
     let ch = 2 mm
     let f_in = min(8 mm, w0 * 0.45)
     let f_out = min(4 mm, web_w * 0.25)
-    invariant r_root - r_rim_base >= 2.5 * m, "the rim under the teeth is thinner than 2.5 modules"
-    invariant r_rim_base - r_hub_base > light_d + 10 mm, "lightening holes clear the hub and rim"
+    require r_root - r_rim_base >= 2.5 * m, "the rim under the teeth is thinner than 2.5 modules"
+    require r_rim_base - r_hub_base > light_d + 10 mm, "lightening holes clear the hub and rim"
     cad = Cad { circles: [pitch_d], kind: "toothed" }
     body = revolve(outline: [[0 mm, 0 mm], [hub_l, 0 mm], [hub_l, r_hub_base - dr_hub_pos, f_out], [w1, r_hub_base, f_in], [w1, r_rim_base, f_in], [rim_w, r_rim_base + dr_rim], [rim_w, r_root], [0 mm, r_root], [0 mm, r_rim_base + dr_rim], [w0, r_rim_base, f_in], [w0, r_hub_base, f_in], [0 mm, r_hub_base - dr_hub_neg, f_out]])
     bore_cut = cut(cylinder(d: bore @ H7, length: hub_l, start_chamfer: ch, end_chamfer: ch, cad: Cad { dims: ["d"] }))
@@ -111,7 +109,7 @@ pub part OutOpenCover(bearing_od: Length, seal_bore: Length, seal_od: Length, se
     let seal_end_x = seal_x + seal_w
     let flange_len = seal_end_x + 3.7 mm
     let spigot_x = flange_len + 5.2 mm
-    invariant r_seal_od < r_bore, "seal outer diameter must clear the cover bore"
+    require r_seal_od < r_bore, "seal outer diameter must clear the cover bore"
     body = revolve(outline: [[0 mm, r_seal_bore], [seal_x, r_seal_bore], [seal_x, r_seal_od], [seal_end_x, r_seal_od], [seal_end_x, r_seal_bore], [flange_len, r_seal_bore], [flange_len, r_neck, 5 mm], [spigot_x, r_neck], [spigot_x, r_bore], [flange_len, r_bore], [flange_len, r_flange], [0 mm, r_flange, 6 mm]])
     spigot = tube(d: bearing_od @ h7, bore: spigot_bore, length: spigot_len)
     holes = cut(cylinder(d: bolt_hole_d, length: flange_len))
@@ -184,7 +182,7 @@ pub part OutAssembly(pair: ToothPair, line: OutputLine, choices: Choices, hw: Ho
     let lip_at = cover_neg_at + open_seal_x
     let cover_pos_at = line.far_end
     let shim_pos_at = cover_pos_at + (closed_depth - closed_flange_end - shim_thick)
-    invariant line.far_end - line.first >= 2 * brg_w, "shaft III must fit both bearings"
+    require line.far_end - line.first >= 2 * brg_w, "shaft III must fit both bearings"
     datum_y = line.centre
     shaft = OutShaftSolid(line: line, choices: choices)
     gear = DrivenHelicalGear(pair: pair, key: line.gear_key, choices: choices)

@@ -9,6 +9,8 @@ use crate::solid::vector::V3;
 pub(crate) type Ruling<'a> = Box<dyn Fn(f64) -> Curve + 'a>;
 
 const FINE: i32 = 64;
+const TURN: f64 = 0.03;
+const DEEP: u8 = 16;
 const EDGE: f64 = 1e-9;
 
 fn resolve_kind(base: FeatureKind, kinds: &[FeatureKind], index: usize) -> FeatureKind {
@@ -77,6 +79,24 @@ fn cut(x: f64) -> impl Fn(Point) -> V3 {
     move |(y, z)| V3::new(x, y, z)
 }
 
+fn spread(
+    angle: &impl Fn(f64) -> Option<f64>,
+    (from, to): (f64, f64),
+    deep: u8,
+    out: &mut Vec<f64>,
+) {
+    let far = angle(from)
+        .zip(angle(to))
+        .map_or(0.0, |(from, to)| (to - from).abs());
+    if deep == 0 || far <= TURN {
+        return;
+    }
+    let middle = f64::midpoint(from, to);
+    spread(angle, (from, middle), deep - 1, out);
+    out.push(middle);
+    spread(angle, (middle, to), deep - 1, out);
+}
+
 fn turned(edge: &Edge, way: V3, sweep: f64, edge_kind: FeatureKind, out: &mut Vec<TaggedCurve>) {
     if edge.a.1.max(edge.b.1) < 1e-9 {
         return;
@@ -116,15 +136,42 @@ fn turned(edge: &Edge, way: V3, sweep: f64, edge_kind: FeatureKind, out: &mut Ve
         }
         return;
     }
+    let place = |step: i32| f64::from(step) / f64::from(FINE);
+    let last = |mut held: f64, mut lost: f64| {
+        for _ in 0..50 {
+            let middle = f64::midpoint(held, lost);
+            if angle(middle).is_some() {
+                held = middle;
+            } else {
+                lost = middle;
+            }
+        }
+        held
+    };
+    let mut ends: Vec<f64> = vec![0.0];
+    for step in 0..FINE {
+        let (from, to) = (place(step), place(step + 1));
+        match (angle(from).is_some(), angle(to).is_some()) {
+            (true, false) => ends.push(last(from, to)),
+            (false, true) => ends.push(last(to, from)),
+            _ => {}
+        }
+        ends.push(to);
+    }
+    let mut stops: Vec<f64> = vec![0.0];
+    for to in ends.into_iter().skip(1) {
+        let from = stops.last().copied().unwrap_or_default();
+        spread(&angle, (from, to), DEEP, &mut stops);
+        stops.push(to);
+    }
     for side in [1.0_f64, -1.0] {
         let mut run = Vec::new();
-        for step in 0..=FINE {
-            let s = f64::from(step) / f64::from(FINE);
-            let found = angle(s)
+        for s in &stops {
+            let found = angle(*s)
                 .map(|turn| side.mul_add(turn, toward))
                 .filter(|angle| within(*angle));
             match found {
-                Some(angle) => run.push(spin(angle)(edge.at(s))),
+                Some(angle) => run.push(spin(angle)(edge.at(*s))),
                 None if run.len() > 1 => {
                     out.push(tagged(Curve::Trace(std::mem::take(&mut run)), edge_kind));
                 }
@@ -138,14 +185,6 @@ fn turned(edge: &Edge, way: V3, sweep: f64, edge_kind: FeatureKind, out: &mut Ve
 }
 
 impl Shape {
-    #[must_use]
-    pub fn edges(&self) -> Vec<Curve> {
-        self.edges_with_kinds(FeatureKind::Plain, &[])
-            .into_iter()
-            .map(|item| item.curve)
-            .collect()
-    }
-
     #[must_use]
     pub(crate) fn edges_with_kinds(
         &self,
@@ -192,14 +231,6 @@ impl Shape {
     }
 
     #[must_use]
-    pub fn profile(&self, way: V3) -> Vec<Curve> {
-        self.profile_with_kinds(way, FeatureKind::Plain, &[])
-            .into_iter()
-            .map(|item| item.curve)
-            .collect()
-    }
-
-    #[must_use]
     pub(crate) fn profile_with_kinds(
         &self,
         way: V3,
@@ -215,21 +246,12 @@ impl Shape {
         outline
             .edges()
             .enumerate()
-            .filter(|(_, edge)| edge.round().is_some())
             .map(|(index, edge)| {
                 tagged(
                     flat(&edge, cut(0.5 * length)),
                     resolve_kind(base, kinds, index),
                 )
             })
-            .collect()
-    }
-
-    #[must_use]
-    pub fn silhouettes(&self, way: V3) -> Vec<Curve> {
-        self.silhouettes_with_kinds(way, FeatureKind::Plain, &[])
-            .into_iter()
-            .map(|item| item.curve)
             .collect()
     }
 

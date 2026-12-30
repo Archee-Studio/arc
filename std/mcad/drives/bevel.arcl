@@ -1,6 +1,6 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection, Rotational}
+use std.mcad.shape.{cylinder, revolve, tube}
+use std.paper.sheet.{Cad}
 
 /// Tooth trace geometry for right-angle bevel gear pairs.
 pub enum BevelToothForm {
@@ -10,7 +10,7 @@ pub enum BevelToothForm {
 }
 
 /// Outer transverse module range for bevel gears.
-pub type BevelModule = Length where self >= 1 mm && self <= 25 mm
+pub type BevelModule = Length require self >= 1 mm && self <= 25 mm
 
 /// Mechanical mesh interface port for a right-angle bevel gear stage.
 pub port BevelMesh {
@@ -23,64 +23,64 @@ pub port BevelMesh {
 }
 
 /// Outer pitch diameter at the bevel cone heel: d_e = m * Z.
-pub fn bevel_pitch_dia(m: BevelModule, z: Count) -> Length requires z >= 8, "minimum 8 teeth" ensures result > 0 mm {
+pub fn bevel_pitch_dia(m: BevelModule, z: Count) -> Length require z >= 8, "minimum 8 teeth" require result > 0 mm {
     m * z
 }
 
 /// Pinion pitch cone angle: delta_1 = atan(Z_1 / Z_2).
-pub fn bevel_pinion_cone_angle(z1: Count, z2: Count) -> Angle requires z1 >= 8 && z2 >= 8, "valid tooth counts" ensures result > 0 deg && result < 90 deg {
+pub fn bevel_pinion_cone_angle(z1: Count, z2: Count) -> Angle require z1 >= 8 && z2 >= 8, "valid tooth counts" require result > 0 deg && result < 90 deg {
     atan(z1 / z2)
 }
 
 /// Gear pitch cone angle: delta_2 = 90 deg - delta_1.
-pub fn bevel_gear_cone_angle(z1: Count, z2: Count) -> Angle requires z1 >= 8 && z2 >= 8, "valid tooth counts" ensures result > 0 deg && result < 90 deg {
+pub fn bevel_gear_cone_angle(z1: Count, z2: Count) -> Angle require z1 >= 8 && z2 >= 8, "valid tooth counts" require result > 0 deg && result < 90 deg {
     90 deg - bevel_pinion_cone_angle(z1, z2)
 }
 
 /// Outer cone distance from apex to heel: R_e = 0.5 * hypot(d_e1, d_e2).
-pub fn bevel_outer_cone_distance(m: BevelModule, z1: Count, z2: Count) -> Length requires z1 >= 8 && z2 >= 8, "valid tooth counts" ensures result > 0 mm {
+pub fn bevel_outer_cone_distance(m: BevelModule, z1: Count, z2: Count) -> Length require z1 >= 8 && z2 >= 8, "valid tooth counts" require result > 0 mm {
     0.5 * hypot(bevel_pitch_dia(m, z1), bevel_pitch_dia(m, z2))
 }
 
 /// Maximum recommended bevel face width bound: b_max = R_e / 3.
-pub fn bevel_max_face_width(cone_distance: Length) -> Length requires cone_distance > 0 mm, "positive cone distance" ensures result > 0 mm && result < cone_distance {
+pub fn bevel_max_face_width(cone_distance: Length) -> Length require cone_distance > 0 mm, "positive cone distance" require result > 0 mm && result < cone_distance {
     cone_distance / 3
 }
 
 /// Mean cone distance at mid-face: R_m = R_e - 0.5 * b.
-pub fn bevel_mean_cone_distance(cone_distance: Length, face_width: Length) -> Length requires cone_distance > 0 mm && face_width > 0 mm && face_width < cone_distance, "valid geometry" ensures result > 0 mm && result < cone_distance {
+pub fn bevel_mean_cone_distance(cone_distance: Length, face_width: Length) -> Length require cone_distance > 0 mm && face_width > 0 mm && face_width < cone_distance, "valid geometry" require result > 0 mm && result < cone_distance {
     cone_distance - 0.5 * face_width
 }
 
 /// Mean pinion pitch diameter at mid-face.
-pub fn bevel_mean_pitch_dia(m: BevelModule, z1: Count, z2: Count, face_width: Length) -> Length requires z1 >= 8 && z2 >= 8 && face_width > 0 mm, "valid inputs" ensures result > 0 mm {
+pub fn bevel_mean_pitch_dia(m: BevelModule, z1: Count, z2: Count, face_width: Length) -> Length require z1 >= 8 && z2 >= 8 && face_width > 0 mm, "valid inputs" require result > 0 mm {
     let d_e: Length = bevel_pitch_dia(m, z1)
     let r_e: Length = bevel_outer_cone_distance(m, z1, z2)
     d_e * bevel_mean_cone_distance(r_e, face_width) / r_e
 }
 
 /// Outer tip diameter with full-depth addendum: d_a = m * Z + 2 * m * cos(delta).
-pub fn bevel_tip_dia(m: BevelModule, z: Count, pitch_cone_angle: Angle) -> Length requires z >= 8 && pitch_cone_angle > 0 deg && pitch_cone_angle < 90 deg, "valid inputs" ensures result > bevel_pitch_dia(m, z) {
+pub fn bevel_tip_dia(m: BevelModule, z: Count, pitch_cone_angle: Angle) -> Length require z >= 8 && pitch_cone_angle > 0 deg && pitch_cone_angle < 90 deg, "valid inputs" require result > bevel_pitch_dia(m, z) {
     bevel_pitch_dia(m, z) + 2 * m * cos(pitch_cone_angle)
 }
 
 /// Speed reduction ratio u = Z_2 / Z_1.
-pub fn bevel_speed_ratio(z1: Count, z2: Count) -> Ratio requires z1 >= 8 && z2 >= 8, "valid tooth counts" ensures result > 0 {
+pub fn bevel_speed_ratio(z1: Count, z2: Count) -> Ratio require z1 >= 8 && z2 >= 8, "valid tooth counts" require result > 0 {
     z2 / z1
 }
 
 /// Transmitted tangential tooth force: F_t = 2 * T * (1 rad) / d.
-pub fn bevel_tangential_force(torque: Torque, pitch_d: Length) -> Force requires torque >= 0 Nm && pitch_d > 0 mm, "valid torque and dia" ensures result >= 0 N {
+pub fn bevel_tangential_force(torque: Torque, pitch_d: Length) -> Force require torque >= 0 Nm && pitch_d > 0 mm, "valid torque and dia" require result >= 0 N {
     2 * torque * (1 rad) / pitch_d
 }
 
 /// Straight-bevel radial separating force: F_r = F_t * tan(alpha) * cos(delta).
-pub fn bevel_radial_force(ft: Force, pressure_angle: Angle, pitch_cone_angle: Angle) -> Force requires ft >= 0 N && pressure_angle > 0 deg && pressure_angle < 45 deg && pitch_cone_angle > 0 deg && pitch_cone_angle < 90 deg, "valid inputs" ensures result >= 0 N {
+pub fn bevel_radial_force(ft: Force, pressure_angle: Angle, pitch_cone_angle: Angle) -> Force require ft >= 0 N && pressure_angle > 0 deg && pressure_angle < 45 deg && pitch_cone_angle > 0 deg && pitch_cone_angle < 90 deg, "valid inputs" require result >= 0 N {
     ft * tan(pressure_angle) * cos(pitch_cone_angle)
 }
 
 /// Straight-bevel axial thrust force: F_a = F_t * tan(alpha) * sin(delta).
-pub fn bevel_axial_force(ft: Force, pressure_angle: Angle, pitch_cone_angle: Angle) -> Force requires ft >= 0 N && pressure_angle > 0 deg && pressure_angle < 45 deg && pitch_cone_angle > 0 deg && pitch_cone_angle < 90 deg, "valid inputs" ensures result >= 0 N {
+pub fn bevel_axial_force(ft: Force, pressure_angle: Angle, pitch_cone_angle: Angle) -> Force require ft >= 0 N && pressure_angle > 0 deg && pressure_angle < 45 deg && pitch_cone_angle > 0 deg && pitch_cone_angle < 90 deg, "valid inputs" require result >= 0 N {
     ft * tan(pressure_angle) * sin(pitch_cone_angle)
 }
 
@@ -96,7 +96,7 @@ pub part BevelGearPair(
     pinion_omega: AngularVelocity = 900 rpm,
     pinion_bore: Length = 24 mm,
     gear_bore: Length = 40 mm,
-) requires z1 >= 12 && z2 >= 12 && face_width > 0 mm && pressure_angle > 0 deg && pressure_angle <= 30 deg, "valid gear geometry" requires pinion_torque >= 0 Nm && pinion_omega >= 0 rpm && pinion_bore > 0 mm && gear_bore > 0 mm, "valid load and bores" {
+) require z1 >= 12 && z2 >= 12 && face_width > 0 mm && pressure_angle > 0 deg && pressure_angle <= 30 deg, "valid gear geometry" require pinion_torque >= 0 Nm && pinion_omega >= 0 rpm && pinion_bore > 0 mm && gear_bore > 0 mm, "valid load and bores" {
     let d_e1: Length = bevel_pitch_dia(m, z1)
     let d_e2: Length = bevel_pitch_dia(m, z2)
     delta_1: Angle = bevel_pinion_cone_angle(z1, z2)
@@ -116,37 +116,116 @@ pub part BevelGearPair(
     port pinion_shaft: Rotational(pinion_torque, pinion_omega, pinion_bore)
     port gear_shaft: Rotational(gear_torque, gear_omega, gear_bore)
     port mesh: BevelMesh(.Bidirectional, m, z1, z2, cone_dist, ft)
-    invariant abs(delta_1 + delta_2 - 90 deg) < 0.001 deg, "pitch cone angles sum to 90 deg"
-    invariant face_width <= b_max && mean_cone_dist > 0 mm, "face width respects R_e / 3"
-    invariant d_a1 > d_e1 && d_e1 > d_m1 && d_a2 > d_e2, "bevel diameters remain ordered"
-    invariant pinion_bore < d_e1 && gear_bore < d_e2, "bores clear outer pitch circles"
-    invariant ratio > 0 && gear_torque >= 0 Nm && gear_omega >= 0 rpm, "output matches ratio"
-    invariant ft >= 0 N && fr >= 0 N && fa >= 0 N, "tooth forces non-negative"
-    invariant form == .Straight || form == .Spiral || form == .Zerol, "valid tooth form"
+    require abs(delta_1 + delta_2 - 90 deg) < 0.001 deg, "pitch cone angles sum to 90 deg"
+    require face_width <= b_max && mean_cone_dist > 0 mm, "face width respects R_e / 3"
+    require d_a1 > d_e1 && d_e1 > d_m1 && d_a2 > d_e2, "bevel diameters remain ordered"
+    require pinion_bore < d_e1 && gear_bore < d_e2, "bores clear outer pitch circles"
+    require ratio > 0 && gear_torque >= 0 Nm && gear_omega >= 0 rpm, "output matches ratio"
+    require ft >= 0 N && fr >= 0 N && fa >= 0 N, "tooth forces non-negative"
+    require form == .Straight || form == .Spiral || form == .Zerol, "valid tooth form"
 }
 
 /// Right-angle bevel pitch cone angles sum to 90 degrees.
-pub prop bevel_cone_angles_sum_right(z1: Count in 12..30, z2: Count in 12..60) {
+test "bevel_cone_angles_sum_right" (z1: Count in 12..30, z2: Count in 12..60) {
     abs(bevel_pinion_cone_angle(z1, z2) + bevel_gear_cone_angle(z1, z2) - 90 deg) < 0.001 deg
 }
 
 /// Maximum bevel face width equals one-third of outer cone distance.
-pub prop bevel_face_width_limit_is_third(r: Length in 30 mm..300 mm) {
+test "bevel_face_width_limit_is_third" (r: Length in 30 mm..300 mm) {
     abs(3 * bevel_max_face_width(r) - r) < 0.001 mm
 }
 
 test "right-angle bevel pitch cones, face width bound, and tooth forces" {
     let pair = BevelGearPair(form: .Straight, m: 4 mm, z1: 18, z2: 36, face_width: 24 mm, pressure_angle: 20 deg, pinion_torque: 120 Nm, pinion_omega: 900 rpm, pinion_bore: 24 mm, gear_bore: 40 mm)
-    invariant abs(pair.delta_1 + pair.delta_2 - 90 deg) < 0.001 deg, "cone angles sum to 90 deg"
-    invariant abs(bevel_pinion_cone_angle(18, 36) + bevel_gear_cone_angle(18, 36) - 90 deg) < 0.001 deg, "helper cone angles sum to 90 deg"
-    invariant pair.face_width <= pair.b_max, "face width clears R_e / 3"
-    invariant abs(bevel_outer_cone_distance(4 mm, 15, 20) - 50 mm) < 0.001 mm, "3-4-5 bevel cone is 50 mm"
-    invariant abs(bevel_pitch_dia(4 mm, 18) - 72 mm) < 0.001 mm, "pinion pitch dia is 72 mm"
-    invariant abs(bevel_max_face_width(90 mm) - 30 mm) < 0.001 mm, "max face width is 30 mm"
-    invariant abs(bevel_mean_cone_distance(90 mm, 24 mm) - 78 mm) < 0.001 mm, "mean cone is 78 mm"
-    invariant bevel_mean_pitch_dia(4 mm, 15, 20, 10 mm) == 54 mm, "mean pitch dia scales linearly"
-    invariant bevel_tip_dia(4 mm, 18, 45 deg) > 72 mm, "tip dia exceeds pitch dia"
-    invariant bevel_speed_ratio(18, 36) == 2, "speed ratio is 2"
-    invariant abs(bevel_tangential_force(120 Nm, 60 mm) - 4000 N) < 0.01 N, "tangential force equals 2T/d"
-    invariant abs(bevel_radial_force(4000 N, 20 deg, 45 deg) - bevel_axial_force(4000 N, 20 deg, 45 deg)) < 0.01 N, "equal radial and axial at 45 deg"
+    require abs(pair.delta_1 + pair.delta_2 - 90 deg) < 0.001 deg, "cone angles sum to 90 deg"
+    require abs(bevel_pinion_cone_angle(18, 36) + bevel_gear_cone_angle(18, 36) - 90 deg) < 0.001 deg, "helper cone angles sum to 90 deg"
+    require pair.face_width <= pair.b_max, "face width clears R_e / 3"
+    require abs(bevel_outer_cone_distance(4 mm, 15, 20) - 50 mm) < 0.001 mm, "3-4-5 bevel cone is 50 mm"
+    require abs(bevel_pitch_dia(4 mm, 18) - 72 mm) < 0.001 mm, "pinion pitch dia is 72 mm"
+    require abs(bevel_max_face_width(90 mm) - 30 mm) < 0.001 mm, "max face width is 30 mm"
+    require abs(bevel_mean_cone_distance(90 mm, 24 mm) - 78 mm) < 0.001 mm, "mean cone is 78 mm"
+    require bevel_mean_pitch_dia(4 mm, 15, 20, 10 mm) == 54 mm, "mean pitch dia scales linearly"
+    require bevel_tip_dia(4 mm, 18, 45 deg) > 72 mm, "tip dia exceeds pitch dia"
+    require bevel_speed_ratio(18, 36) == 2, "speed ratio is 2"
+    require abs(bevel_tangential_force(120 Nm, 60 mm) - 4000 N) < 0.01 N, "tangential force equals 2T/d"
+    require abs(bevel_radial_force(4000 N, 20 deg, 45 deg) - bevel_axial_force(4000 N, 20 deg, 45 deg)) < 0.01 N, "equal radial and axial at 45 deg"
+}
+
+/// A straight bevel gear with an exact conical blank, unhatched tooth crown, bore fit and optional rear hub.
+pub part bevel_gear(
+    module: Length,
+    teeth: Count,
+    mate: Count,
+    width: Length,
+    bore: Length,
+    bore_fit: Text = "H7",
+    pressure_angle: Angle = 20 deg,
+    hub_d: Length = 0 mm,
+    hub_length: Length = 0 mm,
+    bore_chamfer: Length = 0 mm,
+) require module > 0 mm && teeth >= 8 && mate >= 8 && width > 0 mm && bore > 0 mm && pressure_angle > 0 deg && pressure_angle < 45 deg && hub_d >= 0 mm && hub_length >= 0 mm && bore_chamfer >= 0 mm, "a bevel gear needs positive module, teeth >= 8, mate >= 8, width and bore" {
+    about = "a straight bevel gear with an exact revolved conical blank, unhatched tooth crown, ISO 286 bore fit and optional rear hub"
+    name = "Bevel gear ${module / (1 mm)} x ${teeth}"
+    pitch_d = module * teeth
+    cone = atan(teeth / mate)
+    cone_distance = 0.5 * hypot(pitch_d, module * mate)
+    tip_cone = cone + atan(module / cone_distance)
+    root_cone = cone - atan(1.25 * module / cone_distance)
+    tip_d = pitch_d + 2 * module * cos(cone)
+    root_d = pitch_d - 2.5 * module * cos(cone)
+    tooth_height = 2.25 * module
+    let ha = module
+    let hf = 1.25 * module
+    let r_a_heel = tip_d / 2
+    let r_f_heel = root_d / 2
+    let x_f_heel = 0 mm
+    let x_p_heel = hf * sin(cone)
+    let x_a_heel = (ha + hf) * sin(cone)
+    let x_apex = x_p_heel + cone_distance * cos(cone)
+    let scale = (cone_distance - width) / cone_distance
+    let x_f_toe = x_apex - (x_apex - x_f_heel) * scale
+    let x_a_toe = x_apex - (x_apex - x_a_heel) * scale
+    let r_f_toe = r_f_heel * scale
+    let r_a_toe = r_a_heel * scale
+    let r_in = bore / 2 - min(2 mm, bore / 4)
+    let eff_hub_d = if hub_d > 0 mm { hub_d } else { max(bore + 2 mm, 1.6 * bore) }
+    require width < cone_distance, "face width must be less than outer cone distance"
+    require bore_fit == "H6" || bore_fit == "H7" || bore_fit == "H8", "the bore fit is H6, H7 or H8"
+    require root_d > bore && r_f_toe > bore / 2, "the bore clears the root cone at heel and toe"
+    require r_a_toe > r_f_toe && x_a_toe > x_a_heel && x_f_toe > x_f_heel, "bevel tooth crown remains well-formed"
+    require hub_length == 0 mm || eff_hub_d > bore, "the hub outer diameter clears the bore"
+    cad = Cad { circles: [pitch_d], kind: "bevel" }
+    rim = revolve(outline: [[x_f_heel, r_in], [x_f_heel, r_f_heel], [x_f_toe, r_f_toe], [x_f_toe, r_in]])
+    crown = revolve(cad: Cad { hatch: false }, outline: [[x_f_heel, r_f_heel], [x_a_heel, r_a_heel], [x_a_toe, r_a_toe], [x_f_toe, r_f_toe]])
+    bore_cut = cut(cylinder(d: match bore_fit {
+        "H6" => bore @ H6
+        "H7" => bore @ H7
+        "H8" => bore @ H8
+        _ => bore
+    }, length: x_f_toe, start_chamfer: bore_chamfer, end_chamfer: bore_chamfer, cad: Cad { dims: ["d"] }))
+    hub = tube(d: eff_hub_d, bore: match bore_fit {
+        "H6" => bore @ H6
+        "H7" => bore @ H7
+        "H8" => bore @ H8
+        _ => bore
+    }, length: max(1 mm, hub_length), start_mouth: bore_chamfer, cad: Cad { dims: ["d"] })
+    join crown on rim
+    join bore_cut in rim.start
+    join hub on rim {
+        at = -hub_length
+        count = if hub_length > 0 mm { 1 } else { 0 }
+    }
+}
+
+test "bevel_gear solid geometry and mating cone angles" {
+    let p = bevel_gear(module: 4 mm, teeth: 18, mate: 36, width: 24 mm, bore: 24 mm, bore_chamfer: 1.5 mm)
+    let g = bevel_gear(module: 4 mm, teeth: 36, mate: 18, width: 24 mm, bore: 40 mm, hub_length: 18 mm, bore_chamfer: 2 mm)
+    require abs(p.cone + g.cone - 90 deg) < 0.001 deg, "mating pitch cone angles sum to 90 deg"
+    require abs(p.cone_distance - g.cone_distance) < 0.001 mm, "mating gears share outer cone distance"
+    require abs(p.pitch_d - 72 mm) < 0.001 mm && abs(g.pitch_d - 144 mm) < 0.001 mm, "outer pitch diameters match m * z"
+    require p.tip_cone > p.cone && p.cone > p.root_cone, "pinion cone angles are ordered"
+    require g.tip_cone > g.cone && g.cone > g.root_cone, "gear cone angles are ordered"
+    require p.tip_d > p.pitch_d && p.pitch_d > p.root_d, "pinion outer diameters are ordered"
+    require g.tip_d > g.pitch_d && g.pitch_d > g.root_d, "gear outer diameters are ordered"
+    require p.cad.kind == "bevel" && g.cad.kind == "bevel", "bevel cad kind is set"
 }

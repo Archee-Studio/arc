@@ -1,0 +1,16 @@
+use std.mcad.shape.{block, cylinder, extrude}
+
+pub part Rib(high: Length) {
+    web = extrude(view: "left", length: 8 mm, outline: [[0 mm, 0 mm], [20 mm, 0 mm], [0 mm, high]])
+}
+
+pub part Ribs() {
+    let places = [20 mm, 80 mm, 150 mm]
+    plate = block(length: 200 mm, width: 100 mm, height: 12 mm)
+    let wall = block(length: 200 mm, width: 12 mm, height: 80 mm)
+    let ribs = for high in [40 mm, 60 mm, 70 mm] { Rib(high: high) }
+    let holes = for d in [10 mm, 14 mm] { cut(cylinder(d: d, length: 12 mm)) }
+    join wall on plate.top { back = 0 mm, centred = true }
+    join ribs on plate.top { back = 12 mm, left = places }
+    join holes in plate.top { front = 20 mm, left = [50 mm, 150 mm] }
+}

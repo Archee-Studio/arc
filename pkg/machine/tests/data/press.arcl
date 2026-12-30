@@ -1,0 +1,18 @@
+use std.mcad.shape.{block, cylinder}
+
+pub part Stud() {
+    body = cylinder(d: 10 mm, length: 30 mm)
+}
+
+pub part Plate() {
+    body = block(length: 20 mm, width: 80 mm, height: 60 mm)
+}
+
+pub part Ov() {
+    plate = Plate()
+    stud = Stud()
+    join stud.body on plate.body.end {
+        lift = -5 mm
+        overlap = true
+    }
+}

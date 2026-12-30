@@ -52,8 +52,8 @@ pub fn encode_map_json(out: &MapOutput) -> String {
     push_json_str_array(&mut buf, &out.parts);
     buf.push_str(",\"ports\":");
     push_json_str_array(&mut buf, &out.ports);
-    buf.push_str(",\"assumptions\":");
-    push_json_str_array(&mut buf, &out.assumptions);
+    buf.push_str(",\"unsourced\":");
+    push_json_str_array(&mut buf, &out.unsourced);
     buf.push_str(",\"norm_refs\":");
     push_json_str_array(&mut buf, &out.norm_refs);
     buf.push('}');
@@ -71,7 +71,7 @@ pub fn encode_emit_json(out: &EmitOutput) -> String {
             buf.push(',');
         }
         buf.push_str("{\"view\":");
-        push_json_str(&mut buf, art.view.as_str());
+        push_json_str(&mut buf, &art.view);
         buf.push_str(",\"path\":");
         push_json_str(&mut buf, &art.path);
         buf.push_str(&format!(",\"bytes_len\":{}", art.bytes_len));

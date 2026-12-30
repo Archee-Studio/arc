@@ -1,4 +1,4 @@
-# arc-dev gen-sig kits (116 symbols) @generated
+# arc-dev gen-sig kits (114 symbols) @generated
 # query: rg -i 'WORD' skills/arc/kits.sig
 kits.gearbox.WormHelicalReducer(duty: Duty, choices: Choices)
 kits.gearbox.Drive(duty: Duty, gears: GearChoices, losses: LossChoices)
@@ -35,7 +35,7 @@ kits.gearbox.LayoutChoices(worm_on_top: Bool = true, input_left: Bool = true, ou
 kits.gearbox.ReportedData(power_motor: Text = "", power_i: Text = "", power_ii: Text = "", power_iii: Text = "", power_out: Text = "", torque_motor: Text = "", torque_i: Text = "", torque_ii: Text = "", torque_iii: Text = "", torque_out: Text = "")
 kits.gearbox.SheetChoices(sheet: Text = "A0", scale: Ratio = 0.5, views: List<Text> = ["front", "left", "section"], open: List<Open> = [], reported: ReportedData = ReportedData())
 kits.gearbox.Choices(gears: GearChoices, losses: LossChoices, worm_shaft: WormShaftChoices, middle_shaft: MiddleShaftChoices, output_shaft: OutputShaftChoices, fits: FitChoices, materials: MaterialChoices, layout: LayoutChoices = LayoutChoices(), housing: HousingChoices = HousingChoices(), hardware: HardwareChoices = HardwareChoices(), sheet: SheetChoices = SheetChoices())
-kits.gearbox.PositiveLen = Length where self > 0 mm
+kits.gearbox.PositiveLen = Length require self > 0 mm
 kits.gearbox.OilFlinger(item_name: Text, bore: PositiveLen, outer_d: PositiveLen, flange_d: PositiveLen, total_len: PositiveLen, flange_at: Length, flange_len: PositiveLen)
 kits.gearbox.PlainSleeve(item_name: Text, bore: PositiveLen, d: PositiveLen, length: PositiveLen, mat: Text = "GX15")
 kits.gearbox.BomShim(item_name: Text, bore: PositiveLen, d: PositiveLen, thick: PositiveLen, pcd: PositiveLen, bolts: Count, bolt_d: PositiveLen, turn: Angle = 0 deg)
@@ -114,5 +114,3 @@ kits.gearbox.shaft_fit_code(fit: ShaftFit) -> Text
 kits.gearbox.fit_note(fits: FitChoices) -> Text
 kits.gearbox.assembly_notes(fits: FitChoices) -> List<Text>
 kits.gearbox.TechData(duty: Duty, drive: Drive, gears: GearChoices, tooth_pair: ToothPair, reported: ReportedData = ReportedData())
-kits.gearbox.duty_hours_linear_in_years(years: Ratio in 1..20)
-kits.gearbox.drive_output_torque_linear_in_power(power: Power in 1 kW..25 kW)

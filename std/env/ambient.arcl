@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 pub trait Gravity {
     g: Accel,
     frame_name: Text,

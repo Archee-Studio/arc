@@ -1,0 +1,39 @@
+use std.mcad.drives.gear.{gear}
+
+use std.mcad.fasteners.key.{hub_keyway, key_stock, parallel_key, shaft_keyway}
+
+use std.mcad.fasteners.hole.{relief_groove}
+
+use std.mcad.shape.{cylinder}
+
+pub part Axle() {
+    seat = cylinder(d: 38 mm @ k6, length: 60 mm)
+    collar = cylinder(d: 45 mm, length: 5 mm)
+    join seat, collar {
+        round = 1 mm
+    }
+    slot = shaft_keyway(shaft_d: 38 mm, length: 45 mm)
+    join slot in seat.side {
+        at = 5 mm
+    }
+    back = cylinder(d: 35 mm @ k6, length: 30 mm)
+    join back on collar.end
+    groove = relief_groove(d: 35 mm)
+    join groove on back {
+        at = 0 mm
+    }
+}
+
+pub part Wheel() {
+    body = gear(module: 2.5 mm, teeth: 40, width: 56 mm, bore: 38 mm)
+    slot = hub_keyway(bore: 38 mm, length: 56 mm)
+    join slot on body.rim
+}
+
+pub part Keyed() {
+    axle = Axle()
+    key = parallel_key(shaft_d: 38 mm, length: key_stock(45 mm))
+    join key in axle.slot.end
+    wheel = Wheel()
+    join wheel.body.rim on axle.seat
+}

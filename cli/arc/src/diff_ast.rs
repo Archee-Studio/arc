@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use arc_kernel::geom::TopoId;
 use arc_cad::mcad::BomLine;
 use arc_compiler::syntax::{
-    Expr, Origin, OriginKind, OriginTarget, PartDecl, PartMember, UnaryOp, UnitExp, UnitExpr,
+    Expr, Origin, OriginTarget, PartDecl, PartMember, UnaryOp, UnitExp, UnitExpr,
     UnitOp,
 };
 use arc_kernel::units::{Dims, Quantity, parse_unit};
@@ -90,9 +90,6 @@ fn collect_ast_members(
             }
             PartMember::Let { name, value, .. } | PartMember::Assign { name, value, .. } => {
                 record_ast_expr(prefix, name, value, tolerances, material, spec_ref, mass_kg);
-            }
-            PartMember::Case { members: sub, .. } | PartMember::Sweep { members: sub, .. } => {
-                collect_ast_members(prefix, sub, tolerances, material, spec_ref, mass_kg);
             }
             PartMember::If {
                 then_members,
@@ -239,7 +236,7 @@ fn member_per_ref(member: &PartMember) -> Option<String> {
         | PartMember::Assign {
             origin: Some(o), ..
         }
-        | PartMember::Invariant {
+        | PartMember::Require {
             origin: Some(o), ..
         } => origin_per_text(o),
         _ => None,
@@ -247,9 +244,6 @@ fn member_per_ref(member: &PartMember) -> Option<String> {
 }
 
 fn origin_per_text(origin: &Origin) -> Option<String> {
-    if origin.kind != OriginKind::Per {
-        return None;
-    }
     match &origin.target {
         OriginTarget::Text(text) => Some(text.clone()),
         OriginTarget::MultiText(items) => items.first().cloned(),

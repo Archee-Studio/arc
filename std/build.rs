@@ -3,10 +3,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-const STD_DOMAINS: [&str; 11] = [
-    "bim", "cam", "control", "core", "ecad", "env", "math", "mcad", "paper", "physics", "robotics",
-];
-const NORM_PACKS: [&str; 5] = ["iso", "tcvn", "asme", "iec", "ipc"];
+const STD_DOMAINS: [&str; 6] = ["cam", "core", "env", "mcad", "paper", "sim"];
+const NORM_PACKS: [&str; 4] = ["iso", "tcvn", "asme", "iec"];
 
 fn var(name: &str) -> Result<PathBuf, io::Error> {
     env::var_os(name)
@@ -64,6 +62,11 @@ fn main() -> Result<(), io::Error> {
         let folder = root.join(domain);
         if folder.is_dir() {
             collect(&folder, &format!("std/{domain}"), &mut stdout, &mut std_found)?;
+        }
+        let file = root.join(format!("{domain}.arcl"));
+        if file.is_file() {
+            writeln!(stdout, "cargo:rerun-if-changed={}", file.display())?;
+            std_found.push((format!("std/{domain}.arcl"), file));
         }
     }
     write_table(&out_dir.join("shelf.rs"), std_found)?;

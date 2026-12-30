@@ -1,0 +1,30 @@
+use std.mcad.shape.{block, cylinder}
+
+use std.paper.sheet.{Cad}
+
+pub part Bracket() {
+    name = "Bracket"
+    cad = Cad { kind: "cast" }
+    foot = block(length: 200 mm, width: 90 mm, height: 14 mm)
+    box = block(length: 120 mm, width: 50 mm, height: 100 mm)
+    rib = block(length: 8 mm, width: 36 mm, height: 60 mm)
+    room = cut(block(length: 100 mm, width: 30 mm, height: 100 mm))
+    bolts = cut(cylinder(d: 11 mm, length: 14 mm))
+    join box on foot.top {
+        left = 40 mm
+        back = 0 mm
+    }
+    join rib on foot.top {
+        left = 95 mm
+        front = 4 mm
+    }
+    join room on box {
+        centred = true
+        front = 10 mm
+        bottom = 10 mm
+    }
+    join bolts in foot.top {
+        left = [9 mm, 180 mm]
+        front = 20 mm
+    }
+}

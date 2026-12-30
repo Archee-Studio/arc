@@ -259,7 +259,7 @@ class ArcClient:
     ) -> LintResult:
         if not paths:
             raise ArcUsageError("lint requires at least one path")
-        args: list[str] = ["lint"]
+        args: list[str] = ["check"]
         if strict_release:
             args.append("--strict-release")
         args.extend(self._relativize(p) for p in paths)
@@ -281,7 +281,7 @@ class ArcClient:
                     )
                 )
         return LintResult(
-            ok=bool(payload.get("ok", False)),
+            ok=int(payload.get("errors", 0)) == 0 and bool(payload.get("ratchet_ok", True)),
             errors=int(payload.get("errors", 0)),
             warnings=int(payload.get("warnings", 0)),
             ratchet_ok=bool(payload.get("ratchet_ok", True)),
@@ -294,17 +294,14 @@ class ArcClient:
         paths: Sequence[str | Path],
         *,
         ports: bool = True,
-        assumptions: bool = True,
         docs: bool = False,
     ) -> MapResult:
         if not paths:
             raise ArcUsageError("map requires at least one path")
-        args: list[str] = ["map"]
+        args: list[str] = ["show"]
         args.extend(self._relativize(p) for p in paths)
         if ports:
             args.append("--ports")
-        if assumptions:
-            args.append("--assumptions")
         if docs:
             args.append("--docs")
         rc, payload, raw = self._run_json(args)
@@ -323,7 +320,7 @@ class ArcClient:
                         docs=_as_str_tuple(item.get("docs")),
                         deps=_as_str_tuple(item.get("deps")),
                         ports=_as_str_tuple(item.get("ports")),
-                        assumptions=_as_str_tuple(item.get("assumptions")),
+                        unsourced=_as_str_tuple(item.get("unsourced")),
                         outline=_as_str_tuple(item.get("outline")),
                     )
                 )

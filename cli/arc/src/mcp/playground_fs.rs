@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::mcp::error::RpcError;
 
 const MAX_SCAN_DEPTH: usize = 6;
-const SKIP_DIRS: &[&str] = &[".git", ".scratch", "target", "node_modules", "mirror"];
+const SKIP_DIRS: &[&str] = &[".git", ".scratch", "target", "node_modules"];
 
 static ATOMIC_SEQ: AtomicU64 = AtomicU64::new(0);
 

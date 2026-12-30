@@ -1,0 +1,9 @@
+use std.mcad.shape.{block, cylinder, tube}
+
+pub part Clamp() {
+    ring = tube(d: 40 mm, bore: 10 mm, length: 30 mm)
+    split = cut(block(length: 30 mm, width: 50 mm, height: 30 mm))
+    join split in ring { bottom = 20 mm, centred = true }
+    ream = cut(cylinder(d: 12 mm, length: 30 mm))
+    join ream in ring.start
+}

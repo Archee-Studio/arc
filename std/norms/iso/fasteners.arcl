@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum IsoThreadSize {
@@ -55,7 +53,7 @@ pub layer iso_2491_1974: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn iso_262_nominal_dia(size: IsoThreadSize) -> Length ensures result >= 2 mm && result <= 36 mm { match size {
+pub fn iso_262_nominal_dia(size: IsoThreadSize) -> Length require result >= 2 mm && result <= 36 mm { match size {
     .M2 => 2 mm
     .M2_5 => 2.5 mm
     .M3 => 3 mm
@@ -72,7 +70,7 @@ pub fn iso_262_nominal_dia(size: IsoThreadSize) -> Length ensures result >= 2 mm
     .M36 => 36 mm
 } }
 
-pub fn iso_262_coarse_pitch(size: IsoThreadSize) -> Length ensures result >= 0.4 mm && result <= 4.0 mm { match size {
+pub fn iso_262_coarse_pitch(size: IsoThreadSize) -> Length require result >= 0.4 mm && result <= 4.0 mm { match size {
     .M2 => 0.4 mm
     .M2_5 => 0.45 mm
     .M3 => 0.5 mm
@@ -89,16 +87,16 @@ pub fn iso_262_coarse_pitch(size: IsoThreadSize) -> Length ensures result >= 0.4
     .M36 => 4.0 mm
 } }
 
-pub fn iso_261_pitch_dia(nominal_d: Length, pitch: Length) -> Length requires nominal_d > pitch && pitch > 0 mm, "nominal diameter must exceed thread pitch" ensures result > 0 mm { nominal_d - 0.649519 * pitch }
+pub fn iso_261_pitch_dia(nominal_d: Length, pitch: Length) -> Length require nominal_d > pitch && pitch > 0 mm, "nominal diameter must exceed thread pitch" require result > 0 mm { nominal_d - 0.649519 * pitch }
 
-pub fn iso_261_minor_dia(nominal_d: Length, pitch: Length) -> Length requires nominal_d > 2 * pitch && pitch > 0 mm, "nominal diameter must exceed twice thread pitch" ensures result > 0 mm { nominal_d - 1.226869 * pitch }
+pub fn iso_261_minor_dia(nominal_d: Length, pitch: Length) -> Length require nominal_d > 2 * pitch && pitch > 0 mm, "nominal diameter must exceed twice thread pitch" require result > 0 mm { nominal_d - 1.226869 * pitch }
 
-pub fn iso_898_tensile_stress_area(nominal_d: Length, pitch: Length) -> Area requires nominal_d > pitch && pitch > 0 mm, "nominal diameter must exceed thread pitch" ensures result > 0 mm^2 {
+pub fn iso_898_tensile_stress_area(nominal_d: Length, pitch: Length) -> Area require nominal_d > pitch && pitch > 0 mm, "nominal diameter must exceed thread pitch" require result > 0 mm^2 {
     let d_eff: Length = nominal_d - 0.938194 * pitch
     0.25 * pi * d_eff ^ 2
 }
 
-pub fn iso_898_uts(cls: IsoBoltClass) -> Stress ensures result >= 400 MPa && result <= 1220 MPa { match cls {
+pub fn iso_898_uts(cls: IsoBoltClass) -> Stress require result >= 400 MPa && result <= 1220 MPa { match cls {
     .Class4_6 => 400 MPa
     .Class5_8 => 520 MPa
     .Class8_8 => 800 MPa
@@ -106,7 +104,7 @@ pub fn iso_898_uts(cls: IsoBoltClass) -> Stress ensures result >= 400 MPa && res
     .Class12_9 => 1220 MPa
 } }
 
-pub fn iso_898_yield_stress(cls: IsoBoltClass) -> Stress ensures result >= 240 MPa && result <= 1100 MPa { match cls {
+pub fn iso_898_yield_stress(cls: IsoBoltClass) -> Stress require result >= 240 MPa && result <= 1100 MPa { match cls {
     .Class4_6 => 240 MPa
     .Class5_8 => 420 MPa
     .Class8_8 => 640 MPa
@@ -114,7 +112,7 @@ pub fn iso_898_yield_stress(cls: IsoBoltClass) -> Stress ensures result >= 240 M
     .Class12_9 => 1100 MPa
 } }
 
-pub fn iso_898_proof_stress(cls: IsoBoltClass) -> Stress ensures result >= 225 MPa && result <= 970 MPa { match cls {
+pub fn iso_898_proof_stress(cls: IsoBoltClass) -> Stress require result >= 225 MPa && result <= 970 MPa { match cls {
     .Class4_6 => 225 MPa
     .Class5_8 => 380 MPa
     .Class8_8 => 580 MPa
@@ -122,41 +120,41 @@ pub fn iso_898_proof_stress(cls: IsoBoltClass) -> Stress ensures result >= 225 M
     .Class12_9 => 970 MPa
 } }
 
-pub fn iso_898_preload_force(size: IsoThreadSize, cls: IsoBoltClass, util_ratio: Ratio) -> Force requires util_ratio > 0 && util_ratio <= 0.95, "typical bolt utilization ratio" ensures result > 0 N {
+pub fn iso_898_preload_force(size: IsoThreadSize, cls: IsoBoltClass, util_ratio: Ratio) -> Force require util_ratio > 0 && util_ratio <= 0.95, "typical bolt utilization ratio" require result > 0 N {
     let d: Length = iso_262_nominal_dia(size)
     let p: Length = iso_262_coarse_pitch(size)
     let area_s: Area = iso_898_tensile_stress_area(d, p)
     util_ratio * iso_898_proof_stress(cls) * area_s
 }
 
-pub fn iso_898_tightening_torque(nut_factor_k: Ratio, preload: Force, nominal_d: Length) -> Torque requires nut_factor_k >= 0.1 && nut_factor_k <= 0.4, "typical friction nut factor K" requires preload >= 0 N && nominal_d > 0 mm, "valid preload and nominal diameter" ensures result >= 0 Nm { nut_factor_k * preload * nominal_d / (1 rad) }
+pub fn iso_898_tightening_torque(nut_factor_k: Ratio, preload: Force, nominal_d: Length) -> Torque require nut_factor_k >= 0.1 && nut_factor_k <= 0.4, "typical friction nut factor K" require preload >= 0 N && nominal_d > 0 mm, "valid preload and nominal diameter" require result >= 0 Nm { nut_factor_k * preload * nominal_d / (1 rad) }
 
-pub fn iso_898_utilization(preload: Force, area_s: Area, proof_stress: Stress) -> Ratio requires preload >= 0 N && area_s > 0 mm^2 && proof_stress > 0 MPa, "positive area and proof stress" ensures result >= 0 { (preload / area_s) / proof_stress }
+pub fn iso_898_utilization(preload: Force, area_s: Area, proof_stress: Stress) -> Ratio require preload >= 0 N && area_s > 0 mm^2 && proof_stress > 0 MPa, "positive area and proof stress" require result >= 0 { (preload / area_s) / proof_stress }
 
-pub fn iso_key_width(shaft_d: Length) -> Length requires shaft_d >= 6 mm && shaft_d <= 130 mm, "ISO 2491 parallel key shaft range" ensures result >= 2 mm && result <= 32 mm { if shaft_d <= 8 mm { 2 mm } else if shaft_d <= 10 mm { 3 mm } else if shaft_d <= 12 mm { 4 mm } else if shaft_d <= 17 mm { 5 mm } else if shaft_d <= 22 mm { 6 mm } else if shaft_d <= 30 mm { 8 mm } else if shaft_d <= 38 mm { 10 mm } else if shaft_d <= 44 mm { 12 mm } else if shaft_d <= 50 mm { 14 mm } else if shaft_d <= 58 mm { 16 mm } else if shaft_d <= 65 mm { 18 mm } else if shaft_d <= 75 mm { 20 mm } else if shaft_d <= 85 mm { 22 mm } else if shaft_d <= 95 mm { 25 mm } else if shaft_d <= 110 mm { 28 mm } else { 32 mm } }
+pub fn iso_key_width(shaft_d: Length) -> Length require shaft_d >= 6 mm && shaft_d <= 130 mm, "ISO 2491 parallel key shaft range" require result >= 2 mm && result <= 32 mm { if shaft_d <= 8 mm { 2 mm } else if shaft_d <= 10 mm { 3 mm } else if shaft_d <= 12 mm { 4 mm } else if shaft_d <= 17 mm { 5 mm } else if shaft_d <= 22 mm { 6 mm } else if shaft_d <= 30 mm { 8 mm } else if shaft_d <= 38 mm { 10 mm } else if shaft_d <= 44 mm { 12 mm } else if shaft_d <= 50 mm { 14 mm } else if shaft_d <= 58 mm { 16 mm } else if shaft_d <= 65 mm { 18 mm } else if shaft_d <= 75 mm { 20 mm } else if shaft_d <= 85 mm { 22 mm } else if shaft_d <= 95 mm { 25 mm } else if shaft_d <= 110 mm { 28 mm } else { 32 mm } }
 
-pub fn iso_key_height(shaft_d: Length) -> Length requires shaft_d >= 6 mm && shaft_d <= 130 mm, "ISO 2491 parallel key shaft range" ensures result >= 2 mm && result <= 18 mm { if shaft_d <= 8 mm { 2 mm } else if shaft_d <= 10 mm { 3 mm } else if shaft_d <= 12 mm { 4 mm } else if shaft_d <= 17 mm { 5 mm } else if shaft_d <= 22 mm { 6 mm } else if shaft_d <= 30 mm { 7 mm } else if shaft_d <= 38 mm { 8 mm } else if shaft_d <= 44 mm { 8 mm } else if shaft_d <= 50 mm { 9 mm } else if shaft_d <= 58 mm { 10 mm } else if shaft_d <= 65 mm { 11 mm } else if shaft_d <= 75 mm { 12 mm } else if shaft_d <= 85 mm { 14 mm } else if shaft_d <= 95 mm { 14 mm } else if shaft_d <= 110 mm { 16 mm } else { 18 mm } }
+pub fn iso_key_height(shaft_d: Length) -> Length require shaft_d >= 6 mm && shaft_d <= 130 mm, "ISO 2491 parallel key shaft range" require result >= 2 mm && result <= 18 mm { if shaft_d <= 8 mm { 2 mm } else if shaft_d <= 10 mm { 3 mm } else if shaft_d <= 12 mm { 4 mm } else if shaft_d <= 17 mm { 5 mm } else if shaft_d <= 22 mm { 6 mm } else if shaft_d <= 30 mm { 7 mm } else if shaft_d <= 38 mm { 8 mm } else if shaft_d <= 44 mm { 8 mm } else if shaft_d <= 50 mm { 9 mm } else if shaft_d <= 58 mm { 10 mm } else if shaft_d <= 65 mm { 11 mm } else if shaft_d <= 75 mm { 12 mm } else if shaft_d <= 85 mm { 14 mm } else if shaft_d <= 95 mm { 14 mm } else if shaft_d <= 110 mm { 16 mm } else { 18 mm } }
 
-pub fn iso_key_hub_depth(shaft_d: Length) -> Length requires shaft_d >= 6 mm && shaft_d <= 130 mm, "ISO 2491 hub keyway depth range" ensures result >= 1.0 mm && result <= 7.4 mm { if shaft_d <= 8 mm { 1.0 mm } else if shaft_d <= 10 mm { 1.4 mm } else if shaft_d <= 12 mm { 1.8 mm } else if shaft_d <= 17 mm { 2.3 mm } else if shaft_d <= 22 mm { 2.8 mm } else if shaft_d <= 30 mm { 3.3 mm } else if shaft_d <= 38 mm { 3.3 mm } else if shaft_d <= 44 mm { 3.3 mm } else if shaft_d <= 50 mm { 3.8 mm } else if shaft_d <= 58 mm { 4.3 mm } else if shaft_d <= 65 mm { 4.4 mm } else if shaft_d <= 75 mm { 4.9 mm } else if shaft_d <= 85 mm { 5.4 mm } else if shaft_d <= 95 mm { 5.4 mm } else if shaft_d <= 110 mm { 6.4 mm } else { 7.4 mm } }
+pub fn iso_key_hub_depth(shaft_d: Length) -> Length require shaft_d >= 6 mm && shaft_d <= 130 mm, "ISO 2491 hub keyway depth range" require result >= 1.0 mm && result <= 7.4 mm { if shaft_d <= 8 mm { 1.0 mm } else if shaft_d <= 10 mm { 1.4 mm } else if shaft_d <= 12 mm { 1.8 mm } else if shaft_d <= 17 mm { 2.3 mm } else if shaft_d <= 22 mm { 2.8 mm } else if shaft_d <= 30 mm { 3.3 mm } else if shaft_d <= 38 mm { 3.3 mm } else if shaft_d <= 44 mm { 3.3 mm } else if shaft_d <= 50 mm { 3.8 mm } else if shaft_d <= 58 mm { 4.3 mm } else if shaft_d <= 65 mm { 4.4 mm } else if shaft_d <= 75 mm { 4.9 mm } else if shaft_d <= 85 mm { 5.4 mm } else if shaft_d <= 95 mm { 5.4 mm } else if shaft_d <= 110 mm { 6.4 mm } else { 7.4 mm } }
 
-pub fn iso_key_tangential_force(torque: Torque, shaft_d: Length) -> Force requires torque >= 0 Nm && shaft_d > 0 mm, "non-negative torque and positive shaft diameter" ensures result >= 0 N { 2 * torque * (1 rad) / shaft_d }
+pub fn iso_key_tangential_force(torque: Torque, shaft_d: Length) -> Force require torque >= 0 Nm && shaft_d > 0 mm, "non-negative torque and positive shaft diameter" require result >= 0 N { 2 * torque * (1 rad) / shaft_d }
 
-pub fn iso_key_shear_stress(ft: Force, width: Length, key_len: Length) -> Stress requires ft >= 0 N && width > 0 mm && key_len > 0 mm, "positive key dimensions" ensures result >= 0 MPa { ft / (width * key_len) }
+pub fn iso_key_shear_stress(ft: Force, width: Length, key_len: Length) -> Stress require ft >= 0 N && width > 0 mm && key_len > 0 mm, "positive key dimensions" require result >= 0 MPa { ft / (width * key_len) }
 
-pub fn iso_key_bearing_stress(ft: Force, hub_depth: Length, key_len: Length) -> Stress requires ft >= 0 N && hub_depth > 0 mm && key_len > 0 mm, "positive key bearing dimensions" ensures result >= 0 MPa { ft / (hub_depth * key_len) }
+pub fn iso_key_bearing_stress(ft: Force, hub_depth: Length, key_len: Length) -> Stress require ft >= 0 N && hub_depth > 0 mm && key_len > 0 mm, "positive key bearing dimensions" require result >= 0 MPa { ft / (hub_depth * key_len) }
 
-pub invariant iso_898_proof_below_yield(cls: IsoBoltClass) per "ISO 898-1:2013#Table-3" { iso_898_proof_stress(cls) < iso_898_yield_stress(cls) && iso_898_yield_stress(cls) < iso_898_uts(cls) }
+pub fn iso_898_proof_below_yield(cls: IsoBoltClass) -> Bool per "ISO 898-1:2013#Table-3" { iso_898_proof_stress(cls) < iso_898_yield_stress(cls) && iso_898_yield_stress(cls) < iso_898_uts(cls) }
 
-pub invariant iso_key_width_ge_height(shaft_d: Length) per "ISO 2491:1974#4" { iso_key_width(shaft_d) >= iso_key_height(shaft_d) }
+pub fn iso_key_width_ge_height(shaft_d: Length) -> Bool per "ISO 2491:1974#4" { iso_key_width(shaft_d) >= iso_key_height(shaft_d) }
 
-pub prop preload_scales_with_utilization(size: IsoThreadSize, cls: IsoBoltClass) per "ISO 898-1:2013#9.1" { iso_898_preload_force(size, cls, 0.85) > iso_898_preload_force(size, cls, 0.65) }
+test "preload_scales_with_utilization" (size: IsoThreadSize, cls: IsoBoltClass) per "ISO 898-1:2013#9.1" { iso_898_preload_force(size, cls, 0.85) > iso_898_preload_force(size, cls, 0.65) }
 
-pub prop tightening_torque_positive(k: Ratio in 0.12..0.28, fp: Force in 1 kN..150 kN, d: Length in 4 mm..36 mm) per "ISO 898-1:2013#9.1" { iso_898_tightening_torque(k, fp, d) > 0 Nm }
+test "tightening_torque_positive" (k: Ratio in 0.12..0.28, fp: Force in 1 kN..150 kN, d: Length in 4 mm..36 mm) per "ISO 898-1:2013#9.1" { iso_898_tightening_torque(k, fp, d) > 0 Nm }
 
-pub prop key_bearing_exceeds_shear_when_narrow(ft: Force in 1 kN..60 kN, shaft_d: Length in 20 mm..90 mm, len: Length in 20 mm..140 mm) per "ISO 2491:1974#4" { iso_key_bearing_stress(ft, iso_key_hub_depth(shaft_d), len) > iso_key_shear_stress(ft, iso_key_width(shaft_d), len) }
+test "key_bearing_exceeds_shear_when_narrow" (ft: Force in 1 kN..60 kN, shaft_d: Length in 20 mm..90 mm, len: Length in 20 mm..140 mm) per "ISO 2491:1974#4" { iso_key_bearing_stress(ft, iso_key_hub_depth(shaft_d), len) > iso_key_shear_stress(ft, iso_key_width(shaft_d), len) }
 
-pub spec IsoFastenersSpec per "ISO 898-1:2013#Table-3" {
-    invariant iso_898_proof_stress(cls) < iso_898_yield_stress(cls) per "ISO 898-1:2013#Table-3", "proof stress strictly below yield"
-    invariant iso_898_utilization(preload, area_s, proof) <= 0.9 per "ISO 898-1:2013#9.1", "bolt preload utilization cap"
-    invariant iso_key_shear_stress(ft, width, key_len) <= allow_shear per "ISO 2491:1974#4", "parallel key shear limit"
+pub part IsoFastenersSpec(cls: IsoBoltClass, preload: Force, area_s: Area, proof: Stress, ft: Force, width: Length, key_len: Length, allow_shear: Pressure) per "ISO 898-1:2013#Table-3" {
+    require iso_898_proof_stress(cls) < iso_898_yield_stress(cls) per "ISO 898-1:2013#Table-3", "proof stress strictly below yield"
+    require iso_898_utilization(preload, area_s, proof) <= 0.9 per "ISO 898-1:2013#9.1", "bolt preload utilization cap"
+    require iso_key_shear_stress(ft, width, key_len) <= allow_shear per "ISO 2491:1974#4", "parallel key shear limit"
 }

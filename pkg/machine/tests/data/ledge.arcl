@@ -1,0 +1,11 @@
+use std.mcad.shape.{block, fillet}
+
+pub part Ledge() {
+    name = "Ledge"
+    flange = block(length: 938 mm, width: 322 mm, height: 16 mm, round: 40 mm, corners: ["upright"])
+    wall = block(length: 600 mm, width: 316 mm, height: 60 mm)
+    join wall on flange.top {
+        centred = true
+    }
+    top = fillet(r: 5 mm, edges: ["flange.start flange.top", "flange.end flange.top"])
+}

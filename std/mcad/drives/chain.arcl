@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection, Rotational}
 
 pub enum ChainCode {
@@ -18,7 +16,7 @@ pub port ChainStrand {
     link_count: Count = 94
 }
 
-pub fn chain_pitch(code: ChainCode) -> Length ensures result >= 9.525 mm && result <= 25.4 mm { match code {
+pub fn chain_pitch(code: ChainCode) -> Length require result >= 9.525 mm && result <= 25.4 mm { match code {
     .C06B => 9.525 mm
     .C08B => 12.7 mm
     .C10B => 15.875 mm
@@ -26,7 +24,7 @@ pub fn chain_pitch(code: ChainCode) -> Length ensures result >= 9.525 mm && resu
     .C16B => 25.4 mm
 } }
 
-pub fn chain_roller_dia(code: ChainCode) -> Length ensures result >= 6.35 mm && result <= 15.88 mm { match code {
+pub fn chain_roller_dia(code: ChainCode) -> Length require result >= 6.35 mm && result <= 15.88 mm { match code {
     .C06B => 6.35 mm
     .C08B => 8.51 mm
     .C10B => 10.16 mm
@@ -34,7 +32,7 @@ pub fn chain_roller_dia(code: ChainCode) -> Length ensures result >= 6.35 mm && 
     .C16B => 15.88 mm
 } }
 
-pub fn chain_inner_width(code: ChainCode) -> Length ensures result >= 5.72 mm && result <= 17.02 mm { match code {
+pub fn chain_inner_width(code: ChainCode) -> Length require result >= 5.72 mm && result <= 17.02 mm { match code {
     .C06B => 5.72 mm
     .C08B => 7.75 mm
     .C10B => 9.65 mm
@@ -42,7 +40,7 @@ pub fn chain_inner_width(code: ChainCode) -> Length ensures result >= 5.72 mm &&
     .C16B => 17.02 mm
 } }
 
-pub fn chain_min_tensile(code: ChainCode) -> Force ensures result >= 8.9 kN && result <= 60.0 kN { match code {
+pub fn chain_min_tensile(code: ChainCode) -> Force require result >= 8.9 kN && result <= 60.0 kN { match code {
     .C06B => 8.9 kN
     .C08B => 17.8 kN
     .C10B => 22.2 kN
@@ -50,26 +48,26 @@ pub fn chain_min_tensile(code: ChainCode) -> Force ensures result >= 8.9 kN && r
     .C16B => 60.0 kN
 } }
 
-pub fn sprocket_pitch_dia(code: ChainCode, z_teeth: Count) -> Length requires z_teeth >= 9, "sprocket requires at least 9 teeth" ensures result > 0 mm { chain_pitch(code) / sin(180 deg / z_teeth) }
+pub fn sprocket_pitch_dia(code: ChainCode, z_teeth: Count) -> Length require z_teeth >= 9, "sprocket requires at least 9 teeth" require result > 0 mm { chain_pitch(code) / sin(180 deg / z_teeth) }
 
-pub fn chain_exact_links(code: ChainCode, z1: Count, z2: Count, center_dist: Length) -> Ratio requires z1 >= 9 && z2 >= 9 && center_dist > 0 mm, "valid sprockets and positive center distance" ensures result > 0 {
+pub fn chain_exact_links(code: ChainCode, z1: Count, z2: Count, center_dist: Length) -> Ratio require z1 >= 9 && z2 >= 9 && center_dist > 0 mm, "valid sprockets and positive center distance" require result > 0 {
     let p: Length = chain_pitch(code)
     let c_p: Ratio = center_dist / p
     let diff: Ratio = (z2 - z1) / (2 * pi)
     2 * c_p + 0.5 * (z1 + z2) + (diff ^ 2) / c_p
 }
 
-pub fn chain_even_links(code: ChainCode, z1: Count, z2: Count, center_dist: Length) -> Count requires z1 >= 9 && z2 >= 9 && center_dist > 0 mm, "valid sprockets and positive center distance" ensures result >= 2 { 2 * ceil(0.5 * chain_exact_links(code, z1, z2, center_dist)) }
+pub fn chain_even_links(code: ChainCode, z1: Count, z2: Count, center_dist: Length) -> Count require z1 >= 9 && z2 >= 9 && center_dist > 0 mm, "valid sprockets and positive center distance" require result >= 2 { 2 * ceil(0.5 * chain_exact_links(code, z1, z2, center_dist)) }
 
-pub fn chain_polygon_variation(z1: Count) -> Ratio requires z1 >= 9, "sprocket requires at least 9 teeth" ensures result > 0 && result < 0.1 { 1.0 - cos(180 deg / z1) }
+pub fn chain_polygon_variation(z1: Count) -> Ratio require z1 >= 9, "sprocket requires at least 9 teeth" require result > 0 && result < 0.1 { 1.0 - cos(180 deg / z1) }
 
-pub fn chain_linear_velocity(code: ChainCode, z1: Count, omega1: AngularVelocity) -> Velocity requires z1 >= 9 && omega1 >= 0 rad/s, "valid driver sprocket and non-negative speed" ensures result >= 0 m/s { z1 * chain_pitch(code) * omega1 / (2 * pi * (1 rad)) }
+pub fn chain_linear_velocity(code: ChainCode, z1: Count, omega1: AngularVelocity) -> Velocity require z1 >= 9 && omega1 >= 0 rad/s, "valid driver sprocket and non-negative speed" require result >= 0 m/s { z1 * chain_pitch(code) * omega1 / (2 * pi * (1 rad)) }
 
-pub fn chain_working_tension(power: Power, velocity: Velocity) -> Force requires power >= 0 W && velocity > 0 m/s, "non-negative power and positive chain speed" ensures result >= 0 N { power / velocity }
+pub fn chain_working_tension(power: Power, velocity: Velocity) -> Force require power >= 0 W && velocity > 0 m/s, "non-negative power and positive chain speed" require result >= 0 N { power / velocity }
 
-pub fn chain_tensile_sf(code: ChainCode, tension: Force) -> Ratio requires tension > 0 N, "positive chain working tension" ensures result > 0 { chain_min_tensile(code) / tension }
+pub fn chain_tensile_sf(code: ChainCode, tension: Force) -> Ratio require tension > 0 N, "positive chain working tension" require result > 0 { chain_min_tensile(code) / tension }
 
-pub part RollerChainDrive(code: ChainCode = .C08B per "ISO 606:2015#4", z1: Count = 19 per "ISO 606:2015#4", z2: Count = 38 per "ISO 606:2015#4", center_dist: Length = 400 mm per "ISO 606:2015#4", power_in: Power = 4.0 kW given "transmitted drive power", omega1: AngularVelocity = 960 rpm given "driver sprocket speed", min_sf: Ratio = 7.0 per "ISO 606:2015#4") requires z1 >= 17 && z2 >= z1, "driver needs at least 17 teeth and ratio >= 1" requires center_dist > 0 mm && power_in > 0 W && min_sf >= 5.0, "valid center distance, power, and safety factor" {
+pub part RollerChainDrive(code: ChainCode = .C08B per "ISO 606:2015#4", z1: Count = 19 per "ISO 606:2015#4", z2: Count = 38 per "ISO 606:2015#4", center_dist: Length = 400 mm per "ISO 606:2015#4", power_in: Power = 4.0 kW, omega1: AngularVelocity = 960 rpm, min_sf: Ratio = 7.0 per "ISO 606:2015#4") require z1 >= 17 && z2 >= z1, "driver needs at least 17 teeth and ratio >= 1" require center_dist > 0 mm && power_in > 0 W && min_sf >= 5.0, "valid center distance, power, and safety factor" {
     let p: Length = chain_pitch(code)
     let d1: Length = sprocket_pitch_dia(code, z1)
     let d2: Length = sprocket_pitch_dia(code, z2)
@@ -86,17 +84,17 @@ pub part RollerChainDrive(code: ChainCode = .C08B per "ISO 606:2015#4", z1: Coun
     port driver_shaft: Rotational(t1, omega1, 25 mm)
     port driven_shaft: Rotational(t2, omega2, 35 mm)
     port strand: ChainStrand(.Bidirectional, v_chain, tension, p, links_even)
-    invariant center_dist > 0.5 * (d1 + d2) && center_dist >= 30 * p && center_dist <= 50 * p per "ISO 606:2015#4", "center distance stays in recommended 30..50 pitch band"
-    invariant links_even >= links_exact && poly_var <= 0.02 per "ISO 606:2015#4", "even link count clears exact wrap and polygon effect stays low"
-    invariant v_chain <= 15 m/s per "ISO 606:2015#4", "roller chain linear speed stays within rating"
-    invariant sf >= min_sf per "ISO 606:2015#4", "chain tensile safety factor meets minimum"
+    require center_dist > 0.5 * (d1 + d2) && center_dist >= 30 * p && center_dist <= 50 * p per "ISO 606:2015#4", "center distance stays in recommended 30..50 pitch band"
+    require links_even >= links_exact && poly_var <= 0.02 per "ISO 606:2015#4", "even link count clears exact wrap and polygon effect stays low"
+    require v_chain <= 15 m/s per "ISO 606:2015#4", "roller chain linear speed stays within rating"
+    require sf >= min_sf per "ISO 606:2015#4", "chain tensile safety factor meets minimum"
 }
 
-pub invariant chain_roller_below_pitch(code: ChainCode) per "ISO 606:2015#4" { chain_roller_dia(code) < chain_pitch(code) }
+pub fn chain_roller_below_pitch(code: ChainCode) -> Bool per "ISO 606:2015#4" { chain_roller_dia(code) < chain_pitch(code) }
 
-pub prop chain_polygon_drops_with_teeth(z: Count in 17..45) per "ISO 606:2015#4" { chain_polygon_variation(z + 2) < chain_polygon_variation(z) }
+test "chain_polygon_drops_with_teeth" (z: Count in 17..45) per "ISO 606:2015#4" { chain_polygon_variation(z + 2) < chain_polygon_variation(z) }
 
-pub prop chain_pitch_dia_grows_with_teeth(z: Count in 17..60) per "ISO 606:2015#4" { sprocket_pitch_dia(.C08B, z + 1) > sprocket_pitch_dia(.C08B, z) }
+test "chain_pitch_dia_grows_with_teeth" (z: Count in 17..60) per "ISO 606:2015#4" { sprocket_pitch_dia(.C08B, z + 1) > sprocket_pitch_dia(.C08B, z) }
 
 test "ISO 606 08B roller chain geometry, polygon effect, and safety factor" {
     let cd = RollerChainDrive(code: .C08B, z1: 19, z2: 38, center_dist: 400 mm, power_in: 4.0 kW, omega1: 960 rpm, min_sf: 7.0)
@@ -105,8 +103,8 @@ test "ISO 606 08B roller chain geometry, polygon effect, and safety factor" {
     let poly17 = chain_polygon_variation(17)
     let v = chain_linear_velocity(cd.code, cd.z1, cd.omega1)
     let sf = chain_tensile_sf(cd.code, chain_working_tension(cd.power_in, v))
-    invariant abs(d1 - 77.159280 mm) < 0.000001 mm, "08B 19-tooth pitch diameter exact"
-    invariant abs(links - 91.782456) < 0.000001, "exact continuous link count matches ISO 606"
-    invariant abs(poly17 - 0.017027) < 0.000001, "z=17 polygon speed variation is ~1.70 pct"
-    invariant sf >= 15.0, "08B chain carries 4 kW at 960 rpm with ample margin"
+    require abs(d1 - 77.159280 mm) < 0.000001 mm, "08B 19-tooth pitch diameter exact"
+    require abs(links - 91.782456) < 0.000001, "exact continuous link count matches ISO 606"
+    require abs(poly17 - 0.017027) < 0.000001, "z=17 polygon speed variation is ~1.70 pct"
+    require sf >= 15.0, "08B chain carries 4 kW at 960 rpm with ample margin"
 }

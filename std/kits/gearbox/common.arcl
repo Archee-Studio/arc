@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.mcad.bearings.bearing.{AngularContactCode, DeepGrooveCode, TaperedRollerCode}
 
 use std.mcad.fasteners.bolt.{bolt, BoltSize, thread_size}
@@ -10,7 +8,7 @@ use std.mcad.shape.{cylinder, extrude, revolve, tube}
 
 use std.paper.sheet.{Cad, Tolerances}
 
-pub type PositiveLen = Length where self > 0 mm
+pub type PositiveLen = Length require self > 0 mm
 
 pub part OilFlinger(item_name: Text, bore: PositiveLen, outer_d: PositiveLen, flange_d: PositiveLen, total_len: PositiveLen, flange_at: Length, flange_len: PositiveLen) {
     about = "Stepped cast-iron oil flinger ring with annular labyrinth grooves"

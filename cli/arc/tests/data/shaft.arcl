@@ -1,0 +1,12 @@
+use std.mcad.shape.{cylinder}
+
+/// An output shaft: a bearing seat and the seat of the hub.
+pub part Shaft(seat: Length = 35 mm, hub_seat: Length = 40 mm) {
+    journal = cylinder(d: seat, length: 30 mm)
+    nose = cylinder(d: hub_seat, length: 60 mm, end_chamfer: 1.5 mm)
+    join journal, nose
+    require shear(torque: 180 Nm, d: seat) < 25 MPa, "the seat is too thin"
+}
+
+/// The shear stress at the surface of a round shaft.
+pub fn shear(torque: Torque, d: Length) -> Stress { 16 * torque * (1 rad) / (pi * d ^ 3) }

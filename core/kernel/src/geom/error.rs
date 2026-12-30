@@ -53,20 +53,8 @@ pub enum GeomError {
     #[error("arena index overflow")]
     IndexOverflow,
 
-    #[error("split parameter must be finite and strictly inside (0, 1), got {parameter}")]
-    InvalidSplitParameter { parameter: f64 },
-
-    #[error("face {face:?} cannot be split along requested axis")]
-    UnsupportedSplitAxis { face: FaceId },
-
-    #[error("face {face:?} has already been superseded by a split")]
-    FaceAlreadySuperseded { face: FaceId },
-
     #[error("mass property calculation failed for solid {solid:?}")]
     InvalidMassProperty { solid: SolidId },
-
-    #[error("fillet radius {requested_m} m exceeds maximum fitting radius {max_fitting_m} m")]
-    FilletRadiusTooLarge { requested_m: f64, max_fitting_m: f64 },
 
     #[error("profile is degenerate")]
     DegenerateProfile,

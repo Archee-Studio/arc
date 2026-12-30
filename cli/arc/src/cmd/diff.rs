@@ -274,15 +274,26 @@ fn collect_eval_part(
         part.topo_id,
     );
 
-    for (name, val) in &part.fields {
-        if let Some(pair) = value_to_interval(val) {
-            let _ = tolerances.insert(format!("{}.{name}", part.path), pair);
-        }
-    }
+    own_sizes(part, tolerances);
     for child in part.children.values() {
         collect_eval_part(child, decls, bom_map, tolerances)?;
     }
     Ok(())
+}
+
+fn own_sizes(part: &EvaluatedPart, out: &mut BTreeMap<String, (f64, f64)>) {
+    for (name, val) in &part.fields {
+        if let Some(pair) = value_to_interval(val) {
+            let _ = out.insert(format!("{}.{name}", part.path), pair);
+        }
+    }
+}
+
+pub(crate) fn sizes(part: &EvaluatedPart, out: &mut BTreeMap<String, (f64, f64)>) {
+    own_sizes(part, out);
+    for child in part.children.values() {
+        sizes(child, out);
+    }
 }
 
 fn value_to_interval(val: &Value) -> Option<(f64, f64)> {

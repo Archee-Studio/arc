@@ -52,6 +52,7 @@ version = "0.1.0"
 dependencies = [
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-std",
  "arc-sys",
  "blake3",
@@ -65,6 +66,7 @@ dependencies = [
  "arc-cad",
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-paper",
  "arc-playground",
  "arc-sdk",
@@ -99,6 +101,19 @@ dependencies = [
  "arc-sys",
  "boolmesh",
  "earcut",
+ "rayon",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "arc-machine"
+version = "0.1.0"
+dependencies = [
+ "arc-compiler",
+ "arc-kernel",
+ "arc-std",
+ "rayon",
  "serde",
  "thiserror",
 ]
@@ -111,6 +126,7 @@ dependencies = [
  "arc-cad",
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-std",
  "arc-sys",
  "blake3",
@@ -130,6 +146,7 @@ dependencies = [
  "arc-cad",
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-paper",
  "arc-sim",
  "arc-std",
@@ -144,6 +161,7 @@ dependencies = [
  "arc-cad",
  "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-paper",
  "arc-sys",
  "blake3",
@@ -154,8 +172,8 @@ dependencies = [
 name = "arc-sim"
 version = "0.1.0"
 dependencies = [
- "arc-compiler",
  "arc-kernel",
+ "arc-machine",
  "arc-std",
  "arc-sys",
  "blake3",

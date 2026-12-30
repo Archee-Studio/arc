@@ -1,22 +1,26 @@
-use std::f64::consts::PI;
+use std::collections::HashMap;
+
+use rayon::prelude::*;
 
 use crate::geom::{Aabb3, Vec3};
 
-use crate::mesh::check::clash::{transform_mesh, AssemblyBody};
+use crate::mesh::check::clash::{AssemblyBody, meant, transform_mesh};
+use crate::mesh::check::ring::sprung;
+use crate::mesh::check::sweep::{Leg, Mover, body_blocked_by, face_directions, main_directions};
 use crate::mesh::error::MeshError;
-use crate::mesh::spatial::lbvh::Lbvh;
-use crate::mesh::tri::mesh::TriMesh;
-use crate::mesh::tri::tri_math::{triangle_centroid, triangle_unit_normal};
 
-const DEFAULT_DIRECTIONS: usize = 64;
-const GRAZE_DOT_EPS: f64 = 1e-4;
-const MIN_HIT_T: f64 = 1e-5;
+const AXES: usize = 6;
+const LEAST_LEG: f64 = 1e-3;
+const FINE_LEG: f64 = 1e-4;
+const MOST_STOPS: usize = 48;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExtractionStep {
     pub step: usize,
     pub name: String,
+    pub with: Vec<String>,
     pub part_type: String,
+    pub first: Vec<(Vec3, f64)>,
     pub direction: Vec3,
     pub flexible: bool,
 }
@@ -31,150 +35,270 @@ pub struct AssemblyOrderReport {
     pub disclosure: String,
 }
 
-#[must_use]
-pub fn fibonacci_sphere_directions(count: usize) -> Vec<Vec3> {
-    if count == 0 {
-        return Vec::new();
-    }
-    let golden_angle = PI * (3.0 - 5.0_f64.sqrt());
-    let Ok(count_u32) = u32::try_from(count) else {
-        return Vec::new();
-    };
-    let denom = f64::from(count_u32);
-    let mut dirs = Vec::with_capacity(count);
-    for i in 0..count {
-        let Ok(i_u32) = u32::try_from(i) else {
-            break;
+struct Yard<'a> {
+    bodies: &'a [AssemblyBody],
+    shared: &'a [Vec<String>],
+    movers: Vec<Mover>,
+    own: Vec<Vec<usize>>,
+    rings: Vec<Vec<(usize, [usize; 2])>>,
+    ways: Vec<Vec3>,
+    main: usize,
+    reach: f64,
+    known: HashMap<(usize, usize, usize), bool>,
+    order: Vec<ExtractionStep>,
+    stuck: Vec<usize>,
+}
+
+struct Turn {
+    legs: Vec<(Vec3, f64)>,
+    way: usize,
+}
+
+impl<'a> Yard<'a> {
+    fn new(bodies: &'a [AssemblyBody], shared: &'a [Vec<String>]) -> Result<Self, MeshError> {
+        let ways = main_directions();
+        let mut out = Self {
+            bodies,
+            shared,
+            movers: Vec::with_capacity(bodies.len()),
+            own: Vec::with_capacity(bodies.len()),
+            rings: Vec::with_capacity(bodies.len()),
+            main: ways.len(),
+            ways,
+            reach: 0.0,
+            known: HashMap::new(),
+            order: Vec::with_capacity(bodies.len()),
+            stuck: Vec::new(),
         };
-        let fi = f64::from(i_u32);
-        let y = 1.0 - (2.0 * fi + 1.0) / denom;
-        let r = (1.0 - y * y).max(0.0).sqrt();
-        let theta = golden_angle * fi;
-        let raw = Vec3::new(r * theta.cos(), y, r * theta.sin());
-        if let Ok(unit) = raw.try_normalize() {
-            dirs.push(unit);
+        let mut scene: Option<Aabb3> = None;
+        let mut opened = Vec::with_capacity(bodies.len());
+        let movers = bodies.par_iter().map(|body| Mover::new(transform_mesh(&body.mesh, &body.pose)?));
+        for mover in movers.collect::<Result<Vec<_>, MeshError>>()? {
+            scene = Some(scene.map_or(mover.aabb, |all| all.union(mover.aabb)));
+            let main = out.ways.get(..out.main).unwrap_or_default().to_vec();
+            let mut own = Vec::new();
+            for way in face_directions(&mover.mesh, &main)? {
+                own.push(out.way(way));
+            }
+            out.own.push(own);
+            opened.push(sprung(&mover.mesh)?);
+            out.movers.push(mover);
         }
+        for ring in opened {
+            let mut found = Vec::new();
+            if let Some((axis, meshes)) = ring {
+                let along = [out.way(axis), out.way(-axis)];
+                for mesh in meshes {
+                    found.push((out.movers.len(), along));
+                    out.movers.push(Mover::new(mesh)?);
+                }
+            }
+            out.rings.push(found);
+        }
+        out.reach = scene.map_or(0.0, |all| all.extents().norm()).max(1e-3) * 1.5;
+        Ok(out)
     }
-    dirs
-}
 
-struct OrderBody {
-    name: String,
-    part_type: String,
-    bends: bool,
-    world_mesh: TriMesh,
-    bvh: Lbvh,
-    aabb: Aabb3,
-    samples: Vec<Vec3>,
-    removed: bool,
-}
-
-fn collect_samples(mesh: &TriMesh, max_samples: usize) -> Result<Vec<Vec3>, MeshError> {
-    let tri_count = mesh.triangle_count();
-    let stride = (tri_count / max_samples.max(1)).max(1);
-    let mut out = Vec::with_capacity(max_samples.min(tri_count + mesh.vertex_count()));
-    let mut ti = 0_usize;
-    while ti < tri_count {
-        let (tri, _) = mesh.triangle(ti)?;
-        out.push(triangle_centroid(tri));
-        ti += stride;
+    fn way(&mut self, way: Vec3) -> usize {
+        self.ways.iter().position(|known| *known == way).unwrap_or_else(|| {
+            self.ways.push(way);
+            self.ways.len() - 1
+        })
     }
-    let v_count = mesh.xs.len();
-    let v_stride = (v_count / max_samples.max(1)).max(1);
-    let mut vi = 0_usize;
-    while vi < v_count {
-        let Ok(v_u32) = u32::try_from(vi) else {
-            break;
-        };
-        out.push(mesh.vertex(v_u32)?);
-        vi += v_stride;
-    }
-    Ok(out)
-}
 
-fn ray_blocked(
-    origin: Vec3,
-    dir: Vec3,
-    target: &OrderBody,
-    sweep_len: f64,
-) -> Result<bool, MeshError> {
-    let mut cur = origin;
-    let mut remaining = sweep_len;
-    let mut guard = 0_usize;
-    while guard < 16 {
-        guard += 1;
-        let Some(hit) = target.bvh.raycast(&target.world_mesh, cur, dir, remaining)? else {
+    fn name(&self, at: usize) -> String {
+        self.bodies.get(at).map_or_else(String::new, |body| body.name.clone())
+    }
+
+    fn size(&self, own: usize) -> f64 {
+        self.movers.get(own).map_or(0.0, |mover| mover.aabb.extents().norm())
+    }
+
+    fn stops(&self, own: usize, other: usize) -> bool {
+        let pair = self.bodies.get(own).zip(self.bodies.get(other));
+        own != other && pair.is_some_and(|(one, two)| !two.bends && !meant(self.shared, &one.name, &two.name))
+    }
+
+    fn blocked(&mut self, own: usize, mover: usize, other: usize, way: usize) -> Result<bool, MeshError> {
+        if !self.stops(own, other) {
+            return Ok(false);
+        }
+        if let Some(known) = self.known.get(&(mover, other, way)) {
+            return Ok(*known);
+        }
+        let (Some(moved), Some(still), Some(dir)) = (self.movers.get(mover), self.movers.get(other), self.ways.get(way)) else {
             return Ok(false);
         };
-        let (tri, _) = target.world_mesh.triangle(hit.triangle_index)?;
-        let Some(normal) = triangle_unit_normal(tri) else {
+        let found = body_blocked_by(moved, still, Leg { from: Vec3::ZERO, dir: *dir, long: self.reach })?;
+        self.known.insert((mover, other, way), found);
+        Ok(found)
+    }
+
+    fn open(&self, own: usize, among: &[usize], leg: Leg) -> Result<bool, MeshError> {
+        let Some(moved) = self.movers.get(own) else {
             return Ok(false);
         };
-        let is_grazing = normal.dot(dir).abs() <= GRAZE_DOT_EPS;
-        if hit.distance > MIN_HIT_T && !is_grazing {
-            return Ok(true);
+        for &other in among.iter().filter(|other| self.stops(own, **other)) {
+            if let Some(still) = self.movers.get(other)
+                && body_blocked_by(moved, still, leg)?
+            {
+                return Ok(false);
+            }
         }
-        let step = hit.distance + MIN_HIT_T;
-        if step >= remaining {
-            return Ok(false);
-        }
-        cur = cur + dir.scale(step);
-        remaining -= step;
+        Ok(true)
     }
-    Ok(false)
-}
 
-fn body_blocked_by(
-    mover: &OrderBody,
-    blocker: &OrderBody,
-    dir: Vec3,
-    sweep_len: f64,
-) -> Result<bool, MeshError> {
-    let delta = dir.scale(sweep_len);
-    let moved_aabb = Aabb3::try_new(mover.aabb.min + delta, mover.aabb.max + delta)?;
-    let swept_aabb = mover.aabb.union(moved_aabb);
-    if !swept_aabb.intersects(blocker.aabb) {
-        return Ok(false);
-    }
-    for &p in &mover.samples {
-        if ray_blocked(p, dir, blocker, sweep_len)? {
-            return Ok(true);
+    fn farthest(&self, own: usize, among: &[usize], from: Vec3, dir: Vec3) -> Result<f64, MeshError> {
+        let (mut free, mut shut) = (0.0, LEAST_LEG);
+        while shut < self.reach && self.open(own, among, Leg { from, dir, long: shut })? {
+            free = shut;
+            shut *= 2.0;
         }
-    }
-    let rev = -dir;
-    for &q in &blocker.samples {
-        if ray_blocked(q, rev, mover, sweep_len)? {
-            return Ok(true);
+        while free > 0.0 && shut - free > FINE_LEG {
+            let long = f64::midpoint(free, shut);
+            if self.open(own, among, Leg { from, dir, long })? {
+                free = long;
+            } else {
+                shut = long;
+            }
         }
+        Ok(free)
     }
-    Ok(false)
-}
 
-fn find_free_direction(
-    idx: usize,
-    items: &[OrderBody],
-    dirs: &[Vec3],
-    sweep_len: f64,
-) -> Result<Option<Vec3>, MeshError> {
-    let Some(mover) = items.get(idx) else {
-        return Ok(None);
-    };
-    for &dir in dirs {
-        let mut is_blocked = false;
-        for (j, other) in items.iter().enumerate() {
-            if j == idx || other.removed || other.bends {
+    fn round_corners(&self, own: usize, among: &[usize]) -> Result<Option<Turn>, MeshError> {
+        let faces = self.own.get(own).into_iter().flatten().copied();
+        let ways: Vec<usize> = (0..AXES).chain(faces).collect();
+        let mut stops: Vec<(Vec3, Vec<(Vec3, f64)>)> = vec![(Vec3::ZERO, Vec::new())];
+        let mut at = 0;
+        while let Some((from, legs)) = stops.get(at).cloned() {
+            for &way in &ways {
+                let Some(&dir) = self.ways.get(way) else { continue };
+                if self.open(own, among, Leg { from, dir, long: self.reach })? {
+                    return Ok(Some(Turn { legs, way }));
+                }
+                let long = self.farthest(own, among, from, dir)?;
+                let stop = from + dir.scale(long);
+                let fresh = stops.iter().all(|(known, _)| known.distance(stop) >= LEAST_LEG);
+                if fresh && stops.len() < MOST_STOPS {
+                    stops.push((stop, legs.iter().copied().chain([(dir, long)]).collect()));
+                }
+            }
+            at += 1;
+        }
+        Ok(None)
+    }
+
+    fn clear(&mut self, own: usize, mover: usize, among: &[usize], way: usize) -> Result<bool, MeshError> {
+        for &other in among {
+            if self.blocked(own, mover, other, way)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn free(&mut self, own: usize, among: &[usize]) -> Result<Option<usize>, MeshError> {
+        let faces = self.own.get(own).cloned().unwrap_or_default();
+        for way in (0..self.main).chain(faces) {
+            if self.clear(own, own, among, way)? {
+                return Ok(Some(way));
+            }
+        }
+        for (mover, along) in self.rings.get(own).cloned().unwrap_or_default() {
+            for way in along {
+                if self.clear(own, mover, among, way)? {
+                    return Ok(Some(way));
+                }
+            }
+        }
+        let bends = self.bodies.get(own).is_some_and(|body| body.bends);
+        Ok(bends.then_some(0))
+    }
+
+    fn carried(&mut self, first: usize, among: &[usize], way: usize, most: usize) -> Result<Option<Vec<usize>>, MeshError> {
+        let mut group = vec![first];
+        let mut at = 0;
+        while let Some(&own) = group.get(at) {
+            for &other in among {
+                if !group.contains(&other) && self.blocked(own, own, other, way)? {
+                    group.push(other);
+                    if group.len() >= most {
+                        return Ok(None);
+                    }
+                }
+            }
+            at += 1;
+        }
+        Ok(Some(group))
+    }
+
+    fn group(&mut self, among: &[usize]) -> Result<Option<(usize, Vec<usize>)>, MeshError> {
+        let mut best: Option<(usize, Vec<usize>)> = None;
+        let faces = among.iter().filter_map(|own| self.own.get(*own)).flatten().copied();
+        let mut ways: Vec<usize> = faces.collect();
+        ways.sort_unstable();
+        ways.dedup();
+        for way in (0..AXES).chain(ways) {
+            for &first in among {
+                let most = best.as_ref().map_or(among.len(), |(_, group)| group.len());
+                if let Some(group) = self.carried(first, among, way, most)? {
+                    best = Some((way, group));
+                }
+            }
+        }
+        Ok(best)
+    }
+
+    fn step(&mut self, own: usize, with: Vec<String>, way: usize) {
+        let body = self.bodies.get(own);
+        self.order.push(ExtractionStep {
+            step: self.order.len(),
+            name: self.name(own),
+            with,
+            first: Vec::new(),
+            part_type: body.map_or_else(String::new, |body| body.part_type.clone()),
+            direction: self.ways.get(way).copied().unwrap_or(Vec3::UNIT_Z),
+            flexible: body.is_some_and(|body| body.bends),
+        });
+    }
+
+    fn take_apart(&mut self, mut among: Vec<usize>) -> Result<(), MeshError> {
+        while !among.is_empty() {
+            let before = among.len();
+            for own in among.clone() {
+                if let Some(way) = self.free(own, &among)? {
+                    among.retain(|other| *other != own);
+                    self.step(own, Vec::new(), way);
+                }
+            }
+            if among.len() < before {
                 continue;
             }
-            if body_blocked_by(mover, other, dir, sweep_len)? {
-                is_blocked = true;
-                break;
+            let Some((way, group)) = self.group(&among)? else {
+                among.sort_by(|a, b| self.size(*a).total_cmp(&self.size(*b)));
+                for own in among.clone() {
+                    if let Some(turn) = self.round_corners(own, &among)? {
+                        among.retain(|other| *other != own);
+                        self.step(own, Vec::new(), turn.way);
+                        if let Some(step) = self.order.last_mut() {
+                            step.first = turn.legs;
+                        }
+                    }
+                }
+                if among.len() == before {
+                    self.stuck.append(&mut among);
+                }
+                continue;
+            };
+            among.retain(|other| !group.contains(other));
+            if let Some(largest) = group.iter().copied().max_by(|a, b| self.size(*a).total_cmp(&self.size(*b))) {
+                let with = group.iter().filter(|own| **own != largest).map(|own| self.name(*own)).collect();
+                self.step(largest, with, way);
             }
+            self.take_apart(group)?;
         }
-        if !is_blocked {
-            return Ok(Some(dir));
-        }
+        Ok(())
     }
-    Ok(None)
 }
 
 fn build_disclosure(
@@ -186,11 +310,11 @@ fn build_disclosure(
 ) -> String {
     if skipped > 0 {
         format!(
-            "checked {checked} of {total} bodies with {dirs_count} directions; {skipped} skipped due to max_bodies limit; {blocked} blocked"
+            "checked {checked} of {total} bodies with {dirs_count} directions and their own faces, alone, in groups or around corners; {skipped} skipped due to max_bodies limit; {blocked} blocked"
         )
     } else {
         format!(
-            "checked all {checked} bodies with {dirs_count} directions; 0 skipped; {blocked} blocked"
+            "checked all {checked} bodies with {dirs_count} directions and their own faces, alone, in groups or around corners; 0 skipped; {blocked} blocked"
         )
     }
 }
@@ -198,6 +322,7 @@ fn build_disclosure(
 pub fn solve_assembly_order(
     bodies: &[AssemblyBody],
     max_bodies: Option<usize>,
+    shared: &[Vec<String>],
 ) -> Result<AssemblyOrderReport, MeshError> {
     let total = bodies.len();
     let checked = match max_bodies {
@@ -205,94 +330,19 @@ pub fn solve_assembly_order(
         None => total,
     };
     let skipped = total.saturating_sub(checked);
-    let dirs = fibonacci_sphere_directions(DEFAULT_DIRECTIONS);
 
-    if checked == 0 {
-        return Ok(AssemblyOrderReport {
-            order: Vec::new(),
-            blocked: Vec::new(),
-            checked_bodies: 0,
-            skipped_bodies: skipped,
-            complete: skipped == 0,
-            disclosure: build_disclosure(total, 0, skipped, 0, dirs.len()),
-        });
-    }
-
-    let mut items = Vec::with_capacity(checked);
-    for body in bodies.iter().take(checked) {
-        let world_mesh = transform_mesh(&body.mesh, &body.pose)?;
-        let aabb = world_mesh.aabb()?;
-        let bvh = Lbvh::from_mesh(&world_mesh)?;
-        let samples = collect_samples(&world_mesh, 64)?;
-        items.push(OrderBody {
-            name: body.name.clone(),
-            part_type: body.part_type.clone(),
-            bends: body.bends,
-            world_mesh,
-            bvh,
-            aabb,
-            samples,
-            removed: false,
-        });
-    }
-
-    let mut scene = items.first().map_or(
-        Aabb3::try_new(Vec3::ZERO, Vec3::ZERO),
-        |it| Ok(it.aabb),
-    )?;
-    for it in items.iter().skip(1) {
-        scene = scene.union(it.aabb);
-    }
-    let sweep_len = scene.extents().norm().max(1e-3) * 1.5;
-
-    let mut order = Vec::with_capacity(checked);
-    loop {
-        let mut removed_any = false;
-        for i in 0..items.len() {
-            let Some(item) = items.get(i) else {
-                continue;
-            };
-            if item.removed {
-                continue;
-            }
-            let free = find_free_direction(i, &items, &dirs, sweep_len)?;
-            let picked = if item.bends {
-                free.or_else(|| dirs.first().copied())
-            } else {
-                free
-            };
-            if let Some(dir) = picked
-                && let Some(slot) = items.get_mut(i)
-            {
-                slot.removed = true;
-                order.push(ExtractionStep {
-                    step: order.len(),
-                    name: slot.name.clone(),
-                    part_type: slot.part_type.clone(),
-                    direction: dir,
-                    flexible: slot.bends,
-                });
-                removed_any = true;
-            }
-        }
-        if !removed_any {
-            break;
-        }
-    }
-
-    let blocked: Vec<String> = items
-        .iter()
-        .filter(|it| !it.removed)
-        .map(|it| it.name.clone())
-        .collect();
-    let complete = blocked.is_empty() && skipped == 0;
-    let disclosure = build_disclosure(total, checked, skipped, blocked.len(), dirs.len());
+    let some = bodies.get(..checked).unwrap_or(bodies);
+    let mut yard = Yard::new(some, shared)?;
+    yard.take_apart((0..checked).collect())?;
+    yard.stuck.sort_unstable();
+    let blocked: Vec<String> = yard.stuck.iter().map(|own| yard.name(*own)).collect();
+    let disclosure = build_disclosure(total, checked, skipped, blocked.len(), yard.main);
     Ok(AssemblyOrderReport {
-        order,
+        order: yard.order,
+        complete: blocked.is_empty() && skipped == 0,
         blocked,
         checked_bodies: checked,
         skipped_bodies: skipped,
-        complete,
         disclosure,
     })
 }

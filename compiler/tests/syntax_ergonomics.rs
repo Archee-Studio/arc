@@ -37,8 +37,8 @@ fn assert_expr_roundtrip(src: &str) -> Result<Expr, String> {
 
 #[test]
 fn inner_module_doc_comments_preserve_hashes_and_roundtrip() -> TestResult {
-    let base = "arcl 0.1.0\n\n/// Shaft doc\npub part Shaft(d: Length = 40 mm) {\n    invariant d > 0 mm\n}\n";
-    let with_docs = "arcl 0.1.0\n//! Flight hardware shaft module\n//!\n//! Holds the rotor interface.\n\n/// Shaft doc\npub part Shaft(d: Length = 40 mm) {\n    invariant d > 0 mm\n}\n";
+    let base = "/// Shaft doc\npub part Shaft(d: Length = 40 mm) {\n    require d > 0 mm\n}\n";
+    let with_docs = "//! Flight hardware shaft module\n//!\n//! Holds the rotor interface.\n\n/// Shaft doc\npub part Shaft(d: Length = 40 mm) {\n    require d > 0 mm\n}\n";
 
     let out_base = parse(base);
     let out_docs = parse(with_docs);
@@ -100,7 +100,7 @@ fn inner_module_doc_comments_preserve_hashes_and_roundtrip() -> TestResult {
         "expected module doc without header",
     )?;
 
-    let before_header = "//! Above header\narcl 0.1.0\n\npart A() {}\n";
+    let before_header = "//! Above header\n\npart A() {}\n";
     let parsed_before = parse(before_header);
     check(parsed_before.is_ok(), format!("errors: {:?}", parsed_before.errors))?;
     check(
@@ -109,7 +109,7 @@ fn inner_module_doc_comments_preserve_hashes_and_roundtrip() -> TestResult {
     )?;
     let fmt_before = format_file(&parsed_before.file);
     check(
-        fmt_before == "arcl 0.1.0\n//! Above header\n\npart A() {\n}\n",
+        fmt_before == "//! Above header\n\npart A() {\n}\n",
         format!("expected doc after header, got:\n{fmt_before}"),
     )?;
     Ok(())
@@ -118,8 +118,6 @@ fn inner_module_doc_comments_preserve_hashes_and_roundtrip() -> TestResult {
 #[test]
 fn grouped_join_on_and_in_roundtrip() -> TestResult {
     let src = "\
-arcl 0.1.0
-
 part Assembly(tall: Length = 2.5 mm, skirt: Length = 1 mm) {
     join on body#start {
         low { lift = 15.95 mm - tall }
@@ -171,7 +169,7 @@ part Assembly(tall: Length = 2.5 mm, skirt: Length = 1 mm) {
     check(t1.is_empty() && *k1 == JoinKind::In && h1.len() == 1, "bad join in header")?;
     check(e1.len() == 2, format!("expected 2 entries, got {}", e1.len()))?;
 
-    let empty_group = "arcl 0.1.0\n\npart Empty() {\n    join on body#start {}\n}\n";
+    let empty_group = "part Empty() {\n    join on body#start {}\n}\n";
     assert_file_roundtrip(empty_group)?;
     Ok(())
 }
@@ -179,8 +177,6 @@ part Assembly(tall: Length = 2.5 mm, skirt: Length = 1 mm) {
 #[test]
 fn inline_placed_expressions_and_in_non_regression() -> TestResult {
     let src = "\
-arcl 0.1.0
-
 part Plate() {
     low = ring(tall: 2.5 mm) on body#groove_1
     mid = ring(tall: 2.5 mm) on body#groove_1 { lift = 2 mm }
@@ -190,7 +186,7 @@ part Plate() {
     let x_ok = x in a..b
     let fn_in_range = area(r) in 0..100
     let fn_in_sym_range = area(r) in lo..hi
-    solve d: Length in 1 mm..=10 mm
+    d: Length in 1 mm..=10 mm
     let total = for i in 0..4 { i }
 }
 ";

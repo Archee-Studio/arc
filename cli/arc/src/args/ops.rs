@@ -1,130 +1,73 @@
-use crate::args::verify::parse_nonneg_f64;
 use crate::args::{Command, next_val};
 use crate::error::DriveError;
 
-pub(crate) fn parse_rewrite(args: &[String]) -> Result<Command, DriveError> {
-    let mut file = None;
-    let mut pass = None;
-    let mut body = None;
-    let mut code = None;
-    let mut edition = None;
-    let mut binding = None;
-    let mut origin = None;
-    let mut from = None;
-    let mut to = None;
-    let mut apply = false;
-    let mut dry_run = false;
+#[derive(Clone, Debug, Default)]
+pub struct FixArgs {
+    pub body: Option<String>,
+    pub code: Option<String>,
+    pub edition: Option<String>,
+    pub dry_run: bool,
+}
+
+pub(crate) fn parse_check(args: &[String]) -> Result<Command, DriveError> {
+    let mut paths = Vec::new();
+    let mut strict_release = false;
+    let mut package_check = false;
+    let mut explain = None;
+    let mut ratchet = None;
+    let mut fix = false;
+    let mut opts = FixArgs::default();
     let mut after_dd = false;
     let mut i = 0_usize;
     while let Some(arg) = args.get(i) {
-        if !after_dd {
-            if arg == "--" {
-                after_dd = true;
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--pass" {
-                pass = Some(next_val(args, &mut i, arg)?);
-                i = i.saturating_add(1);
-                continue;
-            } else if let Some(v) = arg.strip_prefix("--pass=") {
-                pass = Some(v.to_owned());
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--body" {
-                body = Some(next_val(args, &mut i, arg)?);
-                i = i.saturating_add(1);
-                continue;
-            } else if let Some(v) = arg.strip_prefix("--body=") {
-                body = Some(v.to_owned());
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--code" {
-                code = Some(next_val(args, &mut i, arg)?);
-                i = i.saturating_add(1);
-                continue;
-            } else if let Some(v) = arg.strip_prefix("--code=") {
-                code = Some(v.to_owned());
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--edition" {
-                edition = Some(next_val(args, &mut i, arg)?);
-                i = i.saturating_add(1);
-                continue;
-            } else if let Some(v) = arg.strip_prefix("--edition=") {
-                edition = Some(v.to_owned());
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--binding" {
-                binding = Some(next_val(args, &mut i, arg)?);
-                i = i.saturating_add(1);
-                continue;
-            } else if let Some(v) = arg.strip_prefix("--binding=") {
-                binding = Some(v.to_owned());
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--origin" {
-                origin = Some(next_val(args, &mut i, arg)?);
-                i = i.saturating_add(1);
-                continue;
-            } else if let Some(v) = arg.strip_prefix("--origin=") {
-                origin = Some(v.to_owned());
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--from" {
-                from = Some(next_val(args, &mut i, arg)?);
-                i = i.saturating_add(1);
-                continue;
-            } else if let Some(v) = arg.strip_prefix("--from=") {
-                from = Some(v.to_owned());
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--to" {
-                to = Some(next_val(args, &mut i, arg)?);
-                i = i.saturating_add(1);
-                continue;
-            } else if let Some(v) = arg.strip_prefix("--to=") {
-                to = Some(v.to_owned());
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--apply" {
-                apply = true;
-                i = i.saturating_add(1);
-                continue;
-            } else if arg == "--dry-run" {
-                dry_run = true;
-                i = i.saturating_add(1);
-                continue;
-            } else if arg.starts_with('-') {
-                return Err(DriveError::Usage(format!("unknown flag `{arg}` for `rewrite`")));
-            }
-        }
-        if file.is_none() {
-            file = Some(arg.clone());
+        let (flag, inline) = match arg.split_once('=') {
+            Some((f, v)) if f.starts_with("--") => (f, Some(v.to_owned())),
+            _ => (arg.as_str(), None),
+        };
+        if after_dd {
+            paths.push(arg.clone());
+        } else if arg == "--" {
+            after_dd = true;
+        } else if arg == "--strict-release" {
+            strict_release = true;
+        } else if arg == "--package-check" {
+            package_check = true;
+        } else if arg == "--fix" {
+            fix = true;
+        } else if arg == "--dry-run" {
+            opts.dry_run = true;
+        } else if let Some(slot) = match flag {
+            "--explain" => Some(&mut explain),
+            "--ratchet" => Some(&mut ratchet),
+            "--body" => Some(&mut opts.body),
+            "--code" => Some(&mut opts.code),
+            "--edition" => Some(&mut opts.edition),
+            _ => None,
+        } {
+            *slot = Some(match inline {
+                Some(v) => v,
+                None => next_val(args, &mut i, flag)?,
+            });
+        } else if arg.starts_with('-') {
+            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `check`")));
         } else {
-            return Err(DriveError::Usage(format!("unexpected positional `{arg}` for `rewrite`")));
+            paths.push(arg.clone());
         }
         i = i.saturating_add(1);
     }
-    let Some(file) = file else {
-        return Err(DriveError::Usage("`arc rewrite` requires a file path".to_owned()));
-    };
-    let Some(pass) = pass else {
-        return Err(DriveError::Usage(
-            "`arc rewrite` requires --pass pin-norm|settle-assumption|rename".to_owned(),
-        ));
-    };
-    Ok(Command::Rewrite {
-        file,
-        pass,
-        body,
-        code,
-        edition,
-        binding,
-        origin,
-        from,
-        to,
-        apply,
-        dry_run,
+    let has_fix_opts = [&opts.body, &opts.code, &opts.edition]
+        .iter()
+        .any(|v| v.is_some());
+    if !fix && (opts.dry_run || has_fix_opts) {
+        return Err(DriveError::Usage("rewrite options need `arc check --fix`".to_owned()));
+    }
+    Ok(Command::Check {
+        paths,
+        strict_release,
+        package_check,
+        explain,
+        ratchet,
+        fix: fix.then_some(opts),
     })
 }
 
@@ -187,41 +130,4 @@ pub(crate) fn parse_pkg(args: &[String]) -> Result<Command, DriveError> {
         (pos.first().cloned(), path.or_else(|| pos.get(1).cloned()))
     };
     Ok(Command::Pkg { action, target, path })
-}
-
-pub(crate) fn parse_cache(args: &[String]) -> Result<Command, DriveError> {
-    let mut action = None;
-    let mut max_gb = None;
-    let mut dry_run = false;
-    let mut after_dd = false;
-    let mut i = 0_usize;
-    while let Some(arg) = args.get(i) {
-        if after_dd {
-            if action.is_none() {
-                action = Some(arg.clone());
-            } else {
-                return Err(DriveError::Usage(format!("unexpected positional `{arg}` for `cache`")));
-            }
-        } else if arg == "--" {
-            after_dd = true;
-        } else if arg == "--max-gb" {
-            let v = next_val(args, &mut i, arg)?;
-            max_gb = Some(parse_nonneg_f64("--max-gb", &v)?);
-        } else if let Some(v) = arg.strip_prefix("--max-gb=") {
-            max_gb = Some(parse_nonneg_f64("--max-gb", v)?);
-        } else if arg == "--dry-run" {
-            dry_run = true;
-        } else if arg.starts_with('-') {
-            return Err(DriveError::Usage(format!("unknown flag `{arg}` for `cache`")));
-        } else if action.is_none() {
-            action = Some(arg.clone());
-        } else {
-            return Err(DriveError::Usage(format!("unexpected positional `{arg}` for `cache`")));
-        }
-        i = i.saturating_add(1);
-    }
-    let Some(action) = action else {
-        return Err(DriveError::Usage("`arc cache` requires subcommand stat|prune".to_owned()));
-    };
-    Ok(Command::Cache { action, max_gb, dry_run })
 }

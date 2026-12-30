@@ -1,0 +1,254 @@
+use std.core.ports.{PortDirection, Rotational}
+
+/// Rated torque tier for flexible elastic pin couplings (6.3 to 2000 Nm, Trinh Chat / Le Van Uyen vol. 2 tables 16-10a, 16-10b).
+pub enum ElasticPinSize {
+    T6_3
+    T16
+    T31_5
+    T63
+    T125
+    T250
+    T500
+    T1000
+    T2000
+}
+
+/// Mechanical interface port for an elastic pin coupling half.
+pub port ElasticCouplingPort {
+    direction: PortDirection = .Bidirectional
+    rated_torque: Torque = 125 Nm
+    outside_d: Length = 125 mm
+    pitch_circle_d: Length = 90 mm
+    pin_count: Count = 4
+}
+
+/// Catalog rated torque T_n for an elastic pin coupling tier.
+pub fn ep_rated_torque(size: ElasticPinSize) -> Torque require result >= 6.3 Nm && result <= 2000 Nm { match size {
+    .T6_3 => 6.3 Nm
+    .T16 => 16 Nm
+    .T31_5 => 31.5 Nm
+    .T63 => 63 Nm
+    .T125 => 125 Nm
+    .T250 => 250 Nm
+    .T500 => 500 Nm
+    .T1000 => 1000 Nm
+    .T2000 => 2000 Nm
+} }
+
+/// Maximum allowable shaft bore diameter d_max.
+pub fn ep_max_bore(size: ElasticPinSize) -> Length require result >= 14 mm && result <= 90 mm { match size {
+    .T6_3 => 14 mm
+    .T16 => 18 mm
+    .T31_5 => 22 mm
+    .T63 => 28 mm
+    .T125 => 36 mm
+    .T250 => 45 mm
+    .T500 => 56 mm
+    .T1000 => 63 mm
+    .T2000 => 90 mm
+} }
+
+/// Maximum allowable rotational speed n_max.
+pub fn ep_max_rpm(size: ElasticPinSize) -> AngularVelocity require result >= 2300 rpm && result <= 7600 rpm { match size {
+    .T6_3 => 7600 rpm
+    .T16 => 7600 rpm
+    .T31_5 => 6500 rpm
+    .T63 => 5700 rpm
+    .T125 => 4600 rpm
+    .T250 => 3800 rpm
+    .T500 => 3600 rpm
+    .T1000 => 2850 rpm
+    .T2000 => 2300 rpm
+} }
+
+/// Coupling outside flange diameter D.
+pub fn ep_outside_d(size: ElasticPinSize) -> Length require result >= 67 mm && result <= 260 mm { match size {
+    .T6_3 => 67 mm
+    .T16 => 71 mm
+    .T31_5 => 90 mm
+    .T63 => 100 mm
+    .T125 => 125 mm
+    .T250 => 140 mm
+    .T500 => 170 mm
+    .T1000 => 210 mm
+    .T2000 => 260 mm
+} }
+
+/// Pitch circle diameter D_0 of the coupling pins.
+pub fn ep_pitch_circle_d(size: ElasticPinSize) -> Length require result >= 45 mm && result <= 200 mm { match size {
+    .T6_3 => 45 mm
+    .T16 => 50 mm
+    .T31_5 => 63 mm
+    .T63 => 71 mm
+    .T125 => 90 mm
+    .T250 => 105 mm
+    .T500 => 130 mm
+    .T1000 => 160 mm
+    .T2000 => 200 mm
+} }
+
+/// Number of driving pins Z.
+pub fn ep_pin_count(size: ElasticPinSize) -> Count require result >= 3 && result <= 8 { match size {
+    .T6_3 => 3
+    .T16 => 4
+    .T31_5 => 4
+    .T63 => 6
+    .T125 => 4
+    .T250 => 6
+    .T500 => 8
+    .T1000 => 8
+    .T2000 => 8
+} }
+
+/// Axial gap e between the two coupling halves.
+pub fn ep_gap(size: ElasticPinSize) -> Length require result >= 3 mm && result <= 8 mm { match size {
+    .T6_3 => 3 mm
+    .T16 => 3 mm
+    .T31_5 => 4 mm
+    .T63 => 4 mm
+    .T125 => 5 mm
+    .T250 => 5 mm
+    .T500 => 5 mm
+    .T1000 => 6 mm
+    .T2000 => 8 mm
+} }
+
+/// Flange thickness of the rubber-bushed half l_2.
+pub fn ep_bushed_flange_len(size: ElasticPinSize) -> Length require result >= 12 mm && result <= 48 mm { match size {
+    .T6_3 => 12 mm
+    .T16 => 12 mm
+    .T31_5 => 20 mm
+    .T63 => 20 mm
+    .T125 => 32 mm
+    .T250 => 32 mm
+    .T500 => 32 mm
+    .T1000 => 40 mm
+    .T2000 => 48 mm
+} }
+
+/// Flange thickness of the pin-carrying half l_1.
+pub fn ep_pinned_flange_len(size: ElasticPinSize) -> Length require result >= 16 mm && result <= 48 mm { match size {
+    .T6_3 => 16 mm
+    .T16 => 16 mm
+    .T31_5 => 21 mm
+    .T63 => 21 mm
+    .T125 => 30 mm
+    .T250 => 30 mm
+    .T500 => 30 mm
+    .T1000 => 40 mm
+    .T2000 => 48 mm
+} }
+
+/// Rubber bush outer diameter D_1.
+pub fn ep_bush_od(size: ElasticPinSize) -> Length require result >= 17 mm && result <= 48 mm { match size {
+    .T6_3 => 17 mm
+    .T16 => 17 mm
+    .T31_5 => 20 mm
+    .T63 => 20 mm
+    .T125 => 28 mm
+    .T250 => 28 mm
+    .T500 => 28 mm
+    .T1000 => 36 mm
+    .T2000 => 48 mm
+} }
+
+/// Rubber bush axial length l_3.
+pub fn ep_bush_len(size: ElasticPinSize) -> Length require result >= 10 mm && result <= 44 mm { match size {
+    .T6_3 => 10 mm
+    .T16 => 10 mm
+    .T31_5 => 15 mm
+    .T63 => 15 mm
+    .T125 => 28 mm
+    .T250 => 28 mm
+    .T500 => 28 mm
+    .T1000 => 36 mm
+    .T2000 => 44 mm
+} }
+
+/// Steel driving pin shank diameter d_c.
+pub fn ep_pin_d(size: ElasticPinSize) -> Length require result >= 8 mm && result <= 24 mm { match size {
+    .T6_3 => 8 mm
+    .T16 => 8 mm
+    .T31_5 => 10 mm
+    .T63 => 10 mm
+    .T125 => 14 mm
+    .T250 => 14 mm
+    .T500 => 14 mm
+    .T1000 => 18 mm
+    .T2000 => 24 mm
+} }
+
+/// Steel driving pin bending lever arm l_0.
+pub fn ep_arm_len(size: ElasticPinSize) -> Length require result >= 18 mm && result <= 64 mm { match size {
+    .T6_3 => 18 mm
+    .T16 => 18 mm
+    .T31_5 => 25 mm
+    .T63 => 25 mm
+    .T125 => 41.5 mm
+    .T250 => 41.5 mm
+    .T500 => 41.5 mm
+    .T1000 => 52 mm
+    .T2000 => 64 mm
+} }
+
+/// Select smallest catalog elastic pin coupling tier meeting required design torque.
+pub fn ep_select_size(design_torque: Torque) -> ElasticPinSize require design_torque >= 0 Nm && design_torque <= 2000 Nm, "design torque within catalog range" {
+    if design_torque <= 6.3 Nm { .T6_3 } else if design_torque <= 16 Nm { .T16 } else if design_torque <= 31.5 Nm { .T31_5 } else if design_torque <= 63 Nm { .T63 } else if design_torque <= 125 Nm { .T125 } else if design_torque <= 250 Nm { .T250 } else if design_torque <= 500 Nm { .T500 } else if design_torque <= 1000 Nm { .T1000 } else { .T2000 }
+}
+
+/// Pin direct shear stress from transmitted torque across Z pins on pitch circle D_0.
+pub fn ep_pin_shear_stress(torque: Torque, size: ElasticPinSize) -> Stress require torque >= 0 Nm, "non-negative torque" require result >= 0 MPa {
+    let z: Count = ep_pin_count(size)
+    let d0: Length = ep_pitch_circle_d(size)
+    let dc: Length = ep_pin_d(size)
+    2 * torque * (1 rad) / (z * d0 * (0.25 * pi * dc ^ 2))
+}
+
+/// Rubber bush projected bearing pressure sigma_d = 2*T / (Z * D_0 * d_c * l_3).
+pub fn ep_bush_bearing_stress(torque: Torque, size: ElasticPinSize) -> Stress require torque >= 0 Nm, "non-negative torque" require result >= 0 MPa {
+    let z: Count = ep_pin_count(size)
+    let d0: Length = ep_pitch_circle_d(size)
+    let dc: Length = ep_pin_d(size)
+    let l3: Length = ep_bush_len(size)
+    2 * torque * (1 rad) / (z * d0 * dc * l3)
+}
+
+/// Catalog elastic pin coupling sized from tables 16-10a and 16-10b (6.3 to 2000 Nm).
+pub part ElasticPinCoupling(torque: Torque = 180 Nm, service_factor: Ratio = 1.25, bore1: Length = 32 mm @ H7/k6 per "ISO 286-2:2010#Table-1", bore2: Length = 32 mm @ H7/k6 per "ISO 286-2:2010#Table-1", omega: AngularVelocity = 1500 rpm, allow_pin_shear: Stress = 60 MPa, allow_bush_pressure: Stress = 3.0 MPa) require torque >= 0 Nm && service_factor >= 1.0 && omega >= 0 rpm, "valid coupling duty inputs" require bore1 > 0 mm && bore2 > 0 mm, "positive shaft bores" {
+    let t_design: Torque = torque * service_factor
+    let size: ElasticPinSize = ep_select_size(t_design)
+    let d_max: Length = ep_max_bore(size)
+    let od: Length = ep_outside_d(size)
+    let d0: Length = ep_pitch_circle_d(size)
+    let bush_od: Length = ep_bush_od(size)
+    let hub_d1: Length = 1.7 * bore1
+    let hub_d2: Length = 1.7 * bore2
+    let tau_pin: Stress = ep_pin_shear_stress(t_design, size)
+    let sig_bush: Stress = ep_bush_bearing_stress(t_design, size)
+    port input_shaft: Rotational(torque, omega, bore1)
+    port output_shaft: Rotational(torque, omega, bore2)
+    port coupling: ElasticCouplingPort(.Bidirectional, ep_rated_torque(size), od, d0, ep_pin_count(size))
+    require bore1 <= d_max && bore2 <= d_max, "shaft bores fit within selected coupling tier"
+    require omega <= ep_max_rpm(size), "shaft speed stays within catalog limit"
+    require 0.5 * (d0 - bush_od) > 0.5 * hub_d1 && 0.5 * (d0 - bush_od) > 0.5 * hub_d2, "hub clears rubber bush bores"
+    require 0.5 * (d0 + bush_od) < 0.5 * od - 1 mm, "rubber bushes stay inside flange OD"
+    require tau_pin <= allow_pin_shear && sig_bush <= allow_bush_pressure, "pin shear and bush bearing stresses pass"
+}
+
+pub fn ep_pitch_inside_outside(size: ElasticPinSize) -> Bool {
+    ep_pitch_circle_d(size) + ep_bush_od(size) < ep_outside_d(size)
+}
+
+test "ep_pin_shear_scales_with_torque" (t: Torque in 20 Nm..200 Nm) {
+    ep_pin_shear_stress(t + 25 Nm, .T250) > ep_pin_shear_stress(t, .T250)
+}
+
+test "elastic pin coupling catalog table 16-10a and 16-10b verification" {
+    let c = ElasticPinCoupling(torque: 180 Nm, service_factor: 1.25, bore1: 32 mm, bore2: 32 mm, omega: 1500 rpm, allow_pin_shear: 60 MPa, allow_bush_pressure: 3.0 MPa)
+    let t_design = c.torque * c.service_factor
+    let sz = ep_select_size(t_design)
+    require sz == .T250 && ep_rated_torque(sz) == 250 Nm, "225 Nm design torque selects T250"
+    require ep_outside_d(sz) == 140 mm && ep_pitch_circle_d(sz) == 105 mm && ep_pin_count(sz) == 6, "T250 envelope matches table"
+    require ep_bush_len(sz) == 28 mm && ep_pin_d(sz) == 14 mm && ep_arm_len(sz) == 41.5 mm, "T250 pin and bush match table"
+    require ep_pin_shear_stress(t_design, sz) < 60 MPa && ep_bush_bearing_stress(t_design, sz) < 3.0 MPa, "T250 stresses within allowables"
+}

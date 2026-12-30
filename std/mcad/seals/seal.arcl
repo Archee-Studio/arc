@@ -1,6 +1,8 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection, Rotational}
+
+use std.mcad.shape.{revolve}
+
+use std.paper.sheet.{Cad}
 
 pub enum SealElastomer {
     NBR
@@ -39,36 +41,36 @@ pub port ORingGland {
 }
 
 /// Typical maximum peripheral rubbing speed per elastomer (manufacturer catalog guidance, not ISO 6194-1).
-pub fn lip_seal_max_velocity(mat: SealElastomer) -> Velocity ensures result >= 12 m/s && result <= 30 m/s { match mat {
+pub fn lip_seal_max_velocity(mat: SealElastomer) -> Velocity require result >= 12 m/s && result <= 30 m/s { match mat {
     .NBR => 12 m/s
     .FKM => 25 m/s
     .HNBR => 15 m/s
     .PTFE => 30 m/s
 } }
 
-pub fn lip_seal_min_temp(mat: SealElastomer) -> Temperature ensures result >= 0 degC - 60 K && result <= 0 degC - 20 K { match mat {
+pub fn lip_seal_min_temp(mat: SealElastomer) -> Temperature require result >= 0 degC - 60 K && result <= 0 degC - 20 K { match mat {
     .NBR => 0 degC - 30 K
     .FKM => 0 degC - 20 K
     .HNBR => 0 degC - 30 K
     .PTFE => 0 degC - 60 K
 } }
 
-pub fn lip_seal_max_temp(mat: SealElastomer) -> Temperature ensures result >= 100 degC && result <= 250 degC { match mat {
+pub fn lip_seal_max_temp(mat: SealElastomer) -> Temperature require result >= 100 degC && result <= 250 degC { match mat {
     .NBR => 100 degC
     .FKM => 200 degC
     .HNBR => 150 degC
     .PTFE => 250 degC
 } }
 
-pub fn lip_seal_rubbing_velocity(shaft_d: Length, omega: AngularVelocity) -> Velocity requires shaft_d > 0 mm && omega >= 0 rad/s, "positive shaft diameter and non-negative speed" ensures result >= 0 m/s { 0.5 * shaft_d * omega / (1 rad) }
+pub fn lip_seal_rubbing_velocity(shaft_d: Length, omega: AngularVelocity) -> Velocity require shaft_d > 0 mm && omega >= 0 rad/s, "positive shaft diameter and non-negative speed" require result >= 0 m/s { 0.5 * shaft_d * omega / (1 rad) }
 
-pub fn lip_seal_radial_section(shaft_d: Length, housing_d: Length) -> Length requires shaft_d > 0 mm && housing_d > shaft_d, "housing bore must exceed shaft diameter" ensures result > 0 mm { 0.5 * (housing_d - shaft_d) }
+pub fn lip_seal_radial_section(shaft_d: Length, housing_d: Length) -> Length require shaft_d > 0 mm && housing_d > shaft_d, "housing bore must exceed shaft diameter" require result > 0 mm { 0.5 * (housing_d - shaft_d) }
 
-pub fn lip_seal_garter_spring_radius(shaft_d: Length, housing_d: Length) -> Length requires shaft_d > 0 mm && housing_d > shaft_d, "housing bore must exceed shaft diameter" ensures result > 0.5 * shaft_d && result < 0.5 * housing_d { 0.5 * shaft_d + 0.25 * lip_seal_radial_section(shaft_d, housing_d) }
+pub fn lip_seal_garter_spring_radius(shaft_d: Length, housing_d: Length) -> Length require shaft_d > 0 mm && housing_d > shaft_d, "housing bore must exceed shaft diameter" require result > 0.5 * shaft_d && result < 0.5 * housing_d { 0.5 * shaft_d + 0.25 * lip_seal_radial_section(shaft_d, housing_d) }
 
-pub fn lip_seal_standard_width(shaft_d: Length) -> Length requires shaft_d >= 6 mm && shaft_d <= 200 mm, "DIN 3760 shaft diameter range" ensures result >= 5 mm && result <= 15 mm { if shaft_d <= 20 mm { 5 mm } else if shaft_d <= 50 mm { 7 mm } else if shaft_d <= 100 mm { 10 mm } else if shaft_d <= 150 mm { 12 mm } else { 15 mm } }
+pub fn lip_seal_standard_width(shaft_d: Length) -> Length require shaft_d >= 6 mm && shaft_d <= 200 mm, "DIN 3760 shaft diameter range" require result >= 5 mm && result <= 15 mm { if shaft_d <= 20 mm { 5 mm } else if shaft_d <= 50 mm { 7 mm } else if shaft_d <= 100 mm { 10 mm } else if shaft_d <= 150 mm { 12 mm } else { 15 mm } }
 
-pub fn oring_section_dia(cs: ORingSection) -> Length ensures result >= 1.78 mm && result <= 6.99 mm { match cs {
+pub fn oring_section_dia(cs: ORingSection) -> Length require result >= 1.78 mm && result <= 6.99 mm { match cs {
     .CS1_78 => 1.78 mm
     .CS2_62 => 2.62 mm
     .CS3_53 => 3.53 mm
@@ -76,13 +78,13 @@ pub fn oring_section_dia(cs: ORingSection) -> Length ensures result >= 1.78 mm &
     .CS6_99 => 6.99 mm
 } }
 
-pub fn oring_squeeze(cs_dia: Length, gland_depth: Length) -> Ratio requires cs_dia > 0 mm && gland_depth > 0 mm && gland_depth <= cs_dia, "gland depth positive and at most section diameter" ensures result >= 0 && result < 1 { (cs_dia - gland_depth) / cs_dia }
+pub fn oring_squeeze(cs_dia: Length, gland_depth: Length) -> Ratio require cs_dia > 0 mm && gland_depth > 0 mm && gland_depth <= cs_dia, "gland depth positive and at most section diameter" require result >= 0 && result < 1 { (cs_dia - gland_depth) / cs_dia }
 
-pub fn oring_gland_fill(cs_dia: Length, gland_depth: Length, gland_width: Length) -> Ratio requires cs_dia > 0 mm && gland_depth > 0 mm && gland_width > 0 mm, "positive O-ring and gland dimensions" ensures result > 0 { (0.25 * pi * cs_dia ^ 2) / (gland_depth * gland_width) }
+pub fn oring_gland_fill(cs_dia: Length, gland_depth: Length, gland_width: Length) -> Ratio require cs_dia > 0 mm && gland_depth > 0 mm && gland_width > 0 mm, "positive O-ring and gland dimensions" require result > 0 { (0.25 * pi * cs_dia ^ 2) / (gland_depth * gland_width) }
 
-pub fn oring_stretch(ring_id: Length, groove_dia: Length) -> Ratio requires ring_id > 0 mm && groove_dia > 0 mm, "positive ring and groove diameters" { (groove_dia - ring_id) / ring_id }
+pub fn oring_stretch(ring_id: Length, groove_dia: Length) -> Ratio require ring_id > 0 mm && groove_dia > 0 mm, "positive ring and groove diameters" { (groove_dia - ring_id) / ring_id }
 
-pub part LipSeal(material: SealElastomer = .NBR given "lip elastomer compound", shaft_d: Length = 45 mm @ h11 per "ISO 6194-1:2007#5", housing_d: Length = 65 mm @ H8 per "ISO 6194-1:2007#5", width: Length = 8 mm per "DIN 3760:1976#4", omega: AngularVelocity = 1500 rpm given "shaft operating speed", oil_temp: Temperature = 80 degC given "sump oil operating temperature", shaft_ra: Length = 0.4 um per "ISO 6194-1:2007#6") requires shaft_d >= 6 mm && housing_d > shaft_d, "valid rotary seal diameters" requires width >= 5 mm, "minimum axial lip seal width" {
+pub part LipSeal(material: SealElastomer = .NBR, shaft_d: Length = 45 mm @ h11 per "ISO 6194-1:2007#5", housing_d: Length = 65 mm @ H8 per "ISO 6194-1:2007#5", width: Length = 8 mm per "DIN 3760:1976#4", omega: AngularVelocity = 1500 rpm, oil_temp: Temperature = 80 degC, shaft_ra: Length = 0.4 um per "ISO 6194-1:2007#6") require shaft_d >= 6 mm && housing_d > shaft_d, "valid rotary seal diameters" require width >= 5 mm, "minimum axial lip seal width" {
     let radial_wall: Length = lip_seal_radial_section(shaft_d, housing_d)
     let spring_r: Length = lip_seal_garter_spring_radius(shaft_d, housing_d)
     let v_rub: Velocity = lip_seal_rubbing_velocity(shaft_d, omega)
@@ -91,13 +93,37 @@ pub part LipSeal(material: SealElastomer = .NBR given "lip elastomer compound", 
     let t_max: Temperature = lip_seal_max_temp(material)
     port shaft: Rotational(0 Nm, omega, shaft_d)
     port interface: SealInterface(.Bidirectional, shaft_d, housing_d, width, v_rub)
-    invariant radial_wall >= 5 mm && spring_r > 0.5 * shaft_d && spring_r < 0.5 * housing_d, "garter spring seats inside elastomer lip section"
-    invariant v_rub <= v_max, "lip peripheral velocity stays within elastomer rating"
-    invariant oil_temp >= t_min && oil_temp <= t_max, "operating temperature stays inside elastomer band"
-    invariant shaft_ra >= 0.2 um && shaft_ra <= 0.8 um per "ISO 6194-1:2007#6", "shaft counterface roughness meets ISO 6194"
+    require radial_wall >= 5 mm && spring_r > 0.5 * shaft_d && spring_r < 0.5 * housing_d, "garter spring seats inside elastomer lip section"
+    require v_rub <= v_max, "lip peripheral velocity stays within elastomer rating"
+    require oil_temp >= t_min && oil_temp <= t_max, "operating temperature stays inside elastomer band"
+    require shaft_ra >= 0.2 um && shaft_ra <= 0.8 um per "ISO 6194-1:2007#6", "shaft counterface roughness meets ISO 6194"
 }
 
-pub part ORing(cs: ORingSection = .CS3_53 per "ISO 3601-1:2012#4", service: ORingService = .Static per "ISO 3601-2:2012#6", ring_id: Length = 40.87 mm per "ISO 3601-1:2012#4", groove_dia: Length = 42.0 mm given "piston or gland root diameter", gland_depth: Length = 2.8 mm per "ISO 3601-2:2012#6", gland_width: Length = 4.6 mm per "ISO 3601-2:2012#6") requires ring_id > 0 mm && groove_dia >= ring_id, "groove diameter must seat O-ring without buckling" {
+/// A shaft seal with a spring behind its lip. Its closed back is the start; the open side looks at the oil.
+pub part lip_seal(d: Length, outside: Length, width: Length, title: Text = "Shaft seal", number: Text = "", metal: Text = "NBR") require outside > d && d > 0 mm && width > 0 mm, "a shaft seal needs a wall and a width" {
+    about = "a rotary shaft seal: a U open to the oil, one leg pressed into the cover, the other a slim lip that leans to the oil and rests on the shaft, with a spring in its groove, DIN 3760 form A"
+    name = title
+    code = number
+    standard = "DIN 3760"
+    material = metal
+    density = 1200 kg/m^3
+    let low = d / 2
+    let wall = (outside - d) / 2
+    let spring_r = 0.1 * min(wall, width)
+    let spring_x = 0.62 * width
+    let nest = low + 0.28 * wall
+    let leg = low + 0.29 * wall
+    let case = low + 0.77 * wall
+    let back = 0.23 * width
+    let end = 0.82 * width
+    ring = revolve(cad: Cad { hatch: true }, outline: [[0 mm, low + 0.25 * wall, 0.12 * width], [back, low + 0.2 * wall, 0.3 * width], [0.65 * width, low], [end, low + 0.08 * wall], [end, leg], [spring_x + spring_r, leg], [spring_x + spring_r, nest - spring_r, spring_r], [spring_x - spring_r, nest - spring_r, spring_r], [spring_x - spring_r, leg], [back, low + 0.34 * wall], [back, case, 0.05 * wall], [width, case], [width, low + wall], [0 mm, low + wall]])
+    spring = revolve(cad: Cad { hatch: false }, outline: [[0 mm, nest - spring_r, spring_r], [2 * spring_r, nest - spring_r, spring_r], [2 * spring_r, nest + spring_r, spring_r], [0 mm, nest + spring_r, spring_r]])
+    join spring on ring {
+        at = spring_x - spring_r
+    }
+}
+
+pub part ORing(cs: ORingSection = .CS3_53 per "ISO 3601-1:2012#4", service: ORingService = .Static per "ISO 3601-2:2012#6", ring_id: Length = 40.87 mm per "ISO 3601-1:2012#4", groove_dia: Length = 42.0 mm, gland_depth: Length = 2.8 mm per "ISO 3601-2:2012#6", gland_width: Length = 4.6 mm per "ISO 3601-2:2012#6") require ring_id > 0 mm && groove_dia >= ring_id, "groove diameter must seat O-ring without buckling" {
     let cs_dia: Length = oring_section_dia(cs)
     let squeeze: Ratio = oring_squeeze(cs_dia, gland_depth)
     let fill: Ratio = oring_gland_fill(cs_dia, gland_depth, gland_width)
@@ -111,21 +137,25 @@ pub part ORing(cs: ORingSection = .CS3_53 per "ISO 3601-1:2012#4", service: ORin
         .Dynamic => 0.16
     }
     port gland: ORingGland(.Bidirectional, ring_id, cs_dia, gland_depth, gland_width)
-    invariant squeeze >= min_sq && squeeze <= max_sq per "ISO 3601-2:2012#6", "O-ring radial squeeze stays within ISO 3601 band"
-    invariant fill <= 0.85 per "ISO 3601-2:2012#6", "gland fill ratio leaves thermal swell clearance"
-    invariant stretch >= 0 && stretch <= 0.05 per "ISO 3601-2:2012#6", "installed O-ring stretch within 5 pct cap"
-    invariant ring_id >= 2 * cs_dia, "ring inner diameter clears minimum bend ratio"
+    require squeeze >= min_sq && squeeze <= max_sq per "ISO 3601-2:2012#6", "O-ring radial squeeze stays within ISO 3601 band"
+    require fill <= 0.85 per "ISO 3601-2:2012#6", "gland fill ratio leaves thermal swell clearance"
+    require stretch >= 0 && stretch <= 0.05 per "ISO 3601-2:2012#6", "installed O-ring stretch within 5 pct cap"
+    require ring_id >= 2 * cs_dia, "ring inner diameter clears minimum bend ratio"
 }
 
-pub invariant fkm_velocity_exceeds_nbr() { lip_seal_max_velocity(.FKM) > lip_seal_max_velocity(.NBR) }
+pub fn fkm_velocity_exceeds_nbr() -> Bool { lip_seal_max_velocity(.FKM) > lip_seal_max_velocity(.NBR) }
 
-pub prop lip_velocity_scales_with_speed(d: Length in 20 mm..120 mm, w: AngularVelocity in 100 rpm..2000 rpm) { lip_seal_rubbing_velocity(d, 2 * w) > lip_seal_rubbing_velocity(d, w) }
+test "lip_velocity_scales_with_speed" (d: Length in 20 mm..120 mm, w: AngularVelocity in 100 rpm..2000 rpm) {
+    lip_seal_rubbing_velocity(d, 2 * w) > lip_seal_rubbing_velocity(d, w)
+}
 
-pub prop oring_squeeze_increases_as_gland_shallows(depth: Length in 2.5 mm..3.2 mm) { oring_squeeze(3.53 mm, depth - 0.1 mm) > oring_squeeze(3.53 mm, depth) }
+test "oring_squeeze_increases_as_gland_shallows" (depth: Length in 2.5 mm..3.2 mm) {
+    oring_squeeze(3.53 mm, depth - 0.1 mm) > oring_squeeze(3.53 mm, depth)
+}
 
 test "ISO 6194 lip seal and ISO 3601 O-ring" {
     let ls = LipSeal(material: .NBR, shaft_d: 45 mm, housing_d: 65 mm, width: 8 mm, omega: 1500 rpm, oil_temp: 80 degC, shaft_ra: 0.4 um)
     let or1 = ORing(cs: .CS3_53, service: .Static, ring_id: 40.87 mm, groove_dia: 42.0 mm, gland_depth: 2.8 mm, gland_width: 4.6 mm)
-    invariant ls.housing_d > ls.shaft_d, "lip seal housing bore clears shaft"
-    invariant or1.gland_width > oring_section_dia(.CS3_53), "gland width clears uncompressed section"
+    require ls.housing_d > ls.shaft_d, "lip seal housing bore clears shaft"
+    require or1.gland_width > oring_section_dia(.CS3_53), "gland width clears uncompressed section"
 }

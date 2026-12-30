@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::io::{self, BufRead};
+use std::io::{self, BufRead, Write as _};
 
 use arc_compiler::air::SemVer;
-use arc_compiler::session::{DiskStore, HostConfig, ObjectStore, StoreKey, default_cache_root, workspace_key_hex};
 use crate::lsp::LspServer;
 use crate::mcp::McpServer;
 use arc_compiler::resolve::{
@@ -16,6 +15,7 @@ use arc_sys::fs::Fs;
 use crate::args::GlobalOpts;
 use crate::error::DriveError;
 use crate::files::{collect_arcl_files, is_manifest_file, join_path, pkg_name_from_path, read_utf8};
+use crate::cmd::skill::{cmd_skill, skill_page};
 use crate::guide::guide_topic;
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
@@ -213,88 +213,13 @@ pub fn cmd_pkg(
     }
 }
 
-pub fn cmd_cache(
-    action: &str,
-    max_gb: Option<f64>,
-    dry_run: bool,
-    global: &GlobalOpts,
-) -> Result<CliOutput, DriveError> {
-    if !matches!(action, "stat" | "prune") {
-        return Err(DriveError::Usage(format!(
-            "unknown `cache` subcommand `{action}` (expected stat|prune)"
-        )));
-    }
-    if action == "prune" {
-        let gb = max_gb.unwrap_or(10.0);
-        if !gb.is_finite() || gb < 0.0 {
-            return Err(DriveError::Usage("--max-gb must be finite and >= 0".to_owned()));
-        }
-    }
-    let cfg = HostConfig::for_workspace(".")?;
-    let ws_hex = workspace_key_hex(&cfg.workspace_root);
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_owned());
-    let cache_root = default_cache_root(&home, &cfg.workspace_root);
-    let key = StoreKey::hash_bytes(ws_hex.as_bytes());
-    let mut store = DiskStore::for_workspace(&key)?;
-    let total_bytes = store.total_bytes()?;
-
-    match action {
-        "stat" => {
-            if global.format == OutputFormat::Json {
-                return Ok(CliOutput::ok(format!(
-                    "{{\"ok\":true,\"root\":{},\"bytes\":{total_bytes}}}\n",
-                    json_escape(&cache_root)
-                )));
-            }
-            Ok(CliOutput::ok(format!(
-                "cache root: {cache_root}\nworkspace bytes: {total_bytes}\n"
-            )))
-        }
-        "prune" => {
-            let gb = max_gb.unwrap_or(10.0);
-            if !gb.is_finite() || gb < 0.0 {
-                return Err(DriveError::Usage("--max-gb must be finite and >= 0".to_owned()));
-            }
-            let budget_bytes = u64_from_gb(gb);
-            if dry_run {
-                let reclaim = total_bytes.saturating_sub(budget_bytes);
-                if global.format == OutputFormat::Json {
-                    return Ok(CliOutput::ok(format!(
-                        "{{\"ok\":true,\"dry_run\":true,\"budget_bytes\":{budget_bytes},\"would_evict_bytes\":{reclaim}}}\n"
-                    )));
-                }
-                return Ok(CliOutput::ok(format!(
-                    "dry-run prune: budget={budget_bytes} bytes, current={total_bytes} bytes, would evict={reclaim} bytes\n"
-                )));
-            }
-            let report = store.prune_to_budget(budget_bytes)?;
-            if global.format == OutputFormat::Json {
-                return Ok(CliOutput::ok(format!(
-                    "{{\"ok\":true,\"evicted_entries\":{},\"evicted_bytes\":{},\"remaining_bytes\":{}}}\n",
-                    report.evicted_entries, report.evicted_bytes, report.remaining_bytes
-                )));
-            }
-            Ok(CliOutput::ok(format!(
-                "pruned {} entry/entries ({} bytes), remaining={} bytes\n",
-                report.evicted_entries, report.evicted_bytes, report.remaining_bytes
-            )))
-        }
-        other => Err(DriveError::Usage(format!("unknown `cache` subcommand `{other}` (expected stat|prune)"))),
-    }
-}
-
-fn u64_from_gb(gb: f64) -> u64 {
-    let bytes = (gb * 1_073_741_824.0).clamp(0.0, 1.0e15);
-    let rounded = format!("{bytes:.0}");
-    rounded.parse::<u64>().unwrap_or(10_737_418_240)
-}
-
 pub fn cmd_lsp() -> Result<CliOutput, DriveError> {
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut reader = stdin.lock();
     let mut writer = stdout.lock();
-    let mut server = LspServer::new();
+    let root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let mut server = LspServer::new(root);
     server
         .serve(&mut reader, &mut writer)
         .map_err(|err| DriveError::Io(format!("lsp stdio error: {err}")))?;
@@ -304,24 +229,25 @@ pub fn cmd_lsp() -> Result<CliOutput, DriveError> {
 pub fn cmd_mcp() -> Result<CliOutput, DriveError> {
     let server = McpServer::with_builtins()
         .map_err(|err| DriveError::Io(format!("mcp init error: {err}")))?;
-    let stdin = io::stdin();
-    let mut out = String::new();
-    for line_res in stdin.lock().lines() {
-        let line = line_res.map_err(|err| DriveError::Io(format!("mcp read error: {err}")))?;
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
+    let mut writer = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let line = line.map_err(|err| DriveError::Io(format!("mcp read error: {err}")))?;
+        let Some(reply) = Some(line.trim()).filter(|raw| !raw.is_empty()).and_then(|raw| server.handle_json(raw)) else {
             continue;
-        }
-        if let Some(reply) = server.handle_json(trimmed) {
-            out.push_str(&reply);
-            out.push('\n');
-        }
+        };
+        writeln!(writer, "{reply}")
+            .and_then(|()| writer.flush())
+            .map_err(|err| DriveError::Io(format!("mcp write error: {err}")))?;
     }
-    Ok(CliOutput::ok(out))
+    Ok(CliOutput::ok(String::new()))
 }
 
 pub fn cmd_guide(topic: Option<&str>, global: &GlobalOpts) -> Result<CliOutput, DriveError> {
-    let text = guide_topic(topic)?;
+    let text = match guide_topic(topic) {
+        Ok(text) => text,
+        Err(err) if skill_page(topic).is_none() => return Err(err),
+        Err(_) => return cmd_skill(topic, global),
+    };
     if global.format == OutputFormat::Json {
         Ok(CliOutput::ok(format!(
             "{{\"ok\":true,\"topic\":{},\"text\":{}}}\n",

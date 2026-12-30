@@ -1,0 +1,31 @@
+use std.mcad.shape.{block, cylinder}
+
+use std.paper.sheet.{Cad}
+
+/// Lower half of a bearing housing, machined flat at the joint through the shaft axis.
+pub part SplitHousing() {
+    cad = Cad { views: ["front", "top"], hidden: false }
+    walls = block(length: 200 mm, width: 100 mm, height: 60 mm)
+    boss = cylinder(view: "front", d: 70 mm, length: 20 mm)
+    room = cut(block(length: 160 mm, width: 60 mm, height: 50 mm))
+    seat = cut(cylinder(view: "front", d: 50 mm, length: 140 mm))
+    joint = cut(block(length: 400 mm, width: 260 mm, height: 80 mm))
+    join boss on walls {
+        left = 100 mm
+        front = [-10 mm, 90 mm]
+        top = 0 mm
+    }
+    join room on walls {
+        centred = true
+        top = 0 mm
+    }
+    join seat on walls {
+        left = 100 mm
+        front = -20 mm
+        top = 0 mm
+    }
+    join joint on walls {
+        centred = true
+        bottom = 60 mm
+    }
+}

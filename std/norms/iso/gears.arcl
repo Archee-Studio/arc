@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum IsoGearGrade {
@@ -49,19 +47,19 @@ pub layer iso_14521_2010: NormStandard {
 
 pub fn iso_53_pressure_angle() -> Angle { 20 deg }
 
-pub fn iso_53_addendum(module: Length) -> Length requires module > 0 mm, "module must be positive" ensures result > 0 mm { 1.0 * module }
+pub fn iso_53_addendum(module: Length) -> Length require module > 0 mm, "module must be positive" require result > 0 mm { 1.0 * module }
 
-pub fn iso_53_dedendum(module: Length) -> Length requires module > 0 mm, "module must be positive" ensures result > 0 mm { 1.25 * module }
+pub fn iso_53_dedendum(module: Length) -> Length require module > 0 mm, "module must be positive" require result > 0 mm { 1.25 * module }
 
-pub fn iso_53_bottom_clearance(module: Length) -> Length requires module > 0 mm, "module must be positive" ensures result > 0 mm { 0.25 * module }
+pub fn iso_53_bottom_clearance(module: Length) -> Length require module > 0 mm, "module must be positive" require result > 0 mm { 0.25 * module }
 
-pub fn iso_53_min_teeth_undercut(helix: Angle) -> Ratio requires helix >= 0 deg && helix <= 45 deg, "ISO 53-1 practical helix range" ensures result > 0 && result <= 17.5 { 17 * cos(helix) ^ 3 }
+pub fn iso_53_min_teeth_undercut(helix: Angle) -> Ratio require helix >= 0 deg && helix <= 45 deg, "ISO 53-1 practical helix range" require result > 0 && result <= 17.5 { 17 * cos(helix) ^ 3 }
 
-pub fn iso_53_pitch_dia(module: Length, teeth: Count, helix: Angle) -> Length requires module > 0 mm && teeth >= 1, "positive module and tooth count" requires helix >= 0 deg && helix <= 45 deg, "valid helix angle" ensures result > 0 mm { module * teeth / cos(helix) }
+pub fn iso_53_pitch_dia(module: Length, teeth: Count, helix: Angle) -> Length require module > 0 mm && teeth >= 1, "positive module and tooth count" require helix >= 0 deg && helix <= 45 deg, "valid helix angle" require result > 0 mm { module * teeth / cos(helix) }
 
-pub fn iso_53_center_distance(module: Length, z1: Count, z2: Count, helix: Angle) -> Length requires module > 0 mm && z1 >= 1 && z2 >= 1, "positive gear geometry" requires helix >= 0 deg && helix <= 45 deg, "valid helix angle" ensures result > 0 mm { 0.5 * (iso_53_pitch_dia(module, z1, helix) + iso_53_pitch_dia(module, z2, helix)) }
+pub fn iso_53_center_distance(module: Length, z1: Count, z2: Count, helix: Angle) -> Length require module > 0 mm && z1 >= 1 && z2 >= 1, "positive gear geometry" require helix >= 0 deg && helix <= 45 deg, "valid helix angle" require result > 0 mm { 0.5 * (iso_53_pitch_dia(module, z1, helix) + iso_53_pitch_dia(module, z2, helix)) }
 
-pub fn iso_1328_grade_factor(grade: IsoGearGrade) -> Ratio ensures result > 0.7 && result < 5.7 { match grade {
+pub fn iso_1328_grade_factor(grade: IsoGearGrade) -> Ratio require result > 0.7 && result < 5.7 { match grade {
     .Grade4 => 1 / sqrt(2)
     .Grade5 => 1.0
     .Grade6 => sqrt(2)
@@ -71,65 +69,65 @@ pub fn iso_1328_grade_factor(grade: IsoGearGrade) -> Ratio ensures result > 0.7 
     .Grade10 => 4 * sqrt(2)
 } }
 
-pub fn iso_1328_single_pitch_tol(module: Length, pitch_dia: Length, grade: IsoGearGrade) -> Length requires module >= 0.5 mm && module <= 50 mm, "ISO 1328-1 module range" requires pitch_dia >= 5 mm && pitch_dia <= 10000 mm, "ISO 1328-1 diameter range" ensures result > 0 um {
+pub fn iso_1328_single_pitch_tol(module: Length, pitch_dia: Length, grade: IsoGearGrade) -> Length require module >= 0.5 mm && module <= 50 mm, "ISO 1328-1 module range" require pitch_dia >= 5 mm && pitch_dia <= 10000 mm, "ISO 1328-1 diameter range" require result > 0 um {
     let m_mm: Ratio = module / (1 mm)
     let d_mm: Ratio = pitch_dia / (1 mm)
     (0.3 * (m_mm + 0.4 * sqrt(d_mm)) + 4.0) * iso_1328_grade_factor(grade) * 1 um
 }
 
-pub fn iso_1328_profile_total_tol(module: Length, pitch_dia: Length, grade: IsoGearGrade) -> Length requires module >= 0.5 mm && module <= 50 mm, "ISO 1328-1 module range" requires pitch_dia >= 5 mm && pitch_dia <= 10000 mm, "ISO 1328-1 diameter range" ensures result > 0 um {
+pub fn iso_1328_profile_total_tol(module: Length, pitch_dia: Length, grade: IsoGearGrade) -> Length require module >= 0.5 mm && module <= 50 mm, "ISO 1328-1 module range" require pitch_dia >= 5 mm && pitch_dia <= 10000 mm, "ISO 1328-1 diameter range" require result > 0 um {
     let m_mm: Ratio = module / (1 mm)
     let d_mm: Ratio = pitch_dia / (1 mm)
     (3.2 * sqrt(m_mm) + 0.22 * sqrt(d_mm) + 0.7) * iso_1328_grade_factor(grade) * 1 um
 }
 
-pub fn iso_1328_helix_total_tol(face_width: Length, pitch_dia: Length, grade: IsoGearGrade) -> Length requires face_width >= 1 mm && face_width <= 1000 mm, "ISO 1328-1 face width range" requires pitch_dia >= 5 mm && pitch_dia <= 10000 mm, "ISO 1328-1 diameter range" ensures result > 0 um {
+pub fn iso_1328_helix_total_tol(face_width: Length, pitch_dia: Length, grade: IsoGearGrade) -> Length require face_width >= 1 mm && face_width <= 1000 mm, "ISO 1328-1 face width range" require pitch_dia >= 5 mm && pitch_dia <= 10000 mm, "ISO 1328-1 diameter range" require result > 0 um {
     let b_mm: Ratio = face_width / (1 mm)
     let d_mm: Ratio = pitch_dia / (1 mm)
     (0.1 * sqrt(d_mm) + 0.63 * sqrt(b_mm) + 4.2) * iso_1328_grade_factor(grade) * 1 um
 }
 
-pub fn iso_6336_tangential_force(torque: Torque, pitch_dia: Length) -> Force requires torque >= 0 Nm && pitch_dia > 0 mm, "non-negative torque and positive pitch diameter" ensures result >= 0 N { 2 * torque * (1 rad) / pitch_dia }
+pub fn iso_6336_tangential_force(torque: Torque, pitch_dia: Length) -> Force require torque >= 0 Nm && pitch_dia > 0 mm, "non-negative torque and positive pitch diameter" require result >= 0 N { 2 * torque * (1 rad) / pitch_dia }
 
-pub fn iso_6336_elastic_factor_sq(e1: Stress, nu1: Ratio, e2: Stress, nu2: Ratio) -> Stress requires e1 > 0 MPa && e2 > 0 MPa, "positive Young moduli" requires nu1 > 0 && nu1 < 0.5 && nu2 > 0 && nu2 < 0.5, "valid Poisson ratios" ensures result > 0 MPa {
+pub fn iso_6336_elastic_factor_sq(e1: Stress, nu1: Ratio, e2: Stress, nu2: Ratio) -> Stress require e1 > 0 MPa && e2 > 0 MPa, "positive Young moduli" require nu1 > 0 && nu1 < 0.5 && nu2 > 0 && nu2 < 0.5, "valid Poisson ratios" require result > 0 MPa {
     let compliance_inv: Stress = 1 / ((1 - nu1 ^ 2) / e1 + (1 - nu2 ^ 2) / e2)
     compliance_inv / pi
 }
 
-pub fn iso_6336_contact_stress(ft: Force, face_width: Length, pinion_dia: Length, gear_ratio_u: Ratio, z_h: Ratio, z_e_sq: Stress, z_eps: Ratio, k_load: Ratio) -> Stress requires ft >= 0 N && face_width > 0 mm && pinion_dia > 0 mm, "positive mesh dimensions" requires gear_ratio_u >= 1 && z_h > 0 && z_e_sq > 0 MPa && z_eps > 0 && k_load >= 1, "valid ISO 6336-2 factors" ensures result >= 0 MPa {
+pub fn iso_6336_contact_stress(ft: Force, face_width: Length, pinion_dia: Length, gear_ratio_u: Ratio, z_h: Ratio, z_e_sq: Stress, z_eps: Ratio, k_load: Ratio) -> Stress require ft >= 0 N && face_width > 0 mm && pinion_dia > 0 mm, "positive mesh dimensions" require gear_ratio_u >= 1 && z_h > 0 && z_e_sq > 0 MPa && z_eps > 0 && k_load >= 1, "valid ISO 6336-2 factors" require result >= 0 MPa {
     let load_term: Ratio = (k_load * (ft / (face_width * pinion_dia)) * ((gear_ratio_u + 1) / gear_ratio_u)) / (1 MPa)
     let ze_term: Ratio = z_e_sq / (1 MPa)
     z_h * z_eps * sqrt(ze_term * load_term) * 1 MPa
 }
 
-pub fn iso_6336_contact_safety(sigma_h_lim: Stress, z_n: Ratio, sigma_h: Stress) -> Ratio requires sigma_h_lim > 0 MPa && z_n > 0 && sigma_h > 0 MPa, "positive stresses" ensures result > 0 { sigma_h_lim * z_n / sigma_h }
+pub fn iso_6336_contact_safety(sigma_h_lim: Stress, z_n: Ratio, sigma_h: Stress) -> Ratio require sigma_h_lim > 0 MPa && z_n > 0 && sigma_h > 0 MPa, "positive stresses" require result > 0 { sigma_h_lim * z_n / sigma_h }
 
-pub fn iso_6336_bending_stress(ft: Force, face_width: Length, module: Length, y_f: Ratio, y_s: Ratio, y_beta: Ratio, k_load: Ratio) -> Stress requires ft >= 0 N && face_width > 0 mm && module > 0 mm, "positive tooth dimensions" requires y_f > 0 && y_s > 0 && y_beta > 0 && k_load >= 1, "valid ISO 6336-3 factors" ensures result >= 0 MPa { k_load * (ft / (face_width * module)) * y_f * y_s * y_beta }
+pub fn iso_6336_bending_stress(ft: Force, face_width: Length, module: Length, y_f: Ratio, y_s: Ratio, y_beta: Ratio, k_load: Ratio) -> Stress require ft >= 0 N && face_width > 0 mm && module > 0 mm, "positive tooth dimensions" require y_f > 0 && y_s > 0 && y_beta > 0 && k_load >= 1, "valid ISO 6336-3 factors" require result >= 0 MPa { k_load * (ft / (face_width * module)) * y_f * y_s * y_beta }
 
-pub fn iso_6336_bending_safety(sigma_f_lim: Stress, y_nt: Ratio, sigma_f: Stress) -> Ratio requires sigma_f_lim > 0 MPa && y_nt > 0 && sigma_f > 0 MPa, "positive stresses" ensures result > 0 { sigma_f_lim * y_nt / sigma_f }
+pub fn iso_6336_bending_safety(sigma_f_lim: Stress, y_nt: Ratio, sigma_f: Stress) -> Ratio require sigma_f_lim > 0 MPa && y_nt > 0 && sigma_f > 0 MPa, "positive stresses" require result > 0 { sigma_f_lim * y_nt / sigma_f }
 
-pub fn iso_14521_worm_lead_angle(module: Length, starts: Count, ref_dia: Length) -> Angle requires module > 0 mm && starts >= 1 && ref_dia > 0 mm, "positive worm geometry" ensures result > 0 rad { atan(module * starts / ref_dia) }
+pub fn iso_14521_worm_lead_angle(module: Length, starts: Count, ref_dia: Length) -> Angle require module > 0 mm && starts >= 1 && ref_dia > 0 mm, "positive worm geometry" require result > 0 rad { atan(module * starts / ref_dia) }
 
-pub fn iso_14521_worm_efficiency(lead_angle: Angle, friction_angle: Angle) -> Ratio requires lead_angle > 0 deg && lead_angle < 45 deg, "valid lead angle" requires friction_angle > 0 deg && friction_angle < 30 deg, "valid friction angle" ensures result > 0 && result < 1 { tan(lead_angle) / tan(lead_angle + friction_angle) }
+pub fn iso_14521_worm_efficiency(lead_angle: Angle, friction_angle: Angle) -> Ratio require lead_angle > 0 deg && lead_angle < 45 deg, "valid lead angle" require friction_angle > 0 deg && friction_angle < 30 deg, "valid friction angle" require result > 0 && result < 1 { tan(lead_angle) / tan(lead_angle + friction_angle) }
 
-pub fn iso_14521_self_locking(lead_angle: Angle, friction_angle: Angle) -> Bool requires lead_angle > 0 deg && friction_angle > 0 deg, "positive angles" { lead_angle < friction_angle }
+pub fn iso_14521_self_locking(lead_angle: Angle, friction_angle: Angle) -> Bool require lead_angle > 0 deg && friction_angle > 0 deg, "positive angles" { lead_angle < friction_angle }
 
-pub invariant iso_53_undercut_limit_spur(z: Count) per "ISO 53-1:1998#4" { z >= iso_53_min_teeth_undercut(0 deg) }
+pub fn iso_53_undercut_limit_spur(z: Count) -> Bool per "ISO 53-1:1998#4" { z >= iso_53_min_teeth_undercut(0 deg) }
 
-pub invariant iso_1328_grade_monotonic(m: Length, d: Length) per "ISO 1328-1:2013#6" { iso_1328_single_pitch_tol(m, d, .Grade5) < iso_1328_single_pitch_tol(m, d, .Grade6) && iso_1328_single_pitch_tol(m, d, .Grade6) < iso_1328_single_pitch_tol(m, d, .Grade8) }
+pub fn iso_1328_grade_monotonic(m: Length, d: Length) -> Bool per "ISO 1328-1:2013#6" { iso_1328_single_pitch_tol(m, d, .Grade5) < iso_1328_single_pitch_tol(m, d, .Grade6) && iso_1328_single_pitch_tol(m, d, .Grade6) < iso_1328_single_pitch_tol(m, d, .Grade8) }
 
-pub invariant iso_6336_sh_min(sh: Ratio) per "ISO 6336-2:2019#4.1" { sh >= 1.0 }
+pub fn iso_6336_sh_min(sh: Ratio) -> Bool per "ISO 6336-2:2019#4.1" { sh >= 1.0 }
 
-pub invariant iso_6336_sf_min(sf: Ratio) per "ISO 6336-3:2019#4.1" { sf >= 1.2 }
+pub fn iso_6336_sf_min(sf: Ratio) -> Bool per "ISO 6336-3:2019#4.1" { sf >= 1.2 }
 
-pub prop helical_reduces_min_teeth(helix: Angle in 5 deg..35 deg) per "ISO 53-1:1998#4" { iso_53_min_teeth_undercut(helix) < iso_53_min_teeth_undercut(0 deg) }
+test "helical_reduces_min_teeth" (helix: Angle in 5 deg..35 deg) per "ISO 53-1:1998#4" { iso_53_min_teeth_undercut(helix) < iso_53_min_teeth_undercut(0 deg) }
 
-pub prop contact_stress_grows_with_load(ft: Force in 500 N..20000 N) per "ISO 6336-2:2019#5" { iso_6336_contact_stress(2 * ft, 50 mm, 100 mm, 3.0, 2.5, 36000 MPa, 0.88, 1.2) > iso_6336_contact_stress(ft, 50 mm, 100 mm, 3.0, 2.5, 36000 MPa, 0.88, 1.2) }
+test "contact_stress_grows_with_load" (ft: Force in 500 N..20000 N) per "ISO 6336-2:2019#5" { iso_6336_contact_stress(2 * ft, 50 mm, 100 mm, 3.0, 2.5, 36000 MPa, 0.88, 1.2) > iso_6336_contact_stress(ft, 50 mm, 100 mm, 3.0, 2.5, 36000 MPa, 0.88, 1.2) }
 
-pub prop worm_efficiency_bounded(gamma: Angle in 5 deg..30 deg, rho: Angle in 1 deg..8 deg) per "ISO 14521:2010#7.2" { iso_14521_worm_efficiency(gamma, rho) > 0 && iso_14521_worm_efficiency(gamma, rho) < 1 }
+test "worm_efficiency_bounded" (gamma: Angle in 5 deg..30 deg, rho: Angle in 1 deg..8 deg) per "ISO 14521:2010#7.2" { iso_14521_worm_efficiency(gamma, rho) > 0 && iso_14521_worm_efficiency(gamma, rho) < 1 }
 
-pub spec IsoGearsSpec per "ISO 53-1:1998#4" {
-    invariant teeth >= iso_53_min_teeth_undercut(helix) per "ISO 53-1:1998#4", "no involute undercut"
-    invariant sh >= 1.0 per "ISO 6336-2:2019#4.1", "pitting safety factor"
-    invariant sf >= 1.2 per "ISO 6336-3:2019#4.1", "tooth root bending safety factor"
+pub part IsoGearsSpec(teeth: Count, helix: Angle, sh: Ratio, sf: Ratio) per "ISO 53-1:1998#4" {
+    require teeth >= iso_53_min_teeth_undercut(helix) per "ISO 53-1:1998#4", "no involute undercut"
+    require sh >= 1.0 per "ISO 6336-2:2019#4.1", "pitting safety factor"
+    require sf >= 1.2 per "ISO 6336-3:2019#4.1", "tooth root bending safety factor"
 }

@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum IsoMaterial {
@@ -57,7 +55,7 @@ pub layer iso_15510_2014: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn iso_mat_density(mat: IsoMaterial) -> Density ensures result >= 2700 kg/m^3 && result <= 8700 kg/m^3 { match mat {
+pub fn iso_mat_density(mat: IsoMaterial) -> Density require result >= 2700 kg/m^3 && result <= 8700 kg/m^3 { match mat {
     .C45 => 7850 kg/m^3
     .Alloy40Cr => 7850 kg/m^3
     .Alloy42CrMo4 => 7850 kg/m^3
@@ -70,7 +68,7 @@ pub fn iso_mat_density(mat: IsoMaterial) -> Density ensures result >= 2700 kg/m^
     .SS316L => 8000 kg/m^3
 } }
 
-pub fn iso_mat_youngs_modulus(mat: IsoMaterial) -> Stress ensures result >= 69 GPa && result <= 210 GPa { match mat {
+pub fn iso_mat_youngs_modulus(mat: IsoMaterial) -> Stress require result >= 69 GPa && result <= 210 GPa { match mat {
     .C45 => 210 GPa
     .Alloy40Cr => 210 GPa
     .Alloy42CrMo4 => 210 GPa
@@ -83,7 +81,7 @@ pub fn iso_mat_youngs_modulus(mat: IsoMaterial) -> Stress ensures result >= 69 G
     .SS316L => 193 GPa
 } }
 
-pub fn iso_mat_poissons_ratio(mat: IsoMaterial) -> Ratio ensures result >= 0.25 && result <= 0.35 { match mat {
+pub fn iso_mat_poissons_ratio(mat: IsoMaterial) -> Ratio require result >= 0.25 && result <= 0.35 { match mat {
     .C45 => 0.29
     .Alloy40Cr => 0.29
     .Alloy42CrMo4 => 0.29
@@ -96,9 +94,9 @@ pub fn iso_mat_poissons_ratio(mat: IsoMaterial) -> Ratio ensures result >= 0.25 
     .SS316L => 0.30
 } }
 
-pub fn iso_mat_shear_modulus(mat: IsoMaterial) -> Stress ensures result > 0 GPa { iso_mat_youngs_modulus(mat) / (2 * (1 + iso_mat_poissons_ratio(mat))) }
+pub fn iso_mat_shear_modulus(mat: IsoMaterial) -> Stress require result > 0 GPa { iso_mat_youngs_modulus(mat) / (2 * (1 + iso_mat_poissons_ratio(mat))) }
 
-pub fn iso_mat_yield_stress(mat: IsoMaterial) -> Stress ensures result >= 150 MPa && result <= 880 MPa { match mat {
+pub fn iso_mat_yield_stress(mat: IsoMaterial) -> Stress require result >= 150 MPa && result <= 880 MPa { match mat {
     .C45 => 490 MPa
     .Alloy40Cr => 650 MPa
     .Alloy42CrMo4 => 750 MPa
@@ -111,7 +109,7 @@ pub fn iso_mat_yield_stress(mat: IsoMaterial) -> Stress ensures result >= 150 MP
     .SS316L => 205 MPa
 } }
 
-pub fn iso_mat_uts(mat: IsoMaterial) -> Stress ensures result >= 150 MPa && result <= 1000 MPa { match mat {
+pub fn iso_mat_uts(mat: IsoMaterial) -> Stress require result >= 150 MPa && result <= 1000 MPa { match mat {
     .C45 => 700 MPa
     .Alloy40Cr => 850 MPa
     .Alloy42CrMo4 => 1000 MPa
@@ -124,7 +122,7 @@ pub fn iso_mat_uts(mat: IsoMaterial) -> Stress ensures result >= 150 MPa && resu
     .SS316L => 515 MPa
 } }
 
-pub fn iso_mat_allow_bending(mat: IsoMaterial) -> Stress ensures result >= 70 MPa && result <= 360 MPa { match mat {
+pub fn iso_mat_allow_bending(mat: IsoMaterial) -> Stress require result >= 70 MPa && result <= 360 MPa { match mat {
     .C45 => 250 MPa
     .Alloy40Cr => 300 MPa
     .Alloy42CrMo4 => 340 MPa
@@ -137,7 +135,7 @@ pub fn iso_mat_allow_bending(mat: IsoMaterial) -> Stress ensures result >= 70 MP
     .SS316L => 140 MPa
 } }
 
-pub fn iso_mat_allow_contact(mat: IsoMaterial) -> Stress ensures result >= 210 MPa && result <= 750 MPa { match mat {
+pub fn iso_mat_allow_contact(mat: IsoMaterial) -> Stress require result >= 210 MPa && result <= 750 MPa { match mat {
     .C45 => 580 MPa
     .Alloy40Cr => 650 MPa
     .Alloy42CrMo4 => 750 MPa
@@ -156,22 +154,22 @@ pub fn iso_mat_is_ductile(mat: IsoMaterial) -> Bool { match mat {
     _ => true
 } }
 
-pub fn iso_mat_allow_stress(mat: IsoMaterial, safety_factor: Ratio) -> Stress requires safety_factor >= 1.0, "safety factor must be at least unity" ensures result > 0 MPa { iso_mat_yield_stress(mat) / safety_factor }
+pub fn iso_mat_allow_stress(mat: IsoMaterial, safety_factor: Ratio) -> Stress require safety_factor >= 1.0, "safety factor must be at least unity" require result > 0 MPa { iso_mat_yield_stress(mat) / safety_factor }
 
-pub fn iso_mat_allow_shear_stress(mat: IsoMaterial, safety_factor: Ratio) -> Stress requires safety_factor >= 1.0, "safety factor must be at least unity" ensures result > 0 MPa { iso_mat_yield_stress(mat) / (sqrt(3) * safety_factor) }
+pub fn iso_mat_allow_shear_stress(mat: IsoMaterial, safety_factor: Ratio) -> Stress require safety_factor >= 1.0, "safety factor must be at least unity" require result > 0 MPa { iso_mat_yield_stress(mat) / (sqrt(3) * safety_factor) }
 
-pub invariant iso_mat_uts_ge_yield(mat: IsoMaterial) per "ISO 683-1:2018#Table-5" { iso_mat_uts(mat) >= iso_mat_yield_stress(mat) }
+pub fn iso_mat_uts_ge_yield(mat: IsoMaterial) -> Bool per "ISO 683-1:2018#Table-5" { iso_mat_uts(mat) >= iso_mat_yield_stress(mat) }
 
-pub invariant iso_mat_contact_gt_bending(mat: IsoMaterial) per "ISO 683-1:2018#Table-5" { iso_mat_allow_contact(mat) > iso_mat_allow_bending(mat) }
+pub fn iso_mat_contact_gt_bending(mat: IsoMaterial) -> Bool per "ISO 683-1:2018#Table-5" { iso_mat_allow_contact(mat) > iso_mat_allow_bending(mat) }
 
-pub prop alloy_steel_stronger_than_c45() per "ISO 683-1:2018#Table-5" { iso_mat_yield_stress(.Alloy42CrMo4) > iso_mat_yield_stress(.Alloy40Cr) && iso_mat_yield_stress(.Alloy40Cr) > iso_mat_yield_stress(.C45) }
+test "alloy_steel_stronger_than_c45" per "ISO 683-1:2018#Table-5" { iso_mat_yield_stress(.Alloy42CrMo4) > iso_mat_yield_stress(.Alloy40Cr) && iso_mat_yield_stress(.Alloy40Cr) > iso_mat_yield_stress(.C45) }
 
-pub prop shear_modulus_below_youngs(mat: IsoMaterial) per "ISO 683-1:2018#Table-5" { iso_mat_shear_modulus(mat) < iso_mat_youngs_modulus(mat) }
+test "shear_modulus_below_youngs" (mat: IsoMaterial) per "ISO 683-1:2018#Table-5" { iso_mat_shear_modulus(mat) < iso_mat_youngs_modulus(mat) }
 
-pub prop titanium_lighter_than_steel() per "ISO 5832-3:2021#4" { iso_mat_density(.Ti6Al4V) < iso_mat_density(.C45) && iso_mat_yield_stress(.Ti6Al4V) > iso_mat_yield_stress(.C45) }
+test "titanium_lighter_than_steel" per "ISO 5832-3:2021#4" { iso_mat_density(.Ti6Al4V) < iso_mat_density(.C45) && iso_mat_yield_stress(.Ti6Al4V) > iso_mat_yield_stress(.C45) }
 
-pub spec IsoMaterialsSpec per "ISO 683-1:2018#Table-5" {
-    invariant iso_mat_uts(mat) >= iso_mat_yield_stress(mat) per "ISO 683-1:2018#Table-5", "UTS at least yield stress"
-    invariant iso_mat_poissons_ratio(mat) > 0 && iso_mat_poissons_ratio(mat) < 0.5 per "ISO 185:2020#Table-1", "physical Poisson ratio bounds"
-    invariant iso_mat_density(mat) > 0 kg/m^3 per "ISO 1338:1977#4", "positive mass density"
+pub part IsoMaterialsSpec(mat: IsoMaterial, m: Ratio) per "ISO 683-1:2018#Table-5" {
+    require iso_mat_uts(mat) >= iso_mat_yield_stress(mat) per "ISO 683-1:2018#Table-5", "UTS at least yield stress"
+    require iso_mat_poissons_ratio(mat) > 0 && iso_mat_poissons_ratio(mat) < 0.5 per "ISO 185:2020#Table-1", "physical Poisson ratio bounds"
+    require iso_mat_density(mat) > 0 kg/m^3 per "ISO 1338:1977#4", "positive mass density"
 }

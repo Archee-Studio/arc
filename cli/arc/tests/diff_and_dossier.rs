@@ -10,13 +10,11 @@ fn write_file(fs: &mut MemFs, path: &str, content: &str) {
     assert!(fs.write_atomic(path, content.as_bytes()).is_ok());
 }
 
-const REV_A: &str = r#"arcl 0.1.0
-
-pub part Housing(wall: Length = 12 mm given "envelope") {
+const REV_A: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.05 mm per "ISO 286-2:2010#Table-1"
-    invariant wall >= 6 mm, "minimum wall thickness"
+    require wall >= 6 mm, "minimum wall thickness"
 }
 
 pub part Fastener() {
@@ -25,13 +23,11 @@ pub part Fastener() {
 }
 "#;
 
-const REV_B_TIGHTENED: &str = r#"arcl 0.1.0
-
-pub part Housing(wall: Length = 12 mm given "envelope") {
+const REV_B_TIGHTENED: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.02 mm per "ISO 286-2:2010#Table-1"
-    invariant wall >= 6 mm, "minimum wall thickness"
+    require wall >= 6 mm, "minimum wall thickness"
 }
 
 pub part Fastener() {
@@ -40,13 +36,11 @@ pub part Fastener() {
 }
 "#;
 
-const REV_B_LOOSENED: &str = r#"arcl 0.1.0
-
-pub part Housing(wall: Length = 12 mm given "envelope") {
+const REV_B_LOOSENED: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.10 mm per "ISO 286-2:2010#Table-1"
-    invariant wall >= 6 mm, "minimum wall thickness"
+    require wall >= 6 mm, "minimum wall thickness"
 }
 
 pub part Fastener() {
@@ -55,23 +49,19 @@ pub part Fastener() {
 }
 "#;
 
-const REV_B_REMOVED_PART: &str = r#"arcl 0.1.0
-
-pub part Housing(wall: Length = 12 mm given "envelope") {
+const REV_B_REMOVED_PART: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.05 mm per "ISO 286-2:2010#Table-1"
-    invariant wall >= 6 mm, "minimum wall thickness"
+    require wall >= 6 mm, "minimum wall thickness"
 }
 "#;
 
-const REV_B_ADDED_PART: &str = r#"arcl 0.1.0
-
-pub part Housing(wall: Length = 12 mm given "envelope") {
+const REV_B_ADDED_PART: &str = r#"pub part Housing(wall: Length = 12 mm per "envelope") {
     let material = "Al6061-T6"
     let mass = 2.5 kg
     let bore = 40 mm +- 0.05 mm per "ISO 286-2:2010#Table-1"
-    invariant wall >= 6 mm, "minimum wall thickness"
+    require wall >= 6 mm, "minimum wall thickness"
 }
 
 pub part Fastener() {
@@ -85,21 +75,19 @@ pub part Gasket() {
 }
 "#;
 
-const DOSSIER_MODEL: &str = r#"arcl 0.1.0
-
-pub part SealRing() {
+const DOSSIER_MODEL: &str = r#"pub part SealRing() {
     let material = "316L"
     let mass = 0.15 kg
 }
 
-pub part ValveBody(p: Pressure = 10 MPa given "customer spec") {
+pub part ValveBody(p: Pressure = 10 MPa per "customer spec") {
     let material = "Al6061-T6"
     let mass = 3.2 kg
     let bore = 40 mm +- 0.05 mm per "ISO 286-2:2010#Table-1"
-    let allowance = 2 mm assumed "initial sizing margin"
+    let allowance = 2 mm per "initial sizing margin"
     let seal = SealRing()
-    invariant p > 0 MPa per "ASME B31-3:2022#304.1", "positive operating pressure"
-    invariant allowance > 5 mm, "conservative allowance check"
+    require p > 0 MPa per "ASME B31-3:2022#304.1", "positive operating pressure"
+    require allowance > 5 mm, "conservative allowance check"
 }
 "#;
 
@@ -261,7 +249,6 @@ fn build_emit_typst_dossier_populates_model_and_disclosures() {
     assert!(typ.contains("SealRing"), "{typ}");
     assert!(typ.contains("Al6061-T6"), "{typ}");
     assert!(typ.contains("not\\_checked"), "{typ}");
-    assert!(typ.contains("unsettled assumption"), "{typ}");
 }
 
 #[test]
@@ -289,13 +276,12 @@ fn build_emit_latex_dossier_populates_model_and_disclosures() {
     assert!(tex.contains("\\section{Bill of Materials}"), "{tex}");
     assert!(tex.contains("SealRing"), "{tex}");
     assert!(tex.contains("not\\_checked"), "{tex}");
-    assert!(tex.contains("unsettled assumption"), "{tex}");
 }
 
 #[test]
 fn build_emit_typst_and_latex_together_on_minimal_part() {
     let mut fs = MemFs::new();
-    let src = "arcl 0.1.0\n\npub part Spacer() {\n    let thickness = 4 mm\n    invariant thickness > 0 mm, \"positive\"\n}\n";
+    let src = "pub part Spacer() {\n    let thickness = 4 mm\n    require thickness > 0 mm, \"positive\"\n}\n";
     write_file(&mut fs, "spacer.arcl", src);
 
     let out = run_cli(

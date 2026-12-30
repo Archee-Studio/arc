@@ -18,9 +18,6 @@ pub enum IoCodecError {
     #[error("arithmetic overflow in {context}")]
     Overflow { context: &'static str },
 
-    #[error("alignment must be a non-zero power of two, got {align}")]
-    InvalidAlignment { align: usize },
-
     #[error("invalid utf-8 payload: {detail}")]
     InvalidUtf8 { detail: String },
 

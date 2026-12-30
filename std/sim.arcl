@@ -1,0 +1,7 @@
+/// What a part must carry when it works. A held face does not lift and does not slide as a whole; it is free to get thinner. A round face in a bearing stays on its line, and is free to tilt and turn; the first bearing also stops the part along its axis.
+pub part Sim(supports: List<Text> = [], bearings: List<Text> = [], loads: List<Load> = []) {
+}
+
+/// What acts on a face: a total force along the part's x, y and z, a pressure onto the face, or a torque around the face's axis.
+pub part Load(on: Text = "", force: List<Force> = [], pressure: Pressure = 0 MPa, torque: Torque = 0 Nm) {
+}

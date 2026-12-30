@@ -9,7 +9,7 @@ pub use error::UnitError;
 pub use parser::parse_unit;
 pub use quantity::{Quantity, Unit};
 pub use realm::{
-    BridgeDirection, BridgeFidelity, BridgeWitness, DimBridge, WorkloadDim, WorkloadProfile,
+    BridgeDirection, BridgeFidelity, DimBridge, WorkloadDim, WorkloadProfile,
 };
 
 #[cfg(test)]

@@ -1,0 +1,8 @@
+use std.mcad.shape.{cylinder, tube}
+use std.paper.sheet.{Cad}
+
+pub part Screw() {
+    core = cylinder(d: 38 mm, length: 80 mm)
+    thread = tube(d: 60 mm, bore: 38 mm, length: 80 mm, cad: Cad { circles: [50 mm], slant: atan(0.2), kind: "worm" })
+    join thread on core
+}

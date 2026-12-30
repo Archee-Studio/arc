@@ -1,11 +1,9 @@
 use arc_sdk::{
-    API_VERSION, ArcClient, EmitView, encode_check_json, encode_emit_json, encode_map_json,
+    API_VERSION, ArcClient, encode_check_json, encode_emit_json, encode_map_json,
     encode_norm_ref_json,
 };
 
-const TURBOPUMP_ARCL: &str = r#"arcl 0.1.0
-
-pub trait CryoLOX {
+const TURBOPUMP_ARCL: &str = r#"pub trait CryoLOX {
     temp: Temp
 }
 
@@ -22,30 +20,28 @@ pub port Duct {
 }
 
 pub part Inducer(
-    flow: MassFlow = 42 kg/s given "engine cycle deck",
-    delta_p: Pressure = 14 MPa assumed "preliminary inlet loss",
+    flow: MassFlow = 42 kg/s per "engine cycle deck",
+    delta_p: Pressure = 14 MPa per "ISO 286-2#Table-1",
 ) {
     port suction: Duct
     port discharge: Duct
     let wall: Length = 6 mm per "NASA-STD-5012B:2019#4.2"
-    invariant flow > 0 kg/s && delta_p > 0 MPa && wall >= 2 mm, "bounds"
+    require flow > 0 kg/s && delta_p > 0 MPa && wall >= 2 mm, "bounds"
 }
 "#;
-const GEAR_ARCL: &str = r#"arcl 0.1.0
-
-use std.ports.{Rotational}
+const GEAR_ARCL: &str = r#"use std.ports.{Rotational}
 
 use std.env.{EarthSeaLevel}
 
 use pkg.iso.{IsoDrawing}
 
-pub part HelicalStage(module: Length = 5 mm per "ISO 53-1:1998#4", pinion: Count = 29 given "pinion teeth", wheel: Count = 92 given "wheel teeth", torque: Torque = 1734 Nm given "pinion shaft torque", omega: AngularVelocity = 43.976 rpm given "pinion shaft speed") needs { EarthSeaLevel, IsoDrawing } {
+pub part HelicalStage(module: Length = 5 mm per "ISO 53-1:1998#4", pinion: Count = 29 per "pinion teeth", wheel: Count = 92 per "wheel teeth", torque: Torque = 1734 Nm per "pinion shaft torque", omega: AngularVelocity = 43.976 rpm per "pinion shaft speed") needs { EarthSeaLevel, IsoDrawing } {
     let ratio: Ratio = wheel / pinion
     port drive_in: Rotational(torque, omega, 85 mm)
     port drive_out: Rotational(torque * ratio, omega / ratio, 120 mm)
-    connect drive_in -> drive_out
-    invariant module > 0 mm per "ISO 53-1:1998#4", "positive module"
-    invariant ratio > 1, "the stage slows the shaft down"
+    join drive_in, drive_out
+    require module > 0 mm per "ISO 53-1:1998#4", "positive module"
+    require ratio > 1, "the stage slows the shaft down"
 }
 "#;
 
@@ -101,7 +97,7 @@ fn check_example_pipeline(name: &str, source: &str, expect_strict_clean: bool) -
     } else {
         ensure(
             lint_strict.error_count > 0 && !lint_strict.ok,
-            "strict lint should flag assumed parameters",
+            "strict lint should flag undated citations",
         )?;
     }
 
@@ -118,12 +114,8 @@ fn check_example_pipeline(name: &str, source: &str, expect_strict_clean: bool) -
     )?;
 
     let views = [
-        EmitView::Ir,
-        EmitView::Bom,
-        EmitView::Glb,
-        EmitView::Svg,
-        EmitView::Dxf,
-        EmitView::Step,
+        "ir",
+        "bom",
     ];
     let emitted_a = client_a
         .emit(name, source, "out", &views)
@@ -141,8 +133,8 @@ fn check_example_pipeline(name: &str, source: &str, expect_strict_clean: bool) -
         "emitted artifacts and BLAKE3 digests must be deterministic",
     )?;
     ensure(
-        emitted_a.artifacts.len() == 8,
-        "expected ir (2), bom (2), glb, svg, dxf, step artifacts",
+        emitted_a.artifacts.len() == 4,
+        "expected ir (2) and bom (2) artifacts",
     )?;
     for view in views {
         ensure(
@@ -205,7 +197,7 @@ fn norm_ref_rewrite_eval_and_link_work() -> Result<(), String> {
         "norm_ref JSON mismatch",
     )?;
 
-    let undated = "arcl 0.1.0\npub part Pin(d: Length = 20 mm per \"ISO 286-2#Table-1\") {}\n";
+    let undated = "pub part Pin(d: Length = 20 mm per \"ISO 286-2#Table-1\") {}\n";
     let pinned = client
         .rewrite_pin_norm(undated, "ISO", "286-2", "2010")
         .map_err(|err| format!("rewrite_pin_norm failed: {err}"))?;
@@ -215,7 +207,7 @@ fn norm_ref_rewrite_eval_and_link_work() -> Result<(), String> {
         "rewritten source missing pinned edition",
     )?;
 
-    let eval_src = "arcl 0.1.0\npub part Spacer(od: Length = 40 mm, id: Length = 20 mm) {\n    let wall: Length = (od - id) / 2\n    invariant wall > 5 mm\n}\n";
+    let eval_src = "pub part Spacer(od: Length = 40 mm, id: Length = 20 mm) {\n    let wall: Length = (od - id) / 2\n    require wall > 5 mm\n}\n";
     let eval_out = client
         .eval_part(eval_src, "Spacer")
         .map_err(|err| format!("eval_part failed: {err}"))?;
@@ -235,8 +227,8 @@ fn norm_ref_rewrite_eval_and_link_work() -> Result<(), String> {
         "link must reject unprovided effect needs",
     )?;
 
-    let flange_a = "arcl 0.1.0\npub port DriveOut {\n    domain: Mechanical,\n    dir: Out,\n    effort: torque,\n    flow: angular_velocity,\n    required: bool = false,\n}\npub part InputHub(d: length = 40 mm) {\n    port out_shaft: DriveOut\n}\n";
-    let flange_b = "arcl 0.1.0\npub port DriveIn {\n    domain: Mechanical,\n    dir: In,\n    effort: torque,\n    flow: angular_velocity,\n    required: bool = false,\n}\npub part OutputHub(d: length = 40 mm) {\n    port in_shaft: DriveIn\n}\n";
+    let flange_a = "pub port DriveOut {\n    domain: Mechanical,\n    dir: Out,\n    effort: torque,\n    flow: angular_velocity,\n    required: bool = false,\n}\npub part InputHub(d: length = 40 mm) {\n    port out_shaft: DriveOut\n}\n";
+    let flange_b = "pub port DriveIn {\n    domain: Mechanical,\n    dir: In,\n    effort: torque,\n    flow: angular_velocity,\n    required: bool = false,\n}\npub part OutputHub(d: length = 40 mm) {\n    port in_shaft: DriveIn\n}\n";
     let linked = client
         .link(&[("input_hub", flange_a), ("output_hub", flange_b)])
         .map_err(|err| format!("link failed: {err}"))?;

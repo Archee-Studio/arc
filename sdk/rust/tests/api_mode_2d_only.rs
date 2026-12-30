@@ -4,9 +4,7 @@ use arc_sdk::drawing_2d::{
 
 fn mounting_plate_src(width_mm: u32, standard: &str) -> String {
     format!(
-        r#"arcl 0.1.0
-
-part Plate2D(width: Length = 100 mm, height: Length = 80 mm, thickness: Length = 8 mm) {{
+        r#"part Plate2D(width: Length = 100 mm, height: Length = 80 mm, thickness: Length = 8 mm) {{
     w = width
     h = height
     t = thickness
@@ -39,7 +37,7 @@ part MountingPlate(width: Length = {width_mm} mm, height: Length = 100 mm, edge:
     hole_tr = Hole2D(width - edge, height - edge, 12 mm, false)
     width_dim = Dim2D(0 mm, 0 mm, width, 0 mm, -16 mm)
     height_dim = Dim2D(0 mm, 0 mm, 0 mm, height, 16 mm)
-    invariant width > 2 * edge, "plate wider than margins"
+    require width > 2 * edge, "plate wider than margins"
 }}
 "#
     )

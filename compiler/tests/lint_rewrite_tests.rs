@@ -1,47 +1,44 @@
 use arc_compiler::lint::{
-    RewriteError, TextEdit, apply_edits, pin_norm_edition, rename_ident_tokens, settle_assumption,
+    RewriteError, TextEdit, apply_edits, pin_norm_edition, rename_ident_tokens,
 };
 use arc_compiler::syntax::Span;
 
-const PUMP_ARCL: &str = r#"arcl 0.1.0
-pub part Pump(
-    stage_rise: Pressure = 12.95 MPa assumed "preliminary head",
-    delta_p: Pressure = 14 MPa assumed "purge barrier differential",
+const PUMP_ARCL: &str = r#"pub part Pump(
+    stage_rise: Pressure = 12.95 MPa per "preliminary head",
+    delta_p: Pressure = 14 MPa per "purge barrier differential",
 ) {
     let w1: Length = 6 mm per "NASA-STD-5012B:2019#4.2"
     let w2: Length = 8 mm per "NASA-STD-5012B:2019#4.3"
     let w3: Length = 10 mm per "NASA-STD-5012B:2019#4.4"
-    invariant stage_rise > 0 MPa && delta_p > 0 MPa && w1 + w2 + w3 > 0 mm, "ok"
+    require stage_rise > 0 MPa && delta_p > 0 MPa && w1 + w2 + w3 > 0 mm, "ok"
 }
 "#;
-const TOWER_ARCL: &str = r#"arcl 0.1.0
-pub part Tower(
+const TOWER_ARCL: &str = r#"pub part Tower(
     stories: Count = 6,
-    self_weight: Force = 120 kN assumed "preliminary dead load",
+    self_weight: Force = 120 kN per "preliminary dead load",
 ) {
     let l1: f64 = 43.3 per "TCVN 5575:2012#7.4.1"
     let l2: f64 = 1.2 per "TCVN 5575:2012#Table-31"
     let l3: f64 = 210 GPa per "TCVN 5575:2012#Table-1"
-    invariant stories >= 1, "positive story count"
-    invariant self_weight > 0 kN && l1 > 0 && l2 > 0 && l3 > 0 && stories < 100, "ok"
-    invariant stories <= 50, "cap"
-    invariant stories != 0, "nonzero"
-    invariant stories > 0, "gt"
-    invariant stories < 99, "lt"
+    require stories >= 1, "positive story count"
+    require self_weight > 0 kN && l1 > 0 && l2 > 0 && l3 > 0 && stories < 100, "ok"
+    require stories <= 50, "cap"
+    require stories != 0, "nonzero"
+    require stories > 0, "gt"
+    require stories < 99, "lt"
 }
 "#;
-const PCB_ARCL: &str = r#"arcl 0.1.0
-pub part FlightPcb() {
-    let load: Current = 1.2 A assumed "MCU plus sensors plus transceiver load"
-    let div: Ratio = 0.2 assumed "0.1% reserve resistor divider"
-    let pull: Resistance = 4.7 kOhm assumed "I2C rise-time margin"
-    let r_feedback_hi: Resistance = 40.2 kOhm +- 1% assumed "feedback upper leg"
-    let r_feedback_lo: Resistance = 10 kOhm +- 1% assumed "feedback lower leg"
+const PCB_ARCL: &str = r#"pub part FlightPcb() {
+    let load: Current = 1.2 A per "MCU plus sensors plus transceiver load"
+    let div: Ratio = 0.2 per "0.1% reserve resistor divider"
+    let pull: Resistance = 4.7 kOhm per "I2C rise-time margin"
+    let r_feedback_hi: Resistance = 40.2 kOhm +- 1% per "feedback upper leg"
+    let r_feedback_lo: Resistance = 10 kOhm +- 1% per "feedback lower leg"
     let c1: Length = 0.65 mm per "IPC-2221B:2012#Table-6-1"
     let c2: Length = 0.50 mm per "IPC-2221B:2012#6.1"
     let c3: Length = 0.40 mm per "IPC-2221B:2012#6.2"
     let c4: Length = 0.30 mm per "IPC-2221B:2012#6.3"
-    invariant load > 0 A && div > 0 && pull > 0 kOhm && r_feedback_hi > 0 kOhm && r_feedback_lo > 0 kOhm && c1 + c2 + c3 + c4 > 0 mm, "ok"
+    require load > 0 A && div > 0 && pull > 0 kOhm && r_feedback_hi > 0 kOhm && r_feedback_lo > 0 kOhm && c1 + c2 + c3 + c4 > 0 mm, "ok"
 }
 "#;
 
@@ -79,8 +76,8 @@ fn pin_norm_edition_preserves_comments_strings_and_already_dated_citations() {
         );
     let marker = concat!("/", "/ keep per \"TCVN 5575#7.4.1\" untouched");
     let with_note = format!(
-        "arcl 0.1.0\n\n{marker}\npart note_check() {{\n    invariant 1 == 1, \"TCVN 5575#9.9\"\n}}\n{}",
-        undated.strip_prefix("arcl 0.1.0\n").unwrap_or(&undated)
+        "{marker}\npart note_check() {{\n    require 1 == 1, \"TCVN 5575#9.9\"\n}}\n{}",
+        undated.strip_prefix("").unwrap_or(&undated)
     );
     let out = pin_norm_edition(&with_note, "TCVN", "5575", "2012");
     let Ok(out) = out else {
@@ -134,78 +131,13 @@ fn pin_norm_edition_rejects_invalid_edition() {
 }
 
 #[test]
-fn settle_assumption_replaces_turbopump_stage_rise_and_seal_delta_p() {
-    let out = settle_assumption(
-        PUMP_ARCL,
-        "stage_rise",
-        "measured \"test stand LOX loop TP-12\"",
-    );
-    let Ok(out) = out else {
-        panic_free_fail("settle_assumption failed for stage_rise");
-    };
-    assert_eq!(out.edit_count, 1);
-    assert_eq!(out.reparse_errors, 0);
-    assert_ne!(out.old_green_hash, out.new_green_hash);
-    assert!(
-        out.rewritten
-            .contains("stage_rise: Pressure = 12.95 MPa measured \"test stand LOX loop TP-12\",")
-    );
-    assert!(
-        out.rewritten
-            .contains("delta_p: Pressure = 14 MPa assumed \"purge barrier differential\",")
-    );
-
-    let out2 = settle_assumption(
-        &out.rewritten,
-        "delta_p",
-        "given \"helium purge regulator spec rev 3\"",
-    );
-    let Ok(out2) = out2 else {
-        panic_free_fail("settle_assumption failed for delta_p");
-    };
-    assert_eq!(out2.edit_count, 1);
-    assert_eq!(out2.reparse_errors, 0);
-    assert!(!out2.rewritten.contains("assumed "));
-}
-
-#[test]
-fn settle_assumption_replaces_flight_pcb_let_binding_with_per_citation() {
-    let out = settle_assumption(PCB_ARCL, "r_feedback_hi", "per \"IPC-2221B:2012#6.1\"");
-    let Ok(out) = out else {
-        panic_free_fail("settle_assumption failed for r_feedback_hi");
-    };
-    assert_eq!(out.edit_count, 1);
-    assert_eq!(out.reparse_errors, 0);
-    assert!(
-        out.rewritten
-            .contains("let r_feedback_hi: Resistance = 40.2 kOhm +- 1% per \"IPC-2221B:2012#6.1\"")
-    );
-    assert!(
-        out.rewritten
-            .contains("let r_feedback_lo: Resistance = 10 kOhm +- 1% assumed \"feedback lower leg\"")
-    );
-}
-
-#[test]
-fn settle_assumption_rejects_assumed_or_invalid_per_origin() {
-    let bad_assumed = settle_assumption(TOWER_ARCL, "self_weight", "assumed \"still guessing\"");
-    assert!(matches!(bad_assumed, Err(RewriteError::InvalidOrigin { .. })));
-
-    let bad_per = settle_assumption(TOWER_ARCL, "self_weight", "per \"badref\"");
-    assert!(matches!(bad_per, Err(RewriteError::InvalidOrigin { .. })));
-
-    let bad_ed = settle_assumption(TOWER_ARCL, "self_weight", "per \"TCVN 5575:latest#1\"");
-    assert!(matches!(bad_ed, Err(RewriteError::InvalidOrigin { .. })));
-}
-
-#[test]
 fn rename_ident_tokens_never_touches_strings_or_keywords() {
     let marker = concat!("/", "/ stories stay untouched here");
     let source = format!(
         "{marker}\n{}\n",
         TOWER_ARCL.replace(
-            "invariant stories >= 1, \"positive story count\"",
-            "invariant stories >= 1, \"stories must stay positive\""
+            "require stories >= 1, \"positive story count\"",
+            "require stories >= 1, \"stories must stay positive\""
         )
     );
     let out = rename_ident_tokens(&source, "stories", "tier_count");
@@ -217,7 +149,7 @@ fn rename_ident_tokens_never_touches_strings_or_keywords() {
     assert!(out.rewritten.contains(marker));
     assert!(out.rewritten.contains("\"stories must stay positive\""));
     assert!(out.rewritten.contains("tier_count: Count = 6"));
-    assert!(out.rewritten.contains("invariant tier_count >= 1"));
+    assert!(out.rewritten.contains("require tier_count >= 1"));
 
     let bad_kw = rename_ident_tokens(TOWER_ARCL, "part", "module");
     assert!(matches!(bad_kw, Err(RewriteError::InvalidIdentifier { .. })));
@@ -225,28 +157,28 @@ fn rename_ident_tokens_never_touches_strings_or_keywords() {
 
 #[test]
 fn apply_edits_applies_out_of_order_edits_and_rejects_overlaps() {
-    let first = find_span(PCB_ARCL, "assumed \"MCU plus sensors plus transceiver load\"");
-    let second = find_span(PCB_ARCL, "assumed \"0.1% reserve resistor divider\"");
-    let third = find_span(PCB_ARCL, "assumed \"I2C rise-time margin\"");
+    let first = find_span(PCB_ARCL, "per \"MCU plus sensors plus transceiver load\"");
+    let second = find_span(PCB_ARCL, "per \"0.1% reserve resistor divider\"");
+    let third = find_span(PCB_ARCL, "per \"I2C rise-time margin\"");
 
     let edits = vec![
-        TextEdit::new(third, "measured \"oscilloscope capture I2C-04\""),
-        TextEdit::new(first, "measured \"power budget bench run B\""),
-        TextEdit::new(second, "given \"bom rev 7 resistor divider\""),
+        TextEdit::new(third, "per \"oscilloscope capture I2C-04\""),
+        TextEdit::new(first, "per \"power budget bench run B\""),
+        TextEdit::new(second, "per \"bom rev 7 resistor divider\""),
     ];
     let rewritten = apply_edits(PCB_ARCL, &edits);
     let Ok(rewritten) = rewritten else {
         panic_free_fail("apply_edits failed on non-overlapping edits");
     };
-    assert!(rewritten.contains("measured \"oscilloscope capture I2C-04\""));
-    assert!(rewritten.contains("measured \"power budget bench run B\""));
-    assert!(rewritten.contains("given \"bom rev 7 resistor divider\""));
+    assert!(rewritten.contains("per \"oscilloscope capture I2C-04\""));
+    assert!(rewritten.contains("per \"power budget bench run B\""));
+    assert!(rewritten.contains("per \"bom rev 7 resistor divider\""));
 
     let overlap_start = first.start.saturating_add(4);
     let overlap_end = first.end.saturating_add(4);
     let overlapping = vec![
-        TextEdit::new(first, "given \"a\""),
-        TextEdit::new(Span::new(overlap_start, overlap_end), "given \"b\""),
+        TextEdit::new(first, "per \"a\""),
+        TextEdit::new(Span::new(overlap_start, overlap_end), "per \"b\""),
     ];
     let overlap_res = apply_edits(PCB_ARCL, &overlapping);
     assert!(matches!(
@@ -275,7 +207,7 @@ fn apply_edits_applies_out_of_order_edits_and_rejects_overlaps() {
         Err(RewriteError::OutOfBounds { .. })
     ));
 
-    let utf8_sample = "let delta_p: Pressure = 14 MPa measured \"Δp sensor\"";
+    let utf8_sample = "let delta_p: Pressure = 14 MPa per \"Δp sensor\"";
     let delta_pos = utf8_sample.find('Δ').unwrap_or(0);
     let mid_char = Span::from_usize(delta_pos.saturating_add(1), delta_pos.saturating_add(2));
     assert!(matches!(
@@ -301,16 +233,15 @@ fn panic_free_fail(msg: &str) -> ! {
 }
 
 #[test]
-fn pin_norm_edition_and_settle_cover_all_five_first_class_bodies() {
-    let undated = r#"arcl 0.1.0
-pub part FiveNormPin() {
+fn pin_norm_edition_covers_all_five_first_class_bodies() {
+    let undated = r#"pub part FiveNormPin() {
     let bore: Length = 40 mm @ H7/k6 per "ISO 286-2#Table-1"
     let tol: Length = 0.05 mm per "TCVN 2261#4"
     let datum: Length = 12 mm per "ASME Y14.5#3"
     let duty: Ratio = 1.0 per "IEC 60034-1#4"
     let clr: Length = 0.65 mm per "IPC 2221B#6.3"
-    let est: Length = 1.0 mm assumed "tbd"
-    invariant bore + tol + datum + clr + est > 0 mm && duty > 0, "ok"
+    let est: Length = 1.0 mm
+    require bore + tol + datum + clr + est > 0 mm && duty > 0, "ok"
 }
 "#;
     let steps = [
@@ -330,19 +261,5 @@ pub part FiveNormPin() {
         assert_eq!(out.reparse_errors, 0);
         assert!(out.rewritten.contains(expected));
         cur = out.rewritten;
-    }
-
-    for replacement in [
-        "per \"ASME Y14.5:2018#3\"",
-        "per \"IEC 60034-1:2022#4\"",
-        "per \"IPC 2221B:2012#6.3\"",
-    ] {
-        let settled = settle_assumption(&cur, "est", replacement);
-        let Ok(settled) = settled else {
-            panic_free_fail("settle_assumption failed for first-class body");
-        };
-        assert_eq!(settled.edit_count, 1);
-        assert_eq!(settled.reparse_errors, 0);
-        assert!(settled.rewritten.contains(replacement));
     }
 }

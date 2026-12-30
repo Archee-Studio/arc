@@ -53,7 +53,7 @@ pub(crate) fn closest_point_on_triangle(p: Vec3, tri: [Vec3; 3]) -> Vec3 {
     let vc = d1 * d4 - d3 * d2;
     if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
         let denom = d1 - d3;
-        let v = if denom.abs() > EPS { d1 / denom } else { 0.0 };
+        let v = if denom > 0.0 { d1 / denom } else { 0.0 };
         return a + ab.scale(v);
     }
 
@@ -67,19 +67,19 @@ pub(crate) fn closest_point_on_triangle(p: Vec3, tri: [Vec3; 3]) -> Vec3 {
     let vb = d5 * d2 - d1 * d6;
     if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
         let denom = d2 - d6;
-        let w = if denom.abs() > EPS { d2 / denom } else { 0.0 };
+        let w = if denom > 0.0 { d2 / denom } else { 0.0 };
         return a + ac.scale(w);
     }
 
     let va = d3 * d6 - d5 * d4;
     if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
         let denom = (d4 - d3) + (d5 - d6);
-        let w = if denom.abs() > EPS { (d4 - d3) / denom } else { 0.0 };
+        let w = if denom > 0.0 { (d4 - d3) / denom } else { 0.0 };
         return b + (c - b).scale(w);
     }
 
     let denom_sum = va + vb + vc;
-    if denom_sum.abs() <= EPS {
+    if denom_sum.abs() <= EPS * EPS * ab.norm_sq() * ac.norm_sq() {
         return a;
     }
     let denom = 1.0 / denom_sum;
@@ -110,23 +110,6 @@ pub fn triangle_area(tri: [Vec3; 3]) -> f64 {
 
 pub fn triangle_centroid(tri: [Vec3; 3]) -> Vec3 {
     (tri[0] + tri[1] + tri[2]).scale(1.0 / 3.0)
-}
-
-pub(crate) fn point_in_triangle_3d(p: Vec3, tri: [Vec3; 3], tol: f64) -> bool {
-    let [a, b, c] = tri;
-    let Some(n) = triangle_unit_normal(tri) else {
-        return false;
-    };
-    if (p - a).dot(n).abs() > tol {
-        return false;
-    }
-    let c0 = (b - a).cross(p - a).dot(n);
-    let c1 = (c - b).cross(p - b).dot(n);
-    let c2 = (a - c).cross(p - c).dot(n);
-    let scale = (b - a).norm().max((c - b).norm()).max((a - c).norm()).max(1e-12);
-    let edge_tol = tol * scale;
-    (c0 >= -edge_tol && c1 >= -edge_tol && c2 >= -edge_tol)
-        || (c0 <= edge_tol && c1 <= edge_tol && c2 <= edge_tol)
 }
 
 fn orient_2d(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> f64 {
@@ -308,21 +291,6 @@ pub(crate) fn triangles_intersect(t1: [Vec3; 3], t2: [Vec3; 3]) -> bool {
         }
     }
     false
-}
-
-pub(crate) fn triangle_aabb_of(tri: [Vec3; 3]) -> (Vec3, Vec3) {
-    let min = tri[0].min_components(tri[1]).min_components(tri[2]);
-    let max = tri[0].max_components(tri[1]).max_components(tri[2]);
-    (min, max)
-}
-
-pub(crate) fn aabb_pair_overlap(a: (Vec3, Vec3), b: (Vec3, Vec3), pad: f64) -> bool {
-    a.0.x <= b.1.x + pad
-        && a.1.x + pad >= b.0.x
-        && a.0.y <= b.1.y + pad
-        && a.1.y + pad >= b.0.y
-        && a.0.z <= b.1.z + pad
-        && a.1.z + pad >= b.0.z
 }
 
 pub(crate) fn solid_angle_triangle(p: Vec3, tri: [Vec3; 3]) -> f64 {

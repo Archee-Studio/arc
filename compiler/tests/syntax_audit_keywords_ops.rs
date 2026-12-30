@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use arc_compiler::syntax::{
-    BinaryOp, Expr, ItemKind, OriginKind, OriginTarget, PartMember, Pattern, Stmt, TokenKind,
+    BinaryOp, Expr, ItemKind, OriginTarget, PartMember, Pattern, Stmt, TokenKind,
     UnaryOp, format_expr, format_file, lex, parse, parse_expr_str, structural_token_hash,
 };
 
@@ -36,23 +36,20 @@ fn assert_expr_rt(src: &str) -> Result<Expr, String> {
 }
 
 #[test]
-fn all_39_keywords_and_21_ops_lex_cleanly() -> TestResult {
+fn all_words_and_21_ops_lex_cleanly() -> TestResult {
     let keywords = [
-        ("arcl", TokenKind::Arcl), ("use", TokenKind::Use), ("as", TokenKind::As),
-        ("pub", TokenKind::Pub), ("package", TokenKind::Package), ("workspace", TokenKind::Workspace),
+        ("use", TokenKind::Use),
+        ("pub", TokenKind::Pub),
         ("part", TokenKind::Part), ("port", TokenKind::Port), ("fn", TokenKind::Fn),
         ("type", TokenKind::Type), ("enum", TokenKind::Enum), ("trait", TokenKind::Trait),
-        ("layer", TokenKind::Layer), ("let", TokenKind::Let), ("solve", TokenKind::Solve),
-        ("eq", TokenKind::Eq), ("rel", TokenKind::Rel), ("connect", TokenKind::Connect),
-        ("invariant", TokenKind::Invariant), ("prop", TokenKind::Prop), ("spec", TokenKind::Spec),
-        ("test", TokenKind::Test), ("requires", TokenKind::Requires), ("ensures", TokenKind::Ensures),
+        ("layer", TokenKind::Layer), ("let", TokenKind::Let), ("join", TokenKind::Join),
+        ("test", TokenKind::Test), ("require", TokenKind::Require),
         ("needs", TokenKind::Needs), ("provide", TokenKind::Provide), ("if", TokenKind::If),
         ("else", TokenKind::Else), ("match", TokenKind::Match), ("for", TokenKind::For),
-        ("in", TokenKind::In), ("where", TokenKind::Where), ("self", TokenKind::SelfKw),
-        ("given", TokenKind::Given), ("measured", TokenKind::Measured), ("assumed", TokenKind::Assumed),
+        ("in", TokenKind::In), ("self", TokenKind::SelfKw),
         ("per", TokenKind::Per), ("true", TokenKind::True), ("false", TokenKind::False),
     ];
-    check(keywords.len() == 39, "expected 39 keywords")?;
+    check(keywords.len() == 24, "expected 23 words and port")?;
     let mut tags = HashSet::new();
     for (w, k) in keywords {
         check(TokenKind::lookup_keyword(w) == Some(k), format!("lookup `{w}`"))?;
@@ -229,28 +226,21 @@ fn unit_continuation_vs_binary_ops() -> TestResult {
 
 #[test]
 fn keywords_contexts_origins_and_recovery() -> TestResult {
-    let src = r#"arcl 0.1.0
-
-package demo_pkg {
+    let src = r#"package demo_pkg {
     name: "demo_pkg",
     version: "0.1.0",
     grants: [],
 }
 
-workspace demo_ws {
-    name: "demo_ws",
-    members: ["a", "b"],
-}
-
-use a.b.{c as d, e}
-use x.y as z
+use a.b.{c, e}
+use x.y
 
 enum Mode {
     Fast,
     Safe,
 }
 
-type PosLen = Length where self in 0 mm..=100 mm
+type PosLen = Length require self in 0 mm..=100 mm
 
 trait Env {
     g: Accel,
@@ -277,8 +267,8 @@ port Duct {
 
 pub fn compute(x: Length = 10 mm per "ISO 286-2:2010#Table-1", y: Length = 20 mm per iso_286_2_2010.clause("Table-1")) -> Length
   needs { Earth, Backup }
-  requires x > 0 mm per "ISO 286-2:2010#Table-1", "x positive"
-  ensures result > 0 mm given "design rule" {
+  require x > 0 mm per "ISO 286-2:2010#Table-1", "x positive"
+  require result > 0 mm per "design rule" {
     let a = provide { Earth, Backup } {
         provide { Backup } {
             x + y
@@ -299,7 +289,7 @@ pub fn compute(x: Length = 10 mm per "ISO 286-2:2010#Table-1", y: Length = 20 mm
         "ok" => 5 mm,
         _ => 0 mm,
     }
-    let looped = for i in 0..4 where i in 0..=3 {
+    let looped = for i in 0..4 if i in 0..=3 {
         i
     }
     picked
@@ -309,19 +299,19 @@ pub part Assembly(
     d: Length = 40 mm @ H7/k6 per "ISO 286-2:2010#Table-1",
     e: Length = 40 mm @ H7/g6 per iso_286_2_2010.clause("Table-1"),
     flag: Bool = true,
-) requires d > 0 mm assumed "sanity"
-  ensures e > 0 mm measured "cmm" {
+) require d > 0 mm per "sanity"
+  require e > 0 mm per "cmm" {
     port inlet: Duct(1 MPa)
     port outlet: Duct
-    solve s: Length in 1 mm..=10 mm
+    s: Length in 1 mm..=10 mm
     let lit = 40 mm @ H7/k6 per "ISO 286-2:2010#Table-1"
     let expr_ref = 40 mm @ H7/k6 per iso_286_2_2010.clause("Table-1")
     let nested = provide { Earth, Backup } { d }
-    eq s == d
-    rel coaxial(inlet, outlet)
-    connect inlet -> outlet
-    invariant d in 1 mm..=100 mm per "ISO 286-2:2010#Table-1", "in table"
-    invariant e > 0 mm per iso_286_2_2010.clause("Table-1"), "expr ref"
+    require s == d
+    require coaxial(inlet, outlet)
+    join inlet, outlet
+    require d in 1 mm..=100 mm per "ISO 286-2:2010#Table-1", "in table"
+    require e > 0 mm per iso_286_2_2010.clause("Table-1"), "expr ref"
     if flag {
         let m = 1
     } else if d > 20 mm {
@@ -329,33 +319,32 @@ pub part Assembly(
     } else {
         let m = 3
     }
-    for i in 0..3 where i > 0 {
+    for i in 0..3 if i > 0 {
         let k = i
-        invariant k > 0
+        require k > 0
     }
 }
 
-pub invariant check_bound(x: Length) per "ISO 286-2:2010#Table-1" {
+pub fn check_bound(x: Length) -> Bool per "ISO 286-2:2010#Table-1" {
     x in -10 mm..=100 mm
 }
 
-pub prop check_prop(x: Length in -10 mm..=10 mm) per iso_286_2_2010.clause("Table-1") {
+test "check_prop" (x: Length in -10 mm..=10 mm) per iso_286_2_2010.clause("Table-1") {
     x in -10 mm..=10 mm && true
 }
 
-pub spec CheckSpec per "ISO 286-2:2010#Table-1" {
-    per iso_286_2_2010.clause("Table-1");
-    invariant x > 0 mm per "ISO 286-2:2010#Table-1", "text ref"
-    invariant y > 0 mm per iso_286_2_2010.clause("Table-1"), "expr ref"
+pub part CheckSpec(x: Length, y: Length) per "ISO 286-2:2010#Table-1" {
+    require x > 0 mm per "ISO 286-2:2010#Table-1", "text ref"
+    require y > 0 mm per iso_286_2_2010.clause("Table-1"), "expr ref"
 }
 
 test "all forms" {
-    let a = 1 mm given "g"
-    let b = 2 mm measured "m"
-    let c = 3 mm assumed "a"
+    let a = 1 mm per "g"
+    let b = 2 mm per "m"
+    let c = 3 mm per "a"
     let p = 4 mm per "ISO 286-2:2010#Table-1"
     let q = 5 mm per iso_286_2_2010.clause("Table-1")
-    invariant a + b + c + p + q > 0 mm, "sum pos"
+    require a + b + c + p + q > 0 mm, "sum pos"
 }
 "#;
     assert_roundtrip(src)?;
@@ -372,8 +361,7 @@ test "all forms" {
 
     let has_contract_origin = out.file.items.iter().any(|it| match &it.kind {
         ItemKind::Fn(f) => f.contracts.iter().any(|c| {
-            matches!(&c.origin, Some(o) if o.kind == OriginKind::Per
-                && matches!(&o.target, OriginTarget::Text(t) if t == "ISO 286-2:2010#Table-1"))
+            matches!(&c.origin, Some(o) if matches!(&o.target, OriginTarget::Text(t) if t == "ISO 286-2:2010#Table-1"))
         }),
         _ => false,
     });
@@ -410,18 +398,15 @@ test "all forms" {
         "structural_token_hash trivia",
     )?;
 
-    let bad = "arcl 0.1.0\npart P() {\n    let x = 5 given 123\n}\n";
+    let bad = "part P() {\n    let x = 5 per [1]\n}\n";
     let bad_out = parse(bad);
-    check(
-        bad_out.errors.iter().any(|e| e.message.contains("expected string literal")),
-        format!("expected clear origin error, got {:?}", bad_out.errors),
-    )?;
+    check(!bad_out.errors.is_empty(), "expected origin error")?;
     check(bad_out.green.text() == bad, "lossless CST failed on malformed origin")
 }
 
 #[test]
 fn single_element_tuple_pattern_and_block_fmt_idempotent() -> TestResult {
-    let src = "arcl 0.1.0\n\npub fn f(x: Length) -> Length {\n    let t = (x,)\n    let b = {\n        x;\n    }\n    match t {\n        (v,) => v,\n    }\n}\n";
+    let src = "pub fn f(x: Length) -> Length {\n    let t = (x,)\n    let b = {\n        x;\n    }\n    match t {\n        (v,) => v,\n    }\n}\n";
     assert_roundtrip(src)?;
     let f = format_file(&parse(src).file);
     check(f.contains("(x,)"), format!("lost tuple comma:\n{f}"))?;

@@ -14,6 +14,8 @@ pub enum DriveError {
     Syntax(String),
     #[error("filesystem error: {0}")]
     Fs(#[from] arc_sys::fs::FsError),
+    #[error("{0}")]
+    Refused(String),
     #[error("check error: {0}")]
     Check(#[from] arc_compiler::check::CheckError),
     #[error("air error: {0}")]
@@ -36,8 +38,10 @@ pub enum DriveError {
     Rewrite(#[from] arc_compiler::lint::RewriteError),
     #[error("package error: {0}")]
     Pkg(#[from] arc_compiler::resolve::PkgError),
-    #[error("store error: {0}")]
-    Store(#[from] arc_compiler::session::StoreError),
+    #[error("{0}")]
+    Machine(#[from] arc_machine::MachineError),
+    #[error("solid error: {0}")]
+    Solid(#[from] arc_cad::mcad::McadError),
     #[error("step error: {0}")]
     Step(#[from] arc_cad::mcad::StepError),
     #[error("geom error: {0}")]
@@ -50,20 +54,10 @@ pub enum DriveError {
     Zoom(#[from] arc_paper::zoom::ZoomError),
     #[error("sheet error: {0}")]
     Paper(#[from] arc_paper::PaperError),
-    #[error("cam error: {0}")]
-    Cam(#[from] arc_cad::cam::CamError),
-    #[error("pcb error: {0}")]
-    Pcb(#[from] arc_cad::ecad::pcb::PcbError),
-    #[error("robot error: {0}")]
-    Robot(#[from] arc_cad::robotics::RoboticsError),
-    #[error("sim error: {0}")]
-    Sim(#[from] arc_sim::SimError),
     #[error("provenance error: {0}")]
     Provenance(#[from] arc_compiler::provenance::ProvenanceError),
     #[error("unit error: {0}")]
     Unit(#[from] arc_kernel::units::UnitError),
-    #[error("core error: {0}")]
-    Core(#[from] arc_compiler::session::SessionError),
     #[error("io error: {0}")]
     Io(String),
 }
@@ -76,10 +70,9 @@ impl DriveError {
             | Self::MissingFile(_)
             | Self::Fs(_)
             | Self::Pkg(_)
-            | Self::Store(_)
-            | Self::Core(_)
             | Self::Io(_) => EXIT_USAGE,
             Self::Check(_)
+            | Self::Refused(_)
             | Self::Syntax(_)
             | Self::Air(_)
             | Self::Api(_)
@@ -90,16 +83,14 @@ impl DriveError {
             | Self::Emit(_)
             | Self::Prove(_)
             | Self::Rewrite(_)
+            | Self::Machine(_)
+            | Self::Solid(_)
             | Self::Step(_)
             | Self::Geom(_)
             | Self::Mesh(_)
             | Self::Gltf(_)
             | Self::Zoom(_)
             | Self::Paper(_)
-            | Self::Cam(_)
-            | Self::Pcb(_)
-            | Self::Robot(_)
-            | Self::Sim(_)
             | Self::Provenance(_)
             | Self::Unit(_) => EXIT_FAIL,
         }

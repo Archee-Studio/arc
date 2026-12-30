@@ -61,15 +61,15 @@ fn parts_come_from_a_neighbour_file_and_from_std() -> Outcome {
         &[
             (
                 "kit/main.arcl",
-                "arcl 0.1.0\nuse near.{Pin}\nuse std.mcad.shape.{rod}\npart Top() {\n    pin = Pin()\n    bar = rod(d: 5 mm)\n}\n",
+                "use near.{Pin}\nuse std.mcad.shape.{rod}\npart Top() {\n    pin = Pin()\n    bar = rod(d: 5 mm)\n}\n",
             ),
             (
                 "kit/near.arcl",
-                "arcl 0.1.0\npub part Pin() { long = 3 mm }\n",
+                "pub part Pin() { long = 3 mm }\n",
             ),
             (
                 "std/mcad/shape.arcl",
-                "arcl 0.1.0\npub part rod(d: Length) { twice = d * 2 }\n",
+                "pub part rod(d: Length) { twice = d * 2 }\n",
             ),
         ],
         "Top",
@@ -89,11 +89,11 @@ fn each_part_uses_the_private_function_of_its_own_file() -> Outcome {
         &[
             (
                 "kit/main.arcl",
-                "arcl 0.1.0\nuse other.{Far}\nfn pick() -> Int { 1 }\npart Near() { got = pick() }\npart Top() {\n    here = Near()\n    there = Far()\n    mine = pick()\n}\n",
+                "use other.{Far}\nfn pick() -> Int { 1 }\npart Near() { got = pick() }\npart Top() {\n    here = Near()\n    there = Far()\n    mine = pick()\n}\n",
             ),
             (
                 "kit/other.arcl",
-                "arcl 0.1.0\nfn pick() -> Int { 2 }\npub part Far(seen: Int = pick()) { got = pick() }\n",
+                "fn pick() -> Int { 2 }\npub part Far(seen: Int = pick()) { got = pick() }\n",
             ),
         ],
         "Top",
@@ -111,31 +111,10 @@ fn each_part_uses_the_private_function_of_its_own_file() -> Outcome {
 }
 
 #[test]
-fn an_import_can_be_renamed() -> Outcome {
-    let root = run(
-        &[
-            (
-                "kit/main.arcl",
-                "arcl 0.1.0\nuse other.{twice as double}\nuse other.seven as lucky\npart Top() {\n    a = double(4)\n    b = lucky()\n}\n",
-            ),
-            (
-                "kit/other.arcl",
-                "arcl 0.1.0\npub fn twice(x: Int) -> Int { x * 2 }\npub fn seven() -> Int { 7 }\n",
-            ),
-        ],
-        "Top",
-        &[],
-    )?;
-    same!(field(&root, "a")?, &Value::Int(8));
-    same!(field(&root, "b")?, &Value::Int(7));
-    Ok(())
-}
-
-#[test]
 fn a_missing_file_is_named_only_when_its_import_is_used() {
-    let unused = main_only("arcl 0.1.0\nuse gone.{Thing}\npart Top() { a = 1 }\n");
+    let unused = main_only("use gone.{Thing}\npart Top() { a = 1 }\n");
     assert!(unused.is_ok(), "{unused:?}");
-    let used = main_only("arcl 0.1.0\nuse gone.{Thing}\npart Top() { a = Thing() }\n");
+    let used = main_only("use gone.{Thing}\npart Top() { a = Thing() }\n");
     assert!(
         matches!(&used, Err(EvalError::MissingImport { name, path }) if name == "Thing" && path == "kit/gone.arcl"),
         "{used:?}"
@@ -148,9 +127,9 @@ fn a_missing_file_is_named_through_a_second_file() {
         &[
             (
                 "kit/main.arcl",
-                "arcl 0.1.0\nuse middle.{helper}\npart Top() { a = helper() }\n",
+                "use middle.{helper}\npart Top() { a = helper() }\n",
             ),
-            ("kit/middle.arcl", "arcl 0.1.0\nuse gone.{helper}\n"),
+            ("kit/middle.arcl", "use gone.{helper}\n"),
         ],
         "Top",
         &[],
@@ -167,11 +146,11 @@ fn two_files_may_import_each_other() -> Outcome {
         &[
             (
                 "kit/main.arcl",
-                "arcl 0.1.0\nuse other.{down}\npub fn done() -> Int { 9 }\npart Top() { a = down() }\n",
+                "use other.{down}\npub fn done() -> Int { 9 }\npart Top() { a = down() }\n",
             ),
             (
                 "kit/other.arcl",
-                "arcl 0.1.0\nuse main.{done}\npub fn down() -> Int { done() }\n",
+                "use main.{done}\npub fn down() -> Int { done() }\n",
             ),
         ],
         "Top",
@@ -187,9 +166,9 @@ fn a_name_that_only_goes_round_is_unknown() {
         &[
             (
                 "kit/main.arcl",
-                "arcl 0.1.0\nuse other.{ghost}\npart Top() { a = ghost() }\n",
+                "use other.{ghost}\npart Top() { a = ghost() }\n",
             ),
-            ("kit/other.arcl", "arcl 0.1.0\nuse main.{ghost}\n"),
+            ("kit/other.arcl", "use main.{ghost}\n"),
         ],
         "Top",
         &[],
@@ -203,7 +182,7 @@ fn a_name_that_only_goes_round_is_unknown() {
 #[test]
 fn inputs_are_bound_by_name() -> Outcome {
     let root = main_only(
-        "arcl 0.1.0\nfn order(a: Int, b: Int, c: Int = 3) -> Int { a * 100 + b * 10 + c }\npart Sub(a: Int, b: Int) { got = a * 10 + b }\npart Top() {\n    f = order(b: 2, a: 1)\n    s = Sub(b: 5, a: 4)\n}\n",
+        "fn order(a: Int, b: Int, c: Int = 3) -> Int { a * 100 + b * 10 + c }\npart Sub(a: Int, b: Int) { got = a * 10 + b }\npart Top() {\n    f = order(b: 2, a: 1)\n    s = Sub(b: 5, a: 4)\n}\n",
     )?;
     same!(field(&root, "f")?, &Value::Int(123));
     same!(
@@ -215,18 +194,18 @@ fn inputs_are_bound_by_name() -> Outcome {
 
 #[test]
 fn wrong_inputs_are_named() {
-    let unknown = main_only("arcl 0.1.0\npart Sub(a: Int) {}\npart Top() { s = Sub(z: 1) }\n");
+    let unknown = main_only("part Sub(a: Int) {}\npart Top() { s = Sub(z: 1) }\n");
     assert!(
         matches!(&unknown, Err(EvalError::UnknownParameter { target, param }) if target == "Sub" && param == "z"),
         "{unknown:?}"
     );
-    let twice = main_only("arcl 0.1.0\npart Sub(a: Int) {}\npart Top() { s = Sub(a: 1, a: 2) }\n");
+    let twice = main_only("part Sub(a: Int) {}\npart Top() { s = Sub(a: 1, a: 2) }\n");
     assert!(
         matches!(&twice, Err(EvalError::RepeatedParameter { param, .. }) if param == "a"),
         "{twice:?}"
     );
     let missing =
-        main_only("arcl 0.1.0\npart Sub(a: Int, b: Int) {}\npart Top() { s = Sub(b: 1) }\n");
+        main_only("part Sub(a: Int, b: Int) {}\npart Top() { s = Sub(b: 1) }\n");
     assert!(
         matches!(&missing, Err(EvalError::MissingParameter { param, .. }) if param == "a"),
         "{missing:?}"
@@ -236,7 +215,7 @@ fn wrong_inputs_are_named() {
 #[test]
 fn numbers_are_written_short_into_text() -> Outcome {
     let root = main_only(
-        "arcl 0.1.0\npart Top() {\n    m = 2.5 mm\n    z = 41\n    gear = \"m${m / (1 mm)}-z${z}\"\n    a = \"${16.2}\"\n    b = \"${0.05}\"\n    c = \"${1500 mm / (1 mm)}\"\n    d = \"${-3.5 mm / (1 mm)}\"\n    e = \"$z teeth, $$z\"\n}\n",
+        "part Top() {\n    m = 2.5 mm\n    z = 41\n    gear = \"m${m / (1 mm)}-z${z}\"\n    a = \"${16.2}\"\n    b = \"${0.05}\"\n    c = \"${1500 mm / (1 mm)}\"\n    d = \"${-3.5 mm / (1 mm)}\"\n    e = \"$z teeth, $$z\"\n}\n",
     )?;
     same!(field(&root, "gear")?, &text("m2.5-z41"));
     same!(field(&root, "a")?, &text("16.2"));
@@ -250,8 +229,8 @@ fn numbers_are_written_short_into_text() -> Outcome {
 #[test]
 fn a_size_with_its_unit_is_not_written_into_text() {
     for source in [
-        "arcl 0.1.0\npart Top() { a = \"${2 mm}\" }\n",
-        "arcl 0.1.0\npart Top() { a = \"${80 mm @ k6}\" }\n",
+        "part Top() { a = \"${2 mm}\" }\n",
+        "part Top() { a = \"${80 mm @ k6}\" }\n",
     ] {
         let refused = main_only(source);
         assert!(
@@ -264,7 +243,7 @@ fn a_size_with_its_unit_is_not_written_into_text() {
 #[test]
 fn a_fit_stays_on_its_size_through_an_input() -> Outcome {
     let root = main_only(
-        "arcl 0.1.0\npart Sub(d: Length) {\n    kept = d\n    more = d + 1 mm\n    half = d / 2\n    wide = d > 79 mm\n    same = d == 80 mm\n}\npart Top() {\n    shaft = Sub(d: 80 mm @ k6)\n    pair = Sub(d: 80 mm @ H7/k6)\n}\n",
+        "part Sub(d: Length) {\n    kept = d\n    more = d + 1 mm\n    half = d / 2\n    wide = d > 79 mm\n    same = d == 80 mm\n}\npart Top() {\n    shaft = Sub(d: 80 mm @ k6)\n    pair = Sub(d: 80 mm @ H7/k6)\n}\n",
     )?;
     let shaft = field(&root, "shaft")?.as_part()?;
     let pair = field(&root, "pair")?.as_part()?;
@@ -293,11 +272,11 @@ fn an_enum_value_comes_from_another_file() -> Outcome {
         &[
             (
                 "kit/main.arcl",
-                "arcl 0.1.0\nuse other.{Hand}\npart Top() {\n    hand = Hand.Left\n    side = match hand {\n        Hand.Left => 1,\n        _ => 2,\n    }\n}\n",
+                "use other.{Hand}\npart Top() {\n    hand = Hand.Left\n    side = match hand {\n        Hand.Left => 1,\n        _ => 2,\n    }\n}\n",
             ),
             (
                 "kit/other.arcl",
-                "arcl 0.1.0\npub enum Hand { Left, Right }\n",
+                "pub enum Hand { Left, Right }\n",
             ),
         ],
         "Top",
@@ -314,11 +293,11 @@ fn a_layer_from_another_file_uses_the_names_of_its_file() -> Outcome {
         &[
             (
                 "kit/main.arcl",
-                "arcl 0.1.0\nuse other.{Shop}\nfn step() -> Int { 1 }\npart Top() { a = provide { Shop } { pace } }\n",
+                "use other.{Shop}\nfn step() -> Int { 1 }\npart Top() { a = provide { Shop } { pace } }\n",
             ),
             (
                 "kit/other.arcl",
-                "arcl 0.1.0\ntrait Pace { pace: Int }\nfn step() -> Int { 5 }\npub layer Shop: Pace { pace = step() }\n",
+                "trait Pace { pace: Int }\nfn step() -> Int { 5 }\npub layer Shop: Pace { pace = step() }\n",
             ),
         ],
         "Top",
@@ -331,7 +310,7 @@ fn a_layer_from_another_file_uses_the_names_of_its_file() -> Outcome {
 #[test]
 fn joins_are_kept_on_the_part() -> Outcome {
     let root = main_only(
-        "arcl 0.1.0\npart Top() {\n    a = 1\n    join lid on base.rim {\n        left = 0\n    }\n    join key in shaft.side\n    join s1, s2, s3\n    join on base {\n        bolt1 { at = 2 }\n        bolt2\n    }\n}\n",
+        "part Top() {\n    a = 1\n    join lid on base.rim {\n        left = 0\n    }\n    join key in shaft.side\n    join s1, s2, s3\n    join on base {\n        bolt1 { at = 2 }\n        bolt2\n    }\n}\n",
     )?;
     let seen: Vec<(Vec<String>, JoinKind, Vec<String>)> = root
         .joins
@@ -368,7 +347,7 @@ fn joins_are_kept_on_the_part() -> Outcome {
 #[test]
 fn local_invariant_is_callable_as_a_boolean_predicate() -> Outcome {
     let root = main_only(
-        "arcl 0.1.0\npub invariant chatter_slenderness_ok(overhang: Length, dia: Length, max_ld: f64) {\n    overhang / dia <= max_ld\n}\npub invariant both_ok(overhang: Length, dia: Length) {\n    chatter_slenderness_ok(overhang, dia, 4) && chatter_slenderness_ok(overhang, dia, 5)\n}\npart Top() {\n    pass = chatter_slenderness_ok(30 mm, 10 mm, 4)\n    fail = chatter_slenderness_ok(50 mm, 10 mm, 4)\n    named = chatter_slenderness_ok(max_ld: 4, dia: 10 mm, overhang: 40 mm)\n    nested = both_ok(30 mm, 10 mm)\n    invariant pass\n    invariant !fail\n}\n",
+        "pub fn chatter_slenderness_ok(overhang: Length, dia: Length, max_ld: f64) -> Bool {\n    overhang / dia <= max_ld\n}\npub fn both_ok(overhang: Length, dia: Length) -> Bool {\n    chatter_slenderness_ok(overhang, dia, 4) && chatter_slenderness_ok(overhang, dia, 5)\n}\npart Top() {\n    pass = chatter_slenderness_ok(30 mm, 10 mm, 4)\n    fail = chatter_slenderness_ok(50 mm, 10 mm, 4)\n    named = chatter_slenderness_ok(max_ld: 4, dia: 10 mm, overhang: 40 mm)\n    nested = both_ok(30 mm, 10 mm)\n    require pass\n    require !fail\n}\n",
     )?;
     same!(field(&root, "pass")?, &Value::Bool(true));
     same!(field(&root, "fail")?, &Value::Bool(false));
@@ -379,13 +358,13 @@ fn local_invariant_is_callable_as_a_boolean_predicate() -> Outcome {
 }
 
 #[test]
-fn imported_invariant_is_callable_and_aliased_across_modules() -> Outcome {
-    let rules = "arcl 0.1.0\npub invariant nyquist_ok(f_sig: Frequency, f_sample: Frequency) {\n    f_sample >= 2 * f_sig\n}\npub invariant chatter_slenderness_ok(overhang: Length, dia: Length, max_ld: f64 = 4.0) {\n    overhang / dia <= max_ld\n}\n";
+fn imported_invariant_is_callable_across_modules() -> Outcome {
+    let rules = "pub fn nyquist_ok(f_sig: Frequency, f_sample: Frequency) -> Bool {\n    f_sample >= 2 * f_sig\n}\npub fn chatter_slenderness_ok(overhang: Length, dia: Length, max_ld: f64 = 4.0) -> Bool {\n    overhang / dia <= max_ld\n}\n";
     let root = run(
         &[
             (
                 "kit/main.arcl",
-                "arcl 0.1.0\nuse rules.{nyquist_ok, chatter_slenderness_ok as slenderness_ok}\npart Top() {\n    good_n = nyquist_ok(20 Hz, 1000 Hz)\n    bad_n = nyquist_ok(600 Hz, 1000 Hz)\n    good_s = slenderness_ok(30 mm, 10 mm)\n    bad_s = slenderness_ok(50 mm, 10 mm)\n    invariant good_n && good_s\n}\n",
+                "use rules.{nyquist_ok, chatter_slenderness_ok}\npart Top() {\n    good_n = nyquist_ok(20 Hz, 1000 Hz)\n    bad_n = nyquist_ok(600 Hz, 1000 Hz)\n    good_s = chatter_slenderness_ok(30 mm, 10 mm)\n    bad_s = chatter_slenderness_ok(50 mm, 10 mm)\n    require good_n && good_s\n}\n",
             ),
             ("kit/rules.arcl", rules),
         ],
@@ -401,7 +380,7 @@ fn imported_invariant_is_callable_and_aliased_across_modules() -> Outcome {
     let files: Files = [
         (
             "kit/main.arcl",
-            "arcl 0.1.0\nuse rules.{nyquist_ok}\npart Top() {\n    invariant nyquist_ok(600 Hz, 1000 Hz)\n}\n",
+            "use rules.{nyquist_ok}\npart Top() {\n    require nyquist_ok(600 Hz, 1000 Hz)\n}\n",
         ),
         ("kit/rules.arcl", rules),
     ]
@@ -420,19 +399,13 @@ fn imported_invariant_is_callable_and_aliased_across_modules() -> Outcome {
 }
 
 #[test]
-fn negated_celsius_literal_and_cast_to_kelvin() -> Outcome {
+fn a_negated_celsius_literal_is_an_absolute_temperature() -> Outcome {
     let root = main_only(
-        "arcl 0.1.0\npart Top() {\n    cold = -30 degC\n    same = cold == (0 degC - 30 K)\n    abs_k = 20 degC as K\n    scaled = abs_k * 2\n}\n",
+        "part Top() {\n    cold = -30 degC\n    same = cold == (0 degC - 30 K)\n}\n",
     )?;
     let cold = field(&root, "cold")?.as_qty()?;
     ensure!(near(cold.base, 243.15));
     ensure!(cold.is_affine);
     same!(field(&root, "same")?, &Value::Bool(true));
-    let abs_k = field(&root, "abs_k")?.as_qty()?;
-    ensure!(near(abs_k.base, 293.15));
-    ensure!(!abs_k.is_affine);
-    let scaled = field(&root, "scaled")?.as_qty()?;
-    ensure!(near(scaled.base, 586.30));
-    ensure!(!scaled.is_affine);
     Ok(())
 }

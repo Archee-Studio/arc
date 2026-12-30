@@ -83,16 +83,6 @@ impl FramedHasher {
         let _h = self.inner.update(&canonical.to_le_bytes());
     }
 
-    pub fn update_bytes(&mut self, bytes: &[u8]) {
-        let len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        self.update_u64(len);
-        let _h = self.inner.update(bytes);
-    }
-
-    pub fn update_str(&mut self, text: &str) {
-        self.update_bytes(text.as_bytes());
-    }
-
     pub fn update_u32_framed(&mut self, bytes: &[u8]) -> Result<(), IoCodecError> {
         let len = u32::try_from(bytes.len()).map_err(|_err| IoCodecError::Overflow {
             context: "u32 framed hash length",
@@ -105,10 +95,5 @@ impl FramedHasher {
     #[must_use]
     pub fn finalize_bytes(self) -> [u8; 32] {
         *self.inner.finalize().as_bytes()
-    }
-
-    #[must_use]
-    pub fn finalize_hex(self) -> String {
-        hex_encode(&self.finalize_bytes())
     }
 }

@@ -1,0 +1,21 @@
+use std.mcad.shape.{cylinder}
+use std.paper.{Paper, View, Mark}
+
+pub part Flange(bolts: Count = 8) {
+    name = "Raised face flange"
+    material = "P245GH"
+    disc = cylinder(d: 220 mm, length: 22 mm)
+    face = cylinder(d: 158 mm, length: 2 mm)
+    bore = cut(cylinder(d: 107 mm, length: 24 mm))
+    holes = cut(cylinder(d: 18 mm, length: 22 mm))
+    join disc, face
+    join bore in disc.start {
+        centred = true
+    }
+    join holes in disc.start {
+        r = 90 mm
+        count = bolts
+    }
+    require 2 * 90 mm + 18 mm < disc.d, "the bolt holes break out of the disc"
+    paper = Paper { size: "A2", standard: "ISO", views: [View { from: "front", cut: ["axis"] }, View { from: "left" }], marks: [Mark { of: "face", face: "end", ra: 3.2 }] }
+}

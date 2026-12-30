@@ -1,0 +1,195 @@
+use crate::codec::{DrawingAudit, DrawingDiff, DrawingParity};
+
+pub(super) fn parse_parity(raw_json: &str) -> DrawingParity {
+    DrawingParity {
+        version: json_str(raw_json, "version"),
+        entity_count: json_u64(raw_json, "entity_count"),
+        layer_count: json_u64(raw_json, "layer_count"),
+        raw_json: raw_json.to_owned(),
+    }
+}
+
+pub(super) fn parse_audit(raw_output: &str) -> DrawingAudit {
+    let je = json_u64(raw_output, "errors");
+    let jw = json_u64(raw_output, "warnings");
+    let (errors, warnings, passed) = if je.is_some() || jw.is_some() {
+        let e = je.unwrap_or(0);
+        (e, jw.unwrap_or(0), json_bool(raw_output, "clean").unwrap_or(e == 0))
+    } else if let Some(e) = parse_text_count(raw_output, "error") {
+        (e, parse_text_count(raw_output, "warning").unwrap_or(0), e == 0)
+    } else {
+        let t = raw_output.trim();
+        let explicit_clean = t.eq_ignore_ascii_case("clean")
+            || t.eq_ignore_ascii_case("ok")
+            || t.eq_ignore_ascii_case("no errors");
+        let e = u64::from(!explicit_clean);
+        (e, parse_text_count(raw_output, "warning").unwrap_or(0), explicit_clean)
+    };
+    DrawingAudit {
+        raw_output: raw_output.to_owned(),
+        errors,
+        warnings,
+        passed,
+    }
+}
+
+pub(super) fn parse_diff(raw_output: &str) -> DrawingDiff {
+    let identical = match (
+        json_u64(raw_output, "added"),
+        json_u64(raw_output, "removed"),
+        json_u64(raw_output, "modified"),
+    ) {
+        (Some(a), Some(r), Some(m)) => a == 0 && r == 0 && m == 0,
+        _ => {
+            let t = raw_output.trim();
+            t.is_empty()
+                || t.eq_ignore_ascii_case("identical")
+                || t.eq_ignore_ascii_case("no differences")
+        }
+    };
+    DrawingDiff {
+        raw_output: raw_output.to_owned(),
+        identical,
+    }
+}
+
+fn parse_text_count(text: &str, stem: &str) -> Option<u64> {
+    let plural = format!("{stem}s");
+    for seg in text.split([',', ';', '\n']) {
+        let (mut labeled, mut num) = (false, None);
+        for tok in seg.split(|ch: char| !ch.is_ascii_alphanumeric()) {
+            if tok.eq_ignore_ascii_case(stem) || tok.eq_ignore_ascii_case(&plural) {
+                labeled = true;
+            } else if num.is_none()
+                && let Ok(v) = tok.parse::<u64>()
+            {
+                num = Some(v);
+            }
+        }
+        if labeled && num.is_some() {
+            return num;
+        }
+    }
+    None
+}
+
+fn json_read_string(input: &str) -> Option<(String, &str)> {
+    let rest = input.strip_prefix('"')?;
+    let mut out = String::new();
+    let mut chars = rest.char_indices();
+    while let Some((idx, ch)) = chars.next() {
+        match ch {
+            '"' => return Some((out, rest.get(idx.checked_add(1)?..)?)),
+            '\\' => {
+                let (_, esc) = chars.next()?;
+                out.push(match esc {
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    other => other,
+                });
+            }
+            other => out.push(other),
+        }
+    }
+    None
+}
+
+fn json_top_value<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    let mut rest = json.trim_start();
+    if !rest.starts_with('{') {
+        return None;
+    }
+    let (mut depth, mut expect_key) = (0_usize, false);
+    while let Some(ch) = rest.chars().next() {
+        match ch {
+            '{' | '[' => {
+                depth = depth.checked_add(1)?;
+                expect_key = ch == '{' && depth == 1;
+                rest = rest.get(1..)?;
+            }
+            '}' | ']' => {
+                depth = depth.checked_sub(1)?;
+                expect_key = false;
+                rest = rest.get(1..)?;
+            }
+            ',' => {
+                expect_key = depth == 1;
+                rest = rest.get(1..)?;
+            }
+            '"' => {
+                let (text, after) = json_read_string(rest)?;
+                if depth == 1 && expect_key {
+                    let val = after.trim_start().strip_prefix(':')?.trim_start();
+                    if text == key {
+                        return Some(val);
+                    }
+                    expect_key = false;
+                    rest = val;
+                } else {
+                    rest = after;
+                }
+            }
+            c if c.is_whitespace() => rest = rest.trim_start(),
+            _ => {
+                expect_key = false;
+                rest = rest.get(ch.len_utf8()..)?;
+            }
+        }
+    }
+    None
+}
+
+fn check_delim(tail: &str) -> Option<()> {
+    match tail.chars().next() {
+        Some(ch) if !ch.is_whitespace() && !matches!(ch, ',' | '}' | ']') => None,
+        _ => Some(()),
+    }
+}
+
+fn json_str(json: &str, key: &str) -> Option<String> {
+    Some(json_read_string(json_top_value(json, key)?)?.0)
+}
+
+fn json_u64(json: &str, key: &str) -> Option<u64> {
+    let value = json_top_value(json, key)?;
+    let len = value
+        .find(|ch: char| !ch.is_ascii_digit())
+        .unwrap_or(value.len());
+    if len == 0 {
+        return None;
+    }
+    check_delim(value.get(len..)?)?;
+    value.get(..len)?.parse::<u64>().ok()
+}
+
+fn json_bool(json: &str, key: &str) -> Option<bool> {
+    let value = json_top_value(json, key)?;
+    let (flag, tail) = value
+        .strip_prefix("true")
+        .map(|r| (true, r))
+        .or_else(|| value.strip_prefix("false").map(|r| (false, r)))?;
+    check_delim(tail)?;
+    Some(flag)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_audit, parse_diff, parse_parity};
+
+    #[test]
+    fn parse_parity_audit_and_diff_outputs() {
+        let sample = r#"{"version":"AC1032","entity_count":14,"by_kind":{"LINE":10,"version":"ignored"},"layer_count":3}"#;
+        let parity = parse_parity(sample);
+        assert_eq!(
+            (parity.version.as_deref(), parity.entity_count, parity.layer_count),
+            (Some("AC1032"), Some(14), Some(3))
+        );
+        let clean = parse_audit(r#"{"checked_entities":2,"errors":0,"warnings":1,"clean":true}"#);
+        assert_eq!((clean.errors, clean.warnings, clean.passed), (0, 1, true));
+        let failed = parse_audit("Audit complete: 2 errors, 1 warning");
+        assert_eq!((failed.errors, failed.warnings, failed.passed), (2, 1, false));
+        assert!(parse_diff(r#"{"added":0,"removed":0,"modified":0,"unchanged":5}"#).identical);
+        assert!(!parse_diff(r#"{"added":1,"removed":0,"modified":0,"unchanged":4}"#).identical);
+    }
+}

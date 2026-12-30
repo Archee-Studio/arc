@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use arc_compiler::provenance::{
-    GateStatus, GoverningScope, NormRef, Origin, OriginMetadata, ProvId, ProvenanceError,
+    GoverningScope, NormRef, Origin, OriginMetadata, ProvId, ProvenanceError,
     ProvenanceGraph, StandardBridgeRecord, StandardId, check_governing_coherence,
-    parse_multi_norm_refs, parse_norm_ref, parse_pinned_norm_ref, release_gate_audit,
+    parse_multi_norm_refs, parse_norm_ref, parse_pinned_norm_ref,
 };
 
 fn must_parse(raw: &str) -> NormRef {
@@ -211,76 +211,4 @@ fn parses_multi_citations_and_blake3_pinned_norm_refs() {
         parse_multi_norm_refs(&["ISO 1101:2017", "invalid"]),
         Err(ProvenanceError::InvalidNormRef { .. })
     ));
-}
-
-#[test]
-fn release_gate_audit_ranks_open_and_expired_assumptions_with_metadata() {
-    let mut g = ProvenanceGraph::new();
-    let chamber_p = must_add(
-        &mut g,
-        Origin::Measured {
-            reading: "18.4 MPa".to_owned(),
-            instrument: Some("kulite-ch-3".to_owned()),
-        },
-        &[],
-    );
-    let cdr_high = must_add(
-        &mut g,
-        Origin::Assumed("film cooling effectiveness = 0.62".to_owned()),
-        &[],
-    );
-    let unset_mid = must_add(
-        &mut g,
-        Origin::Assumed("injector discharge coeff = 0.71".to_owned()),
-        &[],
-    );
-    let frr_deferred = must_add(
-        &mut g,
-        Origin::Assumed("plume radiation view factor = 0.14".to_owned()),
-        &[],
-    );
-
-    let heat_flux = must_add(&mut g, Origin::Derived, &[chamber_p, cdr_high]);
-    let wall_temp = must_add(&mut g, Origin::Derived, &[heat_flux, unset_mid]);
-    let life_margin = must_add(&mut g, Origin::Derived, &[wall_temp, cdr_high]);
-    let _nozzle_check = must_add(&mut g, Origin::Derived, &[life_margin, frr_deferred]);
-
-    let mut meta = BTreeMap::new();
-    meta.insert(chamber_p, OriginMetadata::measured(12, 0.008));
-    meta.insert(cdr_high, OriginMetadata::assumed("CDR", "propulsion"));
-    meta.insert(
-        frr_deferred,
-        OriginMetadata::assumed("FRR", "thermal-analysis"),
-    );
-
-    assert_eq!(meta.get(&chamber_p).and_then(|m| m.sample_count), Some(12));
-    assert_eq!(meta.get(&chamber_p).and_then(|m| m.sigma), Some(0.008));
-
-    let audit = release_gate_audit(&g, &meta, "cdr");
-    assert!(audit.has_open());
-    assert!(!audit.is_clear());
-    assert_eq!(audit.gate, "cdr");
-    assert_eq!(audit.deferred_assumptions, vec![frr_deferred]);
-    assert_eq!(audit.open_assumptions.len(), 2);
-
-    let first = audit.open_assumptions.first();
-    let second = audit.open_assumptions.get(1);
-    assert_eq!(first.map(|f| f.id), Some(cdr_high));
-    assert_eq!(first.map(|f| f.status), Some(GateStatus::DueAtGate));
-    assert_eq!(first.and_then(|f| f.owner.as_deref()), Some("propulsion"));
-    assert_eq!(first.and_then(|f| f.until_gate.as_deref()), Some("CDR"));
-    assert_eq!(first.map(|f| f.downstream_count), Some(4));
-
-    assert_eq!(second.map(|f| f.id), Some(unset_mid));
-    assert_eq!(second.map(|f| f.status), Some(GateStatus::Unset));
-    assert_eq!(second.and_then(|f| f.owner.as_deref()), None);
-    assert_eq!(second.map(|f| f.downstream_count), Some(3));
-
-    let pdr_audit = release_gate_audit(&g, &meta, "PDR");
-    assert_eq!(pdr_audit.open_assumptions.len(), 1);
-    assert_eq!(
-        pdr_audit.open_assumptions.first().map(|f| f.id),
-        Some(unset_mid)
-    );
-    assert_eq!(pdr_audit.deferred_assumptions.len(), 2);
 }

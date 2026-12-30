@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.env.code.NormStandard
 
 pub enum WeldJointRadiography {
@@ -21,67 +19,66 @@ pub layer asme_bpvc_viii_1_2023: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
-pub fn uw12_joint_efficiency(rt: WeldJointRadiography) -> Ratio ensures result >= 0.7 && result <= 1.0 { match rt {
+pub fn uw12_joint_efficiency(rt: WeldJointRadiography) -> Ratio require result >= 0.7 && result <= 1.0 { match rt {
     .FullRt => 1.0
     .SpotRt => 0.85
     .NoRt => 0.7
 } }
 
-pub fn ug27_cyl_shell_thickness_ca(pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length requires pressure > 0 Pa, "internal design pressure must be positive" requires inner_radius > 0 m, "inner radius must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" requires corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" requires pressure <= 0.385 * allowable_stress * joint_eff, "UG-27 thin-wall limit" ensures result > corrosion_allowance { pressure * inner_radius / (allowable_stress * joint_eff - 0.6 * pressure) + corrosion_allowance }
+pub fn ug27_cyl_shell_thickness_ca(pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length require pressure > 0 Pa, "internal design pressure must be positive" require inner_radius > 0 m, "inner radius must be positive" require allowable_stress > 0 Pa, "allowable stress must be positive" require joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" require corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" require pressure <= 0.385 * allowable_stress * joint_eff, "UG-27 thin-wall limit" require result > corrosion_allowance { pressure * inner_radius / (allowable_stress * joint_eff - 0.6 * pressure) + corrosion_allowance }
 
-pub fn ug27_cyl_longitudinal_thickness_ca(pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length requires pressure > 0 Pa, "internal design pressure must be positive" requires inner_radius > 0 m, "inner radius must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" requires corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" ensures result > corrosion_allowance { pressure * inner_radius / (2 * allowable_stress * joint_eff + 0.4 * pressure) + corrosion_allowance }
+pub fn ug27_cyl_longitudinal_thickness_ca(pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length require pressure > 0 Pa, "internal design pressure must be positive" require inner_radius > 0 m, "inner radius must be positive" require allowable_stress > 0 Pa, "allowable stress must be positive" require joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" require corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" require result > corrosion_allowance { pressure * inner_radius / (2 * allowable_stress * joint_eff + 0.4 * pressure) + corrosion_allowance }
 
-pub fn ug27_cyl_shell_mawp_ca(actual_wall: Length, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Pressure requires actual_wall > corrosion_allowance, "corroded wall thickness must be positive" requires inner_radius > 0 m, "inner radius must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" requires corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" ensures result > 0 Pa {
+pub fn ug27_cyl_shell_mawp_ca(actual_wall: Length, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Pressure require actual_wall > corrosion_allowance, "corroded wall thickness must be positive" require inner_radius > 0 m, "inner radius must be positive" require allowable_stress > 0 Pa, "allowable stress must be positive" require joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" require corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" require result > 0 Pa {
     let t = actual_wall - corrosion_allowance
     allowable_stress * joint_eff * t / (inner_radius + 0.6 * t)
 }
 
-pub fn ug27_spherical_shell_thickness(pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length requires pressure > 0 Pa, "internal design pressure must be positive" requires inner_radius > 0 m, "inner radius must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" requires corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" requires pressure <= 0.665 * allowable_stress * joint_eff, "UG-27 spherical thin-wall limit" ensures result > corrosion_allowance { pressure * inner_radius / (2 * allowable_stress * joint_eff - 0.2 * pressure) + corrosion_allowance }
+pub fn ug27_spherical_shell_thickness(pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length require pressure > 0 Pa, "internal design pressure must be positive" require inner_radius > 0 m, "inner radius must be positive" require allowable_stress > 0 Pa, "allowable stress must be positive" require joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" require corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" require pressure <= 0.665 * allowable_stress * joint_eff, "UG-27 spherical thin-wall limit" require result > corrosion_allowance { pressure * inner_radius / (2 * allowable_stress * joint_eff - 0.2 * pressure) + corrosion_allowance }
 
-pub fn ug27_spherical_mawp(actual_wall: Length, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Pressure requires actual_wall > corrosion_allowance, "corroded wall thickness must be positive" requires inner_radius > 0 m, "inner radius must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" requires corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" ensures result > 0 Pa {
+pub fn ug27_spherical_mawp(actual_wall: Length, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Pressure require actual_wall > corrosion_allowance, "corroded wall thickness must be positive" require inner_radius > 0 m, "inner radius must be positive" require allowable_stress > 0 Pa, "allowable stress must be positive" require joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" require corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" require result > 0 Pa {
     let t = actual_wall - corrosion_allowance
     2 * allowable_stress * joint_eff * t / (inner_radius + 0.2 * t)
 }
 
-pub fn ug32_ellipsoidal_2to1_thickness(pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length requires pressure > 0 Pa, "internal design pressure must be positive" requires inner_dia > 0 m, "inner diameter must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" requires corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" requires pressure <= 0.385 * allowable_stress * joint_eff, "UG-32 head thin-wall limit" ensures result > corrosion_allowance { pressure * inner_dia / (2 * allowable_stress * joint_eff - 0.2 * pressure) + corrosion_allowance }
+pub fn ug32_ellipsoidal_2to1_thickness(pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length require pressure > 0 Pa, "internal design pressure must be positive" require inner_dia > 0 m, "inner diameter must be positive" require allowable_stress > 0 Pa, "allowable stress must be positive" require joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" require corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" require pressure <= 0.385 * allowable_stress * joint_eff, "UG-32 head thin-wall limit" require result > corrosion_allowance { pressure * inner_dia / (2 * allowable_stress * joint_eff - 0.2 * pressure) + corrosion_allowance }
 
-pub fn ug32_ellipsoidal_2to1_mawp(actual_wall: Length, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Pressure requires actual_wall > corrosion_allowance, "corroded wall thickness must be positive" requires inner_dia > 0 m, "inner diameter must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" requires corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" ensures result > 0 Pa {
+pub fn ug32_ellipsoidal_2to1_mawp(actual_wall: Length, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Pressure require actual_wall > corrosion_allowance, "corroded wall thickness must be positive" require inner_dia > 0 m, "inner diameter must be positive" require allowable_stress > 0 Pa, "allowable stress must be positive" require joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" require corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" require result > 0 Pa {
     let t = actual_wall - corrosion_allowance
     2 * allowable_stress * joint_eff * t / (inner_dia + 0.2 * t)
 }
 
-pub fn ug32_head_thickness(kind: HeadGeometry, pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length requires pressure > 0 Pa, "internal design pressure must be positive" requires inner_dia > 0 m, "inner diameter must be positive" requires allowable_stress > 0 Pa, "allowable stress must be positive" requires joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" requires corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" requires pressure <= 0.385 * allowable_stress * joint_eff, "UG-32 head pressure limit" ensures result > corrosion_allowance { match kind {
+pub fn ug32_head_thickness(kind: HeadGeometry, pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Length require pressure > 0 Pa, "internal design pressure must be positive" require inner_dia > 0 m, "inner diameter must be positive" require allowable_stress > 0 Pa, "allowable stress must be positive" require joint_eff > 0 && joint_eff <= 1.0, "weld joint efficiency in (0, 1]" require corrosion_allowance >= 0 m, "corrosion allowance must be non-negative" require pressure <= 0.385 * allowable_stress * joint_eff, "UG-32 head pressure limit" require result > corrosion_allowance { match kind {
     .Hemispherical => ug27_spherical_shell_thickness(pressure, inner_dia / 2, allowable_stress, joint_eff, corrosion_allowance)
     .Ellipsoidal2To1 => ug32_ellipsoidal_2to1_thickness(pressure, inner_dia, allowable_stress, joint_eff, corrosion_allowance)
     .Torispherical => 0.885 * pressure * inner_dia / (allowable_stress * joint_eff - 0.1 * pressure) + corrosion_allowance
 } }
 
-pub fn ug99_hydrostatic_min_pressure(mawp: Pressure) -> Pressure requires mawp > 0 Pa, "MAWP must be positive" ensures result > mawp { 1.3 * mawp }
+pub fn ug99_hydrostatic_min_pressure(mawp: Pressure) -> Pressure require mawp > 0 Pa, "MAWP must be positive" require result > mawp { 1.3 * mawp }
 
-pub fn ug99_hydrostatic_test_pressure(mawp: Pressure, stress_ratio_test_to_design: Ratio) -> Pressure requires mawp > 0 Pa, "MAWP must be positive" requires stress_ratio_test_to_design >= 1.0, "test-to-design stress ratio must be at least 1.0" ensures result >= 1.3 * mawp { 1.3 * mawp * stress_ratio_test_to_design }
+pub fn ug99_hydrostatic_test_pressure(mawp: Pressure, stress_ratio_test_to_design: Ratio) -> Pressure require mawp > 0 Pa, "MAWP must be positive" require stress_ratio_test_to_design >= 1.0, "test-to-design stress ratio must be at least 1.0" require result >= 1.3 * mawp { 1.3 * mawp * stress_ratio_test_to_design }
 
-pub fn ug100_pneumatic_test_pressure(mawp: Pressure, stress_ratio_test_to_design: Ratio) -> Pressure requires mawp > 0 Pa, "MAWP must be positive" requires stress_ratio_test_to_design >= 1.0, "test-to-design stress ratio must be at least 1.0" ensures result >= 1.1 * mawp { 1.1 * mawp * stress_ratio_test_to_design }
+pub fn ug100_pneumatic_test_pressure(mawp: Pressure, stress_ratio_test_to_design: Ratio) -> Pressure require mawp > 0 Pa, "MAWP must be positive" require stress_ratio_test_to_design >= 1.0, "test-to-design stress ratio must be at least 1.0" require result >= 1.1 * mawp { 1.1 * mawp * stress_ratio_test_to_design }
 
-pub invariant ug27_cyl_wall_adequate_ca(actual_wall: Length, pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) per "ASME BPVC-VIII-1:2023#UG-27" { actual_wall >= ug27_cyl_shell_thickness_ca(pressure, inner_radius, allowable_stress, joint_eff, corrosion_allowance) }
+pub fn ug27_cyl_wall_adequate_ca(actual_wall: Length, pressure: Pressure, inner_radius: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Bool per "ASME BPVC-VIII-1:2023#UG-27" { actual_wall >= ug27_cyl_shell_thickness_ca(pressure, inner_radius, allowable_stress, joint_eff, corrosion_allowance) }
 
-pub invariant ug27_thin_wall_validity(pressure: Pressure, allowable_stress: Stress, joint_eff: Ratio) per asme_bpvc_viii_1_2023.clause("UG-27") { pressure <= 0.385 * allowable_stress * joint_eff }
+pub fn ug27_thin_wall_validity(pressure: Pressure, allowable_stress: Stress, joint_eff: Ratio) -> Bool per asme_bpvc_viii_1_2023.clause("UG-27") { pressure <= 0.385 * allowable_stress * joint_eff }
 
-pub invariant ug32_hemi_head_adequate(actual_wall: Length, pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) per "ASME BPVC-VIII-1:2023#UG-32" { actual_wall >= ug27_spherical_shell_thickness(pressure, inner_dia / 2, allowable_stress, joint_eff, corrosion_allowance) }
+pub fn ug32_hemi_head_adequate(actual_wall: Length, pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Bool per "ASME BPVC-VIII-1:2023#UG-32" { actual_wall >= ug27_spherical_shell_thickness(pressure, inner_dia / 2, allowable_stress, joint_eff, corrosion_allowance) }
 
-pub invariant ug32_ellipsoidal_head_adequate(actual_wall: Length, pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) per asme_bpvc_viii_1_2023.clause("UG-32") { actual_wall >= ug32_ellipsoidal_2to1_thickness(pressure, inner_dia, allowable_stress, joint_eff, corrosion_allowance) }
+pub fn ug32_ellipsoidal_head_adequate(actual_wall: Length, pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Bool per asme_bpvc_viii_1_2023.clause("UG-32") { actual_wall >= ug32_ellipsoidal_2to1_thickness(pressure, inner_dia, allowable_stress, joint_eff, corrosion_allowance) }
 
-pub invariant uw12_efficiency_discrete(rt: WeldJointRadiography) per "ASME BPVC-VIII-1:2023#UW-12" { uw12_joint_efficiency(rt) >= 0.7 && uw12_joint_efficiency(rt) <= 1.0 }
+pub fn uw12_efficiency_discrete(rt: WeldJointRadiography) -> Bool per "ASME BPVC-VIII-1:2023#UW-12" { uw12_joint_efficiency(rt) >= 0.7 && uw12_joint_efficiency(rt) <= 1.0 }
 
-pub invariant ug99_hydro_test_minimum(test_pressure: Pressure, mawp: Pressure) per "ASME BPVC-VIII-1:2023#UG-99" { test_pressure >= ug99_hydrostatic_min_pressure(mawp) }
+pub fn ug99_hydro_test_minimum(test_pressure: Pressure, mawp: Pressure) -> Bool per "ASME BPVC-VIII-1:2023#UG-99" { test_pressure >= ug99_hydrostatic_min_pressure(mawp) }
 
-pub prop ug99_exceeds_mawp(mawp: Pressure in 100 kPa..40 MPa) per "ASME BPVC-VIII-1:2023#UG-99" { ug99_hydrostatic_min_pressure(mawp) > mawp }
+test "ug99_exceeds_mawp" (mawp: Pressure in 100 kPa..40 MPa) per "ASME BPVC-VIII-1:2023#UG-99" { ug99_hydrostatic_min_pressure(mawp) > mawp }
 
-pub prop ug27_sphere_thinner_than_cylinder(p: Pressure in 0.5 MPa..5 MPa, r: Length in 100 mm..2000 mm, s: Stress in 100 MPa..200 MPa) per "ASME BPVC-VIII-1:2023#UG-27" { ug27_spherical_shell_thickness(p, r, s, 0.85, 1.5 mm) < ug27_cyl_shell_thickness_ca(p, r, s, 0.85, 1.5 mm) }
+test "ug27_sphere_thinner_than_cylinder" (p: Pressure in 0.5 MPa..5 MPa, r: Length in 100 mm..2000 mm, s: Stress in 100 MPa..200 MPa) per "ASME BPVC-VIII-1:2023#UG-27" { ug27_spherical_shell_thickness(p, r, s, 0.85, 1.5 mm) < ug27_cyl_shell_thickness_ca(p, r, s, 0.85, 1.5 mm) }
 
-pub spec BpvcViiiVesselSpec per "ASME BPVC-VIII-1:2023#UG-27" {
-    per asme_bpvc_viii_1_2023.clause("UG-27")
-    invariant design_pressure <= 0.385 * allowable_stress * joint_eff per "ASME BPVC-VIII-1:2023#UG-27", "UG-27 thin-wall circumferential bound"
-    invariant joint_eff >= 0.7 per "ASME BPVC-VIII-1:2023#UW-12", "minimum butt weld efficiency without RT"
-    invariant hydro_test_pressure >= 1.3 * mawp per "ASME BPVC-VIII-1:2023#UG-99", "minimum hydrostatic proof pressure"
-    invariant corrosion_allowance >= 0 mm per asme_bpvc_viii_1_2023.clause("UG-25"), "non-negative corrosion allowance"
+pub part BpvcViiiVesselSpec(design_pressure: Pressure, allowable_stress: Pressure, joint_eff: Ratio, hydro_test_pressure: Pressure, mawp: Pressure, corrosion_allowance: Length) per "ASME BPVC-VIII-1:2023#UG-27" {
+    require design_pressure <= 0.385 * allowable_stress * joint_eff per "ASME BPVC-VIII-1:2023#UG-27", "UG-27 thin-wall circumferential bound"
+    require joint_eff >= 0.7 per "ASME BPVC-VIII-1:2023#UW-12", "minimum butt weld efficiency without RT"
+    require hydro_test_pressure >= 1.3 * mawp per "ASME BPVC-VIII-1:2023#UG-99", "minimum hydrostatic proof pressure"
+    require corrosion_allowance >= 0 mm per asme_bpvc_viii_1_2023.clause("UG-25"), "non-negative corrosion allowance"
 }

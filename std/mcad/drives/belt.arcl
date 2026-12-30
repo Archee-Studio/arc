@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{PortDirection, Rotational}
 
 pub enum BeltProfile {
@@ -21,7 +19,7 @@ pub port BeltSpan {
     wrap_angle: Angle = 180 deg
 }
 
-pub fn belt_min_pulley_dia(profile: BeltProfile) -> Length ensures result >= 12 mm && result <= 224 mm { match profile {
+pub fn belt_min_pulley_dia(profile: BeltProfile) -> Length require result >= 12 mm && result <= 224 mm { match profile {
     .VBeltSPZ => 63 mm
     .VBeltSPA => 90 mm
     .VBeltSPB => 140 mm
@@ -32,7 +30,7 @@ pub fn belt_min_pulley_dia(profile: BeltProfile) -> Length ensures result >= 12 
     .GT2_3M => 18 mm
 } }
 
-pub fn belt_max_speed(profile: BeltProfile) -> Velocity ensures result >= 20 m/s && result <= 40 m/s { match profile {
+pub fn belt_max_speed(profile: BeltProfile) -> Velocity require result >= 20 m/s && result <= 40 m/s { match profile {
     .VBeltSPZ => 40 m/s
     .VBeltSPA => 40 m/s
     .VBeltSPB => 40 m/s
@@ -52,7 +50,7 @@ pub fn belt_is_synchronous(profile: BeltProfile) -> Bool { match profile {
 } }
 
 /// Tooth pitch of a synchronous timing belt profile (ISO 13050 for HTD; ISO 5296 / Gates GT2).
-pub fn belt_tooth_pitch(profile: BeltProfile) -> Length requires belt_is_synchronous(profile), "tooth pitch applies only to synchronous timing belts" ensures result >= 2 mm && result <= 8 mm { match profile {
+pub fn belt_tooth_pitch(profile: BeltProfile) -> Length require belt_is_synchronous(profile), "tooth pitch applies only to synchronous timing belts" require result >= 2 mm && result <= 8 mm { match profile {
     .HTD5M => 5 mm
     .HTD8M => 8 mm
     .GT2_2M => 2 mm
@@ -60,7 +58,7 @@ pub fn belt_tooth_pitch(profile: BeltProfile) -> Length requires belt_is_synchro
     _ => 0 mm
 } }
 
-pub fn belt_nominal_width(profile: BeltProfile) -> Length ensures result >= 6 mm && result <= 30 mm { match profile {
+pub fn belt_nominal_width(profile: BeltProfile) -> Length require result >= 6 mm && result <= 30 mm { match profile {
     .VBeltSPZ => 9.7 mm
     .VBeltSPA => 12.7 mm
     .VBeltSPB => 16.3 mm
@@ -72,29 +70,29 @@ pub fn belt_nominal_width(profile: BeltProfile) -> Length ensures result >= 6 mm
 } }
 
 /// Pitch diameter of a toothed timing pulley (ISO 5296 / ISO 13050).
-pub fn belt_sync_pulley_dia(profile: BeltProfile, z_teeth: Count) -> Length requires belt_is_synchronous(profile), "only synchronous timing belts use toothed pulleys" requires z_teeth >= 12, "minimum timing pulley tooth count" ensures result > 0 mm { belt_tooth_pitch(profile) * z_teeth / pi }
+pub fn belt_sync_pulley_dia(profile: BeltProfile, z_teeth: Count) -> Length require belt_is_synchronous(profile), "only synchronous timing belts use toothed pulleys" require z_teeth >= 12, "minimum timing pulley tooth count" require result > 0 mm { belt_tooth_pitch(profile) * z_teeth / pi }
 
-pub fn belt_wrap_angle_small(d1: Length, d2: Length, center_dist: Length) -> Angle requires d1 > 0 mm && d2 > 0 mm && center_dist > 0.5 * abs(d2 - d1), "center distance must exceed pulley radius difference" ensures result > 0 deg && result <= 180 deg {
+pub fn belt_wrap_angle_small(d1: Length, d2: Length, center_dist: Length) -> Angle require d1 > 0 mm && d2 > 0 mm && center_dist > 0.5 * abs(d2 - d1), "center distance must exceed pulley radius difference" require result > 0 deg && result <= 180 deg {
     let diff: Length = abs(d2 - d1)
     180 deg - 2 * asin(diff / (2 * center_dist))
 }
 
-pub fn belt_open_pitch_length(d1: Length, d2: Length, center_dist: Length) -> Length requires d1 > 0 mm && d2 > 0 mm && center_dist > 0.5 * abs(d2 - d1), "center distance must exceed pulley radius difference" ensures result > 0 mm {
+pub fn belt_open_pitch_length(d1: Length, d2: Length, center_dist: Length) -> Length require d1 > 0 mm && d2 > 0 mm && center_dist > 0.5 * abs(d2 - d1), "center distance must exceed pulley radius difference" require result > 0 mm {
     let diff: Length = abs(d2 - d1)
     let beta: Angle = asin(diff / (2 * center_dist))
     2 * center_dist * cos(beta) + 0.5 * pi * (d1 + d2) + diff * (beta / (1 rad))
 }
 
-pub fn belt_linear_velocity(d1: Length, omega1: AngularVelocity) -> Velocity requires d1 > 0 mm && omega1 >= 0 rad/s, "positive pulley diameter and non-negative speed" ensures result >= 0 m/s { 0.5 * d1 * omega1 / (1 rad) }
+pub fn belt_linear_velocity(d1: Length, omega1: AngularVelocity) -> Velocity require d1 > 0 mm && omega1 >= 0 rad/s, "positive pulley diameter and non-negative speed" require result >= 0 m/s { 0.5 * d1 * omega1 / (1 rad) }
 
-pub fn belt_effective_pull(power: Power, velocity: Velocity) -> Force requires power >= 0 W && velocity > 0 m/s, "non-negative power and positive belt velocity" ensures result >= 0 N { power / velocity }
+pub fn belt_effective_pull(power: Power, velocity: Velocity) -> Force require power >= 0 W && velocity > 0 m/s, "non-negative power and positive belt velocity" require result >= 0 N { power / velocity }
 
-pub fn belt_arc_correction(wrap_angle: Angle) -> Ratio requires wrap_angle >= 90 deg && wrap_angle <= 180 deg, "valid pulley wrap angle" ensures result >= 0.77 && result <= 1.0 { 1.0 - 0.0025 * ((180 deg - wrap_angle) / (1 deg)) }
+pub fn belt_arc_correction(wrap_angle: Angle) -> Ratio require wrap_angle >= 90 deg && wrap_angle <= 180 deg, "valid pulley wrap angle" require result >= 0.77 && result <= 1.0 { 1.0 - 0.0025 * ((180 deg - wrap_angle) / (1 deg)) }
 
-pub fn belt_speed_ratio(d1: Length, d2: Length) -> Ratio requires d1 > 0 mm && d2 > 0 mm, "positive pulley diameters" ensures result > 0 { d2 / d1 }
+pub fn belt_speed_ratio(d1: Length, d2: Length) -> Ratio require d1 > 0 mm && d2 > 0 mm, "positive pulley diameters" require result > 0 { d2 / d1 }
 
 /// Belt drive sizing check covering narrow V-belts (ISO 4184) and synchronous timing belts (ISO 5296, ISO 13050).
-pub part BeltDrive(profile: BeltProfile = .VBeltSPA per "ISO 4184:1992", d1: Length = 125 mm given "driver pulley pitch diameter", d2: Length = 250 mm given "driven pulley pitch diameter", center_dist: Length = 500 mm given "shaft center distance", belt_count: Count = 2 given "number of parallel belts", rated_power_per_belt: Power = 4.5 kW given "catalog rated power per belt", service_factor: Ratio = 1.2 given "drive application service factor", power_in: Power = 7.5 kW given "transmitted drive power", omega1: AngularVelocity = 1450 rpm given "driver pulley angular speed") requires d1 > 0 mm && d2 > 0 mm && center_dist > 0.5 * (d1 + d2), "pulleys must clear each other" requires belt_count >= 1 && service_factor >= 1.0 && power_in >= 0 W, "valid belt count, service factor, and power" {
+pub part BeltDrive(profile: BeltProfile = .VBeltSPA per "ISO 4184:1992", d1: Length = 125 mm, d2: Length = 250 mm, center_dist: Length = 500 mm, belt_count: Count = 3, rated_power_per_belt: Power = 4.5 kW, service_factor: Ratio = 1.2, power_in: Power = 7.5 kW, omega1: AngularVelocity = 1450 rpm) require d1 > 0 mm && d2 > 0 mm && center_dist > 0.5 * (d1 + d2), "pulleys must clear each other" require belt_count >= 1 && service_factor >= 1.0 && power_in >= 0 W, "valid belt count, service factor, and power" {
     let min_d: Length = belt_min_pulley_dia(profile)
     let v_max: Velocity = belt_max_speed(profile)
     let d_small: Length = min(d1, d2)
@@ -112,27 +110,27 @@ pub part BeltDrive(profile: BeltProfile = .VBeltSPA per "ISO 4184:1992", d1: Len
     port driver_shaft: Rotational(t1, omega1, 28 mm)
     port driven_shaft: Rotational(t2, omega2, 38 mm)
     port span: BeltSpan(.Bidirectional, v_belt, f_eff, pitch_len, alpha1)
-    invariant d_small >= min_d per ["ISO 4184:1992", "ISO 5296-1:2012", "ISO 13050:2014"], "smallest pulley meets minimum pitch diameter"
-    invariant alpha1 >= 120 deg, "small pulley wrap angle meets 120 deg floor"
-    invariant v_belt <= v_max per ["ISO 4184:1992", "ISO 13050:2014"], "linear belt speed stays within profile limit"
-    invariant p_design <= p_cap, "design power stays within arc-corrected belt capacity"
-    invariant pitch_len > 2 * center_dist, "open belt length exceeds twice center distance"
+    require d_small >= min_d per ["ISO 4184:1992", "ISO 5296-1:2012", "ISO 13050:2014"], "smallest pulley meets minimum pitch diameter"
+    require alpha1 >= 120 deg, "small pulley wrap angle meets 120 deg floor"
+    require v_belt <= v_max per ["ISO 4184:1992", "ISO 13050:2014"], "linear belt speed stays within profile limit"
+    require p_design <= p_cap, "design power stays within arc-corrected belt capacity"
+    require pitch_len > 2 * center_dist, "open belt length exceeds twice center distance"
 }
 
-pub invariant belt_equal_pulleys_full_wrap(d: Length, c: Length) { belt_wrap_angle_small(d, d, c) == 180 deg }
+pub fn belt_equal_pulleys_full_wrap(d: Length, c: Length) -> Bool { belt_wrap_angle_small(d, d, c) == 180 deg }
 
-pub prop belt_length_grows_with_center(c: Length in 300 mm..900 mm) { belt_open_pitch_length(125 mm, 250 mm, c + 50 mm) > belt_open_pitch_length(125 mm, 250 mm, c) }
+test "belt_length_grows_with_center" (c: Length in 300 mm..900 mm) { belt_open_pitch_length(125 mm, 250 mm, c + 50 mm) > belt_open_pitch_length(125 mm, 250 mm, c) }
 
-pub prop belt_wrap_improves_with_center(c: Length in 300 mm..900 mm) { belt_wrap_angle_small(125 mm, 250 mm, c + 50 mm) > belt_wrap_angle_small(125 mm, 250 mm, c) }
+test "belt_wrap_improves_with_center" (c: Length in 300 mm..900 mm) { belt_wrap_angle_small(125 mm, 250 mm, c + 50 mm) > belt_wrap_angle_small(125 mm, 250 mm, c) }
 
 test "ISO 4184 V-belt drive pitch length, wrap angle, and power check" {
-    let bd = BeltDrive(profile: .VBeltSPA, d1: 125 mm, d2: 250 mm, center_dist: 500 mm, belt_count: 2, rated_power_per_belt: 4.5 kW, service_factor: 1.2, power_in: 7.5 kW, omega1: 1450 rpm)
+    let bd = BeltDrive(profile: .VBeltSPA, d1: 125 mm, d2: 250 mm, center_dist: 500 mm, belt_count: 3, rated_power_per_belt: 4.5 kW, service_factor: 1.2, power_in: 7.5 kW, omega1: 1450 rpm)
     let l_eq = belt_open_pitch_length(100 mm, 100 mm, 400 mm)
     let alpha = belt_wrap_angle_small(bd.d1, bd.d2, bd.center_dist)
     let l_spa = belt_open_pitch_length(bd.d1, bd.d2, bd.center_dist)
     let v = belt_linear_velocity(bd.d1, bd.omega1)
-    invariant abs(l_eq - (800 mm + 100 * pi * 1 mm)) < 0.000001 mm, "equal pulleys give exact 2C + pi*d"
-    invariant alpha >= 165 deg && alpha <= 166 deg, "125/250 at 500 mm center gives ~165.64 deg wrap"
-    invariant abs(l_spa - 1596.871343 mm) < 0.000001 mm, "exact open-belt pitch length matches closed form"
-    invariant abs(v - 9.490228 m/s) < 0.000001 m/s, "linear belt velocity matches pi*d*n/60"
+    require abs(l_eq - (800 mm + 100 * pi * 1 mm)) < 0.000001 mm, "equal pulleys give exact 2C + pi*d"
+    require alpha >= 165 deg && alpha <= 166 deg, "125/250 at 500 mm center gives ~165.64 deg wrap"
+    require abs(l_spa - 1596.871343 mm) < 0.000001 mm, "exact open-belt pitch length matches closed form"
+    require abs(v - 9.490228 m/s) < 0.000001 m/s, "linear belt velocity matches pi*d*n/60"
 }

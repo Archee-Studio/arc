@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.core.ports.{AxialLoad, PortDirection}
 
 pub enum LocknutCode {
@@ -34,7 +32,7 @@ pub port LocknutSeat {
     thickness: Length = 7 mm
 }
 
-pub fn locknut_thread_dia(code: LocknutCode) -> Length ensures result >= 10 mm && result <= 100 mm { match code {
+pub fn locknut_thread_dia(code: LocknutCode) -> Length require result >= 10 mm && result <= 100 mm { match code {
     .KM00 => 10 mm
     .KM01 => 12 mm
     .KM02 => 15 mm
@@ -58,7 +56,7 @@ pub fn locknut_thread_dia(code: LocknutCode) -> Length ensures result >= 10 mm &
     .KM20 => 100 mm
 } }
 
-pub fn locknut_pitch(code: LocknutCode) -> Length ensures result >= 0.75 mm && result <= 2.0 mm { match code {
+pub fn locknut_pitch(code: LocknutCode) -> Length require result >= 0.75 mm && result <= 2.0 mm { match code {
     .KM00 => 0.75 mm
     .KM01 => 1.0 mm
     .KM02 => 1.0 mm
@@ -82,7 +80,7 @@ pub fn locknut_pitch(code: LocknutCode) -> Length ensures result >= 0.75 mm && r
     .KM20 => 2.0 mm
 } }
 
-pub fn locknut_od(code: LocknutCode) -> Length ensures result >= 18 mm && result <= 130 mm { match code {
+pub fn locknut_od(code: LocknutCode) -> Length require result >= 18 mm && result <= 130 mm { match code {
     .KM00 => 18 mm
     .KM01 => 22 mm
     .KM02 => 25 mm
@@ -106,7 +104,7 @@ pub fn locknut_od(code: LocknutCode) -> Length ensures result >= 18 mm && result
     .KM20 => 130 mm
 } }
 
-pub fn locknut_thickness(code: LocknutCode) -> Length ensures result >= 4 mm && result <= 18 mm { match code {
+pub fn locknut_thickness(code: LocknutCode) -> Length require result >= 4 mm && result <= 18 mm { match code {
     .KM00 => 4 mm
     .KM01 => 4 mm
     .KM02 => 5 mm
@@ -130,7 +128,7 @@ pub fn locknut_thickness(code: LocknutCode) -> Length ensures result >= 4 mm && 
     .KM20 => 18 mm
 } }
 
-pub fn locknut_slot_count(code: LocknutCode) -> Count ensures result >= 4 && result <= 8 { match code {
+pub fn locknut_slot_count(code: LocknutCode) -> Count require result >= 4 && result <= 8 { match code {
     .KM00 => 4
     .KM01 => 4
     .KM02 => 4
@@ -154,7 +152,7 @@ pub fn locknut_slot_count(code: LocknutCode) -> Count ensures result >= 4 && res
     .KM20 => 8
 } }
 
-pub fn mb_washer_thickness(code: LocknutCode) -> Length ensures result >= 1.0 mm && result <= 2.0 mm { match code {
+pub fn mb_washer_thickness(code: LocknutCode) -> Length require result >= 1.0 mm && result <= 2.0 mm { match code {
     .KM00 => 1.0 mm
     .KM01 => 1.0 mm
     .KM02 => 1.0 mm
@@ -178,15 +176,15 @@ pub fn mb_washer_thickness(code: LocknutCode) -> Length ensures result >= 1.0 mm
     .KM20 => 2.0 mm
 } }
 
-pub fn locknut_minor_dia(code: LocknutCode) -> Length ensures result > 0 mm && result < locknut_thread_dia(code) { locknut_thread_dia(code) - 1.082532 * locknut_pitch(code) }
+pub fn locknut_minor_dia(code: LocknutCode) -> Length require result > 0 mm && result < locknut_thread_dia(code) { locknut_thread_dia(code) - 1.082532 * locknut_pitch(code) }
 
-pub fn locknut_retention_capacity(code: LocknutCode, allow_shear: Stress) -> Force requires allow_shear > 0 MPa, "positive thread shear strength" ensures result > 0 N {
+pub fn locknut_retention_capacity(code: LocknutCode, allow_shear: Stress) -> Force require allow_shear > 0 MPa, "positive thread shear strength" require result > 0 N {
     let d_minor: Length = locknut_minor_dia(code)
     let eff_len: Length = 0.65 * locknut_thickness(code)
     allow_shear * pi * d_minor * eff_len
 }
 
-pub part BearingLocknut(code: LocknutCode = .KM08 per "DIN 981:2009#4", axial_preload: Force = 28 kN given "bearing seating axial preload", allow_shear: Stress = 120 MPa per "DIN 981:2009#4") requires axial_preload >= 0 N && allow_shear > 0 MPa, "non-negative preload and positive allowable shear" {
+pub part BearingLocknut(code: LocknutCode = .KM08 per "DIN 981:2009#4", axial_preload: Force = 28 kN, allow_shear: Stress = 120 MPa per "DIN 981:2009#4") require axial_preload >= 0 N && allow_shear > 0 MPa, "non-negative preload and positive allowable shear" {
     let d_thread: Length = locknut_thread_dia(code)
     let p: Length = locknut_pitch(code)
     let od: Length = locknut_od(code)
@@ -196,30 +194,30 @@ pub part BearingLocknut(code: LocknutCode = .KM08 per "DIN 981:2009#4", axial_pr
     let face_area: Area = 0.25 * pi * (od ^ 2 - d_thread ^ 2)
     port axial_port: AxialLoad(axial_preload, 0 m/s, 0 m, 0 Nm, face_area)
     port seat: LocknutSeat(.Bidirectional, axial_preload, d_thread, od, b)
-    invariant od > d_thread && d_thread > d_minor && p < b per "DIN 981:2009#4", "DIN 981 locknut diameters and thread engagement valid"
-    invariant axial_preload <= f_cap per "DIN 981:2009#4", "axial preload stays within thread shear retention capacity"
+    require od > d_thread && d_thread > d_minor && p < b per "DIN 981:2009#4", "DIN 981 locknut diameters and thread engagement valid"
+    require axial_preload <= f_cap per "DIN 981:2009#4", "axial preload stays within thread shear retention capacity"
 }
 
-pub part TabLockWasher(code: LocknutCode = .KM08 per "DIN 5406:1970#4", axial_preload: Force = 28 kN given "clamped bearing preload") requires axial_preload >= 0 N, "non-negative preload" {
+pub part TabLockWasher(code: LocknutCode = .KM08 per "DIN 5406:1970#4", axial_preload: Force = 28 kN) require axial_preload >= 0 N, "non-negative preload" {
     let d_id: Length = locknut_thread_dia(code)
     let d_od: Length = locknut_od(code)
     let t: Length = mb_washer_thickness(code)
     let slots: Count = locknut_slot_count(code)
     port seat: LocknutSeat(.Bidirectional, axial_preload, d_id, d_od, t)
-    invariant d_od > d_id && t >= 1.0 mm && slots >= 4 per "DIN 5406:1970#4", "MB tabbed washer mates with KM locknut slots"
+    require d_od > d_id && t >= 1.0 mm && slots >= 4 per "DIN 5406:1970#4", "MB tabbed washer mates with KM locknut slots"
 }
 
-pub invariant locknut_od_exceeds_thread(code: LocknutCode) per "DIN 981:2009#4" { locknut_od(code) > locknut_thread_dia(code) }
+pub fn locknut_od_exceeds_thread(code: LocknutCode) -> Bool per "DIN 981:2009#4" { locknut_od(code) > locknut_thread_dia(code) }
 
-pub prop locknut_capacity_grows_with_shear(code: LocknutCode, tau: Stress in 80 MPa..200 MPa) per "DIN 981:2009#4" { locknut_retention_capacity(code, tau + 20 MPa) > locknut_retention_capacity(code, tau) }
+test "locknut_capacity_grows_with_shear" (code: LocknutCode, tau: Stress in 80 MPa..200 MPa) per "DIN 981:2009#4" { locknut_retention_capacity(code, tau + 20 MPa) > locknut_retention_capacity(code, tau) }
 
 test "DIN 981 KM08 bearing locknut and DIN 5406 MB08 washer" {
     let ln = BearingLocknut(code: .KM08, axial_preload: 28 kN, allow_shear: 120 MPa)
     let mw = TabLockWasher(code: .KM08, axial_preload: 28 kN)
     let d_min = locknut_minor_dia(ln.code)
     let f_cap = locknut_retention_capacity(ln.code, ln.allow_shear)
-    invariant locknut_thread_dia(ln.code) == 40 mm && locknut_pitch(ln.code) == 1.5 mm && locknut_od(ln.code) == 58 mm && locknut_thickness(ln.code) == 9 mm, "KM08 catalog exact"
-    invariant mb_washer_thickness(mw.code) == 1.25 mm && locknut_slot_count(ln.code) == 4, "MB08 thickness and slot count exact"
-    invariant abs(d_min - 38.376202 mm) < 0.000001 mm, "M40x1.5 minor diameter exact"
-    invariant abs(f_cap - 84.634801 kN) < 0.000001 kN, "KM08 retention capacity exact"
+    require locknut_thread_dia(ln.code) == 40 mm && locknut_pitch(ln.code) == 1.5 mm && locknut_od(ln.code) == 58 mm && locknut_thickness(ln.code) == 9 mm, "KM08 catalog exact"
+    require mb_washer_thickness(mw.code) == 1.25 mm && locknut_slot_count(ln.code) == 4, "MB08 thickness and slot count exact"
+    require abs(d_min - 38.376202 mm) < 0.000001 mm, "M40x1.5 minor diameter exact"
+    require abs(f_cap - 84.634801 kN) < 0.000001 kN, "KM08 retention capacity exact"
 }

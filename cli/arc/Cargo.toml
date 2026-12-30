@@ -13,6 +13,7 @@ path = "src/main.rs"
 arc-cad.workspace = true
 arc-compiler.workspace = true
 arc-kernel.workspace = true
+arc-machine.workspace = true
 arc-paper.workspace = true
 arc-playground.workspace = true
 arc-sdk.workspace = true

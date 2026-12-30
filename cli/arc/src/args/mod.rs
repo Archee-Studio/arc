@@ -1,9 +1,13 @@
+mod build;
 mod help;
 mod ops;
 pub mod verbs;
-mod verify;
+mod test;
 
+pub use build::BuildArgs;
 pub use help::{help_all, help_short, help_verb};
+pub use ops::FixArgs;
+pub use test::TestArgs;
 
 use crate::error::DriveError;
 use crate::render::OutputFormat;
@@ -34,50 +38,16 @@ pub enum Command {
         strict_release: bool,
         package_check: bool,
         explain: Option<String>,
+        ratchet: Option<String>,
+        fix: Option<FixArgs>,
     },
-    Build {
-        path: Option<String>,
-        emit: Vec<String>,
-        out_dir: String,
-        profile: String,
-        focus: Option<String>,
-        focus_width: u32,
-        drawing_backend: Option<String>,
-    },
+    Build(BuildArgs),
     Diff {
         before: String,
         after: String,
         strict: bool,
     },
-    Link {
-        units: Vec<String>,
-        out: Option<String>,
-        eco: Option<String>,
-    },
-    Test {
-        paths: Vec<String>,
-        filter: Option<String>,
-        seed: u64,
-        replay: Option<String>,
-        fail_fast: bool,
-    },
-    Prove {
-        path: Option<String>,
-        export_lean: Option<String>,
-        strict_assumptions: bool,
-    },
-    Verify {
-        path: Option<String>,
-        fea: bool,
-        steps: usize,
-        clearance_mm: f64,
-        max_bodies: Option<usize>,
-    },
-    Lint {
-        paths: Vec<String>,
-        strict_release: bool,
-        ratchet: Option<String>,
-    },
+    Test(TestArgs),
     Fmt {
         paths: Vec<String>,
         check: bool,
@@ -86,7 +56,6 @@ pub enum Command {
         paths: Vec<String>,
         deps: bool,
         ports: bool,
-        assumptions: bool,
         outline: bool,
         docs: bool,
     },
@@ -99,54 +68,30 @@ pub enum Command {
         callers: bool,
         docs: bool,
     },
+    Unfold {
+        file: String,
+        out: Option<String>,
+        since: Option<String>,
+    },
     Import {
         file: String,
         out: Option<String>,
         dry_run: bool,
         report: bool,
     },
-    Export {
-        file: String,
-        in_place: bool,
-        format: Option<String>,
-        out: Option<String>,
-        focus: Option<String>,
-        focus_width: u32,
-        drawing_backend: Option<String>,
-    },
-    Rewrite {
-        file: String,
-        pass: String,
-        body: Option<String>,
-        code: Option<String>,
-        edition: Option<String>,
-        binding: Option<String>,
-        origin: Option<String>,
-        from: Option<String>,
-        to: Option<String>,
-        apply: bool,
-        dry_run: bool,
-    },
     Pkg {
         action: String,
         target: Option<String>,
         path: Option<String>,
     },
-    Playground {
+    Run {
         file: Option<String>,
         port: u16,
         knobs: Option<String>,
     },
-    Cache {
-        action: String,
-        max_gb: Option<f64>,
-        dry_run: bool,
-    },
     Lsp,
     Mcp,
     Guide { topic: Option<String> },
-    Skill { page: Option<String> },
-    Gate { file: String, stage: String },
 }
 
 #[derive(Clone, Debug)]
@@ -200,31 +145,23 @@ fn try_global(
 fn verb_flag_takes_value(verb: &str, arg: &str) -> bool {
     match verb {
         "new" => arg == "--name",
-        "check" | "c" => arg == "--explain",
+        "check" | "c" => matches!(
+            arg,
+            "--explain" | "--ratchet" | "--body" | "--code" | "--edition"
+        ),
         "build" | "b" => matches!(
             arg,
             "--emit" | "-o" | "--out-dir" | "--profile" | "--focus" | "--focus-width"
-                | "--drawing-backend" | "--cad-engine"
+                | "--drawing-backend" | "--into"
         ),
-        "link" => matches!(arg, "-o" | "--out" | "--eco"),
-        "test" | "t" => matches!(arg, "--seed" | "--replay" | "--filter"),
-        "prove" => arg == "--export-lean",
-        "verify" => matches!(arg, "--steps" | "--clearance-mm" | "--max-bodies"),
-        "gate" => arg == "--stage",
-        "lint" => arg == "--ratchet",
+        "test" | "t" => matches!(
+            arg,
+            "--seed" | "--replay" | "--filter" | "--export-lean" | "--clearance-mm"
+                | "--max-bodies"
+        ),
         "import" => matches!(arg, "-o" | "--out"),
-        "export" => matches!(
-            arg,
-            "--format" | "--to" | "-o" | "--out" | "--focus" | "--focus-width"
-                | "--drawing-backend" | "--cad-engine"
-        ),
-        "rewrite" => matches!(
-            arg,
-            "--pass" | "--body" | "--code" | "--edition" | "--binding" | "--origin" | "--from" | "--to"
-        ),
         "pkg" => arg == "--path",
-        "playground" => matches!(arg, "--port" | "--knobs"),
-        "cache" => arg == "--max-gb",
+        "run" => matches!(arg, "--port" | "--knobs"),
         _ => false,
     }
 }
@@ -241,15 +178,11 @@ pub(crate) fn wants_json_error(args: &[String]) -> bool {
         if arg == "--" {
             break;
         }
-        if let Some(v) = verb {
-            if verb_flag_takes_value(v, arg) {
-                i = i.saturating_add(2);
-                continue;
-            }
-            if v == "export" && arg.starts_with("--format=") {
-                i = i.saturating_add(1);
-                continue;
-            }
+        if let Some(v) = verb
+            && verb_flag_takes_value(v, arg)
+        {
+            i = i.saturating_add(2);
+            continue;
         }
         if arg == "--json" || arg == "--format=json" {
             json = true;
@@ -312,19 +245,6 @@ pub fn parse_cli(args: &[String]) -> Result<ParsedCli, DriveError> {
             if arg == "-V" || arg == "--version" {
                 return Ok(ParsedCli { global: g, command: Command::Version });
             }
-            if arg == "--skill" {
-                verb = Some("skill".to_owned());
-                i = i.saturating_add(1);
-                continue;
-            }
-            if let Some(p) = arg.strip_prefix("--skill=") {
-                verb = Some("skill".to_owned());
-                if !p.is_empty() {
-                    rest.push(p.to_owned());
-                }
-                i = i.saturating_add(1);
-                continue;
-            }
             if try_global(arg, args, &mut i, &mut g)? {
                 i = i.saturating_add(1);
                 continue;
@@ -341,8 +261,6 @@ pub fn parse_cli(args: &[String]) -> Result<ParsedCli, DriveError> {
             if let Some(val) = args.get(i) {
                 rest.push(val.clone());
             }
-        } else if verb.as_deref() == Some("export") && arg.starts_with("--format=") {
-            rest.push(arg.clone());
         } else if arg == "-h" || arg == "--help" {
             return Ok(ParsedCli {
                 global: g,

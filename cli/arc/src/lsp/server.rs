@@ -1,20 +1,22 @@
 use std::io::{BufRead, Write};
+use std::path::PathBuf;
 
 use arc_sys::io::{Diagnostic, Severity};
 
-use crate::lsp::complete::{CompletionItem, complete_at_doc};
+use crate::lsp::complete::{CompletionItem, complete};
+use crate::lsp::desk::{path_of, uri_of};
 use crate::lsp::doc::{DocStore, OpenDoc};
 use crate::lsp::error::{FrameError, LspError};
 use crate::lsp::framing::{read_frame, write_frame};
-use crate::lsp::hover::{HoverInfo, hover_at_doc};
+use crate::lsp::hover::{HoverInfo, hover};
 use crate::lsp::json::{JsonValue, obj, parse_json};
-use crate::lsp::semantic_help::{DefinitionLocation, definition_at_doc};
 use crate::lsp::symbols::SymbolEntry;
 use crate::lsp::text::{LineIndex, Position, SymbolSpan};
+use crate::lsp::uses::{Use, definition};
 
 const PROTOCOL_VERSION: &str = "0.1.0";
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct LspServer {
     docs: DocStore,
     initialized: bool,
@@ -24,8 +26,15 @@ pub struct LspServer {
 }
 
 impl LspServer {
-    pub fn new() -> Self {
-        Self::default()
+    #[must_use]
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self {
+            docs: DocStore::new(root),
+            initialized: false,
+            shutdown_requested: false,
+            exit_received: false,
+            pending_notifications: Vec::new(),
+        }
     }
 
     pub fn docs(&self) -> &DocStore {
@@ -44,20 +53,24 @@ impl LspServer {
         self.shutdown_requested
     }
 
-    pub fn hover_at(&self, uri: &str, line: u32, col: u32) -> Result<Option<HoverInfo>, LspError> {
-        Ok(hover_at_doc(self.open_doc(uri)?, line, col))
+    fn hover_at(&self, uri: &str, at: Position) -> Result<Option<JsonValue>, LspError> {
+        let doc = self.open_doc(uri)?;
+        let found = hover(&self.docs.desk(doc), doc, doc.line_index.offset_at_clamped(at.line, at.col));
+        Ok(found.map(|info| hover_to_json(&info, SymbolSpan::from_syntax(info.span, &doc.line_index))))
     }
 
-    pub fn complete_at(&self, uri: &str, line: u32, col: u32) -> Result<Vec<CompletionItem>, LspError> {
-        Ok(complete_at_doc(self.open_doc(uri)?, line, col))
+    fn complete_at(&self, uri: &str, at: Position) -> Result<Vec<CompletionItem>, LspError> {
+        let doc = self.open_doc(uri)?;
+        Ok(complete(&self.docs.desk(doc), doc, doc.line_index.offset_at_clamped(at.line, at.col)))
     }
 
-    pub fn definition_at(&self, uri: &str, line: u32, col: u32) -> Result<Option<DefinitionLocation>, LspError> {
-        Ok(definition_at_doc(&self.docs, self.open_doc(uri)?, line, col))
+    fn definition_at(&self, uri: &str, at: Position) -> Result<Option<Use>, LspError> {
+        let doc = self.open_doc(uri)?;
+        Ok(definition(&self.docs.desk(doc), doc, doc.line_index.offset_at_clamped(at.line, at.col)))
     }
 
-    fn open_doc(&self, uri: &str) -> Result<&crate::lsp::doc::OpenDoc, LspError> {
-        self.docs.get(uri).ok_or_else(|| LspError::DocumentNotOpen { uri: uri.to_owned() })
+    pub(super) fn open_doc(&self, uri: &str) -> Result<&crate::lsp::doc::OpenDoc, LspError> {
+        self.docs.known(uri)
     }
 
     pub fn format_document(&self, uri: &str) -> Result<String, LspError> {
@@ -107,6 +120,9 @@ impl LspServer {
         match (method, id) {
             ("initialize", Some(req_id)) => {
                 self.initialized = true;
+                if let Some(root) = root_of(params) {
+                    self.docs.set_root(root);
+                }
                 Some(ok_response(req_id, initialize_result()))
             }
             ("initialized", None) => {
@@ -125,6 +141,11 @@ impl LspServer {
                 self.handle_did_close(params);
                 None
             }
+            ("textDocument/didSave", None) => {
+                let uris: Vec<String> = self.docs.uris().map(str::to_owned).collect();
+                uris.iter().for_each(|uri| self.publish(uri));
+                None
+            }
             ("textDocument/documentSymbol", Some(req_id)) => {
                 Some(self.handle_document_symbol(req_id, params))
             }
@@ -135,6 +156,8 @@ impl LspServer {
             ("textDocument/completion", Some(req_id)) => {
                 Some(self.handle_completion(req_id, params))
             }
+            ("textDocument/references", Some(req_id)) => Some(self.handle_references(req_id, params)),
+            ("textDocument/rename", Some(req_id)) => Some(self.handle_rename(req_id, params)),
             ("textDocument/formatting", Some(req_id)) => {
                 Some(self.handle_formatting(req_id, params))
             }
@@ -183,11 +206,14 @@ impl LspServer {
         };
         let version = td.get_i64("version").unwrap_or(0);
         let text = td.get_str("text").unwrap_or("");
-        let _ = self.docs.open(uri, version, text);
+        self.docs.open(uri, version, text);
+        self.publish(uri);
+    }
+
+    fn publish(&mut self, uri: &str) {
         if let Ok(diags) = self.docs.diagnostics(uri) {
-            let doc = self.docs.get(uri);
-            self.pending_notifications
-                .push(publish_diagnostics_json(uri, &diags, doc));
+            let note = publish_diagnostics_json(uri, &diags, self.docs.get(uri));
+            self.pending_notifications.push(note);
         }
     }
 
@@ -211,12 +237,8 @@ impl LspServer {
         let Some(next_text) = apply_content_changes(&initial, changes) else {
             return;
         };
-        if self.docs.change(uri, version, next_text).is_ok()
-            && let Ok(diags) = self.docs.diagnostics(uri)
-        {
-            let doc = self.docs.get(uri);
-            self.pending_notifications
-                .push(publish_diagnostics_json(uri, &diags, doc));
+        if self.docs.change(uri, version, next_text).is_ok() {
+            self.publish(uri);
         }
     }
 
@@ -240,9 +262,10 @@ impl LspServer {
         else {
             return error_response(req_id, -32602, "missing textDocument.uri");
         };
-        match self.docs.symbols(uri) {
-            Ok(index) => {
-                let syms = index
+        match self.open_doc(uri) {
+            Ok(doc) => {
+                let syms = doc
+                    .symbols
                     .top_level()
                     .iter()
                     .map(symbol_to_json)
@@ -257,8 +280,8 @@ impl LspServer {
         let Some((uri, pos)) = extract_text_position(params) else {
             return error_response(req_id, -32602, "missing textDocument.uri or position");
         };
-        match self.hover_at(uri, pos.line, pos.col) {
-            Ok(Some(info)) => ok_response(req_id, hover_to_json(&info)),
+        match self.hover_at(uri, pos) {
+            Ok(Some(info)) => ok_response(req_id, info),
             Ok(None) => ok_response(req_id, JsonValue::Null),
             Err(err) => error_response(req_id, -32001, &err.to_string()),
         }
@@ -268,8 +291,8 @@ impl LspServer {
         let Some((uri, pos)) = extract_text_position(params) else {
             return error_response(req_id, -32602, "missing textDocument.uri or position");
         };
-        match self.definition_at(uri, pos.line, pos.col) {
-            Ok(Some(loc)) => ok_response(req_id, obj(vec![("uri", JsonValue::Str(loc.uri)), ("range", span_to_json(loc.span))])),
+        match self.definition_at(uri, pos) {
+            Ok(Some(loc)) => ok_response(req_id, obj(vec![("uri", JsonValue::Str(uri_of(&loc.file))), ("range", span_to_json(loc.span))])),
             Ok(None) => ok_response(req_id, JsonValue::Null),
             Err(err) => error_response(req_id, -32001, &err.to_string()),
         }
@@ -279,7 +302,7 @@ impl LspServer {
         let Some((uri, pos)) = extract_text_position(params) else {
             return error_response(req_id, -32602, "missing textDocument.uri or position");
         };
-        match self.complete_at(uri, pos.line, pos.col) {
+        match self.complete_at(uri, pos) {
             Ok(items) => {
                 let list = items
                     .iter()
@@ -331,24 +354,39 @@ impl LspServer {
     }
 }
 
+fn root_of(params: Option<&JsonValue>) -> Option<PathBuf> {
+    let params = params?;
+    let folders = params.get("workspaceFolders").and_then(JsonValue::as_array);
+    let folder = folders.and_then(|all| all.first()).and_then(|one| one.get_str("uri"));
+    path_of(folder.or_else(|| params.get_str("rootUri"))?)
+}
+
 fn initialize_result() -> JsonValue {
     let caps = obj(vec![
-        ("textDocumentSync", JsonValue::Int(1)),
+        (
+            "textDocumentSync",
+            obj(vec![
+                ("openClose", JsonValue::Bool(true)),
+                ("change", JsonValue::Int(1)),
+                ("save", JsonValue::Bool(true)),
+            ]),
+        ),
         ("documentSymbolProvider", JsonValue::Bool(true)),
         ("hoverProvider", JsonValue::Bool(true)),
         ("definitionProvider", JsonValue::Bool(true)),
+        ("referencesProvider", JsonValue::Bool(true)),
         (
             "completionProvider",
             obj(vec![(
                 "triggerCharacters",
                 JsonValue::Array(vec![
                     JsonValue::Str(".".to_owned()),
-                    JsonValue::Str(":".to_owned()),
-                    JsonValue::Str("/".to_owned()),
+                    JsonValue::Str("(".to_owned()),
                 ]),
             )]),
         ),
         ("documentFormattingProvider", JsonValue::Bool(true)),
+        ("renameProvider", JsonValue::Bool(true)),
     ]);
     let info = obj(vec![
         ("name", JsonValue::Str("arc-lsp".to_owned())),
@@ -382,7 +420,7 @@ fn extract_lsp_pos(val: &JsonValue) -> Option<Position> {
     Some(Position::from_lsp(line, character))
 }
 
-fn extract_text_position(params: Option<&JsonValue>) -> Option<(&str, Position)> {
+pub(super) fn extract_text_position(params: Option<&JsonValue>) -> Option<(&str, Position)> {
     let p = params?;
     let uri = p.get("textDocument")?.get_str("uri")?;
     let pos = extract_lsp_pos(p.get("position")?)?;
@@ -397,14 +435,14 @@ fn pos_to_json(pos: Position) -> JsonValue {
     ])
 }
 
-fn range_to_json(start: Position, end: Position) -> JsonValue {
+pub(super) fn range_to_json(start: Position, end: Position) -> JsonValue {
     obj(vec![
         ("start", pos_to_json(start)),
         ("end", pos_to_json(end)),
     ])
 }
 
-fn span_to_json(span: SymbolSpan) -> JsonValue {
+pub(super) fn span_to_json(span: SymbolSpan) -> JsonValue {
     range_to_json(
         Position::new(span.line, span.col),
         Position::new(span.end_line, span.end_col),
@@ -424,7 +462,7 @@ fn symbol_to_json(entry: &SymbolEntry) -> JsonValue {
     ])
 }
 
-fn hover_to_json(info: &HoverInfo) -> JsonValue {
+fn hover_to_json(info: &HoverInfo, span: SymbolSpan) -> JsonValue {
     obj(vec![
         (
             "contents",
@@ -433,7 +471,7 @@ fn hover_to_json(info: &HoverInfo) -> JsonValue {
                 ("value", JsonValue::Str(info.markdown.clone())),
             ]),
         ),
-        ("range", span_to_json(info.span)),
+        ("range", span_to_json(span)),
     ])
 }
 
@@ -468,7 +506,7 @@ fn publish_diagnostics_json(uri: &str, diags: &[Diagnostic], doc: Option<&OpenDo
                 ("range", range),
                 ("severity", JsonValue::Int(sev)),
                 ("code", JsonValue::Str(d.code.clone())),
-                ("source", JsonValue::Str("arc-lsp".to_owned())),
+                ("source", JsonValue::Str("arc".to_owned())),
                 ("message", JsonValue::Str(d.message.clone())),
             ])
         })
@@ -490,7 +528,7 @@ fn publish_diagnostics_json(uri: &str, diags: &[Diagnostic], doc: Option<&OpenDo
     .to_json_string()
 }
 
-fn ok_response(id: JsonValue, result: JsonValue) -> String {
+pub(super) fn ok_response(id: JsonValue, result: JsonValue) -> String {
     obj(vec![
         ("jsonrpc", JsonValue::Str("2.0".to_owned())),
         ("id", id),
@@ -499,7 +537,7 @@ fn ok_response(id: JsonValue, result: JsonValue) -> String {
     .to_json_string()
 }
 
-fn error_response(id: JsonValue, code: i64, message: &str) -> String {
+pub(super) fn error_response(id: JsonValue, code: i64, message: &str) -> String {
     obj(vec![
         ("jsonrpc", JsonValue::Str("2.0".to_owned())),
         ("id", id),

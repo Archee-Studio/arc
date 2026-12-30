@@ -1,0 +1,107 @@
+use std.mcad.shape.{block, cylinder, tube, revolve}
+
+use std.mcad.fasteners.pin.{taper_pin, taper_pin_hole}
+
+part Cube(size: Length) {
+    body = block(length: size, width: size, height: size)
+}
+
+part Stack(sink: Length = 0 mm) {
+    foot = Cube(size: 20 mm)
+    top = Cube(size: 20 mm)
+    join top on foot.body.top {
+        centred = true
+        lift = -sink
+    }
+}
+
+part Collar(d: Length, bore: Length, length: Length) {
+    body = tube(d: d, bore: bore, length: length)
+}
+
+part Clip(d: Length = 23 mm) {
+    left = cylinder(d: 20 mm, length: 50 mm)
+    neck = cylinder(d: 18.8 mm, length: 1.4 mm)
+    right = cylinder(d: 20 mm, length: 50 mm)
+    join neck on left.end
+    join right on neck.end
+    clip = Collar(d: d, bore: 19 mm, length: 1.2 mm)
+    join clip on left.end {
+        lift = 0.1 mm
+    }
+}
+
+part Half() {
+    body = revolve(outline: [[0 mm, 6 mm], [0 mm, 15 mm], [10 mm, 15 mm], [10 mm, 6 mm]], sweep: 180 deg)
+}
+
+part Spool() {
+    left = cylinder(d: 29 mm, length: 10 mm)
+    neck = cylinder(d: 12 mm, length: 10 mm)
+    right = cylinder(d: 29 mm, length: 10 mm)
+    join neck on left.end
+    join right on neck.end
+}
+
+part Bobbin() {
+    spool = Spool()
+    upper = Half()
+    lower = Half()
+    join upper on spool.left.end
+    join lower on spool.left.end {
+        angle = 180 deg
+    }
+}
+
+part Captured() {
+    body = cylinder(d: 40 mm, length: 70 mm)
+    left = cut(cylinder(d: 30 mm, length: 30 mm))
+    right = cut(cylinder(d: 30 mm, length: 30 mm))
+    join left in body.start
+    join right in body.end
+    near = Bobbin()
+    far = Bobbin()
+    join near in body.start
+    join far in body.end
+}
+
+part Corner(door: Length = 20 mm) {
+    house = block(length: 80 mm, width: 40 mm, height: 40 mm)
+    room = cut(block(length: 60 mm, width: 20 mm, height: 20 mm))
+    join room in house.top {
+        left = 10 mm
+        front = 10 mm
+        lift = -10 mm
+    }
+    way = cut(block(length: door, width: 20 mm, height: 20 mm))
+    join way in house.top {
+        left = 50 mm
+        front = 10 mm
+    }
+    slug = Cube(size: 18 mm)
+    join slug in house.top {
+        left = 11 mm
+        front = 11 mm
+        lift = -11 mm
+    }
+}
+
+part Pinned(tapered: Bool = true) {
+    plate = block(length: 40 mm, width: 40 mm, height: 30 mm)
+    if tapered {
+        fit = taper_pin_hole(d: 8 mm, length: 40 mm, depth: 30 mm, sunk: 2 mm)
+        join fit in plate.top {
+            centred = true
+        }
+    } else {
+        round = cut(cylinder(d: 8 mm, length: 30 mm))
+        join round in plate.top {
+            centred = true
+        }
+    }
+    pin = taper_pin(d: 8 mm, length: 40 mm)
+    join pin in plate.top {
+        centred = true
+        lift = 2 mm
+    }
+}

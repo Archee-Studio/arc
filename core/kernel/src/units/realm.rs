@@ -170,38 +170,6 @@ impl DimBridge {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct BridgeWitness {
-    pub bridge: DimBridge,
-    pub residual: f64,
-    pub tolerance: f64,
-    pub passed: bool,
-    pub note: String,
-}
-
-impl BridgeWitness {
-    #[must_use]
-    pub fn check(
-        bridge: DimBridge,
-        residual: f64,
-        tolerance: f64,
-        note: impl Into<String>,
-    ) -> Self {
-        let passed = residual.is_finite()
-            && tolerance.is_finite()
-            && residual >= 0.0
-            && tolerance > 0.0
-            && residual <= tolerance;
-        Self {
-            bridge,
-            residual,
-            tolerance,
-            passed,
-            note: note.into(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkloadProfile {
     pub primary_dim: WorkloadDim,
@@ -255,7 +223,7 @@ impl WorkloadProfile {
 #[cfg(test)]
 mod tests {
     use super::{
-        BridgeDirection, BridgeFidelity, BridgeWitness, DimBridge, WorkloadDim, WorkloadProfile,
+        BridgeDirection, BridgeFidelity, DimBridge, WorkloadDim, WorkloadProfile,
     };
 
     #[test]
@@ -345,40 +313,5 @@ mod tests {
         assert_eq!(bridge.fidelity, BridgeFidelity::Enriched);
         assert!(BridgeFidelity::Exact.is_lossless());
         assert_eq!(BridgeFidelity::Exact.as_str(), "Exact");
-    }
-
-    #[test]
-    fn bridge_witness_check_bounds() {
-        let bridge = DimBridge::lift(
-            WorkloadDim::Dim2,
-            WorkloadDim::Dim3,
-            "revolve_impeller",
-            "azimuthal_sweep",
-        );
-
-        let ok = BridgeWitness::check(bridge, 0.001, 0.01, "within tolerance");
-        assert!(ok.passed);
-        assert_eq!(ok.note, "within tolerance");
-
-        let exact_bound = BridgeWitness::check(bridge, 0.01, 0.01, "at tolerance");
-        assert!(exact_bound.passed);
-
-        let nan_res = BridgeWitness::check(bridge, f64::NAN, 0.01, "nan residual");
-        assert!(!nan_res.passed);
-
-        let nan_tol = BridgeWitness::check(bridge, 0.001, f64::NAN, "nan tolerance");
-        assert!(!nan_tol.passed);
-
-        let over = BridgeWitness::check(bridge, 0.02, 0.01, "over tolerance");
-        assert!(!over.passed);
-
-        let neg = BridgeWitness::check(bridge, -0.001, 0.01, "negative residual");
-        assert!(!neg.passed);
-
-        let zero_tol = BridgeWitness::check(bridge, 0.0, 0.0, "zero tolerance");
-        assert!(!zero_tol.passed);
-
-        let inf_res = BridgeWitness::check(bridge, f64::INFINITY, 0.01, "infinite residual");
-        assert!(!inf_res.passed);
     }
 }

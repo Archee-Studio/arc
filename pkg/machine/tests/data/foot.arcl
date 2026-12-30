@@ -1,0 +1,11 @@
+use std.mcad.shape.{block, extrude}
+
+pub part Foot() {
+    name = "Foot"
+    plate = extrude(view: "top", length: 30 mm, end_round: 5 mm, outline: [[0 mm, 0 mm, 12 mm], [260 mm, 0 mm, 12 mm], [260 mm, 160 mm, 12 mm], [0 mm, 160 mm, 12 mm]])
+    wall = block(length: 260 mm, width: 80 mm, height: 100 mm)
+    join wall on plate.top {
+        centred = true
+        round = 10 mm
+    }
+}

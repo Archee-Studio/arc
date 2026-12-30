@@ -1,0 +1,14 @@
+use std.mcad.shape.{block, cylinder}
+
+pub part Bracket(dowels: Bool = true) {
+    base = block(length: 80 mm, width: 50 mm, height: 12 mm)
+    if dowels {
+        dowel = cylinder(d: 8 mm, length: 20 mm)
+        join dowel on base.top { left = [15 mm, 65 mm], centred = true }
+    } else {
+        lip = block(length: 80 mm, width: 6 mm, height: 10 mm)
+        join lip on base.top { left = 0 mm, front = 0 mm }
+    }
+    knob = cylinder(d: 6 mm, length: 4 mm)
+    join knob on dowel.end
+}

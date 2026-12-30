@@ -1,0 +1,14 @@
+use shaft.{Shaft}
+
+use std.mcad.shape.{tube}
+
+/// A hub for the nose of the output shaft.
+pub part Hub(bore: Length = 40 mm) {
+    sleeve = tube(d: 70 mm, bore: bore, length: 50 mm)
+}
+
+test "the hub fits the shaft" {
+    let shaft = Shaft()
+    let hub = Hub()
+    require hub.bore == shaft.hub_seat
+}

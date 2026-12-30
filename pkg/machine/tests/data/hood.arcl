@@ -1,0 +1,21 @@
+use std.paper.sheet.{Cad}
+use std.mcad.shape.{Arc, block, extrude}
+
+pub part Hood() {
+    name = "Hood"
+    cad = Cad { kind: "cast" }
+    lid = extrude(view: "front", length: 120 mm, start_round: 6 mm, end_round: 6 mm, outline: [[0 mm, 0 mm], [300 mm, 0 mm], Arc { at: [180 mm, 0 mm], r: 120 mm }, [180 mm, 120 mm], [120 mm, 120 mm], Arc { at: [120 mm, 0 mm], r: 120 mm }])
+    plate = extrude(view: "front", length: 20 mm, outline: [[0 mm, 0 mm], [300 mm, 0 mm], [300 mm, 120 mm, 20 mm], [0 mm, 120 mm, 20 mm]])
+    rim = block(length: 360 mm, width: 180 mm, height: 15 mm)
+    join plate on lid {
+        left = 0 mm
+        centred = true
+        bottom = 0 mm
+        round = 6 mm
+    }
+    join rim on lid {
+        left = -30 mm
+        centred = true
+        bottom = 0 mm
+    }
+}

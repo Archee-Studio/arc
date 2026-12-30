@@ -84,30 +84,24 @@ fn hex_and_framed_hasher_round_trip() {
     assert!(hex_decode("zzzz").is_err());
 
     let mut h1 = FramedHasher::new();
-    h1.update_str("arc.test.0.1.0");
-    h1.update_bytes(b"ab");
-    h1.update_bytes(b"c");
+    h1.update_raw(b"arc.test.0.1.0");
     h1.update_u64(9);
     h1.update_f64(-0.0);
     let d1 = h1.finalize_bytes();
 
     let mut h2 = FramedHasher::new();
-    h2.update_str("arc.test.0.1.0");
-    h2.update_bytes(b"ab");
-    h2.update_bytes(b"c");
+    h2.update_raw(b"arc.test.0.1.0");
     h2.update_u64(9);
     h2.update_f64(0.0);
-    let hex2 = h2.finalize_hex();
+    assert_eq!(h2.finalize_bytes(), d1);
 
-    assert_eq!(hex_encode(&d1), hex2);
-    assert_eq!(hex_decode_32(&hex2), Ok(d1));
+    let hex = hex_encode(&d1);
+    assert_eq!(hex_decode_32(&hex), Ok(d1));
     assert!(hex_decode_32(&encoded).is_err());
 
     let mut h3 = FramedHasher::new();
-    h3.update_str("arc.test.0.1.0");
-    h3.update_bytes(b"a");
-    h3.update_bytes(b"bc");
-    h3.update_u64(9);
+    h3.update_raw(b"arc.test.0.1.0");
+    h3.update_u64(8);
     h3.update_f64(0.0);
     assert_ne!(d1, h3.finalize_bytes());
 }

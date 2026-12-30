@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use calc.duty.{Duty}
 
 use choices.{GearChoices, LossChoices}
@@ -16,7 +14,7 @@ pub part Drive(duty: Duty, gears: GearChoices, losses: LossChoices) {
     worm_torque = worm_power / worm_speed
     middle_torque = middle_power / wheel_speed
     output_torque = output_power / duty.speed
-    invariant helical_ratio >= 1, "the belt and the worm already slow the shaft below its duty speed; lower belt_ratio or worm_ratio"
+    require helical_ratio >= 1, "the belt and the worm already slow the shaft below its duty speed; lower belt_ratio or worm_ratio"
 }
 
 pub part WormPair(gears: GearChoices) {
@@ -38,8 +36,8 @@ pub part WormPair(gears: GearChoices) {
     wheel_root_d = m * (teeth - 2.4)
     wheel_outside_d = wheel_throat_d + 6 * m / (starts + 2)
     wheel_width = worm_tip_d * (if few { 0.75 } else { 0.67 })
-    invariant abs(gears.worm_ratio * gears.worm_starts - teeth) < 0.001, "worm_ratio times worm_starts must be a whole number of wheel teeth"
-    invariant teeth >= 28, "a worm wheel under 28 teeth is undercut; raise worm_starts"
+    require abs(gears.worm_ratio * gears.worm_starts - teeth) < 0.001, "worm_ratio times worm_starts must be a whole number of wheel teeth"
+    require teeth >= 28, "a worm wheel under 28 teeth is undercut; raise worm_starts"
 }
 
 pub part ToothPair(ratio: Ratio, gears: GearChoices) {
@@ -65,9 +63,9 @@ pub part ToothPair(ratio: Ratio, gears: GearChoices) {
     pinion_width = gears.width + 5 mm
     let miss = abs(stretch * (pinion_teeth + gear_teeth) / 2 - a)
     let allowed = if a <= 125 mm { 0.032 mm } else { if a <= 280 mm { 0.04 mm } else { if a <= 560 mm { 0.055 mm } else { 0.07 mm } } }
-    invariant fill <= 1, "these teeth do not fit in the centre distance; take fewer teeth or a smaller module"
-    invariant helix >= 8 deg && helix <= 20 deg, "the helix leaves 8 to 20 deg; change the teeth, the module or the centre distance"
-    invariant miss <= allowed, "teeth, module and helix do not add up to the centre distance"
-    invariant abs(gives / ratio - 1) <= 0.04, "the teeth miss the wanted ratio by more than 4 percent"
-    invariant min(pinion_teeth, gear_teeth) >= 17 * cos(helix) ^ 3, "the smaller gear is undercut; give it more teeth"
+    require fill <= 1, "these teeth do not fit in the centre distance; take fewer teeth or a smaller module"
+    require helix >= 8 deg && helix <= 20 deg, "the helix leaves 8 to 20 deg; change the teeth, the module or the centre distance"
+    require miss <= allowed, "teeth, module and helix do not add up to the centre distance"
+    require abs(gives / ratio - 1) <= 0.04, "the teeth miss the wanted ratio by more than 4 percent"
+    require min(pinion_teeth, gear_teeth) >= 17 * cos(helix) ^ 3, "the smaller gear is undercut; give it more teeth"
 }

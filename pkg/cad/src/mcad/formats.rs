@@ -1,0 +1,209 @@
+use arc_kernel::mesh::TriMesh;
+use arc_machine::Machine;
+use arc_sys::format::{Carries, File, Format, Found, Made, Work, unmarked};
+
+use crate::mcad::error::StepError;
+use crate::mcad::iges::look::look_iges;
+use crate::mcad::mesh_io::obj::encode_obj;
+use crate::mcad::mesh_io::scan::{emit_ply_ascii, lift_ply_ascii, parse_xyz};
+use crate::mcad::mesh_io::solids::{
+    emit_step_solids, encode_glb_solids, encode_stl_solids, joined, NamedSkin,
+};
+use crate::mcad::mesh_io::threemf::parse_3mf_model;
+use crate::mcad::num::parse_finite_f64;
+use crate::mcad::step::lift::{lift_step, look_step};
+
+pub const FORMATS: [Format; 8] = [STEP, STL, OBJ, PLY, GLB, IGES, THREEMF, XYZ];
+
+const STEP: Format = Format {
+    name: "step",
+    endings: &["step", "stp", "p21"],
+    settings: &[],
+    carries: Carries::Solid,
+    without: "materials and tolerances",
+    known: |bytes| text(bytes).is_ok_and(|text| text.trim_start().starts_with("ISO-10303-21;")),
+    write: Some(|work| made(work, "step", |name, parts| Ok(emit_step_solids(name, parts)?))),
+    read: Some(read_step),
+};
+
+const STL: Format = Format {
+    name: "stl",
+    endings: &["stl"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "part names, materials and units",
+    known: unmarked,
+    write: Some(|work| made(work, "stl", |name, parts| Ok(encode_stl_solids(name, parts)?))),
+    read: None,
+};
+
+const OBJ: Format = Format {
+    name: "obj",
+    endings: &["obj"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "part names, materials and units",
+    known: unmarked,
+    write: Some(|work| made(work, "obj", |name, parts| Ok(encode_obj(name, &joined(parts)?)?.into_bytes()))),
+    read: None,
+};
+
+const PLY: Format = Format {
+    name: "ply",
+    endings: &["ply"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "part names, materials and units",
+    known: |bytes| bytes.starts_with(b"ply\n") || bytes.starts_with(b"ply\r\n"),
+    write: Some(|work| made(work, "ply", |_, parts| Ok(emit_ply_ascii(&joined(parts)?)?.into_bytes()))),
+    read: Some(read_ply),
+};
+
+const GLB: Format = Format {
+    name: "glb",
+    endings: &["glb"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "exact curves and tolerances",
+    known: unmarked,
+    write: Some(write_glb),
+    read: None,
+};
+
+const IGES: Format = Format {
+    name: "iges",
+    endings: &["iges", "igs"],
+    settings: &[],
+    carries: Carries::Solid,
+    without: "",
+    known: looks_iges,
+    write: None,
+    read: Some(read_iges),
+};
+
+const THREEMF: Format = Format {
+    name: "3mf",
+    endings: &["3mf"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "",
+    known: |bytes| {
+        text(bytes).is_ok_and(|text| text.contains("<model") && text.contains("3dmanufacturing"))
+    },
+    write: None,
+    read: Some(read_3mf),
+};
+
+const XYZ: Format = Format {
+    name: "xyz",
+    endings: &["xyz"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "",
+    known: looks_xyz,
+    write: None,
+    read: Some(read_xyz),
+};
+
+type Fault = Box<dyn std::error::Error>;
+
+fn text(bytes: &[u8]) -> Result<&str, String> {
+    std::str::from_utf8(bytes).map_err(|err| format!("the file is not plain text: {err}"))
+}
+
+fn made(
+    work: &Work<'_>,
+    ending: &str,
+    write: impl FnOnce(&str, &[NamedSkin]) -> Result<Vec<u8>, Fault>,
+) -> Result<Made, String> {
+    let machine = work.shelf.need::<Machine>()?;
+    let parts = work
+        .shelf
+        .make(|| machine.skins().map_err(|err| err.to_string()))?;
+    let bytes = write(work.name, &parts).map_err(|err| err.to_string())?;
+    Ok(File::new(format!("{}.{ending}", work.name), bytes).into())
+}
+
+fn write_glb(work: &Work<'_>) -> Result<Made, String> {
+    let machine = work.shelf.need::<Machine>()?;
+    let material = |path: &str| machine.design.root.stated(path, "material");
+    made(work, GLB.name, |_, parts| Ok(encode_glb_solids(parts, &material)?))
+}
+
+fn looks_iges(bytes: &[u8]) -> bool {
+    let line = bytes.split(|byte| *byte == b'\n').next().unwrap_or_default();
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    line.len() == 80 && line.is_ascii() && matches!(line.get(72), Some(b'S' | b'G' | b'D' | b'P' | b'T'))
+}
+
+fn looks_xyz(bytes: &[u8]) -> bool {
+    let line = text(bytes).ok().and_then(|text| text.lines().next());
+    let columns: Vec<&str> = line.unwrap_or("").split_whitespace().collect();
+    columns.len() == 3 && columns.iter().all(|column| parse_finite_f64(column, "xyz").is_ok())
+}
+
+fn sized(mesh: &TriMesh) -> String {
+    format!("tris={}, verts={}", mesh.triangle_count(), mesh.vertex_count())
+}
+
+fn read_step(bytes: &[u8]) -> Result<Found, String> {
+    let text = text(bytes)?;
+    let seen = look_step(text).map_err(|err| err.to_string())?;
+    let lifted = match lift_step(text) {
+        Err(StepError::EmptyGeometry) => {
+            let curved = seen.entity_counts.get("ADVANCED_FACE").copied().unwrap_or(0);
+            return Ok(Found {
+                skipped: seen.entity_count,
+                summary: format!("schema={}, no mesh: its {curved} faces have curved or shared edges", seen.schema),
+                lines: seen.solid_names,
+                ..Found::default()
+            });
+        }
+        lifted => lifted.map_err(|err| err.to_string())?,
+    };
+    Ok(Found {
+        count: lifted.report.lifted_entities,
+        skipped: lifted.report.skipped_entities.len(),
+        summary: format!("schema={}, {}", seen.schema, sized(&lifted.mesh)),
+        lines: seen.solid_names,
+    })
+}
+
+fn read_iges(bytes: &[u8]) -> Result<Found, String> {
+    let seen = look_iges(text(bytes)?).map_err(|err| err.to_string())?;
+    Ok(Found {
+        count: seen.directory_entries,
+        summary: format!("directory_entries={}, points={}", seen.directory_entries, seen.point_count),
+        ..Found::default()
+    })
+}
+
+fn read_ply(bytes: &[u8]) -> Result<Found, String> {
+    let seen = lift_ply_ascii(text(bytes)?).map_err(|err| err.to_string())?;
+    Ok(Found {
+        count: seen.vertex_count.saturating_add(seen.face_count),
+        summary: format!("verts={}, faces={}", seen.vertex_count, seen.face_count),
+        ..Found::default()
+    })
+}
+
+fn read_3mf(bytes: &[u8]) -> Result<Found, String> {
+    if bytes.starts_with(b"PK") {
+        return Err("this 3mf is packed; unpack it and give the `3D/3dmodel.model` inside".to_owned());
+    }
+    let seen = parse_3mf_model(text(bytes)?).map_err(|err| err.to_string())?;
+    Ok(Found {
+        count: seen.mesh.triangle_count(),
+        summary: format!("unit={}, {}", seen.unit, sized(&seen.mesh)),
+        ..Found::default()
+    })
+}
+
+fn read_xyz(bytes: &[u8]) -> Result<Found, String> {
+    let (_, seen) = parse_xyz(text(bytes)?, 3.0).map_err(|err| err.to_string())?;
+    Ok(Found {
+        count: seen.point_count,
+        summary: format!("points={}", seen.point_count),
+        ..Found::default()
+    })
+}

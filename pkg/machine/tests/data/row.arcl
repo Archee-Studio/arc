@@ -1,0 +1,8 @@
+use std.mcad.shape.{cylinder}
+
+pub part Row() {
+    end = cylinder(d: 20 mm, length: 30 mm, view: "back")
+    seal = cylinder(d: 26 mm, length: 10 mm)
+    front = cylinder(d: 30 mm, length: 20 mm)
+    join end, seal, front
+}

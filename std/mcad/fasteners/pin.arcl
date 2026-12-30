@@ -1,6 +1,4 @@
-arcl 0.1.0
-
-use std.mcad.shape.{cone}
+use std.mcad.shape.{revolve}
 
 use std.paper.sheet.{Cad}
 
@@ -15,48 +13,63 @@ pub port PinShearJoint {
 
 pub fn taper_pin_ratio() -> Ratio { 0.02 }
 
-pub fn taper_pin_large_dia(d_small: Length, length: Length) -> Length requires d_small > 0 mm && length > 0 mm, "positive taper pin small diameter and length" ensures result > d_small { d_small + taper_pin_ratio() * length }
+pub fn taper_pin_large_dia(d_small: Length, length: Length) -> Length require d_small > 0 mm && length > 0 mm, "positive taper pin small diameter and length" require result > d_small { d_small + taper_pin_ratio() * length }
 
-pub fn taper_pin_mean_dia(d_small: Length, length: Length) -> Length requires d_small > 0 mm && length > 0 mm, "positive taper pin small diameter and length" ensures result > d_small { 0.5 * (d_small + taper_pin_large_dia(d_small, length)) }
+pub fn taper_pin_mean_dia(d_small: Length, length: Length) -> Length require d_small > 0 mm && length > 0 mm, "positive taper pin small diameter and length" require result > d_small { 0.5 * (d_small + taper_pin_large_dia(d_small, length)) }
 
-pub fn pin_double_shear_stress(shear_force: Force, pin_dia: Length) -> Stress requires shear_force >= 0 N && pin_dia > 0 mm, "non-negative shear load and positive pin diameter" ensures result >= 0 MPa { shear_force / (0.5 * pi * pin_dia ^ 2) }
+pub fn pin_double_shear_stress(shear_force: Force, pin_dia: Length) -> Stress require shear_force >= 0 N && pin_dia > 0 mm, "non-negative shear load and positive pin diameter" require result >= 0 MPa { shear_force / (0.5 * pi * pin_dia ^ 2) }
 
-pub fn dowel_pin_chamfer(pin_dia: Length) -> Length requires pin_dia >= 2 mm && pin_dia <= 25 mm, "ISO 8734 dowel pin diameter range" ensures result >= 0.3 mm && result <= 3.0 mm { if pin_dia <= 3 mm { 0.4 mm } else if pin_dia <= 6 mm { 0.8 mm } else if pin_dia <= 10 mm { 1.2 mm } else if pin_dia <= 16 mm { 1.8 mm } else { 2.5 mm } }
+pub fn dowel_pin_chamfer(pin_dia: Length) -> Length require pin_dia >= 2 mm && pin_dia <= 25 mm, "ISO 8734 dowel pin diameter range" require result >= 0.3 mm && result <= 3.0 mm { if pin_dia <= 3 mm { 0.4 mm } else if pin_dia <= 6 mm { 0.8 mm } else if pin_dia <= 10 mm { 1.2 mm } else if pin_dia <= 16 mm { 1.8 mm } else { 2.5 mm } }
 
-pub part TaperPin(d_small: Length = 8 mm per "ISO 2339:1986#4", length: Length = 50 mm per "ISO 2339:1986#4", shear_force: Force = 6 kN given "transverse locating shear load", allow_shear: Stress = 120 MPa per "ISO 2339:1986#4") requires d_small >= 2 mm && length >= 3 * d_small, "ISO 2339 taper pin proportions" {
+pub part TaperPin(d_small: Length = 8 mm per "ISO 2339:1986#4", length: Length = 50 mm per "ISO 2339:1986#4", shear_force: Force = 6 kN, allow_shear: Stress = 120 MPa per "ISO 2339:1986#4") require d_small >= 2 mm && length >= 3 * d_small, "ISO 2339 taper pin proportions" {
     let d_large: Length = taper_pin_large_dia(d_small, length)
     let d_mean: Length = taper_pin_mean_dia(d_small, length)
     let tau: Stress = pin_double_shear_stress(shear_force, d_mean)
     port shear_joint: PinShearJoint(.Bidirectional, shear_force, d_mean, length)
-    invariant d_large > d_mean && d_mean > d_small per "ISO 2339:1986#4", "taper pin diameters strictly ordered"
-    invariant tau <= allow_shear per "ISO 2339:1986#4", "taper pin double-shear stress within allowable"
+    require d_large > d_mean && d_mean > d_small per "ISO 2339:1986#4", "taper pin diameters strictly ordered"
+    require tau <= allow_shear per "ISO 2339:1986#4", "taper pin double-shear stress within allowable"
 }
 
-pub part DowelPin(diameter: Length = 10 mm @ m6 per "ISO 8734:1997#4", length: Length = 40 mm per "ISO 8734:1997#4", shear_force: Force = 14 kN given "dowel locating shear load", allow_shear: Stress = 180 MPa per "ISO 8734:1997#4") requires diameter >= 2 mm && diameter <= 25 mm, "ISO 8734 dowel pin diameter range" requires length >= 2 * diameter, "minimum dowel pin engagement length" {
+pub part DowelPin(diameter: Length = 10 mm @ m6 per "ISO 8734:1997#4", length: Length = 40 mm per "ISO 8734:1997#4", shear_force: Force = 14 kN, allow_shear: Stress = 180 MPa per "ISO 8734:1997#4") require diameter >= 2 mm && diameter <= 25 mm, "ISO 8734 dowel pin diameter range" require length >= 2 * diameter, "minimum dowel pin engagement length" {
     let chamfer: Length = dowel_pin_chamfer(diameter)
     let eff_len: Length = length - 2 * chamfer
     let tau: Stress = pin_double_shear_stress(shear_force, diameter)
     port shear_joint: PinShearJoint(.Bidirectional, shear_force, diameter, length)
-    invariant eff_len >= 1.5 * diameter per "ISO 8734:1997#4", "effective cylindrical bearing length clears end chamfers"
-    invariant tau <= allow_shear per "ISO 8734:1997#4", "hardened dowel pin shear stress within allowable"
+    require eff_len >= 1.5 * diameter per "ISO 8734:1997#4", "effective cylindrical bearing length clears end chamfers"
+    require tau <= allow_shear per "ISO 8734:1997#4", "hardened dowel pin shear stress within allowable"
 }
 
-pub prop taper_pin_1_to_50(d: Length in 3 mm..16 mm, len: Length in 20 mm..100 mm) per "ISO 2339:1986#4" { taper_pin_large_dia(d, len) == d + 0.02 * len }
+test "taper_pin_1_to_50" (d: Length in 3 mm..16 mm, len: Length in 20 mm..100 mm) per "ISO 2339:1986#4" {
+    taper_pin_large_dia(d, len) == d + 0.02 * len
+}
 
 test "ISO 2339 taper pin and ISO 8734 dowel pin" {
     let tp = TaperPin(d_small: 8 mm, length: 50 mm, shear_force: 6 kN, allow_shear: 120 MPa)
     let dp = DowelPin(diameter: 10 mm, length: 40 mm, shear_force: 14 kN, allow_shear: 180 MPa)
-    invariant taper_pin_large_dia(tp.d_small, tp.length) == 9 mm, "8x50 taper pin large end is 9 mm"
-    invariant taper_pin_mean_dia(tp.d_small, tp.length) == 8.5 mm, "8x50 taper pin mean diameter is 8.5 mm"
-    invariant dowel_pin_chamfer(dp.diameter) == 1.2 mm, "10 mm dowel pin chamfer is 1.2 mm"
+    require taper_pin_large_dia(tp.d_small, tp.length) == 9 mm, "8x50 taper pin large end is 9 mm"
+    require taper_pin_mean_dia(tp.d_small, tp.length) == 8.5 mm, "8x50 taper pin mean diameter is 8.5 mm"
+    require dowel_pin_chamfer(dp.diameter) == 1.2 mm, "10 mm dowel pin chamfer is 1.2 mm"
 }
 
 /// A taper pin, 1 in 50; d is the thin end.
-pub part taper_pin(d: Length, length: Length) {
+pub part taper_pin(d: Length, length: Length, metal: Text = "") {
     about = "a taper pin, 1 in 50, ISO 2339; d is the thin end and it starts at the thick end"
     name = "Taper pin ${d / (1 mm)} x ${length / (1 mm)}"
     code = "${d / (1 mm)}x${length / (1 mm)}"
+    standard = "ISO 2339"
+    material = metal
     thick_d = taper_pin_large_dia(d, length) per "ISO 2339:1986#4"
     cad = Cad { whole: true }
-    body = cone(d: thick_d, d_end: d, length: length)
+    let ch = 0.15 * d
+    let thin = d / 2
+    let thick = thick_d / 2
+    body = revolve(outline: [[0 mm, 0 mm], [length, 0 mm], [length, thin - ch], [length - ch, thin + 0.01 * ch], [ch, thick - 0.01 * ch], [0 mm, thick - ch]])
+}
+
+/// The reamed hole of a taper pin; d and length are those of the pin. It starts at the wide end, sunk below the thick end of the pin.
+pub part taper_pin_hole(d: Length, length: Length, depth: Length, sunk: Length = 0 mm) require depth > 0 mm && sunk >= 0 mm && sunk < length, "the hole lies along the pin" {
+    about = "the hole a taper pin fills, 1 in 50; join it in the face where the pin goes in, with sunk as far as the thick end of the pin stands above that face"
+    let wide = (taper_pin_large_dia(d, length) - taper_pin_ratio() * sunk) / 2
+    let narrow = wide - taper_pin_ratio() * depth / 2
+    bore = cut(revolve(outline: [[0 mm, 0 mm], [depth, 0 mm], [depth, narrow], [0 mm, wide]]))
 }

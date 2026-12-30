@@ -1,0 +1,23 @@
+use std.mcad.shape.{block, extrude}
+
+use std.paper.sheet.{Cad}
+
+pub part Main() {
+    name = "Lug"
+    material = "GG20"
+    cad = Cad { sheet: "A3", kind: "cast", views: ["front", "left", "top"] }
+    wall = block(length: 240 mm, width: 20 mm, height: 100 mm)
+    rim = extrude(view: "top", length: 16 mm, end_round: 4 mm, outline: [[0 mm, 0 mm], [240 mm, 0 mm], [240 mm, 60 mm], [0 mm, 60 mm]])
+    lug = extrude(view: "top", length: 40 mm, draft: 5 deg, end_round: 4 mm, outline: [[0 mm, 0 mm, 14 mm], [80 mm, 0 mm, 14 mm], [80 mm, 50 mm], [0 mm, 50 mm]])
+    join rim on wall {
+        left = 0 mm
+        front = -36 mm
+        bottom = 0 mm
+        round = 0 mm
+    }
+    join lug on rim.top {
+        left = 80 mm
+        front = 4 mm
+        round = 4 mm
+    }
+}

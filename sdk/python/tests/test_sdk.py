@@ -18,9 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 ARC_BIN = REPO_ROOT / "target" / "debug" / "arc"
 GEAR = "std/mcad/drives/gear.arcl"
 FLANGE = "std/kits/gearbox/golden_gear.arcl"
-PUMP_SNIPPET = """arcl 0.1.0
-
-pub trait CryoLOX {
+PUMP_SNIPPET = """pub trait CryoLOX {
     temp: Temp
 }
 
@@ -40,22 +38,22 @@ pub port Rotational {
 
 /// First-stage axial inducer for LOX suction feed.
 pub part Inducer(
-    flow: MassFlow = 42 kg/s given "engine cycle deck",
+    flow: MassFlow = 42 kg/s per "engine cycle deck",
     p_in: Pressure = 0.45 MPa per "NASA-STD-5012B:2019#4.2",
     p_out: Pressure = 2.1 MPa per "NASA-STD-5012B:2019#4.2",
-    speed: AngularVelocity = 3351 rad/s given "shaft spec",
+    speed: AngularVelocity = 3351 rad/s per "shaft spec",
 ) needs { CryoLOX } {
     port suction: Duct
     port discharge: Duct
     port drive: Rotational
-    invariant flow > 0 kg/s, "positive flow"
+    require flow > 0 kg/s, "positive flow"
 }
 
 pub part ShaftSealAssembly(
-    delta_p: Pressure = 14 MPa assumed "purge barrier differential",
+    delta_p: Pressure = 14 MPa per "ISO 286-2#Table-1",
 ) needs { CryoLOX } {
     port shaft_port: Rotational
-    invariant delta_p > 0 MPa, "positive delta_p"
+    require delta_p > 0 MPa, "positive delta_p"
 }
 """
 PUMP_REL = f".arc_sdk_pump_{uuid.uuid4().hex}.arcl"
@@ -101,7 +99,6 @@ class TestArcSdk(unittest.TestCase):
         self.assertIsNotNone(by_pkg["gear"].body_id)
 
         bad_source = (
-            "arcl 0.1.0\n\n"
             "pub part BadUnit() {\n"
             "    let length_bad: Length = 10 s\n"
             "}\n"
@@ -123,14 +120,14 @@ class TestArcSdk(unittest.TestCase):
         pump_lint = self.client.lint([PUMP_REL], strict_release=True)
         self.assertFalse(pump_lint.ok)
         self.assertGreater(pump_lint.errors, 0)
-        self.assertTrue(any(f.rule == "ARC-L002" for f in pump_lint.findings))
+        self.assertTrue(any(f.rule == "ARC-L003" for f in pump_lint.findings))
 
-        mapped = self.client.map([PUMP_REL], ports=True, assumptions=True, docs=False)
+        mapped = self.client.map([PUMP_REL], ports=True, docs=False)
         self.assertTrue(mapped.ok)
         self.assertEqual(len(mapped.files), 1)
         entry = mapped.files[0]
         self.assertIn("Inducer.suction:Duct", entry.ports)
-        self.assertIn("ShaftSealAssembly.delta_p", entry.assumptions)
+        self.assertTrue(entry.unsourced)
 
         shown = self.client.show("Inducer", PUMP_REL, sig=True, docs=True, provenance=True)
         self.assertTrue(shown.ok)
@@ -204,12 +201,11 @@ class TestArcSdk(unittest.TestCase):
     def test_sweep_check_five_wall_thickness_points(self) -> None:
         def make_shell(wall_mm: float) -> str:
             return (
-                "arcl 0.1.0\n\n"
-                "pub type ShellWall = Length where self >= 2.0 mm\n\n"
+                "pub type ShellWall = Length require self >= 2.0 mm\n\n"
                 "pub part PressureShell(\n"
-                f"    wall: ShellWall = {wall_mm:.1f} mm given \"parametric sweep\",\n"
+                f"    wall: ShellWall = {wall_mm:.1f} mm per \"parametric sweep\",\n"
                 ") {\n"
-                "    invariant wall >= 2.0 mm\n"
+                "    require wall >= 2.0 mm\n"
                 "}\n"
             )
 

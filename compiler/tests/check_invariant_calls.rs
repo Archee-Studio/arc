@@ -17,17 +17,15 @@ fn check_err(pkg: &str, sources: &[(&str, &str)]) -> CheckError {
 
 #[test]
 fn local_invariant_callable_in_part_test_and_other_invariant() {
-    let src = r#"arcl 0.1.0
-
-pub invariant chatter_slenderness_ok(overhang: Length, dia: Length, max_ld: f64) {
+    let src = r#"pub fn chatter_slenderness_ok(overhang: Length, dia: Length, max_ld: f64) -> Bool {
     overhang / dia <= max_ld
 }
 
-pub invariant nyquist_ok(f_sig: Frequency, f_sample: Frequency) {
+pub fn nyquist_ok(f_sig: Frequency, f_sample: Frequency) -> Bool {
     f_sample >= 2 * f_sig
 }
 
-pub invariant combined_ok(overhang: Length, dia: Length, f_sig: Frequency, f_sample: Frequency) {
+pub fn combined_ok(overhang: Length, dia: Length, f_sig: Frequency, f_sample: Frequency) -> Bool {
     chatter_slenderness_ok(overhang, dia, 4) && nyquist_ok(f_sig, f_sample)
 }
 
@@ -36,45 +34,42 @@ pub part spindle_setup(overhang: Length, dia: Length, f_sig: Frequency, f_sample
     let pred = nyquist_ok
     let pred_ok: Bool = pred(f_sig, f_sample)
     let piped_ok: Bool = f_sig |> nyquist_ok(f_sample)
-    invariant ok && pred_ok && piped_ok
-    invariant chatter_slenderness_ok(30 mm, 10 mm, 4)
-    invariant nyquist_ok(f_sample: 1000 Hz, f_sig: 20 Hz)
-    invariant combined_ok(overhang, dia, f_sig, f_sample)
+    require ok && pred_ok && piped_ok
+    require chatter_slenderness_ok(30 mm, 10 mm, 4)
+    require nyquist_ok(f_sample: 1000 Hz, f_sig: 20 Hz)
+    require combined_ok(overhang, dia, f_sig, f_sample)
 }
 
 test "composable invariant predicates" {
-    invariant chatter_slenderness_ok(30 mm, 10 mm, 4)
-    invariant !chatter_slenderness_ok(50 mm, 10 mm, 4)
-    invariant nyquist_ok(20 Hz, 1000 Hz)
+    require chatter_slenderness_ok(30 mm, 10 mm, 4)
+    require !chatter_slenderness_ok(50 mm, 10 mm, 4)
+    require nyquist_ok(20 Hz, 1000 Hz)
 }
 "#;
     check_ok("inv_local", &[("main.arcl", src)]);
 }
 
 #[test]
-fn imported_invariant_callable_and_aliased_across_modules() {
-    let rules = r#"arcl 0.1.0
-
-pub invariant nyquist_ok(f_sig: Frequency, f_sample: Frequency) {
+fn imported_invariant_callable_across_modules() {
+    let rules = r#"pub fn nyquist_ok(f_sig: Frequency, f_sample: Frequency) -> Bool {
     f_sample >= 2 * f_sig
 }
 
-pub invariant chatter_slenderness_ok(overhang: Length, dia: Length, max_ld: f64 = 4.0) {
+pub fn chatter_slenderness_ok(overhang: Length, dia: Length, max_ld: f64 = 4.0) -> Bool {
     overhang / dia <= max_ld
 }
 "#;
-    let main = r#"arcl 0.1.0
-use rules.{nyquist_ok, chatter_slenderness_ok as slenderness_ok}
+    let main = r#"use rules.{nyquist_ok, chatter_slenderness_ok}
 
 pub part rig() {
-    let s: Bool = slenderness_ok(30 mm, 10 mm)
+    let s: Bool = chatter_slenderness_ok(30 mm, 10 mm)
     let n: Bool = nyquist_ok(20 Hz, 1000 Hz)
-    invariant s && n
+    require s && n
 }
 
 test "imported predicates" {
-    invariant slenderness_ok(30 mm, 10 mm, 4)
-    invariant nyquist_ok(20 Hz, 1000 Hz)
+    require chatter_slenderness_ok(30 mm, 10 mm, 4)
+    require nyquist_ok(20 Hz, 1000 Hz)
 }
 "#;
     check_ok(
@@ -82,11 +77,10 @@ test "imported predicates" {
         &[("rules.arcl", rules), ("main.arcl", main)],
     );
 
-    let bad_alias = r#"arcl 0.1.0
-use rules.{chatter_slenderness_ok as slenderness_ok}
+    let bad_alias = r#"use rules.{chatter_slenderness_ok}
 
 pub part bad_rig() {
-    invariant slenderness_ok(30 Hz, 10 mm, 4)
+    require chatter_slenderness_ok(30 Hz, 10 mm, 4)
 }
 "#;
     assert!(matches!(
@@ -94,52 +88,35 @@ pub part bad_rig() {
             "inv_alias_bad_unit",
             &[("rules.arcl", rules), ("main.arcl", bad_alias)]
         ),
-        CheckError::DimensionMismatch {
-            op: "call",
-            lhs: Dims::LENGTH,
-            rhs: Dims::FREQUENCY,
-            ..
-        }
+        CheckError::Taught { message, .. } if message.contains("is a length, such as `40 mm`; this is a frequency")
     ));
 }
 
 #[test]
 fn rejects_wrong_units_return_type_and_arity_on_invariant_calls() {
-    let header = r#"arcl 0.1.0
-
-pub invariant nyquist_ok(f_sig: Frequency, f_sample: Frequency) {
+    let header = r#"pub fn nyquist_ok(f_sig: Frequency, f_sample: Frequency) -> Bool {
     f_sample >= 2 * f_sig
 }
 "#;
 
     let bad_unit = format!(
-        "{header}\npub part p() {{\n    invariant nyquist_ok(20 mm, 1000 Hz)\n}}\n"
+        "{header}\npub part p() {{\n    require nyquist_ok(20 mm, 1000 Hz)\n}}\n"
     );
     assert!(matches!(
         check_err("inv_bad_unit", &[("main.arcl", &bad_unit)]),
-        CheckError::DimensionMismatch {
-            op: "call",
-            lhs: Dims::FREQUENCY,
-            rhs: Dims::LENGTH,
-            ..
-        }
+        CheckError::Taught { message, .. } if message.contains("`f_sig` of `nyquist_ok` is a frequency, such as `50 Hz`; this is a length")
     ));
 
     let bad_pipe_unit = format!(
-        "{header}\npub part p() {{\n    invariant (20 mm) |> nyquist_ok(1000 Hz)\n}}\n"
+        "{header}\npub part p() {{\n    require (20 mm) |> nyquist_ok(1000 Hz)\n}}\n"
     );
     assert!(matches!(
         check_err("inv_bad_pipe_unit", &[("main.arcl", &bad_pipe_unit)]),
-        CheckError::DimensionMismatch {
-            op: "|>",
-            lhs: Dims::FREQUENCY,
-            rhs: Dims::LENGTH,
-            ..
-        }
+        CheckError::Taught { message, .. } if message.contains("`f_sig` of `nyquist_ok` is a frequency, such as `50 Hz`; this is a length")
     ));
 
     let bad_fn_val_unit = format!(
-        "{header}\npub part p() {{\n    let pred = nyquist_ok\n    invariant pred(20 mm, 1000 Hz)\n}}\n"
+        "{header}\npub part p() {{\n    let pred = nyquist_ok\n    require pred(20 mm, 1000 Hz)\n}}\n"
     );
     assert!(matches!(
         check_err("inv_bad_val_unit", &[("main.arcl", &bad_fn_val_unit)]),
@@ -160,34 +137,34 @@ pub invariant nyquist_ok(f_sig: Frequency, f_sample: Frequency) {
     ));
 
     let too_few = format!(
-        "{header}\npub part p() {{\n    invariant nyquist_ok(20 Hz)\n}}\n"
+        "{header}\npub part p() {{\n    require nyquist_ok(20 Hz)\n}}\n"
     );
     assert!(matches!(
         check_err("inv_too_few", &[("main.arcl", &too_few)]),
-        CheckError::TypeMismatch { .. }
+        CheckError::Taught { message, .. } if message.contains("`nyquist_ok` needs `f_sample`")
     ));
 
     let too_many = format!(
-        "{header}\npub part p() {{\n    invariant nyquist_ok(20 Hz, 1000 Hz, 50 Hz)\n}}\n"
+        "{header}\npub part p() {{\n    require nyquist_ok(20 Hz, 1000 Hz, 50 Hz)\n}}\n"
     );
     assert!(matches!(
         check_err("inv_too_many", &[("main.arcl", &too_many)]),
-        CheckError::TypeMismatch { .. }
+        CheckError::Taught { message, .. } if message.contains("`nyquist_ok` is given 3 inputs")
     ));
 
     let unknown_named = format!(
-        "{header}\npub part p() {{\n    invariant nyquist_ok(freq: 20 Hz, f_sample: 1000 Hz)\n}}\n"
+        "{header}\npub part p() {{\n    require nyquist_ok(freq: 20 Hz, f_sample: 1000 Hz)\n}}\n"
     );
     assert!(matches!(
         check_err("inv_unknown_named", &[("main.arcl", &unknown_named)]),
-        CheckError::TypeMismatch { .. }
+        CheckError::Taught { message, .. } if message.contains("`nyquist_ok` has no `freq`")
     ));
 
     let repeated_named = format!(
-        "{header}\npub part p() {{\n    invariant nyquist_ok(20 Hz, f_sig: 30 Hz)\n}}\n"
+        "{header}\npub part p() {{\n    require nyquist_ok(20 Hz, f_sig: 30 Hz)\n}}\n"
     );
     assert!(matches!(
         check_err("inv_repeated_named", &[("main.arcl", &repeated_named)]),
-        CheckError::TypeMismatch { .. }
+        CheckError::Taught { message, .. } if message.contains("`nyquist_ok` is given `f_sig` twice")
     ));
 }

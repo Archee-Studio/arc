@@ -20,18 +20,10 @@ pub enum PhysicsError {
     NotPositiveDefinite { index: usize },
     #[error("solver did not converge after {iterations} iterations (residual {residual})")]
     DidNotConverge { iterations: usize, residual: f64 },
-    #[error("zero-length element {element}")]
-    ZeroLengthElement { element: usize },
-    #[error("invalid constraint axis {axis}")]
-    InvalidAxis { axis: usize },
     #[error("empty model: {context}")]
     EmptyModel { context: &'static str },
-    #[error("non-conjugate port pair")]
-    NonConjugatePortPair,
     #[error("insufficient free degrees of freedom: requested {requested}, available {available}")]
     InsufficientDofs { requested: usize, available: usize },
-    #[error("nonlinear solve failed: {detail}")]
-    NonlinearSolveFailed { detail: String },
     #[error("mesh error: {detail}")]
     MeshFailure { detail: String },
 }

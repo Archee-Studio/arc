@@ -1,0 +1,22 @@
+use std.mcad.shape.{extrude, block}
+
+use std.paper.sheet.{Cad}
+
+pub part Main() {
+    name = "Hollow"
+    material = "GG20"
+    cad = Cad { sheet: "A3", scale: 1, kind: "cast", dims: false, views: ["section"] }
+    slab = block(length: 200 mm, width: 100 mm, height: 40 mm)
+    under = cut(extrude(view: "front", length: 80 mm, start_round: 5 mm, end_round: 5 mm, outline: [[40 mm, -6 mm], [40 mm, 6 mm], [60 mm, 6 mm, 5.1 mm], [75 mm, 20 mm, 5.1 mm], [206 mm, 22 mm], [206 mm, -6 mm]]))
+    far = cut(extrude(view: "left", length: 202 mm, outline: [[0 mm, -1 mm], [0 mm, 16 mm, 5 mm], [30 mm, 16 mm, 5 mm], [30 mm, -1 mm]]))
+    join under on slab {
+        left = 40 mm
+        front = 10 mm
+        bottom = -6 mm
+    }
+    join far on slab {
+        left = -1 mm
+        front = 60 mm
+        bottom = -1 mm
+    }
+}

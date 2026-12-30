@@ -1,42 +1,68 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use arc_compiler::air::Digest;
+use arc_compiler::emit::{BomLine, Compiled};
 use arc_compiler::emit::dossier_latex::emit_latex_dossier;
 use arc_compiler::emit::dossier_model::{
     CalcChapter, CalcCheck, CalcEquation, CalcTable, CalculationBook, DossierBomRow,
 };
 use arc_compiler::emit::dossier_typst::emit_typst_dossier;
 use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_part, extract_solid_scene};
-use arc_compiler::provenance::parse_norm_ref;
-use arc_compiler::syntax::{File, ItemKind, OriginKind, PartDecl, parse};
+use arc_compiler::provenance::{cites_standard, parse_norm_ref};
+use arc_compiler::syntax::{File as Unit, ItemKind, PartDecl, parse};
 use arc_kernel::units::Dims;
+use arc_machine::{Machine, Value as Stated};
+use arc_sys::format::{Carries, File, Format, Made, Work, Write, unmarked};
 
 use crate::error::DriveError;
 use crate::scene::dossier_meta::{CitationRecord, collect_file_citations, strip_per_wrapper};
 
-pub(crate) fn emit_typst_from_source(
-    pkg: &str,
-    world_digest: Digest,
-    source: &str,
-) -> Result<String, DriveError> {
-    let book = build_calculation_book(pkg, world_digest, source)?;
-    Ok(emit_typst_dossier(&book)?)
+pub(crate) const FORMATS: [Format; 2] = [
+    report("typst", &["typ"], write_typst),
+    report("latex", &["tex"], write_latex),
+];
+
+const fn report(name: &'static str, endings: &'static [&'static str], write: Write) -> Format {
+    Format {
+        name,
+        endings,
+        settings: &[],
+        carries: Carries::Table,
+        without: "shapes",
+        known: unmarked,
+        write: Some(write),
+        read: None,
+    }
 }
 
-pub(crate) fn emit_latex_from_source(
-    pkg: &str,
-    world_digest: Digest,
-    source: &str,
-) -> Result<String, DriveError> {
-    let book = build_calculation_book(pkg, world_digest, source)?;
-    Ok(emit_latex_dossier(&book)?)
+#[derive(Debug)]
+pub(crate) struct Source(pub(crate) String);
+
+fn book(work: &Work<'_>) -> Result<CalculationBook, String> {
+    let compiled = work.shelf.need::<Compiled>()?;
+    let source = work.shelf.need::<Source>()?;
+    let mut book = build_calculation_book(work.name, &compiled, &source.0).map_err(|err| err.to_string())?;
+    if let Some(machine) = work.shelf.find::<Machine>() {
+        book.bom_rows = compiled.parts.iter().map(|line| listed(line, &machine)).collect();
+    }
+    Ok(book)
+}
+
+fn write_typst(work: &Work<'_>) -> Result<Made, String> {
+    let text = emit_typst_dossier(&book(work)?).map_err(|err| err.to_string())?;
+    Ok(File::new(format!("{}.typ", work.name), text).into())
+}
+
+fn write_latex(work: &Work<'_>) -> Result<Made, String> {
+    let text = emit_latex_dossier(&book(work)?).map_err(|err| err.to_string())?;
+    Ok(File::new(format!("{}.tex", work.name), text).into())
 }
 
 fn build_calculation_book(
     pkg: &str,
-    world_digest: Digest,
+    compiled: &Compiled,
     source: &str,
 ) -> Result<CalculationBook, DriveError> {
+    let world_digest = compiled.linked.world_digest;
     let parsed = parse(source);
     if let Some(first) = parsed.errors.first() {
         let (line, col) = first.span.line_col(source);
@@ -59,13 +85,12 @@ fn build_calculation_book(
         .unwrap_or_else(|| pkg.to_owned());
 
     let mut citations = Vec::new();
-    let mut assumptions = Vec::new();
     let mut field_origins: BTreeMap<String, String> = BTreeMap::new();
-    collect_file_citations(file, &mut citations, &mut assumptions, &mut field_origins);
+    collect_file_citations(file, &mut citations, &mut field_origins);
 
     let per_citations: Vec<&CitationRecord> = citations
         .iter()
-        .filter(|c| c.origin_kind == OriginKind::Per)
+        .filter(|c| cites_standard(&c.text))
         .collect();
     let standard_profile = per_citations
         .first()
@@ -134,9 +159,6 @@ fn build_calculation_book(
         "not_checked: nonlinear contact and manufacturing process capability".to_owned(),
         format!("world_digest: {world_digest}"),
     ];
-    for loc in assumptions {
-        scope_disclosures.push(format!("not_checked: unsettled assumption at {loc}"));
-    }
     for rec in &per_citations {
         if parse_norm_ref(&rec.text).is_err() {
             scope_disclosures.push(format!(
@@ -163,7 +185,7 @@ fn build_calculation_book(
     })
 }
 
-fn select_root_part(file: &File, cfg: &EvalConfig) -> Option<EvaluatedPart> {
+fn select_root_part(file: &Unit, cfg: &EvalConfig) -> Option<EvaluatedPart> {
     let mut evaluated = Vec::new();
     let mut child_names = BTreeSet::new();
     for item in &file.items {
@@ -199,7 +221,7 @@ fn mark_children(part: &EvaluatedPart, out: &mut BTreeSet<String>) {
     }
 }
 
-fn first_part_decl(file: &File) -> Option<&PartDecl> {
+fn first_part_decl(file: &Unit) -> Option<&PartDecl> {
     file.items.iter().find_map(|item| match &item.kind {
         ItemKind::Part(p) => Some(p),
         _ => None,
@@ -313,9 +335,26 @@ fn collect_invariants(part: &EvaluatedPart, out: &mut Vec<CalcCheck>) {
     }
 }
 
+fn listed(line: &BomLine, machine: &Machine) -> DossierBomRow {
+    let path = line.bodies.first().map_or("", String::as_str);
+    let root = &machine.design.root;
+    let mass = root.inherited(path, |node| {
+        let own = node.fact("mass").and_then(Stated::number)?;
+        (node.path == path.split('#').next().unwrap_or(path)).then_some(own.base)
+    });
+    DossierBomRow {
+        item_no: u32::try_from(line.number).unwrap_or(u32::MAX),
+        code: path.to_owned(),
+        name: line.name.clone(),
+        qty: u32::try_from(line.qty).unwrap_or(u32::MAX),
+        material: line.material.clone(),
+        mass_kg: mass.filter(|mass| mass.is_finite()).unwrap_or(0.0),
+    }
+}
+
 fn collect_bom_rows(
     root: &EvaluatedPart,
-    file: &File,
+    file: &Unit,
     cfg: &EvalConfig,
     out: &mut Vec<DossierBomRow>,
 ) {

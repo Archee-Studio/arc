@@ -32,10 +32,8 @@ fn assert_qty(val: &Value, expected_base: f64, expected_dims: Dims, eps: f64) {
 
 #[test]
 fn short_circuit_boolean_and_unary_ops() {
-    let empty = "arcl 0.1.0\n";
+    let empty = "";
     let src = r#"
-arcl 0.1.0
-
 fn safe_div_check(denom: Int) -> Bool {
     denom != 0 && 10 / denom > 1
 }
@@ -73,7 +71,7 @@ fn safe_or_check(flag: Bool) -> Bool {
 
 #[test]
 fn arithmetic_div_zero_and_non_finite_guards() {
-    let empty = "arcl 0.1.0\n";
+    let empty = "";
     assert_eq!(eval_ok(empty, "2 + 3 * 4"), Value::Int(14));
     assert_eq!(eval_ok(empty, "10 - 3"), Value::Int(7));
     assert_eq!(eval_ok(empty, "10 / 2"), Value::Int(5));
@@ -110,7 +108,7 @@ fn arithmetic_div_zero_and_non_finite_guards() {
 
 #[test]
 fn powers_affine_temp_and_implicit_exponent_units() {
-    let empty = "arcl 0.1.0\n";
+    let empty = "";
     let inv_len = Dims::LENGTH.try_pow_int(-1).unwrap_or(Dims::DIMENSIONLESS);
     assert_eq!(eval_ok(empty, "0^0"), Value::Int(1));
     assert_qty(&eval_ok(empty, "0.0^0.0"), 1.0, Dims::DIMENSIONLESS, 1e-12);
@@ -148,8 +146,6 @@ fn powers_affine_temp_and_implicit_exponent_units() {
 #[test]
 fn tolerance_fit_ranges_pipe_and_comparisons() {
     let src = r#"
-arcl 0.1.0
-
 enum Alloy {
     Inconel,
     Ti64,
@@ -230,8 +226,6 @@ fn scale_add(x: Int, factor: Int) -> Int {
 #[test]
 fn control_flow_keywords_layers_dag_origins_and_recursion() {
     let src = r#"
-arcl 0.1.0
-
 enum Mode {
     Nominal,
     Safe,
@@ -274,7 +268,7 @@ fn match_lit(x: Int) -> Text {
 
 fn sum_range() -> List {
     let r = 1..=5;
-    for x in r where x != 3 {
+    for x in r if x != 3 {
         x * 2
     }
 }
@@ -296,16 +290,16 @@ fn layer_err() -> Acceleration {
     }
 }
 
-part OriginPump(p: Pressure = 10 bar given "spec") {
-    let temp = 90 K measured "sensor"
-    let margin = 1.5 assumed "baseline"
+part OriginPump(p: Pressure = 10 bar per "spec") {
+    let temp = 90 K per "sensor"
+    let margin = 1.5 per "baseline"
     let wall = 4 mm per "ASME"
     area = 2 m2
     force = p * area
     if false {
         bad = 1 / 0
     }
-    invariant force > 0 N given "req", "positive force"
+    require force > 0 N per "req", "positive force"
 }
 
 part CyclicLayerHolder() {
@@ -340,7 +334,7 @@ part CyclicLayerHolder() {
         pump,
         Ok(ref p)
             if p.all_invariants_passed()
-                && p.invariants.first().and_then(|i| i.origin.as_deref()) == Some("given \"req\"")
+                && p.invariants.first().and_then(|i| i.origin.as_deref()) == Some("per \"req\"")
                 && matches!(p.fields.get("force"), Some(Value::Qty(q)) if (q.base - 2.0e6).abs() < 1e-3)
                 && matches!(p.fields.get("temp"), Some(Value::Qty(q)) if (q.base - 90.0).abs() < 1e-9)
                 && matches!(p.fields.get("margin"), Some(Value::Qty(q)) if (q.base - 1.5).abs() < 1e-9)
@@ -351,7 +345,6 @@ part CyclicLayerHolder() {
     assert!(matches!(cyc, Err(EvalError::CyclicBinding { .. })));
 
     let rec_src = r#"
-arcl 0.1.0
 part Chain(n: Int) {
     if n > 0 {
         next = Chain(n - 1)
@@ -371,9 +364,7 @@ part Chain(n: Int) {
 #[test]
 fn arcl_010_new_exprs_patterns_and_part_members() {
     let src = r#"
-arcl 0.1.0
-
-unit Bar = 100000 Pa
+type Bar = 100000 Pa
 
 fn match_low(n: Int) -> Text {
     match n {
@@ -401,8 +392,6 @@ part Joined() {
     a = Shaft()
     b = Shaft()
     join a, b on a { align = 0 }
-    case Nominal { x = 1 }
-    sweep s in 1..3 { y = s }
     sum = p + q
     tip = a#end
     sym = housing#bore
@@ -419,14 +408,11 @@ part Joined() {
     assert!(matches!(eval_err(src, "40 mm (+0.025 mm / -0.005 kg)"), EvalError::Unit(_)));
     assert!(matches!(eval_err(src, "100 degC (+5 degC / -5 degC)"), EvalError::Unit(_)));
 
-    assert_qty(&eval_ok(src, "1000 mm as m"), 1.0, Dims::LENGTH, 1e-12);
-    assert!(matches!(eval_err(src, "1000 mm as kg"), EvalError::Unit(arc_kernel::units::UnitError::DimensionMismatch { .. })));
-
-    assert_eq!(eval_ok(src, "forall x in 1..=5 { x > 0 }"), Value::Bool(true));
-    assert_eq!(eval_ok(src, "forall x in 1..=5 { if x == 2 { false } else { x < 3 || (1 / 0 > 0) } }"), Value::Bool(false));
-    assert_eq!(eval_ok(src, "exists x in 1..=5 { x == 4 }"), Value::Bool(true));
-    assert_eq!(eval_ok(src, "exists x in 1..=5 { if x == 2 { true } else { x < 3 || (1 / 0 > 0) } }"), Value::Bool(true));
-    assert_eq!(eval_ok(src, "exists x in 1..=5 where x > 10 { true }"), Value::Bool(false));
+    assert_eq!(eval_ok(src, "all(for x in 1..=5 { x > 0 })"), Value::Bool(true));
+    assert_eq!(eval_ok(src, "all(for x in 1..=5 { x < 3 })"), Value::Bool(false));
+    assert_eq!(eval_ok(src, "any(for x in 1..=5 { x == 4 })"), Value::Bool(true));
+    assert!(matches!(eval_err(src, "all(3)"), EvalError::TypeMismatch { .. }));
+    assert_eq!(eval_ok(src, "any(for x in 1..=5 if x > 10 { true })"), Value::Bool(false));
 
     assert_eq!(eval_ok(src, "match_low(-2)"), Value::Text("neg".to_owned()));
     assert_eq!(eval_ok(src, "match_low(3)"), Value::Text("three".to_owned()));

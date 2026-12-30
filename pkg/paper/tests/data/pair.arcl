@@ -1,0 +1,35 @@
+use std.mcad.shape.{cylinder, revolve, tube}
+
+use std.paper.sheet.{Cad, Open}
+
+/// Worm shaft with its teeth as a ring round the core.
+pub part Worm() {
+    cad = Cad { whole: true, kind: "turned" }
+    left = cylinder(d: 20 mm, length: 60 mm)
+    core = cylinder(d: 40 mm, length: 80 mm)
+    right = cylinder(d: 20 mm, length: 60 mm)
+    join left, core, right
+    thread = revolve(cad: Cad { slant: 10 deg, kind: "worm" }, outline: [[0 mm, 20 mm], [6 mm, 30 mm], [74 mm, 30 mm], [80 mm, 20 mm]])
+    join thread on core
+}
+
+/// Worm wheel with a separate ring of teeth.
+pub part Wheel() {
+    teeth = tube(view: "front", d: 160 mm, bore: 140 mm, length: 40 mm, cad: Cad { hatch: false })
+    disc = cylinder(view: "front", d: 140 mm, length: 40 mm)
+    join disc in teeth {
+        centred = true
+    }
+}
+
+/// Worm over its wheel, opened below the axis of the worm.
+pub part Pair() {
+    cad = Cad { sheet: "A3", scale: 1, views: ["front"], open: [Open { of: "worm", view: "front", at: 0 mm, slice: ["worm"], exclude: ["wheel"], outline: [[-50, -34], [50, -34], [50, -5], [0, -2], [-50, -5]] mm }] }
+    worm = Worm()
+    wheel = Wheel()
+    join wheel.teeth on worm.core {
+        centred = true
+        lift = -20 mm
+        overlap = [worm.thread]
+    }
+}

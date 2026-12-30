@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use std.mcad.fasteners.bolt.{BoltSize, bolt_across_flats, bolt_head_height, bolt_nominal_dia, bolt_nut_size, bolt_pitch, bolt_thread_length, bolt_washer_size}
 
 use std.mcad.fasteners.nut.{nut_height_jam, nut_height_max}
@@ -13,40 +11,40 @@ use std.mcad.fasteners.washer.{plain_washer_id, plain_washer_od, plain_washer_th
 use std.paper.sheet.{Cad}
 
 /// Standard bolt size with nominal diameter >= d.
-pub fn bolt_of_d(d: Length) -> BoltSize requires d > 0 mm, "positive d" { if d <= 3 mm { .M3 } else if d <= 4 mm { .M4 } else if d <= 5 mm { .M5 } else if d <= 6 mm { .M6 } else if d <= 8 mm { .M8 } else if d <= 10 mm { .M10 } else if d <= 12 mm { .M12 } else if d <= 14 mm { .M14 } else if d <= 16 mm { .M16 } else if d <= 18 mm { .M18 } else if d <= 20 mm { .M20 } else if d <= 22 mm { .M22 } else if d <= 24 mm { .M24 } else if d <= 27 mm { .M27 } else if d <= 30 mm { .M30 } else if d <= 33 mm { .M33 } else { .M36 } }
+pub fn bolt_of_d(d: Length) -> BoltSize require d > 0 mm, "positive d" { if d <= 3 mm { .M3 } else if d <= 4 mm { .M4 } else if d <= 5 mm { .M5 } else if d <= 6 mm { .M6 } else if d <= 8 mm { .M8 } else if d <= 10 mm { .M10 } else if d <= 12 mm { .M12 } else if d <= 14 mm { .M14 } else if d <= 16 mm { .M16 } else if d <= 18 mm { .M18 } else if d <= 20 mm { .M20 } else if d <= 22 mm { .M22 } else if d <= 24 mm { .M24 } else if d <= 27 mm { .M27 } else if d <= 30 mm { .M30 } else if d <= 33 mm { .M33 } else { .M36 } }
 
 /// Foundation bolt d1 > 0.036 * a + 12 mm (ARC REDUCER-1:2026#housing-fasteners).
-pub fn foundation_bolt_size(centre: Length) -> BoltSize requires centre > 0 mm, "positive centre" ensures bolt_nominal_dia(result) >= 12 mm {
+pub fn foundation_bolt_size(centre: Length) -> BoltSize require centre > 0 mm, "positive centre" require bolt_nominal_dia(result) >= 12 mm {
     let d_min = 0.036 * centre + 12 mm
     if d_min <= 12 mm { .M12 } else if d_min <= 16 mm { .M16 } else if d_min <= 20 mm { .M20 } else if d_min <= 24 mm { .M24 } else if d_min <= 27 mm { .M27 } else if d_min <= 30 mm { .M30 } else { .M36 }
 }
 
 /// Bearing-lug bolt d2 = (0.7..0.8) * d1 (ARC REDUCER-1:2026#housing-fasteners).
-pub fn lug_bolt_size(d1_d: Length) -> BoltSize requires d1_d > 0 mm, "positive d1" {
+pub fn lug_bolt_size(d1_d: Length) -> BoltSize require d1_d > 0 mm, "positive d1" {
     let t = 0.75 * d1_d
     if t <= 6 mm { .M6 } else if t <= 8 mm { .M8 } else if t <= 10 mm { .M10 } else if t <= 12 mm { .M12 } else if t <= 14 mm { .M14 } else if t <= 16 mm { .M16 } else if t <= 18 mm { .M18 } else if t <= 20 mm { .M20 } else if t <= 22 mm { .M22 } else if t <= 24 mm { .M24 } else if t <= 27 mm { .M27 } else if t <= 30 mm { .M30 } else { .M36 }
 }
 
 /// End-flange bolt d3 = (0.8..0.9) * d2 (ARC REDUCER-1:2026#housing-fasteners).
-pub fn flange_bolt_size(d2_d: Length) -> BoltSize requires d2_d > 0 mm, "positive d2" {
+pub fn flange_bolt_size(d2_d: Length) -> BoltSize require d2_d > 0 mm, "positive d2" {
     let t = 0.85 * d2_d
     if t <= 6.5 mm { .M6 } else if t <= 9 mm { .M8 } else if t <= 11 mm { .M10 } else if t <= 13 mm { .M12 } else if t <= 15 mm { .M14 } else if t <= 17 mm { .M16 } else if t <= 19 mm { .M18 } else if t <= 21 mm { .M20 } else if t <= 23 mm { .M22 } else if t <= 25.5 mm { .M24 } else if t <= 28.5 mm { .M27 } else { .M30 }
 }
 
 /// Cover bolt size by bearing OD (ARC REDUCER-1:2026#cover-fasteners).
-pub fn cover_bolt_size(bearing_od: Length) -> BoltSize requires bearing_od > 0 mm, "positive OD" { if bearing_od <= 60 mm { .M6 } else if bearing_od <= 135 mm { .M8 } else if bearing_od <= 150 mm { .M10 } else if bearing_od <= 200 mm { .M12 } else { .M16 } }
+pub fn cover_bolt_size(bearing_od: Length) -> BoltSize require bearing_od > 0 mm, "positive OD" { if bearing_od <= 60 mm { .M6 } else if bearing_od <= 135 mm { .M8 } else if bearing_od <= 150 mm { .M10 } else if bearing_od <= 200 mm { .M12 } else { .M16 } }
 
 /// Cover bolt count by bearing OD (ARC REDUCER-1:2026#cover-fasteners).
-pub fn cover_bolt_count(bearing_od: Length) -> Count requires bearing_od > 0 mm, "positive OD" ensures result >= 4 { if bearing_od <= 150 mm { 4 } else if bearing_od <= 240 mm { 6 } else { 8 } }
+pub fn cover_bolt_count(bearing_od: Length) -> Count require bearing_od > 0 mm, "positive OD" require result >= 4 { if bearing_od <= 150 mm { 4 } else if bearing_od <= 240 mm { 6 } else { 8 } }
 
 /// Cover bolt PCD D2 = D + 4 * d3 (ARC REDUCER-1:2026#cover-fasteners).
-pub fn cover_bolt_pcd(bearing_od: Length) -> Length requires bearing_od > 0 mm, "positive OD" ensures result > bearing_od { bearing_od + 4 * bolt_nominal_dia(cover_bolt_size(bearing_od)) }
+pub fn cover_bolt_pcd(bearing_od: Length) -> Length require bearing_od > 0 mm, "positive OD" require result > bearing_od { bearing_od + 4 * bolt_nominal_dia(cover_bolt_size(bearing_od)) }
 
 /// Cover flange OD D3 = D + 8 * d3 (ARC REDUCER-1:2026#cover-fasteners).
-pub fn cover_flange_od(bearing_od: Length) -> Length requires bearing_od > 0 mm, "positive OD" ensures result > cover_bolt_pcd(bearing_od) { bearing_od + 8 * bolt_nominal_dia(cover_bolt_size(bearing_od)) }
+pub fn cover_flange_od(bearing_od: Length) -> Length require bearing_od > 0 mm, "positive OD" require result > cover_bolt_pcd(bearing_od) { bearing_od + 8 * bolt_nominal_dia(cover_bolt_size(bearing_od)) }
 
 /// Clearance hole diameter per ISO 273 (M16 uses 18 mm coarse, M20 uses 21 mm close for anchor seats).
-pub fn clearance_hole_d(size: BoltSize) -> Length ensures result > bolt_nominal_dia(size) { match size {
+pub fn clearance_hole_d(size: BoltSize) -> Length require result > bolt_nominal_dia(size) { match size {
     .M3 => 3.4 mm
     .M4 => 4.5 mm
     .M5 => 5.5 mm
@@ -67,28 +65,28 @@ pub fn clearance_hole_d(size: BoltSize) -> Length ensures result > bolt_nominal_
 } }
 
 /// Spotface diameter matched to ISO 7089 plain washer outer diameter.
-pub fn spotface_d(size: BoltSize) -> Length ensures result > clearance_hole_d(size) { plain_washer_od(bolt_washer_size(size)) }
+pub fn spotface_d(size: BoltSize) -> Length require result > clearance_hole_d(size) { plain_washer_od(bolt_washer_size(size)) }
 
 /// Usable tapped thread depth in cast iron (2 * d within the 1.5..2 * d rule).
-pub fn tap_depth(size: BoltSize) -> Length ensures result > bolt_nominal_dia(size) { 2 * bolt_nominal_dia(size) }
+pub fn tap_depth(size: BoltSize) -> Length require result > bolt_nominal_dia(size) { 2 * bolt_nominal_dia(size) }
 
 /// Blind drill depth in cast iron: usable thread depth plus 6 mm tap runout.
-pub fn drill_depth(size: BoltSize) -> Length ensures result > tap_depth(size) { tap_depth(size) + 6 mm }
+pub fn drill_depth(size: BoltSize) -> Length require result > tap_depth(size) { tap_depth(size) + 6 mm }
 
 /// Standard DIN 1 / ISO 2339 taper pin small diameter, approximately 0.5 * d3.
-pub fn taper_pin_d(flange_bolt_d: Length) -> Length requires flange_bolt_d > 0 mm, "flange bolt diameter must be positive" ensures result >= 2 mm {
+pub fn taper_pin_d(flange_bolt_d: Length) -> Length require flange_bolt_d > 0 mm, "flange bolt diameter must be positive" require result >= 2 mm {
     let t = 0.5 * flange_bolt_d
     if t <= 2 mm { 2 mm } else if t <= 3 mm { 3 mm } else if t <= 4 mm { 4 mm } else if t <= 5 mm { 5 mm } else if t <= 6 mm { 6 mm } else if t <= 8 mm { 8 mm } else if t <= 10 mm { 10 mm } else if t <= 12 mm { 12 mm } else if t <= 16 mm { 16 mm } else { 20 mm }
 }
 
 /// Rotary shaft lip seal outer diameter per DIN 3760 / ISO 6194 for shafts 20..120 mm.
-pub fn seal_outer_d(shaft_d: Length) -> Length requires shaft_d > 0 mm, "shaft diameter must be positive" ensures result > shaft_d { if shaft_d <= 20 mm { 35 mm } else if shaft_d <= 22 mm { 38 mm } else if shaft_d <= 25 mm { 40 mm } else if shaft_d <= 28 mm { 42 mm } else if shaft_d <= 30 mm { 45 mm } else if shaft_d <= 32 mm { 47 mm } else if shaft_d <= 35 mm { 50 mm } else if shaft_d <= 38 mm { 52 mm } else if shaft_d <= 40 mm { 55 mm } else if shaft_d <= 42 mm { 62 mm } else if shaft_d <= 45 mm { 65 mm } else if shaft_d <= 48 mm { 68 mm } else if shaft_d <= 50 mm { 72 mm } else if shaft_d <= 55 mm { 75 mm } else if shaft_d <= 60 mm { 80 mm } else if shaft_d <= 65 mm { 85 mm } else if shaft_d <= 70 mm { 90 mm } else if shaft_d <= 75 mm { 95 mm } else if shaft_d <= 80 mm { 105 mm } else if shaft_d <= 85 mm { 110 mm } else if shaft_d <= 90 mm { 115 mm } else if shaft_d <= 95 mm { 120 mm } else if shaft_d <= 100 mm { 125 mm } else if shaft_d <= 105 mm { 130 mm } else if shaft_d <= 110 mm { 140 mm } else if shaft_d <= 115 mm { 145 mm } else if shaft_d <= 120 mm { 150 mm } else { shaft_d + 30 mm } }
+pub fn seal_outer_d(shaft_d: Length) -> Length require shaft_d > 0 mm, "shaft diameter must be positive" require result > shaft_d { if shaft_d <= 20 mm { 35 mm } else if shaft_d <= 22 mm { 38 mm } else if shaft_d <= 25 mm { 40 mm } else if shaft_d <= 28 mm { 42 mm } else if shaft_d <= 30 mm { 45 mm } else if shaft_d <= 32 mm { 47 mm } else if shaft_d <= 35 mm { 50 mm } else if shaft_d <= 38 mm { 52 mm } else if shaft_d <= 40 mm { 55 mm } else if shaft_d <= 42 mm { 62 mm } else if shaft_d <= 45 mm { 65 mm } else if shaft_d <= 48 mm { 68 mm } else if shaft_d <= 50 mm { 72 mm } else if shaft_d <= 55 mm { 75 mm } else if shaft_d <= 60 mm { 80 mm } else if shaft_d <= 65 mm { 85 mm } else if shaft_d <= 70 mm { 90 mm } else if shaft_d <= 75 mm { 95 mm } else if shaft_d <= 80 mm { 105 mm } else if shaft_d <= 85 mm { 110 mm } else if shaft_d <= 90 mm { 115 mm } else if shaft_d <= 95 mm { 120 mm } else if shaft_d <= 100 mm { 125 mm } else if shaft_d <= 105 mm { 130 mm } else if shaft_d <= 110 mm { 140 mm } else if shaft_d <= 115 mm { 145 mm } else if shaft_d <= 120 mm { 150 mm } else { shaft_d + 30 mm } }
 
 /// Rotary shaft lip seal axial width per DIN 3760 / ISO 6194 for shafts 20..120 mm.
-pub fn seal_width(shaft_d: Length) -> Length requires shaft_d > 0 mm, "shaft diameter must be positive" ensures result >= 7 mm { if shaft_d <= 38 mm { 7 mm } else if shaft_d <= 40 mm { 7.6 mm } else if shaft_d <= 55 mm { 8 mm } else if shaft_d <= 80 mm { 10 mm } else if shaft_d <= 105 mm { 12 mm } else if shaft_d <= 110 mm { 10.5 mm } else if shaft_d <= 120 mm { 12 mm } else { 15 mm } }
+pub fn seal_width(shaft_d: Length) -> Length require shaft_d > 0 mm, "shaft diameter must be positive" require result >= 7 mm { if shaft_d <= 38 mm { 7 mm } else if shaft_d <= 40 mm { 7.6 mm } else if shaft_d <= 55 mm { 8 mm } else if shaft_d <= 80 mm { 10 mm } else if shaft_d <= 105 mm { 12 mm } else if shaft_d <= 110 mm { 10.5 mm } else if shaft_d <= 120 mm { 12 mm } else { 15 mm } }
 
 /// Standard ISO 4014 stock bolt length >= min_len.
-pub fn standard_bolt_len(min_len: Length) -> Length requires min_len > 0 mm, "positive min_len" ensures result >= 14 mm { if min_len <= 14 mm { 14 mm } else if min_len <= 16 mm { 16 mm } else if min_len <= 20 mm { 20 mm } else if min_len <= 25 mm { 25 mm } else if min_len <= 30 mm { 30 mm } else if min_len <= 35 mm { 35 mm } else if min_len <= 40 mm { 40 mm } else if min_len <= 45 mm { 45 mm } else if min_len <= 50 mm { 50 mm } else if min_len <= 55 mm { 55 mm } else if min_len <= 60 mm { 60 mm } else if min_len <= 62 mm { 62 mm } else if min_len <= 65 mm { 65 mm } else if min_len <= 70 mm { 70 mm } else if min_len <= 80 mm { 80 mm } else if min_len <= 90 mm { 90 mm } else if min_len <= 100 mm { 100 mm } else if min_len <= 120 mm { 120 mm } else if min_len <= 140 mm { 140 mm } else if min_len <= 160 mm { 160 mm } else if min_len <= 170 mm { 170 mm } else if min_len <= 180 mm { 180 mm } else { 200 mm } }
+pub fn standard_bolt_len(min_len: Length) -> Length require min_len > 0 mm, "positive min_len" require result >= 14 mm { if min_len <= 14 mm { 14 mm } else if min_len <= 16 mm { 16 mm } else if min_len <= 20 mm { 20 mm } else if min_len <= 25 mm { 25 mm } else if min_len <= 30 mm { 30 mm } else if min_len <= 35 mm { 35 mm } else if min_len <= 40 mm { 40 mm } else if min_len <= 45 mm { 45 mm } else if min_len <= 50 mm { 50 mm } else if min_len <= 55 mm { 55 mm } else if min_len <= 60 mm { 60 mm } else if min_len <= 62 mm { 62 mm } else if min_len <= 65 mm { 65 mm } else if min_len <= 70 mm { 70 mm } else if min_len <= 80 mm { 80 mm } else if min_len <= 90 mm { 90 mm } else if min_len <= 100 mm { 100 mm } else if min_len <= 120 mm { 120 mm } else if min_len <= 140 mm { 140 mm } else if min_len <= 160 mm { 160 mm } else if min_len <= 170 mm { 170 mm } else if min_len <= 180 mm { 180 mm } else { 200 mm } }
 
 /// Standard bolt length covering grip, DIN 127 spring washer, ISO 4032 nut, and 2-pitch protrusion.
 pub fn bolt_stack_len(size: BoltSize, grip: Length) -> Length { standard_bolt_len(grip + spring_washer_thick(bolt_washer_size(size)) + nut_height_max(bolt_nut_size(size)) + 2 * bolt_pitch(size)) }
@@ -132,7 +130,7 @@ pub part FastenerSpec(size: BoltSize, length: Length, given_hole_d: Length = 0 m
     spotface = or_len(given_spotface_d, spotface_d(size)) per "ISO 7089:2000#4"
     tap = or_len(given_tap, tap_depth(size)) per "ARC REDUCER-1:2026#cover-fasteners"
     drill = or_len(given_drill, tap + 6 mm) per "ARC REDUCER-1:2026#cover-fasteners"
-    invariant drill > tap, "drill > tap"
+    require drill > tap, "drill > tap"
 }
 
 /// Bearing cover bolt pattern, flange OD, hole, tap depths, and shim thickness.
@@ -160,7 +158,7 @@ pub part SealSpec(shaft_d: Length, given_od: Length = 0 mm, given_width: Length 
     bore = shaft_d
     outer_d = or_len(given_od, seal_outer_d(shaft_d)) per "DIN 3760:1976#4"
     width = or_len(given_width, seal_width(shaft_d)) per "DIN 3760:1976#4"
-    invariant outer_d > bore, "outer_d > bore"
+    require outer_d > bore, "outer_d > bore"
 }
 
 /// Housing locating taper pin (1:50) per ISO 2339 / DIN 1.

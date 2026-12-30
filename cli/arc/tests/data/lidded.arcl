@@ -1,0 +1,49 @@
+use std.mcad.fasteners.bolt.{bolt}
+
+use std.mcad.fasteners.nut.{nut}
+
+use std.mcad.shape.{block, cylinder}
+
+pub part HousingBase() {
+    name = "Housing base"
+    material = "GG20"
+    body = block(length: 200 mm, width: 120 mm, height: 80 mm)
+    room = cut(block(length: 120 mm, width: 100 mm, height: 70 mm))
+    hole_l = cut(cylinder(d: 11 mm, length: 80 mm))
+    hole_r = cut(cylinder(d: 11 mm, length: 80 mm))
+    join room in body.top { centred = true }
+    join hole_l in body.top { left = 20 mm, front = 60 mm }
+    join hole_r in body.top { right = 20 mm, front = 60 mm }
+}
+
+pub part HousingLid() {
+    name = "Housing lid"
+    material = "GG20"
+    body = block(length: 200 mm, width: 120 mm, height: 10 mm)
+    hole_l = cut(cylinder(d: 11 mm, length: 10 mm))
+    hole_r = cut(cylinder(d: 11 mm, length: 10 mm))
+    join hole_l in body.top { left = 20 mm, front = 60 mm }
+    join hole_r in body.top { right = 20 mm, front = 60 mm }
+}
+
+pub part Wheel() {
+    name = "Wheel"
+    material = "C45"
+    body = cylinder(d: 60 mm, length: 20 mm)
+}
+
+pub part Lidded() {
+    base = HousingBase()
+    lid = HousingLid()
+    wheel = Wheel()
+    screw_l = bolt(size: .M10, length: 100 mm)
+    screw_r = bolt(size: .M10, length: 100 mm)
+    nut_l = nut(size: .M10)
+    nut_r = nut(size: .M10)
+    join lid on base.body.top { centred = true }
+    join wheel in base.body.top { centred = true }
+    join screw_l in lid.body.top { left = 20 mm, front = 60 mm, lift = 6.4 mm }
+    join screw_r in lid.body.top { right = 20 mm, front = 60 mm, lift = 6.4 mm }
+    join nut_l on base.body.bottom { left = 20 mm, front = 60 mm }
+    join nut_r on base.body.bottom { right = 20 mm, front = 60 mm }
+}

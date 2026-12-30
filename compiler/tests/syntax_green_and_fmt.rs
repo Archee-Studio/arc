@@ -9,11 +9,11 @@ fn check(cond: bool, msg: impl Into<String>) -> TestResult {
 #[test]
 fn green_hash_ignores_comments_and_whitespace() -> TestResult {
     let comment_prefix = ["/", "/"].concat();
-    let base = "arcl 0.1.0\n\npub part Shaft(d: Length = 40 mm @ H7/k6) {\n    invariant d > 0 mm\n}\n";
+    let base = "pub part Shaft(d: Length = 40 mm @ H7/k6) {\n    require d > 0 mm\n}\n";
     let edited = format!(
-        "{comment_prefix} flight hardware shaft\narcl   0.1.0\n\n\n{comment_prefix} extra spacing\npub   part  Shaft(  d:  Length = 40  mm @ H7/k6 )  {{\n        invariant   d > 0 mm   {comment_prefix} positive\n}}\n"
+        "{comment_prefix} flight hardware shaft\n\n{comment_prefix} extra spacing\npub   part  Shaft(  d:  Length = 40  mm @ H7/k6 )  {{\n        require   d > 0 mm   {comment_prefix} positive\n}}\n"
     );
-    let semantic = "arcl 0.1.0\n\npub part Shaft(d: Length = 42 mm @ H7/k6) {\n    invariant d > 0 mm\n}\n";
+    let semantic = "pub part Shaft(d: Length = 42 mm @ H7/k6) {\n    require d > 0 mm\n}\n";
 
     let a = parse(base);
     let b = parse(&edited);
@@ -42,7 +42,7 @@ fn green_hash_ignores_comments_and_whitespace() -> TestResult {
 
 #[test]
 fn red_node_spans_match_exact_source_bytes() -> TestResult {
-    let src = "arcl 0.1.0\npart Nozzle(t: Length = 2.5 mm) {}\n";
+    let src = "part Nozzle(t: Length = 2.5 mm) {}\n";
     let out = parse(src);
     check(out.is_ok(), "expected valid parse")?;
     let red = out.green.red();
@@ -105,7 +105,7 @@ fn lexer_covers_all_operators_and_per_keyword() -> TestResult {
 
 #[test]
 fn error_recovery_preserves_subsequent_items_and_text() -> TestResult {
-    let src = "arcl 0.1.0\n\npart Broken( {\n    let x = @@@\n}\n\npub part Healthy(d: Length = 12 mm) {\n    invariant d > 0 mm\n}\n";
+    let src = "part Broken( {\n    let x = @@@\n}\n\npub part Healthy(d: Length = 12 mm) {\n    require d > 0 mm\n}\n";
     let out = parse(src);
     check(!out.errors.is_empty(), "expected parse errors on broken part")?;
     check(
@@ -129,7 +129,7 @@ fn quantity_newline_boundary_and_expr_fmt() -> TestResult {
         format!("unexpected formatted quantity: {}", format_expr(&q)),
     )?;
 
-    let src = "arcl 0.1.0\n\npart Stiffener() {\n    let count = 6\n    width = 10 mm\n}\n";
+    let src = "part Stiffener() {\n    let count = 6\n    width = 10 mm\n}\n";
     let out = parse(src);
     check(out.is_ok(), format!("newline parse error: {:?}", out.errors))?;
 

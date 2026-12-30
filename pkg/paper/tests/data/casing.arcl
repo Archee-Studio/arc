@@ -1,0 +1,25 @@
+use std.mcad.shape.{block, cylinder, fillet}
+
+use std.paper.sheet.{Cad}
+
+/// Wall under a wider flange, with a round that ends at the corners.
+pub part Casing() {
+    wall = block(length: 100 mm, width: 112 mm, height: 40 mm, round: 10 mm, corners: ["upright"], cad: Cad { hidden: true, views: ["top"] })
+    flange = block(length: 160 mm, width: 120 mm, height: 16 mm, round: 20 mm, corners: ["upright"])
+    join flange on wall.top {
+        centred = true
+    }
+    top = fillet(r: 5 mm, edges: ["flange.start flange.bottom", "flange.end flange.bottom"])
+}
+
+/// Casing with a shaft through its wall.
+pub part Machine() {
+    cad = Cad { sheet: "A3", scale: 1, views: ["front", "section_top"] }
+    casing = Casing()
+    shaft = cylinder(view: "front", d: 12 mm, length: 140 mm)
+    join shaft on casing.wall {
+        left = 50 mm
+        front = -14 mm
+        bottom = 20 mm
+    }
+}

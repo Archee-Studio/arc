@@ -1,4 +1,4 @@
-use arc_compiler::syntax::{File, Origin, OriginKind};
+use arc_compiler::syntax::{File, Origin};
 
 use crate::lsp::format_ast::fmt_origin_target;
 use crate::lsp::symbols_build::index_item;
@@ -10,19 +10,17 @@ pub enum SymbolKind {
     Port,
     Fn,
     Type,
-    Unit,
     Enum,
     EnumVariant,
     Trait,
     Layer,
-    Invariant,
-    Prop,
-    Spec,
+    Rule,
+    Norm,
     Test,
     Param,
     Field,
     Binding,
-    Solve,
+    Unknown,
 }
 
 impl SymbolKind {
@@ -32,19 +30,17 @@ impl SymbolKind {
             Self::Port => "port",
             Self::Fn => "fn",
             Self::Type => "type",
-            Self::Unit => "unit",
             Self::Enum => "enum",
             Self::EnumVariant => "variant",
             Self::Trait => "trait",
             Self::Layer => "layer",
-            Self::Invariant => "invariant",
-            Self::Prop => "prop",
-            Self::Spec => "spec",
+            Self::Rule => "require",
+            Self::Norm => "norm",
             Self::Test => "test",
             Self::Param => "param",
             Self::Field => "field",
             Self::Binding => "let",
-            Self::Solve => "solve",
+            Self::Unknown => "unknown",
         }
     }
 
@@ -54,54 +50,23 @@ impl SymbolKind {
             Self::Port => 11,
             Self::Fn => 12,
             Self::Type => 26,
-            Self::Unit => 14,
             Self::Enum => 10,
             Self::EnumVariant => 22,
             Self::Trait => 11,
             Self::Layer => 2,
-            Self::Invariant => 14,
-            Self::Prop => 14,
-            Self::Spec => 11,
+            Self::Rule => 14,
+            Self::Norm => 11,
             Self::Test => 6,
             Self::Param => 13,
             Self::Field => 8,
             Self::Binding => 13,
-            Self::Solve => 13,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OriginTag {
-    Given,
-    Measured,
-    Assumed,
-    Per,
-}
-
-impl OriginTag {
-    pub const fn from_ast(kind: OriginKind) -> Self {
-        match kind {
-            OriginKind::Given => Self::Given,
-            OriginKind::Measured => Self::Measured,
-            OriginKind::Assumed => Self::Assumed,
-            OriginKind::Per => Self::Per,
-        }
-    }
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Given => "given",
-            Self::Measured => "measured",
-            Self::Assumed => "assumed",
-            Self::Per => "per",
+            Self::Unknown => 13,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenanceInfo {
-    pub kind: OriginTag,
     pub target: String,
     pub label: Option<String>,
 }
@@ -109,7 +74,6 @@ pub struct ProvenanceInfo {
 impl ProvenanceInfo {
     pub fn from_origin(origin: &Origin, label: Option<String>) -> Self {
         Self {
-            kind: OriginTag::from_ast(origin.kind),
             target: fmt_origin_target(&origin.target),
             label,
         }
@@ -117,8 +81,8 @@ impl ProvenanceInfo {
 
     pub fn format_line(&self) -> String {
         match &self.label {
-            Some(label) => format!("{} {} ({})", self.kind.as_str(), self.target, label),
-            None => format!("{} {}", self.kind.as_str(), self.target),
+            Some(label) => format!("per {} ({})", self.target, label),
+            None => format!("per {}", self.target),
         }
     }
 }

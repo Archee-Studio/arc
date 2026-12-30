@@ -1,0 +1,197 @@
+use std.core.ports.{PortDirection}
+
+use std.mcad.shape.{revolve}
+
+/// Drain plug thread style (DIN 910 cylindrical or DIN 906 tapered).
+pub enum DrainPlugKind {
+    Cylindrical
+    Tapered
+}
+
+/// Oil sight glass lens style (GOST 12851-67 flat or domed).
+pub enum OilSightGlassKind {
+    Flat
+    Dome
+}
+
+/// Standard hydraulic grease nipple thread size (DIN 71412 / GOST 19853-74).
+pub enum GreaseNippleSize {
+    M6x1
+    M8x1
+    M10x1
+}
+
+/// Housing port interface for threaded breather, drain, dipstick, and sight-glass fittings.
+pub port HousingPort {
+    direction: PortDirection = .Bidirectional
+    thread_d: Length = 20 mm
+    pitch: Length = 1.5 mm
+    collar_d: Length = 30 mm
+}
+
+/// Standard oil sight glass viewing aperture outer diameter (GOST 12851-67 / T2 tables 18-9, 18-10).
+pub fn sight_glass_od(aperture_d: Length) -> Length require aperture_d >= 12 mm && aperture_d <= 80 mm, "GOST 12851-67 sight glass aperture range" require result > aperture_d { if aperture_d <= 16 mm { 28 mm } else if aperture_d <= 25 mm { 40 mm } else if aperture_d <= 32 mm { 50 mm } else if aperture_d <= 45 mm { 63 mm } else if aperture_d <= 60 mm { 78 mm } else { 100 mm } }
+
+/// Hydraulic grease nipple nominal thread outer diameter (DIN 71412 / GOST 19853-74).
+pub fn grease_nipple_thread_d(size: GreaseNippleSize) -> Length require result >= 6 mm && result <= 10 mm { match size {
+    .M6x1 => 6 mm
+    .M8x1 => 8 mm
+    .M10x1 => 10 mm
+} }
+
+/// Hydraulic grease nipple hex across-flats dimension (DIN 71412 / GOST 19853-74, T2 table 15-15b).
+pub fn grease_nipple_hex(size: GreaseNippleSize) -> Length require result >= 7 mm && result <= 11 mm { match size {
+    .M6x1 => 7 mm
+    .M8x1 => 9 mm
+    .M10x1 => 11 mm
+} }
+
+/// Hydraulic grease nipple overall height (DIN 71412 / GOST 19853-74, T2 table 15-15b).
+pub fn grease_nipple_height(size: GreaseNippleSize) -> Length require result >= 14 mm && result <= 18 mm { match size {
+    .M6x1 => 14 mm
+    .M8x1 => 16 mm
+    .M10x1 => 18 mm
+} }
+
+/// Total dipstick stem length from tip to thread shoulder.
+pub fn dipstick_stem_len(tip_len: Length, gauge_len: Length, top_len: Length) -> Length require tip_len > 0 mm && gauge_len > 0 mm && top_len > 0 mm, "positive dipstick stem segments" require result > gauge_len { tip_len + gauge_len + top_len }
+
+/// Net flow vent area of breather cap radial holes.
+pub fn breather_vent_area(vent_d: Length, vent_count: Count) -> Area require vent_d > 0 mm && vent_count >= 1, "positive vent diameter and count" require result > 0 mm^2 { vent_count * 0.25 * pi * vent_d ^ 2 }
+
+/// Housing breather plug with baffled vent cap (ISO 228-1 / T2 table 18-6, VOHOP 17.4).
+pub part BreatherPlug(thread_d: Length = 27 mm per "ARC REDUCER-1:2026#breather-plug", pitch: Length = 2 mm per "ARC REDUCER-1:2026#breather-plug", stem_len: Length = 14.5 mm per "ARC REDUCER-1:2026#breather-plug", collar_d: Length = 36.3 mm per "ARC REDUCER-1:2026#breather-plug", collar_len: Length = 5.6 mm per "ARC REDUCER-1:2026#breather-plug", neck_d: Length = 25.0 mm per "ARC REDUCER-1:2026#breather-plug", neck_len: Length = 13.0 mm per "ARC REDUCER-1:2026#breather-plug", bore_d: Length = 15.3 mm per "ARC REDUCER-1:2026#breather-plug", skirt_d: Length = 32.3 mm per "ARC REDUCER-1:2026#breather-plug", skirt_bore: Length = 25.1 mm per "ARC REDUCER-1:2026#breather-plug", vent_d: Length = 3.0 mm per "ARC REDUCER-1:2026#breather-plug", vent_count: Count = 4 per "ARC REDUCER-1:2026#breather-plug") require thread_d > 0 mm && pitch > 0 mm && bore_d > 0 mm, "positive breather thread and bore" require stem_len > 0 mm && collar_len > 0 mm && neck_len > 0 mm, "positive breather lengths" {
+    let relief_d: Length = thread_d - 1.5 * pitch
+    let vent_area: Area = breather_vent_area(vent_d, vent_count)
+    let bore_area: Area = 0.25 * pi * bore_d ^ 2
+    port housing: HousingPort(.Bidirectional, thread_d, pitch, collar_d)
+    require collar_d > thread_d && relief_d > bore_d && neck_d > bore_d per "ARC REDUCER-1:2026#breather-plug", "breather collar and wall clearances hold"
+    require skirt_d > skirt_bore && skirt_bore > neck_d && collar_d >= skirt_d per "ARC REDUCER-1:2026#breather-plug", "breather cap skirt clears neck diameter"
+    require vent_area > 0 mm^2 && bore_area > vent_area per "ARC REDUCER-1:2026#breather-plug", "vent area stays smaller than throat bore"
+}
+
+/// Sealing gasket ring seated under a housing breather plug.
+pub part BreatherGasket(thread_d: Length = 27 mm per "ARC REDUCER-1:2026#breather-plug", od: Length = 38.3 mm per "ARC REDUCER-1:2026#breather-plug", thick: Length = 1.0 mm per "ARC REDUCER-1:2026#breather-plug") require thread_d > 0 mm && thick > 0 mm, "positive breather gasket size" {
+    let radial_band: Length = 0.5 * (od - thread_d)
+    require od > thread_d && radial_band >= 3 mm per "ARC REDUCER-1:2026#breather-plug", "breather gasket provides radial sealing band"
+}
+
+/// Cylindrical or tapered oil drain plug (DIN 910 / GOST 12202-66 and DIN 906 / GOST 6111-52).
+pub part DrainPlug(kind: DrainPlugKind = .Cylindrical per "DIN 910:2001#4", thread_d: Length = 20 mm per "DIN 910:2001#4", pitch: Length = 1.5 mm per "DIN 910:2001#4", thread_len: Length = 15 mm per "DIN 910:2001#4", flange_d: Length = 30 mm per "DIN 910:2001#4", flange_len: Length = 4.4 mm per "DIN 910:2001#4", hex_af: Length = 22 mm per "DIN 910:2001#4", head_len: Length = 9 mm per "DIN 910:2001#4") require thread_d > 0 mm && pitch > 0 mm && thread_len > 0 mm, "positive drain plug thread" require head_len > 0 mm && hex_af > 0 mm, "positive drain plug drive head" {
+    let undercut_d: Length = thread_d - 2.5 mm
+    let effective_flange: Length = match kind {
+        .Cylindrical => flange_d
+        .Tapered => thread_d
+    }
+    port housing: HousingPort(.Bidirectional, thread_d, pitch, effective_flange)
+    require undercut_d > 0 mm && undercut_d < thread_d per "DIN 910:2001#4", "drain plug relief undercut stays inside thread"
+    require kind == .Tapered || (flange_d > thread_d && flange_len > 0 mm && flange_d >= hex_af) per "DIN 910:2001#4", "cylindrical drain plug flange covers hex head"
+    require kind == .Cylindrical || hex_af < thread_d per "DIN 906:2001#4", "tapered socket drain plug drive fits inside minor diameter"
+}
+
+/// Sealing washer gasket ring for cylindrical oil drain plugs.
+pub part DrainGasket(thread_d: Length = 20 mm per "ARC REDUCER-1:2026#drain-plug", od: Length = 30 mm per "ARC REDUCER-1:2026#drain-plug", thick: Length = 2.6 mm per "ARC REDUCER-1:2026#drain-plug") require thread_d > 0 mm && thick > 0 mm, "positive drain gasket size" {
+    require od > thread_d && 0.5 * (od - thread_d) >= 3 mm per "ARC REDUCER-1:2026#drain-plug", "drain gasket maintains positive radial sealing face"
+}
+
+/// Threaded oil level dipstick with knurled gauge zone and grip knob (VOHOP table 17.7).
+pub part OilDipstick(thread_d: Length = 12 mm per "ARC REDUCER-1:2026#oil-dipstick", pitch: Length = 1.5 mm per "ARC REDUCER-1:2026#oil-dipstick", stem_d: Length = 6 mm per "ARC REDUCER-1:2026#oil-dipstick", tip_len: Length = 15.6 mm per "ARC REDUCER-1:2026#oil-dipstick", gauge_len: Length = 22.5 mm per "ARC REDUCER-1:2026#oil-dipstick", top_len: Length = 74.8 mm per "ARC REDUCER-1:2026#oil-dipstick", neck_len: Length = 11.0 mm per "ARC REDUCER-1:2026#oil-dipstick", washer_d: Length = 18 mm per "ARC REDUCER-1:2026#oil-dipstick", washer_t: Length = 1.2 mm per "ARC REDUCER-1:2026#oil-dipstick", knob_d: Length = 18 mm per "ARC REDUCER-1:2026#oil-dipstick", knob_len: Length = 6 mm per "ARC REDUCER-1:2026#oil-dipstick") require stem_d > 0 mm && thread_d > stem_d && neck_len > 0 mm, "valid dipstick stem and threaded neck" {
+    let total_stem: Length = dipstick_stem_len(tip_len, gauge_len, top_len)
+    port housing: HousingPort(.Bidirectional, thread_d, pitch, washer_d)
+    require total_stem > gauge_len && total_stem > tip_len + top_len per "ARC REDUCER-1:2026#oil-dipstick", "dipstick stem sums tip, gauge, and upper segments"
+    require washer_d > thread_d && washer_t > 0 mm && knob_d > thread_d && knob_len > 0 mm per "ARC REDUCER-1:2026#oil-dipstick", "dipstick seal washer and grip knob clear thread"
+}
+
+/// Flat or domed oil level sight glass indicator (GOST 12851-67 / DIN 3017, T2 tables 18-9, 18-10).
+pub part OilSightGlass(kind: OilSightGlassKind = .Flat per "GOST 12851:1967#4", aperture_d: Length = 32 mm per "GOST 12851:1967#4", body_t: Length = 8 mm per "GOST 12851:1967#4", flange_len: Length = 12 mm per "GOST 12851:1967#4", bolt_count: Count = 4 per "GOST 12851:1967#4") require aperture_d >= 12 mm && aperture_d <= 80 mm && body_t > 0 mm && flange_len > 0 mm, "valid sight glass envelope" {
+    let od: Length = sight_glass_od(aperture_d)
+    let rim: Length = 0.5 * (od - aperture_d)
+    let min_bolts: Count = match kind {
+        .Flat => 3
+        .Dome => 0
+    }
+    require od > aperture_d && rim >= 5 mm per "GOST 12851:1967#4", "sight glass bezel holds seal ring width"
+    require bolt_count >= min_bolts per "GOST 12851:1967#4", "flat sight glass retains flange bolts"
+}
+
+/// Rounded-rectangle gearbox inspection cover plate and bolt pattern (T2 table 18-5 / VOHOP 17.3).
+pub part InspectionCover(opening_w: Length = 100 mm per "ARC REDUCER-1:2026#inspection-cover", opening_h: Length = 120 mm per "ARC REDUCER-1:2026#inspection-cover", margin_x: Length = 18 mm per "ARC REDUCER-1:2026#inspection-cover", margin_y: Length = 15 mm per "ARC REDUCER-1:2026#inspection-cover", thick: Length = 5.7 mm per "ARC REDUCER-1:2026#inspection-cover", corner_r: Length = 6 mm per "ARC REDUCER-1:2026#inspection-cover", bolt_hole_d: Length = 9 mm per "ISO 273:1979#4", bolt_edge_x: Length = 8 mm per "ARC REDUCER-1:2026#inspection-cover", bolt_edge_y: Length = 11.5 mm per "ARC REDUCER-1:2026#inspection-cover") require opening_w > 0 mm && opening_h > 0 mm && thick > 0 mm, "positive inspection cover dimensions" require margin_x > 0 mm && margin_y > 0 mm && corner_r >= 0 mm, "positive inspection cover margins" {
+    let total_len: Length = opening_w + 2 * margin_x
+    let total_h: Length = opening_h + 2 * margin_y
+    require corner_r <= 0.5 * total_len && corner_r <= 0.5 * total_h, "corner radius fits cover perimeter"
+    require bolt_hole_d > 0 mm && bolt_edge_x > 0.5 * bolt_hole_d && bolt_edge_x < margin_x, "bolt X edge distance clears hole and opening"
+    require bolt_edge_y > 0.5 * bolt_hole_d && bolt_edge_y < margin_y, "bolt Y edge distance clears hole and opening"
+}
+
+/// Sealing gasket matching an inspection cover perimeter and bolt pattern.
+pub part InspectionGasket(opening_w: Length = 100 mm per "ARC REDUCER-1:2026#inspection-cover", opening_h: Length = 120 mm per "ARC REDUCER-1:2026#inspection-cover", margin_x: Length = 18 mm per "ARC REDUCER-1:2026#inspection-cover", margin_y: Length = 15 mm per "ARC REDUCER-1:2026#inspection-cover", thick: Length = 1.5 mm per "ARC REDUCER-1:2026#inspection-cover", bolt_hole_d: Length = 9 mm per "ISO 273:1979#4", bolt_edge_x: Length = 8 mm per "ARC REDUCER-1:2026#inspection-cover", bolt_edge_y: Length = 11.5 mm per "ARC REDUCER-1:2026#inspection-cover") require opening_w > 0 mm && opening_h > 0 mm && thick > 0 mm, "positive inspection gasket dimensions" {
+    require bolt_hole_d > 0 mm && bolt_edge_x > 0.5 * bolt_hole_d && bolt_edge_x < margin_x, "gasket bolt X edge clears opening"
+    require bolt_edge_y > 0.5 * bolt_hole_d && bolt_edge_y < margin_y, "gasket bolt Y edge clears opening"
+}
+
+/// Straight hydraulic grease nipple fitting (DIN 71412 / GOST 19853-74, T2 table 15-15b).
+pub part GreaseNipple(size: GreaseNippleSize = .M10x1 per "DIN 71412:2005#4", head_d: Length = 6.7 mm per "DIN 71412:2005#4", check_ball_d: Length = 2.5 mm per "DIN 71412:2005#4") require head_d > 0 mm && check_ball_d > 0 mm, "positive grease nipple ball and head" {
+    let thread_d: Length = grease_nipple_thread_d(size)
+    let hex_af: Length = grease_nipple_hex(size)
+    let height: Length = grease_nipple_height(size)
+    port housing: HousingPort(.Bidirectional, thread_d, 1 mm, hex_af)
+    require hex_af > thread_d && height > thread_d per "DIN 71412:2005#4", "grease nipple hex collar clears thread"
+    require check_ball_d < head_d && head_d <= hex_af per "DIN 71412:2005#4", "check ball seats inside hydraulic nozzle head"
+}
+
+/// An oil ring between a bearing and a gear: a T with its hub on the shaft. It starts at the bearing; wall is the distance from there to the inner wall, and the rim follows from it.
+pub part oil_ring(d: Length, hub: Length, seat: Length, length: Length, wall: Length, out: Length = 2 mm, rim: Length = 6 mm, teeth: Count = 3, edge: Length = 0.5 mm, gap: Length = 0.4 mm, title: Text = "Oil ring", metal: Text = "CT3") {
+    about = "an oil ring from bearing to gear; its rim of three or four sharp teeth stands a third or a quarter past the inner wall and the rest inside the bore of the seat"
+    name = title
+    material = metal
+    outside = seat - 2 * gap
+    rim_end = wall + out
+    rim_start = rim_end - rim
+    pitch = rim / teeth
+    let half = pitch / 2
+    let tip = outside / 2
+    let root = tip - half / tan(30 deg)
+    let bore = d / 2
+    let ch = 0.5 mm
+    require rim >= 6 mm && rim <= 9 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the rim of an oil ring is 6 to 9 mm wide"
+    require teeth >= 3 && teeth <= 4 per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring has two or three grooves between its teeth"
+    require pitch >= 2 mm && pitch <= 3 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the grooves of an oil ring stand 2 to 3 mm apart"
+    require abs(gap - 0.4 mm) <= 0.05 mm per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring runs 0.4 mm off the bore of its seat"
+    require out >= 1 mm && out <= 2 mm per "Trinh-Chat-Le-Van-Uyen 2#page-53", "an oil ring stands 1 to 2 mm past the inner wall"
+    require 3 * out <= rim + 0.05 mm && 4 * out >= rim - 0.05 mm, "a third of the rim, or a quarter of a wide one, stands past the inner wall and the rest inside the bore"
+    require length - rim_end >= 2.999 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub of an oil ring runs at least 3 mm past the rim towards the gear, so the oil flies off the rim and the gear leans on the hub alone"
+    require rim_start >= 2.999 mm per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub of an oil ring runs at least 3 mm past the rim towards the bearing, so the rim clears the outer ring"
+    require hub > d && hub < 2 * root per "Trinh-Chat-Le-Van-Uyen 2#figure-15-22", "the hub is as high as the shoulder of the shaft"
+    require hub < seat - (seat - d) / 3, "the hub does not touch the outer ring of the bearing"
+    let last = rim_end - (teeth - 1) * pitch
+    let three = [[0 mm, bore + ch], [ch, bore], [length - ch, bore], [length, bore + ch], [length, hub / 2 - edge], [length - edge, hub / 2], [rim_end, hub / 2], [rim_end, tip], [rim_end - half, root], [rim_end - pitch, tip], [rim_end - 3 * half, root], [last, tip], [last - half, root], [rim_start, tip], [rim_start, hub / 2], [edge, hub / 2], [0 mm, hub / 2 - edge]]
+    let four = [[0 mm, bore + ch], [ch, bore], [length - ch, bore], [length, bore + ch], [length, hub / 2 - edge], [length - edge, hub / 2], [rim_end, hub / 2], [rim_end, tip], [rim_end - half, root], [rim_end - pitch, tip], [rim_end - 3 * half, root], [rim_end - 2 * pitch, tip], [rim_end - 5 * half, root], [last, tip], [last - half, root], [rim_start, tip], [rim_start, hub / 2], [edge, hub / 2], [0 mm, hub / 2 - edge]]
+    body = revolve(outline: if teeth == 3 { three } else { four })
+}
+
+test "sight_glass_od_exceeds_aperture" (d: Length in 12 mm..80 mm) per "GOST 12851:1967#4" {
+    sight_glass_od(d) > d
+}
+
+test "dipstick_stem_positive_sum" (tip: Length in 10 mm..30 mm, gauge: Length in 15 mm..40 mm, top: Length in 40 mm..100 mm) {
+    dipstick_stem_len(tip, gauge, top) == tip + gauge + top
+}
+
+test "casing accessories, breather, drain, dipstick, sight glass, inspection cover, grease nipple, and oil ring" {
+    let bp = BreatherPlug()
+    let bg = BreatherGasket()
+    let dp = DrainPlug(kind: .Cylindrical)
+    let tp = DrainPlug(kind: .Tapered, thread_d: 26 mm, pitch: 1.8 mm, thread_len: 16 mm, flange_d: 26 mm, flange_len: 0 mm, hex_af: 14 mm, head_len: 10 mm)
+    let dg = DrainGasket()
+    let ds = OilDipstick()
+    let sg = OilSightGlass(kind: .Flat, aperture_d: 32 mm, body_t: 8 mm, flange_len: 12 mm, bolt_count: 4)
+    let ic = InspectionCover()
+    let ig = InspectionGasket()
+    let gn = GreaseNipple(size: .M10x1, head_d: 6.7 mm, check_ball_d: 2.5 mm)
+    let ring = oil_ring(d: 35 mm, hub: 47 mm, seat: 80 mm, length: 17 mm, wall: 12 mm)
+    require bp.collar_d > bg.thread_d && dp.flange_d == dg.od && tp.hex_af < tp.thread_d, "plugs and gaskets match"
+    require abs(dipstick_stem_len(ds.tip_len, ds.gauge_len, ds.top_len) - 112.9 mm) < 0.001 mm, "dipstick stem sums to 112.9 mm"
+    require sight_glass_od(sg.aperture_d) == 50 mm, "32 mm sight glass OD is 50 mm"
+    require ic.opening_w == ig.opening_w && grease_nipple_height(gn.size) == 18 mm, "inspection cover and M10x1 grease nipple match"
+    require abs(ring.rim_start - 8 mm) < 0.001 mm && abs(ring.outside - 79.2 mm) < 0.001 mm, "4 mm of the rim stands inside the bore"
+}

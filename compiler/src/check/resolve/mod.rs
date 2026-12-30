@@ -1,0 +1,214 @@
+pub(crate) mod refs;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::syntax::{
+    EnumDecl, Expr, File, FnDecl, ItemKind, LayerDecl, ManifestDecl, PartDecl, Path,
+    PortDecl, Span, TestDecl, TraitDecl, TypeDecl, TypeExpr, UseTarget,
+};
+
+use crate::check::error::CheckError;
+use crate::check::resolve::refs::validate_references;
+use crate::check::termination::{check_mutual_recursion, check_part_termination};
+
+#[derive(Debug, Clone)]
+pub struct DeclRef<T> {
+    pub file: String,
+    pub is_pub: bool,
+    pub decl: T,
+}
+
+#[derive(Debug, Default)]
+pub struct SymbolTable {
+    pub parts: BTreeMap<String, DeclRef<PartDecl>>,
+    pub ports: BTreeMap<String, DeclRef<PortDecl>>,
+    pub fns: BTreeMap<String, DeclRef<FnDecl>>,
+    pub types: BTreeMap<String, DeclRef<TypeDecl>>,
+    pub enums: BTreeMap<String, DeclRef<EnumDecl>>,
+    pub traits: BTreeMap<String, DeclRef<TraitDecl>>,
+    pub layers: BTreeMap<String, DeclRef<LayerDecl>>,
+    pub tests: Vec<(String, TestDecl)>,
+    pub packages: Vec<(String, ManifestDecl)>,
+    pub imported: BTreeMap<String, Span>,
+    pub decl_spans: BTreeMap<String, Span>,
+    pub recursive_parts: BTreeSet<String>,
+}
+
+impl SymbolTable {
+    fn register_name(&mut self, name: &str, span: Span) -> Result<(), CheckError> {
+        if let Some(&first) = self.decl_spans.get(name) {
+            return Err(CheckError::DuplicateSymbol {
+                name: name.to_owned(),
+                first,
+                second: span,
+            });
+        }
+        self.decl_spans.insert(name.to_owned(), span);
+        Ok(())
+    }
+
+    fn contains_path(&self, path: &Path, map_has: impl Fn(&str) -> bool) -> bool {
+        let Some(head) = path.segments.first() else {
+            return false;
+        };
+        let last = path.segments.last().unwrap_or(head);
+        map_has(last) || self.imported.contains_key(head) || self.imported.contains_key(last)
+    }
+
+    #[must_use]
+    pub fn has_trait_or_import(&self, path: &Path) -> bool {
+        self.contains_path(path, |n| self.traits.contains_key(n))
+    }
+
+    #[must_use]
+    pub fn has_layer_or_import(&self, path: &Path) -> bool {
+        self.contains_path(path, |n| self.layers.contains_key(n))
+    }
+
+    #[must_use]
+    pub fn has_port_or_import(&self, path: &Path) -> bool {
+        self.contains_path(path, |n| self.ports.contains_key(n))
+    }
+
+    #[must_use]
+    pub fn measure(&self, name: &str) -> Option<&Expr> {
+        match &self.types.get(name)?.decl.ty {
+            TypeExpr::Measure { value, .. } => Some(value),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn is_known_constructible(&self, path: &Path) -> bool {
+        self.contains_path(path, |n| {
+            self.parts.contains_key(n)
+                || self.ports.contains_key(n)
+                || self.types.contains_key(n)
+                || self.layers.contains_key(n)
+                || self.enums.contains_key(n)
+        })
+    }
+}
+
+pub(crate) fn gather(files: &[(String, File)]) -> Result<SymbolTable, CheckError> {
+    let mut table = SymbolTable::default();
+    for (file_name, file) in files {
+        for item in &file.items {
+            let f = file_name.clone();
+            let p = item.is_pub();
+            match &item.kind {
+                ItemKind::Use(u) => match &u.target {
+                    UseTarget::Plain => {
+                        if let Some(last) = u.path.segments.last() {
+                            table.imported.insert(last.clone(), u.span);
+                        }
+                    }
+                    UseTarget::Group(items) => {
+                        for it in items {
+                            table.imported.insert(it.name.clone(), it.span);
+                        }
+                    }
+                },
+                ItemKind::Package(m) => table.packages.push((f, m.clone())),
+                ItemKind::Workspace(_) => {}
+                ItemKind::Part(d) => {
+                    table.register_name(&d.name, d.span)?;
+                    table.parts.insert(
+                        d.name.clone(),
+                        DeclRef {
+                            file: f,
+                            is_pub: p,
+                            decl: d.clone(),
+                        },
+                    );
+                }
+                ItemKind::Port(d) => {
+                    table.register_name(&d.name, d.span)?;
+                    table.ports.insert(
+                        d.name.clone(),
+                        DeclRef {
+                            file: f,
+                            is_pub: p,
+                            decl: d.clone(),
+                        },
+                    );
+                }
+                ItemKind::Fn(d) => {
+                    table.register_name(&d.name, d.span)?;
+                    table.fns.insert(
+                        d.name.clone(),
+                        DeclRef {
+                            file: f,
+                            is_pub: p,
+                            decl: d.clone(),
+                        },
+                    );
+                }
+                ItemKind::Type(d) => {
+                    table.register_name(&d.name, d.span)?;
+                    table.types.insert(
+                        d.name.clone(),
+                        DeclRef {
+                            file: f,
+                            is_pub: p,
+                            decl: d.clone(),
+                        },
+                    );
+                }
+                ItemKind::Enum(d) => {
+                    table.register_name(&d.name, d.span)?;
+                    table.enums.insert(
+                        d.name.clone(),
+                        DeclRef {
+                            file: f,
+                            is_pub: p,
+                            decl: d.clone(),
+                        },
+                    );
+                }
+                ItemKind::Trait(d) => {
+                    table.register_name(&d.name, d.span)?;
+                    table.traits.insert(
+                        d.name.clone(),
+                        DeclRef {
+                            file: f,
+                            is_pub: p,
+                            decl: d.clone(),
+                        },
+                    );
+                }
+                ItemKind::Layer(d) => {
+                    table.register_name(&d.name, d.span)?;
+                    table.layers.insert(
+                        d.name.clone(),
+                        DeclRef {
+                            file: f,
+                            is_pub: p,
+                            decl: d.clone(),
+                        },
+                    );
+                }
+                ItemKind::Test(d) => table.tests.push((f, d.clone())),
+            }
+        }
+    }
+
+    Ok(table)
+}
+
+pub fn resolve_files(files: &[(String, File)]) -> Result<SymbolTable, CheckError> {
+    let mut table = gather(files)?;
+    validate_references(&table)?;
+    let part_names: Vec<String> = table.parts.keys().cloned().collect();
+    let mut call_edges = Vec::new();
+    for part_name in part_names {
+        let Some(entry) = table.parts.get(&part_name).cloned() else {
+            continue;
+        };
+        if check_part_termination(&entry.decl, &table, &mut call_edges)? {
+            table.recursive_parts.insert(part_name);
+        }
+    }
+    check_mutual_recursion(&call_edges)?;
+    Ok(table)
+}

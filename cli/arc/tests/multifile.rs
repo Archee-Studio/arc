@@ -22,20 +22,18 @@ fn explain_arc_l008_human_and_json() {
 #[test]
 fn multi_path_test_aggregates_passed_and_failed() {
     let mut fs = MemFs::new();
-    let a = r#"arcl 0.1.0
-test "a_one" {
-    invariant 1 == 1, "ok"
+    let a = r#"test "a_one" {
+    require 1 == 1, "ok"
 }
 test "a_two" {
-    invariant 2 > 1, "ok"
+    require 2 > 1, "ok"
 }
 "#;
-    let b = r#"arcl 0.1.0
-test "b_ok" {
-    invariant 3 == 3, "ok"
+    let b = r#"test "b_ok" {
+    require 3 == 3, "ok"
 }
 test "b_fail" {
-    invariant 1 == 2, "boom"
+    require 1 == 2, "boom"
 }
 "#;
     fs.write_atomic("t/a.arcl", a.as_bytes()).unwrap_or(());
@@ -61,9 +59,8 @@ test "b_fail" {
     assert!(filtered.stdout.contains("\"passed\":2"), "{}", filtered.stdout);
     assert!(filtered.stdout.contains("\"failed\":0"), "{}", filtered.stdout);
 
-    let c = r#"arcl 0.1.0
-test "c_after_fail" {
-    invariant 4 == 4, "ok"
+    let c = r#"test "c_after_fail" {
+    require 4 == 4, "ok"
 }
 "#;
     fs.write_atomic("t/c.arcl", c.as_bytes()).unwrap_or(());
@@ -79,18 +76,16 @@ test "c_after_fail" {
 #[test]
 fn package_check_and_sibling_resolution_resolve_cross_file_symbols() {
     let mut fs = MemFs::new();
-    let lib = r#"arcl 0.1.0
-pub port SharedDuct {
+    let lib = r#"pub port SharedDuct {
     domain: Fluid,
     dir: In,
     effort: Pressure,
     flow: MassFlow,
 }
 "#;
-    let user = r#"arcl 0.1.0
-pub part Valve(p: Pressure = 1 MPa given "spec") {
+    let user = r#"pub part Valve(p: Pressure = 1 MPa per "spec") {
     port inlet: SharedDuct
-    invariant p > 0 MPa, "positive"
+    require p > 0 MPa, "positive"
 }
 "#;
     fs.write_atomic("pkg/lib.arcl", lib.as_bytes()).unwrap_or(());
@@ -108,8 +103,7 @@ pub part Valve(p: Pressure = 1 MPa given "spec") {
     assert!(auto_out.stdout.contains("\"ok\":true"), "{}", auto_out.stdout);
     assert!(auto_out.stdout.contains("\"siblings\":1"), "{}", auto_out.stdout);
 
-    let dup = r#"arcl 0.1.0
-pub port SharedDuct {
+    let dup = r#"pub port SharedDuct {
     domain: Fluid,
     dir: Out,
     effort: Pressure,

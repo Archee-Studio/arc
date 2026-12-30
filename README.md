@@ -12,7 +12,7 @@ Windows, Debian, Ubuntu and Fedora are [just as short](docs/install.md). Or give
 Install Arc on this computer: https://github.com/Archee-Studio/arc
 Read docs/install.md and pick the way that fits.
 If you don't trust the download, read the source and build it yourself.
-Then follow docs/first-drawing.md until I can see the drawing.
+Then build examples/flange.arcl and show me the drawing.
 ```
 
 Arc is young, so here is [what is still wrong](docs/known.md).

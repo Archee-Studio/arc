@@ -1,5 +1,3 @@
-arcl 0.1.0
-
 use calc.duty.{Duty}
 
 use choices.{Choices}
@@ -59,8 +57,8 @@ pub part WormHelicalReducer(duty: Duty, choices: Choices) {
         left = 0
         front = -6 mm
     }
-    invariant layout.oil_low < layout.oil_high, "oil_bath_band"
-    invariant layout.body_width > 0 mm && layout.boss3_x > layout.boss2_x, "housing_span"
+    require layout.oil_low < layout.oil_high, "oil_bath_band"
+    require layout.body_width > 0 mm && layout.boss3_x > layout.boss2_x, "housing_span"
     let lug_x0 = layout.lug_bolt_x[0]
     let lug_x1 = layout.lug_bolt_x[1]
     let lug_x2 = layout.lug_bolt_x[2]
@@ -327,5 +325,5 @@ pub part WormHelicalReducer(duty: Duty, choices: Choices) {
     let w_cut_r = (worm_line.end + 12 mm) - w_half_x
     let w_cut_h = max(layout.worm_bore_d / 2 + 12 mm, worm_pair.worm_tip_d / 2 + 25 mm)
     let sheet_open = if choices.sheet.open == [] { [Open { of: "worm.shaft", view: "front", at: 0, exclude: ["mid.wheel"], outline: [[w_cut_l, -w_cut_h], [w_cut_r, -w_cut_h], [w_cut_r, w_cut_h], [w_cut_l, w_cut_h]] }] } else { choices.sheet.open }
-    cad = Cad { mend: false, sheet: choices.sheet.sheet, scale: choices.sheet.scale, standard: "TCVN", language: "en", style: Style { comma: true, hatch: [2.2, 1.6] mm }, views: choices.sheet.views, roughness: "Ra 6.3", general: "ISO 2768-mK", limits: true, hidden: false, sheets: [SheetOf { of: "mid.pinion", accuracy: "8" }, SheetOf { of: "mid.wheel.rim", accuracy: "8" }, SheetOf { of: "out.gear", accuracy: "8" }], medium: [Medium { of: "base.room_core", kind: "oil", mode: "bath", high: layout.oil_high, low: layout.oil_low, views: ["front", "left"] }], open: sheet_open, shafts: false, requirements: false, notes: assembly_notes(choices.fits), tables: [tech.table], title: Title { project: "CHAIN CONVEYOR DRIVE SYSTEM DESIGN", name: "TWO-STAGE WORM AND HELICAL GEAR REDUCER", number: "ARCHEE-L01-00", drawn: "Archee", guided: "", organisation: "Archee Studio", quantity: 1, page: 1, pages: 1 } }
+    cad = Cad { mend: false, sheet: choices.sheet.sheet, scale: choices.sheet.scale, standard: "TCVN", language: "en", style: Style { comma: true, hatch: [2.2, 1.6] mm }, views: choices.sheet.views, roughness: "Ra 6.3", general: "ISO 2768-mK", limits: true, hidden: false, sheets: [SheetOf { of: "mid.pinion", accuracy: "8" }, SheetOf { of: "mid.wheel.rim", accuracy: "8" }, SheetOf { of: "out.gear", accuracy: "8" }], medium: [Medium { kind: "oil", mode: "bath", high: layout.oil_high, low: layout.oil_low, views: ["front", "left"] }], open: sheet_open, shafts: false, requirements: false, notes: assembly_notes(choices.fits), tables: [tech.table], title: Title { project: "CHAIN CONVEYOR DRIVE SYSTEM DESIGN", name: "TWO-STAGE WORM AND HELICAL GEAR REDUCER", number: "ARCHEE-L01-00", drawn: "Archee", guided: "", organisation: "Archee Studio", quantity: 1, page: 1, pages: 1 } }
 }

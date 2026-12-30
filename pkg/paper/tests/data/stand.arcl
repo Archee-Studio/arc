@@ -1,0 +1,23 @@
+use std.mcad.shape.{block, cylinder}
+
+use std.paper.sheet.{Cad}
+
+/// Tall block with a hole in its top.
+pub part Post() {
+    body = block(length: 100 mm, width: 60 mm, height: 200 mm)
+    hole = cut(cylinder(d: 12 mm, length: 30 mm))
+    join hole in body.top {
+        centred = true
+    }
+}
+
+/// Post with a pin that stands out of its top.
+pub part Stand() {
+    cad = Cad { sheet: "A3", scale: 1, views: ["front", "left"] }
+    post = Post()
+    pin = cylinder(d: 12 mm, length: 50 mm)
+    join pin on post.body.top {
+        centred = true
+        lift = -30 mm
+    }
+}

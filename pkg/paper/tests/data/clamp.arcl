@@ -1,0 +1,41 @@
+use std.mcad.fasteners.washer.{spring_washer}
+use std.mcad.shape.{block, cylinder}
+
+use std.paper.sheet.{Cad, Thread}
+
+/// Screw through a clearance hole.
+pub part Screw() {
+    cad = Cad { whole: true, kind: "fastener" }
+    head = cylinder(d: 26 mm, length: 10 mm)
+    shank = cylinder(d: 16 mm, length: 60 mm, cad: Cad { thread: Thread { size: "M16", pitch: 2 mm } })
+    join head, shank
+}
+
+/// Plate with a clearance hole.
+pub part Plate() {
+    body = block(length: 100 mm, width: 60 mm, height: 20 mm)
+    hole = cut(cylinder(d: 18 mm, length: 24 mm))
+    join hole in body.top {
+        centred = true
+    }
+}
+
+/// Two plates, a screw through both and a spring washer below, cut from above between the plates.
+pub part Clamp() {
+    cad = Cad { sheet: "A3", scale: 1, views: ["front", "section_top"] }
+    base = Plate()
+    lid = Plate()
+    washer = spring_washer(size: .M16)
+    screw = Screw()
+    join lid.body on base.body.top {
+        centred = true
+    }
+    join washer on base.body.bottom {
+        centred = true
+    }
+    join screw in lid.body.top {
+        centred = true
+        lift = 10 mm
+        overlap = [base, washer]
+    }
+}

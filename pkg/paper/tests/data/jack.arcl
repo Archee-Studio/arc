@@ -1,0 +1,23 @@
+use std.mcad.shape.{block, cylinder}
+
+use std.paper.sheet.{Cad, Thread}
+
+/// Lid with a tapped hole that ends on the parting face.
+pub part Lid() {
+    plate = block(length: 160 mm, width: 80 mm, height: 20 mm)
+    jack = cut(cylinder(d: 14 mm, length: 24 mm, cad: Cad { thread: Thread { size: "M14", pitch: 2 mm } }))
+    join jack in plate.top {
+        left = 20 mm
+        front = 40 mm
+    }
+}
+
+/// Lid on a base, cut from above at the parting face.
+pub part Jacked() {
+    cad = Cad { sheet: "A3", scale: 1, views: ["front", "section_top"] }
+    base = block(length: 160 mm, width: 80 mm, height: 4 mm)
+    lid = Lid()
+    join lid.plate on base.top {
+        centred = true
+    }
+}

@@ -1,0 +1,13 @@
+use std.mcad.shape.{Arc, extrude}
+
+pub part Eye() {
+    name = "Eye"
+    lid = extrude(view: "front", length: 120 mm, start_round: 6 mm, end_round: 6 mm, outline: [[0 mm, 0 mm], [300 mm, 0 mm], Arc { at: [180 mm, 0 mm], r: 120 mm }, [180 mm, 120 mm], [120 mm, 120 mm], Arc { at: [120 mm, 0 mm], r: 120 mm }])
+    let plate = extrude(view: "front", length: 20 mm, outline: [[0 mm, 0 mm], [300 mm, 0 mm], [300 mm, 120 mm, 20 mm], [0 mm, 120 mm, 20 mm]])
+    join plate on lid {
+        left = 0 mm
+        centred = true
+        bottom = 0 mm
+        round = 6 mm
+    }
+}

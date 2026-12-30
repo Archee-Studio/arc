@@ -1,0 +1,64 @@
+use std.mcad.shape.{extrude}
+
+use std.paper.sheet.{Cad, Medium, Open}
+
+/// Cast tank with a sloped floor and a hollow boss for the stick.
+pub part Tank() {
+    walls = extrude(view: "front", length: 80 mm, outline: [[0, 0], [200, 0], [200, 120], [0, 120], [0, 100], [-50, 100], [-50, 80], [0, 30]] mm)
+    room = cut(extrude(view: "front", length: 60 mm, outline: [[10, 16], [190, 24], [190, 110], [10, 110], [10, 92], [-40, 92], [-40, 84], [10, 34]] mm))
+    seat = cut(extrude(view: "front", length: 10 mm, outline: [[-40, 90], [-30, 90], [-30, 101], [-40, 101]] mm))
+    drain = cut(extrude(view: "front", length: 14 mm, outline: [[180, 40], [201, 40], [201, 54], [180, 54]] mm))
+    join room on walls {
+        left = 10 mm
+        centred = true
+        bottom = 16 mm
+    }
+    join seat on walls {
+        left = 10 mm
+        centred = true
+        bottom = 90 mm
+    }
+    join drain on walls {
+        left = 230 mm
+        centred = true
+        bottom = 40 mm
+    }
+}
+
+pub part Stick() {
+    rod = extrude(view: "front", length: 8 mm, outline: [[-39, 88], [-31, 88], [-31, 102], [-39, 102]] mm)
+    blade = extrude(view: "front", length: 4 mm, outline: [[-37, 90], [36, 28], [40, 31], [-33, 93]] mm)
+    join blade on rod {
+        left = 2 mm
+        centred = true
+        bottom = -60 mm
+    }
+}
+
+pub part Plug() {
+    shank = extrude(view: "front", length: 13 mm, outline: [[184, 40.5], [200, 40.5], [200, 53.5], [184, 53.5]] mm)
+    head = extrude(view: "front", length: 24 mm, outline: [[200, 35], [208, 35], [208, 59], [200, 59]] mm)
+    join head on shank {
+        left = 16 mm
+        centred = true
+        bottom = -5.5 mm
+    }
+}
+
+/// Water tank with its stick and its drain plug.
+pub part Station() {
+    cad = Cad { sheet: "A3", scale: 1, views: ["front", "left"], medium: [Medium { kind: "water", high: 70 mm, low: 58 mm }], open: [Open { of: "tank", view: "front", outline: [[-160, -70], [30, -70], [40, 0], [20, 70], [-160, 70]] mm }] }
+    tank = Tank()
+    stick = Stick()
+    plug = Plug()
+    join stick on tank {
+        left = 11 mm
+        centred = true
+        bottom = 28 mm
+    }
+    join plug on tank {
+        left = 234 mm
+        centred = true
+        bottom = 35 mm
+    }
+}

@@ -1,4 +1,6 @@
-arcl 0.1.0
+use std.mcad.shape.{extrude}
+
+use std.paper.sheet.{Cad, Tolerances}
 
 pub enum KeySize {
     K2x2
@@ -180,13 +182,13 @@ pub fn key_top_d(key: KeySize) -> Length { match key {
 } }
 
 /// The key for a shaft of diameter d.
-pub fn key_for(d: Length) -> KeySize requires d > 6 mm && d <= 500 mm, "parallel keys are listed for shafts from 6 to 500 mm" { if d <= 8 mm { .K2x2 } else if d <= 10 mm { .K3x3 } else if d <= 12 mm { .K4x4 } else if d <= 17 mm { .K5x5 } else if d <= 22 mm { .K6x6 } else if d <= 30 mm { .K8x7 } else if d <= 38 mm { .K10x8 } else if d <= 44 mm { .K12x8 } else if d <= 50 mm { .K14x9 } else if d <= 58 mm { .K16x10 } else if d <= 65 mm { .K18x11 } else if d <= 75 mm { .K20x12 } else if d <= 85 mm { .K22x14 } else if d <= 95 mm { .K25x14 } else if d <= 110 mm { .K28x16 } else if d <= 130 mm { .K32x18 } else if d <= 150 mm { .K36x20 } else if d <= 170 mm { .K40x22 } else if d <= 200 mm { .K45x25 } else if d <= 230 mm { .K50x28 } else if d <= 260 mm { .K56x32 } else if d <= 290 mm { .K63x32 } else if d <= 330 mm { .K70x36 } else if d <= 380 mm { .K80x40 } else if d <= 440 mm { .K90x45 } else { .K100x50 } }
+pub fn key_for(d: Length) -> KeySize require d > 6 mm && d <= 500 mm, "parallel keys are listed for shafts from 6 to 500 mm" { if d <= 8 mm { .K2x2 } else if d <= 10 mm { .K3x3 } else if d <= 12 mm { .K4x4 } else if d <= 17 mm { .K5x5 } else if d <= 22 mm { .K6x6 } else if d <= 30 mm { .K8x7 } else if d <= 38 mm { .K10x8 } else if d <= 44 mm { .K12x8 } else if d <= 50 mm { .K14x9 } else if d <= 58 mm { .K16x10 } else if d <= 65 mm { .K18x11 } else if d <= 75 mm { .K20x12 } else if d <= 85 mm { .K22x14 } else if d <= 95 mm { .K25x14 } else if d <= 110 mm { .K28x16 } else if d <= 130 mm { .K32x18 } else if d <= 150 mm { .K36x20 } else if d <= 170 mm { .K40x22 } else if d <= 200 mm { .K45x25 } else if d <= 230 mm { .K50x28 } else if d <= 260 mm { .K56x32 } else if d <= 290 mm { .K63x32 } else if d <= 330 mm { .K70x36 } else if d <= 380 mm { .K80x40 } else if d <= 440 mm { .K90x45 } else { .K100x50 } }
 
 /// The key of a given width.
-pub fn key_of_width(width: Length) -> KeySize requires width >= 2 mm && width <= 100 mm, "parallel keys are listed from 2 to 100 mm wide" ensures key_width(result) >= width { if width <= 2 mm { .K2x2 } else if width <= 3 mm { .K3x3 } else if width <= 4 mm { .K4x4 } else if width <= 5 mm { .K5x5 } else if width <= 6 mm { .K6x6 } else if width <= 8 mm { .K8x7 } else if width <= 10 mm { .K10x8 } else if width <= 12 mm { .K12x8 } else if width <= 14 mm { .K14x9 } else if width <= 16 mm { .K16x10 } else if width <= 18 mm { .K18x11 } else if width <= 20 mm { .K20x12 } else if width <= 22 mm { .K22x14 } else if width <= 25 mm { .K25x14 } else if width <= 28 mm { .K28x16 } else if width <= 32 mm { .K32x18 } else if width <= 36 mm { .K36x20 } else if width <= 40 mm { .K40x22 } else if width <= 45 mm { .K45x25 } else if width <= 50 mm { .K50x28 } else if width <= 56 mm { .K56x32 } else if width <= 63 mm { .K63x32 } else if width <= 70 mm { .K70x36 } else if width <= 80 mm { .K80x40 } else if width <= 90 mm { .K90x45 } else { .K100x50 } }
+pub fn key_of_width(width: Length) -> KeySize require width >= 2 mm && width <= 100 mm, "parallel keys are listed from 2 to 100 mm wide" require key_width(result) >= width { if width <= 2 mm { .K2x2 } else if width <= 3 mm { .K3x3 } else if width <= 4 mm { .K4x4 } else if width <= 5 mm { .K5x5 } else if width <= 6 mm { .K6x6 } else if width <= 8 mm { .K8x7 } else if width <= 10 mm { .K10x8 } else if width <= 12 mm { .K12x8 } else if width <= 14 mm { .K14x9 } else if width <= 16 mm { .K16x10 } else if width <= 18 mm { .K18x11 } else if width <= 20 mm { .K20x12 } else if width <= 22 mm { .K22x14 } else if width <= 25 mm { .K25x14 } else if width <= 28 mm { .K28x16 } else if width <= 32 mm { .K32x18 } else if width <= 36 mm { .K36x20 } else if width <= 40 mm { .K40x22 } else if width <= 45 mm { .K45x25 } else if width <= 50 mm { .K50x28 } else if width <= 56 mm { .K56x32 } else if width <= 63 mm { .K63x32 } else if width <= 70 mm { .K70x36 } else if width <= 80 mm { .K80x40 } else if width <= 90 mm { .K90x45 } else { .K100x50 } }
 
 /// The longest standard key that fits in a length.
-pub fn key_stock(room: Length) -> Length requires room >= 6 mm, "the seat is shorter than the shortest standard key, 6 mm" { if room >= 320 mm { 320 mm } else if room >= 280 mm { 280 mm } else if room >= 250 mm { 250 mm } else if room >= 220 mm { 220 mm } else if room >= 200 mm { 200 mm } else if room >= 180 mm { 180 mm } else if room >= 160 mm { 160 mm } else if room >= 140 mm { 140 mm } else if room >= 125 mm { 125 mm } else if room >= 110 mm { 110 mm } else if room >= 100 mm { 100 mm } else if room >= 90 mm { 90 mm } else if room >= 80 mm { 80 mm } else if room >= 70 mm { 70 mm } else if room >= 63 mm { 63 mm } else if room >= 56 mm { 56 mm } else if room >= 50 mm { 50 mm } else if room >= 45 mm { 45 mm } else if room >= 40 mm { 40 mm } else if room >= 36 mm { 36 mm } else if room >= 32 mm { 32 mm } else if room >= 28 mm { 28 mm } else if room >= 25 mm { 25 mm } else if room >= 22 mm { 22 mm } else if room >= 20 mm { 20 mm } else if room >= 18 mm { 18 mm } else if room >= 16 mm { 16 mm } else if room >= 14 mm { 14 mm } else if room >= 12 mm { 12 mm } else if room >= 10 mm { 10 mm } else if room >= 8 mm { 8 mm } else { 6 mm } }
+pub fn key_stock(room: Length) -> Length require room >= 6 mm, "the seat is shorter than the shortest standard key, 6 mm" { if room >= 320 mm { 320 mm } else if room >= 280 mm { 280 mm } else if room >= 250 mm { 250 mm } else if room >= 220 mm { 220 mm } else if room >= 200 mm { 200 mm } else if room >= 180 mm { 180 mm } else if room >= 160 mm { 160 mm } else if room >= 140 mm { 140 mm } else if room >= 125 mm { 125 mm } else if room >= 110 mm { 110 mm } else if room >= 100 mm { 100 mm } else if room >= 90 mm { 90 mm } else if room >= 80 mm { 80 mm } else if room >= 70 mm { 70 mm } else if room >= 63 mm { 63 mm } else if room >= 56 mm { 56 mm } else if room >= 50 mm { 50 mm } else if room >= 45 mm { 45 mm } else if room >= 40 mm { 40 mm } else if room >= 36 mm { 36 mm } else if room >= 32 mm { 32 mm } else if room >= 28 mm { 28 mm } else if room >= 25 mm { 25 mm } else if room >= 22 mm { 22 mm } else if room >= 20 mm { 20 mm } else if room >= 18 mm { 18 mm } else if room >= 16 mm { 16 mm } else if room >= 14 mm { 14 mm } else if room >= 12 mm { 12 mm } else if room >= 10 mm { 10 mm } else if room >= 8 mm { 8 mm } else { 6 mm } }
 
 /// The sizes of a parallel key and its two slots.
 pub part key_section(size: KeySize) {
@@ -198,12 +200,50 @@ pub part key_section(size: KeySize) {
     top_d = key_top_d(size) per "TCVN 2261:1977"
 }
 
+/// The parallel key of a shaft, form A with round ends, or form B with square ones. Put it in its slot: join key in slot.end.
+pub part parallel_key(shaft_d: Length, length: Length, square: Bool = false, metal: Text = "C45") {
+    about = "a parallel key, form A or B, with the section that belongs to the shaft diameter; it stands on the floor of a shaft_keyway: join key in slot.end; key_stock gives the longest key a seat takes"
+    section = key_section(size: key_for(shaft_d))
+    width = section.width
+    height = section.height
+    require length >= width, "the key is at least as long as it is wide"
+    name = "Parallel key ${width / (1 mm)} x ${height / (1 mm)} x ${length / (1 mm)}"
+    let form = if square { "B" } else { "A" }
+    code = "ISO 773 ${form}"
+    standard = "ISO 773"
+    material = metal
+    cad = Cad { whole: true }
+    let r = if square { 0 mm } else { 0.499 * width }
+    let b = width / 2
+    body = extrude(outline: [[0 mm, -b, r], [length, -b, r], [length, b, r], [0 mm, b, r]], length: height)
+}
+
+/// The slot of a parallel key in a shaft. It cuts by itself: join slot in seat.side { at = 5 mm }, where at is the start of the slot.
+pub part shaft_keyway(shaft_d: Length, length: Length, square: Bool = false) {
+    about = "the slot of a parallel key in a shaft, as deep as its section asks; join it in the round side: join slot in seat.side { at = 5 mm }"
+    section = key_section(size: key_for(shaft_d))
+    let r = if square { 0 mm } else { 0.499 * section.width }
+    let b = section.width / 2
+    let over = if section.width <= 6 mm { 0.1 mm } else if section.width <= 32 mm { 0.2 mm } else { 0.3 mm }
+    pocket = cut(extrude(outline: [[0 mm, -b, r], [length, -b, r], [length, b, r], [0 mm, b, r]], length: section.shaft_depth, cad: Cad { tolerances: Tolerances { height: [over, 0 mm] } }))
+}
+
+/// The slot of a parallel key through a hub. It cuts by itself: join slot on wheel.rim.
+pub part hub_keyway(bore: Length, length: Length) {
+    about = "the slot of a parallel key along the bore of a hub, over its whole length; it lies over a shaft_keyway joined with no around: join slot on wheel.rim"
+    section = key_section(size: key_for(bore))
+    let b = section.width / 2
+    let far = bore / 2 + section.hub_depth
+    let over = if section.width <= 6 mm { 0.1 mm } else if section.width <= 32 mm { 0.2 mm } else { 0.3 mm }
+    pocket = cut(extrude(outline: [[b, 0 mm], [-b, 0 mm], [-b, far], [b, far]], length: length, cad: Cad { tolerances: Tolerances { height: [over, 0 mm] } }))
+}
+
 test "TCVN 2261 parallel key lookup, section, and stock length" {
     let k_shaft = key_for(40 mm)
     let k_w = key_of_width(11 mm)
     let ks = key_section(size: k_shaft)
-    invariant k_shaft == .K12x8 && k_w == .K12x8, "40 mm shaft and 11 mm width select K12x8 key"
-    invariant ks.width == 12 mm && ks.height == 8 mm, "K12x8 section is 12 x 8 mm"
-    invariant ks.shaft_depth == 5 mm && ks.hub_depth == 3.3 mm && ks.top_d == 44 mm, "K12x8 slot depths and top shaft diameter exact"
-    invariant key_stock(55 mm) == 50 mm && key_stock(45 mm) == 45 mm, "standard key stock length steps down to fit seat"
+    require k_shaft == .K12x8 && k_w == .K12x8, "40 mm shaft and 11 mm width select K12x8 key"
+    require ks.width == 12 mm && ks.height == 8 mm, "K12x8 section is 12 x 8 mm"
+    require ks.shaft_depth == 5 mm && ks.hub_depth == 3.3 mm && ks.top_d == 44 mm, "K12x8 slot depths and top shaft diameter exact"
+    require key_stock(55 mm) == 50 mm && key_stock(45 mm) == 45 mm, "standard key stock length steps down to fit seat"
 }
