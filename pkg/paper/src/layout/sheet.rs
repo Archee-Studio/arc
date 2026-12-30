@@ -279,7 +279,7 @@ fn lay(
             let tails = mate::tails(&design.root, bodies, &axles, &written);
             let ends: Vec<_> = tails.iter().map(|tail| (tail.from, tail.to)).collect();
             let found = mount::sizes(bodies, &axles, tails, (reach, &sizes), &written);
-            let found = deal::needed(found, &mut sizes, &ends, (&reach, axle::sticks(&axles, bodies, &reach)));
+            let found = deal::needed(found, &mut sizes, &ends, (&reach, axle::sticks(bodies, &reach)));
             sizes.extend(found);
         }
     }

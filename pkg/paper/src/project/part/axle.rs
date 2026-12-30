@@ -224,12 +224,14 @@ pub(crate) fn laid(views: &[View], bodies: &[Body], axles: &[Axle], lost: &[usiz
     out
 }
 
-pub(crate) fn sticks(axles: &[Axle], bodies: &[Body], reach: &Box3) -> bool {
-    let along = |axle: &&Axle| axle.way.dot(V3::X).abs() > 1.0 - 1e-6;
-    let owners = axles.iter().filter(along).flat_map(Axle::owners);
-    let ends = owners.filter_map(|index| bodies.get(*index)?.bounds());
-    ends.fold(false, |out, own| {
-        out || own.low.x < reach.low.x + 0.5 || own.high.x > reach.high.x - 0.5
+pub(crate) fn sticks(bodies: &[Body], reach: &Box3) -> bool {
+    bodies.iter().any(|body| {
+        let past = |own: Box3| own.low.x < reach.low.x + 0.5 || own.high.x > reach.high.x - 0.5;
+        let lying = |own: &(V3, V3)| own.1.cross(V3::X).size() < 1e-6;
+        body.bounds().is_some_and(past)
+            && long(body)
+                .filter(lying)
+                .is_some_and(|own| carried(bodies, own).len() > 2)
     })
 }
 
