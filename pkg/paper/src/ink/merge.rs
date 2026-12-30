@@ -267,7 +267,7 @@ pub(crate) fn near(path: &Path2, p: P2) -> bool {
     within(path, p, COVER)
 }
 
-fn within(path: &Path2, p: P2, reach: f64) -> bool {
+pub(crate) fn within(path: &Path2, p: P2, reach: f64) -> bool {
     let segment = |a: P2, b: P2| {
         let size = a.to(b).max(1e-12);
         let t = (P2::new(p.x - a.x, p.y - a.y).dot(a.way(b)) / size).clamp(0.0, 1.0);

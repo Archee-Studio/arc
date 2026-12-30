@@ -3,6 +3,7 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 
 use crate::ink::flat::{Ink, P2, Path2, Stroke, bounds};
+use crate::ink::merge::within;
 
 pub(crate) const APART: f64 = 0.7;
 pub(crate) const BESIDE: f64 = APART + 0.2;
@@ -12,6 +13,8 @@ const SHARE: f64 = 0.25;
 const TAIL: f64 = 8.0;
 const LEVEL: f64 = 0.99;
 const STEPS: u32 = 96;
+const STUB: f64 = 8.0;
+const MEETS: f64 = 0.3;
 
 type Owner = Option<Arc<str>>;
 
@@ -331,6 +334,19 @@ fn tailed(strokes: &[Stroke], own: &[usize]) -> Vec<(usize, Vec<Path2>)> {
         .collect()
 }
 
+fn stubs(strokes: &[Stroke]) -> impl Iterator<Item = (usize, Vec<Path2>)> {
+    let loose = |index: usize, end: P2| {
+        let mut others = strokes.iter().enumerate().filter(|(other, _)| *other != index);
+        !others.any(|(_, other)| within(&other.path, end, MEETS))
+    };
+    let brief = strokes
+        .iter()
+        .enumerate()
+        .filter(|(_, stroke)| stroke.ink == Ink::Hidden && stroke.path.length() < STUB);
+    let open = brief.filter(move |(index, stroke)| [0.0, 1.0].iter().any(|at| loose(*index, stroke.path.at(*at))));
+    open.map(|(index, _)| (index, Vec::new()))
+}
+
 pub(crate) fn spread(strokes: Vec<Stroke>, owners: &[Owner]) -> (Vec<Stroke>, Vec<Owner>) {
     let mut parts: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (index, owner) in owners.iter().enumerate() {
@@ -344,6 +360,7 @@ pub(crate) fn spread(strokes: Vec<Stroke>, owners: &[Owner]) -> (Vec<Stroke>, Ve
         fresh.extend(merged(&strokes, own));
         fresh.extend(tails);
     }
+    fresh.extend(stubs(&strokes));
     let mut out = Vec::with_capacity(strokes.len());
     let mut whose = Vec::with_capacity(strokes.len());
     for (index, stroke) in strokes.into_iter().enumerate() {
@@ -438,5 +455,21 @@ mod tests {
         let out = spread(strokes, &owners).0;
         assert_eq!(out.len(), 2);
         assert!((length_at(&out, 0.0) - 60.0).abs() < 1e-6);
+    }
+    #[test]
+    fn a_short_hidden_line_that_ends_in_the_open_is_left_out() {
+        let line = |ink: Ink, ends: [(f64, f64); 2]| {
+            let [a, b] = ends.map(|(x, y)| P2::new(x, y));
+            Stroke { ink, path: Path2::Line(a, b) }
+        };
+        let foot = line(Ink::Outline, [(0.0, 0.0), (40.0, 0.0)]);
+        let count = |high: f64| {
+            let strokes = vec![foot.clone(), line(Ink::Hidden, [(10.0, 0.0), (10.0, high)])];
+            spread(strokes, &[None, None]).0.len()
+        };
+        assert_eq!((count(6.0), count(30.0)), (1, 2));
+        let roof = line(Ink::Outline, [(0.0, 6.0), (40.0, 6.0)]);
+        let strokes = vec![foot.clone(), roof, line(Ink::Hidden, [(10.0, 0.0), (10.0, 6.0)])];
+        assert_eq!(spread(strokes, &[None, None, None]).0.len(), 3);
     }
 }
