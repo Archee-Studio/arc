@@ -22,8 +22,20 @@ pub(super) struct Clip {
 }
 
 impl Clip {
+    pub(super) const fn face(at: V3, out: V3) -> Self {
+        Self {
+            at,
+            out,
+            edge: false,
+        }
+    }
+
     fn past(&self, p: V3) -> f64 {
         (p - self.at).dot(self.out)
+    }
+
+    pub(super) fn cuts(&self, p: V3) -> bool {
+        self.past(p) > NEAR
     }
 
     fn crossed(&self, from: V3, to: V3) -> Option<f64> {

@@ -7,8 +7,10 @@ use super::super::things::Things;
 use super::super::types::{Found, Placed, parse_path};
 use super::ball::{Bar, corners};
 use super::clip::Lap;
+use super::ends::{Metal, Pair, shut, sound};
 use super::face::Rim;
-use super::fill::{Fill, Made, Site};
+use super::fill::{Fill, Site};
+use super::made::Made;
 use super::{One, faces, laps, part};
 use crate::value::Value;
 
@@ -16,7 +18,6 @@ const LADDER: [f64; 8] = [10.0, 8.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0];
 const SHARE: f64 = 0.4;
 const PASSES: usize = 4;
 const THIN: f64 = 1.25;
-const ROUND: i32 = 32;
 const NEAR: f64 = 0.01;
 const RISE: f64 = 0.5;
 const HIGHS: [f64; 5] = [0.5, 6.0, 12.0, 24.0, 48.0];
@@ -170,14 +171,15 @@ fn fitted(
     site: &mut Site<'_>,
     lap: &Lap,
     holes: &[Leaf],
-    (most, known): (f64, &Made),
+    (most, known, lost): (f64, &Made, &[(usize, f64)]),
 ) -> Option<(f64, Made)> {
     let mut found: Option<(f64, Made)> = None;
     let less = LADDER.into_iter().filter(|r| *r < most);
     for r in std::iter::once(most).chain(less) {
         site.r = r;
         let mut made = known.next();
-        if site.fills(lap, &mut made).is_err() || !made.fits() {
+        made.lost = lost.to_vec();
+        if site.fills(lap, &mut made).is_err() || !made.fits() || !sound(&made) {
             continue;
         }
         if made.fills.is_empty() || clear(&made.fills, holes) {
@@ -188,16 +190,7 @@ fn fitted(
     found
 }
 
-fn falls(site: &Site<'_>, rim: &Rim) -> bool {
-    let mut spots = (0..=ROUND).map(|step| f64::from(step) / f64::from(ROUND));
-    rim.edge.round().is_some()
-        && spots.any(|s| {
-            let p = rim.at(s) + rim.out(s) * NEAR - rim.up() * NEAR;
-            !site.rest.contains(p) && !site.own.contains(p)
-        })
-}
-
-fn bared(lap: Lap, own: usize, flats: &[Flat], site: &Site<'_>) -> Lap {
+fn bared(lap: &Lap, own: usize, flats: &[Flat]) -> Lap {
     let cut = |rim: &Rim| {
         rim.upright()
             && rim.edge.round().is_none()
@@ -205,13 +198,20 @@ fn bared(lap: Lap, own: usize, flats: &[Flat], site: &Site<'_>) -> Lap {
                 .iter()
                 .any(|flat| flat.same(own, rim.at(0.5), rim.out(0.5)))
     };
-    let own = lap.own.into_iter().map(|rim| Rim {
-        lean: rim.lean.filter(|_| !cut(&rim) && !falls(site, &rim)),
-        ..rim
+    let count = lap.own.len();
+    let sharp = |index: usize| {
+        let (rim, next) = (lap.own.get(index), lap.own.get((index + 1) % count.max(1)));
+        rim.zip(next)
+            .is_some_and(|(rim, next)| rim.turn > 1e-6 && !(rim.upright() && next.upright()))
+    };
+    let own = lap.own.iter().enumerate().map(|(index, rim)| Rim {
+        lean: rim.lean.filter(|_| !cut(rim)),
+        still: !rim.upright() && (sharp(index) || sharp((index + count - 1) % count)),
+        ..*rim
     });
     Lap {
         own: own.collect(),
-        ..lap
+        ..lap.clone()
     }
 }
 
@@ -222,6 +222,7 @@ struct Nest<'o> {
     lap: Lap,
     most: f64,
     made: Option<(f64, Made)>,
+    lost: Vec<(usize, f64)>,
 }
 
 fn nests<'o>(ones: &'o [One], holes: &[Leaf], flats: &[Flat], pairs: &Pairs) -> Vec<Nest<'o>> {
@@ -269,7 +270,7 @@ fn nests<'o>(ones: &'o [One], holes: &[Leaf], flats: &[Flat], pairs: &Pairs) -> 
                         rest: &rest,
                         r: 0.0,
                     };
-                    let lap = bared(lap, own.child, flats, &site);
+                    let lap = bared(&lap, own.child, flats);
                     if let Some(most) = wall((own, host), holes, &site, &lap).and_then(sized) {
                         out.push(Nest {
                             own,
@@ -278,6 +279,7 @@ fn nests<'o>(ones: &'o [One], holes: &[Leaf], flats: &[Flat], pairs: &Pairs) -> 
                             lap,
                             most,
                             made: None,
+                            lost: Vec::new(),
                         });
                     }
                 }
@@ -296,7 +298,7 @@ fn fill(nests: &mut [Nest<'_>], holes: &[Leaf], typed: &Made) {
             rest: &nest.rest,
             r: 0.0,
         };
-        nest.made = fitted(&mut site, &nest.lap, holes, (nest.most, &known));
+        nest.made = fitted(&mut site, &nest.lap, holes, (nest.most, &known, &nest.lost));
         if let Some((_, made)) = &nest.made {
             known.learn(made);
         }
@@ -341,12 +343,34 @@ pub(super) fn casts(
     typed: &Made,
 ) -> Vec<Cast> {
     let mut nests = nests(ones, holes, flats, pairs);
-    fill(&mut nests, holes, typed);
-    for _ in 0..PASSES {
-        if !evened(&mut nests, &typed.bars) {
+    let solid = ones.iter().filter(|one| !one.cut);
+    let metal = Metal {
+        bodies: solid.map(|one| &one.body).collect(),
+        fills: typed.leaves(),
+        holes,
+    };
+    loop {
+        fill(&mut nests, holes, typed);
+        for _ in 0..PASSES {
+            if !evened(&mut nests, &typed.bars) {
+                break;
+            }
+            fill(&mut nests, holes, typed);
+        }
+        let mades = nests.iter_mut().filter_map(|nest| {
+            let (own, host) = (nest.own.child, nest.host.child);
+            let made = &mut nest.made.as_mut()?.1;
+            Some(((own.min(host), own.max(host)), made))
+        });
+        let mut mades: Vec<(Pair, &mut Made)> = mades.collect();
+        if shut(&mut mades, &typed.bars, &metal) {
             break;
         }
-        fill(&mut nests, holes, typed);
+        for nest in &mut nests {
+            if let Some((_, made)) = &nest.made {
+                nest.lost.clone_from(&made.lost);
+            }
+        }
     }
     let found = nests.into_iter().filter_map(|nest| {
         let (r, made) = nest.made.filter(|(_, made)| !made.fills.is_empty())?;

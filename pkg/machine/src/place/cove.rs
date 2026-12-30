@@ -1,10 +1,12 @@
 mod ball;
 mod cast;
 mod clip;
+mod ends;
 mod face;
 mod fill;
 mod heel;
 mod lean;
+mod made;
 
 use crate::model::{Piece, Round};
 use crate::value::{Quantity, Value};
@@ -20,8 +22,9 @@ use ball::balls;
 use cast::{Pairs, casts};
 use clip::Lap;
 use face::{Rim, planes, sections};
-use fill::{Fill, Made, Short, Site};
+use fill::{Fill, Short, Site};
 use lean::{leans, leant};
+use made::Made;
 
 const HALVES: i32 = 30;
 const LEAST: f64 = 0.1;

@@ -13,6 +13,7 @@ pub(super) struct Rim {
     pub(super) edge: Edge,
     pub(super) lean: Option<f64>,
     pub(super) turn: f64,
+    pub(super) still: bool,
 }
 
 impl Rim {
@@ -109,6 +110,7 @@ fn loops(face: Pose, edges: &[Edge], leans: impl Fn(usize) -> Option<f64>) -> Ve
         edge: *edge,
         lean: leans(index),
         turn: turned(edge, next),
+        still: false,
     })
     .collect()
 }

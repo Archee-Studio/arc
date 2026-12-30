@@ -1,18 +1,20 @@
 use std::f64::consts::{FRAC_PI_2, PI};
 
-use arc_kernel::solid::{Body, Outline, Pose, Shape, Trim, V3, Vertex};
+use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, Trim, V3, Vertex};
 
 use super::ball::Bar;
 use super::clip::{Clip, Lap, beyond, dies};
 use super::face::Rim;
 use super::heel::seam;
+use super::made::{Made, on};
 
 const NEAR: f64 = 1e-3;
-const PEEK: f64 = 0.05;
 const SLIM: f64 = 1e-4;
 const STEPS: i32 = 48;
 const HALVES: i32 = 44;
 const BLUNT: f64 = 2.45;
+const FAN: f64 = 2.0;
+const ENDED: f64 = 3.0;
 const DEEP: [f64; 5] = [0.02, 0.25, 0.5, 0.75, 1.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,64 +40,15 @@ impl Fill {
         }
     }
 
-    fn clipped(mut self, clips: &[Clip], size: f64) -> Self {
+    pub(super) fn leaf(&self) -> Leaf {
+        Leaf::new(String::new(), self.shape.clone(), self.pose).trimmed(&self.trims)
+    }
+
+    pub(super) fn clipped(mut self, clips: &[Clip], size: f64) -> Self {
         let trims = clips.iter().map(|clip| clip.trim(&self.pose, size));
         self.trims.extend(trims.collect::<Vec<_>>());
         self
     }
-}
-
-#[derive(Debug, Default)]
-pub(super) struct Made {
-    pub(super) fills: Vec<Fill>,
-    pub(super) heels: Vec<Fill>,
-    pub(super) bars: Vec<Bar>,
-    known: Vec<(V3, V3)>,
-    left: Vec<(V3, V3)>,
-    roomy: bool,
-    any: bool,
-}
-
-impl Made {
-    pub(super) fn next(&self) -> Self {
-        Self {
-            known: self.known.clone(),
-            ..Self::default()
-        }
-    }
-
-    pub(super) fn learn(&mut self, more: &Self) {
-        self.known.clone_from(&more.known);
-    }
-
-    pub(super) fn join(&mut self, more: &Self) {
-        self.known.extend_from_slice(&more.known);
-        self.bars.extend_from_slice(&more.bars);
-    }
-
-    pub(super) const fn fits(&self) -> bool {
-        self.roomy || !self.any
-    }
-
-    pub(super) fn whole(self) -> Result<Self, Short> {
-        if self.any && !self.roomy {
-            return Err(Short::Floor);
-        }
-        let met = |(a, b): &(V3, V3)| on(a.mix(*b, 0.5), &self.known);
-        if self.left.iter().all(met) {
-            Ok(self)
-        } else {
-            Err(Short::Wall)
-        }
-    }
-}
-
-fn on(p: V3, known: &[(V3, V3)]) -> bool {
-    known.iter().any(|(a, b)| {
-        let (way, size) = ((*b - *a).unit(), (*b - *a).size());
-        let along = (p - *a).dot(way);
-        (0.0..=size).contains(&along) && (p - *a - way * along).size() < 1e-5
-    })
 }
 
 pub(super) struct Site<'b> {
@@ -203,18 +156,6 @@ impl Site<'_> {
             }
         }
         out
-    }
-
-    fn capped(&self, rim: &Rim, run: Run) -> bool {
-        let (from, to) = (rim.at(run.from), rim.at(run.to));
-        let way = (to - from).unit();
-        let ends = [(run.from, -way), (run.to, way)];
-        rim.edge.round().is_none()
-            && ends.into_iter().any(|(s, way)| {
-                let p = rim.at(s) + (way + rim.out(s)) * PEEK;
-                let (low, high) = (p - rim.up() * PEEK, p + rim.up() * PEEK);
-                self.rest.contains(low) && !self.host.contains(low) && !self.rest.contains(high)
-            })
     }
 
     fn stands(&self, rim: &Rim, s: f64) -> bool {
@@ -328,6 +269,26 @@ impl Site<'_> {
         let vertices = self.profile(lean).map(spot).to_vec();
         let outline = Outline { vertices };
         Fill::new(Shape::Turn { outline, sweep }, pose)
+    }
+
+    fn bar(&self, rim: &Rim, run: Run, clips: &[Clip]) -> Option<Bar> {
+        let (from, to) = (rim.at(run.from), rim.at(run.to));
+        let sides = [rim.out(0.5), rim.up()];
+        let way = (to - from).unit() * self.r;
+        let whole = |at: V3| {
+            let spots = sides.map(|side| at + side * self.r);
+            !spots
+                .into_iter()
+                .any(|p| clips.iter().any(|clip| clip.cuts(p)))
+        };
+        let ends = [(from, way), (to, -way)];
+        let [from, to] = ends.map(|(at, way)| if whole(at) { at } else { at + way });
+        rim.upright().then_some(Bar {
+            from,
+            to,
+            sides,
+            r: self.r,
+        })
     }
 
     fn swept(&self, rim: &Rim, run: Run, lean: f64) -> Option<Fill> {
@@ -444,19 +405,26 @@ impl Site<'_> {
         let count = rims.len();
         let found: Vec<Vec<Run>> = rims
             .iter()
-            .map(|rim| match rim.lean.filter(|lean| *lean < BLUNT) {
-                Some(_) => {
-                    let found = runs(rim, |s| {
-                        (rim.edge.round().is_some() || !lap.over(rim.at(s))) && self.touches(rim, s)
-                    });
-                    let mut found = self.through(rim, found);
-                    found.retain(|run| !filled(rim, *run, &made.known));
-                    found.retain(|run| !self.capped(rim, *run));
-                    found.retain(|run| self.stands(rim, f64::midpoint(run.from, run.to)));
-                    found
-                }
-                None => Vec::new(),
-            })
+            .enumerate()
+            .map(
+                |(index, rim)| match rim.lean.filter(|lean| *lean < BLUNT && !rim.still) {
+                    Some(_) => {
+                        let found = runs(rim, |s| {
+                            (rim.edge.round().is_some() || !lap.over(rim.at(s)))
+                                && self.touches(rim, s)
+                        });
+                        let mut found = self.through(rim, found);
+                        found.retain(|run| !filled(rim, *run, &made.known));
+                        found.retain(|run| {
+                            let mut lost = made.lost.iter().filter(|(at, _)| *at == index);
+                            !lost.any(|(_, s)| (run.from..=run.to).contains(s))
+                        });
+                        found.retain(|run| self.stands(rim, f64::midpoint(run.from, run.to)));
+                        found
+                    }
+                    None => Vec::new(),
+                },
+            )
             .collect();
         let starts = |index: usize| {
             let runs = found.get(index).and_then(|runs| runs.first());
@@ -482,9 +450,10 @@ impl Site<'_> {
                 for (end, beside, met) in
                     [(0.0, prior, run.from <= 0.0), (1.0, after, run.to >= 1.0)]
                 {
-                    if met && rim.upright() && !beside.upright() {
+                    if met && rim.upright() && !beside.upright() && !beside.still {
                         let mut cut = run;
                         if let Ok(fill) = self.ended(rim, &mut cut, end) {
+                            made.spots.extend(fill.iter().map(|_| (index, ENDED + end)));
                             made.fills.extend(fill);
                             run = cut;
                         }
@@ -529,23 +498,18 @@ impl Site<'_> {
                 let round = rim.edge.round().map_or(0.0, |round| round.radius);
                 let chord = (rim.at(run.from) - rim.at(run.to)).size();
                 let size = 8.0_f64.mul_add(self.reach(lean), chord + round);
+                made.spots.push((index, f64::midpoint(run.from, run.to)));
                 match self.swept(rim, run, lean) {
                     Some(fill) => made.fills.push(fill.clipped(&clips, size)),
                     None => {
                         made.fills
                             .push(self.straight(rim, run, lean).clipped(&clips, size));
-                        if rim.upright() && clips.is_empty() {
-                            made.bars.push(Bar {
-                                from: rim.at(run.from),
-                                to: rim.at(run.to),
-                                sides: [rim.out(0.5), rim.up()],
-                                r: self.r,
-                            });
-                        }
+                        made.bars.extend(self.bar(rim, run, &clips));
                     }
                 }
                 let sharp = rim.turn > 1e-6 && rim.upright() && after.upright();
-                if run.to >= 1.0 && sharp && starts(next) {
+                if run.to >= 1.0 && sharp && starts(next) && !made.lost.contains(&(index, FAN)) {
+                    made.spots.push((index, FAN));
                     let ways = (rim.out(1.0), after.out(0.0));
                     made.fills
                         .push(self.fan(rim.at(1.0), ways, rim.up(), &clips)?);

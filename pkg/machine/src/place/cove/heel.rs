@@ -4,6 +4,8 @@ use super::clip::SEAM;
 use super::face::Rim;
 use super::fill::{Fill, Run, Site};
 
+const PEEK: f64 = 0.05;
+const HALF: [f64; 3] = [0.25, 0.5, 0.9];
 const NEAR: f64 = 1e-3;
 const HALVES: i32 = 40;
 const DEPTHS: [f64; 7] = [0.1, 0.25, 0.5, 1.0, 1.5, 2.5, 4.0];
@@ -68,6 +70,13 @@ impl Site<'_> {
         }
         let edge = toe + way * (far - NEAR);
         let deep = low - last(low, |rise| self.host.contains(edge - up * (low - rise)));
+        let above = |part: &f64| {
+            self.rest
+                .contains(tip + way * (far * part) + (out + up) * PEEK)
+        };
+        if HALF.iter().any(above) {
+            return None;
+        }
         let stands = |by: f64| self.own.contains(tip + way * by - out * NEAR + up * NEAR);
         if !stands(far - 2.0 * NEAR) || !stands(0.5 * far) {
             return None;

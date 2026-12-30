@@ -286,6 +286,34 @@ fn a_cast_part_gets_its_inner_rounds_by_itself() -> Result<(), String> {
     Ok(())
 }
 
+#[test]
+fn a_cast_round_is_closed_at_both_ends_or_not_made() -> Result<(), String> {
+    let there = probe("gusset.arcl", "gusset", ("", ""))?;
+    for (x, y, z) in [
+        (85.3, 57.5, 205.0),
+        (85.5, 8.6, 16.5),
+        (125.5, 57.5, 110.0),
+        (85.5, 55.88, 18.12),
+    ] {
+        assert!(there(x, y, z), "{x} {y} {z}");
+    }
+    for (x, y, z) in [(85.3, 57.5, 209.6), (85.5, 7.5, 16.5), (80.0, 7.5, 16.5)] {
+        assert!(!there(x, y, z), "{x} {y} {z}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_foot_round_that_cannot_close_beside_a_flush_plate_is_not_made() -> Result<(), String> {
+    let there = probe("hood.arcl", "hood", ("", ""))?;
+    assert!(there(180.0, 90.0, 100.0) && there(10.0, 90.0, 14.0));
+    assert!(there(64.4, 101.0, 85.56));
+    for y in [80.5, 90.0, 99.5] {
+        assert!(!there(29.0, y, 16.0) && !there(331.0, y, 16.0), "{y}");
+    }
+    Ok(())
+}
+
 fn box_of(made: &Machine) -> Vec<f64> {
     let spans = made.bodies.iter().filter_map(arc_kernel::solid::Body::bounds);
     let all: Vec<_> = spans.flat_map(|span| [span.low, span.high]).collect();
