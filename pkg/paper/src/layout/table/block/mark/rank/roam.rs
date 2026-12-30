@@ -1,10 +1,46 @@
 use crate::ink::flat::P2;
+use crate::layout::check::clash::Plate;
+use crate::layout::check::clash::map::seg_hits_box;
 use crate::layout::table::block::mark::rank::{EDGE, Ground, Rest, Row, along, put, tally};
 use crate::project::part::ring::{Side, Spot, Wish, crossed};
 
 const FAR: f64 = 45.0;
 const GAIN: f64 = 20.0;
 const TRIES: usize = 4;
+const TEXT_PAD: f64 = 1.2;
+const TIP_PAD: f64 = 2.0;
+const TIP_NEAR: f64 = 250.0;
+const FLAT_SLOPE: f64 = 0.25;
+const FLAT_LEN: f64 = 10.0;
+const FLAT_COST: f64 = 650.0;
+
+pub(super) fn text_cost(texts: &[Plate], lead: (P2, P2), cover: f64) -> f64 {
+    let mut sum = 0.0;
+    for plate in texts {
+        let own = plate.bounds();
+        if seg_hits_box(lead.0, lead.1, own.padded(TEXT_PAD)) {
+            sum += cover;
+        } else if own.padded(TIP_PAD).holds(lead.0) {
+            sum += TIP_NEAR;
+        }
+    }
+    sum
+}
+
+pub(super) fn flat_cost(side: Side, lead: (P2, P2)) -> f64 {
+    if !matches!(side, Side::Top | Side::Bottom) {
+        return 0.0;
+    }
+    if lead.0.to(lead.1) <= FLAT_LEN {
+        return 0.0;
+    }
+    let steep = lead.0.way(lead.1).y.abs();
+    if steep < FLAT_SLOPE {
+        FLAT_COST * (FLAT_SLOPE - steep) / FLAT_SLOPE
+    } else {
+        0.0
+    }
+}
 
 fn around(ground: &Ground<'_>, rows: &[Row], placed: &[Vec<P2>], index: usize) -> Rest {
     let mut rest = Rest {
@@ -114,4 +150,43 @@ pub(super) fn roam(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ink::flat::{Ink, P2};
+    use crate::ink::paper::{Anchor, Words};
+
+    #[test]
+    fn flat_cost_penalizes_near_horizontal_level_leaders_only() {
+        let flat = (P2::new(343.07, 32.99), P2::new(374.23, 32.59));
+        let slanted = (P2::new(343.07, 48.0), P2::new(374.23, 32.59));
+        let short = (P2::new(0.0, 0.0), P2::new(8.0, 0.2));
+        assert!(flat_cost(Side::Top, flat) > 600.0);
+        assert!(flat_cost(Side::Bottom, flat) > 600.0);
+        assert_eq!(flat_cost(Side::Top, slanted), 0.0);
+        assert_eq!(flat_cost(Side::Left, flat), 0.0);
+        assert_eq!(flat_cost(Side::Right, flat), 0.0);
+        assert_eq!(flat_cost(Side::Top, short), 0.0);
+    }
+
+    #[test]
+    fn text_cost_clears_leader_dot_halo_around_fit_labels() {
+        let words = Words {
+            at: P2::new(423.835, 672.182),
+            text: "⌀95 H7/k6".to_owned(),
+            height: 5.0,
+            turn: 0.0,
+            anchor: Anchor::Middle,
+            ink: Ink::Dim,
+        };
+        let texts = [Plate::new(&words)];
+        let grazing_tip = (P2::new(428.349, 675.962), P2::new(615.378, 731.78));
+        let near_tip = (P2::new(428.349, 677.5), P2::new(615.378, 731.78));
+        let clear_tip = (P2::new(428.349, 694.0), P2::new(615.378, 731.78));
+        assert!(text_cost(&texts, grazing_tip, 1000.0) >= 1000.0);
+        assert!(text_cost(&texts, near_tip, 1000.0) >= TIP_NEAR);
+        assert_eq!(text_cost(&texts, clear_tip, 1000.0), 0.0);
+    }
 }

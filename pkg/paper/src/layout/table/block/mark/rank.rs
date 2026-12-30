@@ -1,7 +1,7 @@
 use crate::ink::flat::{Box2, P2};
 use crate::layout::check::clash::Plate;
 use crate::layout::check::clash::map::seg_hits_box;
-use crate::layout::table::block::mark::rank::roam::{roam, settle};
+use crate::layout::table::block::mark::rank::roam::{flat_cost, roam, settle, text_cost};
 use crate::layout::table::block::mark::shore::{body, clipped, lean};
 use crate::project::part::ring::{Form, Side, Spot, Wish, crossed};
 
@@ -170,7 +170,12 @@ impl Ground<'_> {
             } else {
                 self.area.low.y - tall.low.y
             };
-            let inner = [flush, near].into_iter();
+            let step = if row.side == Side::Top {
+                flush + 0.5 * tall.high.y
+            } else {
+                flush + 0.5 * tall.low.y
+            };
+            let inner = [step, flush, near].into_iter();
             all.extend(inner.filter(|at| at.is_finite() && (at - outer).abs() > 1.0));
         }
         let each = all.into_iter().map(|at| {
@@ -244,7 +249,7 @@ impl Ground<'_> {
             .zip(places)
             .map(|(spot, at)| (self.lead(spot, *at), self.many(spot).space(*at, row.side)))
             .collect();
-        let bare = |lead: Seg| lean(row.side, lead) + lead.0.to(lead.1);
+        let bare = |lead: Seg| lean(row.side, lead) + flat_cost(row.side, lead) + lead.0.to(lead.1);
         let mut sum: f64 = pairs.iter().map(|(lead, _)| bare(*lead)).sum();
         let own = row.spots.iter().zip(places).zip(&pairs);
         let own = own.filter(|((spot, at), ((tip, end), _))| {
@@ -264,8 +269,7 @@ impl Ground<'_> {
             let boxes = own.map(|(_, own)| &own.1).chain(&rest.boxes);
             sum += COVER * tally(boxes.filter(|own| seg_hits_box(lead.0, lead.1, **own)));
             sum += SIZE * tally(self.dims.iter().filter(|dim| crossed(*lead, **dim)));
-            let texts = self.texts.iter().map(Plate::bounds);
-            sum += COVER * tally(texts.filter(|own| seg_hits_box(lead.0, lead.1, *own)));
+            sum += text_cost(self.texts, *lead, COVER);
             if sum >= most {
                 return None;
             }
@@ -332,16 +336,15 @@ impl Ground<'_> {
                 let lead = (tip, form.end(*at, tip));
                 let way = lead.0.way(lead.1);
                 let hit = |rules: &[Seg]| tally(rules.iter().filter(|own| crossed(lead, **own)));
-                let texts = self.texts.iter().map(Plate::bounds);
-                let struck = texts.filter(|own| seg_hits_box(lead.0, lead.1, *own));
                 let alike = beside.iter().filter(|own| own.dot(way).abs() > ALIKE);
                 CROSS * hit(&others)
-                    + COVER * tally(struck)
+                    + text_cost(self.texts, lead, COVER)
                     + SIZE * (hit(self.dims) + tally(alike))
                     + EDGE * hit(self.outlines)
                     + self.beside(lead)
                     + SIZE * tally(self.outlines.iter().filter(|own| gap(**own, tip) < DOT))
                     + lean(row.side, lead)
+                    + flat_cost(row.side, lead)
                     + lead.0.to(lead.1)
             };
             let own = wishes.iter().filter(|wish| wish.numbers == [*number]);
