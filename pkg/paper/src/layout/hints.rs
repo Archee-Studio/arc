@@ -75,6 +75,7 @@ pub(crate) const CAD_HINTS: &[HintSpec] = &[
     active("corner"),
     active("heading"),
     active("short"),
+    active("short_in"),
     active("roughness"),
     active("general"),
     active("edges"),

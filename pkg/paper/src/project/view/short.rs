@@ -364,7 +364,14 @@ pub(crate) fn shorten(
     };
     let mut lost = false;
     let far = reach.size().size() + 10.0;
-    for view in views.iter_mut().filter(|view| view.scale.is_none()) {
+    let named = broken(root);
+    let whole = |view: &View| !named.is_empty() && !named.contains(&view.name.as_str());
+    let unknown = named.iter().filter(|name| views.iter().all(|view| view.name != **name));
+    let mut wrong: Vec<String> = unknown
+        .map(|name| format!("cad.short_in names the view `{name}`, and the sheet has none of that name"))
+        .collect();
+    let broken = |view: &&mut View| view.scale.is_none() && !whole(view);
+    for view in views.iter_mut().filter(broken) {
         let level = |own: V3| own.dot(way).abs() > 1.0 - 1e-9;
         if level(view.camera.right) {
             folded(&fold.toward(view.camera.right), view, far, &mut lost);
@@ -375,12 +382,19 @@ pub(crate) fn shorten(
         }
     }
     if lost {
-        vec![
+        wrong.push(
             "the stretch cad.short leaves out is not plain: an edge inside it is not drawn"
                 .to_owned(),
-        ]
-    } else {
-        Vec::new()
+        );
+    }
+    wrong
+}
+
+fn broken(root: &Node) -> Vec<&str> {
+    match root.hint("cad", "short_in") {
+        Some(Value::List(names)) => names.iter().filter_map(Value::text).collect(),
+        Some(one) => one.text().into_iter().collect(),
+        None => Vec::new(),
     }
 }
 
