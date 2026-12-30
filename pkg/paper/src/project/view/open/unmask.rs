@@ -254,7 +254,11 @@ pub(crate) fn unmask(
         in_front(bodies, unmasked, camera, plane, p)
             || on_plane_solid(bodies, unmasked, camera, plane, p)
     };
-    let mut piece = piece.clone();
+    let mut piece = if piece.is_wanted() {
+        piece.clone().scaled(scale).shaped(&break_solid, scale)
+    } else {
+        piece.clone()
+    };
     if piece.corners.len() >= 3 {
         let shaped = edge::shape_with(
             &piece.corners,

@@ -167,6 +167,19 @@ impl Piece {
         }
     }
 
+    pub(crate) fn shaped(&self, solid: &dyn Fn(P2) -> bool, scale: f64) -> Self {
+        let mut out = self.clone();
+        if let Some(ring) = wanted::shape(&self.want, solid, scale) {
+            out.reach = Box2::around(ring.iter().copied());
+            out.ring = ring;
+        }
+        out
+    }
+
+    pub(crate) fn is_wanted(&self) -> bool {
+        !self.want.is_empty()
+    }
+
     fn refined(
         &self,
         bodies: &[Body],
@@ -175,12 +188,7 @@ impl Piece {
         scale: f64,
     ) -> Self {
         if !self.want.is_empty() {
-            let mut out = self.clone();
-            if let Some(ring) = wanted::shape(&self.want, solid, scale) {
-                out.reach = Box2::around(ring.iter().copied());
-                out.ring = ring;
-            }
-            return out;
+            return self.shaped(solid, scale);
         }
         if self.corners.len() < 3 {
             return self.clone();

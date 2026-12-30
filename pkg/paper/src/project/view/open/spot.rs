@@ -112,6 +112,7 @@ pub(crate) enum Mode {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Spot {
     pub(crate) around: Box3,
+    pub(crate) also: Vec<Box3>,
     pub(crate) path: String,
     pub(crate) view: Option<String>,
     pub(crate) margin: Option<f64>,
@@ -143,7 +144,6 @@ impl Spot {
             && self.half.is_none()
             && self.r.is_none()
             && self.ring.is_empty()
-            && matches!(self.mode, Mode::Section)
     }
 
     pub(crate) const fn polygon(&self) -> bool {
@@ -167,6 +167,7 @@ impl Spot {
     ) -> Self {
         Self {
             around: body.0,
+            also: Vec::new(),
             path: body.1,
             view: Some(view),
             margin: None,
@@ -207,6 +208,7 @@ impl Spot {
         let outline = edge.into_iter().chain(back);
         Self {
             around,
+            also: Vec::new(),
             path: String::new(),
             view: Some(view.to_owned()),
             margin: None,
@@ -298,10 +300,11 @@ impl Spot {
             );
         }
         if self.fresh() {
-            let flat = Box2::around(self.around.corners().map(|p| camera.flat(p)));
+            let boxes = std::iter::once(&self.around).chain(&self.also);
+            let flat = boxes.filter_map(|b| Box2::around(b.corners().map(|p| camera.flat(p))));
             return Piece::wanted(
                 plane,
-                flat.into_iter().collect(),
+                flat.collect(),
                 *camera,
                 self.exclude.clone(),
             );
@@ -398,13 +401,27 @@ fn paths(root: &Node, value: &Value, name: &str) -> Vec<String> {
 
 fn one(root: &Node, value: &Value) -> Result<Spot, String> {
     let named = value.text();
-    let path = named.or_else(|| value.field("of").and_then(Value::text)).ok_or(
+    let listed: Vec<&str> = match value.field("of") {
+        Some(Value::List(items)) => items.iter().filter_map(Value::text).collect(),
+        _ => Vec::new(),
+    };
+    let path = named
+        .or_else(|| value.field("of").and_then(Value::text))
+        .or_else(|| listed.first().copied())
+        .ok_or(
         "cad.open names the solid to lay open, such as \"bore\", { of = \"bore\", view = \"left\" }, or { of = \"bore\", r = 15 mm }",
     )?;
     let around = spot(root, path).ok_or_else(|| {
         let fix = lost(root, path);
         format!("cad.open asks for `{path}`, which is not here; {fix}")
     })?;
+    let mut also = Vec::new();
+    for more in listed.iter().skip(1) {
+        also.push(spot(root, more).ok_or_else(|| {
+            let fix = lost(root, more);
+            format!("cad.open asks for `{more}`, which is not here; {fix}")
+        })?);
+    }
     let size = |name: &str| {
         value
             .field(name)
@@ -460,6 +477,7 @@ fn one(root: &Node, value: &Value) -> Result<Spot, String> {
         .collect();
     Ok(Spot {
         around,
+        also,
         path: format!("{}.{}", root.path, bare.join(".")),
         view: value.field("view").and_then(Value::text).map(str::to_owned),
         margin: size("margin"),
