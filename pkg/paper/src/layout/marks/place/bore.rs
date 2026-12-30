@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
+pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 pub(crate) use crate::ink::paper::{ARROW, Dim, Item, Spot, TEXT, wide};
 pub(crate) use crate::layout::check::clash::Page;
 use crate::layout::marks::Size;
@@ -20,6 +20,8 @@ const ASIDE: f64 = 0.3;
 const BESIDE: f64 = 6.0;
 const CLEAR: f64 = 8.0;
 const KEYED: f64 = 0.3;
+const BALLS: f64 = 14.0;
+const OUTWARD: f64 = 12.0;
 const LYING: f64 = 12.0;
 const THIN: f64 = 6.0;
 const LATER: f64 = 8.0;
@@ -45,6 +47,7 @@ struct Bore<'s> {
     ring: bool,
     small: bool,
     past: Option<f64>,
+    inner: f64,
 }
 
 fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
@@ -80,6 +83,7 @@ fn read<'s>(size: &'s Size, frame: &Frame) -> Option<Bore<'s>> {
         value: *value,
         kind: kind.0,
         ring: kind.1,
+        inner: 0.0,
     })
 }
 
@@ -127,6 +131,19 @@ impl Bore<'_> {
                 arrow: ARROW,
             })),
             layer: None,
+        }
+    }
+
+    fn housed(&self, at: f64) -> f64 {
+        let bore = self.ring && self.label.contains(" H") && !self.label.contains('/');
+        if !bore {
+            0.0
+        } else if (0.0..=self.long).contains(&at) {
+            BALLS
+        } else if (at > 0.0) == (self.inner > 0.0) {
+            0.0
+        } else {
+            OUTWARD
         }
     }
 
@@ -228,7 +245,7 @@ impl Bore<'_> {
         let struck = struck + waved.fold(0.0, |sum, _| sum + THIN);
         let struck = struck.min(40.0);
         let stay = if self.label.contains('/') { 1.0 } else { 0.1 };
-        let cost = OFF.mul_add(off, stay * past) + bare + struck + met;
+        let cost = OFF.mul_add(off, stay * past) + bare + struck + met + self.housed(at);
         (cost + if along { 30.0 } else { 0.0 }, dim)
     }
 }
@@ -249,10 +266,23 @@ pub(crate) fn lay(sizes: &[&Size], frame: &Frame, items: &mut Vec<Item>, others:
             None => sites.push(vec![bore]),
         }
     }
+    for own in &mut sites {
+        if own.iter().any(|bore| bore.ring) {
+            own.retain(|bore| bore.ring || bore.past.is_some() || bore.label.contains('/'));
+        }
+    }
     let mut solid = Page::default();
     for item in others {
         if matches!(item, Item::Stroke(stroke) if stroke.ink != Ink::Center) {
             solid.add(item);
+        }
+    }
+    let ends = solid.rules.iter().flat_map(|rule| [rule.a, rule.b]);
+    if let Some(area) = Box2::around(ends) {
+        let middle = area.low.mix(area.high, 0.5);
+        for bore in sites.iter_mut().flatten() {
+            let own = bore.from.along(bore.way, bore.long / 2.0);
+            bore.inner = middle.dot(bore.way) - own.dot(bore.way);
         }
     }
     let cut: Vec<HatchRegion> = others
