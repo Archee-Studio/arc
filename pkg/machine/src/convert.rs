@@ -461,6 +461,10 @@ pub fn plain_part(part: &EvaluatedPart) -> Option<Value> {
     convert_record_fields(part, false, None, "").ok()
 }
 
+pub fn plain_value(value: &EvalValue) -> Option<Value> {
+    convert_value(value, None, "").ok()
+}
+
 fn convert_place_value(value: &EvalValue) -> Value {
     match value {
         EvalValue::List(items) => Value::List(items.iter().map(convert_place_value).collect()),

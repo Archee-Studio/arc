@@ -3,6 +3,9 @@ mod join;
 mod json;
 mod kinds;
 mod order;
+mod reads;
+mod room;
+mod rules;
 mod things;
 
 use arc_paper::flip::{Frame, Reel};
@@ -15,10 +18,12 @@ use crate::render::{CliOutput, OutputFormat, json_escape};
 
 use facts::{Book, Sheet};
 use json::Json;
+use reads::Reads;
+use rules::Rules;
 use things::Thing;
 
 const WIDTH: u32 = 900;
-const ABOUT: &str = "One page for each kind of thing placed, in an order in which nothing hides what is still to come. In a picture grey is what stands already and dark on blue is new; a thing inside is drawn through the wall. Places are in mm: x to the right along the machine, y from the front to the back, z up.";
+const ABOUT: &str = "One page for each kind of thing placed, in an order in which nothing hides what is still to come. In a picture grey is what stands already and dark on blue is new; a thing inside is drawn through the wall. Places are in mm: x to the right along the machine, y from the front to the back, z up. A rule is a `require` of the design or a clash found by the build: it `holds`, `fails`, or is `not decided yet` while something it names is not placed; `passed over by` names the switch that lets it pass whatever its numbers say; the text in quotes is what Arc says when it breaks. A rule on a size that many things share is told once, on the first page it touches.";
 
 fn slug(name: &str) -> String {
     let text: String = name
@@ -39,7 +44,8 @@ pub fn cmd_unfold(
             "`{file}` is not an .arcl file; use `arc show FILE.arcl --unfold`"
         )));
     }
-    let machine = crate::sheet::machine(fs, file)?;
+    let draft = crate::sheet::draft(fs, file)?;
+    let machine = draft.machine;
     let mut reel = Reel::new(&machine.bodies)?;
     let things = things::all(&machine, &reel);
     if things.is_empty() {
@@ -63,7 +69,8 @@ pub fn cmd_unfold(
     let stem = file.rsplit('/').next().unwrap_or(file).trim_end_matches(".arcl");
     let folder = out.map_or_else(|| format!("{stem}.unfold"), str::to_owned);
     let names = facts::names(&things, &kinds);
-    let facts = Book { machine: &machine, things: &things, kinds: &kinds, names };
+    let rules = Rules::of(&machine, Reads::of(&draft.part, &draft.program, &machine.design.root.path));
+    let facts = Book { machine: &machine, things: &things, kinds: &kinds, names, rules, pages: &pages };
     let mut entries = Vec::new();
     for (at, (page, picture)) in pages.iter().zip(&pictures).enumerate() {
         let lead = page.first().and_then(|at| facts.names.get(*at)).map_or("", String::as_str);

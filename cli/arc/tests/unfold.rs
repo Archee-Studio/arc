@@ -94,6 +94,22 @@ fn a_page_tells_its_join_its_material_and_what_is_typed() {
 }
 
 #[test]
+fn a_page_says_of_each_rule_whether_it_holds_fails_or_waits() {
+    let rules = r#"lift = -2 mm }
+    require plate.base.length >= 2 * cap.top.d, "the cap is too wide"
+    require pin.body.length <= 20 mm, "the pin is too long"
+"#;
+    let book = book(&of("unit.arcl", &UNIT.replace("lift = 1 mm }\n", rules)));
+    let page = |at: usize| book.split("{\"id\":").nth(at).unwrap_or_default();
+    let wide = "plate.base.length >= 2 * cap.top.d (plate.base.length = 100 mm, cap.top.d = 20 mm)";
+    assert!(page(1).contains(&format!("not decided yet: {wide}")) && page(1).contains("needs Cap, page 3"), "{book}");
+    assert!(page(3).contains(&format!("holds: {wide}")), "{book}");
+    assert!(page(2).contains("fails: pin.body.length <= 20 mm (pin.body.length = 30 mm)"), "{book}");
+    assert!(page(2).contains("holds: runs into nothing placed so far"), "{book}");
+    assert!(page(3).contains("fails: must run into nothing, but runs into Pin"), "{book}");
+}
+
+#[test]
 fn each_page_has_one_picture_and_the_same_size() {
     let fs = unfolded();
     let mut sizes = Vec::new();

@@ -6,17 +6,21 @@ use arc_machine::{Machine, Node, Value};
 use super::join::{self, Names, Told, mm, said};
 use super::json::Json;
 use super::kinds::{Kind, Kinds};
+use super::rules::{Rules, Said};
 use super::things::{Thing, centre_of, strip_root, under};
 
 const SIZES: usize = 12;
 const CUTS: usize = 8;
 const SPOTS: usize = 12;
+const RULES: usize = 10;
 
 pub(super) struct Book<'a> {
     pub machine: &'a Machine,
     pub things: &'a [Thing<'a>],
     pub kinds: &'a Kinds,
     pub names: Vec<String>,
+    pub rules: Rules<'a>,
+    pub pages: &'a [&'a [usize]],
 }
 
 pub(super) struct Sheet<'a> {
@@ -213,6 +217,15 @@ impl Book<'_> {
             .map(|cut| cut.path.strip_prefix(&format!("{}.", node.path)).unwrap_or(strip_root(root, &cut.path)).to_owned())
             .collect();
         list(&mut text, &format!("Cuts and holes ({})", cuts.len()), &cuts, CUTS);
+        let placed = |one: usize| self.pages.iter().position(|page| page.contains(&one));
+        let rules = self.rules.say(self.things, sheet.members, &self.names, &placed, sheet.at);
+        let wrong = rules.iter().filter(|rule| rule.fails()).count();
+        let rules: Vec<String> = rules.iter().map(Said::line).collect();
+        let most = RULES.max(wrong).min(rules.len());
+        let _written = writeln!(text, "Rules:\n  {}", rules.get(..most).unwrap_or_default().join("\n  "));
+        if rules.len() > most {
+            let _written = writeln!(text, "  and {} more, all in `facts.rules` of pages.json", rules.len() - most);
+        }
         let mut fields = vec![
             ("name", Json::text(lead.name.clone())),
             ("path", Json::text(node.path.clone())),
@@ -246,6 +259,7 @@ impl Book<'_> {
         fields.push(("fits", lines(&fits)));
         fields.push(("per", lines(&per)));
         fields.push(("cuts", lines(&cuts)));
+        fields.push(("rules", lines(&rules)));
         Json::Object(vec![
             ("id", Json::text(format!("{:02}", sheet.at + 1))),
             ("title", Json::text(title)),

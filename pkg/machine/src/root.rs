@@ -1,4 +1,4 @@
-use arc_compiler::eval::{EvalConfig, EvalError, EvaluatedPart, eval_program};
+use arc_compiler::eval::{EvalConfig, EvalError, EvaluatedPart, Program, eval_program};
 use arc_compiler::syntax::{ItemKind, PartDecl, PartMember, Span, parse};
 
 use crate::Reader;
@@ -61,22 +61,33 @@ fn broken(part: &EvaluatedPart, read: Reader<'_>, out: &mut Vec<String>) {
     }
 }
 
-pub(crate) fn evaluate(path: &str, read: Reader<'_>) -> Result<EvaluatedPart, MachineError> {
-    let find = |file: &str| {
-        arc_std::text(file)
-            .or_else(|| arc_std::norms::text(file))
-            .map_or_else(|| read(file), |text| Some(text.into()))
-    };
+fn text_of(file: &str, read: Reader<'_>) -> Option<String> {
+    arc_std::text(file)
+        .or_else(|| arc_std::norms::text(file))
+        .map_or_else(|| read(file), |text| Some(text.into()))
+}
+
+pub(crate) fn program(path: &str, read: Reader<'_>) -> Result<Program, MachineError> {
+    Program::load(path, &|file| text_of(file, read))
+        .map_err(|err| MachineError::Design(format!("{path}: {err}")))
+}
+
+pub(crate) fn solve(path: &str, read: Reader<'_>) -> Result<EvaluatedPart, MachineError> {
+    let find = |file: &str| text_of(file, read);
     let source = find(path).ok_or_else(|| MachineError::Missing(path.to_owned()))?;
     let name = main_part(path, &source)?;
     let config = EvalConfig {
         max_steps: STEPS,
         ..EvalConfig::default()
     };
-    let part = eval_program(path, &name, &[], &find, &config)
-        .map_err(|err: EvalError| MachineError::Design(format!("{path}: {err}")))?;
+    eval_program(path, &name, &[], &find, &config)
+        .map_err(|err: EvalError| MachineError::Design(format!("{path}: {err}")))
+}
+
+pub(crate) fn evaluate(path: &str, read: Reader<'_>) -> Result<EvaluatedPart, MachineError> {
+    let part = solve(path, read)?;
     let mut wrong = Vec::new();
-    broken(&part, &find, &mut wrong);
+    broken(&part, &|file| text_of(file, read), &mut wrong);
     wrong.sort();
     wrong.dedup();
     if wrong.is_empty() {

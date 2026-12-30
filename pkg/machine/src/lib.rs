@@ -21,10 +21,11 @@ mod wire;
 use std::collections::BTreeMap;
 
 use arc_compiler::air::{AirPacket, SectionKind, SolvedPhase, read_section};
+use arc_compiler::eval::{EvaluatedPart, Program};
 use arc_kernel::solid::Body;
 use arc_kernel::units::Quantity as Solved;
 
-pub use convert::plain_part;
+pub use convert::{plain_part, plain_value};
 pub use error::MachineError;
 pub use fit::limits_um;
 pub use kind::{Bevel, Path, Trace, bevel, edge, face, faces_of, line, spot, trace, traces};
@@ -86,8 +87,31 @@ pub fn machine(
     solved: Option<&AirPacket<SolvedPhase>>,
 ) -> Result<Machine, MachineError> {
     let known = solved.map(overlay).transpose()?;
-    let part = root::evaluate(path, read)?;
-    let (raw, joins) = convert::convert(&part, known.as_ref())?;
+    made(path, &root::evaluate(path, read)?, known.as_ref())
+}
+
+#[derive(Debug)]
+pub struct Draft {
+    pub machine: Machine,
+    pub part: EvaluatedPart,
+    pub program: Program,
+}
+
+pub fn draft(path: &str, read: Reader<'_>) -> Result<Draft, MachineError> {
+    let part = root::solve(path, read)?;
+    Ok(Draft {
+        machine: made(path, &part, None)?,
+        part,
+        program: root::program(path, read)?,
+    })
+}
+
+fn made(
+    path: &str,
+    part: &EvaluatedPart,
+    known: Option<&BTreeMap<String, Solved>>,
+) -> Result<Machine, MachineError> {
+    let (raw, joins) = convert::convert(part, known)?;
     let (design, corners) = place::run(raw, &joins)?;
     let bodies = design.bodies()?;
     if bodies.is_empty() {
