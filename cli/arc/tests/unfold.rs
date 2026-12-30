@@ -33,10 +33,16 @@ fn args(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| (*item).to_owned()).collect()
 }
 
+const LIDDED: &str = include_str!("data/lidded.arcl");
+
 fn unfolded() -> MemFs {
+    of("unit.arcl", UNIT)
+}
+
+fn of(name: &str, source: &str) -> MemFs {
     let mut fs = MemFs::new();
-    assert!(fs.write_atomic("unit.arcl", UNIT.as_bytes()).is_ok());
-    let said = run_cli(&args(&["show", "unit.arcl", "--unfold", "-o", "pages"]), &mut fs);
+    assert!(fs.write_atomic(name, source.as_bytes()).is_ok());
+    let said = run_cli(&args(&["show", name, "--unfold", "-o", "pages"]), &mut fs);
     assert_eq!(said.exit_code, EXIT_OK, "{}", said.stderr);
     fs
 }
@@ -53,6 +59,14 @@ fn three_parts_give_three_pages_in_the_order_they_are_placed() {
     let at = |name: &str| book.find(&format!("\"path\":\"unit.{name}\"")).unwrap_or(usize::MAX);
     assert!(at("plate") < at("pin") && at("pin") < at("cap"), "{book}");
     assert_eq!(book.matches("\"picture\":").count(), 3, "{book}");
+}
+
+#[test]
+fn a_lid_waits_until_what_it_hides_is_in_and_its_screws_follow_it() {
+    let book = book(&of("lidded.arcl", LIDDED));
+    let at = |name: &str| book.find(&format!("\"path\":\"lidded.{name}\"")).unwrap_or(usize::MAX);
+    assert!(at("base") < at("wheel") && at("wheel") < at("lid"), "{book}");
+    assert!(at("lid") < at("screw_l") && at("screw_l") < usize::MAX, "{book}");
 }
 
 #[test]

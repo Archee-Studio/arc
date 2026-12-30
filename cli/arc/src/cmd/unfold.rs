@@ -1,6 +1,12 @@
+mod json;
+mod order;
+mod things;
+
 use std::fmt::Write as _;
 
 use arc_machine::{Join, Machine, Node, Value};
+use arc_paper::flip::{Frame, Reel};
+use arc_kernel::solid::V3;
 use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
@@ -8,141 +14,12 @@ use crate::error::DriveError;
 use crate::files::join_path;
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
+use json::Json;
+use things::{Thing, bare, centre_of, strip_root, under};
+
 const WIDTH: u32 = 900;
 const SIZES: usize = 12;
 const CUTS: usize = 8;
-
-enum Json {
-    Text(String),
-    Number(usize),
-    List(Vec<Json>),
-    Object(Vec<(&'static str, Json)>),
-}
-
-impl Json {
-    fn text(text: impl Into<String>) -> Self {
-        Self::Text(text.into())
-    }
-
-    fn write(&self, out: &mut String) {
-        match self {
-            Self::Text(text) => out.push_str(&json_escape(text)),
-            Self::Number(number) => out.push_str(&number.to_string()),
-            Self::List(items) => {
-                out.push('[');
-                for (index, item) in items.iter().enumerate() {
-                    if index > 0 {
-                        out.push(',');
-                    }
-                    item.write(out);
-                }
-                out.push(']');
-            }
-            Self::Object(fields) => {
-                out.push('{');
-                for (index, (name, value)) in fields.iter().enumerate() {
-                    if index > 0 {
-                        out.push(',');
-                    }
-                    out.push_str(&json_escape(name));
-                    out.push(':');
-                    value.write(out);
-                }
-                out.push('}');
-            }
-        }
-    }
-}
-
-struct Page<'a> {
-    node: &'a Node,
-    on: Vec<String>,
-    cuts: Vec<&'a Node>,
-}
-
-fn bare(path: &str) -> &str {
-    path.split('#').next().unwrap_or(path)
-}
-
-fn under(path: &str, prefix: &str) -> bool {
-    path.strip_prefix(prefix)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
-}
-
-fn owns(node: &Node) -> bool {
-    !node.pieces.is_empty() || node.nodes.iter().any(|child| (child.solid || child.fused) && !child.cut)
-}
-
-fn inside_part(machine: &Machine, path: &str) -> bool {
-    let root = &machine.design.root;
-    let mut at = String::new();
-    let mut names = path.split('.').peekable();
-    let mut parts = Vec::new();
-    while let Some(name) = names.next() {
-        if names.peek().is_none() {
-            break;
-        }
-        if !at.is_empty() {
-            at.push('.');
-        }
-        at.push_str(name);
-        parts.push(at.clone());
-    }
-    parts
-        .iter()
-        .filter(|prefix| prefix.as_str() != root.path)
-        .any(|prefix| root.find(strip_root(root, prefix)).is_some_and(owns))
-}
-
-fn strip_root<'a>(root: &Node, path: &'a str) -> &'a str {
-    path.strip_prefix(root.path.as_str())
-        .map_or(path, |rest| rest.trim_start_matches('.'))
-}
-
-fn pages(machine: &Machine) -> Vec<Page<'_>> {
-    let design = &machine.design;
-    let mut pages: Vec<Page<'_>> = Vec::new();
-    let mut loose: Vec<(&Node, Vec<String>)> = Vec::new();
-    for step in &design.order {
-        let path = bare(&step.path);
-        let Some(node) = design.root.find(strip_root(&design.root, path)) else {
-            continue;
-        };
-        if node.cut {
-            loose.push((node, step.on.clone()));
-            continue;
-        }
-        if inside_part(machine, path) || !(node.solid || owns(node)) {
-            continue;
-        }
-        pages.push(Page {
-            node,
-            on: step.on.iter().map(|on| bare(on).to_owned()).collect(),
-            cuts: Vec::new(),
-        });
-    }
-    for (cut, on) in loose {
-        let host = cut.host.clone().or_else(|| on.first().cloned()).unwrap_or_default();
-        let host = bare(&host);
-        let at = pages
-            .iter()
-            .enumerate()
-            .filter(|(_, page)| under(host, &page.node.path))
-            .max_by_key(|(_, page)| page.node.path.len())
-            .map(|(index, _)| index);
-        if let Some(page) = at.and_then(|index| pages.get_mut(index)) {
-            page.cuts.push(cut);
-        }
-    }
-    if pages.is_empty() && owns(&design.root) {
-        pages.push(Page {
-            node: &design.root,
-            on: Vec::new(),
-            cuts: Vec::new(),
-        });
-    }
-    pages
-}
 
 fn copies(machine: &Machine, path: &str) -> usize {
     let root = &machine.design.root;
@@ -163,43 +40,13 @@ fn mm(value: f64) -> String {
     text.strip_suffix(".0").map_or(text.clone(), str::to_owned)
 }
 
-fn place(machine: &Machine, page: &Page<'_>) -> Option<(String, String)> {
-    let mut low = [f64::INFINITY; 3];
-    let mut high = [f64::NEG_INFINITY; 3];
-    for body in &machine.bodies {
-        for leaf in &body.leaves {
-            let mine = under(&leaf.path, &page.node.path);
-            if !mine || leaf.cut {
-                continue;
-            }
-            let (a, b) = (leaf.bounds.low, leaf.bounds.high);
-            for (axis, (lo, hi)) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)].into_iter().enumerate() {
-                if let (Some(l), Some(h)) = (low.get_mut(axis), high.get_mut(axis)) {
-                    *l = l.min(lo);
-                    *h = h.max(hi);
-                }
-            }
-        }
-    }
-    if !low.iter().all(|value| value.is_finite()) {
-        return None;
-    }
-    let names = ["x", "y", "z"];
-    let at: Vec<String> = low
-        .iter()
-        .zip(&high)
-        .zip(names)
-        .map(|((lo, hi), _)| mm((lo + hi) / 2.0))
-        .collect();
-    let size: Vec<String> = low
-        .iter()
-        .zip(&high)
-        .zip(names)
-        .map(|((lo, hi), _)| mm(hi - lo))
-        .collect();
+fn place(page: &Thing<'_>) -> Option<(String, String)> {
+    let room = page.room?;
+    let (centre, size) = (centre_of(room), room.size());
+    let three = |v: V3, sep: &str| [v.x, v.y, v.z].map(mm).join(sep);
     Some((
-        format!("centre ({}) mm along x, y, z", at.join(", ")),
-        format!("{} mm along x, y, z", size.join(" x ")),
+        format!("centre ({}) mm along x, y, z", three(centre, ", ")),
+        format!("{} mm along x, y, z", three(size, " x ")),
     ))
 }
 
@@ -345,12 +192,12 @@ fn lines(items: &[String]) -> Json {
     Json::List(items.iter().map(|item| Json::text(item.clone())).collect())
 }
 
-fn page_json(machine: &Machine, page: &Page<'_>, at: usize, picture: &str, short: &str) -> Json {
+fn page_json(machine: &Machine, page: &Thing<'_>, at: usize, picture: &str, short: &str) -> Json {
     let node = page.node;
     let count = copies(machine, &node.path);
     let (sizes, fits, per, material) = facts_of(node);
     let joined = joins(machine, node);
-    let (centre, size) = place(machine, page).unzip();
+    let (centre, size) = place(page).unzip();
     let title = if count > 1 {
         format!("{count} x {short}")
     } else {
@@ -484,21 +331,23 @@ pub fn cmd_unfold(
         )));
     }
     let machine = crate::sheet::machine(fs, file)?;
-    let pages = pages(&machine);
-    if pages.is_empty() {
+    let mut reel = Reel::new(&machine.bodies)?;
+    let things = things::all(&machine, &reel);
+    if things.is_empty() {
         return Err(DriveError::Usage(format!(
             "`{file}` places nothing, so there are no pages; give it a part that joins things"
         )));
     }
-    let groups: Vec<Vec<String>> = pages
-        .iter()
-        .map(|page| {
-            std::iter::once(page.node.path.clone())
-                .chain(page.cuts.iter().map(|cut| cut.path.clone()))
-                .collect()
-        })
-        .collect();
-    let pictures = arc_paper::flip::pictures(&machine.bodies, &groups, WIDTH)?;
+    let single: Vec<Vec<usize>> = (0..things.len()).map(|at| vec![at]).collect();
+    let order = order::of(&things, &single, &reel);
+    let pages: Vec<&Thing<'_>> = order.iter().filter_map(|at| things.get(*at)).collect();
+    let mut frames: Vec<Frame> = Vec::with_capacity(pages.len());
+    let mut light: Vec<String> = Vec::new();
+    for page in &pages {
+        frames.push(Frame { light: light.clone(), strong: page.names(), old: Vec::new() });
+        light.extend(page.names());
+    }
+    let pictures = reel.pictures(&frames, None, WIDTH)?;
     let stem = file.rsplit('/').next().unwrap_or(file).trim_end_matches(".arcl");
     let folder = out.map_or_else(|| format!("{stem}.unfold"), str::to_owned);
     let paths: Vec<&str> = pages.iter().map(|page| page.node.path.as_str()).collect();

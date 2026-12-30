@@ -52,6 +52,14 @@ pub fn parts_list(machine: &Machine) -> Vec<BomLine> {
 }
 
 #[must_use]
+pub fn run_into(machine: &Machine) -> Vec<String> {
+    let design = &machine.design;
+    let pairs = design.overlaps.iter().map(|(a, b)| vec![a.clone(), b.clone()]);
+    let meant: Vec<Vec<String>> = design.shared.iter().cloned().chain(pairs).collect();
+    project::parts::run_into(&design.root, &machine.bodies, &meant)
+}
+
+#[must_use]
 pub fn drawable(source: &str) -> bool {
     source
         .lines()

@@ -1,25 +1,24 @@
+mod cover;
+mod paint;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use arc_kernel::mesh::{Skin, Surface, skin_of};
 use arc_kernel::solid::{Body, V3};
-use rayon::prelude::{IntoParallelIterator as _, ParallelIterator as _};
+use rayon::prelude::{IndexedParallelIterator as _, IntoParallelIterator as _, ParallelIterator as _};
 
+pub use self::cover::Thing;
+use self::paint::{encode, paint};
 use crate::error::PaperError;
 use crate::project::plain::ViewDir;
 
 const SUPER: usize = 2;
 const MARGIN: f64 = 24.0;
 const NEAR: f64 = 1e-3;
-const BACK: [u8; 3] = [255, 255, 255];
-const OLD_FILL: f64 = 244.0;
-const NEW_FILL: [f64; 3] = [214.0, 228.0, 247.0];
-const OLD_LINE: [u8; 3] = [150, 150, 150];
-const NEW_LINE: [u8; 3] = [16, 16, 16];
-const GHOST_LINE: [u8; 3] = [70, 120, 200];
 
 type Mask = Vec<bool>;
-type Cache = HashMap<(usize, Mask), Option<Arc<Skin>>>;
+type Cache = HashMap<(usize, Mask), Arc<Skin>>;
 
 #[derive(Clone, Copy)]
 struct Camera {
@@ -45,36 +44,18 @@ fn under(path: &str, prefix: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
 }
 
-fn masks(bodies: &[Body], pages: &[Vec<String>]) -> Vec<Vec<Mask>> {
-    let mut placed: Vec<&String> = Vec::new();
-    let mut out = Vec::with_capacity(pages.len());
-    for page in pages {
-        placed.extend(page);
-        let row = bodies.iter().map(|body| {
-            let mask: Mask = body
-                .leaves
-                .iter()
-                .map(|leaf| placed.iter().any(|name| under(&leaf.path, name)))
-                .collect();
-            let metal = body.leaves.iter().zip(&mask).any(|(leaf, on)| *on && !leaf.cut);
-            if metal { mask } else { Mask::new() }
-        });
-        out.push(row.collect());
-    }
-    out
+fn mask(body: &Body, names: &[String]) -> Mask {
+    let mask: Mask = body
+        .leaves
+        .iter()
+        .map(|leaf| names.iter().any(|name| under(&leaf.path, name)))
+        .collect();
+    let metal = body.leaves.iter().zip(&mask).any(|(leaf, on)| *on && !leaf.cut);
+    if metal { mask } else { Mask::new() }
 }
 
-fn skins(bodies: &[Body], masks: &[Vec<Mask>]) -> Result<Cache, PaperError> {
-    let mut wanted: Vec<(usize, Mask)> = Vec::new();
-    for row in masks {
-        for (index, mask) in row.iter().enumerate() {
-            let key = (index, mask.clone());
-            if !mask.is_empty() && !wanted.contains(&key) {
-                wanted.push(key);
-            }
-        }
-    }
-    let made: Vec<Result<((usize, Mask), Option<Arc<Skin>>), PaperError>> = wanted
+fn skins(bodies: &[Body], wanted: Vec<(usize, Mask)>) -> Result<Cache, PaperError> {
+    let made: Vec<Result<((usize, Mask), Arc<Skin>), PaperError>> = wanted
         .into_par_iter()
         .map(|(index, mask)| {
             let body = bodies
@@ -92,7 +73,7 @@ fn skins(bodies: &[Body], masks: &[Vec<Mask>]) -> Result<Cache, PaperError> {
                 leaves: kept,
             };
             let skin = skin_of(&part).map_err(|err| PaperError::Write(format!("{}: {err:?}", body.path)))?;
-            Ok(((index, mask), Some(Arc::new(skin))))
+            Ok(((index, mask), Arc::new(skin)))
         })
         .collect();
     made.into_iter().collect()
@@ -304,246 +285,106 @@ fn fill(layer: &mut Layer, tri: [&[f64; 3]; 3], key: u64, shade: f64, is_fresh: 
     }
 }
 
-fn edges(layer: &Layer) -> Vec<bool> {
-    let [w, h] = layer.size;
-    let mut out = vec![false; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            let at = y * w + x;
-            let key = layer.key.get(at).copied().unwrap_or(u64::MAX);
-            if key == u64::MAX {
-                continue;
-            }
-            let depth = layer.depth.get(at).copied().unwrap_or(f32::NEG_INFINITY);
-            let (cx, cy) = (isize::try_from(x).unwrap_or(0), isize::try_from(y).unwrap_or(0));
-            let near = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(dx, dy)| {
-                let Some(other) = layer.at(cx + dx, cy + dy) else {
-                    return true;
-                };
-                let theirs = layer.key.get(other).copied().unwrap_or(u64::MAX);
-                if theirs == key {
-                    return false;
-                }
-                theirs == u64::MAX
-                    || layer.depth.get(other).copied().unwrap_or(f32::NEG_INFINITY) <= depth
-            });
-            if near && let Some(slot) = out.get_mut(at) {
-                *slot = true;
-            }
-        }
-    }
-    out
+#[derive(Clone, Debug, Default)]
+pub struct Frame {
+    pub light: Vec<String>,
+    pub strong: Vec<String>,
+    pub old: Vec<String>,
 }
 
-fn widen(mask: &[bool], size: [usize; 2]) -> Vec<bool> {
-    let [w, h] = size;
-    let mut out = mask.to_vec();
-    for y in 0..h {
-        for x in 0..w {
-            if mask.get(y * w + x).copied().unwrap_or(false) {
-                for (dx, dy) in [(1, 0), (0, 1), (1, 1)] {
-                    let (nx, ny) = (x + dx, y + dy);
-                    if nx < w
-                        && ny < h
-                        && let Some(slot) = out.get_mut(ny * w + nx)
-                    {
-                        *slot = true;
-                    }
-                }
-            }
-        }
-    }
-    out
+#[derive(Debug)]
+pub struct Reel<'a> {
+    bodies: &'a [Body],
+    skins: Cache,
 }
 
-fn paint(layer: &Layer, ghost: &Layer, cam: &Camera, xray: bool) -> Vec<u8> {
-    let [w, h] = layer.size;
-    let lines = edges(layer);
-    let strong: Vec<bool> = lines
-        .iter()
-        .zip(&layer.fresh)
-        .map(|(line, fresh)| *line && *fresh)
-        .collect();
-    let strong = widen(&strong, layer.size);
-    let ghost_lines = edges(ghost);
-    let ghost_strong = if xray { widen(&ghost_lines, ghost.size) } else { Vec::new() };
-    let mut grid = vec![[0.0_f64; 3]; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            let at = y * w + x;
-            let key = layer.key.get(at).copied().unwrap_or(u64::MAX);
-            let shade = f64::from(layer.shade.get(at).copied().unwrap_or(1.0));
-            let mut color = if key == u64::MAX {
-                BACK.map(f64::from)
-            } else if layer.fresh.get(at).copied().unwrap_or(false) {
-                NEW_FILL.map(|c| c * (0.9 + 0.1 * shade))
-            } else {
-                [OLD_FILL * shade; 3]
-            };
-            let over = ghost.key.get(at).copied().unwrap_or(u64::MAX) != u64::MAX;
-            let hidden = over && !layer.fresh.get(at).copied().unwrap_or(false);
-            if hidden && !xray && ghost_lines.get(at).copied().unwrap_or(false) && (x + y) / 5 % 2 == 0 {
-                color = GHOST_LINE.map(f64::from);
-            }
-            if lines.get(at).copied().unwrap_or(false) {
-                let fresh = layer.fresh.get(at).copied().unwrap_or(false);
-                color = if fresh { NEW_LINE } else { OLD_LINE }.map(f64::from);
-            }
-            if strong.get(at).copied().unwrap_or(false) {
-                color = NEW_LINE.map(f64::from);
-            }
-            if xray && over {
-                let lit = f64::from(ghost.shade.get(at).copied().unwrap_or(1.0));
-                color = NEW_FILL.map(|c| c * (0.9 + 0.1 * lit));
-                if ghost_lines.get(at).copied().unwrap_or(false) {
-                    color = NEW_LINE.map(f64::from);
-                }
-            }
-            if xray && ghost_strong.get(at).copied().unwrap_or(false) {
-                color = NEW_LINE.map(f64::from);
-            }
-            if let Some(slot) = grid.get_mut(at) {
-                *slot = color;
-            }
-        }
+impl<'a> Reel<'a> {
+    pub fn new(bodies: &'a [Body]) -> Result<Self, PaperError> {
+        let whole = bodies.iter().map(|body| vec![true; body.leaves.len()]);
+        let skins = skins(bodies, whole.enumerate().collect())?;
+        Ok(Self { bodies, skins })
     }
-    ring(&mut grid, ghost);
-    let [ow, oh] = cam.size;
-    let mut data = Vec::with_capacity(ow * oh * 3);
-    for y in 0..oh {
-        for x in 0..ow {
-            let mut sum = [0.0_f64; 3];
-            for dy in 0..SUPER {
-                for dx in 0..SUPER {
-                    let cell = grid.get((y * SUPER + dy) * w + x * SUPER + dx);
-                    if let Some(c) = cell {
-                        for (total, part) in sum.iter_mut().zip(c) {
-                            *total += part;
-                        }
-                    }
-                }
-            }
-            let count = f64::from(u32::try_from(SUPER * SUPER).unwrap_or(4));
-            data.extend(sum.map(|total| to_byte(total / count)));
-        }
-    }
-    data
-}
 
-fn ring(grid: &mut [[f64; 3]], layer: &Layer) {
-    let [w, h] = layer.size;
-    let mut low = [usize::MAX; 2];
-    let mut high = [0_usize; 2];
-    for (at, key) in layer.key.iter().enumerate() {
-        if *key != u64::MAX {
-            let (x, y) = (at % w, at / w);
-            low = [low[0].min(x), low[1].min(y)];
-            high = [high[0].max(x), high[1].max(y)];
-        }
-    }
-    if low[0] == usize::MAX {
-        return;
-    }
-    let side = (high[0] - low[0]).max(high[1] - low[1]);
-    if side * 12 > w.min(h) {
-        return;
-    }
-    let centre = [
-        f64::from(u32::try_from((low[0] + high[0]) / 2).unwrap_or(0)),
-        f64::from(u32::try_from((low[1] + high[1]) / 2).unwrap_or(0)),
-    ];
-    let radius = f64::from(u32::try_from(side).unwrap_or(0)) / 2.0 + 14.0 * f64::from(u32::try_from(SUPER).unwrap_or(2));
-    let steps = 720_u32;
-    for step in 0..steps {
-        let angle = f64::from(step) / f64::from(steps) * std::f64::consts::TAU;
-        for grow in [0.0, 1.0, 2.0] {
-            let at = [
-                centre[0] + (radius + grow) * angle.cos(),
-                centre[1] + (radius + grow) * angle.sin(),
-            ];
-            if at[0] < 0.0 || at[1] < 0.0 {
-                continue;
-            }
-            let (x, y) = (to_len(at[0] + 1.0) - 1, to_len(at[1] + 1.0) - 1);
-            if x < w && y < h && let Some(slot) = grid.get_mut(y * w + x) {
-                *slot = NEW_LINE.map(f64::from);
-            }
-        }
-    }
-}
-
-fn to_byte(value: f64) -> u8 {
-    u8::try_from(to_len(value.clamp(0.0, 255.0) + 1.0) - 1).unwrap_or(255)
-}
-
-fn encode(data: &[u8], size: [usize; 2]) -> Result<Vec<u8>, PaperError> {
-    let failed = |err: png::EncodingError| PaperError::Write(format!("the picture cannot be written: {err}"));
-    let mut out = Vec::new();
-    let wide = u32::try_from(size[0]).unwrap_or(1);
-    let tall = u32::try_from(size[1]).unwrap_or(1);
-    let mut encoder = png::Encoder::new(&mut out, wide, tall);
-    encoder.set_color(png::ColorType::Rgb);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder.set_compression(png::Compression::High);
-    let mut writer = encoder.write_header().map_err(failed)?;
-    writer.write_image_data(data).map_err(failed)?;
-    writer.finish().map_err(failed)?;
-    Ok(out)
-}
-
-pub fn pictures(
-    bodies: &[Body],
-    pages: &[Vec<String>],
-    width: u32,
-) -> Result<Vec<Vec<u8>>, PaperError> {
-    let masks = masks(bodies, pages);
-    let cache = skins(bodies, &masks)?;
-    let skin_at = |page: usize, body: usize| -> Option<Arc<Skin>> {
-        let mask = masks.get(page)?.get(body)?;
-        cache.get(&(body, mask.clone()))?.clone()
-    };
-    let finals: Vec<Arc<Skin>> = (0..bodies.len())
-        .filter_map(|body| skin_at(pages.len().checked_sub(1)?, body))
-        .collect();
-    let cam = camera(&finals, width);
-    let big = [cam.size[0] * SUPER, cam.size[1] * SUPER];
-    let made: Vec<Result<Vec<u8>, PaperError>> = (0..pages.len())
-        .into_par_iter()
-        .map(|page| {
-            let now: Vec<(usize, Arc<Skin>)> = (0..bodies.len())
-                .filter_map(|body| Some((body, skin_at(page, body)?)))
-                .collect();
-            let before: Vec<Option<Arc<Skin>>> = now
-                .iter()
-                .map(|(body, _)| page.checked_sub(1).and_then(|last| skin_at(last, *body)))
-                .collect();
-            let flags: Vec<Vec<bool>> = now
-                .iter()
-                .zip(&before)
-                .map(|((_, skin), old)| fresh_of(skin, old.as_deref()))
-                .collect();
-            let draws: Vec<Draw<'_>> = now
-                .iter()
-                .zip(&flags)
-                .map(|((body, skin), fresh)| Draw {
-                    skin,
-                    fresh,
-                    body: u64::try_from(*body).unwrap_or(0),
-                })
-                .collect();
-            let mut layer = Layer::new(big);
-            raster(&mut layer, &cam, &draws, Take::All);
-            let mut ghost = Layer::new(big);
-            raster(&mut ghost, &cam, &draws, Take::Fresh);
-            let seen = layer.key.iter().zip(&layer.fresh).filter(|(key, fresh)| **key != u64::MAX && **fresh).count();
-            let whole = ghost.key.iter().filter(|key| **key != u64::MAX).count();
-            let xray = whole > 0 && seen * 2 < whole;
-            if xray {
-                layer = Layer::new(big);
-                raster(&mut layer, &cam, &draws, Take::Old);
-            }
-            encode(&paint(&layer, &ghost, &cam, xray), cam.size)
+    fn whole(&self) -> impl Iterator<Item = (usize, &Arc<Skin>)> {
+        self.bodies.iter().enumerate().filter_map(|(index, body)| {
+            Some((index, self.skins.get(&(index, vec![true; body.leaves.len()]))?))
         })
-        .collect();
-    made.into_iter().collect()
+    }
+
+    fn of<'s>(&'s self, names: &'s [String]) -> impl Iterator<Item = (usize, &'s Arc<Skin>)> {
+        self.whole().filter(|(index, _)| {
+            self.bodies.get(*index).is_some_and(|body| names.iter().any(|name| under(&body.path, name)))
+        })
+    }
+
+    pub fn pictures(&mut self, frames: &[Frame], old: Option<&Reel<'_>>, width: u32) -> Result<Vec<Vec<u8>>, PaperError> {
+        let mut masks = Vec::with_capacity(frames.len());
+        let mut wanted: Vec<(usize, Mask)> = Vec::new();
+        for frame in frames {
+            let every: Vec<String> = frame.light.iter().chain(&frame.strong).cloned().collect();
+            let row: Vec<(Mask, Mask)> = self
+                .bodies
+                .iter()
+                .map(|body| (mask(body, &every), mask(body, &frame.light)))
+                .collect();
+            for (index, (now, before)) in row.iter().enumerate() {
+                for one in [now, before].into_iter().filter(|one| !one.is_empty()) {
+                    let key = (index, one.clone());
+                    if !self.skins.contains_key(&key) && !wanted.contains(&key) {
+                        wanted.push(key);
+                    }
+                }
+            }
+            masks.push(row);
+        }
+        self.skins.extend(skins(self.bodies, wanted)?);
+        let mut shown: Vec<Arc<Skin>> = self.whole().map(|(_, skin)| Arc::clone(skin)).collect();
+        shown.extend(old.iter().flat_map(|old| old.whole()).map(|(_, skin)| Arc::clone(skin)));
+        let cam = camera(&shown, width);
+        let made: Vec<Result<Vec<u8>, PaperError>> = frames
+            .into_par_iter()
+            .zip(masks)
+            .map(|(frame, masks)| self.picture(frame, &masks, old, &cam))
+            .collect();
+        made.into_iter().collect()
+    }
+
+    fn picture(&self, frame: &Frame, masks: &[(Mask, Mask)], old: Option<&Reel<'_>>, cam: &Camera) -> Result<Vec<u8>, PaperError> {
+        let big = [cam.size[0] * SUPER, cam.size[1] * SUPER];
+        let skin_at = |body: usize, mask: &Mask| self.skins.get(&(body, mask.clone()));
+        let now: Vec<(usize, &Arc<Skin>, Vec<bool>)> = masks
+            .iter()
+            .enumerate()
+            .filter_map(|(body, (now, before))| {
+                let skin = skin_at(body, now)?;
+                let before = skin_at(body, before);
+                Some((body, skin, fresh_of(skin, before.map(Arc::as_ref))))
+            })
+            .collect();
+        let draws: Vec<Draw<'_>> = now
+            .iter()
+            .map(|(body, skin, fresh)| Draw { skin, fresh, body: u64::try_from(*body).unwrap_or(0) })
+            .collect();
+        let mut layer = Layer::new(big);
+        raster(&mut layer, cam, &draws, Take::All);
+        let mut ghost = Layer::new(big);
+        raster(&mut ghost, cam, &draws, Take::Fresh);
+        let seen = layer.key.iter().zip(&layer.fresh).filter(|(key, fresh)| **key != u64::MAX && **fresh).count();
+        let whole = ghost.key.iter().filter(|key| **key != u64::MAX).count();
+        let xray = whole > 0 && seen * 2 < whole;
+        if xray {
+            layer = Layer::new(big);
+            raster(&mut layer, cam, &draws, Take::Old);
+        }
+        let gone = old.filter(|_| !frame.old.is_empty()).map(|old| {
+            let draws: Vec<Draw<'_>> = old
+                .of(&frame.old)
+                .map(|(body, skin)| Draw { skin, fresh: &[], body: u64::try_from(body).unwrap_or(0) })
+                .collect();
+            let mut gone = Layer::new(big);
+            raster(&mut gone, cam, &draws, Take::All);
+            gone
+        });
+        encode(&paint(&layer, &ghost, gone.as_ref(), cam, xray), cam.size)
+    }
 }
