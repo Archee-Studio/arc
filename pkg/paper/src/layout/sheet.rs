@@ -221,7 +221,9 @@ fn lay(
     let wrong = facing::facing(&design.root, bodies, &mut views, known);
     order.notes.extend(wrong.into_iter().map(Note));
     deal::pitches(&design.root, &mut views);
-    middle::middles(&design.root, &mut views);
+    if alone.is_some() {
+        middle::middles(&design.root, &mut views);
+    }
     let bent = bodies.iter().flat_map(|body| &body.leaves).any(|leaf| {
         !leaf.fill
             && matches!(leaf.shape, Shape::Turn { sweep, .. } if sweep < std::f64::consts::TAU)
