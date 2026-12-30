@@ -1,7 +1,7 @@
 use arc_kernel::solid::{Body, Box3, FeatureKind, Leaf, Pose, V3};
 
 use super::Node;
-use super::bite::bites;
+use super::bite::{bites, buried, sealed};
 use super::room::spare;
 
 type BodyError = (String, String);
@@ -265,11 +265,35 @@ pub fn bodies(root: &Node) -> Result<Vec<Body>, BodyError> {
         return Ok(out);
     }
     gather(root, &Pose::default(), "", &mut out)?;
+    out.iter().try_for_each(|body| lost(root, body))?;
     for body in &mut out {
         spare(root, body);
         held_in(body);
     }
     Ok(out)
+}
+
+fn lost(root: &Node, body: &Body) -> Result<(), BodyError> {
+    if let Some(cut) = sealed(body) {
+        return Err((
+            format!("`{}` is shut in on all sides inside the metal of `{}`, so nothing opens it", cut.path, body.path),
+            "it sits too deep: `lift` counts out of the face, so a larger one brings it up".to_owned(),
+        ));
+    }
+    let rolls = |leaf: &Leaf| {
+        let own = leaf.path.strip_prefix(root.path.as_str()).unwrap_or(&leaf.path);
+        let node = root.find(own.trim_start_matches('.'));
+        node.is_some_and(|node| node.hint("cad", "rolling").is_some())
+    };
+    if !body.leaves.iter().any(rolls)
+        && let Some(leaf) = buried(body)
+    {
+        return Err((
+            format!("`{}` adds nothing: it lies inside the metal of `{}`", leaf.path, body.path),
+            "check its place and its sizes, or leave it out".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn held_in(body: &mut Body) {

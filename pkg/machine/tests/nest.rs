@@ -345,3 +345,13 @@ fn the_rounds_of_a_cast_part_do_not_change_its_box() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[test]
+fn what_lies_wholly_inside_the_metal_is_told() -> Result<(), String> {
+    assert!(made("slot.arcl", ("", "")).is_ok());
+    let deep = made("slot.arcl", ("lift = 0 mm", "lift = -8 mm")).err().unwrap_or_default();
+    assert!(deep.contains("`slot.slot` is shut in on all sides inside the metal of `slot`"), "{deep}");
+    let thin = made("slot.arcl", ("d: 50 mm", "d: 30 mm")).err().unwrap_or_default();
+    assert!(thin.contains("`slot.collar` adds nothing: it lies inside the metal of `slot`"), "{thin}");
+    Ok(())
+}

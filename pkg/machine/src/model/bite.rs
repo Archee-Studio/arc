@@ -59,3 +59,73 @@ pub fn bites(cuts: &[Leaf], metal: &[Leaf]) -> bool {
             .any(|count| rooms.iter().any(|room| crossed(&own, room, *count)))
     })
 }
+
+fn within(inner: &Box3, outer: &Box3) -> bool {
+    let (low, high) = (inner.low - outer.low, outer.high - inner.high);
+    [low.x, low.y, low.z, high.x, high.y, high.z].into_iter().all(|gap| gap > -LEAST)
+}
+
+fn everywhere(own: &Leaf, other: &Body, count: u32, fits: impl Fn((f64, f64), &[(f64, f64)]) -> bool) -> bool {
+    let (body, room) = (alone(own), own.bounds);
+    let size = room.size();
+    let sides = [(V3::X, V3::Y, V3::Z), (V3::Y, V3::Z, V3::X), (V3::Z, V3::X, V3::Y)];
+    let part = |step: u32| (f64::from(step) + 0.5) / f64::from(count);
+    sides.into_iter().all(|(way, one, two)| {
+        (0..count).all(|a| {
+            let row = room.low + one * (part(a) * size.dot(one));
+            (0..count).all(|b| {
+                let from = row + two * (part(b) * size.dot(two));
+                let around = other.spans(from, way);
+                body.spans(from, way).into_iter().all(|span| fits(span, &around))
+            })
+        })
+    })
+}
+
+#[must_use]
+pub(super) fn sealed(body: &Body) -> Option<&Leaf> {
+    let room = body.bounds()?;
+    body.leaves.iter().filter(|leaf| leaf.cut && within(&leaf.bounds, &room)).find(|cut| {
+        let other = |leaf: &&Leaf| leaf.cut && !std::ptr::eq(*leaf, *cut);
+        if body.leaves.iter().filter(other).any(|leaf| leaf.bounds.meets(&cut.bounds, LEAST)) {
+            return false;
+        }
+        let metal = near(&body.leaves, &cut.bounds);
+        let shut = |(a, b): (f64, f64), around: &[(f64, f64)]| {
+            around.iter().any(|(_, high)| (high - a).abs() < LEAST)
+                && around.iter().any(|(low, _)| (low - b).abs() < LEAST)
+        };
+        GRIDS.iter().all(|count| everywhere(cut, &metal, *count, shut))
+    })
+}
+
+#[must_use]
+pub(super) fn buried(body: &Body) -> Option<&Leaf> {
+    let real = |leaf: &&Leaf| !leaf.cut && !leaf.fill;
+    let adds = |own: &Leaf| {
+        let touched = body.leaves.iter().any(|leaf| leaf.cut && leaf.bounds.meets(&own.bounds, 0.0));
+        let leaves: Vec<Leaf> = body
+            .leaves
+            .iter()
+            .filter(real)
+            .filter(|leaf| leaf.path != own.path && leaf.bounds.meets(&own.bounds, 0.0))
+            .cloned()
+            .collect();
+        let other = Body { path: String::new(), leaves };
+        let held = |(a, b): (f64, f64), around: &[(f64, f64)]| {
+            around.iter().any(|(low, high)| a - low > LEAST && high - b > LEAST)
+        };
+        touched || !GRIDS.iter().all(|count| everywhere(own, &other, *count, held))
+    };
+    let mut known: Vec<&str> = Vec::new();
+    for leaf in body.leaves.iter().filter(real) {
+        if known.contains(&leaf.path.as_str()) {
+            continue;
+        }
+        known.push(&leaf.path);
+        if !body.leaves.iter().filter(real).any(|one| one.path == leaf.path && adds(one)) {
+            return Some(leaf);
+        }
+    }
+    None
+}

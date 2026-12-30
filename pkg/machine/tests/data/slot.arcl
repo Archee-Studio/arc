@@ -1,0 +1,15 @@
+use std.mcad.shape.{block, cylinder}
+
+pub part Slot() {
+    shaft = cylinder(d: 40 mm, length: 80 mm)
+    slot = cut(block(length: 30 mm, width: 8 mm, height: 5 mm))
+    join slot in shaft.top {
+        left = 20 mm
+        centred = true
+        lift = 0 mm
+    }
+    collar = cylinder(d: 50 mm, length: 10 mm)
+    join collar on shaft {
+        at = 60 mm
+    }
+}
