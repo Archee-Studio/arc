@@ -4,7 +4,7 @@ use arc_kernel::solid::{Body, Box3, Curve, Pose, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 pub(crate) use crate::layout::sheet::clipped;
-use crate::project::part::thread::{ABOVE, SAME, Thread, filled, free};
+use crate::project::part::thread::{ABOVE, SAME, Thread, bare, filled, free};
 pub(crate) use crate::project::view::camera::Camera;
 pub(crate) use crate::project::view::sight::{Plane, project};
 
@@ -114,6 +114,17 @@ impl<'a> Look<'a> {
         } else {
             Vec::new()
         };
+        let beside = |r: f64| {
+            let mut shut = filled.clone();
+            if thread.hole && self.plane.is_some() {
+                let from = pose.apply(V3::default()) + across * (r + r.signum() * ABOVE);
+                shut.extend(bare(self.bodies, thread, from, pose.x));
+                shut.sort_by(|a, b| a.0.total_cmp(&b.0));
+            }
+            shut
+        };
+        let (above, below) = (beside(thread.major), beside(-thread.major));
+        let shut = |spans: &[(f64, f64)], x: f64| spans.iter().any(|(a, b)| *a < x && x < *b);
         for (index, (from, to)) in thread.spans.iter().enumerate() {
             let root = thread
                 .root_spans
@@ -133,14 +144,14 @@ impl<'a> Look<'a> {
                     self.put(&curve, deep, kind, out);
                 }
             };
-            for r in [thin, -thin] {
-                for (a, b) in free(root, &filled) {
+            for (r, shut) in [(thin, &above), (-thin, &below)] {
+                for (a, b) in free(root, shut) {
                     line(at(a, r), at(b, r), Ink::Thin, flank);
                 }
             }
             for x in [*from, *to] {
                 let rim = x < thread.mouth.0 + SAME || x > thread.mouth.1 - SAME;
-                if !rim && !filled.iter().any(|(a, b)| *a < x && x < *b) {
+                if !rim && !(shut(&above, x) && shut(&below, x)) {
                     line(at(x, -thread.major), at(x, thread.major), Ink::Outline, deep);
                 }
             }

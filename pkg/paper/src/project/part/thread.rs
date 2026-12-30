@@ -401,6 +401,31 @@ fn filled(bodies: &[Body], thread: &Thread, pose: &Pose) -> Vec<(f64, f64)> {
     spans
 }
 
+fn bare(bodies: &[Body], thread: &Thread, from: V3, along: V3) -> Vec<(f64, f64)> {
+    let mut hosts = bodies
+        .iter()
+        .filter(|body| body.leaves.iter().any(|leaf| leaf.path == thread.path))
+        .peekable();
+    if hosts.peek().is_none() {
+        return Vec::new();
+    }
+    let mut walls: Vec<(f64, f64)> = hosts.flat_map(|body| body.spans(from, along)).collect();
+    walls.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let end = thread.whole + 1.0;
+    let mut out = Vec::new();
+    let mut at = -1.0;
+    for (a, b) in walls {
+        if a.min(end) - at > ABOVE {
+            out.push((at, a.min(end)));
+        }
+        at = f64::max(at, b);
+    }
+    if end - at > ABOVE {
+        out.push((at, end));
+    }
+    out
+}
+
 fn free(span: (f64, f64), filled: &[(f64, f64)]) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     let mut from = span.0;
