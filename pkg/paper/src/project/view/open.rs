@@ -615,7 +615,7 @@ pub(crate) fn cover(
     plain: Made,
     pieces: &[Piece],
     camera: &Camera,
-    (bodies, fixed): (&[Body], &[bool]),
+    (bodies, fixed, veils): (&[Body], &[bool], &[Option<Vec<Body>>]),
     scale: f64,
     take: blend::TakeIndexed<'_>,
 ) -> Made {
@@ -654,7 +654,8 @@ pub(crate) fn cover(
                 .edged(&plain.strokes);
             if let Some(plane) = out.plane {
                 let ring_box = out.reach.or_else(|| Box2::around(out.ring.iter().copied()));
-                out.masks = mask::silhouettes(bodies, piece_fixed, ring_box, plane, camera);
+                let veil = veils.get(index).and_then(Option::as_deref).unwrap_or(bodies);
+                out.masks = mask::silhouettes(veil, piece_fixed, ring_box, plane, camera);
             }
             out
         })

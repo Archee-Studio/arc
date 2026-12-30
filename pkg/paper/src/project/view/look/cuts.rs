@@ -17,7 +17,7 @@ pub(crate) use crate::project::part::rolling::Rolling;
 use crate::project::part::thread;
 pub(crate) use crate::project::part::thread::{Look, Thread};
 use crate::project::view::camera::Camera;
-use crate::project::view::keep::{astride, auto_sliced, eased, kept, opened};
+use crate::project::view::keep::{astride, auto_sliced, eased, kept, opened, yielded};
 use crate::project::view::lines;
 use crate::project::view::look::memo::{Cut, Key, Plain};
 use crate::project::view::open;
@@ -139,6 +139,8 @@ impl Shot<'_> {
         };
         let roomy = plane.and_then(|_| eased(bodies, keep, &threaded, CLEAR / scale));
         let bodies = roomy.as_deref().unwrap_or(bodies);
+        let yielded = plane.and_then(|plane| yielded(bodies, (keep, self.excluded), self.plain, plane));
+        let bodies = yielded.as_deref().unwrap_or(bodies);
         let ribs = hatch::ribs(self.root, bodies, plane);
         let mut seen = see(&Scene {
             bodies,
@@ -494,12 +496,20 @@ pub(crate) fn cover_view(
         pieces.push(piece);
         piece_keeps.push(piece_keep);
     }
+    let veils: Vec<Option<Vec<Body>>> = pieces
+        .iter()
+        .zip(&piece_keeps)
+        .map(|(piece, keep)| {
+            let ahead: Vec<bool> = bodies.iter().map(|body| piece.excludes(&body.path)).collect();
+            yielded(bodies, (keep, &ahead), shot.plain, piece.plane?)
+        })
+        .collect();
     let plain = RefCell::new(plain);
     open::cover(
         made,
         &pieces,
         &camera,
-        (bodies, fixed),
+        (bodies, fixed, &veils),
         scale,
         &|index, piece| {
             let plane = piece.plane;

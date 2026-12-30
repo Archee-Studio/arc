@@ -60,3 +60,15 @@ fn a_tapped_hole_above_the_cut_leaves_no_thread_arc_on_the_part_below() -> Resul
     assert!(arcs.is_empty(), "{arcs:?}");
     Ok(())
 }
+
+#[test]
+fn a_worm_opened_over_its_wheel_shows_one_root_line_and_its_teeth_below() -> Result<(), String> {
+    let edges = lines("pair.arcl", "o")?;
+    let level = |line: &&Line| (line[1] - line[3]).abs() < 0.01;
+    let count = |want: f64| {
+        let same = |line: &&Line| ((line[0] - line[2]).abs() - want).abs() < 0.1;
+        edges.iter().filter(level).filter(same).count()
+    };
+    assert_eq!((count(80.0), count(68.0)), (1, 1), "{edges:?}");
+    Ok(())
+}

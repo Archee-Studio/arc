@@ -10,6 +10,7 @@ const PROBES: u8 = 9;
 const GRID: u32 = 8;
 const ROOMY: f64 = 0.3;
 const SKIN: f64 = 0.02;
+const YIELD: f64 = 1.0;
 const ROOM_LEAST: f64 = 0.05;
 
 fn spherical(leaf: &Leaf) -> bool {
@@ -167,6 +168,58 @@ pub(crate) fn eased(
         }
     }
     out
+}
+
+fn pushed(body: &Body, by: V3) -> Body {
+    let mut body = body.clone();
+    for leaf in &mut body.leaves {
+        leaf.pose.at = leaf.pose.at + by;
+        leaf.back = leaf.pose.inverse();
+        leaf.bounds.low = leaf.bounds.low + by;
+        leaf.bounds.high = leaf.bounds.high + by;
+    }
+    body
+}
+
+pub(crate) fn yielded(
+    bodies: &[Body],
+    (keep, ahead): (&[bool], &[bool]),
+    plain: &[String],
+    plane: Plane,
+) -> Option<Vec<Body>> {
+    fn whole(body: &Body) -> &str {
+        let base = body_base(body);
+        base.rsplit_once('.').map_or(base, |(whole, _)| whole)
+    }
+    let teeth = |body: &Body| {
+        let own = body.leaves.iter().filter(|leaf| !leaf.cut && plain.contains(&leaf.path));
+        own.map(|leaf| leaf.bounds).collect::<Vec<Box3>>()
+    };
+    let named = |index: usize| ahead.get(index) == Some(&true);
+    let sliced = bodies.iter().zip(keep).filter(|(body, keep)| {
+        !**keep && body.bounds().is_some_and(|bounds| plane.holds(&bounds))
+    });
+    let sliced: Vec<Box3> = sliced.flat_map(|(body, _)| teeth(body)).collect();
+    let wheels = bodies.iter().enumerate().filter(|(index, body)| {
+        let meets = |own: &Box3| sliced.iter().any(|other| own.meets(other, -EVEN));
+        named(*index) && teeth(body).iter().any(meets)
+    });
+    let wheels: Vec<&str> = wheels.map(|(_, body)| whole(body)).collect();
+    let yields = |(index, body): (usize, &Body)| {
+        named(index) && wheels.iter().any(|wheel| within(body_base(body), wheel))
+    };
+    let flags: Vec<bool> = bodies.iter().enumerate().map(yields).collect();
+    let boxes = bodies.iter().zip(&flags).filter(|(_, flag)| **flag);
+    let boxes = boxes.filter_map(|(body, _)| body.bounds());
+    let front = boxes
+        .flat_map(|bounds| bounds.corners())
+        .map(|p| plane.toward.dot(p - plane.at))
+        .fold(f64::NEG_INFINITY, f64::max);
+    (front > -YIELD).then(|| {
+        let by = plane.toward * -(front + YIELD);
+        let each = bodies.iter().zip(flags);
+        each.map(|(body, flag)| if flag { pushed(body, by) } else { body.clone() }).collect()
+    })
 }
 
 fn within(path: &str, host: &str) -> bool {

@@ -87,7 +87,10 @@ fn shown<'a>(
     let plain: Vec<String> = order
         .root
         .walk()
-        .filter(|n| n.hint("cad", "hatch").and_then(Value::flag) == Some(false))
+        .filter(|n| {
+            let worm = n.hint("cad", "kind").and_then(Value::text) == Some("worm");
+            n.hint("cad", "hatch").and_then(Value::flag).map_or(worm, |on| !on)
+        })
         .map(|n| n.path.clone())
         .collect();
     let rooms = if single || order.hidden().is_some() {
