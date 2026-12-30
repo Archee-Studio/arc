@@ -19,6 +19,7 @@ const ABOVE: f64 = 0.01;
 const FLAT: f64 = 1e-9;
 const MOST: f64 = 1.4;
 const STUB_SHARE: f64 = 0.12;
+const PAIR: f64 = 0.35;
 
 fn span_len(path: &Path2) -> f64 {
     let a = path.at(0.0);
@@ -353,7 +354,7 @@ impl Sight<'_> {
                     (proj.abs() / slant.r).clamp(LOW, HIGH - apart)
                 }
             });
-            for step in [-1.0, 0.0, 1.0] {
+            for step in [-PAIR, PAIR] {
                 let frac = (sign * step).mul_add(apart, base).clamp(-LIMIT, LIMIT);
                 let height = dir * slant.r * frac;
                 let spot = |x: f64| {
