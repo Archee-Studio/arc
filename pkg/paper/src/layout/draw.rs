@@ -30,7 +30,12 @@ const TINY_HOLE: f64 = 2.0;
 const TINY_FLOOR: f64 = 0.4;
 const TINY_SHUT: f64 = 0.05;
 
-fn soften_tiny_holes(strokes: &mut [crate::ink::flat::Stroke]) {
+const TINY_CROSS: f64 = 0.25;
+
+fn soften_tiny_holes(strokes: &mut [crate::ink::flat::Stroke], crosses: &[P2]) {
+    if crosses.is_empty() {
+        return;
+    }
     for stroke in strokes.iter_mut() {
         if stroke.ink != Ink::Outline {
             continue;
@@ -63,7 +68,14 @@ fn soften_tiny_holes(strokes: &mut [crate::ink::flat::Stroke]) {
         };
         let wide = area.high.x - area.low.x;
         let tall = area.high.y - area.low.y;
-        if wide.max(tall) <= TINY_HOLE && wide.min(tall) >= TINY_FLOOR {
+        let mid = P2::new(
+            f64::midpoint(area.low.x, area.high.x),
+            f64::midpoint(area.low.y, area.high.y),
+        );
+        if wide.max(tall) <= TINY_HOLE
+            && wide.min(tall) >= TINY_FLOOR
+            && crosses.iter().any(|c| c.to(mid) <= TINY_CROSS)
+        {
             stroke.ink = Ink::Thin;
         }
     }
@@ -79,7 +91,15 @@ pub(crate) fn drawn(
     let mut items = Vec::new();
     let (strokes, owners) = behind::behind(frame.strokes(&view.strokes), &view.owners, &view.cuts(frame));
     let (mut strokes, owners) = apart::spread(strokes, &owners);
-    soften_tiny_holes(&mut strokes);
+    let crosses: Vec<P2> = view
+        .centers
+        .iter()
+        .filter_map(|center| match center {
+            lines::Center::Cross(at, _) => Some(frame.path(&Path2::Line(*at, *at)).at(0.0)),
+            _ => None,
+        })
+        .collect();
+    soften_tiny_holes(&mut strokes, &crosses);
     let empty = Box2 {
         low: P2::default(),
         high: P2::default(),
@@ -208,10 +228,20 @@ mod tests {
     }
 
     #[test]
-    fn soften_tiny_holes_only_thins_small_closed_loops() {
-        let mut strokes = vec![ring(0.75), ring(2.5), ring(0.1)];
-        soften_tiny_holes(&mut strokes);
+    fn soften_tiny_holes_only_thins_small_closed_loops_with_cross() {
+        let mut strokes = vec![ring(0.75), ring(0.75), ring(2.5), ring(0.1)];
+        let shifted = match strokes.get_mut(1).map(|s| &mut s.path) {
+            Some(Path2::Poly(pts)) => {
+                for p in pts {
+                    p.x += 5.0;
+                }
+                true
+            }
+            _ => false,
+        };
+        assert!(shifted);
+        soften_tiny_holes(&mut strokes, &[P2::new(0.0, 0.0)]);
         let inks: Vec<Ink> = strokes.iter().map(|s| s.ink).collect();
-        assert_eq!(inks, vec![Ink::Thin, Ink::Outline, Ink::Outline]);
+        assert_eq!(inks, vec![Ink::Thin, Ink::Outline, Ink::Outline, Ink::Outline]);
     }
 }

@@ -111,41 +111,10 @@ impl<'a> Look<'a> {
         if hole && !self.hidden && !(self.bores && in_room) {
             return;
         }
-        let cleared = if !thread.hole && self.plane.is_some() {
-            let mut spans = Vec::new();
-            let axis = pose.x.unit();
-            for (body, whole) in self.bodies.iter().zip(self.whole) {
-                if *whole {
-                    continue;
-                }
-                for leaf in body.leaves.iter().filter(|leaf| leaf.cut && !leaf.fill) {
-                    if !matches!(leaf.shape, arc_kernel::solid::Shape::Turn { .. }) {
-                        continue;
-                    }
-                    let (lo, hi) = leaf.shape.outline().bounds();
-                    if hi.1 <= thread.major + ABOVE {
-                        continue;
-                    }
-                    let off = leaf.pose.at - pose.at;
-                    if leaf.pose.x.unit().dot(axis).abs() < 1.0 - 1e-6
-                        || (off - axis * off.dot(axis)).size() > ABOVE
-                    {
-                        continue;
-                    }
-                    let a = (leaf.pose.apply(V3::X * lo.0) - pose.at).dot(axis);
-                    let b = (leaf.pose.apply(V3::X * hi.0) - pose.at).dot(axis);
-                    spans.push((a.min(b), a.max(b)));
-                }
-            }
-            spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-            spans
-        } else {
-            Vec::new()
-        };
         let filled = if thread.hole {
             filled(self.bodies, thread, pose)
         } else {
-            cleared
+            Vec::new()
         };
         let beside = |r: f64| {
             let mut shut = filled.clone();
