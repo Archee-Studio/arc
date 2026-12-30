@@ -38,7 +38,8 @@ pub(crate) fn push(
         return;
     }
     let span = half_w.min(throat_r * 0.98);
-    let alpha = (span / throat_r).asin();
+    let inside = ((r + throat_r - outer_r) / throat_r).clamp(-1.0, 1.0).acos();
+    let alpha = (span / throat_r).asin().min(inside);
     for sign in [1.0_f64, -1.0_f64] {
         let c3 = mid + side * (sign * (r + throat_r));
         let c2 = camera.flat(c3);
