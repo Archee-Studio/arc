@@ -5,6 +5,7 @@ use crate::project::view::sight::ring::LOOSE;
 
 const SIDE_ON: f64 = 0.1;
 const FACING: f64 = 1e-3;
+const WIDE: f64 = 1.5;
 
 fn bend(room: &Leaf, p: V3) -> Option<(V3, f64)> {
     let Shape::Extrude { outline, .. } = &room.shape else {
@@ -45,6 +46,6 @@ pub(crate) fn mouth<'a>(body: &'a Body, line: &Line, toward: V3) -> Option<Mouth
 
 impl Mouth<'_> {
     pub(crate) fn in_floor(&self, p: V3) -> bool {
-        bend(self.room, p).is_some_and(|(face, r)| r < self.wide && face.dot(self.toward) > FACING)
+        bend(self.room, p).is_some_and(|(face, r)| r < WIDE * self.wide && face.dot(self.toward) > FACING)
     }
 }
