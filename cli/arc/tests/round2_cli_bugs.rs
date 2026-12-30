@@ -132,14 +132,14 @@ fn manifest_matching_ignores_partial_suffix_filenames() {
 }
 
 #[test]
-fn export_in_place_ignores_dots_in_parent_directory() {
+fn a_dot_in_the_folder_name_is_not_the_ending_of_the_file() {
     let mut fs = MemFs::new();
     let src = "use std.mcad.shape.{cylinder}\n\npub part P() {\n    pin = cylinder(10 mm, 30 mm)\n}\n";
     assert!(fs.write_atomic("dir.v1/model", src.as_bytes()).is_ok());
 
     let res = run_cli(&args(&["build", "dir.v1/model", "--into", "dir.v1/model"]), &mut fs);
-    assert_eq!(res.exit_code, EXIT_OK, "stderr: {}", res.stderr);
-    assert!(res.stdout.contains("(step,"), "{}", res.stdout);
+    assert_eq!(res.exit_code, EXIT_USAGE, "stdout: {}", res.stdout);
+    assert!(res.stderr.contains("the file name has no ending"), "{}", res.stderr);
 }
 
 #[test]
