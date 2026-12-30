@@ -79,6 +79,8 @@ const DELTA_MATCH_MM: f64 = 0.15;
 const END_MATCH_MM: f64 = 0.5;
 const ON: f64 = 0.05;
 const EDGE_NEAR: f64 = 6.0;
+const NEXT: f64 = 40.0;
+const CLEAR: f64 = 0.6;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ViewSide {
@@ -414,16 +416,26 @@ fn last(from: P2, to: P2, rule: &Rule) -> Option<f64> {
     (at > ON && at < long - ON).then_some(at)
 }
 
+fn lies(from: P2, to: P2, rule: &Rule) -> bool {
+    let way = from.way(to).left();
+    let off = |p: P2| P2::new(p.x - from.x, p.y - from.y).dot(way).abs();
+    off(rule.a) < ON && off(rule.b) < ON
+}
+
 pub(crate) fn short(items: &mut [Item], others: &[Item], asm: bool) {
     if !asm {
         return;
     }
-    let mut solid = Page::default();
-    for item in others {
-        if matches!(item, Item::Stroke(stroke) if stroke.ink == Ink::Outline) {
-            solid.add(item);
+    let of = |ink: Ink| {
+        let mut page = Page::default();
+        for item in others {
+            if matches!(item, Item::Stroke(stroke) if stroke.ink == ink) {
+                page.add(item);
+            }
         }
-    }
+        page
+    };
+    let (solid, axes) = (of(Ink::Outline), of(Ink::Center));
     for item in items {
         let Item::Dim(dim) = item else { continue };
         if dim.bare || dim.spot.is_some() {
@@ -432,7 +444,12 @@ pub(crate) fn short(items: &mut [Item], others: &[Item], asm: bool) {
         let (p, q) = dim.ends();
         let start = |from: P2, to: P2| {
             let hits = solid.rules.iter().filter_map(|rule| last(from, to, rule));
-            hits.reduce(f64::max)
+            let edge = hits.reduce(f64::max);
+            let axis = axes.rules.iter().filter(|rule| lies(from, to, rule));
+            let axis = axis.filter_map(|rule| last(from, to, rule)).reduce(f64::max);
+            let axis = axis.filter(|at| edge.is_none_or(|edge| edge - at < NEXT));
+            axis.map(|at| at - CLEAR)
+                .or(edge)
                 .map_or(from, |at| from.along(from.way(to), at))
         };
         let (a, b) = (start(dim.a, p), start(dim.b, q));

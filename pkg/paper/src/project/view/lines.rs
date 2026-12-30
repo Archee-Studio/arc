@@ -2,6 +2,7 @@ pub(crate) mod bores;
 mod clip;
 mod gaps;
 mod bolt;
+mod foot;
 mod head;
 mod join;
 mod rib;
@@ -236,6 +237,8 @@ pub(crate) fn centers_clipped(
             if shown && let Some(r) = radius {
                 let (a, b) = if !leaf.cut && flat > 1e-6 && high.1 < SCREW {
                     bolt::stem(body, leaf, (a, b))
+                } else if foot(ground, leaf) {
+                    foot::held(camera, (a, b), strokes)
                 } else {
                     (a, b)
                 };
