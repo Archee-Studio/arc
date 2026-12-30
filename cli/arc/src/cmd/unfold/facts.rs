@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 use arc_kernel::solid::V3;
 use arc_machine::{Machine, Node, Value};
 
+use super::changed::{Change, What};
 use super::join::{self, Names, Told, mm, said};
 use super::json::Json;
 use super::kinds::{Kind, Kinds};
@@ -27,6 +28,20 @@ pub(super) struct Sheet<'a> {
     pub at: usize,
     pub members: &'a [usize],
     pub picture: &'a str,
+    pub change: Option<&'a Change>,
+}
+
+impl Sheet<'_> {
+    fn json(&self, title: String, path: String, text: &str, fields: Vec<(&'static str, Json)>) -> Json {
+        Json::Object(vec![
+            ("id", Json::text(format!("{:02}", self.at + 1))),
+            ("title", Json::text(title)),
+            ("path", Json::text(path)),
+            ("text", Json::text(text.trim_end().to_owned())),
+            ("picture", Json::text(self.picture.to_owned())),
+            ("facts", Json::Object(fields)),
+        ])
+    }
 }
 
 #[derive(Default)]
@@ -95,7 +110,7 @@ fn lines(items: &[String]) -> Json {
     Json::List(items.iter().map(|item| Json::text(item.clone())).collect())
 }
 
-fn three(v: V3, sep: &str) -> String {
+pub(super) fn three(v: V3, sep: &str) -> String {
     [v.x, v.y, v.z].map(mm).join(sep)
 }
 
@@ -172,7 +187,19 @@ impl Book<'_> {
         let short = strip_root(root, &node.path);
         let short = if short.is_empty() { node.path.as_str() } else { short };
         let small = if more > 0 { format!("{short} and {more} more") } else { short.to_owned() };
+        let title = match sheet.change {
+            Some(change) => format!("{}: {title}", change.what.word()),
+            None => title,
+        };
         let mut text = format!("{title}\n");
+        if let Some(change) = sheet.change {
+            change.lines.iter().for_each(|line| {
+                let _written = writeln!(text, "  {line}");
+            });
+            if change.what == What::Gone {
+                text.push_str("What it was:\n");
+            }
+        }
         let told = join::of(self.machine, thing, &names);
         let (how, full) = self.how(thing, &told, &names);
         let options: Vec<String> = told.iter().flat_map(|one| one.options.iter().cloned()).collect();
@@ -217,7 +244,10 @@ impl Book<'_> {
             .map(|cut| cut.path.strip_prefix(&format!("{}.", node.path)).unwrap_or(strip_root(root, &cut.path)).to_owned())
             .collect();
         list(&mut text, &format!("Cuts and holes ({})", cuts.len()), &cuts, CUTS);
-        let placed = |one: usize| self.pages.iter().position(|page| page.contains(&one));
+        let placed = |one: usize| match sheet.change {
+            Some(_) => Some(sheet.at),
+            None => self.pages.iter().position(|page| page.contains(&one)),
+        };
         let rules = self.rules.say(self.things, sheet.members, &self.names, &placed, sheet.at);
         let wrong = rules.iter().filter(|rule| rule.fails()).count();
         let rules: Vec<String> = rules.iter().map(Said::line).collect();
@@ -260,13 +290,36 @@ impl Book<'_> {
         fields.push(("per", lines(&per)));
         fields.push(("cuts", lines(&cuts)));
         fields.push(("rules", lines(&rules)));
-        Json::Object(vec![
-            ("id", Json::text(format!("{:02}", sheet.at + 1))),
-            ("title", Json::text(title)),
-            ("path", Json::text(small)),
-            ("text", Json::text(text.trim_end().to_owned())),
-            ("picture", Json::text(sheet.picture.to_owned())),
-            ("facts", Json::Object(fields)),
-        ])
+        if let Some(change) = sheet.change {
+            fields.push(("change", Json::text(change.what.word().to_lowercase())));
+            fields.push(("changes", lines(&change.lines)));
+        }
+        sheet.json(title, small, &text, fields)
+    }
+
+    pub(super) fn moved(&self, sheet: &Sheet<'_>, lines_of: &[String]) -> Json {
+        let first = sheet.members.first().and_then(|at| self.names.get(*at)).cloned().unwrap_or_default();
+        let more = sheet.members.len().saturating_sub(1);
+        let title = format!("Moved together: {first} and {more} more");
+        let things = || sheet.members.iter().filter_map(|at| Some((self.names.get(*at)?, self.things.get(*at)?)));
+        let root = &self.machine.design.root;
+        let each: Vec<String> = things()
+            .map(|(name, thing)| {
+                let spots = self.spots(&thing.node.path);
+                let shown = spots.get(..SPOTS.min(spots.len())).unwrap_or_default().join(" ");
+                format!("{name} (`{}`), now at {shown}", strip_root(root, &thing.node.path))
+            })
+            .collect();
+        let paths: Vec<String> = things().map(|(_, thing)| thing.node.path.clone()).collect();
+        let short = paths.first().map(|path| strip_root(root, path)).unwrap_or_default();
+        let text = format!("{title}\n  {}\nEach thing, as centres (x, y, z) in mm:\n  {}", lines_of.join("\n  "), each.join("\n  "));
+        let fields = vec![
+            ("name", Json::text(first)),
+            ("paths", lines(&paths)),
+            ("each", lines(&each)),
+            ("change", Json::text("moved")),
+            ("changes", lines(lines_of)),
+        ];
+        sheet.json(title, format!("{short} and {more} more"), &text, fields)
     }
 }

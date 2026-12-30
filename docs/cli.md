@@ -10,8 +10,9 @@
 | `arc build [PATH]` | writes drawings, solids and lists | `--emit LIST` `-o DIR` `--release` `--into FILE` `--focus PART` `--drawing-backend builtin\|cadaver\|auto` |
 | `arc run [FILE]` | opens a 3D viewer with sliders on this computer | `--port` `--knobs DIR` |
 | `arc diff A B` | compares parts lists and tolerances | `--strict` |
-| `arc show` | maps a package, or explains one name | `--deps` `--ports` `--outline` `--docs` `--sig` `--provenance` `--callers` `--unfold` `-o` |
-| `arc show FILE --unfold` | writes `pages.json` and one picture for each thing placed, in the order the machine is made: what it is joined to, where it is, its material, sizes, fits and `per` | `-o DIR` |
+| `arc show` | maps a package, or explains one name | `--deps` `--ports` `--outline` `--docs` `--sig` `--provenance` `--callers` `--unfold` `--since` `-o` |
+| `arc show FILE --unfold` | writes `pages.json` and one picture for each kind of thing, in an order in which nothing hides what is still to come: its name on the parts list, what it is joined to, where each one is, its material, sizes, fits and `per`, and each rule that speaks of it with its numbers: `holds`, `fails` or `not decided yet` | `-o DIR` |
+| `arc show FILE --unfold --since REV` | the same pages for what differs from a saved version: added, changed, gone and moved, with the old place dashed. REV is a commit, branch or tag of git, or an older `.arcl` file; the standard parts are those of today in both | `-o DIR` |
 | `arc fmt [PATH...]` | formats | `--check` |
 | `arc import FILE` | turns an outside file into `.arcl` | `-o` `--dry-run` `--report` |
 | `arc pkg` | `lock`, `why`, `info` | |

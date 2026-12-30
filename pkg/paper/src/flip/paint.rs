@@ -9,6 +9,7 @@ const NEW_LINE: [u8; 3] = [16, 16, 16];
 const GHOST_LINE: [u8; 3] = [70, 120, 200];
 const GONE_LINE: [u8; 3] = [200, 70, 30];
 const DASH: usize = 8;
+const CLOSE: isize = 2;
 
 fn edges(layer: &Layer) -> Vec<bool> {
     let [w, h] = layer.size;
@@ -114,8 +115,10 @@ pub(super) fn paint(layer: &Layer, ghost: &Layer, old: Option<&Layer>, cam: &Cam
         }
     }
     if let Some(old) = old {
-        dash(&mut grid, old);
-        ring(&mut grid, old);
+        dash(&mut grid, old, &ghost_lines);
+        if ghost.key.iter().all(|key| *key == u64::MAX) {
+            ring(&mut grid, old);
+        }
     }
     ring(&mut grid, ghost);
     let [ow, oh] = cam.size;
@@ -140,9 +143,25 @@ pub(super) fn paint(layer: &Layer, ghost: &Layer, old: Option<&Layer>, cam: &Cam
     data
 }
 
-fn dash(grid: &mut [[f64; 3]], old: &Layer) {
+fn beside(mask: &[bool], old: &Layer) -> Vec<bool> {
     let [w, _] = old.size;
-    let lines = widen(&edges(old), old.size);
+    let mut out = vec![false; mask.len()];
+    for at in mask.iter().enumerate().filter(|(_, on)| **on).map(|(at, _)| at) {
+        let (x, y) = (isize::try_from(at % w).unwrap_or(0), isize::try_from(at / w).unwrap_or(0));
+        for (dx, dy) in (-CLOSE..=CLOSE).flat_map(|dx| (-CLOSE..=CLOSE).map(move |dy| (dx, dy))) {
+            if let Some(slot) = old.at(x + dx, y + dy).and_then(|at| out.get_mut(at)) {
+                *slot = true;
+            }
+        }
+    }
+    out
+}
+
+fn dash(grid: &mut [[f64; 3]], old: &Layer, now: &[bool]) {
+    let [w, _] = old.size;
+    let still = beside(now, old);
+    let moved: Vec<bool> = edges(old).iter().zip(&still).map(|(line, still)| *line && !still).collect();
+    let lines = widen(&moved, old.size);
     for (at, slot) in grid.iter_mut().enumerate() {
         let (x, y) = (at % w, at / w);
         if lines.get(at).copied().unwrap_or(false) && (x + y) / DASH % 2 == 0 {

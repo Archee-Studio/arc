@@ -110,6 +110,33 @@ fn a_page_says_of_each_rule_whether_it_holds_fails_or_waits() {
 }
 
 #[test]
+fn what_differs_from_an_older_file_is_one_page_each() {
+    let old = LIDDED
+        .replace("d: 60 mm, length: 20 mm", "d: 50 mm, length: 20 mm")
+        .replace("    nut_r = nut(size: .M10)\n", "    knob = Wheel()\n")
+        .replace("join nut_r on base.body.bottom { right = 20 mm, front = 60 mm }", "join knob on lid.body.top { centred = true }")
+        .replace("join screw_l in lid.body.top { left = 20 mm", "join screw_l in lid.body.top { left = 25 mm");
+    let mut fs = MemFs::new();
+    assert!(fs.write_atomic("old.arcl", old.as_bytes()).is_ok());
+    assert!(fs.write_atomic("now.arcl", LIDDED.as_bytes()).is_ok());
+    let show = ["show", "now.arcl", "--unfold", "--since", "old.arcl", "-o", "pages"];
+    let said = run_cli(&args(&show), &mut fs);
+    assert_eq!(said.exit_code, EXIT_OK, "{}", said.stderr);
+    let changed = book(&fs);
+    assert!(changed.starts_with("{\"file\":\"now.arcl\",\"order\":\"changed\",\"since\":\"old.arcl\""), "{changed}");
+    assert_eq!(changed.matches("\"picture\":").count(), 4, "{changed}");
+    assert!(changed.contains("Changed: Wheel") && changed.contains("body.d: was 50 mm, now 60 mm"), "{changed}");
+    assert!(changed.contains("Added: Nut M10") && changed.contains("Gone: Wheel"), "{changed}");
+    assert!(changed.contains("Moved: Bolt M10 x 100") && changed.contains("moved by (-5, 0, 0) mm"), "{changed}");
+    let same = run_cli(&args(&["show", "now.arcl", "--unfold", "--since", "now.arcl", "-o", "same"]), &mut fs);
+    assert!(same.stdout.contains("nothing differs from now.arcl"), "{}", same.stdout);
+    let wrong = run_cli(&args(&["show", "now.arcl", "--unfold", "--since", "--no-such-version"]), &mut fs);
+    assert!(wrong.exit_code != EXIT_OK && wrong.stderr.contains("--since"), "{}", wrong.stderr);
+    let alone = run_cli(&args(&["show", "now.arcl", "--since", "HEAD"]), &mut fs);
+    assert!(alone.stderr.contains("arc show FILE.arcl --unfold --since REV"), "{}", alone.stderr);
+}
+
+#[test]
 fn each_page_has_one_picture_and_the_same_size() {
     let fs = unfolded();
     let mut sizes = Vec::new();

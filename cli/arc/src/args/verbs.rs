@@ -126,6 +126,7 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
     let mut after_dd = false;
     let mut unfold = false;
     let mut out = None;
+    let mut since = None;
     let mut at = 0_usize;
     while let Some(arg) = args.get(at) {
         at = at.saturating_add(1);
@@ -139,6 +140,11 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
             "-o" | "--out" => {
                 let mut last = at.saturating_sub(1);
                 out = Some(next_val(args, &mut last, arg)?);
+                at = last.saturating_add(1);
+            }
+            "--since" => {
+                let mut last = at.saturating_sub(1);
+                since = Some(next_val(args, &mut last, arg)?);
                 at = last.saturating_add(1);
             }
             "--sig" => sig = true,
@@ -156,11 +162,14 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
     }
     if unfold {
         return match (pos.as_slice(), sig || ports || provenance || callers || docs || deps || outline) {
-            ([file], false) => Ok(Command::Unfold { file: file.clone(), out }),
+            ([file], false) => Ok(Command::Unfold { file: file.clone(), out, since }),
             _ => Err(DriveError::Usage(
-                "`--unfold` takes one .arcl file and no other show flag: `arc show FILE.arcl --unfold [-o DIR]`".to_owned(),
+                "`--unfold` takes one .arcl file and no other show flag: `arc show FILE.arcl --unfold [--since REV] [-o DIR]`".to_owned(),
             )),
         };
+    }
+    if since.is_some() {
+        return Err(DriveError::Usage("`--since` belongs to `--unfold`: `arc show FILE.arcl --unfold --since REV`".to_owned()));
     }
     if out.is_some() {
         return Err(DriveError::Usage("`-o` belongs to `--unfold`: `arc show FILE.arcl --unfold -o DIR`".to_owned()));

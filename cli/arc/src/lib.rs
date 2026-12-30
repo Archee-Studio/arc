@@ -8,6 +8,7 @@ pub mod files;
 pub mod guide;
 pub mod render;
 mod scene;
+mod saved;
 mod sheet;
 
 use arc_sys::fs::Fs;
@@ -100,8 +101,8 @@ fn dispatch(parsed: ParsedCli, fs: &mut dyn Fs, rows: &[Format]) -> Result<CliOu
                 g,
             )
         }
-        Command::Unfold { file, out } => {
-            crate::cmd::unfold::cmd_unfold(fs, &file, out.as_deref(), g)
+        Command::Unfold { file, out, since } => {
+            crate::cmd::unfold::cmd_unfold(fs, &file, out.as_deref(), since.as_deref(), g)
         }
         Command::Import { file, out, dry_run, report } => {
             cmd_import(fs, rows, &file, out.as_deref(), dry_run, report, g)

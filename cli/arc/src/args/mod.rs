@@ -71,6 +71,7 @@ pub enum Command {
     Unfold {
         file: String,
         out: Option<String>,
+        since: Option<String>,
     },
     Import {
         file: String,

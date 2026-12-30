@@ -15,7 +15,6 @@ pub(crate) fn machine(fs: &dyn Fs, file: &str) -> Result<Machine, DriveError> {
     Ok(arc_machine::machine(file, &read, None)?)
 }
 
-pub(crate) fn draft(fs: &dyn Fs, file: &str) -> Result<Draft, DriveError> {
-    let read = |path: &str| read_utf8(fs, path).ok();
-    Ok(arc_machine::draft(file, &read)?)
+pub(crate) fn draft(file: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Draft, DriveError> {
+    Ok(arc_machine::draft(file, read)?)
 }

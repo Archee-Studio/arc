@@ -28,7 +28,7 @@ What is decided and not in the code. Nothing here works. When a line works, it m
 
 ## Unfold
 
-The order "made" is done: `arc show FILE --unfold` writes the pages. Still to come: the rules that pass or fail on each page, the order "changed" (one page for each saved version, from `arc diff`), and `arc run` showing the pages with next and back.
+`arc run` shows the pages of `arc show FILE --unfold` with next and back.
 
 ## Proof
 

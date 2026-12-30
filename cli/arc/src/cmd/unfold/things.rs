@@ -58,7 +58,7 @@ pub(super) fn centre_of(room: Box3) -> V3 {
     (room.low + room.high) * 0.5
 }
 
-fn stand(root: &Node, path: &str) -> Pose {
+pub(super) fn stand(root: &Node, path: &str) -> Pose {
     let mut node = root;
     let mut pose = Pose::default();
     for name in strip_root(root, path).split('.').filter(|name| !name.is_empty()) {

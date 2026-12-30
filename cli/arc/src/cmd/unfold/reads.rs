@@ -65,7 +65,7 @@ fn hours(text: String) -> String {
     long.map_or(text, |size| format!("{:.0} h", size / HOUR))
 }
 
-fn short(value: &Value) -> Option<String> {
+pub(super) fn short(value: &Value) -> Option<String> {
     match value {
         Value::PartInstance(_) => None,
         Value::List(items) => {
