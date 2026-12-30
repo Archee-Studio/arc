@@ -1,3 +1,5 @@
+mod pair;
+
 use std::sync::Arc;
 
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
@@ -21,7 +23,8 @@ const BESIDE: f64 = 6.0;
 const CLEAR: f64 = 8.0;
 const KEYED: f64 = 0.3;
 const ROOM: f64 = 40.0;
-const BALLS: f64 = 14.0;
+const BALLS: f64 = 18.0;
+const EDGE: f64 = 0.1;
 const OUTWARD: f64 = 12.0;
 const LYING: f64 = 12.0;
 const THIN: f64 = 6.0;
@@ -102,6 +105,15 @@ impl Bore<'_> {
         self.kind > 0 && alike && self.label == other.label && level && off < 0.1
     }
 
+    fn best(&self, solid: (&Page, &[HatchRegion]), others: (&Page, &[Dim])) -> Option<(f64, Dim)> {
+        let half = self.long / 2.0;
+        let steps = std::iter::successors(Some(0.0), |by| Some(by + STEP));
+        let steps = steps.take_while(|by| *by <= half + PAST);
+        let spots = steps.flat_map(|by| [half + by, half - by]);
+        let tries = spots.map(|at| self.cost(at, solid, others));
+        tries.reduce(|a, b| if b.0 < a.0 - 1e-9 { b } else { a })
+    }
+
     fn dim(&self, at: f64, beside: bool) -> Dim {
         let across = if self.way.x.abs() < 1e-6 {
             P2::new(1.0, 0.0)
@@ -136,11 +148,15 @@ impl Bore<'_> {
         }
     }
 
+    fn edge(&self) -> f64 {
+        EDGE.mul_add(self.long, STEP)
+    }
+
     fn housed(&self, at: f64) -> f64 {
         let bore = self.ring && self.label.contains(" H") && !self.label.contains('/');
         if !bore {
             0.0
-        } else if (0.0..=self.long).contains(&at) {
+        } else if (-self.edge()..=self.long + self.edge()).contains(&at) {
             BALLS
         } else if (at > 0.0) == (self.inner > 0.0) {
             0.0
@@ -297,7 +313,7 @@ impl Bore<'_> {
         let waved = thin.filter(|rule| crossed((rule.a, rule.b), (dim.a, dim.b)));
         let struck = struck + waved.fold(0.0, |sum, _| sum + THIN);
         let struck = struck.min(40.0);
-        let stay = if self.label.contains('/') { 1.0 } else { 0.1 };
+        let stay = if self.label.contains('/') { 2.0 } else { 0.1 };
         let cost = OFF.mul_add(off, stay * past) + bare + struck + met + self.housed(at);
         (cost + if along { 30.0 } else { 0.0 }, dim)
     }
@@ -356,18 +372,12 @@ pub(crate) fn lay(sizes: &[&Size], frame: &Frame, items: &mut Vec<Item>, others:
             dims.push(dim.clone());
         }
     }
+    pair::paired(&mut sites, (&solid, &cut), (&drawn, &dims));
     for own in sites {
         let later = std::iter::successors(Some(0.0), |by| Some(by + LATER));
-        let tries = own.iter().zip(later).flat_map(|(bore, later)| {
-            let half = bore.long / 2.0;
-            let steps = std::iter::successors(Some(0.0), |by| Some(by + STEP));
-            let steps = steps.take_while(move |by| *by <= half + PAST);
-            let spots = steps.flat_map(move |by| [half + by, half - by]);
-            let (solid, cut, drawn, dims) = (&solid, &cut, &drawn, &dims);
-            spots.map(move |at| {
-                let (cost, dim) = bore.cost(at, (solid, cut), (drawn, dims));
-                (cost + later, dim)
-            })
+        let tries = own.iter().zip(later).filter_map(|(bore, later)| {
+            let (cost, dim) = bore.best((&solid, &cut), (&drawn, &dims))?;
+            Some((cost + later, dim))
         });
         let named = own.iter().find_map(|bore| Some((0.0, bore.dim(bore.past?, true))));
         let free = named.is_none();
