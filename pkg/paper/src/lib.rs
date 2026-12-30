@@ -54,9 +54,7 @@ pub fn parts_list(machine: &Machine) -> Vec<BomLine> {
 #[must_use]
 pub fn run_into(machine: &Machine) -> Vec<String> {
     let design = &machine.design;
-    let pairs = design.overlaps.iter().map(|(a, b)| vec![a.clone(), b.clone()]);
-    let meant: Vec<Vec<String>> = design.shared.iter().cloned().chain(pairs).collect();
-    project::parts::run_into(&design.root, &machine.bodies, &meant)
+    project::parts::run_into(&design.root, &machine.bodies, &design.stated(&machine.bodies))
 }
 
 #[must_use]
@@ -158,9 +156,7 @@ impl Model {
 
     #[must_use]
     pub fn shared(&self) -> Vec<Vec<String>> {
-        let pairs = self.design.overlaps.iter();
-        let pairs = pairs.map(|(a, b)| vec![a.clone(), b.clone()]);
-        self.design.shared.iter().cloned().chain(pairs).collect()
+        self.design.stated(&self.bodies)
     }
 
     #[must_use]

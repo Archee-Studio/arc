@@ -10,6 +10,7 @@ use arc_kernel::mesh::{
     AssemblyBody, AssemblyOrderReport, ClashFinding, ClashReport, check_assembly_clashes,
     solve_assembly_order,
 };
+use arc_compiler::check::stands_alone;
 use arc_compiler::syntax::parse;
 use arc_sys::fs::Fs;
 
@@ -27,6 +28,7 @@ pub(crate) struct SolidOpts {
 }
 
 const NO_BODY: &str = "no solid bodies";
+const NOT_PLACED: &str = "the design cannot be placed";
 const NO_MOTION: &str = "a join cannot state a movement yet";
 const NO_CASE: &str = "the design states no load and no support; write `sim = Sim { ... }` in the part";
 
@@ -36,18 +38,19 @@ struct Loaded {
     shared: Vec<Vec<String>>,
     root: Option<Node>,
     missing: String,
+    wrong: bool,
     strength: Vec<Strength>,
 }
 
-fn load_bodies(fs: &dyn Fs, file: &str, fea: bool) -> Result<Loaded, DriveError> {
+fn load_bodies(fs: &dyn Fs, file: &str, source: &str, fea: bool) -> Result<Loaded, DriveError> {
     let machine = match crate::sheet::machine(fs, file) {
         Ok(machine) => machine,
         Err(DriveError::Machine(why)) => {
-            let missing = match why {
-                MachineError::Empty(_) => NO_BODY.to_owned(),
-                other => other.to_string().lines().take(1).collect(),
+            let (missing, wrong) = match why {
+                MachineError::Empty(_) => (NO_BODY.to_owned(), false),
+                other => (other.to_string().replace('\n', "; "), stands_alone(file, source)),
             };
-            return Ok(Loaded { missing, ..Loaded::default() });
+            return Ok(Loaded { missing, wrong, ..Loaded::default() });
         }
         Err(other) => return Err(other),
     };
@@ -64,12 +67,12 @@ fn load_bodies(fs: &dyn Fs, file: &str, fea: bool) -> Result<Loaded, DriveError>
             })
         })
         .collect::<Result<_, DriveError>>()?;
-    let pairs = machine.design.overlaps.into_iter().map(|(a, b)| vec![a, b]);
     Ok(Loaded {
         bodies,
-        shared: machine.design.shared.into_iter().chain(pairs).collect(),
+        shared: machine.design.stated(&machine.bodies),
         root: Some(machine.design.root),
         missing: String::new(),
+        wrong: false,
         strength,
     })
 }
@@ -119,13 +122,13 @@ pub(crate) fn check_geometry(
         });
     }
 
-    let Loaded { bodies, shared, root, missing, strength } = load_bodies(fs, file, opts.fea)?;
+    let Loaded { bodies, shared, root, missing, wrong, strength } = load_bodies(fs, file, &source, opts.fea)?;
     let tol_m = opts.clearance_mm * 1e-3;
 
     let mut clash_report: Option<ClashReport> = None;
     let mut allowed: Vec<ClashFinding> = Vec::new();
     let mut order_report: Option<AssemblyOrderReport> = None;
-    let mut failed = false;
+    let mut failed = wrong;
 
     if !bodies.is_empty() {
         let mut report = check_assembly_clashes(&bodies, tol_m)?;
@@ -175,12 +178,14 @@ pub(crate) fn check_geometry(
         fea: opts.fea,
     };
 
-    let no_bodies = || Tally::NotRun(missing.clone());
-    let mut checks = vec![
+    let no_bodies = || Tally::NotRun(if wrong { NOT_PLACED.to_owned() } else { missing.clone() });
+    let placed = wrong.then(|| ("design", Tally::Failed(missing.clone())));
+    let mut checks = Vec::from_iter(placed);
+    checks.extend([
         ("clash", view.clash.map_or_else(no_bodies, |r| tally(r.clashes.is_empty() && r.duplicates.is_empty()))),
         ("assembly order", view.order.map_or_else(no_bodies, |o| tally(o.blocked.is_empty()))),
         ("motion", Tally::NotRun(NO_MOTION.to_owned())),
-    ];
+    ]);
     match strength {
         Err(why) if opts.fea => checks.push(("strength", Tally::NotRun(why.to_owned()))),
         _ => checks.extend(judged.into_iter().map(|tally| ("strength", tally))),

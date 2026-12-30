@@ -1,4 +1,4 @@
-use arc_kernel::mesh::{Skin, skin_of};
+use arc_kernel::mesh::{Skin, skin_of, under};
 use arc_machine::Node;
 use arc_kernel::solid::{Body, overlap};
 
@@ -54,7 +54,7 @@ pub(crate) fn solid_parts(root: &Node, bodies: &[Body]) -> Result<Vec<SolidPart>
 
 pub(crate) fn run_into(root: &Node, bodies: &[Body], stated: &[Vec<String>]) -> Vec<String> {
     let threads = thread::read(root).0;
-    let holds = |name: &String, body: &Body| listed(std::slice::from_ref(name), &body.path);
+    let holds = |name: &String, body: &Body| under(&body.path, name);
     let screwed = |body: &Body| {
         let own = |item: &thread::Thread| !item.hole && listed(std::slice::from_ref(&body.path), &item.path);
         threads.iter().any(own)

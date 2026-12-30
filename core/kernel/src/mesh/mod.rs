@@ -9,7 +9,7 @@ pub use check::assembly_order::{
 };
 pub use check::clash::{
     check_assembly_clashes, check_motion_clashes, AssemblyBody, ClashFinding, ClashReport,
-    DuplicatePlacement, MotionClashFinding, MotionStep,
+    DuplicatePlacement, MotionClashFinding, MotionStep, under,
 };
 pub use error::MeshError;
 pub use solid::brep::{Brep, Edge, Face, Line, Shell, brep};

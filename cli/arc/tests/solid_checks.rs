@@ -204,6 +204,44 @@ fn formats_without_a_writer_are_refused() {
     }
 }
 
+const PRESSED: &str = r#"use std.mcad.shape.{block, cylinder}
+
+part Stud() {
+    body = cylinder(d: 20.5 mm, length: 30 mm)
+}
+
+part Peg() {
+    body = cylinder(d: 10 mm, length: 6 mm)
+}
+
+pub part Press() {
+    plate = block(length: 80 mm, width: 80 mm, height: 20 mm)
+    bore = cut(cylinder(d: 20 mm, length: 20 mm))
+    join bore in plate.top { centred = true }
+    stud = Stud()
+    join stud on plate.top { centred = true, lift = -10 mm, overlap = plate }
+    peg = Peg()
+    join peg on plate.top { left = 5 mm, front = 5 mm }
+}
+"#;
+
+#[test]
+fn a_stated_overlap_covers_a_shape_of_the_part_that_joins() {
+    let mut fs = MemFs::new();
+    let mut told = |source: &str| {
+        assert!(fs.write_atomic("press.arcl", source.as_bytes()).is_ok());
+        run_cli(&args(&["test", "press.arcl"]), &mut fs)
+    };
+    for source in [PRESSED.to_owned(), PRESSED.replace("overlap = plate", "overlap = true")] {
+        let out = told(&source);
+        assert!(out.exit_code == EXIT_OK && out.stdout.contains("STATED press.stud <-> press"), "{}", out.stdout);
+    }
+    let bare = told(&PRESSED.replace(", overlap = plate", ""));
+    assert!(bare.exit_code == EXIT_FAIL && bare.stdout.contains("CLASH"), "{}", bare.stdout);
+    let near = told(&PRESSED.replace("{ left = 5 mm, front = 5 mm }", "{ left = 30 mm, front = 38 mm }"));
+    assert!(near.exit_code == EXIT_FAIL && near.stdout.contains("CLASH"), "{}", near.stdout);
+}
+
 #[test]
 fn clash_reads_the_solids_of_the_machine() {
     let mut fs = shop();

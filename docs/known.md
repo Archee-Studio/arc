@@ -9,7 +9,6 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 - `arc test --fea` knows one steady case per part: no bolts pressed together, no contact between parts, no fatigue. A `require` cannot read its answer yet.
 - A size with a fit counts as its nominal size in a rule. It has no `.min` and `.max`.
 - `arc diff` compares parts lists and tolerances. It does not see a changed size inside a shape.
-- `overlap` of a join covers two parts. A shape written directly in the part that holds the join still shows as a clash; put that shape in a part of its own.
 - Proofs cover plain arithmetic, `sqrt`, `min` and `max`. A test that calls a function is `unsupported`. The Lean export writes the statement and leaves the proof open.
 
 ## Solids

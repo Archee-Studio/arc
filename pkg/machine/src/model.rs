@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use arc_compiler::syntax::JoinKind;
 use arc_kernel::geom::TopoId;
+use arc_kernel::mesh::under;
 use arc_kernel::solid::{Body, Box3, FeatureKind, Pose, Shape, Trim, V3};
 
 use crate::error::MachineError;
@@ -148,6 +149,22 @@ impl Design {
     pub fn bodies(&self) -> Result<Vec<Body>, MachineError> {
         bodies(&self.root)
             .map_err(|(message, fix)| MachineError::Design(format!("{message}; {fix}")))
+    }
+
+    #[must_use]
+    pub fn stated(&self, bodies: &[Body]) -> Vec<Vec<String>> {
+        let bare = |path: &str| path.split('#').next().unwrap_or(path).to_owned();
+        let own = |name: &String| {
+            if bodies.iter().any(|body| under(&body.path, name)) {
+                return name.clone();
+            }
+            let holds = |body: &&Body| body.leaves.iter().any(|leaf| bare(&leaf.path) == *name);
+            let body = bodies.iter().find(holds);
+            body.map_or_else(|| name.clone(), |body| format!("{}#", bare(&body.path)))
+        };
+        let pairs = self.overlaps.iter().map(|(a, b)| vec![own(a), own(b)]);
+        let groups = self.shared.iter().map(|group| group.iter().map(own).collect());
+        groups.chain(pairs).collect()
     }
 
     #[must_use]

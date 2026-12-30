@@ -32,7 +32,11 @@ pub struct ClashFinding {
     pub topo_b: TopoId,
 }
 
-fn under(path: &str, name: &str) -> bool {
+#[must_use]
+pub fn under(path: &str, name: &str) -> bool {
+    if let Some(own) = name.strip_suffix('#') {
+        return path == own || path.strip_prefix(name).is_some_and(|copy| !copy.contains('.'));
+    }
     path.strip_prefix(name)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '#']))
 }
