@@ -108,3 +108,24 @@ pub part Main() {
         _ => Err(format!("{looks:?}")),
     }
 }
+
+#[test]
+fn a_plate_on_a_slope_has_an_open_foot_between_its_two_rounds() -> Result<(), String> {
+    let read = |file: &str| fs::read_to_string(format!("{DATA}{file}")).ok();
+    let svg = model("eye.arcl", &read)
+        .map(|model| model.draw().svg())
+        .map_err(|err| err.to_string())?;
+    let outlines = svg.split("<path class=\"o\"").skip(1);
+    let paths = outlines.filter_map(|rest| Some(rest.split_once("d=\"M")?.1.split_once('"')?.0));
+    let level = |path: &str| {
+        let (from, to) = path.split_once('L')?;
+        let read = |p: &str| {
+            let (x, y) = p.split_once(' ')?;
+            Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?))
+        };
+        let ((x0, y0), (x1, y1)) = (read(from)?, read(to)?);
+        ((y0 - y1).abs() < 0.01 && (x0 - x1).abs() < 45.0).then_some((x0, x1))
+    };
+    let feet: Vec<(f64, f64)> = paths.filter_map(level).collect();
+    if feet.is_empty() { Ok(()) } else { Err(format!("{feet:?}")) }
+}

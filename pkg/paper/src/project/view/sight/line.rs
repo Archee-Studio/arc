@@ -8,6 +8,7 @@ use crate::project::view::sight::ring::NEAR;
 
 const STEP: f64 = 0.05;
 const ON: f64 = 0.01;
+const SQUARE: f64 = 1e-3;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -107,6 +108,7 @@ pub(crate) fn curves(
         }
         for (at, shell) in shells.iter().enumerate() {
             let rest = shells.iter().skip(at + 1);
+            let rest = rest.filter(|other| !(leaf.cut && rounded(shell) && rounded(other)));
             out.extend(rest.flat_map(|other| seams(shell, other)).map(mine));
         }
         let kept =
@@ -127,6 +129,14 @@ pub(crate) fn curves(
                 out.extend(both.map(ours));
             }
         }
+    }
+    let toes = toes(body);
+    if toes.len() > 1 {
+        let mut rest = out.split_off(side_count);
+        out.retain(|line| !wrapped(line, &toes));
+        rest.retain(|line| !wrapped(line, &toes));
+        side_count = out.len();
+        out.append(&mut rest);
     }
     let stubs = stubs(body, toward);
     if !stubs.is_empty() {
@@ -264,6 +274,60 @@ fn tips(body: &Body, leaf: &Leaf) -> Vec<Stub> {
     let free = |(_, way, spots): &(V3, V3, [V3; 2])| spots.iter().any(|spot| !body.contains(*spot + *way * STEP));
     let found = made.into_iter().filter(free);
     found.map(|(at, way, _)| Stub { cap: true, area: leaf.bounds, at, way }).collect()
+}
+
+struct Toe {
+    leaf: usize,
+    at: V3,
+    way: V3,
+    area: Box3,
+}
+
+impl Toe {
+    fn meets(&self, p: V3) -> bool {
+        let off = p - self.at;
+        self.area.holds(p, NEAR) && (off - self.way * off.dot(self.way)).size() < NEAR
+    }
+}
+
+fn toes(body: &Body) -> Vec<Toe> {
+    let coves = body.leaves.iter().enumerate().filter(|(_, leaf)| soft(leaf));
+    let found = coves.filter_map(|(index, leaf)| {
+        let Shape::Extrude { outline, .. } = &leaf.shape else {
+            return None;
+        };
+        let corner = outline.vertices.first()?;
+        let (way, out) = (leaf.pose.x, leaf.pose.y);
+        let at = leaf.pose.at + out * corner.x + way.cross(out) * corner.y;
+        Some(Toe { leaf: index, at, way, area: leaf.bounds })
+    });
+    found.collect()
+}
+
+fn wrapped(line: &Line, toes: &[Toe]) -> bool {
+    let Curve::Line { a, b } = line.curve else {
+        return false;
+    };
+    let run = (b - a).unit();
+    let along = |p: V3| (p - a).dot(run);
+    let across = toes.iter().filter(|toe| run.dot(toe.way).abs() < SQUARE);
+    let met: Vec<(&Toe, f64)> = across
+        .map(|toe| (toe, along(toe.at)))
+        .filter(|(toe, at)| toe.meets(a + run * *at))
+        .collect();
+    let far = along(b);
+    met.iter().enumerate().any(|(index, (one, from))| {
+        met.iter().skip(index + 1).any(|(two, to)| {
+            let inner = (from.min(*to) - NEAR)..=(from.max(*to) + NEAR);
+            let held = |p: V3, at: f64| inner.contains(&at) || one.area.holds(p, NEAR) || two.area.holds(p, NEAR);
+            let own = [one.leaf, two.leaf].iter().any(|leaf| line.owners.contains(&Some(*leaf)));
+            (from - to).abs() > NEAR && (own || held(a, 0.0) && held(b, far))
+        })
+    })
+}
+
+fn rounded(shell: &Leaf) -> bool {
+    shell.kind == FeatureKind::Round
 }
 
 fn soft(leaf: &Leaf) -> bool {

@@ -1,0 +1,16 @@
+use std.mcad.shape.{extrude}
+
+use std.paper.sheet.{Cad}
+
+pub part Main() {
+    name = "Eye"
+    material = "GG20"
+    cad = Cad { sheet: "A3", kind: "cast", dims: false, views: ["front", "left"] }
+    wall = extrude(view: "front", length: 90 mm, outline: [[0 mm, 0 mm], [80 mm, 90 mm], [160 mm, 90 mm], [160 mm, 0 mm]])
+    plate = extrude(view: "front", length: 22 mm, outline: [[24 mm, 27 mm], [24 mm, 90 mm], [90 mm, 90 mm], [84 mm, 86 mm]])
+    join plate on wall {
+        left = 24 mm
+        centred = true
+        top = 0 mm
+    }
+}
