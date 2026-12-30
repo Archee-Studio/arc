@@ -9,7 +9,7 @@ use arc_paper::drawn;
 const KIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../std/kits/gearbox/");
 const PIN: &str = "use std.mcad.shape.cylinder
 
-pub part Pin(d: length = 20 mm per given(\"order 7\"), long: length = 60 mm) {
+pub part Pin(d: length = 20 mm per \"order 7\", long: length = 60 mm) {
   shank = cylinder(d: d @ h7, length: long)
   head = cylinder(d: 2 * d, length: 8 mm)
   join head.start on shank.end
@@ -68,7 +68,7 @@ fn a_part_tells_its_sizes_limits_and_reasons() -> Result<(), String> {
     let parts = made.parts();
     let part = parts.first().ok_or("no part")?;
     let given = part.sizes.iter().find(|size| size.name == "d");
-    assert_eq!(given.and_then(|size| size.per), Some("given \"order 7\""));
+    assert_eq!(given.and_then(|size| size.per), Some("per \"order 7\""));
     let shank = part.sizes.iter().find(|size| size.name == "shank.d");
     assert_eq!(shank.and_then(|size| size.limits), Some((0.0, -0.021)));
     let order: Vec<(&str, usize)> = made
