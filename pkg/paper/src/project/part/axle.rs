@@ -4,7 +4,7 @@ pub(crate) use crate::layout::sheet::{Note, View};
 pub(crate) use crate::project::view::open::Spot;
 pub(crate) use crate::project::view::sight::Plane;
 
-const SLIM: f64 = 0.1;
+const SLIM: f64 = 0.04;
 const NEAR: f64 = 0.5;
 const ROOM: f64 = 1.35;
 const MOST: usize = 4;
