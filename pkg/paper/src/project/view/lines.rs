@@ -254,7 +254,7 @@ pub(crate) fn centers_clipped(
                 let arms = match center {
                     Center::Cross(at, _) => {
                         let arms = trimmed(body, camera, (a, b), r);
-                        let run = rib::reach(at, r, strokes);
+                        let run = if foot(ground, leaf) { foot::reach(at, r, strokes) } else { rib::reach(at, r, strokes) };
                         Some([0, 1, 2, 3].map(|i| if arms[i] > 0.0 { arms[i].max(run[i]) } else { 0.0 }))
                     }
                     _ => None,
