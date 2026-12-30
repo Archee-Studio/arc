@@ -190,7 +190,6 @@ struct Draw<'a> {
 enum Take {
     All,
     Fresh,
-    Old,
 }
 
 fn raster(layer: &mut Layer, cam: &Camera, draws: &[Draw<'_>], take: Take) {
@@ -211,7 +210,7 @@ fn raster(layer: &mut Layer, cam: &Camera, draws: &[Draw<'_>], take: Take) {
             .collect();
         for (face, on) in draw.skin.faces.iter().zip(&draw.skin.on) {
             let is_fresh = draw.fresh.get(*on).copied().unwrap_or(true);
-            if (take == Take::Fresh && !is_fresh) || (take == Take::Old && is_fresh) {
+            if take == Take::Fresh && !is_fresh {
                 continue;
             }
             let (Some(a), Some(b), Some(c)) = (
@@ -369,13 +368,6 @@ impl<'a> Reel<'a> {
         raster(&mut layer, cam, &draws, Take::All);
         let mut ghost = Layer::new(big);
         raster(&mut ghost, cam, &draws, Take::Fresh);
-        let seen = layer.key.iter().zip(&layer.fresh).filter(|(key, fresh)| **key != u64::MAX && **fresh).count();
-        let whole = ghost.key.iter().filter(|key| **key != u64::MAX).count();
-        let xray = whole > 0 && seen * 2 < whole;
-        if xray {
-            layer = Layer::new(big);
-            raster(&mut layer, cam, &draws, Take::Old);
-        }
         let gone = old.filter(|_| !frame.old.is_empty()).map(|old| {
             let draws: Vec<Draw<'_>> = old
                 .of(&frame.old)
@@ -385,6 +377,6 @@ impl<'a> Reel<'a> {
             raster(&mut gone, cam, &draws, Take::All);
             gone
         });
-        encode(&paint(&layer, &ghost, gone.as_ref(), cam, xray), cam.size)
+        encode(&paint(&layer, &ghost, gone.as_ref(), cam), cam.size)
     }
 }

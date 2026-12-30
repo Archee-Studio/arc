@@ -80,9 +80,13 @@ impl<'a> Rules<'a> {
         let name = |at: usize| names.get(at).cloned().unwrap_or_default();
         let mut out: Vec<Said> = Vec::new();
         for rule in &self.reads.rules {
+            let owner = things.iter().enumerate().find(|(_, thing)| under(&rule.owner, &thing.node.path));
+            if owner.is_some_and(|(one, _)| !page.contains(&one)) {
+                continue;
+            }
             let near = if mine.iter().any(|thing| self.near(rule, thing)) {
                 NOW
-            } else if things.iter().any(|thing| under(&rule.owner, &thing.node.path)) || !mine.iter().any(|thing| self.shares(rule, thing)) {
+            } else if owner.is_some() || !mine.iter().any(|thing| self.shares(rule, thing)) {
                 continue;
             } else {
                 let all: Vec<usize> = things.iter().enumerate().filter(|(_, thing)| self.shares(rule, thing)).map(|(one, _)| one).collect();
@@ -92,9 +96,12 @@ impl<'a> Rules<'a> {
                 }
                 all.len()
             };
-            let waits = things.iter().enumerate().filter(|(_, thing)| rule.reads.iter().any(|read| under(read, &thing.node.path)));
-            let waits = waits.filter_map(|(one, _)| Some((one, placed(one)?))).filter(|(_, page)| *page > at);
-            let last = waits.max_by_key(|(_, page)| *page);
+            let last = if owner.is_some() {
+                None
+            } else {
+                let waits = things.iter().enumerate().filter(|(_, thing)| rule.reads.iter().any(|read| under(read, &thing.node.path)));
+                waits.filter_map(|(one, _)| Some((one, placed(one)?))).filter(|(_, page)| *page > at).max_by_key(|(_, page)| *page)
+            };
             let (state, tail) = match last {
                 Some((one, page)) => (State::Waits, format!("; needs {}, page {}", name(one), page + 1)),
                 None if rule.passed => (State::Holds, String::new()),

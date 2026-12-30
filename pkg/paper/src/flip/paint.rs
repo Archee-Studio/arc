@@ -63,7 +63,7 @@ fn widen(mask: &[bool], size: [usize; 2]) -> Vec<bool> {
     out
 }
 
-pub(super) fn paint(layer: &Layer, ghost: &Layer, old: Option<&Layer>, cam: &Camera, xray: bool) -> Vec<u8> {
+pub(super) fn paint(layer: &Layer, ghost: &Layer, old: Option<&Layer>, cam: &Camera) -> Vec<u8> {
     let [w, h] = layer.size;
     let lines = edges(layer);
     let strong: Vec<bool> = lines
@@ -73,7 +73,6 @@ pub(super) fn paint(layer: &Layer, ghost: &Layer, old: Option<&Layer>, cam: &Cam
         .collect();
     let strong = widen(&strong, layer.size);
     let ghost_lines = edges(ghost);
-    let ghost_strong = if xray { widen(&ghost_lines, ghost.size) } else { Vec::new() };
     let mut grid = vec![[0.0_f64; 3]; w * h];
     for y in 0..h {
         for x in 0..w {
@@ -89,7 +88,7 @@ pub(super) fn paint(layer: &Layer, ghost: &Layer, old: Option<&Layer>, cam: &Cam
             };
             let over = ghost.key.get(at).copied().unwrap_or(u64::MAX) != u64::MAX;
             let hidden = over && !layer.fresh.get(at).copied().unwrap_or(false);
-            if hidden && !xray && ghost_lines.get(at).copied().unwrap_or(false) && (x + y) / 5 % 2 == 0 {
+            if hidden && ghost_lines.get(at).copied().unwrap_or(false) && (x + y) / 5 % 2 == 0 {
                 color = GHOST_LINE.map(f64::from);
             }
             if lines.get(at).copied().unwrap_or(false) {
@@ -97,16 +96,6 @@ pub(super) fn paint(layer: &Layer, ghost: &Layer, old: Option<&Layer>, cam: &Cam
                 color = if fresh { NEW_LINE } else { OLD_LINE }.map(f64::from);
             }
             if strong.get(at).copied().unwrap_or(false) {
-                color = NEW_LINE.map(f64::from);
-            }
-            if xray && over {
-                let lit = f64::from(ghost.shade.get(at).copied().unwrap_or(1.0));
-                color = NEW_FILL.map(|c| c * (0.9 + 0.1 * lit));
-                if ghost_lines.get(at).copied().unwrap_or(false) {
-                    color = NEW_LINE.map(f64::from);
-                }
-            }
-            if xray && ghost_strong.get(at).copied().unwrap_or(false) {
                 color = NEW_LINE.map(f64::from);
             }
             if let Some(slot) = grid.get_mut(at) {
@@ -229,4 +218,72 @@ pub(super) fn encode(data: &[u8], size: [usize; 2]) -> Result<Vec<u8>, PaperErro
     writer.write_image_data(data).map_err(failed)?;
     writer.finish().map_err(failed)?;
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Camera, Layer, SUPER, paint};
+    use arc_kernel::solid::V3;
+
+    #[test]
+    fn occluded_new_part_stays_behind_wall_with_dashed_blue_edges() {
+        let size = [20_usize, 20];
+        let count = size[0] * size[1];
+        let cam = Camera {
+            right: V3::X,
+            up: V3::Y,
+            towards: V3::Z,
+            left: 0.0,
+            top: 0.0,
+            scale: 1.0,
+            size: [size[0] / SUPER, size[1] / SUPER],
+        };
+        let layer = Layer {
+            depth: vec![10.0; count],
+            key: vec![1; count],
+            shade: vec![1.0; count],
+            fresh: vec![false; count],
+            size,
+        };
+        let mut ghost = Layer::new(size);
+        for y in 4..16 {
+            for x in 4..16 {
+                let at = y * size[0] + x;
+                if let Some(slot) = ghost.key.get_mut(at) {
+                    *slot = 2;
+                }
+                if let Some(slot) = ghost.depth.get_mut(at) {
+                    *slot = 1.0;
+                }
+                if let Some(slot) = ghost.shade.get_mut(at) {
+                    *slot = 1.0;
+                }
+                if let Some(slot) = ghost.fresh.get_mut(at) {
+                    *slot = true;
+                }
+            }
+        }
+        let rgb = paint(&layer, &ghost, None, &cam);
+        let pixel = |x: usize, y: usize| {
+            let at = (y * cam.size[0] + x) * 3;
+            [
+                rgb.get(at).copied().unwrap_or(0),
+                rgb.get(at + 1).copied().unwrap_or(0),
+                rgb.get(at + 2).copied().unwrap_or(0),
+            ]
+        };
+        let interior = pixel(5, 5);
+        assert_eq!(interior[0], interior[1], "interior behind wall must stay grey: {interior:?}");
+        assert_eq!(interior[1], interior[2], "interior behind wall must stay grey: {interior:?}");
+        let mut saw_blue = false;
+        for y in 0..cam.size[1] {
+            for x in 0..cam.size[0] {
+                let p = pixel(x, y);
+                if p[2] > p[0] + 10 {
+                    saw_blue = true;
+                }
+            }
+        }
+        assert!(saw_blue, "occluded edge must show dashed blue x-ray pixels");
+    }
 }

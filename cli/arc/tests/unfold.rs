@@ -112,6 +112,36 @@ fn a_page_says_of_each_rule_whether_it_holds_fails_or_waits() {
 }
 
 #[test]
+fn a_part_rule_reading_a_later_part_holds_on_its_own_page() {
+    let source = r#"use std.mcad.shape.{cylinder, tube}
+
+pub part Rod() {
+    d = 30 mm
+    bore = 20 mm
+    seal = 2 mm
+    stem = cylinder(d: bore, length: 40 mm)
+}
+
+pub part Seal(rod: Rod) {
+    body = tube(d: rod.d, bore: rod.bore, length: rod.seal)
+}
+
+pub part Unit() {
+    rod = Rod()
+    seal = Seal(rod: rod)
+    join seal.body on rod.stem.start { centred = true }
+}
+"#;
+    let book = book(&of("unit.arcl", source));
+    let seal_page = book.split("{\"id\":").find(|page| page.contains("\"path\":\"unit.seal\"")).unwrap_or_default();
+    let rod_page = book.split("{\"id\":").find(|page| page.contains("\"path\":\"unit.rod\"")).unwrap_or_default();
+    let rule = "d > bore && bore > 0 mm && length > 0 mm (d = 30 mm, bore = 20 mm, length = 2 mm)";
+    assert!(seal_page.contains(&format!("holds: {rule}")), "{book}");
+    assert!(!seal_page.contains("not decided yet"), "{book}");
+    assert!(!rod_page.contains(rule), "{book}");
+}
+
+#[test]
 fn a_page_tells_the_rules_of_a_header() {
     let source = r#"use std.mcad.shape.{cylinder}
 
