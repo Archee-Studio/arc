@@ -22,6 +22,7 @@ const CROWD: f64 = 2.0;
 const STEPS: u32 = 96;
 const WAVES: u32 = 48;
 const PAD: f64 = 0.5;
+const BESIDE: f64 = 1.0;
 
 struct Bar {
     middle: V3,
@@ -420,12 +421,31 @@ pub(crate) fn narrowed(shot: &Shot<'_>, piece: &Piece, plane: Plane) -> Vec<Body
         let clear = leaf.cut && plane.clears(&leaf.bounds);
         !clear && Box2::around(flat).is_some_and(|flat| flat.meets(window))
     };
+    let opened: Vec<&Body> = shot
+        .bodies
+        .iter()
+        .zip(shot.keep)
+        .filter(|(body, keep)| !**keep && body.bounds().is_some_and(|own| !plane.clears(&own)))
+        .map(|(body, _)| body)
+        .collect();
+    let buried = |leaf: &Leaf| {
+        let (middle, size) = (leaf.bounds.middle(), leaf.bounds.size());
+        let Camera { right, up, .. } = shot.camera;
+        let held = |p: V3| opened.iter().any(|body| body.contains(p));
+        [right, up].into_iter().any(|way| {
+            let half = V3::new(way.x * size.x, way.y * size.y, way.z * size.z).size() / 2.0;
+            let off = way * (half + BESIDE);
+            held(middle + off) && held(middle - off)
+        })
+    };
     let narrow = |(body, keep): (&Body, &bool)| {
         let mut body = body.clone();
         if !body.leaves.iter().any(|leaf| !leaf.cut && near(leaf)) {
             body.leaves.clear();
         } else if !keep {
             body.leaves.retain(near);
+        } else if body.bounds().is_some_and(|own| plane.clears(&own)) {
+            body.leaves.retain(|leaf| leaf.cut || !buried(leaf));
         }
         body
     };

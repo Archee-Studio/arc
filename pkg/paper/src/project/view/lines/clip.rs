@@ -28,6 +28,17 @@ struct Mask {
     polys: Vec<Vec<P2>>,
     axis: Option<P2>,
     box2: Box2,
+    front: bool,
+}
+
+impl Mask {
+    fn hides(&self, depth: f64) -> bool {
+        if self.front {
+            depth > self.depth + DEPTH_EPS
+        } else {
+            self.depth > depth + DEPTH_EPS
+        }
+    }
 }
 
 pub(crate) struct Clip {
@@ -104,11 +115,22 @@ impl Clip {
         }
         for group in grouped {
             if let Some(box2) = Box2::around(group.polys.iter().flatten().copied()) {
+                let own = |plane: Plane| (camera.toward.dot(plane.at) - group.depth).abs() < EPS;
+                if !main_plane.is_some_and(own) {
+                    masks.push(Mask {
+                        depth: group.depth,
+                        polys: group.polys.clone(),
+                        axis: None,
+                        box2,
+                        front: true,
+                    });
+                }
                 masks.push(Mask {
                     depth: group.depth,
                     polys: group.polys,
                     axis: None,
                     box2,
+                    front: false,
                 });
             }
         }
@@ -142,9 +164,9 @@ impl Clip {
             .masks
             .iter()
             .filter(|m| {
-                m.depth > depth + DEPTH_EPS
+                m.hides(depth)
                     && m.box2.meets(query)
-                    && (!through || m.axis.is_some())
+                    && (!through || m.front || m.axis.is_some())
                     && m.axis.is_none_or(|ax| ax.dot(dir).abs() < PARALLEL_AXIS)
             })
             .collect();
@@ -294,7 +316,7 @@ impl Clip {
                 let active: Vec<&Mask> = self
                     .masks
                     .iter()
-                    .filter(|m| m.depth > depth + DEPTH_EPS && m.box2.meets(query))
+                    .filter(|m| m.hides(depth) && m.box2.meets(query))
                     .collect();
                 if active.is_empty() {
                     return vec![path.clone()];
@@ -330,7 +352,7 @@ impl Clip {
         let active: Vec<&Mask> = self
             .masks
             .iter()
-            .filter(|m| m.depth > depth + DEPTH_EPS && m.box2.meets(query))
+            .filter(|m| m.hides(depth) && m.box2.meets(query))
             .collect();
         if active.is_empty() {
             return vec![full];
@@ -453,6 +475,7 @@ fn whole_mask(leaf: &arc_kernel::solid::Leaf, camera: &Camera) -> Option<Mask> {
         polys: vec![poly],
         axis: axis_2d,
         box2,
+        front: false,
     })
 }
 

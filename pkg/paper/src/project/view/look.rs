@@ -171,6 +171,9 @@ fn shown<'a>(
         .unwrap_or(1.0);
     let threads: Vec<Thread> = threads.iter().map(|own| own.spaced(scale)).collect();
     let threads = threads.as_slice();
+    let (apart, hid) = open::joined(spots, bodies, &fixed, &names, scale);
+    spots = apart;
+    order.notes.extend(hid.into_iter().map(Note));
     let mut used = vec![false; spots.len()];
     let mut tasks = Vec::with_capacity(names.len());
     for name in &names {

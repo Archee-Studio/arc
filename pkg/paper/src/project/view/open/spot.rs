@@ -146,6 +146,23 @@ impl Spot {
             && self.ring.is_empty()
     }
 
+    pub(crate) fn takes(&mut self, other: &Self) {
+        self.also.push((other.path.clone(), other.around));
+        self.also.extend(other.also.iter().cloned());
+        self.exclude.extend(other.exclude.iter().cloned());
+        self.slice.extend(other.slice.iter().cloned());
+    }
+
+    pub(crate) fn alike(&self, other: &Self) -> bool {
+        self.fresh()
+            && other.fresh()
+            && self.mode == Mode::Section
+            && other.mode == Mode::Section
+            && self.view.is_some()
+            && self.view == other.view
+            && self.at == other.at
+    }
+
     pub(crate) fn partial(&self, bodies: &[Body]) -> bool {
         !bodies.iter().any(|body| matches_prefix(&body.path, &self.path))
     }
@@ -439,10 +456,10 @@ fn one(root: &Node, value: &Value) -> Result<Spot, String> {
         let fix = lost(root, path);
         format!("cad.open asks for `{path}`, which is not here; {fix}")
     })?;
-    let mut also: Vec<(String, Box3)> = copies(root, path)
-        .into_iter()
-        .map(|area| (whole(root, path), area))
-        .collect();
+    let alone = listed.len() < 2;
+    let rest = if alone { Vec::new() } else { copies(root, path) };
+    let mut also: Vec<(String, Box3)> =
+        rest.into_iter().map(|area| (whole(root, path), area)).collect();
     for more in listed.iter().skip(1) {
         let area = spot(root, more).ok_or_else(|| {
             let fix = lost(root, more);

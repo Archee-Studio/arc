@@ -1,3 +1,4 @@
+mod beside;
 mod blend;
 mod border;
 mod edge;
@@ -12,6 +13,7 @@ use std::f64::consts::TAU;
 use arc_kernel::solid::{Body, Box3, V3};
 
 pub(crate) use crate::project::view::open::spot::{Mode, Spot, broken, matches_prefix};
+pub(crate) use crate::project::view::open::beside::joined;
 pub(crate) use crate::project::view::open::route::route;
 pub(crate) use crate::project::view::open::unmask::unmask;
 
@@ -49,6 +51,8 @@ pub(crate) struct Piece {
     masks: Vec<Vec<P2>>,
     want: Vec<Box2>,
     names: Vec<(String, Box3)>,
+    marks: Vec<P2>,
+    stops: Vec<border::Stop>,
     short: bool,
 }
 
@@ -101,6 +105,8 @@ impl Piece {
             masks: Vec::new(),
             want: Vec::new(),
             names: Vec::new(),
+            marks: Vec::new(),
+            stops: Vec::new(),
             short: false,
         }
     }
@@ -268,7 +274,8 @@ impl Piece {
                 steps.on(p) || hosts.iter().all(|body| body.spans(from, camera.toward).is_empty())
             };
             let ground = border::Ground { home: &home, solid, ends: &ends };
-            let found = border::border(&named, &ground, scale);
+            let found = border::border(&named, &ground, &self.stops, scale);
+            out.marks = named;
             out.short = found.as_ref().is_some_and(|found| !found.whole);
             out.corners = found.map_or_else(Vec::new, |found| found.ring);
         }
@@ -638,20 +645,43 @@ pub(crate) fn cover(
         })
         .collect();
     let sides: Vec<Vec<(P2, P2)>> = pieces.iter().map(Piece::sides).collect();
-    let pieces: Vec<Piece> = pieces
+    let refined = |index: usize, piece: &Piece, active: &[bool]| {
+        let beside = sides.iter().enumerate().filter(|(other, _)| *other != index);
+        let stops = piece.stops.iter().map(|stop| stop.line());
+        let steps = Steps {
+            shared: beside.flat_map(|(_, sides)| sides.clone()).chain(stops).collect(),
+            drawn: drawn.clone(),
+        };
+        let solid = |p: P2| solid_at(piece, camera, (bodies, active), p);
+        piece.refined(bodies, camera, (&solid, active), &steps, scale)
+    };
+    let mut shaped: Vec<Piece> = pieces
         .iter()
-        .zip(fixed_sets.iter().zip(&active_sets))
+        .zip(&active_sets)
         .enumerate()
-        .map(|(index, (piece, (piece_fixed, active)))| {
-            let beside = sides.iter().enumerate().filter(|(other, _)| *other != index);
-            let steps = Steps {
-                shared: beside.flat_map(|(_, sides)| sides.clone()).collect(),
-                drawn: drawn.clone(),
-            };
-            let solid = |p: P2| solid_at(piece, camera, (bodies, active), p);
-            let mut out = piece
-                .refined(bodies, camera, (&solid, active), &steps, scale)
-                .edged(&plain.strokes);
+        .map(|(index, (piece, active))| refined(index, piece, active))
+        .collect();
+    let solid = |index: usize, p: P2| {
+        let own = pieces.get(index).zip(active_sets.get(index));
+        own.is_some_and(|(piece, active)| solid_at(piece, camera, (bodies, active), p))
+    };
+    let stops = beside::stops(pieces, &shaped, camera, &solid, scale);
+    for (index, own) in stops.iter().enumerate().filter(|(_, own)| !own.is_empty()) {
+        let Some(((piece, active), out)) =
+            pieces.get(index).zip(active_sets.get(index)).zip(shaped.get_mut(index))
+        else {
+            continue;
+        };
+        let mut piece = piece.clone();
+        piece.stops.clone_from(own);
+        *out = refined(index, &piece, active);
+    }
+    beside::ends(&mut shaped, &stops);
+    let pieces: Vec<Piece> = shaped
+        .iter()
+        .zip(&fixed_sets)
+        .map(|(piece, piece_fixed)| {
+            let mut out = piece.edged(&plain.strokes);
             if let Some(plane) = out.plane {
                 let ring_box = out.reach.or_else(|| Box2::around(out.ring.iter().copied()));
                 let veil = veils.get(index).and_then(Option::as_deref).unwrap_or(bodies);
