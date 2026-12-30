@@ -1,7 +1,0 @@
-use std.mcad.shape.{block, fillet}
-
-pub part Rim() {
-    name = "Rim"
-    flange = block(length: 938 mm, width: 322 mm, height: 16 mm, round: 40 mm, corners: ["upright"])
-    top = fillet(r: 5 mm, edges: ["flange.start flange.top", "flange.end flange.top"])
-}
