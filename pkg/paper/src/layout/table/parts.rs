@@ -16,12 +16,14 @@ const COLUMNS: [(&str, &str, f64); 4] = [
 const SPARE: [&str; 2] = ["code", "note"];
 pub(crate) const TALL_LIST: f64 = 0.68;
 pub(crate) const SHORT_LISTS: [f64; 2] = [0.5, 0.35];
+pub(crate) const HEAPED_LISTS: [f64; 3] = [0.5, 0.45, 0.4];
 const BOM_BOTTOM_PAD: f64 = 2.0;
 const BOM_COL_GAP: f64 = 4.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum WrapMode {
     Split(f64),
+    Heap(f64),
     Single,
 }
 
@@ -80,7 +82,7 @@ pub(crate) fn bom_footprint(
         count.count().max(1)
     };
     let (near, far) = match wrap {
-        WrapMode::Split(share) => {
+        WrapMode::Split(share) | WrapMode::Heap(share) => {
             let used_title = (full - first).max(title_h).max(0.0);
             let usable_first = (first - BOM_BOTTOM_PAD).max(0.0);
             let usable_full = (full - BOM_BOTTOM_PAD).max(0.0);
@@ -93,7 +95,11 @@ pub(crate) fn bom_footprint(
             } else {
                 let first_limit = single_limit;
                 let full_limit = fits(usable_full.min(full * share));
-                split_columns(total, first_limit, full_limit)
+                if matches!(wrap, WrapMode::Heap(_)) {
+                    (first_limit, full_limit)
+                } else {
+                    split_columns(total, first_limit, full_limit)
+                }
             }
         }
         WrapMode::Single => (total, total),
@@ -291,7 +297,11 @@ impl Front<'_> {
             .and_then(Value::flag)
             .unwrap_or(true)
         {
-            WrapMode::Split(self.tall)
+            if self.heap {
+                WrapMode::Heap(self.tall)
+            } else {
+                WrapMode::Split(self.tall)
+            }
         } else {
             WrapMode::Single
         };

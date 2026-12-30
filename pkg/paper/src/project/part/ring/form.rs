@@ -6,6 +6,7 @@ use crate::project::part::ring::{Side, gap};
 const ASCENT: f64 = 1.075;
 const DESCENT: f64 = 0.320;
 const SHELF_PITCH: f64 = 1.48;
+const WORDS: f64 = 0.85;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Stand {
@@ -138,6 +139,17 @@ impl Form {
             Stand::Circle => center.along(center.way(tip), self.half()),
             Stand::Shelf if tip.x < center.x => center.shift(-self.half(), 0.0),
             Stand::Shelf => center.shift(self.half(), 0.0),
+        }
+    }
+
+    pub(crate) fn face(self, center: P2) -> Box2 {
+        let (wide, low) = match self.stand {
+            Stand::Circle => (0.0, 0.0),
+            Stand::Shelf => (WORDS * self.half(), self.rule.gap),
+        };
+        Box2 {
+            low: center.shift(-wide, low),
+            high: center.shift(wide, low + self.height),
         }
     }
 

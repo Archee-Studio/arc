@@ -239,6 +239,11 @@ impl Ground<'_> {
             .collect();
         let bare = |lead: Seg| lean(row.side, lead) + lead.0.to(lead.1);
         let mut sum: f64 = pairs.iter().map(|(lead, _)| bare(*lead)).sum();
+        let own = row.spots.iter().zip(places).zip(&pairs);
+        let own = own.filter(|((spot, at), ((tip, end), _))| {
+            level(row.side) && seg_hits_box(*tip, *end, self.many(spot).face(**at))
+        });
+        sum += COVER * tally(own);
         if sum >= most {
             return None;
         }

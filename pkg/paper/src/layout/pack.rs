@@ -12,7 +12,7 @@ pub(crate) use crate::project::part::ring::Form;
 pub(crate) use crate::layout::rules::standard::Margins;
 pub(crate) use crate::layout::rules::tongue::Tongue;
 use crate::layout::table::block;
-use crate::layout::table::parts::SHORT_LISTS;
+use crate::layout::table::parts::{HEAPED_LISTS, SHORT_LISTS};
 pub(crate) use crate::layout::table::block::{Count, RingMemo, Tag};
 pub(crate) use crate::project::view::camera::Camera;
 pub(crate) use crate::project::view::share::share_lpt;
@@ -110,6 +110,9 @@ impl Pack<'_> {
                 })
                 .to_vec();
         }
+        if self.asm && view.scale.is_some() && self.views.len() > 1 {
+            cell.spare = vec![cell.clone()];
+        }
         let redundant = view
             .title
             .as_deref()
@@ -182,6 +185,20 @@ impl Pack<'_> {
         (size, scale, gap): (Paper, f64, f64),
         columns: usize,
     ) -> Option<Split> {
+        let floats = cells.iter().any(|cell| !cell.spare.is_empty());
+        for tall in HEAPED_LISTS.into_iter().filter(|_| floats) {
+            let front = Front {
+                tall,
+                heap: true,
+                ..front.clone()
+            };
+            let mut wrong = Vec::new();
+            let blocks = front.blocks_with(size, scale, Beside::Left, &mut wrong);
+            let made = arrange_scored(cells, (scale, gap), Some((size, blocks)), self.margins);
+            if made.1 {
+                return Some((wrong, made));
+            }
+        }
         let mut last = columns;
         for tall in SHORT_LISTS {
             let front = Front {
@@ -217,7 +234,11 @@ impl Pack<'_> {
     ) -> Option<Packed> {
         let (all, lost): (Vec<Cell>, Vec<Vec<String>>) = made.into_iter().unzip();
         let ats: Vec<(i32, i32)> = all.iter().map(|cell| cell.at).collect();
-        let layouts = plan::layouts(&ats);
+        let mut layouts = plan::layouts(&ats);
+        let held = |cell: &Cell| cell.at.0 != 0 || cell.at.1.abs() < 2 || !cell.spare.is_empty();
+        if all.iter().all(held) {
+            layouts.truncate(1);
+        }
         let mut tried: Vec<Option<Placed<'_>>> = layouts.iter().map(|_| None).collect();
         let mut last: Option<(Packed, f64)> = None;
         'paper: for size in papers {

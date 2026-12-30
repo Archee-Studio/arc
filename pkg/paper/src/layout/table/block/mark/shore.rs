@@ -7,6 +7,8 @@ const FLAT: f64 = 0.35;
 const LEAN: f64 = 60.0;
 const UPRIGHT: f64 = 0.95;
 const STEEP: f64 = 400.0;
+const LONG: f64 = 70.0;
+const FAR: f64 = 4.0;
 
 const BINS: usize = 100;
 const BODY: usize = 40;
@@ -107,5 +109,7 @@ pub(crate) fn title(items: &[Item], area: Box2, text: &str, height: f64) -> Opti
 pub(crate) fn lean(side: Side, lead: (P2, P2)) -> f64 {
     let way = lead.0.way(lead.1);
     let steep = if matches!(side, Side::Top | Side::Bottom) { way.y } else { way.x };
-    STEEP.mul_add((steep.abs() - UPRIGHT).max(0.0), LEAN * (FLAT - steep.abs()).max(0.0))
+    let past = (lead.0.to(lead.1) - LONG).max(0.0);
+    let flat = LEAN * (FLAT - steep.abs()).max(0.0);
+    STEEP.mul_add((steep.abs() - UPRIGHT).max(0.0), FAR.mul_add(past, flat))
 }

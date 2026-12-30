@@ -56,6 +56,7 @@ pub(crate) struct Front<'d> {
     pub(crate) from: usize,
     pub(crate) many: bool,
     pub(crate) tall: f64,
+    pub(crate) heap: bool,
 }
 
 struct Text {

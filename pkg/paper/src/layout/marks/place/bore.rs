@@ -8,7 +8,7 @@ use crate::layout::marks::avoid::tight;
 use crate::layout::marks::place::Frame;
 use crate::layout::marks::place::trim::thread_label;
 use crate::project::hatch::clear::knockout::Knockout;
-use crate::project::part::ring::HatchRegion;
+use crate::project::part::ring::{HatchRegion, crossed};
 
 const OVER: f64 = 1.3;
 const LEAST: f64 = 2.5;
@@ -20,6 +20,7 @@ const ASIDE: f64 = 0.3;
 const BESIDE: f64 = 6.0;
 const CLEAR: f64 = 8.0;
 const KEYED: f64 = 0.3;
+const THIN: f64 = 6.0;
 const LATER: f64 = 8.0;
 const OFF: f64 = 0.4;
 const PRESSED: f64 = 6.0;
@@ -209,8 +210,17 @@ impl Bore<'_> {
         let hit = near.filter(|rule| field.clip_line(rule.a, rule.b).is_some());
         let struck = hit.fold(0.0_f64, |sum, rule| {
             let level = (rule.b.dot(across.left()) - rule.a.dot(across.left())).abs() < 0.1;
-            sum + if level { 1.0 } else { 0.3 }
+            sum + if rule.ink == Ink::Thin {
+                THIN
+            } else if level {
+                1.0
+            } else {
+                0.3
+            }
         });
+        let thin = solid.rules.iter().filter(|rule| rule.ink == Ink::Thin);
+        let waved = thin.filter(|rule| crossed((rule.a, rule.b), (dim.a, dim.b)));
+        let struck = struck + waved.fold(0.0, |sum, _| sum + THIN);
         let struck = struck.min(40.0);
         let stay = if self.label.contains('/') { 1.0 } else { 0.1 };
         let cost = OFF.mul_add(off, stay * past) + bare + struck + met;

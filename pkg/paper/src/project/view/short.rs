@@ -1,32 +1,62 @@
 use arc_machine::{Node, Value};
-use arc_kernel::solid::{Box3, V3};
+use std::f64::consts::{FRAC_PI_2, TAU};
+
+use arc_kernel::solid::{Body, Box3, V3};
 
 pub(crate) use crate::ink::flat::{Ink, P2, Path2, Stroke};
 use crate::layout::sheet::View;
 use crate::layout::marks::Size;
 use crate::layout::signs::Site;
+use crate::project::part::axle;
 use crate::project::view::detail::{clipped, face};
 use crate::project::view::lines::Center;
+use crate::project::view::section::Loop;
 
 const GAP: f64 = 0.04;
+const SLIT: f64 = 4.5;
+const SWAY: f64 = 0.7;
+const FINE: f64 = 1.5;
 const WAVE: f64 = 0.3;
 const STEPS: u32 = 48;
+const FAR: f64 = 1e6;
 
 struct Fold {
+    way: V3,
+    hold: f64,
     cuts: Vec<(f64, f64)>,
     gap: f64,
+    wave: f64,
+    turns: f64,
 }
 
 impl Fold {
+    fn toward(&self, way: V3) -> Self {
+        let turned = way.dot(self.way) < 0.0;
+        let flip = |own: f64| if turned { -own } else { own };
+        let cut = |(a, b): &(f64, f64)| (flip(*a).min(flip(*b)), flip(*a).max(flip(*b)));
+        let mut cuts: Vec<(f64, f64)> = self.cuts.iter().map(cut).collect();
+        cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        Self {
+            way,
+            hold: flip(self.hold),
+            cuts,
+            gap: self.gap,
+            wave: self.wave,
+            turns: self.turns,
+        }
+    }
+
     fn x(&self, x: f64) -> f64 {
         self.cuts.iter().fold(x, |sum, (a, b)| {
             let out = (b - a - self.gap).max(0.0);
-            sum - out * ((x - a) / (b - a)).clamp(0.0, 1.0)
+            let part = |x: f64| ((x - a) / (b - a)).clamp(0.0, 1.0);
+            sum - out * (part(x) - part(self.hold))
         })
     }
 
     fn point(&self, p: V3) -> V3 {
-        V3::new(self.x(p.x), p.y, p.z)
+        let at = p.dot(self.way);
+        p + self.way * (self.x(at) - at)
     }
 
     fn area(&self, area: &Box3) -> Box3 {
@@ -70,10 +100,11 @@ impl Fold {
                 }
             }
             Site::Ring { pose, a, b, .. } => {
-                let way = pose.x.x;
+                let way = pose.x.dot(self.way);
+                let from = pose.at.dot(self.way);
                 if way.abs() > 1.0 - 1e-9 {
                     for end in [a, b] {
-                        end.0 = (self.x(way.mul_add(end.0, pose.at.x)) - pose.at.x) * way;
+                        end.0 = (self.x(way.mul_add(end.0, from)) - from) * way;
                     }
                 } else {
                     pose.at = self.point(pose.at);
@@ -83,14 +114,15 @@ impl Fold {
     }
 }
 
-fn read(root: &Node, reach: &Box3) -> Result<Option<Fold>, String> {
+fn read(root: &Node, reach: &Box3, (way, many): (V3, bool)) -> Result<Option<Fold>, String> {
     let Some(value) = root.hint("cad", "short") else {
         return Ok(None);
     };
+    let ends = (reach.low.dot(way), reach.high.dot(way));
     let wrong = || {
         format!(
             "cad.short names a plain stretch to leave out, from and to along the part, such as [40 mm, 160 mm]; here the part runs from {} to {} mm",
-            reach.low.x, reach.high.x
+            ends.0, ends.1
         )
     };
     let pair = |value: &Value| match value {
@@ -108,7 +140,7 @@ fn read(root: &Node, reach: &Box3) -> Result<Option<Fold>, String> {
     };
     let mut cuts = cuts.filter(|cuts| !cuts.is_empty()).ok_or_else(wrong)?;
     cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let inside = |(a, b): &(f64, f64)| *a > reach.low.x && b > a && *b < reach.high.x;
+    let inside = |(a, b): &(f64, f64)| *a > ends.0 && b > a && *b < ends.1;
     let apart = cuts
         .windows(2)
         .all(|pair| matches!(pair, [a, b] if a.1 < b.0));
@@ -117,10 +149,17 @@ fn read(root: &Node, reach: &Box3) -> Result<Option<Fold>, String> {
     }
     let kept = cuts
         .iter()
-        .fold(reach.size().x, |sum, (a, b)| sum - (b - a));
+        .fold(ends.1 - ends.0, |sum, (a, b)| sum - (b - a));
     let least = cuts.iter().map(|(a, b)| b - a).fold(f64::MAX, f64::min);
-    let gap = (kept * GAP).min(least);
-    Ok(Some(Fold { cuts, gap }))
+    let most = if many { SLIT } else { kept * GAP };
+    Ok(Some(Fold {
+        way,
+        hold: if many { f64::midpoint(ends.0, ends.1) } else { ends.0 },
+        cuts,
+        gap: most.min(least),
+        wave: if many { SWAY } else { WAVE },
+        turns: if many { 1.0 } else { 1.5 },
+    }))
 }
 
 fn tall(strokes: &[Stroke], x: f64) -> Option<(f64, f64)> {
@@ -142,19 +181,25 @@ struct Tear {
     low: f64,
     high: f64,
     deep: f64,
+    turns: f64,
 }
 
 impl Tear {
-    fn new(strokes: &[Stroke], x: f64, gap: f64) -> Option<Self> {
-        let (low, high) = tall(strokes, x)?;
-        let deep = gap * WAVE;
-        Some(Self { x, low, high, deep })
+    fn new(strokes: &[Stroke], x: f64, fold: &Fold) -> Self {
+        let (low, high) = tall(strokes, x).unwrap_or_default();
+        Self {
+            x,
+            low,
+            high,
+            deep: fold.gap * fold.wave,
+            turns: fold.turns,
+        }
     }
 
     fn at(&self, y: f64) -> f64 {
         let t = ((y - self.low) / (self.high - self.low).max(1e-9)).clamp(0.0, 1.0);
         self.deep
-            .mul_add((t * 1.5 * std::f64::consts::TAU).sin(), self.x)
+            .mul_add((t * self.turns * TAU).sin(), self.x)
     }
 
     fn line(&self, by: f64) -> Stroke {
@@ -191,13 +236,48 @@ fn center(fold: &Fold, center: &mut Center) {
     }
 }
 
-fn strokes(fold: &Fold, view: &View, lost: &mut bool) -> Vec<Stroke> {
-    let tear = |x: f64| Tear::new(&view.strokes, x, fold.gap);
-    let tears: Vec<(Tear, Tear)> = fold
-        .cuts
-        .iter()
-        .filter_map(|(a, b)| Some((tear(*a)?, tear(*b)?)))
-        .collect();
+fn dense(ring: &[P2]) -> Vec<P2> {
+    let next = ring.iter().cycle().skip(1);
+    let each = ring.iter().zip(next).flat_map(|(a, b)| {
+        let count = (a.to(*b) / FINE).ceil().clamp(1.0, 400.0);
+        let steps = std::iter::successors(Some(0.0), |step| Some(step + 1.0));
+        let steps = steps.take_while(move |step| *step < count);
+        steps.map(move |step| a.mix(*b, step / count))
+    });
+    each.collect()
+}
+
+fn held(ring: &Loop, tear: Option<&Tear>, (after, far): (bool, f64)) -> Loop {
+    let Some(tear) = tear else {
+        return ring.clone();
+    };
+    let away = |p: P2| if after { p.x - tear.x } else { tear.x - p.x };
+    let side = |least: f64| ring.iter().all(|own| away(own.0) > least);
+    if side(tear.deep + FINE) && ring.iter().all(|own| own.1.abs() < 1e-9) {
+        return ring.clone();
+    }
+    let (from, to) = if after { (tear.x, far) } else { (-far, tear.x) };
+    let edge = [(from, -far), (to, -far), (to, far), (from, far)].map(|(x, y)| P2::new(x, y));
+    let whole = [(-far, -far), (far, -far), (far, far), (-far, far)].map(|(x, y)| P2::new(x, y));
+    let plain = |ring: &Loop| ring.iter().map(|own| own.0).collect::<Vec<P2>>();
+    let by = |p: P2| tear.at(p.y) - tear.x;
+    let bent = dense(&plain(&face(ring, &whole)));
+    let bent: Loop = bent.into_iter().map(|p| (p.shift(-by(p), 0.0), 0.0)).collect();
+    let kept = dense(&plain(&face(&bent, &edge)));
+    kept.into_iter().map(|p| (p.shift(by(p), 0.0), 0.0)).collect()
+}
+
+type Tears = Vec<(Tear, Tear)>;
+
+fn torn(fold: &Fold, view: &View) -> Tears {
+    let tear = |x: f64| Tear::new(&view.strokes, x, fold);
+    let cuts = fold.cuts.iter();
+    cuts.map(|(a, b)| (tear(*a), tear(*b))).collect()
+}
+
+fn strokes(fold: &Fold, view: &View, tears: &Tears, lost: &mut bool) -> Vec<Stroke> {
+    let seen = |own: &&(Tear, Tear)| own.0.high > own.0.low && own.1.high > own.1.low;
+    let tears: Vec<&(Tear, Tear)> = tears.iter().filter(seen).collect();
     let gone = |p: P2| {
         tears
             .iter()
@@ -207,75 +287,91 @@ fn strokes(fold: &Fold, view: &View, lost: &mut bool) -> Vec<Stroke> {
     for stroke in &view.strokes {
         for path in clipped(&stroke.path, &|p| !gone(p)) {
             let p = path.at(0.5);
-            let past = tears.iter().zip(&fold.cuts);
-            let by = past
-                .filter(|((_, end), _)| p.x >= end.at(p.y) - 1e-6)
-                .fold(0.0, |sum, (_, (a, b))| sum - (b - a - fold.gap));
+            let past = |end: &Tear| p.x >= end.at(p.y) - 1e-6;
+            let own = tears.iter().filter(|(_, end)| past(end));
+            let own = own.map(|(_, end)| fold.x(end.x) - end.x);
+            let by = own.last().unwrap_or_else(|| fold.x(-FAR) + FAR);
             out.push(Stroke {
                 ink: stroke.ink,
                 path: path.moved(1.0, 0.0, P2::new(by, 0.0)),
             });
         }
         let hid = clipped(&stroke.path, &gone);
-        *lost |= hid
+        *lost |= stroke.ink != Ink::Thin
+            && hid
             .iter()
             .any(|path| (path.at(0.0).y - path.at(1.0).y).abs() > 1e-4);
     }
-    for (a, b) in &tears {
+    for (a, b) in tears {
         out.push(a.line(fold.x(a.x) - a.x));
         out.push(b.line(fold.x(b.x) - b.x));
     }
     out
 }
 
-pub(crate) fn shorten(root: &Node, views: &mut [View], reach: &Box3) -> Vec<String> {
-    let fold = match read(root, reach) {
+fn quarter(view: &mut View, back: bool) {
+    let sign = if back { 1.0 } else { -1.0 };
+    let angle = sign * FRAC_PI_2;
+    let go = |p: P2| P2::new(-sign * p.y, sign * p.x);
+    for stroke in &mut view.strokes {
+        stroke.path = stroke.path.moved(1.0, angle, P2::default());
+    }
+    for p in view.cut.iter_mut().flat_map(|own| &mut own.1).flatten() {
+        p.0 = go(p.0);
+    }
+    for own in &mut view.centers {
+        match own {
+            Center::Path(path) => *path = path.moved(1.0, angle, P2::default()),
+            Center::Thin(a, b)
+            | Center::Radial(a, b, _)
+            | Center::Bolt(a, b, _)
+            | Center::Level { from: a, to: b, .. } => (*a, *b) = (go(*a), go(*b)),
+            Center::Cross(at, arms) => {
+                *at = go(*at);
+                if back {
+                    arms.rotate_right(1);
+                } else {
+                    arms.rotate_left(1);
+                }
+            }
+            Center::Ring { at, .. } | Center::Look { at, .. } => *at = go(*at),
+            Center::Trace { .. } | Center::Steps { .. } => {}
+        }
+    }
+    for spot in view.tips.iter_mut().flat_map(|tip| &mut tip.spots) {
+        *spot = go(*spot);
+    }
+}
+
+fn along(bodies: &[Body]) -> V3 {
+    let axles = axle::axles(bodies);
+    let way = axles.first().map_or(V3::X, |own| own.way);
+    let near = |own: &V3| own.dot(way).abs() > 1.0 - 1e-6;
+    [V3::X, V3::Y, V3::Z].into_iter().find(near).unwrap_or(V3::X)
+}
+
+pub(crate) fn shorten(
+    root: &Node,
+    views: &mut [View],
+    (reach, bodies): (&Box3, &[Body]),
+) -> Vec<String> {
+    let many = bodies.len() > 1;
+    let way = if many { along(bodies) } else { V3::X };
+    let fold = match read(root, reach, (way, many)) {
         Ok(Some(fold)) => fold,
         Ok(None) => return Vec::new(),
         Err(message) => return vec![message],
     };
     let mut lost = false;
     let far = reach.size().size() + 10.0;
-    for view in views {
-        let level = view.camera.right.dot(V3::X) > 1.0 - 1e-9;
-        if !level || view.scale.is_some() {
-            continue;
-        }
-        view.strokes = strokes(&fold, view, &mut lost);
-        let ends = fold.cuts.iter().map(|cut| cut.1);
-        let starts = std::iter::once(reach.low.x - far).chain(ends);
-        let stops = fold.cuts.iter().map(|cut| cut.0);
-        let kept: Vec<(f64, f64)> = starts.zip(stops.chain([reach.high.x + far])).collect();
-        for (_, found) in &mut view.cut {
-            let mut next = Vec::new();
-            for (a, b) in &kept {
-                let (low, high) = (-far, far);
-                let edge =
-                    [(*a, low), (*b, low), (*b, high), (*a, high)].map(|(x, y)| P2::new(x, y));
-                let by = fold.x(*b) - b;
-                for ring in found.iter() {
-                    let mut ring = face(ring, &edge);
-                    for p in &mut ring {
-                        p.0 = p.0.shift(by, 0.0);
-                    }
-                    if ring.len() > 2 {
-                        next.push(ring);
-                    }
-                }
-            }
-            *found = next;
-        }
-        for one in &mut view.centers {
-            center(&fold, one);
-        }
-        for size in &mut view.sizes {
-            fold.size(size);
-        }
-        for mark in &mut view.marks {
-            fold.site(&mut mark.site);
-        }
-        for tip in view.tips.iter_mut().flat_map(|tip| &mut tip.spots) {
-            tip.x = fold.x(tip.x);
+    for view in views.iter_mut().filter(|view| view.scale.is_none()) {
+        let level = |own: V3| own.dot(way).abs() > 1.0 - 1e-9;
+        if level(view.camera.right) {
+            folded(&fold.toward(view.camera.right), view, far, &mut lost);
+        } else if many && level(view.camera.up) {
+            quarter(view, false);
+            folded(&fold.toward(view.camera.up), view, far, &mut lost);
+            quarter(view, true);
         }
     }
     if lost {
@@ -285,5 +381,50 @@ pub(crate) fn shorten(root: &Node, views: &mut [View], reach: &Box3) -> Vec<Stri
         ]
     } else {
         Vec::new()
+    }
+}
+
+fn folded(fold: &Fold, view: &mut View, far: f64, lost: &mut bool) {
+    let tears = torn(fold, view);
+    view.strokes = strokes(fold, view, &tears, lost);
+    let last = fold.cuts.len();
+    for (_, found) in &mut view.cut {
+        let mut next = Vec::new();
+        for piece in 0..=last {
+            let start = piece.checked_sub(1).and_then(|own| tears.get(own));
+            let stop = tears.get(piece);
+            let cut = piece.checked_sub(1).and_then(|own| fold.cuts.get(own));
+            let from = cut.map_or(-FAR, |cut| cut.1);
+            let by = fold.x(from) - from;
+            for ring in found.iter() {
+                let ring = held(ring, start.map(|own| &own.1), (true, far));
+                let mut ring = held(&ring, stop.map(|own| &own.0), (false, far));
+                for p in &mut ring {
+                    p.0 = p.0.shift(by, 0.0);
+                }
+                if ring.len() > 2 {
+                    next.push(ring);
+                }
+            }
+        }
+        *found = next;
+    }
+    for one in &mut view.centers {
+        center(fold, one);
+    }
+    for size in &mut view.sizes {
+        fold.size(size);
+    }
+    for mark in &mut view.marks {
+        fold.site(&mut mark.site);
+    }
+    let slit = |p: &P2| fold.cuts.iter().any(|(a, b)| p.x > a - fold.gap && p.x < b + fold.gap);
+    for tip in &mut view.tips {
+        if !tip.spots.iter().all(slit) {
+            tip.spots.retain(|p| !slit(p));
+        }
+        for spot in &mut tip.spots {
+            spot.x = fold.x(spot.x);
+        }
     }
 }

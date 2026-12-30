@@ -1,3 +1,5 @@
+mod extent;
+
 use std::borrow::Cow;
 
 use arc_kernel::solid::{Body, Box3, Pose, Shape, V3};
@@ -16,6 +18,7 @@ use crate::project::view::lines::{self, Center, Held};
 use crate::project::view::look::{Bench, Shot};
 use crate::project::view::open::{self, Made, Piece, Spot};
 use crate::project::view::share::share_lpt;
+use crate::project::view::sections::extent::solid;
 use crate::project::view::sight::{Glimpse, Plane, Scene, see};
 
 const AXIS_TOL: f64 = 1e-3;
@@ -616,7 +619,12 @@ pub(crate) fn build(
     let mut jobs = Vec::with_capacity(specs.len());
     for (index, spec) in specs.iter().enumerate() {
         match job(order.root, spec, index, ctx.reach) {
-            Ok(own) => jobs.push(own),
+            Ok(mut own) => {
+                if let Some((bounds, target)) = &mut own.around {
+                    *bounds = solid(ctx.shot.bodies, target).unwrap_or(*bounds);
+                }
+                jobs.push(own);
+            }
             Err(message) => order.notes.push(Note(message)),
         }
     }

@@ -333,7 +333,7 @@ fn lay(
     let (unseen, owed) = ledger::share(&mut views, marks, turn);
     order.notes.extend(unseen);
     order.owed.extend(owed);
-    let wrong = short::shorten(&design.root, &mut views, &reach);
+    let wrong = short::shorten(&design.root, &mut views, (&reach, bodies));
     order.notes.extend(wrong.into_iter().map(Note));
     View::own_all(&mut views, &design.root, bodies);
     let tags = block::joined(tags, &mut order, bodies);
@@ -370,6 +370,7 @@ fn lay(
             .count()
             > 1,
         tall: TALL_LIST,
+        heap: false,
     };
     let mut wrong = Vec::new();
     let tongue = Tongue::read(&design.root, &mut wrong);

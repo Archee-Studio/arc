@@ -281,6 +281,10 @@ pub(crate) fn arrange_scored(
             if !loose(cell) {
                 continue;
             }
+            if !fits {
+                loss += 1.0;
+                continue;
+            }
             let starts = corners(&areas, &inner, room, found);
             let found = cell.spare.iter().enumerate().find_map(|(index, own)| {
                 starts.iter().find_map(|by| {

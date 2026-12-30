@@ -133,7 +133,7 @@ pub(crate) fn deal(tags: Vec<Tag>, views: &[Seat<'_>]) -> (Vec<Vec<Tag>>, Vec<us
                 let later = match index {
                     0 => 0.0,
                     _ if view.under && !view.slant => FIRST,
-                    _ => 2.0 * FIRST,
+                    _ => 3.0 * FIRST,
                 };
                 (CROWD.mul_add(crowd, blind + later) + tag.deep(view), index)
             })
