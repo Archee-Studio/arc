@@ -6,7 +6,7 @@ const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/");
 
 type Line = [f64; 4];
 
-fn lines(file: &str, class: &str) -> Result<Vec<Line>, String> {
+fn paths(file: &str, class: &str) -> Result<Vec<String>, String> {
     let read = |file: &str| fs::read_to_string(format!("{DATA}{file}")).ok();
     let svg = model(file, &read)
         .map(|model| model.draw().svg())
@@ -14,12 +14,16 @@ fn lines(file: &str, class: &str) -> Result<Vec<Line>, String> {
     let paths = svg
         .split("<path class=\"")
         .filter_map(|rest| rest.strip_prefix(class)?.strip_prefix('"')?.split_once("d=\"M"))
-        .filter_map(|(_, rest)| Some(rest.split_once('"')?.0));
-    let line = |path: &str| {
+        .filter_map(|(_, rest)| Some(rest.split_once('"')?.0.to_owned()));
+    Ok(paths.collect())
+}
+
+fn lines(file: &str, class: &str) -> Result<Vec<Line>, String> {
+    let line = |path: String| {
         let parts: Vec<f64> = path.split(['L', ' ']).filter_map(|part| part.parse().ok()).collect();
         <Line>::try_from(parts).ok()
     };
-    Ok(paths.filter_map(line).collect())
+    Ok(paths(file, class)?.into_iter().filter_map(line).collect())
 }
 
 #[test]
@@ -46,5 +50,13 @@ fn a_round_that_ends_at_a_corner_draws_no_line_across_its_end() -> Result<(), St
     let short = |line: &&Line| line[0] < 260.0 && (line[0] - line[2]).abs() < 0.1 && (line[1] - line[3]).abs() < 7.0;
     let across: Vec<&Line> = edges.iter().filter(short).collect();
     assert!(across.is_empty(), "{across:?}");
+    Ok(())
+}
+
+#[test]
+fn a_tapped_hole_above_the_cut_leaves_no_thread_arc_on_the_part_below() -> Result<(), String> {
+    let arcs = paths("jack.arcl", "t")?;
+    let arcs: Vec<&String> = arcs.iter().filter(|path| path.contains('A')).collect();
+    assert!(arcs.is_empty(), "{arcs:?}");
     Ok(())
 }

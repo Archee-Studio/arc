@@ -8,6 +8,7 @@ use crate::project::part::thread::{ABOVE, SAME, Thread, bare, filled, free};
 pub(crate) use crate::project::view::camera::Camera;
 pub(crate) use crate::project::view::sight::{Plane, project};
 
+const MOUTH_SPOTS: u32 = 8;
 const RING_STEPS: u32 = 32;
 const MAX_RINGS: f64 = 28.0;
 const RUN_OUT: f64 = 1.732_050_807_568_877_2;
@@ -186,7 +187,12 @@ impl<'a> Look<'a> {
         if !threaded {
             return;
         }
-        let center = pose.apply(V3::X * face);
+        let above = |plane: Plane| toward.dot(pose.apply(V3::X * face) - plane.at);
+        let over = self.plane.map_or(0.0, above).max(0.0);
+        let center = pose.apply(V3::X * face) - toward * over;
+        if thread.hole && !self.mouth(thread, center) {
+            return;
+        }
         let r = if thread.hole {
             thread.major
         } else {
@@ -200,6 +206,17 @@ impl<'a> Look<'a> {
             sweep: 0.75 * TAU,
         };
         self.put(&curve, toward.dot(center) + ABOVE, Ink::Thin, out);
+    }
+
+    fn mouth(&self, thread: &Thread, center: V3) -> bool {
+        let Camera { right, up, toward } = self.camera;
+        let below = center - toward * ABOVE;
+        (0..MOUTH_SPOTS).any(|index| {
+            let (sin, cos) = (TAU * f64::from(index) / f64::from(MOUTH_SPOTS)).sin_cos();
+            let way = right * cos + up * sin;
+            let held = |r: f64| self.bodies.iter().any(|body| body.contains(below + way * r));
+            held(thread.major + ABOVE) && !held(thread.core - ABOVE)
+        })
     }
 
     fn oblique(&self, thread: &Thread, pose: &Pose, out: &mut Vec<Stroke>) {
@@ -266,6 +283,16 @@ fn ahead(thread: &Thread, pose: &Pose, plane: Plane) -> bool {
     let reach = thread.major * (1.0 - along * along).max(0.0).sqrt();
     let off = plane.toward.dot(pose.at - plane.at);
     off.min(along.mul_add(thread.whole, off)) - reach > -SAME
+}
+
+pub(crate) fn far_tips(threads: &[Thread], camera: &Camera, plane: Plane) -> Vec<(P2, f64)> {
+    let tip = |thread: &Thread, pose: &Pose| {
+        let deep = camera.toward.dot(pose.apply(V3::X * thread.whole) - plane.at);
+        let far = pose.x.dot(camera.toward) > 1.0 - 1e-9 && deep < -SAME;
+        far.then(|| (camera.flat(pose.at), thread.major + ABOVE))
+    };
+    let screws = threads.iter().filter(|thread| !thread.hole);
+    screws.flat_map(|thread| thread.poses.iter().filter_map(move |pose| tip(thread, pose))).collect()
 }
 
 pub(crate) fn seen(threads: &[Thread], look: &Look<'_>, strokes: &mut Vec<Stroke>) {

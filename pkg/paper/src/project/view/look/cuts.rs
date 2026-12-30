@@ -22,6 +22,7 @@ use crate::project::view::lines;
 use crate::project::view::look::memo::{Cut, Key, Plain};
 use crate::project::view::open;
 use crate::project::view::open::{Made, Mode, Piece, Spot, matches_prefix};
+use crate::ink::flat::Path2;
 use crate::project::view::sight::{Plane, Scene, see};
 use crate::project::view::window;
 
@@ -108,7 +109,7 @@ pub(crate) struct Shot<'a> {
     pub(crate) hexes: &'a [Hex],
     pub(crate) rollings: &'a [Rolling],
     pub(crate) upper: bool,
-    pub(crate) sliced: bool,
+    pub(crate) level: bool,
     pub(crate) camera: Camera,
     pub(crate) hidden: bool,
     pub(crate) bores: bool,
@@ -117,7 +118,7 @@ pub(crate) struct Shot<'a> {
 impl Shot<'_> {
     pub(crate) fn take(&self, plane: Option<Plane>) -> Made {
         let hidden = self.hidden && plane.is_none();
-        let bores = self.bores && (plane.is_none() || self.sliced);
+        let bores = self.bores && (plane.is_none() || (self.level && !self.rooms.is_empty()));
         let Self { bodies, hexes, camera, .. } = *self;
         let mut keep = kept(bodies, self.keep, plane);
         for (flag, exc) in keep.iter_mut().zip(self.excluded) {
@@ -196,6 +197,15 @@ impl Shot<'_> {
         };
         roll_sight.clear(self.rollings, &mut seen.strokes);
         seen.strokes.extend(roll_sight.seen(self.rollings));
+        if let Some(plane) = plane.filter(|_| !self.level) {
+            let tips = thread::far_tips(self.threads, &camera, plane);
+            let inside = |path: &Path2| {
+                let spots = [0.0, 0.25, 0.5, 0.75, 1.0].map(|t| path.at(t));
+                tips.iter().any(|(center, r)| spots.iter().all(|spot| center.to(*spot) < *r))
+            };
+            seen.strokes.retain(|stroke| !inside(&stroke.path));
+            seen.traces.retain(|(_, path)| !inside(path));
+        }
         if plane.is_none() {
             let etched = etch::seen(self.etches, bodies, &camera);
             seen.strokes.extend(etched);

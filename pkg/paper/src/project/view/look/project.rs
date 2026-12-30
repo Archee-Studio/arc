@@ -30,7 +30,7 @@ pub(crate) fn project(design: &Design, bodies: &[Body], camera: Camera, pass: Pa
         hexes: &[],
         rollings: &[],
         upper: false,
-        sliced: false,
+        level: false,
         camera,
         hidden: pass == Pass::Through,
         bores: false,
