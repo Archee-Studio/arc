@@ -6,7 +6,7 @@ use crate::project::part::ring::Side;
 const FLAT: f64 = 0.35;
 const LEAN: f64 = 60.0;
 const UPRIGHT: f64 = 0.95;
-const STEEP: f64 = 400.0;
+const STEEP: f64 = 900.0;
 const LONG: f64 = 70.0;
 const FAR: f64 = 4.0;
 

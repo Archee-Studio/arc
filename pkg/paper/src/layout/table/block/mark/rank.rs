@@ -19,7 +19,8 @@ const MOST: f64 = 0.5;
 const MOVES: usize = 4;
 const RUN: f64 = 8.0;
 const LEVEL: f64 = 0.985;
-const CLOSE: f64 = 1.5;
+const CLOSE: (f64, f64) = (1.5, 3.0);
+const SHARE: f64 = 0.03;
 const BESIDE: f64 = 60.0;
 
 type Seg = (P2, P2);
@@ -269,7 +270,17 @@ impl Ground<'_> {
                 return None;
             }
         }
+        for (lead, _) in &pairs {
+            sum += self.beside(*lead);
+            if sum >= most {
+                return None;
+            }
+        }
         Some(sum)
+    }
+
+    fn beside(&self, lead: Seg) -> f64 {
+        BESIDE * tally(self.walls.iter().filter(|own| runs(lead, own)).take(2))
     }
 
     fn order(&self, row: &mut Row, places: &[P2]) -> bool {
@@ -328,7 +339,7 @@ impl Ground<'_> {
                     + COVER * tally(struck)
                     + SIZE * (hit(self.dims) + tally(alike))
                     + EDGE * hit(self.outlines)
-                    + BESIDE * tally(self.walls.iter().filter(|own| runs(lead, own)))
+                    + self.beside(lead)
                     + SIZE * tally(self.outlines.iter().filter(|own| gap(**own, tip) < DOT))
                     + lean(row.side, lead)
                     + lead.0.to(lead.1)
@@ -440,7 +451,8 @@ pub(crate) fn walls(outlines: &[Seg]) -> Vec<Wall> {
 
 fn runs(lead: Seg, own: &Wall) -> bool {
     lead.0.way(lead.1).dot(own.way).abs() > LEVEL && {
-        let near = |t: &&f64| gap(lead, own.from.along(own.way, **t * own.long)) < CLOSE;
+        let close = (SHARE * lead.0.to(lead.1)).clamp(CLOSE.0, CLOSE.1);
+        let near = |t: &&f64| gap(lead, own.from.along(own.way, **t * own.long)) < close;
         [0.0, 0.25, 0.5, 0.75, 1.0].iter().filter(near).count() > 1
     }
 }
