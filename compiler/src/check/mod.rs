@@ -23,7 +23,7 @@ pub use resolve::{SymbolTable, resolve_files};
 pub use typeck::check_resolved;
 pub use typeck::types::{resolve_type_expr, resolve_type_str};
 pub use typeck::units::unit_expr_to_dims;
-pub use typeck::words::{JOIN_WORDS, JoinWord, no_join_word};
+pub use typeck::words::{JOIN_WORDS, JoinWord, join_table, no_join_word};
 pub use worked::{place_of, stands_alone, worked};
 
 #[cfg(test)]

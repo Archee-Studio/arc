@@ -186,18 +186,84 @@ Holes are in `std.mcad.fasteners.hole`: `hole(d:, depth:)`, and `tapped_hole(siz
 | `join ribs on plate.top { left = [20 mm, 80 mm] }` | `ribs` is a list, such as `let ribs = for h in heights { Rib(high: h) }`: each part takes its own value of the list, or all take the one value. `ribs[0].web.top` names one of them |
 | `top = if knob { Cap() }` | with no `else`, `top` is absent while `knob` is false: its joins, its row in the parts list and its marks go with it. A join on `top`, or a rule that reads its size, stops with a message that names `knob` and the fix. The same holds for `cut(if ...)` and for one item of a list |
 
-Say where on the face in braces, one option per line:
+Say where in braces, one option per line. A side that points the same way as the face is refused, and the message lists the ones that work.
 
-| Option | Meaning |
-| --- | --- |
-| `centred = true` | in the middle of the face |
-| `front` `back` `left` `right` `top` `bottom` | distance from that side of the host to the centre of a round thing. A side that points the same way as the face is refused, and the message lists the ones that work |
-| `at`, `across` | on `start` and `end`: distance from the middle. On a side face: `at` counts from the start, `across` from the middle |
-| `lift` | off the face |
-| `round = 4 mm` | the two are cast in one piece and meet with that round, also on the floor of a cut |
-| `r`, `count`, `around` | a ring: its radius, how many, the angle of the first |
-| `grid = [3, 2]`, `step = [30 mm, 20 mm]` | rows and columns, spread evenly around the place `at` names |
-| `mirror = "xz"` | a second copy on the other side of that plane |
+| Option | Takes | Meaning | Example |
+| --- | --- | --- | --- |
+| `centred` | true or false | in the middle of the face, in every direction no side is given for | `join rib on plate.top { centred = true }` |
+| `left` | a length, or a list of them for one copy each | from the left side of the host to the left side of the thing, or to the middle of a round one | `join pin on plate.top { left = [20 mm, 60 mm], front = 20 mm }` |
+| `right` | a length, or a list of them for one copy each | the same from the right side | `join pin on plate.top { right = 20 mm, front = 20 mm }` |
+| `front` | a length, or a list of them for one copy each | the same from the front | `join pin on plate.top { front = 20 mm, centred = true }` |
+| `back` | a length, or a list of them for one copy each | the same from the back | `join pin on plate.top { back = 20 mm, centred = true }` |
+| `top` | a length, or a list of them for one copy each | the same from the top; `front` and `back` faces take it | `join pin on plate.front { top = 10 mm, left = 20 mm }` |
+| `bottom` | a length, or a list of them for one copy each | the same from the bottom | `join pin on plate.front { bottom = 10 mm, left = 20 mm }` |
+| `from` | the thing or the face to measure from | the sides are those of this thing, not of the host | `join pin on rib.top { from = plate, left = 80 mm, front = 40 mm }` |
+| `pitch` | a length, or [left to right, front to back] on a `top` face | with `count`: a row with this spacing | `join pin on plate.top { pitch = [25 mm, 0 mm], count = 3, left = 20 mm, front = 20 mm }` |
+| `count` | a whole number | how many: in a row with `pitch`, or in a ring with `r` | `join pin on plate.end { r = 25 mm, count = 3 }` |
+| `lift` | a length | off the face, out of the host. After `in` it lifts out too: a smaller number sinks deeper | `join slot in shaft.side { at = 30 mm, lift = 3 mm }` |
+| `at` | a length, or a list of them for one copy each | on `start` and `end`: up or down from the middle. On a round or side face: from its start to the start of the thing | `join ring on shaft { at = 40 mm }` |
+| `across` | a length, or a list of them for one copy each | beside `at`, square to it, from the middle | `join pin on plate.end { at = 10 mm, across = 5 mm }` |
+| `centre` | two lengths, [at, across] | the middle of a ring or grid that is not in the middle of the face | `join pin on plate.end { centre = [5 mm, 0 mm], r = 20 mm, count = 3 }` |
+| `r` | a length | the radius of a ring | `join pin on plate.end { r = 25 mm, count = 4 }` |
+| `around` | an angle, or a list of them for one copy each | where the first of a ring stands, or where on a round side | `join pin on shaft.side { at = 30 mm, around = 90 deg }` |
+| `grid` | two whole numbers, [rows, columns] | rows and columns, even around the place `centre` names | `join pin on plate.end { grid = [3, 2], step = [18 mm, 9 mm] }` |
+| `step` | two lengths, [row, column] | the spacing of `grid` | `join pin on plate.end { grid = [2, 2], step = [30 mm, 9 mm] }` |
+| `mirror` | "xy", "xz" or "yz" | a second copy on the other side of that plane of the host | `join pin on plate.end { across = 25 mm, mirror = "xz" }` |
+| `angle` | an angle | turns the thing about its own axis | `join rib on plate.end { angle = 90 deg }` |
+| `tilt` | an angle | leans the thing to the front on a `top` face, and against `across` on `start` and `end` | `join pin on plate.end { tilt = 30 deg, lift = 4 mm }` |
+| `yaw` | an angle | leans the thing to the right on a `top` face, and in the direction of `at` on `start` and `end` | `join pin on plate.end { yaw = 30 deg, lift = 4 mm }` |
+| `flip` | true or false | turns the thing end for end. `at` then names where its `end` comes, so it still counts to the low end | `join ring on shaft { at = 40 mm, flip = true }` |
+| `facing` | "out" or "in" | `"in"` is `flip = true` | `join ring on shaft { at = 40 mm, facing = "in" }` |
+| `gap` | a length | in a row, `join a, b`: the space between the first two | `join ring, pin { gap = 2 mm }` |
+| `overlap` | true, a length, or the things that may share space | says that two parts are meant to run into each other. In a row a length says how far | `join pin on plate.end { lift = -5 mm, overlap = true }` |
+| `round` | a radius | the two are cast in one piece and meet with this round, also on the floor of a cut | `join boss on plate.top { centred = true, round = 3 mm }` |
+| `mesh` | true or false | two gears run in each other: `join wheel on pinion`. It sets the centre distance, or checks it when both already have a place, and puts a tooth in a gap. `around` says on which side | `join wheel on pinion { mesh = true }` |
+| `when` | true or false | with `false` the join and what it places are left out | `join pin on plate.end { when = true }` |
+
+A number that every copy shares is written once; a list gives each copy its own.
+
+`view` on a solid says which way its axis runs: `cylinder(view: "top", ...)` stands up. A thing stands square on the face it is joined to, with or without a `view`, also when that face is slanted. In a row, `join a, b, c`, one `view` holds for all: write it on the first.
+
+Two gears that run together are joined to each other. `mesh` sets the distance of their shafts from module, teeth and helix, or checks it when both already have a place, and turns a tooth into a gap. A key goes into the slot of its shaft, and the slot of the hub lies over it:
+
+```arcl
+use std.mcad.drives.gear.{gear}
+
+use std.mcad.fasteners.key.{hub_keyway, key_stock, parallel_key, shaft_keyway}
+
+use std.mcad.shape.{cylinder}
+
+pub part Wheel() {
+    body = gear(module: 2.5 mm, teeth: 40, width: 56 mm, bore: 38 mm)
+    slot = hub_keyway(bore: 38 mm, length: 56 mm)
+    join slot on body.rim
+}
+
+pub part Axle() {
+    body = cylinder(d: 38 mm @ k6, length: 90 mm)
+    slot = shaft_keyway(shaft_d: 38 mm, length: 45 mm)
+    join slot in body.side {
+        at = 20 mm
+    }
+}
+
+pub part Pair() {
+    axle = Axle()
+    key = parallel_key(shaft_d: 38 mm, length: key_stock(45 mm))
+    join key in axle.slot.end
+    wheel = Wheel()
+    join wheel.body.rim on axle.body {
+        at = 15 mm
+    }
+    pinion = gear(module: 2.5 mm, teeth: 20, width: 60 mm, bore: 20 mm)
+    join pinion on wheel.body {
+        mesh = true
+        around = 180 deg
+    }
+}
+```
+
+A shaft is a row of cylinders. `join end, seal, seat, collar { round = 1 mm }` gives every shoulder its round, `start_chamfer` and `end_chamfer` of `cylinder` cut its chamfers, and `relief_groove` in `std.mcad.fasteners.hole` is the groove for the grinding wheel.
 
 `join a, b` also connects two ports when `a` and `b` are ports. Connected ports share one effort, such as pressure, and their flows add up to zero.
 
@@ -213,7 +279,8 @@ Say where on the face in braces, one option per line:
 | `Table` | `place`, `title`, `widths`, `row`, `rows` |
 
 - `cut: ["axis"]` cuts through the axis, `cut: ["half"]` takes a quarter out. Both work from the front; `"axis"` also from the top.
-- `of: "shaft.pinion"` draws one part. With `paper: "A3"` it gets a page of its own.
+- `View { of: "drain", from: "front", cut: ["axis"] }` opens a window around one part in the view from the front and cuts it through the middle of that part; `from` can be another view on the sheet. `r` is half the width of the window. `outline: [[-30 mm, -12 mm], [20 mm, -12 mm], [20 mm, 14 mm], [-30 mm, 14 mm]]` draws its border instead, as places [right, up] from the middle of the part. `at` moves the cut towards the reader. `whole: ["drain"]` names what is not cut.
+- `of: "shaft.pinion"` without `cut` and `outline` draws one part. With `paper: "A3"` it gets a page of its own.
 - `tolerance` is one of `straightness` `flatness` `roundness` `cylindricity` `line profile` `surface profile` `parallelism` `perpendicularity` `angularity` `position` `concentricity` `symmetry` `run-out` `total run-out`.
 - A fit belongs to the size, and the drawing prints it with its limits: `d: 80 mm @ H7`.
 - A `Mark` with only `ra` holds for every other surface.

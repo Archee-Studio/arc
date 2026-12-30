@@ -59,8 +59,8 @@ pub const JOIN_WORDS: [JoinWord; 29] = [
     word("back", Takes::Length, LONG, "the same from the back", "join pin on plate.top { back = 20 mm, centred = true }"),
     word("top", Takes::Length, LONG, "the same from the top; `front` and `back` faces take it", "join pin on plate.front { top = 10 mm, left = 20 mm }"),
     word("bottom", Takes::Length, LONG, "the same from the bottom", "join pin on plate.front { bottom = 10 mm, left = 20 mm }"),
-    word("from", Takes::Other, "the thing or the face to measure from", "the sides are those of this thing, not of the host", "join pin on rib.top { from = plate, left = 60 mm, front = 40 mm }"),
-    word("pitch", Takes::Length, "a length, or one for each direction", "with `count`: a row with this spacing", "join pin on plate.top { pitch = 25 mm, count = 3, left = 20 mm, front = 20 mm }"),
+    word("from", Takes::Other, "the thing or the face to measure from", "the sides are those of this thing, not of the host", "join pin on rib.top { from = plate, left = 80 mm, front = 40 mm }"),
+    word("pitch", Takes::Length, "a length, or [left to right, front to back] on a `top` face", "with `count`: a row with this spacing", "join pin on plate.top { pitch = [25 mm, 0 mm], count = 3, left = 20 mm, front = 20 mm }"),
     word("count", Takes::Whole, "a whole number", "how many: in a row with `pitch`, or in a ring with `r`", "join pin on plate.end { r = 25 mm, count = 3 }"),
     word("lift", Takes::Length, "a length", "off the face, out of the host. After `in` it lifts out too: a smaller number sinks deeper", "join slot in shaft.side { at = 30 mm, lift = 3 mm }"),
     word("at", Takes::Length, LONG, "on `start` and `end`: up or down from the middle. On a round or side face: from its start to the start of the thing", "join ring on shaft { at = 40 mm }"),
@@ -77,7 +77,7 @@ pub const JOIN_WORDS: [JoinWord; 29] = [
     word("flip", Takes::Flag, FLAG, "turns the thing end for end. `at` then names where its `end` comes, so it still counts to the low end", "join ring on shaft { at = 40 mm, flip = true }"),
     word("facing", Takes::Text, "\"out\" or \"in\"", "`\"in\"` is `flip = true`", "join ring on shaft { at = 40 mm, facing = \"in\" }"),
     word("gap", Takes::Length, "a length", "in a row, `join a, b`: the space between the first two", "join ring, pin { gap = 2 mm }"),
-    word("overlap", Takes::Other, "true, a length, or the things that may share space", "says that two bodies are meant to run into each other", "join pin in shaft.end { lift = -5 mm, overlap = true }"),
+    word("overlap", Takes::Other, "true, a length, or the things that may share space", "says that two parts are meant to run into each other. In a row a length says how far", "join pin on plate.end { lift = -5 mm, overlap = true }"),
     word("round", Takes::Length, "a radius", "the two are cast in one piece and meet with this round, also on the floor of a cut", "join boss on plate.top { centred = true, round = 3 mm }"),
     word("mesh", Takes::Flag, FLAG, "two gears run in each other: `join wheel on pinion`. It sets the centre distance, or checks it when both already have a place, and puts a tooth in a gap. `around` says on which side", "join wheel on pinion { mesh = true }"),
     word("when", Takes::Flag, FLAG, "with `false` the join and what it places are left out", "join pin on plate.end { when = true }"),
@@ -113,6 +113,13 @@ impl JoinWord {
             Takes::Flag | Takes::Text | Takes::Other => None,
         }
     }
+}
+
+#[must_use]
+pub fn join_table() -> String {
+    let row = |one: &JoinWord| format!("| `{}` | {} | {} | `{}` |\n", one.name, one.wants, one.does, one.example);
+    let rows: String = JOIN_WORDS.iter().map(row).collect();
+    format!("| Option | Takes | Meaning | Example |\n| --- | --- | --- | --- |\n{rows}")
 }
 
 #[must_use]
