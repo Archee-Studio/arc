@@ -138,7 +138,11 @@ impl Shot<'_> {
             let mut screws = self.threads.iter().filter(|item| !item.hole);
             screws.any(|item| body.leaves.iter().any(|leaf| own(leaf, item)))
         };
-        let roomy = plane.and_then(|_| eased(bodies, keep, &threaded, CLEAR / scale));
+        let tapped = |leaf: &Leaf| {
+            let mut holes = self.threads.iter().filter(|item| item.hole);
+            !leaf.path.is_empty() && holes.any(|item| matches_prefix(&leaf.path, &item.path))
+        };
+        let roomy = plane.and_then(|_| eased(bodies, keep, (&threaded, &tapped), CLEAR / scale));
         let bodies = roomy.as_deref().unwrap_or(bodies);
         let yielded = plane.and_then(|plane| yielded(bodies, (keep, self.excluded), self.plain, plane));
         let bodies = yielded.as_deref().unwrap_or(bodies);
@@ -159,6 +163,9 @@ impl Shot<'_> {
             mend: crate::layout::rules::wrap::sheet_hint(self.root, "mend").and_then(Value::flag)
                 != Some(false),
         });
+        if let Some(plane) = plane {
+            thread::narrowed(self.threads, &camera, plane, &mut seen);
+        }
         let hex_sight = fastener::Sight {
             bodies,
             keep,
@@ -522,6 +529,7 @@ pub(crate) fn cover_view(
         })
         .collect();
     let plain = RefCell::new(plain);
+    let cast = castings(shot.root, bodies);
     open::cover(
         made,
         &pieces,
@@ -555,7 +563,7 @@ pub(crate) fn cover_view(
                 whole: excluded.clone(),
                 bodies: narrowed,
             };
-            plain.borrow_mut().cut(key, cut, |bodies| {
+            let made = plain.borrow_mut().cut(key, cut, |bodies| {
                 Shot {
                     bodies,
                     keep,
@@ -563,7 +571,8 @@ pub(crate) fn cover_view(
                     ..shot
                 }
                 .take(plane)
-            })
+            });
+            open::settled(made, piece, (bodies, &cast), scale)
         },
     )
 }

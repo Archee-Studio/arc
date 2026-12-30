@@ -2,6 +2,7 @@ mod beside;
 mod blend;
 mod border;
 mod edge;
+mod loose;
 mod mask;
 mod spot;
 mod unmask;
@@ -14,6 +15,7 @@ use arc_kernel::solid::{Body, Box3, V3};
 
 pub(crate) use crate::project::view::open::spot::{Mode, Spot, broken, matches_prefix};
 pub(crate) use crate::project::view::open::beside::joined;
+pub(crate) use crate::project::view::open::loose::settled;
 pub(crate) use crate::project::view::open::route::route;
 pub(crate) use crate::project::view::open::unmask::unmask;
 

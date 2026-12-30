@@ -117,7 +117,7 @@ pub(crate) fn kept(bodies: &[Body], marked: &[bool], plane: Option<Plane>) -> Ve
 pub(crate) fn eased(
     bodies: &[Body],
     kept: &[bool],
-    threaded: &dyn Fn(&Body) -> bool,
+    (threaded, tapped): (&dyn Fn(&Body) -> bool, &dyn Fn(&Leaf) -> bool),
     gap: f64,
 ) -> Option<Vec<Body>> {
     let bars: Vec<(&Leaf, f64)> = bodies
@@ -148,7 +148,7 @@ pub(crate) fn eased(
             let Shape::Turn { outline, sweep } = &leaf.shape else {
                 continue;
             };
-            if !leaf.cut {
+            if !leaf.cut || tapped(leaf) {
                 continue;
             }
             let Some(wide) = room(leaf) else { continue };
