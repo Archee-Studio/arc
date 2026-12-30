@@ -1,5 +1,6 @@
 pub(crate) mod clash;
 mod layout;
+mod beside;
 mod open;
 mod stroke;
 pub(crate) mod verdict;
@@ -238,5 +239,6 @@ pub(crate) fn faults(sheet: &Sheet) -> Vec<Told> {
     layout::balloon_overlaps(sheet, &items, &mut out);
     let soup = stroke::Soup::of(sheet);
     open::open(sheet, &soup, &mut out);
+    beside::beside(sheet, &soup, &mut out);
     out
 }
