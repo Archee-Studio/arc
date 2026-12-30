@@ -98,7 +98,7 @@ const CROWD: f64 = 0.4;
 const FIRST: f64 = 0.35;
 const FULL: f64 = 24.0;
 const CLEAR: f64 = 4e-4;
-const DEEP: f64 = 7.0;
+const DEEP: f64 = 11.0;
 
 pub(crate) fn kinds(root: &Node, bodies: &[Body]) -> Vec<Vec<usize>> {
     let (_, tags, _) = list(root, bodies);
