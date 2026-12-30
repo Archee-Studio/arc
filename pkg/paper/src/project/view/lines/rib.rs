@@ -7,6 +7,7 @@ const SLIM: f64 = 0.7;
 const SKEW: f64 = 1e-3;
 const BALANCE: f64 = 0.1;
 const LONG: f64 = 4.0;
+const HIDDEN: f64 = 0.6;
 
 struct Edge {
     side: f64,
@@ -35,6 +36,23 @@ fn edges(at: P2, way: P2, strokes: &[Stroke]) -> Vec<Edge> {
         .collect()
 }
 
+fn hidden(found: &[Edge], from: f64, to: f64) -> bool {
+    let mut spans: Vec<(f64, f64)> = found
+        .iter()
+        .filter(|edge| edge.side.abs() < NEAR)
+        .map(|edge| (edge.from.max(from), edge.to.min(to)))
+        .filter(|(a, b)| b > a)
+        .collect();
+    spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut covered = 0.0;
+    let mut end = from;
+    for (a, b) in spans {
+        covered += (b - a.max(end)).max(0.0);
+        end = end.max(b);
+    }
+    covered > HIDDEN * (to - from)
+}
+
 pub(super) fn reach(at: P2, r: f64, strokes: &[Stroke]) -> [f64; 4] {
     [P2::new(1.0, 0.0), P2::new(0.0, 1.0), P2::new(-1.0, 0.0), P2::new(0.0, -1.0)].map(|way| {
         let found = edges(at, way, strokes);
@@ -50,6 +68,9 @@ pub(super) fn reach(at: P2, r: f64, strokes: &[Stroke]) -> [f64; 4] {
                     best = best.max(end);
                 }
             }
+        }
+        if best > r && hidden(&found, r, best) {
+            return r;
         }
         best
     })
