@@ -1,6 +1,7 @@
 pub(crate) mod anchor;
 pub(crate) mod angle;
 pub(crate) mod apart;
+pub(crate) mod dash;
 pub(crate) mod figure;
 pub(crate) mod flat;
 pub(crate) mod merge;

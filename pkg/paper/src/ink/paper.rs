@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::codec::print::Font;
 use crate::layout::check::Told;
 use crate::ink::angle::Angle;
+pub(crate) use crate::ink::dash::{fit_dash, short_mark};
 use crate::ink::flat::{Ink, P2, Path2, Stroke};
 use crate::ink::grid::Grid;
 pub(crate) use crate::ink::norm::TEXT;
@@ -342,7 +343,6 @@ impl Sheet {
 }
 
 pub(crate) const STACK: char = '\u{1f}';
-const MARK: f64 = 2.5;
 const SMALL: f64 = 0.6;
 const RISE: f64 = 1.35;
 const LOW: f64 = 0.0;
@@ -350,42 +350,6 @@ const HIGH: f64 = LOW + RISE;
 
 pub(crate) fn halo_width(height: f64) -> f64 {
     (0.25 * height).clamp(0.4, 0.9)
-}
-
-pub(crate) fn short_mark(length: f64, dash: &[f64]) -> Option<f64> {
-    let period: f64 = dash.iter().sum();
-    let chain = dash.len() == 4 && dash.iter().all(|part| part.is_finite() && *part > 0.0);
-    (chain && (MARK..period).contains(&length)).then_some(length / period)
-}
-
-pub(crate) fn fit_dash(length: f64, dash: &[f64]) -> (Vec<f64>, f64) {
-    if dash.is_empty() || !length.is_finite() || length <= 0.0 {
-        return (Vec::new(), 0.0);
-    }
-    let full: Vec<f64> = if dash.len().is_multiple_of(2) {
-        dash.to_vec()
-    } else {
-        dash.iter().chain(dash).copied().collect()
-    };
-    if !full.iter().all(|part| part.is_finite() && *part > 0.0) {
-        return (Vec::new(), 0.0);
-    }
-    let Some(&first) = full.first() else {
-        return (Vec::new(), 0.0);
-    };
-    let period: f64 = full.iter().sum();
-    if let (Some(scale), &[long, gap, dot, last]) = (short_mark(length, dash), full.as_slice()) {
-        let arm = long / 2.0;
-        let mark = [arm, gap, dot, last, arm, gap];
-        return (mark.map(|part| part * scale).to_vec(), 0.0);
-    }
-    let least = if full.len() == 4 { period } else { 1.5 * first };
-    if length < least {
-        return (Vec::new(), 0.0);
-    }
-    let count = ((length - first) / period).round().max(1.0);
-    let scale = length / count.mul_add(period, first);
-    (full.into_iter().map(|part| part * scale).collect(), 0.0)
 }
 
 fn plain(text: &str, height: f64) -> f64 {
