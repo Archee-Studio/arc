@@ -12,8 +12,7 @@ const FAR: f64 = 4.0;
 
 const BINS: usize = 100;
 const BODY: usize = 40;
-const ROOM: f64 = 3.0;
-const STEP: f64 = 4.0;
+const ROOM: f64 = 4.0;
 
 type Seg = (P2, P2);
 
@@ -64,46 +63,24 @@ pub(crate) fn clipped((a, b): Seg, area: Box2, level: bool) -> Option<Seg> {
     Some((at(s), at(t)))
 }
 
-pub(crate) fn title(items: &[Item], area: Box2, text: &str, height: f64) -> Option<P2> {
-    let outer = extent(items)?;
-    let boxes: Vec<Box2> = items
-        .iter()
-        .filter(|item| !matches!(item, Item::Stroke(own) if own.ink == Ink::Center))
-        .filter_map(|item| match item {
-            Item::Stroke(own) => bounds(std::slice::from_ref(own)),
-            _ => extent(std::slice::from_ref(item)),
-        })
-        .collect();
+pub(crate) fn title(items: &[Item], area: Box2, text: &str, height: f64) -> P2 {
     let middle = f64::midpoint(area.low.x, area.high.x);
-    let free = |at: P2| {
-        let own = span(&Words {
-            at,
-            text: text.to_owned(),
-            height,
-            turn: 0.0,
-            anchor: Anchor::Middle,
-            ink: Ink::Text,
-        });
-        let own = Box2 {
-            low: own.low.shift(-ROOM, -ROOM),
-            high: P2::new(own.high.x + ROOM, outer.high.y),
-        };
-        own.low.x > area.low.x
-            && own.high.x < area.high.x
-            && !boxes.iter().any(|other| own.meets(*other))
-    };
-    let top = outer.high.y - 1.3 * height;
-    let mut off = 0.0;
-    while off < (area.high.x - area.low.x) / 2.0 {
-        for x in [middle - off, middle + off] {
-            let at = P2::new(x, top);
-            if free(at) {
-                return Some(at);
-            }
-        }
-        off += STEP;
-    }
-    None
+    let at = P2::new(middle, area.high.y);
+    let own = span(&Words {
+        at,
+        text: text.to_owned(),
+        height,
+        turn: 0.0,
+        anchor: Anchor::Middle,
+        ink: Ink::Text,
+    });
+    let below = items.iter().filter_map(|item| match item {
+        Item::Stroke(own) => bounds(std::slice::from_ref(own)),
+        _ => extent(std::slice::from_ref(item)),
+    });
+    let below = below.filter(|item| item.low.x < own.high.x + ROOM && item.high.x > own.low.x - ROOM);
+    let top = below.map(|item| item.high.y).fold(area.high.y, f64::max);
+    P2::new(middle, top + ROOM)
 }
 
 pub(crate) fn lean(side: Side, lead: (P2, P2)) -> f64 {
