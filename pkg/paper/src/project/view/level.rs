@@ -10,13 +10,15 @@ use arc_kernel::solid::{Body, Box3, V3};
 
 pub(crate) use crate::project::hatch::clear::Label;
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
-pub(crate) use crate::ink::paper::{ARROW, Anchor, Item, Lead, TEXT, Words, wide};
+pub(crate) use crate::ink::paper::{ARROW, Anchor, Item, Lead, Words, wide};
+use crate::ink::paper::TEXT as STANDARD;
 use crate::layout::marks::Frame;
 use crate::project::view::lines::Center;
 
 pub(crate) use crate::project::view::level::draw::draw_center;
 pub(crate) use crate::project::view::level::fill::{FillJob, FillSet};
 
+const TEXT: f64 = 0.8 * STANDARD;
 const DESCENT: f64 = 0.44 * TEXT;
 const GAP: f64 = 0.8;
 const SLIDES: u32 = 40;
