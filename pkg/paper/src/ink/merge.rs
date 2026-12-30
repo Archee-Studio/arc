@@ -7,6 +7,7 @@ use crate::ink::weld::weld;
 const NEAR: f64 = 1e-3;
 const COVER: f64 = 0.03;
 const TWIN: f64 = 0.3;
+const SPECK: f64 = 2.0;
 const LEAST: f64 = 2.0;
 
 fn union(mut spans: Vec<(f64, f64)>, gap: f64) -> Vec<(f64, f64)> {
@@ -372,5 +373,14 @@ pub(crate) fn merge(strokes: &[Stroke]) -> Vec<Stroke> {
     }
     let mut out: Vec<Stroke> = kept_boxes.into_iter().map(|(s, _)| s).collect();
     weld(&mut out);
+    let loose = |stroke: &Stroke| {
+        let small = |stroke: &Stroke| stroke.path.length() < SPECK;
+        let ends = [stroke.path.at(0.0), stroke.path.at(1.0)];
+        let meets = |other: &Stroke| ends.iter().any(|end| within(&other.path, *end, TWIN));
+        stroke.ink == Ink::Hidden && small(stroke) && !out.iter().any(|other| !small(other) && meets(other))
+    };
+    let specks: Vec<bool> = out.iter().map(loose).collect();
+    let mut specks = specks.into_iter();
+    out.retain(|_| specks.next() != Some(true));
     out
 }
