@@ -247,7 +247,9 @@ impl Ground<'_> {
         if sum >= most {
             return None;
         }
-        for (index, (lead, _)) in pairs.iter().enumerate() {
+        for (index, (lead, own)) in pairs.iter().enumerate() {
+            let far = rest.leads.iter();
+            sum += COVER * tally(far.filter(|other| seg_hits_box(other.0, other.1, *own)));
             let later = pairs.iter().skip(index + 1).map(|own| &own.0);
             let later = later.chain(&rest.leads);
             sum += CROSS * tally(later.filter(|other| crossed(*lead, **other)));
