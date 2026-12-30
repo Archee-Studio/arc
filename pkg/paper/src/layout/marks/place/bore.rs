@@ -20,6 +20,7 @@ const ASIDE: f64 = 0.3;
 const BESIDE: f64 = 6.0;
 const CLEAR: f64 = 8.0;
 const KEYED: f64 = 0.3;
+const ROOM: f64 = 40.0;
 const BALLS: f64 = 14.0;
 const OUTWARD: f64 = 12.0;
 const LYING: f64 = 12.0;
@@ -145,6 +146,48 @@ impl Bore<'_> {
         } else {
             OUTWARD
         }
+    }
+
+    fn broken(&self, dim: &Dim, solid: &Page) -> [usize; 2] {
+        let across = P2::new(dim.turn.cos(), dim.turn.sin());
+        let words = dim.words().at;
+        let half = wide(self.label, TEXT) / 2.0;
+        let deep = across.left();
+        let seen = |p: P2| (p.dot(across) - words.dot(across), p.dot(deep) - words.dot(deep));
+        let mut sides = [Vec::<f64>::new(), Vec::new()];
+        for rule in solid.rules.iter().filter(|rule| rule.ink == Ink::Outline) {
+            let (s, t) = (seen(rule.a), seen(rule.b));
+            let (low, high) = (s.1.min(t.1), s.1.max(t.1));
+            let through = low < TEXT / 2.0 && high > -TEXT / 2.0 && high - low > ALONG;
+            let steep = (s.0 - t.0).abs() < 0.5 * (high - low);
+            let at = (s.0 + t.0) / 2.0;
+            if !(through && steep && at.abs() < half) {
+                continue;
+            }
+            let [left, right] = &mut sides;
+            let side = if at < 0.0 { left } else { right };
+            if side.iter().all(|own| (own - at).abs() > ALONG) {
+                side.push(at);
+            }
+        }
+        sides.map(|side| side.len())
+    }
+
+    fn outside(&self, solid: &Page, (drawn, dims): (&Page, &[Dim])) -> Option<Dim> {
+        let side = self.way.left();
+        let out = if self.inner > 0.0 { -1.0 } else { 1.0 };
+        let base = if out > 0.0 { self.long } else { 0.0 };
+        let near = |p: P2| (p.dot(side) - self.from.dot(side)).abs() < self.r + CLEAR;
+        let reach = |p: P2| (p.dot(self.way) - self.from.dot(self.way) - base) * out;
+        let far = solid.rules.iter().filter(|rule| near(rule.a) || near(rule.b));
+        let far = far.fold(0.0_f64, |far, rule| far.max(reach(rule.a)).max(reach(rule.b)));
+        let steps = std::iter::successors(Some(far + CLEAR), |by| Some(by + STEP));
+        let mut spots = steps.take_while(|by| *by < far + ROOM).map(|by| self.dim(base + out * by, true));
+        spots.find(|dim| {
+            let mut own = Page::default();
+            own.add(&Item::Dim(dim.clone()));
+            tight(dim, dims) < 1e-9 && drawn.struck(&own) < 1e-9
+        })
     }
 
     fn cost(
@@ -317,7 +360,14 @@ pub(crate) fn lay(sizes: &[&Size], frame: &Frame, items: &mut Vec<Item>, others:
             })
         });
         let named = own.iter().find_map(|bore| Some((0.0, bore.dim(bore.past?, true))));
+        let free = named.is_none();
         let best = named.or_else(|| tries.reduce(|a, b| if b.0 < a.0 - 1e-9 { b } else { a }));
+        let best = best.map(|(cost, dim)| {
+            let first = own.first().filter(|bore| free && bore.label.contains('/'));
+            let first = first.filter(|bore| bore.broken(&dim, &solid).iter().all(|side| *side > 1));
+            let moved = first.and_then(|bore| bore.outside(&solid, (&drawn, &dims)));
+            (cost, moved.unwrap_or(dim))
+        });
         let Some((_, dim)) = best else { continue };
         drawn.add(&Item::Dim(dim.clone()));
         dims.push(dim.clone());
