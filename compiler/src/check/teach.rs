@@ -1,4 +1,5 @@
 use crate::check::error::CheckError;
+use crate::check::kept::unkept;
 use crate::check::near::{listed, meant};
 use crate::check::resolve::gather;
 use crate::check::typeck::faults_in;
@@ -17,7 +18,7 @@ fn exports(module: &ProgramEnv) -> Vec<&str> {
     out.extend(module.layers.keys().map(String::as_str));
     out.extend(module.traits.keys().map(String::as_str));
     out.extend(module.types.keys().map(String::as_str));
-    out.extend(module.ports.iter().map(String::as_str));
+    out.extend(module.ports.keys().map(String::as_str));
     out.extend(module.uses.keys().map(String::as_str));
     out
 }
@@ -75,6 +76,7 @@ pub fn faults(path: &str, read: Reader<'_>, lives: Lives<'_>) -> Vec<CheckError>
         Err(err) => return vec![taught(err.to_string(), Span::EMPTY)],
     };
     let mut out = wrong_uses(&program, &parsed.file);
+    out.extend(unkept(&program, &parsed.file));
     match gather(&[(path.to_owned(), parsed.file)]) {
         Ok(table) => out.extend(faults_in(&table, &program, lives)),
         Err(err) => out.push(err),

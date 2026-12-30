@@ -105,7 +105,7 @@ impl Evaluator {
             scope.home = home;
             scope.next_child_hint = prev_hint;
             scope.visiting.remove(&visit_key);
-            return result;
+            return self.offered(scope, &layer, name, result?);
         }
         if let Some(val) = builtin_const(name) {
             return Ok(val);

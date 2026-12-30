@@ -158,6 +158,10 @@ pub fn run_test(
         let mut with = Vec::with_capacity(pools.len());
         for (param, pool) in test.params.iter().zip(&pools) {
             let value = pick(pool, case, &mut dice)?;
+            let wants = start.type_fault(&scope, 0, &param.ty, &value).map_err(|err| err.to_string())?;
+            if let Some(wants) = wants {
+                return Err(format!("the range of `{0}` is too wide: `{0}` {wants}", param.name));
+            }
             with.push(format!("{} = {}", param.name, shown(&value)));
             let _ = scope.locals.insert(param.name.clone(), value);
         }

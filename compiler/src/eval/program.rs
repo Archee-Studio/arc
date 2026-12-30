@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::syntax::{
-    EnumDecl, Expr, File, FnDecl, ItemKind, NeedsClause, PartDecl, TypeDecl, UseDecl, UseTarget, parse,
+    EnumDecl, PortDecl, Expr, File, FnDecl, ItemKind, NeedsClause, PartDecl, TypeDecl, UseDecl, UseTarget, parse,
 };
 
 use crate::eval::env::{Declared, LayerRef, ProgramEnv, Scope};
@@ -234,6 +234,11 @@ impl Program {
     #[must_use]
     pub fn find_enum(&self, home: usize, name: &str) -> Option<(usize, EnumDecl)> {
         self.find(home, name, |module, name| module.enums.get(name).cloned())
+    }
+
+    #[must_use]
+    pub fn find_port(&self, home: usize, name: &str) -> Option<(usize, PortDecl)> {
+        self.find(home, name, |module, name| module.ports.get(name).cloned())
     }
 
     #[must_use]

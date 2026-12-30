@@ -102,6 +102,22 @@ pub enum ItemKind {
     Test(TestDecl),
 }
 
+impl ItemKind {
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Self::Part(decl) => Some(&decl.name),
+            Self::Port(decl) => Some(&decl.name),
+            Self::Fn(decl) => Some(&decl.name),
+            Self::Type(decl) => Some(&decl.name),
+            Self::Enum(decl) => Some(&decl.name),
+            Self::Trait(decl) => Some(&decl.name),
+            Self::Layer(decl) => Some(&decl.name),
+            Self::Use(_) | Self::Package(_) | Self::Workspace(_) | Self::Test(_) => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UseDecl {
     pub visibility: Visibility,

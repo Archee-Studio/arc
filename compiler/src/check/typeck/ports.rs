@@ -1,12 +1,15 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::air::{PortDirection, PortDomain};
-use crate::syntax::{Expr, JoinKind, PartMember, Path, PortDecl, Span, TypeExpr};
+use crate::syntax::{Expr, JoinKind, PartMember, Path, PortDecl, PortField, Span, TypeExpr};
 use arc_kernel::units::Dims;
 
 use crate::check::error::CheckError;
-use crate::check::hir::{ResolvedPart, ResolvedPort};
+use crate::check::hir::{ResolvedPart, ResolvedPort, Ty};
 use crate::check::resolve::SymbolTable;
+use crate::check::typeck::Checker;
+use crate::check::typeck::foreign::type_in;
+use crate::check::typeck::inputs::{Given, Input, Takes};
 use crate::check::typeck::types::resolve_type_expr;
 
 fn parse_port_domain(port: &str, raw: &str, span: Span) -> Result<PortDomain, CheckError> {
@@ -351,4 +354,41 @@ pub(crate) fn validate_part_connections(
         }
     }
     Ok(())
+}
+
+impl Checker<'_> {
+    pub(crate) fn port_usual(&mut self, file: &str, name: &str, decl: &PortDecl) -> Result<(), CheckError> {
+        let mut given = Vec::new();
+        for field in &decl.fields {
+            if let Some(usual) = &field.default {
+                given.push(Given {
+                    name: Some(&field.name),
+                    ty: self.check_expr(file, name, usual, &BTreeMap::new())?,
+                    expr: Some(usual),
+                    span: usual.span(),
+                });
+            }
+        }
+        self.port(name, &given, decl.span)
+    }
+
+    pub(crate) fn port(&mut self, name: &str, given: &[Given<'_>], span: Span) -> Result<(), CheckError> {
+        let Some(program) = self.program else {
+            return Ok(());
+        };
+        let Some((home, decl)) = program.find_port(0, name) else {
+            return Ok(());
+        };
+        let input = |field: &PortField| Input {
+            name: field.name.clone(),
+            ty: type_in(program, home, &field.ty, &BTreeSet::new(), 0),
+            need: false,
+        };
+        let takes = Takes {
+            name: name.to_owned(),
+            inputs: decl.fields.iter().map(input).collect(),
+            gives: Ty::Unknown,
+        };
+        self.bind(&takes, given, false, span)
+    }
 }

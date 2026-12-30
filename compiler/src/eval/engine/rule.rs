@@ -1,7 +1,7 @@
-use crate::syntax::{Contract, Expr, Span, TypeExpr, format_expr};
+use crate::syntax::{Contract, Expr, Span, TraitField, TypeExpr, format_expr};
 
 use crate::eval::engine::expr::Evaluator;
-use crate::eval::env::Scope;
+use crate::eval::env::{LayerRef, Scope};
 use crate::eval::error::EvalError;
 use crate::eval::text::plain;
 use crate::eval::value::Value;
@@ -135,5 +135,50 @@ impl Evaluator {
             }
         }
         self.type_fault(scope, at, &known.ty, value)
+    }
+    pub(crate) fn offered(
+        &mut self,
+        scope: &Scope,
+        layer: &LayerRef,
+        name: &str,
+        value: Value,
+    ) -> Result<Value, EvalError> {
+        let home = self.program.layer_trait(layer.home, &layer.name);
+        let wanted = home.and_then(|home| {
+            let module = self.program.modules.get(home.module)?;
+            module.traits.get(&home.name)?.fields.iter().find_map(|field| match field {
+                TraitField::Field { name: known, ty, span } if known == name => Some((home.module, ty.clone(), *span)),
+                _ => None,
+            })
+        });
+        if let Some((home, ty, span)) = wanted
+            && let Some(wants) = self.type_fault(scope, home, &ty, &value)?
+        {
+            return Err(self.refuse(scope, format!("`{name}` of `{}` {wants}", layer.name), span));
+        }
+        Ok(value)
+    }
+
+    pub(crate) fn port_faults(
+        &mut self,
+        scope: &mut Scope,
+        kind: &str,
+        given: &[Expr],
+    ) -> Result<Vec<String>, EvalError> {
+        let Some((at, port)) = self.program.find_port(scope.home, kind) else {
+            return Ok(Vec::new());
+        };
+        let mut home = scope.child_call(at, scope.path.clone(), scope.depth);
+        let mut out = Vec::new();
+        for (index, field) in port.fields.iter().enumerate() {
+            let value = match (given.get(index), &field.default) {
+                (Some(own), _) => self.eval_expr(scope, own)?,
+                (None, Some(usual)) => self.eval_expr(&mut home, usual)?,
+                (None, None) => continue,
+            };
+            let wants = self.type_fault(scope, at, &field.ty, &value)?;
+            out.extend(wants.map(|wants| format!("`{}` {wants}", field.name)));
+        }
+        Ok(out)
     }
 }

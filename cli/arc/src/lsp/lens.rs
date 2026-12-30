@@ -78,7 +78,7 @@ fn declares(module: &ProgramEnv, name: &str) -> bool {
         || module.types.contains_key(name)
         || module.traits.contains_key(name)
         || module.layers.contains_key(name)
-        || module.ports.contains(name)
+        || module.ports.contains_key(name)
 }
 
 impl<'a> Lens<'a> {

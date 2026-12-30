@@ -239,7 +239,7 @@ impl Evaluator {
                 scope.active_layers = prev_layers;
                 scope.next_child_hint = prev_hint;
                 scope.visiting.remove(&visit_key);
-                return res;
+                return self.offered(scope, &layer, name, res?);
             }
         }
         let val = self.eval_expr(scope, target)?;

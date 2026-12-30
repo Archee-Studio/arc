@@ -3,6 +3,7 @@ pub(crate) mod call;
 pub(crate) mod decls;
 pub(crate) mod expr;
 pub(crate) mod factored;
+mod choice;
 pub(crate) mod foreign;
 pub(crate) mod inputs;
 pub(crate) mod join;
@@ -301,6 +302,7 @@ impl<'a> Checker<'a> {
             Some(ref ret) => {
                 let rty = self.resolve_type(ret)?;
                 check_dim_pair("return", &rty, &body_ty, decl.body.span())?;
+                self.picks(&rty, &decl.body)?;
                 rty
             }
             None => body_ty,
@@ -347,6 +349,10 @@ pub(crate) fn faults_in(table: &SymbolTable, program: &Program, lives: Lives<'_>
     }
     for (name, entry) in &table.fns {
         let result = checker.check_fn(&entry.file, name, &entry.decl);
+        checker.found.extend(result.err());
+    }
+    for (name, entry) in &table.ports {
+        let result = checker.port_usual(&entry.file, name, &entry.decl);
         checker.found.extend(result.err());
     }
     let offers = checker.check_types_traits_layers(table);

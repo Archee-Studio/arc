@@ -236,7 +236,7 @@ impl Checker<'_> {
         self.keep(Err(taught(message, one.span)))
     }
 
-    fn enum_named(&self, name: &str) -> Option<&EnumDecl> {
+    pub(crate) fn enum_named(&self, name: &str) -> Option<&EnumDecl> {
         match self.program {
             Some(program) => program.modules.iter().find_map(|module| module.enums.get(name)),
             None => self.table.enums.get(name).map(|entry| &entry.decl),

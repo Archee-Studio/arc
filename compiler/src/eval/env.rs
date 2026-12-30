@@ -3,7 +3,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 use crate::syntax::{
-    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl, PartMember, TraitDecl, TypeDecl,
+    EnumDecl, Expr, File, FnDecl, ItemKind, LayerBinding, LayerDecl, PartDecl, PartMember, PortDecl, TraitDecl, TypeDecl,
     TypeExpr,
 };
 
@@ -71,7 +71,8 @@ pub struct Declared {
     pub enums: BTreeMap<String, EnumDecl>,
     pub traits: BTreeMap<String, TraitDecl>,
     pub types: BTreeMap<String, TypeDecl>,
-    pub ports: BTreeSet<String>,
+    pub ports: BTreeMap<String, PortDecl>,
+    pub hidden: BTreeSet<String>,
 }
 
 impl Declared {
@@ -82,9 +83,13 @@ impl Declared {
         let mut enums = BTreeMap::new();
         let mut traits = BTreeMap::new();
         let mut types = BTreeMap::new();
-        let mut ports = BTreeSet::new();
+        let mut ports = BTreeMap::new();
+        let mut hidden = BTreeSet::new();
 
         for item in &file.items {
+            if !item.is_pub() {
+                hidden.extend(item.kind.name().map(str::to_owned));
+            }
             match &item.kind {
                 ItemKind::Part(decl) => {
                     let _ = parts.insert(decl.name.clone(), with_header_rules(decl));
@@ -106,7 +111,7 @@ impl Declared {
                     let _ = types.insert(decl.name.clone(), decl.clone());
                 }
                 ItemKind::Port(decl) => {
-                    let _ = ports.insert(decl.name.clone());
+                    let _ = ports.insert(decl.name.clone(), decl.clone());
                 }
                 ItemKind::Use(_)
                 | ItemKind::Package(_)
@@ -123,6 +128,7 @@ impl Declared {
             traits,
             types,
             ports,
+            hidden,
         }
     }
 }

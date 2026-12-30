@@ -5,6 +5,7 @@ use crate::syntax::PartMember;
 use crate::check::error::CheckError;
 use crate::check::hir::Ty;
 use crate::check::typeck::Checker;
+use crate::check::typeck::inputs::Given;
 use crate::check::typeck::ops::{
     bind_pattern, check_bool_cond,
     check_domain_compat,
@@ -90,12 +91,19 @@ impl Checker<'_> {
                 env.insert(name.clone(), bound_ty);
             }
             PartMember::Port {
-                name, path, args, ..
+                name, path, args, span,
             } => {
+                let mut given = Vec::with_capacity(args.len());
                 for a in args {
-                    let _ = self.check_expr(file, part_name, a, env)?;
+                    given.push(Given {
+                        name: None,
+                        ty: self.check_expr(file, part_name, a, env)?,
+                        expr: Some(a),
+                        span: a.span(),
+                    });
                 }
                 if let Some(pname) = path.segments.last() {
+                    self.port(pname, &given, *span)?;
                     ports.insert(name.clone(), pname.clone());
                     env.insert(name.clone(), Ty::Port(pname.clone()));
                 }

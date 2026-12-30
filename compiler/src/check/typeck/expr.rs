@@ -226,6 +226,8 @@ impl Checker<'_> {
             Expr::Binary { op, lhs, rhs, span } => {
                 let lt = self.check_expr(file, label, lhs, env)?;
                 let rt = self.check_expr(file, label, rhs, env)?;
+                self.picks(&lt, rhs)?;
+                self.picks(&rt, lhs)?;
                 check_binary_op(*op, lt, rt, lhs, rhs, *span)
             }
             Expr::Pipe { lhs, rhs, span } => {
@@ -385,9 +387,10 @@ impl Checker<'_> {
                 }
             }
             Expr::Match {
-                scrutinee, arms, ..
+                scrutinee, arms, span,
             } => {
                 let scrut_ty = self.check_expr(file, label, scrutinee, env)?;
+                self.arms(&scrut_ty, arms, *span)?;
                 let mut out = Ty::Unknown;
                 for arm in arms {
                     let mut local = env.clone();

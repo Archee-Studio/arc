@@ -11,12 +11,21 @@ use crate::eval::engine::unknown::settle;
 use crate::eval::ops::lit::format_origin;
 use crate::eval::value::{EvaluatedInvariant, EvaluatedJoin, EvaluatedPart, Value, derive_part_topo_id};
 
+#[derive(Debug)]
+struct Port {
+    name: String,
+    kind: String,
+    given: Vec<Expr>,
+    start: u32,
+}
+
 #[derive(Debug, Default)]
 struct Pending {
     invariants: Vec<PendingInvariant>,
     ifs: Vec<PartMember>,
     patterns: Vec<(Pattern, Expr)>,
     typed: Vec<(String, TypeExpr, u32)>,
+    ports: Vec<Port>,
 }
 
 #[derive(Debug, Clone)]
@@ -140,23 +149,27 @@ fn build_part(
 
     let file = evaluator.program.paths.get(home).cloned().unwrap_or_default();
     let mut invariants = Vec::with_capacity(pending.invariants.len());
+    let mut faults = Vec::new();
     for (name, ty, start) in pending.typed {
         let Some(value) = fields.get(&name) else {
             continue;
         };
-        if let Some(wants) = evaluator.type_fault(&scope, home, &ty, value)? {
-            let said = format!("`{name}` {wants}");
-            invariants.push(EvaluatedInvariant {
-                path: path.clone(),
-                message: Some(said.clone()),
-                said,
-                origin: None,
-                passed: false,
-                file: file.clone(),
-                start,
-            });
-        }
+        let wants = evaluator.type_fault(&scope, home, &ty, value)?;
+        faults.extend(wants.map(|wants| (format!("`{name}` {wants}"), start)));
     }
+    for port in pending.ports {
+        let wants = evaluator.port_faults(&mut scope, &port.kind, &port.given)?;
+        faults.extend(wants.into_iter().map(|wants| (format!("`{}`: {wants}", port.name), port.start)));
+    }
+    invariants.extend(faults.into_iter().map(|(said, start)| EvaluatedInvariant {
+        path: path.clone(),
+        message: Some(said.clone()),
+        said,
+        origin: None,
+        passed: false,
+        file: file.clone(),
+        start,
+    }));
     for (at, inv) in pending.invariants.into_iter().enumerate() {
         let passed = settled.contains(&at) || evaluator.eval_expr(&mut scope, &inv.expr)?.as_bool()?;
         let said = if passed {
@@ -471,8 +484,15 @@ fn register_member(
             };
             let _ = scope.unknowns.insert(name.clone(), unknown);
         }
-        PartMember::Port { .. }
-        | PartMember::Join { .. }
+        PartMember::Port { name, path, args, span } => {
+            pending.ports.extend(path.segments.last().map(|kind| Port {
+                name: name.clone(),
+                kind: kind.clone(),
+                given: args.clone(),
+                start: span.start,
+            }));
+        }
+        PartMember::Join { .. }
         | PartMember::Expr { .. } => {}
     }
     Ok(())
