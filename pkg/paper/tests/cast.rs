@@ -129,3 +129,16 @@ fn a_plate_on_a_slope_has_an_open_foot_between_its_two_rounds() -> Result<(), St
     let feet: Vec<(f64, f64)> = paths.filter_map(level).collect();
     if feet.is_empty() { Ok(()) } else { Err(format!("{feet:?}")) }
 }
+
+#[test]
+fn no_line_is_drawn_where_two_rounds_of_one_casting_cross() -> Result<(), String> {
+    let source = fs::read_to_string(format!("{DATA}hollow.arcl")).map_err(|err| err.to_string())?;
+    let outlines = |kind: &str| {
+        let source = source.replace("kind: \"cast\"", &format!("kind: \"{kind}\""));
+        model("hollow.arcl", &|_| Some(source.clone()))
+            .map(|model| model.draw().svg().matches("<path class=\"o\"").count())
+            .map_err(|err| err.to_string())
+    };
+    let (cast, machined) = (outlines("cast")?, outlines("part")?);
+    if cast < machined { Ok(()) } else { Err(format!("{cast} lines of the casting, {machined} of the machined part")) }
+}

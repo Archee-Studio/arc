@@ -16,7 +16,7 @@ use crate::layout::marks::{Size, few, reach};
 use crate::project::view::camera::Camera;
 use crate::project::view::lines;
 use crate::project::view::lines::{Center, Held};
-use crate::project::view::sight::{Scene, see};
+use crate::project::view::sight::{Scene, castings, see};
 
 struct Wanted {
     at: V3,
@@ -242,6 +242,7 @@ pub(crate) fn partial(root: &Node, bodies: &[Body], views: &mut Vec<View>) -> Ve
             plain: &[],
             rooms: &[],
             ribs: &[],
+            cast: &castings(root, bodies),
             mend: true,
         });
         let raw = settled(&seen.strokes);

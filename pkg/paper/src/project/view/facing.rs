@@ -11,7 +11,7 @@ use crate::project::view::camera::Camera;
 use crate::project::view::detail;
 use crate::project::view::lines;
 use crate::project::view::lines::{Center, Held};
-use crate::project::view::sight::{Scene, see};
+use crate::project::view::sight::{Scene, castings, see};
 
 const DEEP: f64 = 1e-3;
 const BESIDE: f64 = 5e-3;
@@ -350,6 +350,7 @@ fn faced(
         plain: &[],
         rooms: &[],
         ribs: &[],
+        cast: &castings(root, bodies),
         mend: true,
     });
     let patch = patch(bodies, camera, wanted).ok_or_else(|| {

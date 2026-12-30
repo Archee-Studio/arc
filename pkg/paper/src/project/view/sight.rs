@@ -5,6 +5,7 @@ mod mouth;
 pub(crate) mod poly;
 mod rim;
 mod ring;
+mod soft;
 
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ use super::teeth::Teeth;
 use self::line::{Kind, Line, curves, melted, straight};
 use self::middle::middle;
 use self::mouth::mouth;
+pub(crate) use self::soft::castings;
 use self::ring::{LOOSE, NEAR as RING_NEAR, PEEKS, RING, hoop_near, ring_near, smooth_near};
 
 const CLOSE: f64 = 4e-5;
@@ -90,6 +92,7 @@ struct Eye<'a> {
     hidden: bool,
     bores: bool,
     cast: bool,
+    soft: bool,
     leaning: Vec<Box3>,
     toes: Vec<Box3>,
     toward: V3,
@@ -189,6 +192,12 @@ impl Eye<'_> {
         if !outline && traced && !fine {
             let t = curve.exact(t);
             if smooth_near(near, curve.at(t), curve.tangent(t)) {
+                return State::Nothing;
+            }
+        }
+        if self.soft && !outline && soft::crossed(self.body, *owners, p) {
+            let side = tangent.cross(self.toward).unit();
+            if !soft::contour(self.body, p, side, self.toward) {
                 return State::Nothing;
             }
         }
@@ -358,6 +367,7 @@ pub(crate) struct Scene<'a> {
     pub(crate) plain: &'a [String],
     pub(crate) rooms: &'a [String],
     pub(crate) ribs: &'a [String],
+    pub(crate) cast: &'a [String],
     pub(crate) mend: bool,
 }
 
@@ -368,18 +378,6 @@ fn draw(
     line: &Line,
     teeth: &Teeth<'_>,
 ) -> (Vec<Stroke>, Vec<Path2>) {
-    let eye = Eye {
-        body,
-        shade,
-        last: Last::default(),
-        hidden: scene.hidden,
-        bores: scene.bores,
-        leaning: leaning(body),
-        toes: toes(body, scene.camera.toward),
-        toward: scene.camera.toward,
-        cast: body.leaves.iter().any(|leaf| leaf.fill || !leaf.trims.is_empty()),
-        teeth,
-    };
     let mut strokes = Vec::new();
     let mut faces = Vec::new();
     let curve = &line.curve;
@@ -392,6 +390,19 @@ fn draw(
     if scene.only_cut && cut && !on_plane && line.kind != Kind::Bore {
         return (strokes, faces);
     }
+    let eye = Eye {
+        body,
+        shade,
+        last: Last::default(),
+        hidden: scene.hidden,
+        bores: scene.bores,
+        leaning: leaning(body),
+        toes: toes(body, scene.camera.toward),
+        toward: scene.camera.toward,
+        cast: body.leaves.iter().any(|leaf| leaf.fill || !leaf.trims.is_empty()),
+        soft: !on_plane && scene.cast.contains(&body.path),
+        teeth,
+    };
     let line = Line {
         curve: curve.clone(),
         outline: line.outline && !on_plane,

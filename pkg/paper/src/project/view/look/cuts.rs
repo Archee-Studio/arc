@@ -23,7 +23,7 @@ use crate::project::view::look::memo::{Cut, Key, Plain};
 use crate::project::view::open;
 use crate::project::view::open::{Made, Mode, Piece, Spot, matches_prefix};
 use crate::ink::flat::{Ink, Path2};
-use crate::project::view::sight::{Plane, Scene, see};
+use crate::project::view::sight::{Plane, Scene, castings, see};
 use crate::project::view::window;
 
 pub(crate) const DEEP: f64 = 0.3;
@@ -155,6 +155,7 @@ impl Shot<'_> {
             plain: self.plain,
             rooms: self.rooms,
             ribs: &ribs,
+            cast: &castings(self.root, bodies),
             mend: crate::layout::rules::wrap::sheet_hint(self.root, "mend").and_then(Value::flag)
                 != Some(false),
         });
@@ -279,6 +280,7 @@ impl Shot<'_> {
             plain: self.plain,
             rooms: &[],
             ribs: &[],
+            cast: &castings(self.root, &bodies),
             mend: crate::layout::rules::wrap::sheet_hint(self.root, "mend").and_then(Value::flag)
                 != Some(false),
         });

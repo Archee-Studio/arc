@@ -19,7 +19,7 @@ use crate::project::view::look::{Bench, Shot};
 use crate::project::view::open::{self, Made, Piece, Spot, matches_prefix};
 use crate::project::view::share::share_lpt;
 use crate::project::view::sections::extent::solid;
-use crate::project::view::sight::{Glimpse, Plane, Scene, see};
+use crate::project::view::sight::{Glimpse, Plane, Scene, castings, see};
 
 const MORE: f64 = 1.5;
 const AXIS_TOL: f64 = 1e-3;
@@ -511,6 +511,7 @@ fn laid(job: &Job, name: &str, ctx: &Context<'_>, used: &mut [bool]) -> Made {
         ..
     } = shot;
     let ribs = hatch::ribs(root, bodies, Some(plane));
+    let cast = castings(root, bodies);
     let thin = |keep: &[bool]| {
         Made::new(see(&Scene {
             bodies,
@@ -524,6 +525,7 @@ fn laid(job: &Job, name: &str, ctx: &Context<'_>, used: &mut [bool]) -> Made {
             plain,
             rooms: &[],
             ribs: &ribs,
+            cast: &cast,
             mend: true,
         }))
     };
