@@ -370,6 +370,14 @@ fn is_soft_material(root: &Node, body: &Body) -> bool {
     .any(|word| low.contains(word))
 }
 
+pub(crate) fn is_gauze_material(root: &Node, body: &Body) -> bool {
+    material_text(root, body).is_some_and(|low| {
+        ["gauze", "wire cloth", "wire mesh"]
+            .iter()
+            .any(|word| low.contains(word))
+    })
+}
+
 pub(crate) fn is_gasket_material(root: &Node, body: &Body) -> bool {
     let Some(low) = material_text(root, body) else {
         return false;

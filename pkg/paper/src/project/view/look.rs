@@ -351,6 +351,11 @@ fn shown<'a>(
             (cut && Some(name) != main && name != "section_top").then(|| UNNAMED.to_owned())
         };
         let mut filled = made.cut;
+        filled.retain(|(body, _)| {
+            bodies
+                .get(*body)
+                .is_none_or(|body| !crate::project::hatch::is_gauze_material(root, body))
+        });
         if plane.is_none() && bent.is_none() && name != "iso" {
             let soft: Vec<bool> = bodies
                 .iter()
