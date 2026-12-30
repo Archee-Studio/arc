@@ -258,7 +258,7 @@ pub(crate) fn centers_clipped(
             }
             continue;
         }
-        if leaf.cut {
+        if leaf.cut || !outline.edges().all(|edge| edge.round().is_some()) {
             continue;
         }
         let r = f64::midpoint(low.1, high.1);
