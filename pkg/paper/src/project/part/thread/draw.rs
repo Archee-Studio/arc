@@ -11,6 +11,7 @@ pub(crate) use crate::project::view::sight::{Plane, project};
 const MOUTH_SPOTS: u32 = 8;
 const RING_STEPS: u32 = 32;
 const MAX_RINGS: f64 = 28.0;
+const NEAR: f64 = 0.05;
 const RUN_OUT: f64 = 1.732_050_807_568_877_2;
 
 pub(crate) struct Look<'a> {
@@ -293,6 +294,42 @@ pub(crate) fn far_tips(threads: &[Thread], camera: &Camera, plane: Plane) -> Vec
     };
     let screws = threads.iter().filter(|thread| !thread.hole);
     screws.flat_map(|thread| thread.poses.iter().filter_map(move |pose| tip(thread, pose))).collect()
+}
+
+pub(crate) fn gaps(
+    threads: &[Thread],
+    (camera, plane): (&Camera, Plane),
+    wide: f64,
+    strokes: &[Stroke],
+) -> Vec<(P2, f64, f64)> {
+    let depth = |p: V3| camera.toward.dot(p - plane.at);
+    let gap = |thread: &Thread, pose: &Pose| {
+        let ends = [depth(pose.at), depth(pose.apply(V3::X * thread.whole))];
+        let crossed = ends[0].min(ends[1]) < -SAME && ends[0].max(ends[1]) > SAME;
+        if !crossed || pose.x.dot(camera.toward).abs() < 1.0 - 1e-9 {
+            return None;
+        }
+        let center = camera.flat(pose.at);
+        let rims = strokes.iter().filter_map(|stroke| match stroke.path {
+            Path2::Arc { center: at, radius, .. } if at.to(center) < SAME => Some(radius),
+            _ => None,
+        });
+        let rim = rims.filter(|r| *r < thread.major + wide).fold(thread.major, f64::max);
+        (rim > thread.major + SAME).then_some((center, thread.major, rim))
+    };
+    let screws = threads.iter().filter(|thread| !thread.hole);
+    screws.flat_map(|thread| thread.poses.iter().filter_map(|pose| gap(thread, pose)).collect::<Vec<_>>()).collect()
+}
+
+pub(crate) fn spot_in_gap(spot: P2, (center, shank, rim): (P2, f64, f64)) -> bool {
+    let r = center.to(spot);
+    r > shank + SAME && r < rim - SAME
+}
+
+pub(crate) fn in_gap(path: &Path2, (center, shank, rim): (P2, f64, f64)) -> bool {
+    let spots = [0.0, 0.25, 0.5, 0.75, 1.0].map(|t| center.to(path.at(t)));
+    let within = spots.iter().all(|r| *r > shank + SAME && *r < rim + NEAR);
+    within && spots.iter().any(|r| *r < rim - NEAR)
 }
 
 pub(crate) fn seen(threads: &[Thread], look: &Look<'_>, strokes: &mut Vec<Stroke>) {

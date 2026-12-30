@@ -72,3 +72,14 @@ fn a_worm_opened_over_its_wheel_shows_one_root_line_and_its_teeth_below() -> Res
     assert_eq!((count(80.0), count(68.0)), (1, 1), "{edges:?}");
     Ok(())
 }
+
+#[test]
+fn the_gap_round_a_cut_screw_shows_nothing_of_the_washer_below() -> Result<(), String> {
+    let rings = paths("clamp.arcl", "o")?;
+    let round = |r: &str| rings.iter().filter(|path| path.contains(&format!("A{r} {r}"))).count();
+    assert_eq!((round("8.0000"), round("8.1000"), round("9.0000")), (1, 0, 1), "{rings:?}");
+    let slits = lines("clamp.arcl", "o")?;
+    let short = |line: &&Line| (line[0] - line[2]).hypot(line[1] - line[3]) < 1.2;
+    assert_eq!(slits.iter().filter(short).count(), 0, "{slits:?}");
+    Ok(())
+}

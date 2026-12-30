@@ -8,7 +8,7 @@ use arc_machine::{Node, Quantity, Value};
 use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, V3};
 
 use crate::ink::apart::BESIDE;
-pub(crate) use crate::project::part::thread::draw::{Look, far_tips, seen};
+pub(crate) use crate::project::part::thread::draw::{Look, far_tips, gaps, in_gap, seen, spot_in_gap};
 use crate::project::part::thread::name::{Name, ThreadSide, inside};
 
 const MINOR: f64 = 1.082_531_755;

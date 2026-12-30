@@ -22,7 +22,7 @@ use crate::project::view::lines;
 use crate::project::view::look::memo::{Cut, Key, Plain};
 use crate::project::view::open;
 use crate::project::view::open::{Made, Mode, Piece, Spot, matches_prefix};
-use crate::ink::flat::Path2;
+use crate::ink::flat::{Ink, Path2};
 use crate::project::view::sight::{Plane, Scene, see};
 use crate::project::view::window;
 
@@ -199,6 +199,20 @@ impl Shot<'_> {
         };
         roll_sight.clear(self.rollings, &mut seen.strokes);
         seen.strokes.extend(roll_sight.seen(self.rollings));
+        if let Some(plane) = plane {
+            let wide = 2.0 * CLEAR / scale;
+            let gaps = thread::gaps(self.threads, (&camera, plane), wide, &seen.strokes);
+            let beyond = |path: &Path2| gaps.iter().any(|gap| thread::in_gap(path, *gap));
+            seen.strokes.retain(|stroke| stroke.ink != Ink::Outline || !beyond(&stroke.path));
+            seen.traces.retain(|(_, path)| !beyond(path));
+            for tip in &mut seen.tips {
+                let known = tip.spots.len();
+                tip.spots.retain(|spot| !gaps.iter().any(|gap| thread::spot_in_gap(*spot, *gap)));
+                if tip.spots.is_empty() && known > 0 {
+                    tip.area = 0.0;
+                }
+            }
+        }
         if let Some(plane) = plane.filter(|_| !self.level) {
             let tips = thread::far_tips(self.threads, &camera, plane);
             let inside = |path: &Path2| {
