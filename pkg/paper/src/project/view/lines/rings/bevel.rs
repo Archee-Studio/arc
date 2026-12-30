@@ -257,6 +257,14 @@ pub(crate) fn emit(
     };
     let r_max = primary
         .map_or(spec.pitch_r, |turn| turn.radius.max(spec.pitch_r));
+    let unseen = primary.is_some_and(|turn| {
+        let own = ctx.clip.zip(ctx.bodies.get(turn.body));
+        let drawn = own.and_then(|(clip, body)| clip.drawn_of(turn.body, body));
+        drawn.is_some_and(|drawn| drawn.is_empty())
+    });
+    if unseen {
+        return;
+    }
     if ctx.bodies.len() > 1
         && let Some(strokes) = ctx.strokes
         && let Some(ends) = ends
