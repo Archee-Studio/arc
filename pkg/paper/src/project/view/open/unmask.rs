@@ -266,7 +266,7 @@ pub(crate) fn unmask(
             bodies,
             camera,
             &break_solid,
-            AxisRule::WaveSolid,
+            (AxisRule::WaveSolid, &[]),
             scale,
         );
         let reach = Box2::around(shaped.ring.iter().copied());

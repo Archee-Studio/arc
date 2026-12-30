@@ -185,6 +185,7 @@ impl Piece {
         bodies: &[Body],
         camera: &Camera,
         solid: &dyn Fn(P2) -> bool,
+        steps: &[(P2, P2)],
         scale: f64,
     ) -> Self {
         if !self.want.is_empty() {
@@ -193,13 +194,18 @@ impl Piece {
         if self.corners.len() < 3 {
             return self.clone();
         }
-        let shaped = edge::shape(&self.corners, &self.target, bodies, camera, solid, scale);
+        let shaped = edge::shape(&self.corners, &self.target, bodies, camera, solid, steps, scale);
         let reach = Box2::around(shaped.ring.iter().copied());
         let mut out = self.clone();
         out.ring = shaped.ring;
         out.breaks = shaped.breaks;
         out.reach = reach;
         out
+    }
+
+    fn sides(&self) -> Vec<(P2, P2)> {
+        let next = self.corners.iter().cycle().skip(1);
+        self.corners.iter().copied().zip(next.copied()).collect()
     }
 
     fn break_paths(&self) -> Vec<Path2> {
@@ -459,7 +465,7 @@ pub(crate) fn mend(
         unmask::on_plane_solid(bodies, opened, camera, plane, p)
             || unmask::in_front(bodies, opened, camera, plane, p)
     };
-    let mut piece = piece.refined(bodies, camera, &solid, scale);
+    let mut piece = piece.refined(bodies, camera, &solid, &[], scale);
     let ring_box = piece
         .reach
         .or_else(|| Box2::around(piece.ring.iter().copied()));
@@ -531,13 +537,17 @@ pub(crate) fn cover(
         .iter()
         .map(|flags| flags.iter().map(|flag| !flag).collect())
         .collect();
+    let sides: Vec<Vec<(P2, P2)>> = pieces.iter().map(Piece::sides).collect();
     let pieces: Vec<Piece> = pieces
         .iter()
         .zip(fixed_sets.iter().zip(&active_sets))
-        .map(|(piece, (piece_fixed, active))| {
+        .enumerate()
+        .map(|(index, (piece, (piece_fixed, active)))| {
+            let beside = sides.iter().enumerate().filter(|(other, _)| *other != index);
+            let steps: Vec<(P2, P2)> = beside.flat_map(|(_, sides)| sides.clone()).collect();
             let solid = |p: P2| solid_at(piece, camera, (bodies, active), p);
             let mut out = piece
-                .refined(bodies, camera, &solid, scale)
+                .refined(bodies, camera, &solid, &steps, scale)
                 .edged(&plain.strokes);
             if let Some(plane) = out.plane {
                 let ring_box = out.reach.or_else(|| Box2::around(out.ring.iter().copied()));
