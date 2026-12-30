@@ -2,6 +2,7 @@ pub(crate) mod clash;
 mod layout;
 mod beside;
 mod open;
+mod square;
 mod stroke;
 pub(crate) mod verdict;
 

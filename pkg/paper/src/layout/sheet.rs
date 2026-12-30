@@ -446,6 +446,7 @@ fn lay(
         .owed
         .extend(ledger::media(&design.root, &sheet.items, &written));
     order.owed.extend(whole::audit(&design.root, bodies));
+    ledger::part_casts(&design.root, &mut sheet.parts);
     order
         .notes
         .extend(ledger::part_layers(&design.root, &mut sheet.parts));

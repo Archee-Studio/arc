@@ -211,6 +211,40 @@ pub(crate) fn unseen(numbers: &[String], root: &str) -> Option<(Told, Gap)> {
     Some((told, Gap::new(Lack::Number, said, fix)))
 }
 
+pub(crate) fn part_casts(root: &Node, parts: &mut [Drawing]) {
+    for part in parts {
+        let stripped: Vec<&str> = part
+            .part
+            .split('.')
+            .map(|seg| seg.split('#').next().unwrap_or(seg))
+            .collect();
+        let full = stripped.join(".");
+        let mut cursor = full
+            .strip_prefix(root.path.as_str())
+            .unwrap_or(full.as_str())
+            .trim_start_matches('.');
+        loop {
+            let node = if cursor.is_empty() {
+                Some(root)
+            } else {
+                root.find(cursor)
+            };
+            if let Some(kind) = node.and_then(|node| node.hint("cad", "kind")) {
+                part.cast = kind.text() == Some("cast");
+                break;
+            }
+            let Some((parent, _)) = cursor.rsplit_once('.') else {
+                if cursor.is_empty() {
+                    break;
+                }
+                cursor = "";
+                continue;
+            };
+            cursor = parent;
+        }
+    }
+}
+
 pub(crate) fn part_layers(root: &Node, parts: &mut [Drawing]) -> Vec<Note> {
     let mut notes = Vec::new();
     let mut checked = Vec::new();

@@ -178,7 +178,10 @@ pub(crate) struct Found(BTreeMap<(String, String), (usize, Vec<P2>)>);
 
 impl Found {
     pub(crate) fn add(&mut self, sheet: &Sheet, at: P2) {
-        let name = named(sheet, at);
+        self.add_to(sheet, &named(sheet, at), at);
+    }
+
+    pub(crate) fn add_to(&mut self, sheet: &Sheet, name: &str, at: P2) {
         let name = name.split('#').next().unwrap_or("").to_owned();
         let slot = self.0.entry((name, viewed(sheet, at))).or_default();
         slot.0 += 1;

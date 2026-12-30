@@ -317,6 +317,7 @@ fn drawing<'d, 'n>(out: &'d mut BTreeMap<&'n str, Drawing>, name: &'n str) -> &'
         axes: Vec::new(),
         faces: Vec::new(),
         layer: None,
+        cast: false,
     })
 }
 

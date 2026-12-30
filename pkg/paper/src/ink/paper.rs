@@ -296,6 +296,8 @@ pub(crate) struct Drawing {
     pub(crate) faces: Vec<P2>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) layer: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) cast: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

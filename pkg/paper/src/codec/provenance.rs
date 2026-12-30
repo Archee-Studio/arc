@@ -393,6 +393,7 @@ mod tests {
             axes: Vec::new(),
             faces: Vec::new(),
             layer: None,
+            cast: false,
         });
         sheet.parts.push(Drawing {
             part: "stand.post".to_owned(),
@@ -400,6 +401,7 @@ mod tests {
             axes: vec![post_axis],
             faces: Vec::new(),
             layer: None,
+            cast: false,
         });
         let dxf = AcadrustCodec::new().encode(&sheet, Release::DXF)?;
         let prov = read_provenance_bytes(&dxf)?;
