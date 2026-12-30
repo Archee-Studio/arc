@@ -5,7 +5,7 @@ mod ring;
 
 use std::sync::Arc;
 
-use arc_kernel::solid::{Body, Box3, Curve, Last, Leaf, Near, Shade, Shape, V3, slice};
+use arc_kernel::solid::{Body, Box3, Curve, FeatureKind, Last, Leaf, Near, Shade, Shape, V3, slice};
 
 pub(crate) use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 use super::camera::Camera;
@@ -24,6 +24,7 @@ const PEEK: f64 = 0.01;
 const SKIN: f64 = 1e-5;
 const BEND: f64 = 0.04;
 const SHALLOW: f64 = 5e-3;
+const BEHIND: f64 = 0.6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Plane {
@@ -82,10 +83,25 @@ struct Eye<'a> {
     hidden: bool,
     bores: bool,
     cast: bool,
+    leaning: Vec<Box3>,
     teeth: &'a Teeth<'a>,
 }
 
+fn leaning(body: &Body) -> Vec<Box3> {
+    let melts = |leaf: &Leaf| leaf.fill && leaf.kind == FeatureKind::Round;
+    if !body.leaves.iter().any(melts) {
+        return Vec::new();
+    }
+    let drafted = |leaf: &&Leaf| leaf.trims.iter().any(|trim| trim.kind == FeatureKind::Draft);
+    let solid = body.leaves.iter().filter(|leaf| !leaf.cut);
+    solid.filter(drafted).map(|leaf| leaf.bounds).collect()
+}
+
 impl Eye<'_> {
+    fn leans(&self, p: V3) -> bool {
+        self.leaning.iter().any(|area| area.holds(p, RING_NEAR))
+    }
+
     fn open(&self, p: V3, tangent: V3, beside: Option<&str>) -> bool {
         let n = tangent.normal();
         let a = n * PEEK;
@@ -109,10 +125,22 @@ impl Eye<'_> {
         } = line;
         let fine = *kind == Kind::Fine;
         let (p, tangent) = (curve.at(t), curve.tangent(t));
+        if *kind == Kind::Runout {
+            let far = V3::new(BEHIND, BEHIND, BEHIND);
+            let around = Box3 { low: p - far, high: p + far };
+            let held = around.corners().iter().any(|p| near.contains(*p));
+            return match (held, self.open(p, tangent, None)) {
+                (false, _) => State::Nothing,
+                (true, true) => State::Visible,
+                (true, false) if self.hidden => State::Hidden,
+                _ => State::Nothing,
+            };
+        }
         let traced = matches!(curve, Curve::Trace(_));
         let bend = match (fine, traced) {
             (true, _) => SHALLOW,
             (_, true) => LOOSE,
+            _ if self.leans(p) => LOOSE,
             _ => BEND,
         };
         let ring = ring_near(near, p, tangent, bend);
@@ -276,6 +304,7 @@ fn draw(
         last: Last::default(),
         hidden: scene.hidden,
         bores: scene.bores,
+        leaning: leaning(body),
         cast: body.leaves.iter().any(|leaf| leaf.fill || !leaf.trims.is_empty()),
         teeth,
     };
@@ -471,7 +500,7 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
                 found.retain(|line| !teeth.bare_wheel(&body.path, leaf, &line.curve));
             }
             let whole = if in_room { side_count } else { found.len() };
-            for line in found.iter_mut().take(whole) {
+            for line in found.iter_mut().take(whole).filter(|line| line.kind != Kind::Runout) {
                 line.kind = kind;
             }
             found

@@ -1,4 +1,6 @@
-use arc_kernel::solid::{Body, Box3, Curve, Leaf, V3, seams};
+use std::f64::consts::FRAC_PI_2;
+
+use arc_kernel::solid::{Body, Box3, Curve, FeatureKind, Leaf, Shape, V3, seams};
 
 pub(crate) use crate::ink::flat::{P2, Path2};
 use crate::project::view::sight::Plane;
@@ -10,6 +12,7 @@ pub(crate) enum Kind {
     Fine,
     Tooth,
     Bore,
+    Runout,
 }
 
 pub(crate) struct Line {
@@ -54,7 +57,11 @@ pub(crate) fn curves(
             shells.iter().partition(|shell| shell.path == leaf.path);
         for shell in own {
             out.extend(sides(shell, toward));
-            out.extend(seams(leaf, shell).into_iter().map(edge));
+            if dying(leaf, shell) {
+                out.extend(runout(leaf, shell, toward));
+            } else {
+                out.extend(seams(leaf, shell).into_iter().map(edge));
+            }
         }
         side_count = out.len();
         for shell in spared {
@@ -82,7 +89,77 @@ pub(crate) fn curves(
             }
         }
     }
+    let ends: Vec<(&Leaf, &Leaf)> = body
+        .leaves
+        .iter()
+        .zip(body_shells)
+        .flat_map(|(leaf, shells)| shells.iter().map(move |shell| (leaf, shell)))
+        .filter(|(leaf, shell)| dying(leaf, shell))
+        .collect();
+    if ends.is_empty() {
+        return (out, side_count);
+    }
+    let sides = out.len() - side_count;
+    out.retain(|line| {
+        line.kind == Kind::Runout || !ends.iter().any(|(leaf, shell)| fades(line, leaf, shell))
+    });
+    let side_count = out.len().saturating_sub(sides);
     (out, side_count)
+}
+
+fn fades(line: &Line, leaf: &Leaf, shell: &Leaf) -> bool {
+    let spots = [0.02, 0.35, 0.65, 0.98].map(|t| line.curve.at(t));
+    let high = |p: V3| (p - leaf.pose.at).dot(leaf.pose.x);
+    spots.iter().all(|p| {
+        leaf.bounds.holds(*p, NEAR) && (*p - shell.pose.at).dot(shell.pose.x).abs() < NEAR
+    }) && spots.iter().any(|p| high(*p) > NEAR)
+}
+
+fn dying(leaf: &Leaf, shell: &Leaf) -> bool {
+    leaf.fill && shell.kind == FeatureKind::Blend && matches!(leaf.shape, Shape::Turn { .. })
+}
+
+fn runout(leaf: &Leaf, shell: &Leaf, toward: V3) -> Vec<Line> {
+    let (up, out) = (leaf.pose.x, shell.pose.x);
+    if out.dot(toward).abs() < 0.5 {
+        return Vec::new();
+    }
+    let high = |p: V3| (p - leaf.pose.at).dot(up);
+    let spots = seams(leaf, shell)
+        .into_iter()
+        .flat_map(|curve| [curve.at(0.0), curve.at(1.0)]);
+    let spots: Vec<V3> = spots.collect();
+    let last = spots.iter().max_by(|a, b| high(**a).total_cmp(&high(**b)));
+    let round = leaf.shape.outline().edges().find_map(|edge| edge.round());
+    let (Some(last), Some(round)) = (last, round) else {
+        return Vec::new();
+    };
+    let far = |p: &V3| (*p - *last).size();
+    let ground = spots.iter().filter(|p| high(**p) < NEAR);
+    let Some(low) = ground.max_by(|a, b| far(a).total_cmp(&far(b))) else {
+        return Vec::new();
+    };
+    let (r, rise) = (round.radius, (up - out * up.dot(out)).unit());
+    let way = rise.cross(out);
+    let way = if way.dot(*last - *low) < 0.0 { -way } else { way };
+    let foot = *last - rise * (high(*last) / rise.dot(up));
+    let start = foot - way * r;
+    let arc = Curve::Arc {
+        center: start + rise * r,
+        u: -rise * r,
+        v: way * r,
+        sweep: FRAC_PI_2,
+    };
+    let edge = Curve::Line { a: *low, b: start };
+    let long = (start - *low).dot(way) > NEAR;
+    let lines = long.then_some(edge).into_iter().chain([arc]);
+    lines
+        .map(|curve| Line {
+            curve,
+            outline: false,
+            kind: Kind::Runout,
+        })
+        .collect()
 }
 
 fn sides(leaf: &Leaf, toward: V3) -> Vec<Line> {
