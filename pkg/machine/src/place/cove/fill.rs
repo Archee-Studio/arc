@@ -8,6 +8,7 @@ use super::face::Rim;
 use super::heel::seam;
 
 const NEAR: f64 = 1e-3;
+const PEEK: f64 = 0.05;
 const SLIM: f64 = 1e-4;
 const STEPS: i32 = 48;
 const HALVES: i32 = 44;
@@ -202,6 +203,17 @@ impl Site<'_> {
             }
         }
         out
+    }
+
+    fn capped(&self, rim: &Rim, run: Run) -> bool {
+        let (from, to) = (rim.at(run.from), rim.at(run.to));
+        let way = (to - from).unit();
+        let ends = [(run.from, -way), (run.to, way)];
+        rim.edge.round().is_none()
+            && ends.into_iter().any(|(s, way)| {
+                let p = rim.at(s) + way * PEEK + rim.out(s) * PEEK - rim.up() * PEEK;
+                self.rest.contains(p) && !self.host.contains(p)
+            })
     }
 
     fn stands(&self, rim: &Rim, s: f64) -> bool {
@@ -438,6 +450,7 @@ impl Site<'_> {
                     });
                     let mut found = self.through(rim, found);
                     found.retain(|run| !filled(rim, *run, &made.known));
+                    found.retain(|run| !self.capped(rim, *run));
                     found.retain(|run| self.stands(rim, f64::midpoint(run.from, run.to)));
                     found
                 }
