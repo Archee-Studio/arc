@@ -115,6 +115,10 @@ impl NativeFs {
 }
 
 impl Fs for NativeFs {
+    fn root(&self) -> Option<&Path> {
+        Some(&self.root)
+    }
+
     fn read(&self, path: &str) -> Result<Vec<u8>, FsError> {
         let (norm, target) = self.resolve(path)?;
         if target.is_dir() {

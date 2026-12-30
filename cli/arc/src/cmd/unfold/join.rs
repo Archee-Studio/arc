@@ -2,7 +2,7 @@ use arc_compiler::check::JOIN_WORDS;
 use arc_compiler::syntax::JoinKind;
 use arc_machine::{Join, Machine, Node, Quantity, Value};
 
-use super::things::{Thing, above, bare, strip_root};
+use super::things::{Thing, above, bare, strip_root, under};
 
 const FACES: [&str; 9] = ["start", "end", "side", "top", "bottom", "front", "back", "left", "right"];
 
@@ -153,6 +153,28 @@ fn told(owner: &Node, join: &Join, group: Option<&str>, names: &Names<'_>) -> To
     }
 }
 
+fn inner(machine: &Machine, thing: &Thing<'_>, names: &Names<'_>) -> Vec<Told> {
+    let path = thing.node.path.as_str();
+    let mut found = Vec::new();
+    for owner in machine.design.root.walk().filter(|owner| !under(&owner.path, path)) {
+        for join in &owner.joins {
+            let full = |name: &String| bare(&format!("{}.{name}", owner.path)).to_owned();
+            let own = join.targets.iter().map(full).find_map(|target| {
+                target.strip_prefix(path).and_then(|rest| rest.strip_prefix('.')).map(str::to_owned)
+            });
+            if let Some(own) = own {
+                let told = told(owner, join, None, names);
+                found.push(Told {
+                    line: format!("its `{own}` {}", told.line),
+                    full: format!("its {own} {}", told.full),
+                    ..told
+                });
+            }
+        }
+    }
+    found
+}
+
 pub(super) fn of(machine: &Machine, thing: &Thing<'_>, names: &Names<'_>) -> Vec<Told> {
     let root = &machine.design.root;
     let path = thing.node.path.as_str();
@@ -168,6 +190,9 @@ pub(super) fn of(machine: &Machine, thing: &Thing<'_>, names: &Names<'_>) -> Vec
                     }
                 }
             }
+        }
+        if level == path && found.is_empty() {
+            found = inner(machine, thing, names);
         }
         if !found.is_empty() {
             return found;

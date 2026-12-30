@@ -82,7 +82,7 @@ pub(crate) const TOOLS: [Tool; 5] = [
     Tool {
         name: "arc_show",
         verb: "show",
-        says: "Find a part, function or type in the files or in std and show its inputs, or map a file or folder.",
+        says: "Find a part, function or type in the files or in std and show its inputs, or map a file or folder. With `unfold` it shows a machine being put together, or with `since` what differs from a saved version: read `pages.json` in the folder it names, then the pictures it lists.",
         inputs: &[
             input("name", "", Takes::Name, "a name such as `cylinder`, or a file or folder to map"),
             input("path", "", Takes::Name, "where to look for the name"),
@@ -93,6 +93,9 @@ pub(crate) const TOOLS: [Tool; 5] = [
             input("docs", "--docs", Takes::Switch, "its description"),
             input("deps", "--deps", Takes::Switch, "map: what each file uses"),
             input("outline", "--outline", Takes::Switch, "map: the declarations"),
+            input("unfold", "--unfold", Takes::Switch, "name is a .arcl file: write a page and a picture for each thing it places"),
+            input("since", "--since", Takes::Text, "with unfold: only what differs from this commit, branch, tag or older .arcl file"),
+            input("out", "--out", Takes::Text, "with unfold: folder for the pages"),
         ],
     },
     Tool {

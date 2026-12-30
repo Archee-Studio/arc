@@ -77,6 +77,8 @@ fn the_same_screw_twice_is_one_page_with_its_nut_and_says_where_each_stands() {
     assert!(book.contains("\"path\":\"screw_l and 3 more\""), "{book}");
     assert!(book.contains("`screw_l` at (20, 0, ") && book.contains("`screw_r` at (180, 0, "), "{book}");
     assert!(book.contains("goes into the top of `body` of Housing lid"), "{book}");
+    let inner = LIDDED.replace("join lid on base", "join lid.body on base");
+    assert!(self::book(&of("lidded.arcl", &inner)).contains("its `body` sits on the top of `body` of Housing base"));
 }
 
 #[test]
@@ -128,6 +130,10 @@ fn what_differs_from_an_older_file_is_one_page_each() {
     assert!(changed.contains("Changed: Wheel") && changed.contains("body.d: was 50 mm, now 60 mm"), "{changed}");
     assert!(changed.contains("Added: Nut M10") && changed.contains("Gone: Wheel"), "{changed}");
     assert!(changed.contains("Moved: Bolt M10 x 100") && changed.contains("moved by (-5, 0, 0) mm"), "{changed}");
+    assert!(fs.write_atomic("now.arcl", LIDDED.replace("    wheel = Wheel()\n", "").replace("    join wheel in base.body.top { centred = true }\n", "").as_bytes()).is_ok());
+    assert_eq!(run_cli(&args(&["show", "now.arcl", "--unfold", "-o", "pages"]), &mut fs).exit_code, EXIT_OK);
+    let listed = fs.list("pages").unwrap_or_default();
+    assert_eq!(listed.iter().filter(|name| name.ends_with(".png")).count(), 3, "old pictures stay: {listed:?}");
     let same = run_cli(&args(&["show", "now.arcl", "--unfold", "--since", "now.arcl", "-o", "same"]), &mut fs);
     assert!(same.stdout.contains("nothing differs from now.arcl"), "{}", same.stdout);
     let wrong = run_cli(&args(&["show", "now.arcl", "--unfold", "--since", "--no-such-version"]), &mut fs);

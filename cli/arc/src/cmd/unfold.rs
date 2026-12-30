@@ -164,6 +164,15 @@ pub fn cmd_unfold(
     let stem = file.rsplit('/').next().unwrap_or(file).trim_end_matches(".arcl");
     let folder = out.map_or_else(|| format!("{stem}.unfold"), str::to_owned);
     let count = leaves.len();
+    let book = join_path(&folder, "pages.json");
+    let before = read_utf8(fs, &book).unwrap_or_default();
+    for name in fs.list(&folder).unwrap_or_default() {
+        let name = name.rsplit('/').next().unwrap_or(&name);
+        let ours = before.contains(&format!("\"picture\":\"{name}\""));
+        if ours && !leaves.iter().any(|leaf| leaf.name == name) {
+            fs.remove(&join_path(&folder, name))?;
+        }
+    }
     let mut entries = Vec::new();
     for leaf in leaves {
         fs.write_atomic(&join_path(&folder, &leaf.name), &leaf.picture)?;
@@ -181,7 +190,7 @@ pub fn cmd_unfold(
     let mut text = String::new();
     Json::Object(fields).write(&mut text);
     text.push('\n');
-    fs.write_atomic(&join_path(&folder, "pages.json"), text.as_bytes())?;
+    fs.write_atomic(&book, text.as_bytes())?;
     if global.format == OutputFormat::Json {
         return Ok(CliOutput::ok(format!(
             "{{\"ok\":true,\"file\":{},\"folder\":{},\"pages\":{count}}}\n",

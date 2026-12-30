@@ -147,6 +147,8 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
                 since = Some(next_val(args, &mut last, arg)?);
                 at = last.saturating_add(1);
             }
+            joined if joined.starts_with("--out=") => out = joined.strip_prefix("--out=").map(str::to_owned),
+            joined if joined.starts_with("--since=") => since = joined.strip_prefix("--since=").map(str::to_owned),
             "--sig" => sig = true,
             "--ports" => ports = true,
             "--provenance" => provenance = true,

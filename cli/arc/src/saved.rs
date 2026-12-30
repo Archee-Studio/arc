@@ -41,8 +41,8 @@ fn flat(path: &Path) -> PathBuf {
 }
 
 impl Commit {
-    fn find(rev: &str, file: &str) -> Option<Self> {
-        let here = std::env::current_dir().ok()?.canonicalize().ok()?;
+    fn find(root: &Path, rev: &str, file: &str) -> Option<Self> {
+        let here = root.canonicalize().ok()?;
         let folder = here.join(file).parent()?.canonicalize().ok()?;
         let top = PathBuf::from(git(&folder, &["rev-parse", "--show-toplevel"])?.trim()).canonicalize().ok()?;
         let hash = git(&top, &["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{rev}^{{commit}}")])?;
@@ -72,7 +72,7 @@ impl<'a> Saved<'a> {
         if since.ends_with(".arcl") {
             return Ok((Self::File(fs), since.to_owned()));
         }
-        let commit = Commit::find(since, file).ok_or_else(|| {
+        let commit = fs.root().and_then(|root| Commit::find(root, since, file)).ok_or_else(|| {
             DriveError::Usage(format!(
                 "`{since}` is no version of `{file}` that git knows; give a commit, branch or tag (`--since HEAD`), or an older .arcl file"
             ))

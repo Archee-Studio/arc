@@ -33,6 +33,10 @@ fn a_tool_takes_the_flags_of_its_command_and_no_other() {
             if tool.verb == "show" && one.key != "name" {
                 let _ = given.insert("name".to_owned(), JsonVal::from(if MAP.contains(&one.key) { "." } else { "Shaft" }));
             }
+            if ["unfold", "since", "out"].contains(&one.key) {
+                let _ = given.insert("name".to_owned(), JsonVal::from("shaft.arcl"));
+                let _ = given.insert("unfold".to_owned(), JsonVal::Bool(true));
+            }
             let command = tool.command(&given).unwrap_or_default();
             let parsed = parse_cli(&command);
             assert!(parsed.is_ok(), "{command:?}: {parsed:?}");
