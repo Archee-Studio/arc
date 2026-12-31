@@ -4,6 +4,9 @@ use crate::calculix::c3d10_elem::{
     CENTROID_POINT, CsrMatrix, EDGE_PAIRS, GAUSS_POINTS, LameParams, add_entry,
     elem_stiffness_blocks, signed_corner_volume, solve_pcg, von_mises_at,
 };
+pub use crate::calculix::deck::{
+    C3D10DeckSpec, DeckStep, PreTensionSection, emit_c3d10_multistep_inp,
+};
 use crate::calculix::{
     ElasticMaterial, FixedConstraint, NodalLoad, linear_static_not_checked,
 };

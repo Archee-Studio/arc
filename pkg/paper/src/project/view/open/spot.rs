@@ -107,6 +107,7 @@ pub(crate) enum Mode {
     #[default]
     Section,
     Exterior,
+    Explode,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -254,7 +255,7 @@ impl Spot {
                 Mode::Section => {
                     matches!(name, "front" | "section") || name.starts_with("section ")
                 }
-                Mode::Exterior => name.starts_with("section"),
+                Mode::Exterior | Mode::Explode => name.starts_with("section"),
             },
             |view| view == name,
         )
@@ -478,9 +479,10 @@ fn one(root: &Node, value: &Value) -> Result<Spot, String> {
     let mode = match value.field("mode").and_then(Value::text) {
         None | Some("section") => Mode::Section,
         Some("exterior") => Mode::Exterior,
+        Some("explode") => Mode::Explode,
         Some(other) => {
             return Err(format!(
-                "cad.open `mode` knows no \"{other}\"; use \"section\" or \"exterior\""
+                "cad.open `mode` knows no \"{other}\"; use \"section\", \"exterior\" or \"explode\""
             ));
         }
     };

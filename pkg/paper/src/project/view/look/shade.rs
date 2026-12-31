@@ -1,3 +1,5 @@
+pub(crate) mod cutaway;
+
 use arc_kernel::mesh::{Detail, Skin, skin, whole};
 use arc_kernel::solid::{Body, Shape, V3};
 
@@ -16,13 +18,14 @@ const BLEED: f64 = 1.0;
 const TONES: f64 = 40.0;
 
 const STEEL: [f32; 3] = [0.58, 0.66, 0.74];
-const BRASS: [f32; 3] = [0.86, 0.72, 0.32];
-const COPPER: [f32; 3] = [0.82, 0.45, 0.30];
+const BRASS: [f32; 3] = [0.86, 0.72, 0.30];
+const COPPER: [f32; 3] = [0.84, 0.46, 0.28];
 const BRONZE: [f32; 3] = [0.74, 0.56, 0.34];
-const CAST_IRON: [f32; 3] = [0.36, 0.44, 0.40];
+const CAST_IRON: [f32; 3] = [0.28, 0.44, 0.34];
 const ALUMINUM: [f32; 3] = [0.79, 0.82, 0.85];
-const RUBBER: [f32; 3] = [0.24, 0.25, 0.27];
-const OAK: [f32; 3] = [0.68, 0.50, 0.32];
+const RUBBER: [f32; 3] = [0.20, 0.21, 0.23];
+const OAK: [f32; 3] = [0.64, 0.44, 0.24];
+const PAINT_RED: [f32; 3] = [0.66, 0.22, 0.20];
 const DEFAULT_GRAY: [f32; 3] = [0.76, 0.78, 0.80];
 
 pub(crate) fn material_base_rgb(material: Option<&str>) -> [f32; 3] {
@@ -34,15 +37,56 @@ pub(crate) fn material_base_rgb(material: Option<&str>) -> [f32; 3] {
         return DEFAULT_GRAY;
     }
     match arc_std::norms::materials::lookup_material(raw).map(|spec| spec.key) {
-        Some("cast_iron") => CAST_IRON,
-        Some("brass") => BRASS,
-        Some("bronze") => BRONZE,
-        Some("copper") => COPPER,
-        Some("al_6061" | "orange_anodized") => ALUMINUM,
-        Some("nbr") => RUBBER,
-        Some("oak") => OAK,
-        Some("c45" | "ct3" | "ct38" | "s355" | "q345" | "42crmo4" | "stainless_316l") => STEEL,
-        _ => DEFAULT_GRAY,
+        Some("cast_iron") => return CAST_IRON,
+        Some("brass") => return BRASS,
+        Some("bronze") => return BRONZE,
+        Some("copper") => return COPPER,
+        Some("al_6061" | "orange_anodized") => return ALUMINUM,
+        Some("nbr") => return RUBBER,
+        Some("oak") => return OAK,
+        Some("c45" | "ct3" | "ct38" | "s355" | "q345" | "42crmo4" | "stainless_316l") => {
+            return STEEL;
+        }
+        _ => {}
+    }
+    if lower.contains("copper") || lower.contains("radiator") || lower.contains("cu ") {
+        COPPER
+    } else if lower.contains("brass") || lower.contains("cuzn") {
+        BRASS
+    } else if lower.contains("bronze") || lower.contains("cusn") {
+        BRONZE
+    } else if lower.contains("cast iron")
+        || lower.contains("cast_iron")
+        || lower.contains("enamel")
+        || lower.contains("green")
+        || lower.contains("gg2")
+        || lower.contains("ggg")
+    {
+        CAST_IRON
+    } else if lower.contains("oak") || lower.contains("wood") || lower.contains("walnut") {
+        OAK
+    } else if lower.contains("rubber")
+        || lower.contains("fkm")
+        || lower.contains("viton")
+        || lower.contains("epdm")
+        || lower.contains("nbr")
+        || lower.contains("gasket")
+        || lower.contains("seal")
+    {
+        RUBBER
+    } else if lower.contains("red") || lower.contains("maroon") || lower.contains("crimson") {
+        PAINT_RED
+    } else if lower.contains("alum") || lower.contains("6061") || lower.contains("7075") {
+        ALUMINUM
+    } else if lower.contains("steel")
+        || lower.contains("iron")
+        || lower.contains("100cr")
+        || lower.contains("c45")
+        || lower.contains("s355")
+    {
+        STEEL
+    } else {
+        DEFAULT_GRAY
     }
 }
 
@@ -220,7 +264,12 @@ impl Deep {
     }
 }
 
-pub(crate) fn iso(bodies: &[Body], materials: &[Option<String>], camera: Camera) -> Vec<Shade> {
+pub(crate) fn iso(
+    bodies: &[Body],
+    materials: &[Option<String>],
+    camera: Camera,
+    cut_octant: Option<&cutaway::Octant>,
+) -> Vec<Shade> {
     let light = (camera.toward + camera.up * 0.65 - camera.right * 0.35).unit();
     let indexed: Vec<(usize, &Body)> = bodies.iter().enumerate().collect();
     let per_body = share_lpt(
@@ -248,6 +297,7 @@ pub(crate) fn iso(bodies: &[Body], materials: &[Option<String>], camera: Camera)
                 }
             };
             let mut local = Vec::new();
+            let mut clipped_tris = Vec::new();
             for built in skins {
                 for &[i0, i1, i2] in &built.faces {
                     let (Some(&a), Some(&b), Some(&c)) = (
@@ -258,18 +308,33 @@ pub(crate) fn iso(bodies: &[Body], materials: &[Option<String>], camera: Camera)
                         continue;
                     };
                     let normal = (b - a).cross(c - a);
-                    if normal.dot(camera.toward) <= 1e-9 {
+                    let front = normal.dot(camera.toward) > 1e-9;
+                    if !front && cut_octant.is_none() {
                         continue;
                     }
-                    let unit = normal.unit();
+                    clipped_tris.clear();
+                    match cut_octant {
+                        Some(oct) => cutaway::clip_triangle([a, b, c], oct, &mut clipped_tris),
+                        None => clipped_tris.push([a, b, c]),
+                    }
+                    if clipped_tris.is_empty() {
+                        continue;
+                    }
+                    let unit = if front { normal.unit() } else { (-normal).unit() };
                     let lambert = (unit.dot(light).clamp(0.0, 1.0) * TONES).round() / TONES;
-                    let gray = lambert.mul_add(SPAN, BASE);
+                    let gray = if front {
+                        lambert.mul_add(SPAN, BASE)
+                    } else {
+                        lambert.mul_add(SPAN * 0.65, BASE * 0.72)
+                    };
                     let rgb = shade_rgb(base, gray);
-                    local.push(Tile {
-                        points: [a, b, c],
-                        gray,
-                        rgb,
-                    });
+                    for tri in &clipped_tris {
+                        local.push(Tile {
+                            points: *tri,
+                            gray,
+                            rgb,
+                        });
+                    }
                 }
             }
             local

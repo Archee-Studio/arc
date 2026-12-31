@@ -1,5 +1,7 @@
 mod need;
+pub(crate) mod repeat;
 mod span;
+pub(crate) mod turn;
 
 use std::f64::consts::TAU;
 

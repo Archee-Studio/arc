@@ -276,6 +276,12 @@ fn lay(
     let mut wrong = Vec::new();
     let style = Style::read(&design.root, &mut wrong);
     order.notes.extend(wrong.into_iter().map(Note));
+    let form = order.form(style.number);
+    let scale_suffix = matches!(
+        crate::layout::rules::standard::resolve(&design.root).standard,
+        crate::layout::rules::standard::StandardId::Din
+            | crate::layout::rules::standard::StandardId::Asme
+    ) || form.stand == crate::project::part::ring::Stand::Circle;
     let many = bodies.len() > 1;
     if !quiet && only.is_none() && (many || (!bent && !chained && order.plate.is_none())) {
         let extra = draft::overall(bodies, &reach, &written);
@@ -285,6 +291,9 @@ fn lay(
         sizes.extend(lines::gaps(design, bodies, only.as_deref(), &written));
         if only.is_none() {
             let axles = axle::axles(bodies);
+            if scale_suffix {
+                sizes.extend(draft::chain::assembly_chains(bodies, &reach, &axles, &written));
+            }
             let tails = mate::tails(&design.root, bodies, &axles, &written);
             let ends = tails.iter().map(|tail| (tail.from, tail.to));
             let ends: Vec<_> = apply::asked(&design.root, ends.collect());
@@ -320,6 +329,7 @@ fn lay(
     let wrong = detail::details(&design.root, &mut views, sections);
     order.notes.extend(wrong.into_iter().map(Note));
     apply::steer_sizes(&design.root, &mut views, (bodies.len(), &reach));
+    deal::repeat::repeat_requested(&design.root, &mut views);
     if many {
         draft::parted(&mut views, &axle::axles(bodies));
     }
@@ -368,7 +378,11 @@ fn lay(
             slant: v.name == "iso",
         })
         .collect();
-    let (dealt, unseen) = block::deal(tags, &seats);
+    let (dealt, unseen) = block::deal_balanced(
+        tags,
+        &seats,
+        form.stand == crate::project::part::ring::Stand::Circle,
+    );
     let mut dealt: Vec<_> = ranks.iter().zip(dealt).collect();
     dealt.sort_by_key(|(i, _)| **i);
     let tags: Vec<Vec<block::Tag>> = dealt.into_iter().map(|(_, t)| t).collect();
@@ -425,12 +439,6 @@ fn lay(
         )));
         choices = plan::choices_for(fixed, None, units);
     }
-    let form = order.form(style.number);
-    let scale_suffix = matches!(
-        crate::layout::rules::standard::resolve(&design.root).standard,
-        crate::layout::rules::standard::StandardId::Din
-            | crate::layout::rules::standard::StandardId::Asme
-    ) || form.stand == crate::project::part::ring::Stand::Circle;
     let pack = Pack {
         views: &views,
         tags: &tags,

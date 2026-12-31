@@ -1,3 +1,5 @@
+pub(crate) mod chain;
+
 use arc_machine::{Moved, Value};
 use arc_kernel::solid::{Body, Box3, V3};
 

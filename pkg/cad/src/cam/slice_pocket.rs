@@ -99,7 +99,7 @@ pub fn plan_z_level_contour(
         let x1 = profile.max.x + offset;
         let y0 = profile.min.y - offset;
         let y1 = profile.max.y + offset;
-        let r = spec.corner_radius_mm.min(0.49 * (x1 - x0)).min(0.49 * (y1 - y0));
+        let r = spec.corner_radius_mm.min(offset).min(0.49 * (x1 - x0)).min(0.49 * (y1 - y0));
 
         moves.push(Move::Rapid { to: Vec3::new(x0 + r, y0, spec.safe_z) });
         moves.push(Move::Linear {
@@ -200,21 +200,35 @@ pub fn plan_rectangular_pocket(name: impl Into<String>, spec: PocketSpec) -> Res
     let max_half = half_x.min(half_y);
     let helix_r = (0.4 * spec.tool.diameter_mm).min(max_half * 0.5);
 
+    let max_ramp_deg = 3.0_f64;
+    let mut prev_z = spec.z_top;
     let mut moves = Vec::new();
     for z in z_levels {
         moves.push(Move::Rapid { to: Vec3::new(cx + helix_r, cy, spec.safe_z) });
         if helix_r > COORD_EPS {
-            moves.push(Move::ArcCcw {
-                to: Vec3::new(cx + helix_r, cy, z),
-                center_offset_xy: [-helix_r, 0.0],
-                feed_mm_min: spec.params.plunge_feed_mm_min,
-            });
+            let circ = core::f64::consts::TAU * helix_r;
+            let max_dz_per_turn = (circ * max_ramp_deg.to_radians().tan()).max(0.25);
+            let dz_total = (prev_z - z).max(0.0);
+            let turns_raw = (dz_total / max_dz_per_turn).ceil().clamp(1.0, 20.0);
+            let mut cur_z = prev_z;
+            let mut remaining = turns_raw;
+            while remaining > 0.5 {
+                let step = (cur_z - z) / remaining;
+                cur_z -= step;
+                moves.push(Move::ArcCcw {
+                    to: Vec3::new(cx + helix_r, cy, cur_z),
+                    center_offset_xy: [-helix_r, 0.0],
+                    feed_mm_min: spec.params.plunge_feed_mm_min,
+                });
+                remaining -= 1.0;
+            }
         } else {
             moves.push(Move::Linear {
                 to: Vec3::new(cx, cy, z),
                 feed_mm_min: spec.params.plunge_feed_mm_min,
             });
         }
+        prev_z = z;
 
         let mut ring_inset = max_half;
         let mut ring_count = 0usize;

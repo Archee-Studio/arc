@@ -9,6 +9,7 @@ mod system;
 
 use arc_kernel::solid::{Body, V3};
 
+use crate::calculix::brittle::assess_brittle_stress;
 use crate::calculix::c3d10_elem::LameParams;
 use crate::calculix::von_mises_stress;
 use crate::error::SimError;
@@ -50,6 +51,9 @@ pub struct Answer {
     pub elements: usize,
     pub nodes: usize,
     pub poorest: f64,
+    pub von_mises_mpa: Option<f64>,
+    pub brittle_fi: Option<f64>,
+    pub brittle_sf: Option<f64>,
     points: Vec<(V3, f64, V3)>,
 }
 
@@ -87,6 +91,23 @@ fn turning(weights: &[f64], nodes: &[V3], way: V3, middle: V3) -> Vec<V3> {
 
 impl Case {
     pub fn solve(&self, scale: f64) -> Result<Answer, SimError> {
+        self.solve_inner(scale, None)
+    }
+
+    pub fn solve_brittle(
+        &self,
+        scale: f64,
+        s_ut_mpa: f64,
+        s_uc_mpa: f64,
+    ) -> Result<Answer, SimError> {
+        self.solve_inner(scale, Some((s_ut_mpa, s_uc_mpa)))
+    }
+
+    fn solve_inner(
+        &self,
+        scale: f64,
+        brittle: Option<(f64, f64)>,
+    ) -> Result<Answer, SimError> {
         let near = self.body.bounds().map_or(0.0, |area| area.size().size()) * 1e-6;
         let mesh = mesh(&self.body, scale)
             .ok_or_else(|| wrong("the solid has no metal to divide".to_owned()))?;
@@ -172,19 +193,42 @@ impl Case {
             elements: mesh.tets.len(),
             nodes: count,
             poorest: mesh.poorest,
+            von_mises_mpa: Some(0.0),
+            brittle_fi: brittle.map(|_| 0.0),
+            brittle_sf: brittle.map(|_| f64::INFINITY),
             points: Vec::with_capacity(count),
         };
+        let mut max_vm = 0.0_f64;
+        let mut max_fi = 0.0_f64;
         let stresses = stresses(&mesh, elastic, &moved)?;
         for ((p, stress), moved) in mesh.nodes.iter().zip(stresses).zip(moved) {
             let [x, y, z, xy, yz, xz] = stress;
-            let stress = von_mises_stress(x, y, z, xy, yz, xz);
-            if stress > answer.stress_mpa {
-                (answer.stress_mpa, answer.stress_at) = (stress, *p);
+            let vm = von_mises_stress(x, y, z, xy, yz, xz);
+            if vm > max_vm {
+                max_vm = vm;
+            }
+            let reported = match brittle {
+                Some((s_ut, s_uc)) => {
+                    let assess = assess_brittle_stress([x, y, z, xy, yz, xz], s_ut, s_uc)?;
+                    if assess.failure_index > max_fi {
+                        max_fi = assess.failure_index;
+                    }
+                    assess.failure_index * s_ut
+                }
+                None => vm,
+            };
+            if reported > answer.stress_mpa {
+                (answer.stress_mpa, answer.stress_at) = (reported, *p);
             }
             if moved.size() > answer.moved_mm {
                 (answer.moved_mm, answer.moved_at) = (moved.size(), *p);
             }
-            answer.points.push((*p, stress, moved));
+            answer.points.push((*p, reported, moved));
+        }
+        answer.von_mises_mpa = Some(max_vm);
+        if brittle.is_some() {
+            answer.brittle_fi = Some(max_fi);
+            answer.brittle_sf = Some(if max_fi > 0.0 { 1.0 / max_fi } else { f64::INFINITY });
         }
         Ok(answer)
     }

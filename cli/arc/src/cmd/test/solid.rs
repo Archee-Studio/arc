@@ -3,6 +3,7 @@ use std::fmt::Write as _;
 use arc_kernel::geom::seat_solver::SeatSolution;
 use arc_kernel::solid::V3;
 use arc_machine::{Clashes, MachineError, Motion, Node, Solids};
+use arc_sim::kinematics::LoopReport;
 use arc_sim::solid::{Found, Strength, strengths};
 use arc_kernel::mesh::{AssemblyOrderReport, ExtractionStep};
 use arc_compiler::check::stands_alone;
@@ -14,6 +15,9 @@ use crate::error::{DriveError, EXIT_FAIL, EXIT_OK};
 use crate::files::read_utf8;
 use crate::render::{CliOutput, OutputFormat, json_escape};
 use crate::scene::focus_2d::solve_seats_for_source;
+
+#[path = "kinematics.rs"]
+mod kinematics;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SolidOpts {
@@ -35,6 +39,7 @@ struct Loaded {
     wrong: bool,
     strength: Vec<Strength>,
     motion: Option<Motion>,
+    kinematics: Option<LoopReport>,
 }
 
 fn load_bodies(fs: &dyn Fs, file: &str, source: &str, fea: bool) -> Result<Loaded, DriveError> {
@@ -50,6 +55,7 @@ fn load_bodies(fs: &dyn Fs, file: &str, source: &str, fea: bool) -> Result<Loade
         Err(other) => return Err(other),
     };
     let strength = if fea { strengths(&machine) } else { Vec::new() };
+    let kin = kinematics::analyze(&machine);
     Ok(Loaded {
         solids: machine.design.solids(&machine.bodies)?,
         root: Some(machine.design.root),
@@ -57,6 +63,7 @@ fn load_bodies(fs: &dyn Fs, file: &str, source: &str, fea: bool) -> Result<Loade
         wrong: false,
         strength,
         motion: Some(machine.motion),
+        kinematics: kin,
     })
 }
 
@@ -105,7 +112,7 @@ pub(crate) fn check_geometry(
         });
     }
 
-    let Loaded { solids, root, missing, wrong, strength, motion } = load_bodies(fs, file, &source, opts.fea)?;
+    let Loaded { solids, root, missing, wrong, strength, motion, kinematics } = load_bodies(fs, file, &source, opts.fea)?;
     let mut clash: Option<Clashes> = None;
     let mut order: Option<AssemblyOrderReport> = None;
     let mut failed = wrong;
@@ -128,7 +135,7 @@ pub(crate) fn check_geometry(
     let judged: Vec<Tally> = strength.unwrap_or_default().iter().map(judge).collect();
     failed |= judged.iter().any(|tally| matches!(tally, Tally::Failed(_)));
 
-    if motion.as_ref().is_some_and(|m| !m.faults.is_empty()) {
+    if motion.as_ref().is_some_and(|m| !m.faults.is_empty()) || kinematics::failed(kinematics.as_ref()) {
         failed = true;
     }
 
@@ -148,6 +155,7 @@ pub(crate) fn check_geometry(
         root: root.as_ref(),
         order: order.as_ref(),
         motion: motion.as_ref(),
+        kinematics: kinematics.as_ref(),
         strength,
         seats: seat_solution.as_ref(),
         fea: opts.fea,
@@ -159,7 +167,7 @@ pub(crate) fn check_geometry(
     checks.extend([
         ("clash", view.clash.map_or_else(no_bodies, |r| tally(r.met.is_empty() && r.twins.is_empty()))),
         ("assembly order", view.order.map_or_else(no_bodies, |o| tally(o.blocked.is_empty()))),
-        ("motion", judge_motion(view.motion, &no_bodies)),
+        ("motion", kinematics::judge(view.motion, view.kinematics, NO_MOTION, &no_bodies)),
     ]);
     match strength {
         Err(why) if opts.fea => checks.push(("strength", Tally::NotRun(why.to_owned()))),
@@ -178,16 +186,6 @@ pub(crate) fn check_geometry(
         output: CliOutput::fail(if failed { EXIT_FAIL } else { EXIT_OK }, text, String::new()),
         checks,
     })
-}
-
-fn judge_motion(motion: Option<&Motion>, no_bodies: &dyn Fn() -> Tally) -> Tally {
-    match motion {
-        None => no_bodies(),
-        Some(m) if !m.faults.is_empty() => Tally::Failed(m.faults.join("; ")),
-        Some(m) if m.pairs.is_empty() => Tally::NotRun(NO_MOTION.to_owned()),
-        Some(m) if m.swept_checks > 0 => Tally::Passed,
-        Some(_) => Tally::NotRun("no swept gear checks ran".to_owned()),
-    }
 }
 
 fn max_eq(m: &Motion) -> (f64, f64) {
@@ -273,6 +271,7 @@ struct SolidReport<'a> {
     root: Option<&'a Node>,
     order: Option<&'a AssemblyOrderReport>,
     motion: Option<&'a Motion>,
+    kinematics: Option<&'a LoopReport>,
     strength: Result<&'a [Strength], &'a str>,
     seats: Option<&'a SeatSolution>,
     fea: bool,
@@ -339,7 +338,10 @@ fn render_human(v: &SolidReport<'_>) -> String {
 
     match v.motion {
         None => { let _w = writeln!(&mut out, "  motion: not run ({})", v.missing); }
-        Some(m) if m.faults.is_empty() && m.pairs.is_empty() => { let _w = writeln!(&mut out, "  motion: not run ({NO_MOTION})"); }
+        Some(m) if m.faults.is_empty() && m.pairs.is_empty() => match v.kinematics {
+            Some(r) if !r.mechanisms.is_empty() => kinematics::render_human(r, &mut out),
+            _ => { let _w = writeln!(&mut out, "  motion: not run ({NO_MOTION})"); }
+        },
         Some(m) if m.faults.is_empty() && m.swept_checks == 0 => { let _w = writeln!(&mut out, "  motion: not run (no swept gear checks ran)"); }
         Some(m) => {
             let (fe, me) = max_eq(m);
@@ -486,6 +488,11 @@ fn render_json(v: &SolidReport<'_>) -> String {
         },
     );
     let motion_json = v.motion.map_or_else(|| "null".to_owned(), |m| {
+        if m.faults.is_empty() && m.pairs.is_empty()
+            && let Some(r) = v.kinematics.filter(|r| !r.mechanisms.is_empty())
+        {
+            return kinematics::render_json(r, &json_escape, &json_f64);
+        }
         let (fe, me) = max_eq(m);
         let faults = m.faults.iter().map(|f| json_escape(f)).collect::<Vec<_>>().join(",");
         format!("{{\"pairs\":{},\"shafts\":{},\"swept_checks\":{},\"max_force_error\":{},\"max_moment_error\":{},\"faults\":[{faults}]}}", m.pairs.len(), m.turning.len(), m.swept_checks, json_f64(fe), json_f64(me))

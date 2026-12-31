@@ -1,3 +1,5 @@
+mod extrude;
+
 use std::f64::consts::TAU;
 
 use arc_kernel::solid::{Body, Shape};
@@ -29,6 +31,7 @@ struct Mask {
     axis: Option<P2>,
     box2: Box2,
     front: bool,
+    solid: bool,
 }
 
 impl Mask {
@@ -83,6 +86,17 @@ impl Clip {
         (main_plane, local): (Option<Plane>, &[(Plane, Piece)]),
         camera: &Camera,
     ) -> Self {
+        Self::build_styled(bodies, keep, cut, (main_plane, local), camera, false)
+    }
+
+    pub(crate) fn build_styled(
+        bodies: &[Body],
+        keep: &[bool],
+        cut: &[(usize, Vec<Loop>)],
+        (main_plane, local): (Option<Plane>, &[(Plane, Piece)]),
+        camera: &Camera,
+        with_extrude: bool,
+    ) -> Self {
         if cut.is_empty() {
             return Self::empty();
         }
@@ -123,6 +137,7 @@ impl Clip {
                         axis: None,
                         box2,
                         front: true,
+                        solid: false,
                     });
                 }
                 masks.push(Mask {
@@ -131,6 +146,7 @@ impl Clip {
                     axis: None,
                     box2,
                     front: false,
+                    solid: false,
                 });
             }
         }
@@ -139,7 +155,7 @@ impl Clip {
                 continue;
             }
             for leaf in body.leaves.iter().filter(|l| !l.cut && !l.fill) {
-                if let Some(mask) = whole_mask(leaf, camera) {
+                if let Some(mask) = whole_mask(leaf, camera, with_extrude) {
                     masks.push(mask);
                 }
             }
@@ -166,7 +182,7 @@ impl Clip {
             .filter(|m| {
                 m.hides(depth)
                     && m.box2.meets(query)
-                    && (!through || m.front || m.axis.is_some())
+                    && (!through || m.front || m.axis.is_some() || m.solid)
                     && m.axis.is_none_or(|ax| ax.dot(dir).abs() < PARALLEL_AXIS)
             })
             .collect();
@@ -446,7 +462,17 @@ fn cut_depth(
     main_plane.map(|plane| camera.toward.dot(plane.at))
 }
 
-fn whole_mask(leaf: &arc_kernel::solid::Leaf, camera: &Camera) -> Option<Mask> {
+fn whole_mask(leaf: &arc_kernel::solid::Leaf, camera: &Camera, with_extrude: bool) -> Option<Mask> {
+    if with_extrude && let Some(ext) = extrude::build(leaf, camera) {
+        return Some(Mask {
+            depth: ext.depth,
+            polys: ext.polys,
+            axis: None,
+            box2: ext.box2,
+            front: false,
+            solid: true,
+        });
+    }
     let Shape::Turn { outline, sweep } = &leaf.shape else {
         return None;
     };
@@ -479,6 +505,7 @@ fn whole_mask(leaf: &arc_kernel::solid::Leaf, camera: &Camera) -> Option<Mask> {
         axis: axis_2d,
         box2,
         front: false,
+        solid: false,
     })
 }
 

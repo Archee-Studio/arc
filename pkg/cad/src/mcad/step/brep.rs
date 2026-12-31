@@ -5,6 +5,7 @@ use arc_kernel::solid::V3;
 
 use crate::mcad::error::StepError;
 use crate::mcad::step::heal::heal_brep;
+use crate::mcad::step::seam::{collapsible_dots, max_vertex_surface_error, outer_bound_index};
 use crate::mcad::step::instance::{
     BrepTopoKey, RigidFrame, canonical_frame, format_coords_list, format_triangulated_face,
     match_rigid, pt_key, real, real_angle, topo_key,
@@ -56,11 +57,6 @@ macro_rules! sign {
 const TINY: f64 = 1e-12;
 const DOT: f64 = 1e-9;
 
-fn dot(edge: &Edge) -> bool {
-    let first = edge.points.first().copied().unwrap_or_default();
-    edge.points.iter().all(|point| (*point - first).size() < DOT)
-}
-
 fn dedup_points(points: &[V3]) -> Vec<V3> {
     let mut clean: Vec<V3> = Vec::with_capacity(points.len());
     for &p in points {
@@ -99,24 +95,16 @@ fn grips(points: &[V3]) -> (Vec<V3>, Vec<f64>) {
         Some(mixed * (1.0 / (a + b)))
     };
     let mut out = vec![at(0)];
-    let mut knots = vec![0.0];
-    let mut reach = 0.0;
-    for index in 1..count {
-        let (a, b) = (at(index - 1), at(index));
-        let size = (b - a).size();
-        if !size.is_finite() || size < TINY {
-            continue;
-        }
-        let chord = (b - a) * (1.0 / size);
-        let (from, to) = (slope(index - 1), slope(index));
-        let mirror =
-            |other: Option<V3>| other.map_or(chord, |way| chord * (2.0 * chord.dot(way)) - way);
-        let start = from.unwrap_or_else(|| mirror(to));
-        let end = to.unwrap_or_else(|| mirror(from));
-        out.push(a + start * (size / 3.0));
-        out.push(b - end * (size / 3.0));
-        out.push(b);
-        reach += size;
+    let (mut knots, mut reach) = (vec![0.0], 0.0);
+    for i in 1..count {
+        let (a, b) = (at(i - 1), at(i));
+        let sz = (b - a).size();
+        if !sz.is_finite() || sz < TINY { continue; }
+        let ch = (b - a) * (1.0 / sz);
+        let (fr, to) = (slope(i - 1), slope(i));
+        let mr = |o: Option<V3>| o.map_or(ch, |w| ch * (2.0 * ch.dot(w)) - w);
+        out.extend([a + fr.unwrap_or_else(|| mr(to)) * (sz / 3.0), b - to.unwrap_or_else(|| mr(fr)) * (sz / 3.0), b]);
+        reach += sz;
         knots.push(reach);
     }
     (out, knots)
@@ -254,52 +242,50 @@ impl Book {
         Ok(self.add(&format!("EDGE_CURVE('',#{a},#{b},#{curve},.T.)")))
     }
 
-    fn face(&mut self, part: &str, face: &Face, edges: &[Option<usize>]) -> Result<usize, StepError> {
+    fn face(&mut self, part: &str, f: &Face, es: &[Option<usize>], re: &[Edge], rc: &[V3]) -> Result<usize, StepError> {
+        let outer = outer_bound_index(f, re, rc);
         let mut bounds = Vec::new();
-        for ring in &face.loops {
+        for (li, ring) in f.loops.iter().enumerate() {
             let mut sides = Vec::with_capacity(ring.len());
-            for (edge_index, along) in ring {
-                let edge = edges.get(*edge_index).ok_or_else(|| StepError::MissingEdge {
-                    part: part.to_owned(),
-                    index: *edge_index,
-                })?;
-                let Some(edge) = edge else { continue };
-                sides.push(self.add(&format!("ORIENTED_EDGE('',*,*,#{edge},{})", sign!(*along))));
+            for (ei, along) in ring {
+                let Some(e) = es.get(*ei).ok_or_else(|| StepError::MissingEdge { part: part.to_owned(), index: *ei })? else { continue };
+                sides.push(self.add(&format!("ORIENTED_EDGE('',*,*,#{e},{})", sign!(*along))));
             }
-            if sides.is_empty() && !ring.is_empty() {
-                continue;
-            }
-            let ring = self.add(&format!("EDGE_LOOP('',{})", list(&sides)));
-            bounds.push(self.add(&format!("FACE_BOUND('',#{ring},.T.)")));
+            if sides.is_empty() && !ring.is_empty() { continue; }
+            let lp = self.add(&format!("EDGE_LOOP('',{})", list(&sides)));
+            let k = if outer == Some(li) { "FACE_OUTER_BOUND" } else { "FACE_BOUND" };
+            bounds.push(self.add(&format!("{k}('',#{lp},.T.)")));
         }
         if bounds.is_empty() {
-            let at = match face.surface {
+            let at = match f.surface {
                 Surface::Torus { at, axis, major, minor } => at + axis.normal() * (major + minor),
                 Surface::Sphere { at, radius } => at + V3::Z * radius,
                 Surface::Plane { at, .. } | Surface::Cylinder { at, .. } | Surface::Cone { at, .. } => at,
             };
-            let corner = self.vertex(at);
-            let ring = self.add(&format!("VERTEX_LOOP('',#{corner})"));
-            bounds.push(self.add(&format!("FACE_BOUND('',#{ring},.T.)")));
+            let v = self.vertex(at);
+            let lp = self.add(&format!("VERTEX_LOOP('',#{v})"));
+            bounds.push(self.add(&format!("FACE_OUTER_BOUND('',#{lp},.T.)")));
         }
-        let surface = self.surface(&face.surface);
-        Ok(self.add(&format!("ADVANCED_FACE('',{},#{surface},{})", list(&bounds), sign!(face.outward))))
+        let s = self.surface(&f.surface);
+        Ok(self.add(&format!("ADVANCED_FACE('',{},#{s},{})", list(&bounds), sign!(f.outward))))
     }
 
-    fn solids(&mut self, name: &str, brep: &Brep) -> Result<Vec<usize>, StepError> {
-        let healed = heal_brep(brep);
-        let brep = &healed;
+    fn solids(&mut self, name: &str, healed: &Brep) -> Result<Vec<usize>, StepError> {
+        let brep = healed;
+        let can_drop = collapsible_dots(brep, DOT);
         let mut corners: Vec<usize> = brep.corners.iter().map(|p| self.vertex(*p)).collect();
         let mut edges = Vec::with_capacity(brep.edges.len());
-        for edge in brep.edges.iter().filter(|edge| dot(edge)) {
-            if let (Some(&kept), Some(&gone)) = (corners.get(edge.ends.0), corners.get(edge.ends.1)) {
-                for corner in corners.iter_mut().filter(|corner| **corner == gone) {
+        for (idx, edge) in brep.edges.iter().enumerate() {
+            if can_drop.get(idx).copied().unwrap_or(false)
+                && let (Some(&kept), Some(&gone)) = (corners.get(edge.ends.0), corners.get(edge.ends.1))
+            {
+                for corner in corners.iter_mut().filter(|c| **c == gone) {
                     *corner = kept;
                 }
             }
         }
         for (index, edge) in brep.edges.iter().enumerate() {
-            if dot(edge) {
+            if can_drop.get(index).copied().unwrap_or(false) {
                 edges.push(None);
                 continue;
             }
@@ -314,7 +300,7 @@ impl Book {
         for shell in &brep.shells {
             let mut faces = Vec::with_capacity(shell.faces.len());
             for face in &shell.faces {
-                faces.push(self.face(name, face, &edges)?);
+                faces.push(self.face(name, face, &edges, &brep.edges, &brep.corners)?);
             }
             shells.push(self.add(&format!("CLOSED_SHELL('',{})", list(&faces))));
         }
@@ -383,8 +369,14 @@ pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, Step
     let len = book.add("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))");
     let ang = book.add("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))");
     let sol = book.add("(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())");
+    let healed_parts: Vec<Brep> = parts.iter().map(|(_, b)| heal_brep(b)).collect();
+    let max_err = healed_parts
+        .iter()
+        .fold(0.0_f64, |acc, b| acc.max(max_vertex_surface_error(b)));
+    let unc = (2.0 * max_err).max(1e-5);
     let near = book.add(&format!(
-        "UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-05),#{len},'distance_accuracy_value','')"
+        "UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE({}),#{len},'distance_accuracy_value','')",
+        real(unc)
     ));
     let space = book.add(&format!(
         "(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{near}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#{len},#{ang},#{sol}))REPRESENTATION_CONTEXT('',''))"
@@ -421,7 +413,8 @@ pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, Step
             ))
         } else {
             let mut items = vec![origin];
-            items.extend(book.solids(path, brep)?);
+            let hb = healed_parts.get(idx).unwrap_or(brep);
+            items.extend(book.solids(path, hb)?);
             book.add(&format!(
                 "ADVANCED_BREP_SHAPE_REPRESENTATION('{}',{},#{space})",
                 words(path),

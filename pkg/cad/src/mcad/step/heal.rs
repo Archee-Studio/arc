@@ -3,6 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use arc_kernel::mesh::{Brep, Edge, Face, Line, Shell};
 use arc_kernel::solid::V3;
 
+use crate::mcad::step::seam::{
+    insert_periodic_seams, orient_standalone_shells, untangle_coplanar_planes,
+};
+
 const STRAIGHT_RADIUS_LIMIT: f64 = 1e5;
 const STRAIGHT_SAG_LIMIT: f64 = 5e-4;
 const STRAIGHT_RATIO_LIMIT: f64 = 1e-3;
@@ -180,6 +184,140 @@ fn dedup_shell_circle_loops(shell: &Shell, edges: &[Edge]) -> Shell {
     }
 }
 
+fn resolve_edge(remap: &BTreeMap<usize, (usize, bool)>, mut ei: usize) -> (usize, bool) {
+    let mut flip = false;
+    let mut seen: BTreeSet<usize> = BTreeSet::new();
+    while let Some(&(next, f)) = remap.get(&ei) {
+        if !seen.insert(ei) {
+            break;
+        }
+        ei = next;
+        flip ^= f;
+    }
+    (ei, flip)
+}
+
+fn same_pt(corners: &[V3], a: usize, b: usize) -> bool {
+    if a == b {
+        return true;
+    }
+    let (Some(&pa), Some(&pb)) = (corners.get(a), corners.get(b)) else {
+        return false;
+    };
+    (pa - pb).size() <= 1e-6
+}
+
+fn collapse_line_digons(shell: &Shell, edges: &[Edge], corners: &[V3]) -> Shell {
+    let mut dropped: BTreeSet<usize> = BTreeSet::new();
+    let mut remap: BTreeMap<usize, (usize, bool)> = BTreeMap::new();
+    for (fi, face) in shell.faces.iter().enumerate() {
+        if face.loops.len() != 1 {
+            continue;
+        }
+        let Some(ring) = face.loops.first() else {
+            continue;
+        };
+        if ring.len() != 2 {
+            continue;
+        }
+        let (Some(&(ei0, _)), Some(&(ei1, _))) = (ring.first(), ring.get(1)) else {
+            continue;
+        };
+        if ei0 == ei1 {
+            continue;
+        }
+        let (Some(e0), Some(e1)) = (edges.get(ei0), edges.get(ei1)) else {
+            continue;
+        };
+        if !matches!(e0.line, Line::Straight) || !matches!(e1.line, Line::Straight) {
+            continue;
+        }
+        let same_dir = same_pt(corners, e0.ends.0, e1.ends.0) && same_pt(corners, e0.ends.1, e1.ends.1);
+        let opp_dir = same_pt(corners, e0.ends.0, e1.ends.1) && same_pt(corners, e0.ends.1, e1.ends.0);
+        if !same_dir && !opp_dir {
+            continue;
+        }
+        let _ = dropped.insert(fi);
+        let (r0, f0) = resolve_edge(&remap, ei0);
+        let (r1, f1) = resolve_edge(&remap, ei1);
+        if r0 != r1 {
+            let _ = remap.insert(r1, (r0, f0 ^ f1 ^ opp_dir));
+        }
+    }
+    if dropped.is_empty() {
+        return shell.clone();
+    }
+    let mut faces = Vec::with_capacity(shell.faces.len().saturating_sub(dropped.len()));
+    for (fi, face) in shell.faces.iter().enumerate() {
+        if dropped.contains(&fi) {
+            continue;
+        }
+        let loops = face
+            .loops
+            .iter()
+            .map(|ring| {
+                ring.iter()
+                    .map(|&(ei, sense)| {
+                        let (ne, flip) = resolve_edge(&remap, ei);
+                        (ne, sense ^ flip)
+                    })
+                    .collect()
+            })
+            .collect();
+        faces.push(Face {
+            surface: face.surface,
+            outward: face.outward,
+            loops,
+        });
+    }
+    Shell {
+        faces,
+        low: shell.low,
+        high: shell.high,
+        volume: shell.volume,
+    }
+}
+
+fn strip_dot_edges(shell: &Shell, edges: &[Edge], corners: &[V3]) -> Shell {
+    let is_dot: Vec<bool> = edges
+        .iter()
+        .map(|edge| {
+            let first = edge.points.first().copied().unwrap_or_default();
+            edge.points.iter().all(|p| (*p - first).size() < 1e-9)
+        })
+        .collect();
+    let _ = corners;
+    let faces = shell
+        .faces
+        .iter()
+        .map(|face| {
+            let loops = face
+                .loops
+                .iter()
+                .map(|ring| {
+                    let kept: Vec<(usize, bool)> = ring
+                        .iter()
+                        .copied()
+                        .filter(|&(ei, _)| !is_dot.get(ei).copied().unwrap_or(false))
+                        .collect();
+                    if kept.is_empty() && !ring.is_empty() { ring.clone() } else { kept }
+                })
+                .collect();
+            Face {
+                surface: face.surface,
+                outward: face.outward,
+                loops,
+            }
+        })
+        .collect();
+    Shell {
+        faces,
+        low: shell.low,
+        high: shell.high,
+        volume: shell.volume,
+    }
+}
+
 pub(crate) fn heal_brep(brep: &Brep) -> Brep {
     let mut edges = brep.edges.clone();
     for edge in &mut edges {
@@ -189,16 +327,25 @@ pub(crate) fn heal_brep(brep: &Brep) -> Brep {
             edge.line = Line::Straight;
         }
     }
-    let shells = brep
+    let mut shells: Vec<Shell> = brep
         .shells
         .iter()
-        .map(|shell| dedup_shell_circle_loops(shell, &edges))
+        .map(|shell| {
+            let nodot = strip_dot_edges(shell, &edges, &brep.corners);
+            let dedig = collapse_line_digons(&nodot, &edges, &brep.corners);
+            let mut clean = dedup_shell_circle_loops(&dedig, &edges);
+            untangle_coplanar_planes(&mut clean, &edges);
+            clean
+        })
         .collect();
-    Brep {
+    orient_standalone_shells(&mut shells);
+    let mut out = Brep {
         corners: brep.corners.clone(),
         edges,
         shells,
-    }
+    };
+    insert_periodic_seams(&mut out);
+    out
 }
 
 #[cfg(test)]

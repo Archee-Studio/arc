@@ -9,10 +9,11 @@ use crate::cam::turn::tool::TurnTool;
 
 const TOOTHED: [&str; 5] = ["toothed", "bevel", "worm", "worm wheel", "teeth"];
 
-const BARS: [f64; 44] = [
+const BARS: [f64; 57] = [
     20.0, 22.0, 24.0, 25.0, 26.0, 27.0, 28.0, 30.0, 32.0, 35.0, 36.0, 38.0, 40.0, 42.0, 45.0, 48.0,
     50.0, 52.0, 55.0, 60.0, 63.0, 65.0, 70.0, 73.0, 75.0, 80.0, 85.0, 90.0, 95.0, 100.0, 105.0,
     110.0, 115.0, 120.0, 125.0, 130.0, 135.0, 140.0, 145.0, 150.0, 155.0, 160.0, 165.0, 170.0,
+    175.0, 180.0, 190.0, 200.0, 210.0, 220.0, 230.0, 240.0, 250.0, 260.0, 270.0, 280.0, 300.0,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -136,7 +137,7 @@ pub fn shaft_jobs<'a>(
     let bar = BARS.iter().find(|bar| **bar >= 2.0 * (top + options.skin_mm));
     let bar = bar.ok_or(CamError::InvalidStock {
         field: "bar",
-        reason: "no round bar of EN 10060 up to 170 mm is thick enough",
+        reason: "no round bar stock up to 300 mm is thick enough",
     })?;
     let metal = metal(&part)?;
     let sides = [("SIDE 1", low, false, end), ("SIDE 2", high, true, high - low - end)];

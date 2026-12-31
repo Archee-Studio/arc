@@ -109,6 +109,9 @@ fn direct(node: &Node, from: &str, cut: Option<&str>) -> Result<&'static str, Pa
         ("left", Some("axis")) => "section_left",
         ("right", Some("axis")) => "section_right",
         ("front", Some("half")) => "half",
+        ("left", Some("half")) => "half_left",
+        ("right", Some("half")) => "half_right",
+        ("top", Some("half")) => "half_top",
         (_, None) => {
             return Err(wrong(
                 node,

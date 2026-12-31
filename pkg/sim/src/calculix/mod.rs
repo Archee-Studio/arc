@@ -3,6 +3,7 @@ pub mod c3d10;
 pub(crate) mod c3d10_elem;
 pub(crate) mod cert;
 pub(crate) mod dat;
+pub(crate) mod deck;
 pub(crate) mod frd;
 pub(crate) mod solver;
 

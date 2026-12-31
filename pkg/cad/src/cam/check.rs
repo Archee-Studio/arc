@@ -134,7 +134,7 @@ pub fn check_toolpath(
                     let engage = (stock_top_z - to.z).max(0.0);
                     check_flute_depth(depth, tool.flute_length_mm, options.flute_margin_mm, &op.name, move_idx)?;
                     max_cut_depth_mm = max_cut_depth_mm.max(engage);
-                    if options.check_cut_gouge && to.z < part_top_z - options.clearance_mm {
+                    if options.check_cut_gouge {
                         check_cut_segment_gouge(&ctx, start, to, move_idx)?;
                     }
                     cut_moves_checked = cut_moves_checked.saturating_add(1);
@@ -150,15 +150,9 @@ pub fn check_toolpath(
                     let engage = (stock_top_z - to.z).max(0.0);
                     check_flute_depth(depth, tool.flute_length_mm, options.flute_margin_mm, &op.name, move_idx)?;
                     max_cut_depth_mm = max_cut_depth_mm.max(engage);
-                    if options.check_cut_gouge && to.z < part_top_z - options.clearance_mm {
-                        let hit = bvh.min_distance_to_point(part_mesh, to)?;
-                        if hit.distance + options.clearance_mm < ctx.tool_radius {
-                            return Err(CamError::CutGouge {
-                                operation: op.name.clone(),
-                                move_index: move_idx,
-                                distance_mm: hit.distance,
-                            });
-                        }
+                    if options.check_cut_gouge {
+                        let cw = matches!(mv, Move::ArcCw { .. });
+                        check_cut_arc_gouge(&ctx, start, to, center_offset_xy, cw, move_idx)?;
                     }
                     cut_moves_checked = cut_moves_checked.saturating_add(1);
                     cur = Some(to);
@@ -345,6 +339,84 @@ fn check_rapid_segment(
     Ok(min_dist)
 }
 
+fn check_point_gouge(ctx: &CheckCtx<'_>, p: Vec3, move_index: usize) -> Result<(), CamError> {
+    let bounds = ctx.part_mesh.aabb()?;
+    if p.z >= bounds.max.z - ctx.options.clearance_mm {
+        return Ok(());
+    }
+    let hit = ctx.bvh.min_distance_to_point(ctx.part_mesh, p)?;
+    if hit.distance + ctx.options.clearance_mm < ctx.tool_radius {
+        return Err(CamError::CutGouge {
+            operation: ctx.op_name.to_owned(),
+            move_index,
+            distance_mm: hit.distance,
+        });
+    }
+    Ok(())
+}
+
+fn check_cut_arc_gouge(
+    ctx: &CheckCtx<'_>,
+    start: Vec3,
+    end: Vec3,
+    center_offset_xy: [f64; 2],
+    cw: bool,
+    move_index: usize,
+) -> Result<(), CamError> {
+    let cx = start.x + center_offset_xy[0];
+    let cy = start.y + center_offset_xy[1];
+    let r = center_offset_xy[0].hypot(center_offset_xy[1]);
+    let a0 = (start.y - cy).atan2(start.x - cx);
+    let a1 = (end.y - cy).atan2(end.x - cx);
+    let mut sweep = if cw { a0 - a1 } else { a1 - a0 };
+    if sweep <= SEG_EPS {
+        sweep += core::f64::consts::TAU;
+    }
+    let sag = ctx.options.arc_tolerance_mm.max(1e-3);
+    let max_dtheta = if r > sag {
+        2.0 * (1.0 - sag / r).clamp(-1.0, 1.0).acos()
+    } else {
+        core::f64::consts::FRAC_PI_4
+    };
+    let step_angle = max_dtheta.max(core::f64::consts::PI / 64.0);
+    let raw_steps = (sweep / step_angle).ceil();
+    let step_count = if raw_steps.is_finite() {
+        let clamped = raw_steps.clamp(4.0, 64.0);
+        let mut s = 4_u32;
+        while s < 64 && f64::from(s) < clamped {
+            s = s.saturating_add(1);
+        }
+        s
+    } else {
+        8_u32
+    };
+    let sign = if cw { -1.0 } else { 1.0 };
+    let mut prev = start;
+    for k in 1..=step_count {
+        let frac = f64::from(k) / f64::from(step_count);
+        let theta = a0 + sign * sweep * frac;
+        let pt = Vec3::new(cx + r * theta.cos(), cy + r * theta.sin(), start.z + (end.z - start.z) * frac);
+        check_point_gouge(ctx, pt, move_index)?;
+        let seg = pt - prev;
+        let len = seg.norm();
+        if len > SEG_EPS {
+            let bounds = ctx.part_mesh.aabb()?;
+            if pt.z < bounds.max.z - ctx.options.clearance_mm
+                && prev.z < bounds.max.z - ctx.options.clearance_mm
+                && let Some(hit) = ctx.bvh.raycast(ctx.part_mesh, prev, seg.scale(1.0 / len), len)?
+            {
+                return Err(CamError::CutGouge {
+                    operation: ctx.op_name.to_owned(),
+                    move_index,
+                    distance_mm: hit.distance,
+                });
+            }
+        }
+        prev = pt;
+    }
+    Ok(())
+}
+
 fn check_cut_segment_gouge(
     ctx: &CheckCtx<'_>,
     start: Vec3,
@@ -353,15 +425,12 @@ fn check_cut_segment_gouge(
 ) -> Result<(), CamError> {
     let delta = end - start;
     let len = delta.norm();
-    let end_dist = ctx.bvh.min_distance_to_point(ctx.part_mesh, end)?.distance;
-    if end_dist + ctx.options.clearance_mm < ctx.tool_radius {
-        return Err(CamError::CutGouge {
-            operation: ctx.op_name.to_owned(),
-            move_index,
-            distance_mm: end_dist,
-        });
-    }
+    check_point_gouge(ctx, end, move_index)?;
     if len <= SEG_EPS {
+        return Ok(());
+    }
+    let bounds = ctx.part_mesh.aabb()?;
+    if end.z >= bounds.max.z - ctx.options.clearance_mm {
         return Ok(());
     }
     let dir = delta.scale(1.0 / len);

@@ -195,20 +195,32 @@ impl BrepArena {
                 theta_end: 2.0 * PI,
             },
         )?;
+        let e_outer_seam = self.insert_edge(
+            TopoLineage::root(op_ir_id, "tube.edge.outer_seam", "axial")?,
+            v_ob,
+            v_ot,
+            EdgeCurve::Line,
+        )?;
+        let e_inner_seam = self.insert_edge(
+            TopoLineage::root(op_ir_id, "tube.edge.inner_seam", "axial")?,
+            v_ib,
+            v_it,
+            EdgeCurve::Line,
+        )?;
 
         let f_outer = self.insert_face(
             solid_id,
             TopoLineage::root(op_ir_id, "tube.wall.outer", "outer")?,
             Surface::Cylinder { origin: base_origin, axis, radius: outer_radius, outward: true },
             FacePatch::Band { z_min: 0.0, z_max: height, theta_start: 0.0, theta_end: 2.0 * PI },
-            vec![e_ob, e_ot],
+            vec![e_ob, e_ot, e_outer_seam],
         )?;
         let f_inner = self.insert_face(
             solid_id,
             TopoLineage::root(op_ir_id, "tube.wall.inner", "bore")?,
             Surface::Cylinder { origin: base_origin, axis, radius: inner_radius, outward: false },
             FacePatch::Band { z_min: 0.0, z_max: height, theta_start: 0.0, theta_end: 2.0 * PI },
-            vec![e_ib, e_it],
+            vec![e_ib, e_it, e_inner_seam],
         )?;
         let f_bot = self.insert_face(
             solid_id,
@@ -313,6 +325,13 @@ impl BrepArena {
             side_edges.push(e_top);
             opt_top_edge = Some(e_top);
         }
+        let e_seam = self.insert_edge(
+            TopoLineage::root(op_ir_id, "frustum.edge.seam", "meridian")?,
+            v_bot,
+            v_top,
+            EdgeCurve::Line,
+        )?;
+        side_edges.push(e_seam);
 
         let f_side = self.insert_face(
             solid_id,

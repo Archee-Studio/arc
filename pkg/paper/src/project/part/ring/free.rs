@@ -71,6 +71,9 @@ fn try_field<'w>(
 }
 
 fn field_places(pick: &Pick<'_>, field: &Field<'_>) -> Vec<(P2, Side)> {
+    if field.form.stand == crate::project::part::ring::Stand::Circle {
+        return Vec::new();
+    }
     let size = pick.space();
     let step = (size.high.x - size.low.x).max(size.high.y - size.low.y) * 1.25;
     let mut out = Vec::new();

@@ -246,52 +246,15 @@ impl Mat {
     }
 }
 
-fn cholesky_solve(a: &Mat, b: &[f64]) -> Option<Vec<f64>> {
-    let n = a.r;
-    if a.c != n || b.len() != n { return None; }
-    let mut l = Mat::zeros(n, n);
-    for i in 0..n {
-        for j in 0..=i {
-            let s = (0..j).fold(a.get(i, j), |acc, k| acc - l.get(i, k) * l.get(j, k));
-            if i == j {
-                if !s.is_finite() || s <= 1e-30 { return None; }
-                l.set(i, j, s.sqrt());
-            } else {
-                l.set(i, j, s / l.get(j, j));
-            }
-        }
-    }
-    let mut y = vec![0.0; n];
-    for i in 0..n {
-        let v = (0..i).fold(at(b, i), |s, k| s - l.get(i, k) * at(&y, k)) / l.get(i, i);
-        if !v.is_finite() { return None; }
-        put(&mut y, i, v);
-    }
-    let mut x = vec![0.0; n];
-    for i in (0..n).rev() {
-        let v = ((i + 1)..n).fold(at(&y, i), |s, k| s - l.get(k, i) * at(&x, k)) / l.get(i, i);
-        if !v.is_finite() { return None; }
-        put(&mut x, i, v);
-    }
-    Some(x)
-}
-
-fn svd_left_basis(j: &Mat, rank_tol: f64) -> (Vec<f64>, usize, Vec<Vec<f64>>) {
-    let (m, k) = (j.r, j.r.min(j.c));
-    let mut w = if m >= j.c {
-        j.clone()
-    } else {
-        let mut p = Mat::zeros(j.c, j.c);
-        for r in 0..m {
-            for c in 0..j.c { p.set(r, c, j.get(r, c)); }
-        }
-        p
-    };
-    let (wm, wn) = (w.r, w.c);
+fn jacobi_svd(j: &Mat, rank_tol: f64) -> (Vec<f64>, usize, Vec<Vec<f64>>, Mat, Mat) {
+    let (m, n) = (j.r, j.c);
+    let mut w = j.clone();
+    let mut v = Mat::zeros(n, n);
+    for i in 0..n { v.set(i, i, 1.0); }
     for _ in 0..80 {
         let mut max_rel = 0.0_f64;
-        for p in 0..wn {
-            for q in (p + 1)..wn {
+        for p in 0..n {
+            for q in (p + 1)..n {
                 let (a, b, g) = (w.dot_cols(p, p, 0), w.dot_cols(q, q, 0), w.dot_cols(p, q, 0));
                 let sc = (a * b).sqrt();
                 if sc <= 1e-30 { continue; }
@@ -302,16 +265,22 @@ fn svd_left_basis(j: &Mat, rank_tol: f64) -> (Vec<f64>, usize, Vec<Vec<f64>>) {
                 let t = z.signum() / (z.abs() + z.hypot(1.0));
                 let c = 1.0 / t.hypot(1.0);
                 let s = c * t;
-                for r in 0..wm {
+                for r in 0..m {
                     let (wp, wq) = (w.get(r, p), w.get(r, q));
                     w.set(r, p, c.mul_add(wp, -s * wq));
                     w.set(r, q, s.mul_add(wp, c * wq));
+                }
+                for r in 0..n {
+                    let (vp, vq) = (v.get(r, p), v.get(r, q));
+                    v.set(r, p, c.mul_add(vp, -s * vq));
+                    v.set(r, q, s.mul_add(vp, c * vq));
                 }
             }
         }
         if max_rel <= 1e-14 { break; }
     }
-    let mut pairs: Vec<(f64, usize)> = (0..wn).map(|c| (w.dot_cols(c, c, 0).sqrt(), c)).collect();
+    let k = m.min(n);
+    let mut pairs: Vec<(f64, usize)> = (0..n).map(|c| (w.dot_cols(c, c, 0).sqrt(), c)).collect();
     pairs.sort_by(|a, b| b.0.total_cmp(&a.0));
     let sigmas: Vec<f64> = pairs.iter().take(k).map(|p| p.0).collect();
     let smax = at(&sigmas, 0);
@@ -322,7 +291,7 @@ fn svd_left_basis(j: &Mat, rank_tol: f64) -> (Vec<f64>, usize, Vec<Vec<f64>>) {
         .take(rank)
         .map(|(sig, col)| (0..m).map(|r| if sig > 1e-30 { w.get(r, col) / sig } else { 0.0 }).collect())
         .collect();
-    (sigmas, rank, u)
+    (sigmas, rank, u, w, v)
 }
 
 fn qr_unpivoted(a_in: &Mat, target_rank: usize) -> Vec<usize> {
@@ -416,19 +385,10 @@ fn eval_jac(cs: &[Constraint], vars: &[Variable], x: &[f64], rc: &[f64], fd: f64
     Ok(j)
 }
 
-fn normal_eq(j: &Mat, r: &[f64]) -> (Mat, Vec<f64>) {
-    let n = j.c;
-    let mut h = Mat::zeros(n, n);
-    let mut g = vec![0.0; n];
-    for c1 in 0..n {
-        put(&mut g, c1, (0..j.r).fold(0.0_f64, |a, row| j.get(row, c1).mul_add(at(r, row), a)));
-        for c2 in c1..n {
-            let v = j.dot_cols(c1, c2, 0);
-            h.set(c1, c2, v);
-            h.set(c2, c1, v);
-        }
-    }
-    (h, g)
+fn jt_grad(j: &Mat, r: &[f64]) -> Vec<f64> {
+    (0..j.c)
+        .map(|c| (0..j.r).fold(0.0_f64, |a, row| j.get(row, c).mul_add(at(r, row), a)))
+        .collect()
 }
 
 fn active_bounds(x: &[f64], vars: &[Variable], g: &[f64]) -> Vec<usize> {
@@ -441,36 +401,60 @@ fn active_bounds(x: &[f64], vars: &[Variable], g: &[f64]) -> Vec<usize> {
     }).collect()
 }
 
-fn damped_step(h: &Mat, g: &[f64], act: &[usize], lam: f64) -> Option<Vec<f64>> {
-    let free: Vec<usize> = (0..h.r).filter(|i| !act.contains(i)).collect();
+fn svd_damped_step(w: &Mat, v: &Mat, r: &[f64], free: &[usize], lam: f64) -> Option<Vec<f64>> {
     if free.is_empty() { return None; }
-    let mut a = Mat::zeros(free.len(), free.len());
-    let rhs: Vec<f64> = free.iter().map(|&fi| -at(g, fi)).collect();
-    for (ri, &fi) in free.iter().enumerate() {
-        for (ci, &fj) in free.iter().enumerate() {
-            let v = h.get(fi, fj);
-            a.set(ri, ci, if ri == ci { v + lam * v.max(0.0) + lam } else { v });
+    let n = free.len();
+    let mut df = vec![0.0; n];
+    for c in 0..w.c {
+        let sig2 = w.dot_cols(c, c, 0);
+        if sig2 <= 1e-30 { continue; }
+        let denom = sig2 + lam;
+        let wr = (0..w.r).fold(0.0_f64, |a, row| w.get(row, c).mul_add(at(r, row), a));
+        let coeff = -wr / denom;
+        if !coeff.is_finite() { return None; }
+        for ri in 0..n {
+            let prev = at(&df, ri);
+            put(&mut df, ri, coeff.mul_add(v.get(ri, c), prev));
         }
     }
-    let df = cholesky_solve(&a, &rhs)?;
-    let mut dx = vec![0.0; h.r];
-    for (&fi, v) in free.iter().zip(df) { put(&mut dx, fi, v); }
+    let mut dx = vec![0.0; free.iter().copied().max().unwrap_or(0) + 1];
+    for (&fi, val) in free.iter().zip(df) {
+        if !val.is_finite() { return None; }
+        put(&mut dx, fi, val);
+    }
     Some(dx)
 }
 
-fn isolate_conflicts(r: &[f64], j: &Mat, act: &[usize], tol: f64, rank_tol: f64) -> Vec<usize> {
-    let mut jf = j.clone();
-    for &c in act {
-        for row in 0..jf.r { jf.set(row, c, 0.0); }
+fn sub_jac(j: &Mat, act: &[usize]) -> (Mat, Vec<usize>) {
+    let free: Vec<usize> = (0..j.c).filter(|i| !act.contains(i)).collect();
+    let mut jf = Mat::zeros(j.r, free.len());
+    for (ci, &fc) in free.iter().enumerate() {
+        for r in 0..j.r { jf.set(r, ci, j.get(r, fc)); }
     }
+    (jf, free)
+}
+
+fn isolate_conflicts(r: &[f64], j: &Mat, act: &[usize], tol: f64, rank_tol: f64) -> Vec<usize> {
+    let (jf, _) = sub_jac(j, act);
     let mut rp = r.to_vec();
-    for u in svd_left_basis(&jf, rank_tol).2 {
-        let dot = u.iter().zip(r).fold(0.0_f64, |a, (&ui, &ri)| ui.mul_add(ri, a));
-        for (s, &ui) in rp.iter_mut().zip(&u) { *s -= dot * ui; }
+    if jf.c > 0 {
+        for u in jacobi_svd(&jf, rank_tol).2 {
+            let dot = u.iter().zip(r).fold(0.0_f64, |a, (&ui, &ri)| ui.mul_add(ri, a));
+            for (s, &ui) in rp.iter_mut().zip(&u) { *s -= dot * ui; }
+        }
     }
     let pi = vinf(&rp);
     let (m, thr) = if pi > tol { (rp, (tol * 0.5).max(pi * 1e-9)) } else { (r.to_vec(), tol) };
     m.iter().enumerate().filter_map(|(i, &v)| (v.abs() > thr).then_some(i)).collect()
+}
+
+pub fn solve_lm_from(vars: &[Variable], init: &[f64], cs: &[Constraint], opts: &LmOptions) -> Result<SolveReport, SimError> {
+    let warm: Vec<Variable> = vars
+        .iter()
+        .enumerate()
+        .map(|(i, v)| Variable::new(v.name.clone(), init.get(i).copied().unwrap_or(v.init), v.min, v.max))
+        .collect();
+    solve_lm(&warm, cs, opts)
 }
 
 pub fn solve_lm(vars: &[Variable], cs: &[Constraint], opts: &LmOptions) -> Result<SolveReport, SimError> {
@@ -482,12 +466,15 @@ pub fn solve_lm(vars: &[Variable], cs: &[Constraint], opts: &LmOptions) -> Resul
     while iter < opts.max_iter && r_inf > opts.tol {
         iter += 1;
         let j = eval_jac(cs, vars, &x, &r, opts.fd_step)?;
-        let (h, g) = normal_eq(&j, &r);
+        let g = jt_grad(&j, &r);
         let act = active_bounds(&x, vars, &g);
+        let (jf, free) = sub_jac(&j, &act);
+        if free.is_empty() { break; }
+        let (_, _, _, w, v) = jacobi_svd(&jf, opts.rank_tol);
         let (mut ok, mut stop, mut tl) = (false, false, lam);
         for _ in 0..24 {
-            let Some(dx) = damped_step(&h, &g, &act, tl) else { stop = true; break };
-            let xc: Vec<f64> = x.iter().zip(&dx).zip(vars).map(|((&xi, &di), v)| (xi + di).clamp(v.min, v.max)).collect();
+            let Some(dx) = svd_damped_step(&w, &v, &r, &free, tl) else { stop = true; break };
+            let xc: Vec<f64> = x.iter().enumerate().zip(vars).map(|((i, &xi), vr)| (xi + at(&dx, i)).clamp(vr.min, vr.max)).collect();
             let step = xc.iter().zip(&x).fold(0.0_f64, |a, (&p, &q)| a.max((p - q).abs()));
             if step == 0.0 { stop = true; break }
             if let Ok(rc) = eval_res(cs, &xc) {
@@ -507,9 +494,9 @@ pub fn solve_lm(vars: &[Variable], cs: &[Constraint], opts: &LmOptions) -> Resul
         if !ok || stop { break; }
     }
     let jf = eval_jac(cs, vars, &x, &r, opts.fd_step)?;
-    let (_, gf) = normal_eq(&jf, &r);
+    let gf = jt_grad(&jf, &r);
     let act = active_bounds(&x, vars, &gf);
-    let (singular_values, rank, _) = svd_left_basis(&jf, opts.rank_tol);
+    let (singular_values, rank, _, _, _) = jacobi_svd(&jf, opts.rank_tol);
     let converged = r_inf <= opts.tol;
     let conflicting_constraints = if converged { Vec::new() } else { isolate_conflicts(&r, &jf, &act, opts.tol, opts.rank_tol) };
     Ok(SolveReport {

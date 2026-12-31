@@ -318,3 +318,37 @@ pub fn solve_cutting_params(
         power_quantity,
     })
 }
+
+pub fn solve_cutting_params_kienzle(
+    tool: &Tool,
+    ap_mm: f64,
+    ae_mm: f64,
+    material: &crate::cam::physics::CuttingMaterial,
+    max_spindle_power_kw: f64,
+    efficiency: f64,
+) -> Result<(CuttingParams, crate::cam::physics::CuttingPhysics), CamError> {
+    let ratio = (ae_mm / tool.diameter_mm.max(0.1)).clamp(0.02, 1.0);
+    let h_m = if ratio < 0.3 {
+        tool.chip_load_mm * ratio.sqrt()
+    } else {
+        tool.chip_load_mm * ratio
+    };
+    let kc_eff = crate::cam::physics::kienzle_specific_force_n_mm2(material, h_m, 8.0);
+    let mat_spec = MaterialCuttingSpec::new(material.name, kc_eff, max_spindle_power_kw, efficiency)?;
+    let params = solve_cutting_params(tool, ap_mm, ae_mm, &mat_spec)?;
+    let stickout = (3.5 * tool.diameter_mm).max(20.0);
+    let physics = crate::cam::physics::milling_physics(
+        material,
+        crate::cam::physics::MillCutSpec {
+            diameter_mm: tool.diameter_mm,
+            flutes: tool.flutes,
+            ap_mm,
+            ae_mm,
+            speed_m_min: tool.surface_speed_m_min,
+            fz_mm: tool.chip_load_mm,
+            stickout_mm: stickout,
+            efficiency,
+        },
+    );
+    Ok((params, physics))
+}
