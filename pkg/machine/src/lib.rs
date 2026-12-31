@@ -10,6 +10,7 @@ mod motion;
 mod own;
 mod part;
 mod place;
+pub mod powergraph;
 mod roll;
 mod root;
 mod solid;

@@ -5,6 +5,7 @@ use crate::cam::turn::tool::{Holder, TurnTool};
 
 const LEAVE: f64 = 0.1;
 const STEP: f64 = 0.05;
+pub(crate) const MIN_GROOVE_DEPTH: f64 = 0.02;
 
 pub(crate) fn level(line: &[Spot], u: f64) -> f64 {
     let pairs = line.iter().zip(line.iter().skip(1));
@@ -23,7 +24,7 @@ pub(crate) fn valleys(line: &[Spot], outer: &[Spot]) -> Vec<(f64, f64)> {
     for (a, b) in line.iter().zip(line.iter().skip(1)) {
         let u = f64::midpoint(a.0, b.0);
         let deep = level(outer, u) - f64::midpoint(a.1, b.1);
-        if b.0 - a.0 < 1e-9 || deep < 0.02 {
+        if b.0 - a.0 < 1e-9 || deep < MIN_GROOVE_DEPTH {
             continue;
         }
         match out.last_mut() {

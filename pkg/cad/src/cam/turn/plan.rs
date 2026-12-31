@@ -1,6 +1,6 @@
 use crate::cam::error::CamError;
 use crate::cam::turn::cutting::{Cut, Lathe, Metal, feed_mark_ra_um, finishing_feed};
-use crate::cam::turn::groove::{groove, valleys};
+use crate::cam::turn::groove::{MIN_GROOVE_DEPTH, groove, valleys};
 use crate::cam::turn::offset::{Seg, Spot, offset};
 use crate::cam::turn::profile::{Section, Side};
 use crate::cam::turn::tool::{Holder, TurnTool};
@@ -105,17 +105,49 @@ impl Seat {
     }
 }
 
+fn push_spot(out: &mut Vec<Spot>, spot: Spot) {
+    if out.last().is_none_or(|last| (last.0 - spot.0).abs() > 1e-9 || (last.1 - spot.1).abs() > 1e-9)
+    {
+        out.push(spot);
+    }
+}
+
 fn fitted(line: &[Spot], seats: &[Seat], side: Side) -> Vec<Spot> {
-    let mut out = line.to_vec();
-    for (index, (a, b)) in line.iter().zip(line.iter().skip(1)).enumerate() {
-        let middle = f64::midpoint(a.0, b.0);
+    let mut out = Vec::with_capacity(line.len());
+    let Some(&first) = line.first() else {
+        return out;
+    };
+    push_spot(&mut out, first);
+    for (a, b) in line.iter().zip(line.iter().skip(1)) {
         let level = b.0 - a.0 > 1e-6 && (a.1 - b.1).abs() < 1e-6;
-        let seat = seats.iter().find(|seat| level && seat.covers(middle, a.1));
-        if let Some(seat) = seat {
-            let (low, high) = seat.band(side);
-            for spot in out.iter_mut().skip(index).take(2) {
-                spot.1 = a.1 + f64::midpoint(low, high);
+        if !level {
+            push_spot(&mut out, *b);
+            continue;
+        }
+        let mut marks = vec![a.0, b.0];
+        for seat in seats {
+            if (a.1.abs() - seat.radius).abs() < 1e-3 {
+                if seat.from > a.0 + 1e-6 && seat.from < b.0 - 1e-6 {
+                    marks.push(seat.from);
+                }
+                if seat.to > a.0 + 1e-6 && seat.to < b.0 - 1e-6 {
+                    marks.push(seat.to);
+                }
             }
+        }
+        marks.sort_by(f64::total_cmp);
+        marks.dedup_by(|x, y| (*x - *y).abs() < 1e-6);
+        for (u0, u1) in marks.iter().zip(marks.iter().skip(1)) {
+            let middle = f64::midpoint(*u0, *u1);
+            let h = seats
+                .iter()
+                .find(|seat| seat.covers(middle, a.1))
+                .map_or(a.1, |seat| {
+                    let (low, high) = seat.band(side);
+                    a.1 + f64::midpoint(low, high)
+                });
+            push_spot(&mut out, (*u0, h));
+            push_spot(&mut out, (*u1, h));
         }
     }
     out
@@ -125,11 +157,20 @@ pub(crate) fn hull(line: &[Spot]) -> Vec<Spot> {
     let mut out: Vec<Spot> = Vec::new();
     let mut top = f64::NEG_INFINITY;
     let mut last: Option<Spot> = None;
-    for spot in line {
-        if spot.1 >= top {
+    for (index, spot) in line.iter().enumerate() {
+        let drop = top - spot.1;
+        let shallow_flat = drop > 0.0
+            && drop < MIN_GROOVE_DEPTH
+            && line.get(index + 1).is_some_and(|next| {
+                next.0 - spot.0 > 1e-6 && (next.1 - spot.1).abs() < 1e-6
+            });
+        if spot.1 >= top || shallow_flat {
             if let Some(from) = last.filter(|from| from.1 < top && spot.1 > top) {
                 let share = (top - from.1) / (spot.1 - from.1);
                 out.push(((spot.0 - from.0).mul_add(share, from.0), top));
+            }
+            if shallow_flat && last.is_some_and(|from| spot.0 > from.0 + 1e-9) {
+                out.push((spot.0, top));
             }
             out.push(*spot);
             top = spot.1;

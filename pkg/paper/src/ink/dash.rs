@@ -32,8 +32,20 @@ pub(crate) fn fit_dash(length: f64, dash: &[f64]) -> (Vec<f64>, f64) {
         return (Vec::new(), 0.0);
     }
     let whole = |each: f64| ((length - first) / (each * period)).round().max(1.0) * each;
-    let even = full.len() == 4 && whole(1.0) > 1.0;
-    let count = whole(if even { 2.0 } else { 1.0 });
+    let count = if full.len() == 4 && whole(1.0) > 1.0 {
+        let raw = (length - first) / (2.0 * period);
+        let lo = raw.floor().max(1.0) * 2.0;
+        let hi = raw.ceil().max(1.0) * 2.0;
+        let s_lo = length / lo.mul_add(period, first);
+        let s_hi = length / hi.mul_add(period, first);
+        if s_lo.ln().abs() <= s_hi.ln().abs() {
+            lo
+        } else {
+            hi
+        }
+    } else {
+        whole(1.0)
+    };
     let scale = length / count.mul_add(period, first);
     (full.into_iter().map(|part| part * scale).collect(), 0.0)
 }
@@ -51,6 +63,16 @@ mod tests {
             let long = parts.first().copied().unwrap_or_default();
             assert!((length / 2.0).rem_euclid(period) < long, "{length} {parts:?}");
         }
+    }
+
+    #[test]
+    fn a_long_centre_line_picks_even_count_closest_to_unit_scale() {
+        let dash = [8.4, 1.0, 2.1, 1.0];
+        let (parts, _) = fit_dash(44.6, &dash);
+        let long = parts.first().copied().unwrap_or_default();
+        assert!(long < 7.0, "expected tighter 4-cycle chain line, got {parts:?}");
+        let period: f64 = parts.iter().sum();
+        assert!((22.3_f64).rem_euclid(period) < long, "{parts:?}");
     }
 
     #[test]

@@ -7,6 +7,7 @@ use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
 use crate::cmd::show::collect_part_info;
+use crate::cmd::verdict::powergraph_of;
 use crate::error::DriveError;
 use crate::files::{collect_arcl_files, ident_from_path, read_bytes, read_utf8, validate_out_path};
 use crate::render::{CliOutput, OutputFormat, json_escape};
@@ -73,8 +74,14 @@ pub fn cmd_map(
             let enc = |xs: &[String]| -> String {
                 xs.iter().map(|s| json_escape(s)).collect::<Vec<_>>().join(",")
             };
+            let pg_field = if ports {
+                powergraph_of(fs, file, &source)
+                    .map_or_else(String::new, |pg| format!(",\"powergraph\":{}", pg.summary_json()))
+            } else {
+                String::new()
+            };
             items_json.push(format!(
-                "{{\"file\":{},\"docs\":[{}],\"deps\":[{}],\"ports\":[{}],\"unsourced\":[{}],\"outline\":[{}]}}",
+                "{{\"file\":{},\"docs\":[{}],\"deps\":[{}],\"ports\":[{}],\"unsourced\":[{}],\"outline\":[{}]{pg_field}}}",
                 json_escape(file),
                 enc(&file_docs),
                 enc(&file_deps),

@@ -1,5 +1,10 @@
 pub(crate) mod brep;
 pub(crate) mod emit;
+pub(crate) mod heal;
+pub(crate) mod instance;
 pub(crate) mod lift;
 pub(crate) mod model;
 pub(crate) mod parse;
+pub(crate) mod read;
+pub(crate) mod read_env;
+pub(crate) mod tess;

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use arc_kernel::geom::{BrepArena, SolidId, Vec3};
@@ -12,11 +13,22 @@ const FIXED_TIMESTAMP: &str = "2026-01-01T00:00:00";
 pub(crate) struct StepWriter {
     next_id: u64,
     pub(crate) data: String,
+    points: HashMap<(String, String, String), u64>,
+    dirs: HashMap<(String, String, String), u64>,
+    frames: HashMap<(u64, u64, u64), u64>,
+    planes: HashMap<u64, u64>,
 }
 
 impl StepWriter {
     pub(crate) fn new() -> Self {
-        Self { next_id: 1, data: String::new() }
+        Self {
+            next_id: 1,
+            data: String::new(),
+            points: HashMap::new(),
+            dirs: HashMap::new(),
+            frames: HashMap::new(),
+            planes: HashMap::new(),
+        }
     }
 
     pub(crate) fn emit(&mut self, entity_name: &str, args: &str) -> Result<u64, StepError> {
@@ -27,6 +39,68 @@ impl StepWriter {
             .ok_or(StepError::IntegerOverflow { context: "step.entity_id" })?;
         writeln!(self.data, "#{id} = {entity_name}({args});")
             .map_err(|err| StepError::MalformedStep { reason: err.to_string() })?;
+        Ok(id)
+    }
+
+    fn emit_point_dedup(&mut self, label: &str, p: Vec3) -> Result<u64, StepError> {
+        let x = format_real_step(p.x, "step.x")?;
+        let y = format_real_step(p.y, "step.y")?;
+        let z = format_real_step(p.z, "step.z")?;
+        let key = (x, y, z);
+        if let Some(&id) = self.points.get(&key) {
+            return Ok(id);
+        }
+        let args = format!("'{}',({},{},{})", escape_step_str(label), key.0, key.1, key.2);
+        let id = self.emit("CARTESIAN_POINT", &args)?;
+        let _ = self.points.insert(key, id);
+        Ok(id)
+    }
+
+    fn emit_dir_dedup(&mut self, label: &str, d: Vec3) -> Result<u64, StepError> {
+        let x = format_real_step(d.x, "step.dir.x")?;
+        let y = format_real_step(d.y, "step.dir.y")?;
+        let z = format_real_step(d.z, "step.dir.z")?;
+        let key = (x, y, z);
+        if let Some(&id) = self.dirs.get(&key) {
+            return Ok(id);
+        }
+        let args = format!("'{}',({},{},{})", escape_step_str(label), key.0, key.1, key.2);
+        let id = self.emit("DIRECTION", &args)?;
+        let _ = self.dirs.insert(key, id);
+        Ok(id)
+    }
+
+    fn emit_plane_dedup(
+        &mut self,
+        tag_hex: &str,
+        a: Vec3,
+        b: Vec3,
+        c: Vec3,
+    ) -> Result<u64, StepError> {
+        let raw_n = (b - a).cross(c - a);
+        let normal = raw_n.try_normalize().unwrap_or(Vec3::UNIT_Z);
+        let (u_axis, _v_axis) =
+            Vec3::orthonormal_basis(normal).unwrap_or((Vec3::UNIT_X, Vec3::UNIT_Y));
+        let origin_id = self.emit_point_dedup(&format!("arc.org.{tag_hex}"), a)?;
+        let axis_id = self.emit_dir_dedup(&format!("arc.ax.{tag_hex}"), normal)?;
+        let ref_id = self.emit_dir_dedup(&format!("arc.ref.{tag_hex}"), u_axis)?;
+        let frame_key = (origin_id, axis_id, ref_id);
+        let placement_id = match self.frames.get(&frame_key).copied() {
+            Some(id) => id,
+            None => {
+                let id = self.emit(
+                    "AXIS2_PLACEMENT_3D",
+                    &format!("'arc.pl.{tag_hex}',#{origin_id},#{axis_id},#{ref_id}"),
+                )?;
+                let _ = self.frames.insert(frame_key, id);
+                id
+            }
+        };
+        if let Some(&id) = self.planes.get(&placement_id) {
+            return Ok(id);
+        }
+        let id = self.emit("PLANE", &format!("'arc.pln.{tag_hex}',#{placement_id}"))?;
+        let _ = self.planes.insert(placement_id, id);
         Ok(id)
     }
 }
@@ -88,45 +162,6 @@ pub(crate) fn wrap_step_document(file_name: &str, body: &str) -> Result<String, 
     Ok(out)
 }
 
-fn emit_point(writer: &mut StepWriter, label: &str, p: Vec3) -> Result<u64, StepError> {
-    let x = format_real_step(p.x, "step.x")?;
-    let y = format_real_step(p.y, "step.y")?;
-    let z = format_real_step(p.z, "step.z")?;
-    let args = format!("'{}',({x},{y},{z})", escape_step_str(label));
-    writer.emit("CARTESIAN_POINT", &args)
-}
-
-fn emit_direction(writer: &mut StepWriter, label: &str, d: Vec3) -> Result<u64, StepError> {
-    let x = format_real_step(d.x, "step.dir.x")?;
-    let y = format_real_step(d.y, "step.dir.y")?;
-    let z = format_real_step(d.z, "step.dir.z")?;
-    let args = format!("'{}',({x},{y},{z})", escape_step_str(label));
-    writer.emit("DIRECTION", &args)
-}
-
-fn emit_plane_for_tri(
-    writer: &mut StepWriter,
-    tag_hex: &str,
-    a: Vec3,
-    b: Vec3,
-    c: Vec3,
-) -> Result<u64, StepError> {
-    let raw_n = (b - a).cross(c - a);
-    let normal = raw_n.try_normalize().unwrap_or(Vec3::UNIT_Z);
-    let (u_axis, _v_axis) = Vec3::orthonormal_basis(normal).unwrap_or((Vec3::UNIT_X, Vec3::UNIT_Y));
-    let origin_id = emit_point(writer, &format!("arc.org.{tag_hex}"), a)?;
-    let axis_id = emit_direction(writer, &format!("arc.ax.{tag_hex}"), normal)?;
-    let ref_id = emit_direction(writer, &format!("arc.ref.{tag_hex}"), u_axis)?;
-    let placement_id = writer.emit(
-        "AXIS2_PLACEMENT_3D",
-        &format!("'arc.pl.{tag_hex}',#{origin_id},#{axis_id},#{ref_id}"),
-    )?;
-    writer.emit(
-        "PLANE",
-        &format!("'arc.pln.{tag_hex}',#{placement_id}"),
-    )
-}
-
 pub(crate) fn emit_mesh_entities(
     writer: &mut StepWriter,
     solid_label: &str,
@@ -144,7 +179,7 @@ pub(crate) fn emit_mesh_entities(
         let vi_u32 = u32::try_from(vi)
             .map_err(|err| StepError::MalformedStep { reason: err.to_string() })?;
         let p = mesh.vertex(vi_u32)?;
-        let pt_id = emit_point(writer, &format!("arc.pt.{vi}"), p)?;
+        let pt_id = writer.emit_point_dedup(&format!("arc.pt.{vi}"), p)?;
         let vx_id = writer.emit("VERTEX_POINT", &format!("'arc.vx.{vi}',#{pt_id}"))?;
         point_ids.push(pt_id);
         vertex_ids.push(vx_id);
@@ -185,7 +220,7 @@ pub(crate) fn emit_mesh_entities(
             "FACE_OUTER_BOUND",
             &format!("'arc.bound.{tag_hex}',#{loop_id},.T."),
         )?;
-        let plane_id = emit_plane_for_tri(writer, &tag_hex, a, b, c)?;
+        let plane_id = writer.emit_plane_dedup(&tag_hex, a, b, c)?;
         let face_kind = if use_manifold_solid { "ADVANCED_FACE" } else { "FACE_SURFACE" };
         let face_id = writer.emit(
             face_kind,

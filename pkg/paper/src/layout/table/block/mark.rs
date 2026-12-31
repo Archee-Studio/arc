@@ -157,6 +157,21 @@ impl RingMemo {
             (true, true, Some(bound)) => ring_in(wishes, field, bound),
             _ => ring_hatched(wishes, field, hatches, dims, inner),
         };
+        let spots = if spots.is_empty() {
+            spots
+        } else {
+            let ground = Ground {
+                area: field.area,
+                form: field.form,
+                texts: field.texts,
+                rules: field.rules,
+                dims,
+                outlines: field.outlines,
+                walls: &walls(field.outlines),
+                shut: field.shut,
+            };
+            ranked(spots, &ground, wishes)
+        };
         if let Ok(mut store) = self.0.lock()
             && store.len < MAX_RING_CACHE
         {
@@ -444,27 +459,27 @@ pub(crate) fn balloons_cached(
         form,
         shut,
     };
-    let spots = memo.map_or_else(
-        || ring_hatched(wishes, &field, &hatches, &dims, None),
-        |m| m.get_or_insert(wishes, &field, &hatches, &dims, None),
-    );
-    if spots.is_empty() {
-        return Vec::new();
-    }
-    let ground = Ground {
-        area,
-        form,
-        texts: &sizes.plates,
-        rules: &rules,
-        dims: &dims,
-        outlines: &outline_segs,
-        walls: &walls(&outline_segs),
-        shut,
+    let spots = match memo {
+        Some(m) => m.get_or_insert(wishes, &field, &hatches, &dims, None),
+        None => {
+            let found = ring_hatched(wishes, &field, &hatches, &dims, None);
+            if found.is_empty() {
+                return Vec::new();
+            }
+            let ground = Ground {
+                area,
+                form,
+                texts: &sizes.plates,
+                rules: &rules,
+                dims: &dims,
+                outlines: &outline_segs,
+                walls: &walls(&outline_segs),
+                shut,
+            };
+            ranked(found, &ground, wishes)
+        }
     };
-    ranked(spots, &ground, wishes)
-        .iter()
-        .map(|spot| marked(form, spot))
-        .collect()
+    spots.iter().map(|spot| marked(form, spot)).collect()
 }
 
 fn sign_local_box(sign: &Sign) -> Option<Box2> {
@@ -538,12 +553,24 @@ pub(crate) fn clamp_sheet(sheet: &mut Sheet) {
         };
         let (dx, dy) = (nx - sign.at.x, ny - sign.at.y);
         if dx.abs() > 1e-9 || dy.abs() > 1e-9 {
+            let circle = sign.parts.first().and_then(|part| match part {
+                Item::Stroke(Stroke {
+                    path:
+                        Path2::Arc {
+                            radius, sweep, ..
+                        },
+                    ..
+                }) if (*sweep - std::f64::consts::TAU).abs() < 1e-3 => Some(*radius),
+                _ => None,
+            });
             sign.at = P2::new(nx, ny);
             for lead in &mut sign.leads {
-                if lead.points.len() >= 2
-                    && let Some(end) = lead.points.last_mut()
-                {
-                    *end = end.shift(dx, dy);
+                if let [tip, .., end] = lead.points.as_mut_slice() {
+                    if let Some(radius) = circle {
+                        *end = sign.at.along(sign.at.way(*tip), radius);
+                    } else {
+                        *end = end.shift(dx, dy);
+                    }
                 }
             }
         }

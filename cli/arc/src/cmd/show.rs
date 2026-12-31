@@ -31,6 +31,7 @@ struct SymbolInfo {
     provenance: Vec<String>,
     docs: Vec<String>,
     norm_refs: usize,
+    has_solid: Option<bool>,
 }
 
 pub(crate) fn collect_part_info(part: &str, members: &[PartMember], ports: &mut Vec<String>) {
@@ -83,9 +84,19 @@ fn collect_part_show(part: &str, members: &[PartMember], info: &mut SymbolInfo) 
             PartMember::Port { name, path, .. } => {
                 info.ports.push(format!("{part}.{name}:{}", path.segments.join(".")));
             }
-            PartMember::Let { name, origin: Some(o), .. }
-            | PartMember::Assign { name, origin: Some(o), .. } => {
+            PartMember::Let { name, origin: Some(o), .. } => {
                 push_origin(name, o, &mut info.provenance, &mut info.norm_refs);
+            }
+            PartMember::Assign { name, origin, .. } => {
+                if name == "body" {
+                    info.has_solid = Some(true);
+                }
+                if let Some(o) = origin {
+                    push_origin(name, o, &mut info.provenance, &mut info.norm_refs);
+                }
+            }
+            PartMember::Join { .. } => {
+                info.has_solid = Some(true);
             }
             PartMember::Require { origin: Some(o), .. } => {
                 push_origin("require", o, &mut info.provenance, &mut info.norm_refs);
@@ -114,6 +125,7 @@ fn inspect_item(item: &Item, symbol: &str) -> Option<SymbolInfo> {
                 kind: "part",
                 name: p.name.clone(),
                 params: p.params.iter().map(fmt_param).collect(),
+                has_solid: Some(false),
                 ..SymbolInfo::default()
             };
             info.sig_line = inputs_told(&info.params);
@@ -309,6 +321,18 @@ fn show_cad_sheet(
     Ok(CliOutput::ok(out))
 }
 
+fn std_import_hint(file: &str, symbol: &str) -> Option<String> {
+    let mod_path = file.strip_suffix(".arcl")?;
+    if !mod_path.starts_with("std/") {
+        return None;
+    }
+    Some(format!("use {}.{{{symbol}}}", mod_path.replace('/', ".")))
+}
+
+fn is_shape_primitive(file: &str) -> bool {
+    file == "std/mcad/shape.arcl"
+}
+
 pub fn cmd_show(
     fs: &dyn Fs,
     symbol: &str,
@@ -337,17 +361,30 @@ pub fn cmd_show(
         let parsed = parse(&source);
         for item in &parsed.file.items {
             if let Some(info) = inspect_item(item, symbol) {
+                let import_hint = std_import_hint(file, &info.name);
+                let solid_state = info
+                    .has_solid
+                    .map(|has| has || is_shape_primitive(file));
                 if global.format == OutputFormat::Json {
                     let inputs_j: Vec<String> = info.params.iter().map(|s| json_escape(s)).collect();
                     let ports_j: Vec<String> = info.ports.iter().map(|s| json_escape(s)).collect();
                     let prov_j: Vec<String> =
                         info.provenance.iter().map(|s| json_escape(s)).collect();
                     let docs_j: Vec<String> = info.docs.iter().map(|s| json_escape(s)).collect();
+                    let geometry_j = match solid_state {
+                        Some(true) => "\"solid\"",
+                        Some(false) => "\"calc-only\"",
+                        None => "null",
+                    };
+                    let import_j = import_hint
+                        .as_deref()
+                        .map_or_else(|| "null".to_owned(), json_escape);
                     return Ok(CliOutput::ok(format!(
-                        "{{\"ok\":true,\"symbol\":{},\"kind\":{},\"file\":{},\"inputs\":[{}],\"ports\":[{}],\"provenance\":[{}],\"docs\":[{}],\"norm_refs\":{}}}\n",
+                        "{{\"ok\":true,\"symbol\":{},\"kind\":{},\"file\":{},\"import\":{},\"geometry\":{geometry_j},\"inputs\":[{}],\"ports\":[{}],\"provenance\":[{}],\"docs\":[{}],\"norm_refs\":{}}}\n",
                         json_escape(&info.name),
                         json_escape(info.kind),
                         json_escape(file),
+                        import_j,
                         inputs_j.join(","),
                         ports_j.join(","),
                         prov_j.join(","),
@@ -356,6 +393,17 @@ pub fn cmd_show(
                     )));
                 }
                 let mut out = format!("{} {} ({file})\n", info.kind, info.name);
+                if show_all
+                    && let Some(hint) = import_hint
+                {
+                    let _w = writeln!(&mut out, "  import: {hint}");
+                }
+                if show_all
+                    && let Some(is_solid) = solid_state
+                {
+                    let label = if is_solid { "solid" } else { "calc-only" };
+                    let _w = writeln!(&mut out, "  geometry: {label}");
+                }
                 if show_all || sig {
                     let _w = writeln!(&mut out, "  {}", info.sig_line);
                 }

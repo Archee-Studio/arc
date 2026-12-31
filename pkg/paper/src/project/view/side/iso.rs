@@ -265,7 +265,7 @@ pub(crate) fn tolerance_table(
     root: &Node,
     (tongue, flush): (Tongue, f64),
     wrong: &mut Vec<String>,
-) -> Option<(usize, Laid)> {
+) -> Option<(usize, bool, Laid)> {
     let table_hint = crate::layout::rules::wrap::sheet_hint(root, "tolerance_table");
     let iso_hint = crate::layout::rules::wrap::sheet_hint(root, "iso2768");
     if table_hint.and_then(Value::flag) == Some(false) {
@@ -284,10 +284,11 @@ pub(crate) fn tolerance_table(
             || table_hint.is_some_and(|v| matches!(v, Value::Record(_))))
         .then_some('m')
     })?;
-    let spot = table_hint
+    let explicit_node = table_hint
         .filter(|v| v.field("place").is_some())
-        .or_else(|| iso_hint.filter(|v| v.field("place").is_some()))
-        .map_or(3, |v| place(v, 3, wrong));
+        .or_else(|| iso_hint.filter(|v| v.field("place").is_some()));
+    let explicit = explicit_node.is_some();
+    let spot = explicit_node.map_or(3, |v| place(v, 3, wrong));
     let mut lin_head = vec![text_cell("Linear (mm)")];
     let mut lin_vals = vec![text_cell("\u{b1} (mm)")];
     for (range, sample) in LINEAR {
@@ -361,5 +362,5 @@ pub(crate) fn tolerance_table(
         ),
     ]);
     let table = Table::read(&spec, (&|_| None, tongue), wrong);
-    Some((spot, table.lay()))
+    Some((spot, explicit, table.lay()))
 }

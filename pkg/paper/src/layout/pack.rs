@@ -34,6 +34,7 @@ pub(crate) struct Pack<'p> {
     pub(crate) asm: bool,
     pub(crate) rings: &'p RingMemo,
     pub(crate) fills: Option<&'p crate::project::view::level::FillSet<'p>>,
+    pub(crate) scale_suffix: bool,
 }
 
 pub(crate) struct Packed {
@@ -97,6 +98,7 @@ impl Pack<'_> {
             asm: self.asm,
             rings: self.rings,
             fills: self.fills,
+            scale_suffix: self.scale_suffix,
         };
         let tags = self.tags.get(index).map_or(&[][..], Vec::as_slice);
         let mut lost = Vec::new();

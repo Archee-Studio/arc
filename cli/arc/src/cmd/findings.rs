@@ -9,6 +9,8 @@ use arc_sys::fs::Fs;
 use arc_sys::io::Severity;
 
 use crate::args::{FixArgs, GlobalOpts};
+use crate::cmd::autofix;
+use crate::cmd::fixits::lint_suggested_fix;
 use crate::error::DriveError;
 use crate::files::read_utf8;
 use crate::render::{OutputFormat, json_escape, severity_label};
@@ -46,12 +48,14 @@ impl Findings {
             let label = severity_label(severity);
             if global.format == OutputFormat::Json {
                 let (line, col) = finding.diagnostic.span.as_ref().map_or((0, 0), |s| (s.line, s.col));
+                let fix = lint_suggested_fix(finding.rule.code());
                 self.json.push(format!(
-                    "{{\"file\":{},\"line\":{line},\"col\":{col},\"rule\":{},\"severity\":{},\"message\":{}}}",
+                    "{{\"file\":{},\"line\":{line},\"col\":{col},\"rule\":{},\"severity\":{},\"message\":{},\"suggested_fix\":{}}}",
                     json_escape(file),
                     json_escape(finding.rule.code()),
                     json_escape(label),
-                    json_escape(&finding.diagnostic.message)
+                    json_escape(&finding.diagnostic.message),
+                    json_escape(fix)
                 ));
             }
             let text = format!("{file}: {label}[{}]: {}", finding.rule.code(), finding.diagnostic.message);
@@ -121,11 +125,18 @@ pub(crate) fn apply_fixes(
         let mut source = read_utf8(fs, file)?;
         let mut passes = Vec::new();
         if !pin_asked {
-            let parsed = parse(&source);
-            if parsed.errors.is_empty() {
-                let neat = format_file(&parsed.file);
-                passes.push(("format", usize::from(neat != source)));
-                source = neat;
+            let auto = autofix::safe_fixes(&source);
+            source = auto.rewritten;
+            for (pass, edits) in auto.passes {
+                passes.push((pass, edits));
+            }
+            if !autofix::has_line_comment(&source) {
+                let parsed = parse(&source);
+                if parsed.errors.is_empty() {
+                    let neat = format_file(&parsed.file);
+                    passes.push(("format", usize::from(neat != source)));
+                    source = neat;
+                }
             }
         }
         if pin_asked {

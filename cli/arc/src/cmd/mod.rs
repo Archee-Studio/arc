@@ -1,8 +1,12 @@
+mod autofix;
 pub mod build;
+mod build_mfg;
 pub mod check;
 pub mod core;
 pub mod diff;
+mod diff_geom;
 mod findings;
+mod fixits;
 pub mod inspect;
 mod judge;
 pub mod playground;

@@ -4,6 +4,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 use crate::solid::{Body, Box3, Leaf, Pose, Shape, V3};
 use boolmesh::prelude::{Manifold, OpType, compute_boolean};
 
+use crate::mesh::solid::refine::{clean_coplanar, sweep_shells};
 use crate::mesh::solid::skin::{Detail, Skin, skin};
 use crate::mesh::solid::surface::Surface;
 
@@ -359,7 +360,10 @@ fn carve(body: &Body, detail: Detail, gaps: &[Skin]) -> Result<Skin, Broken> {
     };
     out.fold();
     out.collapse();
-    out.sweep();
+    clean_coplanar(&mut out, detail.sag);
+    out.fold();
+    out.collapse();
+    sweep_shells(&mut out, detail.sag);
     for p in &mut out.points {
         *p = *p + origin;
     }
@@ -368,8 +372,6 @@ fn carve(body: &Body, detail: Detail, gaps: &[Skin]) -> Result<Skin, Broken> {
     }
     Ok(out)
 }
-
-const CRUMB: f64 = 1e-3;
 
 fn root(links: &mut [usize], mut at: usize) -> usize {
     while let Some(up) = links.get(at).copied().filter(|up| *up != at) {
@@ -450,35 +452,6 @@ impl Skin {
         self.faces.retain(|_| flags.next().unwrap_or(true));
         let mut flags = keep.iter().copied();
         self.on.retain(|_| flags.next().unwrap_or(true));
-    }
-
-    fn sweep(&mut self) {
-        let mut links: Vec<usize> = (0..self.points.len()).collect();
-        for [a, b, c] in &self.faces {
-            for (from, to) in [(a, b), (b, c)] {
-                let (from, to) = (root(&mut links, *from), root(&mut links, *to));
-                if let Some(slot) = links.get_mut(from) {
-                    *slot = to;
-                }
-            }
-        }
-        let at = |index: usize| self.points.get(index).copied().unwrap_or_default();
-        let mut sizes: FastMap<usize, f64> = FastMap::default();
-        for [a, b, c] in &self.faces {
-            let shell = root(&mut links, *a);
-            let base = at(shell);
-            let (a, b, c) = (at(*a) - base, at(*b) - base, at(*c) - base);
-            *sizes.entry(shell).or_default() += a.dot(b.cross(c)) / 6.0;
-        }
-        let keep: Vec<bool> = self
-            .faces
-            .iter()
-            .map(|[a, _, _]| {
-                let shell = root(&mut links, *a);
-                sizes.get(&shell).is_none_or(|size| size.abs() > CRUMB)
-            })
-            .collect();
-        self.keep(&keep);
     }
 
     #[must_use]

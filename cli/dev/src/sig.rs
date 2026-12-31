@@ -314,7 +314,66 @@ fn extract_enum_variants(body: &str) -> Vec<String> {
         .collect()
 }
 
-fn format_entry(module_path: &str, kind: &str, raw_header: &str, body: Option<&str>) -> String {
+fn is_shape_primitive(module_path: &str, name: &str) -> bool {
+    module_path == "std.mcad.shape"
+        && matches!(name, "cylinder" | "tube" | "cone" | "block" | "extrude" | "revolve" | "sweep" | "fillet" | "chamfer")
+}
+
+fn part_metadata_suffix(module_path: &str, name: &str, body: Option<&str>) -> String {
+    let mut is_solid = is_shape_primitive(module_path, name);
+    let mut ports: Vec<String> = Vec::new();
+    if let Some(raw_body) = body {
+        let inner = raw_body.strip_prefix('{').and_then(|s| s.strip_suffix('}')).unwrap_or(raw_body);
+        let cleaned = strip_comments_outside_strings(inner);
+        let (mut in_s, mut in_r, mut prev_id) = (false, false, false);
+        let mut stmt = String::new();
+        let mut it = cleaned.chars().peekable();
+        while let Some(ch) = it.next() {
+            if in_s {
+                if ch == '\\' { let _ = it.next(); } else if ch == '"' { in_s = false; }
+            } else if in_r {
+                if ch == '"' { in_r = false; }
+            } else if !prev_id && ch == 'r' && it.peek() == Some(&'"') {
+                let _ = it.next();
+                in_r = true;
+                prev_id = false;
+            } else if ch == '"' {
+                in_s = true;
+                prev_id = false;
+            } else if matches!(ch, '\n' | ';' | '{' | '}') {
+                inspect_part_stmt(stmt.trim(), &mut is_solid, &mut ports);
+                stmt.clear();
+                prev_id = false;
+            } else {
+                prev_id = is_ident_char(ch);
+                stmt.push(ch);
+            }
+        }
+        inspect_part_stmt(stmt.trim(), &mut is_solid, &mut ports);
+    }
+    let tag = if is_solid { "[solid]" } else { "[spec]" };
+    if ports.is_empty() { format!(" {tag}") } else { format!(" {tag} ports: {}", ports.join(", ")) }
+}
+
+fn inspect_part_stmt(stmt: &str, is_solid: &mut bool, ports: &mut Vec<String>) {
+    if stmt.starts_with("join ") || stmt.strip_prefix("body").is_some_and(|r| r.trim_start().starts_with('=')) {
+        *is_solid = true;
+    } else if let Some((pn, pt)) = stmt.strip_prefix("port ").and_then(|r| r.split_once(':')) {
+        let ptype: String = pt.trim().chars().take_while(|c| is_ident_char(*c) || *c == '.').collect();
+        let entry = format!("{}:{ptype}", pn.trim());
+        if !pn.trim().is_empty() && !ptype.is_empty() && !ports.contains(&entry) {
+            ports.push(entry);
+        }
+    }
+}
+
+fn format_entry(
+    module_path: &str,
+    kind: &str,
+    name: &str,
+    raw_header: &str,
+    body: Option<&str>,
+) -> String {
     let normalized = strip_trailing_commas_in_parens(&collapse_ws(raw_header));
     let tail = match kind {
         "fn" => strip_fn_contracts(&normalized),
@@ -325,6 +384,7 @@ fn format_entry(module_path: &str, kind: &str, raw_header: &str, body: Option<&s
                 || normalized.clone(),
                 |variants| format!("{normalized} {{{}}}", variants.join(", ")),
             ),
+        "part" => format!("{normalized}{}", part_metadata_suffix(module_path, name, body)),
         _ => normalized,
     };
     format!("{module_path}.{tail}")
@@ -426,7 +486,7 @@ pub fn scan_module_sigs(
             module_path: module_path.to_owned(),
             kind: kind.to_owned(),
             name: name.to_owned(),
-            line: format_entry(module_path, kind, raw_header, body_slice),
+            line: format_entry(module_path, kind, name, raw_header, body_slice),
         });
     }
 

@@ -363,7 +363,7 @@ impl Sight<'_> {
                     let ext = half_x.min(half_r) * 1.35;
                     for way in [axis, rad] {
                         out.push(Stroke {
-                            ink: Ink::Thin,
+                            ink: Ink::Center,
                             path: Path2::Line(self.camera.flat(c - way * ext), self.camera.flat(c + way * ext)),
                         });
                     }

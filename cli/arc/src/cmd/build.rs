@@ -9,8 +9,10 @@ use arc_sys::fs::Fs;
 use arc_sys::io::Severity;
 
 use crate::args::{BuildArgs, GlobalOpts};
+use crate::cmd::build_mfg;
 use crate::cmd::check::compile_file;
 use crate::cmd::core::cmd_link;
+use crate::cmd::fixits::{build_fixits, error_fixits, fixits_json};
 use crate::cmd::judge::judge;
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{join_path, pkg_name_from_path, read_utf8, resolve_primary_arcl, validate_out_path};
@@ -25,6 +27,7 @@ pub fn formats() -> Vec<Format> {
     let mut rows = arc_sdk::formats::formats();
     rows.extend(dossier::FORMATS);
     rows.extend(arc_sim::fea::FORMATS);
+    rows.extend(build_mfg::FORMATS);
     rows
 }
 
@@ -160,14 +163,16 @@ fn aside(mut out: String, warnings: &[String], notes: &[String]) -> CliOutput {
 fn one(name: &str, file: &File, warnings: &[String], notes: &[String], global: &GlobalOpts) -> CliOutput {
     let digest = finger(&file.bytes);
     if global.format == OutputFormat::Json {
+        let fixits = build_fixits(warnings, notes);
         return CliOutput::ok(format!(
-            "{{\"ok\":true,\"format\":{},\"path\":{},\"bytes\":{},\"blake3\":{},\"warnings\":[{}],\"notes\":[{}]}}\n",
+            "{{\"ok\":true,\"format\":{},\"path\":{},\"bytes\":{},\"blake3\":{},\"warnings\":[{}],\"notes\":[{}],\"fixits\":[{}]}}\n",
             json_escape(name),
             json_escape(&file.path),
             file.bytes.len(),
             json_escape(&digest),
             json_list(warnings),
-            json_list(notes)
+            json_list(notes),
+            fixits_json(&fixits)
         ));
     }
     let head = format!(
@@ -200,13 +205,15 @@ fn told(
                 )
             })
             .collect();
+        let fixits = build_fixits(warnings, notes);
         return CliOutput::ok(format!(
-            "{{\"ok\":true,\"profile\":{},\"world_digest\":{},\"artifacts\":[{}],\"warnings\":[{}],\"notes\":[{}]}}\n",
+            "{{\"ok\":true,\"profile\":{},\"world_digest\":{},\"artifacts\":[{}],\"warnings\":[{}],\"notes\":[{}],\"fixits\":[{}]}}\n",
             json_escape(profile),
             json_escape(digest),
             items.join(","),
             json_list(warnings),
-            json_list(notes)
+            json_list(notes),
+            fixits_json(&fixits)
         ));
     }
     let mut out = format!(
@@ -265,10 +272,12 @@ fn refused(file: &str, reasons: &[String], global: &GlobalOpts) -> CliOutput {
         let _w = writeln!(&mut errs, "error: sheet refused: {reason}");
     }
     let out = if global.format == OutputFormat::Json {
+        let fixits = error_fixits(reasons);
         format!(
-            "{{\"ok\":false,\"file\":{},\"reasons\":[{}]}}\n",
+            "{{\"ok\":false,\"file\":{},\"reasons\":[{}],\"fixits\":[{}]}}\n",
             json_escape(file),
-            json_list(reasons)
+            json_list(reasons),
+            fixits_json(&fixits)
         )
     } else {
         String::new()

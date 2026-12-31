@@ -10,6 +10,9 @@ use arc_sys::fs::Fs;
 use arc_kernel::units::Dims;
 
 use crate::args::{Command, GlobalOpts};
+use crate::cmd::diff_geom::{
+    diff_spatial, format_spatial_json, format_spatial_text, spatial_changes,
+};
 use crate::diff_ast::{collect_ast_part, first_per_ref};
 use crate::error::{DriveError, EXIT_OK};
 use crate::files::read_utf8;
@@ -76,9 +79,13 @@ pub fn cmd_diff(
 
     let bom_report = diff_bom_entries(&before_snap.bom, &after_snap.bom);
     let tol_report = diff_tolerance_maps(&before_snap.tolerances, &after_snap.tolerances);
+    let spatial = diff_spatial(fs, before, after);
 
     let mut changes = bom_report.changes;
     changes.extend(tol_report.changes);
+    if let Some(ref sp) = spatial {
+        changes.extend(spatial_changes(sp));
+    }
     changes.sort_by(|a, b| b.severity.cmp(&a.severity).then_with(|| a.key.cmp(&b.key)));
 
     let mut breaking_count = 0_usize;
@@ -100,8 +107,9 @@ pub fn cmd_diff(
 
     if global.format == OutputFormat::Json {
         let items: Vec<String> = changes.iter().map(format_change_json).collect();
+        let spatial_j = format_spatial_json(spatial.as_ref());
         let stdout = format!(
-            "{{\"ok\":{},\"strict\":{strict},\"before\":{},\"after\":{},\"identical\":{identical},\"breaking_count\":{breaking_count},\"additive_count\":{additive_count},\"info_count\":{info_count},\"changes\":[{}]}}\n",
+            "{{\"ok\":{},\"strict\":{strict},\"before\":{},\"after\":{},\"identical\":{identical},\"breaking_count\":{breaking_count},\"additive_count\":{additive_count},\"info_count\":{info_count},\"changes\":[{}],{spatial_j}}}\n",
             exit_code == EXIT_OK,
             json_escape(before),
             json_escape(after),
@@ -131,6 +139,9 @@ pub fn cmd_diff(
                 let _w = writeln!(&mut out, "  [{sev}] {}: {} ({detail})", ch.key, ch.reason);
             }
         }
+    }
+    if let Some(ref sp) = spatial {
+        format_spatial_text(sp, &mut out);
     }
     let stderr = if exit_code == EXIT_BREAKING {
         format!("diff failed under --strict: {breaking_count} breaking change(s)\n")

@@ -93,6 +93,9 @@ pub part LipSeal(material: SealElastomer = .NBR, shaft_d: Length = 45 mm @ h11 p
     let t_max: Temperature = lip_seal_max_temp(material)
     port shaft: Rotational(0 Nm, omega, shaft_d)
     port interface: SealInterface(.Bidirectional, shaft_d, housing_d, width, v_rub)
+    port seat_face: SealInterface(.Bidirectional, shaft_d, housing_d, width, v_rub)
+    port outer_od: SealInterface(.Bidirectional, shaft_d, housing_d, width, v_rub)
+    port inner_lip: Rotational(0 Nm, omega, shaft_d)
     require radial_wall >= 5 mm && spring_r > 0.5 * shaft_d && spring_r < 0.5 * housing_d, "garter spring seats inside elastomer lip section"
     require v_rub <= v_max, "lip peripheral velocity stays within elastomer rating"
     require oil_temp >= t_min && oil_temp <= t_max, "operating temperature stays inside elastomer band"
@@ -100,6 +103,7 @@ pub part LipSeal(material: SealElastomer = .NBR, shaft_d: Length = 45 mm @ h11 p
 }
 
 /// A shaft seal with a spring behind its lip. Its closed back is the start; the open side looks at the oil.
+/// Semantic mates: `seat_face` (`ring.start`, x = 0), `outer_od` (housing press-fit `outside`), `inner_lip` (shaft lip `d`).
 pub part lip_seal(d: Length, outside: Length, width: Length, title: Text = "Shaft seal", number: Text = "", metal: Text = "NBR") require outside > d && d > 0 mm && width > 0 mm, "a shaft seal needs a wall and a width" {
     about = "a rotary shaft seal: a U open to the oil, one leg pressed into the cover, the other a slim lip that leans to the oil and rests on the shaft, with a spring in its groove, DIN 3760 form A"
     name = title
@@ -107,16 +111,19 @@ pub part lip_seal(d: Length, outside: Length, width: Length, title: Text = "Shaf
     standard = "DIN 3760"
     material = metal
     density = 1200 kg/m^3
+    port seat_face: SealInterface(.Bidirectional, d, outside, width, 0 m/s)
+    port outer_od: SealInterface(.Bidirectional, d, outside, width, 0 m/s)
+    port inner_lip: Rotational(0 Nm, 0 rad/s, d)
     let low = d / 2
     let wall = (outside - d) / 2
-    let spring_r = 0.1 * min(wall, width)
+    let spring_r = 0.12 * min(wall, width)
     let spring_x = 0.62 * width
-    let nest = low + 0.28 * wall
-    let leg = low + 0.29 * wall
-    let case = low + 0.77 * wall
-    let back = 0.23 * width
+    let nest = low + 0.42 * wall
+    let leg = low + 0.43 * wall
+    let case = low + 0.74 * wall
+    let back = 0.26 * width
     let end = 0.82 * width
-    ring = revolve(cad: Cad { hatch: true }, outline: [[0 mm, low + 0.25 * wall, 0.12 * width], [back, low + 0.2 * wall, 0.3 * width], [0.65 * width, low], [end, low + 0.08 * wall], [end, leg], [spring_x + spring_r, leg], [spring_x + spring_r, nest - spring_r, spring_r], [spring_x - spring_r, nest - spring_r, spring_r], [spring_x - spring_r, leg], [back, low + 0.34 * wall], [back, case, 0.05 * wall], [width, case], [width, low + wall], [0 mm, low + wall]])
+    ring = revolve(cad: Cad { hatch: true }, outline: [[0 mm, low + 0.25 * wall, 0.12 * width], [back, low + 0.22 * wall, 0.3 * width], [0.65 * width, low], [end, low + 0.08 * wall], [end, leg], [spring_x + spring_r, leg], [spring_x + spring_r, nest - spring_r, spring_r], [spring_x - spring_r, nest - spring_r, spring_r], [spring_x - spring_r, leg], [back, low + 0.45 * wall], [back, case, 0.05 * wall], [width, case], [width, low + wall], [0 mm, low + wall]])
     spring = revolve(cad: Cad { hatch: false }, outline: [[0 mm, nest - spring_r, spring_r], [2 * spring_r, nest - spring_r, spring_r], [2 * spring_r, nest + spring_r, spring_r], [0 mm, nest + spring_r, spring_r]])
     join spring on ring {
         at = spring_x - spring_r

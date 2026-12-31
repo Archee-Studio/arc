@@ -55,6 +55,20 @@ pub layer iso_7089_2000: NormStandard {
     fn clause(id: Text) -> NormRef { id }
 }
 
+pub layer en_1993_1_8_2005: NormStandard {
+    body = "CEN"
+    code = "EN 1993-1-8"
+    edition = "2005"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer iiw_2259_15: NormStandard {
+    body = "IIW"
+    code = "2259-15"
+    edition = "2015"
+    fn clause(id: Text) -> NormRef { id }
+}
+
 pub fn iso_5817_max_undercut(level: IsoWeldQuality, thickness: Length) -> Length require thickness >= 0.5 mm && thickness <= 200 mm, "ISO 5817 plate thickness range" require result > 0 mm { match level {
     .LevelB => min(0.5 mm, 0.05 * thickness)
     .LevelC => min(0.5 mm, 0.10 * thickness)
@@ -201,4 +215,53 @@ pub part IsoWeldsJointsSpec(level: IsoWeldQuality, thickness: Length, undercut: 
     require iso_2553_directional_ok(sigma_perp, tau_perp, tau_par, allow_stress) per "ISO 2553:2019#5", "fillet weld directional stress check"
     require iso_16047_separation_safe(clamp_force, ext_force) per "ISO 16047:2005#7", "bolted joint clamping margin"
     require iso_7089_bearing_ok(preload, size, allow_bearing) per "ISO 7089:2000#Table-1", "washer bearing pressure check"
+}
+
+/// IIW carbon equivalent (wt%): CEV = C + Mn/6 + (Cr + Mo + V)/5 + (Ni + Cu)/15.
+pub fn iiw_carbon_equivalent(c_pct: Ratio, mn_pct: Ratio, cr_pct: Ratio, mo_pct: Ratio, v_pct: Ratio, ni_pct: Ratio, cu_pct: Ratio) -> Ratio
+  per "IIW:1967#CEV"
+  require c_pct >= 0 && mn_pct >= 0 && cr_pct >= 0 && mo_pct >= 0 && v_pct >= 0 && ni_pct >= 0 && cu_pct >= 0, "non-negative alloy weight percentages"
+  require result >= c_pct {
+    c_pct + mn_pct / 6.0 + (cr_pct + mo_pct + v_pct) / 5.0 + (ni_pct + cu_pct) / 15.0
+}
+
+/// Mandatory preheat and low-hydrogen consumable gate (CEV > 0.45 flags HIC cold-cracking risk).
+pub fn weld_preheat_required(cev: Ratio) -> Bool
+  per "IIW:1967#CEV"
+  require cev >= 0, "non-negative carbon equivalent" {
+    cev > 0.45
+}
+
+/// Eurocode 3 directional fillet weld utilization: sqrt(sigma_perp^2 + 3*(tau_perp^2 + tau_par^2)) / (f_u / (beta_w * gamma_m2)).
+pub fn eurocode3_fillet_weld_util(sigma_perp: Stress, tau_perp: Stress, tau_par: Stress, f_u: Stress, beta_w: Ratio, gamma_m2: Ratio) -> Ratio
+  per "EN 1993-1-8:2005#4.5.3.2"
+  require f_u > 0 MPa && beta_w > 0 && gamma_m2 > 0, "positive base-metal strength and partial factors"
+  require result >= 0 {
+    let eq_stress: Stress = sqrt(sigma_perp ^ 2 + 3.0 * (tau_perp ^ 2 + tau_par ^ 2))
+    let capacity: Stress = f_u / (beta_w * gamma_m2)
+    eq_stress / capacity
+}
+
+/// IIW nominal-stress fatigue life in cycles (slope m = 3): N = 2e6 * (FAT / delta_sigma)^3.
+pub fn iiw_fat_life_cycles(fat_mpa: Ratio, delta_sigma_mpa: Ratio) -> Ratio
+  per "IIW-2259-15#3.2"
+  require fat_mpa > 0 && delta_sigma_mpa > 0, "positive FAT class and stress range"
+  require result > 0 {
+    2000000.0 * ((fat_mpa / delta_sigma_mpa) ^ 3.0)
+}
+
+test "iiw_cev_separates_c45_from_s235" per "IIW:1967#CEV" {
+    let cev_c45: Ratio = iiw_carbon_equivalent(0.45, 0.70, 0.0, 0.0, 0.0, 0.0, 0.0)
+    let cev_s235: Ratio = iiw_carbon_equivalent(0.17, 1.08, 0.0, 0.0, 0.0, 0.0, 0.0)
+    require abs(cev_c45 - 0.566667) < 0.0005 && weld_preheat_required(cev_c45), "C45 CEV near 0.57 requires preheat"
+    require abs(cev_s235 - 0.35) < 0.0005 && !weld_preheat_required(cev_s235), "S235 CEV 0.35 welds cold"
+}
+
+test "eurocode3_fillet_util_and_iiw_fat_life" per "EN 1993-1-8:2005#4.5.3.2" {
+    let u_s235: Ratio = eurocode3_fillet_weld_util(4.67 MPa, 4.67 MPa, 0 MPa, 360 MPa, 0.80, 1.25)
+    let u_fail: Ratio = eurocode3_fillet_weld_util(180 MPa, 180 MPa, 80 MPa, 360 MPa, 0.80, 1.25)
+    require u_s235 > 0 && u_s235 < 0.03, "lightly loaded S235 fillet passes EN 1993-1-8"
+    require u_fail > 1.0, "overloaded fillet exceeds EN 1993-1-8 resistance"
+    require abs(iiw_fat_life_cycles(71.0, 71.0) - 2000000.0) < 1.0, "FAT stress range equals 2e6 cycles"
+    require abs(iiw_fat_life_cycles(71.0, 35.5) - 16000000.0) < 1.0, "halving stress range multiplies life by 8"
 }

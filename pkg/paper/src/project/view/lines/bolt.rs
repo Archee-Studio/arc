@@ -4,8 +4,8 @@ use crate::ink::flat::{Ink, P2, Path2, Stroke};
 use crate::ink::paper::Item;
 use crate::layout::marks::Frame;
 
-const HEAD: f64 = 1.65;
-const HEAD_PASS: f64 = 2.0;
+const HEAD: f64 = 1.5;
+const HEAD_PASS: f64 = 1.5;
 
 pub(super) fn draw(p: P2, hub: P2, r: f64, frame: &Frame, items: &mut Vec<Item>) {
     let ring = hub.to(p);

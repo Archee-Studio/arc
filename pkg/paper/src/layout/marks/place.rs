@@ -554,8 +554,9 @@ fn annotate_in(
         trim::trim_spans(&mut board.items, &mut board.stated, area, frame.scale);
     }
     slot::anchor(&mut board.items, area, others);
-    tidy(&mut board.items, others, (area, row));
     compact(&mut board.items, others, (area, row));
+    tidy(&mut board.items, others, (area, row));
+    near::align_chains(&mut board.items, others, area);
     board.items.extend(walls);
     bore::lay(&seated, frame, &mut board.items, others);
     let bends = others.iter().filter_map(|item| match item {

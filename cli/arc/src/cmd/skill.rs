@@ -4,51 +4,51 @@ use crate::render::{CliOutput, OutputFormat, json_escape};
 
 const FULL_SKILL_MD: &str = include_str!("../../../../skills/arc/SKILL.md");
 
-pub const SKILL_PAGE_NAMES: [&str; 7] = [
-    "index", "pipeline", "paper", "std", "solvers", "quick", "full",
+pub const SKILL_PAGE_NAMES: [&str; 8] = [
+    "index", "part", "pipeline", "paper", "std", "solvers", "quick", "full",
 ];
 
 const PAGE_INDEX: &str = concat!(
-    "arc 0.1.0 - Build physical systems like an engineer: 2D first, 3D second, sim third.\n\n",
-    "THE PIPELINE:\n",
-    "  Stage 1: 2D Paper & Datums   parse, SI-8 check, lint (0 errors), sheet, lint_2d report\n",
-    "  Stage 2: 3D Solid Lift       B-Rep, manifold mesh quality, clash, motion, assembly order\n",
-    "  Stage 3: Sim & Manufacturing ProblemIr -> SolverRegistry -> cert, proofs, CAM/DWG/STEP/URDF\n\n",
+    "arc 0.2.0 - Build physical systems like an engineer: 2D first, 3D second, sim third.\n\n",
+    "3-ALTITUDE WORKFLOW:\n",
+    "  Altitude 1: PowerGraph -> std semantic ports (ports, HousingPort, BoltJoint, Rotational)\n",
+    "  Altitude 2: arc check -> arc test (SI-8, lint, clashes, swept motion, assembly order)\n",
+    "  Altitude 3: arc build --release --emit svg,dxf,dwg,pdf,png,step,stl,glb,bom,nc,cast,ir\n\n",
     "GATE COMMANDS:\n",
-    "  arc check <FILE> && arc build <FILE> --release --emit svg && arc test <FILE>\n\n",
+    "  arc check <FILE> && arc test <FILE> && arc build <FILE> --release --emit png,pdf,step\n\n",
     "SKILL PAGES (`arc guide <PAGE>`):\n",
     "  index     This overview (default)\n",
+    "  part      Complete runnable part + drawing with every shape, join, and view input\n",
     "  pipeline  Exact L1-Paper -> L2-Solid -> L3-Verify discipline & exit gates\n",
     "  paper     2D drafting, datums, fits, sections, cutaways, DWG/DXF & --drawing-backend\n",
-    "  std       std/ map + norm packs (ISO/TCVN/ASME/IEC)\n",
+    "  std       Complete std/ module map + 4 norm packs (ISO/TCVN/ASME/IEC)\n",
     "  solvers   ProblemIr -> SolverRegistry -> VerificationCertificate (6 canonical forms)\n",
     "  quick     Compact syntax + CLI cheat card\n",
     "  full      Complete embedded skills/arc/SKILL.md document\n\n",
-    "RULE #1 FOR AGENTS:\n",
-    "  Never jump straight to 3D or FEA on an unchecked drawing. Run `arc build <FILE> --release`\n",
-    "  after edits; fix Stage 1 before Stage 2, and Stage 2 before Stage 3.\n",
+    "DISCOVERY:\n",
+    "  Use `arc show <SYM>` for instant signature, defaults, ports, geometry flag, and docs.\n",
+    "  Use `arc guide part` before modeling from scratch; reuse `std` parts first.\n",
 );
 
 const PAGE_PIPELINE: &str = concat!(
-    "arc 0.1.0 Pipeline: L1-Paper -> L2-Solid -> L3-Verify\n\n",
-    "STAGE 1: L1-Paper (`arc check`, `arc build --release`)\n",
-    "  1. Parse .arcl syntax (balanced declarations, spans).\n",
-    "  2. Check SI-8 units, torque vs energy (rad^-1), affine temps, ports, lower .air.\n",
-    "  3. Lint engineering rules ARC-L003..ARC-L008 (0 errors required).\n",
-    "  4. If drawable (`std.paper.*` or `std.mcad.shape.*`), load model, draw 2D sheet,\n",
-    "     and judge it: a drawing past the frame, a table over a view, text over text,\n",
-    "     or a leader through a text makes the sheet bad.\n",
-    "  Gate: stop before Stage 2 if parse, SI-8 check, lint, or the sheet fails.\n\n",
-    "STAGE 2: L2-Solid (`arc test <FILE>`)\n",
-    "  Runs Stage 1 first, then checks watertight manifold solids, static clashes,\n",
-    "  swept motion clashes, disassembly order, and seat conflicts.\n\n",
-    "STAGE 3: L3-Verify (`arc test <FILE> --fea`, then `arc build --emit`)\n",
-    "  After Stages 1 and 2: tests, proofs, strength (says `not run` without loads),\n",
-    "  and artifact emit (`step`, `stl`, `glb`, `svg`, `dxf`, `dwg`, `pdf`, `png`).\n",
+    "arc 0.2.0 Pipeline: 3-Altitude Workflow (L1-Paper -> L2-Solid -> L3-Verify)\n\n",
+    "ALTITUDE 1: PowerGraph & Semantic Ports (`std/core/ports.arcl`)\n",
+    "  Start from real power/load flow and connect parts through typed ports\n",
+    "  (`Rotational`, `AxialLoad`, `Duct`, `ThermalFace`, `HousingPort`, `BoltJoint`).\n\n",
+    "ALTITUDE 2: L1-Paper & L2-Solid (`arc check`, `arc test`)\n",
+    "  1. Parse .arcl syntax, check SI-8 units, torque vs energy (rad^-1), affine temps, .air.\n",
+    "  2. Lint engineering rules ARC-L003..ARC-L008 (0 errors required).\n",
+    "  3. Draw 2D sheet and verify `lint_2d`: no frame spill, overlap, or leader crossing.\n",
+    "  4. Verify watertight manifold solids, static clashes, swept motion clashes,\n",
+    "     disassembly order, and seat conflicts via `arc test <FILE>`.\n\n",
+    "ALTITUDE 3: L3-Verify & Manufacture (`arc test --fea`, `arc build --emit`)\n",
+    "  Run tests, proofs, and strength checks (unrun checks report `not run`, never `pass`).\n",
+    "  Emit artifacts: `step`, `stl`, `glb`, `svg`, `dxf`, `dwg`, `pdf`, `png`, `bom`,\n",
+    "  `nc` (turning CAM G-code + manifest), `cast` (wall/draft castability proof), `ir`.\n",
 );
 
 const PAGE_PAPER: &str = concat!(
-    "arc 0.1.0 2D Paper & Drafting (`std.paper.sheet` + DWG/DXF)\n\n",
+    "arc 0.2.0 2D Paper & Drafting (`std.paper.sheet` + DWG/DXF)\n\n",
     "AUTHORING CHECKLIST (`use std.paper.sheet`):\n",
     "  1. Declare `Cad { sheet, scale, standard, language, views, title, tables, notes }`.\n",
     "  2. Pin datums, GD&T, and roughness with `Mark { datum, tolerance, value, to, ra, face }`.\n",
@@ -64,18 +64,33 @@ const PAGE_PAPER: &str = concat!(
 );
 
 const PAGE_STD: &str = concat!(
-    "arc 0.1.0 First-Principles `std/` (5 Domains) + 4 Norm Packs\n\n",
-    "5 `std/` DOMAINS:\n",
-    "  1. core      std/core/{ports,norm,budget,reliability,solver,dimension}.arcl\n",
-    "  2. env       std/env/{ambient,fluid,shop,code}.arcl\n",
-    "  3. mcad      std/mcad/{shape,material,mechanisms,mesh,tolerance}.arcl + {bearings,drives,fasteners,seals}/\n",
-    "  4. cam       std/cam/process.arcl\n",
-    "  5. paper     std/paper/{sheet,drafting}.arcl\n\n",
-    "Norm packs (std/norms/): ISO, TCVN, ASME, IEC\n",
+    "arc 0.2.0 First-Principles `std/` (5 Domains) + 4 Norm Packs\n\n",
+    "1. core:\n",
+    "   std/core/{budget,dimension,norm,ports,reliability,safety,solver}.arcl\n",
+    "2. env:\n",
+    "   std/env/{ambient,code,fluid,shop}.arcl\n",
+    "3. mcad:\n",
+    "   std/mcad/{fittings,hardware,material,mechanisms,mesh,semantic_mates,shape,tolerance}.arcl\n",
+    "   std/mcad/bearings/{bearing,rolling}.arcl\n",
+    "   std/mcad/drives/{belt,bevel,chain,coupling,elastic_coupling,flange,gear,planetary,worm}.arcl\n",
+    "   std/mcad/fasteners/{bolt,hole,key,locknut,nut,pin,retaining_ring,spline,spring,washer}.arcl\n",
+    "   std/mcad/seals/{seal}.arcl\n",
+    "4. cam:\n",
+    "   std/cam/{casting,metrology,process}.arcl\n",
+    "5. paper & sim:\n",
+    "   std/paper.arcl\n",
+    "   std/paper/{drafting,sheet}.arcl\n",
+    "   std/sim.arcl\n\n",
+    "NORM PACKS (std/norms/):\n",
+    "   std/norms/iso/{bearings,din7190,din743,drafting,drives_springs,fasteners,fits,fluid_power,gdt,gears,gears_6336,iso,machine_safety,materials,seals_o_rings,shafts_splines,thermal,vdi2230,welds_joints}.arcl\n",
+    "   std/norms/tcvn/{bridges,cranes_conveyors,drafting_3821,electrical_qcvn,qcvn_safety,steel_5575,tcvn,welds_castings}.arcl\n",
+    "   std/norms/asme/{asme,bpvc_viii,bridges,fits_b4,piping_b31,shafts_keys_b17,springs_welds,threads_b1,y14_5_gdt}.arcl\n",
+    "   std/norms/iec/{batteries_sensors,emc,enclosure_ip,insulation,machine_safety,power_motors}.arcl\n\n",
+    "DISCOVERY: run `arc show <SYMBOL>` for exact inputs, defaults, ports, geometry, and docs.\n",
 );
 
 const PAGE_SOLVERS: &str = concat!(
-    "arc 0.1.0 Solver Architecture: ProblemIr -> SolverRegistry -> VerificationCertificate\n\n",
+    "arc 0.2.0 Solver Architecture: ProblemIr -> SolverRegistry -> VerificationCertificate\n\n",
     "6 CANONICAL FORMS (`ProblemForm` / `std/core/solver.arcl`):\n",
     "  1. Algebraic         Nonlinear / linear algebraic root & balance systems\n",
     "  2. Elliptic          SPD / PDE equilibrium (built-in fallback: `arc.builtin.pcg`)\n",
@@ -88,7 +103,7 @@ const PAGE_SOLVERS: &str = concat!(
 );
 
 const PAGE_QUICK: &str = concat!(
-    "Arc Quick Cheat Card\n",
+    "Arc 0.2.0 Quick Cheat Card\n",
     "Rules:    require c after a header, in a body, or after a type; `result` names the output\n",
     "SI-8:     40 mm | 28 MPa | 42 kg/s | 3351 rad/s | 90 K | 2450 Nm (J/rad != J)\n",
     "Tol/Fit:  40 mm +- 0.05 mm | 40 mm @ H7/k6 per \"ISO 286-2:2010#Table-1\"\n",
@@ -96,16 +111,18 @@ const PAGE_QUICK: &str = concat!(
     "Verbs:    join a in b { ... } | join self.inlet, self.outlet\n",
     "Unknown:  d: Length in 24 mm..=80 mm  +  require lhs == rhs  (ARC-L006 if unused)\n",
     "Layers:   part P() needs { FluidEnv } reads FluidEnv.density; provide { Water20C } { P() }\n",
+    "Discover: arc show <SYM> [--sig] [--ports] [--docs] [--provenance]\n",
     "CLI:      arc check <FILE> | arc test <FILE> [--fea] | arc build <FILE> --release\n",
-    "          arc build <FILE> --emit svg,dxf,dwg,pdf,png,step,stl,glb,bom,ir\n",
+    "          arc build <FILE> --emit svg,dxf,dwg,pdf,png,step,stl,glb,bom,nc,cast,ir\n",
     "          arc build <FILE> --drawing-backend builtin|cadaver|auto\n",
-    "          arc guide [index|pipeline|paper|std|solvers|quick|full]\n",
+    "          arc guide [index|part|pipeline|paper|std|solvers|quick|full]\n",
 );
 
 #[must_use]
 pub fn skill_page(page: Option<&str>) -> Option<(&'static str, &'static str)> {
     match page.unwrap_or("index") {
         "index" | "list" => Some(("index", PAGE_INDEX)),
+        "part" => crate::guide::guide_topic(Some("part")).ok().map(|text| ("part", text)),
         "pipeline" => Some(("pipeline", PAGE_PIPELINE)),
         "paper" => Some(("paper", PAGE_PAPER)),
         "std" => Some(("std", PAGE_STD)),
@@ -144,6 +161,28 @@ mod tests {
         }
         let full_text = skill_page(Some("full")).map_or("", |(_, text)| text);
         assert!(full_text.contains("std/core") && full_text.contains("dimension"));
+        let std_text = skill_page(Some("std")).map_or("", |(_, text)| text);
+        for module in [
+            "std/core/",
+            "safety",
+            "gears_6336",
+            "din743",
+            "din7190",
+            "vdi2230",
+            "welds_joints",
+            "thermal",
+            "bearings",
+            "casting",
+            "metrology",
+        ] {
+            assert!(std_text.contains(module), "missing `{module}` in std page");
+        }
+        let quick_text = skill_page(Some("quick")).map_or("", |(_, text)| text);
+        assert!(quick_text.contains("nc,cast"));
+        assert!(quick_text.contains("arc show"));
+        let index_text = skill_page(Some("index")).map_or("", |(_, text)| text);
+        assert!(index_text.contains("arc 0.2.0"));
+        assert!(index_text.contains("3-ALTITUDE"));
         assert_eq!(skill_page(None).map(|(k, _)| k), Some("index"));
         assert_eq!(skill_page(Some("nope")), None);
     }

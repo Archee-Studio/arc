@@ -52,6 +52,7 @@ test "ISO 2339 taper pin and ISO 8734 dowel pin" {
 }
 
 /// A taper pin, 1 in 50; d is the thin end.
+/// Semantic mates: `seat_face` (thick end at `body.start`, x = 0) and `tip_face` (thin end at `body.end`, x = `length`).
 pub part taper_pin(d: Length, length: Length, metal: Text = "") {
     about = "a taper pin, 1 in 50, ISO 2339; d is the thin end and it starts at the thick end"
     name = "Taper pin ${d / (1 mm)} x ${length / (1 mm)}"
@@ -60,6 +61,8 @@ pub part taper_pin(d: Length, length: Length, metal: Text = "") {
     material = metal
     thick_d = taper_pin_large_dia(d, length) per "ISO 2339:1986#4"
     cad = Cad { whole: true }
+    port seat_face: PinShearJoint(.Bidirectional, 0 N, thick_d, length)
+    port tip_face: PinShearJoint(.Bidirectional, 0 N, d, length)
     let ch = 0.15 * d
     let thin = d / 2
     let thick = thick_d / 2

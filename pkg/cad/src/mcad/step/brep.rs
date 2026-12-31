@@ -1,18 +1,34 @@
+use std::collections::HashMap;
+
 use arc_kernel::mesh::{Brep, Edge, Face, Line, Shell, Surface};
 use arc_kernel::solid::V3;
 
 use crate::mcad::error::StepError;
+use crate::mcad::step::heal::heal_brep;
+use crate::mcad::step::instance::{
+    BrepTopoKey, RigidFrame, canonical_frame, format_coords_list, format_triangulated_face,
+    match_rigid, pt_key, real, real_angle, topo_key,
+};
+use crate::mcad::step::tess::{TessSolid, should_tessellate, tessellate_brep};
+use crate::mcad::{GENERATOR, STEP_SCHEMA_AP242};
+
+type Triple = (String, String, String);
 
 #[derive(Debug, Default)]
 struct Book {
     lines: Vec<String>,
-}
-
-fn real(value: f64) -> String {
-    let value = if value.abs() < 1e-12 { 0.0 } else { value };
-    let text = format!("{value:.10}");
-    let text = text.trim_end_matches('0');
-    if text == "-0." { "0." } else { text }.to_owned()
+    points: HashMap<Triple, usize>,
+    dirs: HashMap<Triple, usize>,
+    vectors: HashMap<usize, usize>,
+    frames: HashMap<(usize, usize, usize), usize>,
+    lines_map: HashMap<(usize, usize), usize>,
+    circles: HashMap<(usize, String), usize>,
+    vertices: HashMap<usize, usize>,
+    planes: HashMap<usize, usize>,
+    cylinders: HashMap<(usize, String), usize>,
+    cones: HashMap<(usize, String, String), usize>,
+    spheres: HashMap<(usize, String), usize>,
+    tori: HashMap<(usize, String, String), usize>,
 }
 
 fn words(text: &str) -> String {
@@ -106,6 +122,20 @@ fn grips(points: &[V3]) -> (Vec<V3>, Vec<f64>) {
     (out, knots)
 }
 
+macro_rules! intern {
+    ($map:expr, $key:expr, $self:expr, $body:expr) => {{
+        let key = $key;
+        if let Some(&id) = $map.get(&key) {
+            id
+        } else {
+            let body = $body;
+            let id = $self.add(&body);
+            $map.insert(key, id);
+            id
+        }
+    }};
+}
+
 impl Book {
     fn add(&mut self, body: &str) -> usize {
         let next = self.lines.len() + 1;
@@ -114,56 +144,75 @@ impl Book {
     }
 
     fn point(&mut self, p: V3) -> usize {
-        let (x, y, z) = (real(p.x), real(p.y), real(p.z));
-        self.add(&format!("CARTESIAN_POINT('',({x},{y},{z}))"))
+        let key = pt_key(p);
+        let body = format!("CARTESIAN_POINT('',({},{},{}))", key.0, key.1, key.2);
+        intern!(self.points, key, self, body)
     }
 
     fn way(&mut self, v: V3) -> usize {
-        let (x, y, z) = (real(v.x), real(v.y), real(v.z));
-        self.add(&format!("DIRECTION('',({x},{y},{z}))"))
+        let key = pt_key(v);
+        let body = format!("DIRECTION('',({},{},{}))", key.0, key.1, key.2);
+        intern!(self.dirs, key, self, body)
+    }
+
+    fn vector(&mut self, v: V3) -> usize {
+        let dir = self.way(v);
+        intern!(self.vectors, dir, self, format!("VECTOR('',#{dir},1.)"))
+    }
+
+    fn vertex(&mut self, p: V3) -> usize {
+        let pt = self.point(p);
+        intern!(self.vertices, pt, self, format!("VERTEX_POINT('',#{pt})"))
     }
 
     fn frame(&mut self, at: V3, axis: V3, side: V3) -> usize {
-        let (at, axis, side) = (self.point(at), self.way(axis), self.way(side));
-        self.add(&format!("AXIS2_PLACEMENT_3D('',#{at},#{axis},#{side})"))
+        let key = (self.point(at), self.way(axis), self.way(side));
+        let body = format!("AXIS2_PLACEMENT_3D('',#{},#{},#{})", key.0, key.1, key.2);
+        intern!(self.frames, key, self, body)
+    }
+
+    fn line(&mut self, at: V3, dir: V3) -> usize {
+        let key = (self.point(at), self.vector(dir));
+        let body = format!("LINE('',#{},#{})", key.0, key.1);
+        intern!(self.lines_map, key, self, body)
+    }
+
+    fn circle(&mut self, at: V3, normal: V3, side: V3, radius: f64) -> usize {
+        let key = (self.frame(at, normal, side), real(radius));
+        let body = format!("CIRCLE('',#{},{})", key.0, key.1);
+        intern!(self.circles, key, self, body)
     }
 
     fn surface(&mut self, surface: &Surface) -> usize {
         match *surface {
             Surface::Plane { at, normal } => {
                 let frame = self.frame(at, normal, normal.normal());
-                self.add(&format!("PLANE('',#{frame})"))
+                intern!(self.planes, frame, self, format!("PLANE('',#{frame})"))
             }
             Surface::Cylinder { at, axis, radius } => {
-                let frame = self.frame(at, axis, axis.normal());
-                let radius = real(radius);
-                self.add(&format!("CYLINDRICAL_SURFACE('',#{frame},{radius})"))
+                let key = (self.frame(at, axis, axis.normal()), real(radius));
+                let body = format!("CYLINDRICAL_SURFACE('',#{},{})", key.0, key.1);
+                intern!(self.cylinders, key, self, body)
             }
-            Surface::Cone {
-                at,
-                axis,
-                radius,
-                slope,
-            } => {
+            Surface::Cone { at, axis, radius, slope } => {
                 let axis = axis * slope.signum();
-                let frame = self.frame(at, axis, axis.normal());
-                let (radius, angle) = (real(radius), real(slope.abs().atan()));
-                self.add(&format!("CONICAL_SURFACE('',#{frame},{radius},{angle})"))
+                let key = (
+                    self.frame(at, axis, axis.normal()),
+                    real(radius),
+                    real_angle(slope.abs().atan()),
+                );
+                let body = format!("CONICAL_SURFACE('',#{},{},{})", key.0, key.1, key.2);
+                intern!(self.cones, key, self, body)
             }
             Surface::Sphere { at, radius } => {
-                let frame = self.frame(at, V3::Z, V3::X);
-                let radius = real(radius);
-                self.add(&format!("SPHERICAL_SURFACE('',#{frame},{radius})"))
+                let key = (self.frame(at, V3::Z, V3::X), real(radius));
+                let body = format!("SPHERICAL_SURFACE('',#{},{})", key.0, key.1);
+                intern!(self.spheres, key, self, body)
             }
-            Surface::Torus {
-                at,
-                axis,
-                major,
-                minor,
-            } => {
-                let frame = self.frame(at, axis, axis.normal());
-                let (major, minor) = (real(major), real(minor));
-                self.add(&format!("TOROIDAL_SURFACE('',#{frame},{major},{minor})"))
+            Surface::Torus { at, axis, major, minor } => {
+                let key = (self.frame(at, axis, axis.normal()), real(major), real(minor));
+                let body = format!("TOROIDAL_SURFACE('',#{},{},{})", key.0, key.1, key.2);
+                intern!(self.tori, key, self, body)
             }
         }
     }
@@ -172,16 +221,13 @@ impl Book {
         let first = *edge.points.first().ok_or("edge has no points")?;
         let last = *edge.points.last().ok_or("edge has no points")?;
         let curve = match &edge.line {
-            Line::Straight => {
-                let at = self.point(first);
-                let way = self.way((last - first).unit());
-                let size = real((last - first).size());
-                let vector = self.add(&format!("VECTOR('',#{way},{size})"));
-                self.add(&format!("LINE('',#{at},#{vector})"))
-            }
+            Line::Straight => self.line(first, (last - first).unit()),
             Line::Circle { at, normal, radius } => {
-                let frame = self.frame(*at, *normal, (first - *at).unit());
-                self.add(&format!("CIRCLE('',#{frame},{})", real(*radius)))
+                let n = normal.unit();
+                let rad = first - *at;
+                let proj = rad - n * rad.dot(n);
+                let side = if proj.size() > TINY { proj.unit() } else { n.normal() };
+                self.circle(*at, n, side, *radius)
             }
             Line::Free => {
                 let (grips, knots) = grips(&edge.points);
@@ -191,13 +237,7 @@ impl Book {
                 let grips: Vec<usize> = grips.into_iter().map(|p| self.point(p)).collect();
                 let last = knots.len() - 1;
                 let many: Vec<&str> = (0..knots.len())
-                    .map(|index| {
-                        if index == 0 || index == last {
-                            "4"
-                        } else {
-                            "3"
-                        }
-                    })
+                    .map(|i| if i == 0 || i == last { "4" } else { "3" })
                     .collect();
                 let knots: Vec<String> = knots.into_iter().map(real).collect();
                 self.add(&format!(
@@ -209,12 +249,8 @@ impl Book {
                 ))
             }
         };
-        let a = corners
-            .get(edge.ends.0)
-            .ok_or("edge start vertex out of range")?;
-        let b = corners
-            .get(edge.ends.1)
-            .ok_or("edge end vertex out of range")?;
+        let a = corners.get(edge.ends.0).ok_or("edge start vertex out of range")?;
+        let b = corners.get(edge.ends.1).ok_or("edge end vertex out of range")?;
         Ok(self.add(&format!("EDGE_CURVE('',#{a},#{b},#{curve},.T.)")))
     }
 
@@ -223,12 +259,10 @@ impl Book {
         for ring in &face.loops {
             let mut sides = Vec::with_capacity(ring.len());
             for (edge_index, along) in ring {
-                let edge = edges
-                    .get(*edge_index)
-                    .ok_or_else(|| StepError::MissingEdge {
-                        part: part.to_owned(),
-                        index: *edge_index,
-                    })?;
+                let edge = edges.get(*edge_index).ok_or_else(|| StepError::MissingEdge {
+                    part: part.to_owned(),
+                    index: *edge_index,
+                })?;
                 let Some(edge) = edge else { continue };
                 sides.push(self.add(&format!("ORIENTED_EDGE('',*,*,#{edge},{})", sign!(*along))));
             }
@@ -240,47 +274,28 @@ impl Book {
         }
         if bounds.is_empty() {
             let at = match face.surface {
-                Surface::Torus {
-                    at,
-                    axis,
-                    major,
-                    minor,
-                } => at + axis.normal() * (major + minor),
+                Surface::Torus { at, axis, major, minor } => at + axis.normal() * (major + minor),
                 Surface::Sphere { at, radius } => at + V3::Z * radius,
-                Surface::Plane { at, .. }
-                | Surface::Cylinder { at, .. }
-                | Surface::Cone { at, .. } => at,
+                Surface::Plane { at, .. } | Surface::Cylinder { at, .. } | Surface::Cone { at, .. } => at,
             };
-            let point = self.point(at);
-            let corner = self.add(&format!("VERTEX_POINT('',#{point})"));
+            let corner = self.vertex(at);
             let ring = self.add(&format!("VERTEX_LOOP('',#{corner})"));
             bounds.push(self.add(&format!("FACE_BOUND('',#{ring},.T.)")));
         }
         let surface = self.surface(&face.surface);
-        Ok(self.add(&format!(
-            "ADVANCED_FACE('',{},#{surface},{})",
-            list(&bounds),
-            sign!(face.outward)
-        )))
+        Ok(self.add(&format!("ADVANCED_FACE('',{},#{surface},{})", list(&bounds), sign!(face.outward))))
     }
 
     fn solids(&mut self, name: &str, brep: &Brep) -> Result<Vec<usize>, StepError> {
-        let mut corners: Vec<usize> = brep
-            .corners
-            .iter()
-            .map(|p| {
-                let point = self.point(*p);
-                self.add(&format!("VERTEX_POINT('',#{point})"))
-            })
-            .collect();
+        let healed = heal_brep(brep);
+        let brep = &healed;
+        let mut corners: Vec<usize> = brep.corners.iter().map(|p| self.vertex(*p)).collect();
         let mut edges = Vec::with_capacity(brep.edges.len());
         for edge in brep.edges.iter().filter(|edge| dot(edge)) {
-            let (Some(kept), Some(gone)) = (corners.get(edge.ends.0), corners.get(edge.ends.1)) else {
-                continue;
-            };
-            let (kept, gone) = (*kept, *gone);
-            for corner in corners.iter_mut().filter(|corner| **corner == gone) {
-                *corner = kept;
+            if let (Some(&kept), Some(&gone)) = (corners.get(edge.ends.0), corners.get(edge.ends.1)) {
+                for corner in corners.iter_mut().filter(|corner| **corner == gone) {
+                    *corner = kept;
+                }
             }
         }
         for (index, edge) in brep.edges.iter().enumerate() {
@@ -288,13 +303,11 @@ impl Book {
                 edges.push(None);
                 continue;
             }
-            let id = self
-                .edge(edge, &corners)
-                .map_err(|reason| StepError::Edge {
-                    part: name.to_owned(),
-                    index,
-                    reason,
-                })?;
+            let id = self.edge(edge, &corners).map_err(|reason| StepError::Edge {
+                part: name.to_owned(),
+                index,
+                reason,
+            })?;
             edges.push(Some(id));
         }
         let mut shells = Vec::new();
@@ -309,6 +322,7 @@ impl Book {
             let (a, b) = (inner.low - outer.low, outer.high - inner.high);
             [a.x, a.y, a.z, b.x, b.y, b.z].iter().all(|gap| *gap > 0.0)
         };
+        let name_esc = words(name);
         let mut out = Vec::new();
         for (shell, id) in brep.shells.iter().zip(&shells) {
             if shell.volume <= 0.0 {
@@ -321,102 +335,133 @@ impl Book {
                 .filter(|(inner, _)| inner.volume < 0.0 && holds(shell, inner))
                 .map(|(_, inner)| self.add(&format!("ORIENTED_CLOSED_SHELL('',*,#{inner},.T.)")))
                 .collect();
-            let name = words(name);
             out.push(if voids.is_empty() {
-                self.add(&format!("MANIFOLD_SOLID_BREP('{name}',#{id})"))
+                self.add(&format!("MANIFOLD_SOLID_BREP('{name_esc}',#{id})"))
             } else {
-                self.add(&format!("BREP_WITH_VOIDS('{name}',#{id},{})", list(&voids)))
+                self.add(&format!("BREP_WITH_VOIDS('{name_esc}',#{id},{})", list(&voids)))
             });
         }
         if out.is_empty() {
-            return Err(StepError::EmptySolid {
-                part: name.to_owned(),
-            });
+            return Err(StepError::EmptySolid { part: name.to_owned() });
         }
         Ok(out)
+    }
+
+    fn tessellated(&mut self, name: &str, tess: &TessSolid) -> Result<usize, StepError> {
+        let coords = self.add(&format_coords_list(&tess.points)?);
+        let esc = words(name);
+        let face = self.add(&format_triangulated_face(&esc, coords, tess.points.len(), &tess.triangles)?);
+        Ok(self.add(&format!("TESSELLATED_SOLID('{esc}',(#{face}),$)")))
     }
 
     fn product(&mut self, name: &str, context: (usize, usize)) -> usize {
         let name = words(name);
         let (application, part) = context;
         let product = self.add(&format!("PRODUCT('{name}','{name}','',(#{application}))"));
-        self.add(&format!(
-            "PRODUCT_RELATED_PRODUCT_CATEGORY('part','',(#{product}))"
-        ));
+        self.add(&format!("PRODUCT_RELATED_PRODUCT_CATEGORY('part','',(#{product}))"));
         let formation = self.add(&format!("PRODUCT_DEFINITION_FORMATION('','',#{product})"));
-        self.add(&format!(
-            "PRODUCT_DEFINITION('design','',#{formation},#{part})"
-        ))
+        self.add(&format!("PRODUCT_DEFINITION('design','',#{formation},#{part})"))
     }
+}
+
+struct Proto {
+    brep_idx: usize,
+    frame: RigidFrame,
+    canon_frame_id: Option<usize>,
+    definition: usize,
+    shape: usize,
 }
 
 pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, StepError> {
     let mut book = Book::default();
-    let application =
-        book.add("APPLICATION_CONTEXT('core data for automotive mechanical design processes')");
+    let app = book.add("APPLICATION_CONTEXT('managed model-based 3D engineering')");
     book.add(&format!(
-        "APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#{application})"
+        "APPLICATION_PROTOCOL_DEFINITION('international standard','ap242_managed_model_based_3d_engineering',2020,#{app})"
     ));
-    let product = book.add(&format!("PRODUCT_CONTEXT('',#{application},'mechanical')"));
-    let part = book.add(&format!(
-        "PRODUCT_DEFINITION_CONTEXT('part definition',#{application},'design')"
-    ));
-    let length = book.add("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))");
-    let angle = book.add("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))");
-    let solid = book.add("(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())");
+    let product = book.add(&format!("PRODUCT_CONTEXT('',#{app},'mechanical')"));
+    let part = book.add(&format!("PRODUCT_DEFINITION_CONTEXT('part definition',#{app},'design')"));
+    let len = book.add("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))");
+    let ang = book.add("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))");
+    let sol = book.add("(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())");
     let near = book.add(&format!(
-        "UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-05),#{length},'distance_accuracy_value','')"
+        "UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-05),#{len},'distance_accuracy_value','')"
     ));
     let space = book.add(&format!(
-        "(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{near}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#{length},#{angle},#{solid}))REPRESENTATION_CONTEXT('',''))"
+        "(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{near}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#{len},#{ang},#{sol}))REPRESENTATION_CONTEXT('',''))"
     ));
     let origin = book.frame(V3::default(), V3::Z, V3::X);
-    let mut shown = Vec::new();
-    for (path, brep) in parts {
-        let mut items = vec![origin];
-        items.extend(book.solids(path, brep)?);
-        let shape = book.add(&format!(
-            "ADVANCED_BREP_SHAPE_REPRESENTATION('{}',{},#{space})",
-            words(path),
-            list(&items)
-        ));
-        let definition = book.product(path, (product, part));
-        let held = book.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{definition})"));
-        book.add(&format!(
-            "SHAPE_DEFINITION_REPRESENTATION(#{held},#{shape})"
-        ));
-        shown.push((path, definition, shape));
+    let mut protos: HashMap<BrepTopoKey, Vec<Proto>> = HashMap::new();
+    let mut shown: Vec<(&str, usize, usize, usize, usize)> = Vec::with_capacity(parts.len());
+
+    for (idx, (path, brep)) in parts.iter().enumerate() {
+        let key = topo_key(brep);
+        let cand_frame = canonical_frame(brep);
+        let matched = protos.get_mut(&key).and_then(|group| {
+            group.iter_mut().find_map(|proto| {
+                let canon_brep = parts.get(proto.brep_idx).map(|(_, b)| b)?;
+                let inst_frame = match_rigid(canon_brep, proto.frame, brep, cand_frame)?;
+                let cf_id = *proto.canon_frame_id.get_or_insert_with(|| {
+                    book.frame(proto.frame.origin, proto.frame.axis, proto.frame.side)
+                });
+                Some((proto.definition, proto.shape, cf_id, inst_frame))
+            })
+        });
+        if let Some((definition, shape, cf_id, inst_frame)) = matched {
+            let inst_id = book.frame(inst_frame.origin, inst_frame.axis, inst_frame.side);
+            shown.push((path, definition, shape, cf_id, inst_id));
+            continue;
+        }
+        let shape = if should_tessellate(brep)
+            && let Some(tess) = tessellate_brep(brep)
+        {
+            let ts = book.tessellated(path, &tess)?;
+            book.add(&format!(
+                "TESSELLATED_SHAPE_REPRESENTATION('{}',(#{origin},#{ts}),#{space})",
+                words(path)
+            ))
+        } else {
+            let mut items = vec![origin];
+            items.extend(book.solids(path, brep)?);
+            book.add(&format!(
+                "ADVANCED_BREP_SHAPE_REPRESENTATION('{}',{},#{space})",
+                words(path),
+                list(&items)
+            ))
+        };
+        let def = book.product(path, (product, part));
+        let held = book.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{def})"));
+        book.add(&format!("SHAPE_DEFINITION_REPRESENTATION(#{held},#{shape})"));
+        protos.entry(key).or_default().push(Proto {
+            brep_idx: idx,
+            frame: cand_frame,
+            canon_frame_id: None,
+            definition: def,
+            shape,
+        });
+        shown.push((path, def, shape, origin, origin));
     }
+
     if shown.len() > 1 {
-        let shape = book.add(&format!(
-            "SHAPE_REPRESENTATION('{}',(#{origin}),#{space})",
-            words(name)
-        ));
-        let definition = book.product(name, (product, part));
-        let held = book.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{definition})"));
-        book.add(&format!(
-            "SHAPE_DEFINITION_REPRESENTATION(#{held},#{shape})"
-        ));
-        for (path, child, inner) in shown {
-            let path = words(path);
+        let shape = book.add(&format!("SHAPE_REPRESENTATION('{}',(#{origin}),#{space})", words(name)));
+        let def = book.product(name, (product, part));
+        let held = book.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{def})"));
+        book.add(&format!("SHAPE_DEFINITION_REPRESENTATION(#{held},#{shape})"));
+        for (path, child, inner, from_frame, to_frame) in shown {
+            let p = words(path);
             let used = book.add(&format!(
-                "NEXT_ASSEMBLY_USAGE_OCCURRENCE('{path}','{path}','',#{definition},#{child},$)"
+                "NEXT_ASSEMBLY_USAGE_OCCURRENCE('{p}','{p}','',#{def},#{child},$)"
             ));
             let placed = book.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{used})"));
-            let turn = book.add(&format!(
-                "ITEM_DEFINED_TRANSFORMATION('','',#{origin},#{origin})"
-            ));
+            let turn = book.add(&format!("ITEM_DEFINED_TRANSFORMATION('','',#{from_frame},#{to_frame})"));
             let link = book.add(&format!(
                 "(REPRESENTATION_RELATIONSHIP('','',#{inner},#{shape})REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(#{turn})SHAPE_REPRESENTATION_RELATIONSHIP())"
             ));
-            book.add(&format!(
-                "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#{link},#{placed})"
-            ));
+            book.add(&format!("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#{link},#{placed})"));
         }
     }
     let name = words(name);
     Ok(format!(
-        "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('{name}'),'2;1');\nFILE_NAME('{name}.step','2000-01-01T00:00:00',(''),(''),'arc 0.1.0','arc','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\nENDSEC;\nDATA;\n{}ENDSEC;\nEND-ISO-10303-21;\n",
+        "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('{name}'),'2;1');\nFILE_NAME('{name}.step','2026-01-01T00:00:00',('arc'),('arc'),'{GENERATOR}','{GENERATOR}','');\nFILE_SCHEMA(('{STEP_SCHEMA_AP242}'));\nENDSEC;\nDATA;\n{}ENDSEC;\nEND-ISO-10303-21;\n",
         book.lines.concat()
     )
     .into_bytes())

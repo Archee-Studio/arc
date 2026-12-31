@@ -1,0 +1,136 @@
+use std.norms.iso.gears.{
+    IsoGearGrade,
+    iso_6336_bending_stress,
+    iso_6336_contact_stress,
+    iso_6336_sf_min,
+    iso_6336_sh_min,
+    iso_6336_tangential_force,
+}
+
+fn l6336(x: Ratio, x0: Ratio, x1: Ratio, y0: Ratio, y1: Ratio) -> Ratio { y0 + ((x - x0) / (x1 - x0)) * (y1 - y0) }
+
+/// ISO 6336-3 Method B tooth form factor Y_F for x = 0, alpha_n = 20 deg, h_aP = 1.0, rho_fP = 0.38.
+pub fn iso_6336_lewis_yf(z: Ratio) -> Ratio per "ISO 6336-3:2019#7.2" require z > 0, "positive teeth" require result >= 1.9 && result <= 3.0 {
+    if z <= 17 { 2.95 } else if z <= 18 { l6336(z, 17, 18, 2.95, 2.89) } else if z <= 20 { l6336(z, 18, 20, 2.89, 2.79) } else if z <= 25 { l6336(z, 20, 25, 2.79, 2.60) } else if z <= 30 { l6336(z, 25, 30, 2.60, 2.49) } else if z <= 40 { l6336(z, 30, 40, 2.49, 2.35) } else if z <= 50 { l6336(z, 40, 50, 2.35, 2.27) } else if z <= 60 { l6336(z, 50, 60, 2.27, 2.21) } else if z <= 80 { l6336(z, 60, 80, 2.21, 2.14) } else if z <= 100 { l6336(z, 80, 100, 2.14, 2.10) } else if z <= 150 { l6336(z, 100, 150, 2.10, 2.04) } else if z <= 200 { l6336(z, 150, 200, 2.04, 2.01) } else if z <= 400 { l6336(z, 200, 400, 2.01, 1.96) } else { 1.96 }
+}
+
+/// ISO 6336-3 Method B stress correction factor Y_S for x = 0, alpha_n = 20 deg, h_aP = 1.0, rho_fP = 0.38.
+pub fn iso_6336_lewis_ys(z: Ratio) -> Ratio per "ISO 6336-3:2019#7.3" require z > 0, "positive teeth" require result >= 1.5 && result <= 2.2 {
+    if z <= 17 { 1.56 } else if z <= 18 { l6336(z, 17, 18, 1.56, 1.58) } else if z <= 20 { l6336(z, 18, 20, 1.58, 1.62) } else if z <= 25 { l6336(z, 20, 25, 1.62, 1.70) } else if z <= 30 { l6336(z, 25, 30, 1.70, 1.75) } else if z <= 40 { l6336(z, 30, 40, 1.75, 1.82) } else if z <= 50 { l6336(z, 40, 50, 1.82, 1.87) } else if z <= 60 { l6336(z, 50, 60, 1.87, 1.91) } else if z <= 80 { l6336(z, 60, 80, 1.91, 1.96) } else if z <= 100 { l6336(z, 80, 100, 1.96, 2.00) } else if z <= 150 { l6336(z, 100, 150, 2.00, 2.06) } else if z <= 200 { l6336(z, 150, 200, 2.06, 2.09) } else if z <= 400 { l6336(z, 200, 400, 2.09, 2.15) } else { 2.15 }
+}
+
+fn iso_gear_grade_num(grade: IsoGearGrade) -> Ratio { match grade {
+    .Grade4 => 4.0
+    .Grade5 => 5.0
+    .Grade6 => 6.0
+    .Grade7 => 7.0
+    .Grade8 => 8.0
+    .Grade9 => 9.0
+    .Grade10 => 10.0
+} }
+
+/// Simplified dynamic factor K_v (ISO 6336-1 Method C style) for cylindrical steel gears.
+pub fn iso_6336_k_v(pitch_speed: Speed, grade: IsoGearGrade) -> Ratio per "ISO 6336-2:2019#6" require pitch_speed >= 0 m/s, "non-negative speed" require result >= 1.04 && result <= 1.35 {
+    let g: Ratio = iso_gear_grade_num(grade)
+    let v_mps: Ratio = pitch_speed / (1 m/s)
+    clamp(1.0 + (0.015 * (g - 5.0) + 0.01) * (v_mps ^ 0.7), 1.04, 1.35)
+}
+
+/// Contact ratio factor Z_eps from transverse contact ratio eps_alpha and overlap ratio eps_beta.
+pub fn iso_6336_z_eps(eps_alpha: Ratio, eps_beta: Ratio) -> Ratio per "ISO 6336-2:2019#10" require eps_alpha > 0 && eps_beta >= 0, "valid contact ratios" require result > 0 {
+    if eps_beta >= 1.0 { sqrt(1.0 / eps_alpha) } else { sqrt(((4.0 - eps_alpha) / 3.0) * (1.0 - eps_beta) + eps_beta / eps_alpha) }
+}
+
+/// Face load factor for bending K_Fbeta derived from K_Hbeta via ISO 6336-3 exponent N_F.
+pub fn iso_6336_k_fbeta(k_hbeta: Ratio, face_width: Length, module: Length) -> Ratio per "ISO 6336-3:2019#5" require k_hbeta >= 1.0 && face_width > 0 mm && module > 0 mm, "valid inputs" require result >= 1.0 {
+    let bh: Ratio = face_width / (2.25 * module)
+    k_hbeta ^ ((bh ^ 2) / (1.0 + bh + bh ^ 2))
+}
+
+/// Transverse contact ratio eps_alpha for an external cylindrical gear pair (x1 = x2 = 0).
+pub fn iso_6336_eps_alpha(m_n: Length, z1: Count, z2: Count, beta: Angle, alpha_n: Angle) -> Ratio per "ISO 6336-2:2019#10" require m_n > 0 mm && z1 >= 1 && z2 >= 1, "positive module and teeth" require beta >= 0 deg && beta < 60 deg && alpha_n > 0 deg && alpha_n < 45 deg, "valid angles" require result > 0 {
+    let alpha_t: Angle = atan(tan(alpha_n) / cos(beta))
+    let d1: Length = m_n * z1 / cos(beta)
+    let d2: Length = m_n * z2 / cos(beta)
+    let t1: Length = sqrt(max(0 mm^2, ((d1 + 2.0 * m_n) / 2) ^ 2 - (d1 * cos(alpha_t) / 2) ^ 2))
+    let t2: Length = sqrt(max(0 mm^2, ((d2 + 2.0 * m_n) / 2) ^ 2 - (d2 * cos(alpha_t) / 2) ^ 2))
+    (t1 + t2 - 0.5 * (d1 + d2) * sin(alpha_t)) / (pi * m_n / cos(beta) * cos(alpha_t))
+}
+
+/// ISO 6336-2 contact (pitting) rating summary for a cylindrical gear mesh.
+pub part GearContactResult(d1: Length = 100 mm, d2: Length = 200 mm, ft: Force = 1000 N, v: Speed = 1 m/s, eps_alpha: Ratio = 1.5, eps_beta: Ratio = 0.0, k_v: Ratio = 1.05, z_h: Ratio = 2.5, z_eps: Ratio = 0.9, z_beta: Ratio = 1.0, sigma_h0: Stress = 350 MPa, sigma_h: Stress = 450 MPa, sigma_hg1: Stress = 528 MPa, sigma_hg2: Stress = 508.8 MPa, s_h1: Ratio = 1.1, s_h2: Ratio = 1.05) {}
+
+/// Computes ISO 6336-2 flank contact stress sigma_H and pitting safety factors S_H1, S_H2.
+pub fn gear_pitting_stress(m_n: Length, z1: Count, z2: Count, b_eff: Length, beta: Angle, alpha_n: Angle, t1_mesh: Torque, n1: AngularVelocity, k_a: Ratio, k_gamma: Ratio, k_hbeta: Ratio, grade: IsoGearGrade, sigma_hlim_1: Stress, sigma_hlim_2: Stress, z_n: Ratio, z_lvr: Ratio) -> GearContactResult per "ISO 6336-2:2019#5" require m_n > 0 mm && z1 >= 1 && z2 >= z1 && b_eff > 0 mm, "positive gear geometry" require beta >= 0 deg && beta < 60 deg && alpha_n > 0 deg && alpha_n < 45 deg, "valid angles" require t1_mesh > 0 Nm && n1 > 0 rad/s && k_a >= 1 && k_gamma >= 1 && k_hbeta >= 1, "valid loads" require sigma_hlim_1 > 0 MPa && sigma_hlim_2 > 0 MPa && z_n > 0 && z_lvr > 0, "positive limits" {
+    let alpha_t: Angle = atan(tan(alpha_n) / cos(beta))
+    let beta_b: Angle = atan(tan(beta) * cos(alpha_t))
+    let d1: Length = m_n * z1 / cos(beta)
+    let d2: Length = m_n * z2 / cos(beta)
+    let ft: Force = iso_6336_tangential_force(t1_mesh, d1)
+    let v: Speed = 0.5 * d1 * n1 / (1 rad)
+    let eps_alpha: Ratio = iso_6336_eps_alpha(m_n, z1, z2, beta, alpha_n)
+    let eps_beta: Ratio = b_eff * sin(beta) / (pi * m_n)
+    let z_h: Ratio = sqrt(2.0 * cos(beta_b) * cos(alpha_t) / ((cos(alpha_t) ^ 2) * sin(alpha_t)))
+    let z_eps: Ratio = iso_6336_z_eps(eps_alpha, eps_beta)
+    let z_beta: Ratio = sqrt(cos(beta))
+    let k_v: Ratio = iso_6336_k_v(v, grade)
+    let sigma_h0: Stress = z_beta * iso_6336_contact_stress(ft, b_eff, d1, z2 / z1, z_h, 189.8 ^ 2 * 1 MPa, z_eps, 1.0)
+    let sigma_h: Stress = sigma_h0 * sqrt(k_a * k_gamma * k_v * k_hbeta)
+    let sigma_hg1: Stress = sigma_hlim_1 * z_n * z_lvr
+    let sigma_hg2: Stress = sigma_hlim_2 * z_n * z_lvr
+    GearContactResult(d1: d1, d2: d2, ft: ft, v: v, eps_alpha: eps_alpha, eps_beta: eps_beta, k_v: k_v, z_h: z_h, z_eps: z_eps, z_beta: z_beta, sigma_h0: sigma_h0, sigma_h: sigma_h, sigma_hg1: sigma_hg1, sigma_hg2: sigma_hg2, s_h1: sigma_hg1 / sigma_h, s_h2: sigma_hg2 / sigma_h)
+}
+
+/// ISO 6336-3 tooth root bending rating summary for a cylindrical gear mesh.
+pub part GearBendingResult(k_fbeta: Ratio = 1.1, y_f1: Ratio = 2.4, y_s1: Ratio = 1.8, y_f2: Ratio = 2.1, y_s2: Ratio = 2.0, y_beta: Ratio = 1.0, sigma_f1: Stress = 150 MPa, sigma_f2: Stress = 145 MPa, sigma_fg1: Stress = 421.4 MPa, sigma_fg2: Stress = 401.8 MPa, s_f1: Ratio = 2.8, s_f2: Ratio = 2.7) {}
+
+/// Computes ISO 6336-3 tooth root bending stresses sigma_F1, sigma_F2 and safety factors S_F1, S_F2.
+pub fn gear_bending_stress(m_n: Length, z1: Count, z2: Count, b_eff: Length, beta: Angle, t1_mesh: Torque, n1: AngularVelocity, k_a: Ratio, k_gamma: Ratio, k_hbeta: Ratio, grade: IsoGearGrade, sigma_flim_1: Stress, sigma_flim_2: Stress, y_st: Ratio, y_corr: Ratio) -> GearBendingResult per "ISO 6336-3:2019#5" require m_n > 0 mm && z1 >= 1 && z2 >= z1 && b_eff > 0 mm, "positive gear geometry" require beta >= 0 deg && beta < 60 deg, "valid helix angle" require t1_mesh > 0 Nm && n1 > 0 rad/s && k_a >= 1 && k_gamma >= 1 && k_hbeta >= 1, "valid loads" require sigma_flim_1 > 0 MPa && sigma_flim_2 > 0 MPa && y_st > 0 && y_corr > 0, "positive limits" {
+    let d1: Length = m_n * z1 / cos(beta)
+    let ft: Force = iso_6336_tangential_force(t1_mesh, d1)
+    let eps_beta: Ratio = b_eff * sin(beta) / (pi * m_n)
+    let k_v: Ratio = iso_6336_k_v(0.5 * d1 * n1 / (1 rad), grade)
+    let k_fbeta: Ratio = iso_6336_k_fbeta(k_hbeta, b_eff, m_n)
+    let z_v1: Ratio = z1 / (cos(beta) ^ 3)
+    let z_v2: Ratio = z2 / (cos(beta) ^ 3)
+    let y_f1: Ratio = iso_6336_lewis_yf(z_v1)
+    let y_s1: Ratio = iso_6336_lewis_ys(z_v1)
+    let y_f2: Ratio = iso_6336_lewis_yf(z_v2)
+    let y_s2: Ratio = iso_6336_lewis_ys(z_v2)
+    let y_beta: Ratio = max(0.75, 1.0 - min(eps_beta, 1.0) * ((beta / (1 deg)) / 120.0))
+    let k_f_prod: Ratio = k_a * k_gamma * k_v * k_fbeta
+    let sigma_f1: Stress = iso_6336_bending_stress(ft, b_eff, m_n, y_f1, y_s1, y_beta, k_f_prod)
+    let sigma_f2: Stress = iso_6336_bending_stress(ft, b_eff, m_n, y_f2, y_s2, y_beta, k_f_prod)
+    let sigma_fg1: Stress = sigma_flim_1 * y_st * y_corr
+    let sigma_fg2: Stress = sigma_flim_2 * y_st * y_corr
+    GearBendingResult(k_fbeta: k_fbeta, y_f1: y_f1, y_s1: y_s1, y_f2: y_f2, y_s2: y_s2, y_beta: y_beta, sigma_f1: sigma_f1, sigma_f2: sigma_f2, sigma_fg1: sigma_fg1, sigma_fg2: sigma_fg2, s_f1: sigma_fg1 / sigma_f1, s_f2: sigma_fg2 / sigma_f2)
+}
+
+/// Combined ISO 6336-2/-3 rating summary for a cylindrical gear stage.
+pub part CylindricalStageRating(sigma_h: Stress = 495 MPa, s_h_min: Ratio = 1.03, sigma_f_max: Stress = 142 MPa, s_f_min: Ratio = 2.90, passes_pitting: Bool = true, passes_bending: Bool = true, passes: Bool = true) {}
+
+/// Rates a cylindrical gear stage for both ISO 6336-2 pitting and ISO 6336-3 root bending.
+pub fn rate_cylindrical_stage(m_n: Length, z1: Count, z2: Count, b_eff: Length, beta: Angle, alpha_n: Angle, t1_mesh: Torque, n1: AngularVelocity, k_a: Ratio, k_gamma: Ratio, k_hbeta: Ratio, grade: IsoGearGrade, sigma_hlim_1: Stress, sigma_hlim_2: Stress, sigma_flim_1: Stress, sigma_flim_2: Stress) -> CylindricalStageRating per "ISO 6336-2:2019#4.1" {
+    let contact = gear_pitting_stress(m_n, z1, z2, b_eff, beta, alpha_n, t1_mesh, n1, k_a, k_gamma, k_hbeta, grade, sigma_hlim_1, sigma_hlim_2, 1.0, 0.96)
+    let bending = gear_bending_stress(m_n, z1, z2, b_eff, beta, t1_mesh, n1, k_a, k_gamma, k_hbeta, grade, sigma_flim_1, sigma_flim_2, 2.0, 0.98)
+    let s_h_min: Ratio = min(contact.s_h1, contact.s_h2)
+    let s_f_min: Ratio = min(bending.s_f1, bending.s_f2)
+    let ok_h: Bool = iso_6336_sh_min(s_h_min)
+    let ok_f: Bool = iso_6336_sf_min(s_f_min)
+    CylindricalStageRating(sigma_h: contact.sigma_h, s_h_min: s_h_min, sigma_f_max: max(bending.sigma_f1, bending.sigma_f2), s_f_min: s_f_min, passes_pitting: ok_h, passes_bending: ok_f, passes: ok_h && ok_f)
+}
+
+test "split_gearbox_iso_6336_verified_vectors" per "ISO 6336-2:2019#5" {
+    let hs_c = gear_pitting_stress(2 mm, 18, 81, 25 mm, 37.627 deg, 20 deg, 28.398 Nm, 1460 rpm, 1.25, 1.15, 1.10, .Grade8, 550 MPa, 530 MPa, 1.0, 0.96)
+    let hs_b = gear_bending_stress(2 mm, 18, 81, 25 mm, 37.627 deg, 28.398 Nm, 1460 rpm, 1.25, 1.15, 1.10, .Grade8, 215 MPa, 205 MPa, 2.0, 0.98)
+    require abs(hs_c.sigma_h - 495.4 MPa) < 0.8 MPa, "HS sigma_H matches report"
+    require abs(hs_c.s_h1 - 1.07) < 0.01 && abs(hs_c.s_h2 - 1.03) < 0.01, "HS S_H1/S_H2 match report"
+    require abs(hs_b.sigma_f1 - 142.1 MPa) < 0.8 MPa && abs(hs_b.sigma_f2 - 138.6 MPa) < 0.8 MPa, "HS sigma_F matches report"
+    require abs(hs_b.s_f1 - 2.96) < 0.02 && abs(hs_b.s_f2 - 2.90) < 0.02, "HS S_F1/S_F2 match report"
+    let ls = rate_cylindrical_stage(2 mm, 49, 111, 80 mm, 0 deg, 20 deg, 245.429 Nm, 324.444 rpm, 1.25, 1.0, 1.22, .Grade8, 550 MPa, 530 MPa, 215 MPa, 205 MPa)
+    require abs(ls.sigma_h - 498.2 MPa) < 0.8 MPa, "LS sigma_H matches report"
+    require abs(ls.s_h_min - 1.02) < 0.01, "LS S_H_min matches report"
+    require abs(ls.sigma_f_max - 216.3 MPa) < 0.8 MPa, "LS sigma_F_max matches report"
+    require abs(ls.s_f_min - 1.88) < 0.02, "LS S_F_min matches report"
+    require ls.passes, "LS spur passes ISO 6336-2/-3 floors"
+}

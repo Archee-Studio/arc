@@ -23,6 +23,127 @@ pub fn min_clearance(hole_min: Length, shaft_max: Length) -> Length require hole
 /// Maximum diametral or linear clearance between hole upper limit and shaft lower limit.
 pub fn max_clearance(hole_max: Length, shaft_min: Length) -> Length require hole_max > 0 mm && shaft_min > 0 mm, "hole and shaft dimensions must be positive" { hole_max - shaft_min }
 
+/// Result of a 1D axial tolerance stackup under worst-case and 3-sigma RSS models.
+pub part StackupResult(
+    nominal_gap: Length = 0 mm,
+    wc_min: Length = 0 mm,
+    wc_max: Length = 0 mm,
+    rss_sigma: Length = 0 mm,
+    rss_min: Length = 0 mm,
+    rss_max: Length = 0 mm,
+    cpk: Ratio = 0,
+    wc_clear: Bool = true,
+) {
+    require wc_max >= wc_min, "worst-case band must be ordered"
+    require rss_sigma >= 0 mm && rss_max >= rss_min, "RSS spread must be non-negative and ordered"
+    require wc_clear == (wc_min >= 0 mm), "worst-case clearance flag matches lower bound"
+}
+
+/// ISO 286 fit clearance bounds and classification from upper/lower deviations.
+pub part FitClearanceResult(
+    nominal: Length = 10 mm,
+    min_clearance: Length = 0 um,
+    max_clearance: Length = 0 um,
+    is_interference: Bool = false,
+    is_transition: Bool = false,
+    is_clearance: Bool = true,
+) {
+    require nominal > 0 mm && max_clearance >= min_clearance, "positive nominal and ordered clearance bounds"
+}
+
+fn sum_abs_lengths(tols: List<Length>, idx: Count) -> Length {
+    if idx >= len(tols) {
+        0 mm
+    } else {
+        abs(tols[idx]) + sum_abs_lengths(tols, idx + 1)
+    }
+}
+
+fn sum_sq_lengths(tols: List<Length>, idx: Count) -> Area {
+    if idx >= len(tols) {
+        0 mm^2
+    } else {
+        tols[idx] ^ 2 + sum_sq_lengths(tols, idx + 1)
+    }
+}
+
+/// 1D axial tolerance stackup returning exact worst-case bounds, 3-sigma RSS bounds, and lower-limit Cpk.
+/// Each entry in `tols` is a signed +/- component half-tolerance; magnitude contributes to the stack spread.
+/// Process capability `cpk_proc` scales individual sigma as `|t_i| / (3 * cpk_proc)` (default 1.33).
+pub fn axial_stackup_wc_rss(
+    nominal_gap: Length,
+    tols: List<Length>,
+    cpk_proc: Ratio = 1.33,
+) -> StackupResult
+  per "ASME Y14.5:2018#3"
+  require cpk_proc > 0, "process capability target must be positive" {
+    let wc_half: Length = sum_abs_lengths(tols, 0)
+    let wc_min: Length = nominal_gap - wc_half
+    let wc_max: Length = nominal_gap + wc_half
+    let rss_half: Length = sqrt(sum_sq_lengths(tols, 0))
+    let rss_sigma: Length = rss_half / (3.0 * cpk_proc)
+    let rss_band: Length = 3.0 * rss_sigma
+    let rss_min: Length = nominal_gap - rss_band
+    let rss_max: Length = nominal_gap + rss_band
+    let cpk_val: Ratio = if rss_sigma > 0 mm {
+        nominal_gap / rss_band
+    } else if nominal_gap >= 0 mm {
+        999.0
+    } else {
+        -999.0
+    }
+    StackupResult(
+        nominal_gap: nominal_gap,
+        wc_min: wc_min,
+        wc_max: wc_max,
+        rss_sigma: rss_sigma,
+        rss_min: rss_min,
+        rss_max: rss_max,
+        cpk: cpk_val,
+        wc_clear: wc_min >= 0 mm,
+    )
+}
+
+/// Differential axial thermal growth between shaft and housing across `span` for temperature rise `delta_t`.
+/// Expansion coefficients are given in inverse Kelvin (1/K); e.g. C45 steel `11.5e-6`, cast iron `10.5e-6`.
+/// Positive output means the shaft grows longer than the housing, reducing available axial endplay.
+pub fn differential_thermal_growth(
+    span: Length,
+    alpha_shaft: Ratio,
+    alpha_housing: Ratio,
+    delta_t: Temperature,
+) -> Length
+  per "ISO 286-1:2010#4"
+  require span >= 0 mm && alpha_shaft > 0 && alpha_housing > 0, "non-negative span and positive CTE values" {
+    span * (alpha_shaft - alpha_housing) * (delta_t / (1 K))
+}
+
+/// Computes ISO 286 minimum/maximum diametral clearance and fit class from ES/EI and es/ei deviations.
+pub fn iso286_fit_clearance(
+    nominal: Length,
+    hole_es: Length,
+    hole_ei: Length,
+    shaft_es: Length,
+    shaft_ei: Length,
+) -> FitClearanceResult
+  per "ISO 286-1:2010#3"
+  require nominal > 0 mm, "nominal diameter must be positive"
+  require hole_es >= hole_ei && shaft_es >= shaft_ei, "upper deviation must be at least lower deviation" {
+    let min_c: Length = hole_ei - shaft_es
+    let max_c: Length = hole_es - shaft_ei
+    let is_c: Bool = min_c >= 0 um
+    let is_i: Bool = max_c <= 0 um
+    let is_t: Bool = min_c < 0 um && max_c > 0 um
+    FitClearanceResult(
+        nominal: nominal,
+        min_clearance: min_c,
+        max_clearance: max_c,
+        is_interference: is_i,
+        is_transition: is_t,
+        is_clearance: is_c,
+    )
+}
+
 test "tolerance band and stackup helpers" {
     let band = ToleranceBand(nominal: 20 mm, plus: 0.25 mm, minus: 0.125 mm)
     require abs(band.upper - 20.25 mm) < 1 nm && abs(band.lower - 19.875 mm) < 1 nm, "bilateral limits match"
@@ -32,4 +153,34 @@ test "tolerance band and stackup helpers" {
     require abs(rss_half_band_3(2 mm, 3 mm, 6 mm) - 7 mm) < 1 nm, "3-term RSS half-band matches 2-3-6-7 quadruple"
     require abs(min_clearance(20.0 mm, 19.95 mm) - 0.05 mm) < 1 nm, "minimum clearance matches"
     require abs(max_clearance(20.02 mm, 19.93 mm) - 0.09 mm) < 1 nm, "maximum clearance matches"
+}
+
+test "axial_stackup_wc_rss_exact_vectors" per "ASME Y14.5:2018#3" {
+    let res1 = axial_stackup_wc_rss(10.0 mm, [3 mm, -4 mm], 1.0)
+    require abs(res1.wc_min - 3.0 mm) < 1 nm && abs(res1.wc_max - 17.0 mm) < 1 nm, "WC uses sum of absolute tolerances"
+    require abs(res1.rss_min - 5.0 mm) < 1 nm && abs(res1.rss_max - 15.0 mm) < 1 nm, "RSS matches 3-4-5 triangle at Cpk=1.0"
+    require abs(res1.cpk - 2.0) < 1e-9 && res1.wc_clear, "Cpk equals nominal / 3sigma"
+
+    let res2 = axial_stackup_wc_rss(0.5 mm, [0.2 mm, 0.2 mm, 0.2 mm, 0.2 mm], 1.33)
+    require !res2.wc_clear && abs(res2.wc_min - (-0.3 mm)) < 1 nm, "WC flags interference when sum exceeds gap"
+    require res2.rss_min > 0 mm && abs(res2.cpk - 1.6625) < 1e-4, "RSS at Cpk_proc=1.33 stays positive"
+}
+
+test "differential_thermal_growth_and_iso286_fits" per "ISO 286-1:2010#4" {
+    let dl = differential_thermal_growth(250 mm, 11.5e-6, 10.5e-6, 85 degC - 20 degC)
+    require abs(dl - 0.01625 mm) < 1 nm, "steel vs cast iron growth across 250 mm for +65 K"
+
+    let fit_i = iso286_fit_clearance(45 mm, 25 um, 0 um, 42 um, 26 um)
+    require fit_i.is_interference && !fit_i.is_clearance && !fit_i.is_transition, "H7/p6 is pure interference"
+    require abs(fit_i.min_clearance - (-42 um)) < 1 nm && abs(fit_i.max_clearance - (-1 um)) < 1 nm, "H7/p6 limits"
+
+    let fit_t = iso286_fit_clearance(55 mm, 30 um, 0 um, 21 um, 2 um)
+    require fit_t.is_transition && !fit_t.is_clearance && !fit_t.is_interference, "H7/k6 is transition"
+
+    let fit_c = iso286_fit_clearance(90 mm, 35 um, 0 um, -72 um, -126 um)
+    require fit_c.is_clearance && !fit_c.is_transition && !fit_c.is_interference, "H7/e8 is pure clearance"
+}
+
+test "differential_thermal_growth_scales_with_span" (span: Length in 50 mm..500 mm, dt: Temperature in 10 dK..100 dK) per "ISO 286-1:2010#4" {
+    differential_thermal_growth(span + 50 mm, 11.5e-6, 10.5e-6, dt) > differential_thermal_growth(span, 11.5e-6, 10.5e-6, dt)
 }

@@ -184,7 +184,9 @@ pub fn nut_style1_taller_than_jam(size: NutSize) -> Bool per "ISO 4032:2023#4" {
 
 pub fn nut_corners_exceed_flats(size: NutSize) -> Bool per "ISO 4032:2023#4" { nut_across_corners(size) > nut_across_flats(size) && nut_across_flats(size) > nut_nominal_dia(size) }
 
-test "nut_bearing_stress_scales_with_force" (f: Force in 1 kN..80 kN) per "ISO 4032:2023#4" { nut_bearing_stress(2 * f, .M12) > nut_bearing_stress(f, .M12) }
+test "nut_bearing_stress_scales_with_force" (f: Force in 1 kN..80 kN) per "ISO 4032:2023#4" {
+    nut_bearing_stress(2 * f, .M12) > nut_bearing_stress(f, .M12)
+}
 
 test "M10 ISO 4032 Style 1 and DIN 439 jam nut dimensions" {
     let std_nut = HexNut(size: .M10, clamp_force: 22 kN, allow_bearing: 350 MPa)
@@ -214,6 +216,7 @@ pub fn nut_bolt_size(size: NutSize) -> BoltSize { match size {
 } }
 
 /// A hexagon nut.
+/// Semantic mates: `seat_face` (`body.start`, x = 0) and `top_face` (`body.end`, x = `table.nut`).
 pub part nut(size: NutSize, metal: Text = "") {
     about = "a hexagon nut, M3 to M36"
     table = thread_size(size: nut_bolt_size(size))
@@ -222,6 +225,8 @@ pub part nut(size: NutSize, metal: Text = "") {
     standard = "ISO 4032"
     material = metal
     cad = Cad { whole: true }
+    port seat_face: NutSeat(.Bidirectional, 0 N, table.d, table.nut)
+    port top_face: NutSeat(.Bidirectional, 0 N, table.d, table.nut)
     body = extrude(outline: hex(table.across), length: table.nut, cad: Cad { hex: table.across, hex_both: true })
     bore = cut(cylinder(d: table.d, length: table.nut))
     join bore on body

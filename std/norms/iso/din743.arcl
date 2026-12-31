@@ -1,0 +1,137 @@
+use std.env.code.NormStandard
+use std.norms.iso.shafts_splines.{iso_shaft_bending_stress, iso_shaft_torsional_shear}
+
+pub layer din_743_2012: NormStandard {
+    body = "DIN"
+    code = "743"
+    edition = "2012"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+/// DIN 743 / FKM Neuber fatigue notch factor K_f from geometric K_t, fillet radius, and tensile strength.
+pub fn din_743_neuber_kf(k_t: Ratio, notch_r: Length, r_m: Stress) -> Ratio
+  per "DIN 743:2012#2-5"
+  require k_t >= 1.0 && notch_r > 0 mm && r_m > 0 MPa, "valid notch and material inputs"
+  require result >= 1.0 {
+    let r_mm: Ratio = max(notch_r / (1 mm), 0.1)
+    let rm_mpa: Ratio = r_m / (1 MPa)
+    let sqrt_a: Ratio = 0.16 * (600.0 / rm_mpa)
+    let q: Ratio = 1.0 / (1.0 + sqrt_a / sqrt(r_mm))
+    1.0 + q * (k_t - 1.0)
+}
+
+/// DIN 743-2 technological size factor K_2 for shaft diameter d.
+pub fn din_743_size_k2(dia: Length) -> Ratio
+  per "DIN 743:2012#2-6"
+  require dia > 0 mm, "shaft diameter must be positive"
+  require result >= 0.75 && result <= 1.2 {
+    let d_mm: Ratio = dia / (1 mm)
+    max(0.75, 1.0 - 0.2 * log10(d_mm / 7.5) / log10(150.0 / 7.5))
+}
+
+/// DIN 743-2 surface roughness factor K_Fsigma from Rz and tensile strength R_m.
+pub fn din_743_surface_kf(rz: Length, r_m: Stress) -> Ratio
+  per "DIN 743:2012#2-7"
+  require rz > 0 um && r_m > 20 MPa, "valid roughness and tensile strength"
+  require result > 0 && result <= 1.2 {
+    let rz_um: Ratio = rz / (1 um)
+    let rm_mpa: Ratio = r_m / (1 MPa)
+    1.0 - 0.22 * log10(rz_um) * (log10(rm_mpa / 20.0) - 1.0)
+}
+
+/// DIN 743-2 reference bending notch factor K_f,b for an end-milled DIN 6885 keyway.
+pub fn din_743_keyway_kf_b(r_m: Stress) -> Ratio
+  per "DIN 743:2012#2-5"
+  require r_m > 0 MPa, "positive tensile strength"
+  require result > 1.0 {
+    2.05 * (((r_m / (1 MPa)) / 600.0) ^ 0.15)
+}
+
+/// DIN 743-2 reference torsional notch factor K_f,t for an end-milled DIN 6885 keyway.
+pub fn din_743_keyway_kf_t(r_m: Stress) -> Ratio
+  per "DIN 743:2012#2-5"
+  require r_m > 0 MPa, "positive tensile strength"
+  require result > 1.0 {
+    1.75 * (((r_m / (1 MPa)) / 600.0) ^ 0.12)
+}
+
+/// DIN 743 shaft endurance fatigue verification result.
+pub part ShaftFatigueResult(
+    k_f_b: Ratio = 1.65,
+    k_f_t: Ratio = 1.30,
+    k_2: Ratio = 0.88,
+    k_f_sigma: Ratio = 0.91,
+    k_f_tau: Ratio = 0.95,
+    sigma_bwk: Stress = 152 MPa,
+    tau_twk: Stress = 114 MPa,
+    sigma_ba: Stress = 0 MPa,
+    tau_m: Stress = 30 MPa,
+    tau_a: Stress = 4.4 MPa,
+    s_d: Ratio = 7.5,
+) {}
+
+/// Evaluates DIN 743 endurance safety factor S_D under alternating bending and mean+alternating torsion.
+pub fn shaft_fatigue_din743(
+    dia: Length,
+    r_m: Stress,
+    sigma_bw: Stress,
+    tau_tw: Stress,
+    k_f_b: Ratio,
+    k_f_t: Ratio,
+    rz: Length,
+    m_b: Torque,
+    t_mean: Torque,
+    t_alt: Torque,
+) -> ShaftFatigueResult
+  per "DIN 743:2012#1-5"
+  require dia > 0 mm && r_m > 20 MPa && sigma_bw > 0 MPa && tau_tw > 0 MPa, "positive geometry and material limits"
+  require k_f_b >= 1.0 && k_f_t >= 1.0 && rz > 0 um, "valid notch and roughness inputs"
+  require m_b >= 0 Nm && t_mean >= 0 Nm && t_alt >= 0 Nm, "non-negative loads"
+  require m_b > 0 Nm || t_mean > 0 Nm || t_alt > 0 Nm, "at least one load must be positive"
+  require result.s_d > 0 {
+    let k_2: Ratio = din_743_size_k2(dia)
+    let k_f_sigma: Ratio = din_743_surface_kf(rz, r_m)
+    let k_f_tau: Ratio = 0.575 * k_f_sigma + 0.425
+    let k_b: Ratio = k_f_b / k_2 + 1.0 / k_f_sigma - 1.0
+    let k_t: Ratio = k_f_t / k_2 + 1.0 / k_f_tau - 1.0
+    let sigma_bwk: Stress = sigma_bw / k_b
+    let tau_twk: Stress = tau_tw / k_t
+    let sigma_ba: Stress = iso_shaft_bending_stress(m_b, dia)
+    let tau_m: Stress = iso_shaft_torsional_shear(t_mean, dia)
+    let tau_a: Stress = iso_shaft_torsional_shear(t_alt, dia)
+    let psi_t: Ratio = tau_tw / (2.0 * r_m)
+    let r_b: Ratio = sigma_ba / sigma_bwk
+    let r_t: Ratio = (tau_a + psi_t * tau_m) / tau_twk
+    ShaftFatigueResult(
+        k_f_b: k_f_b,
+        k_f_t: k_f_t,
+        k_2: k_2,
+        k_f_sigma: k_f_sigma,
+        k_f_tau: k_f_tau,
+        sigma_bwk: sigma_bwk,
+        tau_twk: tau_twk,
+        sigma_ba: sigma_ba,
+        tau_m: tau_m,
+        tau_a: tau_a,
+        s_d: 1.0 / hypot(r_b, r_t),
+    )
+}
+
+test "split_gearbox_din_743_shaft3_vectors" per "DIN 743:2012#1-5" {
+    let t3: Torque = 527.936 Nm
+    let kf_b_sh: Ratio = din_743_neuber_kf(1.72, 2.0 mm, 650 MPa)
+    let kf_t_sh: Ratio = din_743_neuber_kf(1.33, 2.0 mm, 650 MPa)
+    let sh_pure = shaft_fatigue_din743(45 mm, 650 MPa, 300 MPa, 175 MPa, kf_b_sh, kf_t_sh, 6.3 um, 0 Nm, t3, 0.15 * t3)
+    let sh_bend = shaft_fatigue_din743(45 mm, 650 MPa, 300 MPa, 175 MPa, kf_b_sh, kf_t_sh, 6.3 um, 150 Nm, t3, 0.15 * t3)
+    require abs(sh_bend.k_f_b - 1.652) < 0.002 && abs(sh_bend.k_f_t - 1.299) < 0.002, "shoulder Neuber K_f"
+    require abs(sh_bend.k_2 - 0.88) < 0.003 && abs(sh_bend.k_f_sigma - 0.91) < 0.003, "shoulder K_2 and K_Fsigma"
+    require abs(sh_pure.s_d - 13.62) < 0.08 && abs(sh_bend.s_d - 7.54) < 0.06, "shoulder S_D vectors"
+
+    let kw = shaft_fatigue_din743(
+        55 mm, 650 MPa, 300 MPa, 175 MPa,
+        din_743_keyway_kf_b(650 MPa), din_743_keyway_kf_t(650 MPa),
+        12.5 um, 316.3 Nm, t3, 0.15 * t3,
+    )
+    require abs(kw.k_f_b - 2.075) < 0.003 && abs(kw.k_2 - 0.867) < 0.003, "keyway K_f,b and K_2"
+    require abs(kw.k_f_sigma - 0.876) < 0.003 && abs(kw.s_d - 5.79) < 0.06, "keyway K_Fsigma and S_D"
+}

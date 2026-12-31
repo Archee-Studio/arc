@@ -92,7 +92,12 @@ struct Laid {
 }
 
 #[must_use]
-pub(crate) fn compose(design: &Design, bodies: &[Body], inputs: Inputs<'_>) -> (Sheet, Vec<Note>) {
+pub(crate) fn compose(
+    design: &Design,
+    bodies: &[Body],
+    inputs: Inputs<'_>,
+    mass: Option<&dyn Fn() -> Option<f64>>,
+) -> (Sheet, Vec<Note>) {
     let live = live(design, bodies);
     let (design, bodies) = live.as_ref().map_or((design, bodies), |(design, bodies)| {
         (design, bodies.as_slice())
@@ -106,8 +111,8 @@ pub(crate) fn compose(design: &Design, bodies: &[Body], inputs: Inputs<'_>) -> (
     let shaped = (!threads.is_empty()).then(|| thread::shaped(bodies, &threads));
     let bodies = shaped.as_deref().unwrap_or(bodies);
     let memo = &mut Memo::default();
-    let first = lay(design, bodies, &threads, (inputs, None), memo);
-    let mut again = |r| lay(design, bodies, &threads, (inputs, Some(r)), memo);
+    let first = lay(design, bodies, &threads, (inputs, None), memo, mass);
+    let mut again = |r| lay(design, bodies, &threads, (inputs, Some(r)), memo, mass);
     let more = first.room.and_then(|r| {
         let m = again(r);
         let g = match r {
@@ -159,6 +164,7 @@ fn lay(
     threads: &[Thread],
     (inputs, room): (Inputs<'_>, Option<Room>),
     memo: &mut Memo,
+    mass: Option<&dyn Fn() -> Option<f64>>,
 ) -> Laid {
     let mut order = Order {
         root: &design.root,
@@ -317,18 +323,24 @@ fn lay(
     if many {
         draft::parted(&mut views, &axle::axles(bodies));
     }
-    let (rows, tags) = if bodies.len() > 1 {
+    let (mut rows, tags) = if bodies.len() > 1 {
         let (rows, tags, lost) = block::list(&design.root, bodies);
         order.owed.extend(ledger::rows(&lost, &design.root.path));
         (rows, tags)
     } else {
         (Vec::new(), Vec::new())
     };
+    if !rows.is_empty() && crate::layout::table::parts::wants_mass(order.hint("parts")) {
+        block::fill_masses(&design.root, bodies, &mut rows, &tags);
+    }
     if order.third() {
         for view in &mut views {
             if matches!(view.name.as_str(), "top" | "bottom" | "edge below") {
                 view.cell.0 = -view.cell.0;
-            } else if matches!(view.name.as_str(), "left" | "right" | "edge") {
+            } else if matches!(
+                view.name.as_str(),
+                "left" | "section_left" | "right" | "section_right" | "edge"
+            ) {
                 view.cell.1 = -view.cell.1;
             }
         }
@@ -362,8 +374,14 @@ fn lay(
     let tags: Vec<Vec<block::Tag>> = dealt.into_iter().map(|(_, t)| t).collect();
     let framed = order.flag("frame").unwrap_or(true);
     let count = order.count(&rows);
+    let with_mass = mass.map(|fetch| {
+        let mut cloned = design.clone();
+        tallied(&mut cloned, None, fetch());
+        cloned
+    });
+    let front_root = with_mass.as_ref().map_or(&design.root, |d| &d.root);
     let front = side::Front {
-        root: &design.root,
+        root: front_root,
         rows,
         from: count.from,
         many: views
@@ -407,6 +425,12 @@ fn lay(
         )));
         choices = plan::choices_for(fixed, None, units);
     }
+    let form = order.form(style.number);
+    let scale_suffix = matches!(
+        crate::layout::rules::standard::resolve(&design.root).standard,
+        crate::layout::rules::standard::StandardId::Din
+            | crate::layout::rules::standard::StandardId::Asme
+    ) || form.stand == crate::project::part::ring::Stand::Circle;
     let pack = Pack {
         views: &views,
         tags: &tags,
@@ -415,13 +439,14 @@ fn lay(
         written: &written,
         style,
         turn,
-        form: order.form(style.number),
+        form,
         tongue,
         count: &count,
         asm: many,
         rings: &memo.rings,
         fills: (!fills.is_empty()).then_some(&fills),
         rows: &ROWS,
+        scale_suffix,
     };
     let (packed, resized) = pack.settle(&choices, fixed);
     let room = ghost.map(|ghost| {

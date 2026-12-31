@@ -106,6 +106,10 @@ impl Ground {
 }
 
 impl Plain {
+    pub(crate) const fn draws_symbol(&self) -> bool {
+        self.rich && self.projection.is_some()
+    }
+
     pub(crate) fn size(&self) -> (f64, f64) {
         if self.rich {
             (ISO_W, ISO_H)
@@ -187,9 +191,35 @@ impl Plain {
         }
     }
 
+    fn draw_projection(&self, ground: &mut Ground, third: bool) {
+        let y = 5.0;
+        let (cone_x, ring_x) = if third { (136.0, 129.5) } else { (126.0, 140.5) };
+        let corners = [(0.0, -2.0), (8.0, -3.5), (8.0, 3.5), (0.0, 2.0)]
+            .map(|(dx, dy)| (cone_x + dx, y + dy));
+        for (a, b) in corners.iter().zip(corners.iter().cycle().skip(1)) {
+            ground.line(Ink::Outline, *a, *b);
+        }
+        let center = P2::new(ring_x, y);
+        for radius in [2.0, 3.5] {
+            ground.parts.push(Item::Stroke(Stroke {
+                ink: Ink::Outline,
+                path: Path2::Arc {
+                    center,
+                    radius,
+                    from: 0.0,
+                    sweep: std::f64::consts::TAU,
+                },
+            }));
+        }
+        ground.line(Ink::Center, (cone_x - 1.0, y), (cone_x + 9.0, y));
+        ground.line(Ink::Center, (ring_x - 4.5, y), (ring_x + 4.5, y));
+        ground.line(Ink::Center, (ring_x, y - 4.3), (ring_x, y + 4.3));
+    }
+
     fn draw_iso(&self, ground: &mut Ground) {
         ground.line(Ink::Frame, (0.0, 0.0), (0.0, ISO_H));
         ground.line(Ink::Frame, (0.0, ISO_H), (ISO_W, ISO_H));
+        let has_symbol = self.projection.is_some();
         for (a, b) in [
             ((0.0, ROW_H), (ISO_W, ROW_H)),
             ((0.0, 2.0 * ROW_H), (60.0, 2.0 * ROW_H)),
@@ -197,11 +227,12 @@ impl Plain {
             ((0.0, 3.0 * ROW_H), (ISO_W, 3.0 * ROW_H)),
             ((38.0, ROW_H), (38.0, ISO_H)),
             ((60.0, 0.0), (60.0, ISO_H)),
-            ((120.0, ROW_H), (120.0, ISO_H)),
+            ((120.0, if has_symbol { 0.0 } else { ROW_H }), (120.0, ISO_H)),
             ((150.0, 0.0), (150.0, ISO_H)),
         ] {
             ground.line(Ink::Dim, a, b);
         }
+        let org_end = if has_symbol { 120.0 } else { 150.0 };
         let sheet = self.sheet_text();
         let [drawn_by, drawn_on] = &self.drawn;
         let [second_by, second_on] = &self.second;
@@ -225,7 +256,7 @@ impl Plain {
             (0.0, (0.0, 60.0), "DRAWING NO.", "NUMBER", &self.number),
             (
                 0.0,
-                (60.0, 150.0),
+                (60.0, org_end),
                 "ORGANISATION",
                 "ORGANISATION",
                 &self.organisation,
@@ -237,6 +268,9 @@ impl Plain {
             let band = (y + PAD_Y, GLYPH_DESC.mul_add(-ISO_HEAD, head_y) - HEAD_GAP);
             ground.head(span, head_y, (ISO_HEAD, 0.0), &self.tongue.say(head));
             ground.banded(tag, span, band, ISO_VALUE, value);
+        }
+        if let Some(third) = self.projection {
+            self.draw_projection(ground, third);
         }
         let span = (60.0, 120.0);
         let head_y = 27.4;

@@ -74,7 +74,27 @@ impl Run {
     }
 }
 
-fn doubled(runs: &[Run], middle: P2) -> Vec<(usize, Vec<Path2>)> {
+fn linked(bevels: &[(P2, P2)], p: P2, q: P2) -> bool {
+    bevels
+        .iter()
+        .any(|&(a, b)| (a.to(p) < SAME && b.to(q) < SAME) || (a.to(q) < SAME && b.to(p) < SAME))
+}
+
+fn beveled(bevels: &[(P2, P2)], run: &Run, other: &Run, gap: f64) -> bool {
+    let normal = run.way.left();
+    let at = |along: f64, off: f64| P2::default().along(run.way, along).along(normal, off);
+    let low_step = other.low - run.low;
+    let low_ok = low_step > gap * 0.5
+        && low_step < gap * 1.5
+        && linked(bevels, at(run.low, run.off), at(other.low, other.off));
+    let high_step = run.high - other.high;
+    let high_ok = high_step > gap * 0.5
+        && high_step < gap * 1.5
+        && linked(bevels, at(run.high, run.off), at(other.high, other.off));
+    low_ok || high_ok
+}
+
+fn doubled(runs: &[Run], middle: P2, bevels: &[(P2, P2)]) -> Vec<(usize, Vec<Path2>)> {
     let mut out = Vec::new();
     for run in runs {
         let normal = run.way.left();
@@ -83,7 +103,17 @@ fn doubled(runs: &[Run], middle: P2) -> Vec<(usize, Vec<Path2>)> {
         for other in runs {
             let gap = (other.off - run.off).abs();
             let outer = (other.off - middle.dot(normal)).abs() > far + SAME / 2.0;
-            let stepped = other.low < run.low - gap / 2.0 && other.high > run.high + gap / 2.0;
+            let chamfer_low = other.low - run.low > gap * 0.5
+                && other.low - run.low < gap * 1.5
+                && (run.high - other.high).abs() < gap * 0.75;
+            let chamfer_high = run.high - other.high > gap * 0.5
+                && run.high - other.high < gap * 1.5
+                && (run.low - other.low).abs() < gap * 0.75;
+            let stepped = (other.low < run.low - gap / 2.0 && other.high > run.high + gap / 2.0)
+                || (run.low < other.low - gap / 2.0 && run.high > other.high + gap / 2.0)
+                || chamfer_low
+                || chamfer_high
+                || beveled(bevels, run, other, gap);
             if gap < SAME || gap >= APART || !outer || stepped || run.shared(other) < 3.0 * APART {
                 continue;
             }
@@ -256,13 +286,21 @@ fn merged(strokes: &[Stroke], own: &[usize]) -> Vec<(usize, Vec<Path2>)> {
         return Vec::new();
     };
     let middle = area.low.mix(area.high, 0.5);
+    let bevels: Vec<(P2, P2)> = own()
+        .filter_map(|(_, stroke)| match (stroke.ink, &stroke.path) {
+            (Ink::Outline, Path2::Line(a, b)) if (SAME..2.5 * APART).contains(&a.to(*b)) => {
+                Some((*a, *b))
+            }
+            _ => None,
+        })
+        .collect();
     let mut out = turned(&own().collect::<Vec<_>>());
     for runs in runs(own(), Ink::Outline).values() {
         let normal = runs.first().map_or_else(P2::default, |run| run.way.left());
         let wide = (area.high.x - area.low.x)
             .mul_add(normal.x.abs(), (area.high.y - area.low.y) * normal.y.abs());
         if wide > 3.0 * APART {
-            out.extend(doubled(runs, middle));
+            out.extend(doubled(runs, middle, &bevels));
         }
     }
     out

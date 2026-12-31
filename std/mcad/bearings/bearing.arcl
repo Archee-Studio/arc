@@ -384,6 +384,10 @@ pub part DeepGrooveBearing(code: DeepGrooveCode = .B6207 per "ISO 15:2017#4", to
     let width: Length = dgb_width(code)
     port shaft_seat: Rotational(torque, omega, bore_d)
     port housing_seat: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port left_face: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port right_face: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port inner_bore: Rotational(torque, omega, bore_d)
+    port outer_od: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
     require outer_d > bore_d && width > 0 mm per "ISO 15:2017#4", "ISO 15 envelope valid"
     require bearing_l10h(dgb_dyn_c(code), p_dyn, omega, 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
     require dgb_stat_c0(code) / p_stat >= 1.0 per "ISO 76:2006#5", "static safety floor ok"
@@ -396,6 +400,10 @@ pub part AngularContactBearing(code: AngularContactCode = .B7210 per "ISO 15:201
     let width: Length = acb_width(code)
     port shaft_seat: Rotational(torque, omega, bore_d)
     port housing_seat: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port left_face: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port right_face: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port inner_bore: Rotational(torque, omega, bore_d)
+    port outer_od: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
     require outer_d > bore_d && acb_contact_angle(code) >= 25 deg per "ISO 15:2017#4", "ACB envelope valid"
     require bearing_l10h(acb_dyn_c(code), p_dyn, omega, 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
     require acb_stat_c0(code) / p_stat >= 1.0 per "ISO 76:2006#5", "static safety floor ok"
@@ -409,6 +417,10 @@ pub part TaperedRollerBearing(code: TaperedRollerCode = .T30208 per "ISO 355:201
     let alpha: Angle = trb_contact_angle(code)
     port shaft_seat: Rotational(torque, omega, bore_d)
     port housing_seat: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port left_face: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port right_face: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
+    port inner_bore: Rotational(torque, omega, bore_d)
+    port outer_od: BearingHousingSeat(.Bidirectional, outer_d, width, p_dyn)
     require outer_d > bore_d && alpha >= 10 deg && alpha <= 20 deg per "ISO 355:2019#4", "ISO 355 envelope valid"
     require bearing_l10h(trb_dyn_c(code), p_dyn, omega, 10 / 3) >= life_min per "ISO 281:2007#5.2", "L10h life ok"
     require trb_stat_c0(code) / p_stat >= 1.5 per "ISO 76:2006#5", "static safety floor ok"
@@ -419,7 +431,9 @@ pub fn dgb_outer_exceeds_bore(c: DeepGrooveCode) -> Bool per "ISO 15:2017#4" { d
 
 pub fn crb_outer_exceeds_bore(c: CylindricalRollerCode) -> Bool per "ISO 15:2017#4" { crb_outer_d(c) > crb_bore_d(c) }
 
-test "thermal_growth_monotonic" (span: Length in 100 mm..600 mm, dt: Temp in 10 dK..80 dK) per "ISO 15:2017#4" { bearing_thermal_growth(span + 50 mm, dt, 0.0000115) > bearing_thermal_growth(span, dt, 0.0000115) }
+test "thermal_growth_monotonic" (span: Length in 100 mm..600 mm, dt: Temp in 10 dK..80 dK) per "ISO 15:2017#4" {
+    bearing_thermal_growth(span + 50 mm, dt, 0.0000115) > bearing_thermal_growth(span, dt, 0.0000115)
+}
 
 test "standard rolling bearings catalog check" {
     let b1 = DeepGrooveBearing(code: .B6207, torque: 120 Nm, omega: 1500 rpm, p_dyn: 2.7 kN, p_stat: 4.0 kN, span: 220 mm, delta_t: 50 dK, float_gap: 0.8 mm, life_min: 10000 h)

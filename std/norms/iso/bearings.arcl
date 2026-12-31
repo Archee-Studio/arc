@@ -100,3 +100,141 @@ pub part IsoBearingsSpec(dyn_c: Force, equiv_p: Force, speed: AngularVelocity, k
     require iso_76_static_safety(c0, p0) >= 1.0 per "ISO 76:2006#5", "static safety factor floor"
     require iso_15_dn_factor(bore_d, outer_d, speed) <= iso_15_dn_limit(lub, kind) per "ISO 15:2017#4", "speed factor limit"
 }
+
+/// Walther (ISO 3104 / ASTM D341) kinematic viscosity in cSt (mm^2/s) from nu at 40 degC and 100 degC.
+/// Pass absolute temperature in Kelvin (for Celsius: (t_c degC - 0 degC) + 273.15 K).
+pub fn iso_walther_viscosity_cst(temp: Temperature, nu_40_cst: Ratio, nu_100_cst: Ratio) -> Ratio
+  require nu_40_cst > nu_100_cst && nu_100_cst > 0, "viscosity must decrease between 40 C and 100 C"
+  require result > 0 {
+    let t_k: Ratio = temp / (1 K)
+    let t1: Ratio = 313.15
+    let t2: Ratio = 373.15
+    let y1: Ratio = log10(log10(nu_40_cst + 0.7))
+    let y2: Ratio = log10(log10(nu_100_cst + 0.7))
+    let slope: Ratio = (y1 - y2) / (log10(t2) - log10(t1))
+    let intercept: Ratio = y1 + slope * log10(t1)
+    let y: Ratio = intercept - slope * log10(t_k)
+    (10.0 ^ (10.0 ^ y)) - 0.7
+}
+
+/// ISO 281 required reference kinematic viscosity nu_1 in cSt (mm^2/s).
+pub fn iso_281_nu1_cst(d_m: Length, speed: AngularVelocity) -> Ratio
+  per "ISO 281:2007#6.3"
+  require d_m > 0 mm && speed > 0 rad/s, "mean diameter and speed must be positive"
+  require result > 0 {
+    let dm_mm: Ratio = d_m / (1 mm)
+    let n_rpm: Ratio = speed / (1 rpm)
+    if n_rpm < 1000.0 {
+        45000.0 * (n_rpm ^ -0.83) * (dm_mm ^ -0.5)
+    } else {
+        4500.0 * (n_rpm ^ -0.5) * (dm_mm ^ -0.5)
+    }
+}
+
+/// ISO 281:2007 analytical life modification factor a_ISO for radial ball and roller bearings.
+pub fn iso_281_a_iso(kind: IsoBearingType, kappa: Ratio, e_c: Ratio, c_u: Force, equiv_p: Force) -> Ratio
+  per "ISO 281:2007#6.3"
+  require kappa > 0 && e_c >= 0 && c_u >= 0 N && equiv_p > 0 N, "valid ISO 281 inputs"
+  require result >= 0.1 && result <= 50.0 {
+    let k: Ratio = clamp(kappa, 0.1, 4.0)
+    let x: Ratio = e_c * (c_u / equiv_p)
+    match kind {
+        .Ball => {
+            let k_term: Ratio = if k < 0.4 {
+                2.5671 - 2.2649 / (k ^ 0.054381)
+            } else if k < 1.0 {
+                2.5671 - 1.9987 / (k ^ 0.19087)
+            } else {
+                2.5671 - 1.9987 / (k ^ 0.071739)
+            }
+            let y: Ratio = k_term * (x ^ 0.83)
+            if y < 1.0 { min(50.0, 0.1 * ((1.0 - max(0.0, y)) ^ -9.3)) } else { 50.0 }
+        }
+        .Roller => {
+            let k_term: Ratio = if k < 0.4 {
+                1.5859 - 1.3993 / (k ^ 0.054381)
+            } else if k < 1.0 {
+                1.5859 - 1.2348 / (k ^ 0.19087)
+            } else {
+                1.5859 - 1.2348 / (k ^ 0.071739)
+            }
+            let y: Ratio = k_term * (x ^ 0.4)
+            if y < 1.0 { min(50.0, 0.1 * ((1.0 - max(0.0, y)) ^ -9.185)) } else { 50.0 }
+        }
+    }
+}
+
+/// ISO 281 modified rating life result including viscosity ratio kappa, a_ISO, L_10h, and L_10mh.
+pub part BearingModifiedLifeResult(
+    nu_1_cst: Ratio = 20,
+    nu_cst: Ratio = 60,
+    kappa: Ratio = 3.0,
+    a1: Ratio = 1.0,
+    a_iso: Ratio = 1.0,
+    l10h: Time = 10000 h,
+    l10mh: Time = 10000 h,
+) {}
+
+/// Computes ISO 281:2007 modified rating life L_10mh = a_1 * a_ISO * L_10h in hours.
+pub fn bearing_modified_life_hours(
+    dyn_c: Force,
+    c_u: Force,
+    equiv_p: Force,
+    speed: AngularVelocity,
+    bore_d: Length,
+    outer_d: Length,
+    kind: IsoBearingType,
+    e_c: Ratio,
+    nu_cst: Ratio,
+    reliability_pct: Ratio,
+) -> BearingModifiedLifeResult
+  per "ISO 281:2007#6.3"
+  require dyn_c > 0 N && c_u >= 0 N && equiv_p > 0 N && speed > 0 rad/s, "positive ratings, load, and speed"
+  require bore_d > 0 mm && outer_d > bore_d && e_c >= 0 && nu_cst > 0, "valid bearing and oil parameters"
+  require reliability_pct >= 90 && reliability_pct <= 99, "ISO 281 reliability range" {
+    let d_m: Length = iso_15_mean_dia(bore_d, outer_d)
+    let nu_1: Ratio = iso_281_nu1_cst(d_m, speed)
+    let kappa: Ratio = nu_cst / nu_1
+    let a1: Ratio = iso_281_reliability_a1(reliability_pct)
+    let a_iso: Ratio = iso_281_a_iso(kind, kappa, e_c, c_u, equiv_p)
+    let l10h: Time = iso_281_l10h_hours(dyn_c, equiv_p, speed, kind)
+    let l10mh: Time = a1 * a_iso * l10h
+    BearingModifiedLifeResult(
+        nu_1_cst: nu_1,
+        nu_cst: nu_cst,
+        kappa: kappa,
+        a1: a1,
+        a_iso: a_iso,
+        l10h: l10h,
+        l10mh: l10mh,
+    )
+}
+
+test "split_gearbox_iso_281_a_iso_vectors" per "ISO 281:2007#6.3" {
+    let t_65: Temperature = (65 degC - 0 degC) + 273.15 K
+    let t_85: Temperature = (85 degC - 0 degC) + 273.15 K
+    let nu_65: Ratio = iso_walther_viscosity_cst(t_65, 220.0, 19.0)
+    let nu_85: Ratio = iso_walther_viscosity_cst(t_85, 220.0, 19.0)
+    require abs(nu_65 - 63.4) < 0.3, "ISO VG 220 viscosity at 65 C"
+    require abs(nu_85 - 30.0) < 0.3, "ISO VG 220 viscosity at 85 C"
+
+    let b6305_clean = bearing_modified_life_hours(23.4 kN, 0.49 kN, 1.531 kN, 1460 rpm, 25 mm, 62 mm, .Ball, 0.6, nu_65, 90)
+    require abs(b6305_clean.kappa - 3.55) < 0.03, "6305 (A) kappa at 65 C"
+    require abs(b6305_clean.a_iso - 0.699) < 0.01, "6305 (A) a_ISO at 65 C"
+    require abs(b6305_clean.l10mh - 28466 h) < 250 h, "6305 (A) L10mh at 65 C"
+
+    let n208_clean = bearing_modified_life_hours(62.0 kN, 6.7 kN, 2.820 kN, 324.444 rpm, 40 mm, 80 mm, .Roller, 0.6, nu_65, 90)
+    require abs(n208_clean.kappa - 1.33) < 0.02, "N 208 ECP kappa at 65 C"
+    require n208_clean.a_iso > 17.0 && n208_clean.l10mh >= 7680 h, "N 208 ECP passes comfortably"
+
+    let b6210_clean = bearing_modified_life_hours(37.1 kN, 0.98 kN, 7.473 kN, 144.841 rpm, 50 mm, 90 mm, .Ball, 0.6, nu_65, 90)
+    require abs(b6210_clean.nu_1_cst - 86.52) < 0.1, "6210 (A) nu_1 matches report"
+    require abs(b6210_clean.kappa - 0.73) < 0.02, "6210 (A) kappa = 0.73"
+    require abs(b6210_clean.a_iso - 0.168) < 0.005, "6210 (A) a_ISO at 65 C"
+    require abs(b6210_clean.l10mh - 2361 h) < 40 h, "6210 (A) L10mh = 2361 h"
+    require b6210_clean.l10mh < 7680 h, "ISO 281 catches 6210 (A) failing 7680 h in clean 65 C oil"
+
+    let b6210_hot = bearing_modified_life_hours(37.1 kN, 0.98 kN, 7.473 kN, 144.841 rpm, 50 mm, 90 mm, .Ball, 0.3, nu_85, 90)
+    require abs(b6210_hot.kappa - 0.35) < 0.02, "6210 (A) hot kappa = 0.35"
+    require b6210_hot.l10mh < 7680 h && abs(b6210_hot.l10mh - 1567 h) < 30 h, "6210 (A) fails worse at 85 C"
+}

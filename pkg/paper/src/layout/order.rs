@@ -60,7 +60,7 @@ impl<'d> Order<'d> {
         let given = self.hint("numbers");
         let given = given.map(|own| own.field("form").unwrap_or(own));
         let stand = match given.and_then(Value::text) {
-            None | Some("shelf") => Stand::Shelf,
+            None | Some("" | "shelf") => Stand::Shelf,
             Some("circle") => Stand::Circle,
             Some(other) => {
                 self.notes.push(Note(format!(

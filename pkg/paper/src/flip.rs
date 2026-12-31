@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use arc_kernel::mesh::{Skin, Surface, skin_of};
 use arc_kernel::solid::{Body, V3};
+use arc_machine::Machine;
 use rayon::prelude::{IndexedParallelIterator as _, IntoParallelIterator as _, ParallelIterator as _};
 
 pub use self::cover::Thing;
@@ -307,6 +308,30 @@ impl<'a> Reel<'a> {
         Ok(Self { bodies, skins })
     }
 
+    pub fn from_machine(machine: &'a Machine) -> Result<Self, PaperError> {
+        let mut carved: HashMap<String, Skin> = machine
+            .skins()
+            .map_err(|err| PaperError::Write(err.to_string()))?
+            .into_iter()
+            .collect();
+        let mut cache = Cache::new();
+        let mut missing = Vec::new();
+        for (index, body) in machine.bodies.iter().enumerate() {
+            let full = vec![true; body.leaves.len()];
+            match carved.remove(&body.path) {
+                Some(skin) => {
+                    cache.insert((index, full), Arc::new(skin));
+                }
+                None => missing.push((index, full)),
+            }
+        }
+        cache.extend(skins(&machine.bodies, missing)?);
+        Ok(Self {
+            bodies: &machine.bodies,
+            skins: cache,
+        })
+    }
+
     fn whole(&self) -> impl Iterator<Item = (usize, &Arc<Skin>)> {
         self.bodies.iter().enumerate().filter_map(|(index, body)| {
             Some((index, self.skins.get(&(index, vec![true; body.leaves.len()]))?))
@@ -360,7 +385,11 @@ impl<'a> Reel<'a> {
             .filter_map(|(body, (now, before))| {
                 let skin = skin_at(body, now)?;
                 let before = skin_at(body, before);
-                Some((body, skin, fresh_of(skin, before.map(Arc::as_ref))))
+                let fresh = match before {
+                    Some(old) if Arc::ptr_eq(skin, old) => vec![false; skin.surfaces.len()],
+                    _ => fresh_of(skin, before.map(Arc::as_ref)),
+                };
+                Some((body, skin, fresh))
             })
             .collect();
         let draws: Vec<Draw<'_>> = now

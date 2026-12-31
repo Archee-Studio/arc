@@ -40,10 +40,21 @@ impl Found {
 
     #[must_use]
     pub fn doubt(&self) -> Option<String> {
-        if self.fine.nodes < self.coarse.nodes * MORE {
+        let apart = self.apart();
+        if self.fine.nodes <= self.coarse.nodes {
             return Some("the mesh is too coarse: this solid needs more elements than Arc divides it into".to_owned());
         }
-        let apart = self.apart();
+        if self.fine.nodes < self.coarse.nodes * MORE {
+            let growth = self
+                .fine
+                .nodes
+                .saturating_sub(self.coarse.nodes)
+                .saturating_mul(100)
+                / self.coarse.nodes.max(1);
+            return Some(format!(
+                "the mesh hit Arc's element limit: refinement grew nodes by only {growth}% (stress changed {apart:+.1} %); fewer than {MORE}x nodes cannot confirm convergence"
+            ));
+        }
         (apart.abs() > APART).then(|| {
             format!("the mesh is too coarse here: a finer one changes the greatest stress by {apart:+.1} %")
         })
@@ -217,4 +228,59 @@ pub fn strengths(machine: &Machine) -> Vec<Strength> {
             Strength { part: node.path.clone(), found }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_answer(nodes: usize, stress_mpa: f64) -> Answer {
+        Answer {
+            stress_mpa,
+            stress_at: V3::default(),
+            moved_mm: 0.0,
+            moved_at: V3::default(),
+            volume_mm3: 1.0,
+            elements: nodes,
+            nodes,
+            poorest: 1.0,
+            points: Vec::new(),
+        }
+    }
+
+    fn sample_found(c_nodes: usize, c_stress: f64, f_nodes: usize, f_stress: f64) -> Found {
+        Found {
+            material: "C45",
+            limit_mpa: 360.0,
+            coarse: sample_answer(c_nodes, c_stress),
+            fine: sample_answer(f_nodes, f_stress),
+            on: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn doubt_distinguishes_capped_refinement_ratio_without_faking_convergence() {
+        let same = sample_found(100, 50.0, 100, 50.0).doubt();
+        assert_eq!(
+            same.as_deref(),
+            Some("the mesh is too coarse: this solid needs more elements than Arc divides it into")
+        );
+
+        let partial = sample_found(100, 53.2, 127, 55.3).doubt();
+        assert!(
+            partial
+                .as_deref()
+                .is_some_and(|msg| msg.contains("27%") && msg.contains("fewer than 2x nodes")),
+            "unexpected partial message: {partial:?}"
+        );
+
+        let settled = sample_found(100, 53.2, 200, 55.3).doubt();
+        assert_eq!(settled, None);
+
+        let diverging = sample_found(100, 50.0, 200, 55.0).doubt();
+        assert!(
+            diverging.as_deref().is_some_and(|msg| msg.contains("+10.0 %")),
+            "unexpected diverging message: {diverging:?}"
+        );
+    }
 }

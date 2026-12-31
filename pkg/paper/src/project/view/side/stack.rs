@@ -157,6 +157,37 @@ impl Stack {
         None
     }
 
+    pub(crate) fn put_bottom_beside(
+        &mut self,
+        (wide, high): (f64, f64),
+        draw: impl Fn(P2, &mut Vec<Item>),
+    ) -> bool {
+        let Box2 { low, high: top } = self.inner;
+        let Some(title) = self.title else {
+            return false;
+        };
+        let end = self.ends[4];
+        let anchor = self.left.min(title.low.x);
+        let x = anchor - ROW - wide;
+        let y = low.y + end;
+        let cand = Box2 {
+            low: P2::new(x, y),
+            high: P2::new(x + wide, y + high),
+        };
+        if x < low.x || y + high > top.y || !self.clear(cand) {
+            return false;
+        }
+        self.ends[4] += ROW + high;
+        let mut items = Vec::new();
+        draw(cand.low, &mut items);
+        self.blocks.push(Block {
+            area: cand,
+            items,
+            span: Span::Inner,
+        });
+        true
+    }
+
     pub(crate) fn put(
         &mut self,
         place: usize,

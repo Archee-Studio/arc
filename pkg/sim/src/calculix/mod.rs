@@ -1,8 +1,12 @@
+pub(crate) mod brittle;
 pub mod c3d10;
 pub(crate) mod c3d10_elem;
+pub(crate) mod cert;
+pub(crate) mod dat;
 pub(crate) mod frd;
 pub(crate) mod solver;
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use crate::error::SimError;
@@ -318,6 +322,30 @@ pub fn emit_calculix_inp(case: &StaticFeaCase) -> Result<String, SimError> {
         let _w = writeln!(out, "*DENSITY\n{:.12e}", case.material.density_kg_m3);
     }
     if !case.fixed.is_empty() {
+        let mut bc_ids = BTreeSet::new();
+        for c in &case.fixed {
+            if c.fix_x || c.fix_y || c.fix_z {
+                let _ins = bc_ids.insert(add_one(c.node_index, "node_id")?);
+            }
+        }
+        if !bc_ids.is_empty() {
+            let _w = writeln!(out, "*NSET, NSET=ARC_BC");
+            let mut col = 0_usize;
+            for id in &bc_ids {
+                if col > 0 {
+                    let _w = write!(out, ", ");
+                }
+                let _w = write!(out, "{id}");
+                col += 1;
+                if col == 16 {
+                    let _w = writeln!(out);
+                    col = 0;
+                }
+            }
+            if col > 0 {
+                let _w = writeln!(out);
+            }
+        }
         let _w = writeln!(out, "*BOUNDARY");
         for c in &case.fixed {
             let id = add_one(c.node_index, "node_id")?;
@@ -339,6 +367,9 @@ pub fn emit_calculix_inp(case: &StaticFeaCase) -> Result<String, SimError> {
                 }
             }
         }
+    }
+    if case.fixed.iter().any(|c| c.fix_x || c.fix_y || c.fix_z) {
+        let _w = writeln!(out, "*NODE PRINT, NSET=ARC_BC, GLOBAL=YES, TOTALS=ONLY\nRF");
     }
     let _w = writeln!(out, "*NODE FILE\nU\n*EL FILE\nS\n*END STEP");
     Ok(out)

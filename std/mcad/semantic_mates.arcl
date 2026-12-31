@@ -1,0 +1,75 @@
+use std.core.ports.{quat_norm_sq}
+
+use std.mcad.bearings.rolling.{bearing}
+
+use std.mcad.fasteners.bolt.{bolt, seated_bolt}
+
+use std.mcad.fasteners.nut.{nut}
+
+use std.mcad.fasteners.washer.{spring_washer}
+
+use std.mcad.seals.seal.{lip_seal}
+
+use std.mcad.shape.{block, cylinder}
+
+/// Industrial bolted flange joint exercising zero-offset semantic mates on fasteners, bearings, and seals.
+pub part SemanticMateFlange() {
+    about = "flange plate demonstrating zero-offset semantic mating joins for bolts, washers, nuts, bearings, and lip seals"
+    plate = block(length: 160 mm, width: 64 mm, height: 12 mm)
+    hole_a = cut(cylinder(d: 11 mm, length: 12 mm))
+    hole_b = cut(cylinder(d: 11 mm, length: 12 mm))
+    join hole_a in plate.top {
+        left = 20 mm
+        front = 32 mm
+    }
+    join hole_b in plate.top {
+        left = 50 mm
+        front = 32 mm
+    }
+    b_down = bolt(size: .M10, length: 24 mm, metal: "C45")
+    b_seated = seated_bolt(size: .M10, length: 24 mm, metal: "C45")
+    b_up = bolt(size: .M10, length: 24 mm, metal: "C45")
+    w_a = spring_washer(size: .M10, metal: "65Mn")
+    n_a = nut(size: .M10, metal: "C45")
+    brg = bearing(size: .B6205)
+    seal = lip_seal(d: 25 mm, outside: 47 mm, width: 7 mm)
+    join b_down.shank in plate.top {
+        left = 20 mm
+        front = 32 mm
+    }
+    join b_seated.shank in plate.top {
+        left = 50 mm
+        front = 32 mm
+    }
+    join b_up.head on plate.top {
+        left = 80 mm
+        front = 32 mm
+    }
+    join w_a on plate.bottom {
+        left = 20 mm
+        front = 32 mm
+    }
+    join n_a on w_a.end {
+        centred = true
+    }
+    join brg.inner on plate.top {
+        left = 128 mm
+        front = 32 mm
+    }
+    join seal.ring on brg.end {
+        centred = true
+    }
+}
+
+test "zero-offset seated_bolt matches bolt dimensions" {
+    let b = bolt(size: .M10, length: 24 mm, metal: "C45")
+    let sb = seated_bolt(size: .M10, length: 24 mm, metal: "C45")
+    require sb.table.head == b.table.head
+    require sb.table.d == b.table.d
+    require sb.thread == b.thread
+}
+
+test "quaternion helper preserves unit norm" {
+    require quat_norm_sq(0.0, 0.0, 0.0, 1.0) == 1.0
+    require quat_norm_sq(0.5, 0.5, 0.5, 0.5) == 1.0
+}

@@ -88,6 +88,15 @@ fn gen_sig_std_real_repo() -> TestResult {
     require(text.contains("std.core.ports.PositiveLength = Length require self > 0 m"), "missing PositiveLength")?;
     require(text.contains("std.core.ports.Rotational"), "missing Rotational")?;
     require(
+        text.contains("std.mcad.fittings.OilDipstick(")
+            && text.contains("[solid] ports: housing:HousingPort"),
+        "missing solid metadata and port summary for OilDipstick",
+    )?;
+    require(
+        text.contains("std.mcad.shape.cylinder(") && text.contains("[solid]"),
+        "missing solid metadata for cylinder",
+    )?;
+    require(
         text.contains("std.core.norm.FitCategory {Clearance, Transition, Interference}"),
         "missing FitCategory",
     )?;
@@ -195,7 +204,7 @@ pub fn multi(
     let entries = scan_module_sigs("demo", "demo.arcl", src)?;
     require(entries.len() == 3, "expected 3 entries")?;
     require(
-        entries.first().map(|e| e.line.as_str()) == Some("demo.Shaft(d: Length)"),
+        entries.first().map(|e| e.line.as_str()) == Some("demo.Shaft(d: Length) [spec]"),
         "mismatch Shaft",
     )?;
     require(
@@ -386,7 +395,7 @@ pub fn label(p: Text = r\"x\\\") -> Text
     let entries = scan_module_sigs("demo", "demo.arcl", src)?;
     require(entries.len() == 2, "expected 2 entries")?;
     require(
-        entries.first().map(|e| e.line.as_str()) == Some("demo.Housing(dir: Text = r\"a\\\")"),
+        entries.first().map(|e| e.line.as_str()) == Some("demo.Housing(dir: Text = r\"a\\\") [spec]"),
         "mismatch Housing",
     )?;
     require(
@@ -438,4 +447,69 @@ fn audit_staged_filters_generated_ignored_and_checks_git_blobs() -> TestResult {
     require(stderr.contains("big.rs") && !stderr.contains("gen.rs") && !stderr.contains("LICENSE"), "only big.rs flagged")?;
     let ok = run_bin(&["audit-size", "--root", &root_str, "--max-tokens", "50", "--staged", "gen.rs", "LICENSE"])?;
     require(ok.status.code() == Some(0), "ignored staged files pass")
+}
+
+#[test]
+fn check_docs_catches_agent_surface_drift() -> TestResult {
+    let tmp = TempDir::new("guide_drift")?;
+    let _ = tmp.write("std/core/ports.arcl", "pub port Duct {}\n")?;
+    let _ = tmp.write(
+        "std/cam/casting.arcl",
+        "pub part Mold() { body = cylinder(d: 10 mm, length: 10 mm) }\n",
+    )?;
+    let _ = tmp.write(
+        "cli/arc/src/cmd/skill.rs",
+        "pub const SKILL_PAGE_NAMES: [&str; 2] = [\"index\", \"std\"];\nconst PAGE_STD: &str = \"std/core/ports.arcl std/core/ghost.arcl\";\n",
+    )?;
+    let _ = tmp.write(
+        "skills/arc/SKILL.md",
+        "Run `arc guide nonexistent` and `arc guide index`.\n",
+    )?;
+    let _ = tmp.write("skills/arc/std.sig", "std.core.ports.Duct\n")?;
+
+    let root_str = tmp.path.display().to_string();
+    let out = run_bin(&["check-docs", "--root", &root_str])?;
+    require(out.status.code() == Some(1), "expected drift check exit 1")?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    require(stderr.contains("[guide-drift-page]"), "missing guide-drift-page")?;
+    require(stderr.contains("[guide-drift-std]"), "missing guide-drift-std")?;
+    require(stderr.contains("[guide-drift-stale-std]"), "missing guide-drift-stale-std")?;
+    require(stderr.contains("[guide-drift-sig]"), "missing guide-drift-sig")
+}
+
+#[test]
+fn sig_reports_solid_and_ports_for_parts() -> TestResult {
+    let src = "\
+pub part CalcOnly(d: Length = 10 mm) {
+    let x = d * 2
+    port mounting: Frame
+}
+pub part SolidPin(d: Length = 10 mm, length: Length = 20 mm) {
+    port end: AxialLoad
+    body = cylinder(d: d, length: length)
+}
+pub part JoinedPlug(d: Length = 10 mm) {
+    port housing: HousingPort
+    a = cylinder(d: d, length: 10 mm)
+    b = cylinder(d: d, length: 5 mm)
+    join a, b
+}
+";
+    let entries = scan_module_sigs("demo", "demo.arcl", src)?;
+    require(entries.len() == 3, "expected 3 entries")?;
+    require(
+        entries.first().map(|e| e.line.as_str())
+            == Some("demo.CalcOnly(d: Length = 10 mm) [spec] ports: mounting:Frame"),
+        "mismatch CalcOnly",
+    )?;
+    require(
+        entries.get(1).map(|e| e.line.as_str())
+            == Some("demo.SolidPin(d: Length = 10 mm, length: Length = 20 mm) [solid] ports: end:AxialLoad"),
+        "mismatch SolidPin",
+    )?;
+    require(
+        entries.get(2).map(|e| e.line.as_str())
+            == Some("demo.JoinedPlug(d: Length = 10 mm) [solid] ports: housing:HousingPort"),
+        "mismatch JoinedPlug",
+    )
 }

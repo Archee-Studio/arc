@@ -257,6 +257,30 @@ pub fn bolt_clearance_hole(size: BoltSize) -> Length require result > bolt_nomin
 
 pub fn bolt_tap_minor_dia(size: BoltSize) -> Length require result > 0 mm && result < bolt_nominal_dia(size) { round((bolt_nominal_dia(size) - 1.082532 * bolt_pitch(size)) / (1 um)) * 1 um }
 
+/// Preferred nominal lengths from ISO 4014 / ISO 4017, rounded up to the next catalog step.
+pub fn iso4014_standard_length(min_len: Length) -> Length per "ISO 4014:2022#4" require min_len > 0 mm, "bolt nominal length must be positive" require result >= min_len { if min_len <= 10 mm { 10 mm } else if min_len <= 12 mm { 12 mm } else if min_len <= 16 mm { 16 mm } else if min_len <= 20 mm { 20 mm } else if min_len <= 25 mm { 25 mm } else if min_len <= 30 mm { 30 mm } else if min_len <= 35 mm { 35 mm } else if min_len <= 40 mm { 40 mm } else if min_len <= 45 mm { 45 mm } else if min_len <= 50 mm { 50 mm } else if min_len <= 55 mm { 55 mm } else if min_len <= 60 mm { 60 mm } else if min_len <= 65 mm { 65 mm } else if min_len <= 70 mm { 70 mm } else if min_len <= 75 mm { 75 mm } else if min_len <= 80 mm { 80 mm } else if min_len <= 90 mm { 90 mm } else if min_len <= 100 mm { 100 mm } else if min_len <= 110 mm { 110 mm } else if min_len <= 120 mm { 120 mm } else if min_len <= 130 mm { 130 mm } else if min_len <= 140 mm { 140 mm } else if min_len <= 150 mm { 150 mm } else if min_len <= 160 mm { 160 mm } else if min_len <= 180 mm { 180 mm } else if min_len <= 200 mm { 200 mm } else { ceil(min_len / 20 mm - 0.000001) * 20 mm } }
+
+/// True when `len` is one of the standard ISO 4014 / ISO 4017 preferred catalog lengths (10..200 mm).
+pub fn is_iso4014_length(len: Length) -> Bool per "ISO 4017:2022#4" { len == 10 mm || len == 12 mm || len == 16 mm || len == 20 mm || len == 25 mm || len == 30 mm || len == 35 mm || len == 40 mm || len == 45 mm || len == 50 mm || len == 55 mm || len == 60 mm || len == 65 mm || len == 70 mm || len == 75 mm || len == 80 mm || len == 90 mm || len == 100 mm || len == 110 mm || len == 120 mm || len == 130 mm || len == 140 mm || len == 150 mm || len == 160 mm || len == 180 mm || len == 200 mm }
+
+/// Reference thread length b for partially threaded ISO 4014 hex bolts: 2d+6 (L<=125), 2d+12 (125<L<=200), 2d+25 (L>200).
+pub fn iso4014_thread_length(d: Length, len: Length) -> Length per "ISO 4014:2022#4" require d > 0 mm, "bolt nominal diameter must be positive" require len > 0 mm, "bolt nominal length must be positive" require result > 0 mm && result <= len {
+    let raw_b: Length = if len <= 125 mm { 2 * d + 6 mm } else if len <= 200 mm { 2 * d + 12 mm } else { 2 * d + 25 mm }
+    if raw_b < len { raw_b } else { len }
+}
+
+test "split gearbox M14x111 and M12x42 snap to ISO 4014 catalog lengths" per "ISO 4014:2022#4" {
+    require !is_iso4014_length(111 mm), "111 mm is not a catalog bolt length"
+    require !is_iso4014_length(42 mm), "42 mm is not a catalog bolt length"
+    require iso4014_standard_length(111 mm) == 120 mm, "M14x111 snaps up to 120 mm"
+    require iso4014_standard_length(42 mm) == 45 mm, "M12x42 snaps up to 45 mm"
+    require is_iso4014_length(120 mm) && is_iso4014_length(45 mm), "snapped lengths are purchasable"
+    require iso4014_thread_length(14 mm, 120 mm) == 34 mm, "M14x120 thread length is 2d+6 = 34 mm"
+    require iso4014_thread_length(12 mm, 45 mm) == 30 mm, "M12x45 thread length is 2d+6 = 30 mm"
+    require iso4014_thread_length(14 mm, 140 mm) == 40 mm, "M14x140 thread length is 2d+12 = 40 mm"
+    require iso4014_thread_length(16 mm, 220 mm) == 57 mm, "M16x220 thread length is 2d+25 = 57 mm"
+}
+
 /// The next length of the standard row that is not shorter than the asked one.
 pub fn bolt_row_length(length: Length) -> Length require length > 0 mm, "a bolt has a length" require result >= length {
     let step: Length = if length <= 130 mm { 5 mm } else if length <= 200 mm { 10 mm } else { 20 mm }
@@ -293,6 +317,8 @@ pub part thread_size(size: BoltSize) {
 }
 
 /// A hexagon bolt; full is threaded up to the head, title is its name in the parts list.
+/// Semantic mates: `head` (outer head face at `head.start`), `shank` (under-head bearing face at `shank.start`, thread tip at `shank.end`).
+/// Zero-offset joins: `join b.shank in flange.top { ... }` seats under the head flush; `join b.head on flange.top { ... }` mounts head-down.
 pub part bolt(size: BoltSize, length: Length, full: Bool = false, title: Text = "Bolt", metal: Text = "") {
     about = "a hexagon bolt, M3 to M36; full is threaded up to the head"
     table = thread_size(size: size)
@@ -304,9 +330,33 @@ pub part bolt(size: BoltSize, length: Length, full: Bool = false, title: Text = 
     minor_d = table.minor_d
     thread = if full { length - 2 * table.pitch } else { bolt_thread_length(size, length) }
     cad = Cad { whole: true }
+    port under_head: BoltJoint(.Bidirectional, 0 N, table.d, length - thread, thread)
+    port thread_tip: AxialLoad(0 N, 0 m/s, 0 m, 0 Nm, bolt_tensile_stress_area(size))
     head = extrude(outline: hex(table.across), length: table.head, cad: Cad { hex: table.across })
     shank = cylinder(d: table.d, length: length, end_chamfer: table.d / 10)
     join head, shank
+}
+
+/// A hexagon bolt whose origin sits at the under-head bearing face (`shank.start`, x = 0), with the head extending backward (`[-head, 0]`).
+/// Zero-offset joins: `join b.shank in flange.top { ... }` seats under the head flush; `join b on flange.top { ... }` mounts head-down.
+pub part seated_bolt(size: BoltSize, length: Length, full: Bool = false, title: Text = "Bolt", metal: Text = "") {
+    about = "a hexagon bolt, M3 to M36, rooted at its under-head bearing face"
+    table = thread_size(size: size)
+    name = "${title} ${size} x ${length / (1 mm)}"
+    code = "${size}x${length / (1 mm)}"
+    standard = if full { "ISO 4017" } else { "ISO 4014" }
+    material = metal
+    pitch = table.pitch
+    minor_d = table.minor_d
+    thread = if full { length - 2 * table.pitch } else { bolt_thread_length(size, length) }
+    cad = Cad { whole: true }
+    port under_head: BoltJoint(.Bidirectional, 0 N, table.d, length - thread, thread)
+    port thread_tip: AxialLoad(0 N, 0 m/s, 0 m, 0 Nm, bolt_tensile_stress_area(size))
+    shank = cylinder(d: table.d, length: length, end_chamfer: table.d / 10)
+    head = extrude(outline: hex(table.across), length: table.head, cad: Cad { hex: table.across })
+    join head on shank.start {
+        flip = true
+    }
 }
 
 /// A stud, threaded at both ends. It starts at the end that takes the nut; `length` stands out of the casting and `into` is screwed into it: 1.25 d in cast iron, 1 d in steel, 2 d in light metal.
@@ -321,6 +371,8 @@ pub part stud(size: BoltSize, length: Length, into: Length = 1.25 * bolt_nominal
     minor_d = table.minor_d
     thread = bolt_thread_length(size, length)
     cad = Cad { whole: true }
+    port seat_face: BoltJoint(.Bidirectional, 0 N, table.d, into, thread)
+    port tip_face: AxialLoad(0 N, 0 m/s, 0 m, 0 Nm, bolt_tensile_stress_area(size))
     shank = cylinder(d: table.d, length: length + into, start_chamfer: table.d / 10, end_chamfer: table.d / 10)
     join shank
 }

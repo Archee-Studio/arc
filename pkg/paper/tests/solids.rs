@@ -31,10 +31,17 @@ fn every_part_of_the_gearbox_is_closed_and_exports() -> Result<(), String> {
         .collect();
     let step = emit_step_solids("golden", &skins).map_err(|err| err.to_string())?;
     let text = String::from_utf8_lossy(&step);
-    let solids = text.matches("=MANIFOLD_SOLID_BREP(").count() + text.matches("=BREP_WITH_VOIDS(").count();
-    if open.is_empty() && solids >= skins.len() {
+    let solids = text.matches("=MANIFOLD_SOLID_BREP(").count()
+        + text.matches("=BREP_WITH_VOIDS(").count()
+        + text.matches("=TESSELLATED_SOLID(").count();
+    let occurrences = text.matches("=NEXT_ASSEMBLY_USAGE_OCCURRENCE(").count();
+    let covered = if skins.len() > 1 { occurrences == skins.len() && solids > 0 } else { solids >= skins.len() };
+    if open.is_empty() && covered {
         Ok(())
     } else {
-        Err(format!("open: {open:?}; {solids} solids for {} parts", skins.len()))
+        Err(format!(
+            "open: {open:?}; {solids} solids, {occurrences} occurrences for {} parts",
+            skins.len()
+        ))
     }
 }

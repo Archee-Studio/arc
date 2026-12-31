@@ -1,3 +1,5 @@
+use std.env.shop.{Shop}
+
 /// Cutting tool geometry family for subtractive CNC machining operations.
 pub enum ToolKind {
     EndMill,
@@ -114,4 +116,128 @@ test "machining tool, milling pass, and cutting physics laws" {
     require pass.feed_rate > 0.019 m/s && pass.feed_rate < 0.0192 m/s, "4-flute 0.05 mm chip load feed near 19.1 mm/s"
     require pass.power > 152 W && pass.power < 154 W, "milling pass cutting power near 152.8 W"
     require defl > 0.003 mm && defl < 0.0032 mm, "100 N tip load deflects 10 mm carbide endmill near 3.06 um"
+}
+
+/// Manufacturing operation stage for ordering and precondition checks.
+pub enum ProcessOp {
+    Cast
+    StressRelieve
+    RoughTurn
+    QuenchTemper
+    FinishTurn
+    HobGear
+    InductionHarden
+    FinishGrind
+    LineBore
+}
+
+/// Raw workpiece blank and accumulated thermal process state.
+pub part Workpiece(
+    od: Length = 65 mm,
+    length: Length = 300 mm,
+    min_wall: Length = 0 mm,
+    stress_relieved: Bool = false,
+    heat_treated: Bool = false,
+    stock_radial: Length = 2.5 mm,
+    stock_axial: Length = 5.0 mm,
+) {
+    require od > 0 mm, "workpiece outer diameter must be positive"
+    require length > 0 mm, "workpiece length must be positive"
+    require min_wall >= 0 mm, "workpiece wall thickness must be non-negative"
+    require stock_radial >= 0 mm, "radial stock allowance must be non-negative"
+    require stock_axial >= 0 mm, "axial stock allowance must be non-negative"
+}
+
+/// True when raw bar stock encloses the finished cylinder with required radial and axial allowances.
+pub fn stock_encloses_part(
+    raw_od: Length,
+    raw_len: Length,
+    part_od: Length,
+    part_len: Length,
+    min_radial_stock: Length,
+    min_axial_stock: Length,
+) -> Bool {
+    raw_od > 0 mm
+        && raw_len > 0 mm
+        && part_od > 0 mm
+        && part_len > 0 mm
+        && min_radial_stock >= 0 mm
+        && min_axial_stock >= 0 mm
+        && (raw_od - part_od) / 2 >= min_radial_stock
+        && (raw_len - part_len) / 2 >= min_axial_stock
+}
+
+/// Precondition guard verifying heat treatment ran first and left enough pre-grind distortion stock.
+pub fn pre_grind_stock_ok(
+    stock_before_grind: Length,
+    heat_treat_distortion: Length,
+    heat_treated_before_grind: Bool,
+) -> Bool {
+    heat_treated_before_grind && heat_treat_distortion >= 0 mm && stock_before_grind >= heat_treat_distortion
+}
+
+/// Stage-ordering guard preventing finish grinding before heat treatment or line-boring before stress relief.
+pub fn process_order_ok(
+    op: ProcessOp,
+    stress_relieved: Bool,
+    heat_treated: Bool,
+    stock_before_grind: Length,
+    heat_treat_distortion: Length,
+) -> Bool {
+    match op {
+        .FinishGrind => pre_grind_stock_ok(stock_before_grind, heat_treat_distortion, heat_treated)
+        .LineBore => stress_relieved
+        .InductionHarden => heat_treated
+        _ => true
+    }
+}
+
+/// Main tangential turning force from Kienzle specific cutting pressure: F_c = a_p * f * k_c1.1 * (f / 1 mm)^(-m_c).
+pub fn kienzle_cutting_force(
+    kc11: Pressure,
+    mc: Ratio,
+    depth_of_cut: Length,
+    feed_per_rev: Length,
+) -> Force
+  require kc11 > 0 Pa, "Kienzle k_c1.1 must be positive"
+  require mc >= 0 && mc < 1, "Kienzle exponent m_c must lie in [0, 1)"
+  require depth_of_cut > 0 mm, "depth of cut must be positive"
+  require feed_per_rev > 0 mm, "feed per revolution must be positive"
+  require result > 0 N {
+    let f_mm: Ratio = feed_per_rev / (1 mm)
+    depth_of_cut * feed_per_rev * kc11 * (f_mm ^ (-mc))
+}
+
+/// Mid-span elastic bending deflection of a simply supported round bar under radial turning force: delta = 4 * F_r * L^3 / (3 * pi * E * D^4).
+pub fn turning_shaft_deflection(
+    radial_force: Force,
+    span: Length,
+    diameter: Length,
+    youngs_modulus: Pressure,
+) -> Length
+  require radial_force >= 0 N, "radial cutting force must be non-negative"
+  require span > 0 mm, "turning span must be positive"
+  require diameter > 0 mm, "shaft diameter must be positive"
+  require youngs_modulus > 0 Pa, "Young's modulus must be positive"
+  require result >= 0 mm {
+    4 * radial_force * (span ^ 3) / (3 * pi * youngs_modulus * (diameter ^ 4))
+}
+
+/// Turning stiffness guard keeping elastic deflection within 20% of the target IT tolerance band.
+pub fn turning_deflection_ok(delta_turn: Length, it_tol: Length) -> Bool {
+    delta_turn >= 0 mm && it_tol > 0 mm && delta_turn <= 0.2 * it_tol
+}
+
+/// Shop capability guard checking a feature wall against the active Shop minimum cast or machined wall.
+pub fn shop_wall_ok(wall: Length) -> Bool needs { Shop } {
+    wall >= Shop.min_wall
+}
+
+test "workpiece stock enclosure and pre-grind heat-treat preconditions" {
+    require stock_encloses_part(65 mm, 300 mm, 60 mm, 290 mm, 2.0 mm, 4.0 mm), "bar encloses finished shaft"
+    require !stock_encloses_part(62 mm, 300 mm, 60 mm, 290 mm, 2.0 mm, 4.0 mm), "insufficient radial stock caught"
+    require pre_grind_stock_ok(0.15 mm, 0.08 mm, true), "valid pre-grind stock after heat treat"
+    require !pre_grind_stock_ok(0.15 mm, 0.08 mm, false), "grinding before heat treat must fail"
+    require !pre_grind_stock_ok(0.05 mm, 0.08 mm, true), "insufficient pre-grind distortion stock fails"
+    require turning_deflection_ok(turning_shaft_deflection(742 N, 300 mm, 65 mm, 210 GPa), 0.025 mm), "turning deflection within 20% IT7"
 }

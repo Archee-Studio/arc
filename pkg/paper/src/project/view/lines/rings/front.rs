@@ -4,6 +4,7 @@ use crate::ink::flat::{Box2, Ink, P2, Path2, Stroke};
 use crate::project::view::camera::Camera;
 use crate::project::view::detail::sifted;
 use crate::project::view::lines::{Center, Clip};
+use crate::project::view::open::{Mode, Spot};
 
 const FAR: f64 = 1e4;
 const PROUD: f64 = 1.0;
@@ -96,6 +97,52 @@ fn deep(bounds: &Box3, camera: &Camera) -> (f64, f64) {
     let low = spots.iter().copied().fold(f64::INFINITY, f64::min);
     let high = spots.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     (low, high)
+}
+
+pub(crate) fn clip_root(
+    spots: &[Spot],
+    camera: &Camera,
+    body_path: &str,
+    items: Vec<Center>,
+) -> Vec<Center> {
+    let same_cam = |name: &str| {
+        Camera::named(name).is_some_and(|other| {
+            other.toward.dot(camera.toward) > 0.999
+                && other.right.dot(camera.right) > 0.999
+                && other.up.dot(camera.up) > 0.999
+        })
+    };
+    let windows: Vec<_> = spots
+        .iter()
+        .filter(|spot| {
+            spot.mode() == Mode::Section
+                && spot.excludes(body_path)
+                && spot
+                    .view
+                    .as_deref()
+                    .map_or_else(|| same_cam("front"), same_cam)
+        })
+        .map(|spot| spot.piece(camera, 0.0))
+        .collect();
+    if windows.is_empty() {
+        return items;
+    }
+    let inside = |p: P2| windows.iter().any(|piece| piece.holds(p));
+    let kept = |path: &Path2| {
+        let steps = (path.length() / STEP).ceil().clamp(24.0, 720.0);
+        let steps = (24..=720).step_by(8).find(|own| f64::from(*own) >= steps);
+        sifted(path, steps.unwrap_or(720), &inside)
+            .into_iter()
+            .filter(|part| part.length() > LEAST)
+            .collect::<Vec<_>>()
+    };
+    items
+        .into_iter()
+        .flat_map(|center| match center {
+            Center::Hidden(path) => kept(&path).into_iter().map(Center::Hidden).collect(),
+            other => vec![other],
+        })
+        .collect()
 }
 
 pub(crate) fn clear(

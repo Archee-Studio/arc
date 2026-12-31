@@ -61,6 +61,75 @@ pub struct DossierBomRow {
     pub mass_kg: f64,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct SafetyMarginRow {
+    pub mode: String,
+    pub demand: f64,
+    pub capacity: f64,
+    pub sf: f64,
+    pub required_sf: f64,
+    pub status: String,
+    pub norm: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BeamStationRow {
+    pub label: String,
+    pub x_mm: f64,
+    pub mx_nm: f64,
+    pub my_nm: f64,
+    pub torque_nm: f64,
+    pub m_td_nm: f64,
+    pub d_min_mm: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShopOpRow {
+    pub op_code: String,
+    pub stage: String,
+    pub workcenter: String,
+    pub spec: String,
+    pub hold_point: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DossierLedger {
+    pub safety_margins: Vec<SafetyMarginRow>,
+    pub beam_stations: Vec<BeamStationRow>,
+    pub shop_ops: Vec<ShopOpRow>,
+}
+
+impl DossierLedger {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.safety_margins.is_empty() && self.beam_stations.is_empty() && self.shop_ops.is_empty()
+    }
+}
+
+pub fn validate_dossier_ledger(ledger: &DossierLedger) -> Result<(), EmitError> {
+    for row in &ledger.safety_margins {
+        if !row.demand.is_finite()
+            || !row.capacity.is_finite()
+            || !row.sf.is_finite()
+            || !row.required_sf.is_finite()
+        {
+            return Err(EmitError::NonFiniteDossierValue(row.mode.clone()));
+        }
+    }
+    for row in &ledger.beam_stations {
+        if !row.x_mm.is_finite()
+            || !row.mx_nm.is_finite()
+            || !row.my_nm.is_finite()
+            || !row.torque_nm.is_finite()
+            || !row.m_td_nm.is_finite()
+            || !row.d_min_mm.is_finite()
+        {
+            return Err(EmitError::NonFiniteDossierValue(row.label.clone()));
+        }
+    }
+    Ok(())
+}
+
 impl CalculationBook {
     #[must_use]
     pub fn check_counts(&self) -> (usize, usize) {
