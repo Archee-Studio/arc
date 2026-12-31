@@ -16,7 +16,7 @@ fn help_and_version() {
     let mut fs = MemFs::new();
     let h = run_cli(&args(&["--help"]), &mut fs);
     assert_eq!(h.exit_code, EXIT_OK);
-    assert!(h.stdout.contains("arc 0.1.0"));
+    assert!(h.stdout.contains(concat!("arc ", env!("CARGO_PKG_VERSION"))));
     assert!(h.stdout.contains("check, c"));
     assert!(h.stdout.contains("build, b"));
     assert!(!h.stdout.contains("lsp"));
@@ -31,7 +31,7 @@ fn help_and_version() {
 
     let v = run_cli(&args(&["-V"]), &mut fs);
     assert_eq!(v.exit_code, EXIT_OK);
-    assert_eq!(v.stdout.trim(), "arc 0.1.0");
+    assert_eq!(v.stdout.trim(), concat!("arc ", env!("CARGO_PKG_VERSION")));
 }
 
 #[test]

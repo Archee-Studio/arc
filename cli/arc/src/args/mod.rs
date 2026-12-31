@@ -12,7 +12,7 @@ pub use test::TestArgs;
 use crate::error::DriveError;
 use crate::render::OutputFormat;
 
-pub const ARC_VERSION: &str = "arc 0.1.0";
+pub const ARC_VERSION: &str = concat!("arc ", env!("CARGO_PKG_VERSION"));
 
 #[derive(Clone, Debug, Default)]
 pub struct GlobalOpts {
