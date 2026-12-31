@@ -6,7 +6,7 @@ use crate::layout::table::block::mark::rank::roam::{
     TIP_NEAR, flat_cost, roam, settle,
 };
 use crate::layout::table::block::mark::shore::{body, clipped, lean};
-use crate::project::part::ring::{Form, Side, Spot, Wish, crossed};
+use crate::project::part::ring::{Form, Side, Stand, Spot, Wish, crossed};
 
 const SIDES: [Side; 4] = [Side::Left, Side::Top, Side::Right, Side::Bottom];
 const APART: f64 = 0.5;
@@ -144,6 +144,9 @@ impl Ground<'_> {
     }
 
     fn past(&self, side: Side) -> f64 {
+        if self.form.stand == Stand::Circle {
+            return band::outer_rail(side, self.area, self.form, self.dims, self.texts);
+        }
         let out = self.form.out(side);
         let flat = self.dims.iter().filter(|(a, b)| {
             (a.y - b.y).abs() < 1e-6 && a.to(*b) > MOST * (self.area.high.x - self.area.low.x)
@@ -159,7 +162,7 @@ impl Ground<'_> {
     fn lines(&self, row: &Row, rest: &Rest) -> Vec<Line> {
         let outer = self.past(row.side);
         let mut all = vec![outer];
-        if level(row.side) && !self.outlines.is_empty() {
+        if self.form.stand != Stand::Circle && level(row.side) && !self.outlines.is_empty() {
             let out = self.form.out(row.side);
             let edge = body(row.side, self.area, self.outlines);
             let near = if row.side == Side::Top {
@@ -377,6 +380,9 @@ impl Ground<'_> {
     }
 
     fn best(&self, row: &Row, rest: &Rest, line: &Line, grid: &RankGrid) -> Option<(f64, Vec<P2>)> {
+        if self.form.stand == Stand::Circle {
+            return rail_dp::best_rail(self, row, rest, line, grid);
+        }
         let (one, two) = (
             along(row.side, self.area.low),
             along(row.side, self.area.high),
@@ -444,6 +450,9 @@ impl Ground<'_> {
             if kept.as_ref().is_none_or(|kept| cost < kept.0 + COVER / 2.0) {
                 kept = Some((cost, own, found.1));
             }
+        }
+        if self.form.stand == Stand::Circle {
+            return kept.map(|(_, row, places)| (row, places));
         }
         kept.filter(|kept| kept.0 < before + COVER / 2.0)
             .map(|(_, row, places)| (row, places))
@@ -521,13 +530,20 @@ pub(crate) fn ranked(spots: Vec<Spot>, ground: &Ground<'_>, wishes: &[Wish]) -> 
     let mut placed: Vec<Vec<P2>> = Vec::new();
     for row in &mut rows {
         let side = row.side;
-        row.spots
-            .sort_by(|a, b| along(side, a.center).total_cmp(&along(side, b.center)));
+        if ground.form.stand == Stand::Circle {
+            rail_dp::prepare_row(ground, row);
+        } else {
+            row.spots
+                .sort_by(|a, b| along(side, a.center).total_cmp(&along(side, b.center)));
+        }
         placed.push(row.spots.iter().map(|spot| spot.center).collect());
     }
     let grid = RankGrid::build(ground);
     for index in 0..rows.len() {
         settle(ground, &grid, (&mut rows, &mut placed), index, wishes);
+    }
+    if ground.form.stand == Stand::Circle {
+        rail_dp::rebalance_rows(ground, &grid, (&mut rows, &mut placed), wishes);
     }
     for _ in 0..MOVES {
         if !roam(ground, &grid, (&mut rows, &mut placed), wishes) {
@@ -550,7 +566,9 @@ pub(crate) fn ranked(spots: Vec<Spot>, ground: &Ground<'_>, wishes: &[Wish]) -> 
     out
 }
 
+mod band;
 mod grid;
+mod rail_dp;
 mod roam;
 #[cfg(test)]
 mod tests;

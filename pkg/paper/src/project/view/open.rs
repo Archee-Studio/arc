@@ -489,24 +489,29 @@ pub(crate) enum Side {
 }
 
 pub(crate) fn half(reach: &Box3, camera: &Camera, side: Side) -> Vec<Piece> {
+    half_at(reach, camera, side, None)
+}
+
+pub(crate) fn half_at(reach: &Box3, camera: &Camera, side: Side, at: Option<V3>) -> Vec<Piece> {
     let (low, high) = reached(reach, camera);
     let plane = Some(Plane {
-        at: V3::default(),
+        at: at.unwrap_or_default(),
         toward: camera.toward,
     });
     match side {
         Side::Upper | Side::Lower => {
+            let cut_y = at.map_or(0.0, |p| camera.flat(p).y);
             let (lower, upper) = match side {
                 Side::Upper => (None, plane),
                 _ => (plane, None),
             };
             vec![
-                Piece::plain(lower, oblong(low, P2::new(high.x, 0.0)), EDGE, *camera),
-                Piece::plain(upper, oblong(P2::new(low.x, 0.0), high), EDGE, *camera),
+                Piece::plain(lower, oblong(low, P2::new(high.x, cut_y)), EDGE, *camera),
+                Piece::plain(upper, oblong(P2::new(low.x, cut_y), high), EDGE, *camera),
             ]
         }
         Side::Left | Side::Right => {
-            let mid = reach.middle();
+            let mid = at.unwrap_or_else(|| reach.middle());
             let mid_x = camera.flat(mid).x;
             let vplane = Some(Plane {
                 at: mid,

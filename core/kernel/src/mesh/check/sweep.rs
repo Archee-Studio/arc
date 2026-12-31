@@ -2,6 +2,7 @@ use std::f64::consts::PI;
 
 use crate::geom::{Aabb3, Vec3};
 
+use crate::mesh::check::axes::{SAME_AXIS_COS, body_axes};
 use crate::mesh::check::depth::{CLASH_M, Solid};
 use crate::mesh::error::MeshError;
 use crate::mesh::spatial::lbvh::Lbvh;
@@ -9,9 +10,8 @@ use crate::mesh::tri::mesh::TriMesh;
 use crate::mesh::tri::tri_math::{triangle_area, triangle_centroid, triangle_unit_normal};
 
 const DEFAULT_DIRECTIONS: usize = 64;
-const FACE_DIRECTIONS: usize = 4;
+const FACE_DIRECTIONS: usize = 8;
 const SAMPLES: usize = 600;
-const SAME_WAY: f64 = 0.9999;
 const NEAR_CORNER: f64 = 0.02;
 const GRAZE_DOT_EPS: f64 = 1e-4;
 const MIN_HIT_T: f64 = 1e-5;
@@ -58,6 +58,19 @@ impl Mover {
         let samples = collect_samples(&solid, SAMPLES)?;
         Ok(Self { mesh, bvh, aabb, samples })
     }
+
+    pub(super) fn samples(&self) -> &[Vec3] {
+        &self.samples
+    }
+
+    pub(super) fn point_depth(&self, point: Vec3) -> Result<f64, MeshError> {
+        let solid = Solid {
+            mesh: &self.mesh,
+            bvh: &self.bvh,
+            aabb: self.aabb,
+        };
+        solid.depth(point)
+    }
 }
 
 fn collect_samples(solid: &Solid<'_>, max_samples: usize) -> Result<Vec<Vec3>, MeshError> {
@@ -92,15 +105,22 @@ pub(super) fn face_directions(mesh: &TriMesh, known: &[Vec3]) -> Result<Vec<Vec3
             continue;
         };
         let size = triangle_area(tri);
-        match faces.iter_mut().find(|(way, _)| way.dot(normal) > SAME_WAY) {
+        match faces.iter_mut().find(|(way, _)| way.dot(normal) > SAME_AXIS_COS) {
             Some((_, area)) => *area += size,
             None => faces.push((normal, size)),
         }
     }
     faces.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let fresh = |way: &Vec3| known.iter().all(|dir| dir.dot(*way) <= SAME_WAY);
-    let ways = faces.into_iter().map(|(way, _)| way).filter(fresh);
-    Ok(ways.take(FACE_DIRECTIONS).collect())
+    let mut out = body_axes(mesh, known)?;
+    for (way, _) in faces {
+        if out.len() >= FACE_DIRECTIONS {
+            break;
+        }
+        if known.iter().chain(out.iter()).all(|dir| dir.dot(way) <= SAME_AXIS_COS) {
+            out.push(way);
+        }
+    }
+    Ok(out)
 }
 
 fn next_hit(

@@ -433,7 +433,12 @@ fn bounded_inner(
             }
         }
     }
-    let mut sum = used.iter().filter(|u| **u).fold(0.0, |sum, _| sum + OPEN);
+    let open_cost = if field.form.stand == crate::project::part::ring::Stand::Circle {
+        0.0
+    } else {
+        OPEN
+    };
+    let mut sum = used.iter().filter(|u| **u).fold(0.0, |sum, _| sum + open_cost);
     let mut cache: Vec<(Box2, (P2, P2), Box2)> = Vec::with_capacity(picks.len());
     for pick in picks {
         let leader = pick.leader();

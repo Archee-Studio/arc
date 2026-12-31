@@ -6,6 +6,7 @@ pub(crate) mod dat;
 pub(crate) mod deck;
 pub(crate) mod frd;
 pub(crate) mod solver;
+pub mod thermal_contact;
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;

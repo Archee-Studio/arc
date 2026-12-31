@@ -1,4 +1,5 @@
 use crate::math::error::MathError;
+use crate::math::scc::tarjan_scc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IncidenceGraph {
@@ -187,12 +188,6 @@ fn augment(
     false
 }
 
-#[derive(Clone, Copy)]
-struct TarjanFrame {
-    node: usize,
-    edge_pos: usize,
-}
-
 fn build_dep_csr(
     graph: &IncidenceGraph,
     eq_to_var: &[Option<usize>],
@@ -216,103 +211,6 @@ fn build_dep_csr(
         row_ptr.push(col_idx.len());
     }
     (row_ptr, col_idx)
-}
-
-fn tarjan_scc(
-    n_eqs: usize,
-    eq_to_var: &[Option<usize>],
-    dep_row: &[usize],
-    dep_col: &[usize],
-) -> Vec<Vec<usize>> {
-    let mut next_index = 0usize;
-    let mut indices: Vec<Option<usize>> = vec![None; n_eqs];
-    let mut lowlink: Vec<usize> = vec![0; n_eqs];
-    let mut on_stack: Vec<bool> = vec![false; n_eqs];
-    let mut tarjan_stack: Vec<usize> = Vec::with_capacity(n_eqs);
-    let mut call_stack: Vec<TarjanFrame> = Vec::with_capacity(n_eqs);
-    let mut sccs: Vec<Vec<usize>> = Vec::new();
-
-    for start in 0..n_eqs {
-        if eq_to_var.get(start).copied().flatten().is_none() {
-            continue;
-        }
-        if indices.get(start).copied().flatten().is_some() {
-            continue;
-        }
-        if let Some(slot) = indices.get_mut(start) {
-            *slot = Some(next_index);
-        }
-        if let Some(slot) = lowlink.get_mut(start) {
-            *slot = next_index;
-        }
-        next_index = next_index.saturating_add(1);
-        tarjan_stack.push(start);
-        if let Some(slot) = on_stack.get_mut(start) {
-            *slot = true;
-        }
-        let start_pos = dep_row.get(start).copied().unwrap_or(0);
-        call_stack.push(TarjanFrame {
-            node: start,
-            edge_pos: start_pos,
-        });
-
-        while let Some(frame) = call_stack.last_mut() {
-            let v = frame.node;
-            let end_pos = dep_row.get(v.saturating_add(1)).copied().unwrap_or(0);
-            if frame.edge_pos < end_pos {
-                let w = dep_col.get(frame.edge_pos).copied().unwrap_or(v);
-                frame.edge_pos = frame.edge_pos.saturating_add(1);
-                if indices.get(w).copied().flatten().is_none() {
-                    if let Some(slot) = indices.get_mut(w) {
-                        *slot = Some(next_index);
-                    }
-                    if let Some(slot) = lowlink.get_mut(w) {
-                        *slot = next_index;
-                    }
-                    next_index = next_index.saturating_add(1);
-                    tarjan_stack.push(w);
-                    if let Some(slot) = on_stack.get_mut(w) {
-                        *slot = true;
-                    }
-                    let w_pos = dep_row.get(w).copied().unwrap_or(0);
-                    call_stack.push(TarjanFrame {
-                        node: w,
-                        edge_pos: w_pos,
-                    });
-                } else if on_stack.get(w).copied().unwrap_or(false) {
-                    let w_idx = indices.get(w).copied().flatten().unwrap_or(usize::MAX);
-                    if let Some(lv) = lowlink.get_mut(v) {
-                        *lv = (*lv).min(w_idx);
-                    }
-                }
-            } else {
-                let _ = call_stack.pop();
-                let v_idx = indices.get(v).copied().flatten().unwrap_or(0);
-                let v_low = lowlink.get(v).copied().unwrap_or(0);
-                if let Some(parent) = call_stack.last() {
-                    let p = parent.node;
-                    if let Some(lp) = lowlink.get_mut(p) {
-                        *lp = (*lp).min(v_low);
-                    }
-                }
-                if v_low == v_idx {
-                    let mut comp = Vec::new();
-                    while let Some(w) = tarjan_stack.pop() {
-                        if let Some(slot) = on_stack.get_mut(w) {
-                            *slot = false;
-                        }
-                        comp.push(w);
-                        if w == v {
-                            break;
-                        }
-                    }
-                    comp.sort_unstable();
-                    sccs.push(comp);
-                }
-            }
-        }
-    }
-    sccs
 }
 
 #[must_use]
@@ -346,7 +244,9 @@ pub fn blt_decompose(graph: &IncidenceGraph) -> BltResult {
     }
 
     let (dep_row, dep_col) = build_dep_csr(graph, &eq_to_var, &var_to_eq);
-    let sccs = tarjan_scc(n_eqs, &eq_to_var, &dep_row, &dep_col);
+    let sccs = tarjan_scc(n_eqs, &dep_row, &dep_col, |i| {
+        eq_to_var.get(i).copied().flatten().is_some()
+    });
 
     let mut blocks = Vec::with_capacity(sccs.len());
     for eqs in sccs {

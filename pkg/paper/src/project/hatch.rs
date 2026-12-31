@@ -412,7 +412,7 @@ pub(crate) fn is_gauze_material(root: &Node, body: &Body) -> bool {
     material_text(root, body).is_some_and(|l| ["gauze", "wire cloth", "wire mesh"].iter().any(|w| l.contains(w)))
 }
 pub(crate) fn is_gasket_material(root: &Node, body: &Body) -> bool {
-    material_text(root, body).is_some_and(|l| ["nbr", "rubber", "cao su", "felt", "phớt", "gioăng", "gasket", "ptfe", "viton", "epdm", "silicone", "plastic", "nylon", "pom"].iter().any(|w| l.contains(w)))
+    material_text(root, body).is_some_and(|l| ["nbr", "rubber", "cao su", "felt", "phớt", "gioăng", "gasket", "ptfe", "viton", "fkm", "epdm", "silicone", "plastic", "nylon", "pom"].iter().any(|w| l.contains(w)))
 }
 
 pub(crate) fn has_open_hint(root: &Node) -> bool {

@@ -2,6 +2,8 @@ pub mod algebraic;
 mod calculix;
 pub mod cycle;
 mod error;
+pub mod fastener;
+pub mod fatigue;
 pub mod fea;
 pub mod kinematics;
 pub mod modal_frf;
@@ -24,6 +26,7 @@ pub use calculix::dat::{
 };
 pub use calculix::frd::parse_calculix_frd;
 pub use calculix::solver::{run_calculix, solve_tet4_static, solve_tet4_static_elements};
+pub use calculix::thermal_contact;
 pub use calculix::{
     ElasticMaterial, FixedConstraint, NodalLoad, StaticFeaCase, StaticFeaReport, TetMesh3D,
     emit_calculix_inp, linear_static_not_checked, von_mises_stress,

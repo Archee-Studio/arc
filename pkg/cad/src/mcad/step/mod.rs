@@ -9,3 +9,5 @@ pub(crate) mod read;
 pub(crate) mod read_env;
 pub(crate) mod seam;
 pub(crate) mod tess;
+pub(crate) mod unify;
+pub(crate) mod unify_geom;

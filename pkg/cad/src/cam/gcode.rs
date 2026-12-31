@@ -137,7 +137,7 @@ pub fn emit_gcode_with_notes(
         let mut cur: Option<Vec3> = None;
         let mut drill_active = false;
         for mv in op.moves.iter().copied() {
-            if !matches!(mv, Move::Drill { .. }) && drill_active {
+            if !matches!(mv, Move::Drill { .. } | Move::Tap { .. }) && drill_active {
                 push_line(&mut out, "G80");
                 drill_active = false;
             }
@@ -274,6 +274,34 @@ pub fn emit_gcode_with_notes(
                             norm_zero(feed_mm_min)
                         ),
                     };
+                    push_line(&mut out, &line);
+                    drill_active = true;
+                    cur = Some(top);
+                }
+                Move::Tap { xy, r_plane_z, depth_z, pitch_mm, spindle_rpm, feed_mm_min } => {
+                    check_finite_val(xy[0], &op.name, "non-finite tap coordinate")?;
+                    check_finite_val(xy[1], &op.name, "non-finite tap coordinate")?;
+                    check_finite_val(r_plane_z, &op.name, "non-finite tap r_plane_z")?;
+                    check_finite_val(depth_z, &op.name, "non-finite tap depth_z")?;
+                    check_finite_val(pitch_mm, &op.name, "non-finite tap pitch_mm")?;
+                    check_positive_feed(feed_mm_min, &op.name)?;
+                    let top = Vec3::new(xy[0], xy[1], op.safe_z);
+                    let start = cur.unwrap_or(top);
+                    let rapid_d = start.distance(top) + (op.safe_z - r_plane_z).abs();
+                    let cut_d = (r_plane_z - depth_z).abs();
+                    rapid_distance_mm += rapid_d;
+                    cut_distance_mm += 2.0 * cut_d;
+                    time_min += rapid_d / rapid_feed_mm_min + (2.0 * cut_d) / feed_mm_min;
+                    let m29 = format!("M29 S{:.0}", norm_zero(spindle_rpm));
+                    push_line(&mut out, &m29);
+                    let line = format!(
+                        "G84 X{:.3} Y{:.3} Z{:.3} R{:.3} F{:.1}",
+                        norm_zero(xy[0]),
+                        norm_zero(xy[1]),
+                        norm_zero(depth_z),
+                        norm_zero(r_plane_z),
+                        norm_zero(feed_mm_min)
+                    );
                     push_line(&mut out, &line);
                     drill_active = true;
                     cur = Some(top);

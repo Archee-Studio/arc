@@ -11,7 +11,7 @@ mod weigh;
 
 use self::cache::{FastMap, Memo, best_tips as precompute_tips, merge_into};
 pub(crate) use self::form::{Form, Stand};
-use self::group::{COAXIAL_TOL, GROUP_THRESHOLD, stack_coaxial_fasteners as stacked};
+use self::group::stack_for_form as stacked;
 pub(crate) use self::index::HatchRegion;
 use self::index::Index;
 pub(crate) use self::row::inset_frame;
@@ -591,11 +591,7 @@ fn run_ring(
     dims: &[(P2, P2)],
     bound: Option<Box2>,
 ) -> Vec<Spot> {
-    let grouped = stacked(
-        wishes,
-        (COAXIAL_TOL, field.form.rule.touch > 0.0),
-        GROUP_THRESHOLD,
-    );
+    let grouped = stacked(wishes, field.form);
     let wishes = grouped.as_slice();
     let index = Index::new(field.rules, field.outlines, field.texts)
         .with_dims(dims)

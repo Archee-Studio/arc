@@ -51,6 +51,7 @@ struct Job {
     camera: Camera,
     plane: Plane,
     round: bool,
+    keep_tips: bool,
     around: Option<(Box3, String)>,
     scale: Option<f64>,
 }
@@ -312,7 +313,11 @@ fn view(
         at: Some(job.camera.along(job.plane.at)),
         scale: job.scale,
         fold: None,
-        tips: if job.round { made.tips } else { Vec::new() },
+        tips: if job.round || job.keep_tips {
+            made.tips
+        } else {
+            Vec::new()
+        },
         traces: made.traces,
         owners: Vec::new(),
         axes: Vec::new(),
@@ -387,7 +392,13 @@ fn section(job: &Job, ctx: &Context<'_>, pad: f64) -> Built {
     }
 }
 
-fn job(root: &Node, spec: &CutSpec, index: usize, reach: &Box3) -> Result<Job, String> {
+fn job(
+    root: &Node,
+    spec: &CutSpec,
+    index: usize,
+    reach: &Box3,
+    keep_tips: bool,
+) -> Result<Job, String> {
     let (of, around, scale) = match spec {
         CutSpec::At(x) => {
             let camera =
@@ -406,6 +417,7 @@ fn job(root: &Node, spec: &CutSpec, index: usize, reach: &Box3) -> Result<Job, S
                     toward: camera.toward,
                 },
                 round: false,
+                keep_tips,
                 around: None,
                 scale: None,
             });
@@ -429,6 +441,7 @@ fn job(root: &Node, spec: &CutSpec, index: usize, reach: &Box3) -> Result<Job, S
             toward: camera.toward,
         },
         round: true,
+        keep_tips,
         around: around.transpose()?,
         scale,
     })
@@ -441,9 +454,14 @@ pub(crate) fn build(
     ctx: Context<'_>,
     (used, fills): (&mut [bool], &mut Vec<level::FillJob>),
 ) -> Vec<Mark> {
+    let keep_tips = order
+        .hint("numbers")
+        .map(|own| own.field("form").unwrap_or(own))
+        .and_then(Value::text)
+        .is_some_and(|text| text == "circle");
     let mut jobs = Vec::with_capacity(specs.len());
     for (index, spec) in specs.iter().enumerate() {
-        match job(order.root, spec, index, ctx.reach) {
+        match job(order.root, spec, index, ctx.reach, keep_tips) {
             Ok(mut own) => {
                 if let Some((bounds, target)) = &mut own.around {
                     *bounds = solid(ctx.shot.bodies, target).unwrap_or(*bounds);

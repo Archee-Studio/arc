@@ -56,12 +56,23 @@ impl TurnMove {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GrooveCycle {
+    pub retract_mm: f64,
+    pub x_end_diam_mm: f64,
+    pub z_end_mm: f64,
+    pub peck_um: u32,
+    pub step_um: Option<u32>,
+    pub feed_mm: f64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TurnOp {
     pub name: &'static str,
     pub tool: TurnTool,
     pub cut: Cut,
     pub leaves_mm: Option<f64>,
+    pub groove_cycle: Option<GrooveCycle>,
     pub moves: Vec<TurnMove>,
 }
 
@@ -308,6 +319,7 @@ impl<'a> Course<'a> {
             tool,
             cut,
             leaves_mm: Some(self.job.allowance_mm),
+            groove_cycle: None,
             moves,
         })
     }
@@ -333,6 +345,7 @@ impl<'a> Course<'a> {
                 self.job.allowance_mm,
             ),
             leaves_mm: None,
+            groove_cycle: None,
             moves,
         })
     }
@@ -414,6 +427,22 @@ fn fits(job: &TurnJob<'_>, line: &[Spot]) -> Result<(), CamError> {
         return Err(wrong("the hole is already larger than the bore"));
     }
     Ok(())
+}
+
+#[must_use]
+pub fn is_type_ii_turnable(line: &[Spot], trail_deg: f64) -> bool {
+    let limit_deg = (90.0 - trail_deg - 2.0).max(0.0);
+    line.iter().zip(line.iter().skip(1)).all(|(a, b)| {
+        let drop = a.1 - b.1;
+        if drop <= 1e-6 {
+            return true;
+        }
+        let du = (b.0 - a.0).max(0.0);
+        if du <= 1e-9 {
+            return false;
+        }
+        drop.atan2(du).to_degrees() < limit_deg
+    })
 }
 
 pub fn plan_turning(job: &TurnJob<'_>) -> Result<TurnPlan, CamError> {

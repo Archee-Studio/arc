@@ -4,7 +4,68 @@ const BALANCED_CROWD: f64 = 1.2;
 const BALANCED_GLIMPSE: f64 = 0.2;
 const BALANCED_DEEP: f64 = 6.0;
 const BALANCED_SECTION: f64 = 0.25;
+const BALANCED_SECTION_BONUS: f64 = 0.35;
 const BALANCED_OTHER: f64 = 0.30;
+const BALANCED_ISO: f64 = 1.60;
+const SECTION_QUOTA: f64 = 4.0;
+const SECTION_AREA_SHARE: f64 = 0.20;
+const PAIR_AFFINITY_BONUS: f64 = 0.85;
+const PAIR_CENTROID_TOL: f64 = 3.0;
+const PAIR_SMALL_SHARE: f64 = 0.12;
+
+fn tag_box(tag: &Tag, tips: &[crate::project::view::sight::Glimpse]) -> Option<crate::ink::flat::Box2> {
+    let mut out: Option<crate::ink::flat::Box2> = None;
+    for body in tag.bodies() {
+        let Some(glimpse) = tips.get(*body) else {
+            continue;
+        };
+        for &p in &glimpse.spots {
+            let b = crate::ink::flat::Box2 { low: p, high: p };
+            out = Some(out.map_or(b, |cur| cur.joined(b)));
+        }
+    }
+    out
+}
+
+fn coaxial_mate_bonus(tag: &Tag, view: &Seat<'_>, held: &[Tag]) -> f64 {
+    if view.slant {
+        return 0.0;
+    }
+    let Some(area) = view.area else {
+        return 0.0;
+    };
+    let full = ((area.high.x - area.low.x) * (area.high.y - area.low.y)).max(1.0);
+    let Some(mine) = tag_box(tag, view.tips) else {
+        return 0.0;
+    };
+    let my_area = (mine.high.x - mine.low.x) * (mine.high.y - mine.low.y);
+    if my_area > PAIR_SMALL_SHARE * full {
+        return 0.0;
+    }
+    let my_c = crate::ink::flat::P2::new(
+        f64::midpoint(mine.low.x, mine.high.x),
+        f64::midpoint(mine.low.y, mine.high.y),
+    );
+    let matched = held.iter().any(|other| {
+        let Some(ob) = tag_box(other, view.tips) else {
+            return false;
+        };
+        let o_area = (ob.high.x - ob.low.x) * (ob.high.y - ob.low.y);
+        if o_area > PAIR_SMALL_SHARE * full {
+            return false;
+        }
+        let oc = crate::ink::flat::P2::new(
+            f64::midpoint(ob.low.x, ob.high.x),
+            f64::midpoint(ob.low.y, ob.high.y),
+        );
+        my_c.to(oc) <= PAIR_CENTROID_TOL
+    });
+    if matched {
+        PAIR_AFFINITY_BONUS
+    } else {
+        0.0
+    }
+}
 
 fn depth_penalty(tag: &Tag, view: &Seat<'_>, scale: f64) -> f64 {
     let Some(area) = view.area else {
@@ -61,13 +122,31 @@ pub(crate) fn deal_balanced(
             .enumerate()
             .filter(|(_, ((_, area), _))| **area > glimpse * most)
             .map(|(index, ((view, area), held))| {
-                let held = held.iter().fold(0.0, |count, _| count + 1.0);
-                let crowd = held / count * total / view.round.max(1e-9);
+                let held_count = held.iter().fold(0.0, |count, _| count + 1.0);
+                let crowd = held_count / count * total / view.round.max(1e-9);
                 let blind = 1.0 - (area / most).sqrt();
                 let later = match index {
                     0 => 0.0,
-                    _ if view.under && !view.slant => {
-                        if balanced { BALANCED_SECTION } else { FIRST }
+                    _ if view.slant => {
+                        if balanced {
+                            BALANCED_ISO
+                        } else {
+                            3.0 * FIRST
+                        }
+                    }
+                    _ if view.under => {
+                        if balanced {
+                            let bonus = if held_count < SECTION_QUOTA
+                                && *area > SECTION_AREA_SHARE * most
+                            {
+                                BALANCED_SECTION_BONUS
+                            } else {
+                                0.0
+                            };
+                            BALANCED_SECTION - bonus
+                        } else {
+                            FIRST
+                        }
                     }
                     _ => {
                         if balanced {
@@ -77,8 +156,14 @@ pub(crate) fn deal_balanced(
                         }
                     }
                 };
+                let pair_bonus = if balanced {
+                    coaxial_mate_bonus(&tag, view, held)
+                } else {
+                    0.0
+                };
                 (
-                    crowd_w.mul_add(crowd, blind + later) + depth_penalty(&tag, view, deep_w),
+                    crowd_w.mul_add(crowd, blind + later - pair_bonus)
+                        + depth_penalty(&tag, view, deep_w),
                     index,
                 )
             })

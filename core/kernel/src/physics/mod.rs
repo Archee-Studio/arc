@@ -1,4 +1,5 @@
 pub mod beam;
+pub mod cavity;
 mod error;
 mod modal;
 mod sparse;

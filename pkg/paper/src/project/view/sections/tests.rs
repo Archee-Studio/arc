@@ -197,6 +197,7 @@ fn a_section_looks_at_the_side_with_more_of_the_part() -> Result<(), String> {
             camera: front,
             plane: crate::project::view::sight::Plane { at: V3::default(), toward: front.toward },
             round: true,
+            keep_tips: false,
             around: None,
             scale: None,
         };

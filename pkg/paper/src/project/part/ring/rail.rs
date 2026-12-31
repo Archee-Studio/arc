@@ -81,7 +81,10 @@ fn try_flatten_side(
     index: &Index<'_>,
     all_picks: &[Pick<'_>],
 ) -> Option<Vec<Spot>> {
-    if !side.level() || !side_picks.iter().any(|pick| pick.wish.numbers.len() > 1) {
+    if field.form.stand == crate::project::part::ring::Stand::Circle
+        || !side.level()
+        || !side_picks.iter().any(|pick| pick.wish.numbers.len() > 1)
+    {
         return None;
     }
     let mut ordered: Vec<&Pick<'_>> = side_picks.to_vec();

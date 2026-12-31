@@ -135,7 +135,7 @@ pub fn iso_4413_rankine_gordon_buckling_load(youngs: Stress, yield_s: Stress, ro
 }
 
 pub fn iso_4413_rod_whipping_moment(density: Density, area: Area, omega: AngularVelocity, crank_r: Length, rod_len: Length) -> Torque require density > 0 kg/m^3 && area > 0 mm^2 && omega >= 0 rad/s && crank_r > 0 mm && rod_len > 0 mm, "valid whipping inertia inputs" require result >= 0 Nm {
-    density * area * (omega / (1 rad)) ^ 2 * crank_r * rod_len ^ 2 / (9.0 * sqrt(3.0))
+    density * area * (omega / (1 rad)) ^ 2 * crank_r * rod_len ^ 2 / (9.0 * sqrt(3.0) * 1 rad)
 }
 
 pub fn iso_4413_rod_whipping_stress_round(density: Density, rod_dia: Length, omega: AngularVelocity, crank_r: Length, rod_len: Length) -> Stress require density > 0 kg/m^3 && rod_dia > 0 mm && omega >= 0 rad/s && crank_r > 0 mm && rod_len > 0 mm, "valid round-rod whipping inputs" require result >= 0 MPa {

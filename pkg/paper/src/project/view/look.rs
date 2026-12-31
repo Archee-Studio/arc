@@ -105,7 +105,7 @@ fn shown<'a>(
         crate::layout::rules::standard::resolve(order.root).standard,
         crate::layout::rules::standard::StandardId::Tcvn
     );
-    let shaded = order.flag("shaded").unwrap_or(true);
+    let shaded = order.flag("shaded");
     let (mut names, auto_sections) = order.views(bodies);
     let (sections, section_wrong) = match order.hint("sections") {
         Some(given) => sections::parse(Some(given)),
@@ -290,7 +290,7 @@ fn shown<'a>(
                 Some((plane, Some(spot.around)))
             })
             .collect();
-        let iso_plan = (name == "iso").then(|| iso::plan(bodies, &spots, reach, &camera));
+        let iso_plan = (name == "iso").then(|| iso::plan(bodies, &keep, &spots, reach, &camera));
         let view_bodies = iso_plan
             .as_ref()
             .and_then(|p| p.bodies.as_deref())
@@ -300,8 +300,10 @@ fn shown<'a>(
             ..shot
         };
         let bent = route.as_ref().filter(|_| name == "section");
+        let hcut = iso::half_cut(name, &camera, &sections).map(|(_, p)| p);
         let (made, own_used, fresh) = if let Some((made, own)) = &task.cached
             && iso_plan.as_ref().is_none_or(|p| p.bodies.is_none() && p.octant.is_none())
+            && hcut.is_none()
         {
             (made.clone(), own.clone(), None)
         } else {
@@ -310,12 +312,12 @@ fn shown<'a>(
             let made = if let Some(route) = bent {
                 shot.part(&open::stepped(route, reach, &camera))
             } else if iso::is_half(name) {
-                let half_side = iso::half_side(name, side, order_has_half);
-                shot.part(&open::half(reach, &camera, half_side))
+                let hs = iso::half_side(name, side, order_has_half);
+                shot.part(&open::half_at(reach, &camera, hs, hcut.map(|p| p.at)))
             } else if let Some(p) = iso_plan.as_ref().filter(|p| p.bodies.is_some() || p.octant.is_some()) {
                 for (s, f) in spots.iter().zip(&mut all) { *f |= s.shows(name); }
                 let mut exp = shot.take(None);
-                if p.bodies.is_some() { exp.strokes.extend(p.trails.iter().cloned()); }
+                if p.is_explode { exp.strokes.extend(p.trails.iter().cloned()); }
                 exp
             } else {
                 let base = local_plain.made(&task.key, || shot.take(plane));
@@ -391,21 +393,21 @@ fn shown<'a>(
         if name == "iso" {
             centers.clear();
         }
-        let shades = if let Some(p) = &iso_plan && shaded {
+        let shades = if let Some(p) = &iso_plan {
             let materials: Vec<Option<String>> = bodies
                 .iter()
                 .map(|body| body_material(root, body))
                 .collect();
-            iso::shades(bodies, p, &materials, camera)
+            iso::shades(bodies, p, &materials, camera, shaded)
         } else {
             Vec::new()
         };
-        let whole = plane.filter(|_| bent.is_none()).map(|plane| (plane, None));
+        let whole = plane.or(hcut).filter(|_| bent.is_none()).map(|p| (p, None));
         let planes = whole.into_iter().chain(local).collect();
         let title = if bent.is_some() {
             Some(format!("{mark}-{mark}"))
         } else {
-            (cut && name != "section_top" && (multi_cut || Some(name) != main))
+            ((cut && name != "section_top" && (multi_cut || Some(name) != main)) || hcut.is_some())
                 .then(|| UNNAMED.to_owned())
         };
         let mut filled = made.cut;
@@ -470,10 +472,11 @@ fn shown<'a>(
         let text = "the steps of cad.section_path show in the view `top`; add it to cad.views";
         order.notes.push(Note(text.to_owned()));
     }
+    let rest = iso::leftover_sections(&names, &sections);
     let traces = Camera::named("left").map_or_else(Vec::new, |camera| {
         sections::build(
             order,
-            &sections,
+            &rest,
             &mut views,
             sections::Context {
                 reach,
@@ -524,7 +527,7 @@ fn shown<'a>(
     sections::host(&mut views, traces);
     name_cuts(
         &mut views,
-        sections.len() + usize::from(route.is_some()),
+        rest.len() + usize::from(route.is_some()),
         reach,
     );
     iso::sync_traces(&mut views);

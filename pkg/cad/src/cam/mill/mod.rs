@@ -2,10 +2,13 @@ use arc_kernel::geom::{Aabb3, Vec3};
 use arc_kernel::mesh::{Lbvh, TriMesh};
 use arc_kernel::solid::Body;
 
+use crate::cam::chatter::{ChatterInput, CutDirection, stabilize_cut};
 use crate::cam::check::{CheckOptions, CheckReport, check_toolpath};
 use crate::cam::classify::extract_mill_features;
+use crate::cam::dexel_eval::{DexelOptions, DexelReport, verify_toolpath_dexel};
 use crate::cam::error::CamError;
 use crate::cam::gcode::{EmittedProgram, emit_gcode_with_notes};
+use crate::cam::holder::{HolderProfile, resolve_holder_clearance};
 use crate::cam::model::{
     Allowance, MaterialCuttingSpec, StockBox, Tool, ToolKind, solve_cutting_params,
 };
@@ -48,11 +51,14 @@ impl Default for MillOptions {
 pub struct MillOutcome {
     pub program: EmittedProgram,
     pub check: CheckReport,
+    pub dexel: DexelReport,
     pub physics: CuttingPhysics,
     pub ops: Vec<String>,
     pub process: &'static str,
     pub material_name: &'static str,
     pub max_ramp_deg: f64,
+    pub chatter_note: Option<String>,
+    pub holder_label: &'static str,
 }
 
 fn pick_facemill_d(width: f64) -> f64 {
@@ -362,6 +368,23 @@ pub fn plan_prismatic_part(
         }
     }
 
+    let (_stab, chatter_action) = stabilize_cut(
+        ChatterInput {
+            diameter_mm: end_d,
+            flutes: endmill.flutes,
+            stickout_mm: 3.0 * end_d,
+            ae_mm: contour_ae,
+            kt_n_mm2: mat.kc11_n_mm2,
+            kr_ratio: 0.35,
+            damping_ratio: 0.035,
+            direction: CutDirection::ClimbMill,
+        },
+        contour_params.spindle_rpm,
+        options.max_rpm,
+        c_ap,
+    );
+    let chatter_note = chatter_action.gcode_note();
+
     let tp = Toolpath::new(program_name, safe_z, operations)?;
     let check = check_toolpath(
         &tp,
@@ -371,11 +394,45 @@ pub fn plan_prismatic_part(
         &stock,
         CheckOptions { check_cut_gouge: true, ..CheckOptions::default() },
     )?;
+    let holder_res = resolve_holder_clearance(
+        &tp,
+        0.5 * end_d,
+        (3.0 * end_d).max(16.0),
+        HolderProfile::Er20,
+        &local_mesh,
+        &bvh,
+    );
+    let holder_label = holder_res.map_or("ER20", |h| h.profile.label());
+    let dexel = verify_toolpath_dexel(
+        &tp,
+        &tools,
+        &stock,
+        &local_mesh,
+        DexelOptions {
+            step_mm: None,
+            rapid_mm_min: options.rapid_mm_min,
+            hourly_rate_usd: 75.0,
+            taylor_life_min: primary_physics.taylor_life_min.max(1.0),
+            fail_on_gouge: false,
+            fail_on_rapid_crash: true,
+        },
+    )?;
 
     let mut notes = vec![
         primary_physics.header_line(),
         format!("RAMP LIMIT: MAX {max_ramp_deg:.1} DEG"),
+        format!(
+            "DEXEL: REM={:.0}MM3 GOUGE={:.3}MM CUSP={:.3}MM AIR={:.1}% COST=${:.2} HOLDER={holder_label}",
+            dexel.remaining_stock_mm3,
+            dexel.max_gouge_mm,
+            dexel.max_cusp_mm,
+            dexel.air_cut_pct,
+            dexel.estimated_cost_usd
+        ),
     ];
+    if let Some(ref cn) = chatter_note {
+        notes.push(cn.clone());
+    }
     for warn in &primary_physics.warnings {
         notes.push(format!("WARN: {}", warn.to_ascii_uppercase()));
     }
@@ -385,10 +442,13 @@ pub fn plan_prismatic_part(
     Ok(MillOutcome {
         program,
         check,
+        dexel,
         physics: primary_physics,
         ops: op_names,
         process,
         material_name: mat.name,
         max_ramp_deg,
+        chatter_note,
+        holder_label,
     })
 }
