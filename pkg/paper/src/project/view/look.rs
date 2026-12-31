@@ -312,14 +312,11 @@ fn shown<'a>(
             } else if iso::is_half(name) {
                 let half_side = iso::half_side(name, side, order_has_half);
                 shot.part(&open::half(reach, &camera, half_side))
-            } else if iso_plan.as_ref().is_some_and(|p| p.bodies.is_some()) {
+            } else if let Some(p) = iso_plan.as_ref().filter(|p| p.bodies.is_some() || p.octant.is_some()) {
+                for (s, f) in spots.iter().zip(&mut all) { *f |= s.shows(name); }
                 let mut exp = shot.take(None);
-                if let Some(p) = &iso_plan {
-                    exp.strokes.extend(p.trails.iter().cloned());
-                }
+                if p.bodies.is_some() { exp.strokes.extend(p.trails.iter().cloned()); }
                 exp
-            } else if iso_plan.as_ref().is_some_and(|p| p.octant.is_some()) {
-                shot.take(None)
             } else {
                 let base = local_plain.made(&task.key, || shot.take(plane));
                 if let Some(plane) = plane {
