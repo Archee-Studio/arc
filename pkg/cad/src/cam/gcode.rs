@@ -79,6 +79,14 @@ fn arc_length(start: Vec3, end: Vec3, offset: [f64; 2], cw: bool) -> f64 {
 }
 
 pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<EmittedProgram, CamError> {
+    emit_gcode_with_notes(toolpath, rapid_feed_mm_min, &[])
+}
+
+pub fn emit_gcode_with_notes(
+    toolpath: &Toolpath,
+    rapid_feed_mm_min: f64,
+    notes: &[String],
+) -> Result<EmittedProgram, CamError> {
     if toolpath.operations.is_empty() {
         return Err(CamError::EmptyToolpath);
     }
@@ -99,7 +107,12 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
     let ver = sanitize_comment(&toolpath.version);
     let header = format!("O0001 ({prog} ARC-CAM {ver})");
     push_line(&mut out, &header);
-    push_line(&mut out, "G21 G90 G17");
+    push_line(&mut out, "G21 G90 G17 G54");
+    for note in notes {
+        let safe = sanitize_comment(note);
+        let comment = format!("({safe})");
+        push_line(&mut out, &comment);
+    }
 
     for op in &toolpath.operations {
         if !op.spindle_rpm.is_finite() || op.spindle_rpm < 0.0 {
@@ -115,10 +128,11 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
         push_line(&mut out, &buf);
         let t_line = format!("T{:02} M06", op.tool_number);
         push_line(&mut out, &t_line);
+        let h_line = format!("G43 H{:02} Z{:.3}", op.tool_number, norm_zero(op.safe_z));
+        push_line(&mut out, &h_line);
         let s_line = format!("S{:.0} M03", norm_zero(op.spindle_rpm));
         push_line(&mut out, &s_line);
-        let z_line = format!("G00 Z{:.3}", norm_zero(op.safe_z));
-        push_line(&mut out, &z_line);
+        push_line(&mut out, "M08");
 
         let mut cur: Option<Vec3> = None;
         let mut drill_active = false;
@@ -238,6 +252,9 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
                     rapid_distance_mm += rapid_d + cut_d;
                     cut_distance_mm += cut_d;
                     time_min += (rapid_d + cut_d) / rapid_feed_mm_min + cut_d / feed_mm_min;
+                    if !drill_active {
+                        push_line(&mut out, "G98");
+                    }
                     let line = match peck_depth_mm {
                         Some(q) => format!(
                             "G83 X{:.3} Y{:.3} Z{:.3} R{:.3} Q{:.3} F{:.1}",
@@ -266,6 +283,7 @@ pub fn emit_gcode(toolpath: &Toolpath, rapid_feed_mm_min: f64) -> Result<Emitted
         if drill_active {
             push_line(&mut out, "G80");
         }
+        push_line(&mut out, "M09");
         let retract = format!("G00 Z{:.3}", norm_zero(op.safe_z));
         push_line(&mut out, &retract);
     }

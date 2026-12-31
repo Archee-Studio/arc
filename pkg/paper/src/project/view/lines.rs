@@ -12,7 +12,7 @@ mod rings;
 mod twin;
 
 pub(crate) use crate::project::view::lines::clip::Clip;
-pub(crate) use self::draw::draw;
+pub(crate) use self::draw::{clear_trace_labels, draw_styled};
 pub(crate) use crate::project::view::lines::gaps::gaps;
 pub(crate) use crate::project::view::lines::rings::Rings;
 

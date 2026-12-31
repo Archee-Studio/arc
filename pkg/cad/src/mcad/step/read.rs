@@ -115,6 +115,48 @@ fn fan_fallback(ring: &[usize], surface: Surface, outward: bool, pool: &Pool) ->
     tris
 }
 
+fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> Vec<Vec<usize>> {
+    let mut ec_counts: BTreeMap<u64, usize> = BTreeMap::new();
+    let mut parsed = Vec::with_capacity(items.len());
+    for &oe_id in items {
+        let Some(oe) = env.entity(oe_id) else { continue };
+        let Ok(oef) = split_top_level_csv(&oe.args) else { continue };
+        let Some(ec_id) = oef.get(3).and_then(|s| parse_entity_ref(s)) else { continue };
+        let along = oef.get(4).and_then(|s| parse_bool(s)).unwrap_or(true);
+        *ec_counts.entry(ec_id).or_insert(0) += 1;
+        parsed.push((ec_id, along));
+    }
+    let has_seam = ec_counts.values().any(|&c| c >= 2);
+    let mut out = Vec::new();
+    let mut cur = Vec::new();
+    let flush = |cur: &mut Vec<usize>, out: &mut Vec<Vec<usize>>| {
+        if cur.len() >= 2 && cur.first() == cur.last() {
+            cur.pop();
+        }
+        if cur.len() >= 3 {
+            out.push(std::mem::take(cur));
+        } else {
+            cur.clear();
+        }
+    };
+    for (ec_id, along) in parsed {
+        if has_seam && ec_counts.get(&ec_id).copied().unwrap_or(0) >= 2 {
+            flush(&mut cur, &mut out);
+            continue;
+        }
+        if let Some(pts) = env.sample_edge(ec_id, along) {
+            for p in pts {
+                let id = pool.intern(p);
+                if cur.last().copied() != Some(id) {
+                    cur.push(id);
+                }
+            }
+        }
+    }
+    flush(&mut cur, &mut out);
+    out
+}
+
 fn read_shell(
     env: &mut Env<'_>,
     shell_id: u64,
@@ -148,8 +190,8 @@ fn read_shell(
             }
             let Ok(lf) = split_top_level_csv(&lent.args) else { continue };
             let Some(Ok(items)) = lf.get(1).map(|s| parse_ref_list(s)) else { continue };
-            let mut ring_ids = Vec::new();
             if lent.name == "POLY_LOOP" {
+                let mut ring_ids = Vec::new();
                 for pid in items {
                     if let Some(p) = env.point(pid) {
                         let id = pool.intern(p);
@@ -158,27 +200,14 @@ fn read_shell(
                         }
                     }
                 }
-            } else {
-                for oe_id in items {
-                    let Some(oe) = env.entity(oe_id) else { continue };
-                    let Ok(oef) = split_top_level_csv(&oe.args) else { continue };
-                    let Some(ec_id) = oef.get(3).and_then(|s| parse_entity_ref(s)) else { continue };
-                    let along = oef.get(4).and_then(|s| parse_bool(s)).unwrap_or(true);
-                    if let Some(pts) = env.sample_edge(ec_id, along) {
-                        for p in pts {
-                            let id = pool.intern(p);
-                            if ring_ids.last().copied() != Some(id) {
-                                ring_ids.push(id);
-                            }
-                        }
-                    }
+                if ring_ids.len() >= 2 && ring_ids.first() == ring_ids.last() {
+                    ring_ids.pop();
                 }
-            }
-            if ring_ids.len() >= 2 && ring_ids.first() == ring_ids.last() {
-                ring_ids.pop();
-            }
-            if ring_ids.len() >= 3 {
-                rings.push(ring_ids);
+                if ring_ids.len() >= 3 {
+                    rings.push(ring_ids);
+                }
+            } else {
+                rings.extend(read_edge_loop(env, &items, pool));
             }
         }
         if is_vloop {

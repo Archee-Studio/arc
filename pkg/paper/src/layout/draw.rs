@@ -136,11 +136,15 @@ pub(crate) fn drawn(
         fills.draw(&view.name, frame, &mut items);
     }
     let faces = view.hatched(frame, (pen.sheet, pen.style.hatch.0), &mut items);
-    let centers = lines::draw(&mut view.centers.iter(), frame);
-    let marks: Vec<Item> = lines::draw(&mut view.centers.iter().filter(|own| !own.trace()), frame)
-        .into_iter()
-        .filter(|item| !matches!(item, Item::Stroke(s) if s.ink == Ink::Center))
-        .collect();
+    let centers = lines::draw_styled(&mut view.centers.iter(), frame, pen.scale_suffix);
+    let marks: Vec<Item> = lines::draw_styled(
+        &mut view.centers.iter().filter(|own| !own.trace()),
+        frame,
+        pen.scale_suffix,
+    )
+    .into_iter()
+    .filter(|item| !matches!(item, Item::Stroke(s) if s.ink == Ink::Center))
+    .collect();
     let area = plan::extent(&marks).map_or(area, |marks| area.joined(marks));
     items.extend(centers);
     let axes = view.centred(frame, &items);
@@ -170,6 +174,10 @@ pub(crate) fn drawn(
     let around = areas(&items);
     let labels = level::label(&view.centers, frame, around).into_iter();
     let wishes = block::wishes(tags, &view.tips, frame, &items);
+    let circle_balloons = pen.form.stand == ring::Stand::Circle;
+    if circle_balloons {
+        crate::layout::marks::nest_view_dims(&mut items, area);
+    }
     let desk = clear::Desk::new(items, labels.collect());
     let room = (inner, pen.style.pitch);
     let mut items = if wishes.is_empty() {
@@ -181,7 +189,12 @@ pub(crate) fn drawn(
         };
         desk.either(room, (&|d| put(d, Reach::Part), &|d| put(d, Reach::Sizes)))
     };
-    crate::layout::marks::nest_view_dims(&mut items, area);
+    if !circle_balloons {
+        crate::layout::marks::nest_view_dims(&mut items, area);
+    }
+    if pen.scale_suffix {
+        lines::clear_trace_labels(&mut items);
+    }
     if let Some(title) = &view.title {
         let base = pen.tongue.say(title);
         let text = if pen.scale_suffix && is_section_title(title) {

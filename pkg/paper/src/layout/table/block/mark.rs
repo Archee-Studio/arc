@@ -443,6 +443,7 @@ pub(crate) fn balloons_cached(
     }
     if let [top, right, left, bottom] = &mut shut
         && outside
+        && form.stand != Stand::Circle
         && !(*top && *right && *left)
     {
         *bottom = true;

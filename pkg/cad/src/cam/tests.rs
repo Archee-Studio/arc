@@ -234,7 +234,7 @@ fn check_pocket() -> Result<(), CamError> {
         &floor_bvh,
         &stock,
         CheckOptions {
-            check_cut_gouge: false,
+            check_cut_gouge: true,
             ..CheckOptions::default()
         },
     )?;

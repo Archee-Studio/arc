@@ -130,8 +130,10 @@ impl<'d> Order<'d> {
             None => usual,
             Some("lower") => Side::Lower,
             Some("upper") => Side::Upper,
+            Some("left") => Side::Left,
+            Some("right") => Side::Right,
             Some(_) => {
-                let text = "cad.half is the side of the axis that is cut: \"upper\" or \"lower\"";
+                let text = "cad.half is the side of the axis that is cut: \"upper\", \"lower\", \"left\" or \"right\"";
                 self.notes.push(Note(text.to_owned()));
                 usual
             }

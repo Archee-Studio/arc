@@ -1,10 +1,12 @@
 mod cuts;
+mod explode;
+mod iso;
 mod memo;
 mod project;
 mod shade;
 
 use arc_machine::Value;
-use arc_kernel::solid::{Body, Box3, V3};
+use arc_kernel::solid::{Body, Box3};
 
 pub(crate) use crate::layout::order::Order;
 pub(crate) use crate::layout::sheet::{Note, Size, View, letter, settled};
@@ -53,21 +55,6 @@ pub(crate) fn look<'a>(
     shown(order, scene, threads, fits, (&spots, memo))
 }
 
-fn views_of(node: &arc_machine::Node) -> Vec<String> {
-    match node.hint("cad", "views") {
-        Some(Value::List(items)) => items
-            .iter()
-            .filter_map(|item| item.text().map(str::to_owned))
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn stands_for(asked: &str, name: &str, drawn: &[String]) -> bool {
-    let same = || Camera::named(asked).is_some_and(|own| Camera::named(name) == Some(own));
-    asked == name || (!drawn.iter().any(|own| own == asked) && same())
-}
-
 fn shown<'a>(
     order: &mut Order<'_>,
     (bodies, axles, reach): (&'a [Body], &[Axle], &Box3),
@@ -104,7 +91,7 @@ fn shown<'a>(
         .walk()
         .skip(1)
         .filter(|n| n.hint("cad", "hidden").and_then(Value::flag) == Some(true))
-        .map(|n| (n.path.clone(), views_of(n)))
+        .map(|n| (n.path.clone(), iso::views_of(n)))
         .collect();
     let (etches, wrong) = etch::read(order.root);
     order.notes.extend(wrong.into_iter().map(Note));
@@ -113,6 +100,11 @@ fn shown<'a>(
     let hexes = fastener::read(order.root);
     let rollings = rolling::read(order.root);
     let side = order.side();
+    let order_has_half = order.hint("half").is_some();
+    let with_extrude_mask = !matches!(
+        crate::layout::rules::standard::resolve(order.root).standard,
+        crate::layout::rules::standard::StandardId::Tcvn
+    );
     let shaded = order.flag("shaded").unwrap_or(true);
     let (mut names, auto_sections) = order.views(bodies);
     let (sections, section_wrong) = match order.hint("sections") {
@@ -139,7 +131,7 @@ fn shown<'a>(
     }
     let opened_up = names
         .iter()
-        .any(|name| name.starts_with("section") || name == "half");
+        .any(|name| name.starts_with("section") || iso::is_half(name));
     let bores =
         single && order.flag("hidden") == Some(false) && !opened_up && order.hint("open").is_none();
     let mut route = order.told(open::route(order.root)).flatten();
@@ -183,9 +175,13 @@ fn shown<'a>(
     order.notes.extend(hid.into_iter().map(Note));
     let mut used = vec![false; spots.len()];
     let mut tasks = Vec::with_capacity(names.len());
+    let turn_hint = order.hint("turn");
     for name in &names {
         let given = order.plate.as_ref().and_then(|plate| plate.camera(name));
-        let Some(camera) = given.or_else(|| Camera::named(name)) else {
+        let Some(camera) = given
+            .or_else(|| Camera::named(name))
+            .map(|cam| crate::layout::deal::turn::rolled_camera(turn_hint, name, cam))
+        else {
             continue;
         };
         let cell = match name.as_str() {
@@ -195,6 +191,7 @@ fn shown<'a>(
             "left" | "section_left" | "edge" => (0, 1),
             "right" | "section_right" => (0, -1),
             "back" => (0, 2),
+            name if iso::cell_for(name).is_some() => iso::cell_for(name).unwrap_or((0, 0)),
             _ => {
                 spare += 1;
                 (0, spare - 1)
@@ -208,16 +205,17 @@ fn shown<'a>(
             .chain(
                 named
                     .iter()
-                    .filter(|(_, views)| (views.is_empty() && !cut) || views.iter().any(|own| stands_for(own, name, &names)))
+                    .filter(|(_, views)| (views.is_empty() && !cut) || views.iter().any(|own| iso::stands_for(own, name, &names)))
                     .map(|(path, _)| path.clone()),
             )
             .collect();
+        let half_view = iso::is_half(name);
         let key = Key {
             name: name.clone(),
-            hidden: hidden && name != "iso" && name != "half",
-            bores: (bores || !own.is_empty()) && name != "iso" && name != "half",
+            hidden: hidden && name != "iso" && !half_view,
+            bores: (bores || !own.is_empty()) && name != "iso" && !half_view,
             rooms: own,
-            upper: name == "half" && side == Side::Lower,
+            upper: half_view && side == Side::Lower,
         };
         let cached = memo.get(&key, &spots);
         let plain = if cached.is_some() {
@@ -292,16 +290,33 @@ fn shown<'a>(
                 Some((plane, Some(spot.around)))
             })
             .collect();
+        let iso_plan = (name == "iso").then(|| iso::plan(bodies, &spots, reach, &camera));
+        let view_bodies = iso_plan
+            .as_ref()
+            .and_then(|p| p.bodies.as_deref())
+            .unwrap_or(bodies);
+        let shot = Shot {
+            bodies: view_bodies,
+            ..shot
+        };
         let bent = route.as_ref().filter(|_| name == "section");
-        let (made, own_used, fresh) = if let Some((made, own)) = &task.cached {
+        let (made, own_used, fresh) = if let Some((made, own)) = &task.cached
+            && iso_plan.as_ref().is_none_or(|p| p.bodies.is_none() && p.octant.is_none())
+        {
             (made.clone(), own.clone(), None)
         } else {
             let mut all = vec![false; spots.len()];
             let mut local_plain = task.plain.clone();
             let made = if let Some(route) = bent {
                 shot.part(&open::stepped(route, reach, &camera))
-            } else if name == "half" {
-                shot.part(&open::half(reach, &camera, side))
+            } else if iso::is_half(name) {
+                let half_side = iso::half_side(name, side, order_has_half);
+                shot.part(&open::half(reach, &camera, half_side))
+            } else if let Some(p) = iso_plan.as_ref().filter(|p| p.bodies.is_some() || p.octant.is_some()) {
+                for (s, f) in spots.iter().zip(&mut all) { *f |= s.shows(name); }
+                let mut exp = shot.take(None);
+                if p.bodies.is_some() { exp.strokes.extend(p.trails.iter().cloned()); }
+                exp
             } else {
                 let base = local_plain.made(&task.key, || shot.take(plane));
                 if let Some(plane) = plane {
@@ -346,7 +361,7 @@ fn shown<'a>(
         let fill_job = (name != "iso" && media.iter().any(|m| m.shows(name))).then(|| {
             let pieces = match bent {
                 Some(route) => open::stepped(route, reach, &camera),
-                None if name == "half" => open::half(reach, &camera, side),
+                None if iso::is_half(name) => open::half(reach, &camera, iso::half_side(name, side, order_has_half)),
                 None => made.windows.clone(),
             };
             let cut = (cut_plane, pieces);
@@ -357,8 +372,15 @@ fn shown<'a>(
             .map_or(Held::All, Held::Behind);
         let strokes = settled(&made.strokes);
         let sight = (&camera, strokes.as_slice());
-        let clip = lines::Clip::build(bodies, &keep, &made.cut, (plane, &local_pieces), &camera)
-            .knowing(&made.traces, &made.cut);
+        let clip = lines::Clip::build_styled(
+            bodies,
+            &keep,
+            &made.cut,
+            (plane, &local_pieces),
+            &camera,
+            with_extrude_mask,
+        )
+        .knowing(&made.traces, &made.cut);
         let mut centers = lines::centers_clipped(root, bodies, sight, held, &clip);
         if let Some(job) = &fill_job {
             centers.extend(job.lines(&media, bodies));
@@ -369,12 +391,12 @@ fn shown<'a>(
         if name == "iso" {
             centers.clear();
         }
-        let shades = if name == "iso" && shaded {
+        let shades = if let Some(p) = &iso_plan && shaded {
             let materials: Vec<Option<String>> = bodies
                 .iter()
                 .map(|body| body_material(root, body))
                 .collect();
-            shade::iso(bodies, &materials, camera)
+            iso::shades(bodies, p, &materials, camera)
         } else {
             Vec::new()
         };
@@ -388,9 +410,10 @@ fn shown<'a>(
         };
         let mut filled = made.cut;
         filled.retain(|(body, _)| {
-            bodies
-                .get(*body)
-                .is_none_or(|body| !crate::project::hatch::is_gauze_material(root, body))
+            bodies.get(*body).is_none_or(|body| {
+                !crate::project::hatch::is_gauze_material(root, body)
+                    && !iso::no_hatch(root, body)
+            })
         });
         if plane.is_none() && bent.is_none() && name != "iso" {
             let soft: Vec<bool> = bodies
@@ -504,36 +527,7 @@ fn shown<'a>(
         sections.len() + usize::from(route.is_some()),
         reach,
     );
-    let cut_ats: Vec<(char, V3)> = views
-        .iter()
-        .filter_map(|view| {
-            let at = view
-                .planes
-                .iter()
-                .find_map(|(plane, around)| around.is_none().then_some(plane.at))?;
-            let title = view.title.as_deref()?;
-            let (left, right) = title.split_once('-')?;
-            let mut chars = left.chars();
-            let mark = chars.next()?;
-            (left == right && chars.next().is_none()).then_some((mark, at))
-        })
-        .collect();
-    for view in &mut views {
-        for center in &mut view.centers {
-            if let lines::Center::Trace {
-                at,
-                mark,
-                look,
-                reach,
-            } = center
-            {
-                if let Some((_, real_at)) = cut_ats.iter().find(|(m, _)| m == mark) {
-                    *at = *real_at;
-                }
-                *reach = lines::met(&view.strokes, &view.camera, (*at, *look), *reach);
-            }
-        }
-    }
+    iso::sync_traces(&mut views);
     level::once(views.iter_mut().map(|view| &mut view.centers));
     hatch::color_views(order.root, bodies, &mut views, scale);
     (

@@ -1,4 +1,8 @@
+pub mod cast_proof;
+pub mod classify;
 pub mod flat_pattern;
+pub mod mill;
+pub mod physics;
 pub mod sheet_metal;
 pub mod turn;
 mod check;
@@ -9,9 +13,12 @@ mod slice_pocket;
 mod toolpath;
 
 pub use error::CamError;
-pub use gcode::{EmittedProgram, GCODE_DIGEST_DOMAIN, emit_gcode, write_program};
+pub use gcode::{
+    EmittedProgram, GCODE_DIGEST_DOMAIN, emit_gcode, emit_gcode_with_notes, write_program,
+};
 pub use model::{
     Allowance, CuttingParams, MaterialCuttingSpec, StockBox, Tool, ToolKind, solve_cutting_params,
+    solve_cutting_params_kienzle,
 };
 pub use sheet_metal::{
     BendFlange, BendLine, FlangeLeg, FlatPattern, SheetMetalSpec, bend_allowance, bend_deduction,

@@ -389,6 +389,18 @@ impl<'a> Env<'a> {
         Some(out)
     }
 
+    fn sample_cubic_span(a: V3, b: V3, c: V3, d: V3, depth: u8, out: &mut Vec<V3>) {
+        let ch = d - a;
+        let l2 = ch.dot(ch);
+        let dev = |p: V3| if l2 <= 1e-24 { (p - a).size() } else { (p - (a + ch * ((p - a).dot(ch) / l2).clamp(0.0, 1.0))).size() };
+        if depth >= 6 || dev(b).max(dev(c)) <= 1e-4 { out.push(d); return; }
+        let (ab, bc, cd) = ((a + b) * 0.5, (b + c) * 0.5, (c + d) * 0.5);
+        let (abc, bcd) = ((ab + bc) * 0.5, (bc + cd) * 0.5);
+        let m = (abc + bcd) * 0.5;
+        Self::sample_cubic_span(a, ab, abc, m, depth + 1, out);
+        Self::sample_cubic_span(m, bcd, cd, d, depth + 1, out);
+    }
+
     fn sample_bspline(&mut self, cid: u64, forward: bool) -> Option<Vec<V3>> {
         let ent = self.entity(cid)?;
         let fields = split_top_level_csv(&ent.args).ok()?;
@@ -409,8 +421,7 @@ impl<'a> Env<'a> {
                 if k == 0 {
                     sampled.push(a);
                 }
-                sampled.push((a + b * 3.0 + c * 3.0 + d) * 0.125);
-                sampled.push(d);
+                Self::sample_cubic_span(a, b, c, d, 0, &mut sampled);
                 k += 3;
             }
         } else {

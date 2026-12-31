@@ -1,4 +1,5 @@
 mod apart;
+mod assign;
 mod cache;
 mod form;
 mod free;
@@ -543,7 +544,7 @@ fn turned<'w>(picks: Vec<Pick<'w>>, field: &Field<'_>, index: &Index<'_>) -> Vec
 }
 
 fn seated<'w>(wishes: &'w [Wish], field: &Field<'_>, index: &Index<'_>) -> Vec<Pick<'w>> {
-    let mut picks = sides(wishes, field, index);
+    let mut picks = assign::pick_initial(wishes, field, index);
     let mut memo = Memo::default();
     seat(&mut picks, field, index, &mut memo);
     picks

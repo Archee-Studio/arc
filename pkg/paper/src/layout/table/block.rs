@@ -1,4 +1,5 @@
 mod mark;
+mod spread;
 
 use std::sync::Arc;
 
@@ -48,26 +49,6 @@ impl Tag {
         let seen = seen.filter(|tip| !tip.spots.is_empty());
         seen.map(|tip| tip.area).fold(0.0, f64::max)
     }
-
-    fn deep(&self, view: &Seat<'_>) -> f64 {
-        let Some(area) = view.area else {
-            return 0.0;
-        };
-        let spots = self.bodies.iter().filter_map(|body| view.tips.get(*body));
-        let least = spots
-            .flat_map(|tip| &tip.spots)
-            .map(|p| {
-                let sides = (p.x - area.low.x).min(area.high.x - p.x);
-                let low = if view.under { p.y - area.low.y } else { f64::INFINITY };
-                sides.min(low).min(area.high.y - p.y).max(0.0)
-            })
-            .fold(f64::INFINITY, f64::min);
-        if least.is_finite() {
-            DEEP * least / view.round.max(1e-9)
-        } else {
-            0.0
-        }
-    }
 }
 
 const FAINT: f64 = 2e-3;
@@ -106,45 +87,12 @@ pub(crate) fn kinds(root: &Node, bodies: &[Body]) -> Vec<Vec<usize>> {
     tags.into_iter().map(|tag| tag.bodies).collect()
 }
 
-pub(crate) fn deal(tags: Vec<Tag>, views: &[Seat<'_>]) -> (Vec<Vec<Tag>>, Vec<usize>) {
-    let mut dealt: Vec<Vec<Tag>> = vec![Vec::new(); views.len()];
-    let mut lost = Vec::new();
-    let total: f64 = views.iter().map(|view| view.round).sum();
-    let count: f64 = tags.iter().fold(0.0, |count, _| count + 1.0);
-    let count = count.max(FULL);
-    for tag in tags {
-        let clear = |view: &Seat<'_>| {
-            let full = view.area.map_or(0.0, |area| {
-                (area.high.x - area.low.x) * (area.high.y - area.low.y)
-            });
-            tag.area(view.tips).min(CLEAR * full)
-        };
-        let areas: Vec<f64> = views.iter().map(clear).collect();
-        let most = areas.iter().copied().fold(0.0, f64::max);
-        let best = views
-            .iter()
-            .zip(&areas)
-            .zip(&dealt)
-            .enumerate()
-            .filter(|(_, ((_, area), _))| **area > GLIMPSE * most)
-            .map(|(index, ((view, area), held))| {
-                let held = held.iter().fold(0.0, |count, _| count + 1.0);
-                let crowd = held / count * total / view.round.max(1e-9);
-                let blind = 1.0 - (area / most).sqrt();
-                let later = match index {
-                    0 => 0.0,
-                    _ if view.under && !view.slant => FIRST,
-                    _ => 3.0 * FIRST,
-                };
-                (CROWD.mul_add(crowd, blind + later) + tag.deep(view), index)
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0));
-        match best.and_then(|(_, index)| dealt.get_mut(index)) {
-            Some(held) => held.push(tag),
-            None => lost.extend(tag.numbers),
-        }
-    }
-    (dealt, lost)
+pub(crate) fn deal_balanced(
+    tags: Vec<Tag>,
+    views: &[Seat<'_>],
+    balanced: bool,
+) -> (Vec<Vec<Tag>>, Vec<usize>) {
+    spread::deal_balanced(tags, views, balanced)
 }
 
 pub(crate) struct Seat<'v> {

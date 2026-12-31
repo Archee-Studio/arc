@@ -60,19 +60,17 @@ impl Surface {
 
 #[must_use]
 pub(crate) fn settle(start: V3, on: &[Surface]) -> V3 {
-    let mut p = start;
+    let err = |p: V3| on.iter().fold(0.0_f64, |w, s| w.max(s.off(p).0.abs()));
+    let (mut p, mut best, mut best_e, mut stale) = (start, start, err(start), 0_u8);
     for _ in 0..400 {
-        let mut worst = 0.0_f64;
-        for surface in on {
-            let (gap, way) = surface.off(p);
-            worst = worst.max(gap.abs());
-            p = p - way * gap;
-        }
-        if worst < 1e-10 {
-            break;
-        }
+        let (mut q, mut worst) = (p, 0.0_f64);
+        for s in on { let (g, w) = s.off(q); worst = worst.max(g.abs()); q = q - w * g; }
+        let qe = err(q);
+        if qe.is_finite() && qe < best_e && (q - start).size() < 2.0 { (best, best_e, stale) = (q, qe, 0); } else { stale = stale.saturating_add(1); }
+        p = q;
+        if worst < 1e-10 || qe < 1e-10 || stale > 24 { break; }
     }
-    if (p - start).size() < 0.5 { p } else { start }
+    if best_e < 1e-6 || (best - start).size() < 0.5 { best } else { start }
 }
 
 fn root(links: &mut [usize], mut at: usize) -> usize {

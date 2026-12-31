@@ -1,7 +1,9 @@
 pub mod algebraic;
 mod calculix;
+pub mod cycle;
 mod error;
 pub mod fea;
+pub mod kinematics;
 pub mod modal_frf;
 pub mod solid;
 

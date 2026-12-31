@@ -94,7 +94,62 @@ fn cut_arrow(tip: P2, out: P2, look: P2, mark: char, items: &mut Vec<Item>) {
     }));
 }
 
-pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) -> Vec<Item> {
+pub(crate) fn clear_trace_labels(items: &mut [Item]) {
+    let obstacles: Vec<crate::ink::flat::Box2> = items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Dim(dim) => {
+                let words = dim.words();
+                Some(crate::layout::plan::span(&words).padded(0.6))
+            }
+            Item::Angle(ang) => Some(crate::layout::plan::span(&ang.words()).padded(0.6)),
+            Item::Radius(rad) => Some(crate::layout::plan::span(&rad.words()).padded(0.6)),
+            _ => None,
+        })
+        .collect();
+    if obstacles.is_empty() {
+        return;
+    }
+    for item in items.iter_mut() {
+        let Item::Words(words) = item else {
+            continue;
+        };
+        let is_trace = (words.height - 5.0).abs() < 1e-3
+            && words.text.len() == 1
+            && words.text.bytes().all(|b| b.is_ascii_uppercase());
+        if !is_trace {
+            continue;
+        }
+        let base = words.at;
+        let hit = |at: P2| {
+            let probe = Words { at, ..words.clone() };
+            let box2 = crate::layout::plan::span(&probe);
+            obstacles.iter().any(|ob| ob.meets(box2))
+        };
+        if !hit(base) {
+            continue;
+        }
+        let offsets = [
+            (0.0, -5.0),
+            (0.0, 5.0),
+            (-5.0, 0.0),
+            (5.0, 0.0),
+            (0.0, -9.0),
+            (0.0, 9.0),
+            (-9.0, 0.0),
+            (9.0, 0.0),
+        ];
+        if let Some((dx, dy)) = offsets.into_iter().find(|(dx, dy)| !hit(base.shift(*dx, *dy))) {
+            words.at = base.shift(dx, dy);
+        }
+    }
+}
+
+pub(crate) fn draw_styled(
+    centers: &mut dyn Iterator<Item = &Center>,
+    frame: &Frame,
+    styled: bool,
+) -> Vec<Item> {
     let mut segs = Vec::new();
     let mut others = Vec::new();
     let mut items = Vec::new();
@@ -146,7 +201,22 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                     ends: (End::Mark, End::Mark),
                 });
             }
-            Center::Bolt(p, hub, r) => bolt::draw(*p, *hub, *r, frame, &mut items),
+            Center::Bolt(p, hub, r) => {
+                if styled {
+                    segs.push(Seg {
+                        a: p.shift(-*r, 0.0),
+                        b: p.shift(*r, 0.0),
+                        ends: (End::Mark, End::Mark),
+                    });
+                    segs.push(Seg {
+                        a: p.shift(0.0, -*r),
+                        b: p.shift(0.0, *r),
+                        ends: (End::Mark, End::Mark),
+                    });
+                } else {
+                    bolt::draw(*p, *hub, *r, frame, &mut items);
+                }
+            }
             Center::Cross(p, r) => {
                 let [right, up, left, down] = *r;
                 let end = |len: f64| if len > 1e-6 { End::Mark } else { End::Flush };
@@ -204,6 +274,7 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                     found.into_iter().fold(f64::MIN, f64::max)
                 };
                 let look = frame.flat(V3::default()).way(frame.flat(*look));
+                let mut inner = Vec::with_capacity(2);
                 for run in [run, -run] {
                     let end = *at + run * deep(run);
                     let p = frame.flat(end);
@@ -214,7 +285,14 @@ pub(crate) fn draw(centers: &mut dyn Iterator<Item = &Center>, frame: &Frame) ->
                         ink: Ink::Frame,
                         path: Path2::Line(a, b),
                     }));
+                    inner.push(a);
                     cut_arrow(a.mix(b, 0.5), way, look, *mark, &mut items);
+                }
+                if styled && let [p0, p1] = inner.as_slice() {
+                    items.push(Item::Stroke(Stroke {
+                        ink: Ink::Center,
+                        path: Path2::Line(*p0, *p1),
+                    }));
                 }
             }
         }

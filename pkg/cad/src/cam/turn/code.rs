@@ -52,16 +52,20 @@ pub fn emit_lathe(plan: &TurnPlan, rapid_mm_min: f64) -> Result<EmittedProgram, 
             reason: "must be finite and > 0",
         });
     }
-    let mut out = format!("%\nO0001 ({})\nG21 G18 G40 G80 G99\n", sanitize_comment(&plan.name));
+    let mut out = format!("%\nO0001 ({})\nG21 G18 G40 G80 G99 G54\n", sanitize_comment(&plan.name));
     let (mut cut, mut rapid, mut time) = (0.0, 0.0, 0.0);
     for op in &plan.ops {
         let number = op.tool.number;
+        let ra_um = op.cut.feed_mm * op.cut.feed_mm / (32.0 * op.tool.nose_mm) * 1000.0;
         let _head = write!(
             out,
-            "(OP: {} T{number:02} {}, NOSE R{:.1})\nT{number:02}{number:02}\nG50 S{:.0}\nG96 S{:.0} M03\nM08\n",
+            "(OP: {} T{number:02} {}, NOSE R{:.1}, FC={:.0}N PC={:.2}KW RA={:.2}UM)\nT{number:02}{number:02}\nG50 S{:.0}\nG96 S{:.0} M03\nM08\n",
             op.name,
             sanitize_comment(op.tool.name),
             op.tool.nose_mm,
+            op.cut.force_n,
+            op.cut.power_kw,
+            ra_um,
             plan.lathe.max_rpm,
             op.cut.speed_m_min,
         );

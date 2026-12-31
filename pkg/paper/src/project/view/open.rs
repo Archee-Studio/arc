@@ -484,6 +484,8 @@ fn reached(reach: &Box3, camera: &Camera) -> (P2, P2) {
 pub(crate) enum Side {
     Upper,
     Lower,
+    Left,
+    Right,
 }
 
 pub(crate) fn half(reach: &Box3, camera: &Camera, side: Side) -> Vec<Piece> {
@@ -492,14 +494,34 @@ pub(crate) fn half(reach: &Box3, camera: &Camera, side: Side) -> Vec<Piece> {
         at: V3::default(),
         toward: camera.toward,
     });
-    let (lower, upper) = match side {
-        Side::Upper => (None, plane),
-        Side::Lower => (plane, None),
-    };
-    vec![
-        Piece::plain(lower, oblong(low, P2::new(high.x, 0.0)), EDGE, *camera),
-        Piece::plain(upper, oblong(P2::new(low.x, 0.0), high), EDGE, *camera),
-    ]
+    match side {
+        Side::Upper | Side::Lower => {
+            let (lower, upper) = match side {
+                Side::Upper => (None, plane),
+                _ => (plane, None),
+            };
+            vec![
+                Piece::plain(lower, oblong(low, P2::new(high.x, 0.0)), EDGE, *camera),
+                Piece::plain(upper, oblong(P2::new(low.x, 0.0), high), EDGE, *camera),
+            ]
+        }
+        Side::Left | Side::Right => {
+            let mid = reach.middle();
+            let mid_x = camera.flat(mid).x;
+            let vplane = Some(Plane {
+                at: mid,
+                toward: camera.toward,
+            });
+            let (left, right) = match side {
+                Side::Left => (vplane, None),
+                _ => (None, vplane),
+            };
+            vec![
+                Piece::plain(left, oblong(low, P2::new(mid_x, high.y)), EDGE, *camera),
+                Piece::plain(right, oblong(P2::new(mid_x, low.y), high), EDGE, *camera),
+            ]
+        }
+    }
 }
 
 pub(crate) fn stepped(points: &[P2], reach: &Box3, camera: &Camera) -> Vec<Piece> {

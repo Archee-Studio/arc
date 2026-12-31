@@ -197,7 +197,14 @@ fn strength(node: &Node, part: &Part<'_>, sim: &Value) -> Result<Found, String> 
         loads,
         body,
     };
-    let run = |scale: f64| case.solve(scale).map_err(|err| err.to_string());
+    let run = |scale: f64| {
+        if row.is_brittle {
+            case.solve_brittle(scale, row.s_ut_mpa, row.s_uc_mpa)
+        } else {
+            case.solve(scale)
+        }
+        .map_err(|err| err.to_string())
+    };
     let (coarse, fine) = (run(1.0)?, run(FINE)?);
     if fine.stress_mpa <= 0.0 || coarse.stress_mpa <= 0.0 {
         return Err("the loads leave no stress in the part".to_owned());
@@ -212,7 +219,8 @@ fn strength(node: &Node, part: &Part<'_>, sim: &Value) -> Result<Found, String> 
         .collect();
     on.sort();
     on.dedup();
-    Ok(Found { material: row.name, limit_mpa: row.yield_mpa, coarse, fine, on })
+    let limit_mpa = if row.is_brittle { row.s_ut_mpa } else { row.yield_mpa };
+    Ok(Found { material: row.name, limit_mpa, coarse, fine, on })
 }
 
 #[must_use]
@@ -244,6 +252,9 @@ mod tests {
             elements: nodes,
             nodes,
             poorest: 1.0,
+            von_mises_mpa: Some(stress_mpa),
+            brittle_fi: None,
+            brittle_sf: None,
             points: Vec::new(),
         }
     }

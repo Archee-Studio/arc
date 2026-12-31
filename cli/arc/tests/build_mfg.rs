@@ -120,7 +120,12 @@ fn emit_nc_skips_toothed_and_non_turned_parts() {
     let bracket = run_cli(&args(&["build", "bracket.arcl", "--emit", "nc", "-o", "b"]), &mut fs);
     assert_eq!(bracket.exit_code, EXIT_OK, "{}", bracket.stderr);
     let b_raw = read_text(&fs, "b/cam/manifest.json");
-    assert!(b_raw.contains("\"program_count\": 0") && b_raw.contains("\"gouge_count\": 0"), "{b_raw}");
+    assert!(
+        b_raw.contains("\"program_count\": 1")
+            && b_raw.contains("\"process\": \"mill\"")
+            && b_raw.contains("\"gouge_count\": 0"),
+        "{b_raw}"
+    );
 }
 
 #[test]

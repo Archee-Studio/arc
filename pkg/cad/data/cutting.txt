@@ -1,9 +1,15 @@
-# keys | name | kc1.1 N/mm2 | mc | rough m/min from to | finish m/min from to
-# kc1.1 and mc: Kienzle, main cutting force for a chip of 1 mm by 1 mm; other tables differ by about 20 percent
-# speeds: turning with coated carbide; both from https://indumor.com/en/guides/cutting-speed-and-rpm-chart.php, read 2026-12-30
-# grey iron carries the force of GJL-250; softer grades need less
-s235 st37 ct3 ct38 1010 1020|Low-carbon steel|1780|0.17|150 250|250 350
-c45 ck45 c45e 1045|Medium-carbon steel C45|2220|0.14|120 200|200 280
-42crmo4 4140|Alloy steel 42CrMo4, quenched and tempered|2500|0.26|90 150|150 220
-x5crni1810 304|Austenitic stainless steel|2350|0.21|100 160|140 200
-gx1532 gg15 gg20 gg25 gjl150 gjl200 gjl250 ht150 ht200|Grey cast iron|1160|0.26|100 180|150 250
+# keys | name | kc1.1 N/mm2 | mc | turn rough m/min | turn finish m/min | mill rough m/min | mill finish m/min | taylor n C | E GPa
+# Kienzle main cutting force for 1 mm x 1 mm chip (DIN 6584); speeds for coated carbide; polymer values assume sharp positive rake
+440c x105crmo17 stainlesssteel440c|Martensitic stainless steel 440C|2600|0.22|75 125|110 165|65 105|90 135|0.20 175|200
+316 316l 14401 14404 x5crnimo17122|Austenitic stainless steel 316|2500|0.21|85 140|120 180|70 120|100 145|0.20 190|193
+x5crni1810 304 14301 stainlesssteelaustenitic stainlesssteel stainless|Austenitic stainless steel 304|2350|0.21|100 160|140 200|80 130|110 160|0.20 210|193
+42crmo4 4140 100cr6 52100 springsteel|Alloy steel 42CrMo4 / 100Cr6|2500|0.26|90 150|150 220|80 130|120 180|0.22 240|210
+c45 ck45 c45e 1045 caststeel|Medium-carbon steel C45 / Cast Steel|2220|0.14|120 200|200 280|120 180|170 240|0.25 320|210
+s235 st37 ct3 ct38 1010 1020 steelmild mildsteel steel|Low-carbon steel S235|1780|0.17|150 250|250 350|140 220|200 280|0.25 380|210
+gx1532 gg15 gg20 gg25 gjl150 gjl200 gjl250 ht150 ht200 castiron greyiron|Grey cast iron|1160|0.26|100 180|150 250|100 160|140 220|0.30 350|110
+7075 al7075 aluminum7075|Aluminum 7075|780|0.23|280 550|450 850|240 480|380 750|0.35 1150|72
+6061 al6061 aluminum6061 adc12 a380 aluminum aluminium|Aluminum 6061|720|0.23|300 600|500 900|250 500|400 800|0.35 1200|69
+brass cuzn39pb3 cw614n bronze copperalloy|Brass / Bronze / Copper alloy|875|0.22|200 400|300 550|180 350|260 450|0.35 850|105
+copper cuetp c11000|Copper|800|0.23|150 300|220 400|120 240|180 320|0.32 600|115
+pom acetal delrin acetalresinwhite|POM Acetal|200|0.26|250 450|350 600|200 400|300 500|0.45 1500|3
+pvcu pvc|PVC-U|450|0.23|150 300|200 400|120 250|180 320|0.45 1000|3

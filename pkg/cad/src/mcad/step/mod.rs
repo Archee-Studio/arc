@@ -7,4 +7,5 @@ pub(crate) mod model;
 pub(crate) mod parse;
 pub(crate) mod read;
 pub(crate) mod read_env;
+pub(crate) mod seam;
 pub(crate) mod tess;
