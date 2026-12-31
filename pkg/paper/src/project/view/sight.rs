@@ -409,22 +409,27 @@ pub(crate) fn see(scene: &Scene<'_>) -> Seen {
                 continue;
             }
             let skin = index >= hatched;
-            if !skin && !crate::project::view::section::closed(faces) {
-                let leaves = body.leaves.iter().filter(|leaf| !leaf.path.is_empty());
-                let lines: Vec<Line> = leaves
-                    .flat_map(|leaf| std::iter::once(leaf.clone()).chain(leaf.shells()))
-                    .flat_map(|leaf| slice(&leaf, plane.at, plane.toward))
-                    .map(|curve| Line {
-                        curve,
-                        outline: false,
-                        kind: Kind::Fine,
-                        owners: [None; 2],
-                        tails: Vec::new(),
-                        caps: Vec::new(),
-                    })
-                    .collect();
-                for (_, found) in share(&lines, |line| draw(scene, &shade, *job, line, &teeth)) {
-                    faces.extend(found);
+            let missing = !skin && face::missing_leaves(body, &shade, faces, &scene.camera, plane);
+            if !skin && (!crate::project::view::section::closed(faces) || missing) {
+                if missing {
+                    face::fill_missing(scene, (&shade, body, plane), &over, faces);
+                } else {
+                    let leaves = body.leaves.iter().filter(|leaf| !leaf.path.is_empty());
+                    let lines: Vec<Line> = leaves
+                        .flat_map(|leaf| std::iter::once(leaf.clone()).chain(leaf.shells()))
+                        .flat_map(|leaf| slice(&leaf, plane.at, plane.toward))
+                        .map(|curve| Line {
+                            curve,
+                            outline: false,
+                            kind: Kind::Fine,
+                            owners: [None; 2],
+                            tails: Vec::new(),
+                            caps: Vec::new(),
+                        })
+                        .collect();
+                    for (_, found) in share(&lines, |line| draw(scene, &shade, *job, line, &teeth)) {
+                        faces.extend(found);
+                    }
                 }
             }
             let Camera { right, up, toward } = scene.camera;

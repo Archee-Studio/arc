@@ -130,7 +130,12 @@ pub(super) fn roam(
                 continue;
             };
             spot.up = row.side == Side::Top;
-            spot.center = put(row.side, ground.line(row.side), along(row.side, spot.tip));
+            let rail = if ground.form.stand == crate::project::part::ring::Stand::Circle {
+                ground.past(row.side)
+            } else {
+                ground.line(row.side)
+            };
+            spot.center = put(row.side, rail, along(row.side, spot.tip));
             let own = along(row.side, spot.tip);
             let before = |other: &Spot| along(row.side, other.tip) < own;
             let place = row.spots.iter().filter(|other| before(other)).count();

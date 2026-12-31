@@ -190,15 +190,19 @@ pub fn emit_c3d10_multistep_inp(spec: &C3D10DeckSpec) -> Result<String, SimError
 
     for &(ref_id, sec) in &pretension_refs {
         let surf_name = sec.name.replace([' ', '\t'], "_");
-        let mut ids = BTreeSet::new();
-        for &idx in &sec.node_indices {
-            let _ins = ids.insert(add_one(idx, "node_id")?);
+        let faces = crate::calculix::thermal_contact::derive_element_faces_from_nodes(
+            &spec.mesh,
+            &sec.node_indices,
+            sec.axis,
+        )?;
+        let _w = writeln!(out, "*SURFACE, TYPE=ELEMENT, NAME={surf_name}_S");
+        for ef in &faces {
+            let eid = add_one(ef.elem_index, "elem_id")?;
+            let _w = writeln!(out, "{eid}, S{}", ef.face_id);
         }
-        let _w = writeln!(out, "*NSET, NSET={surf_name}_N");
-        write_id_list(&mut out, &ids);
         let _w = writeln!(
             out,
-            "*SURFACE, TYPE=NODE, NAME={surf_name}_S\n{surf_name}_N\n*PRE-TENSION SECTION, SURFACE={surf_name}_S, NODE={ref_id}"
+            "*PRE-TENSION SECTION, SURFACE={surf_name}_S, NODE={ref_id}"
         );
         let norm = (sec.axis[0] * sec.axis[0]
             + sec.axis[1] * sec.axis[1]

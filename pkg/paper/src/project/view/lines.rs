@@ -189,21 +189,29 @@ pub(crate) fn centers_clipped(
     };
     let lows = bodies.iter().filter_map(Body::bounds).map(|b| b.low.z);
     let ground = lows.fold(f64::INFINITY, f64::min);
-    let kept: Vec<(&Body, Option<Vec<Stroke>>)> = bodies
+    let kept: Vec<(usize, &Body, Option<Vec<Stroke>>)> = bodies
         .iter()
         .enumerate()
         .filter(|(_, body)| body.bounds().is_some_and(|b| near(&b)))
-        .map(|(index, body)| (body, clip.drawn_of(index, body)))
+        .map(|(index, body)| (index, body, clip.drawn_of(index, body)))
         .collect();
     out.extend(
         kept.iter()
-            .filter_map(|(body, own)| lean::seen(body, bodies, camera, own.as_deref()?)),
+            .filter_map(|(_, body, own)| lean::seen(body, bodies, camera, own.as_deref()?)),
     );
-    let leaves = kept.iter().flat_map(|(body, own)| {
+    let leaves = kept.iter().flat_map(|(index, body, own)| {
+        let index = *index;
         let own = own.as_deref();
-        body.leaves.iter().map(move |leaf| (*body, own, leaf))
+        body.leaves.iter().map(move |leaf| (index, *body, own, leaf))
     });
-    for (body, own, leaf) in leaves.filter(|(_, _, leaf)| !leaf.fill) {
+    for (body_idx, body, own, leaf) in leaves.filter(|(_, _, _, leaf)| !leaf.fill) {
+        if clip.strict_holes()
+            && leaf.cut
+            && let Held::Behind(plane) = held
+            && plane.clears(&leaf.bounds)
+        {
+            continue;
+        }
         let Shape::Turn { outline, sweep } = &leaf.shape else {
             continue;
         };
@@ -218,16 +226,34 @@ pub(crate) fn centers_clipped(
             let disc = flat >= 1e-6 && flat < high.1 * DISC;
             let shown = flat < 1e-6 || ((flat - (b - a).size()).abs() < 1e-6 && !disc);
             let ends = (camera.flat(a), camera.flat(b));
+            let blocked_hole = clip.strict_holes()
+                && leaf.cut
+                && clip.is_cut(body_idx)
+                && matches!(held, Held::Behind(plane) if {
+                    let ax = leaf.pose.x.unit();
+                    ax.dot(plane.toward).abs() < 0.1
+                        && plane.toward.dot(leaf.pose.at - plane.at).abs() > high.1 - NEAR
+                        && clip.in_cut_mask(ends.0.mix(ends.1, 0.5))
+                });
+            if blocked_hole {
+                continue;
+            }
+            let is_foot = foot(ground, leaf)
+                && (!clip.strict_holes()
+                    || match held {
+                        Held::All => true,
+                        Held::Behind(plane) => plane.holds(&leaf.bounds),
+                    });
             let look = (outline, leaf.cut, tapped(root, leaf));
             let seen = own.is_none_or(|own| !own.is_empty());
             let radius = drawn(look, ends, strokes)
                 .filter(|_| seen && own.is_none_or(|own| drawn(look, ends, own).is_some()))
-                .or_else(|| (seen && foot(ground, leaf) && (flat > 1e-6 || ringed(ends.0, strokes))).then_some(high.1))
+                .or_else(|| (seen && is_foot && (flat > 1e-6 || ringed(ends.0, strokes))).then_some(high.1))
                 .or_else(|| (seen && !leaf.cut && flat > 1e-6 && high.1 < SCREW && head::rests(ends, high.1, strokes)).then_some(high.1));
             if shown && let Some(r) = radius {
                 let (a, b) = if !leaf.cut && flat > 1e-6 && high.1 < SCREW {
                     bolt::stem(body, leaf, (a, b))
-                } else if foot(ground, leaf) {
+                } else if is_foot {
                     foot::held(camera, (a, b), strokes)
                 } else {
                     (a, b)
@@ -237,7 +263,7 @@ pub(crate) fn centers_clipped(
                 let arms = match center {
                     Center::Cross(at, _) => {
                         let arms = trimmed(body, camera, (a, b), r);
-                        let run = if foot(ground, leaf) { foot::reach(at, r, strokes) } else { rib::reach(at, r, strokes) };
+                        let run = if is_foot { foot::reach(at, r, strokes) } else { rib::reach(at, r, strokes) };
                         let [a0, a1, a2, a3] = arms;
                         let [r0, r1, r2, r3] = run;
                         let pick = |a: f64, r: f64| if a > 0.0 { a.max(r) } else { 0.0 };

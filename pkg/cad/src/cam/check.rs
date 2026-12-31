@@ -196,6 +196,41 @@ pub fn check_toolpath(
                     cut_moves_checked = cut_moves_checked.saturating_add(1);
                     cur = Some(rapid_top);
                 }
+                Move::Tap { xy, r_plane_z, depth_z, pitch_mm, spindle_rpm, feed_mm_min } => {
+                    if !xy[0].is_finite()
+                        || !xy[1].is_finite()
+                        || !r_plane_z.is_finite()
+                        || !depth_z.is_finite()
+                        || !pitch_mm.is_finite()
+                        || pitch_mm <= 0.0
+                        || !spindle_rpm.is_finite()
+                        || spindle_rpm <= 0.0
+                    {
+                        return Err(CamError::InvalidOperation {
+                            name: op.name.clone(),
+                            reason: "invalid tap cycle parameters",
+                        });
+                    }
+                    ensure_positive_feed(feed_mm_min, &op.name)?;
+                    if depth_z >= r_plane_z || r_plane_z >= op.safe_z {
+                        return Err(CamError::InvalidOperation {
+                            name: op.name.clone(),
+                            reason: "tap must satisfy depth_z < r_plane_z < safe_z",
+                        });
+                    }
+                    let hole_depth = r_plane_z - depth_z;
+                    check_flute_depth(hole_depth, tool.flute_length_mm, options.flute_margin_mm, &op.name, move_idx)?;
+                    let rapid_top = Vec3::new(xy[0], xy[1], op.safe_z);
+                    let rapid_r = Vec3::new(xy[0], xy[1], r_plane_z);
+                    let start = cur.unwrap_or(rapid_top);
+                    let clr_a = check_rapid_segment(&ctx, start, rapid_top, move_idx)?;
+                    let clr_b = check_rapid_segment(&ctx, rapid_top, rapid_r, move_idx)?;
+                    min_rapid_clearance_mm = min_rapid_clearance_mm.min(clr_a).min(clr_b);
+                    max_cut_depth_mm = max_cut_depth_mm.max(hole_depth);
+                    rapid_moves_checked = rapid_moves_checked.saturating_add(1);
+                    cut_moves_checked = cut_moves_checked.saturating_add(1);
+                    cur = Some(rapid_top);
+                }
             }
         }
     }

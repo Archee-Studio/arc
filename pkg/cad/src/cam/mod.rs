@@ -1,9 +1,15 @@
 pub mod cast_proof;
+pub mod chamfer;
+pub mod chatter;
 pub mod classify;
+pub mod dexel;
+pub mod dexel_eval;
 pub mod flat_pattern;
+pub mod holder;
 pub mod mill;
 pub mod physics;
 pub mod sheet_metal;
+pub mod thread_mill;
 pub mod turn;
 mod check;
 mod error;

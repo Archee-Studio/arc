@@ -5,6 +5,7 @@ pub(crate) use crate::layout::table::block::Tag;
 use crate::project::view::sight::Glimpse;
 
 const FAINT: f64 = 1e-3;
+const FAINT_KEEP: f64 = 2.5e-3;
 
 fn kept(view: &View, bounds: &Box3) -> bool {
     view.planes
@@ -12,7 +13,8 @@ fn kept(view: &View, bounds: &Box3) -> bool {
         .all(|(plane, area)| area.is_some() || !plane.clears(bounds))
 }
 
-pub(crate) fn blind(tags: &[Tag], views: &mut [View], bodies: &[Body]) {
+pub(crate) fn blind(tags: &[Tag], views: &mut [View], bodies: &[Body], keep_fallback: bool) {
+    let area = if keep_fallback { FAINT_KEEP } else { FAINT };
     for tag in tags {
         if views.iter().any(|view| tag.area(&view.tips) > 0.0) {
             continue;
@@ -32,7 +34,7 @@ pub(crate) fn blind(tags: &[Tag], views: &mut [View], bodies: &[Body]) {
                 if let Some(tip) = view.tips.get_mut(*index) {
                     *tip = Glimpse {
                         spots: vec![spot],
-                        area: FAINT,
+                        area,
                     };
                 }
             }

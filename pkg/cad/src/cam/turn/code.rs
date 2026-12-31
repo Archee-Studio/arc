@@ -57,9 +57,14 @@ pub fn emit_lathe(plan: &TurnPlan, rapid_mm_min: f64) -> Result<EmittedProgram, 
     for op in &plan.ops {
         let number = op.tool.number;
         let ra_um = op.cut.feed_mm * op.cut.feed_mm / (32.0 * op.tool.nose_mm) * 1000.0;
+        let tnrc = match op.tool.holder {
+            crate::cam::turn::tool::Holder::Groove { .. } => "G40_TIP0",
+            crate::cam::turn::tool::Holder::Bar { .. } => "G41",
+            crate::cam::turn::tool::Holder::Outside => "G42",
+        };
         let _head = write!(
             out,
-            "(OP: {} T{number:02} {}, NOSE R{:.1}, FC={:.0}N PC={:.2}KW RA={:.2}UM)\nT{number:02}{number:02}\nG50 S{:.0}\nG96 S{:.0} M03\nM08\n",
+            "(OP: {} T{number:02} {}, NOSE R{:.1}, TNRC={tnrc}, FC={:.0}N PC={:.2}KW RA={:.2}UM)\nT{number:02}{number:02}\nG50 S{:.0}\nG96 S{:.0} M03\nM08\n",
             op.name,
             sanitize_comment(op.tool.name),
             op.tool.nose_mm,
@@ -69,6 +74,21 @@ pub fn emit_lathe(plan: &TurnPlan, rapid_mm_min: f64) -> Result<EmittedProgram, 
             plan.lathe.max_rpm,
             op.cut.speed_m_min,
         );
+        if let Some(gc) = op.groove_cycle {
+            let _c1 = writeln!(out, "G75 R{:.1}", gc.retract_mm);
+            let _c2 = match gc.step_um {
+                Some(q_um) => writeln!(
+                    out,
+                    "G75 X{:.3} Z{:.3} P{} Q{q_um} F{:.3}",
+                    gc.x_end_diam_mm, gc.z_end_mm, gc.peck_um, gc.feed_mm
+                ),
+                None => writeln!(
+                    out,
+                    "G75 X{:.3} Z{:.3} P{} F{:.3}",
+                    gc.x_end_diam_mm, gc.z_end_mm, gc.peck_um, gc.feed_mm
+                ),
+            };
+        }
         let tip = Tip { sign: plan.side.sign(), nose: op.tool.nose_mm };
         let mut from: Option<Spot> = None;
         for step in &op.moves {

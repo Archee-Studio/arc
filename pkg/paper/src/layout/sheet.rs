@@ -363,7 +363,12 @@ fn lay(
     order.notes.extend(wrong.into_iter().map(Note));
     View::own_all(&mut views, &design.root, bodies);
     let tags = block::joined(tags, &mut order, bodies);
-    unshown::blind(&tags, &mut views, bodies);
+    unshown::blind(
+        &tags,
+        &mut views,
+        bodies,
+        form.stand == crate::project::part::ring::Stand::Circle,
+    );
     block::pointed(&tags, &mut views, bodies);
     let mut ranks: Vec<usize> = (0..views.len()).collect();
     ranks.sort_by_key(|i| views.get(*i).map(|v| v.cell != (0, 0)));

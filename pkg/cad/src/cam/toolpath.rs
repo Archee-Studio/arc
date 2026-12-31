@@ -34,6 +34,14 @@ pub enum Move {
         peck_depth_mm: Option<f64>,
         feed_mm_min: f64,
     },
+    Tap {
+        xy: [f64; 2],
+        r_plane_z: f64,
+        depth_z: f64,
+        pitch_mm: f64,
+        spindle_rpm: f64,
+        feed_mm_min: f64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -256,7 +264,7 @@ fn move_end_xy(m: Move) -> [f64; 2] {
         | Move::Linear { to, .. }
         | Move::ArcCw { to, .. }
         | Move::ArcCcw { to, .. } => [to.x, to.y],
-        Move::Drill { xy, .. } => xy,
+        Move::Drill { xy, .. } | Move::Tap { xy, .. } => xy,
     }
 }
 

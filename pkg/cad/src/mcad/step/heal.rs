@@ -6,6 +6,7 @@ use arc_kernel::solid::V3;
 use crate::mcad::step::seam::{
     insert_periodic_seams, orient_standalone_shells, untangle_coplanar_planes,
 };
+use crate::mcad::step::unify::unify_shells;
 
 const STRAIGHT_RADIUS_LIMIT: f64 = 1e5;
 const STRAIGHT_SAG_LIMIT: f64 = 5e-4;
@@ -344,6 +345,7 @@ pub(crate) fn heal_brep(brep: &Brep) -> Brep {
         edges,
         shells,
     };
+    let _ = unify_shells(&mut out);
     insert_periodic_seams(&mut out);
     out
 }

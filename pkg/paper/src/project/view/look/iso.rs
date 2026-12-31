@@ -1,19 +1,25 @@
-use arc_kernel::solid::{Body, Box3};
+use arc_kernel::solid::{Body, Box3, V3};
 
 use crate::ink::flat::Stroke;
 use crate::project::view::camera::Camera;
 use crate::project::view::look::explode;
 use crate::project::view::look::shade;
 use crate::project::view::open::{Mode, Spot};
+use crate::project::view::sections::CutSpec;
+use crate::project::view::sight::Plane;
 
 pub(super) struct IsoPlan {
     pub(super) bodies: Option<Vec<Body>>,
     pub(super) trails: Vec<Stroke>,
     pub(super) octant: Option<shade::cutaway::Octant>,
+    pub(super) cut_mask: Option<Vec<bool>>,
+    pub(super) kept_indices: Option<Vec<usize>>,
+    pub(super) is_explode: bool,
 }
 
 pub(super) fn plan(
     bodies: &[Body],
+    keep: &[bool],
     spots: &[Spot],
     reach: &Box3,
     camera: &Camera,
@@ -22,13 +28,15 @@ pub(super) fn plan(
         .iter()
         .find(|s| s.shows("iso") && s.mode() == Mode::Explode)
     {
-        let focus = (!spot.path.is_empty()).then_some(spot.path.as_str());
-        let exploded = explode::compute(bodies, focus);
+        let exploded = explode::compute_for(bodies, spot);
         let trails = explode::trail_strokes(&exploded.trails, camera);
         return IsoPlan {
             bodies: Some(exploded.bodies),
             trails,
             octant: None,
+            cut_mask: None,
+            kept_indices: Some(exploded.kept_indices),
+            is_explode: true,
         };
     }
     if let Some(spot) = spots
@@ -40,16 +48,35 @@ pub(super) fn plan(
         } else {
             reach.middle()
         };
+        let oct = shade::cutaway::Octant::facing(origin, camera);
+        let mut cut_bodies = Vec::with_capacity(bodies.len());
+        let mut cut_mask = Vec::with_capacity(bodies.len());
+        for (i, body) in bodies.iter().enumerate() {
+            let skip = keep.get(i).copied().unwrap_or(false) || spot.excludes(&body.path);
+            if !skip && let Some(cut) = shade::cutaway::octant_cut(body, &oct) {
+                cut_bodies.push(cut);
+                cut_mask.push(true);
+            } else {
+                cut_bodies.push(body.clone());
+                cut_mask.push(false);
+            }
+        }
         return IsoPlan {
-            bodies: None,
+            bodies: Some(cut_bodies),
             trails: Vec::new(),
-            octant: Some(shade::cutaway::Octant::facing(origin, camera)),
+            octant: Some(oct),
+            cut_mask: Some(cut_mask),
+            kept_indices: None,
+            is_explode: false,
         };
     }
     IsoPlan {
         bodies: None,
         trails: Vec::new(),
         octant: None,
+        cut_mask: None,
+        kept_indices: None,
+        is_explode: false,
     }
 }
 
@@ -58,9 +85,68 @@ pub(super) fn shades(
     plan: &IsoPlan,
     materials: &[Option<String>],
     camera: Camera,
+    shaded: Option<bool>,
 ) -> Vec<(Vec<crate::ink::flat::P2>, f64, [f32; 3])> {
+    let on = if plan.is_explode {
+        shaded == Some(true)
+    } else {
+        shaded.unwrap_or(true)
+    };
+    if !on {
+        return Vec::new();
+    }
+    if plan.octant.is_some() {
+        return shade::iso(
+            base_bodies,
+            materials,
+            camera,
+            plan.octant.as_ref(),
+            plan.cut_mask.as_deref(),
+        );
+    }
     let target = plan.bodies.as_deref().unwrap_or(base_bodies);
-    shade::iso(target, materials, camera, plan.octant.as_ref())
+    let mapped: Option<Vec<Option<String>>> = plan.kept_indices.as_ref().map(|idxs| {
+        idxs.iter()
+            .map(|&i| materials.get(i).cloned().unwrap_or(None))
+            .collect()
+    });
+    let mats = mapped.as_deref().unwrap_or(materials);
+    shade::iso(target, mats, camera, None, None)
+}
+
+pub(super) fn half_cut(name: &str, camera: &Camera, sections: &[CutSpec]) -> Option<(usize, Plane)> {
+    if !is_half(name) || camera.toward.x.abs() <= 0.99 {
+        return None;
+    }
+    sections.iter().enumerate().find_map(|(idx, spec)| {
+        let CutSpec::At(x) = spec else { return None };
+        Some((
+            idx,
+            Plane {
+                at: V3::X * *x,
+                toward: camera.toward,
+            },
+        ))
+    })
+}
+
+pub(super) fn leftover_sections(
+    names: &[String],
+    sections: &[CutSpec],
+) -> Vec<CutSpec> {
+    let used: Vec<usize> = names
+        .iter()
+        .filter_map(|name| {
+            let cam = Camera::named(name)?;
+            half_cut(name, &cam, sections).map(|(idx, _)| idx)
+        })
+        .collect();
+    sections
+        .iter()
+        .enumerate()
+        .filter(|(idx, _)| !used.contains(idx))
+        .map(|(_, spec)| spec.clone())
+        .collect()
 }
 
 pub(super) fn is_half(name: &str) -> bool {

@@ -269,6 +269,7 @@ pub(crate) fn iso(
     materials: &[Option<String>],
     camera: Camera,
     cut_octant: Option<&cutaway::Octant>,
+    cut_mask: Option<&[bool]>,
 ) -> Vec<Shade> {
     let light = (camera.toward + camera.up * 0.65 - camera.right * 0.35).unit();
     let indexed: Vec<(usize, &Body)> = bodies.iter().enumerate().collect();
@@ -278,6 +279,9 @@ pub(crate) fn iso(
         |&(index, body)| {
             let mat = materials.get(index).and_then(Option::as_deref);
             let base = material_base_rgb(mat);
+            let cut_here = cut_octant.filter(|_| {
+                cut_mask.is_none_or(|mask| mask.get(index).copied().unwrap_or(false))
+            });
             let skins: Vec<Skin> = match whole(body, DETAIL) {
                 Ok(built) => vec![built],
                 Err(_) => {
@@ -308,25 +312,20 @@ pub(crate) fn iso(
                         continue;
                     };
                     let normal = (b - a).cross(c - a);
-                    let front = normal.dot(camera.toward) > 1e-9;
-                    if !front && cut_octant.is_none() {
+                    if normal.dot(camera.toward) <= 1e-9 {
                         continue;
                     }
                     clipped_tris.clear();
-                    match cut_octant {
+                    match cut_here {
                         Some(oct) => cutaway::clip_triangle([a, b, c], oct, &mut clipped_tris),
                         None => clipped_tris.push([a, b, c]),
                     }
                     if clipped_tris.is_empty() {
                         continue;
                     }
-                    let unit = if front { normal.unit() } else { (-normal).unit() };
+                    let unit = normal.unit();
                     let lambert = (unit.dot(light).clamp(0.0, 1.0) * TONES).round() / TONES;
-                    let gray = if front {
-                        lambert.mul_add(SPAN, BASE)
-                    } else {
-                        lambert.mul_add(SPAN * 0.65, BASE * 0.72)
-                    };
+                    let gray = lambert.mul_add(SPAN, BASE);
                     let rgb = shade_rgb(base, gray);
                     for tri in &clipped_tris {
                         local.push(Tile {
@@ -335,6 +334,21 @@ pub(crate) fn iso(
                             rgb,
                         });
                     }
+                }
+            }
+            if let Some(oct) = cut_here {
+                for (tri, normal) in cutaway::cap::caps(body, oct) {
+                    if normal.dot(camera.toward) <= 1e-9 {
+                        continue;
+                    }
+                    let lambert = (normal.unit().dot(light).clamp(0.0, 1.0) * TONES).round() / TONES;
+                    let gray = lambert.mul_add(0.18, 0.84).clamp(0.0, 1.0);
+                    let rgb = shade_rgb(base, gray);
+                    local.push(Tile {
+                        points: tri,
+                        gray,
+                        rgb,
+                    });
                 }
             }
             local

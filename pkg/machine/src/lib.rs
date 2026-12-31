@@ -15,6 +15,7 @@ mod roll;
 mod root;
 mod solid;
 mod text;
+pub mod tolerance;
 mod tooth;
 mod unit;
 mod value;

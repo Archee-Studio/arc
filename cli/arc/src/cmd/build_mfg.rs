@@ -121,6 +121,13 @@ fn jturn(p: &Part<'_>, proc: &'static str, side: usize, file: &str, o: &TurnOut)
     ]), g)
 }
 fn jmill(p: &Part<'_>, file: &str, o: &MillOutcome) -> JsonVal {
+    let d = &o.dexel;
+    let dx = JsonVal::obj_from([
+        ("step_mm", jn(d.step_mm)), ("remaining_mm3", jn(d.remaining_stock_mm3)),
+        ("max_gouge_mm", jn(d.max_gouge_mm)), ("max_cusp_mm", jn(d.max_cusp_mm)),
+        ("rapid_crash_mm", jn(d.rapid_crash_mm)), ("air_cut_pct", jn(d.air_cut_pct)),
+        ("cost_usd", jn(d.estimated_cost_usd)), ("holder", js(o.holder_label)),
+    ]);
     JsonVal::obj_from([
         ("part_path", js(p.path)), ("process", js(o.process)), ("side", JsonVal::Int(1)), ("file", js(file)),
         ("material", jm(p.material.as_deref())), ("line_count", ju(o.program.line_count)),
@@ -128,7 +135,8 @@ fn jmill(p: &Part<'_>, file: &str, o: &MillOutcome) -> JsonVal {
         ("cut_distance_mm", jn(o.program.cut_distance_mm)), ("rapid_distance_mm", jn(o.program.rapid_distance_mm)),
         ("estimated_cycle_time_sec", jn(o.program.estimated_cycle_time_sec)),
         ("checked_moves", ju(o.check.checked_moves)), ("max_ramp_deg", jn(o.max_ramp_deg)),
-        ("gouge_count", JsonVal::Int(0)), ("physics", jphys(&o.physics)), ("gcode_blake3", js(&o.program.digest_hex)),
+        ("gouge_count", JsonVal::Int(0)), ("dexel", dx), ("physics", jphys(&o.physics)),
+        ("gcode_blake3", js(&o.program.digest_hex)),
     ])
 }
 fn cad_kind(machine: &Machine, path: &str) -> Option<String> {
@@ -160,7 +168,6 @@ fn write_nc(work: &Work<'_>) -> Result<Made, String> {
     let (mut gouges, mut nt, mut nb, mut nm, mut nc) = (0_usize, 0_usize, 0_usize, 0_usize, 0_usize);
     let mut sorted: Vec<Part<'_>> = machine.parts();
     sorted.sort_by(|a, b| a.path.cmp(b.path));
-    let multi = sorted.len() > 1;
     let marked: Vec<Part<'_>> = sorted.iter().filter(|p| cad_kind(&machine, p.path).as_deref() == Some("turned")).cloned().collect();
     let targets = if marked.is_empty() { sorted } else { marked };
     for part in targets {
@@ -190,10 +197,6 @@ fn write_nc(work: &Work<'_>) -> Result<Made, String> {
                     let s = i.saturating_add(1);
                     let o = match run_turn(&part, job) {
                         Ok(o) => o,
-                        Err(ref e @ CamError::CutIntoPart { ref operation, .. }) if multi && operation == "GROOVE" => {
-                            skipped.push(jskip(part.path, format!("s{s}: lathe groove gouge (double-flange/undercut): requires multi-setup or 4-axis ({e})")));
-                            continue;
-                        }
                         Err(e) if is_gouge(&e) => return Err(format!("gouge `{}` s{s}: {e}", part.path)),
                         Err(e) if is_skip(&e) => { skipped.push(jskip(part.path, format!("s{s}: {e}"))); continue; }
                         Err(e) => return Err(format!("turn `{}` s{s}: {e}", part.path)),

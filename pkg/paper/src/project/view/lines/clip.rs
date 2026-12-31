@@ -48,6 +48,7 @@ pub(crate) struct Clip {
     masks: Vec<Mask>,
     traces: Vec<Trace>,
     cut: Vec<usize>,
+    strict: bool,
 }
 
 impl Clip {
@@ -56,7 +57,12 @@ impl Clip {
             masks: Vec::new(),
             traces: Vec::new(),
             cut: Vec::new(),
+            strict: false,
         }
+    }
+
+    pub(crate) const fn strict_holes(&self) -> bool {
+        self.strict
     }
 
     pub(crate) fn knowing(self, traces: &[Trace], cut: &[(usize, Vec<Loop>)]) -> Self {
@@ -65,6 +71,16 @@ impl Clip {
             cut: cut.iter().map(|(index, _)| *index).collect(),
             ..self
         }
+    }
+
+    pub(crate) fn is_cut(&self, index: usize) -> bool {
+        self.cut.contains(&index)
+    }
+
+    pub(crate) fn in_cut_mask(&self, p: P2) -> bool {
+        self.masks
+            .iter()
+            .any(|m| !m.front && !m.solid && m.axis.is_none() && in_mask(m, p))
     }
 
     pub(crate) fn drawn_of(&self, index: usize, body: &Body) -> Option<Vec<Stroke>> {
@@ -162,6 +178,7 @@ impl Clip {
         }
         Self {
             masks,
+            strict: with_extrude,
             ..Self::empty()
         }
     }
