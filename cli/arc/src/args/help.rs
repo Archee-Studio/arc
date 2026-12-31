@@ -1,7 +1,7 @@
 #[must_use]
 pub fn help_short() -> &'static str {
     concat!(
-        "arc 0.1.0 - compiler and checker for physical systems\n\n",
+        concat!("arc ", env!("CARGO_PKG_VERSION"), " - compiler and checker for physical systems\n\n"),
         "Usage: arc [OPTIONS] <COMMAND> [ARGS]\n\n",
         "Commands:\n",
         "  new        create a package, library, or workspace (--lib, --workspace)\n",
