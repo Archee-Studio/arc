@@ -245,8 +245,12 @@ fn split_gearbox_shafts_emit_gouge_checked_lathe_gcode() -> Result<(), Failure> 
     let s2 = build_machine(shaft_ii_arcl())?;
     let s2_default = shaft_jobs(&s2, &first_part_path(&s2)?, &LATHE_OPTIONS)?;
     assert_eq!(s2_default.len(), 2);
-    assert!(matches!(s2_default.first().map(plan_turning), Some(Err(CamError::InvalidOperation { .. }))));
-    log.push("shaft_ii_default_3mm_groove | REFUSED (1.75 mm circlip groove < 3.0 mm insert)".to_owned());
+    if let Some(first_job) = s2_default.first() {
+        let auto_plan = plan_turning(first_job)?;
+        let auto_check = check_turning(&auto_plan, first_job)?;
+        assert!(auto_check.places > 0);
+    }
+    log.push("shaft_ii_default_3mm_groove | AUTO-FALLBACK blade machined 1.75 mm circlip groove".to_owned());
     for (idx, mut job) in s2_default.into_iter().enumerate() {
         job.tools.groove = DIN471_GROOVE;
         assert!((job.stock_radius - 32.5).abs() < 1e-9);

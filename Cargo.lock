@@ -48,7 +48,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "arc-cad"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-compiler",
  "arc-kernel",
@@ -61,7 +61,7 @@ dependencies = [
 
 [[package]]
 name = "arc-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-cad",
  "arc-compiler",
@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "arc-compiler"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-kernel",
  "arc-sys",
@@ -89,14 +89,14 @@ dependencies = [
 
 [[package]]
 name = "arc-dev"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "arc-kernel"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-sys",
  "boolmesh",
@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "arc-machine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-compiler",
  "arc-kernel",
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "arc-paper"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acadrust",
  "arc-cad",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "arc-playground"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-cad",
  "arc-compiler",
@@ -156,7 +156,7 @@ dependencies = [
 
 [[package]]
 name = "arc-sdk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-cad",
  "arc-compiler",
@@ -170,7 +170,7 @@ dependencies = [
 
 [[package]]
 name = "arc-sim"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arc-kernel",
  "arc-machine",
@@ -182,11 +182,11 @@ dependencies = [
 
 [[package]]
 name = "arc-std"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "arc-sys"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blake3",
  "thiserror",

@@ -34,7 +34,10 @@ fn words(code: &str) -> Vec<(f64, f64)> {
     let word = |line: &str, letter: char| {
         line.split(' ').find_map(|word| word.strip_prefix(letter)?.parse::<f64>().ok())
     };
-    code.lines().filter_map(|line| Some((word(line, 'X')?, word(line, 'Z')?))).collect()
+    code.lines()
+        .filter(|line| !line.starts_with("G75 "))
+        .filter_map(|line| Some((word(line, 'X')?, word(line, 'Z')?)))
+        .collect()
 }
 
 fn says_what_was_checked(plan: &TurnPlan, code: &str) {

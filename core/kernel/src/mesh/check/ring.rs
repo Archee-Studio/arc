@@ -113,16 +113,13 @@ fn opened(mesh: &TriMesh, axis: Vec3, ring: &Ring, by: f64) -> TriMesh {
 }
 
 pub(super) fn sprung(mesh: &TriMesh) -> Result<Option<(Vec3, [TriMesh; 2])>, MeshError> {
-    let mut candidates = Vec::new();
+    let mut candidates = face_directions(mesh, &[])?;
     if let Some(axis) = principal_cylinder_axis(mesh)? {
-        candidates.push(axis);
-    }
-    if let Some(axis) = face_directions(mesh, &[])?.into_iter().next() {
         candidates.push(axis);
     }
     for axis in candidates {
         if let Some(found) = ring(mesh, axis) {
-            let by = (found.low * GIVES).min((found.high - found.low) * 0.45);
+            let by = (found.low * GIVES).min((found.high - found.low) / 2.0);
             return Ok(Some((axis, [by, -by].map(|delta| opened(mesh, axis, &found, delta)))));
         }
     }

@@ -16,22 +16,22 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/Archee-Studio/arc"
 
 [workspace.dependencies]
-arc-sys = { path = "core/sys", version = "0.1.0" }
-arc-kernel = { path = "core/kernel", version = "0.1.0" }
-arc-compiler = { path = "compiler", version = "0.1.0" }
-arc-std = { path = "std", version = "0.1.0" }
-arc-machine = { path = "pkg/machine", version = "0.1.0" }
-arc-paper = { path = "pkg/paper", version = "0.1.0" }
-arc-cad = { path = "pkg/cad", version = "0.1.0" }
-arc-sim = { path = "pkg/sim", version = "0.1.0" }
-arc-playground = { path = "pkg/playground", version = "0.1.0" }
-arc-sdk = { path = "sdk/rust", version = "0.1.0" }
+arc-sys = { path = "core/sys", version = "0.2.0" }
+arc-kernel = { path = "core/kernel", version = "0.2.0" }
+arc-compiler = { path = "compiler", version = "0.2.0" }
+arc-std = { path = "std", version = "0.2.0" }
+arc-machine = { path = "pkg/machine", version = "0.2.0" }
+arc-paper = { path = "pkg/paper", version = "0.2.0" }
+arc-cad = { path = "pkg/cad", version = "0.2.0" }
+arc-sim = { path = "pkg/sim", version = "0.2.0" }
+arc-playground = { path = "pkg/playground", version = "0.2.0" }
+arc-sdk = { path = "sdk/rust", version = "0.2.0" }
 blake3 = "1.8.5"
 thiserror = "2"
 

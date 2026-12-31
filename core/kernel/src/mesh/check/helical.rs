@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 use crate::geom::Vec3;
 use crate::mesh::check::axes::principal_cylinder_axis;
 use crate::mesh::check::depth::CLASH_M;
-use crate::mesh::check::sweep::Mover;
+use crate::mesh::check::sweep::{Leg, Mover, body_blocked_by};
 use crate::mesh::error::MeshError;
 use crate::mesh::tri::mesh::TriMesh;
 
@@ -133,6 +133,15 @@ pub(super) fn try_unthread(
                         ok = false;
                         break 'steps;
                     }
+                }
+            }
+        }
+        if ok {
+            let end_shift = dir.scale(spec.pitch_m * max_theta / TAU);
+            for blocker in blockers {
+                if body_blocked_by(mover, blocker, Leg { from: end_shift, dir, long: reach })? {
+                    ok = false;
+                    break;
                 }
             }
         }

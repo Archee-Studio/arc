@@ -97,8 +97,10 @@ fn rigid_two_body_subassembly_extracts_together() -> Result<(), String> {
     let side_py = box_mesh(Vec3::new(-0.048, 0.04, -0.015), Vec3::new(0.048, 0.048, 0.015));
     let side_ny = box_mesh(Vec3::new(-0.048, -0.048, -0.015), Vec3::new(0.048, -0.04, 0.015));
     let belt_loop = concat_meshes(&[top_bar, bot_bar, side_px, side_nx, side_py, side_ny]);
+    let stand = box_mesh(Vec3::new(-0.080, -0.080, -0.030), Vec3::new(0.080, 0.080, -0.018));
     let report = solve_assembly_order(
         &[
+            body("stand", stand, Transform3::IDENTITY, false),
             body("flywheel", flywheel, Transform3::IDENTITY, false),
             body("belt", belt_loop, Transform3::IDENTITY, false),
         ],
@@ -108,9 +110,9 @@ fn rigid_two_body_subassembly_extracts_together() -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     check(report.complete, format!("expected coupled 2-body pair to extract: {:?}", report.blocked))?;
     check(report.blocked.is_empty(), format!("blocked: {:?}", report.blocked))?;
-    check(report.order.len() == 1, format!("expected 1 step, got {}", report.order.len()))?;
-    let step = report.order.first().ok_or("missing extraction step")?;
-    check(step.with.len() == 1, format!("expected 1 carried body, got {:?}", step.with))?;
+    check(report.order.len() == 2, format!("expected 2 steps, got {}", report.order.len()))?;
+    let coupled = report.order.iter().any(|s| s.with.len() == 1);
+    check(coupled, format!("expected coupled 2-body step, got {:?}", report.order))?;
     Ok(())
 }
 

@@ -310,7 +310,7 @@ impl<'a> Yard<'a> {
                         .and_then(|&idx| self.bodies.get(idx))
                         .is_some_and(|b| b.bends)
                 });
-                if is_full && !(allow_full && (m == 2 || has_flex)) {
+                if is_full && !(allow_full && (has_flex || (m == 2 && self.bodies.len() > 2))) {
                     continue;
                 }
                 if best.as_ref().is_some_and(|(_, prev)| comp.len() >= prev.len()) {
@@ -372,15 +372,6 @@ impl<'a> Yard<'a> {
                 continue;
             }
             for own in among.clone() {
-                if let Some(way) = self.free_helical(own, &among)? {
-                    among.retain(|other| *other != own);
-                    self.step(own, Vec::new(), way);
-                }
-            }
-            if among.len() < before {
-                continue;
-            }
-            for own in among.clone() {
                 if let Some(way) = self.free_flexible(own, &among)? {
                     among.retain(|other| *other != own);
                     self.step(own, Vec::new(), way);
@@ -397,6 +388,15 @@ impl<'a> Yard<'a> {
                     if let Some(step) = self.order.last_mut() {
                         step.first = turn.legs;
                     }
+                }
+            }
+            if among.len() < before {
+                continue;
+            }
+            for own in among.clone() {
+                if let Some(way) = self.free_helical(own, &among)? {
+                    among.retain(|other| *other != own);
+                    self.step(own, Vec::new(), way);
                 }
             }
             if among.len() < before {

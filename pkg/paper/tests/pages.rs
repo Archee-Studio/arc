@@ -152,7 +152,7 @@ fn a_wrong_view_says_what_to_write() {
     for (rest, words) in [
         ("views: [View(from: \"front\")]", "write `View { … }`"),
         ("frame: true", "`Paper` has no `frame`"),
-        ("views: [View { from: \"back\" }]", "no side `back`"),
+        ("views: [View { from: \"upside\" }]", "no side `upside`"),
         (
             "views: [View { from: \"bottom\", cut: \"axis\" }]",
             "cut from front, top, left or right",
