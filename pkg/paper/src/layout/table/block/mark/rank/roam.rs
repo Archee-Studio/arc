@@ -1,19 +1,25 @@
 use crate::ink::flat::P2;
+#[cfg(test)]
 use crate::layout::check::clash::Plate;
+#[cfg(test)]
 use crate::layout::check::clash::map::seg_hits_box;
-use crate::layout::table::block::mark::rank::{EDGE, Ground, Rest, Row, along, put, tally};
-use crate::project::part::ring::{Side, Spot, Wish, crossed};
+use crate::layout::table::block::mark::rank::grid::RankGrid;
+use crate::layout::table::block::mark::rank::{EDGE, Ground, Rest, Row, along, put};
+use crate::project::part::ring::{Side, Spot, Wish};
 
 const FAR: f64 = 45.0;
 const GAIN: f64 = 20.0;
 const TRIES: usize = 4;
+#[cfg(test)]
 const TEXT_PAD: f64 = 1.2;
+#[cfg(test)]
 const TIP_PAD: f64 = 2.0;
-const TIP_NEAR: f64 = 250.0;
+pub(super) const TIP_NEAR: f64 = 250.0;
 const FLAT_SLOPE: f64 = 0.25;
 const FLAT_LEN: f64 = 10.0;
 const FLAT_COST: f64 = 650.0;
 
+#[cfg(test)]
 pub(super) fn text_cost(texts: &[Plate], lead: (P2, P2), cover: f64) -> f64 {
     let mut sum = 0.0;
     for plate in texts {
@@ -59,6 +65,7 @@ fn around(ground: &Ground<'_>, rows: &[Row], placed: &[Vec<P2>], index: usize) -
 
 pub(super) fn settle(
     ground: &Ground<'_>,
+    grid: &RankGrid,
     (rows, placed): (&mut Vec<Row>, &mut Vec<Vec<P2>>),
     index: usize,
     wishes: &[Wish],
@@ -67,7 +74,7 @@ pub(super) fn settle(
     let found = rows
         .get(index)
         .filter(|row| !row.spots.is_empty())
-        .and_then(|row| ground.lined(row, &rest, wishes));
+        .and_then(|row| ground.lined(row, &rest, wishes, grid));
     if let Some((own, places)) = found
         && let (Some(row), Some(slot)) = (rows.get_mut(index), placed.get_mut(index))
     {
@@ -78,22 +85,23 @@ pub(super) fn settle(
     false
 }
 
-fn grade(ground: &Ground<'_>, rows: &[Row], placed: &[Vec<P2>]) -> f64 {
+fn grade(ground: &Ground<'_>, grid: &RankGrid, rows: &[Row], placed: &[Vec<P2>]) -> f64 {
     let each = rows.iter().zip(placed).enumerate();
     each.map(|(index, (row, places))| {
         let rest = around(ground, rows, placed, index);
         let leads = row.spots.iter().zip(places);
         let struck = leads.map(|(spot, at)| {
             let lead = ground.lead(spot, *at);
-            EDGE * tally(ground.outlines.iter().filter(|own| crossed(lead, **own)))
+            EDGE * grid.outlines_crossed(ground.outlines, lead)
         });
-        ground.cost(row, places, &rest) + struck.sum::<f64>()
+        ground.cost(row, places, &rest, grid) + struck.sum::<f64>()
     })
     .sum()
 }
 
 pub(super) fn roam(
     ground: &Ground<'_>,
+    grid: &RankGrid,
     (rows, placed): (&mut Vec<Row>, &mut Vec<Vec<P2>>),
     wishes: &[Wish],
 ) -> bool {
@@ -108,7 +116,7 @@ pub(super) fn roam(
         }
     }
     far.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let now = grade(ground, rows, placed);
+    let now = grade(ground, grid, rows, placed);
     for (_, from, slot) in far.into_iter().take(TRIES) {
         let mut best: Option<(f64, Vec<Row>, Vec<Vec<P2>>)> = None;
         for to in (0..rows.len()).filter(|to| *to != from) {
@@ -130,11 +138,11 @@ pub(super) fn roam(
                 places.insert(place, spot.center);
             }
             row.spots.insert(place, spot);
-            if !settle(ground, (&mut next, &mut at), to, wishes) {
+            if !settle(ground, grid, (&mut next, &mut at), to, wishes) {
                 continue;
             }
-            settle(ground, (&mut next, &mut at), from, wishes);
-            let cost = grade(ground, &next, &at);
+            settle(ground, grid, (&mut next, &mut at), from, wishes);
+            let cost = grade(ground, grid, &next, &at);
             let gate = if next.get(to).is_some_and(|row| row.side == Side::Top) {
                 GAIN
             } else {

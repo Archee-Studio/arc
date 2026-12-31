@@ -24,6 +24,15 @@ pub(crate) struct Pen<'p> {
     pub(crate) asm: bool,
     pub(crate) rings: &'p RingMemo,
     pub(crate) fills: Option<&'p level::FillSet<'p>>,
+    pub(crate) scale_suffix: bool,
+}
+
+fn is_section_title(title: &str) -> bool {
+    let Some((left, right)) = title.split_once('-') else {
+        return false;
+    };
+    let mut chars = left.chars();
+    chars.next().is_some_and(|c| c.is_ascii_uppercase()) && chars.next().is_none() && left == right
 }
 
 const TINY_HOLE: f64 = 2.0;
@@ -174,7 +183,13 @@ pub(crate) fn drawn(
     };
     crate::layout::marks::nest_view_dims(&mut items, area);
     if let Some(title) = &view.title {
-        let text = pen.tongue.say(title);
+        let base = pen.tongue.say(title);
+        let text = if pen.scale_suffix && is_section_title(title) {
+            let spaced = block::ratio(view.scale.unwrap_or(pen.sheet)).replace(':', " : ");
+            format!("{base} ( {spaced} )")
+        } else {
+            base
+        };
         let at = block::heading(&items, area, &text, 5.0);
         items.push(Item::Words(Words {
             at,

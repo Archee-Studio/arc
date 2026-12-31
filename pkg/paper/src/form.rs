@@ -98,6 +98,7 @@ struct Views {
 fn direct(node: &Node, from: &str, cut: Option<&str>) -> Result<&'static str, PaperError> {
     Ok(match (from, cut) {
         ("front", None) => "front",
+        ("back", None) => "back",
         ("top", None) => "top",
         ("left", None) => "left",
         ("right", None) => "right",
@@ -105,19 +106,23 @@ fn direct(node: &Node, from: &str, cut: Option<&str>) -> Result<&'static str, Pa
         ("iso", None) => "iso",
         ("front", Some("axis")) => "section",
         ("top", Some("axis")) => "section_top",
+        ("left", Some("axis")) => "section_left",
+        ("right", Some("axis")) => "section_right",
         ("front", Some("half")) => "half",
         (_, None) => {
             return Err(wrong(
                 node,
                 &format!(
-                    "a view has no side `{from}`; use front, top, left, right, bottom, iso or a face such as \"cover.top\""
+                    "a view has no side `{from}`; use front, back, top, left, right, bottom, iso or a face such as \"cover.top\""
                 ),
             ));
         }
         (_, Some("axis" | "half")) => {
             return Err(wrong(
                 node,
-                &format!("a view from `{from}` cannot be cut yet; cut from front or top"),
+                &format!(
+                    "a view from `{from}` cannot be cut yet; cut from front, top, left or right"
+                ),
             ));
         }
         (_, Some(other)) => {
@@ -215,6 +220,18 @@ impl Views {
         let cut = filled(value, "cut");
         let outlined = filled(value, "outline").is_some();
         if of.is_some() {
+            let axis_only = single(cut) == Some("axis")
+                && !outlined
+                && value.field("at").is_none()
+                && value.field("whole").is_none();
+            if axis_only {
+                let mut detail = copied(value, &[("of", "of"), ("r", "r"), ("scale", "scale")]);
+                detail.push(word("view", from.unwrap_or("front")));
+                detail.push(word("boundary", "none"));
+                detail.push(word("cut", "axis"));
+                self.parts.push(Value::Record(detail));
+                return Ok(());
+            }
             if cut.is_some() || outlined {
                 self.window(value, from.unwrap_or("front"));
                 return Ok(());
@@ -277,7 +294,7 @@ fn marks(given: &Value, fields: &mut Fields) -> Vec<Told> {
         (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let outside: Vec<Value> = items(fields.iter().find(|(n, _)| n == "views").map(|(_, v)| v))
         .into_iter()
-        .filter(|name| matches!(name.text(), Some("front" | "left" | "right")))
+        .filter(|name| matches!(name.text(), Some("front" | "back" | "left" | "right")))
         .collect();
     for mark in flat(Some(given)) {
         let has = |name: &str| filled(&mark, name).is_some();

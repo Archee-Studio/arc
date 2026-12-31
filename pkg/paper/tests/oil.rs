@@ -31,7 +31,7 @@ fn sheet(edit: impl Fn(String) -> String) -> Result<String, String> {
         .map_err(|err| err.to_string())
 }
 
-fn dashes(svg: &str) -> Vec<Line> {
+fn thin_lines(svg: &str) -> Vec<Line> {
     let outline = lines(svg, "o\"");
     let base = outline
         .iter()
@@ -43,9 +43,36 @@ fn dashes(svg: &str) -> Vec<Line> {
     let left = ax.min(*bx);
     lines(svg, "t\"")
         .into_iter()
-        .filter(|[ax, ay, bx, by]| (ay - by).abs() < 1e-6 && (ax - bx).abs() < 4.2)
+        .filter(|[_, ay, _, by]| (ay - by).abs() < 1e-6)
         .map(|[ax, ay, bx, _]| [ax.min(bx) - left, floor - ay, ax.max(bx) - left, floor - ay])
         .filter(|[from, y, to, _]| *y > 0.0 && *y < 120.0 && *to > -50.0 && *from < 200.0)
+        .collect()
+}
+
+fn level_dashes(svg: &str) -> Vec<Line> {
+    thin_lines(svg)
+        .into_iter()
+        .filter(|[from, _, to, _]| to - from >= 5.0)
+        .collect()
+}
+
+fn is_level_stub(line: &Line, longs: &[Line]) -> bool {
+    longs.iter().any(|long| {
+        (long[1] - line[1]).abs() < 1e-6
+            && ((line[0] - (long[2] + 1.2)).abs() < 1e-3
+                || (long[0] - (line[2] + 1.2)).abs() < 1e-3)
+    })
+}
+
+fn dashes(svg: &str) -> Vec<Line> {
+    let all = thin_lines(svg);
+    let longs: Vec<Line> = all
+        .iter()
+        .copied()
+        .filter(|[from, _, to, _]| to - from >= 5.0)
+        .collect();
+    all.into_iter()
+        .filter(|line| line[2] - line[0] < 4.2 && !is_level_stub(line, &longs))
         .collect()
 }
 
@@ -64,12 +91,20 @@ fn check(ok: bool, msg: impl FnOnce() -> String) -> Result<(), String> {
 
 #[test]
 fn water_fills_the_empty_space_up_to_wall_floor_and_stick() -> Result<(), String> {
-    let found = dashes(&sheet(|text| text)?);
+    let svg = sheet(|text| text)?;
+    let found = dashes(&svg);
+    let longs = level_dashes(&svg);
     let mut rows: Vec<f64> = found.iter().map(|line| line[1]).collect();
     rows.sort_by(f64::total_cmp);
     rows.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
     check(rows.len() > 12, || format!("{rows:?}"))?;
     check(rows.iter().all(|y| *y < 70.0 - 1.2 && (y - 58.0).abs() > 1.2), || format!("{rows:?}"))?;
+    for level in [58.0, 70.0] {
+        check(
+            longs.iter().any(|line| (line[1] - level).abs() < 1e-6),
+            || format!("missing long level dash at {level}: {longs:?}"),
+        )?;
+    }
     check(rows.windows(2).all(|pair| matches!(pair, [a, b] if b - a < 8.1)), || format!("{rows:?}"))?;
     for [from, y, to, _] in &found {
         let floor = 16.0 + (to - 10.0) * 8.0 / 180.0;

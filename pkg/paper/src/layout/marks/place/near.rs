@@ -146,7 +146,12 @@ pub(crate) fn outward(
         Some(Axis::Horizontal) => (p.y - area.low.y).min(area.high.y - p.y),
         _ => (p.x - area.low.x).min(area.high.x - p.x),
     };
-    if !centres.0 && !centres.1 && edge(ends.0) > 1.0 {
+    let end_edge = |p: P2| match axis(ends) {
+        Some(Axis::Vertical) => (p.y - area.low.y).min(area.high.y - p.y),
+        _ => f64::INFINITY,
+    };
+    let reaches_end = end_edge(ends.0) <= 1.0 || end_edge(ends.1) <= 1.0;
+    if !centres.0 && !centres.1 && edge(ends.0) > 1.0 && !reaches_end {
         return None;
     }
     match axis(ends)? {
@@ -374,5 +379,167 @@ pub(crate) fn append_item_obstacles(item: &crate::ink::paper::Item, out: &mut Ve
             walk_words(&dim.words(), out);
         }
         _ => {}
+    }
+}
+
+fn outer_side(dim: &Dim, area: Box2) -> Option<(usize, f64, f64)> {
+    let upright = dim.turn.cos().abs() < 1e-6;
+    if dim.bare || dim.spot.is_some() || (!upright && dim.turn.sin().abs() > 1e-6) {
+        return None;
+    }
+    if upright {
+        if dim.line.x < area.low.x {
+            Some((2, area.low.x, area.low.x - dim.line.x))
+        } else {
+            (dim.line.x > area.high.x).then_some((3, area.high.x, dim.line.x - area.high.x))
+        }
+    } else if dim.line.y < area.low.y {
+        Some((0, area.low.y, area.low.y - dim.line.y))
+    } else {
+        (dim.line.y > area.high.y).then_some((1, area.high.y, dim.line.y - area.high.y))
+    }
+}
+
+pub(crate) fn align_chains(
+    items: &mut [crate::ink::paper::Item],
+    others: &[crate::ink::paper::Item],
+    area: Box2,
+) {
+    use crate::ink::paper::Item;
+    use crate::layout::check::clash::{Page, Plate};
+    const SAME: f64 = 0.05;
+    let joined = |a: (f64, f64), b: (f64, f64)| (a.0 - b.1).abs() < SAME || (b.0 - a.1).abs() < SAME;
+    let over = |a: (f64, f64), b: (f64, f64)| a.0 < b.1 - SAME && b.0 < a.1 - SAME;
+    let mut page = Page::default();
+    others.iter().for_each(|item| page.add(item));
+    page.guard_sections(others);
+    for wanted in 0..4 {
+        let upright = wanted >= 2;
+        let out: f64 = if wanted % 2 == 0 { -1.0 } else { 1.0 };
+        let mut bars: Vec<(usize, f64, f64, (f64, f64))> = items
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, item)| {
+                let Item::Dim(dim) = item else { return None };
+                let (side, edge, dist) = outer_side(dim, area)?;
+                if side != wanted {
+                    return None;
+                }
+                let way = P2::new(dim.turn.cos(), dim.turn.sin());
+                let (p, q) = dim.ends();
+                let (s, t) = (p.dot(way), q.dot(way));
+                Some((idx, edge, dist, (s.min(t), s.max(t))))
+            })
+            .collect();
+        for _ in 0..bars.len() {
+            let mut moved_any = false;
+            for i in 0..bars.len() {
+                let Some(&(idx, edge, dist, span)) = bars.get(i) else {
+                    continue;
+                };
+                let target = bars
+                    .iter()
+                    .filter(|&&(other_idx, _, other_dist, other_span)| {
+                        other_idx != idx && other_dist > dist + 0.5 && joined(span, other_span)
+                    })
+                    .map(|&(_, _, other_dist, _)| other_dist)
+                    .min_by(f64::total_cmp);
+                let Some(target) = target else {
+                    continue;
+                };
+                let blocked = bars.iter().enumerate().any(|(j, &(_, _, other_dist, other_span))| {
+                    j != i
+                        && over(span, other_span)
+                        && other_dist > dist + 0.5
+                        && other_dist <= target + 0.5
+                });
+                if blocked {
+                    continue;
+                }
+                let Some(Item::Dim(dim)) = items.get(idx).cloned() else {
+                    continue;
+                };
+                let level = out.mul_add(target, edge);
+                let line = if upright {
+                    P2::new(level, dim.line.y)
+                } else {
+                    P2::new(dim.line.x, level)
+                };
+                let cand = Dim {
+                    line,
+                    ..dim.clone()
+                };
+                let before = page.cost(&Plate::new(&dim.words()));
+                let after = page.cost(&Plate::new(&cand.words()));
+                if after > before + 1e-3 {
+                    continue;
+                }
+                if let Some(slot) = items.get_mut(idx) {
+                    *slot = Item::Dim(cand);
+                }
+                if let Some(entry) = bars.get_mut(i) {
+                    entry.2 = target;
+                }
+                moved_any = true;
+            }
+            if !moved_any {
+                break;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ink::paper::Item;
+    use crate::layout::rules::steer::Side as SteerSide;
+
+    #[test]
+    fn outward_steers_vertical_span_touching_top_boundary() {
+        let area = Box2 {
+            low: P2::new(0.0, 0.0),
+            high: P2::new(200.0, 363.0),
+        };
+        let top_stub = (P2::new(100.0, 335.0), P2::new(100.0, 363.0));
+        let interior = (P2::new(100.0, 120.0), P2::new(100.0, 200.0));
+        assert_eq!(outward(top_stub, area, (false, false)), Some(SteerSide::Right));
+        assert_eq!(outward(interior, area, (false, false)), None);
+    }
+
+    #[test]
+    fn align_chains_lifts_top_stub_onto_outer_height_line() {
+        let area = Box2 {
+            low: P2::new(0.0, 0.0),
+            high: P2::new(200.0, 363.0),
+        };
+        let dim = |a: P2, b: P2, x: f64, label: &str| {
+            Item::Dim(Dim {
+                a,
+                b,
+                line: P2::new(x, a.y),
+                turn: FRAC_PI_2,
+                label: label.to_owned(),
+                value: (b.y - a.y).abs(),
+                bare: false,
+                slide: 0.0,
+                spot: None,
+                layer: None,
+            })
+        };
+        let mut items = vec![
+            dim(P2::new(100.0, 335.0), P2::new(100.0, 363.0), 207.0, "56"),
+            dim(P2::new(180.0, 150.0), P2::new(180.0, 275.0), 207.0, "250"),
+            dim(P2::new(180.0, 0.0), P2::new(180.0, 335.0), 214.0, "670"),
+        ];
+        align_chains(&mut items, &[], area);
+        let xs: Vec<f64> = items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Dim(d) => Some(d.line.x),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(xs, vec![214.0, 207.0, 214.0]);
     }
 }

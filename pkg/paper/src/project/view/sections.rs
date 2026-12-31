@@ -10,10 +10,9 @@ use crate::layout::order::Order;
 use crate::layout::table::block::ratio;
 use crate::layout::sheet::{Note, View, letter, settled};
 use arc_machine::{Node, Value};
-use crate::project::hatch::{self, Tone};
+use crate::project::hatch::Tone;
 use crate::project::view::camera::Camera;
 use crate::project::view::detail::{found, lost, spot};
-use crate::project::view::keep::kept;
 use crate::project::view::level;
 use crate::project::view::lines::{self, Center, Held};
 use crate::project::view::look::{Bench, Shot};
@@ -21,7 +20,7 @@ use crate::project::view::open::{Made, Spot};
 use crate::project::view::share::share_lpt;
 use crate::project::view::sections::extent::solid;
 use self::near::{Near, clip_centers, clip_strokes};
-use crate::project::view::sight::{Plane, Scene, castings, see};
+use crate::project::view::sight::Plane;
 
 const MORE: f64 = 1.5;
 const AXIS_TOL: f64 = 1e-3;
@@ -327,42 +326,16 @@ fn view(
 fn laid(job: &Job, name: &str, ctx: &Context<'_>, used: &mut [bool]) -> Made {
     let (plane, camera) = (job.plane, job.camera);
     let shot = Shot { camera, ..ctx.shot };
-    let Shot {
-        root,
-        bodies,
-        plain,
-        ..
-    } = shot;
-    let ribs = hatch::ribs(root, bodies, Some(plane));
-    let cast = castings(root, bodies);
-    let thin = |keep: &[bool]| {
-        Made::new(see(&Scene {
-            bodies,
-            whole: &kept(bodies, keep, Some(plane)),
-            ahead: &[],
-            camera,
-            plane: Some(plane),
-            hidden: false,
-            bores: false,
-            only_cut: true,
-            plain,
-            rooms: &[],
-            ribs: &ribs,
-            cast: &cast,
-            mend: true,
-        }))
-    };
-    let deep = |keep: &[bool]| Shot { keep, ..shot }.take(Some(plane));
-    let take: &dyn Fn(&[bool]) -> Made = if job.round { &deep } else { &thin };
+    let take = |keep: &[bool]| Shot { keep, ..shot }.take(Some(plane));
     let bench = Bench {
         name,
-        bodies,
+        bodies: shot.bodies,
         keep: shot.keep,
         spots: ctx.spots,
         camera,
         plane,
     };
-    bench.lay(take(shot.keep), used, ctx.scale, take, &|unmask, prefer| {
+    bench.lay(take(shot.keep), used, ctx.scale, &take, &|unmask, prefer| {
         shot.take_exterior(unmask, prefer)
     })
 }
@@ -397,11 +370,7 @@ fn section(job: &Job, ctx: &Context<'_>, pad: f64) -> Built {
     } else {
         lines::Clip::build(&bodies, &keep, &made.cut, (Some(plane), &[]), &camera)
     };
-    let held = if job.round {
-        Held::Behind(plane)
-    } else {
-        Held::Through(plane)
-    };
+    let held = Held::Behind(plane);
     let seen = (&camera, strokes.as_slice());
     let centers = lines::centers_clipped(shot.root, &bodies, seen, held, &clip);
     let mut centers = match limit {

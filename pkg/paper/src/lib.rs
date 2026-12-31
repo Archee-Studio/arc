@@ -37,7 +37,7 @@ pub(crate) use crate::codec::print::TALL;
 use crate::layout::check::verdict::verdict;
 use crate::layout::zoom::ZoomRegion;
 pub(crate) use crate::layout::rules::standard::place;
-pub(crate) use crate::layout::sheet::{compose, tallied};
+pub(crate) use crate::layout::sheet::compose;
 
 const LIBRARY: [&str; 2] = ["std.paper.", "std.mcad.shape."];
 
@@ -168,10 +168,33 @@ impl Model {
     }
 
     #[must_use]
-    pub fn draw(mut self) -> Drawing {
-        project::mass::fill(&mut self.design, &self.bodies);
-        let (sheet, notes) = compose(&self.design, &self.bodies, &Vec::new);
-        let clash = project::parts::run_into(&self.design, &self.bodies);
+    pub fn draw(self) -> Drawing {
+        let wants_mass = place(&self.design, "mass");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ((sheet, notes), clash) = std::thread::scope(|scope| {
+            let bg = scope.spawn(|| {
+                let skins = project::mass::skins_of(&self.bodies).ok();
+                if wants_mass {
+                    let mass = skins
+                        .as_deref()
+                        .and_then(|s| project::mass::total(&self.design, &self.bodies, s));
+                    let _sent = tx.send(mass);
+                }
+                project::parts::run_into_with_skins(
+                    &self.design,
+                    &self.bodies,
+                    skins.as_deref(),
+                )
+            });
+            let cached_mass = std::cell::OnceCell::new();
+            let fetch = || *cached_mass.get_or_init(|| rx.recv().ok().flatten());
+            let fetch_ref: Option<&dyn Fn() -> Option<f64>> = wants_mass.then_some(&fetch);
+            let drawn = compose(&self.design, &self.bodies, &Vec::new, fetch_ref);
+            let clash = bg
+                .join()
+                .unwrap_or_else(|_| project::parts::run_into(&self.design, &self.bodies));
+            (drawn, clash)
+        });
         let shared = self
             .design
             .overlaps

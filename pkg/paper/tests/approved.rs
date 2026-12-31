@@ -8,13 +8,13 @@ const APPROVED: [(&str, &str, &str, usize); 2] = [
     (
         "assembly",
         "golden",
-        "e626c8efc8a2f568dbbdc560bf1773c8c52bb02d13ced3e28f136bbbf0c4d81f",
+        "3c906fcc46fba9e860344499d88d90cc2721f6989b6f6d6df642e8d904a64365",
         300_000,
     ),
     (
         "gear",
         "golden_gear",
-        "74625d7690a25da1de69ebfc89c7d7a08ce74a6ddcf1d6756cbfc2ed1fac8a1b",
+        "e1ef0d34f0be1523d0aa5d61027076ec020bac258c3377b328f94a4e25fcdbbc",
         25_000,
     ),
 ];

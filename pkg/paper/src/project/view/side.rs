@@ -133,6 +133,21 @@ fn even(text: &str, height: f64, width: f64) -> Vec<String> {
     tries.next().unwrap_or(usual)
 }
 
+fn leading_number(text: &str) -> Option<&str> {
+    let trimmed = text.trim_start();
+    let digits = trimmed.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return None;
+    }
+    let rest = trimmed.get(digits..).unwrap_or("");
+    let mark = rest.strip_prefix('.').or_else(|| rest.strip_prefix(')'))?;
+    let space = mark.len() - mark.trim_start().len();
+    if space == 0 {
+        return None;
+    }
+    trimmed.get(..digits + 1 + space)
+}
+
 fn notes(value: &Value, room: f64, head: Option<String>, wrong: &mut Vec<String>) -> Text {
     let lines = value.field("lines").unwrap_or(value);
     let texts: Vec<&str> = match lines {
@@ -149,12 +164,13 @@ fn notes(value: &Value, room: f64, head: Option<String>, wrong: &mut Vec<String>
     let under = head.is_some();
     let many = texts.len() > 1;
     let lines = texts.iter().enumerate().flat_map(|(index, text)| {
-        let lead = if many {
+        let existing = leading_number(text);
+        let lead = if many && existing.is_none() {
             format!("{}. ", index + 1)
         } else {
             String::new()
         };
-        let set = wide(&lead, height);
+        let set = wide(existing.unwrap_or(&lead), height);
         let rows = even(text, height, width - set).into_iter().enumerate();
         rows.map(move |(row, line)| {
             if row == 0 {
@@ -409,8 +425,9 @@ impl Front<'_> {
             "name" => Some(tongue.say(&block::label(self.root))),
             _ => self.root.fact(name).map(|value| figure.value(value)),
         };
-        let title = title::title(self.root, (size, scale), tongue, &known, wrong);
+        let title = title::title(self.root, (size, scale), tongue, self.many, &known, wrong);
         let told_units = matches!(title, Some(Title::Plain(_)));
+        let drew_symbol = matches!(&title, Some(Title::Plain(plain)) if plain.draws_symbol());
         match title {
             Some(Title::Table(laid)) => {
                 stack.grow(Span::Inner, laid.size(), |at, items| laid.block(at, items));
@@ -435,7 +452,7 @@ impl Front<'_> {
             stack.beside(laid.size(), |at, items| laid.draw(at, items));
         }
         let given = self.hint("projection").and_then(Value::text);
-        if given.is_some() || self.many {
+        if !drew_symbol && (given.is_some() || self.many) {
             let spots = if given == Some("third") {
                 (13.0, 5.0)
             } else {
@@ -452,7 +469,9 @@ impl Front<'_> {
             Beside::Along(_) => 0.0,
             Beside::Left | Beside::AboveBom => title_size.0,
         };
-        if let Some((spot, laid)) = iso::tolerance_table(self.root, (tongue, flush), wrong) {
+        if let Some((spot, explicit, laid)) = iso::tolerance_table(self.root, (tongue, flush), wrong)
+            && (explicit || !stack.put_bottom_beside(laid.size(), |at, items| laid.draw(at, items)))
+        {
             stack.put(spot, laid.size(), |at, items| laid.draw(at, items));
         }
         if let Some(value) = self.hint("general") {

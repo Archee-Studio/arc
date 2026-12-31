@@ -13,10 +13,14 @@ pub(crate) use crate::ink::flat::{Ink, P2, Path2};
 use crate::layout::sheet::View;
 use crate::layout::sheet::settled;
 use crate::layout::marks::{Size, few, reach};
+use crate::project::hatch::{self, Tone};
+use crate::project::part::axle;
 use crate::project::view::camera::Camera;
+use crate::project::view::keep::kept;
 use crate::project::view::lines;
 use crate::project::view::lines::{Center, Held};
-use crate::project::view::sight::{Scene, castings, see};
+use crate::project::view::open::matches_prefix;
+use crate::project::view::sight::{Plane, Scene, castings, see};
 
 struct Wanted {
     at: V3,
@@ -223,63 +227,159 @@ pub(crate) fn partial(root: &Node, bodies: &[Body], views: &mut Vec<View>) -> Ve
                 continue;
             }
         };
+        let is_cut = value.field("cut").and_then(Value::text) == Some("axis");
+        let explicit_r = value
+            .field("r")
+            .and_then(Value::number)
+            .is_some_and(|q| q.base.is_finite() && q.base > 0.0);
         let edge = boundary(value).unwrap_or_else(|message| {
             wrong.push(message);
             Boundary::Wave
         });
         let center = camera.flat(wanted.at);
         let inside = |p: P2| in_edge(p, center, wanted.r, edge);
-        let whole = vec![false; bodies.len()];
+        let sub_path = value.field("of").and_then(Value::text).unwrap_or("");
+        let bare: Vec<&str> = sub_path
+            .split('.')
+            .filter_map(|step| step.split('#').next())
+            .filter(|step| !step.is_empty())
+            .collect();
+        let full_prefix = if bare.is_empty() {
+            String::new()
+        } else {
+            format!("{}.{}", root.path, bare.join("."))
+        };
+        let filtered: Vec<Body> = if is_cut && !full_prefix.is_empty() {
+            bodies
+                .iter()
+                .filter(|body| matches_prefix(&body.path, &full_prefix))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let use_sub = is_cut && !filtered.is_empty();
+        let active_bodies = if use_sub {
+            filtered.as_slice()
+        } else {
+            bodies
+        };
+        let plane = is_cut.then(|| {
+            let sub_axles = axle::axles(active_bodies);
+            let (best, count) = axle::best(&sub_axles, camera.toward);
+            let at = if count > 0 {
+                best.at
+            } else {
+                active_bodies
+                    .iter()
+                    .filter_map(Body::bounds)
+                    .reduce(|a, b| a.joined(&b))
+                    .map_or(wanted.at, |b| b.middle())
+            };
+            Plane {
+                at,
+                toward: camera.toward,
+            }
+        });
+        let base_keep = if use_sub {
+            active_bodies
+                .iter()
+                .map(|body| crate::project::view::look::whole_flag(root, body).unwrap_or(false))
+                .collect::<Vec<_>>()
+        } else {
+            vec![false; active_bodies.len()]
+        };
+        let whole = kept(active_bodies, &base_keep, plane);
+        let ribs = if is_cut {
+            hatch::ribs(root, active_bodies, plane)
+        } else {
+            Vec::new()
+        };
         let seen = see(&Scene {
-            bodies,
+            bodies: active_bodies,
             whole: &whole,
             ahead: &[],
             camera,
-            plane: None,
+            plane,
             hidden: false,
             bores: false,
             only_cut: false,
             plain: &[],
             rooms: &[],
-            ribs: &[],
-            cast: &castings(root, bodies),
+            ribs: &ribs,
+            cast: &castings(root, active_bodies),
             mend: true,
         });
         let raw = settled(&seen.strokes);
-        let strokes = clip_partial(&raw, center, wanted.r, edge);
+        let do_clip = !use_sub || explicit_r;
+        let strokes = if do_clip {
+            clip_partial(&raw, center, wanted.r, edge)
+        } else {
+            raw
+        };
+        let cut = if is_cut {
+            let raw_cut = seen
+                .cut
+                .iter()
+                .map(|(body, faces)| (*body, crate::project::view::section::loops(faces)))
+                .collect();
+            let mut toned = Tone::all(raw_cut);
+            if do_clip {
+                toned = toned
+                    .into_iter()
+                    .map(|(tone, loops)| {
+                        let parts = loops
+                            .into_iter()
+                            .map(|ring| face(&ring, &round(center, wanted.r)));
+                        (tone, parts.filter(|ring| ring.len() > 2).collect())
+                    })
+                    .collect();
+            }
+            toned
+        } else {
+            Vec::new()
+        };
+        let held = plane.map_or(Held::All, Held::Behind);
         let centers: Vec<Center> =
-            lines::centers(root, bodies, (&camera, strokes.as_slice()), Held::All)
+            lines::centers(root, active_bodies, (&camera, strokes.as_slice()), held)
                 .into_iter()
-                .filter_map(|c| match c {
-                    Center::Thin(a, b) => {
-                        let parts = clipped(&Path2::Line(a, b), &inside);
-                        parts.into_iter().next().and_then(|path| match path {
-                            Path2::Line(u, v) => Some(Center::Thin(u, v)),
-                            Path2::Poly(pts) => match pts.as_slice() {
-                                [u, v] => Some(Center::Thin(*u, *v)),
-                                _ => None,
-                            },
-                            Path2::Arc { .. } | Path2::Ellipse { .. } | Path2::Bend(_) => None,
-                        })
+                .filter_map(|c| {
+                    if !do_clip {
+                        return Some(c);
                     }
-                    Center::Path(p) => {
-                        let parts = clipped(&p, &inside);
-                        parts.into_iter().next().map(Center::Path)
+                    match c {
+                        Center::Thin(a, b) => {
+                            let parts = clipped(&Path2::Line(a, b), &inside);
+                            parts.into_iter().next().and_then(|path| match path {
+                                Path2::Line(u, v) => Some(Center::Thin(u, v)),
+                                Path2::Poly(pts) => match pts.as_slice() {
+                                    [u, v] => Some(Center::Thin(*u, *v)),
+                                    _ => None,
+                                },
+                                Path2::Arc { .. } | Path2::Ellipse { .. } | Path2::Bend(_) => None,
+                            })
+                        }
+                        Center::Path(p) => {
+                            let parts = clipped(&p, &inside);
+                            parts.into_iter().next().map(Center::Path)
+                        }
+                        Center::Hidden(p) => {
+                            let parts = clipped(&p, &inside);
+                            parts.into_iter().next().map(Center::Hidden)
+                        }
+                        Center::Cross(at, arms) => inside(at).then(|| {
+                            let cap = (wanted.r - at.to(center)).max(2.0) * 0.92;
+                            Center::Cross(at, arms.map(|arm| arm.min(cap)))
+                        }),
+                        Center::Radial(at, hub, arm) => inside(at).then(|| {
+                            let cap = (wanted.r - at.to(center)).max(2.0) * 0.92;
+                            Center::Radial(at, hub, arm.min(cap))
+                        }),
+                        Center::Bolt(at, hub, arm) => {
+                            inside(at).then_some(Center::Bolt(at, hub, arm))
+                        }
+                        other => Some(other),
                     }
-                    Center::Hidden(p) => {
-                        let parts = clipped(&p, &inside);
-                        parts.into_iter().next().map(Center::Hidden)
-                    }
-                    Center::Cross(at, arms) => inside(at).then(|| {
-                        let cap = (wanted.r - at.to(center)).max(2.0) * 0.92;
-                        Center::Cross(at, arms.map(|arm| arm.min(cap)))
-                    }),
-                    Center::Radial(at, hub, arm) => inside(at).then(|| {
-                        let cap = (wanted.r - at.to(center)).max(2.0) * 0.92;
-                        Center::Radial(at, hub, arm.min(cap))
-                    }),
-                    Center::Bolt(at, hub, arm) => inside(at).then_some(Center::Bolt(at, hub, arm)),
-                    other => Some(other),
                 })
                 .collect();
         let scale = value
@@ -291,33 +391,49 @@ pub(crate) fn partial(root: &Node, bodies: &[Body], views: &mut Vec<View>) -> Ve
             .hint("cad", "scale")
             .and_then(Value::number)
             .map(|q| q.base);
-        let title = scale
-            .filter(|s| sheet_scale.is_none_or(|base| (*s - base).abs() > 1e-6))
-            .map(|s| format!("({})", ratio(s)));
+        let title = if is_cut {
+            let sub_label = found(root, sub_path)
+                .map(|(node, _)| crate::layout::table::block::label(node))
+                .unwrap_or_else(|| "SECTION".to_owned());
+            let suffix = scale
+                .filter(|s| sheet_scale.is_none_or(|base| (*s - base).abs() > 1e-6))
+                .map(|s| format!(" ({})", ratio(s)))
+                .unwrap_or_default();
+            Some(format!("{sub_label}{suffix}"))
+        } else {
+            scale
+                .filter(|s| sheet_scale.is_none_or(|base| (*s - base).abs() > 1e-6))
+                .map(|s| format!("({})", ratio(s)))
+        };
         let cell = views.iter().map(|view| view.cell.1).max().unwrap_or(0) + 1;
-        views.push(View {
+        let mut view = View {
             name: format!("partial {view_name}"),
             camera,
             strokes,
             shades: Vec::new(),
-            cut: Vec::new(),
+            cut,
             centers,
             sizes: Vec::new(),
             title,
             cell: (0, cell),
-            planes: Vec::new(),
+            planes: plane.into_iter().map(|p| (p, None)).collect(),
             at: None,
             scale,
             fold: None,
-            tips: Vec::new(),
-            traces: Vec::new(),
+            tips: if is_cut { seen.tips } else { Vec::new() },
+            traces: if is_cut { seen.traces } else { Vec::new() },
             owners: Vec::new(),
             axes: Vec::new(),
             faced: Vec::new(),
             marks: Vec::new(),
             sketch: None,
             note: None,
-        });
+        };
+        if is_cut {
+            let hatch_scale = scale.or(sheet_scale).unwrap_or(1.0);
+            hatch::color_views(root, active_bodies, std::slice::from_mut(&mut view), hatch_scale);
+        }
+        views.push(view);
     }
     wrong
 }

@@ -135,3 +135,39 @@ fn a_hidden_line_past_a_hidden_arc_trims_to_the_arc_tangent() {
     assert_eq!(far, Some((10.0, 55.0)));
     assert!(out.iter().all(|s| s.path.length() > SAME));
 }
+
+#[test]
+fn a_clipped_chamfer_line_with_a_connecting_diagonal_stays() {
+    let line = |a: (f64, f64), b: (f64, f64)| Stroke {
+        ink: Ink::Outline,
+        path: Path2::Line(P2::new(a.0, a.1), P2::new(b.0, b.1)),
+    };
+    let with_diag = vec![
+        line((0.667, 0.0), (100.0, 0.0)),
+        line((0.0, 0.667), (28.0, 0.667)),
+        line((0.667, 0.0), (0.0, 0.667)),
+        line((0.0, 0.667), (0.0, 30.0)),
+    ];
+    let owners = vec![Some(Arc::from("wheel")); with_diag.len()];
+    let out = spread(with_diag, &owners).0;
+    assert!((length_at(&out, 0.667) - 28.0).abs() < 1e-6);
+
+    let high_diag = vec![
+        line((0.0, 0.0), (85.0, 0.0)),
+        line((63.0, 0.667), (85.667, 0.667)),
+        line((85.0, 0.0), (85.667, 0.667)),
+        line((85.667, 0.667), (85.667, 60.0)),
+    ];
+    let owners = vec![Some(Arc::from("wheel")); high_diag.len()];
+    let out = spread(high_diag, &owners).0;
+    assert!((length_at(&out, 0.667) - 22.667).abs() < 1e-6);
+
+    let without_diag = vec![
+        line((0.667, 0.0), (100.0, 0.0)),
+        line((0.0, 0.667), (28.0, 0.667)),
+        line((0.0, 0.667), (0.0, 30.0)),
+    ];
+    let owners = vec![Some(Arc::from("wheel")); without_diag.len()];
+    let out = spread(without_diag, &owners).0;
+    assert!(length_at(&out, 0.667) < 1e-6);
+}

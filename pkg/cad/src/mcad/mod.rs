@@ -23,6 +23,7 @@ mod pmi {
     pub mod diff;
     pub(crate) mod step;
 }
+pub mod serviceability;
 mod step;
 
 pub const CODEC_VERSION: &str = "0.1.0";
@@ -95,3 +96,4 @@ pub use step::model::{
     LiftReport, StepDocument, StepEntity, StepHeader, StepInspection, StepLiftResult,
 };
 pub use step::parse::parse_step;
+pub use step::read::{read_step, StepReadPart, StepReadResult, StepSurfaceCounts};

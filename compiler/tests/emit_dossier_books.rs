@@ -1,10 +1,11 @@
 use arc_compiler::emit::dossier_latex::emit_latex_dossier;
 use arc_compiler::emit::dossier_model::{
-    CalcChapter, CalcCheck, CalcEquation, CalcTable, CalculationBook, DossierBomRow, escape_latex,
-    escape_typst, escape_typst_string, format_decimal, format_decimal_str, sanitize_latex_math,
+    BeamStationRow, CalcChapter, CalcCheck, CalcEquation, CalcTable, CalculationBook,
+    DossierBomRow, DossierLedger, SafetyMarginRow, ShopOpRow, escape_latex, escape_typst,
+    escape_typst_string, format_decimal, format_decimal_str, sanitize_latex_math,
     sanitize_typst_math,
 };
-use arc_compiler::emit::dossier_typst::emit_typst_dossier;
+use arc_compiler::emit::dossier_typst::{emit_typst_dossier, emit_typst_dossier_with_ledger};
 use arc_compiler::emit::error::EmitError;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -315,6 +316,119 @@ fn handles_inline_math_comments_tabs_lists_and_rounded_negative_zero() -> TestRe
     check(
         sanitize_latex_math("x \\% y") == "x \\% y",
         "sanitize_latex_math must preserve escaped percent",
+    )?;
+    Ok(())
+}
+
+#[test]
+fn emits_split_gearbox_ledger_sections_in_typst() -> TestResult {
+    let mut book = sample_book(false);
+    book.title = "Split Gearbox Single-Stage Reducer Dossier".to_owned();
+    book.document_id = "DOC-SG-2026-01".to_owned();
+
+    let empty = DossierLedger::default();
+    check(empty.is_empty(), "default ledger must be empty")?;
+    let base_typ = emit_typst_dossier(&book)?;
+    let empty_typ = emit_typst_dossier_with_ledger(&book, &empty)?;
+    check(base_typ == empty_typ, "empty ledger must emit zero extra output")?;
+    check(!base_typ.contains("= Safety-Margin Ledger"), "empty ledger omits safety table")?;
+    check(!base_typ.contains("= Beam1D Shaft Summary"), "empty ledger omits beam table")?;
+    check(!base_typ.contains("= Shop Traveler"), "empty ledger omits shop traveler")?;
+
+    let ledger = DossierLedger {
+        safety_margins: vec![
+            SafetyMarginRow {
+                mode: "Pinion tooth bending".to_owned(),
+                demand: 184.2,
+                capacity: 420.0,
+                sf: 2.28,
+                required_sf: 1.5,
+                status: "PASS".to_owned(),
+                norm: "ISO 6336-3:2019#5".to_owned(),
+            },
+            SafetyMarginRow {
+                mode: "Case split bolt M14x120".to_owned(),
+                demand: 48.5,
+                capacity: 82.9,
+                sf: 1.71,
+                required_sf: 1.25,
+                status: "PASS".to_owned(),
+                norm: "ISO 4014:2022#4".to_owned(),
+            },
+        ],
+        beam_stations: vec![
+            BeamStationRow {
+                label: "Input brg A".to_owned(),
+                x_mm: 0.0,
+                mx_nm: 0.0,
+                my_nm: 0.0,
+                torque_nm: 142.5,
+                m_td_nm: 142.5,
+                d_min_mm: 24.8,
+            },
+            BeamStationRow {
+                label: "Pinion mesh".to_owned(),
+                x_mm: 85.0,
+                mx_nm: 118.4,
+                my_nm: 43.1,
+                torque_nm: 142.5,
+                m_td_nm: 190.02,
+                d_min_mm: 32.45,
+            },
+        ],
+        shop_ops: vec![
+            ShopOpRow {
+                op_code: "OP-10".to_owned(),
+                stage: "Foundry".to_owned(),
+                workcenter: "Sand Cast EN-GJL-250".to_owned(),
+                spec: "Stress-relieve 550 C / 4 h".to_owned(),
+                hold_point: "HP-1 NDT".to_owned(),
+            },
+            ShopOpRow {
+                op_code: "OP-20".to_owned(),
+                stage: "CNC".to_owned(),
+                workcenter: "HMC-4Axis".to_owned(),
+                spec: "Split face Ra 1.6, bore H7".to_owned(),
+                hold_point: "CMM".to_owned(),
+            },
+            ShopOpRow {
+                op_code: "OP-30".to_owned(),
+                stage: "Assembly".to_owned(),
+                workcenter: "Bench-02".to_owned(),
+                spec: "M14x120 8.8 torque 110 Nm, shim axial play".to_owned(),
+                hold_point: "Torque log".to_owned(),
+            },
+            ShopOpRow {
+                op_code: "OP-40".to_owned(),
+                stage: "ATP".to_owned(),
+                workcenter: "TestStand-01".to_owned(),
+                spec: "4 h run-in, oil temp <= 75 C, zero leak".to_owned(),
+                hold_point: "Release".to_owned(),
+            },
+        ],
+    };
+
+    let typ = emit_typst_dossier_with_ledger(&book, &ledger)?;
+    check(typ.contains("= Safety-Margin Ledger"), "missing safety ledger heading")?;
+    check(typ.contains("Pinion tooth bending"), "missing pinion bending row")?;
+    check(typ.contains("ISO 4014:2022\\#4"), "missing escaped ISO 4014 norm")?;
+    check(typ.contains("= Beam1D Shaft Summary"), "missing beam summary heading")?;
+    check(typ.contains("Pinion mesh"), "missing pinion mesh station")?;
+    check(typ.contains("190.02"), "missing Mtd value")?;
+    check(typ.contains("= Shop Traveler"), "missing shop traveler heading")?;
+    check(typ.contains("OP-10") && typ.contains("HP-1 NDT"), "missing foundry op")?;
+    check(typ.contains("OP-40") && typ.contains("Release"), "missing ATP op")?;
+
+    let mut bad = ledger;
+    if let Some(first) = bad.beam_stations.first_mut() {
+        first.m_td_nm = f64::NAN;
+    }
+    check(
+        matches!(
+            emit_typst_dossier_with_ledger(&book, &bad),
+            Err(EmitError::NonFiniteDossierValue(_))
+        ),
+        "non-finite beam station must be rejected",
     )?;
     Ok(())
 }

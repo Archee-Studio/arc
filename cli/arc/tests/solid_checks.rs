@@ -264,7 +264,7 @@ fn clash_reads_the_solids_of_the_machine() {
     assert_eq!(out.exit_code, EXIT_OK, "stderr: {}", out.stderr);
     assert!(out.stdout.contains("1 solid body(s)"), "{}", out.stdout);
     assert!(out.stdout.contains("clash: 0 interference(s)"), "{}", out.stdout);
-    assert!(out.stdout.contains("motion: not run"), "{}", out.stdout);
+    assert!(out.stdout.contains("motion: not run (no gear meshes)"), "{}", out.stdout);
 }
 
 #[test]
@@ -330,6 +330,50 @@ fn verify_reports_not_run_for_model_without_solids() {
     for check in ["clash", "motion", "assembly_order", "fea"] {
         assert!(human.stdout.contains(&format!("{check}: not run")), "{}", human.stdout);
     }
+}
+
+fn gear_pair_source(helix_b: &str) -> String {
+    format!(
+        "use std.mcad.drives.gear.{{gear}}\n\
+         use std.mcad.shape.{{cylinder}}\n\
+         part One(lean: Angle) {{\n\
+             shaft = cylinder(d: 20 mm @ k6, length: 40 mm)\n\
+             wheel = gear(module: 2 mm, teeth: 24, helix: lean, width: 20 mm, bore: 20 mm, solid: true)\n\
+             join wheel on shaft {{ at = 10 mm }}\n\
+         }}\n\
+         pub part Pair() {{\n\
+             let lean = 15 deg\n\
+             let a = 2 mm * (24 + 24) / (2 * cos(lean))\n\
+             s1 = One(lean: lean)\n\
+             s2 = One(lean: {helix_b})\n\
+             join s2.shaft on s1.shaft {{ at = 0 mm, across = a, overlap = [s1.wheel] }}\n\
+         }}\n"
+    )
+}
+
+#[test]
+fn motion_passes_clean_gear_pair_and_fails_wrong_helix_hand() {
+    let mut fs = MemFs::new();
+    let good = gear_pair_source("-lean");
+    assert!(fs.write_atomic("good.arcl", good.as_bytes()).is_ok());
+    let human = run_cli(&args(&["test", "good.arcl"]), &mut fs);
+    assert_eq!(human.exit_code, EXIT_OK, "{}{}", human.stdout, human.stderr);
+    assert!(human.stdout.contains("[ok] motion"), "{}", human.stdout);
+    assert!(human.stdout.contains("motion: 1 pair(s), 2 shaft(s), 1 swept check(s), 0 fault(s)"), "{}", human.stdout);
+    let json = run_cli(&args(&["test", "good.arcl", "--json"]), &mut fs);
+    assert_eq!(json.exit_code, EXIT_OK, "{}{}", json.stdout, json.stderr);
+    assert!(json.stdout.contains("\"motion\":{\"pairs\":1,\"shafts\":2,\"swept_checks\":1"), "{}", json.stdout);
+    assert!(json.stdout.contains("\"faults\":[]"), "{}", json.stdout);
+
+    let bad = gear_pair_source("lean");
+    assert!(fs.write_atomic("bad.arcl", bad.as_bytes()).is_ok());
+    let fail = run_cli(&args(&["test", "bad.arcl"]), &mut fs);
+    assert_eq!(fail.exit_code, EXIT_FAIL, "{}", fail.stdout);
+    assert!(fail.stdout.contains("[FAIL] motion:") && fail.stdout.contains("lean opposite ways"), "{}", fail.stdout);
+    assert!(fail.stdout.contains("MOTION_FAULT:"), "{}", fail.stdout);
+    let fail_json = run_cli(&args(&["test", "bad.arcl", "--json"]), &mut fs);
+    assert_eq!(fail_json.exit_code, EXIT_FAIL, "{}", fail_json.stdout);
+    assert!(fail_json.stdout.contains("\"faults\":[\"the teeth of"), "{}", fail_json.stdout);
 }
 
 fn drawn(name: &str, source: &str) -> String {

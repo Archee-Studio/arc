@@ -14,7 +14,9 @@ const BATH_LEAST: f64 = 1.6;
 const BATH_MOST: f64 = 3.2;
 const BATH_CLEAR: f64 = 1.2;
 const BATH_FLOOR: f64 = 0.5;
-const BATH_DUTY: f64 = 0.65;
+const BATH_DUTY: f64 = 0.55;
+const LEVEL_DASH: f64 = 7.0;
+const LEVEL_GAP: f64 = 1.2;
 const STUMP: f64 = 0.35;
 const FINE: u32 = 240;
 const MIN_SEG_PAPER: f64 = 0.75;
@@ -27,6 +29,24 @@ fn safe_scale(scale: f64) -> f64 {
     }
 }
 
+fn level_dashes((a, b): (P2, P2), items: &mut Vec<Item>) {
+    let total = a.to(b);
+    if !(total.is_finite() && total > 1e-6) {
+        return;
+    }
+    let stride = LEVEL_DASH + LEVEL_GAP;
+    let way = a.way(b);
+    let mut at = 0.0;
+    while at < total - 1e-6 {
+        let end = (at + LEVEL_DASH).min(total);
+        items.push(Item::Stroke(Stroke {
+            ink: Ink::Thin,
+            path: Path2::Line(a.along(way, at), a.along(way, end)),
+        }));
+        at += stride;
+    }
+}
+
 pub(crate) fn draw_center(
     (from, to): (P2, P2),
     mode: DrawMode,
@@ -35,6 +55,10 @@ pub(crate) fn draw_center(
 ) {
     let path = frame.path(&Path2::Line(from, to));
     let (a, b) = (path.at(0.0), path.at(1.0));
+    if mode == DrawMode::Bath {
+        level_dashes((a, b), items);
+        return;
+    }
     items.push(Item::Stroke(Stroke {
         ink: mode.ink(),
         path,
@@ -419,7 +443,7 @@ pub(crate) fn emit(medium: &Medium, wet: &Wet<'_>, out: &mut Vec<Stroke>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{BATH_DUTY, P2, Path2, bath, bath_step};
+    use super::{BATH_DUTY, LEVEL_DASH, P2, Path2, bath, bath_step, level_dashes};
 
     #[test]
     fn bath_dashes_meet_wall_and_keep_short_stubs() {
@@ -492,5 +516,21 @@ mod tests {
             Path2::Line(a, b) => a.y < 6.0 && (a.x.max(b.x) - 10.45).abs() < 1e-6,
             _ => false,
         }));
+    }
+
+    #[test]
+    fn bath_level_line_uses_distinct_long_dashes() {
+        let mut items = Vec::new();
+        level_dashes((P2::new(0.0, 0.0), P2::new(20.0, 0.0)), &mut items);
+        let lens: Vec<f64> = items
+            .iter()
+            .filter_map(|item| match item {
+                crate::ink::paper::Item::Stroke(s) => Some(s.path.length()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lens.len(), 3);
+        assert!((lens.first().copied().unwrap_or(0.0) - LEVEL_DASH).abs() < 1e-6);
+        assert!(lens.last().copied().unwrap_or(0.0) > 0.0);
     }
 }

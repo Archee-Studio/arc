@@ -87,6 +87,82 @@ fn link_between((p1, d1): (V3, V3), (p2, d2): (V3, V3)) -> (f64, V3, V3) {
     }
 }
 
+fn collapse_bolt_rings(axes: &[(V3, V3)], group: &[usize], parent: &mut [usize], around: Box3, written: &Written, out: &mut Vec<Size>) {
+    let Some(&(_, ref_way)) = group.first().and_then(|&i| axes.get(i)) else {
+        return;
+    };
+    let way = ref_way.unit();
+    let u = way.normal();
+    let v = way.cross(u);
+    let pts: Vec<Option<(f64, f64)>> = group
+        .iter()
+        .map(|&i| axes.get(i).map(|&(p, _)| (p.dot(u), p.dot(v))))
+        .collect();
+    for (hi, hub_opt) in pts.iter().enumerate() {
+        let Some(&(hx, hy)) = hub_opt.as_ref() else {
+            continue;
+        };
+        let mut rings: Vec<(f64, Vec<usize>)> = Vec::new();
+        for (li, p_opt) in pts.iter().enumerate() {
+            if li == hi {
+                continue;
+            }
+            let Some(&(px, py)) = p_opt.as_ref() else {
+                continue;
+            };
+            let r = (px - hx).hypot(py - hy);
+            if r <= LEAST {
+                continue;
+            }
+            if let Some(entry) = rings.iter_mut().find(|(er, _)| (*er - r).abs() < 0.25) {
+                entry.1.push(li);
+            } else {
+                rings.push((r, vec![li]));
+            }
+        }
+        for (r, members) in rings {
+            if members.len() < 7 {
+                continue;
+            }
+            let mut angles: Vec<(f64, usize)> = members
+                .iter()
+                .filter_map(|&li| {
+                    let &(px, py) = pts.get(li)?.as_ref()?;
+                    Some(((py - hy).atan2(px - hx), li))
+                })
+                .collect();
+            angles.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let min_gap = angles
+                .iter()
+                .enumerate()
+                .map(|(k, &(a, _))| {
+                    let next = angles
+                        .get((k + 1) % angles.len())
+                        .map_or(a, |&(b, _)| b);
+                    (next - a).rem_euclid(std::f64::consts::TAU)
+                })
+                .fold(f64::INFINITY, f64::min);
+            let chord = 2.0 * r * (min_gap * 0.5).sin();
+            if chord >= r - 0.1 {
+                continue;
+            }
+            let Some(&first) = members.first() else {
+                continue;
+            };
+            if union(parent, hi, first)
+                && let (Some(&hi_idx), Some(&fi_idx)) = (group.get(hi), group.get(first))
+                && let (Some(&one), Some(&two)) = (axes.get(hi_idx), axes.get(fi_idx))
+            {
+                let (_, from, delta) = link_between(one, two);
+                out.extend(span((from, from + delta), (true, true), around, written));
+            }
+            for &li in members.iter().skip(1) {
+                union(parent, hi, li);
+            }
+        }
+    }
+}
+
 fn span_tree(axes: &[(V3, V3)], around: Box3, written: &Written, out: &mut Vec<Size>) {
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for (index, &(_, way)) in axes.iter().enumerate() {
@@ -105,6 +181,11 @@ fn span_tree(axes: &[(V3, V3)], around: Box3, written: &Written, out: &mut Vec<S
     let mut parent: Vec<usize> = Vec::new();
     let mut edges: Vec<(f64, usize, usize, V3, V3)> = Vec::new();
     for group in &groups {
+        parent.clear();
+        parent.extend(0..group.len());
+        if group.len() >= 8 {
+            collapse_bolt_rings(axes, group, &mut parent, around, written, out);
+        }
         edges.clear();
         for (li, &i) in group.iter().enumerate() {
             for (lj, &j) in group.iter().enumerate().skip(li + 1) {
@@ -116,8 +197,6 @@ fn span_tree(axes: &[(V3, V3)], around: Box3, written: &Written, out: &mut Vec<S
             }
         }
         edges.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
-        parent.clear();
-        parent.extend(0..group.len());
         for (_, li, lj, from, delta) in edges.drain(..) {
             if union(&mut parent, li, lj) {
                 out.extend(span((from, from + delta), (true, true), around, written));

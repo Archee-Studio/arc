@@ -1,6 +1,7 @@
 use crate::emit::dossier_model::{
-    CalcCheck, CalcEquation, CalcTable, CalculationBook, escape_typst, escape_typst_string,
-    format_decimal, format_decimal_str, sanitize_typst_math, validate_calculation_book,
+    BeamStationRow, CalcCheck, CalcEquation, CalcTable, CalculationBook, DossierLedger,
+    SafetyMarginRow, ShopOpRow, escape_typst, escape_typst_string, format_decimal,
+    format_decimal_str, sanitize_typst_math, validate_calculation_book, validate_dossier_ledger,
 };
 use crate::emit::error::EmitError;
 
@@ -106,8 +107,96 @@ fn push_typst_checks_table(out: &mut String, checks: &[&CalcCheck], decimal_comm
     out.push_str(")\n\n");
 }
 
+fn push_typst_safety_margins(out: &mut String, rows: &[SafetyMarginRow], decimal_comma: bool) {
+    out.push_str("= Safety-Margin Ledger\n\n");
+    out.push_str("#table(\n");
+    out.push_str("  columns: (1fr, auto, auto, auto, auto, auto, auto),\n");
+    out.push_str("  stroke: 0.4pt + luma(160),\n");
+    out.push_str("  inset: 5pt,\n");
+    out.push_str(
+        "  table.header([*Mode*], [*Demand*], [*Capacity*], [*SF*], [*Req. SF*], [*Status*], [*Norm*]),\n",
+    );
+    for row in rows {
+        let demand = format_decimal(row.demand, 2, decimal_comma);
+        let capacity = format_decimal(row.capacity, 2, decimal_comma);
+        let sf = format_decimal(row.sf, 2, decimal_comma);
+        let req_sf = format_decimal(row.required_sf, 2, decimal_comma);
+        out.push_str(&format!(
+            "  [{}], [{}], [{}], [{}], [{}], [*{}*], [{}],\n",
+            escape_typst(&row.mode),
+            escape_typst(&demand),
+            escape_typst(&capacity),
+            escape_typst(&sf),
+            escape_typst(&req_sf),
+            escape_typst(&row.status),
+            escape_typst(&row.norm)
+        ));
+    }
+    out.push_str(")\n\n");
+}
+
+fn push_typst_beam_stations(out: &mut String, rows: &[BeamStationRow], decimal_comma: bool) {
+    out.push_str("= Beam1D Shaft Summary\n\n");
+    out.push_str("#table(\n");
+    out.push_str("  columns: (1fr, auto, auto, auto, auto, auto, auto),\n");
+    out.push_str("  stroke: 0.4pt + luma(160),\n");
+    out.push_str("  inset: 5pt,\n");
+    out.push_str(
+        "  table.header([*Station*], [*x (mm)*], [*Mx (Nm)*], [*My (Nm)*], [*T (Nm)*], [*Mtd (Nm)*], [*d min (mm)*]),\n",
+    );
+    for row in rows {
+        let x = format_decimal(row.x_mm, 1, decimal_comma);
+        let mx = format_decimal(row.mx_nm, 2, decimal_comma);
+        let my = format_decimal(row.my_nm, 2, decimal_comma);
+        let tq = format_decimal(row.torque_nm, 2, decimal_comma);
+        let mtd = format_decimal(row.m_td_nm, 2, decimal_comma);
+        let dmin = format_decimal(row.d_min_mm, 2, decimal_comma);
+        out.push_str(&format!(
+            "  [{}], [{}], [{}], [{}], [{}], [{}], [{}],\n",
+            escape_typst(&row.label),
+            escape_typst(&x),
+            escape_typst(&mx),
+            escape_typst(&my),
+            escape_typst(&tq),
+            escape_typst(&mtd),
+            escape_typst(&dmin)
+        ));
+    }
+    out.push_str(")\n\n");
+}
+
+fn push_typst_shop_ops(out: &mut String, rows: &[ShopOpRow]) {
+    out.push_str("= Shop Traveler\n\n");
+    out.push_str("#table(\n");
+    out.push_str("  columns: (auto, auto, auto, 1fr, auto),\n");
+    out.push_str("  stroke: 0.4pt + luma(160),\n");
+    out.push_str("  inset: 5pt,\n");
+    out.push_str(
+        "  table.header([*Op*], [*Stage*], [*Workcenter*], [*Spec*], [*Hold Point*]),\n",
+    );
+    for row in rows {
+        out.push_str(&format!(
+            "  [{}], [{}], [{}], [{}], [{}],\n",
+            escape_typst(&row.op_code),
+            escape_typst(&row.stage),
+            escape_typst(&row.workcenter),
+            escape_typst(&row.spec),
+            escape_typst(&row.hold_point)
+        ));
+    }
+    out.push_str(")\n\n");
+}
+
 pub fn emit_typst_dossier(book: &CalculationBook) -> Result<String, EmitError> {
+    emit_typst_dossier_with_ledger(book, &DossierLedger::default())
+}
+
+pub fn emit_typst_dossier_with_ledger(
+    book: &CalculationBook,
+    ledger: &DossierLedger,
+) -> Result<String, EmitError> {
     validate_calculation_book(book)?;
+    validate_dossier_ledger(ledger)?;
 
     let (passed, total) = book.check_counts();
     let overall = status_label(passed, total);
@@ -243,6 +332,16 @@ pub fn emit_typst_dossier(book: &CalculationBook) -> Result<String, EmitError> {
             escape_typst(&total_mass)
         ));
         out.push_str(")\n\n");
+    }
+
+    if !ledger.safety_margins.is_empty() {
+        push_typst_safety_margins(&mut out, &ledger.safety_margins, book.decimal_comma);
+    }
+    if !ledger.beam_stations.is_empty() {
+        push_typst_beam_stations(&mut out, &ledger.beam_stations, book.decimal_comma);
+    }
+    if !ledger.shop_ops.is_empty() {
+        push_typst_shop_ops(&mut out, &ledger.shop_ops);
     }
 
     out.push_str("= Scope Disclosures (not\\_checked)\n\n");

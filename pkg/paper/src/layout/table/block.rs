@@ -29,6 +29,7 @@ pub(crate) struct Row<'d> {
     name: String,
     count: usize,
     material: String,
+    mass: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -207,6 +208,15 @@ impl Row<'_> {
             "name" => self.name.clone(),
             "count" => self.count.to_string(),
             "material" => self.material.clone(),
+            "mass" => {
+                if let Some(value) = self.node.fact("mass").or_else(|| self.inner.fact("mass")) {
+                    value
+                        .text()
+                        .map_or_else(|| value.to_string(), str::to_owned)
+                } else {
+                    self.mass.map(crate::project::mass::format_mass)?
+                }
+            }
             "code" if self.toothed() => return None,
             _ => {
                 let value = self.node.fact(what).or_else(|| self.inner.fact(what))?;
@@ -257,6 +267,99 @@ fn sheet_meta<'d>(root: &'d Node, local: &str) -> (Option<&'d str>, Option<&'d s
     }
 }
 
+fn consume_number(s: &str) -> Option<usize> {
+    let mut len = s.bytes().take_while(u8::is_ascii_digit).count();
+    if len == 0 {
+        return None;
+    }
+    if s.get(len..).is_some_and(|rest| rest.starts_with('.')) {
+        let frac = s
+            .get(len + 1..)
+            .map_or(0, |rest| rest.bytes().take_while(u8::is_ascii_digit).count());
+        if frac > 0 {
+            len += 1 + frac;
+        }
+    }
+    Some(len)
+}
+
+fn parse_thread_at(s: &str) -> Option<(usize, &str)> {
+    let rest = s.strip_prefix('M').or_else(|| s.strip_prefix('m'))?;
+    let d_len = consume_number(rest)?;
+    let dia = rest.get(..d_len)?;
+    let mut pos = 1 + d_len;
+    let after_d = s.get(pos..)?;
+    let ws1 = after_d.len() - after_d.trim_start().len();
+    pos += ws1;
+    let at_x = s.get(pos..)?;
+    let x_ch = at_x.chars().next()?;
+    if !matches!(x_ch, 'x' | 'X' | '×') {
+        return None;
+    }
+    pos += x_ch.len_utf8();
+    let after_x = s.get(pos..)?;
+    let ws2 = after_x.len() - after_x.trim_start().len();
+    pos += ws2;
+    let l_len = consume_number(s.get(pos..)?)?;
+    Some((pos + l_len, dia))
+}
+
+fn has_thread_size(text: &str, dia: &str) -> bool {
+    for (at, ch) in text.char_indices() {
+        if !matches!(ch, 'M' | 'm') {
+            continue;
+        }
+        let prev_ok = text
+            .get(..at)
+            .and_then(|head| head.chars().next_back())
+            .is_none_or(|prev| !prev.is_ascii_alphanumeric());
+        if !prev_ok {
+            continue;
+        }
+        let Some(slice) = text.get(at..) else {
+            continue;
+        };
+        if let Some((len, found_dia)) = parse_thread_at(slice) {
+            let next_ok = slice
+                .get(len..)
+                .and_then(|tail| tail.chars().next())
+                .is_none_or(|next| !next.is_ascii_alphanumeric());
+            if next_ok && found_dia == dia {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn dedup_thread_suffix(name: &str) -> String {
+    let trimmed = name.trim_end();
+    for (at, ch) in trimmed.char_indices().rev() {
+        if !matches!(ch, 'M' | 'm') {
+            continue;
+        }
+        let Some(prev) = trimmed.get(..at).and_then(|head| head.chars().next_back()) else {
+            continue;
+        };
+        if !prev.is_whitespace() {
+            continue;
+        }
+        let Some(slice) = trimmed.get(at..) else {
+            continue;
+        };
+        if let Some((len, dia)) = parse_thread_at(slice)
+            && len == slice.len()
+        {
+            let prefix = trimmed.get(..at).unwrap_or("").trim_end();
+            if has_thread_size(prefix, dia) {
+                return prefix.to_owned();
+            }
+            break;
+        }
+    }
+    name.to_owned()
+}
+
 pub(crate) fn list<'d>(root: &'d Node, bodies: &[Body]) -> (Vec<Row<'d>>, Vec<Tag>, Vec<String>) {
     let mut rows: Vec<(String, Vec<f64>, Row<'d>)> = Vec::new();
     let mut lost: Vec<String> = Vec::new();
@@ -294,15 +397,17 @@ pub(crate) fn list<'d>(root: &'d Node, bodies: &[Body]) -> (Vec<Row<'d>>, Vec<Ta
         if let Some(mat) = sheet_material.filter(|s| !s.is_empty()) {
             mat.clone_into(&mut stuff);
         }
-        let name = sheet_name
+        let raw_name = sheet_name
             .filter(|s| !s.is_empty())
             .map_or_else(|| label(node), str::to_owned);
+        let name = dedup_thread_suffix(&raw_name);
         let row = Row {
             node,
             inner,
             name,
             count: 1,
             material: stuff,
+            mass: None,
         };
         let key = format!("{}|{}|{}", row.name, node.of, row.material);
         let form = form(body);
@@ -323,6 +428,16 @@ pub(crate) fn list<'d>(root: &'d Node, bodies: &[Body]) -> (Vec<Row<'d>>, Vec<Ta
     }
     let rows = rows.into_iter().map(|(.., row)| row).collect();
     (rows, tags, lost)
+}
+
+pub(crate) fn fill_masses(root: &Node, bodies: &[Body], rows: &mut [Row<'_>], tags: &[Tag]) {
+    for (row, tag) in rows.iter_mut().zip(tags) {
+        row.mass = tag
+            .bodies
+            .first()
+            .and_then(|index| bodies.get(*index))
+            .and_then(|body| crate::project::mass::part_mass(root, body));
+    }
 }
 
 pub(crate) fn parts(root: &Node, bodies: &[Body]) -> Vec<BomLine> {
@@ -411,5 +526,29 @@ pub(crate) fn ratio(scale: f64) -> String {
         format!("{}:1", tidy(scale))
     } else {
         format!("1:{}", tidy(1.0 / scale))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dedup_thread_suffix;
+
+    #[test]
+    fn duplicate_thread_suffix_is_stripped_without_hurting_plain_names() {
+        assert_eq!(dedup_thread_suffix("Bolt M3 x 8 M3 x 6"), "Bolt M3 x 8");
+        assert_eq!(
+            dedup_thread_suffix("DIN 912 - M3 x 8 Cylinder Head Cap Screw M3 x 6"),
+            "DIN 912 - M3 x 8 Cylinder Head Cap Screw"
+        );
+        assert_eq!(
+            dedup_thread_suffix("DIN 912 - M4 x 20 Cylinder Head Cap Screw M4 x 20"),
+            "DIN 912 - M4 x 20 Cylinder Head Cap Screw"
+        );
+        assert_eq!(dedup_thread_suffix("Bolt M6 x 20"), "Bolt M6 x 20");
+        assert_eq!(dedup_thread_suffix("Hex bolt M12 x 45"), "Hex bolt M12 x 45");
+        assert_eq!(
+            dedup_thread_suffix("Adapter M10 to M6 x 12"),
+            "Adapter M10 to M6 x 12"
+        );
     }
 }

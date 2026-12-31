@@ -433,3 +433,106 @@ impl Room {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use arc_kernel::solid::{Body, Leaf, Outline, Pose, Shape, V3, Vertex};
+
+    use super::Room;
+    use crate::project::view::camera::Camera;
+    use crate::project::view::sight::Plane;
+
+    fn rounded_rect(x0: f64, y0: f64, x1: f64, y1: f64, r: f64) -> Outline {
+        let bulge = (std::f64::consts::FRAC_PI_4 / 2.0).tan();
+        let v = |x, y, bulge| Vertex { x, y, bulge };
+        Outline {
+            vertices: vec![
+                v(x0 + r, y0, 0.0),
+                v(x1 - r, y0, bulge),
+                v(x1, y0 + r, 0.0),
+                v(x1, y1 - r, bulge),
+                v(x1 - r, y1, 0.0),
+                v(x0 + r, y1, bulge),
+                v(x0, y1 - r, 0.0),
+                v(x0, y0 + r, bulge),
+            ],
+        }
+    }
+
+    fn hollow_walls(outer: Leaf) -> Body {
+        let cavity = Leaf::new(
+            "housing.room",
+            Shape::Extrude {
+                outline: Outline::polygon(&[(10.0, 10.0), (90.0, 10.0), (90.0, 70.0), (10.0, 70.0)]),
+                length: 55.0,
+            },
+            Pose::new(V3::new(0.0, 0.0, -50.0), V3::Z, V3::X),
+        )
+        .hole();
+        Body {
+            path: "housing.base".to_owned(),
+            leaves: vec![outer, cavity],
+        }
+    }
+
+    #[test]
+    fn finds_cavity_for_walls_extruded_along_any_axis() {
+        let cases = [
+            Leaf::new(
+                "housing.walls_x",
+                Shape::Extrude {
+                    outline: Outline::polygon(&[(0.0, 0.0), (80.0, 0.0), (80.0, 60.0), (0.0, 60.0)]),
+                    length: 100.0,
+                },
+                Pose::new(V3::new(0.0, 0.0, -60.0), V3::X, V3::Y),
+            ),
+            Leaf::new(
+                "housing.walls_y",
+                Shape::Extrude {
+                    outline: Outline::polygon(&[
+                        (0.0, -60.0),
+                        (100.0, -60.0),
+                        (100.0, 0.0),
+                        (0.0, 0.0),
+                    ]),
+                    length: 80.0,
+                },
+                Pose::new(V3::new(0.0, 80.0, 0.0), -V3::Y, V3::X),
+            ),
+            Leaf::new(
+                "housing.walls_z_up",
+                Shape::Extrude {
+                    outline: rounded_rect(0.0, 0.0, 100.0, 80.0, 15.0),
+                    length: 60.0,
+                },
+                Pose::new(V3::new(0.0, 0.0, -60.0), V3::Z, V3::X),
+            ),
+            Leaf::new(
+                "housing.walls_z_down",
+                Shape::Extrude {
+                    outline: rounded_rect(0.0, -80.0, 100.0, 0.0, 15.0),
+                    length: 60.0,
+                },
+                Pose::new(V3::new(0.0, 0.0, 0.0), -V3::Z, V3::X),
+            ),
+        ];
+        let Some(camera) = Camera::named("front") else {
+            return;
+        };
+        let plane = Plane {
+            at: V3::new(0.0, 40.0, 0.0),
+            toward: camera.toward,
+        };
+        for outer in cases {
+            let bodies = [hollow_walls(outer)];
+            let room = Room::find(&bodies, None, V3::Z, -20.0);
+            assert!(!room.known.is_empty());
+            let pools = room.pools(&bodies, (&camera, plane), -20.0, 0.5);
+            assert_eq!(pools.len(), 1);
+            let spans = pools.first().map(|p| p.spans(&bodies, -35.0)).unwrap_or_default();
+            assert_eq!(spans.len(), 1);
+            let (low, high) = spans.first().copied().unwrap_or((0.0, 0.0));
+            assert!((low - 10.0).abs() < 0.5 && (high - 90.0).abs() < 0.5);
+        }
+    }
+}

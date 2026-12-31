@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use acadrust::objects::{
     AssocDimensionAssociation, AssocDimensionReference, AssociativeData, AssociativeObject,
     Dictionary, ObjectType,
@@ -5,6 +7,7 @@ use acadrust::objects::{
 use acadrust::{CadDocument, EntityType, Handle};
 
 pub(crate) use crate::ink::flat::{Box2, P2, Path2};
+use crate::layout::check::clash::map::BoxGrid;
 
 const ON: f64 = 1e-6;
 const TRACE: f64 = 0.02;
@@ -16,31 +19,97 @@ const QUADRANT: u8 = 5;
 const NEAREST: u8 = 10;
 
 #[derive(Default)]
+struct Layer {
+    items: Vec<(Handle, Path2)>,
+    boxes: Vec<Box2>,
+    grid: RefCell<Option<BoxGrid>>,
+}
+
+impl Layer {
+    fn push(&mut self, handle: Handle, path: Path2) {
+        self.boxes.push(path_box(&path));
+        self.items.push((handle, path));
+        *self.grid.borrow_mut() = None;
+    }
+
+    fn with_grid<R>(&self, f: impl FnOnce(&BoxGrid) -> R) -> R {
+        let mut slot = self.grid.borrow_mut();
+        if slot.is_none() {
+            *slot = Some(BoxGrid::build(self.boxes.clone()));
+        }
+        match slot.as_ref() {
+            Some(grid) => f(grid),
+            None => f(&BoxGrid::default()),
+        }
+    }
+
+    fn first_in(&self, area: Box2, mut pred: impl FnMut(&Path2) -> bool) -> Option<(usize, Handle)> {
+        let mut best: Option<(usize, Handle)> = None;
+        self.with_grid(|grid| {
+            grid.query(area, |idx| {
+                if best.is_some_and(|(b, _)| idx >= b) {
+                    return false;
+                }
+                if let Some((handle, path)) = self.items.get(idx)
+                    && pred(path)
+                {
+                    best = Some((idx, *handle));
+                }
+                false
+            });
+        });
+        best
+    }
+
+    fn hit_in(&self, area: Box2, from: P2, to: P2) -> Option<(f64, Handle)> {
+        let mut best: Option<(f64, Handle)> = None;
+        self.with_grid(|grid| {
+            grid.query(area, |idx| {
+                if let Some((handle, path)) = self.items.get(idx)
+                    && let Some(t) = meet(path, from, to)
+                    && best.is_none_or(|(bt, _)| t < bt)
+                {
+                    best = Some((t, *handle));
+                }
+                false
+            });
+        });
+        best
+    }
+}
+
+#[derive(Default)]
 pub(crate) struct Grid {
-    made: Vec<(Handle, Path2)>,
-    rooms: Vec<Option<Box2>>,
-    axes: Vec<(Handle, Path2)>,
-    thin: Vec<(Handle, Path2)>,
+    made: Layer,
+    axes: Layer,
+    thin: Layer,
 }
 
 const ROOM: f64 = 0.1;
 
-fn room(path: &Path2) -> Option<Box2> {
-    matches!(
-        path,
-        Path2::Bend(_) | Path2::Poly(_) | Path2::Ellipse { .. }
-    )
-    .then(|| Box2::around((0..=128).map(|step| path.at(f64::from(step) / 128.0))))
-    .flatten()
+fn path_box(path: &Path2) -> Box2 {
+    let empty = Box2 {
+        low: P2::default(),
+        high: P2::default(),
+    };
+    match path {
+        Path2::Line(a, b) => Box2::segment(*a, *b),
+        Path2::Arc { center, radius, .. } => Box2 {
+            low: center.shift(-*radius, -*radius),
+            high: center.shift(*radius, *radius),
+        },
+        Path2::Poly(points) => Box2::around(points.iter().copied()).unwrap_or(empty),
+        Path2::Bend(_) | Path2::Ellipse { .. } => {
+            Box2::around((0..=128).map(|step| path.at(f64::from(step) / 128.0))).unwrap_or(empty)
+        }
+    }
 }
 
-fn inside(room: Option<&Box2>, p: P2) -> bool {
-    room.is_none_or(|room| {
-        room.low.x - ROOM < p.x
-            && p.x < room.high.x + ROOM
-            && room.low.y - ROOM < p.y
-            && p.y < room.high.y + ROOM
-    })
+fn point_box(p: P2, pad: f64) -> Box2 {
+    Box2 {
+        low: p.shift(-pad, -pad),
+        high: p.shift(pad, pad),
+    }
 }
 
 struct Grip {
@@ -132,79 +201,114 @@ fn meet(path: &Path2, from: P2, to: P2) -> Option<f64> {
     }
 }
 
+fn grip_point(handle: Handle, path: &Path2, p: P2) -> Option<Grip> {
+    let full = path.closed();
+    let snap = match path {
+        _ if !full && path.at(0.0).to(p) < ON => START,
+        _ if !full && path.at(1.0).to(p) < ON => END,
+        Path2::Arc { center, .. } if center.to(p) < ON => CENTER,
+        Path2::Arc { center, .. } if upright(*center, p) && gap(path, p) < ON => QUADRANT,
+        _ => return None,
+    };
+    let along = match path {
+        Path2::Arc { center, .. } if snap == QUADRANT => {
+            let angle = (p.y - center.y).atan2(p.x - center.x);
+            angle.rem_euclid(std::f64::consts::TAU)
+        }
+        _ => 0.0,
+    };
+    Some(Grip {
+        handle,
+        snap,
+        along,
+    })
+}
+
+fn grip_edge(handle: Handle, path: &Path2, p: P2) -> Option<Grip> {
+    match path {
+        Path2::Line(a, b) if gap(path, p) < ON => {
+            let len = a.to(*b);
+            let along = if len > 1e-12 { a.to(p) / len } else { 0.0 };
+            Some(Grip {
+                handle,
+                snap: NEAREST,
+                along,
+            })
+        }
+        _ => None,
+    }
+}
+
 impl Grid {
     pub(crate) fn add(&mut self, handle: Handle, path: Path2) {
-        self.rooms.push(room(&path));
-        self.made.push((handle, path));
+        self.made.push(handle, path);
     }
 
     pub(crate) fn axis(&mut self, handle: Handle, path: Path2) {
-        self.axes.push((handle, path));
+        self.axes.push(handle, path);
     }
 
     pub(crate) fn thin(&mut self, handle: Handle, path: Path2) {
-        self.thin.push((handle, path));
+        self.thin.push(handle, path);
     }
 
     pub(crate) fn under(&self, p: P2) -> Option<Handle> {
-        let mut made = self.made.iter().zip(&self.rooms);
-        let solid =
-            made.find(|((_, path), room)| inside(room.as_ref(), p) && gap(path, p) < 10.0 * ON);
-        let mut thin = self.thin.iter();
-        solid
-            .map(|(line, _)| line)
-            .or_else(|| thin.find(|(_, path)| gap(path, p) < ROOM))
-            .map(|(handle, _)| *handle)
+        let tol = 10.0 * ON;
+        self.made
+            .first_in(point_box(p, tol + ROOM), |path| gap(path, p) < tol)
+            .or_else(|| {
+                self.thin
+                    .first_in(point_box(p, ROOM), |path| gap(path, p) < ROOM)
+            })
+            .map(|(_, handle)| handle)
     }
 
     fn hit(&self, from: P2, to: P2) -> Option<Handle> {
+        let area = Box2::segment(from, to).padded(TRACE);
         [&self.made, &self.axes, &self.thin]
             .into_iter()
-            .flatten()
-            .filter_map(|(handle, path)| meet(path, from, to).map(|t| (t, *handle)))
+            .filter_map(|layer| layer.hit_in(area, from, to))
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, handle)| handle)
     }
 
     fn grip(&self, p: P2) -> Option<Grip> {
-        let point = |(handle, path): &(Handle, Path2)| {
-            let full = path.closed();
-            let snap = match path {
-                _ if !full && path.at(0.0).to(p) < ON => START,
-                _ if !full && path.at(1.0).to(p) < ON => END,
-                Path2::Arc { center, .. } if center.to(p) < ON => CENTER,
-                Path2::Arc { center, .. } if upright(*center, p) && gap(path, p) < ON => QUADRANT,
-                _ => return None,
-            };
-            let along = match path {
-                Path2::Arc { center, .. } if snap == QUADRANT => {
-                    let angle = (p.y - center.y).atan2(p.x - center.x);
-                    angle.rem_euclid(std::f64::consts::TAU)
+        let area = point_box(p, ON);
+        let mut best_pt: Option<(usize, Grip)> = None;
+        self.made.with_grid(|grid| {
+            grid.query(area, |idx| {
+                if best_pt.as_ref().is_some_and(|(b, _)| idx >= *b) {
+                    return false;
                 }
-                _ => 0.0,
-            };
-            Some(Grip {
-                handle: *handle,
-                snap,
-                along,
-            })
+                if let Some((handle, path)) = self.made.items.get(idx)
+                    && let Some(g) = grip_point(*handle, path, p)
+                {
+                    best_pt = Some((idx, g));
+                }
+                false
+            });
+        });
+        if let Some((_, g)) = best_pt {
+            return Some(g);
+        }
+        let first_edge = |layer: &Layer| {
+            let mut best: Option<(usize, Grip)> = None;
+            layer.with_grid(|grid| {
+                grid.query(area, |idx| {
+                    if best.as_ref().is_some_and(|(b, _)| idx >= *b) {
+                        return false;
+                    }
+                    if let Some((handle, path)) = layer.items.get(idx)
+                        && let Some(g) = grip_edge(*handle, path, p)
+                    {
+                        best = Some((idx, g));
+                    }
+                    false
+                });
+            });
+            best.map(|(_, g)| g)
         };
-        let edge = |(handle, path): &(Handle, Path2)| match path {
-            Path2::Line(a, b) if gap(path, p) < ON => {
-                let len = a.to(*b);
-                let along = if len > 1e-12 { a.to(p) / len } else { 0.0 };
-                Some(Grip {
-                    handle: *handle,
-                    snap: NEAREST,
-                    along,
-                })
-            }
-            _ => None,
-        };
-        self.made
-            .iter()
-            .find_map(point)
-            .or_else(|| self.made.iter().chain(&self.axes).find_map(edge))
+        first_edge(&self.made).or_else(|| first_edge(&self.axes))
     }
 }
 

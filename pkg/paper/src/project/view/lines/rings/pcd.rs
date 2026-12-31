@@ -301,12 +301,32 @@ fn detect_tier(
         let hub = ctx.camera.flat(origin + u * c2.x + v * c2.y);
         if ctx.arcs {
             for p in visible {
-                out.push(Center::Bolt(ctx.camera.flat(p), hub, group.outer_r));
+                let at = ctx.camera.flat(p);
+                let prev = out.iter_mut().find(|existing| {
+                    matches!(
+                        existing,
+                        Center::Bolt(ep, ehub, _) if ep.to(at) < PLANE_TOL && ehub.to(hub) < PLANE_TOL
+                    )
+                });
+                match prev {
+                    Some(Center::Bolt(_, _, er)) => *er = er.max(group.outer_r),
+                    _ => out.push(Center::Bolt(at, hub, group.outer_r)),
+                }
             }
         } else {
             emit_ring(ctx, seen, hub, pcd_r, &visible, out);
             for p in visible {
-                out.push(Center::Radial(ctx.camera.flat(p), hub, group.outer_r));
+                let at = ctx.camera.flat(p);
+                let prev = out.iter_mut().find(|existing| {
+                    matches!(
+                        existing,
+                        Center::Radial(ep, ehub, _) if ep.to(at) < PLANE_TOL && ehub.to(hub) < PLANE_TOL
+                    )
+                });
+                match prev {
+                    Some(Center::Radial(_, _, er)) => *er = er.max(group.outer_r),
+                    _ => out.push(Center::Radial(at, hub, group.outer_r)),
+                }
             }
         }
     }

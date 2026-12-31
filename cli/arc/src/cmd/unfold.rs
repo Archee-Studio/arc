@@ -48,7 +48,7 @@ struct Stage<'a> {
 
 impl<'a> Stage<'a> {
     fn of(draft: &'a Draft) -> Result<Self, DriveError> {
-        let reel = Reel::new(&draft.machine.bodies)?;
+        let reel = Reel::from_machine(&draft.machine)?;
         let things = things::all(&draft.machine, &reel);
         let kinds = kinds::of(&draft.machine, &things);
         Ok(Self { draft, reel, things, kinds })

@@ -154,8 +154,8 @@ fn a_wrong_view_says_what_to_write() {
         ("frame: true", "`Paper` has no `frame`"),
         ("views: [View { from: \"back\" }]", "no side `back`"),
         (
-            "views: [View { from: \"left\", cut: \"axis\" }]",
-            "cut from front or top",
+            "views: [View { from: \"bottom\", cut: \"axis\" }]",
+            "cut from front, top, left or right",
         ),
         ("views: [View { paper: \"A4\" }]", "names its part in `of`"),
         ("views: [View { r: 5 mm }]", "name it in `of`"),

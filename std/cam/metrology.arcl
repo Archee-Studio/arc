@@ -1,0 +1,158 @@
+/// Involute function in radians: inv(alpha) = tan(alpha) - alpha.
+pub fn involute_rad(alpha: Angle) -> Ratio
+  require alpha >= 0 rad && alpha < 1.2 rad, "pressure angle must lie in [0, 1.2) rad"
+  require result >= 0 {
+    tan(alpha) - alpha / (1 rad)
+}
+
+fn inv_involute_step(a: Angle, y: Ratio) -> Angle {
+    let t: Ratio = tan(a)
+    a - ((t - a / (1 rad) - y) / (t * t)) * (1 rad)
+}
+
+/// Inverse involute function returning alpha such that tan(alpha) - alpha = y via Newton-Raphson.
+pub fn inv_involute(y: Ratio) -> Angle
+  require y >= 0, "involute value must be non-negative"
+  require result >= 0 rad {
+    if y == 0 {
+        0 rad
+    } else {
+        let a0: Angle = ((3.0 * y) ^ (1.0 / 3.0)) * (1 rad)
+        let a1: Angle = inv_involute_step(a0, y)
+        let a2: Angle = inv_involute_step(a1, y)
+        let a3: Angle = inv_involute_step(a2, y)
+        let a4: Angle = inv_involute_step(a3, y)
+        let a5: Angle = inv_involute_step(a4, y)
+        let a6: Angle = inv_involute_step(a5, y)
+        inv_involute_step(a6, y)
+    }
+}
+
+/// Transverse pressure angle alpha_t = atan(tan(alpha_n) / cos(beta)).
+pub fn transverse_pressure_angle(alpha_n: Angle, beta: Angle) -> Angle
+  require alpha_n > 0 rad && alpha_n < 1.2 rad, "normal pressure angle must lie in (0, 1.2) rad"
+  require abs(beta) < 1.3 rad, "helix angle magnitude must be less than 1.3 rad"
+  require result > 0 rad {
+    atan(tan(alpha_n) / cos(beta))
+}
+
+/// Base helix angle beta_b = asin(sin(beta) * cos(alpha_n)).
+pub fn base_helix_angle(alpha_n: Angle, beta: Angle) -> Angle
+  require alpha_n > 0 rad && alpha_n < 1.2 rad, "normal pressure angle must lie in (0, 1.2) rad"
+  require abs(beta) < 1.3 rad, "helix angle magnitude must be less than 1.3 rad" {
+    asin(sin(beta) * cos(alpha_n))
+}
+
+/// Optimal continuous tooth span count k* for base tangent measurement per DIN 3960.
+pub fn optimal_span_teeth(z: Count, alpha_n: Angle, beta: Angle) -> Ratio
+  require z >= 6, "gear tooth count must be at least 6"
+  require alpha_n > 0 rad && alpha_n < 1.2 rad, "normal pressure angle must lie in (0, 1.2) rad"
+  require abs(beta) < 1.3 rad, "helix angle magnitude must be less than 1.3 rad"
+  require result > 0 {
+    let alpha_t: Angle = transverse_pressure_angle(alpha_n, beta)
+    let beta_b: Angle = base_helix_angle(alpha_n, beta)
+    (z / pi) * (alpha_t / (1 rad) + tan(alpha_t) * (tan(beta_b) ^ 2)) + 0.5
+}
+
+/// Exact base tangent span measurement W_k over k teeth per DIN 3960 / ISO 21771.
+pub fn base_tangent_span_wk(
+    m_n: Length,
+    z: Count,
+    alpha_n: Angle,
+    beta: Angle,
+    k: Count,
+    x: Ratio,
+) -> Length
+  per "DIN 3960:1987"
+  require m_n > 0 mm, "normal module must be positive"
+  require z >= 6, "gear tooth count must be at least 6"
+  require k >= 1 && k < z, "span tooth count k must lie in [1, z)"
+  require alpha_n > 0 rad && alpha_n < 1.2 rad, "normal pressure angle must lie in (0, 1.2) rad"
+  require abs(beta) < 1.3 rad, "helix angle magnitude must be less than 1.3 rad"
+  require result > 0 mm {
+    let alpha_t: Angle = transverse_pressure_angle(alpha_n, beta)
+    m_n * cos(alpha_n) * (pi * (k - 0.5) + z * involute_rad(alpha_t)) + 2 * x * m_n * sin(alpha_n)
+}
+
+/// Minimum face width b_min = W_k * |sin(beta_b)| so span micrometer jaws stay on the gear teeth.
+pub fn span_min_face_width(w_k: Length, alpha_n: Angle, beta: Angle) -> Length
+  require w_k > 0 mm, "span measurement W_k must be positive"
+  require alpha_n > 0 rad && alpha_n < 1.2 rad, "normal pressure angle must lie in (0, 1.2) rad"
+  require abs(beta) < 1.3 rad, "helix angle magnitude must be less than 1.3 rad"
+  require result >= 0 mm {
+    w_k * abs(sin(base_helix_angle(alpha_n, beta)))
+}
+
+/// True when the gear face width accommodates both base tangent span micrometer jaws.
+pub fn span_fits_face(w_k: Length, alpha_n: Angle, beta: Angle, face_width: Length) -> Bool {
+    w_k > 0 mm && face_width > 0 mm && face_width >= span_min_face_width(w_k, alpha_n, beta)
+}
+
+/// Exact over-pin / over-ball measurement M_dK for even or odd tooth counts per DIN 3960.
+pub fn over_pin_mdk(
+    m_n: Length,
+    z: Count,
+    alpha_n: Angle,
+    beta: Angle,
+    d_pin: Length,
+    x: Ratio,
+) -> Length
+  per "DIN 3960:1987"
+  require m_n > 0 mm, "normal module must be positive"
+  require z >= 6, "gear tooth count must be at least 6"
+  require d_pin > 0 mm, "measuring pin diameter must be positive"
+  require alpha_n > 0 rad && alpha_n < 1.2 rad, "normal pressure angle must lie in (0, 1.2) rad"
+  require abs(beta) < 1.3 rad, "helix angle magnitude must be less than 1.3 rad"
+  require result > 0 mm {
+    let alpha_t: Angle = transverse_pressure_angle(alpha_n, beta)
+    let d: Length = m_n * z / cos(beta)
+    let d_b: Length = d * cos(alpha_t)
+    let inv_am: Ratio = involute_rad(alpha_t) + d_pin / (z * m_n * cos(alpha_n)) - pi / (2 * z) + 2 * x * tan(alpha_n) / z
+    let alpha_m: Angle = inv_involute(inv_am)
+    let d_m: Length = d_b / cos(alpha_m)
+    let is_even: Bool = 2 * floor(z / 2.0) == z
+    if is_even {
+        d_m + d_pin
+    } else {
+        d_m * cos(pi * (1 rad) / (2 * z)) + d_pin
+    }
+}
+
+/// ISO 1328-1 Grade 7 single pitch deviation tolerance f_pt,7.
+pub fn iso_1328_g7_fpt(m_n: Length, d: Length) -> Length
+  per "ISO 1328-1:2013"
+  require m_n > 0 mm && d > 0 mm, "module and pitch diameter must be positive"
+  require result > 0 um {
+    let d_mm: Ratio = d / (1 mm)
+    let m_mm: Ratio = m_n / (1 mm)
+    2.0 * (0.3 * (d_mm ^ 0.4) + 4.0 * (m_mm + 0.4 * sqrt(d_mm))) * (1 um)
+}
+
+/// ISO 1328-1 Grade 7 total profile deviation tolerance F_alpha,7.
+pub fn iso_1328_g7_f_alpha(m_n: Length, d: Length) -> Length
+  per "ISO 1328-1:2013"
+  require m_n > 0 mm && d > 0 mm, "module and pitch diameter must be positive"
+  require result > 0 um {
+    let d_mm: Ratio = d / (1 mm)
+    let m_mm: Ratio = m_n / (1 mm)
+    2.0 * (3.2 * sqrt(m_mm) + 0.22 * sqrt(d_mm) + 0.7) * (1 um)
+}
+
+/// ISO 1328-1 Grade 7 total helix deviation tolerance F_beta,7.
+pub fn iso_1328_g7_f_beta(d: Length, face_width: Length) -> Length
+  per "ISO 1328-1:2013"
+  require d > 0 mm && face_width > 0 mm, "pitch diameter and face width must be positive"
+  require result > 0 um {
+    let d_mm: Ratio = d / (1 mm)
+    let b_mm: Ratio = face_width / (1 mm)
+    2.0 * (0.1 * sqrt(d_mm) + 0.63 * sqrt(b_mm) + 4.2) * (1 um)
+}
+
+test "gear metrology DIN 3960 W_k, M_dK, and inverse involute guards" {
+    require abs(involute_rad(20 deg) - 0.014904383867) < 1e-9, "inv(20 deg) matches DIN 3960"
+    require abs(inv_involute(involute_rad(25 deg)) - 25 deg) < 1e-9 rad, "inverse involute round-trips"
+    let wk = base_tangent_span_wk(2 mm, 81, 20 deg, 37.627 deg, 17, 0.0)
+    require abs(wk - 101.8021 mm) < 0.005 mm, "W_17 on z2 matches 101.80 mm"
+    require !span_fits_face(wk, 20 deg, 37.627 deg, 25 mm), "W_17 jaws fall off 25 mm helical wheel"
+    require abs(over_pin_mdk(2 mm, 81, 20 deg, 37.627 deg, 3.5 mm, 0.0) - 209.5799 mm) < 0.005 mm, "M_dK on z2 matches 209.58 mm"
+}

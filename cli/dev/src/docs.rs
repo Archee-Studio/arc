@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::{ArcDevError, collect_files, read_text, rel_display};
@@ -165,6 +166,193 @@ pub(crate) fn extract_relative_links(text: &str) -> Vec<(usize, String)> {
     links
 }
 
+fn is_arcl(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()) == Some("arcl")
+}
+
+fn expand_std_pattern(pattern: &str, out: &mut BTreeSet<String>) {
+    if let (Some(open), Some(close)) = (pattern.find('{'), pattern.find('}'))
+        && close > open
+    {
+        let prefix = pattern.get(..open).unwrap_or("");
+        let inside = pattern.get(open.saturating_add(1)..close).unwrap_or("");
+        let suffix = pattern.get(close.saturating_add(1)..).unwrap_or("");
+        for item in inside.split(',') {
+            let trimmed = item.trim();
+            if !trimmed.is_empty() {
+                out.insert(format!("{prefix}{trimmed}{suffix}"));
+            }
+        }
+    } else {
+        out.insert(pattern.to_owned());
+    }
+}
+
+fn collect_std_refs(text: &str) -> BTreeSet<String> {
+    let mut refs = BTreeSet::new();
+    let mut cursor = text;
+    while let Some(pos) = cursor.find("std/") {
+        let slice = cursor.get(pos..).unwrap_or("");
+        let end = slice
+            .find(|c: char| {
+                c.is_whitespace() || matches!(c, '`' | '"' | '\'' | ')' | '(' | ']' | '[' | '\\')
+            })
+            .unwrap_or(slice.len());
+        let candidate = slice.get(..end).unwrap_or("").trim_end_matches([',', '.', ';', ':']);
+        if candidate.ends_with(".arcl") {
+            expand_std_pattern(candidate, &mut refs);
+        }
+        cursor = slice.get(end.max(1)..).unwrap_or("");
+    }
+    refs
+}
+
+fn extract_skill_page_names(skill_rs: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let Some(start) = skill_rs.find("pub const SKILL_PAGE_NAMES") else {
+        return names;
+    };
+    let tail = skill_rs.get(start..).unwrap_or("");
+    let Some(bracket_open) = tail.find("= [") else {
+        return names;
+    };
+    let after = tail.get(bracket_open.saturating_add(3)..).unwrap_or("");
+    let Some(bracket_close) = after.find(']') else {
+        return names;
+    };
+    let body = after.get(..bracket_close).unwrap_or("");
+    for part in body.split(',') {
+        let trimmed = part.trim().trim_matches('"');
+        if !trimmed.is_empty() {
+            names.insert(trimmed.to_owned());
+        }
+    }
+    names
+}
+
+fn extract_guide_rs_topics(guide_rs: &str) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    let Some(start) = guide_rs.find("pub fn guide_topic") else {
+        return names;
+    };
+    let tail = guide_rs.get(start..).unwrap_or("");
+    for line in tail.lines() {
+        let trimmed = line.trim();
+        if let Some((pat, _)) = trimmed.split_once("=>") {
+            let name = pat.trim().trim_matches('"');
+            if !name.is_empty() && name != "other" {
+                names.insert(name.to_owned());
+            }
+        }
+    }
+    names
+}
+
+fn extract_page_std_slice(skill_rs: &str) -> &str {
+    let Some(start) = skill_rs.find("const PAGE_STD:") else {
+        return "";
+    };
+    let tail = skill_rs.get(start..).unwrap_or("");
+    tail.split(");").next().unwrap_or(tail)
+}
+
+fn extract_guide_commands(skill_md: &str) -> Vec<(usize, String)> {
+    let mut cmds = Vec::new();
+    for (idx, line) in skill_md.lines().enumerate() {
+        let mut cursor = line;
+        while let Some(pos) = cursor.find("arc guide ") {
+            let after = cursor.get(pos.saturating_add(10)..).unwrap_or("");
+            let tok_len = after
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+                .unwrap_or(after.len());
+            let topic = after.get(..tok_len).unwrap_or("");
+            if !topic.is_empty() && !topic.starts_with('<') {
+                cmds.push((idx.saturating_add(1), topic.to_owned()));
+            }
+            cursor = after.get(tok_len.max(1)..).unwrap_or("");
+        }
+    }
+    cmds
+}
+
+fn check_agent_surface_drift(root: &Path, violations: &mut Vec<DocViolation>) -> Result<(), ArcDevError> {
+    let skill_rs_path = root.join("cli/arc/src/cmd/skill.rs");
+    let skill_md_path = root.join("skills/arc/SKILL.md");
+    let guide_rs_path = root.join("cli/arc/src/guide.rs");
+    let std_dir = root.join("std");
+    let std_sig_path = root.join("skills/arc/std.sig");
+
+    if !skill_rs_path.is_file() || !skill_md_path.is_file() {
+        return Ok(());
+    }
+
+    let skill_rs = read_text(&skill_rs_path)?;
+    let skill_md = read_text(&skill_md_path)?;
+    let mut valid_pages = extract_skill_page_names(&skill_rs);
+    valid_pages.insert("list".to_owned());
+    if guide_rs_path.is_file() {
+        let guide_rs = read_text(&guide_rs_path)?;
+        valid_pages.extend(extract_guide_rs_topics(&guide_rs));
+    }
+
+    for (line, topic) in extract_guide_commands(&skill_md) {
+        if !valid_pages.contains(&topic) {
+            violations.push(DocViolation {
+                path: "skills/arc/SKILL.md".to_owned(),
+                rule: "guide-drift-page",
+                detail: format!("line {line} cites `arc guide {topic}`, missing from SKILL_PAGE_NAMES/guide.rs"),
+            });
+        }
+    }
+
+    if !std_dir.is_dir() {
+        return Ok(());
+    }
+    let mut std_files = Vec::new();
+    collect_files(&std_dir, &is_arcl, &mut std_files)?;
+    let live_modules: BTreeSet<String> = std_files
+        .iter()
+        .map(|p| rel_display(root, p))
+        .filter(|rel| !rel.starts_with("std/kits/") && !rel.ends_with("/package.arcl"))
+        .collect();
+
+    let listed_in_skill_rs = collect_std_refs(extract_page_std_slice(&skill_rs));
+    for module in &live_modules {
+        if !listed_in_skill_rs.contains(module) {
+            violations.push(DocViolation {
+                path: "cli/arc/src/cmd/skill.rs".to_owned(),
+                rule: "guide-drift-std",
+                detail: format!("live module '{module}' is missing from PAGE_STD"),
+            });
+        }
+    }
+    for listed in &listed_in_skill_rs {
+        if !live_modules.contains(listed) {
+            violations.push(DocViolation {
+                path: "cli/arc/src/cmd/skill.rs".to_owned(),
+                rule: "guide-drift-stale-std",
+                detail: format!("PAGE_STD lists '{listed}' which does not exist in std/"),
+            });
+        }
+    }
+
+    if std_sig_path.is_file() {
+        let std_sig = read_text(&std_sig_path)?;
+        for module in &live_modules {
+            let prefix = format!("{}.", module.trim_end_matches(".arcl").replace('/', "."));
+            if !std_sig.contains(&prefix) {
+                violations.push(DocViolation {
+                    path: "skills/arc/std.sig".to_owned(),
+                    rule: "guide-drift-sig",
+                    detail: format!("live module '{module}' has no symbol entries in std.sig (run `just sig`)"),
+                });
+            }
+        }
+    }
+
+    Ok(())
+}
+
 pub fn check_docs(root: &Path) -> Result<DocsReport, ArcDevError> {
     let docs_dir = root.join("docs");
     let skills_dir = root.join("skills").join("arc");
@@ -230,6 +418,8 @@ pub fn check_docs(root: &Path) -> Result<DocsReport, ArcDevError> {
             }
         }
     }
+
+    check_agent_surface_drift(root, &mut violations)?;
 
     Ok(DocsReport {
         checked_files: files.len(),

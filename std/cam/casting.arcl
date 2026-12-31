@@ -1,0 +1,54 @@
+/// John Campbell Rule 2 gate preventing meniscus tearing and double-oxide bifilms (v_gate <= 0.5 m/s).
+pub fn campbell_gate_velocity_ok(v_gate: Velocity) -> Bool
+  per "Campbell Rule 2" {
+    v_gate >= 0 m/s && v_gate <= 0.5 m/s
+}
+
+/// Chvorinov riser feeding modulus rule: M_riser >= 1.2 * M_hotspot prevents centerline shrinkage cavities.
+pub fn chvorinov_riser_modulus_ok(m_hotspot: Length, m_riser: Length) -> Bool {
+    m_hotspot > 0 mm && m_riser >= 1.2 * m_hotspot
+}
+
+/// Linear pattern scale factor accounting for casting solidification shrinkage: 1 + shrink_pct / 100.
+pub fn pattern_shrink_scale(linear_shrink_pct: Ratio) -> Ratio
+  require linear_shrink_pct >= 0 && linear_shrink_pct < 10, "linear shrinkage must be in [0, 10) percent"
+  require result >= 1.0 {
+    1.0 + linear_shrink_pct / 100.0
+}
+
+/// Pattern dimension scaled up to compensate for linear solidification shrinkage.
+pub fn pattern_dimension(nominal: Length, linear_shrink_pct: Ratio) -> Length
+  require nominal > 0 mm, "nominal dimension must be positive"
+  require result >= nominal {
+    nominal * pattern_shrink_scale(linear_shrink_pct)
+}
+
+/// Grey cast iron stress-relief soak guard (530..570 degC for >= 2 h to stay below pearlite graphitization).
+pub fn stress_relief_ok(soak_temp: Temperature, soak_time: Time) -> Bool {
+    soak_temp >= 530 degC && soak_temp <= 570 degC && soak_time >= 2 h
+}
+
+/// Casting machining allowance and mandatory stress-relief guard per ISO 8062-3 and GX15-32 practice.
+pub fn casting_stock_check(
+    machining_stock: Length,
+    min_rma_stock: Length,
+    soak_temp: Temperature,
+    soak_time: Time,
+) -> Bool
+  per "ISO 8062-3:2007" {
+    min_rma_stock >= 0 mm && machining_stock >= min_rma_stock && stress_relief_ok(soak_temp, soak_time)
+}
+
+/// Paired line-boring precondition: stress-relieved, UT-passed, and pinned together on matched dowels.
+pub fn line_bore_ready(stress_relieved: Bool, ut_passed: Bool, pinned_together: Bool) -> Bool {
+    stress_relieved && ut_passed && pinned_together
+}
+
+test "foundry casting rules: Campbell velocity, Chvorinov riser, shrink, stress relief" {
+    require campbell_gate_velocity_ok(0.45 m/s) && !campbell_gate_velocity_ok(0.65 m/s), "Campbell Rule 2 velocity gate"
+    require chvorinov_riser_modulus_ok(10 mm, 12.5 mm) && !chvorinov_riser_modulus_ok(10 mm, 11 mm), "Chvorinov 1.2x modulus"
+    require abs(pattern_shrink_scale(1.0) - 1.01) < 1e-9, "1% pattern shrink gives 1.01x scale"
+    require casting_stock_check(3.8 mm, 3.5 mm, 550 degC, 3 h), "GX15-32 casting stock and stress relief pass"
+    require !casting_stock_check(3.8 mm, 3.5 mm, 20 degC, 0 h), "skipping stress relief fails"
+    require line_bore_ready(true, true, true) && !line_bore_ready(true, true, false), "line boring requires matched dowels"
+}

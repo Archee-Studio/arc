@@ -1,5 +1,5 @@
 /// How a part is drawn: its sheet, views, sizes, marks, notes and tables.
-pub part Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", projection: Text = "", units: Text = "", views: List<Text> = [], aux: List<Aux> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, margins: Margins = Margins {}, zones: Bool = false, picture: Bool = false, title: Title = Title {}, corner: List<Text> = [], heading: Text = "", tables: List<Table> = [], tolerance_table: Text = "", iso2768: Text = "", notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", finish: Text = "", edges: List<Length> = [], accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, phantom: Bool = true, thru: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Text = "", mend: Bool = true, circles: List<Length> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, section_path: List<List<Length>> = [], sections: List<Cut> = [], half: Text = "", short: List<List<Length>> = [], short_in: List<Text> = [], open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false) {
+pub part Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", projection: Text = "", units: Text = "", views: List<Text> = [], aux: List<Aux> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, margins: Margins = Margins {}, zones: Bool = false, picture: Bool = false, numbers: Text = "", parts: Parts = Parts {}, title: Title = Title {}, corner: List<Text> = [], heading: Text = "", tables: List<Table> = [], tolerance_table: Text = "", iso2768: Text = "", notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", finish: Text = "", edges: List<Length> = [], accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, phantom: Bool = true, thru: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Text = "", mend: Bool = true, circles: List<Length> = [], lines: List<Etch> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, section_path: List<List<Length>> = [], sections: List<Cut> = [], half: Text = "", short: List<List<Length>> = [], short_in: List<Text> = [], open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false) {
 }
 
 /// Sheet frame margins around the drawing area.
@@ -22,8 +22,20 @@ pub part Tolerances<Limits>(d: Limits = [], length: Limits = [], width: Limits =
 pub part Style(comma: Bool = false, hatch: List<Length> = [], pitch: Length = 0 mm) {
 }
 
+/// The parts list table: title banner, row order, columns, row and text height.
+pub part Parts(title: Text = "", order: Text = "", columns: List<Column> = [], row: Length = 0 mm, text: Length = 0 mm, continue: Bool = true) {
+}
+
+/// One column of the parts list table.
+pub part Column(head: Text = "", show: Text = "", width: Length = 0 mm, align: Text = "") {
+}
+
 /// The title block.
-pub part Title(project: Text = "", name: Text = "", number: Text = "", drawn: Text = "", guided: Text = "", organisation: Text = "", quantity: Count = 1, page: Count = 1, pages: Count = 1) {
+pub part Title(project: Text = "", name: Text = "", number: Text = "", drawn: Text = "", guided: Text = "", checked: Text = "", approved: Text = "", organisation: Text = "", quantity: Count = 1, page: Count = 1, pages: Count = 1) {
+}
+
+/// Engraved strokes on the visible face of a part.
+pub part Etch(outline: List<List<Length>> = [], open: Bool = false, thin: Bool = false) {
 }
 
 /// A table on the sheet.

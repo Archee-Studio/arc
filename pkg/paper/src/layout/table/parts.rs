@@ -14,7 +14,7 @@ const COLUMNS: [(&str, &str, f64); 4] = [
     ("MATERIAL", "material", 45.0),
 ];
 const STANDARD: (&str, &str, f64) = ("STANDARD", "standard", 28.0);
-const SPARE: [&str; 2] = ["code", "note"];
+const SPARE: [&str; 3] = ["code", "note", "mass"];
 pub(crate) const TALL_LIST: f64 = 0.68;
 pub(crate) const SHORT_LISTS: [f64; 2] = [0.5, 0.35];
 pub(crate) const HEAPED_LISTS: [f64; 3] = [0.5, 0.45, 0.4];
@@ -150,7 +150,12 @@ fn coded(name: &str, code: &str) -> String {
             if own.as_deref() == Some(code.as_str()) {
                 let (before, after) = (name.get(..from), name.get(*to..));
                 let left = before.unwrap_or("").trim_end();
-                let rest = format!("{left}{}", after.unwrap_or("").trim_end());
+                let right = after.unwrap_or("").trim();
+                let rest = if left.is_empty() || right.is_empty() || right.starts_with(',') {
+                    format!("{left}{right}")
+                } else {
+                    format!("{left} {right}")
+                };
                 if !rest.is_empty() {
                     return rest;
                 }
@@ -226,6 +231,40 @@ fn check_duplicate_names(entries: &[(String, Option<String>)], wrong: &mut Vec<S
     }
 }
 
+fn is_parts_title(title: &str) -> bool {
+    let lower = title.trim().to_ascii_lowercase();
+    let words = lower.split_whitespace().collect::<Vec<_>>().join(" ");
+    ["parts list", "bom", "bill of materials"]
+        .into_iter()
+        .any(|prefix| {
+            words.strip_prefix(prefix).is_some_and(|rest| {
+                rest.is_empty() || rest.starts_with(|ch: char| !ch.is_ascii_alphanumeric())
+            })
+        })
+}
+
+fn has_custom_parts_table(tables: Option<&Value>) -> bool {
+    let items = match tables {
+        Some(Value::List(items)) => items.as_slice(),
+        Some(one) => std::slice::from_ref(one),
+        None => return false,
+    };
+    items.iter().any(|table| {
+        table
+            .field("title")
+            .and_then(Value::text)
+            .is_some_and(is_parts_title)
+    })
+}
+
+pub(crate) fn wants_mass(custom: Option<&Value>) -> bool {
+    let Some(Value::List(cols)) = custom.and_then(|value| value.field("columns")) else {
+        return false;
+    };
+    cols.iter()
+        .any(|col| col.field("show").and_then(Value::text) == Some("mass"))
+}
+
 impl Front<'_> {
     pub(crate) fn names(&self, tongue: Tongue) -> impl Iterator<Item = String> {
         let rows = self.rows.iter();
@@ -241,10 +280,15 @@ impl Front<'_> {
         wrong: &mut Vec<String>,
     ) -> Vec<Laid> {
         let custom = self.hint("parts");
-        if self.rows.is_empty() || custom.and_then(Value::flag) == Some(false) {
+        if self.rows.is_empty()
+            || custom.and_then(Value::flag) == Some(false)
+            || has_custom_parts_table(self.hint("tables"))
+        {
             return Vec::new();
         }
-        let given = custom.and_then(|value| value.field("columns"));
+        let given = custom
+            .and_then(|value| value.field("columns"))
+            .filter(|value| matches!(value, Value::List(items) if !items.is_empty()));
         let mut columns = columns(given, &self.rows);
         if given.is_none() {
             let wide: f64 = columns.iter().filter_map(|column| column.width).sum();
@@ -260,7 +304,10 @@ impl Front<'_> {
         }
         let size = |name: &str, usual: f64| {
             let own = custom.and_then(|value| value.field(name));
-            own.and_then(Value::number).map_or(usual, |q| q.base)
+            own.and_then(Value::number)
+                .map(|q| q.base)
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(usual)
         };
         let row = size("row", 6.5);
         let split = columns.iter().any(|column| column.show == "code");
@@ -311,17 +358,39 @@ impl Front<'_> {
         } else {
             WrapMode::Single
         };
+        let title = custom
+            .and_then(|value| value.field("title"))
+            .and_then(Value::text)
+            .filter(|text| !text.is_empty())
+            .map(|text| tongue.say(text));
+        let top = custom
+            .and_then(|value| value.field("order"))
+            .and_then(Value::text)
+            == Some("top");
+        let title_h = if title.is_some() { row } else { 0.0 };
         let col_width = columns.iter().filter_map(|column| column.width).sum();
-        let footprint = bom_footprint(rows.len(), row, col_width, (first, full), (0.0, 0.0), wrap);
+        let footprint =
+            bom_footprint(rows.len(), row, col_width, (first, full), (0.0, title_h), wrap);
         let (near, far) = (footprint.near, footprint.far);
         let (start, rest) = rows.split_at(near.min(rows.len()));
         let widths: Vec<Option<f64>> = columns.iter().map(|column| column.width).collect();
+        let span = columns.len();
         let block = |some: &[Vec<Cell>]| {
-            let mut rows: Vec<Vec<Cell>> = some.iter().rev().cloned().collect();
-            let heads = columns
+            let heads: Vec<Cell> = columns
                 .iter()
-                .map(|column| Cell::plain(&tongue.say(&column.head), column.anchor));
-            rows.push(heads.collect());
+                .map(|column| Cell::plain(&tongue.say(&column.head), column.anchor))
+                .collect();
+            let mut rows = Vec::with_capacity(some.len() + 2);
+            if let Some(banner) = &title {
+                rows.push(vec![Cell::spanned(banner, span, Anchor::Middle)]);
+            }
+            if top {
+                rows.push(heads);
+                rows.extend(some.iter().cloned());
+            } else {
+                rows.extend(some.iter().rev().cloned());
+                rows.push(heads);
+            }
             let table = Table {
                 rows,
                 widths: widths.clone(),
@@ -329,11 +398,49 @@ impl Front<'_> {
                 text: Some(size("text", 2.5)),
                 title: None,
             };
-            table.lay().heavy(Weight::Columns)
+            let weight = if top { Weight::Every } else { Weight::Columns };
+            table.lay().heavy(weight)
         };
         std::iter::once(start)
             .chain(rest.chunks(far))
             .map(block)
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use arc_machine::Value;
+
+    use super::{coded, has_custom_parts_table, is_parts_title};
+
+    #[test]
+    fn coded_trims_leading_space_after_prefix() {
+        assert_eq!(
+            coded("DIN 912 Cylinder Head Cap Screw", "DIN 912"),
+            "Cylinder Head Cap Screw"
+        );
+        assert_eq!(coded("Cap DIN 912 Screw", "DIN 912"), "Cap Screw");
+        assert_eq!(coded("Screw DIN 912, M3", "DIN 912"), "Screw, M3");
+    }
+
+    #[test]
+    fn custom_parts_title_detection_is_precise() {
+        assert!(is_parts_title("PARTS LIST"));
+        assert!(is_parts_title("parts list (51 items)"));
+        assert!(is_parts_title("BOM"));
+        assert!(is_parts_title("Bill of Materials — Page 1"));
+        assert!(!is_parts_title("TECHNICAL DATA"));
+        assert!(!is_parts_title("BOMBSHELL"));
+        let table = Value::Record(vec![(
+            "title".to_owned(),
+            Value::Text("PARTS LIST (GOM)".to_owned()),
+        )]);
+        assert!(has_custom_parts_table(Some(&Value::List(vec![table]))));
+        let other = Value::Record(vec![(
+            "title".to_owned(),
+            Value::Text("TECHNICAL DATA".to_owned()),
+        )]);
+        assert!(!has_custom_parts_table(Some(&Value::List(vec![other]))));
     }
 }

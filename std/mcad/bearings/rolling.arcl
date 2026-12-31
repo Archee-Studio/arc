@@ -1,4 +1,6 @@
-use std.mcad.bearings.bearing.{AngularContactCode, DeepGrooveCode, TaperedRollerCode, acb_bore_d, acb_outer_d, acb_width, dgb_bore_d, dgb_outer_d, dgb_width, trb_bore_d, trb_cone_width, trb_cup_width, trb_outer_d, trb_width}
+use std.core.ports.{Rotational}
+
+use std.mcad.bearings.bearing.{AngularContactCode, BearingHousingSeat, DeepGrooveCode, TaperedRollerCode, acb_bore_d, acb_outer_d, acb_width, dgb_bore_d, dgb_outer_d, dgb_width, trb_bore_d, trb_cone_width, trb_cup_width, trb_outer_d, trb_width}
 
 use std.mcad.shape.{Outline, revolve}
 
@@ -97,12 +99,17 @@ pub fn ball_cage(d: Length, outside: Length) -> Outline {
 }
 
 /// A deep groove ball bearing of any size.
+/// Semantic mates: `left_face` (`inner.start`, x = 0), `right_face` (`inner.end`, x = `width`), `inner_bore` (`inner`), `outer_od` (`outer`).
 pub part ball_bearing(d: Length, outside: Length, width: Length, corner: Length = 1.5 mm, title: Text = "Ball bearing", number: Text = "") require outside > d && d > 0 mm && width > 0.33 * (outside - d), "a ball bearing is wider than its balls" {
     about = "a deep groove ball bearing by its bore, outside diameter and width"
     name = title
     code = number
     material = "100Cr6"
     cad = Cad { carries: "both" }
+    port left_face: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
+    port right_face: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
+    port inner_bore: Rotational(0 Nm, 0 rad/s, d)
+    port outer_od: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
     inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: ball_inner(d, outside, width, corner))
     outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: ball_outer(d, outside, width, corner))
     balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball" }, outline: ball_circle(d, outside))
@@ -117,12 +124,17 @@ pub part ball_bearing(d: Length, outside: Length, width: Length, corner: Length 
 }
 
 /// A cylindrical roller bearing whose outer ring slides, form N.
+/// Semantic mates: `left_face` (`inner.start`, x = 0), `right_face` (`inner.end`, x = `width`), `inner_bore` (`inner`), `outer_od` (`outer`).
 pub part roller_bearing(d: Length, outside: Length, width: Length, corner: Length = 1.5 mm, title: Text = "Cylindrical roller bearing", number: Text = "") require outside > d && d > 0 mm && width > 0 mm, "a roller bearing needs a bore, a wall and a width" {
     about = "a cylindrical roller bearing, form N, by its bore, outside diameter and width"
     name = title
     code = number
     material = "100Cr6"
     cad = Cad { carries: "radial" }
+    port left_face: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
+    port right_face: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
+    port inner_bore: Rotational(0 Nm, 0 rad/s, d)
+    port outer_od: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
     let wall = (outside - d) / 2
     let low = d / 2
     let high = outside / 2
@@ -180,12 +192,17 @@ pub fn taper_outer(d: Length, outside: Length, width: Length, cone: Length, cup:
 }
 
 /// A tapered roller bearing of any size; it starts at the wide face of the inner ring.
+/// Semantic mates: `left_face` (`inner.start`, x = 0), `right_face` (`outer.end`, x = `width`), `inner_bore` (`inner`), `outer_od` (`outer`).
 pub part tapered_bearing(d: Length, outside: Length, width: Length, cone: Length, cup: Length, contact: Angle = 20 deg, corner: Length = 1.5 mm, title: Text = "Tapered roller bearing", number: Text = "") require outside > d && d > 0 mm && cone <= width && cup < width, "the rings of a tapered bearing lie inside its width" {
     about = "a tapered roller bearing by its bore, outside diameter, width, ring widths and contact angle; starts at the wide face of the inner ring"
     name = title
     code = number
     material = "100Cr6"
     cad = Cad { carries: "end" }
+    port left_face: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
+    port right_face: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
+    port inner_bore: Rotational(0 Nm, 0 rad/s, d)
+    port outer_od: BearingHousingSeat(.Bidirectional, outside, width, 0 N)
     let roller = taper_roller(d, outside, width, cone, cup, contact)
     inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: taper_inner(d, outside, width, cone, cup, contact, corner))
     outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: taper_outer(d, outside, width, cone, cup, contact, corner))
@@ -208,6 +225,7 @@ pub part bearing_size(size: DeepGrooveCode) {
 }
 
 /// A deep groove ball bearing.
+/// Semantic mates: `left_face` (`inner.start`, x = 0), `right_face` (`inner.end`, x = `table.width`), `inner_bore` (`inner`), `outer_od` (`outer`).
 pub part bearing(size: DeepGrooveCode, corner: Length = 1.5 mm) {
     about = "a deep groove ball bearing, 62 and 63 series"
     table = bearing_size(size: size)
@@ -216,6 +234,10 @@ pub part bearing(size: DeepGrooveCode, corner: Length = 1.5 mm) {
     material = "100Cr6"
     standard = "ISO 15"
     cad = Cad { carries: "both" }
+    port left_face: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
+    port right_face: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
+    port inner_bore: Rotational(0 Nm, 0 rad/s, table.d)
+    port outer_od: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
     inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: ball_inner(table.d, table.outside, table.width, corner))
     outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: ball_outer(table.d, table.outside, table.width, corner))
     balls = revolve(cad: Cad { hatch: false, dims: false, rolling: "ball" }, outline: ball_circle(table.d, table.outside))
@@ -238,6 +260,7 @@ pub part angular_size(size: AngularContactCode) {
 }
 
 /// An angular contact ball bearing; it carries a shaft pushed from its start to its end.
+/// Semantic mates: `left_face` (`inner.start`, x = 0), `right_face` (`inner.end`, x = `table.width`), `inner_bore` (`inner`), `outer_od` (`outer`).
 pub part angular_bearing(size: AngularContactCode, corner: Length = 1.5 mm) {
     about = "an angular contact ball bearing, 72 series and 46122; it carries a shaft pushed from its start to its end, so flip the second one of a pair"
     table = angular_size(size: size)
@@ -246,6 +269,10 @@ pub part angular_bearing(size: AngularContactCode, corner: Length = 1.5 mm) {
     material = "100Cr6"
     standard = "ISO 15"
     cad = Cad { carries: "end" }
+    port left_face: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
+    port right_face: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
+    port inner_bore: Rotational(0 Nm, 0 rad/s, table.d)
+    port outer_od: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
     let low = table.d / 2
     let high = table.outside / 2
     let wall = high - low
@@ -285,6 +312,7 @@ pub part taper_bearing_size(size: TaperedRollerCode) {
 }
 
 /// A tapered roller bearing; it starts at the wide face of the inner ring.
+/// Semantic mates: `left_face` (`inner.start`, x = 0), `right_face` (`outer.end`, x = `table.width`), `inner_bore` (`inner`), `outer_od` (`outer`).
 pub part taper_bearing(size: TaperedRollerCode, corner: Length = 1.5 mm, contact: Angle = 20 deg) {
     about = "a tapered roller bearing, 302 and 303 series; starts at the wide face of the inner ring"
     table = taper_bearing_size(size: size)
@@ -293,6 +321,10 @@ pub part taper_bearing(size: TaperedRollerCode, corner: Length = 1.5 mm, contact
     material = "100Cr6"
     standard = "ISO 355"
     cad = Cad { carries: "end" }
+    port left_face: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
+    port right_face: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
+    port inner_bore: Rotational(0 Nm, 0 rad/s, table.d)
+    port outer_od: BearingHousingSeat(.Bidirectional, table.outside, table.width, 0 N)
     let roller = taper_roller(table.d, table.outside, table.width, table.cone, table.cup, contact)
     inner = revolve(cad: Cad { dims: false, ring: "inner" }, outline: taper_inner(table.d, table.outside, table.width, table.cone, table.cup, contact, corner))
     outer = revolve(cad: Cad { dims: false, ring: "outer" }, outline: taper_outer(table.d, table.outside, table.width, table.cone, table.cup, contact, corner))

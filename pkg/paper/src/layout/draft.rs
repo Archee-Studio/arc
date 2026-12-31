@@ -490,7 +490,10 @@ pub(crate) fn parted(views: &mut [View], axles: &[Axle]) {
         .filter(|index| views.get(*index).is_some_and(|view| view.title.is_some()))
         .collect();
     let [only] = *titled else { return };
-    let Some(view) = views.get_mut(only).filter(|view| lies(view)) else {
+    let Some(view) = views
+        .get_mut(only)
+        .filter(|view| matches!(view.name.as_str(), "section" | "section_top") && lies(view))
+    else {
         return;
     };
     view.title = None;

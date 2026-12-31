@@ -14,14 +14,19 @@ pub enum NormDomain {
 pub enum NormTopic {
     FitsAndTolerances,
     ToleranceGrades,
+    InterferenceFits,
     Threads,
     BoltsAndFasteners,
+    BoltedJointPreload,
     KeysAndShafts,
     ShaftsAndSplines,
+    ShaftFatigue,
     SpringsAndDrives,
     WeldsAndJoints,
     Gears,
+    GearsMethodB,
     Bearings,
+    ThermalAndLubrication,
     MaterialsAndSteel,
     TechnicalDrawings,
     Gdt,
@@ -93,6 +98,9 @@ const ENTRIES: &[CrosswalkEntry] = &[
     e(NormTopic::ToleranceGrades, NormDomain::Mechanical, &[
         r(ISO, "ISO 286-1", "std/norms/iso/fits.arcl", "ISO tolerance grades and general tolerances"),
     ]),
+    e(NormTopic::InterferenceFits, NormDomain::Mechanical, &[
+        r(ISO, "DIN 7190", "std/norms/iso/din7190.arcl", "DIN 7190 interference and press fits"),
+    ]),
     e(NormTopic::Threads, NormDomain::Fasteners, &[
         r(ISO, "ISO 261", "std/norms/iso/fasteners.arcl", "ISO metric screw threads"),
         r(ASME, "ASME B1.1", "std/norms/asme/threads_b1.arcl", "ASME unified inch screw threads"),
@@ -100,6 +108,9 @@ const ENTRIES: &[CrosswalkEntry] = &[
     e(NormTopic::BoltsAndFasteners, NormDomain::Fasteners, &[
         r(ISO, "ISO 898-1", "std/norms/iso/fasteners.arcl", "ISO mechanical fastener grades"),
         r(ASME, "ASME B18.2.1", "std/norms/asme/threads_b1.arcl", "ASME square and hex bolts"),
+    ]),
+    e(NormTopic::BoltedJointPreload, NormDomain::Fasteners, &[
+        r(ISO, "VDI 2230-1", "std/norms/iso/vdi2230.arcl", "VDI 2230-1 bolted flange preload and tightening"),
     ]),
     e(NormTopic::KeysAndShafts, NormDomain::Mechanical, &[
         r(ISO, "ISO 2491", "std/norms/iso/fasteners.arcl", "ISO parallel keys"),
@@ -109,6 +120,9 @@ const ENTRIES: &[CrosswalkEntry] = &[
     e(NormTopic::ShaftsAndSplines, NormDomain::Mechanical, &[
         r(ISO, "ISO 4156-1", "std/norms/iso/shafts_splines.arcl", "ISO involute splines"),
         r(ASME, "ASME B106.1M", "std/norms/asme/shafts_keys_b17.arcl", "ASME transmission shafting"),
+    ]),
+    e(NormTopic::ShaftFatigue, NormDomain::Mechanical, &[
+        r(ISO, "DIN 743", "std/norms/iso/din743.arcl", "DIN 743 shaft endurance fatigue"),
     ]),
     e(NormTopic::SpringsAndDrives, NormDomain::Mechanical, &[
         r(ISO, "ISO 2162-1", "std/norms/iso/drives_springs.arcl", "ISO springs and mechanical drives"),
@@ -123,8 +137,14 @@ const ENTRIES: &[CrosswalkEntry] = &[
         r(ISO, "ISO 6336-2", "std/norms/iso/gears.arcl", "ISO spur and helical gear rating"),
         r(ASME, "AGMA 2001-D04", "std/norms/asme/bridges.arcl", "AGMA gear tooth rating"),
     ]),
+    e(NormTopic::GearsMethodB, NormDomain::Mechanical, &[
+        r(ISO, "ISO 6336-3", "std/norms/iso/gears_6336.arcl", "ISO 6336-2/-3 cylindrical gear rating"),
+    ]),
     e(NormTopic::Bearings, NormDomain::Mechanical, &[
         r(ISO, "ISO 281", "std/norms/iso/bearings.arcl", "ISO rolling bearing load ratings"),
+    ]),
+    e(NormTopic::ThermalAndLubrication, NormDomain::Mechanical, &[
+        r(ISO, "ISO/TR 14179-2", "std/norms/iso/thermal.arcl", "ISO gearbox thermal capacity and EHL film"),
     ]),
     e(NormTopic::MaterialsAndSteel, NormDomain::Mechanical, &[
         r(ISO, "ISO 683-1", "std/norms/iso/materials.arcl", "ISO heat-treatable steels"),

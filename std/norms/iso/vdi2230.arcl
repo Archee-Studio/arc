@@ -1,0 +1,105 @@
+use std.env.code.NormStandard
+use std.norms.iso.fasteners.{iso_261_pitch_dia, iso_898_yield_stress}
+
+pub layer vdi_2230_1_2015: NormStandard {
+    body = "VDI"
+    code = "2230-1"
+    edition = "2015"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+/// VDI 2230-1 preload and tightening torque summary for one identical bolt group.
+pub part BoltGroupResult(
+    f_m: Force = 50 kN,
+    f_group: Force = 400 kN,
+    m_a: Torque = 135 Nm,
+) {}
+
+/// Computes VDI 2230-1 bolt preload F_M, group clamp force, and tightening torque M_A.
+pub fn vdi_2230_bolt_group(
+    count: Count,
+    d_nom: Length,
+    pitch: Length,
+    area_s: Area,
+    r_p02: Stress,
+    util_ratio: Ratio,
+    mu_g: Ratio,
+    mu_k: Ratio,
+) -> BoltGroupResult
+  per "VDI 2230-1:2015#5.4"
+  require count >= 1 && d_nom > pitch && pitch > 0 mm && area_s > 0 mm^2, "positive bolt geometry"
+  require r_p02 > 0 MPa && util_ratio > 0 && util_ratio <= 0.95, "valid proof yield and utilization"
+  require mu_g > 0 && mu_k > 0, "positive friction coefficients" {
+    let d_2: Length = iso_261_pitch_dia(d_nom, pitch)
+    let d_km: Length = 1.35 * d_nom
+    let f_m: Force = util_ratio * r_p02 * area_s
+    let arm: Length = 0.159 * pitch + 0.578 * mu_g * d_2 + 0.5 * mu_k * d_km
+    let m_a: Torque = f_m * arm / (1 rad)
+    BoltGroupResult(
+        f_m: f_m,
+        f_group: count * f_m,
+        m_a: m_a,
+    )
+}
+
+/// VDI 2230-1 bolted split-flange joint result combining two bolt groups and flange bearing check.
+pub part FlangeJointResult(
+    f_m_1: Force = 51.5 kN,
+    m_a_1: Torque = 137.5 Nm,
+    f_m_2: Force = 37.8 kN,
+    m_a_2: Torque = 86.5 Nm,
+    total_clamp: Force = 563.2 kN,
+    mean_pressure: Stress = 16.8 MPa,
+    bearing_sf: Ratio = 10.7,
+    passes: Bool = true,
+) {}
+
+/// Evaluates a two-group bolted flange joint per VDI 2230-1 with mean flange bearing pressure and SF.
+pub fn flange_joint_vdi2230(
+    count_1: Count,
+    d_1: Length,
+    p_1: Length,
+    a_s1: Area,
+    count_2: Count,
+    d_2: Length,
+    p_2: Length,
+    a_s2: Area,
+    r_p02: Stress,
+    util_ratio: Ratio,
+    mu_g: Ratio,
+    mu_k: Ratio,
+    flange_area: Area,
+    allow_bearing: Stress,
+) -> FlangeJointResult
+  per "VDI 2230-1:2015#5.4"
+  require flange_area > 0 mm^2 && allow_bearing > 0 MPa, "positive flange area and bearing limit" {
+    let g1 = vdi_2230_bolt_group(count_1, d_1, p_1, a_s1, r_p02, util_ratio, mu_g, mu_k)
+    let g2 = vdi_2230_bolt_group(count_2, d_2, p_2, a_s2, r_p02, util_ratio, mu_g, mu_k)
+    let total_clamp: Force = g1.f_group + g2.f_group
+    let mean_pressure: Stress = total_clamp / flange_area
+    let bearing_sf: Ratio = allow_bearing / mean_pressure
+    FlangeJointResult(
+        f_m_1: g1.f_m,
+        m_a_1: g1.m_a,
+        f_m_2: g2.f_m,
+        m_a_2: g2.m_a,
+        total_clamp: total_clamp,
+        mean_pressure: mean_pressure,
+        bearing_sf: bearing_sf,
+        passes: bearing_sf >= 1.0,
+    )
+}
+
+test "split_gearbox_vdi_2230_flange_vectors" per "VDI 2230-1:2015#5.4" {
+    let j = flange_joint_vdi2230(
+        8, 14 mm, 2.0 mm, 115.0 mm^2,
+        4, 12 mm, 1.75 mm, 84.3 mm^2,
+        iso_898_yield_stress(.Class8_8), 0.70, 0.14, 0.14,
+        2.0 * 560 mm * 30 mm, 180 MPa,
+    )
+    require abs(j.f_m_1 - 51.52 kN) < 0.05 kN && abs(j.m_a_1 - 137.5 Nm) < 0.2 Nm, "M14 preload and torque"
+    require abs(j.f_m_2 - 37.77 kN) < 0.05 kN && abs(j.m_a_2 - 86.5 Nm) < 0.2 Nm, "M12 preload and torque"
+    require abs(j.total_clamp - 563.23 kN) < 0.2 kN, "total clamp force matches report"
+    require abs(j.mean_pressure - 16.76 MPa) < 0.05 MPa, "mean flange pressure matches report"
+    require abs(j.bearing_sf - 10.7) < 0.15 && j.passes, "GX15-32 bearing safety factor"
+}

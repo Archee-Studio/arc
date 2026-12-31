@@ -404,6 +404,51 @@ const MATERIALS: &[MaterialEntry] = &[
         aliases: &["oak", "wood", "timber", "beech", "walnut"],
         tokens: &[],
     },
+    MaterialEntry {
+        spec: MaterialSpec {
+            key: "100cr6",
+            name: "100Cr6",
+            density_kg_m3: 7810.0,
+            youngs_gpa: 210.0,
+            poisson: 0.30,
+            yield_mpa: 2030.0,
+            rgb: [0.82, 0.84, 0.87],
+            metallic: 0.95,
+            roughness: 0.16,
+        },
+        aliases: &["100cr6", "52100", "bearingsteel"],
+        tokens: &[],
+    },
+    MaterialEntry {
+        spec: MaterialSpec {
+            key: "acetal",
+            name: "Acetal_POM",
+            density_kg_m3: 1410.0,
+            youngs_gpa: 3.0,
+            poisson: 0.35,
+            yield_mpa: 65.0,
+            rgb: [0.92, 0.92, 0.90],
+            metallic: 0.0,
+            roughness: 0.45,
+        },
+        aliases: &["acetal", "polyoxymethylene", "delrin", "pom"],
+        tokens: &[],
+    },
+    MaterialEntry {
+        spec: MaterialSpec {
+            key: "pvc",
+            name: "PVC-U",
+            density_kg_m3: 1400.0,
+            youngs_gpa: 3.0,
+            poisson: 0.38,
+            yield_mpa: 50.0,
+            rgb: [0.46, 0.48, 0.50],
+            metallic: 0.0,
+            roughness: 0.55,
+        },
+        aliases: &["pvcu", "upvc", "pvc", "polyvinylchloride"],
+        tokens: &[],
+    },
 ];
 
 fn normalize_key(raw: &str) -> String {

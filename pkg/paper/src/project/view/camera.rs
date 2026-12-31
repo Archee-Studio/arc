@@ -2,8 +2,9 @@ use arc_kernel::solid::V3;
 
 pub(crate) use crate::ink::flat::P2;
 
-pub(crate) const VIEWS: [&str; 10] = [
+pub(crate) const VIEWS: [&str; 13] = [
     "front",
+    "back",
     "top",
     "left",
     "right",
@@ -11,6 +12,8 @@ pub(crate) const VIEWS: [&str; 10] = [
     "section",
     "section_top",
     "section_front",
+    "section_left",
+    "section_right",
     "half",
     "iso",
 ];
@@ -38,10 +41,11 @@ impl Camera {
         let minus = |v: V3| V3::new(-v.x, -v.y, -v.z);
         Some(match name {
             "front" | "section" | "section_front" | "half" => Self::new(V3::X, V3::Z, minus(V3::Y)),
+            "back" => Self::new(minus(V3::X), V3::Z, V3::Y),
             "top" | "section_top" => Self::new(V3::X, V3::Y, V3::Z),
             "bottom" => Self::new(V3::X, minus(V3::Y), minus(V3::Z)),
-            "left" => Self::new(minus(V3::Y), V3::Z, minus(V3::X)),
-            "right" => Self::new(V3::Y, V3::Z, V3::X),
+            "left" | "section_left" => Self::new(minus(V3::Y), V3::Z, minus(V3::X)),
+            "right" | "section_right" => Self::new(V3::Y, V3::Z, V3::X),
             "iso" => {
                 let toward = V3::new(-1.0, -1.0, 1.0).unit();
                 let right = V3::new(1.0, -1.0, 0.0).unit();

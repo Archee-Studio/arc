@@ -59,6 +59,19 @@ fn long(body: &Body) -> Option<(V3, V3)> {
         .iter()
         .filter(full)
         .filter(|leaf| own.1.cross(leaf.pose.x).size() < 1e-6 && off(own, leaf.pose.at) < NEAR);
+    let (mut round_bulk, mut other_bulk) = (0.0, 0.0);
+    for leaf in body.leaves.iter().filter(|leaf| !leaf.cut) {
+        let coaxial =
+            full(&leaf) && own.1.cross(leaf.pose.x).size() < 1e-6 && off(own, leaf.pose.at) < NEAR;
+        if coaxial {
+            round_bulk += bulk(leaf);
+        } else {
+            other_bulk += bulk(leaf);
+        }
+    }
+    if 4.0 * round_bulk < other_bulk {
+        return None;
+    }
     let round = on.map(|leaf| leaf.bounds).reduce(|a, b| a.joined(&b))?;
     let whole = body.bounds()?.size();
     let way = V3::new(own.1.x.abs(), own.1.y.abs(), own.1.z.abs());

@@ -1,0 +1,235 @@
+/// Engineering failure mode classification for unified safety margin checks.
+pub enum Mode {
+    Yield
+    Fatigue
+    Pitting
+    Bending
+    BearingLife
+    Thermal
+    Buckling
+    StaticLoad
+    FilmThickness
+    Deflection
+    Slip
+}
+
+/// Consequence severity class for selecting default minimum safety factors.
+pub enum Consequence {
+    Low
+    Medium
+    High
+    Critical
+}
+
+/// Utilization ratio a_v = required_sf / sf; values <= 1.0 satisfy the requirement.
+pub fn utilization_ratio(sf: Ratio, required_sf: Ratio) -> Ratio
+  require sf > 0 && required_sf > 0, "safety factor and requirement must be positive"
+  require result > 0 {
+    required_sf / sf
+}
+
+/// True when the achieved safety factor meets or exceeds the required safety factor.
+pub fn margin_passes(sf: Ratio, required_sf: Ratio) -> Bool
+  require sf > 0 && required_sf > 0, "safety factor and requirement must be positive" {
+    sf >= required_sf
+}
+
+/// Default minimum safety factor recommended for a failure mode and consequence class.
+pub fn recommended_min_sf(mode: Mode, consequence: Consequence) -> Ratio
+  require result >= 1.0 && result <= 3.0 {
+    match mode {
+        .Pitting => match consequence {
+            .Low => 1.0
+            .Medium => 1.1
+            .High => 1.25
+            .Critical => 1.4
+        }
+        .Bending => match consequence {
+            .Low => 1.2
+            .Medium => 1.4
+            .High => 1.6
+            .Critical => 1.8
+        }
+        .Yield => match consequence {
+            .Low => 1.2
+            .Medium => 1.5
+            .High => 1.75
+            .Critical => 2.0
+        }
+        .Fatigue => match consequence {
+            .Low => 1.3
+            .Medium => 1.5
+            .High => 1.8
+            .Critical => 2.2
+        }
+        .BearingLife => match consequence {
+            .Low => 1.0
+            .Medium => 1.1
+            .High => 1.25
+            .Critical => 1.5
+        }
+        .Thermal => match consequence {
+            .Low => 1.0
+            .Medium => 1.05
+            .High => 1.15
+            .Critical => 1.25
+        }
+        .Buckling => match consequence {
+            .Low => 1.5
+            .Medium => 2.0
+            .High => 2.5
+            .Critical => 3.0
+        }
+        .StaticLoad => match consequence {
+            .Low => 1.0
+            .Medium => 1.25
+            .High => 1.5
+            .Critical => 2.0
+        }
+        .FilmThickness => match consequence {
+            .Low => 1.0
+            .Medium => 1.5
+            .High => 2.0
+            .Critical => 3.0
+        }
+        .Deflection => match consequence {
+            .Low => 1.0
+            .Medium => 1.15
+            .High => 1.3
+            .Critical => 1.5
+        }
+        .Slip => match consequence {
+            .Low => 1.2
+            .Medium => 1.4
+            .High => 1.6
+            .Critical => 2.0
+        }
+    }
+}
+
+/// Unified safety margin record reporting achieved SF, utilization a_v = required_sf / sf, and pass status.
+/// Allows failing margins (sf < required_sf) so callers can inspect utilization > 1.0.
+pub part Margin(
+    mode: Mode = .Yield,
+    consequence: Consequence = .Medium,
+    sf: Ratio = 1.5,
+    required_sf: Ratio = 1.2,
+    label: Text = "",
+    norm: Text = "",
+) {
+    utilization: Ratio = utilization_ratio(sf, required_sf)
+    reserve_pct: Ratio = (sf / required_sf - 1.0) * 100.0
+    passes: Bool = margin_passes(sf, required_sf)
+    require sf > 0, "achieved safety factor must be positive"
+    require required_sf > 0, "required safety factor must be positive"
+    require utilization > 0, "utilization must be positive"
+    require reserve_pct > -100, "reserve percentage must stay above -100%"
+    require passes == (sf >= required_sf), "pass status matches safety factor comparison"
+}
+
+/// Constructs a unified Margin from an achieved safety factor and its required floor.
+pub fn check_margin(
+    mode: Mode,
+    consequence: Consequence,
+    sf: Ratio,
+    required_sf: Ratio,
+    label: Text,
+    norm: Text,
+) -> Margin
+  require sf > 0 && required_sf > 0, "safety factor and requirement must be positive" {
+    Margin(
+        mode: mode,
+        consequence: consequence,
+        sf: sf,
+        required_sf: required_sf,
+        label: label,
+        norm: norm,
+    )
+}
+
+/// Constructs a stress-based Margin from allowable and actual stresses (sf = allowable / actual).
+pub fn check_stress_margin(
+    mode: Mode,
+    consequence: Consequence,
+    allowable: Stress,
+    actual: Stress,
+    required_sf: Ratio,
+    label: Text,
+    norm: Text,
+) -> Margin
+  require allowable > 0 MPa && actual > 0 MPa, "stresses must be positive"
+  require required_sf > 0, "required safety factor must be positive" {
+    check_margin(mode, consequence, allowable / actual, required_sf, label, norm)
+}
+
+/// Constructs a fatigue or bearing life Margin from achieved and required service lives.
+pub fn check_life_margin(
+    consequence: Consequence,
+    actual_life: Time,
+    required_life: Time,
+    required_sf: Ratio,
+    label: Text,
+    norm: Text,
+) -> Margin
+  require actual_life > 0 s && required_life > 0 s, "lives must be positive"
+  require required_sf > 0, "required safety factor must be positive" {
+    check_margin(.BearingLife, consequence, actual_life / required_life, required_sf, label, norm)
+}
+
+/// Constructs an offset-invariant thermal Margin from temperature rise headroom over ambient.
+pub fn check_temp_margin(
+    consequence: Consequence,
+    t_limit: Temperature,
+    t_actual: Temperature,
+    t_ambient: Temperature,
+    required_sf: Ratio,
+    label: Text,
+    norm: Text,
+) -> Margin
+  require t_limit > t_ambient && t_actual > t_ambient, "limit and actual temperatures must exceed ambient"
+  require required_sf > 0, "required safety factor must be positive" {
+    check_margin(
+        .Thermal,
+        consequence,
+        (t_limit - t_ambient) / (t_actual - t_ambient),
+        required_sf,
+        label,
+        norm,
+    )
+}
+
+test "utilization_inversely_tracks_sf" (sf: Ratio in 0.5..5.0, req: Ratio in 1.0..2.0) {
+    abs(utilization_ratio(sf, req) * sf - req) < 1e-9
+}
+
+test "recommended_sf_monotone_in_consequence" {
+    require recommended_min_sf(.Pitting, .Low) <= recommended_min_sf(.Pitting, .Medium), "pitting low <= medium"
+    require recommended_min_sf(.Pitting, .Medium) <= recommended_min_sf(.Pitting, .High), "pitting medium <= high"
+    require recommended_min_sf(.Pitting, .High) <= recommended_min_sf(.Pitting, .Critical), "pitting high <= critical"
+    require recommended_min_sf(.Bending, .Low) < recommended_min_sf(.Bending, .Critical), "bending increases with consequence"
+    require recommended_min_sf(.Fatigue, .Low) < recommended_min_sf(.Fatigue, .Critical), "fatigue increases with consequence"
+}
+
+test "unified_margin_passing_and_failing_vectors" {
+    let hs_pit = check_stress_margin(.Pitting, .Low, 508.8 MPa, 495.4 MPa, 1.0, "HS wheel pitting", "ISO 6336-2:2019")
+    require hs_pit.passes, "HS wheel pitting passes S_H >= 1.0"
+    require abs(hs_pit.sf - 1.0270488) < 1e-4, "HS wheel S_H matches report"
+    require abs(hs_pit.utilization - 1.0 / hs_pit.sf) < 1e-9, "utilization equals required_sf / sf"
+    require hs_pit.utilization < 1.0, "passing margin has a_v < 1.0"
+
+    let ls_bend = check_stress_margin(.Bending, .Low, 401.8 MPa, 213.9 MPa, 1.2, "LS wheel bending", "ISO 6336-3:2019")
+    require ls_bend.passes, "LS wheel bending passes S_F >= 1.2"
+    require abs(ls_bend.sf - 1.8784) < 1e-3, "LS wheel S_F matches report"
+    require abs(ls_bend.utilization - 1.2 / ls_bend.sf) < 1e-9, "bending utilization a_v = 1.2 / S_F"
+
+    let brg_fail = check_life_margin(.Low, 2361 h, 7680 h, 1.0, "6210 (A) clean 65C", "ISO 281:2007")
+    require !brg_fail.passes, "6210 (A) fails 7680 h life target"
+    require brg_fail.utilization > 3.0, "6210 (A) utilization exceeds 3.0"
+    require brg_fail.reserve_pct < 0.0, "failing margin has negative reserve"
+
+    let th_25 = check_temp_margin(.Low, 85 degC, 79.6 degC, 25 degC, 1.0, "oil at 25C ambient", "ISO/TR 14179-2:2001")
+    require th_25.passes && th_25.utilization < 1.0, "79.6 degC stays under 85 degC limit"
+
+    let th_35 = check_temp_margin(.Low, 85 degC, 89.6 degC, 35 degC, 1.0, "oil at 35C ambient", "ISO/TR 14179-2:2001")
+    require !th_35.passes && th_35.utilization > 1.0, "89.6 degC exceeds 85 degC limit"
+}

@@ -19,6 +19,9 @@ pub const API_VERSION: &str = "0.1.0";
 pub use codec::{
     encode_check_json, encode_emit_json, encode_map_json, encode_norm_ref_json, json_escape,
 };
+pub use engineering::{
+    BEAM_EQUILIBRIUM_TOL, BEAM_PROFILE_SCHEMA, SealedBeamProfile, solve_sealed_beam_profile,
+};
 pub use error::ApiError;
 pub use session::ArcSession;
 pub use types::{

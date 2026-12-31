@@ -1,6 +1,8 @@
-use arc_kernel::mesh::{Skin, skin_of};
+use arc_kernel::geom::Transform3;
+use arc_kernel::mesh::{AssemblyBody, Skin, TriMesh, check_assembly_clashes, skin_of};
 use arc_kernel::solid::Body;
 use arc_machine::{Design, Node};
+use rayon::prelude::{IntoParallelIterator as _, ParallelIterator as _};
 
 use crate::error::PaperError;
 
@@ -49,25 +51,90 @@ pub(crate) fn solid_parts(root: &Node, bodies: &[Body]) -> Result<Vec<SolidPart>
     Ok(out)
 }
 
-pub(crate) fn run_into(design: &Design, bodies: &[Body]) -> Vec<String> {
-    let found = match design.solids(bodies).and_then(|solids| solids.clashes(0.0)) {
+const METRES: f64 = 1e-3;
+
+pub(crate) fn run_into_with_skins(
+    design: &Design,
+    bodies: &[Body],
+    skins: Option<&[Skin]>,
+) -> Vec<String> {
+    let owned;
+    let skins = match skins {
+        Some(existing) => existing,
+        None => {
+            owned = match crate::project::mass::skins_of(bodies) {
+                Ok(s) => s,
+                Err(why) => {
+                    return vec![format!(
+                        "warning: the parts are not compared with each other: {why:?}"
+                    )];
+                }
+            };
+            &owned
+        }
+    };
+    let asm: Result<Vec<AssemblyBody>, _> = bodies
+        .iter()
+        .zip(skins)
+        .collect::<Vec<_>>()
+        .into_par_iter()
+        .map(|(body, skin)| {
+            Ok::<_, arc_kernel::mesh::MeshError>(AssemblyBody {
+                name: body.path.clone(),
+                part_type: String::new(),
+                mesh: TriMesh::of_skin(&body.path, skin, METRES)?,
+                pose: Transform3::IDENTITY,
+                bends: false,
+            })
+        })
+        .collect();
+    let asm = match asm {
+        Ok(asm) => asm,
+        Err(why) => {
+            return vec![format!(
+                "warning: the parts are not compared with each other: {why}"
+            )];
+        }
+    };
+    let shared = design.stated(bodies);
+    let found = match check_assembly_clashes(&asm, 0.0) {
         Ok(found) => found,
-        Err(why) => return vec![format!("warning: the parts are not compared with each other: {why}")],
+        Err(why) => {
+            return vec![format!(
+                "warning: the parts are not compared with each other: {why}"
+            )];
+        }
     };
     let plain = |path: &str| path.split('#').next().unwrap_or_default().to_owned();
     let mut out = Vec::new();
-    let met = found.met.iter().map(|clash| {
-        let (a, b) = (&clash.body_a, &clash.body_b);
-        let hint = design.root.mesh_hint(a, b).map_or_else(String::new, |hint| format!("; {hint}"));
-        format!("{} and {} run into each other{hint}", plain(a), plain(b))
+    let met = found
+        .clashes
+        .iter()
+        .filter(|clash| !clash.stated(&shared))
+        .map(|clash| {
+            let (a, b) = (&clash.body_a, &clash.body_b);
+            let hint = design
+                .root
+                .mesh_hint(a, b)
+                .map_or_else(String::new, |hint| format!("; {hint}"));
+            format!("{} and {} run into each other{hint}", plain(a), plain(b))
+        });
+    let twins = found.duplicates.iter().map(|twin| {
+        format!(
+            "{} and {} are the same part in the same place",
+            twin.body_a, twin.body_b
+        )
     });
-    let twins = found.twins.iter().map(|twin| format!("{} and {} are the same part in the same place", twin.body_a, twin.body_b));
     for text in met.chain(twins) {
         if !out.contains(&text) {
             out.push(text);
         }
     }
     out
+}
+
+pub(crate) fn run_into(design: &Design, bodies: &[Body]) -> Vec<String> {
+    run_into_with_skins(design, bodies, None)
 }
 
 #[cfg(test)]

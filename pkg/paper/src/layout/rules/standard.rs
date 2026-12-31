@@ -178,8 +178,13 @@ fn settled(root: &Node, wrong: &mut Vec<String>) -> Value {
         let own = fields.iter().filter(|(name, _)| name != "of");
         all = laid(&all, &Value::Record(own.cloned().collect()));
     }
-    if let Some(own @ Value::Record(_)) = effective {
-        all = laid(&all, own);
+    if let Some(Value::Record(fields)) = effective {
+        let filtered: Vec<_> = fields
+            .iter()
+            .filter(|(k, v)| !(k == "numbers" && v.text() == Some("")))
+            .cloned()
+            .collect();
+        all = laid(&all, &Value::Record(filtered));
     }
     let told = |cad: Option<&Value>| {
         let style = cad.and_then(|cad| cad.field("style"));

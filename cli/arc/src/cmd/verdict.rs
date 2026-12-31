@@ -2,10 +2,25 @@ use arc_compiler::air::SemVer;
 use arc_compiler::check::{
     CheckError, CompiledUnit, compile_unit, faults, layer_gaps, place_of, stands_alone, worked,
 };
-use arc_compiler::syntax::{ParseError, parse};
+use arc_compiler::eval::{EvalConfig, trace_program};
+use arc_compiler::syntax::{ItemKind, ParseError, parse};
 use arc_machine::MachineError;
+use arc_machine::powergraph::PowerGraph;
 use arc_paper::PaperError;
 use arc_sys::fs::Fs;
+
+const EVAL_STEPS: usize = 10_000_000;
+
+pub(crate) struct FastFault {
+    pub fault: CheckError,
+    pub kind: &'static str,
+    pub hint: String,
+}
+
+pub(crate) struct FastCheck {
+    pub faults: Vec<FastFault>,
+    pub powergraph: Option<PowerGraph>,
+}
 
 use crate::cmd::judge::judge;
 use crate::error::DriveError;
@@ -133,32 +148,153 @@ pub(crate) fn compile_file(fs: &dyn Fs, pkg: &str, file: &str, source: &str) -> 
     compile_unit(pkg, SemVer::new(0, 1, 0), &[(file, source)]).map_err(|err| refused(&[err]))
 }
 
-pub(crate) fn built(fs: &dyn Fs, file: &str, source: &str, whole: bool) -> Vec<CheckError> {
+fn uses_cad_sheet(source: &str) -> bool {
+    source.contains("Cad {")
+}
+
+fn plain_name(name: &str) -> String {
+    name.chars().filter(|c| *c != '_').collect::<String>().to_lowercase()
+}
+
+fn main_part_name(path: &str, source: &str) -> Option<String> {
+    let parsed = parse(source);
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let stem = plain_name(name.strip_suffix(".arcl").unwrap_or(name));
+    let mut parts = parsed.file.items.iter().filter_map(|item| match &item.kind {
+        ItemKind::Part(part) => Some(part),
+        _ => None,
+    });
+    let first_clone: Vec<_> = parts.by_ref().collect();
+    let named = first_clone.iter().find(|part| plain_name(&part.name) == stem);
+    named.or_else(|| first_clone.last()).map(|part| part.name.clone())
+}
+
+fn require_hint(message: &str) -> String {
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("division by zero") {
+        "guard the divisor with a non-zero `require` or adjust the subtracted term".to_owned()
+    } else if lower.contains("helix") || lower.contains("axial thrust") {
+        "negate one helix angle so external parallel gears use opposite hands and thrusts cancel".to_owned()
+    } else if lower.contains("center distance") || lower.contains("centre distance") {
+        "adjust tooth counts, module, or helix angle so (d1 + d2) / 2 matches target center distance".to_owned()
+    } else if lower.contains("clear") || lower.contains("collide") || lower.contains("clash") {
+        "increase shaft/face spacing or narrow face width to restore clearance".to_owned()
+    } else if lower.contains("must hold") {
+        "adjust the evaluated input value to satisfy the rule, or revise the rule threshold with a citation".to_owned()
+    } else {
+        "inspect the evaluated values above and adjust the input or constraint".to_owned()
+    }
+}
+
+pub(crate) fn powergraph_of(fs: &dyn Fs, file: &str, source: &str) -> Option<PowerGraph> {
+    if !stands_alone(file, source) {
+        return None;
+    }
+    let part = main_part_name(file, source)?;
+    let read = |path: &str| {
+        read_source_with_embedded(fs, path).or_else(|| arc_std::norms::text(path).map(str::to_owned))
+    };
+    let config = EvalConfig { max_steps: EVAL_STEPS, ..EvalConfig::default() };
+    let evaluated = trace_program(file, &part, &read, &config).ok()?;
+    let pg = PowerGraph::from_evaluated(&evaluated);
+    (!pg.is_empty()).then_some(pg)
+}
+
+pub(crate) fn evaluate_fast(fs: &dyn Fs, file: &str, source: &str, whole: bool) -> FastCheck {
     let placed = |message: String| {
         let span = place_of(file, source, &message);
         CheckError::Taught { message, span }
     };
+    if !stands_alone(file, source) {
+        return FastCheck { faults: Vec::new(), powergraph: None };
+    }
     let read = |path: &str| {
         read_source_with_embedded(fs, path).or_else(|| arc_std::norms::text(path).map(str::to_owned))
     };
-    let found = worked(file, &read);
-    if !found.is_empty() || !arc_paper::drawable(source) || !stands_alone(file, source) {
-        return found;
+    let config = EvalConfig { max_steps: EVAL_STEPS, ..EvalConfig::default() };
+    let evaluated = main_part_name(file, source)
+        .and_then(|name| trace_program(file, &name, &read, &config).ok());
+    if let Some(part) = &evaluated {
+        let broken = part.broken_rules();
+        if !broken.is_empty() && broken.iter().all(|r| r.file == file && r.path == part.path) {
+            let mut faults = Vec::with_capacity(broken.len());
+            for r in broken {
+                let message = format!("{} (`{}`)", r.said, r.path);
+                let hint = require_hint(&message);
+                let span = arc_compiler::syntax::Span::new(r.start, r.start);
+                faults.push(FastFault { fault: CheckError::Taught { message, span }, kind: "require", hint });
+            }
+            return FastCheck { faults, powergraph: None };
+        }
     }
-    let refused = |said: &str| said.lines().map(|line| placed(line.to_owned())).collect();
+    let needs_worked = evaluated.as_ref().is_none_or(|part| !part.broken_rules().is_empty());
+    if needs_worked {
+        let found = worked(file, &read);
+        if !found.is_empty() {
+            let faults = found
+                .into_iter()
+                .map(|fault| {
+                    let hint = require_hint(&fault.to_string());
+                    FastFault { fault, kind: "require", hint }
+                })
+                .collect();
+            return FastCheck { faults, powergraph: None };
+        }
+    }
+    let mut pg_opt = None;
+    let mut pg_faults = Vec::new();
+    if let Some(part) = &evaluated {
+        let pg = PowerGraph::from_evaluated(part);
+        if !pg.is_empty() {
+            for f in &pg.summary.faults {
+                pg_faults.push(FastFault {
+                    fault: placed(format!("[{}] {}: {}", f.code, f.node, f.message)),
+                    kind: "powergraph",
+                    hint: f.hint.clone(),
+                });
+            }
+            pg_opt = Some(pg);
+        }
+    }
+    if !pg_faults.is_empty() || !arc_paper::drawable(source) || (!whole && uses_cad_sheet(source)) {
+        return FastCheck { faults: pg_faults, powergraph: pg_opt };
+    }
+    let refused = |said: &str| {
+        said.lines()
+            .map(|line| FastFault {
+                fault: placed(line.to_owned()),
+                kind: "build",
+                hint: String::new(),
+            })
+            .collect()
+    };
     let model = match crate::sheet::load(fs, file) {
         Ok(model) => model,
-        Err(DriveError::Paper(PaperError::Machine(MachineError::Empty(_)))) => return Vec::new(),
-        Err(DriveError::Paper(err)) => return refused(&err.to_string()),
-        Err(err) => return refused(&err.to_string()),
+        Err(DriveError::Paper(PaperError::Machine(MachineError::Empty(_)))) => {
+            return FastCheck { faults: Vec::new(), powergraph: pg_opt };
+        }
+        Err(DriveError::Paper(err)) => {
+            return FastCheck { faults: refused(&err.to_string()), powergraph: pg_opt };
+        }
+        Err(err) => {
+            return FastCheck { faults: refused(&err.to_string()), powergraph: pg_opt };
+        }
     };
     if let Err(err) = model.pages() {
-        return refused(&err.to_string());
+        return FastCheck { faults: refused(&err.to_string()), powergraph: pg_opt };
     }
     if whole {
-        return judge(&model.draw()).into_iter().map(placed).collect();
+        let faults = judge(&model.draw())
+            .into_iter()
+            .map(|msg| FastFault {
+                fault: placed(msg),
+                kind: "build",
+                hint: String::new(),
+            })
+            .collect();
+        return FastCheck { faults, powergraph: pg_opt };
     }
-    Vec::new()
+    FastCheck { faults: Vec::new(), powergraph: pg_opt }
 }
 
 pub(crate) fn verdict(fs: &dyn Fs, file: &str, source: &str, inputs: &[String]) -> Verdict {

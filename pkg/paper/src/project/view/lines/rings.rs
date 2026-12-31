@@ -13,6 +13,7 @@ use arc_kernel::solid::{Body, Box3, Leaf, Pose, Shape, V3};
 pub(crate) use crate::ink::flat::{P2, Path2, Stroke};
 use crate::project::view::camera::Camera;
 use crate::project::view::lines::{Center, Clip, Held};
+use crate::project::view::open::{Spot, broken};
 use crate::project::view::sight::listed;
 use crate::project::view::whole::Kind;
 
@@ -46,6 +47,7 @@ struct Context<'a> {
     held: Held,
     strokes: Option<&'a [Stroke]>,
     clip: Option<&'a Clip>,
+    spots: &'a [Spot],
     turns: TurnIndex<'a>,
     arcs: bool,
 }
@@ -176,7 +178,6 @@ fn in_view(held: Held, bounds: &Box3) -> bool {
     match held {
         Held::All => true,
         Held::Behind(plane) => !plane.clears(bounds),
-        Held::Through(plane) => !plane.clears(bounds) && !plane.back().clears(bounds),
     }
 }
 
@@ -239,11 +240,12 @@ fn emit_end_arc(
     ctx: &Context<'_>,
     seen: &mut Vec<(P2, f64)>,
     (center, radius, depth): (P2, f64, f64),
-    wrap: fn(Path2) -> Center,
+    hidden: bool,
     out: &mut Vec<Center>,
 ) {
     let mut made = Vec::new();
-    let keep_whole = matches!(ctx.held, Held::All)
+    let keep_whole = !hidden
+        && matches!(ctx.held, Held::All)
         && front::coaxial_seen(
             ctx.clip,
             ctx.bodies,
@@ -261,6 +263,7 @@ fn emit_end_arc(
         _ => 0.0,
     }).sum();
     if gear || left > MOSTLY * TAU * radius {
+        let wrap = if hidden { Center::Hidden } else { Center::Path };
         out.extend(made.into_iter().map(|c| match c {
             Center::Path(p) => wrap(p),
             other => other,
@@ -269,7 +272,7 @@ fn emit_end_arc(
 }
 
 fn emit_pitch(ctx: &Context<'_>, seen: &mut Vec<(P2, f64)>, circle: (P2, f64, f64), out: &mut Vec<Center>) {
-    emit_end_arc(ctx, seen, circle, Center::Path, out);
+    emit_end_arc(ctx, seen, circle, false, out);
 }
 
 fn shares(node: &Node, body: &Body) -> bool {
@@ -358,7 +361,13 @@ fn walk_circles(
                         && let Some(turn) = primary
                         && let Some(root_r) = pitch::root_radius(node, turn.radius * 2.0)
                     {
-                        emit_end_arc(ctx, seen, (center, root_r, depth), Center::Hidden, out);
+                        let at = out.len();
+                        emit_end_arc(ctx, seen, (center, root_r, depth), true, out);
+                        if out.len() > at {
+                            let body_path = ctx.bodies.get(turn.body).map_or(node.path.as_str(), |b| b.path.as_str());
+                            let made = out.split_off(at);
+                            out.extend(front::clip_root(ctx.spots, ctx.camera, body_path, made));
+                        }
                     }
                 }
             } else if dot < SIDE_ON {
@@ -433,11 +442,8 @@ fn walk_circles(
 
     if out.len() > start && ctx.strokes.is_some() && matches!(ctx.held, Held::All) {
         let end_on = out.iter().skip(start).all(|item| {
-            matches!(
-                item,
-                Center::Path(Path2::Arc { sweep, .. }) | Center::Hidden(Path2::Arc { sweep, .. })
-                    if sweep.abs() > TAU - 1e-3
-            )
+            matches!(item, Center::Path(Path2::Arc { sweep, .. }) if sweep.abs() > TAU - 1e-3)
+                || matches!(item, Center::Hidden(_))
         });
         if !end_on {
             let local = crate::layout::marks::reach(node, &Pose::default());
@@ -466,6 +472,7 @@ impl<'a> Rings<'a> {
             held: Held::All,
             strokes: None,
             clip: None,
+            spots: &[],
             turns: TurnIndex::build(bodies),
             arcs: false,
         })
@@ -536,12 +543,14 @@ fn emit_inner(
     clip: Option<&Clip>,
     out: &mut Vec<Center>,
 ) {
+    let (spots, _) = broken(root);
     let ctx = Context {
         bodies,
         camera,
         held,
         strokes,
         clip,
+        spots: &spots,
         turns: TurnIndex::build(bodies),
         arcs: !has_bevel(root),
     };

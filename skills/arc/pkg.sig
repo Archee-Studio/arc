@@ -1,4 +1,4 @@
-# arc-dev gen-sig pkg (1208 symbols) @generated
+# arc-dev gen-sig pkg (1256 symbols) @generated
 # query: rg -i 'WORD' skills/arc/pkg.sig
 pkg.iso.bearings.IsoBearingType {Ball, Roller}
 pkg.iso.bearings.IsoLubrication {Grease, OilBath, OilMist}
@@ -22,7 +22,23 @@ pkg.iso.bearings.iso_281_roller_exponent_exact() -> Bool per "ISO 281:2007#5.2"
 pkg.iso.bearings.iso_281_ball_exponent_exact() -> Bool per "ISO 281:2007#5.2"
 pkg.iso.bearings.iso_76_min_static_safety(c0: Force, p0: Force) -> Bool per "ISO 76:2006#5"
 pkg.iso.bearings.iso_15_dn_within_limit(bore_d: Length, outer_d: Length, speed: AngularVelocity, lub: IsoLubrication, kind: IsoBearingType) -> Bool per "ISO 15:2017#4"
-pkg.iso.bearings.IsoBearingsSpec(dyn_c: Force, equiv_p: Force, speed: AngularVelocity, kind: IsoBearingType, min_life_h: Time, c0: Force, p0: Force, bore_d: Length, outer_d: Length, lub: IsoLubrication) per "ISO 281:2007#5.2"
+pkg.iso.bearings.IsoBearingsSpec(dyn_c: Force, equiv_p: Force, speed: AngularVelocity, kind: IsoBearingType, min_life_h: Time, c0: Force, p0: Force, bore_d: Length, outer_d: Length, lub: IsoLubrication) per "ISO 281:2007#5.2" [spec]
+pkg.iso.bearings.iso_walther_viscosity_cst(temp: Temperature, nu_40_cst: Ratio, nu_100_cst: Ratio) -> Ratio
+pkg.iso.bearings.iso_281_nu1_cst(d_m: Length, speed: AngularVelocity) -> Ratio per "ISO 281:2007#6.3"
+pkg.iso.bearings.iso_281_a_iso(kind: IsoBearingType, kappa: Ratio, e_c: Ratio, c_u: Force, equiv_p: Force) -> Ratio per "ISO 281:2007#6.3"
+pkg.iso.bearings.BearingModifiedLifeResult(nu_1_cst: Ratio = 20, nu_cst: Ratio = 60, kappa: Ratio = 3.0, a1: Ratio = 1.0, a_iso: Ratio = 1.0, l10h: Time = 10000 h, l10mh: Time = 10000 h) [spec]
+pkg.iso.bearings.bearing_modified_life_hours(dyn_c: Force, c_u: Force, equiv_p: Force, speed: AngularVelocity, bore_d: Length, outer_d: Length, kind: IsoBearingType, e_c: Ratio, nu_cst: Ratio, reliability_pct: Ratio) -> BearingModifiedLifeResult per "ISO 281:2007#6.3"
+pkg.iso.din7190.din_7190_2017: NormStandard
+pkg.iso.din7190.InterferenceFitResult(interference_min: Length = 0 um, interference_max: Length = 30 um, p_min: Stress = 0 MPa, p_max: Stress = 50 MPa, hub_hoop_max: Stress = 100 MPa, press_force_min: Force = 0 kN, press_force_max: Force = 30 kN, friction_torque_min: Torque = 0 Nm, delta_t_heat: Temperature = 80 dK, t_heat: Temperature = 373.15 K) [spec]
+pkg.iso.din7190.interference_fit_din7190(d_nom: Length, d_outer: Length, engage_len: Length, hole_lo: Length, hole_hi: Length, shaft_lo: Length, shaft_hi: Length, mu: Ratio, e_mod: Stress, alpha_th_inv_k: Ratio, clear_margin: Length, t_amb: Temperature) -> InterferenceFitResult per "DIN 7190:2017#1-4"
+pkg.iso.din743.din_743_2012: NormStandard
+pkg.iso.din743.din_743_neuber_kf(k_t: Ratio, notch_r: Length, r_m: Stress) -> Ratio per "DIN 743:2012#2-5"
+pkg.iso.din743.din_743_size_k2(dia: Length) -> Ratio per "DIN 743:2012#2-6"
+pkg.iso.din743.din_743_surface_kf(rz: Length, r_m: Stress) -> Ratio per "DIN 743:2012#2-7"
+pkg.iso.din743.din_743_keyway_kf_b(r_m: Stress) -> Ratio per "DIN 743:2012#2-5"
+pkg.iso.din743.din_743_keyway_kf_t(r_m: Stress) -> Ratio per "DIN 743:2012#2-5"
+pkg.iso.din743.ShaftFatigueResult(k_f_b: Ratio = 1.65, k_f_t: Ratio = 1.30, k_2: Ratio = 0.88, k_f_sigma: Ratio = 0.91, k_f_tau: Ratio = 0.95, sigma_bwk: Stress = 152 MPa, tau_twk: Stress = 114 MPa, sigma_ba: Stress = 0 MPa, tau_m: Stress = 30 MPa, tau_a: Stress = 4.4 MPa, s_d: Ratio = 7.5) [spec]
+pkg.iso.din743.shaft_fatigue_din743(dia: Length, r_m: Stress, sigma_bw: Stress, tau_tw: Stress, k_f_b: Ratio, k_f_t: Ratio, rz: Length, m_b: Torque, t_mean: Torque, t_alt: Torque) -> ShaftFatigueResult per "DIN 743:2012#1-5"
 pkg.iso.drafting.IsoSheetSize {A0, A1, A2, A3, A4}
 pkg.iso.drafting.IsoScale {Enlarge50_1, Enlarge20_1, Enlarge10_1, Enlarge5_1, Enlarge2_1, Full1_1, Reduce1_2, Reduce1_5, Reduce1_10, Reduce1_20, Reduce1_50, Reduce1_100}
 pkg.iso.drafting.IsoLineGroup {Group0_25, Group0_35, Group0_50, Group0_70, Group1_00, Group1_40, Group2_00}
@@ -54,7 +70,7 @@ pkg.iso.drafting.iso_129_extension_overhang(thick_line: Length) -> Length
 pkg.iso.drafting.iso_128_hierarchy_exact(grp: IsoLineGroup) -> Bool per "ISO 128-20:2022#5.2"
 pkg.iso.drafting.iso_216_a0_is_one_sqm() -> Bool per "ISO 216:2007#3"
 pkg.iso.drafting.iso_3098_type_b_ratio(h: IsoLetterHeight) -> Bool per "ISO 3098-2:2000#4"
-pkg.iso.drafting.IsoDraftingSpec(thick: Length, thin: Length, hatch_angle: Angle, char_h: Length) per "ISO 128-20:2022#5.2"
+pkg.iso.drafting.IsoDraftingSpec(thick: Length, thin: Length, hatch_angle: Angle, char_h: Length) per "ISO 128-20:2022#5.2" [spec]
 pkg.iso.drives_springs.IsoChainSize {Chain06B, Chain08B, Chain10B, Chain12B, Chain16B, Chain20B, Chain24B}
 pkg.iso.drives_springs.IsoSyncBeltPitch {MXL, XL, L, H, XH, XXH}
 pkg.iso.drives_springs.IsoSpringEnd {Plain, PlainGround, Closed, ClosedGround}
@@ -98,7 +114,7 @@ pkg.iso.drives_springs.iso_606_roller_lt_pitch(size: IsoChainSize) -> Bool per "
 pkg.iso.drives_springs.iso_606_teeth_floor(teeth: Count) -> Bool per "ISO 606:2015#6"
 pkg.iso.drives_springs.iso_5296_pitch_ordered() -> Bool per "ISO 5296-1:2012#Table-1"
 pkg.iso.drives_springs.iso_4184_wrap_floor(wrap: Angle) -> Bool per "ISO 4184:1992#5"
-pkg.iso.drives_springs.IsoDrivesSpringsSpec(teeth: Count, pulley_dia: Length, omega: AngularVelocity, wrap: Angle, free_len: Length, work_defl: Length, solid_height: Length, min_clearance: Length) per "ISO 606:2015#6"
+pkg.iso.drives_springs.IsoDrivesSpringsSpec(teeth: Count, pulley_dia: Length, omega: AngularVelocity, wrap: Angle, free_len: Length, work_defl: Length, solid_height: Length, min_clearance: Length) per "ISO 606:2015#6" [spec]
 pkg.iso.fasteners.IsoThreadSize {M2, M2_5, M3, M4, M5, M6, M8, M10, M12, M16, M20, M24, M30, M36}
 pkg.iso.fasteners.IsoBoltClass {Class4_6, Class5_8, Class8_8, Class10_9, Class12_9}
 pkg.iso.fasteners.iso_261_1998: NormStandard
@@ -124,7 +140,7 @@ pkg.iso.fasteners.iso_key_shear_stress(ft: Force, width: Length, key_len: Length
 pkg.iso.fasteners.iso_key_bearing_stress(ft: Force, hub_depth: Length, key_len: Length) -> Stress
 pkg.iso.fasteners.iso_898_proof_below_yield(cls: IsoBoltClass) -> Bool per "ISO 898-1:2013#Table-3"
 pkg.iso.fasteners.iso_key_width_ge_height(shaft_d: Length) -> Bool per "ISO 2491:1974#4"
-pkg.iso.fasteners.IsoFastenersSpec(cls: IsoBoltClass, preload: Force, area_s: Area, proof: Stress, ft: Force, width: Length, key_len: Length, allow_shear: Pressure) per "ISO 898-1:2013#Table-3"
+pkg.iso.fasteners.IsoFastenersSpec(cls: IsoBoltClass, preload: Force, area_s: Area, proof: Stress, ft: Force, width: Length, key_len: Length, allow_shear: Pressure) per "ISO 898-1:2013#Table-3" [spec]
 pkg.iso.fits.IsoItGrade {IT5, IT6, IT7, IT8, IT9, IT10, IT11, IT12, IT13, IT14, IT15, IT16}
 pkg.iso.fits.IsoHoleFit {HoleH7, HoleH8, HoleH14}
 pkg.iso.fits.IsoShaftFit {ShaftF7, ShaftG6, ShaftH6, ShaftH14, ShaftJs6, ShaftK6, ShaftM6, ShaftP6}
@@ -152,7 +168,7 @@ pkg.iso.fits.iso_2768_2_flatness_tol(nominal: Length, cls: IsoGeomTolClass) -> L
 pkg.iso.fits.iso_2768_2_perp_tol(shorter_side: Length, cls: IsoGeomTolClass) -> Length
 pkg.iso.fits.iso_286_tol_unit_positive(nominal: Length) -> Bool per "ISO 286-1:2010#4.2.2"
 pkg.iso.fits.iso_2768_2_class_ordered(nominal: Length) -> Bool per "ISO 2768-2:1989#Table-1"
-pkg.iso.fits.IsoFitsSpec(nominal: Length) per "ISO 286-1:2010#4.2.2"
+pkg.iso.fits.IsoFitsSpec(nominal: Length) per "ISO 286-1:2010#4.2.2" [spec]
 pkg.iso.fluid_power.IsoHydPressureSeries {Pn6_3, Pn10, Pn16, Pn25, Pn31_5, Pn40}
 pkg.iso.fluid_power.IsoLineKind {Suction, Return, Pressure}
 pkg.iso.fluid_power.IsoRodEndCondition {FixedFixed, FixedPinned, PinnedPinned, FixedFree}
@@ -194,7 +210,7 @@ pkg.iso.fluid_power.iso_4413_pressures_ordered() -> Bool per "ISO 4413:2010#5.4"
 pkg.iso.fluid_power.iso_4413_buckling_sf_min(sf: Ratio) -> Bool per "ISO 4413:2010#5.4.5"
 pkg.iso.fluid_power.iso_4406_limits_descending(target: IsoCleanlinessTarget) -> Bool per "ISO 4406:2021#4"
 pkg.iso.fluid_power.iso_4413_bulk_modulus_positive(fluid: IsoFluidType) -> Bool per "ISO 4413:2010#5.4"
-pkg.iso.fluid_power.IsoFluidPowerSpec(flow: IsoFlowRate, inner_dia: Length, line: IsoLineKind, youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force, operating_p: Pressure, c4: Count, c6: Count, c14: Count, target: IsoCleanlinessTarget) per "ISO 4413:2010#5.4"
+pkg.iso.fluid_power.IsoFluidPowerSpec(flow: IsoFlowRate, inner_dia: Length, line: IsoLineKind, youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force, operating_p: Pressure, c4: Count, c6: Count, c14: Count, target: IsoCleanlinessTarget) per "ISO 4413:2010#5.4" [spec]
 pkg.iso.gdt.GdtCategory {Form, Orientation, Location, Runout}
 pkg.iso.gdt.IsoSurfaceGrade {N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, N11, N12}
 pkg.iso.gdt.IsoMachiningProcess {Lapping, Honing, Grinding, Reaming, FineTurning, Milling, Sawing, SandCasting}
@@ -224,7 +240,7 @@ pkg.iso.gdt.iso_1101_datum_required_for_position(datum_count: Count) -> Bool per
 pkg.iso.gdt.iso_2692_bonus_non_negative(actual_size: Length, mmc_size: Length) -> Bool per "ISO 2692:2021#4.1"
 pkg.iso.gdt.iso_5459_full_frame_six_dof() -> Bool per "ISO 5459:2011#5.2"
 pkg.iso.gdt.iso_21920_ra_within_standard(ra: Length) -> Bool per "ISO 21920-1:2021#5.2"
-pkg.iso.gdt.IsoGdtSpec(tol: Length, ra: Length) per "ISO 1101:2017#8.2.2"
+pkg.iso.gdt.IsoGdtSpec(tol: Length, ra: Length) per "ISO 1101:2017#8.2.2" [spec]
 pkg.iso.gears.IsoGearGrade {Grade4, Grade5, Grade6, Grade7, Grade8, Grade9, Grade10}
 pkg.iso.gears.iso_53_1_1998: NormStandard
 pkg.iso.gears.iso_1328_1_2013: NormStandard
@@ -255,7 +271,19 @@ pkg.iso.gears.iso_53_undercut_limit_spur(z: Count) -> Bool per "ISO 53-1:1998#4"
 pkg.iso.gears.iso_1328_grade_monotonic(m: Length, d: Length) -> Bool per "ISO 1328-1:2013#6"
 pkg.iso.gears.iso_6336_sh_min(sh: Ratio) -> Bool per "ISO 6336-2:2019#4.1"
 pkg.iso.gears.iso_6336_sf_min(sf: Ratio) -> Bool per "ISO 6336-3:2019#4.1"
-pkg.iso.gears.IsoGearsSpec(teeth: Count, helix: Angle, sh: Ratio, sf: Ratio) per "ISO 53-1:1998#4"
+pkg.iso.gears.IsoGearsSpec(teeth: Count, helix: Angle, sh: Ratio, sf: Ratio) per "ISO 53-1:1998#4" [spec]
+pkg.iso.gears_6336.iso_6336_lewis_yf(z: Ratio) -> Ratio per "ISO 6336-3:2019#7.2"
+pkg.iso.gears_6336.iso_6336_lewis_ys(z: Ratio) -> Ratio per "ISO 6336-3:2019#7.3"
+pkg.iso.gears_6336.iso_6336_k_v(pitch_speed: Speed, grade: IsoGearGrade) -> Ratio per "ISO 6336-2:2019#6"
+pkg.iso.gears_6336.iso_6336_z_eps(eps_alpha: Ratio, eps_beta: Ratio) -> Ratio per "ISO 6336-2:2019#10"
+pkg.iso.gears_6336.iso_6336_k_fbeta(k_hbeta: Ratio, face_width: Length, module: Length) -> Ratio per "ISO 6336-3:2019#5"
+pkg.iso.gears_6336.iso_6336_eps_alpha(m_n: Length, z1: Count, z2: Count, beta: Angle, alpha_n: Angle) -> Ratio per "ISO 6336-2:2019#10"
+pkg.iso.gears_6336.GearContactResult(d1: Length = 100 mm, d2: Length = 200 mm, ft: Force = 1000 N, v: Speed = 1 m/s, eps_alpha: Ratio = 1.5, eps_beta: Ratio = 0.0, k_v: Ratio = 1.05, z_h: Ratio = 2.5, z_eps: Ratio = 0.9, z_beta: Ratio = 1.0, sigma_h0: Stress = 350 MPa, sigma_h: Stress = 450 MPa, sigma_hg1: Stress = 528 MPa, sigma_hg2: Stress = 508.8 MPa, s_h1: Ratio = 1.1, s_h2: Ratio = 1.05) [spec]
+pkg.iso.gears_6336.gear_pitting_stress(m_n: Length, z1: Count, z2: Count, b_eff: Length, beta: Angle, alpha_n: Angle, t1_mesh: Torque, n1: AngularVelocity, k_a: Ratio, k_gamma: Ratio, k_hbeta: Ratio, grade: IsoGearGrade, sigma_hlim_1: Stress, sigma_hlim_2: Stress, z_n: Ratio, z_lvr: Ratio) -> GearContactResult per "ISO 6336-2:2019#5"
+pkg.iso.gears_6336.GearBendingResult(k_fbeta: Ratio = 1.1, y_f1: Ratio = 2.4, y_s1: Ratio = 1.8, y_f2: Ratio = 2.1, y_s2: Ratio = 2.0, y_beta: Ratio = 1.0, sigma_f1: Stress = 150 MPa, sigma_f2: Stress = 145 MPa, sigma_fg1: Stress = 421.4 MPa, sigma_fg2: Stress = 401.8 MPa, s_f1: Ratio = 2.8, s_f2: Ratio = 2.7) [spec]
+pkg.iso.gears_6336.gear_bending_stress(m_n: Length, z1: Count, z2: Count, b_eff: Length, beta: Angle, t1_mesh: Torque, n1: AngularVelocity, k_a: Ratio, k_gamma: Ratio, k_hbeta: Ratio, grade: IsoGearGrade, sigma_flim_1: Stress, sigma_flim_2: Stress, y_st: Ratio, y_corr: Ratio) -> GearBendingResult per "ISO 6336-3:2019#5"
+pkg.iso.gears_6336.CylindricalStageRating(sigma_h: Stress = 495 MPa, s_h_min: Ratio = 1.03, sigma_f_max: Stress = 142 MPa, s_f_min: Ratio = 2.90, passes_pitting: Bool = true, passes_bending: Bool = true, passes: Bool = true) [spec]
+pkg.iso.gears_6336.rate_cylindrical_stage(m_n: Length, z1: Count, z2: Count, b_eff: Length, beta: Angle, alpha_n: Angle, t1_mesh: Torque, n1: AngularVelocity, k_a: Ratio, k_gamma: Ratio, k_hbeta: Ratio, grade: IsoGearGrade, sigma_hlim_1: Stress, sigma_hlim_2: Stress, sigma_flim_1: Stress, sigma_flim_2: Stress) -> CylindricalStageRating per "ISO 6336-2:2019#4.1"
 pkg.iso.IsoTolClass {Fine, Medium, Coarse, VeryCoarse}
 pkg.iso.IsoProjection {FirstAngle, ThirdAngle}
 pkg.iso.IsoFitClass {H7g6, H7h6, H7k6, H7p6}
@@ -292,7 +320,7 @@ pkg.iso.iso_gdt_zone_tol(tol: Length) -> Bool per iso_1101_2017.clause("8.2.2")
 pkg.iso.iso_8015_default_independency(principle: IsoPrinciple) -> Bool per iso_8015_2011.clause("5.1")
 pkg.iso.iso_surface_roughness_ra(ra: Length) -> Bool per iso_21920_1_2021.clause("5.2")
 pkg.iso.iso_surface_roughness_rz(rz: Length) -> Bool per iso_21920_1_2021.clause("5.3")
-pkg.iso.IsoMechanicalSpec(nominal_dia: Length, general_tol: Length, line_width: Length) per "ISO 286-2:2010#4.1"
+pkg.iso.IsoMechanicalSpec(nominal_dia: Length, general_tol: Length, line_width: Length) per "ISO 286-2:2010#4.1" [spec]
 pkg.iso.machine_safety.IsoPerfLevel {PLa, PLb, PLc, PLd, PLe}
 pkg.iso.machine_safety.IsoMttfdLevel {Low, Medium, High}
 pkg.iso.machine_safety.IsoDcLevel {None, Low, Medium, High}
@@ -317,7 +345,7 @@ pkg.iso.machine_safety.iso_13849_dc_ordered() -> Bool per "ISO 13849-1:2023#Tabl
 pkg.iso.machine_safety.iso_13849_mttfd_ordered() -> Bool per "ISO 13849-1:2023#Table-4"
 pkg.iso.machine_safety.iso_13849_ccf_floor(score: Count) -> Bool per "ISO 13849-1:2023#Annex-F"
 pkg.iso.machine_safety.iso_13849_pl_band_ordered(pl: IsoPerfLevel) -> Bool per "ISO 13849-1:2023#Table-2"
-pkg.iso.machine_safety.IsoMachineSafetySpec(pfh: IsoPfh, required: IsoPerfLevel, ccf_score: Count) per "ISO 13849-1:2023#Table-2"
+pkg.iso.machine_safety.IsoMachineSafetySpec(pfh: IsoPfh, required: IsoPerfLevel, ccf_score: Count) per "ISO 13849-1:2023#Table-2" [spec]
 pkg.iso.materials.IsoMaterial {C45, Alloy40Cr, Alloy42CrMo4, EN_GJL_150, EN_GJL_200, CuSn10P, Al6061_T6, Al7075_T6, Ti6Al4V, SS316L}
 pkg.iso.materials.iso_683_1_2018: NormStandard
 pkg.iso.materials.iso_185_2020: NormStandard
@@ -338,7 +366,7 @@ pkg.iso.materials.iso_mat_allow_stress(mat: IsoMaterial, safety_factor: Ratio) -
 pkg.iso.materials.iso_mat_allow_shear_stress(mat: IsoMaterial, safety_factor: Ratio) -> Stress
 pkg.iso.materials.iso_mat_uts_ge_yield(mat: IsoMaterial) -> Bool per "ISO 683-1:2018#Table-5"
 pkg.iso.materials.iso_mat_contact_gt_bending(mat: IsoMaterial) -> Bool per "ISO 683-1:2018#Table-5"
-pkg.iso.materials.IsoMaterialsSpec(mat: IsoMaterial, m: Ratio) per "ISO 683-1:2018#Table-5"
+pkg.iso.materials.IsoMaterialsSpec(mat: IsoMaterial, m: Ratio) per "ISO 683-1:2018#Table-5" [spec]
 pkg.iso.seals_o_rings.IsoORingSection {CS1_78, CS2_62, CS3_53, CS5_33, CS6_99}
 pkg.iso.seals_o_rings.IsoORingDuty {StaticAxial, StaticRadial, DynamicReciprocating, DynamicRotary}
 pkg.iso.seals_o_rings.IsoShoreHardness {Shore70A, Shore80A, Shore90A}
@@ -383,7 +411,7 @@ pkg.iso.seals_o_rings.iso_3601_stretch_limit(ring_id: Length, groove_dia: Length
 pkg.iso.seals_o_rings.iso_3601_cross_sections_ordered() -> Bool per "ISO 3601-1:2012#Table-1"
 pkg.iso.seals_o_rings.iso_6194_temp_band_ordered(mat: IsoSealElastomer) -> Bool per "ISO 6194-1:2007#5"
 pkg.iso.seals_o_rings.iso_6194_hardness_floor(hardness_hrc: Ratio) -> Bool per "ISO 6194-1:2007#6"
-pkg.iso.seals_o_rings.IsoSealsORingsSpec(cs_dia: Length, gland_depth: Length, duty: IsoORingDuty, gland_width: Length, ring_id: Length, groove_dia: Length, hardness_hrc: Ratio, ra: Length) per "ISO 3601-2:2012#6.1"
+pkg.iso.seals_o_rings.IsoSealsORingsSpec(cs_dia: Length, gland_depth: Length, duty: IsoORingDuty, gland_width: Length, ring_id: Length, groove_dia: Length, hardness_hrc: Ratio, ra: Length) per "ISO 3601-2:2012#6.1" [spec]
 pkg.iso.shafts_splines.IsoSplinePressureAngle {Pa30, Pa37_5, Pa45}
 pkg.iso.shafts_splines.IsoSplineFitClass {Spline4H, Spline5H, Spline6H, Spline7H}
 pkg.iso.shafts_splines.IsoStraightSplineSize {S6x11x14, S6x13x16, S6x16x20, S6x18x22, S6x21x25, S6x23x28, S6x26x32, S6x28x34, S8x32x38, S8x36x42, S8x42x48, S8x46x54}
@@ -429,7 +457,21 @@ pkg.iso.shafts_splines.iso_4156_diameters_ordered(module: Length, teeth: Count, 
 pkg.iso.shafts_splines.iso_14_diameters_ordered(size: IsoStraightSplineSize) -> Bool per "ISO 14:1982#Table-1"
 pkg.iso.shafts_splines.iso_21940_grades_ordered() -> Bool per "ISO 21940-11:2016#Table-1"
 pkg.iso.shafts_splines.iso_4156_module_bounds(module: Length) -> Bool per "ISO 4156-1:2021#4"
-pkg.iso.shafts_splines.IsoShaftsSplinesSpec(module: Length, actual_e: Length, grade: IsoBalanceGrade, omega: AngularVelocity, yield_stress: Stress, vm_stress: Stress) per "ISO 4156-1:2021#4"
+pkg.iso.shafts_splines.IsoShaftsSplinesSpec(module: Length, actual_e: Length, grade: IsoBalanceGrade, omega: AngularVelocity, yield_stress: Stress, vm_stress: Stress) per "ISO 4156-1:2021#4" [spec]
+pkg.iso.thermal.iso_tr_14179_2_2001: NormStandard
+pkg.iso.thermal.dowson_higginson_1966: NormStandard
+pkg.iso.thermal.iso_14179_housing_area(length: Length, width: Length, height: Length, rib_factor: Ratio) -> Area per "ISO/TR 14179-2:2001#6"
+pkg.iso.thermal.iso_14179_temp_rise(p_loss: Power, a_eff: Area, k_t: HeatTransferCoeff) -> Temperature per "ISO/TR 14179-2:2001#6"
+pkg.iso.thermal.iso_14179_oil_temp(t_amb: Temperature, p_loss: Power, a_eff: Area, k_t: HeatTransferCoeff) -> Temperature per "ISO/TR 14179-2:2001#6"
+pkg.iso.thermal.ThermalBalanceResult(p_loss: Power = 676 W, a_eff: Area = 0.773 m^2, k_t: HeatTransferCoeff = 16 W/m^2/K, t_amb: Temperature = 25 degC, delta_t: Temperature = 54.6 dK, t_oil: Temperature = 79.6 degC, nu_oil_cst: Ratio = 36.1, under_limit: Bool = true) [spec]
+pkg.iso.thermal.iso_14179_thermal_balance(p_loss: Power, a_eff: Area, k_t: HeatTransferCoeff, t_amb: Temperature, t_limit: Temperature, nu_40_cst: Ratio, nu_100_cst: Ratio) -> ThermalBalanceResult per "ISO/TR 14179-2:2001#6"
+pkg.iso.thermal.EhlFilmResult(eta_0: Viscosity = 0.032 Pa*s, r_eq: Length = 8 mm, u_roll: Speed = 1.45 m/s, w_n_n_per_mm: Ratio = 53.2, h_min: Length = 0.30 um, rq_comb: Length = 1.41 um, lambda_ratio: Ratio = 0.21) [spec]
+pkg.iso.thermal.dowson_higginson_ehl(d1: Length, d2: Length, n1: AngularVelocity, b_eff: Length, ft: Force, beta: Angle, alpha_n: Angle, t_oil: Temperature, nu_40_cst: Ratio, nu_100_cst: Ratio, rho: Density, alpha_pv_inv_pa: Ratio, e_prime: Stress, ra_flank: Length) -> EhlFilmResult per "Dowson-Higginson EHL:1966#eq1"
+pkg.iso.vdi2230.vdi_2230_1_2015: NormStandard
+pkg.iso.vdi2230.BoltGroupResult(f_m: Force = 50 kN, f_group: Force = 400 kN, m_a: Torque = 135 Nm) [spec]
+pkg.iso.vdi2230.vdi_2230_bolt_group(count: Count, d_nom: Length, pitch: Length, area_s: Area, r_p02: Stress, util_ratio: Ratio, mu_g: Ratio, mu_k: Ratio) -> BoltGroupResult per "VDI 2230-1:2015#5.4"
+pkg.iso.vdi2230.FlangeJointResult(f_m_1: Force = 51.5 kN, m_a_1: Torque = 137.5 Nm, f_m_2: Force = 37.8 kN, m_a_2: Torque = 86.5 Nm, total_clamp: Force = 563.2 kN, mean_pressure: Stress = 16.8 MPa, bearing_sf: Ratio = 10.7, passes: Bool = true) [spec]
+pkg.iso.vdi2230.flange_joint_vdi2230(count_1: Count, d_1: Length, p_1: Length, a_s1: Area, count_2: Count, d_2: Length, p_2: Length, a_s2: Area, r_p02: Stress, util_ratio: Ratio, mu_g: Ratio, mu_k: Ratio, flange_area: Area, allow_bearing: Stress) -> FlangeJointResult per "VDI 2230-1:2015#5.4"
 pkg.iso.welds_joints.IsoWeldQuality {LevelB, LevelC, LevelD}
 pkg.iso.welds_joints.IsoJointSurface {AsRolled, Machined, DrySteel, OiledSteel, Galvanized}
 pkg.iso.welds_joints.IsoWasherSize {WM4, WM5, WM6, WM8, WM10, WM12, WM16, WM20, WM24, WM30}
@@ -437,6 +479,8 @@ pkg.iso.welds_joints.iso_5817_2023: NormStandard
 pkg.iso.welds_joints.iso_2553_2019: NormStandard
 pkg.iso.welds_joints.iso_16047_2005: NormStandard
 pkg.iso.welds_joints.iso_7089_2000: NormStandard
+pkg.iso.welds_joints.en_1993_1_8_2005: NormStandard
+pkg.iso.welds_joints.iiw_2259_15: NormStandard
 pkg.iso.welds_joints.iso_5817_max_undercut(level: IsoWeldQuality, thickness: Length) -> Length
 pkg.iso.welds_joints.iso_5817_max_excess_weld_metal(level: IsoWeldQuality, weld_width: Length) -> Length
 pkg.iso.welds_joints.iso_5817_max_excess_convexity(level: IsoWeldQuality, throat: Length) -> Length
@@ -472,7 +516,11 @@ pkg.iso.welds_joints.iso_5817_misalignment_ordered(t: Length) -> Bool per "ISO 5
 pkg.iso.welds_joints.iso_5817_porosity_ordered() -> Bool per "ISO 5817:2023#Table-1"
 pkg.iso.welds_joints.iso_16047_clamp_margin_floor(clamp_force: Force, ext_force: Force) -> Bool per "ISO 16047:2005#7"
 pkg.iso.welds_joints.iso_7089_geometry_ordered(size: IsoWasherSize) -> Bool per "ISO 7089:2000#Table-1"
-pkg.iso.welds_joints.IsoWeldsJointsSpec(level: IsoWeldQuality, thickness: Length, undercut: Length, sigma_perp: Stress, tau_perp: Stress, tau_par: Stress, allow_stress: Stress, clamp_force: Force, ext_force: Force, preload: Force, size: IsoWasherSize, allow_bearing: Pressure) per "ISO 5817:2023#Table-1"
+pkg.iso.welds_joints.IsoWeldsJointsSpec(level: IsoWeldQuality, thickness: Length, undercut: Length, sigma_perp: Stress, tau_perp: Stress, tau_par: Stress, allow_stress: Stress, clamp_force: Force, ext_force: Force, preload: Force, size: IsoWasherSize, allow_bearing: Pressure) per "ISO 5817:2023#Table-1" [spec]
+pkg.iso.welds_joints.iiw_carbon_equivalent(c_pct: Ratio, mn_pct: Ratio, cr_pct: Ratio, mo_pct: Ratio, v_pct: Ratio, ni_pct: Ratio, cu_pct: Ratio) -> Ratio per "IIW:1967#CEV"
+pkg.iso.welds_joints.weld_preheat_required(cev: Ratio) -> Bool per "IIW:1967#CEV"
+pkg.iso.welds_joints.eurocode3_fillet_weld_util(sigma_perp: Stress, tau_perp: Stress, tau_par: Stress, f_u: Stress, beta_w: Ratio, gamma_m2: Ratio) -> Ratio per "EN 1993-1-8:2005#4.5.3.2"
+pkg.iso.welds_joints.iiw_fat_life_cycles(fat_mpa: Ratio, delta_sigma_mpa: Ratio) -> Ratio per "IIW-2259-15#3.2"
 pkg.asme.GdtSymbol {Position, Concentricity, Flatness, Perpendicularity, Cylindricity, TotalRunout}
 pkg.asme.AsmePrinciple {EnvelopeRule1, IndependencyI}
 pkg.asme.AsmeModifier {Rfs, Mmc, Lmc, Projected}
@@ -490,7 +538,7 @@ pkg.asme.bpvc_shell_wall_adequate(actual_wall: Length, pressure: Pressure, inner
 pkg.asme.gdt_position_tolerance(pos_tol: Length) -> Bool per "ASME Y14.5-2018#5.3"
 pkg.asme.datum_flatness(flat: Length) -> Bool per asme_y14_5_2018.clause("8.4.2")
 pkg.asme.asme_rule1_bridge_explicit(principle: AsmePrinciple) -> Bool per asme_y14_5_2018.clause("5.8.1")
-pkg.asme.PressureVesselSpec(burst_margin: Ratio, joint_eff: Ratio, datum_tol: Length) per "ASME BPVC-VIII-1:2023#UG-27"
+pkg.asme.PressureVesselSpec(burst_margin: Ratio, joint_eff: Ratio, datum_tol: Length) per "ASME BPVC-VIII-1:2023#UG-27" [spec]
 pkg.asme.bpvc_viii.WeldJointRadiography {FullRt, SpotRt, NoRt}
 pkg.asme.bpvc_viii.HeadGeometry {Hemispherical, Ellipsoidal2To1, Torispherical}
 pkg.asme.bpvc_viii.asme_bpvc_viii_1_2023: NormStandard
@@ -512,7 +560,7 @@ pkg.asme.bpvc_viii.ug32_hemi_head_adequate(actual_wall: Length, pressure: Pressu
 pkg.asme.bpvc_viii.ug32_ellipsoidal_head_adequate(actual_wall: Length, pressure: Pressure, inner_dia: Length, allowable_stress: Stress, joint_eff: Ratio, corrosion_allowance: Length) -> Bool per asme_bpvc_viii_1_2023.clause("UG-32")
 pkg.asme.bpvc_viii.uw12_efficiency_discrete(rt: WeldJointRadiography) -> Bool per "ASME BPVC-VIII-1:2023#UW-12"
 pkg.asme.bpvc_viii.ug99_hydro_test_minimum(test_pressure: Pressure, mawp: Pressure) -> Bool per "ASME BPVC-VIII-1:2023#UG-99"
-pkg.asme.bpvc_viii.BpvcViiiVesselSpec(design_pressure: Pressure, allowable_stress: Pressure, joint_eff: Ratio, hydro_test_pressure: Pressure, mawp: Pressure, corrosion_allowance: Length) per "ASME BPVC-VIII-1:2023#UG-27"
+pkg.asme.bpvc_viii.BpvcViiiVesselSpec(design_pressure: Pressure, allowable_stress: Pressure, joint_eff: Ratio, hydro_test_pressure: Pressure, mawp: Pressure, corrosion_allowance: Length) per "ASME BPVC-VIII-1:2023#UG-27" [spec]
 pkg.asme.bridges.BridgeDirection {AsmeToIso, IsoToAsme}
 pkg.asme.bridges.RobotSafetyPart {Part1Robot, Part2System}
 pkg.asme.bridges.GearRatingMethod {Bending, ContactPitting}
@@ -536,7 +584,7 @@ pkg.asme.bridges.bridge_y145_iso_envelope_explicit(has_rule1: Bool, has_i: Bool)
 pkg.asme.bridges.bridge_r1506_iso10218_harmonized(max_stopping_distance: Length, minimum_safe_distance: Length) -> Bool per "ANSI/RIA R15.06:2012#5.1"
 pkg.asme.bridges.bridge_b41_iso286_mm_positive(nominal_in: Ratio) -> Bool per "ASME B4.1:1967-R2020#Table-1"
 pkg.asme.bridges.bridge_agma_kv_ge_unity(pitch_line_velocity: Velocity, quality_qv: Ratio) -> Bool per agma_2001_d04_2004.clause("10")
-pkg.asme.bridges.AsmeIsoBridgeSpec(stop_margin: Length, agma_kv: Ratio, nominal_mm: Length) per "ANSI/RIA R15.06:2012#5.1"
+pkg.asme.bridges.AsmeIsoBridgeSpec(stop_margin: Length, agma_kv: Ratio, nominal_mm: Length) per "ANSI/RIA R15.06:2012#5.1" [spec]
 pkg.asme.fits_b4.B41FitFamily {RunningClearance, LocationalClearance, LocationalTransition, LocationalInterference, ForceShrink}
 pkg.asme.fits_b4.B41FitClass {Rc1, Rc2, Rc3, Rc4, Rc5, Rc6, Rc7, Rc8, Rc9, Lc1, Lc2, Lc3, Lc4, Lc5, Lc6, Lc7, Lc8, Lc9, Lc10, Lc11, Lt1, Lt2, Lt3, Lt4, Lt5, Lt6, Ln1, Ln2, Ln3, Fn1, Fn2, Fn3, Fn4, Fn5}
 pkg.asme.fits_b4.asme_b4_1_1967: NormStandard
@@ -556,7 +604,7 @@ pkg.asme.fits_b4.b41_lc1_non_negative_clearance(nominal: Length) -> Bool per "AS
 pkg.asme.fits_b4.b41_lt3_is_transition(nominal: Length) -> Bool per "ASME B4.1:1967-R2020#Table-3"
 pkg.asme.fits_b4.b41_ln2_is_interference(nominal: Length) -> Bool per "ASME B4.1:1967-R2020#Table-4"
 pkg.asme.fits_b4.b41_fn5_is_interference(nominal: Length) -> Bool per "ASME B4.1:1967-R2020#Table-5"
-pkg.asme.fits_b4.AsmeB41FitSpec(nominal_dia: Length, rc_min_clearance: Length, fn_max_clearance: Length) per "ASME B4.1:1967-R2020#Table-1"
+pkg.asme.fits_b4.AsmeB41FitSpec(nominal_dia: Length, rc_min_clearance: Length, fn_max_clearance: Length) per "ASME B4.1:1967-R2020#Table-1" [spec]
 pkg.asme.piping_b31.B31MaterialGroup {FerriticSteel, AusteniticSteel, OtherDuctile, CastIron}
 pkg.asme.piping_b31.B31WeldType {Seamless, EfwDouble100Rt, EfwSpotRt, EfwNoRt, Erw}
 pkg.asme.piping_b31.FlangeClassB165 {Class150, Class300, Class600, Class900, Class1500}
@@ -591,8 +639,8 @@ pkg.asme.piping_b31.b31_hydro_test_meets_min(p_test: Pressure, p_design: Pressur
 pkg.asme.piping_b31.b165_rating_adequate(op_p: Pressure, cls: FlangeClassB165, mat: FlangeMaterialB165, temp_c: Ratio) -> Bool per asme_b16_5_2020.clause("Table-2-1.1")
 pkg.asme.piping_b31.b165_bolt_circle_clears_gasket(pcd: Length, bore_d: Length, gasket_od: Length, bolt_d: Length) -> Bool per "ASME B16.5:2020#6.4"
 pkg.asme.piping_b31.b165_gasket_seated(bolt_force: Force, gasket_mean_d: Length, eff_width_b: Length, seating_y: Stress) -> Bool per "ASME B16.5:2020#6.4"
-pkg.asme.piping_b31.AsmeB313PipingSpec(nominal_wall: Length, t_min: Length, expansion_stress: Pressure, s_allow_exp: Pressure, hydro_pressure: Pressure, design_pressure: Pressure) per "ASME B31.3:2022#304.1.2"
-pkg.asme.piping_b31.AsmeB165FlangeSpec(operating_pressure: Pressure, rated_pressure: Pressure, bolt_circle: Length, gasket_od: Length, bolt_dia: Length, bolt_preload: Force, gasket_seating_force: Force) per "ASME B16.5:2020#Table-2-1.1"
+pkg.asme.piping_b31.AsmeB313PipingSpec(nominal_wall: Length, t_min: Length, expansion_stress: Pressure, s_allow_exp: Pressure, hydro_pressure: Pressure, design_pressure: Pressure) per "ASME B31.3:2022#304.1.2" [spec]
+pkg.asme.piping_b31.AsmeB165FlangeSpec(operating_pressure: Pressure, rated_pressure: Pressure, bolt_circle: Length, gasket_od: Length, bolt_dia: Length, bolt_preload: Force, gasket_seating_force: Force) per "ASME B16.5:2020#Table-2-1.1" [spec]
 pkg.asme.shafts_keys_b17.KeySizeB17 {K1_8, K3_16, K1_4, K5_16, K3_8, K1_2, K5_8, K3_4, K7_8, K1, K1_1_4, K1_1_2}
 pkg.asme.shafts_keys_b17.KeyProfile {Square, Rectangular}
 pkg.asme.shafts_keys_b17.SurfaceFinishB106 {Ground, MachinedColdDrawn, HotRolled, AsForged}
@@ -633,8 +681,8 @@ pkg.asme.shafts_keys_b17.b17_key_len_meets_min(key_l: Length, torque: Torque, sh
 pkg.asme.shafts_keys_b17.b106_goodman_adequate(sigma_a: Stress, sigma_m: Stress, se: Stress, sut: Stress, sf_min: Ratio) -> Bool per asme_b106_1m_1985.clause("3.2")
 pkg.asme.shafts_keys_b17.b106_soderberg_adequate(sigma_a: Stress, sigma_m: Stress, se: Stress, sy: Stress, sf_min: Ratio) -> Bool per "ASME B106.1M:1985#3.2"
 pkg.asme.shafts_keys_b17.b106_whirl_margin_safe(op_speed: AngularVelocity, crit_speed: AngularVelocity) -> Bool per "ASME B106.1M:1985#4.1"
-pkg.asme.shafts_keys_b17.AsmeB17KeySpec(key_shear: Pressure, allow_shear: Pressure, key_bearing: Pressure, allow_bearing: Pressure, hub_depth: Length, key_height: Length) per "ASME B17.1:1967-R2018#Table-1"
-pkg.asme.shafts_keys_b17.AsmeB106ShaftFatigueSpec(goodman_sf: Ratio, soderberg_sf: Ratio, op_speed: AngularVelocity, crit_speed: AngularVelocity) per "ASME B106.1M:1985#3.2"
+pkg.asme.shafts_keys_b17.AsmeB17KeySpec(key_shear: Pressure, allow_shear: Pressure, key_bearing: Pressure, allow_bearing: Pressure, hub_depth: Length, key_height: Length) per "ASME B17.1:1967-R2018#Table-1" [spec]
+pkg.asme.shafts_keys_b17.AsmeB106ShaftFatigueSpec(goodman_sf: Ratio, soderberg_sf: Ratio, op_speed: AngularVelocity, crit_speed: AngularVelocity) per "ASME B106.1M:1985#3.2" [spec]
 pkg.asme.springs_welds.ShcsSizeB183 {No4, No6, No8, No10, In1_4, In5_16, In3_8, In7_16, In1_2, In5_8, In3_4, In7_8, In1}
 pkg.asme.springs_welds.HoleFitClass {CloseFit, NormalFit}
 pkg.asme.springs_welds.WeldElectrode {E60XX, E70XX, E80XX, E90XX, E100XX}
@@ -678,9 +726,9 @@ pkg.asme.springs_welds.bpvc_ix_thickness_qualified(prod_t: Length, test_coupon_t
 pkg.asme.springs_welds.spring_index_in_range(mean_d: Length, wire_d: Length) -> Bool per sae_hs795_2017.clause("4.2")
 pkg.asme.springs_welds.spring_no_solid_clash(free_len: Length, deflection: Length, active_coils: Ratio, wire_d: Length, ends: SpringEndType) -> Bool per "SAE HS-795:2017#4.4"
 pkg.asme.springs_welds.spring_buckling_ok(free_len: Length, mean_d: Length) -> Bool per "SAE HS-795:2017#4.6"
-pkg.asme.springs_welds.AsmeB183FastenerSpec(counterbore_dia: Length, head_dia: Length, hole_dia: Length, nominal_dia: Length) per "ASME B18.3:2012#Table-1A"
-pkg.asme.springs_welds.AwsD11WeldSpec(fillet_leg: Length, min_fillet_leg: Length, fillet_shear: Pressure, allowable_shear: Pressure, prod_thickness: Length, qualified_max_t: Length) per "AWS D1.1:2020#Table-2.3"
-pkg.asme.springs_welds.HelicalSpringSpec(spring_index: Ratio, working_height: Length, solid_height: Length, slenderness: Ratio) per "SAE HS-795:2017#4.2"
+pkg.asme.springs_welds.AsmeB183FastenerSpec(counterbore_dia: Length, head_dia: Length, hole_dia: Length, nominal_dia: Length) per "ASME B18.3:2012#Table-1A" [spec]
+pkg.asme.springs_welds.AwsD11WeldSpec(fillet_leg: Length, min_fillet_leg: Length, fillet_shear: Pressure, allowable_shear: Pressure, prod_thickness: Length, qualified_max_t: Length) per "AWS D1.1:2020#Table-2.3" [spec]
+pkg.asme.springs_welds.HelicalSpringSpec(spring_index: Ratio, working_height: Length, solid_height: Length, slenderness: Ratio) per "SAE HS-795:2017#4.2" [spec]
 pkg.asme.threads_b1.UnifiedSeries {Unc, Unf}
 pkg.asme.threads_b1.UnifiedSize {No4, No6, No8, No10, In1_4, In5_16, In3_8, In7_16, In1_2, In5_8, In3_4, In7_8, In1, In1_1_8, In1_1_4, In1_3_8, In1_1_2}
 pkg.asme.threads_b1.ThreadClass {Class1A, Class2A, Class3A, Class1B, Class2B, Class3B}
@@ -710,7 +758,7 @@ pkg.asme.threads_b1.b11_engagement_steel_ok(engaged_len: Length, major_dia: Leng
 pkg.asme.threads_b1.b11_engagement_aluminum_ok(engaged_len: Length, major_dia: Length) -> Bool per "ASME B1.1-2019#8.2"
 pkg.asme.threads_b1.b11_class_pair_compatible(ext_cls: ThreadClass, int_cls: ThreadClass) -> Bool per asme_b1_1_2019.clause("6.2")
 pkg.asme.threads_b1.b1821_hex_flats_exceeds_shank(size: UnifiedSize) -> Bool per asme_b18_2_1_2012.clause("Table-1")
-pkg.asme.threads_b1.AsmeB11ThreadSpec(pitch_dia: Length, major_dia: Length, steel_engagement: Length, aluminum_engagement: Length, hex_flats: Length) per "ASME B1.1-2019#8.2"
+pkg.asme.threads_b1.AsmeB11ThreadSpec(pitch_dia: Length, major_dia: Length, steel_engagement: Length, aluminum_engagement: Length, hex_flats: Length) per "ASME B1.1-2019#8.2" [spec]
 pkg.asme.y14_5_gdt.Y145Projection {ThirdAngle, FirstAngleOverride}
 pkg.asme.y14_5_gdt.Y145MaterialRule {RfsDefault, MmcExplicit, LmcExplicit}
 pkg.asme.y14_5_gdt.Y145CompositeTier {Pltzf, Frtzf}
@@ -738,7 +786,7 @@ pkg.asme.y14_5_gdt.y145_composite_frtzf_within_pltzf(pltzf_tol: Length, frtzf_to
 pkg.asme.y14_5_gdt.y145_projected_zone_covers_mate(zone_height: Length, mating_max_thickness: Length) -> Bool per "ASME Y14.5-2018#5.9.5"
 pkg.asme.y14_5_gdt.y145_third_angle_projection(proj: Y145Projection) -> Bool per "ASME Y14.3-2012#3.1"
 pkg.asme.y14_5_gdt.y145_vc_hole_positive(mmc_hole: Length, geom_tol: Length) -> Bool per asme_y14_5_gdt_std.clause("5.10.2")
-pkg.asme.y14_5_gdt.AsmeY145DeltaSpec(frtzf_tol: Length, pltzf_tol: Length, proj_height: Length, mating_thickness: Length, rfs_bonus: Length, hole_vc: Length) per "ASME Y14.5-2018#5.8"
+pkg.asme.y14_5_gdt.AsmeY145DeltaSpec(frtzf_tol: Length, pltzf_tol: Length, proj_height: Length, mating_thickness: Length, rfs_bonus: Length, hole_vc: Length) per "ASME Y14.5-2018#5.8" [spec]
 pkg.tcvn.bridges.TcvnBridgeId {Tcvn2244Iso286, Tcvn13700Iso10218, Tcvn7583Iso128, Tcvn7284Iso3098, Tcvn2261Iso2491, Qcvn09Iec61000}
 pkg.tcvn.bridges.TcvnAdoptionMode {IdenticalAdoption, ModifiedWithDelta}
 pkg.tcvn.bridges.Tcvn2244ToIso286: StandardBridge
@@ -758,7 +806,7 @@ pkg.tcvn.bridges.tcvn_7583_delta_required(delta_flag: Bool) -> Bool per "TCVN 75
 pkg.tcvn.bridges.tcvn_7284_lossless_iso_3098(lossless_flag: Bool) -> Bool per "TCVN 7284-0:2003#1"
 pkg.tcvn.bridges.tcvn_2261_lossless_iso_2491(lossless_flag: Bool) -> Bool per "TCVN 2261:1977#1"
 pkg.tcvn.bridges.qcvn_09_lossless_iec_61000(lossless_flag: Bool) -> Bool per "QCVN 09:2019-BKHCN#1"
-pkg.tcvn.bridges.TcvnInternationalBridgeSpec(iso286_lossless: Bool, iso10218_lossless: Bool, iso128_lossless: Bool, iso3098_lossless: Bool, iso2491_lossless: Bool, iec61000_lossless: Bool) per "TCVN 2244:1999#1"
+pkg.tcvn.bridges.TcvnInternationalBridgeSpec(iso286_lossless: Bool, iso10218_lossless: Bool, iso128_lossless: Bool, iso3098_lossless: Bool, iso2491_lossless: Bool, iec61000_lossless: Bool) per "TCVN 2244:1999#1" [spec]
 pkg.tcvn.cranes_conveyors.TcvnCraneDutyGroup {M1, M2, M3, M4, M5, M6, M7, M8}
 pkg.tcvn.cranes_conveyors.TcvnLoadHazardClass {NormalLoad, MoltenOrHazardous}
 pkg.tcvn.cranes_conveyors.TcvnBeltConstruction {TextileEP, SteelCordST}
@@ -789,7 +837,7 @@ pkg.tcvn.cranes_conveyors.qcvn_07_static_proof_ok(test_load: Force, rated_load: 
 pkg.tcvn.cranes_conveyors.qcvn_07_dynamic_proof_ok(test_load: Force, rated_load: Force) -> Bool per "QCVN 07:2012-BLDTBXH#3.3"
 pkg.tcvn.cranes_conveyors.qcvn_07_belt_tension_ok(tight_t: Force, breaking_t: Force, belt: TcvnBeltConstruction) -> Bool per "QCVN 07:2012-BLDTBXH#4.1"
 pkg.tcvn.cranes_conveyors.qcvn_07_belt_wrap_ok(tight_t: Force, slack_t: Force, friction_mu: Ratio, wrap_angle: Angle) -> Bool per "QCVN 07:2012-BLDTBXH#4.2"
-pkg.tcvn.cranes_conveyors.TcvnCranesAndConveyorsSpec(drum_ratio: Ratio, sheave_ratio: Ratio, brake_sf: Ratio, hertz_stress: Pressure, static_proof: Ratio, belt_sf: Ratio) per "QCVN 07:2012-BLDTBXH#2.1"
+pkg.tcvn.cranes_conveyors.TcvnCranesAndConveyorsSpec(drum_ratio: Ratio, sheave_ratio: Ratio, brake_sf: Ratio, hertz_stress: Pressure, static_proof: Ratio, belt_sf: Ratio) per "QCVN 07:2012-BLDTBXH#2.1" [spec]
 pkg.tcvn.drafting_3821.TcvnSheetFormat {A0, A1, A2, A3, A4}
 pkg.tcvn.drafting_3821.TcvnLineRole {FrameBorder, VisibleOutline, HiddenOrDimThin}
 pkg.tcvn.drafting_3821.TcvnCalloutStyle {ShelfDot, LeaderArrow, CircleBalloon}
@@ -833,7 +881,7 @@ pkg.tcvn.drafting_3821.tcvn_projection_first_angle(proj: TcvnProjectionMethod) -
 pkg.tcvn.drafting_3821.tcvn_decimal_comma_enforced(sep: TcvnDecimalSep) -> Bool per "TCVN 3821:2008#6.1"
 pkg.tcvn.drafting_3821.tcvn_letter_height_min(height: Length) -> Bool per "TCVN 7284-0:2003#4.1"
 pkg.tcvn.drafting_3821.tcvn_2261_keyway_clearance_sum(key_h: Length, t1: Length, t2: Length) -> Bool per "TCVN 2261:1977#Table-1"
-pkg.tcvn.drafting_3821.Tcvn3821DraftingSpec(title_w: Length, title_h: Length, left_margin: Length, shelf_h: Length, dim_step: Length, outline_w: Length) per "TCVN 3821:2008#4.1"
+pkg.tcvn.drafting_3821.Tcvn3821DraftingSpec(title_w: Length, title_h: Length, left_margin: Length, shelf_h: Length, dim_step: Length, outline_w: Length) per "TCVN 3821:2008#4.1" [spec]
 pkg.tcvn.electrical_qcvn.TcvnEarthingScheme {TN_S, TN_C_S, TT, IT}
 pkg.tcvn.electrical_qcvn.TcvnConductorMetal {Copper, Aluminum}
 pkg.tcvn.electrical_qcvn.TcvnCableInsulation {PVC70, XLPE90}
@@ -869,7 +917,7 @@ pkg.tcvn.electrical_qcvn.qcvn_12_humid_touch_voltage_ok(u_touch: Voltage) -> Boo
 pkg.tcvn.electrical_qcvn.qcvn_12_overload_setting_ok(i_set: Current, motor_flc: Current) -> Bool per "QCVN 12:2011-BXD#2.6"
 pkg.tcvn.electrical_qcvn.qcvn_12_magnetic_trip_ok(i_mag: Current, motor_flc: Current) -> Bool per "QCVN 12:2011-BXD#2.6"
 pkg.tcvn.electrical_qcvn.qcvn_12_breaking_capacity_ok(i_cu: Current, fault_current: Current, coord: TcvnStarterCoordType) -> Bool per "QCVN 12:2011-BXD#2.6"
-pkg.tcvn.electrical_qcvn.TcvnElectricalTropicalSpec(earth_tns_ohm: Resistance, earth_tt_ohm: Resistance, lightning_ohm: Resistance, derating_40c_pvc: Ratio, workshop_ip_solid: Ratio, workshop_ip_liquid: Ratio, touch_voltage: Voltage) per "QCVN 12:2011-BXD#2.3"
+pkg.tcvn.electrical_qcvn.TcvnElectricalTropicalSpec(earth_tns_ohm: Resistance, earth_tt_ohm: Resistance, lightning_ohm: Resistance, derating_40c_pvc: Ratio, workshop_ip_solid: Ratio, workshop_ip_liquid: Ratio, touch_voltage: Voltage) per "QCVN 12:2011-BXD#2.3" [spec]
 pkg.tcvn.qcvn_safety.QcvnLiftingDuty {LightDuty, MediumDuty, HeavyDuty, PersonnelLift}
 pkg.tcvn.qcvn_safety.QcvnElecProtectionClass {ClassI, ClassII, ClassIII}
 pkg.tcvn.qcvn_safety.QcvnEmcEnvironment {Residential, Industrial}
@@ -905,7 +953,7 @@ pkg.tcvn.qcvn_safety.qcvn_noise_cap_ok(level_dba: Ratio, shift_hours: Time) -> B
 pkg.tcvn.qcvn_safety.qcvn_vibration_hand_arm_ok(a_rms: Accel) -> Bool per "QCVN 27:2016-BYT#2.1"
 pkg.tcvn.qcvn_safety.qcvn_vibration_whole_body_ok(a_rms: Accel) -> Bool per "QCVN 27:2016-BYT#2.2"
 pkg.tcvn.qcvn_safety.qcvn_guard_clearance_ok(distance: Length, band: QcvnGuardApertureBand) -> Bool per "TCVN 6720:2000#4.2"
-pkg.tcvn.qcvn_safety.QcvnMandatorySafetySpec(hydro_factor: Ratio, wire_rope_sf: Ratio, earth_bond_ohm: Resistance, emc_margin_db: Ratio, noise_dba: Ratio, guard_dist: Length) per "QCVN 01:2008-BLDTBXH#4.3"
+pkg.tcvn.qcvn_safety.QcvnMandatorySafetySpec(hydro_factor: Ratio, wire_rope_sf: Ratio, earth_bond_ohm: Resistance, emc_margin_db: Ratio, noise_dba: Ratio, guard_dist: Length) per "QCVN 01:2008-BLDTBXH#4.3" [spec]
 pkg.tcvn.steel_5575.TcvnWeldElectrode {E42, E46, E50, E55}
 pkg.tcvn.steel_5575.TcvnWeldProcess {ManualArc, SubmergedArcAuto, SemiAuto}
 pkg.tcvn.steel_5575.TcvnWeldPosition {Flat, HorizontalVertical, Overhead}
@@ -941,7 +989,7 @@ pkg.tcvn.steel_5575.tcvn_5575_member_slenderness_ok(lambda_val: Ratio, cls: Tcvn
 pkg.tcvn.steel_5575.tcvn_cast_iron_compressive_ok(sigma_c: Stress, grade: TcvnCastIronGrade) -> Bool per "TCVN 1659:1975#Table-1"
 pkg.tcvn.steel_5575.tcvn_gear_hb_band_ok(hb: Ratio) -> Bool per "TCVN 1766:1975#4.2"
 pkg.tcvn.steel_5575.tcvn_gear_hrc_band_ok(hrc: Ratio) -> Bool per "TCVN 1766:1975#4.3"
-pkg.tcvn.steel_5575.Tcvn5575WeldAndGearSpec(drift_ratio: Ratio, fillet_leg: Length, hb_hardness: Ratio, hrc_hardness: Ratio) per "TCVN 5575:2012#14.1.16"
+pkg.tcvn.steel_5575.Tcvn5575WeldAndGearSpec(drift_ratio: Ratio, fillet_leg: Length, hb_hardness: Ratio, hrc_hardness: Ratio) per "TCVN 5575:2012#14.1.16" [spec]
 pkg.tcvn.TcvnSteelGrade {CT34, CT38, CT42, Q345, CCT34, CCT38, CCT42, CCT52}
 pkg.tcvn.TcvnMemberRole {PrimaryColumn, BracingDiagonal, FloorGirder, SecondaryPurlin}
 pkg.tcvn.Tcvn5575Clause {Sec7_1, Sec7_4_1, Table31}
@@ -964,7 +1012,7 @@ pkg.tcvn.tcvn_inter_story_drift(drift_ratio: Ratio) -> Bool per "TCVN 5575:2012#
 pkg.tcvn.tcvn_tolerance_range(nominal: Length) -> Bool per tcvn_2244_1999.clause("5.1")
 pkg.tcvn.tcvn_drawing_sheet_line(width: Length) -> Bool per tcvn_7583_1_2006.clause("3.1")
 pkg.tcvn.en_1993_gamma_m0_min(gamma_m0: Ratio) -> Bool per en_1993_1_1_2005.clause("6.1")
-pkg.tcvn.TcvnSteelFrameSpec(slenderness: Ratio, drift_ratio: Ratio, line_width: Length) per "TCVN 5575:2012#7.4.1"
+pkg.tcvn.TcvnSteelFrameSpec(slenderness: Ratio, drift_ratio: Ratio, line_width: Length) per "TCVN 5575:2012#7.4.1" [spec]
 pkg.tcvn.welds_castings.Tcvn1691JointType {Butt, Tee, Corner, Lap}
 pkg.tcvn.welds_castings.TcvnWeldAcceptClass {ClassI, ClassII, ClassIII}
 pkg.tcvn.welds_castings.TcvnCastAlloy {GrayCastIron, CarbonSteel, TinBronze, AluminumAlloy}
@@ -1003,7 +1051,7 @@ pkg.tcvn.welds_castings.tcvn_6700_ndt_ratio_ok(coverage: Ratio, cls: TcvnWeldAcc
 pkg.tcvn.welds_castings.tcvn_1656_pattern_allowance_ok(pattern_dim: Length, nominal: Length, alloy: TcvnCastAlloy) -> Bool per tcvn_1656_1975.clause("2.1")
 pkg.tcvn.welds_castings.tcvn_3859_wall_thickness_ok(wall_t: Length, span: Length, alloy: TcvnCastAlloy) -> Bool per tcvn_3859_1984.clause("4.2")
 pkg.tcvn.welds_castings.tcvn_1656_draft_angle_ok(draft: Angle, wall_height: Length, surface: TcvnDraftSurface) -> Bool per tcvn_1656_1975.clause("3.1")
-pkg.tcvn.welds_castings.TcvnWeldsAndCastingsSpec(fillet_leg: Length, overlap_len: Length, undercut_depth: Length, porosity_ratio: Ratio, cast_wall: Length, draft_angle: Angle) per tcvn_1691_1975.clause("3.2")
+pkg.tcvn.welds_castings.TcvnWeldsAndCastingsSpec(fillet_leg: Length, overlap_len: Length, undercut_depth: Length, porosity_ratio: Ratio, cast_wall: Length, draft_angle: Angle) per tcvn_1691_1975.clause("3.2") [spec]
 pkg.iec.batteries_sensors.LiIonChemistry {Nmc, Lfp, Lto}
 pkg.iec.batteries_sensors.PlcInputType {Type1, Type2, Type3}
 pkg.iec.batteries_sensors.RtdSensorType {Pt100, Pt1000}
@@ -1053,7 +1101,7 @@ pkg.iec.batteries_sensors.plc_input_on_current_band(i_in: Current, kind: PlcInpu
 pkg.iec.batteries_sensors.plc_supply_24v_band(v_supply: Voltage) -> Bool per "IEC 61131-2:2017#Table-6"
 pkg.iec.batteries_sensors.rtd_error_within_class(err_k: Temp, cls: RtdAccuracyClass, temp_k: Temp) -> Bool per "IEC 60751:2022#5.1.2"
 pkg.iec.batteries_sensors.rtd_self_heating_limited(i_sense: Current, sensor: RtdSensorType, temp_k: Temp) -> Bool per "IEC 60751:2022#6.2"
-pkg.iec.batteries_sensors.IecBatteriesSensorsSpec(nmc_max_v: Voltage, balance_delta: Voltage, plc_low: Voltage, plc_high_t1: Voltage, pt100_0c: Resistance) per "IEC 62133-2:2017#5.6"
+pkg.iec.batteries_sensors.IecBatteriesSensorsSpec(nmc_max_v: Voltage, balance_delta: Voltage, plc_low: Voltage, plc_high_t1: Voltage, pt100_0c: Resistance) per "IEC 62133-2:2017#5.6" [spec]
 pkg.iec.emc.EsdLevel {Level1, Level2, Level3, Level4}
 pkg.iec.emc.EftLevel {Level1, Level2, Level3, Level4}
 pkg.iec.emc.SurgeLevel {Level1, Level2, Level3, Level4}
@@ -1087,7 +1135,7 @@ pkg.iec.emc.radiated_emission_cap(measured_dbuv_m: Ratio, cls: EmissionClass, fr
 pkg.iec.emc.decoupling_placement_rule(cap_to_pin_dist: Length, edge_freq: Frequency) -> Bool per "IEC 61000-6-2:2016#9.1"
 pkg.iec.emc.ground_return_loop_height(trace_to_plane_h: Length, trace_width: Length) -> Bool per "IEC 61000-6-2:2016#9.2"
 pkg.iec.emc.ground_stitch_via_pitch(pitch: Length) -> Bool per "IEC 61000-6-2:2016#9.2"
-pkg.iec.emc.IecEmcComplianceSpec(esd_contact: Voltage, esd_air: Voltage, eft_mains: Voltage, surge_le: Voltage, rad_3m_dbuv_m: Ratio) per "IEC 61000-6-2:2016#8.1"
+pkg.iec.emc.IecEmcComplianceSpec(esd_contact: Voltage, esd_air: Voltage, eft_mains: Voltage, surge_le: Voltage, rad_3m_dbuv_m: Ratio) per "IEC 61000-6-2:2016#8.1" [spec]
 pkg.iec.enclosure_ip.IpSolidDigit {IP0X, IP1X, IP2X, IP3X, IP4X, IP5X, IP6X}
 pkg.iec.enclosure_ip.IpLiquidDigit {IPX0, IPX1, IPX2, IPX3, IPX4, IPX5, IPX6, IPX7, IPX8, IPX9K}
 pkg.iec.enclosure_ip.IpRating {IP00, IP20, IP44, IP54, IP55, IP65, IP66, IP67, IP68, IP69K}
@@ -1109,7 +1157,7 @@ pkg.iec.enclosure_ip.submersion_depth_ipx7(depth: Length, duration: Time) -> Boo
 pkg.iec.enclosure_ip.continuous_submersion_ipx8(depth: Length, duration: Time) -> Bool per "IEC 60529:2013#14.2.8"
 pkg.iec.enclosure_ip.high_pressure_jet_ipx9k(pressure: Pressure, flow: lpm) -> Bool per "IEC 60529:2013#14.2.9"
 pkg.iec.enclosure_ip.gasket_compression_band(compression_ratio: Ratio, rating: IpRating) -> Bool per "IEC 60529:2013#13.4"
-pkg.iec.enclosure_ip.Iec60529EnclosureSpec(probe_dia_ip2x: Length, seal_comp_ip67: Ratio, immersion_ipx7: Length, immersion_time_ipx7: Time) per "IEC 60529:2013#4.1"
+pkg.iec.enclosure_ip.Iec60529EnclosureSpec(probe_dia_ip2x: Length, seal_comp_ip67: Ratio, immersion_ipx7: Length, immersion_time_ipx7: Time) per "IEC 60529:2013#4.1" [spec]
 pkg.iec.insulation.OvervoltageCategory {CatI, CatII, CatIII, CatIV}
 pkg.iec.insulation.PollutionDegree {PD1, PD2, PD3, PD4}
 pkg.iec.insulation.MaterialGroup {GroupI, GroupII, GroupIIIa, GroupIIIb}
@@ -1133,7 +1181,7 @@ pkg.iec.insulation.reinforced_insulation_clearance_2x(clearance: Length, v_impul
 pkg.iec.insulation.creepage_meets_iec_60664(creepage: Length, v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) -> Bool per "IEC 60664-1:2020#Table-F.5"
 pkg.iec.insulation.reinforced_insulation_creepage_2x(creepage: Length, v_rms: Voltage, pollution: PollutionDegree, mat_group: MaterialGroup) -> Bool per "IEC 60664-1:2020#5.2.4"
 pkg.iec.insulation.material_cti_valid(cti: Voltage, mat_group: MaterialGroup) -> Bool per "IEC 60664-1:2020#4.8.1.3"
-pkg.iec.insulation.Iec60664InsulationSpec(air_clearance: Length, alt_factor: Ratio, creepage_pd2: Length, reinforced_ratio: Ratio) per "IEC 60664-1:2020#5.1"
+pkg.iec.insulation.Iec60664InsulationSpec(air_clearance: Length, alt_factor: Ratio, creepage_pd2: Length, reinforced_ratio: Ratio) per "IEC 60664-1:2020#5.1" [spec]
 pkg.iec.machine_safety.SilLevel {SIL1, SIL2, SIL3}
 pkg.iec.machine_safety.StopCategory {Cat0, Cat1, Cat2}
 pkg.iec.machine_safety.ControlSupplyMode {AcControl, DcControl}
@@ -1158,7 +1206,7 @@ pkg.iec.machine_safety.estop_category_valid(cat: StopCategory) -> Bool per "IEC 
 pkg.iec.machine_safety.sil_pfh_in_band(pfh: Frequency, sil: SilLevel) -> Bool per "IEC 61508-1:2010#Table-3"
 pkg.iec.machine_safety.sil3_pfh_bound(pfh: Frequency) -> Bool per "IEC 62061:2021#Table-3"
 pkg.iec.machine_safety.safe_touch_voltage(v_touch: Voltage, is_wet: Bool) -> Bool per "IEC 60204-1:2016#6.2"
-pkg.iec.machine_safety.IecMachineSafetySpec(control_v: Voltage, pe_resistance: Resistance, insulation_r: Resistance, pfh_sil3: Frequency) per "IEC 60204-1:2016#4.1"
+pkg.iec.machine_safety.IecMachineSafetySpec(control_v: Voltage, pe_resistance: Resistance, insulation_r: Resistance, pfh_sil3: Frequency) per "IEC 60204-1:2016#4.1" [spec]
 pkg.iec.power_motors.MotorEfficiencyClass {IE1, IE2, IE3, IE4}
 pkg.iec.power_motors.MotorInsulationClass {ClassB, ClassF, ClassH}
 pkg.iec.power_motors.MotorDutyType {S1, S2, S3, S4, S5, S6}
@@ -1207,4 +1255,4 @@ pkg.iec.power_motors.breaker_ics_meets_ratio(i_cs: Current, i_cu: Current, is_in
 pkg.iec.power_motors.breaker_magnetic_trip_band(i_trip: Current, curve: BreakerTripCurve, i_n: Current) -> Bool per "IEC 60947-2:2016#8.3.3.3"
 pkg.iec.power_motors.overload_trip_time_in_class(t_trip: Time, cls: OverloadTripClass) -> Bool per "IEC 60947-4-1:2018#Table-2"
 pkg.iec.power_motors.contactor_thermal_current_margin(i_th: Current, i_motor_flc: Current) -> Bool per "IEC 60947-4-1:2018#5.7.4"
-pkg.iec.power_motors.IecPowerMotorsSpec(ie3_7_5kw: Ratio, class_f_rise: Temp, mains_400v_min: Voltage, mains_400v_max: Voltage, class_10_trip: Time) per "IEC 60034-1:2022#4.1"
+pkg.iec.power_motors.IecPowerMotorsSpec(ie3_7_5kw: Ratio, class_f_rise: Temp, mains_400v_min: Voltage, mains_400v_max: Voltage, class_10_trip: Time) per "IEC 60034-1:2022#4.1" [spec]

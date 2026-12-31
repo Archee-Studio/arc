@@ -1,0 +1,104 @@
+use std.env.code.NormStandard
+use std.norms.iso.fits.{
+    iso_hole_lower_dev,
+    iso_hole_upper_dev,
+    iso_shaft_lower_dev,
+    iso_shaft_upper_dev,
+}
+
+pub layer din_7190_2017: NormStandard {
+    body = "DIN"
+    code = "7190"
+    edition = "2017"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+/// DIN 7190-1 Lamé interference/press fit analysis summary for a steel shaft and hub.
+pub part InterferenceFitResult(
+    interference_min: Length = 0 um,
+    interference_max: Length = 30 um,
+    p_min: Stress = 0 MPa,
+    p_max: Stress = 50 MPa,
+    hub_hoop_max: Stress = 100 MPa,
+    press_force_min: Force = 0 kN,
+    press_force_max: Force = 30 kN,
+    friction_torque_min: Torque = 0 Nm,
+    delta_t_heat: Temperature = 80 dK,
+    t_heat: Temperature = 373.15 K,
+) {}
+
+/// Computes DIN 7190-1 Lamé pressures, hub hoop stress, press force, min torque capacity, and heating temp.
+/// Pass ambient temperature in Kelvin (for Celsius: (t_c degC - 0 degC) + 273.15 K).
+pub fn interference_fit_din7190(
+    d_nom: Length,
+    d_outer: Length,
+    engage_len: Length,
+    hole_lo: Length,
+    hole_hi: Length,
+    shaft_lo: Length,
+    shaft_hi: Length,
+    mu: Ratio,
+    e_mod: Stress,
+    alpha_th_inv_k: Ratio,
+    clear_margin: Length,
+    t_amb: Temperature,
+) -> InterferenceFitResult
+  per "DIN 7190:2017#1-4"
+  require d_nom > 0 mm && d_outer > d_nom && engage_len > 0 mm, "positive fit geometry with outer > nominal"
+  require hole_hi >= hole_lo && shaft_hi >= shaft_lo, "ordered tolerance bands"
+  require mu > 0 && e_mod > 0 GPa && alpha_th_inv_k > 0 && clear_margin >= 0 um, "positive material and mounting inputs" {
+    let d_min: Length = shaft_lo - hole_hi
+    let d_max: Length = shaft_hi - hole_lo
+    let q: Ratio = d_nom / d_outer
+    let k_q: Ratio = 1.0 - q ^ 2
+    let p_min: Stress = if d_min > 0 um { (e_mod * (d_min / d_nom)) * k_q / 2.0 } else { 0 MPa }
+    let p_max: Stress = if d_max > 0 um { (e_mod * (d_max / d_nom)) * k_q / 2.0 } else { 0 MPa }
+    let hoop_max: Stress = p_max * (1.0 + q ^ 2) / k_q
+    let area: Area = pi * d_nom * engage_len
+    let f_min: Force = area * p_min * mu
+    let f_max: Force = area * p_max * mu
+    let t_cap_min: Torque = f_min * (0.5 * d_nom) / (1 rad)
+    let expand_req: Length = max(0 um, d_max) + clear_margin
+    let dt_k: Ratio = (expand_req / d_nom) / alpha_th_inv_k
+    let delta_t_heat: Temperature = dt_k * 1 K
+    InterferenceFitResult(
+        interference_min: d_min,
+        interference_max: d_max,
+        p_min: p_min,
+        p_max: p_max,
+        hub_hoop_max: hoop_max,
+        press_force_min: f_min,
+        press_force_max: f_max,
+        friction_torque_min: t_cap_min,
+        delta_t_heat: delta_t_heat,
+        t_heat: t_amb + delta_t_heat,
+    )
+}
+
+test "split_gearbox_din_7190_fit_vectors" per "DIN 7190:2017#1-4" {
+    let t_20: Temperature = (20 degC - 0 degC) + 273.15 K
+    let f45 = interference_fit_din7190(
+        45 mm, 90 mm, 40 mm,
+        iso_hole_lower_dev(45 mm, .HoleH7), iso_hole_upper_dev(45 mm, .HoleH7),
+        iso_shaft_lower_dev(45 mm, .ShaftP6), iso_shaft_upper_dev(45 mm, .ShaftP6),
+        0.12, 210 GPa, 11.5e-6, 20 um, t_20,
+    )
+    require abs(f45.interference_min - 1 um) < 0.1 um && abs(f45.interference_max - 42 um) < 0.1 um, "D45 H7/p6 interference"
+    require abs(f45.hub_hoop_max - 122.5 MPa) < 0.3 MPa && abs(f45.press_force_max - 49.88 kN) < 0.15 kN, "D45 H7/p6 hoop & press"
+    require abs(f45.t_heat - ((139.8 degC - 0 degC) + 273.15 K)) < 0.3 K, "D45 H7/p6 heating temp"
+
+    let f55 = interference_fit_din7190(
+        55 mm, 100 mm, 80 mm,
+        iso_hole_lower_dev(55 mm, .HoleH7), iso_hole_upper_dev(55 mm, .HoleH7),
+        iso_shaft_lower_dev(55 mm, .ShaftK6), iso_shaft_upper_dev(55 mm, .ShaftK6),
+        0.12, 210 GPa, 11.5e-6, 20 um, t_20,
+    )
+    require f55.p_min == 0 MPa && abs(f55.hub_hoop_max - 52.2 MPa) < 0.3 MPa, "D55 H7/k6 transition hoop"
+
+    let f50 = interference_fit_din7190(
+        50 mm, 62 mm, 20 mm, -12 um, 0 um,
+        iso_shaft_lower_dev(50 mm, .ShaftK6), iso_shaft_upper_dev(50 mm, .ShaftK6),
+        0.12, 210 GPa, 11.5e-6, 20 um, t_20,
+    )
+    require abs(f50.t_heat - ((107.0 degC - 0 degC) + 273.15 K)) < 0.3 K, "6210 D50/k6 induction heating temp"
+}

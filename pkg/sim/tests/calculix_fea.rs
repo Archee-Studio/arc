@@ -1,6 +1,8 @@
 use arc_sim::{
-    ElasticMaterial, FixedConstraint, NodalLoad, SimError, StaticFeaCase, TetMesh3D,
-    emit_calculix_inp, parse_calculix_frd, run_calculix, solve_tet4_static, von_mises_stress,
+    ElasticMaterial, FixedConstraint, NodalLoad, ResidualCert, SimError, StaticFeaCase, TetMesh3D,
+    assess_brittle_stress, emit_calculix_inp, modified_mohr_safety_factor,
+    parse_calculix_dat_rf_totals, parse_calculix_frd, principal_stresses, run_calculix,
+    solve_tet4_static, sum_rf_totals, von_mises_stress,
 };
 
 fn c45_steel() -> ElasticMaterial {
@@ -252,10 +254,13 @@ fn emit_inp_and_parse_synthetic_frd_roundtrip() {
         "*SOLID SECTION",
         "*MATERIAL",
         "*ELASTIC",
+        "*NSET, NSET=ARC_BC",
         "*BOUNDARY",
         "*STEP",
         "*STATIC",
         "*CLOAD",
+        "*NODE PRINT, NSET=ARC_BC, GLOBAL=YES, TOTALS=ONLY",
+        "RF",
         "*NODE FILE",
         "U",
         "*EL FILE",
@@ -402,4 +407,155 @@ fn parse_frd_avoids_overflow_on_large_displacement_magnitude() {
     let Ok(rep) = rep_res else { return };
     assert!(rep.max_deflection_m.is_finite());
     assert!((rep.max_deflection_m - 5.0e200).abs() / 5.0e200 < 1e-12);
+}
+
+#[cfg(unix)]
+fn write_stub_ccx(tag: &str, frd_body: &str, dat_body: Option<&str>) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = std::env::temp_dir().join(format!("arc-stub-ccx-{}-{tag}", std::process::id()));
+    let _rm = std::fs::remove_dir_all(&dir);
+    assert!(std::fs::create_dir_all(&dir).is_ok());
+    let script_path = dir.join("fake_ccx.sh");
+    let mut script = format!("#!/bin/sh\ncat <<'FRD_EOF' > job.frd\n{frd_body}\nFRD_EOF\n");
+    if let Some(dat) = dat_body {
+        script.push_str(&format!("cat <<'DAT_EOF' > job.dat\n{dat}\nDAT_EOF\n"));
+    }
+    assert!(std::fs::write(&script_path, script).is_ok());
+    let perms = std::fs::Permissions::from_mode(0o755);
+    assert!(std::fs::set_permissions(&script_path, perms).is_ok());
+    script_path
+}
+
+#[cfg(unix)]
+#[test]
+fn run_calculix_enforces_equilibrium_certificate_gate() {
+    let mesh_res = TetMesh3D::make_box_tet_mesh(0.01, 0.01, 0.01, 1, 1, 1);
+    assert!(mesh_res.is_ok());
+    let Ok(mesh) = mesh_res else { return };
+    let case = StaticFeaCase {
+        name: "gate_check".to_owned(),
+        mesh,
+        material: c45_steel(),
+        fixed: vec![
+            FixedConstraint {
+                node_index: 0,
+                fix_x: true,
+                fix_y: true,
+                fix_z: true,
+            },
+            FixedConstraint {
+                node_index: 1,
+                fix_x: true,
+                fix_y: true,
+                fix_z: true,
+            },
+        ],
+        loads: vec![NodalLoad {
+            node_index: 7,
+            force_n: [0.0, 4756.0, -1731.0],
+        }],
+    };
+    let frd = concat!(
+        " -4  DISP        4    1\n",
+        " -1         1 0.00000E+00 0.00000E+00 0.00000E+00\n",
+        " -1         8 1.00000E-05 2.00000E-05 0.00000E+00\n",
+        " -3\n",
+        " -4  STRESS      6    1\n",
+        " -1         1 7.83400E+07 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00\n",
+        " -3\n9999\n"
+    );
+
+    let dat_ok = concat!(
+        " total force (fx,fy,fz) for set ARC_BC and time  0.1000000E+01\n",
+        "\n",
+        "        0.000000E+00 -4.7560001E+03  1.731000E+03\n",
+    );
+    let ok_cmd = write_stub_ccx("ok", frd, Some(dat_ok));
+    let ok_res = run_calculix(&case, &ok_cmd.to_string_lossy());
+    if let Some(parent) = ok_cmd.parent() {
+        let _rm = std::fs::remove_dir_all(parent);
+    }
+    assert!(ok_res.is_ok(), "expected balanced run to pass: {ok_res:?}");
+
+    let dat_bad_force = concat!(
+        " total force (fx,fy,fz) for set ARC_BC and time  0.1000000E+01\n",
+        "\n",
+        "        0.000000E+00 -4.200000E+03  1.731000E+03\n",
+    );
+    let bad_f_cmd = write_stub_ccx("bad_force", frd, Some(dat_bad_force));
+    let bad_f_res = run_calculix(&case, &bad_f_cmd.to_string_lossy());
+    if let Some(parent) = bad_f_cmd.parent() {
+        let _rm = std::fs::remove_dir_all(parent);
+    }
+    assert!(matches!(
+        bad_f_res,
+        Err(SimError::InvalidOutput { backend: "calculix", .. })
+    ));
+
+    let missing_dat_cmd = write_stub_ccx("no_dat", frd, None);
+    let missing_dat_res = run_calculix(&case, &missing_dat_cmd.to_string_lossy());
+    if let Some(parent) = missing_dat_cmd.parent() {
+        let _rm = std::fs::remove_dir_all(parent);
+    }
+    assert!(matches!(
+        missing_dat_res,
+        Err(SimError::InvalidOutput { backend: "calculix", .. })
+    ));
+
+    let dat_bad_moment = concat!(
+        " forces (fx,fy,fz) for set ARC_BC and time  0.1000000E+01\n",
+        "\n",
+        "         1  0.000000E+00 -4.756000E+03  1.731000E+03\n",
+        "\n",
+        " total force (fx,fy,fz) for set ARC_BC and time  0.1000000E+01\n",
+        "\n",
+        "        0.000000E+00 -4.756000E+03  1.731000E+03\n",
+    );
+    let bad_m_cmd = write_stub_ccx("bad_moment", frd, Some(dat_bad_moment));
+    let bad_m_res = run_calculix(&case, &bad_m_cmd.to_string_lossy());
+    if let Some(parent) = bad_m_cmd.parent() {
+        let _rm = std::fs::remove_dir_all(parent);
+    }
+    assert!(matches!(
+        bad_m_res,
+        Err(SimError::InvalidOutput { backend: "calculix", .. })
+    ));
+}
+
+#[test]
+fn public_cert_dat_and_modified_mohr_ground_truth_vectors() {
+    let dat = concat!(
+        " total force (fx,fy,fz) for set BRG_A and time  0.1000000E+01\n\n",
+        "        0.000000E+00 -2.673140E+03  9.712900E+02\n",
+        " total force (fx,fy,fz) for set BRG_B and time  0.1000000E+01\n\n",
+        "        0.000000E+00 -2.082860E+03  7.597500E+02\n",
+        " total force (fx,fy,fz) for set SPIN_FIX and time  0.1000000E+01\n\n",
+        "        0.000000E+00  0.000000E+00 -3.990000E-02\n",
+    );
+    let totals_res = parse_calculix_dat_rf_totals(dat);
+    assert!(totals_res.is_ok());
+    let Ok(totals) = totals_res else { return };
+    let rf_sum = sum_rf_totals(&totals);
+    let f_ext = [0.0, 4756.0, -1731.0];
+    let m_ext = [0.9, 433_478.71, 1_191_027.45];
+    let rm_sum = [-0.9, -433_478.71, -1_191_027.49];
+    let cert_res = ResidualCert::certify_static(rf_sum, f_ext, Some(rm_sum), Some(m_ext));
+    assert!(cert_res.is_ok());
+    let Ok(cert) = cert_res else { return };
+    assert!(cert.sealed_ok && cert.force_residual < 1e-7);
+
+    let p_res = principal_stresses(25.99, 0.0, -95.68, 0.0, 0.0, 0.0);
+    assert!(p_res.is_ok());
+    let Ok([s1, s2, s3]) = p_res else { return };
+    assert!((s1 - 25.99).abs() < 1e-9 && s2.abs() < 1e-9 && (s3 + 95.68).abs() < 1e-9);
+    let sf_t = modified_mohr_safety_factor(s1, 0.0, 150.0, 600.0);
+    assert!(sf_t.is_ok());
+    let Ok(sf) = sf_t else { return };
+    assert!((sf - 5.771_450_557_9).abs() < 1e-4);
+
+    let comp = assess_brittle_stress([0.0, 0.0, -95.68, 0.0, 0.0, 0.0], 150.0, 600.0);
+    assert!(comp.is_ok());
+    let Ok(c) = comp else { return };
+    assert!((c.safety_factor - 600.0 / 95.68).abs() < 1e-9);
 }

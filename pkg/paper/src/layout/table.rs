@@ -86,6 +86,13 @@ impl Cell {
             head: String::new(),
         }
     }
+
+    pub(crate) fn spanned(text: &str, across: usize, anchor: Anchor) -> Self {
+        Self {
+            across: across.max(1),
+            ..Self::plain(text, anchor)
+        }
+    }
 }
 
 fn count(value: &Value) -> Option<usize> {

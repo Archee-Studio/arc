@@ -1,7 +1,14 @@
+pub mod beam;
 mod error;
 mod modal;
 mod sparse;
 mod thermal;
+pub mod void_reeb;
+
+pub use beam::{
+    Beam1D, BeamLoad, BeamReaction, BeamSegment, BeamSlope, BeamSolution, BeamStation,
+    BeamSupport, min_round_diameter, solve_beam, solve_beam_sampled,
+};
 
 pub use error::PhysicsError;
 pub use modal::{ModalResult, ModeShape, solve_modes};

@@ -1,7 +1,10 @@
 use crate::ink::flat::{Box2, P2};
 use crate::layout::check::clash::Plate;
 use crate::layout::check::clash::map::seg_hits_box;
-use crate::layout::table::block::mark::rank::roam::{flat_cost, roam, settle, text_cost};
+use crate::layout::table::block::mark::rank::grid::RankGrid;
+use crate::layout::table::block::mark::rank::roam::{
+    TIP_NEAR, flat_cost, roam, settle,
+};
 use crate::layout::table::block::mark::shore::{body, clipped, lean};
 use crate::project::part::ring::{Form, Side, Spot, Wish, crossed};
 
@@ -237,12 +240,19 @@ impl Ground<'_> {
         Some(out)
     }
 
-    fn cost(&self, row: &Row, places: &[P2], rest: &Rest) -> f64 {
-        self.under(row, places, rest, f64::INFINITY)
+    fn cost(&self, row: &Row, places: &[P2], rest: &Rest, grid: &RankGrid) -> f64 {
+        self.under(row, places, rest, grid, f64::INFINITY)
             .unwrap_or(f64::INFINITY)
     }
 
-    fn under(&self, row: &Row, places: &[P2], rest: &Rest, most: f64) -> Option<f64> {
+    fn under(
+        &self,
+        row: &Row,
+        places: &[P2],
+        rest: &Rest,
+        grid: &RankGrid,
+        most: f64,
+    ) -> Option<f64> {
         let pairs: Vec<(Seg, Box2)> = row
             .spots
             .iter()
@@ -268,23 +278,19 @@ impl Ground<'_> {
             let own = pairs.iter().enumerate().filter(|(slot, _)| *slot != index);
             let boxes = own.map(|(_, own)| &own.1).chain(&rest.boxes);
             sum += COVER * tally(boxes.filter(|own| seg_hits_box(lead.0, lead.1, **own)));
-            sum += SIZE * tally(self.dims.iter().filter(|dim| crossed(*lead, **dim)));
-            sum += text_cost(self.texts, *lead, COVER);
+            sum += SIZE * grid.dims_crossed(self.dims, *lead);
+            sum += grid.text_cost(self.texts, *lead, COVER, TIP_NEAR);
             if sum >= most {
                 return None;
             }
         }
         for (lead, _) in &pairs {
-            sum += self.beside(*lead);
+            sum += BESIDE * grid.walls_beside(self.walls, *lead);
             if sum >= most {
                 return None;
             }
         }
         Some(sum)
-    }
-
-    fn beside(&self, lead: Seg) -> f64 {
-        BESIDE * tally(self.walls.iter().filter(|own| runs(lead, own)).take(2))
     }
 
     fn order(&self, row: &mut Row, places: &[P2]) -> bool {
@@ -313,7 +319,14 @@ impl Ground<'_> {
         any
     }
 
-    fn nearest(&self, row: &mut Row, places: &[P2], rest: &Rest, wishes: &[Wish]) -> bool {
+    fn nearest(
+        &self,
+        row: &mut Row,
+        places: &[P2],
+        rest: &Rest,
+        wishes: &[Wish],
+        grid: &RankGrid,
+    ) -> bool {
         let mut any = false;
         for index in 0..row.spots.len() {
             let (Some(spot), Some(at)) = (row.spots.get(index), places.get(index)) else {
@@ -335,14 +348,13 @@ impl Ground<'_> {
             let cost = |tip: P2, beside: &[P2]| {
                 let lead = (tip, form.end(*at, tip));
                 let way = lead.0.way(lead.1);
-                let hit = |rules: &[Seg]| tally(rules.iter().filter(|own| crossed(lead, **own)));
                 let alike = beside.iter().filter(|own| own.dot(way).abs() > ALIKE);
-                CROSS * hit(&others)
-                    + text_cost(self.texts, lead, COVER)
-                    + SIZE * (hit(self.dims) + tally(alike))
-                    + EDGE * hit(self.outlines)
-                    + self.beside(lead)
-                    + SIZE * tally(self.outlines.iter().filter(|own| gap(**own, tip) < DOT))
+                CROSS * tally(others.iter().filter(|own| crossed(lead, **own)))
+                    + grid.text_cost(self.texts, lead, COVER, TIP_NEAR)
+                    + SIZE * (grid.dims_crossed(self.dims, lead) + tally(alike))
+                    + EDGE * grid.outlines_crossed(self.outlines, lead)
+                    + BESIDE * grid.walls_beside(self.walls, lead)
+                    + SIZE * grid.outlines_near(self.outlines, tip, DOT)
                     + lean(row.side, lead)
                     + flat_cost(row.side, lead)
                     + lead.0.to(lead.1)
@@ -364,7 +376,7 @@ impl Ground<'_> {
         any
     }
 
-    fn best(&self, row: &Row, rest: &Rest, line: &Line) -> Option<(f64, Vec<P2>)> {
+    fn best(&self, row: &Row, rest: &Rest, line: &Line, grid: &RankGrid) -> Option<(f64, Vec<P2>)> {
         let (one, two) = (
             along(row.side, self.area.low),
             along(row.side, self.area.high),
@@ -387,7 +399,7 @@ impl Ground<'_> {
                 let places = self.places(row, line, start, pitch, high + unit);
                 if let Some(places) = places {
                     let most = found.as_ref().map_or(f64::INFINITY, |best| best.0 - 1e-9);
-                    if let Some(cost) = self.under(row, &places, rest, most) {
+                    if let Some(cost) = self.under(row, &places, rest, grid, most) {
                         found = Some((cost, places));
                     }
                 }
@@ -398,26 +410,32 @@ impl Ground<'_> {
         found
     }
 
-    fn lined(&self, row: &Row, rest: &Rest, wishes: &[Wish]) -> Option<(Row, Vec<P2>)> {
+    fn lined(
+        &self,
+        row: &Row,
+        rest: &Rest,
+        wishes: &[Wish],
+        grid: &RankGrid,
+    ) -> Option<(Row, Vec<P2>)> {
         let lines = self.lines(row, rest);
         let now: Vec<P2> = row.spots.iter().map(|spot| spot.center).collect();
         let shut = |line: &Line| tally(now.iter().filter(|at| line.blocked(along(row.side, **at))));
-        let before = self.cost(row, &now, rest) + COVER * lines.first().map_or(0.0, shut);
+        let before = self.cost(row, &now, rest, grid) + COVER * lines.first().map_or(0.0, shut);
         let mut kept: Option<(f64, Row, Vec<P2>)> = None;
         for line in &lines {
             let mut own = Row {
                 side: row.side,
                 spots: row.spots.clone(),
             };
-            let Some(mut found) = self.best(&own, rest, line) else {
+            let Some(mut found) = self.best(&own, rest, line, grid) else {
                 continue;
             };
             for _ in 0..3 {
                 let turned = self.order(&mut own, &found.1);
-                if !self.nearest(&mut own, &found.1, rest, wishes) && !turned {
+                if !self.nearest(&mut own, &found.1, rest, wishes, grid) && !turned {
                     break;
                 }
-                let Some(next) = self.best(&own, rest, line) else {
+                let Some(next) = self.best(&own, rest, line, grid) else {
                     break;
                 };
                 found = next;
@@ -507,11 +525,12 @@ pub(crate) fn ranked(spots: Vec<Spot>, ground: &Ground<'_>, wishes: &[Wish]) -> 
             .sort_by(|a, b| along(side, a.center).total_cmp(&along(side, b.center)));
         placed.push(row.spots.iter().map(|spot| spot.center).collect());
     }
+    let grid = RankGrid::build(ground);
     for index in 0..rows.len() {
-        settle(ground, (&mut rows, &mut placed), index, wishes);
+        settle(ground, &grid, (&mut rows, &mut placed), index, wishes);
     }
     for _ in 0..MOVES {
-        if !roam(ground, (&mut rows, &mut placed), wishes) {
+        if !roam(ground, &grid, (&mut rows, &mut placed), wishes) {
             break;
         }
     }
@@ -531,6 +550,7 @@ pub(crate) fn ranked(spots: Vec<Spot>, ground: &Ground<'_>, wishes: &[Wish]) -> 
     out
 }
 
+mod grid;
 mod roam;
 #[cfg(test)]
 mod tests;

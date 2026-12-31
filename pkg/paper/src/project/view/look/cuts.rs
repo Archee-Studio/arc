@@ -429,9 +429,22 @@ impl Bench<'_> {
 
 pub(crate) fn name_cuts(views: &mut [View], used: usize, reach: &Box3) {
     let unnamed = |view: &View| view.title.as_deref() == Some(UNNAMED);
-    let cuts: Vec<usize> = (0..views.len())
+    let mut cuts: Vec<usize> = (0..views.len())
         .filter(|index| views.get(*index).is_some_and(unnamed))
         .collect();
+    cuts.sort_by_key(|index| {
+        let Some(view) = views.get(*index) else {
+            return (3u8, *index);
+        };
+        let rank = if view.cell == (0, 0) {
+            0
+        } else if matches!(view.name.as_str(), "section" | "section_front") {
+            1
+        } else {
+            2
+        };
+        (rank, *index)
+    });
     for (count, index) in cuts.into_iter().enumerate() {
         let Some(look) = views.get(index).map(|view| -view.camera.toward) else {
             continue;
@@ -440,7 +453,29 @@ pub(crate) fn name_cuts(views: &mut [View], used: usize, reach: &Box3) {
             let flat = view.camera.toward.dot(look).abs() < 1e-9;
             flat && view.scale.is_none() && view.name != "iso" && !view.name.starts_with("section ")
         };
-        let Some(host) = views.iter_mut().find(|view| carries(view)) else {
+        let rank = |name: &str| {
+            if look.y.abs() > 0.5 {
+                match name {
+                    "section_top" => 0u8,
+                    "top" => 1,
+                    "front" | "section" | "section_front" => 2,
+                    _ => 3,
+                }
+            } else {
+                match name {
+                    "front" => 0u8,
+                    "section" | "section_front" => 1,
+                    "top" => 2,
+                    "section_top" => 3,
+                    _ => 4,
+                }
+            }
+        };
+        let Some(host) = views
+            .iter_mut()
+            .filter(|view| carries(view))
+            .min_by_key(|view| rank(&view.name))
+        else {
             continue;
         };
         let mark = letter(used + count);

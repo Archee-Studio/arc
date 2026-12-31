@@ -12,7 +12,7 @@ use crate::project::view::lines::twin;
 use super::Center;
 
 const MIN_OVER: f64 = 2.0;
-const MAX_OVER: f64 = 3.0;
+const MAX_OVER: f64 = 4.5;
 const OVER_PART: f64 = 0.15;
 const MAX_RATIO: f64 = 0.35;
 const TINY_OVER: f64 = 0.5;

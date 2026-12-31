@@ -55,6 +55,7 @@ pub(crate) struct Plain {
     scale: String,
     paper: String,
     units: &'static str,
+    projection: Option<bool>,
     rich: bool,
     tongue: Tongue,
 }
@@ -153,6 +154,7 @@ pub(crate) fn title(
     root: &Node,
     (paper, scale): (Paper, f64),
     tongue: Tongue,
+    many: bool,
     known: &dyn Fn(&str) -> Option<String>,
     wrong: &mut Vec<String>,
 ) -> Option<Title> {
@@ -183,6 +185,19 @@ pub(crate) fn title(
             .any(|(field, _)| EXTENDED.contains(&field.as_str()));
         let second_role = if guided { "GUIDED" } else { "CHECKED" };
         let pair = |key: &str| fields.both(key).cloned().unwrap_or_default();
+        let given_proj = crate::layout::rules::wrap::sheet_hint(root, "projection")
+            .and_then(Value::text);
+        let projection = match given_proj {
+            Some("third") => Some(true),
+            Some("first") => Some(false),
+            Some(_) => None,
+            None => match crate::layout::rules::standard::resolve(root).standard {
+                crate::layout::rules::standard::StandardId::Asme => Some(true),
+                crate::layout::rules::standard::StandardId::Din
+                | crate::layout::rules::standard::StandardId::Iso => Some(false),
+                _ => many.then_some(false),
+            },
+        };
         return Some(Title::Plain(Box::new(Plain {
             name,
             material,
@@ -201,6 +216,7 @@ pub(crate) fn title(
             scale: ratio(scale),
             paper: paper.0.to_owned(),
             units: unit_label(root),
+            projection,
             rich,
             tongue,
         })));

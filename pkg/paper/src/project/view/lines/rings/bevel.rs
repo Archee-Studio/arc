@@ -384,6 +384,7 @@ mod tests {
             held: Held::All,
             strokes: None,
             clip: None,
+            spots: &[],
             turns: TurnIndex::build(&bodies),
         };
         let primary = ctx

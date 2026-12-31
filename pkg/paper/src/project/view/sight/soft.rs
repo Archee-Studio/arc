@@ -1,6 +1,6 @@
 use std::f64::consts::TAU;
 
-use arc_kernel::solid::{Body, FeatureKind, Leaf, Shape, V3};
+use arc_kernel::solid::{Body, Edge, FeatureKind, Leaf, Shape, V3};
 use arc_machine::{Node, Value};
 
 use crate::project::view::sight::ring::NEAR;
@@ -40,8 +40,14 @@ fn faces(leaf: &Leaf, p: V3) -> usize {
         Shape::Extrude { outline, .. } => (outline, (p.y, p.z)),
         Shape::Turn { outline, .. } => (outline, (p.x, p.y.hypot(p.z))),
     };
-    let soft = |index: usize| matches!(leaf.edge_kind(index), FeatureKind::Round | FeatureKind::Fillet);
-    let arcs = outline.edges().enumerate().filter(|(index, _)| soft(*index));
+    let soft = |index: usize, edge: &Edge| {
+        matches!(leaf.edge_kind(index), FeatureKind::Round | FeatureKind::Fillet)
+            || (!leaf.cut && edge.bulge < -1e-9)
+    };
+    let arcs = outline
+        .edges()
+        .enumerate()
+        .filter(|(index, edge)| soft(*index, edge));
     let on = arcs.filter_map(|(_, edge)| edge.round()).filter(|round| {
         let (dx, dy) = (x - round.center.0, y - round.center.1);
         let slack = NEAR / round.radius;

@@ -5,12 +5,13 @@ use arc_compiler::air::SemVer;
 use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, stands_alone};
 use arc_compiler::lint::{LintConfig, LintReport, unsourced};
 use arc_compiler::syntax::parse;
+use arc_machine::powergraph::PowerGraph;
 use arc_sys::fs::Fs;
 
 use crate::args::{FixArgs, GlobalOpts};
 use crate::cmd::findings::{Findings, apply_fixes};
 pub(crate) use crate::cmd::verdict::compile_file;
-use crate::cmd::verdict::{Verdict, faults_of, located, built, parent_dir, verdict};
+use crate::cmd::verdict::{Verdict, evaluate_fast, faults_of, located, parent_dir, verdict};
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{collect_arcl_files, norm_rel_path, pkg_name_from_path, read_utf8};
 use crate::guide::explain_code;
@@ -65,7 +66,15 @@ impl<'a> CheckState<'a> {
         report
     }
 
-    fn record_unit(&mut self, file: &str, source: &str, unit: &CompiledUnit, lint_rep: &LintReport, siblings: usize) {
+    fn record_unit(
+        &mut self,
+        file: &str,
+        source: &str,
+        unit: &CompiledUnit,
+        lint_rep: &LintReport,
+        siblings: usize,
+        powergraph: Option<&PowerGraph>,
+    ) {
         let pkg = pkg_name_from_path(file);
         let run = unit.checked.parts.is_empty() || stands_alone(file, source);
         let seal_hex = unit.seal_id.to_string();
@@ -77,8 +86,11 @@ impl<'a> CheckState<'a> {
             } else {
                 String::new()
             };
+            let pg_field = powergraph.filter(|p| !p.is_empty()).map_or_else(String::new, |p| {
+                format!(",\"powergraph\":{}", p.summary_json())
+            });
             self.entries_json.push(format!(
-                "{{\"file\":{},\"ok\":{},\"package\":{},\"air_version\":\"0.1.0\",\"seal_id\":{},\"body_id\":{},\"file_digest\":{},\"symbols\":{},\"parts\":{},\"ports\":{},\"lint_errors\":{},\"lint_warnings\":{},\"rules_run\":{run}{sib_field}}}",
+                "{{\"file\":{},\"ok\":{},\"package\":{},\"air_version\":\"0.1.0\",\"seal_id\":{},\"body_id\":{},\"file_digest\":{},\"symbols\":{},\"parts\":{},\"ports\":{},\"lint_errors\":{},\"lint_warnings\":{},\"rules_run\":{run}{sib_field}{pg_field}}}",
                 json_escape(file),
                 !lint_rep.has_errors(),
                 json_escape(&pkg),
@@ -120,15 +132,29 @@ impl<'a> CheckState<'a> {
     }
 
     fn report(&mut self, file: &str, source: &str, fault: &CheckError) {
+        self.report_fast(file, source, fault, "check", "");
+    }
+
+    fn report_fast(&mut self, file: &str, source: &str, fault: &CheckError, kind: &str, hint: &str) {
         self.failed = true;
         self.faults = self.faults.saturating_add(1);
+        let msg = fault.to_string();
         let _w = writeln!(&mut self.errs, "{}", located(file, source, fault));
+        if self.global.format != OutputFormat::Json
+            && !hint.is_empty()
+            && matches!(kind, "require" | "powergraph")
+        {
+            let _w = writeln!(&mut self.errs, "  hint: {hint}");
+        }
         if self.global.format == OutputFormat::Json {
             let (line, col) = fault.span().map_or((1, 1), |span| span.line_col(source));
             self.entries_json.push(format!(
-                "{{\"file\":{},\"ok\":false,\"line\":{line},\"col\":{col},\"error\":{}}}",
+                "{{\"file\":{},\"ok\":false,\"line\":{line},\"col\":{col},\"kind\":{},\"error\":{},\"message\":{},\"hint\":{}}}",
                 json_escape(file),
-                json_escape(&fault.to_string())
+                json_escape(kind),
+                json_escape(&msg),
+                json_escape(&msg),
+                json_escape(hint),
             ));
         }
     }
@@ -361,14 +387,14 @@ pub fn cmd_check(
                 }
             }
             Verdict::Passed { unit, siblings } => {
-                let found = built(fs, file, &source, strict_release);
-                for fault in &found {
-                    state.report(file, &source, fault);
+                let checked = evaluate_fast(fs, file, &source, strict_release);
+                for item in &checked.faults {
+                    state.report_fast(file, &source, &item.fault, item.kind, &item.hint);
                 }
-                if !found.is_empty() {
+                if !checked.faults.is_empty() {
                     continue;
                 }
-                state.record_unit(file, &source, &unit, &lint, siblings);
+                state.record_unit(file, &source, &unit, &lint, siblings, checked.powergraph.as_ref());
             }
         }
     }

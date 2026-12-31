@@ -8,6 +8,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::calculix::{
     StaticFeaCase, StaticFeaReport, emit_calculix_inp, finalize_report, von_mises_stress,
 };
+use crate::calculix::cert::ResidualCert;
+use crate::calculix::dat::{
+    compute_reaction_moment, find_rf_total, parse_calculix_dat_rf_totals,
+};
 use crate::calculix::frd::parse_calculix_frd;
 use crate::error::SimError;
 
@@ -411,10 +415,48 @@ pub fn run_calculix(case: &StaticFeaCase, ccx_cmd: &str) -> Result<StaticFeaRepo
         });
     }
     let frd_res = fs::read_to_string(dir.join("job.frd"));
+    let dat_res = fs::read_to_string(dir.join("job.dat"));
     let _rm = fs::remove_dir_all(&dir);
     let frd_text = frd_res.map_err(|e| SimError::InvalidOutput {
         backend: "calculix",
         detail: format!("failed to read job.frd: {e}"),
     })?;
-    parse_calculix_frd(&frd_text, case)
+    let report = parse_calculix_frd(&frd_text, case)?;
+    let _cert = verify_calculix_equilibrium(case, dat_res)?;
+    Ok(report)
+}
+
+fn verify_calculix_equilibrium(
+    case: &StaticFeaCase,
+    dat_res: Result<String, std::io::Error>,
+) -> Result<ResidualCert, SimError> {
+    let mut f_ext = [0.0_f64; 3];
+    let mut m_ext = [0.0_f64; 3];
+    for load in &case.loads {
+        f_ext[0] += load.force_n[0];
+        f_ext[1] += load.force_n[1];
+        f_ext[2] += load.force_n[2];
+        if let Some(&r) = case.mesh.nodes.get(load.node_index) {
+            let f = load.force_n;
+            m_ext[0] += r[1] * f[2] - r[2] * f[1];
+            m_ext[1] += r[2] * f[0] - r[0] * f[2];
+            m_ext[2] += r[0] * f[1] - r[1] * f[0];
+        }
+    }
+    let has_bc = case.fixed.iter().any(|c| c.fix_x || c.fix_y || c.fix_z);
+    if !has_bc {
+        return ResidualCert::certify_static_force_only([0.0; 3], f_ext);
+    }
+    let dat_text = dat_res.map_err(|e| SimError::InvalidOutput {
+        backend: "calculix",
+        detail: format!("failed to read job.dat for reaction equilibrium check: {e}"),
+    })?;
+    let totals = parse_calculix_dat_rf_totals(&dat_text)?;
+    let rf_entry = find_rf_total(&totals, "ARC_BC").ok_or_else(|| SimError::InvalidOutput {
+        backend: "calculix",
+        detail: "missing ARC_BC reaction force total in job.dat".to_owned(),
+    })?;
+    let rm_sum = compute_reaction_moment(rf_entry, &case.mesh.nodes)?;
+    let m_ext_opt = rm_sum.map(|_rm| m_ext);
+    ResidualCert::certify_static(rf_entry.total_n, f_ext, rm_sum, m_ext_opt)
 }

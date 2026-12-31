@@ -20,6 +20,7 @@ use super::sight::Plane;
 use super::skin::skins;
 pub(crate) use self::cuts::{Bench, Shot};
 use self::cuts::{UNNAMED, body_material, cover_view, name_cuts, solid, whole};
+pub(crate) use self::cuts::whole as whole_flag;
 pub(crate) use self::memo::Memo;
 use self::memo::{Key, Plain, Task, peeked};
 pub(crate) use self::project::{Pass, project};
@@ -149,11 +150,17 @@ fn shown<'a>(
     }
     let mark = letter(sections.len());
     let mut views = Vec::new();
-    let mut spare = 2;
-    let main = ["front", "section", "half"]
+    let mut spare = if names.iter().any(|name| name == "back") { 3 } else { 2 };
+    let main = ["front", "section", "section_front", "half"]
         .into_iter()
         .find(|wanted| names.iter().any(|name| name == wanted))
         .or_else(|| names.first().map(String::as_str));
+    let multi_cut = names
+        .iter()
+        .filter(|name| name.starts_with("section") && name.as_str() != "section_top")
+        .count()
+        + sections.len()
+        > 1;
     let (mut spots, wrong) = open::broken(order.root);
     spots.extend(laid.iter().cloned());
     order.notes.extend(wrong.into_iter().map(Note));
@@ -185,8 +192,9 @@ fn shown<'a>(
             name if Some(name) == main => (0, 0),
             "top" | "section_top" | "edge below" => (1, 0),
             "bottom" => (-1, 0),
-            "left" | "edge" => (0, 1),
-            "right" => (0, -1),
+            "left" | "section_left" | "edge" => (0, 1),
+            "right" | "section_right" => (0, -1),
+            "back" => (0, 2),
             _ => {
                 spare += 1;
                 (0, spare - 1)
@@ -251,9 +259,17 @@ fn shown<'a>(
             hidden: task.key.hidden,
             bores: task.key.bores,
         };
-        let plane = cut.then_some(Plane {
-            at: axle::best(axles, camera.toward).0.at,
-            toward: camera.toward,
+        let plane = cut.then(|| {
+            let (best, count) = axle::best(axles, camera.toward);
+            let at = if count == 0 && matches!(name, "section_left" | "section_right") {
+                reach.middle()
+            } else {
+                best.at
+            };
+            Plane {
+                at,
+                toward: camera.toward,
+            }
         });
         let here = |spot: &&Spot| {
             spot.mode() == open::Mode::Section
@@ -367,7 +383,8 @@ fn shown<'a>(
         let title = if bent.is_some() {
             Some(format!("{mark}-{mark}"))
         } else {
-            (cut && Some(name) != main && name != "section_top").then(|| UNNAMED.to_owned())
+            (cut && name != "section_top" && (multi_cut || Some(name) != main))
+                .then(|| UNNAMED.to_owned())
         };
         let mut filled = made.cut;
         filled.retain(|(body, _)| {

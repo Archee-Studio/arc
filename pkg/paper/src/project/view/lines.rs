@@ -77,7 +77,6 @@ pub(crate) enum Center {
 pub(crate) enum Held {
     All,
     Behind(Plane),
-    Through(Plane),
 }
 
 pub(crate) fn straight(camera: &Camera, a: V3, b: V3, r: f64) -> Center {
@@ -187,9 +186,7 @@ pub(crate) fn centers_clipped(
     let near = |b: &Box3| match held {
         Held::All => true,
         Held::Behind(plane) => !plane.clears(b),
-        Held::Through(plane) => !plane.clears(b) && !plane.back().clears(b),
     };
-    let thin = matches!(held, Held::Through(_));
     let lows = bodies.iter().filter_map(Body::bounds).map(|b| b.low.z);
     let ground = lows.fold(f64::INFINITY, f64::min);
     let kept: Vec<(&Body, Option<Vec<Stroke>>)> = bodies
@@ -200,7 +197,7 @@ pub(crate) fn centers_clipped(
         .collect();
     out.extend(
         kept.iter()
-            .filter_map(|(body, own)| lean::seen(body, camera, own.as_deref()?)),
+            .filter_map(|(body, own)| lean::seen(body, bodies, camera, own.as_deref()?)),
     );
     let leaves = kept.iter().flat_map(|(body, own)| {
         let own = own.as_deref();
@@ -210,9 +207,6 @@ pub(crate) fn centers_clipped(
         let Shape::Turn { outline, sweep } = &leaf.shape else {
             continue;
         };
-        if thin && !near(&leaf.bounds) {
-            continue;
-        }
         let (low, high) = outline.bounds();
         if *sweep >= std::f64::consts::TAU {
             let a = leaf.pose.apply(V3::X * low.0);
@@ -228,7 +222,7 @@ pub(crate) fn centers_clipped(
             let seen = own.is_none_or(|own| !own.is_empty());
             let radius = drawn(look, ends, strokes)
                 .filter(|_| seen && own.is_none_or(|own| drawn(look, ends, own).is_some()))
-                .or_else(|| (foot(ground, leaf) && (flat > 1e-6 || ringed(ends.0, strokes))).then_some(high.1))
+                .or_else(|| (seen && foot(ground, leaf) && (flat > 1e-6 || ringed(ends.0, strokes))).then_some(high.1))
                 .or_else(|| (seen && !leaf.cut && flat > 1e-6 && high.1 < SCREW && head::rests(ends, high.1, strokes)).then_some(high.1));
             if shown && let Some(r) = radius {
                 let (a, b) = if !leaf.cut && flat > 1e-6 && high.1 < SCREW {

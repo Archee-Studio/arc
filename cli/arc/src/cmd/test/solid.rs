@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use arc_kernel::geom::seat_solver::SeatSolution;
 use arc_kernel::solid::V3;
-use arc_machine::{Clashes, MachineError, Node, Solids};
+use arc_machine::{Clashes, MachineError, Motion, Node, Solids};
 use arc_sim::solid::{Found, Strength, strengths};
 use arc_kernel::mesh::{AssemblyOrderReport, ExtractionStep};
 use arc_compiler::check::stands_alone;
@@ -24,7 +24,7 @@ pub(crate) struct SolidOpts {
 
 const NO_BODY: &str = "no solid bodies: this file only holds numbers; test the file that builds the machine";
 const NOT_PLACED: &str = "the design cannot be placed";
-const NO_MOTION: &str = "a join cannot state a movement yet";
+const NO_MOTION: &str = "no gear meshes";
 const NO_CASE: &str = "the design states no load and no support; write `sim = Sim { ... }` in the part";
 
 #[derive(Default)]
@@ -34,6 +34,7 @@ struct Loaded {
     missing: String,
     wrong: bool,
     strength: Vec<Strength>,
+    motion: Option<Motion>,
 }
 
 fn load_bodies(fs: &dyn Fs, file: &str, source: &str, fea: bool) -> Result<Loaded, DriveError> {
@@ -55,6 +56,7 @@ fn load_bodies(fs: &dyn Fs, file: &str, source: &str, fea: bool) -> Result<Loade
         missing: String::new(),
         wrong: false,
         strength,
+        motion: Some(machine.motion),
     })
 }
 
@@ -103,7 +105,7 @@ pub(crate) fn check_geometry(
         });
     }
 
-    let Loaded { solids, root, missing, wrong, strength } = load_bodies(fs, file, &source, opts.fea)?;
+    let Loaded { solids, root, missing, wrong, strength, motion } = load_bodies(fs, file, &source, opts.fea)?;
     let mut clash: Option<Clashes> = None;
     let mut order: Option<AssemblyOrderReport> = None;
     let mut failed = wrong;
@@ -126,6 +128,10 @@ pub(crate) fn check_geometry(
     let judged: Vec<Tally> = strength.unwrap_or_default().iter().map(judge).collect();
     failed |= judged.iter().any(|tally| matches!(tally, Tally::Failed(_)));
 
+    if motion.as_ref().is_some_and(|m| !m.faults.is_empty()) {
+        failed = true;
+    }
+
     let seat_solution = solve_seats_for_source(&source)?;
     if let Some(ref sol) = seat_solution
         && !sol.pass
@@ -141,6 +147,7 @@ pub(crate) fn check_geometry(
         clash: clash.as_ref(),
         root: root.as_ref(),
         order: order.as_ref(),
+        motion: motion.as_ref(),
         strength,
         seats: seat_solution.as_ref(),
         fea: opts.fea,
@@ -152,7 +159,7 @@ pub(crate) fn check_geometry(
     checks.extend([
         ("clash", view.clash.map_or_else(no_bodies, |r| tally(r.met.is_empty() && r.twins.is_empty()))),
         ("assembly order", view.order.map_or_else(no_bodies, |o| tally(o.blocked.is_empty()))),
-        ("motion", Tally::NotRun(NO_MOTION.to_owned())),
+        ("motion", judge_motion(view.motion, &no_bodies)),
     ]);
     match strength {
         Err(why) if opts.fea => checks.push(("strength", Tally::NotRun(why.to_owned()))),
@@ -171,6 +178,20 @@ pub(crate) fn check_geometry(
         output: CliOutput::fail(if failed { EXIT_FAIL } else { EXIT_OK }, text, String::new()),
         checks,
     })
+}
+
+fn judge_motion(motion: Option<&Motion>, no_bodies: &dyn Fn() -> Tally) -> Tally {
+    match motion {
+        None => no_bodies(),
+        Some(m) if !m.faults.is_empty() => Tally::Failed(m.faults.join("; ")),
+        Some(m) if m.pairs.is_empty() => Tally::NotRun(NO_MOTION.to_owned()),
+        Some(m) if m.swept_checks > 0 => Tally::Passed,
+        Some(_) => Tally::NotRun("no swept gear checks ran".to_owned()),
+    }
+}
+
+fn max_eq(m: &Motion) -> (f64, f64) {
+    m.turning.iter().fold((0.0, 0.0), |(f, t), s| (f.max(s.force_error), t.max(s.moment_error)))
 }
 
 fn judge(each: &Strength) -> Tally {
@@ -251,6 +272,7 @@ struct SolidReport<'a> {
     clash: Option<&'a Clashes>,
     root: Option<&'a Node>,
     order: Option<&'a AssemblyOrderReport>,
+    motion: Option<&'a Motion>,
     strength: Result<&'a [Strength], &'a str>,
     seats: Option<&'a SeatSolution>,
     fea: bool,
@@ -315,7 +337,16 @@ fn render_human(v: &SolidReport<'_>) -> String {
         let _w = writeln!(&mut out, "  clash: not run ({})", v.missing);
     }
 
-    let _w = writeln!(&mut out, "  motion: not run ({NO_MOTION})");
+    match v.motion {
+        None => { let _w = writeln!(&mut out, "  motion: not run ({})", v.missing); }
+        Some(m) if m.faults.is_empty() && m.pairs.is_empty() => { let _w = writeln!(&mut out, "  motion: not run ({NO_MOTION})"); }
+        Some(m) if m.faults.is_empty() && m.swept_checks == 0 => { let _w = writeln!(&mut out, "  motion: not run (no swept gear checks ran)"); }
+        Some(m) => {
+            let (fe, me) = max_eq(m);
+            let _w = writeln!(&mut out, "  motion: {} pair(s), {} shaft(s), {} swept check(s), {} fault(s), max_eq=({fe:.1e} N, {me:.1e} Nm)", m.pairs.len(), m.turning.len(), m.swept_checks, m.faults.len());
+            for f in &m.faults { let _w = writeln!(&mut out, "    MOTION_FAULT: {f}"); }
+        }
+    }
 
     if let Some(ord) = v.order {
         let _w = writeln!(
@@ -381,50 +412,11 @@ fn json_f64(v: f64) -> String {
 
 fn render_json(v: &SolidReport<'_>) -> String {
     let clashes_json = v.clash.map_or_else(String::new, |rep| {
-        rep.met
-            .iter()
-            .map(|c| {
-                format!(
-                    "{{\"body_a\":{},\"body_b\":{},\"penetration_mm\":{},\"suggested_move_mm\":[{},{},{}]}}",
-                    json_escape(&c.body_a),
-                    json_escape(&c.body_b),
-                    json_f64(c.penetration_m * 1000.0),
-                    json_f64(c.suggested_move.x * 1000.0),
-                    json_f64(c.suggested_move.y * 1000.0),
-                    json_f64(c.suggested_move.z * 1000.0)
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(",")
+        rep.met.iter().map(|c| format!("{{\"body_a\":{},\"body_b\":{},\"penetration_mm\":{},\"suggested_move_mm\":[{},{},{}]}}", json_escape(&c.body_a), json_escape(&c.body_b), json_f64(c.penetration_m * 1000.0), json_f64(c.suggested_move.x * 1000.0), json_f64(c.suggested_move.y * 1000.0), json_f64(c.suggested_move.z * 1000.0))).collect::<Vec<_>>().join(",")
     });
-    let allowed_json = v
-        .clash
-        .iter()
-        .flat_map(|rep| &rep.stated)
-        .map(|c| {
-            format!(
-                "{{\"body_a\":{},\"body_b\":{},\"depth_mm\":{}}}",
-                json_escape(&c.body_a),
-                json_escape(&c.body_b),
-                json_f64(c.penetration_m * 1000.0)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(",");
+    let allowed_json = v.clash.iter().flat_map(|rep| &rep.stated).map(|c| format!("{{\"body_a\":{},\"body_b\":{},\"depth_mm\":{}}}", json_escape(&c.body_a), json_escape(&c.body_b), json_f64(c.penetration_m * 1000.0))).collect::<Vec<_>>().join(",");
     let dups_json = v.clash.map_or_else(String::new, |rep| {
-        rep.twins
-            .iter()
-            .map(|d| {
-                format!(
-                    "{{\"body_a\":{},\"body_b\":{},\"translation_delta_mm\":{},\"rotation_delta_deg\":{}}}",
-                    json_escape(&d.body_a),
-                    json_escape(&d.body_b),
-                    json_f64(d.translation_delta_m * 1000.0),
-                    json_f64(d.rotation_delta_rad.to_degrees())
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(",")
+        rep.twins.iter().map(|d| format!("{{\"body_a\":{},\"body_b\":{},\"translation_delta_mm\":{},\"rotation_delta_deg\":{}}}", json_escape(&d.body_a), json_escape(&d.body_b), json_f64(d.translation_delta_m * 1000.0), json_f64(d.rotation_delta_rad.to_degrees()))).collect::<Vec<_>>().join(",")
     });
     let order_json = v.order.map_or_else(
         || "null".to_owned(),
@@ -493,8 +485,13 @@ fn render_json(v: &SolidReport<'_>) -> String {
             )
         },
     );
+    let motion_json = v.motion.map_or_else(|| "null".to_owned(), |m| {
+        let (fe, me) = max_eq(m);
+        let faults = m.faults.iter().map(|f| json_escape(f)).collect::<Vec<_>>().join(",");
+        format!("{{\"pairs\":{},\"shafts\":{},\"swept_checks\":{},\"max_force_error\":{},\"max_moment_error\":{},\"faults\":[{faults}]}}", m.pairs.len(), m.turning.len(), m.swept_checks, json_f64(fe), json_f64(me))
+    });
     format!(
-        "{{\"ok\":{},\"file\":{},\"bodies\":{},\"clashes\":[{clashes_json}],\"stated_overlaps\":[{allowed_json}],\"duplicates\":[{dups_json}],\"assembly_order\":{order_json},\"fea\":{fea_json},\"seats\":{seats_json}}}\n",
+        "{{\"ok\":{},\"file\":{},\"bodies\":{},\"clashes\":[{clashes_json}],\"stated_overlaps\":[{allowed_json}],\"duplicates\":[{dups_json}],\"motion\":{motion_json},\"assembly_order\":{order_json},\"fea\":{fea_json},\"seats\":{seats_json}}}\n",
         v.ok,
         json_escape(v.file),
         v.body_count

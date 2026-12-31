@@ -1,0 +1,174 @@
+use std.env.code.NormStandard
+use std.norms.iso.bearings.{iso_walther_viscosity_cst}
+
+pub layer iso_tr_14179_2_2001: NormStandard {
+    body = "ISO"
+    code = "TR 14179-2"
+    edition = "2001"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+pub layer dowson_higginson_1966: NormStandard {
+    body = "Dowson-Higginson"
+    code = "EHL"
+    edition = "1966"
+    fn clause(id: Text) -> NormRef { id }
+}
+
+/// Effective convective/radiative outer housing area excluding bottom floor pad.
+pub fn iso_14179_housing_area(length: Length, width: Length, height: Length, rib_factor: Ratio) -> Area
+  per "ISO/TR 14179-2:2001#6"
+  require length > 0 m && width > 0 m && height > 0 m && rib_factor >= 1.0, "positive housing envelope and rib factor"
+  require result > 0 m^2 {
+    let a_base: Area = 2.0 * (length * width + length * height + width * height) - length * width
+    rib_factor * a_base
+}
+
+/// Steady-state sump oil temperature rise above ambient: dT = P_loss / (k_t * A_eff).
+pub fn iso_14179_temp_rise(p_loss: Power, a_eff: Area, k_t: HeatTransferCoeff) -> Temperature
+  per "ISO/TR 14179-2:2001#6"
+  require p_loss >= 0 W && a_eff > 0 m^2 && k_t > 0 W/m^2/K, "non-negative loss and positive cooling terms"
+  require result >= 0 K {
+    p_loss / (k_t * a_eff)
+}
+
+/// Steady-state sump oil temperature from ambient, dissipated power, effective area, and heat transfer coeff.
+pub fn iso_14179_oil_temp(t_amb: Temperature, p_loss: Power, a_eff: Area, k_t: HeatTransferCoeff) -> Temperature
+  per "ISO/TR 14179-2:2001#6"
+  require p_loss >= 0 W && a_eff > 0 m^2 && k_t > 0 W/m^2/K, "non-negative loss and positive cooling terms" {
+    t_amb + iso_14179_temp_rise(p_loss, a_eff, k_t)
+}
+
+/// Steady-state ISO/TR 14179-2 thermal balance result for an oil-bath gearbox.
+pub part ThermalBalanceResult(
+    p_loss: Power = 676 W,
+    a_eff: Area = 0.773 m^2,
+    k_t: HeatTransferCoeff = 16 W/m^2/K,
+    t_amb: Temperature = 25 degC,
+    delta_t: Temperature = 54.6 dK,
+    t_oil: Temperature = 79.6 degC,
+    nu_oil_cst: Ratio = 36.1,
+    under_limit: Bool = true,
+) {}
+
+/// Evaluates ISO/TR 14179-2 steady-state sump temperature, oil viscosity, and limit compliance.
+/// Pass absolute temperatures in Kelvin (for Celsius: (t_c degC - 0 degC) + 273.15 K).
+pub fn iso_14179_thermal_balance(
+    p_loss: Power,
+    a_eff: Area,
+    k_t: HeatTransferCoeff,
+    t_amb: Temperature,
+    t_limit: Temperature,
+    nu_40_cst: Ratio,
+    nu_100_cst: Ratio,
+) -> ThermalBalanceResult
+  per "ISO/TR 14179-2:2001#6"
+  require p_loss >= 0 W && a_eff > 0 m^2 && k_t > 0 W/m^2/K, "non-negative loss and positive cooling terms"
+  require nu_40_cst > nu_100_cst && nu_100_cst > 0, "valid Walther oil viscosities" {
+    let delta_t: Temperature = iso_14179_temp_rise(p_loss, a_eff, k_t)
+    let t_oil: Temperature = t_amb + delta_t
+    let nu_oil: Ratio = iso_walther_viscosity_cst(t_oil, nu_40_cst, nu_100_cst)
+    ThermalBalanceResult(
+        p_loss: p_loss,
+        a_eff: a_eff,
+        k_t: k_t,
+        t_amb: t_amb,
+        delta_t: delta_t,
+        t_oil: t_oil,
+        nu_oil_cst: nu_oil,
+        under_limit: t_oil < t_limit,
+    )
+}
+
+/// Dowson-Higginson EHL minimum film thickness and lambda ratio at a gear pitch point.
+pub part EhlFilmResult(
+    eta_0: Viscosity = 0.032 Pa*s,
+    r_eq: Length = 8 mm,
+    u_roll: Speed = 1.45 m/s,
+    w_n_n_per_mm: Ratio = 53.2,
+    h_min: Length = 0.30 um,
+    rq_comb: Length = 1.41 um,
+    lambda_ratio: Ratio = 0.21,
+) {}
+
+/// Computes Dowson-Higginson EHL minimum film thickness h_min and lambda = h_min / Rq_comb.
+/// Pass absolute oil temperature in Kelvin (for Celsius: (t_c degC - 0 degC) + 273.15 K).
+pub fn dowson_higginson_ehl(
+    d1: Length,
+    d2: Length,
+    n1: AngularVelocity,
+    b_eff: Length,
+    ft: Force,
+    beta: Angle,
+    alpha_n: Angle,
+    t_oil: Temperature,
+    nu_40_cst: Ratio,
+    nu_100_cst: Ratio,
+    rho: Density,
+    alpha_pv_inv_pa: Ratio,
+    e_prime: Stress,
+    ra_flank: Length,
+) -> EhlFilmResult
+  per "Dowson-Higginson EHL:1966#eq1"
+  require d1 > 0 mm && d2 > 0 mm && n1 > 0 rad/s && b_eff > 0 mm && ft > 0 N, "positive gear mesh inputs"
+  require beta >= 0 deg && beta < 60 deg && alpha_n > 0 deg && alpha_n < 45 deg, "valid gear angles"
+  require rho > 0 kg/m^3 && alpha_pv_inv_pa > 0 && e_prime > 0 GPa && ra_flank > 0 um, "positive oil and surface terms" {
+    let alpha_t: Angle = atan(tan(alpha_n) / cos(beta))
+    let r1: Length = 0.5 * d1 * sin(alpha_t)
+    let r2: Length = 0.5 * d2 * sin(alpha_t)
+    let r_eq: Length = (r1 * r2) / (r1 + r2)
+    let u_roll: Speed = 0.5 * (n1 / (1 rad)) * d1 * sin(alpha_t)
+    let nu_cst: Ratio = iso_walther_viscosity_cst(t_oil, nu_40_cst, nu_100_cst)
+    let eta_0: Viscosity = (nu_cst * 1e-6 * (rho / (1 kg/m^3))) * 1 Pa*s
+    let w_n_si: Ratio = ((ft / cos(alpha_n)) / b_eff) / (1 N/m)
+    let e_si: Ratio = e_prime / (1 Pa)
+    let r_si: Ratio = r_eq / (1 m)
+    let u_dim: Ratio = (eta_0 * u_roll) / (e_prime * r_eq)
+    let g_dim: Ratio = alpha_pv_inv_pa * e_si
+    let w_dim: Ratio = w_n_si / (e_si * r_si)
+    let h_dim: Ratio = 2.65 * (u_dim ^ 0.70) * (g_dim ^ 0.54) * (w_dim ^ -0.13)
+    let h_min: Length = h_dim * r_eq
+    let rq_comb: Length = hypot(ra_flank * 1.25, ra_flank * 1.25)
+    EhlFilmResult(
+        eta_0: eta_0,
+        r_eq: r_eq,
+        u_roll: u_roll,
+        w_n_n_per_mm: w_n_si / 1000.0,
+        h_min: h_min,
+        rq_comb: rq_comb,
+        lambda_ratio: h_min / rq_comb,
+    )
+}
+
+test "split_gearbox_thermal_14179_and_ehl_vectors" per "ISO/TR 14179-2:2001#6" {
+    let a_eff: Area = iso_14179_housing_area(0.56 m, 0.23 m, 0.31 m, 1.25)
+    require abs(a_eff - 0.773 m^2) < 0.002 m^2, "effective housing area matches report"
+
+    let t_25: Temperature = (25 degC - 0 degC) + 273.15 K
+    let t_35: Temperature = (35 degC - 0 degC) + 273.15 K
+    let t_85: Temperature = (85 degC - 0 degC) + 273.15 K
+    let th_25 = iso_14179_thermal_balance(676 W, 0.773 m^2, 16 W/m^2/K, t_25, t_85, 220.0, 19.0)
+    require abs(th_25.delta_t - 54.6 dK) < 0.2 dK, "delta_T = 54.6 K"
+    require abs(th_25.t_oil - 352.75 K) < 0.2 K, "T_oil = 79.6 C at 25 C ambient"
+    require abs(th_25.nu_oil_cst - 36.1) < 0.3, "VG 220 viscosity at 79.6 C"
+    require th_25.under_limit, "passes 85 C limit at 25 C ambient"
+
+    let th_35 = iso_14179_thermal_balance(676 W, 0.773 m^2, 16 W/m^2/K, t_35, t_85, 220.0, 19.0)
+    require abs(th_35.t_oil - 362.75 K) < 0.2 K, "T_oil = 89.6 C at 35 C ambient"
+    require abs(th_35.nu_oil_cst - 25.8) < 0.3, "VG 220 viscosity at 89.6 C"
+    require !th_35.under_limit, "ISO/TR 14179 catches T_oil = 89.6 C > 85 C at 35 C ambient"
+
+    let hs_25 = dowson_higginson_ehl(
+        45.454 mm, 204.545 mm, 1460 rpm, 25 mm, 1249.5 N, 37.627 deg, 20 deg,
+        th_25.t_oil, 220.0, 19.0, 890 kg/m^3, 2.0e-8, 228 GPa, 0.8 um,
+    )
+    require abs(hs_25.h_min - 0.296 um) < 0.01 um, "HS EHL h_min at 79.6 C"
+    require abs(hs_25.lambda_ratio - 0.21) < 0.01, "HS EHL lambda at 79.6 C"
+
+    let ls_35 = dowson_higginson_ehl(
+        98.0 mm, 222.0 mm, 324.444 rpm, 80 mm, 5008.8 N, 0 deg, 20 deg,
+        th_35.t_oil, 220.0, 19.0, 890 kg/m^3, 2.0e-8, 228 GPa, 0.8 um,
+    )
+    require abs(ls_35.h_min - 0.141 um) < 0.01 um, "LS EHL h_min at 89.6 C"
+    require abs(ls_35.lambda_ratio - 0.10) < 0.01, "LS EHL lambda at 89.6 C"
+}

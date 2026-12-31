@@ -150,3 +150,71 @@ test "DIN 740-1 elastic pin coupling torque, misalignment, and bolt shear" {
     require abs(tau - 28.367895 MPa) < 0.000001 MPa, "bolt-circle shear stress matches closed form"
     require coupling_angular_limit(.ElasticJaw) > coupling_angular_limit(.ElasticPin) && coupling_angular_limit(.ElasticPin) > coupling_angular_limit(.RigidFlange), "misalignment hierarchy preserved"
 }
+
+/// Reflected load inertia across a gear stage: J_load / i^2.
+pub fn reflected_inertia(j_load: Inertia, ratio: Ratio) -> Inertia
+  require j_load >= 0 kg * m2 && ratio > 0, "non-negative load inertia and positive gear ratio"
+  require result >= 0 kg * m2 {
+    j_load / (ratio ^ 2)
+}
+
+/// Two-mass torsional natural frequency in Hz: (1 / 2pi) * sqrt(k * (1/J1 + 1/J2)).
+/// Torsional stiffness k_tors is in N*m/rad (Arc Torque / Nm unit).
+pub fn torsional_natural_freq_hz(k_tors: Torque, j1: Inertia, j2: Inertia) -> Frequency
+  require k_tors > 0 Nm && j1 > 0 kg * m2 && j2 > 0 kg * m2, "positive torsional stiffness and rotor inertias"
+  require result > 0 Hz {
+    sqrt(k_tors * (1 rad) * (1.0 / j1 + 1.0 / j2)) / (2.0 * pi)
+}
+
+/// Continuous torque derating factor for IC411 TEFC self-cooled induction motors on a VFD (IEC 60034-30-1 / -25).
+/// Full rated torque holds from 50% to 100% base speed (25-50 Hz); below 50% fan airflow collapses,
+/// leaving a natural-convection floor (0.45) plus quadratic fan contribution. Above rated_hz, constant power applies.
+pub fn ic411_vfd_torque_factor(freq_hz: Frequency, rated_hz: Frequency) -> Ratio
+  per "IEC 60034-30-1:2014"
+  require freq_hz >= 0 Hz && rated_hz > 0 Hz, "non-negative drive frequency and positive rated frequency"
+  require result >= 0 && result <= 1.0 {
+    let u: Ratio = freq_hz / rated_hz
+    if u < 0.5 {
+        0.45 + 0.55 * ((2.0 * u) ^ 2)
+    } else if u <= 1.0 {
+        1.0
+    } else {
+        1.0 / u
+    }
+}
+
+/// Constant-excess-torque motor startup acceleration time: J_total * omega_nom / T_start_excess.
+pub fn motor_startup_time_s(j_total: Inertia, omega_nom: AngularVelocity, t_start_excess: Torque) -> Time
+  require j_total >= 0 kg * m2 && omega_nom >= 0 rad/s && t_start_excess > 0 Nm, "valid startup inertia, speed, and excess torque"
+  require result >= 0 s {
+    j_total * omega_nom / (t_start_excess * ((1 rad) ^ 2))
+}
+
+/// Checks relative frequency separation between a natural mode and an excitation harmonic.
+pub fn modal_clearance_ok(f_mode: Frequency, f_excite: Frequency, margin_ratio: Ratio) -> Bool
+  require f_mode >= 0 Hz && f_excite > 0 Hz && margin_ratio >= 0, "valid frequencies and non-negative clearance margin" {
+    abs(f_mode - f_excite) / f_excite >= margin_ratio
+}
+
+test "reflected_inertia_scales_inverse_square" (j: Inertia in 1 kg * m2..100 kg * m2) {
+    require abs(reflected_inertia(j, 10.0) - j / 100.0) < 1e-9 kg * m2, "inertia divides by ratio squared"
+}
+
+test "torsional_natural_freq_and_startup_time" {
+    let j_ref: Inertia = reflected_inertia(192.0 kg * m2, 24.62)
+    let f_n: Frequency = torsional_natural_freq_hz(3800 Nm, 0.089 kg * m2, j_ref)
+    let t_s: Time = motor_startup_time_s(0.089 kg * m2 + j_ref, 1460 rpm, 70 Nm)
+    require abs(f_n - 37.22 Hz) < 0.05 Hz, "two-mass torsional mode near 37.22 Hz"
+    require modal_clearance_ok(f_n, 24.33 Hz, 0.20) && modal_clearance_ok(f_n, 50 Hz, 0.20), "clears 1x shaft and 50 Hz line"
+    require !modal_clearance_ok(48 Hz, 50 Hz, 0.20), "catches mode inside 20% band around 50 Hz"
+    require abs(t_s - 0.886 s) < 0.01 s, "startup time near 0.89 s"
+}
+
+test "ic411_vfd_derating_curve" per "IEC 60034-30-1:2014" {
+    require abs(ic411_vfd_torque_factor(50 Hz, 50 Hz) - 1.0) < 1e-9, "full torque at rated 50 Hz"
+    require abs(ic411_vfd_torque_factor(25 Hz, 50 Hz) - 1.0) < 1e-9, "full torque at 25 Hz knee"
+    require ic411_vfd_torque_factor(18 Hz, 50 Hz) < 0.75, "IC411 derates sharply at 18 Hz"
+    let f10: Ratio = ic411_vfd_torque_factor(10 Hz, 50 Hz)
+    require f10 >= 0.50 && f10 <= 0.70, "10 Hz torque factor falls in 50-70% band"
+    require abs(ic411_vfd_torque_factor(100 Hz, 50 Hz) - 0.50) < 1e-9, "constant power halves torque at 2x base speed"
+}
