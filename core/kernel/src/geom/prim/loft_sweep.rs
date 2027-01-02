@@ -1,11 +1,13 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::geom::error::GeomError;
-use crate::geom::prim::loft_frames::{
-    align_loop_to_reference, compute_bishop_frames, compute_hermite_tangents, resample_closed_loop,
-    triangulate_ring_3d,
-};
 use crate::geom::math::Vec3;
-use crate::geom::profile::{polygon_signed_area, usize_to_f64, usize_to_u32, Profile2};
+use crate::geom::prim::loft_frames::{
+    align_loop_to_reference, compute_bishop_frames, compute_hermite_tangents, qef_inward_offset,
+    resample_closed_loop, triangulate_ring_3d,
+};
 use crate::geom::prim::solid_mesh::{compute_signed_volume, triangulate_polygon_with_holes, SolidTriSurface};
+use crate::geom::profile::{polygon_signed_area, u32_to_usize, usize_to_f64, usize_to_u32, Profile2};
 use crate::geom::topo::TopoId;
 
 const EPS: f64 = 1e-12;
@@ -160,6 +162,25 @@ pub fn loft_sections(
     SolidTriSurface::build(positions, triangles, face_topos)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SweepOptions {
+    pub twist_rad: f64,
+    pub scale_end: f64,
+    pub arc_segs: usize,
+    pub closed_caps: bool,
+}
+
+impl Default for SweepOptions {
+    fn default() -> Self {
+        Self {
+            twist_rad: 0.0,
+            scale_end: 1.0,
+            arc_segs: 8,
+            closed_caps: true,
+        }
+    }
+}
+
 pub fn sweep_profile(
     op_id: &str,
     profile: &Profile2,
@@ -169,6 +190,18 @@ pub fn sweep_profile(
     arc_segs: usize,
     closed_caps: bool,
 ) -> Result<SolidTriSurface, GeomError> {
+    let opts = SweepOptions { twist_rad, scale_end, arc_segs, closed_caps };
+    sweep_profile_with_holes(op_id, profile, &[], path, opts)
+}
+
+pub fn sweep_profile_with_holes(
+    op_id: &str,
+    profile: &Profile2,
+    holes: &[Profile2],
+    path: &[Vec3],
+    opts: SweepOptions,
+) -> Result<SolidTriSurface, GeomError> {
+    let SweepOptions { twist_rad, scale_end, arc_segs, closed_caps } = opts;
     let _ = TopoId::derive(op_id, "sweep.check", "0")?;
     if !profile.closed {
         return Err(GeomError::InvalidGeometry { detail: "sweep profile must be closed" });
@@ -188,9 +221,20 @@ pub fn sweep_profile(
         }
     }
 
-    let mut pts = profile.sample_points(arc_segs)?;
-    if polygon_signed_area(&pts) < 0.0 {
-        pts.reverse();
+    let mut outer_pts = profile.sample_points(arc_segs)?;
+    if polygon_signed_area(&outer_pts) < 0.0 {
+        outer_pts.reverse();
+    }
+    let mut hole_loops: Vec<Vec<(f64, f64)>> = Vec::with_capacity(holes.len());
+    for hole in holes {
+        if !hole.closed {
+            return Err(GeomError::InvalidGeometry { detail: "sweep hole profile must be closed" });
+        }
+        let mut h_pts = hole.sample_points(arc_segs)?;
+        if polygon_signed_area(&h_pts) > 0.0 {
+            h_pts.reverse();
+        }
+        hole_loops.push(h_pts);
     }
 
     let n_path = path.len();
@@ -212,46 +256,233 @@ pub fn sweep_profile(
     }
 
     let frames = compute_bishop_frames(path)?;
-    let m = pts.len();
-    let mut positions = Vec::with_capacity(n_path * m);
-
-    for i in 0..n_path {
-        let origin = path.get(i).copied().ok_or(GeomError::IndexOverflow)?;
-        let u_vec = frames.us.get(i).copied().ok_or(GeomError::IndexOverflow)?;
-        let v_vec = frames.vs.get(i).copied().ok_or(GeomError::IndexOverflow)?;
-        let s_norm = cum_len.get(i).copied().ok_or(GeomError::IndexOverflow)? / total_len;
-        let twist = twist_rad * s_norm;
-        let (st, ct) = twist.sin_cos();
-        let scale = 1.0 + (scale_end - 1.0) * s_norm;
-        for &(px, py) in &pts {
-            let lx = scale * (px * ct - py * st);
-            let ly = scale * (px * st + py * ct);
-            positions.push(origin + u_vec.scale(lx) + v_vec.scale(ly));
-        }
+    let mut all_loops: Vec<&[(f64, f64)]> = Vec::with_capacity(1 + hole_loops.len());
+    all_loops.push(&outer_pts);
+    for h in &hole_loops {
+        all_loops.push(h);
     }
 
-    let mut triangles = Vec::new();
-    let mut face_topos = Vec::new();
-    stitch_ring_stack(op_id, "sweep.skin", "seg", n_path, m, &mut triangles, &mut face_topos)?;
+    let mut positions: Vec<Vec3> = Vec::new();
+    let mut triangles: Vec<[u32; 3]> = Vec::new();
+    let mut face_topos: Vec<TopoId> = Vec::new();
+    let mut loop_bases: Vec<(usize, usize)> = Vec::with_capacity(all_loops.len());
+
+    for (loop_idx, loop_pts) in all_loops.iter().enumerate() {
+        let m = loop_pts.len();
+        let base_vertex = positions.len();
+        loop_bases.push((base_vertex, m));
+        for i in 0..n_path {
+            let origin = path.get(i).copied().ok_or(GeomError::IndexOverflow)?;
+            let u_vec = frames.us.get(i).copied().ok_or(GeomError::IndexOverflow)?;
+            let v_vec = frames.vs.get(i).copied().ok_or(GeomError::IndexOverflow)?;
+            let s_norm = cum_len.get(i).copied().ok_or(GeomError::IndexOverflow)? / total_len;
+            let twist = twist_rad * s_norm;
+            let (st, ct) = twist.sin_cos();
+            let scale = 1.0 + (scale_end - 1.0) * s_norm;
+            for &(px, py) in *loop_pts {
+                let lx = scale * (px * ct - py * st);
+                let ly = scale * (px * st + py * ct);
+                positions.push(origin + u_vec.scale(lx) + v_vec.scale(ly));
+            }
+        }
+        let tag = if loop_idx == 0 {
+            "sweep.skin".to_owned()
+        } else {
+            format!("sweep.hole_{}", loop_idx - 1)
+        };
+        stitch_ring_stack_at(
+            &RingStackSpec {
+                op_id,
+                tag: &tag,
+                prefix: "seg",
+                base_vertex,
+                n_rings: n_path,
+                m,
+            },
+            &mut triangles,
+            &mut face_topos,
+        )?;
+    }
 
     if closed_caps {
-        let cap_tris = triangulate_polygon_with_holes(&pts, &[])?;
+        let hole_slices: Vec<&[(f64, f64)]> = hole_loops.iter().map(Vec::as_slice).collect();
+        let cap_tris = triangulate_polygon_with_holes(&outer_pts, &hole_slices)?;
+        let mut start_map: Vec<u32> = Vec::new();
+        let mut end_map: Vec<u32> = Vec::new();
+        for &(base, m) in &loop_bases {
+            let end_base = base + (n_path - 1) * m;
+            for j in 0..m {
+                start_map.push(usize_to_u32(base + j)?);
+                end_map.push(usize_to_u32(end_base + j)?);
+            }
+        }
         let start_topo = TopoId::derive(op_id, "sweep.cap.start", "s0")?;
         let end_topo = TopoId::derive(op_id, "sweep.cap.end", "s1")?;
-        let end_base = (n_path - 1) * m;
         for [ia, ib, ic] in cap_tris {
-            triangles.push([usize_to_u32(ia)?, usize_to_u32(ic)?, usize_to_u32(ib)?]);
+            let sa = start_map.get(ia).copied().ok_or(GeomError::IndexOverflow)?;
+            let sb = start_map.get(ib).copied().ok_or(GeomError::IndexOverflow)?;
+            let sc = start_map.get(ic).copied().ok_or(GeomError::IndexOverflow)?;
+            triangles.push([sa, sc, sb]);
             face_topos.push(start_topo);
-            triangles.push([
-                usize_to_u32(end_base + ia)?,
-                usize_to_u32(end_base + ib)?,
-                usize_to_u32(end_base + ic)?,
-            ]);
+            let ea = end_map.get(ia).copied().ok_or(GeomError::IndexOverflow)?;
+            let eb = end_map.get(ib).copied().ok_or(GeomError::IndexOverflow)?;
+            let ec = end_map.get(ic).copied().ok_or(GeomError::IndexOverflow)?;
+            triangles.push([ea, eb, ec]);
             face_topos.push(end_topo);
+        }
+        if compute_signed_volume(&positions, &triangles)? < 0.0 {
+            for tri in &mut triangles {
+                tri.swap(1, 2);
+            }
         }
     }
 
     SolidTriSurface::build(positions, triangles, face_topos)
+}
+
+pub fn shell_solid(
+    op_id: &str,
+    solid: &SolidTriSurface,
+    thickness: f64,
+    open_face_topos: &[TopoId],
+) -> Result<SolidTriSurface, GeomError> {
+    let _ = TopoId::derive(op_id, "shell.check", "0")?;
+    if !solid.watertight {
+        return Err(GeomError::InvalidGeometry { detail: "shell input solid must be watertight" });
+    }
+    if !thickness.is_finite() || thickness <= 0.0 {
+        return Err(GeomError::NonPositiveDimension { name: "thickness", value: thickness });
+    }
+
+    let orig_vol = compute_signed_volume(&solid.positions, &solid.triangles)?;
+    let flip_input = orig_vol < 0.0;
+    let outer_vol = orig_vol.abs();
+    if outer_vol <= EPS {
+        return Err(GeomError::InvalidGeometry { detail: "shell input solid has zero volume" });
+    }
+
+    let open_set: BTreeSet<TopoId> = open_face_topos.iter().copied().collect();
+    let mut kept_tris: Vec<[u32; 3]> = Vec::with_capacity(solid.triangles.len());
+    let mut kept_topos: Vec<TopoId> = Vec::with_capacity(solid.triangles.len());
+    for (tri, &topo) in solid.triangles.iter().zip(&solid.face_topos) {
+        if open_set.contains(&topo) {
+            continue;
+        }
+        let oriented = if flip_input { [tri[0], tri[2], tri[1]] } else { *tri };
+        kept_tris.push(oriented);
+        kept_topos.push(topo);
+    }
+    if kept_tris.is_empty() {
+        return Err(GeomError::InvalidGeometry { detail: "all faces removed by shell opening" });
+    }
+
+    let mut vert_normals: Vec<Vec<Vec3>> = vec![Vec::new(); solid.positions.len()];
+    let mut edge_set: BTreeSet<(u32, u32)> = BTreeSet::new();
+    let mut used_verts: BTreeMap<u32, usize> = BTreeMap::new();
+
+    for tri in &kept_tris {
+        let [a, b, c] = *tri;
+        let pa = solid.positions.get(u32_to_usize(a)?).copied().ok_or(GeomError::IndexOverflow)?;
+        let pb = solid.positions.get(u32_to_usize(b)?).copied().ok_or(GeomError::IndexOverflow)?;
+        let pc = solid.positions.get(u32_to_usize(c)?).copied().ok_or(GeomError::IndexOverflow)?;
+        let raw_n = (pb - pa).cross(pc - pa);
+        if let Ok(unit_n) = raw_n.try_normalize() {
+            for &vi in tri {
+                if let Some(list) = vert_normals.get_mut(u32_to_usize(vi)?) {
+                    list.push(unit_n);
+                }
+            }
+        }
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            let _ = edge_set.insert((u, v));
+        }
+    }
+
+    let mut outer_positions: Vec<Vec3> = Vec::new();
+    let mut inner_positions: Vec<Vec3> = Vec::new();
+    for tri in &kept_tris {
+        for &vi in tri {
+            if let std::collections::btree_map::Entry::Vacant(slot) = used_verts.entry(vi) {
+                let ui = u32_to_usize(vi)?;
+                let pos = solid.positions.get(ui).copied().ok_or(GeomError::IndexOverflow)?;
+                let ns = vert_normals.get(ui).map(Vec::as_slice).unwrap_or(&[]);
+                let offset = qef_inward_offset(ns, thickness);
+                let new_idx = outer_positions.len();
+                outer_positions.push(pos);
+                inner_positions.push(pos + offset);
+                let _ = slot.insert(new_idx);
+            }
+        }
+    }
+
+    let n_kept_verts = outer_positions.len();
+    let mut positions = Vec::with_capacity(n_kept_verts * 2);
+    positions.extend(outer_positions);
+    positions.extend(inner_positions);
+
+    let map_outer = |v: u32| -> Result<u32, GeomError> {
+        let idx = used_verts.get(&v).copied().ok_or(GeomError::IndexOverflow)?;
+        usize_to_u32(idx)
+    };
+    let map_inner = |v: u32| -> Result<u32, GeomError> {
+        let idx = used_verts.get(&v).copied().ok_or(GeomError::IndexOverflow)?;
+        usize_to_u32(idx + n_kept_verts)
+    };
+
+    let mut triangles = Vec::with_capacity(kept_tris.len() * 2 + 16);
+    let mut face_topos = Vec::with_capacity(kept_tris.len() * 2 + 16);
+
+    for (tri, &topo) in kept_tris.iter().zip(&kept_topos) {
+        let [a, b, c] = *tri;
+        let oa = map_outer(a)?;
+        let ob = map_outer(b)?;
+        let oc = map_outer(c)?;
+        triangles.push([oa, ob, oc]);
+        face_topos.push(topo);
+
+        let ia = map_inner(a)?;
+        let ib = map_inner(b)?;
+        let ic = map_inner(c)?;
+        let inner_topo = TopoId::derive(op_id, "shell.inner", &topo.to_hex())?;
+        triangles.push([ia, ic, ib]);
+        face_topos.push(inner_topo);
+    }
+
+    let rim_topo = TopoId::derive(op_id, "shell.rim", "edge")?;
+    for &(u, v) in &edge_set {
+        if edge_set.contains(&(v, u)) {
+            continue;
+        }
+        let ou = map_outer(u)?;
+        let ov = map_outer(v)?;
+        let iu = map_inner(u)?;
+        let iv = map_inner(v)?;
+        triangles.push([ov, ou, iu]);
+        face_topos.push(rim_topo);
+        triangles.push([ov, iu, iv]);
+        face_topos.push(rim_topo);
+    }
+
+    let result = SolidTriSurface::build(positions, triangles, face_topos)?;
+    if !result.watertight {
+        return Err(GeomError::InvalidGeometry { detail: "shelled solid is not watertight" });
+    }
+    let inner_check = compute_signed_volume(&result.positions, &result.triangles)?;
+    if inner_check <= EPS || inner_check >= outer_vol {
+        return Err(GeomError::InvalidGeometry {
+            detail: "shell thickness collapses or inverts solid volume",
+        });
+    }
+    Ok(result)
+}
+
+struct RingStackSpec<'a> {
+    op_id: &'a str,
+    tag: &'a str,
+    prefix: &'a str,
+    base_vertex: usize,
+    n_rings: usize,
+    m: usize,
 }
 
 fn stitch_ring_stack(
@@ -263,12 +494,24 @@ fn stitch_ring_stack(
     triangles: &mut Vec<[u32; 3]>,
     face_topos: &mut Vec<TopoId>,
 ) -> Result<(), GeomError> {
-    for r in 0..(n_rings - 1) {
-        let base_a = r * m;
-        let base_b = (r + 1) * m;
-        let seg_topo = TopoId::derive(op_id, tag, &format!("{prefix}_{r}"))?;
-        for j in 0..m {
-            let j1 = (j + 1) % m;
+    stitch_ring_stack_at(
+        &RingStackSpec { op_id, tag, prefix, base_vertex: 0, n_rings, m },
+        triangles,
+        face_topos,
+    )
+}
+
+fn stitch_ring_stack_at(
+    spec: &RingStackSpec<'_>,
+    triangles: &mut Vec<[u32; 3]>,
+    face_topos: &mut Vec<TopoId>,
+) -> Result<(), GeomError> {
+    for r in 0..(spec.n_rings - 1) {
+        let base_a = spec.base_vertex + r * spec.m;
+        let base_b = spec.base_vertex + (r + 1) * spec.m;
+        let seg_topo = TopoId::derive(spec.op_id, spec.tag, &format!("{}_{r}", spec.prefix))?;
+        for j in 0..spec.m {
+            let j1 = (j + 1) % spec.m;
             let a0 = usize_to_u32(base_a + j)?;
             let a1 = usize_to_u32(base_a + j1)?;
             let b0 = usize_to_u32(base_b + j)?;

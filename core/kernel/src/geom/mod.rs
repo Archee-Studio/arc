@@ -14,7 +14,10 @@ pub use brep::{
 pub use error::GeomError;
 pub use mass::MassProperties;
 pub use math::{Aabb3, Transform3, Vec3};
-pub use prim::loft_sweep::{loft_sections, sweep_profile, LoftSection};
+pub use prim::loft_frames::{sample_arc_spine, sample_filleted_path};
+pub use prim::loft_sweep::{
+    loft_sections, shell_solid, sweep_profile, sweep_profile_with_holes, LoftSection, SweepOptions,
+};
 pub use prim::revolve_extrude::{extrude_profile, revolve_profile};
 pub use prim::solid_mesh::{triangulate_polygon_with_holes, SolidTriSurface};
 pub use profile::{
