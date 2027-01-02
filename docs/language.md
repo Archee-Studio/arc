@@ -55,12 +55,14 @@ test "stress falls as the wall grows" (wall: Length in 2 mm..20 mm) {
 }
 ```
 
-- **Values.** Nothing changes after it is set. The last expression of a `fn` is its result.
-- **Unknowns.** `wall` above has a type and a range but no value. The equation that names it settles it. Exactly one value in the range must fit, or the build stops and says why.
-- **Rules.** `require` in a header is what the caller must give. When it names `result` it is a promise about the output. In a body it is a rule of the part. After a `type` it limits every value of that type.
-- **Tests.** A `test` with inputs runs on generated values, and `arc test` also tries to prove it for the whole range.
-- **Lists.** One item per line needs no comma.
-- **Comments.** `//` is ignored. `///` describes the declaration below it, and `arc show --docs` prints it.
+| Construct | Rule |
+| --- | --- |
+| Values | Nothing changes after it is set; the last expression of a `fn` is its result |
+| Unknowns | `wall` above has a type and a range without a value, and the equation naming it settles it; exactly one value in the range must fit or the build stops and says why |
+| Rules | `require` in a header constrains callers, with `result` promises output bounds, in a body enforces part rules, and after `type` limits every value of that type |
+| Tests | A `test` with inputs runs on generated values, and `arc test` also attempts to prove it across the whole range |
+| Lists | One item per line needs no comma |
+| Comments | `//` is ignored; `///` documents the declaration below it and `arc show --docs` prints it |
 
 ## Numbers and units
 
