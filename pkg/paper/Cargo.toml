@@ -8,7 +8,7 @@ license.workspace = true
 cadaver = ["dep:cadaver-rs", "dep:serde_json"]
 
 [dependencies]
-cadaver-rs = { git = "https://github.com/Archee-Studio/cadaver", rev = "1c8157224a68474960b5a5407684134b9b18f7c9", optional = true }
+cadaver-rs = { git = "https://github.com/Archee-Studio/cadaver", rev = "cb886a466e74373dbea1925aca1ebff302fb66a4", optional = true }
 serde_json = { version = "1", optional = true }
 arc-compiler.workspace = true
 arc-kernel.workspace = true
