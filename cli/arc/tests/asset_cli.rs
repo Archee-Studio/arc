@@ -1,4 +1,4 @@
-use arc_cad::mcad::{encode_glb, emit_step_mesh};
+use arc_cad::mcad::{encode_glb, emit_step_mesh, encode_usda};
 use arc_cli::run_cli;
 use arc_kernel::geom::{BrepArena, Transform3, Vec3};
 use arc_kernel::mesh::{TessOptions, tessellate_solid};
@@ -102,6 +102,78 @@ fn cli_show_check_build_roundtrip_glb_and_step() -> Result<(), String> {
     );
     if glb_to_3mf.exit_code != 0 {
         return Err(format!("glb->3mf failed: {}", glb_to_3mf.stderr));
+    }
+    Ok(())
+}
+
+#[test]
+fn cli_usda_show_check_and_roundtrip_conversions() -> Result<(), String> {
+    let mesh = box_mesh()?;
+    let usda = encode_usda("manifold_block", &mesh).map_err(|e| e.to_string())?;
+    let step = emit_step_mesh("manifold_block", &mesh).map_err(|e| e.to_string())?;
+
+    let mut fs = MemFs::new();
+    fs.write_atomic("block.usda", usda.as_bytes()).map_err(|e| e.to_string())?;
+    fs.write_atomic("block.step", step.as_bytes()).map_err(|e| e.to_string())?;
+
+    let show_usd = run_cli(&args(&["--format=json", "show", "block.usda"]), &mut fs);
+    if show_usd.exit_code != 0 {
+        return Err(format!("show usda failed: {}", show_usd.stderr));
+    }
+    let show_j = parse_json(show_usd.stdout.trim()).map_err(|e| e.to_string())?;
+    if show_j.get_str("format") != Some("usda") || show_j.get_i64("triangles") != Some(12) {
+        return Err(format!("unexpected show usda json: {}", show_usd.stdout));
+    }
+
+    let check_usd = run_cli(&args(&["--format=json", "check", "block.usda"]), &mut fs);
+    if check_usd.exit_code != 0 {
+        return Err(format!("check usda failed: {} {}", check_usd.stdout, check_usd.stderr));
+    }
+    let check_j = parse_json(check_usd.stdout.trim()).map_err(|e| e.to_string())?;
+    if check_j.get_bool("watertight") != Some(true)
+        || check_j.get_i64("open_edges") != Some(0)
+        || check_j.get_i64("degenerate_tris") != Some(0)
+    {
+        return Err(format!("unexpected check usda json: {}", check_usd.stdout));
+    }
+
+    for (target, out) in [
+        ("glb", "from_usd.glb"),
+        ("stl", "from_usd.stl"),
+        ("obj", "from_usd.obj"),
+        ("3mf", "from_usd.3mf"),
+    ] {
+        let res = run_cli(
+            &args(&["build", "block.usda", "--to", target, "-o", out]),
+            &mut fs,
+        );
+        if res.exit_code != 0 || !fs.exists(out).map_err(|e| e.to_string())? {
+            return Err(format!("usda->{target} failed: {}", res.stderr));
+        }
+    }
+
+    let check_glb = run_cli(&args(&["--format=json", "check", "from_usd.glb"]), &mut fs);
+    if check_glb.exit_code != 0 {
+        return Err(format!("check from_usd.glb failed: {}", check_glb.stdout));
+    }
+
+    let step_to_usda = run_cli(
+        &args(&["build", "block.step", "--to", "usda", "-o", "from_step.usda"]),
+        &mut fs,
+    );
+    if step_to_usda.exit_code != 0 || !fs.exists("from_step.usda").map_err(|e| e.to_string())? {
+        return Err(format!("step->usda failed: {}", step_to_usda.stderr));
+    }
+    let glb_to_usda = run_cli(
+        &args(&["build", "from_usd.glb", "--to", "usda", "-o", "from_glb.usda"]),
+        &mut fs,
+    );
+    if glb_to_usda.exit_code != 0 || !fs.exists("from_glb.usda").map_err(|e| e.to_string())? {
+        return Err(format!("glb->usda failed: {}", glb_to_usda.stderr));
+    }
+    let check_from_glb = run_cli(&args(&["--format=json", "check", "from_glb.usda"]), &mut fs);
+    if check_from_glb.exit_code != 0 {
+        return Err(format!("check from_glb.usda failed: {}", check_from_glb.stdout));
     }
     Ok(())
 }

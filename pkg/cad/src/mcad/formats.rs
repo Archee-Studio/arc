@@ -15,8 +15,9 @@ use crate::mcad::mesh_io::threemf::parse_3mf_model;
 use crate::mcad::num::parse_finite_f64;
 use crate::mcad::step::lift::{lift_step, look_step};
 use crate::mcad::step::read::read_step as read_step_brep;
+use crate::mcad::usd::{encode_usda_solids, looks_usda, looks_usdc, read_usd};
 
-pub const FORMATS: [Format; 9] = [STEP, STL, OBJ, PLY, GLB, GLTF, IGES, THREEMF, XYZ];
+pub const FORMATS: [Format; 11] = [STEP, STL, OBJ, PLY, GLB, GLTF, USDA, USDC, IGES, THREEMF, XYZ];
 
 const STEP: Format = Format {
     name: "step",
@@ -82,6 +83,28 @@ const GLTF: Format = Format {
     known: looks_gltf,
     write: Some(write_gltf),
     read: Some(read_gltf_format),
+};
+
+const USDA: Format = Format {
+    name: "usda",
+    endings: &["usda", "usd"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "exact curves and tolerances",
+    known: looks_usda,
+    write: Some(write_usda),
+    read: Some(read_usd_format),
+};
+
+const USDC: Format = Format {
+    name: "usdc",
+    endings: &["usdc"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "exact curves and tolerances",
+    known: looks_usdc,
+    write: None,
+    read: Some(read_usd_format),
 };
 
 const IGES: Format = Format {
@@ -150,6 +173,34 @@ fn write_gltf(work: &Work<'_>) -> Result<Made, String> {
     made(work, GLTF.name, |_, parts| {
         let glb = encode_glb_solids(parts, &material)?;
         Ok(encode_glb_to_gltf_embedded(&glb)?.into_bytes())
+    })
+}
+
+fn write_usda(work: &Work<'_>) -> Result<Made, String> {
+    let machine = work.shelf.need::<Machine>()?;
+    let material = |path: &str| machine.design.root.stated(path, "material");
+    made(work, USDA.name, |name, parts| {
+        Ok(encode_usda_solids(name, parts, &material)?.into_bytes())
+    })
+}
+
+fn read_usd_format(bytes: &[u8]) -> Result<Found, String> {
+    let doc = read_usd(bytes).map_err(|err| err.to_string())?;
+    let lines: Vec<String> = doc.meshes.iter().map(|m| m.path.clone()).collect();
+    Ok(Found {
+        count: doc.total_triangles,
+        skipped: 0,
+        summary: format!(
+            "format={}, upAxis={}, metersPerUnit={}, nodes={}, meshes={}, tris={}, verts={}",
+            doc.format,
+            doc.meta.up_axis.as_str(),
+            doc.meta.meters_per_unit,
+            doc.nodes.len(),
+            doc.meshes.len(),
+            doc.total_triangles,
+            doc.total_vertices
+        ),
+        lines,
     })
 }
 
