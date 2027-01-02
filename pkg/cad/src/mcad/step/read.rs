@@ -10,13 +10,15 @@ use crate::mcad::step::curves::stitch_open_fragments;
 use crate::mcad::step::parse::{parse_entity_ref, parse_step, split_top_level_csv, strip_parens, unquote_step_str};
 pub use crate::mcad::step::read_env::StepSurfaceCounts;
 use crate::mcad::step::read_env::{
-    parse_bool, parse_ref_list, parse_usize_list, strip_comments, Env, FastMap, Pool,
+    parse_bool, parse_ref_list, parse_usize_list, strip_comments, Env, Pool,
 };
 use crate::mcad::step::read_env_geom::StepSurface;
 use crate::mcad::step::surfaces_tess::{triangulate_freeform_face, triangulate_freeform_face_with_uvs};
 use crate::mcad::step::tess::triangulate_face_with_hints;
-use crate::mcad::step::repair::{harmonize_winding, split_t_junctions, weld_open_vertices};
+use crate::mcad::step::repair::{split_t_junctions, weld_open_vertices};
+use crate::mcad::step::repair_csr::{harmonize_winding_csr, remove_opposite_twins_csr, scan_edges};
 use crate::mcad::step::repair_holes::{cap_small_holes, dedup_exact_nm_tris};
+use crate::mcad::step::repair_pinch::{prune_nm_fins, split_pinched_nm_edges};
 use crate::mcad::step::tess_refine::{sphere_tris, torus_tris};
 use crate::mcad::step::units::UnitTable;
 
@@ -484,82 +486,6 @@ fn read_tessellated_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Resul
     }))
 }
 
-enum TriSlot {
-    One(usize),
-    Many(Vec<usize>),
-}
-
-fn remove_opposite_twins(tris: &mut Vec<[usize; 3]>) {
-    let mut map: FastMap<[usize; 3], TriSlot> = FastMap::default();
-    map.reserve(tris.len());
-    let mut drop = vec![false; tris.len()];
-    let mut any_drop = false;
-    for (ti, &[a, b, c]) in tris.iter().enumerate() {
-        let (k0, k1, k2) = if a < b && a < c {
-            (a, b, c)
-        } else if b < c {
-            (b, c, a)
-        } else {
-            (c, a, b)
-        };
-        let rev = [k0, k2, k1];
-        let popped = match map.get_mut(&rev) {
-            Some(TriSlot::One(pair)) => {
-                let p = *pair;
-                let _ = map.remove(&rev);
-                Some(p)
-            }
-            Some(TriSlot::Many(list)) => {
-                let p = list.pop();
-                if list.is_empty() {
-                    let _ = map.remove(&rev);
-                }
-                p
-            }
-            None => None,
-        };
-        if let Some(pair) = popped {
-            if let Some(s) = drop.get_mut(pair) { *s = true; }
-            if let Some(s) = drop.get_mut(ti) { *s = true; }
-            any_drop = true;
-            continue;
-        }
-        let key = [k0, k1, k2];
-        match map.get_mut(&key) {
-            Some(TriSlot::Many(list)) => list.push(ti),
-            Some(slot @ TriSlot::One(_)) => {
-                if let TriSlot::One(first) = *slot {
-                    *slot = TriSlot::Many(vec![first, ti]);
-                }
-            }
-            None => {
-                let _ = map.insert(key, TriSlot::One(ti));
-            }
-        }
-    }
-    if !any_drop {
-        return;
-    }
-    let mut idx = 0_usize;
-    tris.retain(|_| {
-        let keep = !drop.get(idx).copied().unwrap_or(false);
-        idx += 1;
-        keep
-    });
-}
-
-fn is_closed_two_manifold(tris: &[[usize; 3]]) -> bool {
-    let mut e2c: FastMap<(usize, usize), u8> = FastMap::default();
-    e2c.reserve(tris.len().saturating_mul(2));
-    for &[a, b, c] in tris {
-        for (u, v) in [(a, b), (b, c), (c, a)] {
-            let entry = e2c.entry((u.min(v), u.max(v))).or_insert(0);
-            *entry = entry.saturating_add(1);
-        }
-    }
-    e2c.values().all(|&c| c == 2)
-}
-
 fn orient_closed_tris(tris: &mut [[usize; 3]], pool: &Pool, positive: bool) {
     let vol: f64 = tris
         .iter()
@@ -573,37 +499,58 @@ fn orient_closed_tris(tris: &mut [[usize; 3]], pool: &Pool, positive: bool) {
 }
 
 fn repair_shell_tris(tris: &mut Vec<[usize; 3]>, points: &[V3]) -> bool {
-    remove_opposite_twins(tris);
-    if is_closed_two_manifold(tris) {
-        harmonize_winding(tris);
+    remove_opposite_twins_csr(tris);
+    let mut sum = scan_edges(tris, true);
+    if sum.open_edges.is_empty() && sum.nm_count == 0 {
+        harmonize_winding_csr(tris);
         return true;
     }
-    let _ = dedup_exact_nm_tris(tris);
-    if is_closed_two_manifold(tris) {
-        harmonize_winding(tris);
-        return true;
+    if sum.nm_count > 0 && dedup_exact_nm_tris(tris, &sum.nm_set) {
+        sum = scan_edges(tris, true);
+        if sum.open_edges.is_empty() && sum.nm_count == 0 {
+            harmonize_winding_csr(tris);
+            return true;
+        }
     }
-    if weld_open_vertices(tris, points) {
-        remove_opposite_twins(tris);
-        let _ = dedup_exact_nm_tris(tris);
+    if !sum.open_edges.is_empty() && weld_open_vertices(tris, points, &sum.open_edges) {
+        remove_opposite_twins_csr(tris);
+        sum = scan_edges(tris, true);
+        if sum.nm_count > 0 && dedup_exact_nm_tris(tris, &sum.nm_set) {
+            sum = scan_edges(tris, true);
+        }
     }
-    if !is_closed_two_manifold(tris) && split_t_junctions(tris, points) {
-        let _ = weld_open_vertices(tris, points);
-        remove_opposite_twins(tris);
-        let _ = dedup_exact_nm_tris(tris);
+    if !sum.open_edges.is_empty() && split_t_junctions(tris, points, &sum.open_edges) {
+        sum = scan_edges(tris, false);
+        if !sum.open_edges.is_empty() {
+            let _ = weld_open_vertices(tris, points, &sum.open_edges);
+        }
+        remove_opposite_twins_csr(tris);
+        sum = scan_edges(tris, true);
+        if sum.nm_count > 0 && dedup_exact_nm_tris(tris, &sum.nm_set) {
+            sum = scan_edges(tris, true);
+        }
     }
-    for _ in 0..2 {
-        if is_closed_two_manifold(tris) {
+    for _ in 0..3 {
+        if sum.open_edges.is_empty() {
             break;
         }
-        if !cap_small_holes(tris, points) {
+        if sum.nm_count > 0 && prune_nm_fins(tris) {
+            sum = scan_edges(tris, true);
+            if sum.open_edges.is_empty() && sum.nm_count == 0 {
+                break;
+            }
+        }
+        if !cap_small_holes(tris, points, &sum.open_edges, &sum.unbalanced_nm) {
             break;
         }
-        remove_opposite_twins(tris);
-        let _ = dedup_exact_nm_tris(tris);
+        remove_opposite_twins_csr(tris);
+        sum = scan_edges(tris, true);
+        if sum.nm_count > 0 && dedup_exact_nm_tris(tris, &sum.nm_set) {
+            sum = scan_edges(tris, true);
+        }
     }
-    harmonize_winding(tris);
-    is_closed_two_manifold(tris)
+    harmonize_winding_csr(tris);
+    sum.open_edges.is_empty() && sum.nm_count == 0
 }
 
 fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Option<StepReadPart>, StepError> {
@@ -613,7 +560,7 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
     let mut pool = Pool::new();
     let mut counts = StepSurfaceCounts::default();
     let mut tris = read_shell(env, outer_shell_id, false, &mut pool, &mut counts).unwrap_or_default();
-    if repair_shell_tris(&mut tris, &pool.points) {
+    if repair_shell_tris(&mut tris, &pool.points) || split_pinched_nm_edges(&mut tris, &mut pool.points) {
         orient_closed_tris(&mut tris, &pool, true);
     }
     if ent.name == "BREP_WITH_VOIDS"
@@ -626,7 +573,7 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
             {
                 let orient = of.get(3).and_then(|s| parse_bool(s)).unwrap_or(true);
                 let mut vtris = read_shell(env, vshell, !orient, &mut pool, &mut counts).unwrap_or_default();
-                if repair_shell_tris(&mut vtris, &pool.points) {
+                if repair_shell_tris(&mut vtris, &pool.points) || split_pinched_nm_edges(&mut vtris, &mut pool.points) {
                     orient_closed_tris(&mut vtris, &pool, false);
                 }
                 tris.extend(vtris);
@@ -663,7 +610,7 @@ fn read_shell_model(env: &mut Env<'_>, model_id: u64, name: &str) -> Result<Opti
     if tris.is_empty() {
         return Ok(None);
     }
-    if repair_shell_tris(&mut tris, &pool.points) {
+    if repair_shell_tris(&mut tris, &pool.points) || split_pinched_nm_edges(&mut tris, &mut pool.points) {
         orient_closed_tris(&mut tris, &pool, true);
     }
     let mut mesh = TriMesh::default();
