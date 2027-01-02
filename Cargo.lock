@@ -224,7 +224,7 @@ dependencies = [
 [[package]]
 name = "cadaver-rs"
 version = "0.0.5"
-source = "git+https://github.com/Archee-Studio/cadaver?rev=e6efa3bbfaa1b792df720e444c0a7b4a69ed0ac0#e6efa3bbfaa1b792df720e444c0a7b4a69ed0ac0"
+source = "git+https://github.com/Archee-Studio/cadaver?rev=1c8157224a68474960b5a5407684134b9b18f7c9#1c8157224a68474960b5a5407684134b9b18f7c9"
 dependencies = [
  "cadaver-sys",
  "serde",
@@ -234,7 +234,7 @@ dependencies = [
 [[package]]
 name = "cadaver-sys"
 version = "0.0.5"
-source = "git+https://github.com/Archee-Studio/cadaver?rev=e6efa3bbfaa1b792df720e444c0a7b4a69ed0ac0#e6efa3bbfaa1b792df720e444c0a7b4a69ed0ac0"
+source = "git+https://github.com/Archee-Studio/cadaver?rev=1c8157224a68474960b5a5407684134b9b18f7c9#1c8157224a68474960b5a5407684134b9b18f7c9"
 
 [[package]]
 name = "cc"
