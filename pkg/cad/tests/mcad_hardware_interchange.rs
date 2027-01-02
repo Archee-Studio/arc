@@ -223,6 +223,21 @@ fn iges_80_column_compliance_and_inspection() -> Result<(), String> {
     check(look_iges(&short_line).is_err(), "expected short IGES record error".to_owned())?;
     let bad_term = iges.replace("T      1", "T      9");
     check(look_iges(&bad_term).is_err(), "expected IGES sequence mismatch error".to_owned())?;
+    let broken_128 = iges.replace(
+        "128,1,1,1,1,0,0,1,0,0,0,0,1,1",
+        "128,1,1,1,1,0,0,1,0,0,0,0,1,0",
+    );
+    if broken_128 != iges {
+        check(look_iges(&broken_128).is_err(), "expected non-monotonic IGES 128 knot error".to_owned())?;
+    }
+    let neg_weight = iges.replace("128,1,1,1,1,0,0,1,0,0,0,0,1,1,0,0,1,1,1,1,1,1", "128,1,1,1,1,0,0,1,0,0,0,0,1,1,0,0,1,1,0,1,1,1");
+    if neg_weight != iges {
+        check(look_iges(&neg_weight).is_err(), "expected zero IGES 128 weight error".to_owned())?;
+    }
+    let (cone_arena, cone_id) = build_injector_pintle()?;
+    let cone_iges = emit_iges("injector_pintle", &cone_arena, cone_id).map_err(|err| err.to_string())?;
+    let cone_summary = look_iges(&cone_iges).map_err(|err| err.to_string())?;
+    check(cone_summary.entity_counts.get(&128) == Some(&3), "expected 3 valid IGES 128 surfaces on cone".to_owned())?;
     Ok(())
 }
 

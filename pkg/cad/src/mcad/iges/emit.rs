@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use arc_kernel::geom::{BrepArena, EdgeCurve, SolidId, Surface, Vec3};
+use arc_kernel::geom::{BrepArena, EdgeCurve, FacePatch, SolidId, Surface, Vec3};
 
 use crate::mcad::error::StepError;
 use crate::mcad::num::format_real_iges;
@@ -40,7 +40,15 @@ fn push_param_records(
     let mut lines = 0_usize;
     let chunk_limit = 64_usize;
     while !remaining.is_empty() || lines == 0 {
-        let take = remaining.len().min(chunk_limit);
+        let take = if remaining.len() <= chunk_limit {
+            remaining.len()
+        } else {
+            let head = remaining.get(..chunk_limit).ok_or(StepError::MalformedIges {
+                line: *p_seq,
+                reason: "bad chunk slice".to_owned(),
+            })?;
+            head.rfind(',').map_or(chunk_limit, |idx| idx.saturating_add(1))
+        };
         let chunk = remaining
             .get(..take)
             .ok_or(StepError::MalformedIges { line: *p_seq, reason: "bad chunk slice".to_owned() })?;
@@ -134,25 +142,196 @@ fn emit_110_line(
     push_directory_entry(dir_out, d_seq, 110, p_start, p_lines, 0, label)
 }
 
+struct NurbsSurface128 {
+    k1: usize,
+    k2: usize,
+    m1: usize,
+    m2: usize,
+    closed_u: bool,
+    polynomial: bool,
+    knots_u: Vec<f64>,
+    knots_v: Vec<f64>,
+    weights: Vec<f64>,
+    cps: Vec<Vec3>,
+}
+
+fn nurbs_plane(origin: Vec3, u_axis: Vec3, v_axis: Vec3, patch: FacePatch) -> NurbsSurface128 {
+    let (u_min, u_max, v_min, v_max) = match patch {
+        FacePatch::Rect { u_min, u_max, v_min, v_max } => (u_min, u_max, v_min, v_max),
+        FacePatch::Disk { radius, .. } => (-radius, radius, -radius, radius),
+        FacePatch::Annulus { outer_radius, .. } => (-outer_radius, outer_radius, -outer_radius, outer_radius),
+        FacePatch::Band { z_min, z_max, .. } => (-1.0, 1.0, z_min, z_max),
+    };
+    let p = |u: f64, v: f64| origin + u_axis.scale(u) + v_axis.scale(v);
+    NurbsSurface128 {
+        k1: 1,
+        k2: 1,
+        m1: 1,
+        m2: 1,
+        closed_u: false,
+        polynomial: true,
+        knots_u: vec![0.0, 0.0, 1.0, 1.0],
+        knots_v: vec![0.0, 0.0, 1.0, 1.0],
+        weights: vec![1.0, 1.0, 1.0, 1.0],
+        cps: vec![p(u_min, v_min), p(u_max, v_min), p(u_min, v_max), p(u_max, v_max)],
+    }
+}
+
+fn nurbs_ruled_revolved(
+    origin: Vec3,
+    axis: Vec3,
+    radii: (f64, f64),
+    z_span: (f64, f64),
+    theta: (f64, f64),
+    outward: bool,
+) -> Result<NurbsSurface128, StepError> {
+    let (r0, r1) = radii;
+    let (z_min, z_max) = z_span;
+    let (theta_start, theta_end) = theta;
+    let (u_axis, v_axis) = Vec3::orthonormal_basis(axis)?;
+    let raw_sweep = theta_end - theta_start;
+    let is_full = raw_sweep.abs() < 1e-9 || raw_sweep.abs() >= 2.0 * PI - 1e-9;
+    let (t0, sweep, n_arcs) = if is_full {
+        (theta_start, 2.0 * PI, 4_usize)
+    } else {
+        let mut n = 1_usize;
+        while n < 4 && raw_sweep.abs() / f64::from(u32::try_from(n).unwrap_or(1)) > PI * 0.5 + 1e-9 {
+            n = n.saturating_add(1);
+        }
+        (theta_start, raw_sweep, n)
+    };
+    let n_f = f64::from(u32::try_from(n_arcs).unwrap_or(1));
+    let dtheta = sweep / n_f;
+    let half = dtheta * 0.5;
+    let wm = half.cos();
+    let k1 = n_arcs.saturating_mul(2);
+    let mut ring_dirs = Vec::with_capacity(k1.saturating_add(1));
+    let mut ring_w = Vec::with_capacity(k1.saturating_add(1));
+    for i in 0..n_arcs {
+        let a0 = t0 + f64::from(u32::try_from(i).unwrap_or(0)) * dtheta;
+        let am = a0 + half;
+        ring_dirs.push(u_axis.scale(a0.cos()) + v_axis.scale(a0.sin()));
+        ring_w.push(1.0);
+        ring_dirs.push(u_axis.scale(am.cos() / wm) + v_axis.scale(am.sin() / wm));
+        ring_w.push(wm);
+    }
+    let a_end = t0 + sweep;
+    ring_dirs.push(u_axis.scale(a_end.cos()) + v_axis.scale(a_end.sin()));
+    ring_w.push(1.0);
+    if !outward {
+        ring_dirs.reverse();
+        ring_w.reverse();
+    }
+
+    let mut knots_u = Vec::with_capacity(k1.saturating_add(4));
+    knots_u.extend([0.0, 0.0, 0.0]);
+    for i in 1..n_arcs {
+        let kv = f64::from(u32::try_from(i).unwrap_or(1)) / n_f;
+        knots_u.push(kv);
+        knots_u.push(kv);
+    }
+    knots_u.extend([1.0, 1.0, 1.0]);
+
+    let mut weights = Vec::with_capacity(ring_w.len().saturating_mul(2));
+    weights.extend_from_slice(&ring_w);
+    weights.extend_from_slice(&ring_w);
+    let mut cps = Vec::with_capacity(ring_dirs.len().saturating_mul(2));
+    let c0 = origin + axis.scale(z_min);
+    let c1 = origin + axis.scale(z_max);
+    for &d in &ring_dirs {
+        cps.push(c0 + d.scale(r0));
+    }
+    for &d in &ring_dirs {
+        cps.push(c1 + d.scale(r1));
+    }
+    Ok(NurbsSurface128 {
+        k1,
+        k2: 1,
+        m1: 2,
+        m2: 1,
+        closed_u: is_full,
+        polynomial: false,
+        knots_u,
+        knots_v: vec![0.0, 0.0, 1.0, 1.0],
+        weights,
+        cps,
+    })
+}
+
+fn surface_to_nurbs_128(surface: Surface, patch: FacePatch) -> Result<NurbsSurface128, StepError> {
+    match surface {
+        Surface::Plane { origin, u_axis, v_axis, .. } => Ok(nurbs_plane(origin, u_axis, v_axis, patch)),
+        Surface::Cylinder { origin, axis, radius, outward } => {
+            let (z_min, z_max, ts, te) = match patch {
+                FacePatch::Band { z_min, z_max, theta_start, theta_end } => {
+                    (z_min, z_max, theta_start, theta_end)
+                }
+                _ => {
+                    return Err(StepError::MalformedIges {
+                        line: 0,
+                        reason: "cylinder face requires band patch".to_owned(),
+                    });
+                }
+            };
+            nurbs_ruled_revolved(origin, axis, (radius, radius), (z_min, z_max), (ts, te), outward)
+        }
+        Surface::Cone { base_origin, axis, base_radius, top_radius, height, outward } => {
+            let (z_min, z_max, ts, te) = match patch {
+                FacePatch::Band { z_min, z_max, theta_start, theta_end } => {
+                    (z_min, z_max, theta_start, theta_end)
+                }
+                _ => {
+                    return Err(StepError::MalformedIges {
+                        line: 0,
+                        reason: "cone face requires band patch".to_owned(),
+                    });
+                }
+            };
+            let r0 = base_radius + (top_radius - base_radius) * (z_min / height);
+            let r1 = base_radius + (top_radius - base_radius) * (z_max / height);
+            nurbs_ruled_revolved(base_origin, axis, (r0, r1), (z_min, z_max), (ts, te), outward)
+        }
+    }
+}
+
 fn emit_128_surface(
     dir_out: &mut String,
     param_out: &mut String,
     d_seq: &mut usize,
     p_seq: &mut usize,
-    origin: Vec3,
-    axis: Vec3,
+    srf: &NurbsSurface128,
     label: &str,
 ) -> Result<usize, StepError> {
-    let x = format_real_iges(origin.x, "iges.srf.x")?;
-    let y = format_real_iges(origin.y, "iges.srf.y")?;
-    let z = format_real_iges(origin.z, "iges.srf.z")?;
-    let ax = format_real_iges(axis.x, "iges.srf.ax")?;
-    let ay = format_real_iges(axis.y, "iges.srf.ay")?;
-    let az = format_real_iges(axis.z, "iges.srf.az")?;
     let de_ptr = d_seq
         .checked_add(1)
         .ok_or(StepError::IntegerOverflow { context: "iges.dir_seq" })?;
-    let data = format!("128,1,1,1,1,0,0,1,0,0,0.,0.,1.,1.,{x},{y},{z},{ax},{ay},{az};");
+    let prop1 = u8::from(srf.closed_u);
+    let prop3 = u8::from(srf.polynomial);
+    let mut data = format!(
+        "128,{},{},{},{},{prop1},0,{prop3},0,0",
+        srf.k1, srf.k2, srf.m1, srf.m2
+    );
+    for &k in &srf.knots_u {
+        data.push(',');
+        data.push_str(&format_real_iges(k, "iges.srf.ku")?);
+    }
+    for &k in &srf.knots_v {
+        data.push(',');
+        data.push_str(&format_real_iges(k, "iges.srf.kv")?);
+    }
+    for &w in &srf.weights {
+        data.push(',');
+        data.push_str(&format_real_iges(w, "iges.srf.w")?);
+    }
+    for &p in &srf.cps {
+        data.push(',');
+        data.push_str(&format_real_iges(p.x, "iges.srf.x")?);
+        data.push(',');
+        data.push_str(&format_real_iges(p.y, "iges.srf.y")?);
+        data.push(',');
+        data.push_str(&format_real_iges(p.z, "iges.srf.z")?);
+    }
+    data.push_str(",0.0,1.0,0.0,1.0;");
     let (p_start, p_lines) = push_param_records(param_out, p_seq, de_ptr, &data)?;
     push_directory_entry(dir_out, d_seq, 128, p_start, p_lines, 0, label)
 }
@@ -196,11 +375,12 @@ pub fn emit_iges(name: &str, arena: &BrepArena, solid_id: SolidId) -> Result<Str
 
     let mut global_out = String::new();
     let g_line = format!(
-        "1H,,1H;,{}H{name},{}H{name}.igs,{}H{GENERATOR},{}H{GENERATOR},32,38,6,308,15,",
+        "1H,,1H;,{}H{name},{}H{name}.igs,{}H{GENERATOR},{}H{GENERATOR},32,38,6,308,15,{}H{name},",
         name.len(),
         name.len().saturating_add(4),
         GENERATOR.len(),
         GENERATOR.len(),
+        name.len(),
     );
     let g_lines = if g_line.len() <= 72 {
         push_iges_line(&mut global_out, &g_line, 'G', 1)?;
@@ -217,7 +397,7 @@ pub fn emit_iges(name: &str, arena: &BrepArena, solid_id: SolidId) -> Result<Str
         }
         seq
     };
-    let g_tail = "1.0,2,2HMM,1,0.01,15H20260101.000000,0.0001,1000.0,3Harc,3Harc,11,0;";
+    let g_tail = "1.0,6,1HM,1,0.01,15H20260101.000000,0.0001,1000.0,3Harc,3Harc,11,0;";
     let g_count = g_lines.saturating_add(1);
     push_iges_line(&mut global_out, g_tail, 'G', g_count)?;
 
@@ -239,12 +419,8 @@ pub fn emit_iges(name: &str, arena: &BrepArena, solid_id: SolidId) -> Result<Str
                 seen_edges.push(eid);
             }
         }
-        let (origin, axis) = match face.surface {
-            Surface::Plane { origin, normal, .. } => (origin, normal),
-            Surface::Cylinder { origin, axis, .. } => (origin, axis),
-            Surface::Cone { base_origin, axis, .. } => (base_origin, axis),
-        };
-        let ptr = emit_128_surface(&mut dir_out, &mut param_out, &mut d_seq, &mut p_seq, origin, axis, "SRF")?;
+        let srf = surface_to_nurbs_128(face.surface, face.patch)?;
+        let ptr = emit_128_surface(&mut dir_out, &mut param_out, &mut d_seq, &mut p_seq, &srf, "SRF")?;
         group_members.push(ptr);
     }
 

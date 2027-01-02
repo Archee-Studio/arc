@@ -27,6 +27,106 @@ fn section_rank(ch: u8) -> Option<u8> {
     }
 }
 
+fn validate_type_128(fields: &[&str], points: &mut Vec<Vec3>) -> Result<(), StepError> {
+    if fields.len() < 10 {
+        return Err(StepError::MalformedIges {
+            line: 0,
+            reason: format!("type 128 header too short: {} fields", fields.len()),
+        });
+    }
+    let parse_usize = |idx: usize, label: &str| -> Result<usize, StepError> {
+        let raw = fields.get(idx).copied().unwrap_or("").trim();
+        raw.parse::<usize>().map_err(|err| StepError::MalformedIges {
+            line: 0,
+            reason: format!("type 128 invalid {label} '{raw}': {err}"),
+        })
+    };
+    let k1 = parse_usize(1, "K1")?;
+    let k2 = parse_usize(2, "K2")?;
+    let m1 = parse_usize(3, "M1")?;
+    let m2 = parse_usize(4, "M2")?;
+    if k1 < m1 || k2 < m2 {
+        return Err(StepError::MalformedIges {
+            line: 0,
+            reason: format!("type 128 requires K>=M, got K1={k1},M1={m1},K2={k2},M2={m2}"),
+        });
+    }
+    for (idx, flag) in [(5, "PROP1"), (6, "PROP2"), (7, "PROP3"), (8, "PROP4"), (9, "PROP5")] {
+        let v = parse_usize(idx, flag)?;
+        if v > 1 {
+            return Err(StepError::MalformedIges {
+                line: 0,
+                reason: format!("type 128 {flag} must be 0 or 1, got {v}"),
+            });
+        }
+    }
+    let knots_u = k1.checked_add(m1).and_then(|v| v.checked_add(2)).ok_or(StepError::IntegerOverflow { context: "iges.128.ku" })?;
+    let knots_v = k2.checked_add(m2).and_then(|v| v.checked_add(2)).ok_or(StepError::IntegerOverflow { context: "iges.128.kv" })?;
+    let nu = k1.checked_add(1).ok_or(StepError::IntegerOverflow { context: "iges.128.nu" })?;
+    let nv = k2.checked_add(1).ok_or(StepError::IntegerOverflow { context: "iges.128.nv" })?;
+    let n_cp = nu.checked_mul(nv).ok_or(StepError::IntegerOverflow { context: "iges.128.ncp" })?;
+    let expected = 10_usize
+        .saturating_add(knots_u)
+        .saturating_add(knots_v)
+        .saturating_add(n_cp)
+        .saturating_add(n_cp.saturating_mul(3))
+        .saturating_add(4);
+    if fields.len() < expected {
+        return Err(StepError::MalformedIges {
+            line: 0,
+            reason: format!("type 128 expected {expected} fields, got {}", fields.len()),
+        });
+    }
+    let check_knots = |start: usize, count: usize, ctx: &'static str| -> Result<(), StepError> {
+        let mut prev = f64::NEG_INFINITY;
+        for i in 0..count {
+            let val = parse_finite_f64(fields.get(start + i).copied().unwrap_or(""), ctx)?;
+            if val + 1e-12 < prev {
+                return Err(StepError::MalformedIges {
+                    line: 0,
+                    reason: format!("{ctx} knots must be non-decreasing"),
+                });
+            }
+            prev = val;
+        }
+        Ok(())
+    };
+    let ku_start = 10_usize;
+    let kv_start = ku_start + knots_u;
+    let w_start = kv_start + knots_v;
+    let cp_start = w_start + n_cp;
+    let b_start = cp_start + n_cp * 3;
+    check_knots(ku_start, knots_u, "iges.128.ku")?;
+    check_knots(kv_start, knots_v, "iges.128.kv")?;
+    for i in 0..n_cp {
+        let w = parse_finite_f64(fields.get(w_start + i).copied().unwrap_or(""), "iges.128.w")?;
+        if w <= 0.0 {
+            return Err(StepError::MalformedIges {
+                line: 0,
+                reason: format!("type 128 weight must be positive, got {w}"),
+            });
+        }
+    }
+    for i in 0..n_cp {
+        let base = cp_start + i * 3;
+        let x = parse_finite_f64(fields.get(base).copied().unwrap_or(""), "iges.128.x")?;
+        let y = parse_finite_f64(fields.get(base + 1).copied().unwrap_or(""), "iges.128.y")?;
+        let z = parse_finite_f64(fields.get(base + 2).copied().unwrap_or(""), "iges.128.z")?;
+        points.push(Vec3::new(x, y, z));
+    }
+    let u0 = parse_finite_f64(fields.get(b_start).copied().unwrap_or(""), "iges.128.u0")?;
+    let u1 = parse_finite_f64(fields.get(b_start + 1).copied().unwrap_or(""), "iges.128.u1")?;
+    let v0 = parse_finite_f64(fields.get(b_start + 2).copied().unwrap_or(""), "iges.128.v0")?;
+    let v1 = parse_finite_f64(fields.get(b_start + 3).copied().unwrap_or(""), "iges.128.v1")?;
+    if u1 < u0 || v1 < v0 {
+        return Err(StepError::MalformedIges {
+            line: 0,
+            reason: format!("type 128 invalid parameter domain [{u0},{u1}]x[{v0},{v1}]"),
+        });
+    }
+    Ok(())
+}
+
 fn parse_seq_7(slice: &str, line_no: usize) -> Result<usize, StepError> {
     let t = slice.trim();
     if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
@@ -181,6 +281,9 @@ pub fn look_iges(input: &str) -> Result<IgesSummary, StepError> {
                 let z2 = parse_finite_f64(fields.get(6).copied().unwrap_or(""), "iges.110.z2")?;
                 points.push(Vec3::new(x1, y1, z1));
                 points.push(Vec3::new(x2, y2, z2));
+            }
+            Some("128") => {
+                validate_type_128(&fields, &mut points)?;
             }
             _ => {}
         }
