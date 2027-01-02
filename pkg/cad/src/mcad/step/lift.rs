@@ -11,7 +11,7 @@ use crate::mcad::step::parse::{
     parse_entity_ref, parse_step, split_top_level_csv, strip_parens, unquote_step_str,
 };
 
-fn parse_cartesian_point(entity: &StepEntity) -> Result<(String, Vec3), StepError> {
+fn parse_cartesian_point(entity: &StepEntity) -> Result<Option<(String, Vec3)>, StepError> {
     let fields = split_top_level_csv(&entity.args)?;
     let label = fields.first().and_then(|s| unquote_step_str(s)).unwrap_or_default();
     let coords_raw = fields
@@ -19,13 +19,16 @@ fn parse_cartesian_point(entity: &StepEntity) -> Result<(String, Vec3), StepErro
         .and_then(|s| strip_parens(s))
         .ok_or_else(|| StepError::MalformedStep { reason: format!("invalid coords in #{}", entity.id) })?;
     let coords = split_top_level_csv(coords_raw)?;
+    if coords.len() == 2 {
+        return Ok(None);
+    }
     if coords.len() < 3 {
         return Err(StepError::MalformedStep { reason: format!("expected 3 coords in #{}", entity.id) });
     }
     let x = parse_finite_f64(coords.first().map_or("", String::as_str), "step.pt.x")?;
     let y = parse_finite_f64(coords.get(1).map_or("", String::as_str), "step.pt.y")?;
     let z = parse_finite_f64(coords.get(2).map_or("", String::as_str), "step.pt.z")?;
-    Ok((label, Vec3::new(x, y, z)))
+    Ok(Some((label, Vec3::new(x, y, z))))
 }
 
 fn extract_topo_from_label(label: &str) -> Option<TopoId> {
@@ -41,8 +44,9 @@ fn inspect_doc(doc: &StepDocument) -> Result<StepInspection, StepError> {
         let count = entity_counts.entry(entity.name.clone()).or_insert(0);
         *count = count.saturating_add(1);
         if entity.name == "CARTESIAN_POINT" {
-            let (_label, p) = parse_cartesian_point(entity)?;
-            points.push(p);
+            if let Some((_label, p)) = parse_cartesian_point(entity)? {
+                points.push(p);
+            }
         } else if entity.name == "MANIFOLD_SOLID_BREP" || entity.name == "TESSELLATED_SOLID" {
             let fields = split_top_level_csv(&entity.args)?;
             if let Some(name) = fields.first().and_then(|s| unquote_step_str(s)) {
@@ -130,8 +134,9 @@ pub fn lift_step(input: &str) -> Result<StepLiftResult, StepError> {
     for entity in doc.entities.values() {
         match entity.name.as_str() {
             "CARTESIAN_POINT" => {
-                let (_label, p) = parse_cartesian_point(entity)?;
-                let _ = points.insert(entity.id, p);
+                if let Some((_label, p)) = parse_cartesian_point(entity)? {
+                    let _ = points.insert(entity.id, p);
+                }
                 let _ = lifted_ids.insert(entity.id);
             }
             "VERTEX_POINT" => {

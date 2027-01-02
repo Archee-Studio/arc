@@ -5,6 +5,7 @@ use arc_kernel::mesh::{Surface, TriMesh};
 use arc_kernel::solid::V3;
 
 use crate::mcad::error::StepError;
+use crate::mcad::step::curves::stitch_open_fragments;
 use crate::mcad::step::parse::{parse_entity_ref, parse_step, split_top_level_csv, strip_parens, unquote_step_str};
 pub use crate::mcad::step::read_env::StepSurfaceCounts;
 use crate::mcad::step::read_env::{
@@ -115,7 +116,7 @@ fn fan_fallback(ring: &[usize], surface: Surface, outward: bool, pool: &Pool) ->
     tris
 }
 
-fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> Vec<Vec<usize>> {
+fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> (Vec<Vec<usize>>, bool) {
     let mut ec_counts: BTreeMap<u64, usize> = BTreeMap::new();
     let mut parsed = Vec::with_capacity(items.len());
     for &oe_id in items {
@@ -127,21 +128,23 @@ fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> Vec<Vec<
         parsed.push((ec_id, along));
     }
     let has_seam = ec_counts.values().any(|&c| c >= 2);
-    let mut out = Vec::new();
+    let seam_only = !parsed.is_empty()
+        && parsed.iter().all(|(ec_id, _)| ec_counts.get(ec_id).copied().unwrap_or(0) >= 2);
+    if seam_only {
+        return (Vec::new(), true);
+    }
+    let mut frags = Vec::new();
     let mut cur = Vec::new();
-    let flush = |cur: &mut Vec<usize>, out: &mut Vec<Vec<usize>>| {
-        if cur.len() >= 2 && cur.first() == cur.last() {
-            cur.pop();
-        }
-        if cur.len() >= 3 {
-            out.push(std::mem::take(cur));
+    let flush = |cur: &mut Vec<usize>, frags: &mut Vec<Vec<usize>>| {
+        if cur.len() >= 2 {
+            frags.push(std::mem::take(cur));
         } else {
             cur.clear();
         }
     };
     for (ec_id, along) in parsed {
         if has_seam && ec_counts.get(&ec_id).copied().unwrap_or(0) >= 2 {
-            flush(&mut cur, &mut out);
+            flush(&mut cur, &mut frags);
             continue;
         }
         if let Some(pts) = env.sample_edge(ec_id, along) {
@@ -153,8 +156,8 @@ fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> Vec<Vec<
             }
         }
     }
-    flush(&mut cur, &mut out);
-    out
+    flush(&mut cur, &mut frags);
+    (stitch_open_fragments(frags), false)
 }
 
 fn read_shell(
@@ -207,10 +210,14 @@ fn read_shell(
                     rings.push(ring_ids);
                 }
             } else {
-                rings.extend(read_edge_loop(env, &items, pool));
+                let (loop_rings, seam_only) = read_edge_loop(env, &items, pool);
+                if seam_only {
+                    is_vloop = true;
+                }
+                rings.extend(loop_rings);
             }
         }
-        if is_vloop {
+        if is_vloop && rings.is_empty() {
             match surface {
                 Surface::Sphere { at, radius } => tris.extend(sphere_tris(at, radius, outward, pool)),
                 Surface::Torus { at, axis, major, minor } => {
@@ -223,7 +230,7 @@ fn read_shell(
         if rings.is_empty() {
             continue;
         }
-        if let Some(ft) = triangulate_face(surface, outward, &rings, &pool.points) {
+        if let Some(ft) = triangulate_face(surface, outward, &rings, &mut pool.points) {
             tris.extend(ft);
         } else if let Some(outer) = rings.first() {
             tris.extend(fan_fallback(outer, surface, outward, pool));
