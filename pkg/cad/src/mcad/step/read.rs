@@ -14,7 +14,9 @@ use crate::mcad::step::read_env::{
 use crate::mcad::step::read_env_geom::StepSurface;
 use crate::mcad::step::surfaces_tess::triangulate_freeform_face;
 use crate::mcad::step::tess::triangulate_face;
-use crate::mcad::step::tess_refine::{harmonize_winding, sphere_tris, split_t_junctions, torus_tris};
+use crate::mcad::step::tess_refine::{
+    harmonize_winding, sphere_tris, split_t_junctions, torus_tris, weld_open_vertices,
+};
 use crate::mcad::step::units::UnitTable;
 
 #[derive(Debug, Clone)]
@@ -297,6 +299,56 @@ fn read_tessellated_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Resul
     }))
 }
 
+fn remove_opposite_twins(tris: &mut Vec<[usize; 3]>) {
+    let mut map: std::collections::HashMap<[usize; 3], Vec<usize>> = std::collections::HashMap::new();
+    let mut drop = vec![false; tris.len()];
+    for (ti, &[a, b, c]) in tris.iter().enumerate() {
+        let (k0, k1, k2) = if a < b && a < c {
+            (a, b, c)
+        } else if b < c {
+            (b, c, a)
+        } else {
+            (c, a, b)
+        };
+        let rev = [k0, k2, k1];
+        if let Some(list) = map.get_mut(&rev)
+            && let Some(pair) = list.pop()
+        {
+            if let Some(s) = drop.get_mut(pair) { *s = true; }
+            if let Some(s) = drop.get_mut(ti) { *s = true; }
+            continue;
+        }
+        map.entry([k0, k1, k2]).or_default().push(ti);
+    }
+    let mut idx = 0_usize;
+    tris.retain(|_| {
+        let keep = !drop.get(idx).copied().unwrap_or(false);
+        idx += 1;
+        keep
+    });
+}
+
+fn orient_closed_tris(tris: &mut [[usize; 3]], pool: &Pool, positive: bool) {
+    let mut e2t: std::collections::HashMap<(usize, usize), usize> = std::collections::HashMap::new();
+    for &[a, b, c] in tris.iter() {
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            *e2t.entry((u.min(v), u.max(v))).or_insert(0) += 1;
+        }
+    }
+    if e2t.values().any(|&c| c != 2) {
+        return;
+    }
+    let vol: f64 = tris
+        .iter()
+        .map(|&[a, b, c]| pool.get(a).dot(pool.get(b).cross(pool.get(c))))
+        .sum();
+    if (positive && vol < 0.0) || (!positive && vol > 0.0) {
+        for tri in tris.iter_mut() {
+            tri.swap(1, 2);
+        }
+    }
+}
+
 fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Option<StepReadPart>, StepError> {
     let Some(ent) = env.entity(solid_id) else { return Ok(None) };
     let fields = split_top_level_csv(&ent.args)?;
@@ -304,6 +356,14 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
     let mut pool = Pool::new();
     let mut counts = StepSurfaceCounts::default();
     let mut tris = read_shell(env, outer_shell_id, false, &mut pool, &mut counts).unwrap_or_default();
+    remove_opposite_twins(&mut tris);
+    weld_open_vertices(&mut tris, &pool.points);
+    remove_opposite_twins(&mut tris);
+    split_t_junctions(&mut tris, &pool.points);
+    weld_open_vertices(&mut tris, &pool.points);
+    remove_opposite_twins(&mut tris);
+    harmonize_winding(&mut tris);
+    orient_closed_tris(&mut tris, &pool, true);
     if ent.name == "BREP_WITH_VOIDS"
         && let Some(voids_raw) = fields.get(2)
     {
@@ -313,15 +373,19 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
                 && let Some(vshell) = of.get(2).and_then(|s| parse_entity_ref(s))
             {
                 let orient = of.get(3).and_then(|s| parse_bool(s)).unwrap_or(true);
-                tris.extend(read_shell(env, vshell, !orient, &mut pool, &mut counts).unwrap_or_default());
+                let mut vtris = read_shell(env, vshell, !orient, &mut pool, &mut counts).unwrap_or_default();
+                weld_open_vertices(&mut vtris, &pool.points);
+                remove_opposite_twins(&mut vtris);
+                split_t_junctions(&mut vtris, &pool.points);
+                harmonize_winding(&mut vtris);
+                orient_closed_tris(&mut vtris, &pool, false);
+                tris.extend(vtris);
             }
         }
     }
     if tris.is_empty() {
         return Ok(None);
     }
-    split_t_junctions(&mut tris, &pool.points);
-    harmonize_winding(&mut tris);
     let mut mesh = TriMesh::default();
     push_tris(&mut mesh, &pool, &tris, TopoId::derive("arc.step.read.0.1.0", "brep", name)?)?;
     Ok(Some(StepReadPart {

@@ -5,7 +5,7 @@ use arc_kernel::solid::V3;
 
 use crate::mcad::num::parse_finite_f64;
 use crate::mcad::step::curves::{
-    eval_bspline_curve, parse_bspline_with_knots, parse_complex_bspline,
+    eval_bspline_curve, eval_bspline_curve_trimmed, parse_bspline_with_knots, parse_complex_bspline,
     parse_uniform_bspline_curve, sample_ellipse, sample_hyperbola, sample_parabola,
     ParsedBspline,
 };
@@ -193,22 +193,14 @@ impl Env<'_> {
                 counts.other = counts.other.saturating_add(1);
                 let parsed = parse_bspline_surface(&name, &args)?;
                 let mut cps = Vec::with_capacity(parsed.cp_rows.len());
-                for row in parsed.cp_rows {
+                for row in &parsed.cp_rows {
                     let mut pts = Vec::with_capacity(row.len());
-                    for pid in row {
+                    for &pid in row {
                         pts.push(self.point(pid)?);
                     }
                     cps.push(pts);
                 }
-                let bs = BsplineSurface::new(
-                    parsed.deg_u,
-                    parsed.deg_v,
-                    cps,
-                    parsed.weights,
-                    parsed.knots_u,
-                    parsed.knots_v,
-                    parsed.u_closed,
-                )?;
+                let bs = BsplineSurface::from_parsed(parsed, cps)?;
                 Some(StepSurface::Freeform(FreeformSurface::Bspline(bs)))
             }
             "SURFACE_OF_REVOLUTION" => {
@@ -314,6 +306,36 @@ impl Env<'_> {
         Some(sampled)
     }
 
+    fn sample_bspline_edge(
+        &mut self,
+        parsed: ParsedBspline,
+        p0: V3,
+        p1: V3,
+        same_sense: bool,
+        along: bool,
+        closed: bool,
+    ) -> Option<Vec<V3>> {
+        let cps: Vec<V3> = parsed.cp_refs.into_iter().filter_map(|id| self.point(id)).collect();
+        if cps.len() < 2 {
+            return None;
+        }
+        let (cs, ce) = if same_sense { (p0, p1) } else { (p1, p0) };
+        let trim = (!closed).then_some((cs, ce));
+        let mut sampled = eval_bspline_curve_trimmed(
+            parsed.degree,
+            &cps,
+            parsed.weights.as_deref(),
+            &parsed.mults,
+            &parsed.knots,
+            trim,
+        )
+        .unwrap_or(cps);
+        if along != same_sense {
+            sampled.reverse();
+        }
+        Some(sampled)
+    }
+
     pub(crate) fn sample_edge(&mut self, ec_id: u64, along: bool) -> Option<Vec<V3>> {
         let ent = self.entity(ec_id)?;
         if ent.name != "EDGE_CURVE" {
@@ -357,12 +379,14 @@ impl Env<'_> {
                 sample_parabola(f, focal, start, end)
             }
             "B_SPLINE_CURVE_WITH_KNOTS" => {
-                self.sample_bspline_parsed(parse_bspline_with_knots(&cargs)?, forward)
+                self.sample_bspline_edge(parse_bspline_with_knots(&cargs)?, p0, p1, same_sense, along, closed)
             }
             "QUASI_UNIFORM_CURVE" | "UNIFORM_CURVE" | "BEZIER_CURVE" => {
-                self.sample_bspline_parsed(parse_uniform_bspline_curve(&cname, &cargs)?, forward)
+                self.sample_bspline_edge(parse_uniform_bspline_curve(&cname, &cargs)?, p0, p1, same_sense, along, closed)
             }
-            "COMPLEX_INSTANCE" => self.sample_bspline_parsed(parse_complex_bspline(&cargs)?, forward),
+            "COMPLEX_INSTANCE" => {
+                self.sample_bspline_edge(parse_complex_bspline(&cargs)?, p0, p1, same_sense, along, closed)
+            }
             "POLYLINE" | "TRIMMED_CURVE" | "COMPOSITE_CURVE" => {
                 let mut pts = self.sample_curve_open(curve_id, 0)?;
                 if !forward {
