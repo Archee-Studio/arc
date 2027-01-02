@@ -119,8 +119,8 @@ mod tests {
         TCVN_COURSE_LAYERS, classify_layer, ink_from_layer, ink_from_layer_and_line,
         tcvn_layer_for_role, tcvn_layer_name,
     };
-    use crate::codec::acadrust::ops::read_doc_bytes;
-    use crate::codec::{AcadrustCodec, CadCodec};
+    use crate::codec::cadaver::read::{decode_dxf_sheet, read_dxf_layers};
+    use crate::codec::provenance::read_dxf_provenance;
     use crate::error::PaperError;
     use crate::ink::flat::Ink;
     use crate::ink::paper::Item;
@@ -172,31 +172,26 @@ mod tests {
         let src = "use std.mcad.shape.{cylinder, tube}\nuse std.paper.sheet.{Cad}\n\npub part Flange(outer: Length = 80 mm, bore: Length = 24 mm) {\n    disc = tube(d: outer, bore: bore, length: 16 mm)\n    hole = cut(cylinder(d: 10 mm, length: 16 mm))\n    join hole on disc { across = 26 mm, count = 4 }\n    cad = Cad { sheet: \"A3\", standard: \"TCVN\", language: \"en\", views: [\"front\", \"top\"] }\n}\n";
         let read = |_: &str| Some(src.to_owned());
         let bytes = crate::model("tcvn_flange.arcl", &read)?.draw().dxf()?;
-        let doc = read_doc_bytes(&bytes)?;
+        let layers = read_dxf_layers(&bytes)?;
         for spec in TCVN_COURSE_LAYERS {
             if spec.role == "thin" {
                 continue;
             }
-            let layer = doc
-                .layers
-                .get(spec.name)
+            let layer = layers
+                .iter()
+                .find(|l| l.name == spec.name)
                 .ok_or_else(|| PaperError::Design(format!("missing layer {}", spec.name)))?;
-            check(
-                layer.color == acadrust::Color::from_index(spec.color),
-                spec.name,
-            )?;
-            check(
-                layer.line_weight == acadrust::LineWeight::Value(spec.width_hundredths_mm),
-                spec.name,
-            )?;
+            check(layer.color == spec.color, spec.name)?;
+            check(layer.line_weight == spec.width_hundredths_mm, spec.name)?;
         }
-        check(doc.layers.get("OUTLINE").is_none(), "OUTLINE present")?;
-        let drawn = doc
-            .model_space_entities()
-            .filter(|entity| entity.common().layer == "Duong_dam")
-            .count();
+        check(
+            !layers.iter().any(|l| l.name == "OUTLINE"),
+            "OUTLINE present",
+        )?;
+        let (prov, _) = read_dxf_provenance(&bytes)?;
+        let drawn = prov.layers.get("Duong_dam").copied().unwrap_or(0);
         check(drawn > 0, "no Duong_dam entities")?;
-        let decoded = AcadrustCodec::new().decode(&bytes)?;
+        let decoded = decode_dxf_sheet(&bytes)?;
         check(
             decoded
                 .items

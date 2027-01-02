@@ -41,7 +41,7 @@ impl CadCodec for AcadrustCodec {
             return dxf::dxf(sheet).map_err(PaperError::Write);
         }
         if format.is_dwg() {
-            return dxf::dwg(sheet, format.version).map_err(PaperError::Write);
+            return dxf::dwg(sheet, ops::dxf_version(format)).map_err(PaperError::Write);
         }
         let raw = dxf::dxf(sheet).map_err(PaperError::Write)?;
         self.transcode_dxf_bytes(&raw, format)
