@@ -4,7 +4,7 @@ use arc_compiler::air::SectionKind;
 use arc_kernel::mesh::TriMesh;
 
 use crate::mcad::error::GltfError;
-use crate::mcad::glb::anim::zup_to_yup_vec3;
+use crate::mcad::glb::anim::{f64_to_f32_clamped, zup_to_yup_vec3};
 use crate::mcad::num::{escape_json_string, f64_to_f32_finite, read_magic4, read_u32_le, validate_name};
 use crate::mcad::{air_format_string, GENERATOR};
 
@@ -41,10 +41,67 @@ struct JsonMeshLayout<'a> {
     vertex_count: usize,
     index_count: usize,
     pos_byte_len: usize,
+    nrm_byte_len: usize,
     idx_byte_len: usize,
     bin_raw_len: usize,
     min_pos: [f32; 3],
     max_pos: [f32; 3],
+}
+
+pub(crate) fn compute_yup_normals(mesh: &TriMesh) -> Result<Vec<[f32; 3]>, GltfError> {
+    let vc = mesh.vertex_count();
+    let tc = mesh.triangle_count();
+    let mut nacc = vec![[0.0_f64; 3]; vc];
+    for ti in 0..tc {
+        let Some(&tri) = mesh.indices.get(ti) else {
+            return Err(GltfError::EmptyMesh);
+        };
+        let mut pts = [[0.0_f64; 3]; 3];
+        for (slot, &vi) in tri.iter().enumerate() {
+            let vi_usize = usize::try_from(vi)
+                .ok()
+                .ok_or(GltfError::IntegerOverflow { field: "glb index" })?;
+            if vi_usize >= vc {
+                return Err(GltfError::IndexOutOfBounds { index: vi, vertex_count: vc });
+            }
+            let p = mesh.vertex(vi)?;
+            if let Some(dst) = pts.get_mut(slot) {
+                *dst = [p.x, p.z, -p.y];
+            }
+        }
+        let e1 = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]];
+        let e2 = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]];
+        let n = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+        for &vi in &tri {
+            if let Ok(k) = usize::try_from(vi)
+                && let Some(a) = nacc.get_mut(k)
+            {
+                a[0] += n[0];
+                a[1] += n[1];
+                a[2] += n[2];
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(vc);
+    for a in nacc {
+        let len = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+        if len > 1e-30 && len.is_finite() {
+            let nx = f64_to_f32_clamped(a[0] / len);
+            let ny = f64_to_f32_clamped(a[1] / len);
+            let nz = f64_to_f32_clamped(a[2] / len);
+            let sq = nx * nx + ny * ny + nz * nz;
+            if sq.is_finite() && (sq - 1.0).abs() <= 0.01 {
+                out.push([nx, ny, nz]);
+                continue;
+            }
+        }
+        out.push([0.0, 1.0, 0.0]);
+    }
+    Ok(out)
 }
 
 pub fn encode_glb(name: &str, mesh: &TriMesh) -> Result<Vec<u8>, GltfError> {
@@ -62,11 +119,13 @@ pub fn encode_glb(name: &str, mesh: &TriMesh) -> Result<Vec<u8>, GltfError> {
     let pos_byte_len = vertex_count
         .checked_mul(12)
         .ok_or(GltfError::IntegerOverflow { field: "glb position byte length" })?;
+    let nrm_byte_len = pos_byte_len;
     let idx_byte_len = index_count
         .checked_mul(4)
         .ok_or(GltfError::IntegerOverflow { field: "glb index byte length" })?;
     let bin_raw_len = pos_byte_len
-        .checked_add(idx_byte_len)
+        .checked_add(nrm_byte_len)
+        .and_then(|v| v.checked_add(idx_byte_len))
         .ok_or(GltfError::IntegerOverflow { field: "glb bin byte length" })?;
     let bin_padded_len = align4(bin_raw_len)?;
 
@@ -108,6 +167,12 @@ pub fn encode_glb(name: &str, mesh: &TriMesh) -> Result<Vec<u8>, GltfError> {
         bin.extend_from_slice(&z.to_le_bytes());
     }
 
+    for n in compute_yup_normals(mesh)? {
+        bin.extend_from_slice(&n[0].to_le_bytes());
+        bin.extend_from_slice(&n[1].to_le_bytes());
+        bin.extend_from_slice(&n[2].to_le_bytes());
+    }
+
     for ti in 0..tri_count {
         let Some(&tri) = mesh.indices.get(ti) else {
             return Err(GltfError::EmptyMesh);
@@ -131,6 +196,7 @@ pub fn encode_glb(name: &str, mesh: &TriMesh) -> Result<Vec<u8>, GltfError> {
         vertex_count,
         index_count,
         pos_byte_len,
+        nrm_byte_len,
         idx_byte_len,
         bin_raw_len,
         min_pos: [min_x, min_y, min_z],
@@ -325,19 +391,20 @@ fn build_gltf_json(layout: &JsonMeshLayout<'_>) -> Result<String, GltfError> {
     escape_json_string(layout.name, &mut out)?;
     write!(
         out,
-        ",\"primitives\":[{{\"attributes\":{{\"POSITION\":0}},\"indices\":1,\"mode\":{PRIMITIVE_MODE_TRIANGLES}}}]}}],"
+        ",\"primitives\":[{{\"attributes\":{{\"POSITION\":0,\"NORMAL\":1}},\"indices\":2,\"mode\":{PRIMITIVE_MODE_TRIANGLES}}}]}}],"
     )
     .map_err(|err| GltfError::Format(err.to_string()))?;
     write!(
         out,
-        "\"accessors\":[{{\"bufferView\":0,\"componentType\":{COMPONENT_TYPE_FLOAT},\"count\":{},\"type\":\"VEC3\",\"min\":[{min_x},{min_y},{min_z}],\"max\":[{max_x},{max_y},{max_z}]}},{{\"bufferView\":1,\"componentType\":{COMPONENT_TYPE_UNSIGNED_INT},\"count\":{},\"type\":\"SCALAR\"}}],",
-        layout.vertex_count, layout.index_count
+        "\"accessors\":[{{\"bufferView\":0,\"componentType\":{COMPONENT_TYPE_FLOAT},\"count\":{},\"type\":\"VEC3\",\"min\":[{min_x},{min_y},{min_z}],\"max\":[{max_x},{max_y},{max_z}]}},{{\"bufferView\":1,\"componentType\":{COMPONENT_TYPE_FLOAT},\"count\":{},\"type\":\"VEC3\"}},{{\"bufferView\":2,\"componentType\":{COMPONENT_TYPE_UNSIGNED_INT},\"count\":{},\"type\":\"SCALAR\"}}],",
+        layout.vertex_count, layout.vertex_count, layout.index_count
     )
     .map_err(|err| GltfError::Format(err.to_string()))?;
+    let idx_offset = layout.pos_byte_len.saturating_add(layout.nrm_byte_len);
     write!(
         out,
-        "\"bufferViews\":[{{\"buffer\":0,\"byteOffset\":0,\"byteLength\":{},\"target\":{TARGET_ARRAY_BUFFER}}},{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":{TARGET_ELEMENT_ARRAY_BUFFER}}}],\"buffers\":[{{\"byteLength\":{}}}]}}",
-        layout.pos_byte_len, layout.pos_byte_len, layout.idx_byte_len, layout.bin_raw_len
+        "\"bufferViews\":[{{\"buffer\":0,\"byteOffset\":0,\"byteLength\":{},\"target\":{TARGET_ARRAY_BUFFER}}},{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":{TARGET_ARRAY_BUFFER}}},{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":{TARGET_ELEMENT_ARRAY_BUFFER}}}],\"buffers\":[{{\"byteLength\":{}}}]}}",
+        layout.pos_byte_len, layout.pos_byte_len, layout.nrm_byte_len, idx_offset, layout.idx_byte_len, layout.bin_raw_len
     )
     .map_err(|err| GltfError::Format(err.to_string()))?;
     Ok(out)

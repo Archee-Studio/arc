@@ -408,6 +408,11 @@ pub fn cmd_check(
         return Ok(CliOutput::ok(format!("{text}\n")));
     }
 
+    if let [only] = paths
+        && crate::cmd::asset::is_asset_path(only)
+    {
+        return crate::cmd::asset::cmd_check_asset(fs, only, global);
+    }
     let files = collect_arcl_files(fs, paths)?;
     if files.is_empty() {
         return Err(DriveError::MissingFile("no .arcl files to check".to_owned()));

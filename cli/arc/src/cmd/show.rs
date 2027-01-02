@@ -347,6 +347,9 @@ pub fn cmd_show(
         if lower.ends_with(".dxf") || lower.ends_with(".dwg") {
             return show_cad_sheet(fs, symbol, file, global);
         }
+        if crate::cmd::asset::is_asset_path(file) {
+            return crate::cmd::asset::cmd_show_asset(fs, file, global);
+        }
     }
     let ShowOpts { sig, ports, provenance, callers, docs, with: _, fields: _ } = opts;
     let inputs = path.map_or_else(Vec::new, |p| vec![p.to_owned()]);

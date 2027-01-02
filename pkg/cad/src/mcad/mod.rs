@@ -66,6 +66,11 @@ pub use glb::codec::{
     encode_glb, validate_glb, GlbHeader, GlbSummary, GLB_CHUNK_BIN, GLB_CHUNK_HEADER_SIZE,
     GLB_CHUNK_JSON, GLB_HEADER_SIZE, GLB_MAGIC, GLB_VERSION,
 };
+pub use glb::container::encode_glb_to_gltf_embedded;
+pub use glb::read::{
+    encode_gltf_as_glb, read_gltf, read_gltf_with_resolver, GltfDocument, GltfMaterial, GltfNode,
+    GltfPrimitive,
+};
 pub use glb::scene::{
     encode_glb_rich_scene, encode_glb_scene, GlbExtraVal, GlbNodePart, RichGlbNodePart,
 };
