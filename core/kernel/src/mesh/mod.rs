@@ -13,7 +13,7 @@ pub use check::depth::CLASH_M;
 pub use check::sweep::fibonacci_sphere_directions;
 pub use error::MeshError;
 pub use solid::brep::{Brep, Edge, Face, Line, Shell, brep};
-pub use solid::skin::{earcut_polygon, Detail, Skin, skin};
+pub use solid::skin::{earcut_polygon, shell_skin, Detail, Skin, skin};
 pub use solid::surface::Surface;
 pub use solid::whole::{Broken, Weight, carved, skin_of, weigh, whole};
 pub use spatial::lbvh::{DistanceHit, Lbvh, MeshClash, RayHit};

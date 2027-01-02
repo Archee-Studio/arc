@@ -1,8 +1,9 @@
 use std::f64::consts::PI;
 
 use arc_kernel::geom::{
-    extrude_profile, loft_sections, revolve_profile,
-    sweep_profile, GeomError, LoftSection, Profile2, ProfilePt, Transform3, Vec3,
+    extrude_profile, loft_sections, revolve_profile, sample_arc_spine, sample_filleted_path,
+    shell_solid, sweep_profile, sweep_profile_with_holes, GeomError, LoftSection, Profile2,
+    ProfilePt, SweepOptions, TopoId, Transform3, Vec3,
 };
 
 fn ensure(cond: bool, msg: &str) -> Result<(), String> {
@@ -310,5 +311,228 @@ fn profile_validation_and_clamping() -> Result<(), String> {
     ensure((c.0 - 0.05).abs() < 1e-12 && (c.1 - 0.05).abs() < 1e-12, "centroid mismatch")?;
     let (mn, mx) = cw.bounds().map_err(err_str)?;
     ensure(mn.0.abs() < 1e-12 && (mx.0 - 0.1).abs() < 1e-12, "bounds mismatch")?;
+    Ok(())
+}
+
+#[test]
+fn shell_solid_closed_and_open_box_exact_volume() -> Result<(), String> {
+    let lx = 0.120;
+    let ly = 0.080;
+    let lz = 0.050;
+    let wall = 0.005;
+    let outer = Profile2::new(
+        vec![
+            ProfilePt::sharp(0.0, 0.0),
+            ProfilePt::sharp(lx, 0.0),
+            ProfilePt::sharp(lx, ly),
+            ProfilePt::sharp(0.0, ly),
+        ],
+        true,
+    );
+    let solid = extrude_profile("op.box", &outer, &[], lz, 0.0, 4, Transform3::IDENTITY)
+        .map_err(err_str)?;
+
+    let closed_shell = shell_solid("op.box.closed", &solid, wall, &[]).map_err(err_str)?;
+    ensure(closed_shell.watertight, "closed box shell must be watertight")?;
+    let expected_closed = lx * ly * lz - (lx - 2.0 * wall) * (ly - 2.0 * wall) * (lz - 2.0 * wall);
+    let err_closed = (closed_shell.mass_props.volume - expected_closed).abs() / expected_closed;
+    ensure(err_closed < 1e-10, &format!("closed shell rel_err={err_closed}"))?;
+
+    let top_topo = TopoId::derive("op.box", "extrude.cap.top", "z1").map_err(err_str)?;
+    let open_shell = shell_solid("op.box.open", &solid, wall, &[top_topo]).map_err(err_str)?;
+    ensure(open_shell.watertight, "open box shell must be watertight")?;
+    let expected_open = lx * ly * lz - (lx - 2.0 * wall) * (ly - 2.0 * wall) * (lz - wall);
+    let err_open = (open_shell.mass_props.volume - expected_open).abs() / expected_open;
+    ensure(err_open < 1e-10, &format!("open shell rel_err={err_open}"))?;
+    ensure((open_shell.aabb.max.z - lz).abs() < 1e-12, "open rim must remain flush with top")?;
+
+    ensure(
+        shell_solid("op.box.bad", &solid, 0.0, &[]).is_err(),
+        "zero thickness must be rejected",
+    )?;
+    ensure(
+        shell_solid("op.box.thick", &solid, 0.030, &[]).is_err(),
+        "collapsing thickness must be rejected",
+    )?;
+    Ok(())
+}
+
+#[test]
+fn shell_solid_open_pipe_and_skin_shell_match_analytic() -> Result<(), String> {
+    let r = 0.050;
+    let h = 0.120;
+    let wall = 0.006;
+    let segs = 64_usize;
+    let mut ring = Vec::with_capacity(segs);
+    let denom = f64::from(u32::try_from(segs).unwrap_or(1));
+    for i in 0..segs {
+        let th = 2.0 * PI * (f64::from(u32::try_from(i).unwrap_or(0)) / denom);
+        let (s, c) = th.sin_cos();
+        ring.push(ProfilePt::sharp(r * c, r * s));
+    }
+    let cyl = extrude_profile(
+        "op.pipe_cyl",
+        &Profile2::new(ring, true),
+        &[],
+        h,
+        0.0,
+        4,
+        Transform3::IDENTITY,
+    )
+    .map_err(err_str)?;
+    let bot_topo = TopoId::derive("op.pipe_cyl", "extrude.cap.bottom", "z0").map_err(err_str)?;
+    let top_topo = TopoId::derive("op.pipe_cyl", "extrude.cap.top", "z1").map_err(err_str)?;
+    let pipe = shell_solid("op.pipe_shell", &cyl, wall, &[bot_topo, top_topo]).map_err(err_str)?;
+    ensure(pipe.watertight, "open pipe shell must be watertight")?;
+    let expected = PI * (r * r - (r - wall) * (r - wall)) * h;
+    let rel_err = (pipe.mass_props.volume - expected).abs() / expected;
+    ensure(rel_err < 0.015, &format!("pipe shell rel_err={rel_err}"))?;
+
+    let leaf = arc_kernel::solid::Leaf::new(
+        "enclosure",
+        arc_kernel::solid::Shape::Extrude {
+            outline: arc_kernel::solid::Outline::polygon(&[
+                (0.0, 0.0),
+                (0.100, 0.0),
+                (0.100, 0.060),
+                (0.0, 0.060),
+            ]),
+            length: 0.040,
+        },
+        arc_kernel::solid::Pose::default(),
+    );
+    let base_skin = arc_kernel::mesh::skin(&leaf, 0.1, arc_kernel::mesh::FINE);
+    let top_surf = base_skin
+        .surfaces
+        .iter()
+        .position(|s| {
+            matches!(
+                s,
+                arc_kernel::mesh::Surface::Plane { at, normal }
+                    if (at.x - 0.040).abs() < 1e-6 && normal.x.abs() > 0.99
+            )
+        })
+        .ok_or_else(|| "missing top surface in skin".to_owned())?;
+    let shelled_skin = arc_kernel::mesh::shell_skin(&base_skin, 0.004, &[top_surf])?;
+    let vol_expected =
+        0.040 * 0.100 * 0.060 - (0.040 - 0.004) * (0.100 - 0.008) * (0.060 - 0.008);
+    let vol_got = shelled_skin.weight().volume.abs();
+    let skin_err = (vol_got - vol_expected).abs() / vol_expected;
+    ensure(skin_err < 1e-9, &format!("skin shell rel_err={skin_err}"))?;
+    Ok(())
+}
+
+#[test]
+fn loft_square_to_circle_transition_watertight() -> Result<(), String> {
+    let half = 0.040;
+    let r = 0.030;
+    let h = 0.100;
+    let sq = LoftSection::new(vec![
+        Vec3::new(-half, -half, 0.0),
+        Vec3::new(half, -half, 0.0),
+        Vec3::new(half, half, 0.0),
+        Vec3::new(-half, half, 0.0),
+    ]);
+    let circ = circle_section(0.0, 0.0, h, r, r, 32);
+    let solid = loft_sections("op.sq_to_circ", &[sq, circ], 8, false, true).map_err(err_str)?;
+    ensure(solid.watertight, "square-to-circle loft must be watertight")?;
+    let min_vol = PI * r * r * h;
+    let max_vol = (2.0 * half) * (2.0 * half) * h;
+    ensure(
+        solid.mass_props.volume > min_vol && solid.mass_props.volume < max_vol,
+        &format!("loft vol={} not in ({min_vol}, {max_vol})", solid.mass_props.volume),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn sweep_l_section_ibeam_and_hollow_duct_along_arc_and_filleted_path() -> Result<(), String> {
+    let l_sec = Profile2::new(
+        vec![
+            ProfilePt::sharp(0.0, 0.0),
+            ProfilePt::sharp(0.040, 0.0),
+            ProfilePt::sharp(0.040, 0.008),
+            ProfilePt::sharp(0.008, 0.008),
+            ProfilePt::sharp(0.008, 0.040),
+            ProfilePt::sharp(0.0, 0.040),
+        ],
+        true,
+    );
+    let corners = vec![
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.200, 0.0, 0.0),
+        Vec3::new(0.200, 0.0, 0.200),
+    ];
+    let bent_path = sample_filleted_path(&corners, 0.050, 16).map_err(err_str)?;
+    let l_solid =
+        sweep_profile("op.l_beam_bend", &l_sec, &bent_path, 0.0, 1.0, 4, true).map_err(err_str)?;
+    ensure(l_solid.watertight, "L-section sweep must be watertight")?;
+    ensure(l_solid.mass_props.volume > 0.0, "L-section sweep volume must be positive")?;
+
+    let i_beam = Profile2::new(
+        vec![
+            ProfilePt::sharp(-0.020, -0.025),
+            ProfilePt::sharp(0.020, -0.025),
+            ProfilePt::sharp(0.020, -0.019),
+            ProfilePt::sharp(0.004, -0.019),
+            ProfilePt::sharp(0.004, 0.019),
+            ProfilePt::sharp(0.020, 0.019),
+            ProfilePt::sharp(0.020, 0.025),
+            ProfilePt::sharp(-0.020, 0.025),
+            ProfilePt::sharp(-0.020, 0.019),
+            ProfilePt::sharp(-0.004, 0.019),
+            ProfilePt::sharp(-0.004, -0.019),
+            ProfilePt::sharp(-0.020, -0.019),
+        ],
+        true,
+    );
+    let arc_r = 0.250;
+    let arc_path = sample_arc_spine(
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::UNIT_Z,
+        Vec3::new(arc_r, 0.0, 0.0),
+        0.5 * PI,
+        32,
+    )
+    .map_err(err_str)?;
+    let i_solid =
+        sweep_profile("op.i_beam_arc", &i_beam, &arc_path, 0.0, 1.0, 4, true).map_err(err_str)?;
+    ensure(i_solid.watertight, "I-beam arc sweep must be watertight")?;
+    let i_area = i_beam.signed_area().abs();
+    let expected_i_vol = i_area * arc_r * 0.5 * PI;
+    let i_err = (i_solid.mass_props.volume - expected_i_vol).abs() / expected_i_vol;
+    ensure(i_err < 0.01, &format!("I-beam arc vol rel_err={i_err}"))?;
+
+    let duct_outer = Profile2::new(
+        vec![
+            ProfilePt::sharp(-0.025, -0.015),
+            ProfilePt::sharp(0.025, -0.015),
+            ProfilePt::sharp(0.025, 0.015),
+            ProfilePt::sharp(-0.025, 0.015),
+        ],
+        true,
+    );
+    let duct_inner = Profile2::new(
+        vec![
+            ProfilePt::sharp(-0.020, -0.010),
+            ProfilePt::sharp(0.020, -0.010),
+            ProfilePt::sharp(0.020, 0.010),
+            ProfilePt::sharp(-0.020, 0.010),
+        ],
+        true,
+    );
+    let duct = sweep_profile_with_holes(
+        "op.rect_duct",
+        &duct_outer,
+        &[duct_inner],
+        &arc_path,
+        SweepOptions { arc_segs: 4, ..SweepOptions::default() },
+    )
+    .map_err(err_str)?;
+    ensure(duct.watertight, "hollow rectangular duct sweep must be watertight")?;
+    let duct_area = 0.050 * 0.030 - 0.040 * 0.020;
+    let expected_duct_vol = duct_area * arc_r * 0.5 * PI;
+    let duct_err = (duct.mass_props.volume - expected_duct_vol).abs() / expected_duct_vol;
+    ensure(duct_err < 0.01, &format!("duct vol rel_err={duct_err}"))?;
     Ok(())
 }

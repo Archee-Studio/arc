@@ -15,7 +15,7 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 ## Solids
 
 - `.air` does not hold the solids, so two designs can have the same `body_id`.
-- There is no hollow-out of a solid, no blend between two outlines, and `sweep` makes only round bars and pipes.
+- `arc-kernel` supports hollow/shell (`shell_solid`, `shell_skin`), multi-section loft (`loft_sections`), and general-profile sweeps with holes along 3D arc and filleted polyline spines (`sweep_profile`, `sweep_profile_with_holes`). In `.arcl` drawings and `std.mcad.shape`, `sweep` still builds only round bars and pipes, and `shell`/`loft` are not yet projected onto paper sheets.
 
 ## Drawings
 

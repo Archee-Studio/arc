@@ -14,6 +14,7 @@ pub(crate) fn is_descriptor_call(name: &str) -> bool {
             | "extrude"
             | "loft"
             | "sweep"
+            | "shell"
             | "cut"
             | "fillet"
             | "chamfer"

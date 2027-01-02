@@ -253,3 +253,61 @@ pub fn skin(leaf: &Leaf, reach: f64, detail: Detail) -> Skin {
         Shape::Turn { outline, sweep } => turned((outline, *sweep), &leaf.pose, reach, detail),
     }
 }
+
+pub fn shell_skin(skin: &Skin, thickness: f64, open_surfaces: &[usize]) -> Result<Skin, String> {
+    use std::collections::BTreeMap;
+
+    use crate::geom::{SolidTriSurface, TopoId, Vec3, shell_solid};
+
+    let positions: Vec<Vec3> = skin.points.iter().map(|p| Vec3::new(p.x, p.y, p.z)).collect();
+    let mut triangles: Vec<[u32; 3]> = Vec::with_capacity(skin.faces.len());
+    let mut face_topos: Vec<TopoId> = Vec::with_capacity(skin.faces.len());
+    let mut surf_to_topo: BTreeMap<usize, TopoId> = BTreeMap::new();
+    let mut topo_to_surf: BTreeMap<TopoId, usize> = BTreeMap::new();
+
+    for (face, &surf) in skin.faces.iter().zip(&skin.on) {
+        let mut tri = [0_u32; 3];
+        for (slot, &idx) in tri.iter_mut().zip(face) {
+            *slot = u32::try_from(idx).map_err(|e| format!("vertex index overflow: {e}"))?;
+        }
+        let topo = if let Some(&known) = surf_to_topo.get(&surf) {
+            known
+        } else {
+            let derived = TopoId::derive("skin.shell", "surface", &format!("{surf}"))
+                .map_err(|e| e.to_string())?;
+            let _ = surf_to_topo.insert(surf, derived);
+            let _ = topo_to_surf.insert(derived, surf);
+            derived
+        };
+        triangles.push(tri);
+        face_topos.push(topo);
+    }
+
+    let open_topos: Vec<TopoId> = open_surfaces
+        .iter()
+        .filter_map(|surf| surf_to_topo.get(surf).copied())
+        .collect();
+    let solid = SolidTriSurface::build(positions, triangles, face_topos)
+        .map_err(|e| e.to_string())?;
+    let shelled = shell_solid("skin.shell", &solid, thickness, &open_topos)
+        .map_err(|e| e.to_string())?;
+
+    let points: Vec<V3> = shelled.positions.iter().map(|p| V3::new(p.x, p.y, p.z)).collect();
+    let mut faces: Vec<[usize; 3]> = Vec::with_capacity(shelled.triangles.len());
+    let mut on: Vec<usize> = Vec::with_capacity(shelled.triangles.len());
+    for (tri, topo) in shelled.triangles.iter().zip(&shelled.face_topos) {
+        let mut f = [0_usize; 3];
+        for (slot, &idx) in f.iter_mut().zip(tri) {
+            *slot = usize::try_from(idx).map_err(|e| format!("vertex index overflow: {e}"))?;
+        }
+        faces.push(f);
+        on.push(topo_to_surf.get(topo).copied().unwrap_or(0));
+    }
+
+    Ok(Skin {
+        points,
+        faces,
+        on,
+        surfaces: skin.surfaces.clone(),
+    })
+}

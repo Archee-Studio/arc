@@ -70,6 +70,20 @@ impl TriMesh {
         Ok(out)
     }
 
+    pub fn of_surface(
+        surface: &crate::geom::SolidTriSurface,
+        scale: f64,
+    ) -> Result<Self, MeshError> {
+        let mut out = Self::default();
+        for &point in &surface.positions {
+            let _index = out.push_vertex(point.scale(scale))?;
+        }
+        for (&tri, &topo) in surface.triangles.iter().zip(&surface.face_topos) {
+            out.push_triangle(tri, topo)?;
+        }
+        Ok(out)
+    }
+
     pub fn validate_buffers(&self) -> Result<(), MeshError> {
         if self.xs.len() != self.ys.len() || self.xs.len() != self.zs.len() {
             return Err(MeshError::InvalidBufferLengths {
