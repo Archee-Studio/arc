@@ -2,6 +2,8 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(windows)]
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::fs::error::FsError;
@@ -15,6 +17,8 @@ const MAX_RENAME_ATTEMPTS: u64 = 32;
 #[derive(Clone, Debug)]
 pub struct NativeFs {
     root: PathBuf,
+    #[cfg(windows)]
+    writes: Arc<Mutex<()>>,
 }
 
 impl NativeFs {
@@ -27,7 +31,11 @@ impl NativeFs {
                 path: canonical.display().to_string(),
             });
         }
-        Ok(Self { root: canonical })
+        Ok(Self {
+            root: canonical,
+            #[cfg(windows)]
+            writes: Arc::default(),
+        })
     }
 
     pub fn root(&self) -> &Path {
@@ -82,6 +90,11 @@ impl NativeFs {
                 Err(err) => return Err(FsError::io("canonicalize", norm, err)),
             }
         }
+    }
+
+    #[cfg(windows)]
+    fn writing(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.writes.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn temp_path_for(target: &Path, norm: &str) -> Result<PathBuf, FsError> {
@@ -139,6 +152,8 @@ impl Fs for NativeFs {
     }
 
     fn write_atomic(&mut self, path: &str, data: &[u8]) -> Result<(), FsError> {
+        #[cfg(windows)]
+        let guard = self.writing();
         let (norm, target) = self.resolve(path)?;
         if norm.is_empty() || target.is_dir() {
             return Err(FsError::IsDirectory { path: norm });
@@ -152,10 +167,14 @@ impl Fs for NativeFs {
             }
         }
         let (tmp, mut file) = Self::create_temp_file(&target, &norm)?;
+        #[cfg(windows)]
+        drop(guard);
         let write_result = (|| -> Result<(), io::Error> {
             file.write_all(data)?;
             file.sync_all()?;
             drop(file);
+            #[cfg(windows)]
+            let _guard = self.writing();
             for attempt in 0..MAX_RENAME_ATTEMPTS {
                 match fs::rename(&tmp, &target) {
                     Ok(()) => return Ok(()),

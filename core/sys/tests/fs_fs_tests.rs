@@ -282,10 +282,13 @@ fn native_fs_write_atomic_concurrent_same_target() {
         }
     };
     let mut handles = Vec::new();
+    let start = std::sync::Arc::new(std::sync::Barrier::new(4));
     for worker in 1_u8..=4 {
+        let start = start.clone();
         let mut clone = fs.clone();
         handles.push(std::thread::spawn(move || -> Result<(), FsError> {
             let payload = vec![worker; 256];
+            start.wait();
             for _ in 0..8 {
                 clone.write_atomic("shared/state.arc", &payload)?;
             }
@@ -293,7 +296,8 @@ fn native_fs_write_atomic_concurrent_same_target() {
         }));
     }
     for handle in handles {
-        assert!(matches!(handle.join(), Ok(Ok(()))));
+        let result = handle.join();
+        assert!(matches!(result, Ok(Ok(()))), "{result:?}");
     }
     let data = match fs.read("shared/state.arc") {
         Ok(bytes) => bytes,
