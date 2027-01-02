@@ -26,20 +26,20 @@ pub struct InvoluteGearSpec {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct GearGeom {
-    z: u32,
-    pitch_ang: f64,
-    r_pitch: f64,
-    r_base: f64,
-    r_tip: f64,
-    r_root: f64,
-    r_bore: f64,
-    half_tooth_ang: f64,
-    inv_alpha_t: f64,
-    t_start: f64,
-    t_tip: f64,
-    half_tip_ang: f64,
-    helix_rad: f64,
+pub(super) struct GearGeom {
+    pub(super) z: u32,
+    pub(super) pitch_ang: f64,
+    pub(super) r_pitch: f64,
+    pub(super) r_base: f64,
+    pub(super) r_tip: f64,
+    pub(super) r_root: f64,
+    pub(super) r_bore: f64,
+    pub(super) half_tooth_ang: f64,
+    pub(super) inv_alpha_t: f64,
+    pub(super) t_start: f64,
+    pub(super) t_tip: f64,
+    pub(super) half_tip_ang: f64,
+    pub(super) helix_rad: f64,
 }
 
 fn require_positive(value: f64, name: &'static str) -> Result<f64, StepError> {
@@ -50,12 +50,12 @@ fn require_positive(value: f64, name: &'static str) -> Result<f64, StepError> {
     Ok(v)
 }
 
-fn usize_to_f64(value: usize, context: &'static str) -> Result<f64, StepError> {
+pub(super) fn usize_to_f64(value: usize, context: &'static str) -> Result<f64, StepError> {
     let v = u32::try_from(value).map_err(|_err| StepError::IntegerOverflow { context })?;
     Ok(f64::from(v))
 }
 
-fn compute_geom(spec: &InvoluteGearSpec) -> Result<GearGeom, StepError> {
+pub(super) fn compute_geom(spec: &InvoluteGearSpec) -> Result<GearGeom, StepError> {
     if spec.teeth < MIN_TEETH {
         return Err(StepError::InvalidParameter {
             name: "teeth",
@@ -162,12 +162,12 @@ fn compute_geom(spec: &InvoluteGearSpec) -> Result<GearGeom, StepError> {
     })
 }
 
-fn rotate2(p: [f64; 2], angle: f64) -> [f64; 2] {
+pub(super) fn rotate2(p: [f64; 2], angle: f64) -> [f64; 2] {
     let (s, c) = angle.sin_cos();
     [p[0] * c - p[1] * s, p[0] * s + p[1] * c]
 }
 
-fn involute_pt(r_base: f64, t: f64) -> [f64; 2] {
+pub(super) fn involute_pt(r_base: f64, t: f64) -> [f64; 2] {
     let (s, c) = t.sin_cos();
     [r_base * (c + t * s), r_base * (s - t * c)]
 }
@@ -451,3 +451,7 @@ pub fn generate_involute_3d_mesh(
 
     Ok(mesh)
 }
+
+
+mod step_brep;
+pub use step_brep::emit_involute_gear_step_ap242;

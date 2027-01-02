@@ -33,4 +33,4 @@ pub use surface_quality::{SurfaceMeshReport, analyze_surface_mesh};
 pub use tet_mesher::{
     ConformingTetResult, build_conforming_tet_mesh, engineering_elastic_material,
 };
-pub use vtk::{emit_vtk_legacy, lift_vtk_legacy};
+pub use vtk::{emit_vtk_legacy, emit_vtk_vtu, lift_vtk_legacy};

@@ -34,8 +34,61 @@ pub fn skin_to_trimesh(name: &str, skin: &Skin, scale: f64) -> Result<TriMesh, G
     Ok(TriMesh::of_skin(name, skin, scale)?)
 }
 
+fn par_map<T, U, F>(items: &[T], f: F) -> Vec<U>
+where
+    T: Sync,
+    U: Send,
+    F: Fn(&T) -> U + Sync,
+{
+    if items.len() < 4 {
+        return items.iter().map(f).collect();
+    }
+    let workers = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1)
+        .min(items.len());
+    if workers <= 1 {
+        return items.iter().map(f).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<std::sync::Mutex<Option<U>>> =
+        (0..items.len()).map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| {
+                loop {
+                    let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(item) = items.get(idx) else { break };
+                    let value = f(item);
+                    if let Some(cell) = slots.get(idx)
+                        && let Ok(mut guard) = cell.lock()
+                    {
+                        *guard = Some(value);
+                    }
+                }
+            });
+        }
+    });
+    slots
+        .into_iter()
+        .filter_map(|cell| cell.into_inner().ok().flatten())
+        .collect()
+}
+
 pub(crate) fn joined(parts: &[NamedSkin]) -> Result<TriMesh, GltfError> {
-    let mut out = TriMesh::default();
+    let mut total_v = 0_usize;
+    let mut total_f = 0_usize;
+    for (_, skin) in parts {
+        total_v = total_v.saturating_add(skin.points.len());
+        total_f = total_f.saturating_add(skin.faces.len());
+    }
+    let mut out = TriMesh {
+        xs: Vec::with_capacity(total_v),
+        ys: Vec::with_capacity(total_v),
+        zs: Vec::with_capacity(total_v),
+        indices: Vec::with_capacity(total_f),
+        topo_tags: Vec::with_capacity(total_f),
+    };
     for (path, skin) in parts {
         let part = skin_to_trimesh(path, skin, 1.0)?;
         let Ok(base) = u32::try_from(out.vertex_count()) else {
@@ -59,18 +112,19 @@ pub(crate) fn joined(parts: &[NamedSkin]) -> Result<TriMesh, GltfError> {
 }
 
 pub fn skins(bodies: &[Body]) -> Result<Vec<NamedSkin>, McadError> {
-    let made = bodies.iter().map(|body| {
+    par_map(bodies, |body| {
         let skin = skin_of(body).map_err(|why| McadError::Body {
             part: body.path.clone(),
             why: format!("{why:?}"),
         })?;
         Ok((body.path.clone(), skin))
-    });
-    made.collect()
+    })
+    .into_iter()
+    .collect()
 }
 
 pub fn emit_step_solids(name: &str, parts: &[NamedSkin]) -> Result<Vec<u8>, StepError> {
-    let shells: Vec<_> = parts.iter().map(|(path, skin)| (path.clone(), brep(skin))).collect();
+    let shells = par_map(parts, |(path, skin)| (path.clone(), brep(skin)));
     step(name, &shells)
 }
 
@@ -82,14 +136,13 @@ pub fn encode_glb_solids(
     parts: &[NamedSkin],
     material: Stated<'_>,
 ) -> Result<Vec<u8>, GltfError> {
-    let meshes: Vec<(TriMesh, TopoId)> = parts
-        .iter()
-        .map(|(path, skin)| {
-            let mesh = skin_to_trimesh(path, skin, METRES)?;
-            let topo = TopoId::derive(path, "part", "").map_err(arc_kernel::mesh::MeshError::from)?;
-            Ok((mesh, topo))
-        })
-        .collect::<Result<_, GltfError>>()?;
+    let meshes: Vec<(TriMesh, TopoId)> = par_map(parts, |(path, skin)| {
+        let mesh = skin_to_trimesh(path, skin, METRES)?;
+        let topo = TopoId::derive(path, "part", "").map_err(arc_kernel::mesh::MeshError::from)?;
+        Ok((mesh, topo))
+    })
+    .into_iter()
+    .collect::<Result<_, GltfError>>()?;
     let nodes: Vec<GlbNodePart<'_>> = parts
         .iter()
         .zip(&meshes)

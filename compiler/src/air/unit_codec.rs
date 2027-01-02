@@ -1,6 +1,7 @@
 use crate::air::container::{HotSections, encode_air, read_hot_sections};
 use crate::air::header::{
-    AirError, AirPacket, FLAG_HAS_SPANS, SectionCodec, SectionKind, SectionPayload,
+    AirError, AirPacket, FLAG_HAS_PROOFS, FLAG_HAS_SPANS, SectionCodec, SectionKind,
+    SectionPayload,
 };
 use crate::air::types::{
     BodyInstance, DepSeal, Digest, EffectNeed, EffectProvide, ExportedSymbol, GrantSet,
@@ -144,8 +145,10 @@ pub fn encode_unit(
     }
 
     let has_spans = extra_sections.iter().any(|s| s.kind == SectionKind::Spans);
+    let has_proofs = extra_sections.iter().any(|s| s.kind == SectionKind::Proofs);
     let has_geom = extra_sections.iter().any(|s| s.kind == SectionKind::GeomOps);
-    let flags = if has_spans { FLAG_HAS_SPANS } else { 0 };
+    let flags = (if has_spans { FLAG_HAS_SPANS } else { 0 })
+        | (if has_proofs { FLAG_HAS_PROOFS } else { 0 });
 
     let mut sections = vec![
         SectionPayload {

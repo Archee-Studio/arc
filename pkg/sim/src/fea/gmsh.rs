@@ -61,6 +61,12 @@ pub fn emit_gmsh_msh41(mesh: &CaeMesh) -> Result<String, CaeError> {
         for elem in block {
             write!(&mut out, "{}", elem.id).map_err(fmt_write_err)?;
             for nid in &elem.nodes {
+                if !node_map.contains_key(nid) {
+                    return Err(CaeError::UnknownNodeRef {
+                        element_id: elem.id,
+                        node_id: *nid,
+                    });
+                }
                 write!(&mut out, " {nid}").map_err(fmt_write_err)?;
             }
             writeln!(&mut out).map_err(fmt_write_err)?;

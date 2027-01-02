@@ -238,13 +238,14 @@ pub fn emit_nastran_bdf(mesh: &CaeMesh) -> Result<String, CaeError> {
                     writeln!(&mut out).map_err(fmt_write_err)?;
                 }
                 BcKind::Force => {
-                    let nid = bc.node_ids.first().copied().unwrap_or(0);
                     let sf = fmt_field_wide(bc.magnitude)?;
                     let dx = fmt_field_wide(bc.direction.x)?;
                     let dy = fmt_field_wide(bc.direction.y)?;
                     let dz = fmt_field_wide(bc.direction.z)?;
-                    writeln!(&mut out, "FORCE,{},{nid},0,{sf},{dx},{dy},{dz}", bc.set_id)
-                        .map_err(fmt_write_err)?;
+                    for &nid in &bc.node_ids {
+                        writeln!(&mut out, "FORCE,{},{nid},0,{sf},{dx},{dy},{dz}", bc.set_id)
+                            .map_err(fmt_write_err)?;
+                    }
                 }
             }
         }

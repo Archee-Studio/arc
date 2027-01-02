@@ -4,7 +4,9 @@ use arc_kernel::mesh::{Brep, Edge, Face, Line, Shell, Surface};
 use arc_kernel::solid::V3;
 
 use crate::mcad::error::StepError;
+mod hairpin;
 use crate::mcad::step::heal::heal_brep;
+use self::hairpin::collapse_cap_hairpins;
 use crate::mcad::step::seam::{collapsible_dots, max_vertex_surface_error, outer_bound_index};
 use crate::mcad::step::instance::{
     BrepTopoKey, RigidFrame, canonical_frame, format_coords_list, format_triangulated_face,
@@ -18,7 +20,9 @@ type Triple = (String, String, String);
 #[derive(Debug, Default)]
 struct Book {
     lines: Vec<String>,
+    points_q: HashMap<(i64, i64, i64), usize>,
     points: HashMap<Triple, usize>,
+    dirs_q: HashMap<(i64, i64, i64), usize>,
     dirs: HashMap<Triple, usize>,
     vectors: HashMap<usize, usize>,
     frames: HashMap<(usize, usize, usize), usize>,
@@ -30,6 +34,26 @@ struct Book {
     cones: HashMap<(usize, String, String), usize>,
     spheres: HashMap<(usize, String), usize>,
     tori: HashMap<(usize, String, String), usize>,
+}
+
+const QUANT_LIMIT: f64 = 9.0e8;
+const QUANT_SCALE: f64 = 1.0e10;
+
+fn quant_f64(value: f64) -> Option<i64> {
+    if !value.is_finite() || value.abs() > QUANT_LIMIT {
+        return None;
+    }
+    let clean = if value.abs() < 1e-12 { 0.0 } else { value };
+    let scaled = (clean * QUANT_SCALE).round();
+    if scaled == 0.0 {
+        return Some(0);
+    }
+    let text = format!("{scaled:.0}");
+    text.parse::<i64>().ok()
+}
+
+fn quant_triple(p: V3) -> Option<(i64, i64, i64)> {
+    Some((quant_f64(p.x)?, quant_f64(p.y)?, quant_f64(p.z)?))
 }
 
 fn words(text: &str) -> String {
@@ -44,8 +68,17 @@ fn words(text: &str) -> String {
 }
 
 fn list(items: &[usize]) -> String {
-    let names: Vec<String> = items.iter().map(|item| format!("#{item}")).collect();
-    format!("({})", names.join(","))
+    let mut out = String::with_capacity(items.len().saturating_mul(9).saturating_add(2));
+    out.push('(');
+    for (idx, item) in items.iter().enumerate() {
+        if idx > 0 {
+            out.push(',');
+        }
+        out.push('#');
+        out.push_str(&item.to_string());
+    }
+    out.push(')');
+    out
 }
 
 macro_rules! sign {
@@ -132,12 +165,30 @@ impl Book {
     }
 
     fn point(&mut self, p: V3) -> usize {
+        if let Some(qk) = quant_triple(p) {
+            if let Some(&id) = self.points_q.get(&qk) {
+                return id;
+            }
+            let key = pt_key(p);
+            let id = self.add(&format!("CARTESIAN_POINT('',({},{},{}))", key.0, key.1, key.2));
+            self.points_q.insert(qk, id);
+            return id;
+        }
         let key = pt_key(p);
         let body = format!("CARTESIAN_POINT('',({},{},{}))", key.0, key.1, key.2);
         intern!(self.points, key, self, body)
     }
 
     fn way(&mut self, v: V3) -> usize {
+        if let Some(qk) = quant_triple(v) {
+            if let Some(&id) = self.dirs_q.get(&qk) {
+                return id;
+            }
+            let key = pt_key(v);
+            let id = self.add(&format!("DIRECTION('',({},{},{}))", key.0, key.1, key.2));
+            self.dirs_q.insert(qk, id);
+            return id;
+        }
         let key = pt_key(v);
         let body = format!("DIRECTION('',({},{},{}))", key.0, key.1, key.2);
         intern!(self.dirs, key, self, body)
@@ -271,7 +322,8 @@ impl Book {
     }
 
     fn solids(&mut self, name: &str, healed: &Brep) -> Result<Vec<usize>, StepError> {
-        let brep = healed;
+        let brep_cow = collapse_cap_hairpins(healed);
+        let brep = brep_cow.as_ref();
         let can_drop = collapsible_dots(brep, DOT);
         let mut corners: Vec<usize> = brep.corners.iter().map(|p| self.vertex(*p)).collect();
         let mut edges = Vec::with_capacity(brep.edges.len());
@@ -353,9 +405,25 @@ impl Book {
 struct Proto {
     brep_idx: usize,
     frame: RigidFrame,
-    canon_frame_id: Option<usize>,
-    definition: usize,
-    shape: usize,
+}
+
+fn is_pure_faceted(brep: &Brep) -> bool {
+    if !should_tessellate(brep) {
+        return false;
+    }
+    let mut has_analytic = false;
+    let mut max_loop_edges = 0_usize;
+    for shell in &brep.shells {
+        for face in &shell.faces {
+            if !matches!(face.surface, Surface::Plane { .. }) {
+                has_analytic = true;
+            }
+            for ring in &face.loops {
+                max_loop_edges = max_loop_edges.max(ring.len());
+            }
+        }
+    }
+    !has_analytic && max_loop_edges <= 4
 }
 
 pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, StepError> {
@@ -369,9 +437,73 @@ pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, Step
     let len = book.add("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))");
     let ang = book.add("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))");
     let sol = book.add("(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())");
-    let healed_parts: Vec<Brep> = parts.iter().map(|(_, b)| heal_brep(b)).collect();
-    let max_err = healed_parts
-        .iter()
+    let mut protos: HashMap<BrepTopoKey, Vec<Proto>> = HashMap::new();
+    let mut plan: Vec<(usize, Option<(usize, RigidFrame)>)> = Vec::with_capacity(parts.len());
+    let mut unique_indices: Vec<usize> = Vec::new();
+    let mut proto_frames: Vec<RigidFrame> = Vec::with_capacity(parts.len());
+    for (idx, (_, brep)) in parts.iter().enumerate() {
+        let key = topo_key(brep);
+        let cand_frame = canonical_frame(brep);
+        proto_frames.push(cand_frame);
+        let found = protos.get(&key).and_then(|group| {
+            group.iter().find_map(|proto| {
+                let canon_brep = parts.get(proto.brep_idx).map(|(_, b)| b)?;
+                let inst_frame = match_rigid(canon_brep, proto.frame, brep, cand_frame)?;
+                Some((proto.brep_idx, inst_frame))
+            })
+        });
+        if let Some((canon_idx, inst_frame)) = found {
+            plan.push((idx, Some((canon_idx, inst_frame))));
+        } else {
+            unique_indices.push(idx);
+            protos.entry(key).or_default().push(Proto {
+                brep_idx: idx,
+                frame: cand_frame,
+            });
+            plan.push((idx, None));
+        }
+    }
+    let healed_unique: Vec<(usize, Brep)> = if unique_indices.len() >= 4 {
+        let workers = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(1)
+            .min(unique_indices.len());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let results: Vec<std::sync::Mutex<Option<Brep>>> =
+            (0..unique_indices.len()).map(|_| std::sync::Mutex::new(None)).collect();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                scope.spawn(|| {
+                    loop {
+                        let slot = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(&part_idx) = unique_indices.get(slot) else { break };
+                        let Some((_, brep)) = parts.get(part_idx) else { break };
+                        let hb = heal_brep(brep);
+                        if let Some(cell) = results.get(slot)
+                            && let Ok(mut guard) = cell.lock()
+                        {
+                            *guard = Some(hb);
+                        }
+                    }
+                });
+            }
+        });
+        unique_indices
+            .iter()
+            .copied()
+            .zip(results)
+            .filter_map(|(part_idx, cell)| Some((part_idx, cell.into_inner().ok()??)))
+            .collect()
+    } else {
+        unique_indices
+            .iter()
+            .copied()
+            .filter_map(|part_idx| parts.get(part_idx).map(|(_, b)| (part_idx, heal_brep(b))))
+            .collect()
+    };
+    let mut healed_map: HashMap<usize, Brep> = healed_unique.into_iter().collect();
+    let max_err = healed_map
+        .values()
         .fold(0.0_f64, |acc, b| acc.max(max_vertex_surface_error(b)));
     let unc = (2.0 * max_err).max(1e-5);
     let near = book.add(&format!(
@@ -382,28 +514,22 @@ pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, Step
         "(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{near}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#{len},#{ang},#{sol}))REPRESENTATION_CONTEXT('',''))"
     ));
     let origin = book.frame(V3::default(), V3::Z, V3::X);
-    let mut protos: HashMap<BrepTopoKey, Vec<Proto>> = HashMap::new();
+    let mut canon_info: HashMap<usize, (usize, usize, Option<usize>, RigidFrame)> = HashMap::new();
     let mut shown: Vec<(&str, usize, usize, usize, usize)> = Vec::with_capacity(parts.len());
 
-    for (idx, (path, brep)) in parts.iter().enumerate() {
-        let key = topo_key(brep);
-        let cand_frame = canonical_frame(brep);
-        let matched = protos.get_mut(&key).and_then(|group| {
-            group.iter_mut().find_map(|proto| {
-                let canon_brep = parts.get(proto.brep_idx).map(|(_, b)| b)?;
-                let inst_frame = match_rigid(canon_brep, proto.frame, brep, cand_frame)?;
-                let cf_id = *proto.canon_frame_id.get_or_insert_with(|| {
-                    book.frame(proto.frame.origin, proto.frame.axis, proto.frame.side)
-                });
-                Some((proto.definition, proto.shape, cf_id, inst_frame))
-            })
-        });
-        if let Some((definition, shape, cf_id, inst_frame)) = matched {
+    for (idx, match_opt) in plan {
+        let Some((path, brep)) = parts.get(idx) else { continue };
+        if let Some((canon_idx, inst_frame)) = match_opt
+            && let Some((definition, shape, cf_opt, canon_frame)) = canon_info.get_mut(&canon_idx)
+        {
+            let cf_id = *cf_opt.get_or_insert_with(|| {
+                book.frame(canon_frame.origin, canon_frame.axis, canon_frame.side)
+            });
             let inst_id = book.frame(inst_frame.origin, inst_frame.axis, inst_frame.side);
-            shown.push((path, definition, shape, cf_id, inst_id));
+            shown.push((path, *definition, *shape, cf_id, inst_id));
             continue;
         }
-        let shape = if should_tessellate(brep)
+        let shape = if is_pure_faceted(brep)
             && let Some(tess) = tessellate_brep(brep)
         {
             let ts = book.tessellated(path, &tess)?;
@@ -413,7 +539,8 @@ pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, Step
             ))
         } else {
             let mut items = vec![origin];
-            let hb = healed_parts.get(idx).unwrap_or(brep);
+            let hb_owned = healed_map.remove(&idx);
+            let hb = hb_owned.as_ref().unwrap_or(brep);
             items.extend(book.solids(path, hb)?);
             book.add(&format!(
                 "ADVANCED_BREP_SHAPE_REPRESENTATION('{}',{},#{space})",
@@ -424,13 +551,12 @@ pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, Step
         let def = book.product(path, (product, part));
         let held = book.add(&format!("PRODUCT_DEFINITION_SHAPE('','',#{def})"));
         book.add(&format!("SHAPE_DEFINITION_REPRESENTATION(#{held},#{shape})"));
-        protos.entry(key).or_default().push(Proto {
-            brep_idx: idx,
-            frame: cand_frame,
-            canon_frame_id: None,
-            definition: def,
-            shape,
+        let frame = proto_frames.get(idx).copied().unwrap_or(RigidFrame {
+            origin: V3::default(),
+            axis: V3::Z,
+            side: V3::X,
         });
+        canon_info.insert(idx, (def, shape, None, frame));
         shown.push((path, def, shape, origin, origin));
     }
 
@@ -452,10 +578,13 @@ pub(crate) fn step(name: &str, parts: &[(String, Brep)]) -> Result<Vec<u8>, Step
             book.add(&format!("CONTEXT_DEPENDENT_SHAPE_REPRESENTATION(#{link},#{placed})"));
         }
     }
+    let mut book_lines = String::with_capacity(book.lines.len().saturating_mul(64));
+    for line in &book.lines {
+        book_lines.push_str(line);
+    }
     let name = words(name);
     Ok(format!(
-        "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('{name}'),'2;1');\nFILE_NAME('{name}.step','2026-01-01T00:00:00',('arc'),('arc'),'{GENERATOR}','{GENERATOR}','');\nFILE_SCHEMA(('{STEP_SCHEMA_AP242}'));\nENDSEC;\nDATA;\n{}ENDSEC;\nEND-ISO-10303-21;\n",
-        book.lines.concat()
+        "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('{name}'),'2;1');\nFILE_NAME('{name}.step','2026-01-01T00:00:00',('arc'),('arc'),'{GENERATOR}','{GENERATOR}','');\nFILE_SCHEMA(('{STEP_SCHEMA_AP242}'));\nENDSEC;\nDATA;\n{book_lines}ENDSEC;\nEND-ISO-10303-21;\n"
     )
     .into_bytes())
 }
