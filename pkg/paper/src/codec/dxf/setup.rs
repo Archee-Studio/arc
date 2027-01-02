@@ -1,9 +1,8 @@
-use acadrust::entities::{LwPolyline, LwVertex, Viewport, ViewportStatusFlags};
-use acadrust::objects::ObjectType;
-use acadrust::tables::{BlockRecord, DimStyle, Layer, LineType, LineTypeElement, TextStyle};
-use acadrust::{CadDocument, Color, DxfVersion, EntityType, Handle, LineWeight, Vector2, Vector3};
-
 use crate::codec::dxf::Made;
+use crate::codec::dxf::doc::{
+    BlockRecord, Common, DimStyle, Doc, EntityKind, Handle, Layer, LineType, LwVertex, TextStyle,
+    Vec2, Vec3, ViewportEntity,
+};
 pub(crate) use crate::ink::flat::{Box2, Ink};
 pub(crate) use crate::ink::paper::{Item, Look, ROW, Sheet};
 
@@ -26,55 +25,59 @@ const ALL: [Ink; 8] = [
     Ink::Thin,
 ];
 
-fn failed(err: &impl std::fmt::Display) -> String {
-    err.to_string()
-}
-
-fn lines(doc: &mut CadDocument, look: &Look) -> Made<()> {
+fn lines(doc: &mut Doc, look: &Look) {
     for ink in ALL {
         let pen = look.pen(ink);
-        if pen.dash.is_empty() || doc.line_types.get(&pen.line).is_some() {
+        if pen.dash.is_empty() || doc.has_line_type(&pen.line) {
             continue;
         }
-        let mut line = LineType::new(pen.line.as_str());
         let shape = pen.dash.iter().step_by(2).map(|part| match *part {
             long if long > 4.0 => "____",
             long if long > 2.0 => "__",
             _ => "_",
         });
         let shape = shape.collect::<Vec<_>>().join(" ");
-        line.description = format!("{} {shape} {shape} {shape}", pen.line);
-        for (index, part) in pen.dash.iter().enumerate() {
-            let long = part / PATTERN;
-            line.add_element(if index % 2 == 0 {
-                LineTypeElement::dash(long)
-            } else {
-                LineTypeElement::space(long)
-            });
-        }
-        line.pattern_length = pen.dash.iter().sum::<f64>() / PATTERN;
-        doc.line_types.add(line).map_err(|err| failed(&err))?;
+        let elements: Vec<f64> = pen
+            .dash
+            .iter()
+            .enumerate()
+            .map(|(index, part)| {
+                let long = part / PATTERN;
+                if index % 2 == 0 { long } else { -long }
+            })
+            .collect();
+        let pattern_length = pen.dash.iter().sum::<f64>() / PATTERN;
+        let handle = doc.allocate_handle();
+        doc.line_types.push(LineType {
+            handle,
+            name: pen.line.clone(),
+            description: format!("{} {shape} {shape} {shape}", pen.line),
+            elements,
+            pattern_length,
+        });
     }
-    Ok(())
 }
 
-pub(crate) fn weight(width: f64) -> LineWeight {
+pub(crate) fn weight(width: f64) -> i16 {
     let far = |one: i16| (f64::from(one) / 100.0 - width).abs();
-    let near = WEIGHTS
+    WEIGHTS
         .into_iter()
-        .min_by(|a, b| far(*a).total_cmp(&far(*b)));
-    near.map_or(LineWeight::Default, LineWeight::Value)
+        .min_by(|a, b| far(*a).total_cmp(&far(*b)))
+        .unwrap_or(-3)
 }
 
-fn ensure_layer(doc: &mut CadDocument, name: &str) -> Made<()> {
-    if name.is_empty() || doc.layers.get(name).is_some() {
-        return Ok(());
+fn ensure_layer(doc: &mut Doc, name: &str) {
+    if name.is_empty() || doc.has_layer(name) {
+        return;
     }
-    let mut layer = Layer::new(name);
-    layer.color = Color::from_index(7);
-    layer.line_weight = weight(0.25);
-    "Continuous".clone_into(&mut layer.line_type);
-    doc.layers.add(layer).map_err(|err| failed(&err))
+    let handle = doc.allocate_handle();
+    doc.layers.push(Layer {
+        handle,
+        name: name.to_owned(),
+        color: 7,
+        line_weight: weight(0.25),
+        linetype: "Continuous".to_owned(),
+    });
 }
 
 fn collect_item_layers<'a>(items: &'a [Item], out: &mut Vec<&'a str>) {
@@ -106,19 +109,22 @@ fn collect_item_layers<'a>(items: &'a [Item], out: &mut Vec<&'a str>) {
     }
 }
 
-fn layers(doc: &mut CadDocument, sheet: &Sheet) -> Made<()> {
+fn layers(doc: &mut Doc, sheet: &Sheet) {
     let thin = |item: &Item| matches!(item, Item::Stroke(stroke) if stroke.ink == Ink::Thin);
     let more = sheet.items.iter().any(thin);
     for ink in ALL.into_iter().filter(|ink| *ink != Ink::Thin || more) {
         let pen = sheet.look.pen(ink);
-        if doc.layers.get(&pen.name).is_some() {
+        if doc.has_layer(&pen.name) {
             continue;
         }
-        let mut layer = Layer::new(pen.name.as_str());
-        layer.color = Color::from_index(pen.color);
-        layer.line_weight = weight(pen.width);
-        pen.line.clone_into(&mut layer.line_type);
-        doc.layers.add(layer).map_err(|err| failed(&err))?;
+        let handle = doc.allocate_handle();
+        doc.layers.push(Layer {
+            handle,
+            name: pen.name.clone(),
+            color: pen.color,
+            line_weight: weight(pen.width),
+            linetype: pen.line.clone(),
+        });
     }
     let mut custom = Vec::new();
     for part in &sheet.parts {
@@ -129,92 +135,105 @@ fn layers(doc: &mut CadDocument, sheet: &Sheet) -> Made<()> {
     collect_item_layers(&sheet.items, &mut custom);
     collect_item_layers(&sheet.frame, &mut custom);
     for name in custom {
-        ensure_layer(doc, name)?;
+        ensure_layer(doc, name);
     }
-    Ok(())
 }
 
-pub(crate) fn block(doc: &mut CadDocument, name: &str) -> Made<Handle> {
-    let mut record = BlockRecord::new(name);
-    record.handle = doc.allocate_handle();
-    record.block_entity_handle = doc.allocate_handle();
-    record.block_end_handle = doc.allocate_handle();
-    record.flags.anonymous = name.starts_with('*');
-    record.units = 4;
-    let handle = record.handle;
-    doc.block_records.add(record).map_err(|err| failed(&err))?;
-    Ok(handle)
+pub(crate) fn block(doc: &mut Doc, name: &str) -> Handle {
+    let handle = doc.allocate_handle();
+    let begin_handle = doc.allocate_handle();
+    let end_handle = doc.allocate_handle();
+    doc.blocks.push(BlockRecord {
+        handle,
+        begin_handle,
+        end_handle,
+        name: name.to_owned(),
+        layout_handle: Handle::NULL,
+        units: 4,
+        paper_space: false,
+    });
+    handle
 }
 
-fn dot(doc: &mut CadDocument) -> Made<Handle> {
-    let owner = block(doc, "_DotSmall")?;
-    let mut ring = LwPolyline::new();
-    for x in [-0.0625, 0.0625] {
-        ring.vertices.push(LwVertex {
-            bulge: 1.0,
-            ..LwVertex::new(Vector2::new(x, 0.0))
+fn dot(doc: &mut Doc) -> Handle {
+    let owner = block(doc, "_DotSmall");
+    let common = Common {
+        owner,
+        ..Common::default()
+    };
+    let kind = EntityKind::LwPolyline {
+        vertices: vec![
+            LwVertex {
+                p: Vec2::new(-0.0625, 0.0),
+                bulge: 1.0,
+            },
+            LwVertex {
+                p: Vec2::new(0.0625, 0.0),
+                bulge: 1.0,
+            },
+        ],
+        closed: true,
+        constant_width: 0.125,
+    };
+    let _h = doc.add_entity(common, kind);
+    owner
+}
+
+fn styles(doc: &mut Doc, sheet: &Sheet) {
+    let file = sheet.look.font.as_str();
+    let style_handle = doc.allocate_handle();
+    doc.text_styles.push(TextStyle {
+        handle: style_handle,
+        name: STYLE.to_owned(),
+        font_file: file.to_owned(),
+        truetype: file.strip_suffix(".ttf").map(str::to_uppercase),
+        oblique_rad: sheet.look.lean,
+    });
+    let point = dot(doc);
+    for (name, lead) in [(STYLE, Handle::NULL), (DOTTED, point)] {
+        let handle = doc.allocate_handle();
+        doc.dim_styles.push(DimStyle {
+            handle,
+            name: name.to_owned(),
+            dimtxt: sheet.text,
+            dimasz: sheet.arrow,
+            dimexe: 1.5,
+            dimexo: 0.6,
+            dimgap: 1.0,
+            dimdli: ROW,
+            dimtad: 1,
+            dimtih: false,
+            dimtoh: false,
+            dimtfill: 1,
+            dimscale: 1.0 / sheet.scale,
+            dimlfac: 1.0,
+            dimdec: 2,
+            dimzin: 8,
+            dimldrblk: lead,
+            dimdsep: if sheet.look.comma { 44 } else { 46 },
+            dimtxsty: style_handle,
         });
     }
-    ring.is_closed = true;
-    ring.constant_width = 0.125;
-    ring.common.owner_handle = owner;
-    doc.add_entity(EntityType::LwPolyline(ring))
-        .map_err(|err| failed(&err))?;
-    Ok(owner)
 }
 
-fn styles(doc: &mut CadDocument, sheet: &Sheet) -> Made<()> {
-    let file = sheet.look.font.as_str();
-    let mut font = match file.strip_suffix(".ttf") {
-        Some(name) => TextStyle::with_truetype(STYLE, name.to_uppercase()),
-        None => TextStyle::new(STYLE),
-    };
-    file.clone_into(&mut font.font_file);
-    font.oblique_angle = sheet.look.lean;
-    doc.text_styles.add(font).map_err(|err| failed(&err))?;
-    let point = dot(doc)?;
-    for (name, lead) in [(STYLE, Handle::NULL), (DOTTED, point)] {
-        let mut style = DimStyle::new(name);
-        style.dimtxt = sheet.text;
-        style.dimasz = sheet.arrow;
-        style.dimexe = 1.5;
-        style.dimexo = 0.6;
-        style.dimgap = 1.0;
-        style.dimdli = ROW;
-        style.dimtad = 1;
-        style.dimtih = false;
-        style.dimtoh = false;
-        style.dimtfill = 1;
-        style.dimscale = 1.0 / sheet.scale;
-        style.dimlfac = 1.0;
-        style.dimdec = 2;
-        style.dimzin = 8;
-        style.dimldrblk = lead;
-        style.dimdsep = if sheet.look.comma { 44 } else { 46 };
-        STYLE.clone_into(&mut style.dimtxsty);
-        doc.dim_styles.add(style).map_err(|err| failed(&err))?;
-    }
-    Ok(())
-}
-
-pub(crate) fn start(sheet: &Sheet) -> Made<CadDocument> {
-    let mut doc = CadDocument::with_version(DxfVersion::AC1032);
-    doc.header.insertion_units = 4;
+pub(crate) fn start(sheet: &Sheet) -> Made<Doc> {
+    let mut doc = Doc::new();
+    doc.header.insunits = 4;
     doc.header.measurement = 1;
-    doc.header.linetype_scale = PATTERN / sheet.scale;
-    doc.header.paper_space_linetype_scaling = false;
-    doc.header.associate_dimensions = true;
-    lines(&mut doc, &sheet.look)?;
-    layers(&mut doc, sheet)?;
-    styles(&mut doc, sheet)?;
+    doc.header.ltscale = PATTERN / sheet.scale;
+    doc.header.psltscale = false;
+    doc.header.dimassoc = 2;
+    lines(&mut doc, &sheet.look);
+    layers(&mut doc, sheet);
+    styles(&mut doc, sheet);
     Ok(doc)
 }
 
-const fn corner(x: f64, y: f64) -> Vector3 {
-    Vector3::new(x, y, 0.0)
+const fn corner(x: f64, y: f64) -> Vec3 {
+    Vec3::new(x, y, 0.0)
 }
 
-pub(crate) fn page(doc: &mut CadDocument, sheet: &Sheet, drawn: Option<Box2>) -> Made<Handle> {
+pub(crate) fn page(doc: &mut Doc, sheet: &Sheet, drawn: Option<Box2>) -> Handle {
     let (wide, high) = (sheet.width, sheet.height);
     let middle = corner(wide / 2.0, high / 2.0);
     let (look, tall) = (
@@ -222,74 +241,72 @@ pub(crate) fn page(doc: &mut CadDocument, sheet: &Sheet, drawn: Option<Box2>) ->
         high / sheet.scale,
     );
     if let Some(area) = drawn {
-        doc.header.model_space_extents_min = corner(area.low.x, area.low.y);
-        doc.header.model_space_extents_max = corner(area.high.x, area.high.y);
+        doc.header.model_ext_min = corner(area.low.x, area.low.y);
+        doc.header.model_ext_max = corner(area.high.x, area.high.y);
     }
-    doc.header.model_space_limits_max = Vector2::new(wide / sheet.scale, tall);
-    doc.header.paper_space_extents_min = Vector3::ZERO;
-    doc.header.paper_space_extents_max = corner(wide, high);
-    doc.header.paper_space_limits_max = Vector2::new(wide, high);
-    if let Some(port) = doc.vports.get_mut("*Active") {
-        port.view_center = Vector2::new(look.x, look.y);
-        port.view_height = tall * 1.05;
-        port.grid_on = false;
-    }
+    doc.header.model_lim_max = Vec2::new(wide / sheet.scale, tall);
+    doc.header.paper_ext_min = Vec3::ZERO;
+    doc.header.paper_ext_max = corner(wide, high);
+    doc.header.paper_lim_max = Vec2::new(wide, high);
+    doc.vport_center = Vec2::new(look.x, look.y);
+    doc.vport_height = tall * 1.05;
     let name = if sheet.name.is_empty() {
         "Sheet"
     } else {
         &sheet.name
     };
-    let mut owner = Handle::NULL;
-    for object in doc.objects.values_mut() {
-        match object {
-            ObjectType::Dictionary(list) => {
-                for (key, _) in &mut list.entries {
-                    if key == "Layout1" {
-                        name.clone_into(key);
-                    }
-                }
+    let owner = doc.handles.paper_block;
+    let vp1_common = Common {
+        owner,
+        ..Common::default()
+    };
+    let vp1 = doc.add_entity(
+        vp1_common,
+        EntityKind::Viewport(Box::new(ViewportEntity {
+            id: 1,
+            center: middle,
+            width: wide * 1.05,
+            height: high * 1.05,
+            view_center: middle,
+            view_height: high * 1.05,
+            status_flags: 32768,
+        })),
+    );
+    let vp2_common = Common {
+        owner,
+        layer: "Defpoints".to_owned(),
+        ..Common::default()
+    };
+    let _vp2 = doc.add_entity(
+        vp2_common,
+        EntityKind::Viewport(Box::new(ViewportEntity {
+            id: 2,
+            center: middle,
+            width: wide,
+            height: high,
+            view_center: look,
+            view_height: tall,
+            status_flags: 49152,
+        })),
+    );
+    if let Some(dict) = doc.dicts.get_mut(&doc.handles.layout_dict) {
+        for (key, _) in &mut dict.entries {
+            if key == "Layout1" {
+                name.clone_into(key);
             }
-            ObjectType::Layout(layout) if layout.name == "Layout1" => {
-                name.clone_into(&mut layout.name);
-                owner = layout.block_record;
-                layout.max_limits = (wide, high);
-                layout.max_extents = (wide, high, 0.0);
-                layout.paper_width = wide;
-                layout.paper_height = high;
-                if sheet.name.starts_with('A') {
-                    layout.paper_size = format!("ISO_{name}_({wide:.2}_x_{high:.2}_MM)");
-                }
-                PLOT.clone_into(&mut layout.plot_style_sheet);
-                layout.plot_paper_units = 1;
-                layout.plot_type = 5;
-                layout.plot_scale_numerator = 1.0;
-                layout.plot_scale_denominator = 1.0;
-                layout.plot_scale_type = 16;
-                layout.plot_scale_factor = 1.0;
-            }
-            _ => {}
         }
     }
-    let mut whole = Viewport::new();
-    whole.id = 1;
-    whole.status = ViewportStatusFlags::default_on();
-    (whole.center, whole.view_center) = (middle, middle);
-    (whole.width, whole.height) = (wide * 1.05, high * 1.05);
-    whole.view_height = high * 1.05;
-    doc.add_entity_to_layout(EntityType::Viewport(Box::new(whole)), name)
-        .map_err(|err| failed(&err))?;
-    let mut port = Viewport::new();
-    port.id = 2;
-    port.status = ViewportStatusFlags {
-        locked: true,
-        ..ViewportStatusFlags::default_on()
-    };
-    port.center = middle;
-    (port.width, port.height) = (wide, high);
-    port.view_center = look;
-    port.view_height = tall;
-    "Defpoints".clone_into(&mut port.common.layer);
-    doc.add_entity_to_layout(EntityType::Viewport(Box::new(port)), name)
-        .map_err(|err| failed(&err))?;
-    Ok(owner)
+    for layout in &mut doc.layouts {
+        if !layout.is_model {
+            name.clone_into(&mut layout.name);
+            layout.paper_width = wide;
+            layout.paper_height = high;
+            if sheet.name.starts_with('A') {
+                layout.paper_size = format!("ISO_{name}_({wide:.2}_x_{high:.2}_MM)");
+            }
+            PLOT.clone_into(&mut layout.plot_style_sheet);
+            layout.last_viewport = vp1;
+        }
+    }
+    owner
 }

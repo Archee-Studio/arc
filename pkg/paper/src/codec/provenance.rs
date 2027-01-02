@@ -304,11 +304,12 @@ fn read_with_points(bytes: &[u8]) -> Result<ProvenanceWithPoints, PaperError> {
     if is_ascii_dxf(bytes) {
         return read_dxf_provenance(bytes);
     }
-    if let Some(cadaver) = CadaverCodec::detect() {
-        let dxf = cadaver.to_ascii_dxf(bytes)?;
-        return read_dxf_provenance(&dxf);
-    }
-    let dxf = crate::codec::acadrust::ops::fallback_to_ascii_dxf(bytes)?;
+    let cadaver = CadaverCodec::detect().ok_or_else(|| {
+        PaperError::Write(
+            "reading DWG or binary DXF provenance requires cadaver (build with `--features cadaver` or install cadaver)".to_owned(),
+        )
+    })?;
+    let dxf = cadaver.to_ascii_dxf(bytes)?;
     read_dxf_provenance(&dxf)
 }
 

@@ -1,6 +1,11 @@
 mod bow;
 mod dedup;
 mod dims;
+mod doc;
+mod doc_init;
+mod emit;
+mod emit_ent;
+mod emit_obj;
 mod group;
 mod hatch;
 mod label;
@@ -10,13 +15,8 @@ mod sign;
 mod table;
 mod tie;
 
-use acadrust::entities::{
-    Arc, Circle, Ellipse, Leader, LeaderCreationType, Line, LwPolyline, LwVertex, Solid, Text,
-    TextHorizontalAlignment,
-};
-use acadrust::{CadDocument, DwgWriter, DxfVersion, DxfWriter, EntityType, Handle, Vector2, Vector3};
-
 use crate::codec::dxf::dedup::{ROLE_AXIS, ROLE_MADE, ROLE_THIN};
+use crate::codec::dxf::doc::{Common, Doc, EntityKind, Handle, LwVertex, TextAlign, Vec2, Vec3};
 use crate::codec::dxf::label::measured;
 use crate::codec::dxf::setup::{DOTTED, STYLE, block, page, start};
 use crate::codec::dxf::tie::{Grid, bind, react};
@@ -60,7 +60,7 @@ pub(crate) fn coded(text: &str) -> String {
 }
 
 struct Writer {
-    doc: CadDocument,
+    doc: Doc,
     grid: Grid,
     blocks: usize,
     tables: usize,
@@ -74,12 +74,12 @@ struct Writer {
 const FITS: f64 = 0.999;
 
 impl Writer {
-    fn v2(&self, p: P2) -> Vector2 {
-        Vector2::new(tidy(p.x * self.size), tidy(p.y * self.size))
+    fn v2(&self, p: P2) -> Vec2 {
+        Vec2::new(tidy(p.x * self.size), tidy(p.y * self.size))
     }
 
-    fn v3(&self, p: P2) -> Vector3 {
-        Vector3::new(tidy(p.x * self.size), tidy(p.y * self.size), 0.0)
+    fn v3(&self, p: P2) -> Vec3 {
+        Vec3::new(tidy(p.x * self.size), tidy(p.y * self.size), 0.0)
     }
 
     fn flat(&self, p: P2) -> P2 {
@@ -87,36 +87,47 @@ impl Writer {
         P2::new(p.x, p.y)
     }
 
-    fn put(&mut self, mut entity: EntityType, ink: Ink, owner: Option<Handle>) -> Made<Handle> {
-        let common = entity.common_mut();
-        self.steer
-            .layer_for(&self.look, ink)
-            .clone_into(&mut common.layer);
+    fn put_common(
+        &mut self,
+        mut common: Common,
+        kind: EntityKind,
+        ink: Ink,
+        owner: Option<Handle>,
+    ) -> Handle {
+        common.layer = self.steer.layer_for(&self.look, ink).to_owned();
         if let Some(owner) = owner {
-            common.owner_handle = owner;
+            common.owner = owner;
         }
-        self.doc.add_entity(entity).map_err(|err| err.to_string())
+        self.doc.add_entity(common, kind)
     }
 
-    fn path(&mut self, path: &Path2, ink: Ink, owner: Option<Handle>) -> Made<Handle> {
-        let mut entity = match path {
-            Path2::Line(a, b) => EntityType::Line(Line::from_points(self.v3(*a), self.v3(*b))),
-            Path2::Arc { center, radius, .. } if path.closed() => EntityType::Circle(
-                Circle::from_center_radius(self.v3(*center), tidy(*radius * self.size)),
-            ),
+    fn put(&mut self, kind: EntityKind, ink: Ink, owner: Option<Handle>) -> Handle {
+        self.put_common(Common::default(), kind, ink, owner)
+    }
+
+    fn path(&mut self, path: &Path2, ink: Ink, owner: Option<Handle>) -> Handle {
+        let kind = match path {
+            Path2::Line(a, b) => EntityKind::Line {
+                start: self.v3(*a),
+                end: self.v3(*b),
+            },
+            Path2::Arc { center, radius, .. } if path.closed() => EntityKind::Circle {
+                center: self.v3(*center),
+                radius: tidy(*radius * self.size),
+            },
             Path2::Arc {
                 center,
                 radius,
                 from,
                 sweep,
             } => {
-                let (start, end) = ordered(*from, *sweep);
-                EntityType::Arc(Arc::from_center_radius_angles(
-                    self.v3(*center),
-                    tidy(*radius * self.size),
-                    start,
-                    end,
-                ))
+                let (start_rad, end_rad) = ordered(*from, *sweep);
+                EntityKind::Arc {
+                    center: self.v3(*center),
+                    radius: tidy(*radius * self.size),
+                    start_rad,
+                    end_rad,
+                }
             }
             Path2::Ellipse {
                 center,
@@ -125,126 +136,130 @@ impl Writer {
                 from,
                 sweep,
             } => {
-                let (start, end) = if path.closed() {
+                let (start_param, end_param) = if path.closed() {
                     (0.0, std::f64::consts::TAU)
                 } else {
                     ordered(*from, *sweep)
                 };
-                EntityType::Ellipse(Ellipse {
+                EntityKind::Ellipse {
                     center: self.v3(*center),
-                    major_axis: self.v3(*major),
-                    minor_axis_ratio: *ratio,
-                    start_parameter: start,
-                    end_parameter: end,
-                    ..Ellipse::default()
-                })
+                    major: self.v3(*major),
+                    ratio: *ratio,
+                    start_param,
+                    end_param,
+                }
             }
             Path2::Bend(points) => {
                 let closed = path.closed();
                 let kept = points.len() - usize::from(closed);
-                EntityType::LwPolyline(LwPolyline {
+                EntityKind::LwPolyline {
                     vertices: points
                         .iter()
                         .take(kept)
                         .map(|(p, bulge)| LwVertex {
+                            p: self.v2(*p),
                             bulge: *bulge,
-                            ..LwVertex::new(self.v2(*p))
                         })
                         .collect(),
-                    is_closed: closed,
-                    ..LwPolyline::new()
-                })
+                    closed,
+                    constant_width: 0.0,
+                }
             }
-            Path2::Poly(points) => EntityType::LwPolyline(LwPolyline {
-                vertices: points.iter().map(|p| LwVertex::new(self.v2(*p))).collect(),
-                ..LwPolyline::new()
-            }),
+            Path2::Poly(points) => EntityKind::LwPolyline {
+                vertices: points
+                    .iter()
+                    .map(|p| LwVertex {
+                        p: self.v2(*p),
+                        bulge: 0.0,
+                    })
+                    .collect(),
+                closed: false,
+                constant_width: 0.0,
+            },
         };
+        let mut common = Common::default();
         if ink == Ink::Center
             && matches!(path, Path2::Line(..))
             && let Some(scale) = short_mark(path.length(), &self.look.pen(ink).dash)
         {
-            entity.common_mut().linetype_scale = scale * FITS;
+            common.linetype_scale = scale * FITS;
         }
-        self.put(entity, ink, owner)
+        self.put_common(common, kind, ink, owner)
     }
 
-    fn words(&mut self, words: &Words, owner: Option<Handle>) -> Made<()> {
+    fn words(&mut self, words: &Words, owner: Option<Handle>) {
         for one in words.split() {
-            self.word(&one, owner)?;
+            self.word(&one, owner);
         }
-        Ok(())
     }
 
-    fn word(&mut self, words: &Words, owner: Option<Handle>) -> Made<()> {
-        let mut text = Text::with_value(coded(&words.text), self.v3(words.at))
-            .with_height(words.height * self.size)
-            .with_rotation(words.turn);
-        STYLE.clone_into(&mut text.style);
-        text.oblique_angle = self.look.lean;
-        text.horizontal_alignment = match words.anchor {
-            Anchor::Left => TextHorizontalAlignment::Left,
-            Anchor::Middle => TextHorizontalAlignment::Center,
-            Anchor::Right => TextHorizontalAlignment::Right,
+    fn word(&mut self, words: &Words, owner: Option<Handle>) {
+        let halign = match words.anchor {
+            Anchor::Left => TextAlign::Left,
+            Anchor::Middle => TextAlign::Center,
+            Anchor::Right => TextAlign::Right,
         };
-        if words.anchor != Anchor::Left {
-            text.alignment_point = Some(self.v3(words.at));
-        }
-        self.put(EntityType::Text(text), words.ink, owner)
-            .map(|_| ())
+        let insert = self.v3(words.at);
+        let align = (words.anchor != Anchor::Left).then_some(insert);
+        let kind = EntityKind::Text {
+            value: coded(&words.text),
+            insert,
+            align,
+            halign,
+            height: words.height * self.size,
+            rotation_rad: words.turn,
+            oblique_rad: self.look.lean,
+            style: STYLE.to_owned(),
+        };
+        let _h = self.put(kind, words.ink, owner);
     }
 
-    fn arrow(&mut self, tip: P2, from: P2, size: f64, owner: Option<Handle>) -> Made<()> {
+    fn arrow(&mut self, tip: P2, from: P2, size: f64, owner: Option<Handle>) {
         let way = tip.way(from);
         let base = tip.along(way, size);
         let side = way.left();
-        let solid = Solid::triangle(
-            self.v3(tip),
-            self.v3(base.along(side, size / 6.0)),
-            self.v3(base.along(side, -size / 6.0)),
-        );
-        self.put(EntityType::Solid(solid), Ink::Dim, owner)
-            .map(|_| ())
+        let kind = EntityKind::Solid {
+            a: self.v3(tip),
+            b: self.v3(base.along(side, size / 6.0)),
+            c: self.v3(base.along(side, -size / 6.0)),
+        };
+        let _h = self.put(kind, Ink::Dim, owner);
     }
 
-    fn fill(&mut self, points: &[P2], owner: Option<Handle>) -> Made<()> {
+    fn fill(&mut self, points: &[P2], owner: Option<Handle>) {
         let Some((first, rest)) = points.split_first() else {
-            return Ok(());
+            return;
         };
         let a = self.v3(*first);
         for pair in rest.windows(2) {
             let [b, c] = *pair else { continue };
-            let solid = Solid::triangle(a, self.v3(b), self.v3(c));
-            self.put(EntityType::Solid(solid), Ink::Dim, owner)?;
+            let kind = EntityKind::Solid {
+                a,
+                b: self.v3(b),
+                c: self.v3(c),
+            };
+            let _h = self.put(kind, Ink::Dim, owner);
         }
-        Ok(())
     }
 
-    fn lead(
-        &mut self,
-        lead: &Lead,
-        owner: Option<Handle>,
-        to: Option<(Handle, LeaderCreationType)>,
-    ) -> Made<()> {
-        let points = lead.points.iter().map(|p| self.v3(*p)).collect();
-        let mut leader = Leader::from_vertices(points);
-        leader.creation_type = LeaderCreationType::NoAnnotation;
-        leader.text_height = TEXT * self.size;
-        leader.arrow_enabled = lead.arrow > 0.0;
-        (if lead.dot { DOTTED } else { STYLE }).clone_into(&mut leader.dimension_style);
-        if let Some((handle, kind)) = to {
-            leader.creation_type = kind;
-            leader.annotation_handle = handle;
-        }
-        let made = self.put(EntityType::Leader(leader), Ink::Dim, owner)?;
+    fn lead(&mut self, lead: &Lead, owner: Option<Handle>, to: Option<(Handle, i16)>) {
+        let (annotation, creation_type) = to.unwrap_or((Handle::NULL, 3));
+        let kind = EntityKind::Leader {
+            vertices: lead.points.iter().map(|p| self.v3(*p)).collect(),
+            dimstyle: (if lead.dot { DOTTED } else { STYLE }).to_owned(),
+            text_height: TEXT * self.size,
+            arrow_enabled: lead.arrow > 0.0,
+            creation_type,
+            annotation,
+        };
+        let made = self.put(kind, Ink::Dim, owner);
         if let Some((handle, _)) = to {
             react(&mut self.doc, handle, made);
         }
-        Ok(())
     }
 
-    fn stroke(&mut self, stroke: &Stroke, owner: Option<Handle>, role: u8) -> Made<()> {
-        let handle = self.path(&stroke.path, stroke.ink, owner)?;
+    fn stroke(&mut self, stroke: &Stroke, owner: Option<Handle>, role: u8) {
+        let handle = self.path(&stroke.path, stroke.ink, owner);
         if owner.is_none() {
             let path = stroke.path.moved(self.size, 0.0, P2::default());
             if role & (ROLE_MADE | ROLE_THIN) != 0 {
@@ -264,7 +279,6 @@ impl Writer {
                 self.grid.thin(handle, path);
             }
         }
-        Ok(())
     }
 
     fn item(&mut self, item: &Item, owner: Option<Handle>) -> Made<()> {
@@ -281,9 +295,10 @@ impl Writer {
             Item::Arrow { tip, from } => self.arrow(*tip, *from, ARROW, owner),
             Item::Lead(lead) => self.lead(lead, owner, None),
             Item::Fill(points) => self.fill(points, owner),
-            Item::Shade { .. } => Ok(()),
-            Item::Sign(sign) => self.sign(sign, owner),
+            Item::Shade { .. } => {}
+            Item::Sign(sign) => self.sign(sign, owner)?,
         }
+        Ok(())
     }
 }
 
@@ -306,7 +321,7 @@ fn reach(sheet: &Sheet) -> Option<Box2> {
     })
 }
 
-fn build(sheet: &Sheet) -> Made<CadDocument> {
+fn build(sheet: &Sheet) -> Made<Doc> {
     if !sheet.scale.is_finite() || sheet.scale <= 0.0 {
         return Err("the drawing scale must be finite and positive".to_owned());
     }
@@ -333,7 +348,7 @@ fn build(sheet: &Sheet) -> Made<CadDocument> {
     for (item, (skip, role)) in sheet.items.iter().zip(&steps) {
         if !last(item) && !skip {
             match item {
-                Item::Stroke(stroke) => writer.stroke(stroke, None, *role)?,
+                Item::Stroke(stroke) => writer.stroke(stroke, None, *role),
                 _ => writer.item(item, None)?,
             }
         }
@@ -342,7 +357,7 @@ fn build(sheet: &Sheet) -> Made<CadDocument> {
         writer.item(item, None)?;
     }
     group::groups(&mut writer.doc, &sheet.parts, &writer.held);
-    let owner = page(&mut writer.doc, sheet, reach(sheet))?;
+    let owner = page(&mut writer.doc, sheet, reach(sheet));
     writer.size = 1.0;
     for item in &sheet.frame {
         writer.item(item, Some(owner))?;
@@ -353,9 +368,7 @@ fn build(sheet: &Sheet) -> Made<CadDocument> {
 
 pub(crate) fn dxf(sheet: &Sheet) -> Result<Vec<u8>, String> {
     let doc = build(sheet)?;
-    let body = DxfWriter::new(&doc)
-        .write_to_vec()
-        .map_err(|err| err.to_string())?;
+    let body = emit::emit_dxf(&doc);
     let Some(source) = &sheet.source else {
         return Ok(body);
     };
@@ -370,10 +383,4 @@ pub(crate) fn dxf(sheet: &Sheet) -> Result<Vec<u8>, String> {
     }
     out.extend(body);
     Ok(out)
-}
-
-pub(crate) fn dwg(sheet: &Sheet, version: DxfVersion) -> Result<Vec<u8>, String> {
-    let mut doc = build(sheet)?;
-    doc.version = version;
-    DwgWriter::write_to_vec(&doc).map_err(|err| err.to_string())
 }

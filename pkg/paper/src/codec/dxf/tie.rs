@@ -1,11 +1,6 @@
 use std::cell::RefCell;
 
-use acadrust::objects::{
-    AssocDimensionAssociation, AssocDimensionReference, AssociativeData, AssociativeObject,
-    Dictionary, ObjectType,
-};
-use acadrust::{CadDocument, EntityType, Handle};
-
+use crate::codec::dxf::doc::{DictObj, DimAssocObj, DimAssocRef, Doc, Handle};
 pub(crate) use crate::ink::flat::{Box2, P2, Path2};
 use crate::layout::check::clash::map::BoxGrid;
 
@@ -312,26 +307,24 @@ impl Grid {
     }
 }
 
-pub(crate) fn react(doc: &mut CadDocument, handle: Handle, to: Handle) {
+pub(crate) fn react(doc: &mut Doc, handle: Handle, to: Handle) {
     if let Some(entity) = doc.get_entity_mut(handle) {
-        let list = &mut entity.common_mut().reactors;
+        let list = &mut entity.common.reactors;
         if !list.contains(&to) {
             list.push(to);
         }
     }
 }
 
-fn point(grip: &Grip) -> AssocDimensionReference {
-    AssocDimensionReference {
-        class_name: "AcDbOsnapPointRef".to_owned(),
+fn point(grip: &Grip) -> DimAssocRef {
+    DimAssocRef {
         osnap_type: grip.snap,
-        xrefs: vec![grip.handle],
+        xref: grip.handle,
         osnap_distance: grip.along,
-        ..AssocDimensionReference::default()
     }
 }
 
-pub(crate) fn bind(doc: &mut CadDocument, grid: &Grid, dimension: Handle, ends: (P2, P2)) {
+pub(crate) fn bind(doc: &mut Doc, grid: &Grid, dimension: Handle, ends: (P2, P2)) {
     let tie = |p: P2, to: P2| {
         grid.grip(p).or_else(|| {
             grid.hit(p, to).map(|handle| Grip {
@@ -342,15 +335,13 @@ pub(crate) fn bind(doc: &mut CadDocument, grid: &Grid, dimension: Handle, ends: 
         })
     };
     let grips = (tie(ends.0, ends.1), tie(ends.1, ends.0));
-    let mut link = AssocDimensionAssociation {
-        dimension,
-        ..AssocDimensionAssociation::default()
-    };
+    let mut associativity = 0_i32;
+    let mut refs: [Vec<DimAssocRef>; 2] = [Vec::new(), Vec::new()];
     let mut held = Vec::new();
-    let [first, second, ..] = &mut link.references;
+    let [first, second] = &mut refs;
     for (bit, grip, slot) in [(1, &grips.0, first), (2, &grips.1, second)] {
         if let Some(grip) = grip {
-            link.associativity |= bit;
+            associativity |= bit;
             slot.push(point(grip));
             held.push(grip.handle);
         }
@@ -358,23 +349,28 @@ pub(crate) fn bind(doc: &mut CadDocument, grid: &Grid, dimension: Handle, ends: 
     if held.is_empty() {
         return;
     }
-    let (list, object) = (doc.allocate_handle(), doc.allocate_handle());
-    let mut names = Dictionary::new();
-    names.handle = list;
-    names.owner = dimension;
-    names.hard_owner = true;
-    names.add_entry("ACAD_DIMASSOC", object);
-    let mut made = AssociativeObject::new("DIMASSOC", "AcDbDimAssoc");
-    made.handle = object;
-    made.owner = list;
-    made.reactors = vec![list];
-    made.data = AssociativeData::DimensionAssociation(link);
-    doc.objects.insert(list, ObjectType::Dictionary(names));
-    doc.objects.insert(object, ObjectType::Associative(made));
-    if let Some(EntityType::Dimension(dim)) = doc.get_entity_mut(dimension) {
-        let common = &mut dim.base_mut().common;
-        common.xdictionary_handle = Some(list);
-        common.reactors.push(object);
+    let list = doc.allocate_handle();
+    let object = doc.allocate_handle();
+    let mut names = DictObj {
+        handle: list,
+        owner: dimension,
+        hard_owner: true,
+        reactor: None,
+        entries: Vec::new(),
+    };
+    names.add_entry("ACAD_DIMASSOC".to_owned(), object);
+    doc.dicts.insert(list, names);
+    doc.dim_assocs.push(DimAssocObj {
+        handle: object,
+        owner: list,
+        reactor: list,
+        dimension,
+        associativity,
+        refs,
+    });
+    if let Some(entity) = doc.get_entity_mut(dimension) {
+        entity.common.xdictionary = Some(list);
+        entity.common.reactors.push(object);
     }
     for handle in held {
         react(doc, handle, object);

@@ -59,7 +59,7 @@ const PAGE_PAPER: &str = concat!(
     "OUTPUT & SWITCHABLE DRAWING BACKEND (`ARC_DRAWING_BACKEND`):\n",
     "  arc build <FILE> --emit svg,dxf,dwg,pdf,png [--drawing-backend builtin|cadaver|auto]\n",
     "  arc build <FILE> --into out.dwg [--drawing-backend builtin|cadaver|auto]\n",
-    "  `builtin` uses the in-process Rust DXF/DWG backend; `cadaver` uses the linked engine when built with its feature, otherwise the CLI.\n",
+    "  `builtin` writes ASCII DXF in Rust and delegates DWG/binary DXF to cadaver; `cadaver` uses the linked engine when built with its feature, otherwise the CLI.\n",
     "  Select backend per command with `--drawing-backend` or globally via `ARC_DRAWING_BACKEND`.\n",
 );
 

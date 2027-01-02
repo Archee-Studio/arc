@@ -1,10 +1,6 @@
 use std::collections::BTreeMap;
 
-use acadrust::objects::{Group, ObjectType};
-use acadrust::tables::AppId;
-use acadrust::xdata::{ExtendedDataRecord, XDataValue};
-use acadrust::{CadDocument, Handle};
-
+use crate::codec::dxf::doc::{Doc, GroupObj, Handle};
 use crate::codec::dxf::tie::react;
 use crate::codec::provenance::OWNER_APP_ID;
 pub(crate) use crate::ink::flat::{Box2, P2, Path2};
@@ -35,7 +31,7 @@ pub(crate) struct Held {
 
 const SAME: f64 = 1e-6;
 
-pub(crate) fn groups(doc: &mut CadDocument, parts: &[Drawing], held: &Held) {
+pub(crate) fn groups(doc: &mut Doc, parts: &[Drawing], held: &Held) {
     let mut found: Vec<Vec<Handle>> = vec![Vec::new(); parts.len()];
     let mut rooms: Vec<(usize, Box2, &Path2)> = Vec::new();
     let mut whole: BTreeMap<[u64; 2], usize> = BTreeMap::new();
@@ -73,24 +69,24 @@ pub(crate) fn groups(doc: &mut CadDocument, parts: &[Drawing], held: &Held) {
             slot.push(*handle);
         }
     }
-    let shelf = doc.header.acad_group_dict_handle;
-    let mut owner_app_ready = doc.app_ids.get(OWNER_APP_ID).is_some();
+    let shelf = doc.handles.group_dict;
+    let mut owner_app_ready = doc.has_app_id(OWNER_APP_ID);
     let mut views: BTreeMap<&str, usize> = BTreeMap::new();
     for (part, entities) in parts.iter().zip(found) {
         if !entities.is_empty() && !owner_app_ready {
-            let mut app = AppId::new(OWNER_APP_ID);
-            app.handle = doc.allocate_handle();
-            owner_app_ready = doc.app_ids.add(app).is_ok();
+            let h = doc.allocate_handle();
+            doc.app_ids.push((h, OWNER_APP_ID.to_owned()));
+            owner_app_ready = true;
         }
         for handle in &entities {
             if let Some(entity) = doc.get_entity_mut(*handle) {
                 if let Some(layer) = &part.layer {
-                    layer.clone_into(&mut entity.common_mut().layer);
+                    layer.clone_into(&mut entity.common.layer);
                 }
                 if owner_app_ready {
-                    let mut record = ExtendedDataRecord::new(OWNER_APP_ID);
-                    record.add_value(XDataValue::String(part.part.clone()));
-                    entity.common_mut().extended_data.upsert_record(record);
+                    entity
+                        .common
+                        .upsert_xdata_string(OWNER_APP_ID, part.part.clone());
                 }
             }
         }
@@ -104,15 +100,14 @@ pub(crate) fn groups(doc: &mut CadDocument, parts: &[Drawing], held: &Held) {
         for entity in &entities {
             react(doc, *entity, handle);
         }
-        let group = Group {
+        doc.groups.push(GroupObj {
             handle,
             owner: shelf,
+            description: part.part.clone(),
             entities,
-            ..Group::with_description(name.as_str(), part.part.as_str())
-        };
-        doc.objects.insert(handle, ObjectType::Group(group));
-        if let Some(ObjectType::Dictionary(names)) = doc.objects.get_mut(&shelf) {
-            names.add_entry(name, handle);
+        });
+        if let Some(dict) = doc.dicts.get_mut(&shelf) {
+            dict.add_entry(name, handle);
         }
     }
 }

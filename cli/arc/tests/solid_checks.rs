@@ -62,11 +62,19 @@ fn files(fs: &MemFs, folder: &str) -> Vec<Vec<u8>> {
     found
 }
 
+fn needs_cadaver(name: &str) -> bool {
+    name.starts_with("dwg") || name == "dxf-binary" || name == "dxf-r12"
+}
+
 #[test]
 fn two_designs_give_two_files_in_every_format() {
     let mut fs = shop();
+    let has_cadaver = arc_paper::CadaverCodec::detect().is_some();
     let sheet = |wide: u32| BRACKET.replace("120 mm", &format!("{wide} mm"));
     for name in written().iter().flat_map(|row| arc_sys::format::names(&[*row])) {
+        if !has_cadaver && needs_cadaver(&name) {
+            continue;
+        }
         for (folder, wide) in [("a", 120), ("b", 150), ("c", 120)] {
             assert!(fs.write_atomic("bracket.arcl", sheet(wide).as_bytes()).is_ok());
             let out = format!("{folder}/{name}");
@@ -84,7 +92,11 @@ fn two_designs_give_two_files_in_every_format() {
 #[test]
 fn one_file_holds_the_same_bytes_as_a_folder() {
     let mut fs = shop();
+    let has_cadaver = arc_paper::CadaverCodec::detect().is_some();
     for row in written() {
+        if !has_cadaver && needs_cadaver(row.name) {
+            continue;
+        }
         let ending = row.endings.first().copied().unwrap_or(row.name);
         let into = format!("one.{ending}");
         let engine = ["--drawing-backend", "builtin"];
