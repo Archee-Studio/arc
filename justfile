@@ -1,4 +1,4 @@
-check: clippy test docs audit arcl
+check: clippy test docs mass arcl
 
 clippy:
     cargo clippy --workspace --all-targets -- -D warnings
@@ -6,8 +6,8 @@ clippy:
 test:
     cargo test --workspace
 
-audit:
-    cargo run -p arc-dev -- audit-size
+mass:
+    cmass diff HEAD
 
 docs:
     cargo run -p arc-dev -- check-docs

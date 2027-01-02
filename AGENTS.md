@@ -13,7 +13,7 @@ Arc turns `.arcl` files into drawings, solids and checks for mechanical work. [F
 - `unsafe_code = "forbid"` workspace-wide; clippy denies `unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`, `indexing_slicing`, `as_conversions`, and wildcard imports.
 - No comments in code, except `///` in `.arcl`, which `arc show --docs` prints.
 - Versions have three numbers. The one in `VERSION` is the only one.
-- A source file stays under 20,000 bytes. `arc-dev audit-size` checks it.
+- Source file size stays under the `cmass` ratchet (`just mass`, backed by `code-mass`).
 - Before you add a crate, module, helper, type, page or word, prove that an existing one cannot hold it.
 - Real industrial hardware only in docs, tests and examples: a flange, a bearing housing, a turbopump. No toys.
 - Unrun checks report `not run`, never `pass`.

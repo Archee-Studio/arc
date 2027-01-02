@@ -46,4 +46,4 @@ Each agent tool is the command of the same name: the same inputs, by the names o
 
 ## In this repository
 
-`arc-dev` keeps the source in order: `audit-size`, `check-docs`, `check-examples`, and `arc-dev gen-sig`, which writes the `.sig` lists. `just check` runs everything.
+`arc-dev` keeps the source in order: `check-docs`, `check-examples`, and `arc-dev gen-sig`, which writes the `.sig` lists. `just mass` runs `cmass diff HEAD`. `just check` runs everything.

@@ -1,11 +1,7 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use arc_dev::audit::{
-    filter_staged_candidates, is_generated_content, is_ignored_path, lf_byte_len, normalize_rel,
-};
 use arc_dev::sig::scan_module_sigs;
 
 static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -319,43 +315,13 @@ fn check_examples_counts_and_exit_codes() -> TestResult {
 }
 
 #[test]
-fn audit_size_real_repo_and_budget_failure() -> TestResult {
-    let root = repo_root();
-    let root_str = root.display().to_string();
-    let ok = run_bin(&["audit-size", "--root", &root_str])?;
-    require(ok.status.code() == Some(0), "audit-size real repo exit 0")?;
-    let stdout = String::from_utf8_lossy(&ok.stdout);
-    require(stdout.contains("audit-size:"), "missing summary")?;
-    require(stdout.contains("tok"), "missing token column")?;
-
-    let tmp = TempDir::new("audit_fail")?;
-    let _ = tmp.write("docs/sample.md", &"x".repeat(400))?;
-    let tmp_root = tmp.path.display().to_string();
-    let fail = run_bin(&["audit-size", "--root", &tmp_root, "--max-tokens", "50"])?;
-    require(fail.status.code() == Some(1), "budget overflow exit 1")?;
-    let stderr = String::from_utf8_lossy(&fail.stderr);
-    require(stderr.contains("OVER docs/sample.md"), "missing OVER line")
-}
-
-#[test]
 fn invalid_cli_args_exit_two() -> TestResult {
     let out1 = run_bin(&["gen-sig", "nope"])?;
     require(out1.status.code() == Some(2), "gen-sig nope exit 2")?;
-    let out2 = run_bin(&["audit-size", "--max-tokens", "abc"])?;
-    require(out2.status.code() == Some(2), "audit-size abc exit 2")?;
+    let out2 = run_bin(&["check-docs", "--bogus"])?;
+    require(out2.status.code() == Some(2), "check-docs bogus exit 2")?;
     let out3 = run_bin(&["unknown"])?;
     require(out3.status.code() == Some(2), "unknown exit 2")
-}
-
-#[test]
-fn audit_size_uses_ceil_tokens_matching_maxtok() -> TestResult {
-    let tmp = TempDir::new("audit_ceil")?;
-    let _ = tmp.write("docs/edge.md", &"x".repeat(201))?;
-    let tmp_root = tmp.path.display().to_string();
-    let fail = run_bin(&["audit-size", "--root", &tmp_root, "--max-tokens", "50"])?;
-    require(fail.status.code() == Some(1), "201 bytes must exceed 50-token budget")?;
-    let stderr = String::from_utf8_lossy(&fail.stderr);
-    require(stderr.contains("51 tokens"), "expected ceil 51 tokens")
 }
 
 #[test]
@@ -414,39 +380,6 @@ fn collect_files_skips_symlink_cycles() -> TestResult {
     let mut found = Vec::new();
     arc_dev::collect_files(&tmp.path.join("docs"), &|p| p.extension().and_then(|e| e.to_str()) == Some("md"), &mut found)?;
     require(found == vec![real], "expected only real.md without following symlink cycle")
-}
-
-#[test]
-fn audit_staged_filters_generated_ignored_and_checks_git_blobs() -> TestResult {
-    require(normalize_rel("./a\\b.rs") == "a/b.rs", "normalize_rel")?;
-    require(is_ignored_path("LICENSE") && is_ignored_path("NOTICE") && is_ignored_path("Cargo.lock"), "ignored names")?;
-    require(is_ignored_path("./generated/out.rs") && is_ignored_path("foo.generated.rs"), "ignored gen")?;
-    require(!is_ignored_path("cli/dev/src/audit.rs"), "source not ignored")?;
-    require(is_generated_content(b"# @generated\n") && is_generated_content(b"a\0b"), "generated markers")?;
-    require(!is_generated_content(b"fn main() {}\n"), "normal source")?;
-    require(lf_byte_len(b"a\r\nb\r\n") == 4, "lf normalization")?;
-    let staged = BTreeSet::from(["src/a.rs".to_owned()]);
-    let picked = filter_staged_candidates(
-        &["./src/a.rs".to_owned(), "src\\a.rs".to_owned(), "unstaged.rs".to_owned()],
-        &staged,
-    );
-    require(picked == vec!["src/a.rs".to_owned()], "filter staged")?;
-
-    let tmp = TempDir::new("staged_git")?;
-    let init = Command::new("git").current_dir(&tmp.path).arg("init").output()?;
-    require(init.status.success(), "git init")?;
-    let _ = tmp.write("big.rs", &format!("{}\n", "x".repeat(220)))?;
-    let _ = tmp.write("gen.rs", &format!("// @generated\n{}\n", "x".repeat(220)))?;
-    let _ = tmp.write("LICENSE", &"x".repeat(220))?;
-    let add = Command::new("git").current_dir(&tmp.path).args(["add", "."]).output()?;
-    require(add.status.success(), "git add")?;
-    let root_str = tmp.path.display().to_string();
-    let blocked = run_bin(&["audit-size", "--root", &root_str, "--max-tokens", "50", "--staged"])?;
-    require(blocked.status.code() == Some(1), "staged big.rs must block")?;
-    let stderr = String::from_utf8_lossy(&blocked.stderr);
-    require(stderr.contains("big.rs") && !stderr.contains("gen.rs") && !stderr.contains("LICENSE"), "only big.rs flagged")?;
-    let ok = run_bin(&["audit-size", "--root", &root_str, "--max-tokens", "50", "--staged", "gen.rs", "LICENSE"])?;
-    require(ok.status.code() == Some(0), "ignored staged files pass")
 }
 
 #[test]

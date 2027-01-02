@@ -1,4 +1,3 @@
-pub mod audit;
 pub mod docs;
 pub mod examples;
 mod scanner;
