@@ -8,9 +8,8 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 - `arc check` works out one part of a file: the one named like the file, or else the last. It says `rules not run` when that part needs inputs. The rules of every other part are checked where it is used.
 - A `test` fails when a part in it breaks a rule, so a test cannot expect a rule to break. Give the part a switch, such as `enforce: false`, and test the value.
 - `arc test --fea` knows one steady case per part: no bolts pressed together, no contact between parts, no fatigue. A `require` cannot read its answer yet.
-- A size with a fit counts as its nominal size in a rule. It has no `.min` and `.max`.
-- `arc diff` compares parts lists and tolerances. It does not see a changed size inside a shape.
-- Proofs cover plain arithmetic, `sqrt`, `min` and `max`. A test that calls a function is `unsupported`. The Lean export writes the statement and leaves the proof open.
+- A paired fit such as `40 mm @ H7/k6` counts as its nominal size in a rule because it names both a hole and a shaft. Give the hole and the shaft their own fits to use `.min`, `.max`, or full-band comparisons.
+- Proofs cover plain arithmetic, `sqrt`, `min`, `max`, and constant `.min`/`.max`/`.nominal` limits on toleranced or fitted sizes. A test that calls a function is `unsupported`. The Lean export writes the statement and leaves the proof open.
 
 ## Solids
 

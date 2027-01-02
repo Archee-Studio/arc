@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_part, extract_solid_scene};
+use arc_compiler::eval::{EvalConfig, EvaluatedPart, Value, eval_program, extract_solid_scene, limits_um};
 use arc_kernel::geom::{TopoId, Vec3};
 use arc_cad::mcad::BomLine;
 use arc_cad::mcad::pmi_diff::{DiffSeverity, PmiChange, diff_bom_entries, diff_tolerance_maps};
@@ -15,7 +15,7 @@ use crate::cmd::diff_geom::{
 };
 use crate::diff_ast::{collect_ast_part, first_per_ref};
 use crate::error::{DriveError, EXIT_OK};
-use crate::files::read_utf8;
+use crate::files::{read_source_with_embedded, read_utf8};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
 pub const EXIT_BREAKING: i32 = 3;
@@ -74,8 +74,8 @@ pub fn cmd_diff(
 ) -> Result<CliOutput, DriveError> {
     let before_src = read_utf8(fs, before)?;
     let after_src = read_utf8(fs, after)?;
-    let before_snap = extract_snapshot(before, &before_src)?;
-    let after_snap = extract_snapshot(after, &after_src)?;
+    let before_snap = extract_snapshot(fs, before, &before_src)?;
+    let after_snap = extract_snapshot(fs, after, &after_src)?;
 
     let bom_report = diff_bom_entries(&before_snap.bom, &after_snap.bom);
     let tol_report = diff_tolerance_maps(&before_snap.tolerances, &after_snap.tolerances);
@@ -176,7 +176,7 @@ fn format_change_json(ch: &PmiChange) -> String {
     )
 }
 
-fn extract_snapshot(path: &str, source: &str) -> Result<ModelSnapshot, DriveError> {
+fn extract_snapshot(fs: &dyn Fs, path: &str, source: &str) -> Result<ModelSnapshot, DriveError> {
     let parsed = parse(source);
     if let Some(first) = parsed.errors.first() {
         let (line, col) = first.span.line_col(source);
@@ -186,6 +186,7 @@ fn extract_snapshot(path: &str, source: &str) -> Result<ModelSnapshot, DriveErro
         )));
     }
     let file = &parsed.file;
+    let read = |p: &str| read_source_with_embedded(fs, p);
     let cfg = EvalConfig {
         fail_on_invariant: false,
         ..EvalConfig::default()
@@ -202,7 +203,7 @@ fn extract_snapshot(path: &str, source: &str) -> Result<ModelSnapshot, DriveErro
     let mut evaluated: BTreeMap<String, EvaluatedPart> = BTreeMap::new();
     let mut child_names: BTreeSet<String> = BTreeSet::new();
     for decl in &part_decls {
-        if let Ok(part) = eval_part(file, &decl.name, &[], &cfg) {
+        if let Ok(part) = eval_program(path, &decl.name, &[], &read, &cfg) {
             mark_children(&part, &mut child_names);
             let _ = evaluated.insert(decl.name.clone(), part);
         }
@@ -307,12 +308,24 @@ pub(crate) fn sizes(part: &EvaluatedPart, out: &mut BTreeMap<String, (f64, f64)>
     }
 }
 
+pub(crate) fn fit_limits_m(base_m: f64, hole: &str, shaft: &str) -> Option<(f64, f64)> {
+    if !shaft.is_empty() || !base_m.is_finite() {
+        return None;
+    }
+    let (hi_um, lo_um) = limits_um(base_m * 1e3, hole)?;
+    let (lo, hi) = (base_m + lo_um * 1e-6, base_m + hi_um * 1e-6);
+    (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+}
+
 fn value_to_interval(val: &Value) -> Option<(f64, f64)> {
     match val {
         Value::Interval(iv) if iv.lo().is_finite() && iv.hi().is_finite() => {
             Some((iv.lo(), iv.hi()))
         }
         Value::Range { lo, hi, .. } if lo.is_finite() && hi.is_finite() => Some((*lo, *hi)),
+        Value::Fitted { size, hole, shaft } if size.dims == Dims::LENGTH && size.base.is_finite() => {
+            Some(fit_limits_m(size.base, hole, shaft).unwrap_or((size.base, size.base)))
+        }
         Value::Qty(q) | Value::Fitted { size: q, .. } if q.base.is_finite() => Some((q.base, q.base)),
         Value::Int(n) => i64_to_f64(*n).map(|v| (v, v)),
         Value::Rational { num, den } if *den != 0 => {

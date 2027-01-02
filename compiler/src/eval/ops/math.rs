@@ -233,6 +233,12 @@ fn eval_rounding(name: &str, args: &[Value]) -> Result<Value, EvalError> {
 }
 
 pub(crate) fn eval_builtin_call(name: &str, args: &[Value]) -> Result<Option<Value>, EvalError> {
+    let owned_args: Option<Vec<Value>> = if args.iter().any(|v| matches!(v, Value::Fitted { .. })) {
+        Some(args.iter().cloned().map(Value::bare).collect())
+    } else {
+        None
+    };
+    let args = owned_args.as_deref().unwrap_or(args);
     match name {
         "sin" | "cos" | "tan" => eval_trig(name, args).map(Some),
         "asin" | "acos" | "atan" => eval_inv_trig(name, args).map(Some),
