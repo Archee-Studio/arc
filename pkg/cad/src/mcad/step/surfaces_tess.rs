@@ -138,23 +138,13 @@ fn orient_freeform_indices(
     points: &[V3],
 ) -> Vec<[usize; 3]> {
     let sign = if outward { 1.0 } else { -1.0 };
-    let score: f64 = tris.iter().map(|&[i0, i1, i2]| {
+    let stride = (tris.len() / 64).max(1);
+    let score: f64 = tris.iter().step_by(stride).map(|&[i0, i1, i2]| {
         let (Some(&a), Some(&b), Some(&c)) = (ids.get(i0), ids.get(i1), ids.get(i2)) else { return 0.0 };
         let (Some(&u0), Some(&u1), Some(&u2)) = (uvs.get(i0), uvs.get(i1), uvs.get(i2)) else { return 0.0 };
         let (pa, pb, pc) = (pt_at(points, a), pt_at(points, b), pt_at(points, c));
         let (mu, mv) = ((u0.0 + u1.0 + u2.0) / 3.0, (u0.1 + u1.1 + u2.1) / 3.0);
         (pb - pa).cross(pc - pa).dot(surf.normal(mu, mv) * sign)
-    }).sum();
-    if score < 0.0 { for tri in &mut tris { tri.swap(1, 2); } }
-    tris
-}
-
-fn orient_freeform(mut tris: Vec<[usize; 3]>, surf: &FreeformSurface, outward: bool, points: &[V3]) -> Vec<[usize; 3]> {
-    let sign = if outward { 1.0 } else { -1.0 };
-    let score: f64 = tris.iter().map(|&[a, b, c]| {
-        let (pa, pb, pc) = (pt_at(points, a), pt_at(points, b), pt_at(points, c));
-        let (u, v) = surf.project_uv((pa + pb + pc) * (1.0 / 3.0));
-        (pb - pa).cross(pc - pa).dot(surf.normal(u, v) * sign)
     }).sum();
     if score < 0.0 { for tri in &mut tris { tri.swap(1, 2); } }
     tris
@@ -241,8 +231,9 @@ fn map_tris(tris: Vec<[usize; 3]>, ids: &[usize]) -> Vec<[usize; 3]> {
 
 fn band_with_holes(
     rings: &[Vec<usize>], projected: &[(Vec<(f64, f64)>, f64)], pair: (usize, usize),
-    per: f64, surf: &FreeformSurface, swap_uv: bool, points: &mut Vec<V3>,
+    per: f64, surf: &FreeformSurface, flags: (bool, bool), points: &mut Vec<V3>,
 ) -> Option<Vec<[usize; 3]>> {
+    let (swap_uv, outward) = flags;
     let (w0, w1) = pair;
     let mut holes = Vec::new();
     for (idx, (pts, _)) in projected.iter().enumerate() {
@@ -287,7 +278,14 @@ fn band_with_holes(
     }
     let raw_tris: Vec<[usize; 3]> = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
     let split = subdivide_span(subdivide_span(raw_tris, 0, n_lo), n_lo, n_lo + n_hi);
-    let out = map_tris(refine_freeform_tris(split, &mut ids, &mut uvs, surf, swap_uv, false, points), &ids);
+    let refined = refine_freeform_tris(split, &mut ids, &mut uvs, surf, swap_uv, false, points);
+    let oriented = if swap_uv {
+        let suvs: Vec<(f64, f64)> = uvs.iter().map(|&(u, v)| (v, u)).collect();
+        orient_freeform_indices(refined, &ids, &suvs, surf, outward, points)
+    } else {
+        orient_freeform_indices(refined, &ids, &uvs, surf, outward, points)
+    };
+    let out = map_tris(oriented, &ids);
     (!out.is_empty()).then_some(out)
 }
 
@@ -367,11 +365,18 @@ pub(crate) fn triangulate_freeform_face(
         if let [w0, w1] = wraps.as_slice() && let (Some(r0), Some(r1), Some((p0, _)), Some((p1, _))) = (rings.get(*w0), rings.get(*w1), projected.get(*w0), projected.get(*w1)) {
             if rings.len() == 2 {
                 if let Some((tris, mut ids, mut uvs)) = zip_closed_band_ordered(r0, p0, r1, p1, per) {
-                    let out = map_tris(refine_freeform_tris(tris, &mut ids, &mut uvs, surf, swap_uv, false, points), &ids);
-                    if !out.is_empty() { return Some(orient_freeform(out, surf, outward, points)); }
+                    let refined = refine_freeform_tris(tris, &mut ids, &mut uvs, surf, swap_uv, false, points);
+                    let oriented = if swap_uv {
+                        let suvs: Vec<(f64, f64)> = uvs.iter().map(|&(u, v)| (v, u)).collect();
+                        orient_freeform_indices(refined, &ids, &suvs, surf, outward, points)
+                    } else {
+                        orient_freeform_indices(refined, &ids, &uvs, surf, outward, points)
+                    };
+                    let out = map_tris(oriented, &ids);
+                    if !out.is_empty() { return Some(out); }
                 }
-            } else if let Some(out) = band_with_holes(rings, &projected, (*w0, *w1), per, surf, swap_uv, points) {
-                return Some(orient_freeform(out, surf, outward, points));
+            } else if let Some(out) = band_with_holes(rings, &projected, (*w0, *w1), per, surf, (swap_uv, outward), points) {
+                return Some(out);
             }
         }
     }
@@ -395,6 +400,13 @@ pub(crate) fn triangulate_freeform_face(
         restore_collinear(&mut rt, ids.len(), &ring_spans);
         rt
     };
-    let out = map_tris(refine_freeform_tris(raw_tris, &mut ids, &mut uvs, surf, swap_uv, false, points), &ids);
-    (!out.is_empty()).then(|| orient_freeform(out, surf, outward, points))
+    let refined = refine_freeform_tris(raw_tris, &mut ids, &mut uvs, surf, swap_uv, false, points);
+    let oriented = if swap_uv {
+        let suvs: Vec<(f64, f64)> = uvs.iter().map(|&(u, v)| (v, u)).collect();
+        orient_freeform_indices(refined, &ids, &suvs, surf, outward, points)
+    } else {
+        orient_freeform_indices(refined, &ids, &uvs, surf, outward, points)
+    };
+    let out = map_tris(oriented, &ids);
+    (!out.is_empty()).then_some(out)
 }

@@ -192,17 +192,25 @@ impl Env<'_> {
             }
             "B_SPLINE_SURFACE_WITH_KNOTS" | "QUASI_UNIFORM_SURFACE" | "UNIFORM_SURFACE" | "BEZIER_SURFACE" | "COMPLEX_INSTANCE" => {
                 counts.other = counts.other.saturating_add(1);
-                let parsed = parse_bspline_surface(&name, &args)?;
-                let mut cps = Vec::with_capacity(parsed.cp_rows.len());
-                for row in &parsed.cp_rows {
-                    let mut pts = Vec::with_capacity(row.len());
-                    for &pid in row {
-                        pts.push(self.point(pid)?);
-                    }
-                    cps.push(pts);
+                if depth == 0 && let Some(cached) = self.freeform_cache.get(&id) {
+                    return cached.clone().map(StepSurface::Freeform);
                 }
-                let bs = BsplineSurface::from_parsed(parsed, cps)?;
-                Some(StepSurface::Freeform(FreeformSurface::Bspline(bs)))
+                let built = (|| {
+                    let parsed = parse_bspline_surface(&name, &args)?;
+                    let mut cps = Vec::with_capacity(parsed.cp_rows.len());
+                    for row in &parsed.cp_rows {
+                        let mut pts = Vec::with_capacity(row.len());
+                        for &pid in row {
+                            pts.push(self.point(pid)?);
+                        }
+                        cps.push(pts);
+                    }
+                    Some(FreeformSurface::Bspline(BsplineSurface::from_parsed(parsed, cps)?))
+                })();
+                if depth == 0 {
+                    let _ = self.freeform_cache.insert(id, built.clone());
+                }
+                built.map(StepSurface::Freeform)
             }
             "SURFACE_OF_REVOLUTION" => {
                 let f = split_top_level_csv(&args).ok()?;
@@ -353,6 +361,23 @@ impl Env<'_> {
     }
 
     pub(crate) fn sample_edge(&mut self, ec_id: u64, along: bool) -> Option<Vec<V3>> {
+        let canonical = if let Some(cached) = self.edge_cache.get(&ec_id) {
+            cached.as_ref()?.clone()
+        } else {
+            let built = self.sample_edge_uncached(ec_id);
+            let _ = self.edge_cache.insert(ec_id, built.clone());
+            built?
+        };
+        if along {
+            Some(canonical)
+        } else {
+            let mut rev = canonical;
+            rev.reverse();
+            Some(rev)
+        }
+    }
+
+    fn sample_edge_uncached(&mut self, ec_id: u64) -> Option<Vec<V3>> {
         let ent = self.entity(ec_id)?;
         if ent.name != "EDGE_CURVE" {
             return None;
@@ -364,8 +389,9 @@ impl Env<'_> {
         let same_sense = fields.get(4).and_then(|s| parse_bool(s)).unwrap_or(true);
         let p0 = self.vertex(v0_id)?;
         let p1 = self.vertex(v1_id)?;
-        let forward = along == same_sense;
-        let (start, end) = if along { (p0, p1) } else { (p1, p0) };
+        let along = true;
+        let forward = same_sense;
+        let (start, end) = (p0, p1);
         let curve = self.entity(curve_id)?;
         let cname = curve.name.clone();
         let cargs = curve.args.clone();
@@ -598,7 +624,10 @@ impl Env<'_> {
             let mut uv = eval_uv(t).unwrap_or((bounds.0, bounds.2));
             let mut e = surf.eval(uv.0, uv.1).map_or(f64::INFINITY, |p| d2(p, target));
             let mut step = (hi_b - lo_b) / f64::from(n_u);
-            for _ in 0..12 {
+            for _ in 0..8 {
+                if e <= 1e-10 {
+                    break;
+                }
                 let mut moved = false;
                 for cand in [(t - step).max(lo_b), (t + step).min(hi_b)] {
                     if let Some(cuv) = eval_uv(cand)
@@ -638,7 +667,7 @@ impl Env<'_> {
         };
         let forward = ts <= te;
         let (lo_seg, hi_seg) = if forward { (ts, te) } else { (te, ts) };
-        let tol = (0.05 * (surf.eval(bounds.0, bounds.2).zip(surf.eval(bounds.1, bounds.3)).map_or(1.0, |(a, b)| (b - a).size()))).clamp(0.05, 2.0);
+        let tol = (0.05 * surf.bbox_diag()).clamp(0.05, 2.0);
         let tol2 = tol * tol;
         let mut out = Vec::with_capacity(pts_3d.len());
         let mut cur_t = ts;

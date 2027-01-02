@@ -39,6 +39,7 @@ use crate::mcad::error::StepError;
 use crate::mcad::num::parse_finite_f64;
 use crate::mcad::step::model::{StepDocument, StepEntity};
 use crate::mcad::step::parse::{parse_entity_ref, split_top_level_csv, strip_parens};
+use crate::mcad::step::surfaces::FreeformSurface;
 use crate::mcad::step::units::StepUnits;
 
 const PT_MERGE_QUANT: f64 = 1e6;
@@ -253,6 +254,8 @@ pub(crate) struct Env<'a> {
     dirs_2d: FastMap<u64, (f64, f64)>,
     frames: FastMap<u64, Frame3>,
     coords: BTreeMap<u64, Vec<V3>>,
+    pub(crate) edge_cache: FastMap<u64, Option<Vec<V3>>>,
+    pub(crate) freeform_cache: FastMap<u64, Option<FreeformSurface>>,
 }
 
 impl<'a> Env<'a> {
@@ -266,11 +269,17 @@ impl<'a> Env<'a> {
             dirs_2d: FastMap::default(),
             frames: FastMap::default(),
             coords: BTreeMap::new(),
+            edge_cache: FastMap::default(),
+            freeform_cache: FastMap::default(),
         }
     }
 
     pub(crate) fn set_units(&mut self, units: StepUnits) {
-        self.units = units;
+        if self.units != units {
+            self.units = units;
+            self.edge_cache.clear();
+            self.freeform_cache.clear();
+        }
     }
 
     pub(crate) fn length_scale(&self) -> f64 {

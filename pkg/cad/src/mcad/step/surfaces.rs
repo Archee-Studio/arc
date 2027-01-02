@@ -152,6 +152,7 @@ pub(crate) struct BsplineSurface {
     u_closed: bool,
     v_closed: bool,
     grid: Vec<(f64, f64, V3)>,
+    bbox_diag: f64,
 }
 
 impl BsplineSurface {
@@ -167,19 +168,107 @@ impl BsplineSurface {
         let mut s = Self {
             deg_u: p.deg_u, deg_v: p.deg_v, cps, weights: p.weights,
             knots_u: p.knots_u, knots_v: p.knots_v,
-            u_min, u_max, v_min, v_max, u_closed: p.u_closed, v_closed: p.v_closed, grid: Vec::new(),
+            u_min, u_max, v_min, v_max, u_closed: p.u_closed, v_closed: p.v_closed,
+            grid: Vec::new(), bbox_diag: 1.0,
         };
         let (gu, gv) = ((nu * 2).clamp(8, 20), (nv * 2).clamp(8, 20));
         let mut grid = Vec::with_capacity((gu + 1) * (gv + 1));
+        let mut bmin = V3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY);
+        let mut bmax = V3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let mut bu_buf = [0.0_f64; 17];
+        let mut bv_buf = [0.0_f64; 17];
+        let mut l_buf = [0.0_f64; 17];
+        let mut r_buf = [0.0_f64; 17];
+        let mut bu_vec = vec![0.0_f64; s.deg_u + 1];
+        let mut bv_vec = vec![0.0_f64; s.deg_v + 1];
+        let mut lu_vec = vec![0.0_f64; s.deg_u + 1];
+        let mut ru_vec = vec![0.0_f64; s.deg_u + 1];
+        let mut lv_vec = vec![0.0_f64; s.deg_v + 1];
+        let mut rv_vec = vec![0.0_f64; s.deg_v + 1];
+        let mut v_spans = Vec::with_capacity(gv + 1);
+        let mut v_vals = Vec::with_capacity(gv + 1);
+        let mut v_bases = Vec::with_capacity(gv + 1);
+        let gvf = f64::from(u32::try_from(gv).unwrap_or(1));
+        for iv in 0..=gv {
+            let v = v_min + (v_max - v_min) * (f64::from(u32::try_from(iv).unwrap_or(0)) / gvf);
+            let vc = s.clamp_or_wrap_v(v);
+            let sv = find_span(nv, s.deg_v, vc, &s.knots_v);
+            let bv = if s.deg_v <= 16 {
+                let len = s.deg_v + 1;
+                if let (Some(nb), Some(lb), Some(rb)) = (bv_buf.get_mut(..len), l_buf.get_mut(..len), r_buf.get_mut(..len)) {
+                    lb.fill(0.0);
+                    rb.fill(0.0);
+                    basis_funs_into(sv, vc, s.deg_v, &s.knots_v, nb, lb, rb);
+                    nb.to_vec()
+                } else {
+                    Vec::new()
+                }
+            } else {
+                lv_vec.fill(0.0);
+                rv_vec.fill(0.0);
+                basis_funs_into(sv, vc, s.deg_v, &s.knots_v, &mut bv_vec, &mut lv_vec, &mut rv_vec);
+                bv_vec.clone()
+            };
+            v_spans.push(sv);
+            v_vals.push(v);
+            v_bases.push(bv);
+        }
+        let guf = f64::from(u32::try_from(gu).unwrap_or(1));
         for iu in 0..=gu {
-            let u = u_min + (u_max - u_min) * (f64::from(u32::try_from(iu).unwrap_or(0)) / f64::from(u32::try_from(gu).unwrap_or(1)));
+            let u = u_min + (u_max - u_min) * (f64::from(u32::try_from(iu).unwrap_or(0)) / guf);
+            let uc = s.clamp_or_wrap_u(u);
+            let su = find_span(nu, s.deg_u, uc, &s.knots_u);
+            let bu: &[f64] = if s.deg_u <= 16 {
+                let len = s.deg_u + 1;
+                if let (Some(nb), Some(lb), Some(rb)) = (bu_buf.get_mut(..len), l_buf.get_mut(..len), r_buf.get_mut(..len)) {
+                    lb.fill(0.0);
+                    rb.fill(0.0);
+                    basis_funs_into(su, uc, s.deg_u, &s.knots_u, nb, lb, rb);
+                }
+                bu_buf.get(..len)?
+            } else {
+                lu_vec.fill(0.0);
+                ru_vec.fill(0.0);
+                basis_funs_into(su, uc, s.deg_u, &s.knots_u, &mut bu_vec, &mut lu_vec, &mut ru_vec);
+                &bu_vec
+            };
             for iv in 0..=gv {
-                let v = v_min + (v_max - v_min) * (f64::from(u32::try_from(iv).unwrap_or(0)) / f64::from(u32::try_from(gv).unwrap_or(1)));
-                if let Some(pt) = s.eval(u, v) { grid.push((u, v, pt)); }
+                let (Some(&sv), Some(&v), Some(bv)) = (v_spans.get(iv), v_vals.get(iv), v_bases.get(iv)) else {
+                    continue;
+                };
+                let mut acc = V3::default();
+                let mut wsum = 0.0_f64;
+                for (i, &ni) in bu.iter().enumerate() {
+                    let ri = su.saturating_sub(s.deg_u).saturating_add(i);
+                    let Some(row) = s.cps.get(ri) else { continue };
+                    let wrow = s.weights.as_ref().and_then(|wr| wr.get(ri));
+                    for (j, &nj) in bv.iter().enumerate() {
+                        let cj = sv.saturating_sub(s.deg_v).saturating_add(j);
+                        let Some(&cp) = row.get(cj) else { continue };
+                        let w = wrow.and_then(|wr| wr.get(cj).copied()).unwrap_or(1.0);
+                        let coeff = ni * nj * w;
+                        acc = acc + cp * coeff;
+                        wsum += coeff;
+                    }
+                }
+                if wsum.abs() > 1e-18 && wsum.is_finite() {
+                    let pt = acc * (1.0 / wsum);
+                    if pt.x.is_finite() && pt.y.is_finite() && pt.z.is_finite() {
+                        bmin = V3::new(bmin.x.min(pt.x), bmin.y.min(pt.y), bmin.z.min(pt.z));
+                        bmax = V3::new(bmax.x.max(pt.x), bmax.y.max(pt.y), bmax.z.max(pt.z));
+                        grid.push((u, v, pt));
+                    }
+                }
             }
         }
         s.grid = grid;
+        let d = (bmax - bmin).size();
+        s.bbox_diag = if d.is_finite() && d > 1e-9 { d } else { 1.0 };
         Some(s)
+    }
+
+    pub(crate) fn bbox_diag(&self) -> f64 {
+        self.bbox_diag
     }
 
     pub(crate) fn uv_bounds(&self) -> (f64, f64, f64, f64) {
@@ -431,6 +520,14 @@ fn rotate_around(p: V3, origin: V3, axis: V3, angle: f64) -> V3 {
 }
 
 impl FreeformSurface {
+    pub(crate) fn bbox_diag(&self) -> f64 {
+        match self {
+            Self::Bspline(b) => b.bbox_diag(),
+            Self::Offset { base, .. } => base.bbox_diag(),
+            _ => 1.0,
+        }
+    }
+
     pub(crate) fn uv_bounds(&self) -> Option<(f64, f64, f64, f64)> {
         match self {
             Self::Bspline(b) => Some(b.uv_bounds()),
