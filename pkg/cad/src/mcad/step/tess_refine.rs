@@ -143,13 +143,13 @@ pub(crate) fn refine_band_tris(
     surface: Surface,
     points: &mut Vec<V3>,
 ) -> Vec<[usize; 3]> {
-    let max_du = 0.25_f64;
+    let max_du = 0.125_f64;
     let max_dv = match surface {
-        Surface::Torus { .. } => 0.25_f64,
+        Surface::Torus { .. } => 0.125_f64,
         _ => f64::INFINITY,
     };
-    for _ in 0..4 {
-        if tris.len() > 8192 {
+    for _ in 0..5 {
+        if tris.len() > 16_384 {
             break;
         }
         let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
@@ -452,6 +452,110 @@ pub(crate) fn split_t_junctions(tris: &mut Vec<[usize; 3]>, points: &[V3]) {
         }
         next.extend(added);
         *tris = next;
+    }
+}
+
+pub(crate) fn zip_open_band(ids: &[usize], uvs: &[(f64, f64)]) -> Option<Vec<[usize; 3]>> {
+    if ids.len() < 4 || ids.len() != uvs.len() { return None; }
+    let (mut umin, mut umax, mut vmin, mut vmax) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    for &(u, v) in uvs { umin = umin.min(u); umax = umax.max(u); vmin = vmin.min(v); vmax = vmax.max(v); }
+    let (du, dv) = (umax - umin, vmax - vmin);
+    if du <= 1e-6 || dv <= 1e-6 { return None; }
+    let (tu, tv) = (du * 2e-3, dv * 2e-3);
+    let (mut lo, mut hi, mut lf, mut rt) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (k, (&id, &(u, v))) in ids.iter().zip(uvs).enumerate() {
+        if (v - vmin).abs() <= tv { lo.push((u, v, k, id)); }
+        else if (v - vmax).abs() <= tv { hi.push((u, v, k, id)); }
+        else if (u - umin).abs() <= tu { lf.push((u, v, k, id)); }
+        else if (u - umax).abs() <= tu { rt.push((u, v, k, id)); }
+        else { return None; }
+    }
+    lo.sort_by(|a, b| a.0.total_cmp(&b.0)); lo.dedup_by_key(|x| x.3);
+    hi.sort_by(|a, b| a.0.total_cmp(&b.0)); hi.dedup_by_key(|x| x.3);
+    lf.sort_by(|a, b| a.1.total_cmp(&b.1)); lf.dedup_by_key(|x| x.3);
+    rt.sort_by(|a, b| a.1.total_cmp(&b.1)); rt.dedup_by_key(|x| x.3);
+    let (na, nb) = (lo.len(), hi.len());
+    if na < 2 || nb < 2 { return None; }
+    let (l0, h0, ll, hl) = (lo.first()?.2, hi.first()?.2, lo.last()?.2, hi.last()?.2);
+    let mut tris = Vec::with_capacity(na + nb + lf.len() + rt.len());
+    let (mut i, mut j) = (0_usize, 0_usize);
+    while i + 1 < na || j + 1 < nb {
+        let (va, vb) = (lo.get(i)?.2, hi.get(j)?.2);
+        let nx_a = lo.get(i + 1).map_or(f64::INFINITY, |x| x.0);
+        let nx_b = hi.get(j + 1).map_or(f64::INFINITY, |x| x.0);
+        if nx_a <= nx_b && i + 1 < na { tris.push([va, lo.get(i + 1)?.2, vb]); i += 1; }
+        else if j + 1 < nb { tris.push([va, hi.get(j + 1)?.2, vb]); j += 1; }
+        else { break; }
+    }
+    let mut split_edge = |p: usize, q: usize, mid: &[(f64, f64, usize, usize)]| {
+        if mid.is_empty() { return; }
+        let mut out = Vec::with_capacity(tris.len() + mid.len());
+        for &[a, b, c] in &tris {
+            let hit = if (a == p && b == q) || (a == q && b == p) { Some((a, b, c)) }
+            else if (b == p && c == q) || (b == q && c == p) { Some((b, c, a)) }
+            else if (c == p && a == q) || (c == q && a == p) { Some((c, a, b)) }
+            else { None };
+            let Some((e0, e1, opp)) = hit else { out.push([a, b, c]); continue; };
+            let mut chain = Vec::with_capacity(mid.len() + 2);
+            chain.push(e0);
+            if e0 == p { chain.extend(mid.iter().map(|x| x.2)); } else { chain.extend(mid.iter().rev().map(|x| x.2)); }
+            chain.push(e1);
+            for w in chain.windows(2) { if let [x, y] = *w { out.push([x, y, opp]); } }
+        }
+        tris = out;
+    };
+    split_edge(l0, h0, &lf); split_edge(ll, hl, &rt);
+    tris.retain(|&[a, b, c]| a != b && b != c && c != a);
+    (!tris.is_empty()).then_some(tris)
+}
+
+pub(crate) fn restore_collinear(tris: &mut Vec<[usize; 3]>, n_verts: usize, spans: &[(usize, usize)]) {
+    let mut used = vec![false; n_verts];
+    for &[a, b, c] in tris.iter() {
+        for v in [a, b, c] {
+            if let Some(s) = used.get_mut(v) { *s = true; }
+        }
+    }
+    let mut pending: Vec<(usize, usize, Vec<usize>)> = Vec::new();
+    for &(start, len) in spans {
+        if len < 3 { continue; }
+        let present: Vec<usize> = (0..len).filter(|&o| used.get(start + o).copied().unwrap_or(false)).collect();
+        if present.len() == len || present.len() < 2 { continue; }
+        for i in 0..present.len() {
+            let (Some(&oa), Some(&ob)) = (present.get(i), present.get((i + 1) % present.len())) else { continue };
+            let mut mid = Vec::new();
+            let mut cur = (oa + 1) % len;
+            while cur != ob {
+                mid.push(start + cur);
+                cur = (cur + 1) % len;
+            }
+            if !mid.is_empty() {
+                pending.push((start + oa, start + ob, mid));
+            }
+        }
+    }
+    for (p, q, mid) in pending {
+        let mut out = Vec::with_capacity(tris.len() + mid.len());
+        let mut done = false;
+        for &[a, b, c] in tris.iter() {
+            let hit = if done { None }
+                else if (a == p && b == q) || (a == q && b == p) { Some((a, b, c)) }
+                else if (b == p && c == q) || (b == q && c == p) { Some((b, c, a)) }
+                else if (c == p && a == q) || (c == q && a == p) { Some((c, a, b)) }
+                else { None };
+            let Some((e0, e1, opp)) = hit else { out.push([a, b, c]); continue; };
+            done = true;
+            let mut chain = Vec::with_capacity(mid.len() + 2);
+            chain.push(e0);
+            if e0 == p { chain.extend(mid.iter().copied()); } else { chain.extend(mid.iter().rev().copied()); }
+            chain.push(e1);
+            for w in chain.windows(2) {
+                if let [x, y] = *w && x != y && y != opp && opp != x {
+                    out.push([x, y, opp]);
+                }
+            }
+        }
+        *tris = out;
     }
 }
 

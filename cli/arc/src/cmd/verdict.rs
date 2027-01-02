@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use arc_compiler::air::SemVer;
 use arc_compiler::check::{
     CheckError, CompiledUnit, compile_unit, faults, layer_gaps, place_of, stands_alone, worked,
 };
-use arc_compiler::eval::{EvalConfig, trace_program};
+use arc_compiler::eval::{EvalConfig, FeaAnswer, trace_program_with_fea};
 use arc_compiler::syntax::{ItemKind, ParseError, parse};
 use arc_machine::MachineError;
 use arc_machine::powergraph::PowerGraph;
@@ -19,6 +21,7 @@ pub(crate) struct FastFault {
 
 pub(crate) struct FastCheck {
     pub faults: Vec<FastFault>,
+    pub deferred: Vec<FastFault>,
     pub powergraph: Option<PowerGraph>,
 }
 
@@ -195,25 +198,44 @@ pub(crate) fn powergraph_of(fs: &dyn Fs, file: &str, source: &str) -> Option<Pow
         read_source_with_embedded(fs, path).or_else(|| arc_std::norms::text(path).map(str::to_owned))
     };
     let config = EvalConfig { max_steps: EVAL_STEPS, ..EvalConfig::default() };
-    let evaluated = trace_program(file, &part, &read, &config).ok()?;
+    let evaluated = trace_program_with_fea(file, &part, &read, &config, &BTreeMap::new()).ok()?;
     let pg = PowerGraph::from_evaluated(&evaluated);
     (!pg.is_empty()).then_some(pg)
 }
 
-pub(crate) fn evaluate_fast(fs: &dyn Fs, file: &str, source: &str, whole: bool) -> FastCheck {
+pub(crate) fn evaluate_fast(
+    fs: &dyn Fs,
+    file: &str,
+    source: &str,
+    whole: bool,
+    fea: &BTreeMap<String, Result<FeaAnswer, String>>,
+) -> FastCheck {
     let placed = |message: String| {
         let span = place_of(file, source, &message);
         CheckError::Taught { message, span }
     };
     if !stands_alone(file, source) {
-        return FastCheck { faults: Vec::new(), powergraph: None };
+        return FastCheck { faults: Vec::new(), deferred: Vec::new(), powergraph: None };
     }
     let read = |path: &str| {
         read_source_with_embedded(fs, path).or_else(|| arc_std::norms::text(path).map(str::to_owned))
     };
     let config = EvalConfig { max_steps: EVAL_STEPS, ..EvalConfig::default() };
     let evaluated = main_part_name(file, source)
-        .and_then(|name| trace_program(file, &name, &read, &config).ok());
+        .and_then(|name| trace_program_with_fea(file, &name, &read, &config, fea).ok());
+    let deferred: Vec<FastFault> = evaluated
+        .as_ref()
+        .map(|part| {
+            part.deferred_rules()
+                .into_iter()
+                .map(|r| {
+                    let message = format!("{} (`{}`)", r.said, r.path);
+                    let span = arc_compiler::syntax::Span::new(r.start, r.start);
+                    FastFault { fault: CheckError::Taught { message, span }, kind: "fea", hint: String::new() }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     if let Some(part) = &evaluated {
         let broken = part.broken_rules();
         if !broken.is_empty() && broken.iter().all(|r| r.file == file && r.path == part.path) {
@@ -224,7 +246,7 @@ pub(crate) fn evaluate_fast(fs: &dyn Fs, file: &str, source: &str, whole: bool) 
                 let span = arc_compiler::syntax::Span::new(r.start, r.start);
                 faults.push(FastFault { fault: CheckError::Taught { message, span }, kind: "require", hint });
             }
-            return FastCheck { faults, powergraph: None };
+            return FastCheck { faults, deferred, powergraph: None };
         }
     }
     let needs_worked = evaluated.as_ref().is_none_or(|part| !part.broken_rules().is_empty());
@@ -238,7 +260,7 @@ pub(crate) fn evaluate_fast(fs: &dyn Fs, file: &str, source: &str, whole: bool) 
                     FastFault { fault, kind: "require", hint }
                 })
                 .collect();
-            return FastCheck { faults, powergraph: None };
+            return FastCheck { faults, deferred, powergraph: None };
         }
     }
     let mut pg_opt = None;
@@ -257,7 +279,7 @@ pub(crate) fn evaluate_fast(fs: &dyn Fs, file: &str, source: &str, whole: bool) 
         }
     }
     if !pg_faults.is_empty() || !arc_paper::drawable(source) || (!whole && uses_cad_sheet(source)) {
-        return FastCheck { faults: pg_faults, powergraph: pg_opt };
+        return FastCheck { faults: pg_faults, deferred, powergraph: pg_opt };
     }
     let refused = |said: &str| {
         said.lines()
@@ -271,17 +293,17 @@ pub(crate) fn evaluate_fast(fs: &dyn Fs, file: &str, source: &str, whole: bool) 
     let model = match crate::sheet::load(fs, file) {
         Ok(model) => model,
         Err(DriveError::Paper(PaperError::Machine(MachineError::Empty(_)))) => {
-            return FastCheck { faults: Vec::new(), powergraph: pg_opt };
+            return FastCheck { faults: Vec::new(), deferred, powergraph: pg_opt };
         }
         Err(DriveError::Paper(err)) => {
-            return FastCheck { faults: refused(&err.to_string()), powergraph: pg_opt };
+            return FastCheck { faults: refused(&err.to_string()), deferred, powergraph: pg_opt };
         }
         Err(err) => {
-            return FastCheck { faults: refused(&err.to_string()), powergraph: pg_opt };
+            return FastCheck { faults: refused(&err.to_string()), deferred, powergraph: pg_opt };
         }
     };
     if let Err(err) = model.pages() {
-        return FastCheck { faults: refused(&err.to_string()), powergraph: pg_opt };
+        return FastCheck { faults: refused(&err.to_string()), deferred, powergraph: pg_opt };
     }
     if whole {
         let faults = judge(&model.draw())
@@ -292,9 +314,9 @@ pub(crate) fn evaluate_fast(fs: &dyn Fs, file: &str, source: &str, whole: bool) 
                 hint: String::new(),
             })
             .collect();
-        return FastCheck { faults, powergraph: pg_opt };
+        return FastCheck { faults, deferred, powergraph: pg_opt };
     }
-    FastCheck { faults: Vec::new(), powergraph: pg_opt }
+    FastCheck { faults: Vec::new(), deferred, powergraph: pg_opt }
 }
 
 pub(crate) fn verdict(fs: &dyn Fs, file: &str, source: &str, inputs: &[String]) -> Verdict {

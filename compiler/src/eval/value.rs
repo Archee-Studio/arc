@@ -158,6 +158,7 @@ pub struct EvaluatedInvariant {
     pub said: String,
     pub origin: Option<String>,
     pub passed: bool,
+    pub not_run: Option<String>,
     pub file: String,
     pub start: u32,
 }
@@ -189,13 +190,19 @@ pub struct EvaluatedPart {
 impl EvaluatedPart {
     #[must_use]
     pub fn broken_rules(&self) -> Vec<&EvaluatedInvariant> {
-        let own = self.invariants.iter().filter(|rule| !rule.passed);
+        let own = self.invariants.iter().filter(|rule| !rule.passed && rule.not_run.is_none());
         own.chain(self.children.values().flat_map(Self::broken_rules)).collect()
     }
 
     #[must_use]
+    pub fn deferred_rules(&self) -> Vec<&EvaluatedInvariant> {
+        let own = self.invariants.iter().filter(|rule| rule.not_run.is_some());
+        own.chain(self.children.values().flat_map(Self::deferred_rules)).collect()
+    }
+
+    #[must_use]
     pub fn all_invariants_passed(&self) -> bool {
-        self.invariants.iter().all(|inv| inv.passed)
+        self.invariants.iter().all(|inv| inv.passed && inv.not_run.is_none())
             && self
                 .children
                 .values()

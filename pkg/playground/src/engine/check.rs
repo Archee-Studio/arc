@@ -180,7 +180,7 @@ pub(crate) fn evaluate_rules(
 
 fn collect_part_problems(part: &EvaluatedPart, out: &mut Vec<CheckProblem>) {
     for (idx, inv) in part.invariants.iter().enumerate() {
-        if !inv.passed {
+        if !inv.passed && inv.not_run.is_none() {
             out.push(CheckProblem {
                 at: format!("{}.inv_{idx}", part.path),
                 cause: "invariant".to_owned(),

@@ -5,9 +5,9 @@ use arc_kernel::solid::V3;
 
 use crate::mcad::num::parse_finite_f64;
 use crate::mcad::step::curves::{
-    eval_bspline_curve, eval_bspline_curve_trimmed, parse_bspline_with_knots, parse_complex_bspline,
-    parse_uniform_bspline_curve, sample_ellipse, sample_hyperbola, sample_parabola,
-    ParsedBspline,
+    eval_at, eval_bspline_curve, eval_bspline_curve_trimmed, expand_knots, parse_bspline_with_knots,
+    parse_complex_bspline, parse_uniform_bspline_curve, sample_ellipse, sample_hyperbola,
+    sample_parabola, ParsedBspline,
 };
 use crate::mcad::step::parse::{parse_entity_ref, split_top_level_csv};
 use crate::mcad::step::read_env::{parse_bool, parse_ref_list, Env, StepSurfaceCounts};
@@ -402,5 +402,278 @@ impl Env<'_> {
             }
             _ => Some(vec![start, end]),
         }
+    }
+
+    fn pcurve_def_curve(&self, pc_id: u64, surf_id: u64) -> Option<u64> {
+        let pc = self.entity(pc_id)?;
+        if pc.name != "PCURVE" {
+            return None;
+        }
+        let pf = split_top_level_csv(&pc.args).ok()?;
+        if parse_entity_ref(pf.get(1)?)? != surf_id {
+            return None;
+        }
+        let dr = self.entity(parse_entity_ref(pf.get(2)?)?)?;
+        if dr.name != "DEFINITIONAL_REPRESENTATION" {
+            return None;
+        }
+        let df = split_top_level_csv(&dr.args).ok()?;
+        let items = parse_ref_list(df.get(1)?).ok()?;
+        items.first().copied()
+    }
+
+    fn pcurve_ids_for_edge(&self, ec_id: u64, surf_id: u64) -> Vec<u64> {
+        let Some(ent) = self.entity(ec_id) else { return Vec::new() };
+        if ent.name != "EDGE_CURVE" {
+            return Vec::new();
+        }
+        let Ok(fields) = split_top_level_csv(&ent.args) else { return Vec::new() };
+        let Some(geom_id) = fields.get(3).and_then(|s| parse_entity_ref(s)) else { return Vec::new() };
+        let Some(geom) = self.entity(geom_id) else { return Vec::new() };
+        if !matches!(geom.name.as_str(), "SURFACE_CURVE" | "SEAM_CURVE" | "INTERSECTION_CURVE") {
+            return Vec::new();
+        }
+        let Ok(gf) = split_top_level_csv(&geom.args) else { return Vec::new() };
+        let Ok(assocs) = gf.get(2).map_or(Ok(Vec::new()), |s| parse_ref_list(s)) else { return Vec::new() };
+        let mut out = Vec::new();
+        for aid in assocs {
+            if let Some(cid) = self.pcurve_def_curve(aid, surf_id) {
+                out.push(cid);
+            }
+        }
+        out
+    }
+
+    fn clip_line_uv(p: (f64, f64), d: (f64, f64), b: (f64, f64, f64, f64)) -> Option<(f64, f64)> {
+        let (u_min, u_max, v_min, v_max) = b;
+        let pad_u = (u_max - u_min) * 1e-4;
+        let pad_v = (v_max - v_min) * 1e-4;
+        let (mut t0, mut t1) = (-1.0e9_f64, 1.0e9_f64);
+        for (orig, dir, lo, hi) in [
+            (p.0, d.0, u_min - pad_u, u_max + pad_u),
+            (p.1, d.1, v_min - pad_v, v_max + pad_v),
+        ] {
+            if dir.abs() <= 1e-12 {
+                if orig < lo || orig > hi {
+                    return None;
+                }
+            } else {
+                let a = (lo - orig) / dir;
+                let c = (hi - orig) / dir;
+                t0 = t0.max(a.min(c));
+                t1 = t1.min(a.max(c));
+            }
+        }
+        (t1 >= t0 - 1e-12).then_some((t0, t1.max(t0)))
+    }
+
+    fn match_pcurve_curve(
+        &mut self,
+        c2d_id: u64,
+        pts_3d: &[V3],
+        surf: &FreeformSurface,
+    ) -> Option<Vec<(f64, f64)>> {
+        if pts_3d.len() < 2 {
+            return None;
+        }
+        let bounds = surf.uv_bounds()?;
+        let ent = self.entity(c2d_id)?;
+        let cname = ent.name.clone();
+        let cargs = ent.args.clone();
+        type UvCurveEval = (f64, f64, Box<dyn Fn(f64) -> Option<(f64, f64)>>);
+        let (t0, t1, eval_uv): UvCurveEval = match cname.as_str() {
+            "LINE" => {
+                let f = split_top_level_csv(&cargs).ok()?;
+                let p = self.point_2d(parse_entity_ref(f.get(1)?)?)?;
+                let vid = parse_entity_ref(f.get(2)?)?;
+                let vf = split_top_level_csv(&self.entity(vid)?.args).ok()?;
+                let d = self.dir_2d(parse_entity_ref(vf.get(1)?)?)?;
+                let (lo, hi) = Self::clip_line_uv(p, d, bounds)?;
+                (lo, hi, Box::new(move |s| Some((p.0 + d.0 * s, p.1 + d.1 * s))))
+            }
+            "POLYLINE" => {
+                let f = split_top_level_csv(&cargs).ok()?;
+                let pts: Vec<(f64, f64)> = parse_ref_list(f.get(1)?)
+                    .ok()?
+                    .into_iter()
+                    .filter_map(|id| self.point_2d(id))
+                    .collect();
+                if pts.len() < 2 {
+                    return None;
+                }
+                let hi = f64::from(u32::try_from(pts.len() - 1).ok()?);
+                (0.0, hi, Box::new(move |s| {
+                    let sc = s.clamp(0.0, hi);
+                    let mut idx = 0_usize;
+                    while idx + 2 < pts.len() && f64::from(u32::try_from(idx + 1).unwrap_or(1)) <= sc {
+                        idx += 1;
+                    }
+                    let frac = (sc - f64::from(u32::try_from(idx).unwrap_or(0))).clamp(0.0, 1.0);
+                    let a = *pts.get(idx)?;
+                    let b = pts.get(idx + 1).copied().unwrap_or(a);
+                    Some((a.0 + (b.0 - a.0) * frac, a.1 + (b.1 - a.1) * frac))
+                }))
+            }
+            "B_SPLINE_CURVE_WITH_KNOTS"
+            | "QUASI_UNIFORM_CURVE"
+            | "UNIFORM_CURVE"
+            | "BEZIER_CURVE"
+            | "COMPLEX_INSTANCE" => {
+                let parsed = match cname.as_str() {
+                    "B_SPLINE_CURVE_WITH_KNOTS" => parse_bspline_with_knots(&cargs)?,
+                    "COMPLEX_INSTANCE" => parse_complex_bspline(&cargs)?,
+                    _ => parse_uniform_bspline_curve(&cname, &cargs)?,
+                };
+                let cps: Vec<V3> = parsed
+                    .cp_refs
+                    .into_iter()
+                    .filter_map(|id| self.point_2d(id).map(|(u, v)| V3::new(u, v, 0.0)))
+                    .collect();
+                if cps.len() < parsed.degree + 1 || parsed.degree == 0 {
+                    return None;
+                }
+                let knots = expand_knots(&parsed.mults, &parsed.knots)?;
+                if knots.len() != cps.len() + parsed.degree + 1 {
+                    return None;
+                }
+                let lo = knots.get(parsed.degree).copied()?;
+                let hi = knots.get(cps.len()).copied()?;
+                if hi - lo <= 1e-12 {
+                    return None;
+                }
+                let deg = parsed.degree;
+                let ws = parsed.weights;
+                (lo, hi, Box::new(move |t| {
+                    let pt = eval_at(deg, &cps, ws.as_deref(), &knots, t)?;
+                    Some((pt.x, pt.y))
+                }))
+            }
+            _ => return None,
+        };
+        let n_samp = (pts_3d.len().saturating_mul(4)).clamp(96, 512);
+        let n_u = u32::try_from(n_samp).ok()?;
+        let mut samples: Vec<(f64, (f64, f64), V3)> = Vec::with_capacity(n_samp + 1);
+        for k in 0..=n_samp {
+            let ku = u32::try_from(k).unwrap_or(0);
+            let t = t0 + (t1 - t0) * (f64::from(ku) / f64::from(n_u));
+            if let Some(uv) = eval_uv(t)
+                && let Some(p3) = surf.eval(uv.0, uv.1)
+            {
+                samples.push((t, uv, p3));
+            }
+        }
+        if samples.len() < 2 {
+            return None;
+        }
+        let d2 = |a: V3, b: V3| { let d = a - b; d.dot(d) };
+        let best_in = |target: V3| -> Option<(f64, (f64, f64), f64)> {
+            let mut best = None;
+            let mut best_e = f64::INFINITY;
+            for &(t, uv, p3) in &samples {
+                let e = d2(p3, target);
+                if e < best_e {
+                    best_e = e;
+                    best = Some((t, uv, e));
+                }
+            }
+            best
+        };
+        let refine_t = |mut t: f64, lo_b: f64, hi_b: f64, target: V3| -> (f64, (f64, f64), f64) {
+            let mut uv = eval_uv(t).unwrap_or((bounds.0, bounds.2));
+            let mut e = surf.eval(uv.0, uv.1).map_or(f64::INFINITY, |p| d2(p, target));
+            let mut step = (hi_b - lo_b) / f64::from(n_u);
+            for _ in 0..12 {
+                let mut moved = false;
+                for cand in [(t - step).max(lo_b), (t + step).min(hi_b)] {
+                    if let Some(cuv) = eval_uv(cand)
+                        && let Some(cp) = surf.eval(cuv.0, cuv.1)
+                    {
+                        let ce = d2(cp, target);
+                        if ce < e {
+                            t = cand;
+                            uv = cuv;
+                            e = ce;
+                            moved = true;
+                        }
+                    }
+                }
+                if !moved {
+                    step *= 0.5;
+                }
+            }
+            (t, uv, e)
+        };
+        let first_p = *pts_3d.first()?;
+        let last_p = *pts_3d.last()?;
+        let closed_3d = (first_p - last_p).size() <= 1e-4;
+        let (ts, te) = if closed_3d {
+            let p1 = pts_3d.get(1).copied().unwrap_or(first_p);
+            let fwd = eval_uv(t0 + (t1 - t0) * 0.02).and_then(|uv| surf.eval(uv.0, uv.1));
+            let rev = eval_uv(t1 - (t1 - t0) * 0.02).and_then(|uv| surf.eval(uv.0, uv.1));
+            let df = fwd.map_or(f64::INFINITY, |q| d2(q, p1));
+            let dr = rev.map_or(f64::INFINITY, |q| d2(q, p1));
+            if df <= dr { (t0, t1) } else { (t1, t0) }
+        } else {
+            let (ts0, _, _) = best_in(first_p)?;
+            let (te0, _, _) = best_in(last_p)?;
+            let (tsr, _, _) = refine_t(ts0, t0, t1, first_p);
+            let (ter, _, _) = refine_t(te0, t0, t1, last_p);
+            (tsr, ter)
+        };
+        let forward = ts <= te;
+        let (lo_seg, hi_seg) = if forward { (ts, te) } else { (te, ts) };
+        let tol = (0.05 * (surf.eval(bounds.0, bounds.2).zip(surf.eval(bounds.1, bounds.3)).map_or(1.0, |(a, b)| (b - a).size()))).clamp(0.05, 2.0);
+        let tol2 = tol * tol;
+        let mut out = Vec::with_capacity(pts_3d.len());
+        let mut cur_t = ts;
+        for (idx, &p) in pts_3d.iter().enumerate() {
+            if idx == 0 {
+                let (rt, ruv, re) = refine_t(ts, t0, t1, p);
+                if re > tol2 { return None; }
+                cur_t = rt;
+                out.push(ruv);
+                continue;
+            }
+            if idx + 1 == pts_3d.len() {
+                let (_, ruv, re) = refine_t(te, t0, t1, p);
+                if re > tol2 { return None; }
+                out.push(ruv);
+                continue;
+            }
+            let (s_lo, s_hi) = if forward { (cur_t, hi_seg) } else { (lo_seg, cur_t) };
+            let mut best = (cur_t, eval_uv(cur_t)?, f64::INFINITY);
+            for &(t, uv, p3) in &samples {
+                if t >= s_lo - 1e-12 && t <= s_hi + 1e-12 {
+                    let e = d2(p3, p);
+                    if e < best.2 {
+                        best = (t, uv, e);
+                    }
+                }
+            }
+            let (rt, ruv, re) = refine_t(best.0, s_lo, s_hi, p);
+            if re > tol2 {
+                return None;
+            }
+            cur_t = rt;
+            out.push(ruv);
+        }
+        Some(out)
+    }
+
+    pub(crate) fn edge_pcurve_candidates(
+        &mut self,
+        ec_id: u64,
+        surf_id: u64,
+        pts_3d: &[V3],
+        surf: &FreeformSurface,
+    ) -> Vec<Vec<(f64, f64)>> {
+        let cids = self.pcurve_ids_for_edge(ec_id, surf_id);
+        let mut out = Vec::with_capacity(cids.len());
+        for cid in cids {
+            if let Some(uvs) = self.match_pcurve_curve(cid, pts_3d, surf) {
+                out.push(uvs);
+            }
+        }
+        out
     }
 }

@@ -170,30 +170,70 @@ fn build_part(
         said,
         origin: None,
         passed: false,
+        not_run: None,
         file: file.clone(),
         start,
     }));
+    let body_fea = (all_default && fields.contains_key("sim") && !fields.contains_key("fea"))
+        .then(|| build_fea_part(evaluator, &decl.name, &path))
+        .transpose()?
+        .flatten();
     for (at, inv) in pending.invariants.into_iter().enumerate() {
-        let passed = settled.contains(&at) || evaluator.eval_expr(&mut scope, &inv.expr)?.as_bool()?;
+        let uses_fea = fields.contains_key("sim")
+            && !fields.contains_key("fea")
+            && !scope.locals.contains_key("fea")
+            && expr_refs_name(&inv.expr, "fea");
+        if uses_fea && body_fea.is_none() {
+            let reason = fea_not_run_reason(evaluator, &decl.name, all_default);
+            let message = inv.message.map(|text| evaluator.rule_text(&mut scope, &text)).transpose()?;
+            invariants.push(EvaluatedInvariant {
+                path: path.clone(),
+                message,
+                said: format!("FEA not run: {reason}"),
+                origin: inv.origin.as_ref().map(format_origin),
+                passed: false,
+                not_run: Some(reason),
+                file: file.clone(),
+                start: inv.start,
+            });
+            continue;
+        }
+        let mut req_scope_owned = if uses_fea {
+            body_fea.as_ref().map(|fea_part| {
+                let mut cloned = scope.clone();
+                let _ = cloned.locals.insert("fea".to_owned(), Value::PartInstance(Box::new(fea_part.clone())));
+                cloned
+            })
+        } else {
+            None
+        };
+        let eval_scope = req_scope_owned.as_mut().unwrap_or(&mut scope);
+        let passed = settled.contains(&at) || evaluator.eval_expr(eval_scope, &inv.expr)?.as_bool()?;
         let said = if passed {
             String::new()
         } else {
-            evaluator.rule_said(&mut scope, &inv.expr, inv.message.as_deref())?
+            evaluator.rule_said(eval_scope, &inv.expr, inv.message.as_deref())?
         };
-        let message = inv.message.map(|text| evaluator.rule_text(&mut scope, &text)).transpose()?;
+        let message = inv.message.map(|text| evaluator.rule_text(eval_scope, &text)).transpose()?;
         invariants.push(EvaluatedInvariant {
             path: path.clone(),
             message,
             said,
             origin: inv.origin.as_ref().map(format_origin),
             passed,
+            not_run: None,
             file: file.clone(),
             start: inv.start,
         });
     }
     if !evaluator.trying {
         let start = evaluator.broken.len();
-        evaluator.broken.extend(invariants.iter().filter(|rule| !rule.passed).cloned());
+        evaluator.broken.extend(
+            invariants
+                .iter()
+                .filter(|rule| !rule.passed && rule.not_run.is_none())
+                .cloned(),
+        );
         if let Some(rule) = evaluator.broken.get(start).filter(|_| evaluator.config.fail_on_invariant) {
             return Err(EvalError::InvariantFailed {
                 path,
@@ -261,32 +301,8 @@ fn build_part(
         }
     }
     let topo_id = derive_part_topo_id(&path, &decl.name)?;
-    if all_default && fields.contains_key("sim") && !fields.contains_key("fea") {
-        let key = decl.name.to_ascii_lowercase();
-        if let Some(Ok(ans)) = evaluator.fea.get(&key).or_else(|| evaluator.fea.get(&decl.name)) {
-            let mut fea_fields = BTreeMap::new();
-            let _ = fea_fields.insert("stress".to_owned(), Value::Qty(Quantity::new(ans.stress_mpa * 1e6, Dims::PRESSURE, false)?));
-            let _ = fea_fields.insert("moved".to_owned(), Value::Qty(Quantity::new(ans.moved_mm * 1e-3, Dims::LENGTH, false)?));
-            let _ = fea_fields.insert("limit".to_owned(), Value::Qty(Quantity::new(ans.limit_mpa * 1e6, Dims::PRESSURE, false)?));
-            let _ = fea_fields.insert("reserve".to_owned(), Value::Qty(Quantity::dimensionless(ans.reserve)?));
-            let fea_path = format!("{path}.fea");
-            let fea_id = derive_part_topo_id(&fea_path, "FeaResult")?;
-            let fea_part = EvaluatedPart {
-                path: fea_path,
-                part_name: "FeaResult".to_owned(),
-                topo_id: fea_id,
-                fields: fea_fields,
-                children: BTreeMap::new(),
-                invariants: Vec::new(),
-                joins: Vec::new(),
-                inputs: Vec::new(),
-                order: Vec::new(),
-                absent: Vec::new(),
-                lets: Vec::new(),
-                per: BTreeMap::new(),
-            };
-            let _ = fields.insert("fea".to_owned(), Value::PartInstance(Box::new(fea_part)));
-        }
+    if let Some(fea_part) = body_fea {
+        let _ = fields.insert("fea".to_owned(), Value::PartInstance(Box::new(fea_part)));
     }
 
     Ok(EvaluatedPart {
@@ -303,6 +319,112 @@ fn build_part(
         absent,
         per,
     })
+}
+
+fn fea_not_run_reason(evaluator: &Evaluator, part_name: &str, all_default: bool) -> String {
+    let key = part_name.to_ascii_lowercase();
+    match evaluator.fea.get(&key).or_else(|| evaluator.fea.get(part_name)) {
+        Some(Err(why)) => format!("{part_name}: {why}"),
+        Some(Ok(_)) if !all_default => format!("{part_name}: pass no inputs to read its `--fea` result"),
+        Some(Ok(_)) => format!("{part_name}: FEA result unavailable"),
+        None if evaluator.fea.is_empty() => "pass --fea to read FEA results".to_owned(),
+        None => format!("no FEA result for `{part_name}`"),
+    }
+}
+
+fn build_fea_part(
+    evaluator: &Evaluator,
+    part_name: &str,
+    path: &str,
+) -> Result<Option<EvaluatedPart>, EvalError> {
+    let key = part_name.to_ascii_lowercase();
+    let Some(Ok(ans)) = evaluator.fea.get(&key).or_else(|| evaluator.fea.get(part_name)) else {
+        return Ok(None);
+    };
+    let mut fea_fields = BTreeMap::new();
+    let _ = fea_fields.insert("stress".to_owned(), Value::Qty(Quantity::new(ans.stress_mpa * 1e6, Dims::PRESSURE, false)?));
+    let _ = fea_fields.insert("moved".to_owned(), Value::Qty(Quantity::new(ans.moved_mm * 1e-3, Dims::LENGTH, false)?));
+    let _ = fea_fields.insert("limit".to_owned(), Value::Qty(Quantity::new(ans.limit_mpa * 1e6, Dims::PRESSURE, false)?));
+    let _ = fea_fields.insert("reserve".to_owned(), Value::Qty(Quantity::dimensionless(ans.reserve)?));
+    let fea_path = format!("{path}.fea");
+    let fea_id = derive_part_topo_id(&fea_path, "FeaResult")?;
+    Ok(Some(EvaluatedPart {
+        path: fea_path,
+        part_name: "FeaResult".to_owned(),
+        topo_id: fea_id,
+        fields: fea_fields,
+        children: BTreeMap::new(),
+        invariants: Vec::new(),
+        joins: Vec::new(),
+        inputs: Vec::new(),
+        order: Vec::new(),
+        absent: Vec::new(),
+        lets: Vec::new(),
+        per: BTreeMap::new(),
+    }))
+}
+
+fn expr_refs_name(expr: &Expr, target: &str) -> bool {
+    match expr {
+        Expr::Ident { name, .. } => name == target,
+        Expr::Paren { inner, .. }
+        | Expr::Origin { expr: inner, .. }
+        | Expr::Unary { expr: inner, .. }
+        | Expr::Field { target: inner, .. }
+        | Expr::Anchor { target: inner, .. }
+        | Expr::FactoredUnit { expr: inner, .. }
+        | Expr::Placed { value: inner, .. }
+        | Expr::Fit { value: inner, .. } => expr_refs_name(inner, target),
+        Expr::Binary { lhs, rhs, .. } | Expr::Pipe { lhs, rhs, .. } => {
+            expr_refs_name(lhs, target) || expr_refs_name(rhs, target)
+        }
+        Expr::Range { start, end, .. } => expr_refs_name(start, target) || expr_refs_name(end, target),
+        Expr::Tolerance { value, tol, .. } => {
+            expr_refs_name(value, target) || expr_refs_name(&tol.delta, target)
+        }
+        Expr::AsymTolerance { base, upper, lower, .. } => {
+            expr_refs_name(base, target) || expr_refs_name(upper, target) || expr_refs_name(lower, target)
+        }
+        Expr::Index { target: inner, index, .. } => {
+            expr_refs_name(inner, target) || expr_refs_name(index, target)
+        }
+        Expr::Call { callee, args, .. } => {
+            expr_refs_name(callee, target) || args.iter().any(|a| expr_refs_name(a, target))
+        }
+        Expr::List { items, .. } | Expr::Tuple { items, .. } => {
+            items.iter().any(|a| expr_refs_name(a, target))
+        }
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            expr_refs_name(cond, target)
+                || expr_refs_name(then_branch, target)
+                || else_branch.as_deref().is_some_and(|e| expr_refs_name(e, target))
+        }
+        Expr::Block { stmts, tail, .. } => {
+            stmts.iter().any(|s| match s {
+                crate::syntax::Stmt::Let { value, .. } => expr_refs_name(value, target),
+                crate::syntax::Stmt::Expr { expr, .. }
+                | crate::syntax::Stmt::Require { expr, .. } => expr_refs_name(expr, target),
+            }) || tail.as_deref().is_some_and(|e| expr_refs_name(e, target))
+        }
+        Expr::StructLit { fields, spread, .. } => {
+            fields.iter().any(|f| f.value.as_ref().is_some_and(|v| expr_refs_name(v, target)))
+                || spread.as_deref().is_some_and(|e| expr_refs_name(e, target))
+        }
+        Expr::Match { scrutinee, arms, .. } => {
+            expr_refs_name(scrutinee, target)
+                || arms.iter().any(|a| {
+                    a.guard.as_ref().is_some_and(|g| expr_refs_name(g, target))
+                        || expr_refs_name(&a.body, target)
+                })
+        }
+        Expr::For { iter, filter, body, .. } => {
+            expr_refs_name(iter, target)
+                || filter.as_deref().is_some_and(|f| expr_refs_name(f, target))
+                || expr_refs_name(body, target)
+        }
+        Expr::Provide { body, .. } | Expr::Lambda { body, .. } => expr_refs_name(body, target),
+        _ => false,
+    }
 }
 
 fn join_off(join: &EvaluatedJoin) -> bool {

@@ -39,7 +39,7 @@ pub fn help_verb(verb: &str) -> &'static str {
     match verb {
         "new" => "Usage: arc new [PATH] [--lib | --workspace] [--name PKG]\n",
         "check" | "c" => concat!(
-            "Usage: arc check [PATH...] [--strict-release] [--package-check] [--explain CODE] [--ratchet FILE]\n",
+            "Usage: arc check [PATH...] [--strict-release] [--package-check] [--fea] [--explain CODE] [--ratchet FILE]\n",
             "       arc check PATH... --fix [--dry-run] --body B --code C --edition YEAR\n",
         ),
         "test" | "t" => concat!(

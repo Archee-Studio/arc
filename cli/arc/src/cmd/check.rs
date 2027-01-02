@@ -5,13 +5,15 @@ use arc_compiler::air::SemVer;
 use arc_compiler::check::{CheckError, CompiledUnit, compile_unit, stands_alone};
 use arc_compiler::lint::{LintConfig, LintReport, unsourced};
 use arc_compiler::syntax::parse;
-use arc_machine::powergraph::PowerGraph;
 use arc_sys::fs::Fs;
 
+use arc_compiler::eval::FeaAnswer;
 use crate::args::{FixArgs, GlobalOpts};
 use crate::cmd::findings::{Findings, apply_fixes};
+use crate::cmd::test::fea_answers;
+use crate::cmd::test::solid::{SolidOpts, check_geometry};
 pub(crate) use crate::cmd::verdict::compile_file;
-use crate::cmd::verdict::{Verdict, evaluate_fast, faults_of, located, parent_dir, verdict};
+use crate::cmd::verdict::{FastCheck, Verdict, evaluate_fast, faults_of, located, parent_dir, verdict};
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{collect_arcl_files, norm_rel_path, pkg_name_from_path, read_utf8};
 use crate::guide::explain_code;
@@ -73,8 +75,10 @@ impl<'a> CheckState<'a> {
         unit: &CompiledUnit,
         lint_rep: &LintReport,
         siblings: usize,
-        powergraph: Option<&PowerGraph>,
+        checked: &FastCheck,
     ) {
+        let powergraph = checked.powergraph.as_ref();
+        let deferred = &checked.deferred;
         let pkg = pkg_name_from_path(file);
         let run = unit.checked.parts.is_empty() || stands_alone(file, source);
         let seal_hex = unit.seal_id.to_string();
@@ -89,8 +93,24 @@ impl<'a> CheckState<'a> {
             let pg_field = powergraph.filter(|p| !p.is_empty()).map_or_else(String::new, |p| {
                 format!(",\"powergraph\":{}", p.summary_json())
             });
+            let not_run_field = if deferred.is_empty() {
+                String::new()
+            } else {
+                let items = deferred
+                    .iter()
+                    .map(|item| {
+                        let (line, col) = item.fault.span().map_or((1, 1), |span| span.line_col(source));
+                        format!(
+                            "{{\"line\":{line},\"col\":{col},\"status\":\"not run\",\"message\":{}}}",
+                            json_escape(&item.fault.to_string())
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                format!(",\"not_run\":[{items}]")
+            };
             self.entries_json.push(format!(
-                "{{\"file\":{},\"ok\":{},\"package\":{},\"air_version\":\"0.1.0\",\"seal_id\":{},\"body_id\":{},\"file_digest\":{},\"symbols\":{},\"parts\":{},\"ports\":{},\"lint_errors\":{},\"lint_warnings\":{},\"rules_run\":{run}{sib_field}{pg_field}}}",
+                "{{\"file\":{},\"ok\":{},\"package\":{},\"air_version\":\"0.1.0\",\"seal_id\":{},\"body_id\":{},\"file_digest\":{},\"symbols\":{},\"parts\":{},\"ports\":{},\"lint_errors\":{},\"lint_warnings\":{},\"rules_run\":{run}{sib_field}{pg_field}{not_run_field}}}",
                 json_escape(file),
                 !lint_rep.has_errors(),
                 json_escape(&pkg),
@@ -119,6 +139,14 @@ impl<'a> CheckState<'a> {
                 unit.checked.ports.len(),
                 lint_rep.warning_count,
             );
+            for item in deferred {
+                let (line, col) = item.fault.span().map_or((1, 1), |span| span.line_col(source));
+                let _w = writeln!(
+                    &mut self.out,
+                    "  [not run] {file}:{line}:{col}: {}",
+                    item.fault
+                );
+            }
         }
     }
 
@@ -304,6 +332,7 @@ pub struct CheckOpts<'a> {
     pub paths: &'a [String],
     pub strict_release: bool,
     pub package_check: bool,
+    pub fea: bool,
     pub explain: Option<&'a str>,
     pub ratchet: Option<&'a str>,
     pub fix: Option<&'a FixArgs>,
@@ -314,7 +343,7 @@ pub fn cmd_check(
     opts: CheckOpts<'_>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
-    let CheckOpts { paths, strict_release, package_check, explain, ratchet, fix } = opts;
+    let CheckOpts { paths, strict_release, package_check, fea, explain, ratchet, fix } = opts;
     if let Some(code) = explain {
         let text = explain_code(code)?;
         if global.format == OutputFormat::Json {
@@ -387,14 +416,23 @@ pub fn cmd_check(
                 }
             }
             Verdict::Passed { unit, siblings } => {
-                let checked = evaluate_fast(fs, file, &source, strict_release);
+                let fea_map: BTreeMap<String, Result<FeaAnswer, String>> = if fea && stands_alone(file, &source) {
+                    let opts = SolidOpts { fea: true, clearance_mm: 0.0, max_bodies: None };
+                    check_geometry(fs, file, opts, global)
+                        .ok()
+                        .map(|g| fea_answers(&g))
+                        .unwrap_or_default()
+                } else {
+                    BTreeMap::new()
+                };
+                let checked = evaluate_fast(fs, file, &source, strict_release, &fea_map);
                 for item in &checked.faults {
                     state.report_fast(file, &source, &item.fault, item.kind, &item.hint);
                 }
                 if !checked.faults.is_empty() {
                     continue;
                 }
-                state.record_unit(file, &source, &unit, &lint, siblings, checked.powergraph.as_ref());
+                state.record_unit(file, &source, &unit, &lint, siblings, &checked);
             }
         }
     }

@@ -319,14 +319,16 @@ fn collect_invariants(part: &EvaluatedPart, out: &mut Vec<CalcCheck>) {
         out.push(CalcCheck {
             id: format!("INV-{idx:02}"),
             description: desc,
-            actual_display: if inv.passed {
+            actual_display: if inv.not_run.is_some() {
+                "not run".to_owned()
+            } else if inv.passed {
                 "true".to_owned()
             } else {
                 "false".to_owned()
             },
             limit_display: "true".to_owned(),
             margin_pct: 0.0,
-            pass: inv.passed,
+            pass: inv.passed && inv.not_run.is_none(),
             norm_ref,
         });
     }

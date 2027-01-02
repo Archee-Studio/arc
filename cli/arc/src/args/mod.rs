@@ -37,6 +37,7 @@ pub enum Command {
         paths: Vec<String>,
         strict_release: bool,
         package_check: bool,
+        fea: bool,
         explain: Option<String>,
         ratchet: Option<String>,
         fix: Option<FixArgs>,

@@ -68,12 +68,13 @@ fn dispatch(parsed: ParsedCli, fs: &mut dyn Fs, rows: &[Format]) -> Result<CliOu
         Command::New { path, lib, workspace, name } => {
             cmd_new(fs, &path, lib, workspace || g.workspace, name.as_deref(), g)
         }
-        Command::Check { paths, strict_release, package_check, explain, ratchet, fix } => cmd_check(
+        Command::Check { paths, strict_release, package_check, fea, explain, ratchet, fix } => cmd_check(
             fs,
             CheckOpts {
                 paths: &paths,
                 strict_release,
                 package_check,
+                fea,
                 explain: explain.as_deref(),
                 ratchet: ratchet.as_deref(),
                 fix: fix.as_ref(),

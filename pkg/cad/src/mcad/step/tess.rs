@@ -5,8 +5,8 @@ use arc_kernel::mesh::{earcut_polygon, Brep, Face, Shell, Surface};
 use arc_kernel::solid::V3;
 
 use crate::mcad::step::instance::pt_key;
-use crate::mcad::step::surfaces_tess::{open_ordered_ring, zip_closed_band_ordered, zip_open_band};
-use crate::mcad::step::tess_refine::{refine_band_tris, refine_sphere_tris};
+use crate::mcad::step::surfaces_tess::{open_ordered_ring, zip_closed_band_ordered};
+use crate::mcad::step::tess_refine::{refine_band_tris, refine_sphere_tris, zip_open_band};
 
 const FACET_MIN_PLANES: usize = 2000;
 const FACET_PLANE_PCT: usize = 85;
