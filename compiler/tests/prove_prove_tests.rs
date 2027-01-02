@@ -112,6 +112,18 @@ fn pcb_voltage_rail_3v3_bounds_and_lean4_export() {
     assert!(
         matches!(lean, Ok(ref s) if s.contains("theorem pcb_rail_3v3_upper") && s.contains("<= (3.465 : Real)"))
     );
+    assert!(matches!(
+        export_lean4("theorem", &["x"], &ProofExpr::var(0), &[iv(0.0, 1.0)]),
+        Err(ProveError::InvalidIdentifier(_))
+    ));
+    assert!(matches!(
+        export_lean4("valid_thm", &["sorry"], &ProofExpr::var(0), &[iv(0.0, 1.0)]),
+        Err(ProveError::InvalidIdentifier(_))
+    ));
+    assert!(matches!(
+        export_lean4("valid_thm", &["match"], &ProofExpr::var(0), &[iv(0.0, 1.0)]),
+        Err(ProveError::InvalidIdentifier(_))
+    ));
 }
 
 #[test]

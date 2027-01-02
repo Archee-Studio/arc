@@ -3,7 +3,8 @@ use std::f64::consts::PI;
 
 use arc_kernel::geom::{TopoId, Vec3};
 use arc_cad::mcad::involute_tooth::{
-    generate_involute_2d_outline, generate_involute_3d_mesh, InvoluteGearSpec,
+    emit_involute_gear_step_ap242, generate_involute_2d_outline, generate_involute_3d_mesh,
+    InvoluteGearSpec,
 };
 use arc_cad::mcad::pmi_diff::{
     diff_bom_entries, diff_pmi_bundles, diff_tolerance_maps, DiffSeverity,
@@ -308,5 +309,70 @@ fn bom_and_pmi_bundle_diffs_classify_changes() -> TestResult {
     let pmi_diff = diff_pmi_bundles(&pmi_a, &pmi_b);
     ensure(!pmi_diff.identical, "modified pmi should differ")?;
     ensure_eq(pmi_diff.breaking_count, 2, "pmi breaking_count")?;
+    Ok(())
+}
+
+#[test]
+fn curved_involute_gear_step_ap242_emits_exact_bspline_brep() -> TestResult {
+    let cases = [
+        (
+            "spur_20t",
+            InvoluteGearSpec {
+                module_mm: 2.0,
+                teeth: 20,
+                pressure_angle_deg: 20.0,
+                helix_angle_deg: 0.0,
+                profile_shift_x: 0.0,
+                face_width_mm: 16.0,
+                bore_d_mm: 12.0,
+                flank_samples: 8,
+            },
+        ),
+        (
+            "helical_24t",
+            InvoluteGearSpec {
+                module_mm: 2.0,
+                teeth: 24,
+                pressure_angle_deg: 20.0,
+                helix_angle_deg: 15.0,
+                profile_shift_x: 0.0,
+                face_width_mm: 24.0,
+                bore_d_mm: 30.0,
+                flank_samples: 8,
+            },
+        ),
+        (
+            "helical_60t",
+            InvoluteGearSpec {
+                module_mm: 2.0,
+                teeth: 60,
+                pressure_angle_deg: 20.0,
+                helix_angle_deg: -15.0,
+                profile_shift_x: 0.0,
+                face_width_mm: 20.0,
+                bore_d_mm: 30.0,
+                flank_samples: 8,
+            },
+        ),
+    ];
+    let out_dir = std::env::var_os("ARC_WRITE_CURVED_GEARS").map(std::path::PathBuf::from);
+    for (name, spec) in cases {
+        let bytes = emit_involute_gear_step_ap242(name, &spec)?;
+        let bytes_b = emit_involute_gear_step_ap242(name, &spec)?;
+        ensure(bytes == bytes_b, "curved gear STEP must be deterministic")?;
+        let text = String::from_utf8(bytes.clone())?;
+        ensure(text.contains("AP242_MANAGED_MODEL_BASED_3D_ENGINEERING"), "missing AP242 schema")?;
+        ensure(text.contains("MANIFOLD_SOLID_BREP("), "missing MANIFOLD_SOLID_BREP")?;
+        ensure(text.contains("B_SPLINE_CURVE_WITH_KNOTS("), "missing B_SPLINE_CURVE_WITH_KNOTS")?;
+        ensure(text.contains("B_SPLINE_SURFACE_WITH_KNOTS("), "missing B_SPLINE_SURFACE_WITH_KNOTS")?;
+        ensure(text.contains("CYLINDRICAL_SURFACE("), "missing CYLINDRICAL_SURFACE")?;
+        ensure(text.contains("CIRCLE("), "missing CIRCLE")?;
+        ensure(text.contains("PLANE("), "missing PLANE")?;
+        ensure(!text.contains("TESSELLATED_SOLID"), "must not fall back to TESSELLATED_SOLID")?;
+        if let Some(ref dir) = out_dir {
+            std::fs::create_dir_all(dir)?;
+            std::fs::write(dir.join(format!("{name}.step")), &bytes)?;
+        }
+    }
     Ok(())
 }

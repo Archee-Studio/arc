@@ -330,3 +330,196 @@ pub fn lift_vtk_legacy(text: &str) -> Result<(CaeMesh, LiftReport), CaeError> {
     };
     Ok((mesh, report))
 }
+
+fn xml_escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+pub fn emit_vtk_vtu(
+    mesh: &CaeMesh,
+    node_vectors: &BTreeMap<String, Vec<[f64; 3]>>,
+) -> Result<String, CaeError> {
+    if mesh.nodes.is_empty() || mesh.elements.is_empty() {
+        return Err(CaeError::EmptyMesh);
+    }
+    let node_map = mesh.node_index_map()?;
+    let nodes = mesh.canonical_nodes();
+    let elems = mesh.canonical_elements();
+
+    let mut id_to_zero: BTreeMap<u64, usize> = BTreeMap::new();
+    for (zi, node) in nodes.iter().enumerate() {
+        let _prev = id_to_zero.insert(node.id, zi);
+    }
+
+    let mut out = String::new();
+    writeln!(&mut out, "<?xml version=\"1.0\"?>").map_err(fmt_write_err)?;
+    writeln!(
+        &mut out,
+        "<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">"
+    )
+    .map_err(fmt_write_err)?;
+    writeln!(&mut out, "  <UnstructuredGrid>").map_err(fmt_write_err)?;
+    writeln!(
+        &mut out,
+        "    <Piece NumberOfPoints=\"{}\" NumberOfCells=\"{}\">",
+        nodes.len(),
+        elems.len()
+    )
+    .map_err(fmt_write_err)?;
+
+    writeln!(&mut out, "      <Points>").map_err(fmt_write_err)?;
+    writeln!(
+        &mut out,
+        "        <DataArray type=\"Float64\" NumberOfComponents=\"3\" format=\"ascii\">"
+    )
+    .map_err(fmt_write_err)?;
+    for node in &nodes {
+        let sx = fmt_f64(node.pos.x)?;
+        let sy = fmt_f64(node.pos.y)?;
+        let sz = fmt_f64(node.pos.z)?;
+        writeln!(&mut out, "          {sx} {sy} {sz}").map_err(fmt_write_err)?;
+    }
+    writeln!(&mut out, "        </DataArray>").map_err(fmt_write_err)?;
+    writeln!(&mut out, "      </Points>").map_err(fmt_write_err)?;
+
+    writeln!(&mut out, "      <Cells>").map_err(fmt_write_err)?;
+    writeln!(
+        &mut out,
+        "        <DataArray type=\"Int64\" Name=\"connectivity\" format=\"ascii\">"
+    )
+    .map_err(fmt_write_err)?;
+    let mut offsets = Vec::with_capacity(elems.len());
+    let mut running = 0_usize;
+    for elem in &elems {
+        if elem.nodes.len() != elem.kind.node_count() {
+            return Err(CaeError::ArityMismatch {
+                element_id: elem.id,
+                expected: elem.kind.node_count(),
+                actual: elem.nodes.len(),
+            });
+        }
+        write!(&mut out, "         ").map_err(fmt_write_err)?;
+        for nid in &elem.nodes {
+            let zi = id_to_zero.get(nid).copied().ok_or(CaeError::UnknownNodeRef {
+                element_id: elem.id,
+                node_id: *nid,
+            })?;
+            write!(&mut out, " {zi}").map_err(fmt_write_err)?;
+        }
+        writeln!(&mut out).map_err(fmt_write_err)?;
+        running = running
+            .checked_add(elem.nodes.len())
+            .ok_or(CaeError::Overflow { field: "vtu cell offset" })?;
+        offsets.push(running);
+    }
+    writeln!(&mut out, "        </DataArray>").map_err(fmt_write_err)?;
+
+    writeln!(
+        &mut out,
+        "        <DataArray type=\"Int64\" Name=\"offsets\" format=\"ascii\">"
+    )
+    .map_err(fmt_write_err)?;
+    write!(&mut out, "         ").map_err(fmt_write_err)?;
+    for off in &offsets {
+        write!(&mut out, " {off}").map_err(fmt_write_err)?;
+    }
+    writeln!(&mut out).map_err(fmt_write_err)?;
+    writeln!(&mut out, "        </DataArray>").map_err(fmt_write_err)?;
+
+    writeln!(
+        &mut out,
+        "        <DataArray type=\"UInt8\" Name=\"types\" format=\"ascii\">"
+    )
+    .map_err(fmt_write_err)?;
+    write!(&mut out, "         ").map_err(fmt_write_err)?;
+    for elem in &elems {
+        write!(&mut out, " {}", elem.kind.vtk_code()).map_err(fmt_write_err)?;
+    }
+    writeln!(&mut out).map_err(fmt_write_err)?;
+    writeln!(&mut out, "        </DataArray>").map_err(fmt_write_err)?;
+    writeln!(&mut out, "      </Cells>").map_err(fmt_write_err)?;
+
+    if !mesh.node_scalars.is_empty() || !node_vectors.is_empty() {
+        writeln!(&mut out, "      <PointData>").map_err(fmt_write_err)?;
+        for (name, values) in &mesh.node_scalars {
+            if values.len() != mesh.nodes.len() {
+                return Err(CaeError::ScalarLengthMismatch {
+                    name: name.clone(),
+                    expected: mesh.nodes.len(),
+                    actual: values.len(),
+                });
+            }
+            let esc = xml_escape(name);
+            writeln!(
+                &mut out,
+                "        <DataArray type=\"Float64\" Name=\"{esc}\" NumberOfComponents=\"1\" format=\"ascii\">"
+            )
+            .map_err(fmt_write_err)?;
+            for node in &nodes {
+                let idx = node_map.get(&node.id).copied().ok_or(CaeError::UnknownNodeRef {
+                    element_id: 0,
+                    node_id: node.id,
+                })?;
+                let val = values.get(idx).copied().ok_or_else(|| CaeError::ScalarLengthMismatch {
+                    name: name.clone(),
+                    expected: mesh.nodes.len(),
+                    actual: values.len(),
+                })?;
+                writeln!(&mut out, "          {}", fmt_f64(val)?).map_err(fmt_write_err)?;
+            }
+            writeln!(&mut out, "        </DataArray>").map_err(fmt_write_err)?;
+        }
+        for (name, vecs) in node_vectors {
+            if vecs.len() != mesh.nodes.len() {
+                return Err(CaeError::ScalarLengthMismatch {
+                    name: name.clone(),
+                    expected: mesh.nodes.len(),
+                    actual: vecs.len(),
+                });
+            }
+            let esc = xml_escape(name);
+            writeln!(
+                &mut out,
+                "        <DataArray type=\"Float64\" Name=\"{esc}\" NumberOfComponents=\"3\" format=\"ascii\">"
+            )
+            .map_err(fmt_write_err)?;
+            for node in &nodes {
+                let idx = node_map.get(&node.id).copied().ok_or(CaeError::UnknownNodeRef {
+                    element_id: 0,
+                    node_id: node.id,
+                })?;
+                let v = vecs.get(idx).copied().ok_or_else(|| CaeError::ScalarLengthMismatch {
+                    name: name.clone(),
+                    expected: mesh.nodes.len(),
+                    actual: vecs.len(),
+                })?;
+                writeln!(
+                    &mut out,
+                    "          {} {} {}",
+                    fmt_f64(v[0])?,
+                    fmt_f64(v[1])?,
+                    fmt_f64(v[2])?
+                )
+                .map_err(fmt_write_err)?;
+            }
+            writeln!(&mut out, "        </DataArray>").map_err(fmt_write_err)?;
+        }
+        writeln!(&mut out, "      </PointData>").map_err(fmt_write_err)?;
+    }
+
+    writeln!(&mut out, "    </Piece>").map_err(fmt_write_err)?;
+    writeln!(&mut out, "  </UnstructuredGrid>").map_err(fmt_write_err)?;
+    writeln!(&mut out, "</VTKFile>").map_err(fmt_write_err)?;
+    Ok(out)
+}

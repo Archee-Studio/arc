@@ -4,7 +4,7 @@ use arc_kernel::geom::Vec3;
 
 use super::error::{CaeError, fmt_write_err};
 use super::model::{
-    CaeElement, CaeMesh, CaeNode, ElementKind, LiftReport, MaterialSpec, fmt_f64,
+    BcEntry, BcKind, CaeElement, CaeMesh, CaeNode, ElementKind, LiftReport, MaterialSpec, fmt_f64,
 };
 
 fn ansys_kind_code(kind: ElementKind) -> u64 {
@@ -106,7 +106,67 @@ pub fn emit_ansys_cdb(mesh: &CaeMesh) -> Result<String, CaeError> {
         writeln!(&mut out, "MP,DENS,{},{srho}", mat.id).map_err(fmt_write_err)?;
     }
 
+    for entries in mesh.bc_sets.values() {
+        for bc in entries {
+            match bc.kind {
+                BcKind::Spc1 => {
+                    let comp = bc.components;
+                    for &nid in &bc.node_ids {
+                        for (digit, dof) in [(1_u64, "UX"), (2, "UY"), (3, "UZ"), (4, "ROTX"), (5, "ROTY"), (6, "ROTZ")] {
+                            if comp == 0 || has_dof_digit(comp, digit) {
+                                writeln!(&mut out, "D,{nid},{dof},0.0").map_err(fmt_write_err)?;
+                            }
+                        }
+                    }
+                }
+                BcKind::Force => {
+                    for &nid in &bc.node_ids {
+                        for (axis, val) in [
+                            ("FX", bc.magnitude * bc.direction.x),
+                            ("FY", bc.magnitude * bc.direction.y),
+                            ("FZ", bc.magnitude * bc.direction.z),
+                        ] {
+                            if val != 0.0 {
+                                let sv = fmt_f64(val)?;
+                                writeln!(&mut out, "F,{nid},{axis},{sv}").map_err(fmt_write_err)?;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Ok(out)
+}
+
+fn has_dof_digit(mut code: u64, target: u64) -> bool {
+    while code > 0 {
+        if code % 10 == target {
+            return true;
+        }
+        code /= 10;
+    }
+    false
+}
+
+fn dof_digit_for_label(label: &str) -> Option<u64> {
+    match label {
+        "UX" => Some(1),
+        "UY" => Some(2),
+        "UZ" => Some(3),
+        "ROTX" => Some(4),
+        "ROTY" => Some(5),
+        "ROTZ" => Some(6),
+        _ => None,
+    }
+}
+
+fn merge_dof_digit(code: u64, digit: u64) -> u64 {
+    if has_dof_digit(code, digit) {
+        return code;
+    }
+    code.saturating_mul(10).saturating_add(digit)
 }
 
 #[derive(Clone, Copy)]
@@ -170,6 +230,72 @@ pub fn lift_ansys_cdb(text: &str) -> Result<(CaeMesh, LiftReport), CaeError> {
                         "NUXY" => entry.poissons_ratio = val,
                         "DENS" => entry.density = val,
                         other => skipped_sections.push(format!("MP,{other}")),
+                    }
+                } else if line.starts_with("D,") {
+                    let parts: Vec<&str> = line.split(',').map(str::trim).collect();
+                    let nid = parse_u64(parts.get(1).copied().unwrap_or(""), line_no)?;
+                    let label = parts.get(2).copied().unwrap_or("").to_ascii_uppercase();
+                    if let Some(digit) = dof_digit_for_label(&label) {
+                        let list = mesh.bc_sets.entry(1).or_default();
+                        if let Some(existing) = list.iter_mut().find(|e| e.kind == BcKind::Spc1 && e.node_ids == [nid]) {
+                            existing.components = merge_dof_digit(existing.components, digit);
+                        } else {
+                            list.push(BcEntry {
+                                set_id: 1,
+                                kind: BcKind::Spc1,
+                                components: digit,
+                                node_ids: vec![nid],
+                                magnitude: 0.0,
+                                direction: Vec3::ZERO,
+                            });
+                        }
+                    } else {
+                        skipped_sections.push(format!("D,{label}"));
+                    }
+                } else if line.starts_with("F,") {
+                    let parts: Vec<&str> = line.split(',').map(str::trim).collect();
+                    let nid = parse_u64(parts.get(1).copied().unwrap_or(""), line_no)?;
+                    let label = parts.get(2).copied().unwrap_or("").to_ascii_uppercase();
+                    let val = parse_f64(parts.get(3).copied().unwrap_or(""), line_no)?;
+                    let comp_vec = match label.as_str() {
+                        "FX" => Some(Vec3::new(val, 0.0, 0.0)),
+                        "FY" => Some(Vec3::new(0.0, val, 0.0)),
+                        "FZ" => Some(Vec3::new(0.0, 0.0, val)),
+                        _ => None,
+                    };
+                    if let Some(dv) = comp_vec {
+                        let list = mesh.bc_sets.entry(2).or_default();
+                        if let Some(existing) = list.iter_mut().find(|e| e.kind == BcKind::Force && e.node_ids == [nid]) {
+                            let cur = Vec3::new(
+                                existing.direction.x * existing.magnitude + dv.x,
+                                existing.direction.y * existing.magnitude + dv.y,
+                                existing.direction.z * existing.magnitude + dv.z,
+                            );
+                            let mag = (cur.x * cur.x + cur.y * cur.y + cur.z * cur.z).sqrt();
+                            existing.magnitude = mag;
+                            existing.direction = if mag > 0.0 {
+                                Vec3::new(cur.x / mag, cur.y / mag, cur.z / mag)
+                            } else {
+                                Vec3::ZERO
+                            };
+                        } else {
+                            let mag = (dv.x * dv.x + dv.y * dv.y + dv.z * dv.z).sqrt();
+                            let dir = if mag > 0.0 {
+                                Vec3::new(dv.x / mag, dv.y / mag, dv.z / mag)
+                            } else {
+                                Vec3::ZERO
+                            };
+                            list.push(BcEntry {
+                                set_id: 2,
+                                kind: BcKind::Force,
+                                components: 0,
+                                node_ids: vec![nid],
+                                magnitude: mag,
+                                direction: dir,
+                            });
+                        }
+                    } else {
+                        skipped_sections.push(format!("F,{label}"));
                     }
                 } else {
                     skipped_sections.push(line.to_owned());

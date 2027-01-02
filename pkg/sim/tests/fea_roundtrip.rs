@@ -4,7 +4,7 @@ use arc_kernel::geom::{Aabb3, Vec3};
 use arc_sys::format::detect;
 use arc_sim::fea::{
     BcEntry, BcKind, CaeElement, CaeMesh, CaeNode, ElementKind, MaterialSpec,
-    FORMATS, emit_ansys_cdb, emit_gmsh_msh41, emit_nastran_bdf, emit_vtk_legacy,
+    FORMATS, emit_ansys_cdb, emit_gmsh_msh41, emit_nastran_bdf, emit_vtk_legacy, emit_vtk_vtu,
     lift_ansys_cdb, lift_gmsh_msh41, lift_nastran_bdf, lift_vtk_legacy, validate_mesh_quality,
 };
 
@@ -247,5 +247,69 @@ fn roundtrip_launch_tower_and_rotor_hub_across_all_codecs() {
                 assert!(validate_mesh_quality(&lm).is_ok());
             }
         }
+    }
+}
+
+#[test]
+fn roundtrip_preserves_multinode_forces_cdb_bcs_gmsh_refs_and_vtu_vectors() {
+    let mut mesh = launch_tower_truss_mesh();
+    let _ = mesh.bc_sets.insert(
+        30,
+        vec![BcEntry {
+            set_id: 30,
+            kind: BcKind::Force,
+            components: 0,
+            node_ids: vec![6, 7],
+            magnitude: 1.0e4,
+            direction: Vec3::new(0.0, 1.0, 0.0),
+        }],
+    );
+
+    let bdf = emit_nastran_bdf(&mesh);
+    assert!(bdf.is_ok());
+    if let Ok(text) = bdf {
+        let force_lines = text.lines().filter(|l| l.starts_with("FORCE,30,")).count();
+        assert_eq!(force_lines, 2, "expected one FORCE card per node id");
+        assert!(lift_nastran_bdf(&text).is_ok());
+    }
+
+    let cdb = emit_ansys_cdb(&mesh);
+    assert!(cdb.is_ok());
+    if let Ok(text) = cdb {
+        assert!(text.contains("D,1,UX,0.0"));
+        assert!(text.contains("F,6,FX,"));
+        let lifted = lift_ansys_cdb(&text);
+        assert!(lifted.is_ok());
+        if let Ok((lm, rep)) = lifted {
+            assert!(rep.skipped_sections.is_empty(), "skipped={:?}", rep.skipped_sections);
+            assert!(lm.bc_sets.contains_key(&1));
+            assert!(lm.bc_sets.contains_key(&2));
+        }
+    }
+
+    let mut bad = launch_tower_truss_mesh();
+    bad.elements.push(CaeElement {
+        id: 99,
+        kind: ElementKind::Bar2,
+        material_id: 1,
+        nodes: vec![1, 9999],
+    });
+    assert!(emit_gmsh_msh41(&bad).is_err());
+
+    let mut vectors = BTreeMap::new();
+    let disp: Vec<[f64; 3]> = (0..mesh.nodes.len())
+        .map(|i| [0.001 * f64::from(u32::try_from(i).unwrap_or(0)), 0.0, -0.002])
+        .collect();
+    let _ = vectors.insert("displacement_m".to_owned(), disp);
+    let vtu = emit_vtk_vtu(&mesh, &vectors);
+    assert!(vtu.is_ok());
+    if let Ok(xml) = vtu {
+        assert!(xml.contains("<VTKFile type=\"UnstructuredGrid\""));
+        assert!(xml.contains("Name=\"von_mises_pa\" NumberOfComponents=\"1\""));
+        assert!(xml.contains("Name=\"displacement_m\" NumberOfComponents=\"3\""));
+        assert!(xml.contains("Name=\"connectivity\""));
+        assert!(xml.contains("Name=\"offsets\""));
+        assert!(xml.contains("Name=\"types\""));
+        assert!(xml.contains("</VTKFile>"));
     }
 }

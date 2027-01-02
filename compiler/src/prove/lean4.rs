@@ -2,6 +2,11 @@ use crate::prove::error::ProveError;
 use crate::prove::expr::ProofExpr;
 use crate::prove::interval::Interval;
 
+const LEAN4_KEYWORDS: &[&str] = &[
+    "by", "def", "else", "end", "exists", "forall", "fun", "have", "if", "import", "in",
+    "let", "match", "namespace", "section", "show", "sorry", "then", "theorem", "where",
+];
+
 fn validate_ident(name: &str) -> Result<(), ProveError> {
     let mut chars = name.chars();
     let Some(first) = chars.next() else {
@@ -11,6 +16,9 @@ fn validate_ident(name: &str) -> Result<(), ProveError> {
         return Err(ProveError::InvalidIdentifier(name.to_owned()));
     }
     if !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(ProveError::InvalidIdentifier(name.to_owned()));
+    }
+    if LEAN4_KEYWORDS.contains(&name) {
         return Err(ProveError::InvalidIdentifier(name.to_owned()));
     }
     Ok(())
