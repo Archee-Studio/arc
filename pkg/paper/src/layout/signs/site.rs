@@ -138,6 +138,7 @@ impl Site {
         match &piece.shape {
             Shape::Turn { .. } => ring(node, pose, &piece.shape, face),
             Shape::Extrude { length, .. } => flat(node, pose, &piece.shape, *length, face),
+            Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => None,
         }
     }
 

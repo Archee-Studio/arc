@@ -55,6 +55,10 @@ fn marks(leaf: &Leaf, front: &Pose, out: &mut Vec<f64>) {
     match &leaf.shape {
         Shape::Extrude { length, .. } => out.extend([at(0.0), at(*length)]),
         Shape::Turn { outline, .. } => out.extend(outline.vertices.iter().map(|v| at(v.x))),
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+            let b = leaf.shape.bounds();
+            out.extend([at(b.low.x), at(b.high.x)]);
+        }
     }
 }
 

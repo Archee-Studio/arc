@@ -104,7 +104,7 @@ macro_rules! choice {
     )+};
 }
 
-plain!(u8, i16, u32, f64);
+plain!(u8, i16, u32, u64, f64);
 
 record! {
     V3 { x, y, z }
@@ -259,22 +259,99 @@ impl Wire for TopoId {
 
 impl Wire for Shape {
     fn put(&self, out: &mut Vec<u8>) {
-        let (code, outline, size) = match self {
-            Self::Extrude { outline, length } => (0_u8, outline, length),
-            Self::Turn { outline, sweep } => (1, outline, sweep),
-        };
-        code.put(out);
-        outline.put(out);
-        size.put(out);
+        match self {
+            Self::Extrude { outline, length } => {
+                0_u8.put(out);
+                outline.put(out);
+                length.put(out);
+            }
+            Self::Turn { outline, sweep } => {
+                1_u8.put(out);
+                outline.put(out);
+                sweep.put(out);
+            }
+            Self::Loft {
+                sections,
+                steps,
+                smooth,
+            } => {
+                2_u8.put(out);
+                sections.put(out);
+                u64::try_from(*steps).unwrap_or(1).put(out);
+                smooth.put(out);
+            }
+            Self::Sweep {
+                outline,
+                holes,
+                path,
+                twist,
+                scale,
+            } => {
+                3_u8.put(out);
+                outline.put(out);
+                holes.put(out);
+                path.put(out);
+                twist.put(out);
+                scale.put(out);
+            }
+            Self::Shell {
+                inner,
+                thickness,
+                open,
+            } => {
+                4_u8.put(out);
+                inner.as_ref().put(out);
+                thickness.put(out);
+                let raw: Vec<u64> = open
+                    .iter()
+                    .map(|idx| u64::try_from(*idx).unwrap_or(0))
+                    .collect();
+                raw.put(out);
+            }
+        }
     }
 
     fn take(from: &mut Input<'_>) -> Read<Self> {
-        let code = u8::take(from)?;
-        let outline = Outline::take(from)?;
-        let size = f64::take(from)?;
-        match code {
-            0 => Ok(Self::Extrude { outline, length: size }),
-            1 => Ok(Self::Turn { outline, sweep: size }),
+        match u8::take(from)? {
+            0 => Ok(Self::Extrude {
+                outline: Outline::take(from)?,
+                length: f64::take(from)?,
+            }),
+            1 => Ok(Self::Turn {
+                outline: Outline::take(from)?,
+                sweep: f64::take(from)?,
+            }),
+            2 => {
+                let sections = Vec::<Vec<V3>>::take(from)?;
+                let steps = usize::try_from(u64::take(from)?).unwrap_or(1);
+                let smooth = bool::take(from)?;
+                Ok(Self::Loft {
+                    sections,
+                    steps,
+                    smooth,
+                })
+            }
+            3 => Ok(Self::Sweep {
+                outline: Outline::take(from)?,
+                holes: Vec::<Outline>::take(from)?,
+                path: Vec::<V3>::take(from)?,
+                twist: f64::take(from)?,
+                scale: f64::take(from)?,
+            }),
+            4 => {
+                let inner = Box::new(Self::take(from)?);
+                let thickness = f64::take(from)?;
+                let raw = Vec::<u64>::take(from)?;
+                let open = raw
+                    .into_iter()
+                    .filter_map(|v| usize::try_from(v).ok())
+                    .collect();
+                Ok(Self::Shell {
+                    inner,
+                    thickness,
+                    open,
+                })
+            }
             _ => Err(broken("unknown shape")),
         }
     }

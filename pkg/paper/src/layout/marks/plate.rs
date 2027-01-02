@@ -153,7 +153,9 @@ impl Plate {
                 let (low, high) = outline.bounds();
                 (Outline::circle(0.0, 0.0, high.1), high.0 - low.0)
             }
-            Shape::Turn { .. } => return None,
+            Shape::Turn { .. } | Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+                return None;
+            }
         };
         let (mut low, mut high) = outline.bounds();
         let length = node

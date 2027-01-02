@@ -118,11 +118,13 @@ fn section(fill: &Fill, part: f64) -> Option<Cap> {
             let way = Pose::new(V3::default(), seat.y, seat.z);
             (way, if end { seat.z } else { -seat.z })
         }
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => return None,
     };
     let place = |x: f64, y: f64| {
         let local = match &fill.shape {
             Shape::Extrude { .. } => seat.at + V3::new(0.0, x, y),
             Shape::Turn { .. } => V3::X * x + seat.x * y,
+            Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => V3::new(0.0, x, y),
         };
         fill.pose.apply(local)
     };
@@ -180,6 +182,7 @@ fn longer(fill: &Fill, end: bool, by: f64) -> Fill {
             },
             Pose::about_x(-by),
         ),
+        other => (other.clone(), Pose::default()),
     };
     let pose = if end {
         fill.pose
@@ -205,6 +208,7 @@ fn wide(fill: &Fill) -> f64 {
             .iter()
             .map(|vertex| vertex.y)
             .fold(PEEK, f64::max),
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => 1.0,
     }
 }
 
@@ -305,7 +309,9 @@ fn carver(cut: &Leaf, by: f64) -> Leaf {
             },
             Pose::shift(V3::X * -by),
         ),
-        Shape::Turn { .. } => (cut.shape.clone(), Pose::default()),
+        Shape::Turn { .. } | Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+            (cut.shape.clone(), Pose::default())
+        }
     };
     Leaf::new(String::new(), shape, cut.pose.then(&shift))
 }
