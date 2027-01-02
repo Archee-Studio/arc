@@ -9,16 +9,28 @@ use arc_compiler::syntax::{ItemKind, PartDecl, parse};
 use arc_sys::fs::Fs;
 use arc_kernel::units::Dims;
 
-use crate::args::{Command, GlobalOpts};
+use crate::args::{Command, GlobalOpts, next_val, parse_usize_opt, push_csv};
 use crate::cmd::diff_geom::{
     diff_spatial, format_spatial_json, format_spatial_text, spatial_changes,
 };
 use crate::diff_ast::{collect_ast_part, first_per_ref};
-use crate::error::{DriveError, EXIT_OK};
+use crate::error::{DriveError, EXIT_CONFLICT, EXIT_OK};
 use crate::files::{read_source_with_embedded, read_utf8};
-use crate::render::{CliOutput, OutputFormat, json_escape};
+use crate::render::{
+    CliOutput, OutputFormat, envelope_json, json_escape, paginate, revision_of, toon_kv, toon_table,
+};
 
-pub const EXIT_BREAKING: i32 = 3;
+pub const EXIT_BREAKING: i32 = EXIT_CONFLICT;
+
+#[derive(Clone, Copy, Debug)]
+pub struct DiffOpts<'a> {
+    pub strict: bool,
+    pub with: &'a [String],
+    pub fields: Option<&'a str>,
+    pub limit: Option<usize>,
+    pub offset: usize,
+    pub count_only: bool,
+}
 
 struct ModelSnapshot {
     bom: Vec<BomLine>,
@@ -27,13 +39,45 @@ struct ModelSnapshot {
 
 pub(crate) fn parse_diff(args: &[String]) -> Result<Command, DriveError> {
     let mut strict = false;
+    let mut with = Vec::new();
+    let mut fields = None;
+    let mut limit = None;
+    let mut offset = 0_usize;
+    let mut count_only = false;
     let mut after_dd = false;
     let mut pos = Vec::new();
-    for arg in args {
+    let mut i = 0_usize;
+    while let Some(arg) = args.get(i) {
         if !after_dd && arg == "--" {
             after_dd = true;
         } else if !after_dd && arg == "--strict" {
             strict = true;
+        } else if !after_dd && arg == "--count-only" {
+            count_only = true;
+        } else if !after_dd && arg == "--with" {
+            push_csv(&mut with, &next_val(args, &mut i, arg)?);
+        } else if !after_dd
+            && let Some(v) = arg.strip_prefix("--with=")
+        {
+            push_csv(&mut with, v);
+        } else if !after_dd && arg == "--fields" {
+            fields = Some(next_val(args, &mut i, arg)?);
+        } else if !after_dd
+            && let Some(v) = arg.strip_prefix("--fields=")
+        {
+            fields = Some(v.to_owned());
+        } else if !after_dd && arg == "--limit" {
+            limit = Some(parse_usize_opt("--limit", &next_val(args, &mut i, arg)?)?);
+        } else if !after_dd
+            && let Some(v) = arg.strip_prefix("--limit=")
+        {
+            limit = Some(parse_usize_opt("--limit", v)?);
+        } else if !after_dd && arg == "--offset" {
+            offset = parse_usize_opt("--offset", &next_val(args, &mut i, arg)?)?;
+        } else if !after_dd
+            && let Some(v) = arg.strip_prefix("--offset=")
+        {
+            offset = parse_usize_opt("--offset", v)?;
         } else if !after_dd && arg.starts_with('-') {
             return Err(DriveError::Usage(format!(
                 "unknown flag `{arg}` for `diff`"
@@ -41,6 +85,7 @@ pub(crate) fn parse_diff(args: &[String]) -> Result<Command, DriveError> {
         } else {
             pos.push(arg.clone());
         }
+        i = i.saturating_add(1);
     }
     let Some(before) = pos.first().cloned() else {
         return Err(DriveError::Usage(
@@ -62,6 +107,11 @@ pub(crate) fn parse_diff(args: &[String]) -> Result<Command, DriveError> {
         before,
         after,
         strict,
+        with,
+        fields,
+        limit,
+        offset,
+        count_only,
     })
 }
 
@@ -69,11 +119,13 @@ pub fn cmd_diff(
     fs: &dyn Fs,
     before: &str,
     after: &str,
-    strict: bool,
+    opts: DiffOpts<'_>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
+    let DiffOpts { strict, with: _, fields: _, limit, offset, count_only } = opts;
     let before_src = read_utf8(fs, before)?;
     let after_src = read_utf8(fs, after)?;
+    let after_rev = revision_of(after_src.as_bytes());
     let before_snap = extract_snapshot(fs, before, &before_src)?;
     let after_snap = extract_snapshot(fs, after, &after_src)?;
 
@@ -91,11 +143,19 @@ pub fn cmd_diff(
     let mut breaking_count = 0_usize;
     let mut additive_count = 0_usize;
     let mut info_count = 0_usize;
+    let mut added = 0_usize;
+    let mut removed = 0_usize;
+    let mut changed = 0_usize;
     for ch in &changes {
         match ch.severity {
             DiffSeverity::Breaking => breaking_count = breaking_count.saturating_add(1),
             DiffSeverity::Additive => additive_count = additive_count.saturating_add(1),
             DiffSeverity::Info => info_count = info_count.saturating_add(1),
+        }
+        match (ch.before.is_some(), ch.after.is_some()) {
+            (false, true) => added = added.saturating_add(1),
+            (true, false) => removed = removed.saturating_add(1),
+            _ => changed = changed.saturating_add(1),
         }
     }
     let identical = changes.is_empty();
@@ -104,28 +164,67 @@ pub fn cmd_diff(
     } else {
         EXIT_OK
     };
+    let (page, truncated) = paginate(&changes, offset, if count_only { Some(0) } else { limit });
 
     if global.format == OutputFormat::Json {
-        let items: Vec<String> = changes.iter().map(format_change_json).collect();
+        let items: Vec<String> = page.iter().map(format_change_json).collect();
         let spatial_j = format_spatial_json(spatial.as_ref());
-        let stdout = format!(
-            "{{\"ok\":{},\"strict\":{strict},\"before\":{},\"after\":{},\"identical\":{identical},\"breaking_count\":{breaking_count},\"additive_count\":{additive_count},\"info_count\":{info_count},\"changes\":[{}],{spatial_j}}}\n",
-            exit_code == EXIT_OK,
+        let summary = format!("{{\"added\":{added},\"removed\":{removed},\"changed\":{changed}}}");
+        let data = format!(
+            "{{\"strict\":{strict},\"before\":{},\"after\":{},\"identical\":{identical},\"summary\":{summary},\"breaking_count\":{breaking_count},\"additive_count\":{additive_count},\"info_count\":{info_count},\"truncated\":{truncated},\"changes\":[{}],{spatial_j}}}",
             json_escape(before),
             json_escape(after),
             items.join(",")
         );
-        return Ok(CliOutput::fail(exit_code, stdout, String::new()));
+        let extra = format!(
+            "\"strict\":{strict},\"before\":{},\"after\":{},\"identical\":{identical},\"summary\":{summary},\"breaking_count\":{breaking_count},\"additive_count\":{additive_count},\"info_count\":{info_count},\"truncated\":{truncated},\"changes\":[{}],{spatial_j}",
+            json_escape(before),
+            json_escape(after),
+            items.join(",")
+        );
+        let errs: Vec<String> = if exit_code == EXIT_BREAKING {
+            vec![format!("breaking delta: {breaking_count} breaking change(s)")]
+        } else {
+            Vec::new()
+        };
+        return Ok(CliOutput::fail(
+            exit_code,
+            envelope_json(exit_code == EXIT_OK, "diff", Some(&after_rev), &data, &[], &errs, &extra),
+            String::new(),
+        ));
+    }
+
+    if global.format == OutputFormat::Toon {
+        let mut toon = toon_kv(&[
+            ("verb", "diff".to_owned()),
+            ("delta", format!("{added}/{removed}/{changed}")),
+            ("breaking", breaking_count.to_string()),
+            ("identical", identical.to_string()),
+        ]);
+        if !count_only && !page.is_empty() {
+            let rows: Vec<Vec<String>> = page
+                .iter()
+                .map(|c| {
+                    vec![
+                        severity_label(c.severity).to_owned(),
+                        c.key.clone(),
+                        c.reason.clone(),
+                    ]
+                })
+                .collect();
+            toon.push_str(&toon_table(&["severity", "key", "reason"], &rows));
+        }
+        return Ok(CliOutput::fail(exit_code, toon, String::new()));
     }
 
     let mut out = format!(
-        "diff {before} -> {after}: {} change(s) ({breaking_count} BREAKING, {additive_count} ADDITIVE, {info_count} INFO)\n",
+        "diff {before} -> {after}: {added}/{removed}/{changed} ({} change(s): {breaking_count} BREAKING, {additive_count} ADDITIVE, {info_count} INFO)\n",
         changes.len()
     );
     if identical {
         out.push_str("  no engineering changes\n");
-    } else {
-        for ch in &changes {
+    } else if !count_only {
+        for ch in page {
             let sev = severity_label(ch.severity);
             let detail = match (ch.before.as_deref(), ch.after.as_deref()) {
                 (Some(b), Some(a)) => format!("{b} -> {a}"),

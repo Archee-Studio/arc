@@ -1,12 +1,15 @@
+use std::fmt::Write as _;
+
 use arc_sys::io::json::quote_json_str;
 use arc_sys::io::{Diagnostic, Severity};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OutputFormat {
     #[default]
-    Tty,
+    Text,
     Compact,
     Json,
+    Toon,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,6 +42,13 @@ impl CliOutput {
 #[must_use]
 pub fn json_escape(input: &str) -> String {
     quote_json_str(input)
+}
+
+#[must_use]
+pub fn revision_of(bytes: &[u8]) -> String {
+    let hex = blake3::hash(bytes).to_hex().to_string();
+    let short = hex.get(..16).unwrap_or(&hex);
+    format!("blake3:{short}")
 }
 
 #[must_use]
@@ -82,14 +92,14 @@ pub fn format_diag(diag: &Diagnostic, format: OutputFormat, color: bool) -> Stri
                 loc
             )
         }
-        OutputFormat::Compact => match &diag.span {
+        OutputFormat::Compact | OutputFormat::Toon => match &diag.span {
             Some(sp) => format!(
                 "{}:{}:{}: {}[{}]: {}",
                 sp.file, sp.line, sp.col, sev, diag.code, diag.message
             ),
             None => format!("{}[{}]: {}", sev, diag.code, diag.message),
         },
-        OutputFormat::Tty => {
+        OutputFormat::Text => {
             let code_color = match diag.severity {
                 Severity::Error => "31;1",
                 Severity::Warning => "33;1",
@@ -106,8 +116,101 @@ pub fn format_diag(diag: &Diagnostic, format: OutputFormat, color: bool) -> Stri
 
 #[must_use]
 pub fn err_json(code: i32, message: &str) -> String {
+    err_envelope(code, "error", "", message, "arc --help")
+}
+
+#[must_use]
+pub fn err_envelope(
+    exit_code: i32,
+    code: &str,
+    verb: &str,
+    message: &str,
+    hint: &str,
+) -> String {
     format!(
-        "{{\"ok\":false,\"exit_code\":{code},\"error\":{}}}\n",
-        json_escape(message)
+        "{{\"ok\":false,\"exit_code\":{exit_code},\"code\":{},\"engine\":\"arc\",\"verb\":{},\"error\":{},\"hint\":{}}}\n",
+        json_escape(code),
+        json_escape(verb),
+        json_escape(message),
+        json_escape(hint),
     )
+}
+
+#[must_use]
+pub fn envelope_json(
+    ok: bool,
+    verb: &str,
+    revision: Option<&str>,
+    data_json: &str,
+    warnings: &[String],
+    errors: &[String],
+    extra_fields: &str,
+) -> String {
+    let rev = revision.map_or_else(String::new, |r| format!(",\"revision\":{}", json_escape(r)));
+    let warn_j = warnings.iter().map(|w| json_escape(w)).collect::<Vec<_>>().join(",");
+    let err_j = errors.iter().map(|e| json_escape(e)).collect::<Vec<_>>().join(",");
+    let extra = if extra_fields.is_empty() {
+        String::new()
+    } else if extra_fields.starts_with(',') {
+        extra_fields.to_owned()
+    } else {
+        format!(",{extra_fields}")
+    };
+    format!(
+        "{{\"ok\":{ok},\"engine\":\"arc\",\"verb\":{}{rev},\"data\":{data_json},\"warnings\":[{warn_j}],\"errors\":[{err_j}]{extra}}}\n",
+        json_escape(verb),
+    )
+}
+
+#[must_use]
+pub fn toon_cell(value: &str) -> String {
+    if value.contains([',', '\n', '\r', '"']) {
+        json_escape(value)
+    } else {
+        value.to_owned()
+    }
+}
+
+#[must_use]
+pub fn toon_kv(pairs: &[(&str, String)]) -> String {
+    let mut out = String::new();
+    for (k, v) in pairs {
+        let _w = writeln!(&mut out, "{k}: {v}");
+    }
+    out
+}
+
+#[must_use]
+pub fn toon_table(headers: &[&str], rows: &[Vec<String>]) -> String {
+    let mut out = String::new();
+    let _w = writeln!(&mut out, "[{}]", headers.join(","));
+    for row in rows {
+        let line: Vec<String> = row.iter().map(|c| toon_cell(c)).collect();
+        let _w = writeln!(&mut out, "{}", line.join(","));
+    }
+    out
+}
+
+#[must_use]
+pub fn parse_field_list(raw: Option<&str>) -> Option<Vec<String>> {
+    let list: Vec<String> = raw?
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect();
+    (!list.is_empty()).then_some(list)
+}
+
+#[must_use]
+pub fn paginate<T>(items: &[T], offset: usize, limit: Option<usize>) -> (&[T], bool) {
+    let start = offset.min(items.len());
+    let rest = items.get(start..).unwrap_or(&[]);
+    match limit {
+        Some(n) => {
+            let end = n.min(rest.len());
+            (rest.get(..end).unwrap_or(&[]), end < rest.len())
+        }
+        None => (rest, false),
+    }
 }

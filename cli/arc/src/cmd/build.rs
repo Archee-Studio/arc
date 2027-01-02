@@ -16,7 +16,8 @@ use crate::cmd::fixits::{build_fixits, error_fixits, fixits_json};
 use crate::cmd::judge::judge;
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{join_path, pkg_name_from_path, read_utf8, resolve_primary_arcl, validate_out_path};
-use crate::render::{CliOutput, OutputFormat, json_escape};
+use crate::cmd::inspect::cmd_import;
+use crate::render::{CliOutput, OutputFormat, envelope_json, json_escape, toon_kv, toon_table};
 use crate::scene::dossier::{self, Source};
 use crate::scene::focus_2d::flat_sheet;
 
@@ -59,6 +60,21 @@ pub fn cmd_build(
     }
     if let Some(dest) = args.into.as_deref() {
         validate_out_path(fs, dest)?;
+    }
+    if args.emit.iter().any(|name| name.eq_ignore_ascii_case("arcl")) {
+        let input = args
+            .units
+            .first()
+            .ok_or_else(|| DriveError::Usage("`build --to arcl` requires an input file".to_owned()))?;
+        return cmd_import(
+            fs,
+            rows,
+            input,
+            args.out_dir.as_deref(),
+            args.dry_run,
+            args.report,
+            global,
+        );
     }
     if args.emit.iter().any(|name| name == LINKED) {
         return build_air(fs, args, global);
@@ -164,16 +180,33 @@ fn one(name: &str, file: &File, warnings: &[String], notes: &[String], global: &
     let digest = finger(&file.bytes);
     if global.format == OutputFormat::Json {
         let fixits = build_fixits(warnings, notes);
-        return CliOutput::ok(format!(
-            "{{\"ok\":true,\"format\":{},\"path\":{},\"bytes\":{},\"blake3\":{},\"warnings\":[{}],\"notes\":[{}],\"fixits\":[{}]}}\n",
+        let data = format!(
+            "{{\"format\":{},\"path\":{},\"bytes\":{},\"blake3\":{},\"notes\":[{}],\"fixits\":[{}]}}",
             json_escape(name),
             json_escape(&file.path),
             file.bytes.len(),
             json_escape(&digest),
-            json_list(warnings),
             json_list(notes),
             fixits_json(&fixits)
-        ));
+        );
+        let extra = format!(
+            "\"format\":{},\"path\":{},\"bytes\":{},\"blake3\":{},\"notes\":[{}],\"fixits\":[{}]",
+            json_escape(name),
+            json_escape(&file.path),
+            file.bytes.len(),
+            json_escape(&digest),
+            json_list(notes),
+            fixits_json(&fixits)
+        );
+        return CliOutput::ok(envelope_json(true, "build", None, &data, warnings, &[], &extra));
+    }
+    if global.format == OutputFormat::Toon {
+        return CliOutput::ok(toon_kv(&[
+            ("verb", "build".to_owned()),
+            ("format", name.to_owned()),
+            ("path", file.path.clone()),
+            ("bytes", file.bytes.len().to_string()),
+        ]));
     }
     let head = format!(
         "wrote `{}` ({name}, {} bytes, blake3:{})\n",
@@ -206,15 +239,36 @@ fn told(
             })
             .collect();
         let fixits = build_fixits(warnings, notes);
-        return CliOutput::ok(format!(
-            "{{\"ok\":true,\"profile\":{},\"world_digest\":{},\"artifacts\":[{}],\"warnings\":[{}],\"notes\":[{}],\"fixits\":[{}]}}\n",
+        let data = format!(
+            "{{\"profile\":{},\"world_digest\":{},\"artifacts\":[{}],\"notes\":[{}],\"fixits\":[{}]}}",
             json_escape(profile),
             json_escape(digest),
             items.join(","),
-            json_list(warnings),
             json_list(notes),
             fixits_json(&fixits)
-        ));
+        );
+        let extra = format!(
+            "\"profile\":{},\"world_digest\":{},\"artifacts\":[{}],\"notes\":[{}],\"fixits\":[{}]",
+            json_escape(profile),
+            json_escape(digest),
+            items.join(","),
+            json_list(notes),
+            fixits_json(&fixits)
+        );
+        return CliOutput::ok(envelope_json(true, "build", None, &data, warnings, &[], &extra));
+    }
+    if global.format == OutputFormat::Toon {
+        let mut out = toon_kv(&[
+            ("verb", "build".to_owned()),
+            ("profile", profile.to_owned()),
+            ("artifacts", files.len().to_string()),
+        ]);
+        let rows: Vec<Vec<String>> = files
+            .iter()
+            .map(|(_, f)| vec![f.path.clone(), f.bytes.len().to_string()])
+            .collect();
+        out.push_str(&toon_table(&["path", "bytes"], &rows));
+        return CliOutput::ok(out);
     }
     let mut out = format!(
         "built `{pkg}` ({profile}) -> {} artifact(s), world_digest={digest}\n",

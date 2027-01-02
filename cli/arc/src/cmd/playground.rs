@@ -1,12 +1,19 @@
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use arc_compiler::syntax::parse;
 use arc_playground::{PlaygroundOptions, serve_blocking};
+use arc_sys::fs::Fs;
 
-use crate::args::{Command, next_val};
-use crate::error::DriveError;
-use crate::render::CliOutput;
+use crate::args::{GlobalOpts, RunArgs, TestArgs};
+use crate::cmd::check::{CheckOpts, cmd_check};
+use crate::cmd::prove::{prove_prop, props};
+use crate::cmd::tools::{cmd_lsp, cmd_mcp};
+use crate::error::{DriveError, EXIT_FAIL};
+use crate::files::{collect_arcl_files, read_utf8};
+use crate::render::{CliOutput, OutputFormat, envelope_json, json_escape, toon_kv, toon_table};
 
 pub const DEFAULT_PLAYGROUND_PORT: u16 = 4173;
 const LOOPBACK_HOST: &str = "127.0.0.1";
@@ -16,54 +23,6 @@ pub struct PlaygroundLayout {
     pub root_dir: PathBuf,
     pub target_file: Option<PathBuf>,
     pub knobs_dir: Option<PathBuf>,
-}
-
-pub(crate) fn parse_playground(args: &[String]) -> Result<Command, DriveError> {
-    let mut file = None;
-    let mut port = DEFAULT_PLAYGROUND_PORT;
-    let mut knobs = None;
-    let mut after_dd = false;
-    let mut i = 0_usize;
-    while let Some(arg) = args.get(i) {
-        if !after_dd && arg == "--" {
-            after_dd = true;
-        } else if !after_dd && arg == "--port" {
-            let v = next_val(args, &mut i, arg)?;
-            port = parse_port(&v)?;
-        } else if !after_dd
-            && let Some(v) = arg.strip_prefix("--port=")
-        {
-            port = parse_port(v)?;
-        } else if !after_dd && arg == "--knobs" {
-            knobs = Some(next_val(args, &mut i, arg)?);
-        } else if !after_dd
-            && let Some(v) = arg.strip_prefix("--knobs=")
-        {
-            knobs = Some(v.to_owned());
-        } else if !after_dd && arg.starts_with('-') {
-            return Err(DriveError::Usage(format!(
-                "unknown flag `{arg}` for `run`"
-            )));
-        } else if file.is_none() {
-            file = Some(arg.clone());
-        } else {
-            return Err(DriveError::Usage(format!(
-                "unexpected positional `{arg}` for `run`"
-            )));
-        }
-        i = i.saturating_add(1);
-    }
-    Ok(Command::Run { file, port, knobs })
-}
-
-fn parse_port(raw: &str) -> Result<u16, DriveError> {
-    let port = raw
-        .parse::<u16>()
-        .map_err(|err| DriveError::Usage(format!("invalid --port `{raw}`: {err}")))?;
-    if port == 0 {
-        return Err(DriveError::Usage("--port must be in 1..=65535".to_owned()));
-    }
-    Ok(port)
 }
 
 pub fn resolve_playground_layout(
@@ -102,6 +61,179 @@ pub fn resolve_playground_layout(
             target_file: Some(abs_file),
             knobs_dir: knobs_override,
         })
+    }
+}
+
+pub fn cmd_run(
+    fs: &mut dyn Fs,
+    args: &RunArgs,
+    global: &GlobalOpts,
+) -> Result<CliOutput, DriveError> {
+    if args.with.iter().any(|w| w == "lsp") {
+        return cmd_lsp();
+    }
+    if args.with.iter().any(|w| w == "mcp") {
+        return cmd_mcp();
+    }
+    if args.with.iter().any(|w| w == "prove") {
+        return cmd_run_prove(fs, args, global);
+    }
+    if args.with.iter().any(|w| w == "fea") {
+        let paths = args.file.clone().into_iter().collect::<Vec<_>>();
+        return cmd_check(
+            fs,
+            CheckOpts {
+                paths: &paths,
+                strict_release: false,
+                package_check: false,
+                fea: true,
+                with: &args.with,
+                explain: None,
+                ratchet: None,
+                fix: None,
+                limit: None,
+                offset: 0,
+                count_only: false,
+            },
+            global,
+        );
+    }
+    if let Some(script_path) = args.script.as_deref() {
+        let source = read_utf8(fs, script_path)?;
+        return cmd_run_expr(fs, &source, script_path, args, global);
+    }
+    if let Some(expr) = args.expr.as_deref() {
+        return cmd_run_expr(fs, expr, "-e", args, global);
+    }
+    cmd_playground(args.file.as_deref(), args.port, args.knobs.as_deref())
+}
+
+fn cmd_run_prove(
+    fs: &mut dyn Fs,
+    args: &RunArgs,
+    global: &GlobalOpts,
+) -> Result<CliOutput, DriveError> {
+    let inputs = args.file.clone().into_iter().collect::<Vec<_>>();
+    let files = collect_arcl_files(fs, &inputs)?;
+    if files.is_empty() {
+        return Err(DriveError::MissingFile("no .arcl files to prove".to_owned()));
+    }
+    let mut rows = Vec::new();
+    let mut lean_files = Vec::new();
+    let mut failed = false;
+    for file in &files {
+        let source = read_utf8(fs, file)?;
+        let parsed = parse(&source);
+        if let Some(first) = parsed.errors.first() {
+            return Err(DriveError::Syntax(format!("{file}: {}", first.message)));
+        }
+        for prop in props(&parsed.file) {
+            if args.filter.as_deref().is_some_and(|f| !prop.name.contains(f)) {
+                continue;
+            }
+            let row = prove_prop(fs, file, prop, args.out.as_deref(), &mut lean_files)?;
+            if row.outcome == "counterexample" {
+                failed = true;
+            }
+            rows.push(row);
+        }
+    }
+    let code = if failed { EXIT_FAIL } else { 0 };
+    match global.format {
+        OutputFormat::Json => {
+            let items: Vec<String> = rows
+                .iter()
+                .map(|r| {
+                    format!(
+                        "{{\"file\":{},\"prop\":{},\"outcome\":{},\"boxes_checked\":{},\"reason\":{}}}",
+                        json_escape(&r.file),
+                        json_escape(&r.prop),
+                        json_escape(r.outcome),
+                        r.boxes,
+                        json_escape(&r.reason),
+                    )
+                })
+                .collect();
+            let lean_j: Vec<String> = lean_files.iter().map(|p| json_escape(p)).collect();
+            let data = format!(
+                "{{\"mode\":\"prove\",\"count\":{},\"proofs\":[{}],\"lean_files\":[{}]}}",
+                rows.len(),
+                items.join(","),
+                lean_j.join(","),
+            );
+            let extra = format!("\"proofs\":[{}],\"lean_files\":[{}]", items.join(","), lean_j.join(","));
+            Ok(CliOutput::fail(
+                code,
+                envelope_json(!failed, "run", None, &data, &[], &[], &extra),
+                String::new(),
+            ))
+        }
+        OutputFormat::Toon => {
+            let mut out = toon_kv(&[
+                ("verb", "run".to_owned()),
+                ("mode", "prove".to_owned()),
+                ("count", rows.len().to_string()),
+            ]);
+            let table: Vec<Vec<String>> = rows
+                .iter()
+                .map(|r| vec![r.file.clone(), r.prop.clone(), r.outcome.to_owned(), r.boxes.to_string()])
+                .collect();
+            out.push_str(&toon_table(&["file", "prop", "outcome", "boxes"], &table));
+            Ok(CliOutput::fail(code, out, String::new()))
+        }
+        OutputFormat::Text | OutputFormat::Compact => {
+            let mut out = format!("prove: {} property(ies)\n", rows.len());
+            for r in &rows {
+                let _w = writeln!(&mut out, "  [{}] {}::{}", r.outcome, r.file, r.prop);
+            }
+            Ok(CliOutput::fail(code, out, String::new()))
+        }
+    }
+}
+
+fn cmd_run_expr(
+    fs: &mut dyn Fs,
+    source: &str,
+    label: &str,
+    args: &RunArgs,
+    global: &GlobalOpts,
+) -> Result<CliOutput, DriveError> {
+    let parsed = parse(source);
+    if let Some(first) = parsed.errors.first() {
+        return Err(DriveError::Syntax(format!("{label}: {}", first.message)));
+    }
+    let test_args = TestArgs {
+        paths: if label == "-e" { Vec::new() } else { vec![label.to_owned()] },
+        filter: args.filter.clone(),
+        seed: 0,
+        replay: None,
+        fail_fast: false,
+        export_lean: args.out.clone(),
+        fea: args.with.iter().any(|w| w == "fea"),
+        clearance_mm: None,
+        max_bodies: None,
+    };
+    if label != "-e" && fs.exists(label).unwrap_or(false) {
+        return crate::cmd::test::cmd_test(fs, &test_args, global);
+    }
+    let items = parsed.file.items.len();
+    match global.format {
+        OutputFormat::Json => {
+            let data = format!(
+                "{{\"mode\":\"eval\",\"source\":{},\"items\":{items},\"dry_run\":{}}}",
+                json_escape(label),
+                args.dry_run
+            );
+            Ok(CliOutput::ok(envelope_json(true, "run", None, &data, &[], &[], "")))
+        }
+        OutputFormat::Toon => Ok(CliOutput::ok(toon_kv(&[
+            ("verb", "run".to_owned()),
+            ("mode", "eval".to_owned()),
+            ("items", items.to_string()),
+        ]))),
+        OutputFormat::Text | OutputFormat::Compact => {
+            Ok(CliOutput::ok(format!("run ok ({label}: {items} item(s))\n")))
+        }
     }
 }
 

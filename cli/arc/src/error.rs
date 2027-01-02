@@ -3,6 +3,9 @@ use thiserror::Error;
 pub const EXIT_OK: i32 = 0;
 pub const EXIT_FAIL: i32 = 1;
 pub const EXIT_USAGE: i32 = 2;
+pub const EXIT_CONFLICT: i32 = 3;
+pub const EXIT_IO: i32 = 4;
+pub const EXIT_SOLVER: i32 = 5;
 
 #[derive(Debug, Error)]
 pub enum DriveError {
@@ -10,6 +13,10 @@ pub enum DriveError {
     Usage(String),
     #[error("missing file: {0}")]
     MissingFile(String),
+    #[error("conflict: {0}")]
+    Conflict(String),
+    #[error("solver error: {0}")]
+    Solver(String),
     #[error("syntax error: {0}")]
     Syntax(String),
     #[error("filesystem error: {0}")]
@@ -66,11 +73,10 @@ impl DriveError {
     #[must_use]
     pub const fn exit_code(&self) -> i32 {
         match self {
-            Self::Usage(_)
-            | Self::MissingFile(_)
-            | Self::Fs(_)
-            | Self::Pkg(_)
-            | Self::Io(_) => EXIT_USAGE,
+            Self::Usage(_) | Self::Pkg(_) => EXIT_USAGE,
+            Self::Conflict(_) => EXIT_CONFLICT,
+            Self::MissingFile(_) | Self::Fs(_) | Self::Io(_) => EXIT_IO,
+            Self::Solve(_) | Self::Solver(_) => EXIT_SOLVER,
             Self::Check(_)
             | Self::Refused(_)
             | Self::Syntax(_)
@@ -79,7 +85,6 @@ impl DriveError {
             | Self::Link(_)
             | Self::Lint(_)
             | Self::Eval(_)
-            | Self::Solve(_)
             | Self::Emit(_)
             | Self::Prove(_)
             | Self::Rewrite(_)
@@ -93,6 +98,57 @@ impl DriveError {
             | Self::Paper(_)
             | Self::Provenance(_)
             | Self::Unit(_) => EXIT_FAIL,
+        }
+    }
+
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::Usage(_) => "usage_error",
+            Self::MissingFile(_) => "missing_file",
+            Self::Conflict(_) => "stale_revision",
+            Self::Solver(_) | Self::Solve(_) => "solver_error",
+            Self::Syntax(_) => "syntax_error",
+            Self::Fs(_) => "filesystem_error",
+            Self::Refused(_) => "refused",
+            Self::Check(_) => "check_error",
+            Self::Air(_) => "air_error",
+            Self::Api(_) => "api_error",
+            Self::Link(_) => "link_error",
+            Self::Lint(_) => "lint_error",
+            Self::Eval(_) => "eval_error",
+            Self::Emit(_) => "emit_error",
+            Self::Prove(_) => "prove_error",
+            Self::Rewrite(_) => "rewrite_error",
+            Self::Pkg(_) => "package_error",
+            Self::Machine(_) => "machine_error",
+            Self::Solid(_) => "solid_error",
+            Self::Step(_) => "step_error",
+            Self::Geom(_) => "geom_error",
+            Self::Mesh(_) => "mesh_error",
+            Self::Gltf(_) => "gltf_error",
+            Self::Zoom(_) => "zoom_error",
+            Self::Paper(_) => "paper_error",
+            Self::Provenance(_) => "provenance_error",
+            Self::Unit(_) => "unit_error",
+            Self::Io(_) => "io_error",
+        }
+    }
+
+    #[must_use]
+    pub fn hint(&self, verb: &str) -> String {
+        match self {
+            Self::Conflict(_) => "arc show <FILE> --format json".to_owned(),
+            Self::MissingFile(_) => "arc find . --kind part".to_owned(),
+            Self::Usage(msg) if msg.contains("unknown command") => "arc --help".to_owned(),
+            Self::Usage(msg) if msg.contains("--revision") => {
+                "arc show <FILE> --format json".to_owned()
+            }
+            Self::Usage(_) if !verb.is_empty() => format!("arc {verb} -h"),
+            Self::Usage(_) => "arc --help".to_owned(),
+            Self::Solve(_) | Self::Solver(_) => "arc check <FILE> --with fea".to_owned(),
+            _ if !verb.is_empty() => format!("arc {verb} -h"),
+            _ => "arc --help".to_owned(),
         }
     }
 }
