@@ -16,7 +16,6 @@ arc-machine.workspace = true
 arc-std.workspace = true
 arc-sys.workspace = true
 thiserror.workspace = true
-acadrust = "0.6.9"
 pdf-writer = "0.15"
 png = "0.18"
 rayon = "1.12"
