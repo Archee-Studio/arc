@@ -206,6 +206,11 @@ pub fn slice(leaf: &Leaf, at: V3, toward: V3) -> Vec<Curve> {
                 out.extend(ends(&cut, outline, *sweep));
             }
         }
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+            if let Some(mesh) = leaf.hull.mesh() {
+                out.extend(mesh.slice_plane(leaf.back.apply(at), way));
+            }
+        }
     }
     out.iter().map(|curve| curve.moved(&leaf.pose)).collect()
 }

@@ -229,11 +229,134 @@ pub(super) fn sweep_end(sizes: &Sizes<'_>, name: &str) -> Option<Pose> {
     Some(Pose::new(*at, normal, normal.normal()))
 }
 
+fn sweep_profile_shape(sizes: &Sizes<'_>, stops: &[V3], bend: f64) -> Result<Vec<Raw>, Wrong> {
+    let outline = corners_tagged(sizes.list("outline"))?.0;
+    let mut holes = Vec::new();
+    for item in sizes.list("holes") {
+        let Value::List(ring) = item else {
+            return Err(Wrong::new(
+                "each sweep hole must be an outline",
+                "write holes: [[[-5 mm, -5 mm], [5 mm, -5 mm], [5 mm, 5 mm], [-5 mm, 5 mm]]]",
+            ));
+        };
+        holes.push(corners_tagged(ring)?.0);
+    }
+    let path = if bend > 1e-9 && stops.len() > 2 {
+        let raw_pts: Vec<arc_kernel::geom::Vec3> = stops
+            .iter()
+            .map(|p| arc_kernel::geom::Vec3::new(p.x, p.y, p.z))
+            .collect();
+        arc_kernel::geom::sample_filleted_path(&raw_pts, bend, 12)
+            .map_err(|err| Wrong::new(err.to_string(), "use a smaller bend radius"))?
+            .into_iter()
+            .map(|p| V3::new(p.x, p.y, p.z))
+            .collect()
+    } else {
+        stops.to_vec()
+    };
+    let twist = sizes.length("twist").unwrap_or(0.0);
+    let scale = sizes.length("scale").unwrap_or(1.0);
+    if !scale.is_finite() || scale <= 0.0 {
+        return Err(Wrong::new(
+            "`scale` must be more than zero",
+            "use a positive ratio such as 1",
+        ));
+    }
+    Ok(vec![Raw {
+        shape: Shape::Sweep {
+            outline,
+            holes,
+            path,
+            twist,
+            scale,
+        },
+        pose: Pose::default(),
+        hollow: false,
+        trims: Vec::new(),
+        kind: FeatureKind::Plain,
+        edge_kinds: Vec::new(),
+    }])
+}
+
+fn loft(sizes: &Sizes<'_>) -> Result<Vec<Raw>, Wrong> {
+    let raw_sections = sizes.list("sections");
+    if raw_sections.len() < 2 {
+        return Err(Wrong::new(
+            "a loft needs two or more sections",
+            "pass sections: [[[...], [...], [...]], [[...], [...], [...]]]",
+        ));
+    }
+    let mut sections = Vec::with_capacity(raw_sections.len());
+    for item in raw_sections {
+        let Value::List(ring) = item else {
+            return Err(Wrong::new(
+                "each loft section must be a list of 3D points",
+                "write each point as [x, y, z]",
+            ));
+        };
+        let mut pts = Vec::with_capacity(ring.len());
+        for pt in ring {
+            match coordinates(pt)?.as_slice() {
+                &[x, y, z] => pts.push(V3::new(x, y, z)),
+                _ => {
+                    return Err(Wrong::new(
+                        "a loft section point has three lengths",
+                        "write it as [0 mm, 0 mm, 0 mm]",
+                    ));
+                }
+            }
+        }
+        if pts.len() < 3 {
+            return Err(Wrong::new(
+                "a loft section needs at least three points",
+                "add more points to the section loop",
+            ));
+        }
+        sections.push(pts);
+    }
+    let steps_f = sizes
+        .fields
+        .iter()
+        .find(|(k, _)| k == "steps")
+        .and_then(|(_, v)| v.number())
+        .map_or(1.0, |q| q.base)
+        .round()
+        .max(1.0);
+    let steps = format!("{steps_f:.0}").parse::<usize>().unwrap_or(1).max(1);
+    let smooth = sizes
+        .fields
+        .iter()
+        .find(|(k, _)| k == "smooth")
+        .and_then(|(_, v)| v.flag())
+        .unwrap_or(false);
+    Ok(vec![Raw {
+        shape: Shape::Loft {
+            sections,
+            steps,
+            smooth,
+        },
+        pose: Pose::default(),
+        hollow: false,
+        trims: Vec::new(),
+        kind: FeatureKind::Plain,
+        edge_kinds: Vec::new(),
+    }])
+}
+
 fn sweep(sizes: &Sizes<'_>) -> Result<Vec<Raw>, Wrong> {
     let stops = stops(sizes)?;
+    let bend = sizes.length("bend").unwrap_or(0.0);
+    if !sizes.list("outline").is_empty() {
+        return sweep_profile_shape(sizes, &stops, bend);
+    }
     let d = sizes.length("d").unwrap_or(0.0);
     let bore = sizes.length("bore").unwrap_or(0.0);
-    let bend = sizes.length("bend").unwrap_or(0.0);
+    if d <= 0.0 {
+        return Err(Wrong::new(
+            "a sweep needs either `d` or `outline`",
+            "pass a positive diameter `d` or a closed 2D `outline`",
+        ));
+    }
     if stops.len() > 2 && bend <= d / 2.0 {
         return Err(Wrong::new(
             "the path turns, so it needs a bend radius above half the diameter",
@@ -362,6 +485,7 @@ pub(crate) fn build_shape(kind: &Kind, sizes: &Sizes<'_>) -> Result<Vec<Raw>, Wr
             }
             turned(outline, sweep, edge_kinds)
         }
+        "loft" => loft(sizes)?,
         kind if super::blends(kind) => Vec::new(),
         _ => sweep(sizes)?,
     })

@@ -27,7 +27,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use arc_kernel::solid::{FeatureKind, Box3, Pose, Trim};
+use arc_kernel::solid::{FeatureKind, Box3, Pose, Shape, Trim};
 
 use crate::error::MachineError;
 use crate::convert::{JoinsMap, convert_joins};
@@ -347,7 +347,88 @@ fn apply_node(
     Ok(())
 }
 
+fn shell_open_indices(node: &Node, child_of: &str, inner_shape: &Shape) -> Vec<usize> {
+    let Some(Value::List(items)) = node.fact("open") else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in items {
+        if let Some(q) = item.number()
+            && q.base.is_finite()
+            && q.base >= 0.0
+            && let Ok(idx) = format!("{:.0}", q.base.round()).parse::<usize>()
+        {
+            out.push(idx);
+        } else if let Some(name) = item.text() {
+            let idx = match (child_of, inner_shape, name) {
+                ("block", _, "bottom") => Some(0),
+                ("block", _, "back") => Some(1),
+                ("block", _, "top") => Some(2),
+                ("block", _, "front") => Some(3),
+                ("block", _, "start") => Some(4),
+                ("block", _, "end") => Some(5),
+                (_, Shape::Extrude { outline, .. }, "start") => Some(outline.vertices.len()),
+                (_, Shape::Extrude { outline, .. }, "end") => Some(outline.vertices.len() + 1),
+                (_, Shape::Loft { .. }, "start") => Some(1),
+                (_, Shape::Loft { .. }, "end") => Some(2),
+                (_, Shape::Sweep { holes, .. }, "start") => Some(holes.len() + 1),
+                (_, Shape::Sweep { holes, .. }, "end") => Some(holes.len() + 2),
+                _ => None,
+            };
+            if let Some(idx) = idx {
+                out.push(idx);
+            }
+        }
+    }
+    out
+}
+
 fn populate_pieces(node: &mut Node) -> Result<(), MachineError> {
+    if node.solid && node.of == "shell" {
+        for child in &mut node.nodes {
+            populate_pieces(child)?;
+        }
+        let thickness = node
+            .fact("thickness")
+            .or_else(|| node.fact("wall"))
+            .or_else(|| node.fact("arg1"))
+            .and_then(Value::number)
+            .map(|q| q.base)
+            .ok_or_else(|| {
+                MachineError::Design(format!("{}: `shell` needs a positive `thickness`", node.path))
+            })?;
+        if !thickness.is_finite() || thickness <= 0.0 {
+            return Err(MachineError::Design(format!(
+                "{}: `shell` thickness must be more than zero",
+                node.path
+            )));
+        }
+        let mut pieces = Vec::new();
+        for child in &node.nodes {
+            for piece in &child.pieces {
+                let open = shell_open_indices(node, &child.of, &piece.shape);
+                pieces.push(Piece {
+                    shape: Shape::Shell {
+                        inner: Box::new(piece.shape.clone()),
+                        thickness,
+                        open,
+                    },
+                    pose: piece.pose,
+                    cut: node.cut != piece.cut,
+                    trims: Vec::new(),
+                });
+            }
+        }
+        if pieces.is_empty() {
+            return Err(MachineError::Design(format!(
+                "{}: `shell` inner shape produced no solid",
+                node.path
+            )));
+        }
+        node.pieces = pieces;
+        node.nodes.clear();
+        return Ok(());
+    }
     if node.solid {
         if !kind_blends(&node.of)
             && let Some(shape_kind) = kind(&node.of)

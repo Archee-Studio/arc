@@ -249,7 +249,7 @@ pub(super) fn sections(shape: &Shape, plane: &Pose) -> Vec<Vec<Rim>> {
     match shape {
         Shape::Extrude { outline, length } => prism(outline, *length, plane, &mut out),
         Shape::Turn { outline, sweep } if *sweep >= TAU => spun(outline, plane, &mut out),
-        Shape::Turn { .. } => {}
+        Shape::Turn { .. } | Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {}
     }
     out
 }
@@ -287,5 +287,6 @@ pub(super) fn planes(shape: &Shape) -> Vec<Pose> {
                 })
                 .collect()
         }
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => Vec::new(),
     }
 }

@@ -324,6 +324,22 @@ pub(crate) fn silhouettes(
                         camera,
                     ));
                 }
+                Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+                    if let Some((pts, faces, _)) = leaf.shape.skin_mesh(0.25) {
+                        for f in faces {
+                            let (Some(&a), Some(&b), Some(&c)) =
+                                (pts.get(f[0]), pts.get(f[1]), pts.get(f[2]))
+                            else {
+                                continue;
+                            };
+                            out.push(vec![
+                                camera.flat(pose.apply(a)),
+                                camera.flat(pose.apply(b)),
+                                camera.flat(pose.apply(c)),
+                            ]);
+                        }
+                    }
+                }
             }
         }
     }

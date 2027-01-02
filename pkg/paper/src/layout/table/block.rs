@@ -185,6 +185,12 @@ fn form(body: &Body) -> Vec<f64> {
         let (edges, sweep) = match &leaf.shape {
             Shape::Extrude { outline, .. } => (outline.edges(), 0.0),
             Shape::Turn { outline, sweep } => (outline.edges(), *sweep),
+            Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+                let V3 { x, y, z } = leaf.shape.bounds().size();
+                let at = first.map_or(0.0, |first| first.apply(leaf.pose.at).size());
+                out.extend([x, y, z, 0.0, 0.0, at]);
+                continue;
+            }
         };
         let V3 { x, y, z } = leaf.shape.bounds().size();
         let around: f64 = edges.map(|edge| edge.length()).sum();

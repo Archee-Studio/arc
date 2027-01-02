@@ -39,6 +39,7 @@ fn faces(leaf: &Leaf, p: V3) -> usize {
     let (outline, (x, y)) = match &leaf.shape {
         Shape::Extrude { outline, .. } => (outline, (p.y, p.z)),
         Shape::Turn { outline, .. } => (outline, (p.x, p.y.hypot(p.z))),
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => return 0,
     };
     let soft = |index: usize, edge: &Edge| {
         matches!(leaf.edge_kind(index), FeatureKind::Round | FeatureKind::Fillet)

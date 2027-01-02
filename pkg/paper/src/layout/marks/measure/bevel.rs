@@ -209,6 +209,7 @@ impl Tape<'_> {
             let (at, normal) = match shape {
                 Shape::Extrude { length, .. } => (V3::new(*length, u, v), V3::X),
                 Shape::Turn { .. } => (V3::new(u, 0.0, v), V3::Y),
+                Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => continue,
             };
             self.cut(seat, &size, None, at, normal);
         }

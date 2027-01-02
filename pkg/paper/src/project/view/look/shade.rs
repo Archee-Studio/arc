@@ -290,7 +290,10 @@ pub(crate) fn iso(
                         .iter()
                         .filter_map(|leaf| match &leaf.shape {
                             Shape::Turn { outline, .. } => Some(outline.bounds().1.1),
-                            Shape::Extrude { .. } => None,
+                            Shape::Extrude { .. }
+                            | Shape::Loft { .. }
+                            | Shape::Sweep { .. }
+                            | Shape::Shell { .. } => None,
                         })
                         .fold(0.0_f64, f64::max);
                     body.leaves

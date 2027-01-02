@@ -127,5 +127,6 @@ fn bare(leaf: &Leaf) -> Vec<Skin> {
             }
             out
         }
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => Vec::new(),
     }
 }

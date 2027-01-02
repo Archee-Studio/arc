@@ -1,4 +1,4 @@
-# arc-dev gen-sig std (2022 symbols) @generated
+# arc-dev gen-sig std (2034 symbols) @generated
 # query: rg -i 'WORD' skills/arc/std.sig
 std.cam.casting.campbell_gate_velocity_ok(v_gate: Velocity) -> Bool per "Campbell Rule 2"
 std.cam.casting.chvorinov_riser_modulus_ok(m_hotspot: Length, m_riser: Length) -> Bool
@@ -719,7 +719,8 @@ std.mcad.shape.cone(d: Length, d_end: Length, length: Length, view: Text = "", c
 std.mcad.shape.block(length: Length, width: Length, height: Length, round: Length = 0 mm, chamfer: Length = 0 mm, corners: List<Text> = [], start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, draft: Angle = 0 deg, pull: Text = "", cad: Cad = Cad {}) require length > 0 mm && width > 0 mm && height > 0 mm, "a block needs a size" [solid]
 std.mcad.shape.extrude(outline: Outline, length: Length, start_round: Length = 0 mm, end_round: Length = 0 mm, start_chamfer: Length = 0 mm, end_chamfer: Length = 0 mm, draft: Angle = 0 deg, pull: Text = "", view: Text = "", along: Text = "", cad: Cad = Cad {}) require length > 0 mm, "an extrusion needs a length" [solid]
 std.mcad.shape.revolve(outline: Outline, sweep: Angle = 360 deg, view: Text = "", along: Text = "", cad: Cad = Cad {}) require sweep > 0 deg && sweep <= 360 deg, "a revolve sweep must be in (0, 360] deg" [solid]
-std.mcad.shape.sweep(path: Outline, d: Length, bore: Length = 0 mm, bend: Length = 0 mm, cad: Cad = Cad {}) require d > 0 mm && bore >= 0 mm && bore < d && bend >= 0 mm, "a sweep needs a positive outside diameter and bore < d" [solid]
+std.mcad.shape.sweep(path: Outline, d: Length = 0 mm, bore: Length = 0 mm, bend: Length = 0 mm, outline: Outline = [], holes: List<Outline> = [], twist: Angle = 0 deg, scale: Ratio = 1, cad: Cad = Cad {}) require scale > 0, "a sweep needs a positive scale" [solid]
+std.mcad.shape.loft(sections: List<Outline>, steps: Count = 1, smooth: Bool = false, cad: Cad = Cad {}) require steps >= 1, "a loft needs at least one axial step" [spec]
 std.mcad.shape.fillet(r: Length, edges: List<Text>) require r > 0 mm, "a fillet needs a radius" [solid]
 std.mcad.shape.chamfer(size: Length, edges: List<Text>) require size > 0 mm, "a chamfer needs a size" [solid]
 std.mcad.shape.Teeth(section: Outline = [], count: Count = 0, twist: Angle = 0 deg) [spec]
@@ -1399,6 +1400,14 @@ std.norms.iso.fluid_power.iso_4413_euler_buckling_load(youngs: Stress, rod_dia: 
 std.norms.iso.fluid_power.iso_4413_buckling_safety(youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force) -> Ratio
 std.norms.iso.fluid_power.iso_4413_min_buckling_sf() -> Ratio
 std.norms.iso.fluid_power.iso_4413_buckling_ok(youngs: Stress, rod_dia: Length, stroke_len: Length, cond: IsoRodEndCondition, axial_load: Force) -> Bool
+std.norms.iso.fluid_power.iso_4413_rod_slenderness(rod_dia: Length, rod_len: Length, cond: IsoRodEndCondition) -> Ratio
+std.norms.iso.fluid_power.iso_4413_critical_slenderness(youngs: Stress, yield_s: Stress) -> Ratio
+std.norms.iso.fluid_power.iso_4413_johnson_buckling_load(youngs: Stress, yield_s: Stress, rod_dia: Length, rod_len: Length, cond: IsoRodEndCondition) -> Force
+std.norms.iso.fluid_power.iso_4413_johnson_buckling_safety(youngs: Stress, yield_s: Stress, rod_dia: Length, rod_len: Length, cond: IsoRodEndCondition, axial_load: Force) -> Ratio
+std.norms.iso.fluid_power.iso_4413_johnson_buckling_ok(youngs: Stress, yield_s: Stress, rod_dia: Length, rod_len: Length, cond: IsoRodEndCondition, axial_load: Force) -> Bool
+std.norms.iso.fluid_power.iso_4413_rankine_gordon_buckling_load(youngs: Stress, yield_s: Stress, rod_dia: Length, rod_len: Length, cond: IsoRodEndCondition) -> Force
+std.norms.iso.fluid_power.iso_4413_rod_whipping_moment(density: Density, area: Area, omega: AngularVelocity, crank_r: Length, rod_len: Length) -> Torque
+std.norms.iso.fluid_power.iso_4413_rod_whipping_stress_round(density: Density, rod_dia: Length, omega: AngularVelocity, crank_r: Length, rod_len: Length) -> Stress
 std.norms.iso.fluid_power.iso_4413_bulk_modulus(fluid: IsoFluidType) -> Stress
 std.norms.iso.fluid_power.iso_4413_fluid_compression(volume: Volume, delta_p: Pressure, bulk_modulus: Stress) -> Volume
 std.norms.iso.fluid_power.iso_4413_hydraulic_power(pressure: Pressure, flow: IsoFlowRate) -> Power
@@ -1999,13 +2008,16 @@ std.paper.drafting.drafting() -> Standard
 std.paper.drafting.Iso: Drafting
 std.paper.drafting.Tcvn: Drafting
 std.paper.drafting.Asme: Drafting
-std.paper.sheet.Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", projection: Text = "", units: Text = "", views: List<Text> = [], aux: List<Aux> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, margins: Margins = Margins {}, zones: Bool = false, picture: Bool = false, title: Title = Title {}, corner: List<Text> = [], heading: Text = "", tables: List<Table> = [], tolerance_table: Text = "", iso2768: Text = "", notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", finish: Text = "", edges: List<Length> = [], accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, phantom: Bool = true, thru: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Text = "", mend: Bool = true, circles: List<Length> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, section_path: List<List<Length>> = [], sections: List<Cut> = [], half: Text = "", short: List<List<Length>> = [], short_in: List<Text> = [], open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false) [spec]
+std.paper.sheet.Cad(sheet: Text = "", scale: Ratio = 1, standard: Text = "", language: Text = "en", projection: Text = "", units: Text = "", views: List<Text> = [], turn: List<Text> = [], aux: List<Aux> = [], details: List<Detail> = [], sheets: List<SheetOf> = [], style: Style = Style {}, margins: Margins = Margins {}, zones: Bool = false, picture: Bool = false, numbers: Text = "", parts: Parts = Parts {}, title: Title = Title {}, corner: List<Text> = [], heading: Text = "", tables: List<Table> = [], tolerance_table: Text = "", iso2768: Text = "", notes: List<Text> = [], requirements: Bool = true, general: Text = "", roughness: Text = "", finish: Text = "", edges: List<Length> = [], accuracy: Text = "", heat: Bool = false, kind: Text = "", whole: Bool = false, hatch: Bool = true, hidden: Bool = false, phantom: Bool = true, thru: Bool = false, teeth: Bool = true, thread: Thread = Thread {}, slant: Angle = 0 deg, knurl: Text = "", throat: Length = 0 mm, hex: Length = 0 mm, hex_both: Bool = false, cast: Text = "", mend: Bool = true, circles: List<Length> = [], lines: List<Etch> = [], dims: List<Dim> = [], limits: Bool = false, marks: List<Mark> = [], shafts: Bool = true, tolerances: Tolerances = Tolerances {}, section_path: List<List<Length>> = [], sections: List<Cut> = [], half: Text = "", short: List<List<Length>> = [], short_in: List<Text> = [], open: List<Open> = [], medium: List<Medium> = [], ring: Text = "", rolling: Text = "", slope: Angle = 0 deg, carries: Text = "", split: Bool = false) [spec]
 std.paper.sheet.Margins(left: Length = 10 mm, top: Length = 10 mm, right: Length = 10 mm, bottom: Length = 10 mm) [spec]
 std.paper.sheet.Aux(of: Text = "", whole: Bool = false, moved: Bool = false) [spec]
 std.paper.sheet.Thread(size: Text = "", pitch: Length = 0 mm) [spec]
 std.paper.sheet.Tolerances<Limits>(d: Limits = [], length: Limits = [], width: Limits = [], height: Limits = []) [spec]
 std.paper.sheet.Style(comma: Bool = false, hatch: List<Length> = [], pitch: Length = 0 mm) [spec]
-std.paper.sheet.Title(project: Text = "", name: Text = "", number: Text = "", drawn: Text = "", guided: Text = "", organisation: Text = "", quantity: Count = 1, page: Count = 1, pages: Count = 1) [spec]
+std.paper.sheet.Parts(title: Text = "", order: Text = "", columns: List<Column> = [], row: Length = 0 mm, text: Length = 0 mm, continue: Bool = true) [spec]
+std.paper.sheet.Column(head: Text = "", show: Text = "", width: Length = 0 mm, align: Text = "") [spec]
+std.paper.sheet.Title(project: Text = "", name: Text = "", number: Text = "", drawn: Text = "", guided: Text = "", checked: Text = "", approved: Text = "", organisation: Text = "", quantity: Count = 1, page: Count = 1, pages: Count = 1) [spec]
+std.paper.sheet.Etch(outline: List<List<Length>> = [], open: Bool = false, thin: Bool = false) [spec]
 std.paper.sheet.Table(place: Text, title: Text = "", widths: List<Length> = [], row: Length = 7 mm, rows: List<Row> = []) [spec]
 std.paper.sheet.Row<Cell>(name: Text, sign: Text = "", value: Cell = "") [spec]
 std.paper.sheet.Dim<Limits>(diameter: Text = "", kind: Text = "", label: Text = "", tolerance: Limits = [], form: Text = "", side: Text = "", view: Text = "") [spec]

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use self::ray::{Batch, build_chords};
 use super::Shape;
 use super::fast::Analytic;
+use super::mesh::ShapeMesh;
 use crate::solid::outline::{Outline, Ring};
 use crate::solid::trace::Past;
 use crate::solid::vector::{Box3, RayInv, V3};
@@ -22,20 +23,85 @@ fn canonical_bits(value: f64) -> u64 {
     }
 }
 
+fn hash_outline(outline: &Outline, hasher: &mut std::collections::hash_map::DefaultHasher) {
+    outline.vertices.len().hash(hasher);
+    for vertex in &outline.vertices {
+        canonical_bits(vertex.x).hash(hasher);
+        canonical_bits(vertex.y).hash(hasher);
+        canonical_bits(vertex.bulge).hash(hasher);
+    }
+}
+
+fn hash_v3(p: V3, hasher: &mut std::collections::hash_map::DefaultHasher) {
+    canonical_bits(p.x).hash(hasher);
+    canonical_bits(p.y).hash(hasher);
+    canonical_bits(p.z).hash(hasher);
+}
+
+fn hash_shape(shape: &Shape, hasher: &mut std::collections::hash_map::DefaultHasher) {
+    match shape {
+        Shape::Extrude { outline, length } => {
+            0_u8.hash(hasher);
+            canonical_bits(*length).hash(hasher);
+            hash_outline(outline, hasher);
+        }
+        Shape::Turn { outline, sweep } => {
+            1_u8.hash(hasher);
+            canonical_bits(*sweep).hash(hasher);
+            hash_outline(outline, hasher);
+        }
+        Shape::Loft {
+            sections,
+            steps,
+            smooth,
+        } => {
+            2_u8.hash(hasher);
+            steps.hash(hasher);
+            smooth.hash(hasher);
+            sections.len().hash(hasher);
+            for ring in sections {
+                ring.len().hash(hasher);
+                for &p in ring {
+                    hash_v3(p, hasher);
+                }
+            }
+        }
+        Shape::Sweep {
+            outline,
+            holes,
+            path,
+            twist,
+            scale,
+        } => {
+            3_u8.hash(hasher);
+            canonical_bits(*twist).hash(hasher);
+            canonical_bits(*scale).hash(hasher);
+            hash_outline(outline, hasher);
+            holes.len().hash(hasher);
+            for hole in holes {
+                hash_outline(hole, hasher);
+            }
+            path.len().hash(hasher);
+            for &p in path {
+                hash_v3(p, hasher);
+            }
+        }
+        Shape::Shell {
+            inner,
+            thickness,
+            open,
+        } => {
+            4_u8.hash(hasher);
+            canonical_bits(*thickness).hash(hasher);
+            open.hash(hasher);
+            hash_shape(inner, hasher);
+        }
+    }
+}
+
 fn shape_hash(shape: &Shape) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    let (tag, scalar, outline) = match shape {
-        Shape::Extrude { outline, length } => (0_u8, *length, outline),
-        Shape::Turn { outline, sweep } => (1_u8, *sweep, outline),
-    };
-    tag.hash(&mut hasher);
-    canonical_bits(scalar).hash(&mut hasher);
-    outline.vertices.len().hash(&mut hasher);
-    for vertex in &outline.vertices {
-        canonical_bits(vertex.x).hash(&mut hasher);
-        canonical_bits(vertex.y).hash(&mut hasher);
-        canonical_bits(vertex.bulge).hash(&mut hasher);
-    }
+    hash_shape(shape, &mut hasher);
     hasher.finish()
 }
 
@@ -54,10 +120,11 @@ fn hull_cache() -> &'static Mutex<HullCache> {
     })
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Reach {
     Length(f64),
     Sweep { sweep: f64, sin_s: f64, cos_s: f64 },
+    Mesh(Option<ShapeMesh>),
 }
 
 #[inline]
@@ -124,12 +191,27 @@ impl Hull {
         built
     }
 
+    pub(crate) fn mesh(&self) -> Option<&ShapeMesh> {
+        match &self.reach {
+            Reach::Mesh(mesh) => mesh.as_ref(),
+            _ => None,
+        }
+    }
+
     pub(crate) fn new(shape: &Shape) -> Self {
         let outline: &Outline = shape.outline();
         let ring = Ring::new(outline);
         let analytic = Analytic::detect(shape, ring.kind());
-        let (reach, chords) = match shape {
-            Shape::Extrude { length, .. } => (Reach::Length(*length), Vec::new()),
+        let zero_box = Box3 {
+            low: V3::new(0.0, 0.0, 0.0),
+            high: V3::new(0.0, 0.0, 0.0),
+        };
+        let (bounds, reach, chords) = match shape {
+            Shape::Extrude { length, .. } => (
+                shape.rough_bounds().unwrap_or(zero_box),
+                Reach::Length(*length),
+                Vec::new(),
+            ),
             Shape::Turn { sweep, .. } => {
                 let chords = if analytic.is_some() {
                     Vec::new()
@@ -138,6 +220,7 @@ impl Hull {
                 };
                 let (sin_s, cos_s) = sweep.sin_cos();
                 (
+                    shape.rough_bounds().unwrap_or(zero_box),
                     Reach::Sweep {
                         sweep: *sweep,
                         sin_s,
@@ -146,9 +229,18 @@ impl Hull {
                     chords,
                 )
             }
+            Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+                let built = ShapeMesh::build(shape, None);
+                let bounds = built
+                    .as_ref()
+                    .map(|m| m.bounds)
+                    .or_else(|| shape.rough_bounds())
+                    .unwrap_or(zero_box);
+                (bounds, Reach::Mesh(built), Vec::new())
+            }
         };
         Self {
-            bounds: shape.bounds(),
+            bounds,
             analytic,
             ring,
             reach,
@@ -161,16 +253,18 @@ impl Hull {
         if let Some(analytic) = self.analytic {
             return analytic.contains(p);
         }
-        match self.reach {
-            Reach::Length(length) => p.x > 0.0 && p.x < length && self.ring.contains(p.y, p.z),
+        match &self.reach {
+            Reach::Length(length) => p.x > 0.0 && p.x < *length && self.ring.contains(p.y, p.z),
             Reach::Sweep {
                 sweep,
                 sin_s,
                 cos_s,
             } => {
-                in_sweep(p.y, p.z, sweep, sin_s, cos_s)
+                in_sweep(p.y, p.z, *sweep, *sin_s, *cos_s)
                     && self.ring.contains(p.x, p.y.mul_add(p.y, p.z * p.z).sqrt())
             }
+            Reach::Mesh(Some(mesh)) => mesh.contains(p),
+            Reach::Mesh(None) => false,
         }
     }
 
@@ -178,8 +272,9 @@ impl Hull {
         if let Some(analytic) = self.analytic {
             return analytic.contains_batch4(lx, ly, lz);
         }
-        match self.reach {
+        match &self.reach {
             Reach::Length(length) => {
+                let length = *length;
                 let in_x = [
                     (lx[0] > 0.0) & (lx[0] < length),
                     (lx[1] > 0.0) & (lx[1] < length),
@@ -202,6 +297,7 @@ impl Hull {
                 sin_s,
                 cos_s,
             } => {
+                let (sweep, sin_s, cos_s) = (*sweep, *sin_s, *cos_s);
                 let in_sweep_m = [
                     in_sweep(ly[0], lz[0], sweep, sin_s, cos_s),
                     in_sweep(ly[1], lz[1], sweep, sin_s, cos_s),
@@ -225,6 +321,13 @@ impl Hull {
                     in_sweep_m[3] && hit[3],
                 ]
             }
+            Reach::Mesh(Some(mesh)) => [
+                mesh.contains(V3::new(lx[0], ly[0], lz[0])),
+                mesh.contains(V3::new(lx[1], ly[1], lz[1])),
+                mesh.contains(V3::new(lx[2], ly[2], lz[2])),
+                mesh.contains(V3::new(lx[3], ly[3], lz[3])),
+            ],
+            Reach::Mesh(None) => [false; 4],
         }
     }
 
@@ -255,9 +358,14 @@ impl Hull {
             analytic.spans_into(from, way, out);
             return;
         }
-        match self.reach {
-            Reach::Length(length) => self.prism(length, from, way, hits),
-            Reach::Sweep { sweep, .. } => self.turned(sweep, from, way, hits),
+        match &self.reach {
+            Reach::Length(length) => self.prism(*length, from, way, hits),
+            Reach::Sweep { sweep, .. } => self.turned(*sweep, from, way, hits),
+            Reach::Mesh(Some(mesh)) => {
+                mesh.spans_into(from, way, hits, out);
+                return;
+            }
+            Reach::Mesh(None) => return,
         }
         if let [a, b] = hits.as_mut_slice() {
             if *a > *b {

@@ -1,6 +1,7 @@
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use super::Shape;
+use super::mesh::ShapeMesh;
 use crate::solid::curve::Curve;
 use crate::solid::kind::{FeatureKind, TaggedCurve};
 use crate::solid::outline::{Edge, Point};
@@ -226,6 +227,11 @@ impl Shape {
                     }
                 }
             }
+            Self::Loft { .. } | Self::Sweep { .. } | Self::Shell { .. } => {
+                if let Some(mesh) = ShapeMesh::build(self, None) {
+                    out.extend(mesh.edges_with_kinds(base));
+                }
+            }
         }
         out
     }
@@ -288,6 +294,11 @@ impl Shape {
                     turned(&edge, way, *sweep, edge_kind, &mut out);
                 }
             }
+            Self::Loft { .. } | Self::Sweep { .. } | Self::Shell { .. } => {
+                if let Some(mesh) = ShapeMesh::build(self, None) {
+                    out.extend(mesh.silhouettes_with_kinds(way, base));
+                }
+            }
         }
         out
     }
@@ -333,6 +344,7 @@ impl Shape {
                     }));
                 }
             }
+            Self::Loft { .. } | Self::Sweep { .. } | Self::Shell { .. } => {}
         }
         out
     }

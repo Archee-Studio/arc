@@ -67,6 +67,7 @@ fn round(leaf: &Leaf) -> Option<f64> {
             });
             (level && arcs).then_some(high.1)
         }
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => None,
     }
 }
 

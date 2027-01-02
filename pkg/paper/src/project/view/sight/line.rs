@@ -243,7 +243,9 @@ fn tips(body: &Body, leaf: &Leaf) -> Vec<Stub> {
     let (outline, ends) = match &leaf.shape {
         Shape::Extrude { outline, length } => (outline, [(0.0, -1.0), (*length, 1.0)]),
         Shape::Turn { outline, sweep } if *sweep < TAU - 1e-6 => (outline, [(0.0, -1.0), (*sweep, 1.0)]),
-        Shape::Turn { .. } => return Vec::new(),
+        Shape::Turn { .. } | Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+            return Vec::new();
+        }
     };
     let Some(round) = outline.edges().find_map(|edge| edge.round()) else {
         return Vec::new();
@@ -269,6 +271,9 @@ fn tips(body: &Body, leaf: &Leaf) -> Vec<Stub> {
             let out = side * cos + up * sin;
             let spots = spots.map(|spot| leaf.pose.at + axis * spot.0 + out * spot.1);
             (leaf.pose.at, axis.cross(out) * sign, spots)
+        }
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+            (leaf.pose.at, axis * sign, [leaf.pose.at; 2])
         }
     });
     let free = |(_, way, spots): &(V3, V3, [V3; 2])| spots.iter().any(|spot| !body.contains(*spot + *way * STEP));
