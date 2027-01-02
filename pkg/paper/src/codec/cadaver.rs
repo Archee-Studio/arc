@@ -1,5 +1,7 @@
 #[cfg(feature = "cadaver")]
 mod link;
+#[cfg(feature = "cadaver")]
+pub use link::{Draft, Session};
 mod parse;
 
 use std::ffi::{OsStr, OsString};
@@ -113,7 +115,8 @@ impl CadaverCodec {
     ) -> Result<String, PaperError> {
         #[cfg(feature = "cadaver")]
         if self.bin.is_none() {
-            return link::query(drawing, [min_x, min_y], [max_x, max_y], kind, layer);
+            let hits = link::load(drawing)?.query([min_x, min_y], [max_x, max_y], kind, layer)?;
+            return Ok(serde_json::json!({"hits": hits.len()}).to_string());
         }
         let coords = [min_x, min_y, max_x, max_y].map(|v| OsString::from(v.to_string()));
         let mut args: Vec<&OsStr> = vec![OsStr::new("query"), drawing.as_os_str()];
@@ -262,7 +265,7 @@ impl CadCodec for CadaverCodec {
     fn parity(&self, drawing: &Path) -> Result<DrawingParity, PaperError> {
         #[cfg(feature = "cadaver")]
         if self.bin.is_none() {
-            return link::parity(drawing);
+            return link::load(drawing)?.parity();
         }
         Ok(parse::parse_parity(
             &self.run(&[OsStr::new("parity"), drawing.as_os_str()])?,
@@ -272,7 +275,7 @@ impl CadCodec for CadaverCodec {
     fn audit(&self, drawing: &Path) -> Result<DrawingAudit, PaperError> {
         #[cfg(feature = "cadaver")]
         if self.bin.is_none() {
-            return link::audit(drawing);
+            return link::load(drawing)?.audit();
         }
         Ok(parse::parse_audit(
             &self.run(&[OsStr::new("audit"), drawing.as_os_str()])?,
@@ -282,7 +285,7 @@ impl CadCodec for CadaverCodec {
     fn diff(&self, a: &Path, b: &Path) -> Result<DrawingDiff, PaperError> {
         #[cfg(feature = "cadaver")]
         if self.bin.is_none() {
-            return link::diff(a, b);
+            return link::load(a)?.diff(&link::load(b)?);
         }
         Ok(parse::parse_diff(&self.run(&[
             OsStr::new("diff"),

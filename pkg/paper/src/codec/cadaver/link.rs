@@ -1,7 +1,11 @@
-use std::collections::HashSet;
+use super::Sheet;
+use crate::codec::{SheetProvenance, read_provenance_bytes};
+use arc_compiler::check::SpanRecord;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::Path;
 
+pub use cadaver_rs::Draft;
 use cadaver_rs::{Drawing, open};
 use serde_json::json;
 
@@ -16,8 +20,8 @@ fn read(path: &Path) -> Result<Vec<u8>, PaperError> {
     fs::read(path).map_err(|e| super::io_err(&path.display().to_string(), e))
 }
 
-fn load(path: &Path) -> Result<Drawing, PaperError> {
-    open(&read(path)?).map_err(error)
+pub(super) fn load(path: &Path) -> Result<Session, PaperError> {
+    Session::open(&read(path)?)
 }
 
 fn write(path: &Path, bytes: &[u8], format: &str) -> Result<String, PaperError> {
@@ -32,9 +36,7 @@ pub(super) fn version() -> Result<String, PaperError> {
 }
 
 pub(super) fn save(bytes: &[u8], format: Release) -> Result<Vec<u8>, PaperError> {
-    open(bytes)
-        .and_then(|d| d.save(format.engine))
-        .map_err(error)
+    Session::open(bytes)?.save(format)
 }
 
 pub(super) fn convert(input: &Path, output: &Path, format: Release) -> Result<String, PaperError> {
@@ -59,69 +61,151 @@ pub(super) fn recover(
     Ok(report.to_string())
 }
 
-pub(super) fn parity(path: &Path) -> Result<DrawingParity, PaperError> {
-    let summary = load(path)?.summary().map_err(error)?;
-    Ok(DrawingParity {
-        raw_json: serde_json::to_string(&summary).map_err(error)?,
-        version: Some(summary.version),
-        entity_count: Some(summary.entity_count),
-        layer_count: Some(summary.layer_count),
-    })
+pub struct Session {
+    drawing: Drawing,
+    owner: Option<SheetProvenance>,
+    filter: Option<Filter>,
 }
 
-pub(super) fn audit(path: &Path) -> Result<DrawingAudit, PaperError> {
-    let report = load(path)?.audit(false).map_err(error)?;
-    Ok(DrawingAudit {
-        raw_output: serde_json::to_string(&report).map_err(error)?,
-        errors: report.errors,
-        warnings: report.warnings,
-        passed: report.clean,
-    })
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("entities", &self.drawing.entity_count())
+            .finish_non_exhaustive()
+    }
 }
 
-pub(super) fn diff(a: &Path, b: &Path) -> Result<DrawingDiff, PaperError> {
-    let report = load(a)?.diff(&load(b)?, 1e-6).map_err(error)?;
-    Ok(DrawingDiff {
-        raw_output: serde_json::to_string(&report).map_err(error)?,
-        identical: report.added == 0 && report.removed == 0 && report.modified == 0,
-    })
+struct Filter {
+    kind: Option<String>,
+    layer: Option<String>,
+    handles: HashSet<u64>,
 }
 
-pub(super) fn query(
-    path: &Path,
-    low: [f64; 2],
-    high: [f64; 2],
-    kind: Option<&str>,
-    layer: Option<&str>,
-) -> Result<String, PaperError> {
-    let [x, y] = low;
-    let [u, v] = high;
-    let drawing = load(path)?;
-    let hits = drawing.query([x, y, -1e9], [u, v, 1e9]).map_err(error)?;
-    let count = if kind.is_none() && layer.is_none() {
-        hits.len()
-    } else {
-        let window = hits.into_iter().collect::<HashSet<_>>();
-        let mut offset = 0;
-        let mut count = 0;
-        loop {
-            let page = drawing.entities(kind, layer, offset, 1024).map_err(error)?;
-            for row in page.entities {
-                let text = row
-                    .get("handle")
-                    .and_then(serde_json::Value::as_str)
-                    .ok_or_else(|| werr("missing drawing handle"))?;
-                let handle = u64::from_str_radix(text, 16).map_err(error)?;
-                count += usize::from(window.contains(&handle));
-            }
-            offset += page.returned;
-            if page.returned == 0 || offset >= page.total_matched {
-                break;
-            }
+impl Session {
+    fn new(drawing: Drawing) -> Self {
+        Self {
+            drawing,
+            owner: None,
+            filter: None,
         }
-        count
-    };
-    Ok(json!({"hits": count}).to_string())
+    }
+
+    pub fn open(bytes: &[u8]) -> Result<Self, PaperError> {
+        open(bytes).map(Self::new).map_err(error)
+    }
+
+    pub fn draft(draft: Draft) -> Result<Self, PaperError> {
+        draft.finish().map(Self::new).map_err(error)
+    }
+
+    pub fn sheet(sheet: &Sheet) -> Result<Self, PaperError> {
+        Self::open(&super::dxf::dxf(sheet).map_err(PaperError::Write)?)
+    }
+
+    pub fn sources<'a>(
+        &mut self,
+        spans: &'a [SpanRecord],
+    ) -> Result<BTreeMap<u64, &'a SpanRecord>, PaperError> {
+        if let Some(owner) = &self.owner {
+            return Ok(owner.sources(spans));
+        }
+        let bytes = self.drawing.bytes().map_err(error)?;
+        Ok(self
+            .owner
+            .insert(read_provenance_bytes(&bytes)?)
+            .sources(spans))
+    }
+
+    pub fn save(&self, format: Release) -> Result<Vec<u8>, PaperError> {
+        self.drawing.save(format.engine).map_err(error)
+    }
+
+    pub fn png(&self, width: u32, height: u32) -> Result<Vec<u8>, PaperError> {
+        self.drawing.png(width, height, 0x181A_1FFF).map_err(error)
+    }
+
+    pub fn parity(&self) -> Result<DrawingParity, PaperError> {
+        let summary = self.drawing.summary().map_err(error)?;
+        Ok(DrawingParity {
+            raw_json: serde_json::to_string(&summary).map_err(error)?,
+            version: Some(summary.version),
+            entity_count: Some(summary.entity_count),
+            layer_count: Some(summary.layer_count),
+        })
+    }
+
+    pub fn audit(&self) -> Result<DrawingAudit, PaperError> {
+        let report = self.drawing.audit(false).map_err(error)?;
+        Ok(DrawingAudit {
+            raw_output: serde_json::to_string(&report).map_err(error)?,
+            errors: report.errors,
+            warnings: report.warnings,
+            passed: report.clean,
+        })
+    }
+
+    pub fn diff(&self, other: &Self) -> Result<DrawingDiff, PaperError> {
+        let report = self.drawing.diff(&other.drawing, 1e-6).map_err(error)?;
+        Ok(DrawingDiff {
+            raw_output: serde_json::to_string(&report).map_err(error)?,
+            identical: report.added == 0 && report.removed == 0 && report.modified == 0,
+        })
+    }
+
+    pub fn query(
+        &mut self,
+        low: [f64; 2],
+        high: [f64; 2],
+        kind: Option<&str>,
+        layer: Option<&str>,
+    ) -> Result<Vec<u64>, PaperError> {
+        let [x, y] = low;
+        let [u, v] = high;
+        if ![x, y, u, v].iter().all(|n| n.is_finite()) || u < x || v < y {
+            return Err(werr("invalid query window"));
+        }
+        let drawing = &self.drawing;
+        let hits = drawing.query([x, y, -1e9], [u, v, 1e9]).map_err(error)?;
+        if kind.is_none() && layer.is_none() {
+            return Ok(hits);
+        }
+        if self
+            .filter
+            .as_ref()
+            .is_none_or(|f| f.kind.as_deref() != kind || f.layer.as_deref() != layer)
+        {
+            let mut offset = 0;
+            let mut handles = HashSet::new();
+            loop {
+                let page = drawing.entities(kind, layer, offset, 1024).map_err(error)?;
+                for row in page.entities {
+                    let text = row
+                        .get("handle")
+                        .and_then(serde_json::Value::as_str)
+                        .ok_or_else(|| werr("missing drawing handle"))?;
+                    let handle = u64::from_str_radix(text, 16).map_err(error)?;
+                    handles.insert(handle);
+                }
+                offset += page.returned;
+                if page.returned == 0 || offset >= page.total_matched {
+                    break;
+                }
+            }
+            self.filter = Some(Filter {
+                kind: kind.map(str::to_owned),
+                layer: layer.map(str::to_owned),
+                handles,
+            });
+        }
+        let filter = self
+            .filter
+            .as_ref()
+            .ok_or_else(|| werr("missing query filter"))?;
+        Ok(hits
+            .into_iter()
+            .filter(|h| filter.handles.contains(h))
+            .collect())
+    }
 }
 
 pub(super) fn render(
@@ -130,9 +214,7 @@ pub(super) fn render(
     width: u32,
     height: u32,
 ) -> Result<String, PaperError> {
-    let png = load(input)?
-        .png(width, height, 0x181A_1FFF)
-        .map_err(error)?;
+    let png = load(input)?.png(width, height)?;
     write(output, &png, "png")
 }
 
@@ -144,6 +226,24 @@ mod tests {
     use crate::codec::{AcadrustCodec, read_provenance_bytes, werr};
     use crate::ink::flat::{Ink, P2, Path2, Stroke};
     use crate::ink::paper::{Drawing, Item, Sheet};
+
+    #[test]
+    fn bore() -> Result<(), PaperError> {
+        let mut draft = super::Draft::new();
+        let handle = draft.circle([0.; 3], 10.).map_err(super::error)?;
+        draft.line([0.; 3], [40., 0., 0.]).map_err(super::error)?;
+        let mut session = super::Session::draft(draft)?;
+        if session.query([-12.; 2], [12.; 2], Some("CIRCLE"), None)? != [handle] {
+            return Err(werr("lost bore handle"));
+        }
+        for format in [Release::DWG, Release::DXF] {
+            let saved = super::Session::open(&session.save(format)?)?;
+            if !saved.audit()?.passed || saved.parity()?.entity_count != Some(2) {
+                return Err(werr("incomplete bore drawing"));
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn flange() -> Result<(), PaperError> {
@@ -174,11 +274,27 @@ mod tests {
             span: arc_compiler::syntax::Span::new(20, 80),
         };
         if owner.sources(std::slice::from_ref(&span)).len() != 2
-            || !owner.sources(&[span.clone(), span]).is_empty()
+            || !owner.sources(&[span.clone(), span.clone()]).is_empty()
         {
             return Err(werr("expected two handles and no ambiguous matches"));
         }
-        let bytes = codec.transcode_bytes(&dxf, Release::DWG)?;
+        let mut session = super::Session::sheet(&sheet)?;
+        let handles = session.sources(std::slice::from_ref(&span))?;
+        for kind in ["LINE", "LINE", "ARC", "LINE"] {
+            let hits = session.query([0., 0.], [150., 70.], Some(kind), None)?;
+            if hits.len() != if kind == "LINE" { 2 } else { 0 }
+                || hits.iter().any(|h| !handles.contains_key(h))
+            {
+                return Err(werr("stale filter or missing source"));
+            }
+        }
+        if session.query([1., 0.], [0., 2.], None, None).is_ok() {
+            return Err(werr("accepted inverted window"));
+        }
+        let bytes = session.save(Release::DWG)?;
+        if !session.diff(&super::Session::open(&dxf)?)?.identical || !session.audit()?.passed {
+            return Err(werr("save changed sheet"));
+        }
         let copy = read_provenance_bytes(&bytes)?;
         if copy.units != owner.units
             || copy.layers != owner.layers

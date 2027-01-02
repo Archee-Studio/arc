@@ -236,3 +236,12 @@ fn a_misspelled_setting_of_a_join_is_refused() {
     one(&join("flip = \"yes\""), "`flip` of a join is true or false, as in `join ring on shaft { at = 40 mm, flip = true }`; this is a text");
     one(&join("lift = true"), "`lift` of a join is a length, as in");
 }
+
+#[test]
+fn gearbox_imports_resolve_from_windows_paths() {
+    let path = r"std\kits\gearbox\assembly.arcl";
+    let read = |name: &str| std_text(&name.replace('\\', "/"));
+    assert!(read(path).is_some());
+    let wrong = faults(path, &read, &lives);
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
