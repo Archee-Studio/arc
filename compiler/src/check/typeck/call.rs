@@ -184,7 +184,7 @@ impl Checker<'_> {
     }
 
     fn unknown_call(&self, name: &str, env: &BTreeMap<String, Ty>) -> bool {
-        const FLAT: [&str; 6] = ["motion", "pose", "material", "finish", "cut", "loft"];
+        const FLAT: [&str; 7] = ["motion", "pose", "material", "finish", "cut", "loft", "shell"];
         !(FLAT.contains(&name) || self.is_known(name, env))
     }
 
