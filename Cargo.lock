@@ -269,7 +269,7 @@ checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 [[package]]
 name = "cadaver-rs"
 version = "0.0.5"
-source = "git+https://github.com/Archee-Studio/cadaver?rev=1069cd5decd551cf7bdede7f72b7fc73a3e486ca#1069cd5decd551cf7bdede7f72b7fc73a3e486ca"
+source = "git+https://github.com/Archee-Studio/cadaver?rev=2682071a2709a50023273e4b98d538f7b32ebd17#2682071a2709a50023273e4b98d538f7b32ebd17"
 dependencies = [
  "cadaver-sys",
  "serde",
@@ -279,7 +279,7 @@ dependencies = [
 [[package]]
 name = "cadaver-sys"
 version = "0.0.5"
-source = "git+https://github.com/Archee-Studio/cadaver?rev=1069cd5decd551cf7bdede7f72b7fc73a3e486ca#1069cd5decd551cf7bdede7f72b7fc73a3e486ca"
+source = "git+https://github.com/Archee-Studio/cadaver?rev=2682071a2709a50023273e4b98d538f7b32ebd17#2682071a2709a50023273e4b98d538f7b32ebd17"
 
 [[package]]
 name = "cc"
