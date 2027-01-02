@@ -9,7 +9,7 @@ use crate::mcad::step::read_env::{parse_ref_list, parse_usize_list, Frame3};
 const CIRCLE_SEGMENTS: usize = 64;
 const MAX_BSPLINE_SAMPLES: usize = 256;
 
-fn parse_f64_list(raw: &str, ctx: &'static str) -> Option<Vec<f64>> {
+pub(crate) fn parse_f64_list(raw: &str, ctx: &'static str) -> Option<Vec<f64>> {
     let inner = strip_parens(raw)?;
     let trimmed = inner.trim();
     if trimmed.is_empty() {
@@ -22,7 +22,7 @@ fn parse_f64_list(raw: &str, ctx: &'static str) -> Option<Vec<f64>> {
     Some(out)
 }
 
-fn expand_knots(mults: &[usize], knots: &[f64]) -> Option<Vec<f64>> {
+pub(crate) fn expand_knots(mults: &[usize], knots: &[f64]) -> Option<Vec<f64>> {
     if mults.len() != knots.len() || mults.is_empty() {
         return None;
     }
@@ -39,7 +39,7 @@ fn expand_knots(mults: &[usize], knots: &[f64]) -> Option<Vec<f64>> {
     Some(out)
 }
 
-fn find_span(n: usize, p: usize, t: f64, knots: &[f64]) -> usize {
+pub(crate) fn find_span(n: usize, p: usize, t: f64, knots: &[f64]) -> usize {
     let last_k = knots.get(n).copied().unwrap_or(1.0);
     if t >= last_k {
         return n.saturating_sub(1);
@@ -67,7 +67,7 @@ fn find_span(n: usize, p: usize, t: f64, knots: &[f64]) -> usize {
     mid
 }
 
-fn basis_funs(span: usize, t: f64, p: usize, knots: &[f64]) -> Vec<f64> {
+pub(crate) fn basis_funs(span: usize, t: f64, p: usize, knots: &[f64]) -> Vec<f64> {
     let mut n = vec![0.0_f64; p + 1];
     let mut left = vec![0.0_f64; p + 1];
     let mut right = vec![0.0_f64; p + 1];
@@ -187,7 +187,10 @@ pub(crate) fn extract_sub_entity<'a>(args: &'a str, target: &str) -> Option<&'a 
             || bytes
                 .get(start - 1)
                 .is_some_and(|&b| !b.is_ascii_alphanumeric() && b != b'_');
-        let open = start + target.len();
+        let mut open = start + target.len();
+        while bytes.get(open).is_some_and(|b| b.is_ascii_whitespace()) {
+            open += 1;
+        }
         if prev_ok && bytes.get(open) == Some(&b'(') {
             let mut depth = 0_usize;
             let mut in_str = false;
@@ -231,18 +234,109 @@ pub(crate) fn parse_bspline_with_knots(args: &str) -> Option<ParsedBspline> {
     Some(ParsedBspline { degree, cp_refs, weights: None, mults, knots })
 }
 
+fn make_clamped_knots(n: usize, deg: usize) -> Option<(Vec<usize>, Vec<f64>)> {
+    if n < deg + 1 {
+        return None;
+    }
+    let spans = n - deg;
+    if spans == 1 {
+        return Some((vec![deg + 1, deg + 1], vec![0.0, 1.0]));
+    }
+    let mut mults = Vec::with_capacity(spans + 1);
+    let mut knots = Vec::with_capacity(spans + 1);
+    mults.push(deg + 1);
+    knots.push(0.0);
+    for k in 1..spans {
+        mults.push(1);
+        knots.push(f64::from(u32::try_from(k).unwrap_or(1)));
+    }
+    mults.push(deg + 1);
+    knots.push(f64::from(u32::try_from(spans).unwrap_or(1)));
+    Some((mults, knots))
+}
+
+pub(crate) fn parse_uniform_bspline_curve(name: &str, args: &str) -> Option<ParsedBspline> {
+    let fields = split_top_level_csv(args).ok()?;
+    let degree = fields.get(1)?.trim().parse::<usize>().ok()?;
+    let cp_refs = parse_ref_list(fields.get(2)?).ok()?;
+    let (mults, knots) = match name {
+        "BEZIER_CURVE" => (vec![degree + 1, degree + 1], vec![0.0, 1.0]),
+        _ => make_clamped_knots(cp_refs.len(), degree)?,
+    };
+    Some(ParsedBspline { degree, cp_refs, weights: None, mults, knots })
+}
+
 pub(crate) fn parse_complex_bspline(args: &str) -> Option<ParsedBspline> {
     let bc = extract_sub_entity(args, "B_SPLINE_CURVE")?;
     let bcf = split_top_level_csv(bc).ok()?;
     let degree = bcf.first()?.trim().parse::<usize>().ok()?;
     let cp_refs = parse_ref_list(bcf.get(1)?).ok()?;
-    let wk = extract_sub_entity(args, "B_SPLINE_CURVE_WITH_KNOTS")?;
-    let wkf = split_top_level_csv(wk).ok()?;
-    let mults = parse_usize_list(wkf.first()?).ok()?;
-    let knots = parse_f64_list(wkf.get(1)?, "step.read.rbspline.knot")?;
+    let (mults, knots) = if let Some(wk) = extract_sub_entity(args, "B_SPLINE_CURVE_WITH_KNOTS") {
+        let wkf = split_top_level_csv(wk).ok()?;
+        (
+            parse_usize_list(wkf.first()?).ok()?,
+            parse_f64_list(wkf.get(1)?, "step.read.rbspline.knot")?,
+        )
+    } else if extract_sub_entity(args, "BEZIER_CURVE").is_some() {
+        (vec![degree + 1, degree + 1], vec![0.0, 1.0])
+    } else if extract_sub_entity(args, "QUASI_UNIFORM_CURVE").is_some()
+        || extract_sub_entity(args, "UNIFORM_CURVE").is_some()
+    {
+        make_clamped_knots(cp_refs.len(), degree)?
+    } else {
+        return None;
+    };
     let weights = extract_sub_entity(args, "RATIONAL_B_SPLINE_CURVE")
         .and_then(|rc| parse_f64_list(rc.trim(), "step.read.rbspline.w"));
     Some(ParsedBspline { degree, cp_refs, weights, mults, knots })
+}
+
+pub(crate) fn sample_hyperbola(
+    f: Frame3,
+    semi_axis: f64,
+    semi_imag: f64,
+    p0: V3,
+    p1: V3,
+) -> Option<Vec<V3>> {
+    if !semi_axis.is_finite() || !semi_imag.is_finite() || semi_axis <= 1e-12 || semi_imag <= 1e-12 {
+        return None;
+    }
+    let up = f.ortho_up();
+    let d0 = p0 - f.origin;
+    let d1 = p1 - f.origin;
+    let t0 = (d0.dot(up) / semi_imag).asinh();
+    let t1 = (d1.dot(up) / semi_imag).asinh();
+    let steps = 16_u32;
+    let mut out = Vec::with_capacity(17);
+    out.push(p0);
+    for k in 1..steps {
+        let s = f64::from(k) / f64::from(steps);
+        let t = t0 + (t1 - t0) * s;
+        out.push(f.origin + f.side * (semi_axis * t.cosh()) + up * (semi_imag * t.sinh()));
+    }
+    out.push(p1);
+    Some(out)
+}
+
+pub(crate) fn sample_parabola(f: Frame3, focal: f64, p0: V3, p1: V3) -> Option<Vec<V3>> {
+    if !focal.is_finite() || focal <= 1e-12 {
+        return None;
+    }
+    let up = f.ortho_up();
+    let d0 = p0 - f.origin;
+    let d1 = p1 - f.origin;
+    let t0 = d0.dot(up) / (2.0 * focal);
+    let t1 = d1.dot(up) / (2.0 * focal);
+    let steps = 16_u32;
+    let mut out = Vec::with_capacity(17);
+    out.push(p0);
+    for k in 1..steps {
+        let s = f64::from(k) / f64::from(steps);
+        let t = t0 + (t1 - t0) * s;
+        out.push(f.origin + f.side * (focal * t * t) + up * (2.0 * focal * t));
+    }
+    out.push(p1);
+    Some(out)
 }
 
 pub(crate) fn sample_ellipse(

@@ -2,17 +2,20 @@ use std::collections::BTreeMap;
 
 use arc_kernel::geom::{Aabb3, TopoId, Vec3};
 use arc_kernel::mesh::{Surface, TriMesh};
-use arc_kernel::solid::V3;
 
 use crate::mcad::error::StepError;
+use crate::mcad::step::assembly::expand_assembly;
 use crate::mcad::step::curves::stitch_open_fragments;
 use crate::mcad::step::parse::{parse_entity_ref, parse_step, split_top_level_csv, strip_parens, unquote_step_str};
 pub use crate::mcad::step::read_env::StepSurfaceCounts;
 use crate::mcad::step::read_env::{
-    parse_bool, parse_ref_list, parse_usize_list, sphere_tris, strip_comments, torus_tris, Env,
-    Frame3, Pool,
+    parse_bool, parse_ref_list, parse_usize_list, strip_comments, Env, Pool,
 };
+use crate::mcad::step::read_env_geom::StepSurface;
+use crate::mcad::step::surfaces_tess::triangulate_freeform_face;
 use crate::mcad::step::tess::triangulate_face;
+use crate::mcad::step::tess_refine::{harmonize_winding, sphere_tris, split_t_junctions, torus_tris};
+use crate::mcad::step::units::UnitTable;
 
 #[derive(Debug, Clone)]
 pub struct StepReadPart {
@@ -81,20 +84,7 @@ fn mesh_bounds(mesh: &TriMesh) -> Option<Aabb3> {
     if pts.is_empty() { None } else { Aabb3::from_points(&pts).ok() }
 }
 
-fn transform_mesh(mesh: &TriMesh, from: Frame3, to: Frame3) -> Result<TriMesh, StepError> {
-    let mut out = TriMesh::default();
-    for i in 0..mesh.vertex_count() {
-        let vi = u32::try_from(i).map_err(|err| StepError::MalformedStep { reason: err.to_string() })?;
-        let p = mesh.vertex(vi)?;
-        let q = from.map_point(to, V3::new(p.x, p.y, p.z));
-        let _ = out.push_vertex(Vec3::new(q.x, q.y, q.z))?;
-    }
-    out.indices = mesh.indices.clone();
-    out.topo_tags = mesh.topo_tags.clone();
-    Ok(out)
-}
-
-fn fan_fallback(ring: &[usize], surface: Surface, outward: bool, pool: &Pool) -> Vec<[usize; 3]> {
+fn fan_fallback(ring: &[usize], surface: &StepSurface, outward: bool, pool: &Pool) -> Vec<[usize; 3]> {
     let Some(&a) = ring.first() else { return Vec::new() };
     let mut tris = Vec::with_capacity(ring.len().saturating_sub(2));
     for k in 1..ring.len().saturating_sub(1) {
@@ -103,15 +93,17 @@ fn fan_fallback(ring: &[usize], surface: Surface, outward: bool, pool: &Pool) ->
         }
     }
     let sign = if outward { 1.0 } else { -1.0 };
-    let score: f64 = tris
-        .iter()
-        .map(|&[i0, i1, i2]| {
-            let (pa, pb, pc) = (pool.get(i0), pool.get(i1), pool.get(i2));
-            (pb - pa).cross(pc - pa).dot(surface.off((pa + pb + pc) * (1.0 / 3.0)).1 * sign)
-        })
-        .sum();
-    if score < 0.0 {
-        for tri in &mut tris { tri.swap(1, 2); }
+    if let StepSurface::Analytic(s) = surface {
+        let score: f64 = tris
+            .iter()
+            .map(|&[i0, i1, i2]| {
+                let (pa, pb, pc) = (pool.get(i0), pool.get(i1), pool.get(i2));
+                (pb - pa).cross(pc - pa).dot(s.off((pa + pb + pc) * (1.0 / 3.0)).1 * sign)
+            })
+            .sum();
+        if score < 0.0 {
+            for tri in &mut tris { tri.swap(1, 2); }
+        }
     }
     tris
 }
@@ -218,22 +210,28 @@ fn read_shell(
             }
         }
         if is_vloop && rings.is_empty() {
-            match surface {
-                Surface::Sphere { at, radius } => tris.extend(sphere_tris(at, radius, outward, pool)),
-                Surface::Torus { at, axis, major, minor } => {
-                    tris.extend(torus_tris(at, axis, major, minor, outward, pool));
+            if let StepSurface::Analytic(s) = &surface {
+                match *s {
+                    Surface::Sphere { at, radius } => tris.extend(sphere_tris(at, radius, outward, pool)),
+                    Surface::Torus { at, axis, major, minor } => {
+                        tris.extend(torus_tris(at, axis, major, minor, outward, pool));
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
             continue;
         }
         if rings.is_empty() {
             continue;
         }
-        if let Some(ft) = triangulate_face(surface, outward, &rings, &mut pool.points) {
+        let face_tris = match &surface {
+            StepSurface::Analytic(s) => triangulate_face(*s, outward, &rings, &mut pool.points),
+            StepSurface::Freeform(ff) => triangulate_freeform_face(ff, outward, &rings, &mut pool.points),
+        };
+        if let Some(ft) = face_tris {
             tris.extend(ft);
         } else if let Some(outer) = rings.first() {
-            tris.extend(fan_fallback(outer, surface, outward, pool));
+            tris.extend(fan_fallback(outer, &surface, outward, pool));
         }
     }
     Some(tris)
@@ -322,6 +320,8 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
     if tris.is_empty() {
         return Ok(None);
     }
+    split_t_junctions(&mut tris, &pool.points);
+    harmonize_winding(&mut tris);
     let mut mesh = TriMesh::default();
     push_tris(&mut mesh, &pool, &tris, TopoId::derive("arc.step.read.0.1.0", "brep", name)?)?;
     Ok(Some(StepReadPart {
@@ -334,57 +334,9 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
     }))
 }
 
-fn expand_occurrences(env: &mut Env<'_>, repr_parts: &BTreeMap<u64, Vec<StepReadPart>>) -> Result<Vec<StepReadPart>, StepError> {
-    let mut out = Vec::new();
-    for ent in env.doc.entities.values() {
-        if ent.name != "CONTEXT_DEPENDENT_SHAPE_REPRESENTATION" {
-            continue;
-        }
-        let Ok(fields) = split_top_level_csv(&ent.args) else { continue };
-        let Some(rel) = fields.first().and_then(|s| parse_entity_ref(s)).and_then(|id| env.entity(id)) else { continue };
-        let Some(pds) = fields.get(1).and_then(|s| parse_entity_ref(s)).and_then(|id| env.entity(id)) else { continue };
-        let Ok(pdsf) = split_top_level_csv(&pds.args) else { continue };
-        let Some(nauo) = pdsf.get(2).and_then(|s| parse_entity_ref(s)).and_then(|id| env.entity(id)) else { continue };
-        let Ok(nauof) = split_top_level_csv(&nauo.args) else { continue };
-        let occ_name = nauof.get(1).and_then(|s| unquote_step_str(s)).unwrap_or_default();
-        let Some(rp) = rel.args.find("REPRESENTATION_RELATIONSHIP(") else { continue };
-        let Some(rest) = rel.args.get(rp + "REPRESENTATION_RELATIONSHIP(".len()..) else { continue };
-        let Some(rr_inner) = rest.find(')').and_then(|end| rest.get(..end)) else { continue };
-        let Ok(rrf) = split_top_level_csv(rr_inner) else { continue };
-        let Some(protos) = rrf.get(2).and_then(|s| parse_entity_ref(s)).and_then(|id| repr_parts.get(&id)) else { continue };
-        let mut xform = None;
-        if let Some(tp) = rel.args.find("REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(")
-            && let Some(tr) = rel.args.get(tp + "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION(".len()..)
-            && let Some(tid) = tr.find(')').and_then(|e| tr.get(..e)).and_then(parse_entity_ref)
-            && let Some(tent) = env.entity(tid)
-            && let Ok(tf) = split_top_level_csv(&tent.args)
-            && let (Some(f1), Some(f2)) = (
-                tf.get(2).and_then(|s| parse_entity_ref(s)).and_then(|id| env.frame(id)),
-                tf.get(3).and_then(|s| parse_entity_ref(s)).and_then(|id| env.frame(id)),
-            )
-        {
-            xform = Some((f1, f2));
-        }
-        for proto in protos {
-            let mesh = match xform {
-                Some((from, to)) => transform_mesh(&proto.mesh, from, to)?,
-                None => proto.mesh.clone(),
-            };
-            out.push(StepReadPart {
-                name: if occ_name.is_empty() { proto.name.clone() } else { occ_name.clone() },
-                volume: signed_volume(&mesh),
-                bounds: mesh_bounds(&mesh),
-                mesh,
-                surfaces: proto.surfaces,
-                is_tessellated: proto.is_tessellated,
-            });
-        }
-    }
-    Ok(out)
-}
-
 pub fn read_step(input: &str) -> Result<StepReadResult, StepError> {
     let doc = parse_step(&strip_comments(input))?;
+    let units = UnitTable::build(&doc);
     let mut env = Env::new(&doc);
     let mut solid_parts: BTreeMap<u64, StepReadPart> = BTreeMap::new();
     for ent in doc.entities.values() {
@@ -392,6 +344,7 @@ pub fn read_step(input: &str) -> Result<StepReadResult, StepError> {
             .ok()
             .and_then(|f| f.first().and_then(|s| unquote_step_str(s)))
             .unwrap_or_default();
+        env.set_units(units.for_solid(ent.id));
         let part = match ent.name.as_str() {
             "MANIFOLD_SOLID_BREP" | "FACETED_BREP" | "BREP_WITH_VOIDS" => {
                 read_brep_solid(&mut env, ent.id, &name)?
@@ -403,23 +356,7 @@ pub fn read_step(input: &str) -> Result<StepReadResult, StepError> {
             let _ = solid_parts.insert(ent.id, p);
         }
     }
-    let mut repr_parts: BTreeMap<u64, Vec<StepReadPart>> = BTreeMap::new();
-    for ent in doc.entities.values() {
-        if ent.name != "ADVANCED_BREP_SHAPE_REPRESENTATION"
-            && ent.name != "FACETED_BREP_SHAPE_REPRESENTATION"
-            && ent.name != "TESSELLATED_SHAPE_REPRESENTATION"
-        {
-            continue;
-        }
-        let Ok(fields) = split_top_level_csv(&ent.args) else { continue };
-        let Ok(items) = fields.get(1).map_or(Ok(Vec::new()), |s| parse_ref_list(s)) else { continue };
-        let group: Vec<_> = items.into_iter().filter_map(|id| solid_parts.get(&id).cloned()).collect();
-        if !group.is_empty() {
-            let _ = repr_parts.insert(ent.id, group);
-        }
-    }
-    let occ_parts = expand_occurrences(&mut env, &repr_parts)?;
-    let parts = if occ_parts.is_empty() { solid_parts.into_values().collect() } else { occ_parts };
+    let parts = expand_assembly(&mut env, &solid_parts, &units)?;
     if parts.is_empty() {
         return Err(StepError::EmptyGeometry);
     }

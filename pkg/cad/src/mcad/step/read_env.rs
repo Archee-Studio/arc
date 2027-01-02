@@ -1,17 +1,13 @@
 use std::collections::BTreeMap;
-use std::f64::consts::{PI, TAU};
 
-use arc_kernel::mesh::Surface;
 use arc_kernel::solid::V3;
 
 use crate::mcad::error::StepError;
 use crate::mcad::num::parse_finite_f64;
 use crate::mcad::step::model::{StepDocument, StepEntity};
-use crate::mcad::step::parse::{
-    parse_entity_ref, split_top_level_csv, strip_parens,
-};
+use crate::mcad::step::parse::{parse_entity_ref, split_top_level_csv, strip_parens};
+use crate::mcad::step::units::StepUnits;
 
-const CIRCLE_SEGMENTS: usize = 64;
 const PT_MERGE_QUANT: f64 = 1e6;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -45,12 +41,6 @@ pub(crate) struct Frame3 {
 impl Frame3 {
     pub(crate) fn ortho_up(self) -> V3 {
         self.axis.cross(self.side).unit()
-    }
-
-    pub(crate) fn map_point(self, target: Self, p: V3) -> V3 {
-        let d = p - self.origin;
-        let local = V3::new(d.dot(self.side), d.dot(self.ortho_up()), d.dot(self.axis));
-        target.origin + target.side * local.x + target.ortho_up() * local.y + target.axis * local.z
     }
 }
 
@@ -204,6 +194,7 @@ impl Pool {
 
 pub(crate) struct Env<'a> {
     pub(crate) doc: &'a StepDocument,
+    units: StepUnits,
     points: BTreeMap<u64, V3>,
     dirs: BTreeMap<u64, V3>,
     frames: BTreeMap<u64, Frame3>,
@@ -214,6 +205,7 @@ impl<'a> Env<'a> {
     pub(crate) fn new(doc: &'a StepDocument) -> Self {
         Self {
             doc,
+            units: StepUnits::default(),
             points: BTreeMap::new(),
             dirs: BTreeMap::new(),
             frames: BTreeMap::new(),
@@ -221,11 +213,23 @@ impl<'a> Env<'a> {
         }
     }
 
+    pub(crate) fn set_units(&mut self, units: StepUnits) {
+        self.units = units;
+    }
+
+    pub(crate) fn length_scale(&self) -> f64 {
+        self.units.length_to_mm
+    }
+
+    pub(crate) fn angle_scale(&self) -> f64 {
+        self.units.angle_to_rad
+    }
+
     pub(crate) fn entity(&self, id: u64) -> Option<&'a StepEntity> {
         self.doc.entities.get(&id)
     }
 
-    pub(crate) fn point(&mut self, id: u64) -> Option<V3> {
+    pub(crate) fn point_raw(&mut self, id: u64) -> Option<V3> {
         if let Some(&p) = self.points.get(&id) {
             return Some(p);
         }
@@ -239,7 +243,11 @@ impl<'a> Env<'a> {
         Some(p)
     }
 
-    fn vertex(&mut self, id: u64) -> Option<V3> {
+    pub(crate) fn point(&mut self, id: u64) -> Option<V3> {
+        Some(self.point_raw(id)? * self.units.length_to_mm)
+    }
+
+    pub(crate) fn vertex(&mut self, id: u64) -> Option<V3> {
         let ent = self.entity(id)?;
         if ent.name != "VERTEX_POINT" {
             return self.point(id);
@@ -249,7 +257,7 @@ impl<'a> Env<'a> {
         self.point(pt_id)
     }
 
-    fn dir(&mut self, id: u64) -> Option<V3> {
+    pub(crate) fn dir(&mut self, id: u64) -> Option<V3> {
         if let Some(&d) = self.dirs.get(&id) {
             return Some(d);
         }
@@ -264,195 +272,40 @@ impl<'a> Env<'a> {
         Some(d)
     }
 
-    pub(crate) fn frame(&mut self, id: u64) -> Option<Frame3> {
-        if let Some(&f) = self.frames.get(&id) {
-            return Some(f);
-        }
-        let ent = self.entity(id)?;
-        if ent.name != "AXIS2_PLACEMENT_3D" {
-            return None;
-        }
-        let fields = split_top_level_csv(&ent.args).ok()?;
-        let origin = self.point(parse_entity_ref(fields.get(1)?)?)?;
-        let axis = fields
-            .get(2)
-            .and_then(|s| parse_entity_ref(s))
-            .and_then(|d| self.dir(d))
-            .unwrap_or(V3::Z);
-        let ref_dir = fields
-            .get(3)
-            .and_then(|s| parse_entity_ref(s))
-            .and_then(|d| self.dir(d));
-        let f = ortho_frame(origin, axis, ref_dir);
-        let _ = self.frames.insert(id, f);
-        Some(f)
-    }
-
-    fn curve_3d(&self, id: u64) -> Option<u64> {
-        let mut cur = id;
-        for _ in 0..8 {
-            let ent = self.entity(cur)?;
-            match ent.name.as_str() {
-                "SURFACE_CURVE" | "SEAM_CURVE" | "INTERSECTION_CURVE" => {
-                    let fields = split_top_level_csv(&ent.args).ok()?;
-                    cur = parse_entity_ref(fields.get(1)?)?;
-                }
-                _ => return Some(cur),
-            }
-        }
-        Some(cur)
-    }
-
-    pub(crate) fn surface(&mut self, id: u64, counts: &mut StepSurfaceCounts) -> Option<Surface> {
-        let ent = self.entity(id)?;
-        let fields = split_top_level_csv(&ent.args).ok()?;
-        let f = self.frame(parse_entity_ref(fields.get(1)?)?)?;
-        match ent.name.as_str() {
-            "PLANE" => {
-                counts.plane = counts.plane.saturating_add(1);
-                Some(Surface::Plane { at: f.origin, normal: f.axis })
-            }
-            "CYLINDRICAL_SURFACE" => {
-                counts.cylinder = counts.cylinder.saturating_add(1);
-                let radius = parse_finite_f64(fields.get(2)?, "step.read.cyl.r").ok()?;
-                Some(Surface::Cylinder { at: f.origin, axis: f.axis, radius })
-            }
-            "CONICAL_SURFACE" => {
-                counts.cone = counts.cone.saturating_add(1);
-                let radius = parse_finite_f64(fields.get(2)?, "step.read.cone.r").ok()?;
-                let semi = parse_finite_f64(fields.get(3)?, "step.read.cone.a").ok()?;
-                Some(Surface::Cone { at: f.origin, axis: f.axis, radius, slope: semi.tan() })
-            }
-            "SPHERICAL_SURFACE" => {
-                counts.sphere = counts.sphere.saturating_add(1);
-                let radius = parse_finite_f64(fields.get(2)?, "step.read.sph.r").ok()?;
-                Some(Surface::Sphere { at: f.origin, radius })
-            }
-            "TOROIDAL_SURFACE" => {
-                counts.torus = counts.torus.saturating_add(1);
-                let major = parse_finite_f64(fields.get(2)?, "step.read.tor.maj").ok()?;
-                let minor = parse_finite_f64(fields.get(3)?, "step.read.tor.min").ok()?;
-                Some(Surface::Torus { at: f.origin, axis: f.axis, major, minor })
-            }
-            _ => {
-                counts.other = counts.other.saturating_add(1);
-                None
-            }
-        }
-    }
-
-    fn sample_circle(&mut self, cid: u64, p0: V3, p1: V3, closed: bool, forward: bool) -> Option<Vec<V3>> {
-        let ent = self.entity(cid)?;
-        let fields = split_top_level_csv(&ent.args).ok()?;
-        let f = self.frame(parse_entity_ref(fields.get(1)?)?)?;
-        let radius = parse_finite_f64(fields.get(2)?, "step.read.circ.r").ok()?;
-        let up = f.ortho_up();
-        let point_at = |theta: f64| {
-            let (st, ct) = theta.sin_cos();
-            f.origin + f.side * (radius * ct) + up * (radius * st)
-        };
-        if closed {
-            let step = TAU / u32::try_from(CIRCLE_SEGMENTS).map_or(32.0, f64::from);
-            let sign = if forward { 1.0 } else { -1.0 };
-            let mut out = Vec::with_capacity(CIRCLE_SEGMENTS + 1);
-            for k in 0..=CIRCLE_SEGMENTS {
-                let ku = u32::try_from(k).map_or(0.0, f64::from);
-                out.push(point_at(ku * step * sign));
-            }
-            return Some(out);
-        }
-        let d0 = p0 - f.origin;
-        let d1 = p1 - f.origin;
-        let a0 = d0.dot(up).atan2(d0.dot(f.side));
-        let a1 = d1.dot(up).atan2(d1.dot(f.side));
-        let mut da = a1 - a0;
-        if forward {
-            while da <= 1e-9 {
-                da += TAU;
-            }
+    pub(crate) fn frame_scaled(&mut self, id: u64, scale: f64) -> Option<Frame3> {
+        let f = if let Some(&cached) = self.frames.get(&id) {
+            cached
         } else {
-            while da >= -1e-9 {
-                da -= TAU;
+            let ent = self.entity(id)?;
+            if ent.name != "AXIS2_PLACEMENT_3D" {
+                return None;
             }
-        }
-        let mut steps = 2_u32;
-        while steps < 128 && da.abs() / f64::from(steps) > TAU / 64.0 {
-            steps = steps.saturating_add(1);
-        }
-        let mut out = Vec::with_capacity(usize::try_from(steps).unwrap_or(2) + 1);
-        out.push(p0);
-        for k in 1..steps {
-            let t = f64::from(k) / f64::from(steps);
-            out.push(point_at(a0 + da * t));
-        }
-        out.push(p1);
-        Some(out)
+            let fields = split_top_level_csv(&ent.args).ok()?;
+            let origin = self.point_raw(parse_entity_ref(fields.get(1)?)?)?;
+            let axis = fields
+                .get(2)
+                .and_then(|s| parse_entity_ref(s))
+                .and_then(|d| self.dir(d))
+                .unwrap_or(V3::Z);
+            let ref_dir = fields
+                .get(3)
+                .and_then(|s| parse_entity_ref(s))
+                .and_then(|d| self.dir(d));
+            let built = ortho_frame(origin, axis, ref_dir);
+            let _ = self.frames.insert(id, built);
+            built
+        };
+        Some(Frame3 { origin: f.origin * scale, axis: f.axis, side: f.side })
     }
 
-    fn sample_bspline_parsed(
-        &mut self,
-        parsed: crate::mcad::step::curves::ParsedBspline,
-        forward: bool,
-    ) -> Option<Vec<V3>> {
-        let cps: Vec<V3> = parsed.cp_refs.into_iter().filter_map(|id| self.point(id)).collect();
-        if cps.len() < 2 {
-            return None;
-        }
-        let mut sampled = crate::mcad::step::curves::eval_bspline_curve(
-            parsed.degree,
-            &cps,
-            parsed.weights.as_deref(),
-            &parsed.mults,
-            &parsed.knots,
-        )
-        .unwrap_or(cps);
-        if !forward {
-            sampled.reverse();
-        }
-        Some(sampled)
-    }
-
-    pub(crate) fn sample_edge(&mut self, ec_id: u64, along: bool) -> Option<Vec<V3>> {
-        let ent = self.entity(ec_id)?;
-        if ent.name != "EDGE_CURVE" {
-            return None;
-        }
-        let fields = split_top_level_csv(&ent.args).ok()?;
-        let v0_id = parse_entity_ref(fields.get(1)?)?;
-        let v1_id = parse_entity_ref(fields.get(2)?)?;
-        let curve_id = self.curve_3d(parse_entity_ref(fields.get(3)?)?)?;
-        let same_sense = fields.get(4).and_then(|s| parse_bool(s)).unwrap_or(true);
-        let p0 = self.vertex(v0_id)?;
-        let p1 = self.vertex(v1_id)?;
-        let forward = along == same_sense;
-        let (start, end) = if along { (p0, p1) } else { (p1, p0) };
-        let curve = self.entity(curve_id)?;
-        let closed = v0_id == v1_id;
-        match curve.name.as_str() {
-            "LINE" => Some(vec![start, end]),
-            "CIRCLE" => self.sample_circle(curve_id, start, end, closed, forward),
-            "ELLIPSE" => {
-                let ef = split_top_level_csv(&curve.args).ok()?;
-                let f = self.frame(parse_entity_ref(ef.get(1)?)?)?;
-                let r1 = parse_finite_f64(ef.get(2)?, "step.read.ell.r1").ok()?;
-                let r2 = parse_finite_f64(ef.get(3)?, "step.read.ell.r2").ok()?;
-                crate::mcad::step::curves::sample_ellipse(f, r1, r2, start, end, closed, forward)
-            }
-            "B_SPLINE_CURVE_WITH_KNOTS" => {
-                let parsed = crate::mcad::step::curves::parse_bspline_with_knots(&curve.args)?;
-                self.sample_bspline_parsed(parsed, forward)
-            }
-            "COMPLEX_INSTANCE" => {
-                let parsed = crate::mcad::step::curves::parse_complex_bspline(&curve.args)?;
-                self.sample_bspline_parsed(parsed, forward)
-            }
-            _ => Some(vec![start, end]),
-        }
+    pub(crate) fn frame(&mut self, id: u64) -> Option<Frame3> {
+        self.frame_scaled(id, self.units.length_to_mm)
     }
 
     pub(crate) fn coords_list(&mut self, id: u64) -> Option<Vec<V3>> {
         if let Some(cached) = self.coords.get(&id) {
-            return Some(cached.clone());
+            let ls = self.units.length_to_mm;
+            return Some(cached.iter().map(|&p| p * ls).collect());
         }
         let ent = self.entity(id)?;
         if ent.name != "COORDINATES_LIST" {
@@ -465,89 +318,7 @@ impl<'a> Env<'a> {
             pts.push(parse_triple(&item, "step.read.coords").ok()?);
         }
         let _ = self.coords.insert(id, pts.clone());
-        Some(pts)
+        let ls = self.units.length_to_mm;
+        Some(pts.into_iter().map(|p| p * ls).collect())
     }
-}
-
-const SPHERE_LAT: usize = 32;
-const SPHERE_LON: usize = 48;
-const TORUS_MAJ: usize = 48;
-const TORUS_MIN: usize = 32;
-
-pub(crate) fn sphere_tris(center: V3, radius: f64, outward: bool, pool: &mut Pool) -> Vec<[usize; 3]> {
-    let south = pool.intern(center - V3::Z * radius);
-    let mut rings = Vec::with_capacity(SPHERE_LAT.saturating_sub(1));
-    let nlat = f64::from(u32::try_from(SPHERE_LAT).unwrap_or(2));
-    let nlon = f64::from(u32::try_from(SPHERE_LON).unwrap_or(1));
-    for i in 1..SPHERE_LAT {
-        let (sl, cl) = (-PI * 0.5 + PI * f64::from(u32::try_from(i).unwrap_or(1)) / nlat).sin_cos();
-        let mut ring = Vec::with_capacity(SPHERE_LON);
-        for j in 0..SPHERE_LON {
-            let (so, co) = (TAU * f64::from(u32::try_from(j).unwrap_or(0)) / nlon).sin_cos();
-            ring.push(pool.intern(center + V3::new(radius * cl * co, radius * cl * so, radius * sl)));
-        }
-        rings.push(ring);
-    }
-    let north = pool.intern(center + V3::Z * radius);
-    let mut out = Vec::new();
-    let push = |out: &mut Vec<[usize; 3]>, a: usize, b: usize, c: usize| {
-        out.push(if outward { [a, b, c] } else { [a, c, b] });
-    };
-    if let Some(first) = rings.first() {
-        for j in 0..SPHERE_LON {
-            if let (Some(&a), Some(&b)) = (first.get(j), first.get((j + 1) % SPHERE_LON)) {
-                push(&mut out, south, b, a);
-            }
-        }
-    }
-    for i in 0..rings.len().saturating_sub(1) {
-        if let (Some(r0), Some(r1)) = (rings.get(i), rings.get(i + 1)) {
-            for j in 0..SPHERE_LON {
-                let j2 = (j + 1) % SPHERE_LON;
-                if let (Some(&a), Some(&b), Some(&c), Some(&d)) = (r0.get(j), r0.get(j2), r1.get(j2), r1.get(j)) {
-                    push(&mut out, a, b, c);
-                    push(&mut out, a, c, d);
-                }
-            }
-        }
-    }
-    if let Some(last) = rings.last() {
-        for j in 0..SPHERE_LON {
-            if let (Some(&a), Some(&b)) = (last.get(j), last.get((j + 1) % SPHERE_LON)) {
-                push(&mut out, a, b, north);
-            }
-        }
-    }
-    out
-}
-
-pub(crate) fn torus_tris(center: V3, axis: V3, major: f64, minor: f64, outward: bool, pool: &mut Pool) -> Vec<[usize; 3]> {
-    let ax = if axis.size() > 1e-12 { axis.unit() } else { V3::Z };
-    let ex = ax.normal();
-    let ey = ax.cross(ex).unit();
-    let nmaj = f64::from(u32::try_from(TORUS_MAJ).unwrap_or(1));
-    let nmin = f64::from(u32::try_from(TORUS_MIN).unwrap_or(1));
-    let mut grid = Vec::with_capacity(TORUS_MAJ);
-    for i in 0..TORUS_MAJ {
-        let (su, cu) = (TAU * f64::from(u32::try_from(i).unwrap_or(0)) / nmaj).sin_cos();
-        let rad = ex * cu + ey * su;
-        let mut ring = Vec::with_capacity(TORUS_MIN);
-        for j in 0..TORUS_MIN {
-            let (sv, cv) = (TAU * f64::from(u32::try_from(j).unwrap_or(0)) / nmin).sin_cos();
-            ring.push(pool.intern(center + rad * (major + minor * cv) + ax * (minor * sv)));
-        }
-        grid.push(ring);
-    }
-    let mut out = Vec::new();
-    for i in 0..TORUS_MAJ {
-        if let (Some(r0), Some(r1)) = (grid.get(i), grid.get((i + 1) % TORUS_MAJ)) {
-            for j in 0..TORUS_MIN {
-                let j2 = (j + 1) % TORUS_MIN;
-                if let (Some(&a), Some(&b), Some(&c), Some(&d)) = (r0.get(j), r1.get(j), r1.get(j2), r0.get(j2)) {
-                    if outward { out.push([a, b, c]); out.push([a, c, d]); } else { out.push([a, c, b]); out.push([a, d, c]); }
-                }
-            }
-        }
-    }
-    out
 }
