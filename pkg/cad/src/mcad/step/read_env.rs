@@ -11,7 +11,7 @@ use crate::mcad::step::parse::{
     parse_entity_ref, split_top_level_csv, strip_parens,
 };
 
-const CIRCLE_SEGMENTS: usize = 32;
+const CIRCLE_SEGMENTS: usize = 64;
 const PT_MERGE_QUANT: f64 = 1e6;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -43,7 +43,7 @@ pub(crate) struct Frame3 {
 }
 
 impl Frame3 {
-    fn ortho_up(self) -> V3 {
+    pub(crate) fn ortho_up(self) -> V3 {
         self.axis.cross(self.side).unit()
     }
 
@@ -376,7 +376,7 @@ impl<'a> Env<'a> {
             }
         }
         let mut steps = 2_u32;
-        while steps < 64 && da.abs() / f64::from(steps) > TAU / 32.0 {
+        while steps < 128 && da.abs() / f64::from(steps) > TAU / 64.0 {
             steps = steps.saturating_add(1);
         }
         let mut out = Vec::with_capacity(usize::try_from(steps).unwrap_or(2) + 1);
@@ -389,44 +389,23 @@ impl<'a> Env<'a> {
         Some(out)
     }
 
-    fn sample_cubic_span(a: V3, b: V3, c: V3, d: V3, depth: u8, out: &mut Vec<V3>) {
-        let ch = d - a;
-        let l2 = ch.dot(ch);
-        let dev = |p: V3| if l2 <= 1e-24 { (p - a).size() } else { (p - (a + ch * ((p - a).dot(ch) / l2).clamp(0.0, 1.0))).size() };
-        if depth >= 6 || dev(b).max(dev(c)) <= 1e-4 { out.push(d); return; }
-        let (ab, bc, cd) = ((a + b) * 0.5, (b + c) * 0.5, (c + d) * 0.5);
-        let (abc, bcd) = ((ab + bc) * 0.5, (bc + cd) * 0.5);
-        let m = (abc + bcd) * 0.5;
-        Self::sample_cubic_span(a, ab, abc, m, depth + 1, out);
-        Self::sample_cubic_span(m, bcd, cd, d, depth + 1, out);
-    }
-
-    fn sample_bspline(&mut self, cid: u64, forward: bool) -> Option<Vec<V3>> {
-        let ent = self.entity(cid)?;
-        let fields = split_top_level_csv(&ent.args).ok()?;
-        let refs = parse_ref_list(fields.get(2)?).ok()?;
-        let pts: Vec<V3> = refs.into_iter().filter_map(|id| self.point(id)).collect();
-        if pts.len() < 2 {
+    fn sample_bspline_parsed(
+        &mut self,
+        parsed: crate::mcad::step::curves::ParsedBspline,
+        forward: bool,
+    ) -> Option<Vec<V3>> {
+        let cps: Vec<V3> = parsed.cp_refs.into_iter().filter_map(|id| self.point(id)).collect();
+        if cps.len() < 2 {
             return None;
         }
-        let mut sampled = Vec::with_capacity(pts.len());
-        if (pts.len() - 1) % 3 == 0 && pts.len() >= 4 {
-            let mut k = 0_usize;
-            while k + 3 < pts.len() {
-                let (Some(&a), Some(&b), Some(&c), Some(&d)) =
-                    (pts.get(k), pts.get(k + 1), pts.get(k + 2), pts.get(k + 3))
-                else {
-                    break;
-                };
-                if k == 0 {
-                    sampled.push(a);
-                }
-                Self::sample_cubic_span(a, b, c, d, 0, &mut sampled);
-                k += 3;
-            }
-        } else {
-            sampled = pts;
-        }
+        let mut sampled = crate::mcad::step::curves::eval_bspline_curve(
+            parsed.degree,
+            &cps,
+            parsed.weights.as_deref(),
+            &parsed.mults,
+            &parsed.knots,
+        )
+        .unwrap_or(cps);
         if !forward {
             sampled.reverse();
         }
@@ -448,11 +427,24 @@ impl<'a> Env<'a> {
         let forward = along == same_sense;
         let (start, end) = if along { (p0, p1) } else { (p1, p0) };
         let curve = self.entity(curve_id)?;
+        let closed = v0_id == v1_id;
         match curve.name.as_str() {
             "LINE" => Some(vec![start, end]),
-            "CIRCLE" => self.sample_circle(curve_id, start, end, v0_id == v1_id, forward),
-            "B_SPLINE_CURVE_WITH_KNOTS" | "RATIONAL_B_SPLINE_CURVE" => {
-                self.sample_bspline(curve_id, forward)
+            "CIRCLE" => self.sample_circle(curve_id, start, end, closed, forward),
+            "ELLIPSE" => {
+                let ef = split_top_level_csv(&curve.args).ok()?;
+                let f = self.frame(parse_entity_ref(ef.get(1)?)?)?;
+                let r1 = parse_finite_f64(ef.get(2)?, "step.read.ell.r1").ok()?;
+                let r2 = parse_finite_f64(ef.get(3)?, "step.read.ell.r2").ok()?;
+                crate::mcad::step::curves::sample_ellipse(f, r1, r2, start, end, closed, forward)
+            }
+            "B_SPLINE_CURVE_WITH_KNOTS" => {
+                let parsed = crate::mcad::step::curves::parse_bspline_with_knots(&curve.args)?;
+                self.sample_bspline_parsed(parsed, forward)
+            }
+            "COMPLEX_INSTANCE" => {
+                let parsed = crate::mcad::step::curves::parse_complex_bspline(&curve.args)?;
+                self.sample_bspline_parsed(parsed, forward)
             }
             _ => Some(vec![start, end]),
         }
@@ -477,10 +469,10 @@ impl<'a> Env<'a> {
     }
 }
 
-const SPHERE_LAT: usize = 16;
-const SPHERE_LON: usize = 24;
-const TORUS_MAJ: usize = 24;
-const TORUS_MIN: usize = 16;
+const SPHERE_LAT: usize = 32;
+const SPHERE_LON: usize = 48;
+const TORUS_MAJ: usize = 48;
+const TORUS_MIN: usize = 32;
 
 pub(crate) fn sphere_tris(center: V3, radius: f64, outward: bool, pool: &mut Pool) -> Vec<[usize; 3]> {
     let south = pool.intern(center - V3::Z * radius);

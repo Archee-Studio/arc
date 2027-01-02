@@ -84,6 +84,13 @@ fn rim(outline: &Outline, sag: f64) -> Rim {
     Rim { points, edges }
 }
 
+#[must_use]
+pub fn earcut_polygon(coords: &[[f64; 2]], hole_indices: &[usize]) -> Vec<usize> {
+    let mut found = Vec::new();
+    Earcut::new().earcut_slice(coords, hole_indices, &mut found);
+    found
+}
+
 pub(crate) fn caps(points: &[Point]) -> Vec<[usize; 3]> {
     let flat: Vec<[f64; 2]> = points.iter().map(|p| [p.0, p.1]).collect();
     let mut found: Vec<usize> = Vec::new();
