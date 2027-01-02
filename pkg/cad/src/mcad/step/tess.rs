@@ -277,7 +277,13 @@ pub(crate) fn triangulate_face_with_hints(
             ids.reverse();
             uvs.reverse();
         }
-        let raw_tris = if let Some(t) = zip_open_band(&ids, &uvs) {
+        let mut is_cone_fan = false;
+        let raw_tris = if matches!(surface, Surface::Cone { .. })
+            && let Some(fan) = cone_apex_fan(surface, &uvs, points, &ids)
+        {
+            is_cone_fan = true;
+            fan
+        } else if let Some(t) = zip_open_band(&ids, &uvs) {
             t
         } else {
             let (su, sv) = match surface {
@@ -304,9 +310,14 @@ pub(crate) fn triangulate_face_with_hints(
                     } else { s += 1; }
                 }
             }
+            restore_collinear(&mut rt, ids.len(), &[(0, ids.len())]);
             rt
         };
-        let refined = refine_band_tris(raw_tris, &mut ids, &mut uvs, surface, points, BandWrap::None);
+        let refined = if is_cone_fan {
+            raw_tris
+        } else {
+            refine_band_tris(raw_tris, &mut ids, &mut uvs, surface, points, BandWrap::None)
+        };
         let mut out = Vec::with_capacity(refined.len());
         for [i0, i1, i2] in refined {
             if let (Some(&a), Some(&b), Some(&c)) = (ids.get(i0), ids.get(i1), ids.get(i2))
@@ -367,6 +378,46 @@ pub(crate) fn triangulate_face_with_hints(
         .map(|tris| orient_face(tris, surface, outward, points))
 }
 
+fn cone_apex_fan(
+    surface: Surface,
+    uvs: &[(f64, f64)],
+    points: &[V3],
+    ids: &[usize],
+) -> Option<Vec<[usize; 3]>> {
+    let Surface::Cone { at, axis, .. } = surface else { return None };
+    let n = ids.len();
+    if n < 3 || n != uvs.len() {
+        return None;
+    }
+    let rad_of = |id: usize| {
+        let d = pt_at(points, id) - at;
+        (d - axis * d.dot(axis)).size()
+    };
+    let radii: Vec<f64> = ids.iter().map(|&id| rad_of(id)).collect();
+    let max_r = radii.iter().copied().fold(0.0_f64, f64::max);
+    if max_r <= 1e-6 {
+        return None;
+    }
+    let apex_tol = (max_r * 1e-3).max(1e-5);
+    let apexes: Vec<usize> = radii
+        .iter()
+        .enumerate()
+        .filter(|&(_, &r)| r <= apex_tol)
+        .map(|(i, _)| i)
+        .collect();
+    if apexes.len() != 1 {
+        return None;
+    }
+    let apex = *apexes.first()?;
+    let mut tris = Vec::with_capacity(n.saturating_sub(2));
+    for step in 1..n.saturating_sub(1) {
+        let b = (apex + step) % n;
+        let c = (apex + step + 1) % n;
+        tris.push([apex, b, c]);
+    }
+    (!tris.is_empty()).then_some(tris)
+}
+
 fn subdivide_span(tris: Vec<[usize; 3]>, start: usize, end: usize) -> Vec<[usize; 3]> {
     let mut out = Vec::with_capacity(tris.len());
     let in_span = |i: usize| i >= start && i < end;
@@ -412,9 +463,35 @@ fn triangulate_band_with_holes(
         let umax = pts.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
         holes.push((umin.rem_euclid(TAU), umax.rem_euclid(TAU), idx));
     }
-    let cut = (0..16_u32).map(|k| f64::from(k) * (TAU / 16.0)).find(|&a| {
-        holes.iter().all(|&(lo, hi, _)| if lo <= hi { a < lo - 1e-3 || a > hi + 1e-3 } else { a > hi + 1e-3 && a < lo - 1e-3 })
-    }).unwrap_or(0.0);
+    let cut = (0..128_u32)
+        .map(|k| f64::from(k) * (TAU / 128.0))
+        .max_by(|&a, &b| {
+            let gap = |c: f64| {
+                holes
+                    .iter()
+                    .map(|&(lo, hi, _)| {
+                        if lo <= hi {
+                            if c >= lo && c <= hi {
+                                -(c - lo).min(hi - c)
+                            } else {
+                                (c - lo)
+                                    .abs()
+                                    .min((c - hi).abs())
+                                    .min((c + TAU - hi).abs())
+                                    .min((lo + TAU - c).abs())
+                            }
+                        } else if c >= lo || c <= hi {
+                            -((if c >= lo { c - lo } else { c + TAU - lo })
+                                .min(if c <= hi { hi - c } else { hi + TAU - c }))
+                        } else {
+                            (lo - c).min(c - hi)
+                        }
+                    })
+                    .fold(f64::INFINITY, f64::min)
+            };
+            gap(a).total_cmp(&gap(b))
+        })
+        .unwrap_or(0.0);
     let shift = |u: f64| (u - cut).rem_euclid(TAU);
     let a = open_ordered_ring(rings.get(w0)?, &projected.get(w0)?.0, cut, TAU)?;
     let b = open_ordered_ring(rings.get(w1)?, &projected.get(w1)?.0, cut, TAU)?;
@@ -425,7 +502,9 @@ fn triangulate_band_with_holes(
     for &(u, v, id) in hi.iter().rev() { ids.push(id); uvs.push((u + cut, v)); }
     let mut coords: Vec<[f64; 2]> = uvs.iter().map(|&(u, v)| [u - cut, v]).collect();
     let mut hole_indices = Vec::with_capacity(holes.len());
-    let mut hole_spans: Vec<(usize, usize)> = Vec::with_capacity(holes.len());
+    let mut all_spans: Vec<(usize, usize)> = Vec::with_capacity(holes.len() + 2);
+    all_spans.push((0, n_lo));
+    all_spans.push((n_lo, n_hi));
     for (_, _, idx) in holes {
         let r = rings.get(idx)?;
         if r.len() < 3 { continue; }
@@ -436,15 +515,13 @@ fn triangulate_band_with_holes(
         if signed_area_2d(&h_pts) > 0.0 { h_ids.reverse(); h_pts.reverse(); }
         let start = coords.len();
         hole_indices.push(start);
-        hole_spans.push((start, h_ids.len()));
+        all_spans.push((start, h_ids.len()));
         ids.extend(h_ids);
         uvs.extend(h_pts.iter().map(|&(u, v)| (u + cut, v)));
         coords.extend(h_pts.into_iter().map(|(u, v)| [u, v]));
     }
     let mut raw_tris = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
-    if !hole_spans.is_empty() {
-        restore_collinear(&mut raw_tris, ids.len(), &hole_spans);
-    }
+    restore_collinear(&mut raw_tris, ids.len(), &all_spans);
     let refined = refine_band_tris(subdivide_span(subdivide_span(raw_tris, 0, n_lo), n_lo, n_lo + n_hi), &mut ids, &mut uvs, surface, points, BandWrap::None);
     let out: Vec<_> = refined.into_iter().filter_map(|[i0, i1, i2]| {
         let (a, b, c) = (*ids.get(i0)?, *ids.get(i1)?, *ids.get(i2)?);

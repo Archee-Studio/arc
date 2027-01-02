@@ -67,10 +67,7 @@ pub(crate) fn find_span(n: usize, p: usize, t: f64, knots: &[f64]) -> usize {
     mid
 }
 
-pub(crate) fn basis_funs(span: usize, t: f64, p: usize, knots: &[f64]) -> Vec<f64> {
-    let mut n = vec![0.0_f64; p + 1];
-    let mut left = vec![0.0_f64; p + 1];
-    let mut right = vec![0.0_f64; p + 1];
+pub(crate) fn basis_funs_into(span: usize, t: f64, p: usize, knots: &[f64], n: &mut [f64], left: &mut [f64], right: &mut [f64]) {
     if let Some(slot) = n.get_mut(0) {
         *slot = 1.0;
     }
@@ -99,7 +96,6 @@ pub(crate) fn basis_funs(span: usize, t: f64, p: usize, knots: &[f64]) -> Vec<f6
             *slot = saved;
         }
     }
-    n
 }
 
 pub(crate) fn eval_at(
@@ -111,7 +107,25 @@ pub(crate) fn eval_at(
 ) -> Option<V3> {
     let n = cps.len();
     let span = find_span(n, degree, t, knots);
-    let basis = basis_funs(span, t, degree, knots);
+    let mut n_buf = [0.0_f64; 17];
+    let mut l_buf = [0.0_f64; 17];
+    let mut r_buf = [0.0_f64; 17];
+    let mut n_vec;
+    let mut l_vec;
+    let mut r_vec;
+    let basis: &[f64] = if degree <= 16 {
+        let len = degree + 1;
+        if let (Some(nb), Some(lb), Some(rb)) = (n_buf.get_mut(..len), l_buf.get_mut(..len), r_buf.get_mut(..len)) {
+            basis_funs_into(span, t, degree, knots, nb, lb, rb);
+        }
+        n_buf.get(..len)?
+    } else {
+        n_vec = vec![0.0_f64; degree + 1];
+        l_vec = vec![0.0_f64; degree + 1];
+        r_vec = vec![0.0_f64; degree + 1];
+        basis_funs_into(span, t, degree, knots, &mut n_vec, &mut l_vec, &mut r_vec);
+        &n_vec
+    };
     let mut acc = V3::default();
     let mut w_sum = 0.0_f64;
     for (j, &nj) in basis.iter().enumerate() {
