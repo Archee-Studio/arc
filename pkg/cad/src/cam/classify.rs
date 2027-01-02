@@ -204,6 +204,7 @@ fn is_round_leaf(leaf: &Leaf) -> Option<f64> {
             });
             (level && arcs).then_some(high.1)
         }
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => None,
     }
 }
 

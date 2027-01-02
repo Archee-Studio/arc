@@ -13,7 +13,7 @@ pub use curve::Curve;
 pub use kind::{FeatureKind, TaggedCurve, compact_kinds};
 pub use outline::{Edge, Outline, Point, Vertex};
 pub use shade::{Last, Shade};
-pub use shape::Shape;
+pub use shape::{MeshData, Shape};
 pub use slice::slice;
 pub use trace::{fit, seams};
 pub use vector::{Box3, Pose, V3};

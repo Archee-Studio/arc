@@ -192,6 +192,7 @@ impl<'d> Tape<'d> {
                     self.draft_angles(seat, &corners);
                 }
             }
+            Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {}
         }
         if let (true, Shape::Extrude { length, .. }) = (flat, shape) {
             let slot = trace::end(shape.outline()).filter(|_| seat.node.cut);
@@ -227,11 +228,15 @@ impl<'d> Tape<'d> {
                 match shape {
                     Shape::Extrude { length, .. } => V3::new(*length, u, v),
                     Shape::Turn { .. } => V3::new(u, 0.0, v),
+                    Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+                        V3::new(0.0, u, v)
+                    }
                 }
             };
             let normal = match shape {
                 Shape::Extrude { .. } => V3::X,
                 Shape::Turn { .. } => V3::Y,
+                Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => V3::X,
             };
             let Some(at) = self.left(&seat.pose, &spot) else {
                 continue;

@@ -359,6 +359,7 @@ fn round(size: f64, fills: Vec<Fill>, kind: FeatureKind) -> Round {
     let solid = |fill: &Fill| match &fill.shape {
         Shape::Extrude { length, .. } => *length > THIN,
         Shape::Turn { sweep, .. } => *sweep > THIN,
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => true,
     };
     let pieces = fills.into_iter().filter(solid).map(|fill| Piece {
         shape: fill.shape,

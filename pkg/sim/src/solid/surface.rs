@@ -160,6 +160,7 @@ fn own(leaf: &Leaf, out: &mut Vec<Surface>) {
                 }
             }
         }
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {}
     }
 }
 

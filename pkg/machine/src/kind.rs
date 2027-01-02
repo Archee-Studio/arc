@@ -108,7 +108,7 @@ const PULL: Slot = may(
 const START_ROUND: Slot = may("start_round", "length", "radius on the edge at the start");
 const END_ROUND: Slot = may("end_round", "length", "radius on the edge at the end");
 
-pub(crate) const KINDS: [Kind; 9] = [
+pub(crate) const KINDS: [Kind; 11] = [
     Kind {
         name: "cylinder",
         note: "a round bar",
@@ -236,16 +236,42 @@ pub(crate) const KINDS: [Kind; 9] = [
     },
     Kind {
         name: "sweep",
-        note: "a round bar or pipe along a path",
+        note: "a round bar, pipe, or general 2D outline swept along a 3D path",
         slots: &[
             need("path", "list", "[x, y, z] for each corner"),
-            need("d", "length", "outside diameter"),
+            may("d", "length", "outside diameter"),
             may("bore", "length", "inside diameter"),
             may(
                 "bend",
                 "length",
                 "bend radius at the corners, to the centreline",
             ),
+            may("outline", "list", "closed 2D profile [across, up]"),
+            may("holes", "list", "list of closed 2D hole profiles"),
+            may("twist", "angle", "total twist angle along the path"),
+            may("scale", "ratio", "end scale factor along the path"),
+            CUT,
+        ],
+        faces: &["start", "end"],
+    },
+    Kind {
+        name: "loft",
+        note: "a solid lofted through two or more closed 3D sections",
+        slots: &[
+            need("sections", "list", "list of closed 3D point loops"),
+            may("steps", "count", "axial subdivisions per span"),
+            may("smooth", "flag", "use smooth Hermite interpolation"),
+            CUT,
+        ],
+        faces: &["start", "end"],
+    },
+    Kind {
+        name: "shell",
+        note: "a hollow shell offset inward from a solid",
+        slots: &[
+            may("thickness", "length", "wall thickness"),
+            may("wall", "length", "wall thickness"),
+            may("open", "list", "face indices or names to leave open"),
             CUT,
         ],
         faces: &["start", "end"],
