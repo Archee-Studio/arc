@@ -29,6 +29,11 @@ pub fn cmd_map(
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
     let MapOpts { deps, ports, outline, docs, with, fields: _ } = opts;
+    if let [only] = paths
+        && crate::cmd::asset::is_asset_path(only)
+    {
+        return crate::cmd::asset::cmd_show_asset(fs, only, global);
+    }
     let files = collect_arcl_files(fs, paths)?;
     let show_all = !deps && !ports && !outline && !docs;
     let revision = match files.as_slice() {

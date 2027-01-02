@@ -1,3 +1,5 @@
+pub mod asset;
+pub mod asset_build;
 mod autofix;
 pub mod build;
 mod build_mfg;

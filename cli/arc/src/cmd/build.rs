@@ -79,6 +79,11 @@ pub fn cmd_build(
     if args.emit.iter().any(|name| name == LINKED) {
         return build_air(fs, args, global);
     }
+    if let Some(input) = args.units.first()
+        && crate::cmd::asset::is_asset_path(input)
+    {
+        return crate::cmd::asset_build::cmd_build_asset(fs, input, args, global);
+    }
     let jobs = jobs(rows, args)?;
     let file = resolve_primary_arcl(fs, args.units.first().map(String::as_str))?;
     let source = read_utf8(fs, &file)?;

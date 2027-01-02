@@ -3,12 +3,11 @@ use arc_kernel::mesh::TriMesh;
 
 use crate::mcad::error::GltfError;
 use crate::mcad::glb::anim::{
-    check_unit_quat, convert_track_values_yup, f64_to_f32_clamped, validate_clip, zup_to_yup_vec3,
-    AnimClip,
+    check_unit_quat, convert_track_values_yup, validate_clip, zup_to_yup_vec3, AnimClip,
 };
 use crate::mcad::glb::codec::{
-    validate_glb, GLB_CHUNK_BIN, GLB_CHUNK_HEADER_SIZE, GLB_CHUNK_JSON, GLB_HEADER_SIZE,
-    GLB_MAGIC, GLB_VERSION,
+    compute_yup_normals, validate_glb, GLB_CHUNK_BIN, GLB_CHUNK_HEADER_SIZE, GLB_CHUNK_JSON,
+    GLB_HEADER_SIZE, GLB_MAGIC, GLB_VERSION,
 };
 use crate::mcad::glb::scene_json::build_scene_json;
 use crate::mcad::material::PbrMaterial;
@@ -254,7 +253,6 @@ fn write_mesh_buffers(mesh: &TriMesh, buf: &mut BinBuf) -> Result<(usize, usize,
     let (vc, tc) = (mesh.vertex_count(), mesh.triangle_count());
     let idx_count = tc.checked_mul(3).ok_or(GltfError::IntegerOverflow { field: "glb index count" })?;
     let mut pos = Vec::with_capacity(vc.saturating_mul(3));
-    let mut nacc = vec![[0.0_f64; 3]; vc];
     for vi in 0..vc {
         let p = mesh.vertex(to_u32(vi, "glb vertex index")?)?;
         let yup = zup_to_yup_vec3([
@@ -264,34 +262,19 @@ fn write_mesh_buffers(mesh: &TriMesh, buf: &mut BinBuf) -> Result<(usize, usize,
         ]);
         pos.extend_from_slice(&yup);
     }
+    let nrms_v = compute_yup_normals(mesh)?;
+    let mut nrms = Vec::with_capacity(vc.saturating_mul(3));
+    for n in nrms_v {
+        nrms.extend_from_slice(&n);
+    }
     let mut ibytes = Vec::with_capacity(idx_count.saturating_mul(4));
     for ti in 0..tc {
         let Some(&tri) = mesh.indices.get(ti) else { return Err(GltfError::EmptyMesh); };
-        let mut pts = [[0.0_f64; 3]; 3];
-        for (slot, &vi) in tri.iter().enumerate() {
+        for &vi in &tri {
             if usize::try_from(vi).ok().ok_or(GltfError::IntegerOverflow { field: "glb index" })? >= vc {
                 return Err(GltfError::IndexOutOfBounds { index: vi, vertex_count: vc });
             }
-            let p = mesh.vertex(vi)?;
-            if let Some(dst) = pts.get_mut(slot) { *dst = [p.x, p.z, -p.y]; }
             ibytes.extend_from_slice(&vi.to_le_bytes());
-        }
-        let e1 = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]];
-        let e2 = [pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]];
-        let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-        for &vi in &tri {
-            if let Ok(k) = usize::try_from(vi) && let Some(a) = nacc.get_mut(k) {
-                a[0] += n[0]; a[1] += n[1]; a[2] += n[2];
-            }
-        }
-    }
-    let mut nrms = Vec::with_capacity(vc.saturating_mul(3));
-    for a in nacc {
-        let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
-        if l > 0.0 && l.is_finite() {
-            nrms.extend_from_slice(&[f64_to_f32_clamped(a[0] / l), f64_to_f32_clamped(a[1] / l), f64_to_f32_clamped(a[2] / l)]);
-        } else {
-            nrms.extend_from_slice(&[0.0, 1.0, 0.0]);
         }
     }
     let pos_acc = write_f32_view(

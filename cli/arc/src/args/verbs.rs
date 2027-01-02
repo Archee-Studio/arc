@@ -259,9 +259,12 @@ fn parse_show(args: &[String]) -> Result<Command, DriveError> {
     let wants_model_with = with
         .iter()
         .any(|s| matches!(s.as_str(), "props" | "ir" | "bom" | "mass" | "ast"));
-    let names_a_path = pos
-        .first()
-        .is_none_or(|p| p == "." || p.contains('/') || p.ends_with(".arcl"));
+    let names_a_path = pos.first().is_none_or(|p| {
+        p == "."
+            || p.contains('/')
+            || p.ends_with(".arcl")
+            || crate::cmd::asset::is_asset_path(p)
+    });
     if map_flag || wants_model_with || (names_a_path && !symbol_flag) {
         if symbol_flag {
             return Err(DriveError::Usage("symbol flags need a symbol name".to_owned()));

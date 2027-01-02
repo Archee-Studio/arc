@@ -3,6 +3,8 @@ use arc_machine::Machine;
 use arc_sys::format::{Carries, File, Format, Found, Made, Work, unmarked};
 
 use crate::mcad::error::StepError;
+use crate::mcad::glb::container::encode_glb_to_gltf_embedded;
+use crate::mcad::glb::read::read_gltf;
 use crate::mcad::iges::look::look_iges;
 use crate::mcad::mesh_io::obj::encode_obj;
 use crate::mcad::mesh_io::scan::{emit_ply_ascii, lift_ply_ascii, parse_xyz};
@@ -14,7 +16,7 @@ use crate::mcad::num::parse_finite_f64;
 use crate::mcad::step::lift::{lift_step, look_step};
 use crate::mcad::step::read::read_step as read_step_brep;
 
-pub const FORMATS: [Format; 8] = [STEP, STL, OBJ, PLY, GLB, IGES, THREEMF, XYZ];
+pub const FORMATS: [Format; 9] = [STEP, STL, OBJ, PLY, GLB, GLTF, IGES, THREEMF, XYZ];
 
 const STEP: Format = Format {
     name: "step",
@@ -66,9 +68,20 @@ const GLB: Format = Format {
     settings: &[],
     carries: Carries::Mesh,
     without: "exact curves and tolerances",
-    known: unmarked,
+    known: |bytes| bytes.starts_with(b"glTF"),
     write: Some(write_glb),
-    read: None,
+    read: Some(read_gltf_format),
+};
+
+const GLTF: Format = Format {
+    name: "gltf",
+    endings: &["gltf"],
+    settings: &[],
+    carries: Carries::Mesh,
+    without: "exact curves and tolerances",
+    known: looks_gltf,
+    write: Some(write_gltf),
+    read: Some(read_gltf_format),
 };
 
 const IGES: Format = Format {
@@ -129,6 +142,40 @@ fn write_glb(work: &Work<'_>) -> Result<Made, String> {
     let machine = work.shelf.need::<Machine>()?;
     let material = |path: &str| machine.design.root.stated(path, "material");
     made(work, GLB.name, |_, parts| Ok(encode_glb_solids(parts, &material)?))
+}
+
+fn write_gltf(work: &Work<'_>) -> Result<Made, String> {
+    let machine = work.shelf.need::<Machine>()?;
+    let material = |path: &str| machine.design.root.stated(path, "material");
+    made(work, GLTF.name, |_, parts| {
+        let glb = encode_glb_solids(parts, &material)?;
+        Ok(encode_glb_to_gltf_embedded(&glb)?.into_bytes())
+    })
+}
+
+fn looks_gltf(bytes: &[u8]) -> bool {
+    text(bytes).is_ok_and(|t| {
+        let trimmed = t.trim_start();
+        trimmed.starts_with('{') && trimmed.contains("\"asset\"") && trimmed.contains("\"version\"")
+    })
+}
+
+fn read_gltf_format(bytes: &[u8]) -> Result<Found, String> {
+    let doc = read_gltf(bytes).map_err(|err| err.to_string())?;
+    let lines: Vec<String> = doc.primitives.iter().map(|p| p.name.clone()).collect();
+    Ok(Found {
+        count: doc.total_triangles,
+        skipped: 0,
+        summary: format!(
+            "nodes={}, meshes={}, tris={}, verts={}, materials={}",
+            doc.nodes.len(),
+            doc.mesh_count,
+            doc.total_triangles,
+            doc.total_vertices,
+            doc.materials.len()
+        ),
+        lines,
+    })
 }
 
 fn looks_iges(bytes: &[u8]) -> bool {
