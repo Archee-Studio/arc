@@ -278,3 +278,64 @@ fn added_and_removed_bodies_are_tracked_in_geometry_and_part_views() {
     let draw = field(&root, "drawing_2d");
     assert!(!as_arr(field(draw, "part_views")).is_empty(), "{}", out.stdout);
 }
+
+#[test]
+fn changed_iso_fit_class_at_same_nominal_is_detected() {
+    let before = r#"use std.mcad.shape.{cylinder}
+
+pub part BearingSeat() {
+    body = cylinder(d: 25 mm @ H8, length: 20 mm)
+}
+"#;
+    let tightened = r#"use std.mcad.shape.{cylinder}
+
+pub part BearingSeat() {
+    body = cylinder(d: 25 mm @ H7, length: 20 mm)
+}
+"#;
+    let shifted = r#"use std.mcad.shape.{cylinder}
+
+pub part BearingSeat() {
+    body = cylinder(d: 25 mm @ p6, length: 20 mm)
+}
+"#;
+    let mut fs = MemFs::new();
+    write_file(&mut fs, "before.arcl", before);
+    write_file(&mut fs, "tightened.arcl", tightened);
+    write_file(&mut fs, "shifted.arcl", shifted);
+
+    let out_tight = run_cli(&args(&["diff", "before.arcl", "tightened.arcl", "--strict", "--json"]), &mut fs);
+    assert_eq!(out_tight.exit_code, EXIT_BREAKING, "stdout: {}\nstderr: {}", out_tight.stdout, out_tight.stderr);
+    let root_tight = parse_out(&out_tight.stdout);
+    assert!(!as_bool(field(&root_tight, "identical")), "{}", out_tight.stdout);
+    assert!(as_num(field(&root_tight, "breaking_count")) >= 1.0, "{}", out_tight.stdout);
+
+    let out_shift = run_cli(&args(&["diff", "tightened.arcl", "shifted.arcl", "--json"]), &mut fs);
+    assert_eq!(out_shift.exit_code, EXIT_OK, "stderr: {}", out_shift.stderr);
+    let root_shift = parse_out(&out_shift.stdout);
+    assert!(!as_bool(field(&root_shift, "identical")), "{}", out_shift.stdout);
+    assert!(!as_arr(field(&root_shift, "changes")).is_empty(), "{}", out_shift.stdout);
+}
+
+#[test]
+fn prove_supports_constant_fit_and_tolerance_limits() {
+    let source = r#"pub part FitCheck() {
+    bore = 25 mm @ H7
+    shaft = 25 mm @ g6
+    require bore.min - shaft.max > 0 mm
+}
+
+test "h7_g6_clearance_positive" (wear: Length in 0 mm..0.005 mm) {
+    (25 mm @ H7).min - (25 mm @ g6).max + wear >= 0.007 mm
+}
+
+test "bilateral_tol_limit" (delta: Length in 0 mm..0.01 mm) {
+    (40 mm +- 0.1 mm).max + delta <= 40.12 mm
+}
+"#;
+    let mut fs = MemFs::new();
+    write_file(&mut fs, "fit.arcl", source);
+    let out = run_cli(&args(&["test", "fit.arcl", "--json"]), &mut fs);
+    assert_eq!(out.exit_code, EXIT_OK, "stdout: {}\nstderr: {}", out.stdout, out.stderr);
+    assert!(out.stdout.contains("proved"), "{}", out.stdout);
+}

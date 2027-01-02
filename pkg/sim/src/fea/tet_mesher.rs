@@ -5,9 +5,12 @@ use arc_std::norms::materials::{C45_STEEL, lookup_material};
 use crate::calculix::{ElasticMaterial, TetMesh3D};
 use crate::error::SimError;
 
-const MAX_TOTAL_CELLS: usize = 1024;
-const RAY_JITTER_X: f64 = 1.13e-9;
-const RAY_JITTER_Y: f64 = 1.79e-9;
+use super::tet_snap::{SurfaceIndex, snap_and_smooth_tet4};
+
+const MAX_TOTAL_CELLS: usize = 32_768;
+const MAX_AXIS_CAP: usize = 64;
+const RAY_JITTER_A: f64 = 1.13e-9;
+const RAY_JITTER_B: f64 = 1.79e-9;
 const BARY_DENOM_EPS: f64 = 1e-18;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -105,7 +108,7 @@ fn tet_aspect_ratio(p0: [f64; 3], p1: [f64; 3], p2: [f64; 3], p3: [f64; 3], vol:
 }
 
 fn choose_grid_dims(ext: Vec3, max_axis_cells: usize) -> [usize; 3] {
-    let cap = max_axis_cells.clamp(2, 16);
+    let cap = max_axis_cells.clamp(2, MAX_AXIS_CAP);
     let max_ext = ext.x.max(ext.y).max(ext.z).max(1e-12);
     let cap_f = usize_to_f64(cap);
     let [mut nx, mut ny, mut nz] = [
@@ -127,75 +130,140 @@ fn choose_grid_dims(ext: Vec3, max_axis_cells: usize) -> [usize; 3] {
     [nx, ny, nz]
 }
 
-fn z_ray_tri_hit(px: f64, py: f64, [a, b, c]: [Vec3; 3]) -> Option<f64> {
-    let (v0x, v0y, v1x, v1y) = (b.x - a.x, b.y - a.y, c.x - a.x, c.y - a.y);
-    let denom = v0x * v1y - v0y * v1x;
+fn ray_hit_2d(
+    pa: f64,
+    pb: f64,
+    (aa, ab, at): (f64, f64, f64),
+    (ba, bb, bt): (f64, f64, f64),
+    (ca, cb, ct): (f64, f64, f64),
+) -> Option<f64> {
+    let (v0a, v0b, v1a, v1b) = (ba - aa, bb - ab, ca - aa, cb - ab);
+    let denom = v0a * v1b - v0b * v1a;
     if denom.abs() <= BARY_DENOM_EPS {
         return None;
     }
-    let (dx, dy) = (px - a.x, py - a.y);
-    let u = (dx * v1y - dy * v1x) / denom;
-    let v = (v0x * dy - v0y * dx) / denom;
+    let (da, db) = (pa - aa, pb - ab);
+    let u = (da * v1b - db * v1a) / denom;
+    let v = (v0a * db - v0b * da) / denom;
     if u >= 0.0 && v >= 0.0 && (u + v) <= 1.0 {
-        Some(a.z + u * (b.z - a.z) + v * (c.z - a.z))
+        Some(at + u * (bt - at) + v * (ct - at))
     } else {
         None
+    }
+}
+
+fn vote_axis(
+    tris: &[[Vec3; 3]],
+    bmin: Vec3,
+    [dx, dy, dz]: [f64; 3],
+    [nx, ny, nz]: [usize; 3],
+    axis: usize,
+    votes: &mut [u8],
+) {
+    let (na, nb, nt) = match axis {
+        0 => (ny, nz, nx),
+        1 => (nx, nz, ny),
+        _ => (nx, ny, nz),
+    };
+    let (oa, ob, ot) = match axis {
+        0 => (bmin.y, bmin.z, bmin.x),
+        1 => (bmin.x, bmin.z, bmin.y),
+        _ => (bmin.x, bmin.y, bmin.z),
+    };
+    let (da, db, dt) = match axis {
+        0 => (dy, dz, dx),
+        1 => (dx, dz, dy),
+        _ => (dx, dy, dz),
+    };
+    let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); na * nb];
+    let (pad_a, pad_b) = (da * 1e-6 + RAY_JITTER_A * 4.0, db * 1e-6 + RAY_JITTER_B * 4.0);
+    let proj = |p: Vec3| -> (f64, f64, f64) {
+        match axis {
+            0 => (p.y, p.z, p.x),
+            1 => (p.x, p.z, p.y),
+            _ => (p.x, p.y, p.z),
+        }
+    };
+    for (ti, &[a, b, c]) in tris.iter().enumerate() {
+        let (pa, pb, pc) = (proj(a), proj(b), proj(c));
+        let ia0 = f64_to_usize_clamped((pa.0.min(pb.0).min(pc.0) - pad_a - oa) / da, na - 1);
+        let ia1 = f64_to_usize_clamped((pa.0.max(pb.0).max(pc.0) + pad_a - oa) / da, na - 1);
+        let ib0 = f64_to_usize_clamped((pa.1.min(pb.1).min(pc.1) - pad_b - ob) / db, nb - 1);
+        let ib1 = f64_to_usize_clamped((pa.1.max(pb.1).max(pc.1) + pad_b - ob) / db, nb - 1);
+        for ib in ib0..=ib1 {
+            for ia in ia0..=ia1 {
+                if let Some(bucket) = buckets.get_mut(ib * na + ia) {
+                    bucket.push(ti);
+                }
+            }
+        }
+    }
+    let mut hits = Vec::new();
+    for ib in 0..nb {
+        let cb = ob + (usize_to_f64(ib) + 0.5) * db + RAY_JITTER_B;
+        for ia in 0..na {
+            let ca = oa + (usize_to_f64(ia) + 0.5) * da + RAY_JITTER_A;
+            hits.clear();
+            if let Some(bucket) = buckets.get(ib * na + ia) {
+                for &ti in bucket {
+                    if let Some(&[a, b, c]) = tris.get(ti)
+                        && let Some(th) = ray_hit_2d(ca, cb, proj(a), proj(b), proj(c))
+                    {
+                        hits.push(th);
+                    }
+                }
+            }
+            if hits.is_empty() {
+                continue;
+            }
+            for it in 0..nt {
+                let ct = ot + (usize_to_f64(it) + 0.5) * dt;
+                if hits.iter().filter(|&&th| th > ct).count() % 2 == 1 {
+                    let (ix, iy, iz) = match axis {
+                        0 => (it, ia, ib),
+                        1 => (ia, it, ib),
+                        _ => (ia, ib, it),
+                    };
+                    if let Some(slot) = votes.get_mut(ix + iy * nx + iz * nx * ny) {
+                        *slot = slot.saturating_add(1);
+                    }
+                }
+            }
+        }
     }
 }
 
 fn voxelize_surface(
     tris: &[[Vec3; 3]],
     bmin: Vec3,
-    [dx, dy, dz]: [f64; 3],
-    [nx, ny, nz]: [usize; 3],
+    step: [f64; 3],
+    dims: [usize; 3],
 ) -> (Vec<bool>, usize) {
-    let mut xy_buckets: Vec<Vec<usize>> = vec![Vec::new(); nx * ny];
-    let (pad_x, pad_y) = (dx * 1e-6 + RAY_JITTER_X * 4.0, dy * 1e-6 + RAY_JITTER_Y * 4.0);
-    for (ti, &[a, b, c]) in tris.iter().enumerate() {
-        let ix0 = f64_to_usize_clamped((a.x.min(b.x).min(c.x) - pad_x - bmin.x) / dx, nx - 1);
-        let ix1 = f64_to_usize_clamped((a.x.max(b.x).max(c.x) + pad_x - bmin.x) / dx, nx - 1);
-        let iy0 = f64_to_usize_clamped((a.y.min(b.y).min(c.y) - pad_y - bmin.y) / dy, ny - 1);
-        let iy1 = f64_to_usize_clamped((a.y.max(b.y).max(c.y) + pad_y - bmin.y) / dy, ny - 1);
-        for iy in iy0..=iy1 {
-            for ix in ix0..=ix1 {
-                if let Some(bucket) = xy_buckets.get_mut(iy * nx + ix) {
-                    bucket.push(ti);
-                }
-            }
+    let [nx, ny, nz] = dims;
+    let total = nx * ny * nz;
+    let mut votes = vec![0_u8; total];
+    vote_axis(tris, bmin, step, dims, 2, &mut votes);
+    vote_axis(tris, bmin, step, dims, 0, &mut votes);
+    vote_axis(tris, bmin, step, dims, 1, &mut votes);
+
+    let mut occupied = vec![false; total];
+    let mut count = 0_usize;
+    for (dst, &v) in occupied.iter_mut().zip(votes.iter()) {
+        if v >= 2 {
+            *dst = true;
+            count += 1;
         }
     }
-    let mut occupied = vec![false; nx * ny * nz];
-    let mut count = 0_usize;
-    let mut z_hits = Vec::new();
-    for iy in 0..ny {
-        let py = bmin.y + (usize_to_f64(iy) + 0.5) * dy + RAY_JITTER_Y;
-        for ix in 0..nx {
-            let px = bmin.x + (usize_to_f64(ix) + 0.5) * dx + RAY_JITTER_X;
-            z_hits.clear();
-            if let Some(bucket) = xy_buckets.get(iy * nx + ix) {
-                for &ti in bucket {
-                    if let Some(&tri) = tris.get(ti)
-                        && let Some(zh) = z_ray_tri_hit(px, py, tri)
-                    {
-                        z_hits.push(zh);
-                    }
-                }
-            }
-            if z_hits.is_empty() {
-                continue;
-            }
-            for iz in 0..nz {
-                let cz = bmin.z + (usize_to_f64(iz) + 0.5) * dz;
-                if z_hits.iter().filter(|&&zh| zh > cz).count() % 2 == 1
-                    && let Some(slot) = occupied.get_mut(ix + iy * nx + iz * nx * ny)
-                {
-                    *slot = true;
-                    count += 1;
-                }
+    if count == 0 {
+        for (dst, &v) in occupied.iter_mut().zip(votes.iter()) {
+            if v >= 1 {
+                *dst = true;
+                count += 1;
             }
         }
     }
     if count == 0 {
+        let [dx, dy, dz] = step;
         for &[a, b, c] in tris {
             let cent = (a + b + c).scale(1.0 / 3.0);
             let ix = f64_to_usize_clamped((cent.x - bmin.x) / dx, nx - 1);
@@ -212,10 +280,10 @@ fn voxelize_surface(
     (occupied, count)
 }
 
-pub(crate) fn build_conforming_tet_mesh_with_grid(
+pub(crate) fn build_conforming_tet_mesh_full(
     surface: &TriMesh,
     max_axis_cells: usize,
-) -> Result<(ConformingTetResult, VoxelGridMap), SimError> {
+) -> Result<(ConformingTetResult, VoxelGridMap, SurfaceIndex), SimError> {
     let aabb = surface
         .aabb()
         .map_err(|e| invalid("surface", format!("invalid surface mesh: {e}")))?;
@@ -333,6 +401,9 @@ pub(crate) fn build_conforming_tet_mesh_with_grid(
         }
     }
 
+    let index = SurfaceIndex::new(&tris, bmin, ext);
+    snap_and_smooth_tet4(&index, &mut nodes, &tets, step);
+
     let (mut min_tet_volume, mut max_tet_aspect_ratio, mut inverted_tets) =
         (f64::INFINITY, 0.0_f64, 0_usize);
     for &[i0, i1, i2, i3] in &tets {
@@ -366,14 +437,14 @@ pub(crate) fn build_conforming_tet_mesh_with_grid(
         grid_dims: dims,
     };
     let grid = VoxelGridMap { bmin, step, dims, occupied, corner_to_node };
-    Ok((result, grid))
+    Ok((result, grid, index))
 }
 
 pub fn build_conforming_tet_mesh(
     surface: &TriMesh,
     max_axis_cells: usize,
 ) -> Result<ConformingTetResult, SimError> {
-    let (res, _grid) = build_conforming_tet_mesh_with_grid(surface, max_axis_cells)?;
+    let (res, _grid, _index) = build_conforming_tet_mesh_full(surface, max_axis_cells)?;
     Ok(res)
 }
 

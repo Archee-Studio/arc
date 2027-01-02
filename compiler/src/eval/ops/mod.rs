@@ -5,7 +5,7 @@ pub(crate) mod pow;
 use crate::syntax::{BinaryOp, UnaryOp};
 use arc_kernel::units::{Dims, Quantity, UnitError};
 
-use crate::eval::band::Band;
+use crate::eval::band::{Band, fitted_band};
 use crate::eval::error::EvalError;
 use crate::eval::ops::lit::i64_to_f64;
 use crate::eval::ops::pow::eval_pow;
@@ -254,8 +254,24 @@ pub(crate) fn compare_order(lhs: &Value, rhs: &Value) -> Result<core::cmp::Order
     }
 }
 
+fn promote_single_fit(value: Value) -> Value {
+    if let Value::Fitted { size, ref hole, ref shaft } = value
+        && let Some(band) = fitted_band(size, hole, shaft)
+    {
+        return Value::Interval(band);
+    }
+    value.bare()
+}
+
 pub(crate) fn eval_binary(op: BinaryOp, lhs: Value, rhs: Value) -> Result<Value, EvalError> {
-    let (lhs, rhs) = (lhs.bare(), rhs.bare());
+    let (lhs, rhs) = if matches!(
+        op,
+        BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge | BinaryOp::In
+    ) {
+        (promote_single_fit(lhs), promote_single_fit(rhs))
+    } else {
+        (lhs.bare(), rhs.bare())
+    };
     if !matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::In | BinaryOp::Pow)
         && let Some((a, b)) = pair(&lhs, &rhs)?
     {

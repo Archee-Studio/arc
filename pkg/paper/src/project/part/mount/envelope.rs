@@ -186,7 +186,7 @@ fn local_end<'a>(
 fn screw(body: &Body) -> bool {
     body.leaves.iter().any(|leaf| match &leaf.shape {
         Shape::Extrude { outline, .. } => !leaf.cut && regular_hex(outline).is_some(),
-        Shape::Turn { .. } => false,
+        Shape::Turn { .. } | Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => false,
     })
 }
 

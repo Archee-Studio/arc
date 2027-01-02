@@ -28,6 +28,7 @@ fn spots(piece: &Piece) -> Vec<(V3, V3)> {
                 })
             })
             .collect(),
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => Vec::new(),
     }
 }
 
@@ -91,6 +92,7 @@ impl Tape<'_> {
                         .map_or((0.0, 0.0), |edge| edge.at(0.5));
                     (V3::new(arc.0, arc.1, 0.0), piece.pose.z)
                 }
+                Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => continue,
             };
             let own = Seat {
                 node,

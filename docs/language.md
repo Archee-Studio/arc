@@ -74,6 +74,7 @@ test "stress falls as the wall grows" (wall: Length in 2 mm..20 mm) {
 - Torque is energy per radian. Tip speed is `0.5 * d * omega / (1 rad)`, shaft shear is `16 * t * (1 rad) / (pi * d^3)`.
 - Temperatures in `degC` can be subtracted, not added. The difference is in `K`.
 - A bare `0` fits any unit except `degC` and `degF`.
+- A toleranced or single-fit size exposes `.min`, `.max`, and `.nominal` with the same unit (for example, `(25 mm @ H7).max == 25.021 mm`). In `<`, `<=`, `>`, `>=`, and `in`, both toleranced sizes and single ISO 286 fits check their full limit band. A paired fit such as `40 mm @ H7/k6` has no single limit band.
 
 ## Where a number comes from
 

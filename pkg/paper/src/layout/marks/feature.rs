@@ -253,6 +253,9 @@ impl Seen<'_> {
                 );
                 Some(Feature::Spot(flat(middle)))
             }
+            Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+                Some(Feature::Spot(flat(piece.shape.bounds().middle())))
+            }
         }
     }
 

@@ -1,4 +1,8 @@
+mod shell;
+
 use std::collections::BTreeMap;
+
+use self::shell::convert_shell_node;
 
 use arc_compiler::eval::{EvaluatedJoin, EvaluatedPart, PLACE_OPTIONS, Value as EvalValue};
 use arc_kernel::solid::Pose;
@@ -11,8 +15,9 @@ use super::value::{Quantity, Value};
 use super::text::snake;
 use crate::error::MachineError;
 
-const SHAPES: [&str; 10] = [
-    "cylinder", "tube", "cone", "block", "extrude", "revolve", "sweep", "fillet", "chamfer", "cut",
+const SHAPES: [&str; 12] = [
+    "cylinder", "tube", "cone", "block", "extrude", "revolve", "sweep", "loft", "shell", "fillet",
+    "chamfer", "cut",
 ];
 const PAPER: &str = "Paper";
 const DRAWN: [&str; 3] = [PAPER, "View", "Mark"];
@@ -334,6 +339,9 @@ fn convert_part_node(
     solved: Option<&SolvedOverlay>,
     joins: &mut JoinsMap,
 ) -> Result<Node, MachineError> {
+    if part.part_name == "shell" {
+        return convert_shell_node(name, path, part, cut, solved, joins);
+    }
     if SHAPES.contains(&part.part_name.as_str()) {
         return convert_shape_node(name, path, part, cut, solved);
     }

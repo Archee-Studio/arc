@@ -246,11 +246,83 @@ fn turned((outline, sweep): (&Outline, f64), pose: &Pose, reach: f64, detail: De
     out
 }
 
+fn meshed(shape: &Shape, pose: &Pose, sag: f64) -> Skin {
+    use std::collections::HashMap;
+
+    let Some((raw_pts, raw_faces, _)) = shape.skin_mesh(sag) else {
+        return Skin::default();
+    };
+    let points: Vec<V3> = raw_pts.iter().map(|p| pose.apply(*p)).collect();
+    let mut surfaces: Vec<Surface> = Vec::new();
+    let mut plane_map: HashMap<[i64; 4], usize> = HashMap::new();
+    let mut faces = Vec::with_capacity(raw_faces.len());
+    let mut on = Vec::with_capacity(raw_faces.len());
+    let quant = |v: f64, scale: f64| {
+        if v.is_finite() {
+            format!("{:.0}", (v * scale).round())
+                .parse::<i64>()
+                .unwrap_or(0)
+        } else {
+            0
+        }
+    };
+    for f in raw_faces {
+        let (Some(&a), Some(&b), Some(&c)) =
+            (points.get(f[0]), points.get(f[1]), points.get(f[2]))
+        else {
+            continue;
+        };
+        let raw_n = (b - a).cross(c - a);
+        let len = raw_n.size();
+        if len < 1e-18 {
+            continue;
+        }
+        let mut n = raw_n * (1.0 / len);
+        let d = n.dot(a);
+        let flip = if n.x.abs() > 1e-6 {
+            n.x < 0.0
+        } else if n.y.abs() > 1e-6 {
+            n.y < 0.0
+        } else {
+            n.z < 0.0
+        };
+        if flip {
+            n = -n;
+        }
+        let d = if flip { -d } else { d };
+        let key = [
+            quant(n.x, 1e5),
+            quant(n.y, 1e5),
+            quant(n.z, 1e5),
+            quant(d, 1e4),
+        ];
+        let surf = if let Some(&known) = plane_map.get(&key) {
+            known
+        } else {
+            let idx = surfaces.len();
+            surfaces.push(Surface::Plane { at: a, normal: n });
+            let _ = plane_map.insert(key, idx);
+            idx
+        };
+        faces.push(f);
+        on.push(surf);
+    }
+    Skin {
+        points,
+        faces,
+        on,
+        surfaces,
+    }
+}
+
 #[must_use]
 pub fn skin(leaf: &Leaf, reach: f64, detail: Detail) -> Skin {
     match &leaf.shape {
         Shape::Extrude { outline, length } => pushed(outline, *length, &leaf.pose, detail),
         Shape::Turn { outline, sweep } => turned((outline, *sweep), &leaf.pose, reach, detail),
+        Shape::Loft { .. } | Shape::Sweep { .. } | Shape::Shell { .. } => {
+            meshed(&leaf.shape, &leaf.pose, detail.sag)
+        }
     }
 }
 

@@ -547,3 +547,42 @@ pub fn check_units() -> Bool {
     assert!(ok.is_ok(), "unexpected error: {ok:?}");
 }
 
+#[test]
+fn body_id_tracks_solid_shapes_and_internal_sizes() {
+    let version = SemVer::new(0, 1, 0);
+    let cyl_60 = r#"pub part Spindle() {
+    let body = cylinder(d: 20 mm, length: 60 mm)
+}
+"#;
+    let cyl_61 = r#"pub part Spindle() {
+    let body = cylinder(d: 20 mm, length: 61 mm)
+}
+"#;
+    let blk_60 = r#"pub part Spindle() {
+    let body = block(length: 60 mm, width: 20 mm, height: 20 mm)
+}
+"#;
+    let u_a = match compile_unit("spindle", version, &[("spindle.arcl", cyl_60)]) {
+        Ok(u) => u,
+        Err(err) => unreachable!("cyl_60 failed: {err}"),
+    };
+    let u_b = match compile_unit("spindle", version, &[("spindle.arcl", cyl_61)]) {
+        Ok(u) => u,
+        Err(err) => unreachable!("cyl_61 failed: {err}"),
+    };
+    let u_c = match compile_unit("spindle", version, &[("spindle.arcl", blk_60)]) {
+        Ok(u) => u,
+        Err(err) => unreachable!("blk_60 failed: {err}"),
+    };
+    assert_eq!(u_a.seal_id, u_b.seal_id);
+    assert_eq!(u_a.seal_id, u_c.seal_id);
+    assert_ne!(u_a.body_id, u_b.body_id);
+    assert_ne!(u_a.body_id, u_c.body_id);
+    assert_ne!(u_b.body_id, u_c.body_id);
+    let hot = match decode_unit_hot(&u_a.packet.bytes) {
+        Ok(h) => h,
+        Err(err) => unreachable!("hot decode failed: {err}"),
+    };
+    assert!(!hot.interface.body_instances.is_empty());
+}
+
