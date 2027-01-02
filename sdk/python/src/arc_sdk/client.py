@@ -280,10 +280,12 @@ class ArcClient:
                         message=str(item.get("message", "")),
                     )
                 )
+        errors = int(payload.get("error_count", len(payload.get("errors", [])) if isinstance(payload.get("errors"), list) else payload.get("errors", 0)))
+        warnings = int(payload.get("warning_count", len(payload.get("warnings", [])) if isinstance(payload.get("warnings"), list) else payload.get("warnings", 0)))
         return LintResult(
-            ok=int(payload.get("errors", 0)) == 0 and bool(payload.get("ratchet_ok", True)),
-            errors=int(payload.get("errors", 0)),
-            warnings=int(payload.get("warnings", 0)),
+            ok=errors == 0 and bool(payload.get("ratchet_ok", True)),
+            errors=errors,
+            warnings=warnings,
             ratchet_ok=bool(payload.get("ratchet_ok", True)),
             findings=tuple(findings),
             raw=payload,

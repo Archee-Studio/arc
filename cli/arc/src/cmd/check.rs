@@ -17,7 +17,7 @@ use crate::cmd::verdict::{FastCheck, Verdict, evaluate_fast, faults_of, located,
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{collect_arcl_files, norm_rel_path, pkg_name_from_path, read_utf8};
 use crate::guide::explain_code;
-use crate::render::{CliOutput, OutputFormat, json_escape};
+use crate::render::{CliOutput, OutputFormat, envelope_json, json_escape, paginate, revision_of, toon_kv};
 
 fn dir_pkg_name(dir: &str, fallback: &str) -> String {
     if dir == "." || dir == "/" || dir.is_empty() {
@@ -292,9 +292,11 @@ impl<'a> CheckState<'a> {
     fn finish(
         mut self,
         fs: &dyn Fs,
-        ratchet: Option<&str>,
+        opts: &CheckOpts<'_>,
         fixes: &[String],
+        revision: Option<&str>,
     ) -> Result<CliOutput, DriveError> {
+        let CheckOpts { ratchet, limit, offset, count_only, .. } = *opts;
         let ratchet_ok = match ratchet {
             Some(path) => self.findings.within(fs, path)?,
             None => true,
@@ -302,16 +304,48 @@ impl<'a> CheckState<'a> {
         self.failed |= !ratchet_ok;
         let (errors, warnings) = (self.findings.errors.saturating_add(self.faults), self.findings.warnings);
         let code = if self.failed { EXIT_FAIL } else { 0 };
+        let (findings_page, truncated) = paginate(
+            &self.findings.json,
+            offset,
+            if count_only { Some(0) } else { limit },
+        );
         if self.global.format == OutputFormat::Json {
-            let json = format!(
-                "{{\"ok\":{},\"units\":[{}],\"errors\":{errors},\"warnings\":{warnings},\"ratchet_ok\":{ratchet_ok},\"unsourced\":{},\"findings\":[{}],\"fixes\":[{}]}}\n",
-                !self.failed,
+            let warn_list: Vec<String> = Vec::new();
+            let err_list: Vec<String> = if self.failed && !self.errs.is_empty() {
+                self.errs.lines().filter(|l| !l.is_empty()).map(str::to_owned).collect()
+            } else {
+                Vec::new()
+            };
+            let body = format!(
+                "{{\"units\":[{}],\"errors_count\":{errors},\"warnings_count\":{warnings},\"ratchet_ok\":{ratchet_ok},\"unsourced\":{},\"truncated\":{truncated},\"findings\":[{}],\"fixes\":[{}]}}",
                 self.entries_json.join(","),
                 self.bare,
-                self.findings.json.join(","),
+                findings_page.join(","),
                 fixes.join(",")
             );
-            return Ok(CliOutput::fail(code, json, self.errs));
+            let extra = format!(
+                "\"units\":[{}],\"error_count\":{errors},\"warning_count\":{warnings},\"ratchet_ok\":{ratchet_ok},\"unsourced\":{},\"truncated\":{truncated},\"findings\":[{}],\"fixes\":[{}]",
+                self.entries_json.join(","),
+                self.bare,
+                findings_page.join(","),
+                fixes.join(",")
+            );
+            return Ok(CliOutput::fail(
+                code,
+                envelope_json(!self.failed, "check", revision, &body, &warn_list, &err_list, &extra),
+                self.errs,
+            ));
+        }
+        if self.global.format == OutputFormat::Toon {
+            let out = toon_kv(&[
+                ("verb", "check".to_owned()),
+                ("ok", (!self.failed).to_string()),
+                ("errors", errors.to_string()),
+                ("warnings", warnings.to_string()),
+                ("unsourced", self.bare.to_string()),
+                ("truncated", truncated.to_string()),
+            ]);
+            return Ok(CliOutput::fail(code, out, self.errs));
         }
         if ratchet.is_some() {
             let _w = writeln!(&mut self.out, "ratchet: {}", if ratchet_ok { "pass" } else { "regressed" });
@@ -333,9 +367,13 @@ pub struct CheckOpts<'a> {
     pub strict_release: bool,
     pub package_check: bool,
     pub fea: bool,
+    pub with: &'a [String],
     pub explain: Option<&'a str>,
     pub ratchet: Option<&'a str>,
     pub fix: Option<&'a FixArgs>,
+    pub limit: Option<usize>,
+    pub offset: usize,
+    pub count_only: bool,
 }
 
 pub fn cmd_check(
@@ -343,15 +381,29 @@ pub fn cmd_check(
     opts: CheckOpts<'_>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
-    let CheckOpts { paths, strict_release, package_check, fea, explain, ratchet, fix } = opts;
+    let CheckOpts {
+        paths,
+        strict_release,
+        package_check,
+        fea,
+        with: _,
+        explain,
+        ratchet: _,
+        fix,
+        limit: _,
+        offset: _,
+        count_only: _,
+    } = opts;
     if let Some(code) = explain {
         let text = explain_code(code)?;
         if global.format == OutputFormat::Json {
-            return Ok(CliOutput::ok(format!(
-                "{{\"ok\":true,\"code\":{},\"explanation\":{}}}\n",
+            let data = format!(
+                "{{\"code\":{},\"explanation\":{}}}",
                 json_escape(code),
                 json_escape(text)
-            )));
+            );
+            let extra = format!("\"code\":{},\"explanation\":{}", json_escape(code), json_escape(text));
+            return Ok(CliOutput::ok(envelope_json(true, "check", None, &data, &[], &[], &extra)));
         }
         return Ok(CliOutput::ok(format!("{text}\n")));
     }
@@ -360,6 +412,10 @@ pub fn cmd_check(
     if files.is_empty() {
         return Err(DriveError::MissingFile("no .arcl files to check".to_owned()));
     }
+    let revision = match files.as_slice() {
+        [only] => read_utf8(fs, only).ok().map(|s| revision_of(s.as_bytes())),
+        _ => None,
+    };
 
     let fixed = match fix {
         Some(fix) => Some(apply_fixes(fs, &files, fix)?),
@@ -384,7 +440,7 @@ pub fn cmd_check(
         for (dir, group) in &groups {
             state.check_package_group(fs, dir, group)?;
         }
-        return state.finish(fs, ratchet, &fixes);
+        return state.finish(fs, &opts, &fixes, revision.as_deref());
     }
 
     for file in &files {
@@ -437,5 +493,5 @@ pub fn cmd_check(
         }
     }
 
-    state.finish(fs, ratchet, &fixes)
+    state.finish(fs, &opts, &fixes, revision.as_deref())
 }

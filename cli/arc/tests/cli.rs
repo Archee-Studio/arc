@@ -1,4 +1,4 @@
-use arc_cli::{EXIT_FAIL, EXIT_OK, EXIT_USAGE, run_cli};
+use arc_cli::{EXIT_CONFLICT, EXIT_FAIL, EXIT_IO, EXIT_OK, EXIT_USAGE, run_cli};
 use arc_sys::fs::{Fs, MemFs, NativeFs};
 
 fn args(items: &[&str]) -> Vec<String> {
@@ -17,16 +17,26 @@ fn help_and_version() {
     let h = run_cli(&args(&["--help"]), &mut fs);
     assert_eq!(h.exit_code, EXIT_OK);
     assert!(h.stdout.contains(concat!("arc ", env!("CARGO_PKG_VERSION"))));
-    assert!(h.stdout.contains("check, c"));
-    assert!(h.stdout.contains("build, b"));
-    assert!(!h.stdout.contains("lsp"));
+    assert!(h.stdout.contains("show"));
+    assert!(h.stdout.contains("find"));
+    assert!(h.stdout.contains("check"));
+    assert!(h.stdout.contains("edit"));
+    assert!(h.stdout.contains("build"));
+    assert!(h.stdout.contains("diff"));
+    assert!(h.stdout.contains("run"));
+    assert!(h.stdout.contains("test"));
+    assert!(!h.stdout.contains("  lsp "));
+    assert!(!h.stdout.contains("  import "));
 
     let ha = run_cli(&args(&["--help-all"]), &mut fs);
     assert_eq!(ha.exit_code, EXIT_OK);
-    assert!(ha.stdout.contains("import"));
+    assert!(ha.stdout.contains("new"));
+    assert!(ha.stdout.contains("fmt"));
+    assert!(ha.stdout.contains("pkg"));
     assert!(ha.stdout.contains("lsp"));
     assert!(ha.stdout.contains("mcp"));
     assert!(ha.stdout.contains("guide"));
+    assert!(!ha.stdout.contains("  import "));
     assert!(!ha.stdout.contains("  read "));
 
     let v = run_cli(&args(&["-V"]), &mut fs);
@@ -65,9 +75,11 @@ pub part turbopump_stage(mdot: MassFlow, head: Pressure) {
     assert!(human.stdout.contains("air 0.1.0"));
     assert!(human.stdout.contains("seal "));
 
-    let json = run_cli(&args(&["c", "stage.arcl", "--json"]), &mut mem);
+    let json = run_cli(&args(&["check", "stage.arcl", "--json"]), &mut mem);
     assert_eq!(json.exit_code, EXIT_OK, "stderr: {}", json.stderr);
     assert!(json.stdout.contains("\"ok\":true"));
+    assert!(json.stdout.contains("\"verb\":\"check\""));
+    assert!(json.stdout.contains("\"revision\":\"blake3:"));
     assert!(json.stdout.contains("\"seal_id\":"));
     assert!(json.stdout.contains("\"body_id\":"));
 
@@ -178,14 +190,14 @@ fn import_export_and_rewrite_flow() {
     assert_eq!(exp.exit_code, EXIT_OK, "stderr: {}", exp.stderr);
     assert!(fs.exists("seal.step").unwrap_or(false));
 
-    let imp_dry = run_cli(&args(&["import", "seal.step", "--dry-run", "--report"]), &mut fs);
+    let imp_dry = run_cli(&args(&["build", "seal.step", "--to", "arcl", "--dry-run", "--report"]), &mut fs);
     assert_eq!(imp_dry.exit_code, EXIT_OK, "stderr: {}", imp_dry.stderr);
-    assert!(imp_dry.stdout.contains("import --dry-run"));
+    assert!(imp_dry.stdout.contains("build --to arcl --dry-run"));
     assert!(imp_dry.stdout.contains("step"));
 
     let ply = run_cli(&args(&["build", "ring.arcl", "--into", "ring.ply"]), &mut fs);
     assert_eq!(ply.exit_code, EXIT_OK, "stderr: {}", ply.stderr);
-    let imp = run_cli(&args(&["import", "ring.ply", "-o", "imported.arcl", "--report"]), &mut fs);
+    let imp = run_cli(&args(&["build", "ring.ply", "--to", "arcl", "-o", "imported.arcl", "--report"]), &mut fs);
     assert_eq!(imp.exit_code, EXIT_OK, "stderr: {}", imp.stderr);
     assert!(fs.exists("imported.arcl").unwrap_or(false));
 }
@@ -208,13 +220,13 @@ fn exit_codes_for_bad_units_and_usage() {
     assert_eq!(bad_flag.exit_code, EXIT_USAGE);
 
     let missing = run_cli(&args(&["check", "does_not_exist.arcl"]), &mut fs);
-    assert_eq!(missing.exit_code, EXIT_USAGE);
+    assert_eq!(missing.exit_code, EXIT_IO);
 
     let bad_prof = run_cli(&args(&["build", "bad.arcl", "--profile", "bogus"]), &mut fs);
     assert_eq!(bad_prof.exit_code, EXIT_USAGE);
 
     let bad_test = run_cli(&args(&["test", "bad.arcl", "flt", "extra"]), &mut fs);
-    assert_eq!(bad_test.exit_code, EXIT_USAGE);
+    assert_eq!(bad_test.exit_code, EXIT_IO);
 
     let bad_prove = run_cli(&args(&["test", "bad.arcl", "--bogus"]), &mut fs);
     assert_eq!(bad_prove.exit_code, EXIT_USAGE);
@@ -329,7 +341,7 @@ fn guides_json_escape_import_and_pkg() {
     let units_g = run_cli(&args(&["guide", "units"]), &mut fs).stdout;
     assert!(units_g.contains("(+0.05 mm / -0.02 mm)"));
     let cli_g = run_cli(&args(&["guide", "cli"]), &mut fs).stdout;
-    assert!(cli_g.contains("arc-dev gen-sig") && cli_g.contains("--docs"));
+    assert!(cli_g.contains("arc-dev gen-sig") && cli_g.contains("docs"));
 
     let tricky = "a\"b\\c\nd.arcl";
     fs.write_atomic(tricky, b"pub part X() {\n    let y: Length = 1 s\n}\n").unwrap_or(());
@@ -341,7 +353,7 @@ fn guides_json_escape_import_and_pkg() {
     fs.write_atomic("my-part.arcl", seal.as_bytes()).unwrap_or(());
     let exp = run_cli(&args(&["build", "my-part.arcl", "--emit", "PLY", "--into", "my-part.ply"]), &mut fs);
     assert_eq!(exp.exit_code, EXIT_OK, "stderr: {}", exp.stderr);
-    let imp = run_cli(&args(&["import", "my-part.ply", "-o", "my_part_in.arcl"]), &mut fs);
+    let imp = run_cli(&args(&["build", "my-part.ply", "--to", "arcl", "-o", "my_part_in.arcl"]), &mut fs);
     assert_eq!(imp.exit_code, EXIT_OK, "stderr: {}", imp.stderr);
     let chk = run_cli(&args(&["check", "my_part_in.arcl"]), &mut fs);
     assert_eq!(chk.exit_code, EXIT_OK, "stderr: {}", chk.stderr);
@@ -414,4 +426,73 @@ fn numbers_without_a_source_are_counted_and_listed() {
         "{}",
         map.stdout
     );
+}
+
+#[test]
+fn axi_find_edit_run_toon_and_pruned_verbs() {
+    let mut fs = MemFs::new();
+    let src = "pub part Flange(\n    wall: Length = 4 mm,\n    bore: Length = 20 mm,\n) {\n    require wall >= 2 mm, \"min wall\"\n}\ntest \"wall_pos\" (w: Length in 2 mm..10 mm) { w > 0 mm }\n";
+    assert!(fs.write_atomic("flange.arcl", src.as_bytes()).is_ok());
+
+    for pruned in ["inspect", "prove", "import", "c", "t", "b"] {
+        let out = run_cli(&args(&[pruned, "flange.arcl", "--json"]), &mut fs);
+        assert_eq!(out.exit_code, EXIT_USAGE, "pruned verb {pruned}");
+        assert!(out.stderr.contains("\"code\":\"usage_error\""), "{}: {}", pruned, out.stderr);
+        assert!(out.stderr.contains("\"hint\":"), "{}: {}", pruned, out.stderr);
+    }
+
+    let found = run_cli(&args(&["find", "flange.arcl", "--kind", "param", "--json"]), &mut fs);
+    assert_eq!(found.exit_code, EXIT_OK, "{}", found.stderr);
+    assert!(found.stdout.contains("\"verb\":\"find\""), "{}", found.stdout);
+    assert!(found.stdout.contains("\"count\":2"), "{}", found.stdout);
+    assert!(found.stdout.contains("\"wall\""), "{}", found.stdout);
+
+    let count_only = run_cli(&args(&["find", "flange.arcl", "--kind", "param", "--count-only", "--json"]), &mut fs);
+    assert_eq!(count_only.exit_code, EXIT_OK);
+    assert!(count_only.stdout.contains("\"total\":2"), "{}", count_only.stdout);
+    assert!(count_only.stdout.contains("\"items\":[]"), "{}", count_only.stdout);
+
+    let toon = run_cli(&args(&["find", "flange.arcl", "--kind", "param", "--format", "toon"]), &mut fs);
+    assert_eq!(toon.exit_code, EXIT_OK);
+    assert!(toon.stdout.contains("verb: find"), "{}", toon.stdout);
+    assert!(toon.stdout.contains("[file,line,kind,name,owner,detail]"), "{}", toon.stdout);
+
+    let dry = run_cli(&args(&["edit", "flange.arcl", "-e", "wall = 6 mm", "--json"]), &mut fs);
+    assert_eq!(dry.exit_code, EXIT_OK, "{}", dry.stderr);
+    assert!(dry.stdout.contains("\"dry_run\":true"), "{}", dry.stdout);
+    assert!(dry.stdout.contains("\"applied\":false"), "{}", dry.stdout);
+    let rev = dry
+        .stdout
+        .split("\"revision\":\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .unwrap_or("")
+        .to_owned();
+    assert!(rev.starts_with("blake3:"), "rev={rev}");
+    let still_old = String::from_utf8(fs.read("flange.arcl").unwrap_or_default()).unwrap_or_default();
+    assert!(still_old.contains("4 mm"));
+
+    let missing_rev = run_cli(&args(&["edit", "flange.arcl", "-e", "wall = 6 mm", "--apply", "--json"]), &mut fs);
+    assert_eq!(missing_rev.exit_code, EXIT_USAGE);
+
+    let stale = run_cli(
+        &args(&["edit", "flange.arcl", "-e", "wall = 6 mm", "--apply", "--revision", "blake3:0000000000000000", "--json"]),
+        &mut fs,
+    );
+    assert_eq!(stale.exit_code, EXIT_CONFLICT, "stderr: {}", stale.stderr);
+    assert!(stale.stderr.contains("\"code\":\"stale_revision\""), "{}", stale.stderr);
+
+    let applied = run_cli(
+        &args(&["edit", "flange.arcl", "-e", "wall = 6 mm", "--apply", "--revision", &rev, "--json"]),
+        &mut fs,
+    );
+    assert_eq!(applied.exit_code, EXIT_OK, "stderr: {}", applied.stderr);
+    assert!(applied.stdout.contains("\"applied\":true"), "{}", applied.stdout);
+    let updated = String::from_utf8(fs.read("flange.arcl").unwrap_or_default()).unwrap_or_default();
+    assert!(updated.contains("6 mm"), "{updated}");
+
+    let proved = run_cli(&args(&["run", "flange.arcl", "--with", "prove", "--json"]), &mut fs);
+    assert_eq!(proved.exit_code, EXIT_OK, "stderr: {}", proved.stderr);
+    assert!(proved.stdout.contains("\"verb\":\"run\""), "{}", proved.stdout);
+    assert!(proved.stdout.contains("\"outcome\":\"proved\""), "{}", proved.stdout);
 }

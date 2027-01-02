@@ -2,47 +2,37 @@
 
 `arc COMMAND -h` prints the exact form. Paths are relative to the folder you are in; a path outside it is refused.
 
+Arc implements the 7+1 Universal Engineering AXI verbs:
+
 | Command | Does | Options |
 | --- | --- | --- |
-| `arc new [PATH]` | makes a package | `--lib` `--workspace` `--name` |
-| `arc check [PATH...]` | reads types, units and lint rules | `--strict-release` `--explain CODE` `--fix` `--dry-run` `--ratchet FILE` `--package-check` |
-| `arc test [PATH...]` | runs tests and proofs. For one named file also clash, assembly order and motion | `--filter` `--seed` `--replay` `-x` `--export-lean DIR` `--clearance-mm` `--steps` `--max-bodies` `--fea` |
-| `arc build [PATH]` | writes drawings, solids and lists | `--emit LIST` `-o DIR` `--release` `--into FILE` `--focus PART` `--drawing-backend builtin\|cadaver\|auto` |
-| `arc run [FILE]` | opens a 3D viewer with sliders on this computer | `--port` `--knobs DIR` |
-| `arc diff A B` | compares parts lists and tolerances | `--strict` |
-| `arc show` | maps a package, or explains one name | `--deps` `--ports` `--outline` `--docs` `--sig` `--provenance` `--callers` `--unfold` `--since` `-o` |
-| `arc show FILE --unfold` | writes `pages.json` and one picture for each kind of thing, in an order in which nothing hides what is still to come: its name on the parts list, what it is joined to, where each one is, its material, sizes, fits and `per`, and each rule that speaks of it with its numbers: `holds`, `fails` or `not decided yet` | `-o DIR` |
-| `arc show FILE --unfold --since REV` | the same pages for what differs from a saved version: added, changed, gone and moved, with the old place dashed. REV is a commit, branch or tag of git, or an older `.arcl` file; the standard parts are those of today in both | `-o DIR` |
-| `arc fmt [PATH...]` | formats | `--check` |
-| `arc import FILE` | turns an outside file into `.arcl` | `-o` `--dry-run` `--report` |
-| `arc pkg` | `lock`, `why`, `info` | |
+| `arc show [PATH\|SYM]` | summary, revision hash, counts, symbol details, or machine unfold | `--with props\|ir\|bom\|mass\|ast\|deps\|ports\|outline\|docs\|sig\|provenance\|callers\|unfold` `--fields` `--since` `-o` |
+| `arc find [PATH...]` | filter parts, parameters, ports, features, and constraints | `--kind` `--layer` `--where` `--filter` `--fields` `--limit` `--offset` `--count-only` |
+| `arc check [PATH...]` | validate units, fits, lint rules, FEA, and sheet checks | `--with fea\|sheet\|rules\|watertight\|package` `--strict-release` `--package-check` `--fea` `--explain CODE` `--fix` `--dry-run` `--ratchet FILE` `--limit` `--offset` `--count-only` |
+| `arc edit <FILE>` | revision-safe parametric edit (`--dry-run` default) | `-e EXPR` `--script PATH` `--filter` `--kind` `--where` `--with` `--dry-run` `--apply` `--revision HASH` `-o OUT` |
+| `arc build [PATH]` | compile, export, import (`--to arcl`), or render | `--to FMT` `--emit LIST` `-o OUT` `--into FILE` `--release` `--profile dev\|release` `--focus PART` `--drawing-backend builtin\|cadaver\|auto` `--with` `--dry-run` `--report` |
+| `arc diff A B` | semantic, tolerance, BOM, and geometric delta (`0/0/0` proof) | `--strict` `--with` `--fields` `--limit` `--offset` `--count-only` |
+| `arc run [FILE]` | run proofs, FEA, scripts, local 3D viewer, or stdio servers | `--with prove\|fea\|viewer\|lsp\|mcp` `--script PATH` `-e EXPR` `--filter` `--dry-run` `--apply` `-o OUT` `--port` `--knobs` |
+| `arc test [PATH...]` | run tests, proofs, clash, assembly order, and motion checks | `--filter` `--seed` `--replay` `-x` `--export-lean DIR` `--fea` `--clearance-mm` `--max-bodies` |
 
-`check`, `test` and `build` also answer to `c`, `t` and `b`. `build --release` refuses a sheet that fails its own check and says why.
+Auxiliary developer commands (`arc --help-all`): `new`, `fmt`, `pkg` (`lock`, `why`, `info`), `guide`, `lsp`, `mcp`.
 
-Every command takes `--json`, `--format=tty|compact|json`, `--workspace`, `--locked`, `--frozen` and `-q`.
+Every command supports `--format json|toon|text` (auto-JSON when stdout is non-TTY/piped), `--json`, `-q/--quiet`, `--workspace`, `--locked`, and `--frozen`. JSON responses use `{ok, engine, verb, revision, data, warnings, errors}`.
 
 | Exit code | Means |
 | --- | --- |
-| 0 | it passed |
-| 1 | the design or the source is wrong |
-| 2 | wrong usage, a missing file, or a lock that does not match |
-| 3 | `arc diff --strict` found a breaking change |
+| 0 | ok (`check` passed, `diff` lossless or non-strict, `edit --dry-run` preview) |
+| 1 | domain check, rule, lint, clash, or proof failure |
+| 2 | usage error, bad flag, unsupported format, missing `--revision` |
+| 3 | breaking diff under `--strict`, or stale `--revision` on `edit --apply` |
+| 4 | I/O error or missing file |
+| 5 | solver non-convergence or timeout |
 
 ## For agents and editors
 
 - `arc guide` prints how to write a part, with every shape and its inputs.
-- `arc lsp` speaks the Language Server Protocol, `arc mcp` the Model Context Protocol, both over standard input and output.
-
-Each agent tool is the command of the same name: the same inputs, by the names of its flags, and the same answer as with `--json`.
-
-| Agent tool | Does |
-| --- | --- |
-| `arc_check` | says what is wrong; with `fix` alone it formats the file |
-| `arc_build` | writes files and returns the picture |
-| `arc_test` | runs tests, proofs and the checks of the assembly |
-| `arc_show` | finds a part, in the files or in `std`, and shows its inputs |
-| `arc_guide` | returns a guide page |
-| `arc_playground_knob` `arc_playground_list` | make and list sliders for `arc run` |
+- `arc run --with lsp` (or `arc lsp`) speaks the Language Server Protocol over stdio.
+- `arc run --with mcp` (or `arc mcp`) speaks the Model Context Protocol over stdio with the 7+1 AXI tools: `show`, `find`, `check`, `edit`, `build`, `diff`, `run`, `test`.
 
 ## In this repository
 

@@ -3,14 +3,14 @@ use std::fmt::Write as _;
 use arc_compiler::air::{SemVer, verify_file_digest};
 use arc_compiler::check::compile_unit;
 use arc_compiler::link::{WorkspacePolicy, link_machine};
-use arc_machine::{Machine, MachineError, machine};
 use arc_compiler::syntax::{format_file, parse};
+use arc_machine::{Machine, MachineError, machine};
 use arc_sys::fs::Fs;
 
 use crate::args::GlobalOpts;
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{collect_arcl_files, join_path, pkg_name_from_path, read_bytes, read_utf8};
-use crate::render::{CliOutput, OutputFormat, err_json, json_escape};
+use crate::render::{CliOutput, OutputFormat, err_envelope, json_escape};
 
 pub fn cmd_new(
     fs: &mut dyn Fs,
@@ -72,7 +72,7 @@ pub fn cmd_new(
     if global.format == OutputFormat::Json {
         let files_json: Vec<String> = created.iter().map(|p| json_escape(p)).collect();
         Ok(CliOutput::ok(format!(
-            "{{\"ok\":true,\"package\":{},\"files\":[{}]}}\n",
+            "{{\"ok\":true,\"engine\":\"arc\",\"verb\":\"new\",\"package\":{},\"files\":[{}]}}\n",
             json_escape(&pkg),
             files_json.join(",")
         )))
@@ -120,7 +120,7 @@ pub fn cmd_fmt(
             .map(|p| json_escape(p))
             .collect();
         let json = format!(
-            "{{\"ok\":{},\"check\":{},\"files\":[{}]}}\n",
+            "{{\"ok\":{},\"engine\":\"arc\",\"verb\":\"fmt\",\"check\":{},\"files\":[{}]}}\n",
             !failed,
             check,
             changed.join(",")
@@ -184,7 +184,7 @@ pub fn cmd_link(
 
     if global.format == OutputFormat::Json {
         let json = format!(
-            "{{\"ok\":true,\"world_digest\":{},\"packages\":{},\"ports\":{},\"nets\":{},\"folded_duplicates\":{}}}\n",
+            "{{\"ok\":true,\"engine\":\"arc\",\"verb\":\"build\",\"world_digest\":{},\"packages\":{},\"ports\":{},\"nets\":{},\"folded_duplicates\":{},\"warnings\":[],\"errors\":[]}}\n",
             json_escape(&world_hex),
             linked.metrics.packages,
             linked.metrics.total_ports,
@@ -211,11 +211,16 @@ pub fn cmd_link(
 }
 
 pub fn format_error_output(err: &DriveError, global: &GlobalOpts) -> CliOutput {
-    let code = err.exit_code();
+    format_error_for_verb(err, global, "")
+}
+
+pub fn format_error_for_verb(err: &DriveError, global: &GlobalOpts, verb: &str) -> CliOutput {
+    let exit_code = err.exit_code();
     let msg = err.to_string();
     if global.format == OutputFormat::Json {
-        CliOutput::fail(code, err_json(code, &msg), String::new())
+        let payload = err_envelope(exit_code, err.code(), verb, &msg, &err.hint(verb));
+        CliOutput::fail(exit_code, String::new(), payload)
     } else {
-        CliOutput::fail(code, String::new(), format!("error: {msg}\n"))
+        CliOutput::fail(exit_code, String::new(), format!("error: {msg}\n"))
     }
 }

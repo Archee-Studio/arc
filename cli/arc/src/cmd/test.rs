@@ -9,7 +9,7 @@ use crate::args::{GlobalOpts, TestArgs};
 use crate::cmd::prove::{PropRow, prove_prop, props};
 use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{collect_arcl_files, read_source_with_embedded, read_utf8, resolve_primary_arcl};
-use crate::render::{CliOutput, OutputFormat, json_escape};
+use crate::render::{CliOutput, OutputFormat, envelope_json, json_escape, toon_kv};
 
     pub(crate) mod solid;
 
@@ -272,6 +272,21 @@ fn report(run: &Run, files: &[String], args: &TestArgs, global: &GlobalOpts) -> 
     if global.format == OutputFormat::Json {
         return CliOutput::fail(code, report_json(run, files.len(), &token, any_fail), run.errs.clone());
     }
+    if global.format == OutputFormat::Toon {
+        return CliOutput::fail(
+            code,
+            toon_kv(&[
+                ("verb", "test".to_owned()),
+                ("ok", (!any_fail).to_string()),
+                ("files", files.len().to_string()),
+                ("passed", passed.to_string()),
+                ("failed", failed.to_string()),
+                ("not_run", not_run.to_string()),
+                ("replay", token),
+            ]),
+            run.errs.clone(),
+        );
+    }
     let many = files.len() > 1;
     let head = match files {
         [only] => only.clone(),
@@ -331,11 +346,20 @@ fn report_json(run: &Run, files: usize, token: &str, any_fail: bool) -> String {
     }));
     let lean = list(run.lean_files.iter().map(|p| json_escape(p)));
     let geometry = list(run.geometry.iter().map(|g| g.trim().to_owned()));
-    format!(
-        "{{\"ok\":{},\"files\":{files},\"passed\":{passed},\"failed\":{failed},\"not_run\":{not_run},\"replay\":{},\"tests\":[{tests}],\"proofs\":[{proofs}],\"checks\":[{checks}],\"lean_files\":[{lean}],\"geometry\":[{geometry}]}}\n",
-        !any_fail,
+    let data = format!(
+        "{{\"files\":{files},\"passed\":{passed},\"failed\":{failed},\"not_run\":{not_run},\"replay\":{},\"tests\":[{tests}],\"proofs\":[{proofs}],\"checks\":[{checks}],\"lean_files\":[{lean}],\"geometry\":[{geometry}]}}",
         json_escape(token),
-    )
+    );
+    let extra = format!(
+        "\"files\":{files},\"passed\":{passed},\"failed\":{failed},\"not_run\":{not_run},\"replay\":{},\"tests\":[{tests}],\"proofs\":[{proofs}],\"checks\":[{checks}],\"lean_files\":[{lean}],\"geometry\":[{geometry}]",
+        json_escape(token),
+    );
+    let errs: Vec<String> = if any_fail && !run.errs.is_empty() {
+        run.errs.lines().filter(|l| !l.is_empty()).map(str::to_owned).collect()
+    } else {
+        Vec::new()
+    };
+    envelope_json(!any_fail, "test", None, &data, &[], &errs, &extra)
 }
 
 #[cfg(test)]

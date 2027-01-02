@@ -1,6 +1,6 @@
 # File formats
 
-`arc build FILE --emit LIST -o DIR` writes any of these. Separate them with commas.
+`arc build FILE --to LIST -o DIR` (or `--emit LIST`) writes any of these. Separate them with commas.
 
 | `--emit` | Writes |
 | --- | --- |
@@ -17,7 +17,7 @@
 
 Build with `cargo build -p arc-cli --features cadaver` for in-memory conversion. Install Blood 0.0.30 or set `CADAVER_LIB_DIR` to a matching static library. An explicit `CADAVER_BIN` selects the command-line adapter. Sheet construction, ASCII DXF decoding, and provenance reading run in pure Rust with no external CAD crate. DWG, binary DXF, and older DXF releases convert through cadaver when linked or installed. For repeated work, keep one `arc_paper::codec::cadaver::Session` per worker. Start with `Session::sheet(&sheet)` or `Session::open(&bytes)`. For new points, lines, circles, arcs and text, pass a `Draft` to `Session::draft`. Call `query` for handles, `sources` for unambiguous source spans, then `audit`, `diff`, `png` or `save` on the same drawing. The session keeps the last kind and layer filter.
 
-`arc import FILE` reads STEP, IGES, 3MF, PLY, XYZ, DXF, DWG, Gmsh `.msh`, NASTRAN `.bdf`, ANSYS `.cdb` and VTK, and reports what it left out. It knows a file by its first bytes, then by its ending.
+`arc build FILE --to arcl [-o OUT.arcl] [--dry-run] [--report]` reads STEP, IGES, 3MF, PLY, XYZ, DXF, DWG, Gmsh `.msh`, NASTRAN `.bdf`, ANSYS `.cdb` and VTK, and reports what it left out. It knows a file by its first bytes, then by its ending.
 
 ## In the packages
 
