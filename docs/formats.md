@@ -29,3 +29,13 @@ Tests cover these too, but no command writes them for a drawn part.
 | `pkg/sim` | Gmsh `.msh`, NASTRAN `.bdf`, ANSYS `.cdb`, VTK `.vtk`, CalculiX `.inp` and `.frd` |
 
 A format is one row, `arc_sys::format::Format`, in the package that reads or writes it: `FORMATS` in `pkg/paper`, `pkg/cad`, `pkg/sim` and the compiler. The command line takes its list from those rows.
+
+## Check the flange
+
+With `arc` and `cadaver` on PATH, run the [exchange test](../sdk/python/tests/exchange.py) from the repository root.
+
+```sh
+uv run --no-project --python 3.13 --with cadquery-ocp --with ezdxf python sdk/python/tests/exchange.py
+```
+
+Open CASCADE reads, rewrites and rechecks the solid against the flange dimensions. ezdxf checks the DXF and the drawing returned through DWG. Repairs fail the test. Set `ACCORE` to the absolute path of an English AutoCAD Core Console to audit each conversion and save a copy as DWG 2018. The R10 check allows for two omitted viewports. Counts alone cannot establish drawing fidelity.
