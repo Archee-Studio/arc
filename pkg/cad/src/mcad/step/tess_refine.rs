@@ -160,8 +160,9 @@ pub(crate) fn refine_band_tris(
         Surface::Torus { .. } => 0.125_f64,
         _ => f64::INFINITY,
     };
+    let max_tris = 8_192_usize;
     for _ in 0..5 {
-        if tris.len() > 8_192 {
+        if tris.len() >= max_tris {
             break;
         }
         let mut counts: FastMap<(usize, usize), u8> = FastMap::default();
@@ -234,8 +235,9 @@ pub(crate) fn refine_sphere_tris(
         let n = (mean * (1.0 - r2) + u * (2.0 * sx) + v * (2.0 * sy)) * inv;
         at + n.unit() * radius
     };
+    let max_tris = 12_288_usize;
     for _ in 0..5 {
-        if tris.len() > 12_288 {
+        if tris.len() >= max_tris {
             break;
         }
         let mut counts: FastMap<(usize, usize), u8> = FastMap::default();

@@ -16,6 +16,7 @@ use crate::mcad::step::read_env_geom::StepSurface;
 use crate::mcad::step::surfaces_tess::{triangulate_freeform_face, triangulate_freeform_face_with_uvs};
 use crate::mcad::step::tess::triangulate_face_with_hints;
 use crate::mcad::step::repair::{harmonize_winding, split_t_junctions, weld_open_vertices};
+use crate::mcad::step::repair_holes::{cap_small_holes, dedup_exact_nm_tris};
 use crate::mcad::step::tess_refine::{sphere_tris, torus_tris};
 use crate::mcad::step::units::UnitTable;
 
@@ -483,9 +484,16 @@ fn read_tessellated_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Resul
     }))
 }
 
+enum TriSlot {
+    One(usize),
+    Many(Vec<usize>),
+}
+
 fn remove_opposite_twins(tris: &mut Vec<[usize; 3]>) {
-    let mut map: FastMap<[usize; 3], Vec<usize>> = FastMap::default();
+    let mut map: FastMap<[usize; 3], TriSlot> = FastMap::default();
+    map.reserve(tris.len());
     let mut drop = vec![false; tris.len()];
+    let mut any_drop = false;
     for (ti, &[a, b, c]) in tris.iter().enumerate() {
         let (k0, k1, k2) = if a < b && a < c {
             (a, b, c)
@@ -495,14 +503,42 @@ fn remove_opposite_twins(tris: &mut Vec<[usize; 3]>) {
             (c, a, b)
         };
         let rev = [k0, k2, k1];
-        if let Some(list) = map.get_mut(&rev)
-            && let Some(pair) = list.pop()
-        {
+        let popped = match map.get_mut(&rev) {
+            Some(TriSlot::One(pair)) => {
+                let p = *pair;
+                let _ = map.remove(&rev);
+                Some(p)
+            }
+            Some(TriSlot::Many(list)) => {
+                let p = list.pop();
+                if list.is_empty() {
+                    let _ = map.remove(&rev);
+                }
+                p
+            }
+            None => None,
+        };
+        if let Some(pair) = popped {
             if let Some(s) = drop.get_mut(pair) { *s = true; }
             if let Some(s) = drop.get_mut(ti) { *s = true; }
+            any_drop = true;
             continue;
         }
-        map.entry([k0, k1, k2]).or_default().push(ti);
+        let key = [k0, k1, k2];
+        match map.get_mut(&key) {
+            Some(TriSlot::Many(list)) => list.push(ti),
+            Some(slot @ TriSlot::One(_)) => {
+                if let TriSlot::One(first) = *slot {
+                    *slot = TriSlot::Many(vec![first, ti]);
+                }
+            }
+            None => {
+                let _ = map.insert(key, TriSlot::One(ti));
+            }
+        }
+    }
+    if !any_drop {
+        return;
     }
     let mut idx = 0_usize;
     tris.retain(|_| {
@@ -542,18 +578,29 @@ fn repair_shell_tris(tris: &mut Vec<[usize; 3]>, points: &[V3]) -> bool {
         harmonize_winding(tris);
         return true;
     }
-    let welded = weld_open_vertices(tris, points);
-    if welded {
-        remove_opposite_twins(tris);
+    let _ = dedup_exact_nm_tris(tris);
+    if is_closed_two_manifold(tris) {
+        harmonize_winding(tris);
+        return true;
     }
-    if !is_closed_two_manifold(tris) {
-        let split = split_t_junctions(tris, points);
-        if split {
-            let welded2 = weld_open_vertices(tris, points);
-            if welded2 {
-                remove_opposite_twins(tris);
-            }
+    if weld_open_vertices(tris, points) {
+        remove_opposite_twins(tris);
+        let _ = dedup_exact_nm_tris(tris);
+    }
+    if !is_closed_two_manifold(tris) && split_t_junctions(tris, points) {
+        let _ = weld_open_vertices(tris, points);
+        remove_opposite_twins(tris);
+        let _ = dedup_exact_nm_tris(tris);
+    }
+    for _ in 0..2 {
+        if is_closed_two_manifold(tris) {
+            break;
         }
+        if !cap_small_holes(tris, points) {
+            break;
+        }
+        remove_opposite_twins(tris);
+        let _ = dedup_exact_nm_tris(tris);
     }
     harmonize_winding(tris);
     is_closed_two_manifold(tris)
@@ -632,7 +679,14 @@ fn read_shell_model(env: &mut Env<'_>, model_id: u64, name: &str) -> Result<Opti
 }
 
 pub fn read_step(input: &str) -> Result<StepReadResult, StepError> {
-    let doc = parse_step(&strip_comments(input))?;
+    let stripped;
+    let clean = if input.contains("/*") {
+        stripped = strip_comments(input);
+        stripped.as_str()
+    } else {
+        input
+    };
+    let doc = parse_step(clean)?;
     let units = UnitTable::build(&doc);
     let mut env = Env::new(&doc);
     let mut solid_parts: BTreeMap<u64, StepReadPart> = BTreeMap::new();

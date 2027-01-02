@@ -3,7 +3,7 @@ use std::f64::consts::TAU;
 use arc_kernel::solid::V3;
 
 use crate::mcad::step::curves::{
-    basis_funs, expand_knots, extract_sub_entity, find_span, parse_f64_list,
+    basis_funs_into, expand_knots, extract_sub_entity, find_span, parse_f64_list,
 };
 use crate::mcad::step::parse::{split_top_level_csv, strip_parens};
 use crate::mcad::step::read_env::{parse_bool, parse_ref_list, parse_usize_list};
@@ -209,8 +209,40 @@ impl BsplineSurface {
         let nv = self.cps.first()?.len();
         let su = find_span(nu, self.deg_u, u, &self.knots_u);
         let sv = find_span(nv, self.deg_v, v, &self.knots_v);
-        let bu = basis_funs(su, u, self.deg_u, &self.knots_u);
-        let bv = basis_funs(sv, v, self.deg_v, &self.knots_v);
+        let mut bu_buf = [0.0_f64; 17];
+        let mut bv_buf = [0.0_f64; 17];
+        let mut l_buf = [0.0_f64; 17];
+        let mut r_buf = [0.0_f64; 17];
+        let mut bu_vec;
+        let mut bv_vec;
+        let bu: &[f64] = if self.deg_u <= 16 {
+            let len = self.deg_u + 1;
+            if let (Some(nb), Some(lb), Some(rb)) = (bu_buf.get_mut(..len), l_buf.get_mut(..len), r_buf.get_mut(..len)) {
+                basis_funs_into(su, u, self.deg_u, &self.knots_u, nb, lb, rb);
+            }
+            bu_buf.get(..len)?
+        } else {
+            bu_vec = vec![0.0_f64; self.deg_u + 1];
+            let mut lv = vec![0.0_f64; self.deg_u + 1];
+            let mut rv = vec![0.0_f64; self.deg_u + 1];
+            basis_funs_into(su, u, self.deg_u, &self.knots_u, &mut bu_vec, &mut lv, &mut rv);
+            &bu_vec
+        };
+        let bv: &[f64] = if self.deg_v <= 16 {
+            let len = self.deg_v + 1;
+            if let (Some(nb), Some(lb), Some(rb)) = (bv_buf.get_mut(..len), l_buf.get_mut(..len), r_buf.get_mut(..len)) {
+                lb.fill(0.0);
+                rb.fill(0.0);
+                basis_funs_into(sv, v, self.deg_v, &self.knots_v, nb, lb, rb);
+            }
+            bv_buf.get(..len)?
+        } else {
+            bv_vec = vec![0.0_f64; self.deg_v + 1];
+            let mut lv = vec![0.0_f64; self.deg_v + 1];
+            let mut rv = vec![0.0_f64; self.deg_v + 1];
+            basis_funs_into(sv, v, self.deg_v, &self.knots_v, &mut bv_vec, &mut lv, &mut rv);
+            &bv_vec
+        };
         let mut acc = V3::default();
         let mut wsum = 0.0_f64;
         for (i, &ni) in bu.iter().enumerate() {

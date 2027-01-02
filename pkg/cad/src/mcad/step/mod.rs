@@ -12,6 +12,7 @@ pub(crate) mod read;
 pub(crate) mod read_env;
 pub(crate) mod read_env_geom;
 pub(crate) mod repair;
+pub(crate) mod repair_holes;
 pub(crate) mod seam;
 pub(crate) mod surfaces;
 pub(crate) mod surfaces_tess;

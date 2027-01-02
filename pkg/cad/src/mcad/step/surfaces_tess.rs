@@ -177,8 +177,9 @@ fn refine_freeform_tris(
     }
     let n_orig = ids.len();
     let max_edge = (diag * 0.25).max(0.25);
-    for _ in 0..4 {
-        if tris.len() > 4096 { break; }
+    let max_tris = 2_048_usize;
+    for _ in 0..3 {
+        if tris.len() >= max_tris { break; }
         let mut counts: FastMap<(usize, usize), u8> = FastMap::default();
         counts.reserve(tris.len().saturating_mul(2));
         for &[a, b, c] in &tris {
@@ -319,6 +320,18 @@ pub(crate) fn triangulate_freeform_face_with_uvs(
     }
     let mut raw_tris: Vec<[usize; 3]> = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
     restore_collinear(&mut raw_tris, ids.len(), &ring_spans);
+    let expected_open: usize = ring_spans.iter().map(|&(_, l)| l).sum();
+    let mut bcounts: FastMap<(usize, usize), u8> = FastMap::default();
+    for &[a, b, c] in &raw_tris {
+        for (x, y) in [(a, b), (b, c), (c, a)] {
+            let e = bcounts.entry((x.min(y), x.max(y))).or_insert(0);
+            *e = e.saturating_add(1);
+        }
+    }
+    let actual_open = bcounts.values().filter(|&&c| c == 1).count();
+    if actual_open != expected_open {
+        return None;
+    }
     let refined = refine_freeform_tris(raw_tris, &mut ids, &mut uvs, surf, false, true, points);
     let oriented = orient_freeform_indices(refined, &ids, &uvs, surf, outward, points);
     let out = map_tris(oriented, &ids);
