@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::calculix::block_solver::{BlockCsr, solve_ssor_pcg};
 use crate::calculix::c3d10_elem::{
-    CENTROID_POINT, CsrMatrix, EDGE_PAIRS, GAUSS_POINTS, LameParams, add_entry,
-    elem_stiffness_blocks, signed_corner_volume, solve_pcg, von_mises_at,
+    CENTROID_POINT, EDGE_PAIRS, GAUSS_POINTS, LameParams, assemble_tet10_upper,
+    signed_corner_volume, von_mises_at,
 };
 pub use crate::calculix::deck::{
     C3D10DeckSpec, DeckStep, PreTensionSection, emit_c3d10_multistep_inp,
@@ -222,73 +223,41 @@ fn gather_coords(nodes: &[[f64; 3]], tet: [usize; 10]) -> Result<[[f64; 3]; 10],
 pub fn solve_tet10_static(case: &Tet10StaticCase) -> Result<Tet10StaticReport, SimError> {
     case.validate()?;
     let n_nodes = case.mesh.nodes.len();
-    let ndof = n_nodes
-        .checked_mul(3)
-        .ok_or_else(|| invalid("mesh.nodes", "degree of freedom count overflow".to_owned()))?;
-    let mut fixed_mask = vec![false; ndof];
+    let mut fixed = vec![[false; 3]; n_nodes];
     for c in &case.fixed {
-        let base = c
-            .node_index
-            .checked_mul(3)
-            .ok_or_else(|| invalid("fixed", "dof index overflow".to_owned()))?;
-        for (d, on) in [(0, c.fix_x), (1, c.fix_y), (2, c.fix_z)] {
-            if on
-                && let Some(slot) = fixed_mask.get_mut(base + d)
-            {
-                *slot = true;
-            }
+        if let Some(slot) = fixed.get_mut(c.node_index) {
+            slot[0] |= c.fix_x;
+            slot[1] |= c.fix_y;
+            slot[2] |= c.fix_z;
         }
     }
-    let mut rhs = vec![0.0_f64; ndof];
+    let mut rhs = vec![[0.0_f64; 3]; n_nodes];
     for load in &case.loads {
-        let base = load
-            .node_index
-            .checked_mul(3)
-            .ok_or_else(|| invalid("loads", "dof index overflow".to_owned()))?;
-        for (d, &fv) in load.force_n.iter().enumerate() {
-            if !fixed_mask.get(base + d).copied().unwrap_or(true)
-                && let Some(slot) = rhs.get_mut(base + d)
-            {
-                *slot += fv;
-            }
-        }
-    }
-    let lame = LameParams::new(case.material.youngs_modulus_pa, case.material.poisson_ratio);
-    let mut rows: Vec<BTreeMap<usize, f64>> = (0..ndof).map(|_| BTreeMap::new()).collect();
-    for &tet in &case.mesh.tets {
-        let coords = gather_coords(&case.mesh.nodes, tet)?;
-        let blocks = elem_stiffness_blocks(&coords, lame)?;
-        let node_dofs = tet.map(|ni| ni * 3);
-        for (&ri_base, row_blocks) in node_dofs.iter().zip(blocks.iter()) {
-            for (&cj_base, blk) in node_dofs.iter().zip(row_blocks.iter()) {
-                for (dr, blk_row) in blk.iter().enumerate() {
-                    for (dc, &val) in blk_row.iter().enumerate() {
-                        add_entry(&mut rows, &fixed_mask, ri_base + dr, cj_base + dc, val)?;
-                    }
+        let fr = fixed.get(load.node_index).copied().unwrap_or([true; 3]);
+        if let Some(dst) = rhs.get_mut(load.node_index) {
+            for (d, (&fv, &is_fixed)) in load.force_n.iter().zip(fr.iter()).enumerate() {
+                if !is_fixed
+                    && let Some(cell) = dst.get_mut(d)
+                {
+                    *cell += fv;
                 }
             }
         }
     }
-    for (dof, &is_fixed) in fixed_mask.iter().enumerate() {
-        if is_fixed
-            && let Some(row) = rows.get_mut(dof)
-        {
-            let _prev = row.insert(dof, 1.0);
-        }
+    let lame = LameParams::new(case.material.youngs_modulus_pa, case.material.poisson_ratio);
+    let mut k = BlockCsr::from_tets(n_nodes, &case.mesh.tets);
+    for &tet in &case.mesh.tets {
+        let coords = gather_coords(&case.mesh.nodes, tet)?;
+        assemble_tet10_upper(&mut k, &fixed, tet, &coords, lame)?;
     }
-    let u = solve_pcg(&CsrMatrix::from_rows(rows), &rhs, 1e-10)?;
-    let mut node_displacements = Vec::with_capacity(n_nodes);
+    k.apply_fixed_diag(&fixed);
+    let node_displacements = solve_ssor_pcg(&k, &case.mesh.nodes, &fixed, &rhs, 1e-10, "c3d10")?;
     let mut max_deflection_m = 0.0_f64;
-    for ni in 0..n_nodes {
-        let base = ni * 3;
-        let ux = u.get(base).copied().unwrap_or(0.0);
-        let uy = u.get(base + 1).copied().unwrap_or(0.0);
-        let uz = u.get(base + 2).copied().unwrap_or(0.0);
+    for &[ux, uy, uz] in &node_displacements {
         let mag = (ux * ux + uy * uy + uz * uz).sqrt();
         if mag > max_deflection_m {
             max_deflection_m = mag;
         }
-        node_displacements.push([ux, uy, uz]);
     }
     let mut tet_centroid_vm = Vec::with_capacity(case.mesh.tets.len());
     let mut tet_gauss_vm = Vec::with_capacity(case.mesh.tets.len());
