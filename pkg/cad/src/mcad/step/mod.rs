@@ -1,3 +1,4 @@
+pub(crate) mod assembly;
 pub(crate) mod brep;
 pub(crate) mod curves;
 pub(crate) mod emit;
@@ -8,8 +9,12 @@ pub(crate) mod model;
 pub(crate) mod parse;
 pub(crate) mod read;
 pub(crate) mod read_env;
+pub(crate) mod read_env_geom;
 pub(crate) mod seam;
+pub(crate) mod surfaces;
+pub(crate) mod surfaces_tess;
 pub(crate) mod tess;
 pub(crate) mod tess_refine;
 pub(crate) mod unify;
 pub(crate) mod unify_geom;
+pub(crate) mod units;

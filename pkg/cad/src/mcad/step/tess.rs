@@ -5,7 +5,7 @@ use arc_kernel::mesh::{earcut_polygon, Brep, Face, Shell, Surface};
 use arc_kernel::solid::V3;
 
 use crate::mcad::step::instance::pt_key;
-use crate::mcad::step::tess_refine::{refine_band_tris, refine_cyl_cone_single, refine_sphere_tris};
+use crate::mcad::step::tess_refine::{refine_band_tris, refine_sphere_tris};
 
 const FACET_MIN_PLANES: usize = 2000;
 const FACET_PLANE_PCT: usize = 85;
@@ -266,14 +266,28 @@ fn project_sphere_tangent(rings: &[Vec<usize>], points: &[V3], at: V3) -> Option
     for r in rings {
         for &id in r {
             let d = pt_at(points, id) - at;
-            if d.size() <= EPS || d.unit().dot(mean) <= 0.05 {
+            if d.size() <= EPS || d.unit().dot(mean) <= -0.5 {
                 return None;
             }
         }
     }
     let u = mean.normal();
     let v = mean.cross(u).unit();
-    Some(rings.iter().map(|r| project_plane(r, points, at, u, v)).collect())
+    Some(
+        rings
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|&idx| {
+                        let d = pt_at(points, idx) - at;
+                        let n = if d.size() > EPS { d.unit() } else { mean };
+                        let denom = (1.0 + n.dot(mean)).max(0.25);
+                        (n.dot(u) / denom, n.dot(v) / denom)
+                    })
+                    .collect()
+            })
+            .collect(),
+    )
 }
 
 pub(crate) fn triangulate_face(
@@ -293,18 +307,51 @@ pub(crate) fn triangulate_face(
         return triangulate_with_holes(rings, &proj)
             .map(|tris| orient_face(tris, surface, outward, points));
     }
-    if let Surface::Sphere { at, radius } = surface
-        && let Some(proj) = project_sphere_tangent(rings, points, at)
-    {
+    if let Surface::Sphere { at, radius } = surface {
+        if let Some(proj) = project_sphere_tangent(rings, points, at) {
+            return triangulate_with_holes(rings, &proj)
+                .map(|tris| refine_sphere_tris(tris, at, radius, points))
+                .map(|tris| orient_face(tris, surface, outward, points));
+        }
+        let proj: Vec<_> = rings
+            .iter()
+            .map(|r| project_surface(r, points, surface).0)
+            .collect();
         return triangulate_with_holes(rings, &proj)
             .map(|tris| refine_sphere_tris(tris, at, radius, points))
             .map(|tris| orient_face(tris, surface, outward, points));
     }
     if let [r0] = rings {
         let (p0, _) = project_surface(r0, points, surface);
-        return triangulate_with_holes(rings, &[p0])
-            .map(|tris| refine_cyl_cone_single(tris, surface, points))
-            .map(|tris| orient_face(tris, surface, outward, points));
+        let mut ids = r0.clone();
+        let mut uvs = p0;
+        if signed_area_2d(&uvs) < 0.0 {
+            ids.reverse();
+            uvs.reverse();
+        }
+        let (su, sv) = match surface {
+            Surface::Cylinder { radius, .. } | Surface::Cone { radius, .. } => (radius.max(1.0), 1.0),
+            Surface::Torus { major, minor, .. } => (major.max(1.0), minor.max(1.0)),
+            _ => (1.0, 1.0),
+        };
+        let coords: Vec<[f64; 2]> = uvs.iter().map(|&(u, v)| [u * su, v * sv]).collect();
+        let flat = earcut_polygon(&coords, &[]);
+        let mut raw_tris = Vec::with_capacity(flat.len() / 3);
+        for &[i0, i1, i2] in flat.as_chunks::<3>().0 {
+            raw_tris.push([i0, i1, i2]);
+        }
+        let refined = refine_band_tris(raw_tris, &mut ids, &mut uvs, surface, points);
+        let mut out = Vec::with_capacity(refined.len());
+        for [i0, i1, i2] in refined {
+            if let (Some(&a), Some(&b), Some(&c)) = (ids.get(i0), ids.get(i1), ids.get(i2))
+                && a != b
+                && b != c
+                && c != a
+            {
+                out.push([a, b, c]);
+            }
+        }
+        return (!out.is_empty()).then(|| orient_face(out, surface, outward, points));
     }
     let projected: Vec<_> = rings
         .iter()
