@@ -94,6 +94,15 @@ fn written(size: Quantity) -> String {
     format!("{mm} mm")
 }
 
+pub(crate) fn fitted_band(size: Quantity, hole: &str, shaft: &str) -> Option<Band> {
+    if !shaft.is_empty() || size.dims != Dims::LENGTH {
+        return None;
+    }
+    let (upper, lower) = limits_um(size.base * 1e3, hole)?;
+    let end = |off: f64| trimmed(size.base + off * 1e-6, Dims::LENGTH);
+    Band::new(Interval::new(end(lower), end(upper)).ok()?, size).ok()
+}
+
 fn fitted(size: Quantity, hole: &str, shaft: &str) -> Result<Band, EvalError> {
     let shown = written(size);
     if !shaft.is_empty() {
@@ -104,11 +113,9 @@ fn fitted(size: Quantity, hole: &str, shaft: &str) -> Result<Band, EvalError> {
     if size.dims != Dims::LENGTH {
         return Err(no_limits(format!("a fit such as `{hole}` belongs to a length")));
     }
-    let (upper, lower) = limits_um(size.base * 1e3, hole).ok_or_else(|| {
+    fitted_band(size, hole, shaft).ok_or_else(|| {
         no_limits(format!("ISO 286 gives no limits for `{shown} @ {hole}`; the table here ends at 500 mm"))
-    })?;
-    let end = |off: f64| trimmed(size.base + off * 1e-6, Dims::LENGTH);
-    Band::new(Interval::new(end(lower), end(upper))?, size)
+    })
 }
 
 pub(crate) fn limit(value: &Value, name: &str) -> Result<Option<Value>, EvalError> {

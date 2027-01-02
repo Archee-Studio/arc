@@ -277,13 +277,13 @@ impl Checker<'_> {
             Err(taught(format!("{what} has no `{name}`{near}{end}{has}"), span))
         };
         match of {
-            Ty::Qty(_) | Ty::U32 | Ty::F64 if SIZE.contains(&name) => Ok(of.clone()),
+            Ty::Qty(_) | Ty::AffineQty(_) | Ty::U32 | Ty::F64 if SIZE.contains(&name) => Ok(of.clone()),
             Ty::Range(inner) if RANGE.contains(&name) => Ok(match name {
                 "inclusive" => Ty::Bool,
                 _ => inner.as_ref().clone(),
             }),
             Ty::Range(_) => none(&mut RANGE.into_iter(), "a range".to_owned()),
-            Ty::Qty(_) | Ty::U32 | Ty::F64 => none(&mut SIZE.into_iter(), say::kind(of)),
+            Ty::Qty(_) | Ty::AffineQty(_) | Ty::U32 | Ty::F64 => none(&mut SIZE.into_iter(), say::kind(of)),
             Ty::List(_) | Ty::Str | Ty::Bool => none(&mut core::iter::empty(), say::kind(of)),
             Ty::Part(part) => {
                 let (Some(decl), Some(program)) = (self.part_named(part), self.program) else {

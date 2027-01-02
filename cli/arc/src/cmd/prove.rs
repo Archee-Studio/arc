@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use arc_compiler::eval::limits_um;
 use arc_compiler::prove::{Interval, ProofConfig, ProofExpr, ProofOutcome, export_lean4, prove_bound_with_report};
 use arc_compiler::syntax::{BinaryOp, Expr, File, ItemKind, Stmt, TestDecl, UnaryOp, UnitExp, UnitExpr, UnitOp};
 use arc_sys::fs::Fs;
@@ -39,9 +40,67 @@ fn num(raw: &str) -> Result<f64, String> {
     v.is_finite().then_some(v).ok_or_else(|| format!("non-finite `{raw}`"))
 }
 
+fn const_band(expr: &Expr) -> Result<(Quantity, f64, f64), String> {
+    match expr {
+        Expr::Paren { inner, .. } | Expr::Origin { expr: inner, .. } => const_band(inner),
+        Expr::Fit { value, fit, .. } => {
+            let q = qty(value)?;
+            if !fit.shaft.is_empty() {
+                return Err("paired fit has no single limit band".to_owned());
+            }
+            if q.dims != Dims::LENGTH {
+                return Err("fit requires a length".to_owned());
+            }
+            let (hi_um, lo_um) = limits_um(q.base * 1e3, &fit.hole)
+                .ok_or_else(|| format!("ISO 286 has no limits for `{}`", fit.hole))?;
+            Ok((q, q.base + lo_um * 1e-6, q.base + hi_um * 1e-6))
+        }
+        Expr::Tolerance { value, tol, .. } => {
+            let q = qty(value)?;
+            let half = if tol.is_percent {
+                let p = qty(&tol.delta)?;
+                if !p.dims.is_dimensionless() {
+                    return Err("percent tolerance must be dimensionless".to_owned());
+                }
+                q.base.abs() * (p.base / 100.0)
+            } else {
+                let d = qty(&tol.delta)?;
+                let _ = same_dim(q.dims, d.dims)?;
+                d.base
+            };
+            if !half.is_finite() || half < 0.0 {
+                return Err("invalid tolerance delta".to_owned());
+            }
+            Ok((q, q.base - half, q.base + half))
+        }
+        Expr::AsymTolerance { base, upper, lower, .. } => {
+            let (q, u, l) = (qty(base)?, qty(upper)?, qty(lower)?);
+            let _ = same_dim(q.dims, u.dims)?;
+            let _ = same_dim(q.dims, l.dims)?;
+            if u.base < l.base {
+                return Err("upper tolerance below lower tolerance".to_owned());
+            }
+            Ok((q, q.base + l.base, q.base + u.base))
+        }
+        _ => {
+            let q = qty(expr)?;
+            Ok((q, q.base, q.base))
+        }
+    }
+}
+
 fn qty(expr: &Expr) -> Result<Quantity, String> {
     let es = |e: arc_kernel::units::UnitError| e.to_string();
     match expr {
+        Expr::Field { target, name, .. } if matches!(name.as_str(), "min" | "max" | "nominal") => {
+            let (q, lo, hi) = const_band(target)?;
+            let val = match name.as_str() {
+                "min" => lo,
+                "max" => hi,
+                _ => q.base,
+            };
+            Quantity::new(val, q.dims, q.is_affine).map_err(es)
+        }
         Expr::Int { raw, .. } | Expr::Float { raw, .. } => Quantity::dimensionless(num(raw)?).map_err(es),
         Expr::Quantity { raw, unit, .. } => Quantity::from_unit(num(raw)?, &parse_unit(&unit_str(unit)).map_err(es)?).map_err(es),
         Expr::Paren { inner, .. } | Expr::Origin { expr: inner, .. } => qty(inner),
@@ -73,6 +132,10 @@ fn lower_arith(expr: &Expr, vars: &BTreeMap<String, (usize, Dims)>) -> Result<(P
         Expr::Paren { inner, .. } | Expr::Origin { expr: inner, .. } => lower_arith(inner, vars),
         Expr::Ident { name, .. } => vars.get(name).map(|&(i, d)| (ProofExpr::Var(i), d)).ok_or_else(|| format!("unknown `{name}`")),
         Expr::Int { .. } | Expr::Float { .. } | Expr::Quantity { .. } => { let q = qty(expr)?; Ok((ProofExpr::Const(q.base), q.dims)) }
+        Expr::Field { name, .. } if matches!(name.as_str(), "min" | "max" | "nominal") => {
+            let q = qty(expr)?;
+            Ok((ProofExpr::Const(q.base), q.dims))
+        }
         Expr::Unary { op: UnaryOp::Neg, expr: i, .. } => { let (e, d) = lower_arith(i, vars)?; Ok((ProofExpr::Sub(BoxExpr::new(ProofExpr::Const(0.0)), BoxExpr::new(e)), d)) }
         Expr::Binary { op, lhs, rhs, .. } => {
             let ((le, ld), (re, rd)) = (lower_arith(lhs, vars)?, lower_arith(rhs, vars)?);

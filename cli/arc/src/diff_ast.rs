@@ -8,7 +8,7 @@ use arc_compiler::syntax::{
 };
 use arc_kernel::units::{Dims, Quantity, parse_unit};
 
-use crate::cmd::diff::record_bom_line;
+use crate::cmd::diff::{fit_limits_m, record_bom_line};
 use crate::error::DriveError;
 
 pub(crate) fn collect_ast_part(
@@ -166,12 +166,30 @@ fn record_ast_expr(
                 let _ = tolerances.insert(key, (b + l, b + u));
             }
         }
+        Expr::Fit { value, fit, .. } => {
+            if let Some(q) = eval_simple_qty_expr(value) {
+                let bounds = if q.dims == Dims::LENGTH {
+                    fit_limits_m(q.base, &fit.hole, &fit.shaft).unwrap_or((q.base, q.base))
+                } else {
+                    (q.base, q.base)
+                };
+                let _ = tolerances.insert(key, bounds);
+            }
+        }
         Expr::Range { start, end, .. } => {
             if let (Some(lo), Some(hi)) = (eval_simple_scalar(start), eval_simple_scalar(end)) {
                 let _ = tolerances.insert(key, (lo, hi));
             }
         }
         _ => {}
+    }
+}
+
+fn eval_simple_qty_expr(expr: &Expr) -> Option<Quantity> {
+    match expr {
+        Expr::Paren { inner, .. } | Expr::Origin { expr: inner, .. } => eval_simple_qty_expr(inner),
+        Expr::Quantity { raw, unit, .. } => eval_simple_qty(raw, unit),
+        _ => None,
     }
 }
 

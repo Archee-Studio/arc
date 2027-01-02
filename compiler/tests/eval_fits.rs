@@ -20,6 +20,28 @@ fn a_clearance_fit_has_the_limits_of_iso_286() {
     holds("bore = 40 mm @ H7\nrequire bore.min == 40 mm\nrequire bore.max == 40.025 mm\nrequire bore.nominal == 40 mm");
     holds("require d.min == 39.975 mm\nrequire d.max == 39.991 mm\nrequire d.nominal == 40 mm");
     holds("bore = 40 mm @ H7\nrequire abs(bore.min - d.max - 9 um) < 1 nm\nrequire abs(bore.max - d.min - 50 um) < 1 nm");
+    holds("bore = 25 mm @ H7\nshaft = 25 mm @ g6\nrequire bore.min == 25.000 mm\nrequire bore.max == 25.021 mm\nrequire shaft.min == 24.980 mm\nrequire shaft.max == 24.993 mm\nrequire bore.min - shaft.max > 0 mm\nrequire bore.max - shaft.min <= 0.05 mm");
+}
+
+#[test]
+fn a_rule_on_a_single_fit_checks_the_whole_iso_286_band() {
+    holds("bore = 25 mm @ H7\nshaft = 25 mm @ g6\nrequire shaft < bore\nrequire bore > shaft\nrequire bore <= 25.021 mm\nrequire !(bore < 25.01 mm)\nrequire !(bore <= 25.020 mm)\nrequire bore in 25 mm..=25.021 mm\nrequire !(bore in 25 mm..=25.01 mm)\nrequire 25.010 mm in bore");
+    holds("bore = 25 mm @ H7\npin = 25 mm @ p6\nrequire pin > bore\nrequire !(pin < bore)");
+    holds("bore = 25 mm @ H7\npin = 25 mm @ k6\nrequire !(pin < bore)\nrequire !(pin > bore)");
+    holds("bore = 25 mm @ H7\nrequire min(bore, 30 mm) == 25 mm\nrequire max(bore, 20 mm) == 25 mm\nrequire abs(bore) == 25 mm\nrequire clamp(bore, 20 mm, 30 mm) == 25 mm");
+}
+
+#[test]
+fn a_failing_clearance_rule_detects_worst_case_interference() {
+    let failed = |members: &str| {
+        let part = run(members);
+        let rules = part.as_ref().map(|p| p.invariants.iter().map(|r| r.passed).collect::<Vec<_>>());
+        assert!(matches!(&rules, Ok(all) if all.iter().any(|p| !*p)), "{members}\n{rules:?}");
+    };
+    failed("bore = 25 mm @ H7\npin = 25 mm @ p6\nrequire bore.min - pin.max > 0 mm");
+    failed("bore = 25 mm @ H7\npin = 25 mm @ k6\nrequire bore.min - pin.max > 0 mm");
+    failed("bore = 25 mm @ H7\nrequire bore < 25.01 mm");
+    failed("gap = 0.05 mm +- 0.06 mm\nrequire gap > 0 mm");
 }
 
 #[test]
