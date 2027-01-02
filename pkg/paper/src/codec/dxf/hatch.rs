@@ -1,16 +1,14 @@
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4};
 
-use acadrust::entities::{
-    BoundaryEdge, BoundaryPath, HatchPattern, HatchPatternLine, HatchPatternType, PolylineEdge,
+use crate::codec::dxf::doc::{
+    EntityKind, Handle, HatchEntity, HatchLine, HatchPath, LwVertex, Vec2,
 };
-use acadrust::{EntityType, Handle, Vector2};
-
-use crate::codec::dxf::{Made, Writer, react};
+use crate::codec::dxf::{Writer, react};
 pub(crate) use crate::ink::flat::{Ink, P2, bows};
 pub(crate) use crate::ink::paper::Hatch;
 
 impl Writer {
-    pub(crate) fn hatch(&mut self, hatch: &Hatch) -> Made<()> {
+    pub(crate) fn hatch(&mut self, hatch: &Hatch) {
         let gap = hatch.gap * self.size;
         let origin = self.flat(hatch.origin);
         let mut fill = if hatch.gap.is_finite()
@@ -20,9 +18,18 @@ impl Writer {
         {
             lined(hatch, gap, origin)
         } else {
-            acadrust::entities::Hatch::solid()
+            HatchEntity {
+                solid: true,
+                pattern_name: "SOLID".to_owned(),
+                pattern_angle_rad: 0.0,
+                pattern_scale: 1.0,
+                double: false,
+                lines: Vec::new(),
+                paths: Vec::new(),
+                associative: true,
+                pixel_size: 0.01 * self.size,
+            }
         };
-        fill.is_associative = true;
         fill.pixel_size = 0.01 * self.size;
         let mut held: Vec<Handle> = Vec::new();
         for points in &hatch.loops {
@@ -30,80 +37,80 @@ impl Writer {
                 .iter()
                 .map(|(p, b)| (self.flat(*p), if b.is_finite() { *b } else { 0.0 }))
                 .collect();
-            let mut edge = PolylineEdge {
-                vertices: Vec::new(),
-                is_closed: true,
-            };
-            for (p, bulge) in &points {
-                edge.add_vertex(Vector2::new(p.x, p.y), *bulge);
-            }
+            let vertices: Vec<LwVertex> = points
+                .iter()
+                .map(|(p, bulge)| LwVertex {
+                    p: Vec2::new(p.x, p.y),
+                    bulge: *bulge,
+                })
+                .collect();
             let round: Vec<(P2, f64)> = points.iter().chain(points.first()).copied().collect();
-            let mut path = BoundaryPath::external();
-            path.flags.set_derived(true);
+            let mut boundary_handles = Vec::new();
             for piece in bows(&round) {
                 match self.grid.under(piece.at(0.5)) {
-                    Some(handle) if !path.boundary_handles.contains(&handle) => {
-                        path.add_boundary_handle(handle);
+                    Some(handle) if !boundary_handles.contains(&handle) => {
+                        boundary_handles.push(handle);
                     }
                     Some(_) => {}
-                    None => fill.is_associative = false,
+                    None => fill.associative = false,
                 }
             }
-            held.extend(&path.boundary_handles);
-            path.add_edge(BoundaryEdge::Polyline(edge));
-            fill.add_path(path);
+            held.extend(&boundary_handles);
+            fill.paths.push(HatchPath {
+                vertices,
+                boundary_handles,
+            });
         }
-        if !fill.is_associative {
+        if !fill.associative {
             held.clear();
             for path in &mut fill.paths {
                 path.boundary_handles.clear();
             }
         }
-        let handle = self.put(EntityType::Hatch(Box::new(fill)), Ink::Hatch, None)?;
+        let handle = self.put(EntityKind::Hatch(Box::new(fill)), Ink::Hatch, None);
         if let Some((at, _)) = hatch.loops.first().and_then(|points| points.first()) {
             self.held.faces.push((handle, *at));
         }
         for source in held {
             react(&mut self.doc, source, handle);
         }
-        Ok(())
     }
 }
 
-fn lined(hatch: &Hatch, gap: f64, origin: P2) -> acadrust::entities::Hatch {
+fn lined(hatch: &Hatch, gap: f64, origin: P2) -> HatchEntity {
     let shift = hatch.shift(gap);
-    let off = |angle: f64| Vector2::new(-gap * angle.sin(), gap * angle.cos());
+    let off = |angle: f64| Vec2::new(-gap * angle.sin(), gap * angle.cos());
     let base = |angle: f64| {
         let up = P2::new(-angle.sin(), angle.cos());
-        Vector2::new(origin.x + shift * up.x, origin.y + shift * up.y)
+        Vec2::new(origin.x + shift * up.x, origin.y + shift * up.y)
     };
-    let mut lines = vec![HatchPatternLine {
-        angle: hatch.turn,
-        base_point: base(hatch.turn),
+    let mut lines = vec![HatchLine {
+        angle_rad: hatch.turn,
+        base: base(hatch.turn),
         offset: off(hatch.turn),
-        dash_lengths: Vec::new(),
     }];
     let name = if hatch.cross {
         let turn2 = hatch.turn + FRAC_PI_2;
-        lines.push(HatchPatternLine {
-            angle: turn2,
-            base_point: base(turn2),
+        lines.push(HatchLine {
+            angle_rad: turn2,
+            base: base(turn2),
             offset: off(turn2),
-            dash_lengths: Vec::new(),
         });
         "ANSI37"
     } else {
         "ANSI31"
     };
-    let mut fill = acadrust::entities::Hatch::with_pattern(HatchPattern {
-        name: name.to_owned(),
-        description: String::new(),
+    HatchEntity {
+        solid: false,
+        pattern_name: name.to_owned(),
+        pattern_angle_rad: hatch.turn - FRAC_PI_4,
+        pattern_scale: gap / 3.175,
+        double: false,
         lines,
-    });
-    fill.pattern_type = HatchPatternType::Predefined;
-    fill.pattern_angle = hatch.turn - FRAC_PI_4;
-    fill.pattern_scale = gap / 3.175;
-    fill
+        paths: Vec::new(),
+        associative: true,
+        pixel_size: 0.01,
+    }
 }
 
 #[cfg(test)]

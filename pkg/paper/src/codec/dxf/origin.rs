@@ -1,6 +1,4 @@
-use acadrust::entities::Dimension;
-use acadrust::objects::{ObjectType, XRecord};
-use acadrust::{CadDocument, EntityType, Handle};
+use crate::codec::dxf::doc::{Doc, Entity, EntityKind, Handle, XRecordObj};
 
 const SHELF: &str = "ARC_ORIGIN";
 const NAME: i32 = 1;
@@ -24,17 +22,18 @@ pub(crate) struct Said {
     pub(crate) text: String,
 }
 
-fn measured(dim: &Dimension) -> String {
-    let real = format!("{:.2}", dim.measurement());
+fn measured(actual: f64, user_text: &str) -> String {
+    let real = format!("{actual:.2}");
     let real = real.trim_end_matches('0').trim_end_matches('.');
-    match dim.base().text_override() {
-        None | Some("") => real.to_owned(),
-        Some(text) => text.replace("<>", real),
+    if user_text.is_empty() {
+        real.to_owned()
+    } else {
+        user_text.replace("<>", real)
     }
 }
 
-fn read(entity: &EntityType, out: &mut Vec<Said>) {
-    let handle = entity.common().handle.value();
+fn read(entity: &Entity, out: &mut Vec<Said>) {
+    let handle = entity.common.handle.value();
     let mut put = |kind: Kind, tag: &str, text: String| {
         out.push(Said {
             handle,
@@ -43,43 +42,47 @@ fn read(entity: &EntityType, out: &mut Vec<Said>) {
             text,
         });
     };
-    match entity {
-        EntityType::Insert(own) => {
-            let titled = own
-                .block_name
-                .eq_ignore_ascii_case(crate::ink::paper::TITLE);
+    match &entity.kind {
+        EntityKind::Insert {
+            block_name,
+            attribs,
+            ..
+        } => {
+            let titled = block_name.eq_ignore_ascii_case(crate::ink::paper::TITLE);
             let kind = if titled { Kind::Field } else { Kind::Mark };
-            for field in &own.attributes {
+            for field in attribs {
                 put(kind, &field.tag, field.value.clone());
             }
         }
-        EntityType::Table(own) => {
-            for (row, line) in own.rows.iter().enumerate() {
-                for (column, cell) in line.cells.iter().enumerate() {
-                    let text = cell.text_value().to_owned();
-                    put(Kind::Cell { row, column }, "", text);
+        EntityKind::Table(tbl) => {
+            for (row, line) in tbl.rows.iter().enumerate() {
+                for (column, cell) in line.iter().enumerate() {
+                    put(Kind::Cell { row, column }, "", cell.text.clone());
                 }
             }
         }
-        EntityType::Dimension(own) => put(Kind::Size, "", measured(own)),
-        EntityType::Text(own) => put(Kind::Note, "", own.value.clone()),
-        EntityType::MText(own) => put(Kind::Note, "", own.value.clone()),
+        EntityKind::Dimension { base, .. } => {
+            put(Kind::Size, "", measured(base.actual, &base.user_text));
+        }
+        EntityKind::Text { value, .. } => put(Kind::Note, "", value.clone()),
         _ => {}
     }
 }
 
-#[must_use]
-pub(crate) fn said(doc: &CadDocument) -> Vec<Said> {
+fn said(doc: &Doc) -> Vec<Said> {
     let mut out = Vec::new();
-    let paper = doc.entities_in_block("*Paper_Space");
-    for entity in doc.model_space_entities().chain(paper) {
+    let (model, paper) = (doc.handles.model_block, doc.handles.paper_block);
+    for entity in doc.entities.iter().filter(|e| e.common.owner == model) {
+        read(entity, &mut out);
+    }
+    for entity in doc.entities.iter().filter(|e| e.common.owner == paper) {
         read(entity, &mut out);
     }
     out
 }
 
 fn named(said: &Said) -> String {
-    let handle = Handle::new(said.handle);
+    let handle = Handle(said.handle);
     match said.kind {
         Kind::Field => format!("field {handle} {}", said.tag),
         Kind::Mark => format!("mark {handle} {}", said.tag),
@@ -89,22 +92,24 @@ fn named(said: &Said) -> String {
     }
 }
 
-pub(crate) fn keep(doc: &mut CadDocument, source: Option<&str>) {
-    let root = doc.header.named_objects_dict_handle;
-    let mut record = XRecord::named(SHELF);
-    record.handle = doc.allocate_handle();
-    record.owner = root;
+pub(crate) fn keep(doc: &mut Doc, source: Option<&str>) {
+    let root = doc.handles.nod;
+    let handle = doc.allocate_handle();
+    let mut pairs = Vec::new();
     if let Some(source) = source {
-        record.add_string(NAME, SOURCE);
-        record.add_string(TEXT, source);
+        pairs.push((NAME, SOURCE.to_owned()));
+        pairs.push((TEXT, source.to_owned()));
     }
     for one in said(doc) {
-        record.add_string(NAME, named(&one));
-        record.add_string(TEXT, one.text);
+        pairs.push((NAME, named(&one)));
+        pairs.push((TEXT, one.text));
     }
-    let handle = record.handle;
-    if let Some(names) = doc.named_objects_dictionary_mut() {
-        names.add_entry(SHELF, handle);
-        doc.objects.insert(handle, ObjectType::XRecord(record));
+    doc.xrecords.push(XRecordObj {
+        handle,
+        owner: root,
+        pairs,
+    });
+    if let Some(nod) = doc.dicts.get_mut(&root) {
+        nod.add_entry(SHELF.to_owned(), handle);
     }
 }
