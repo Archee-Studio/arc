@@ -1,5 +1,7 @@
 use super::Sheet;
-use crate::codec::{SheetProvenance, read_provenance_bytes};
+use super::read::is_ascii_dxf;
+use crate::codec::SheetProvenance;
+use crate::codec::provenance::read_dxf_provenance;
 use arc_compiler::check::SpanRecord;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -37,6 +39,16 @@ pub(super) fn version() -> Result<String, PaperError> {
 
 pub(super) fn save(bytes: &[u8], format: Release) -> Result<Vec<u8>, PaperError> {
     Session::open(bytes)?.save(format)
+}
+
+pub(super) fn to_ascii_dxf(bytes: &[u8]) -> Result<Vec<u8>, PaperError> {
+    if is_ascii_dxf(bytes) {
+        return Ok(bytes.to_vec());
+    }
+    open(bytes)
+        .map_err(error)?
+        .save(Release::DXF.engine)
+        .map_err(error)
 }
 
 pub(super) fn convert(input: &Path, output: &Path, format: Release) -> Result<String, PaperError> {
@@ -109,11 +121,9 @@ impl Session {
         if let Some(owner) = &self.owner {
             return Ok(owner.sources(spans));
         }
-        let bytes = self.drawing.bytes().map_err(error)?;
-        Ok(self
-            .owner
-            .insert(read_provenance_bytes(&bytes)?)
-            .sources(spans))
+        let dxf = self.drawing.save(Release::DXF.engine).map_err(error)?;
+        let (owner, _) = read_dxf_provenance(&dxf)?;
+        Ok(self.owner.insert(owner).sources(spans))
     }
 
     pub fn save(&self, format: Release) -> Result<Vec<u8>, PaperError> {
@@ -223,7 +233,7 @@ mod tests {
     use std::fs;
 
     use super::super::{CadCodec, CadaverCodec, PaperError, Release, TempDir};
-    use crate::codec::{AcadrustCodec, read_provenance_bytes, werr};
+    use crate::codec::{dxf, read_provenance_bytes, werr};
     use crate::ink::flat::{Ink, P2, Path2, Stroke};
     use crate::ink::paper::{Drawing, Item, Sheet};
 
@@ -266,7 +276,7 @@ mod tests {
             layer: None,
             cast: false,
         });
-        let dxf = AcadrustCodec::new().encode(&sheet, Release::DXF)?;
+        let dxf = dxf::dxf(&sheet).map_err(PaperError::Write)?;
         let owner = read_provenance_bytes(&dxf)?;
         let span = arc_compiler::check::SpanRecord {
             file: "pump.arcl".to_owned(),

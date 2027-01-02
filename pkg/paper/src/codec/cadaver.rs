@@ -3,6 +3,7 @@ mod link;
 #[cfg(feature = "cadaver")]
 pub use link::{Draft, Session};
 mod parse;
+pub(crate) mod read;
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -11,7 +12,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::codec::acadrust::AcadrustCodec;
 use crate::codec::{CadCodec, DrawingAudit, DrawingDiff, DrawingParity, Release, dxf, print, svg};
 use crate::error::PaperError;
 use crate::ink::paper::Sheet;
@@ -83,6 +83,27 @@ impl CadaverCodec {
     #[must_use]
     pub fn with_bin(bin: PathBuf) -> Self {
         Self { bin: Some(bin) }
+    }
+
+    pub(crate) fn to_ascii_dxf(&self, bytes: &[u8]) -> Result<Vec<u8>, PaperError> {
+        if read::is_ascii_dxf(bytes) {
+            return Ok(bytes.to_vec());
+        }
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::to_ascii_dxf(bytes);
+        }
+        let ext = if bytes.get(..4) == Some(b"AC10".as_slice()) {
+            "dwg"
+        } else {
+            "dxf"
+        };
+        let dir = TempDir::create()?;
+        let in_path = dir.path().join(format!("input.{ext}"));
+        let dxf_path = dir.path().join("decoded.dxf");
+        fs::write(&in_path, bytes).map_err(|e| io_err("write input", e))?;
+        let _out = self.convert(&in_path, &dxf_path, Release::DXF)?;
+        fs::read(&dxf_path).map_err(|e| io_err("read dxf", e))
     }
 
     pub fn transcode_bytes(
@@ -211,22 +232,8 @@ impl CadCodec for CadaverCodec {
     }
 
     fn decode(&self, bytes: &[u8]) -> Result<Sheet, PaperError> {
-        #[cfg(feature = "cadaver")]
-        if self.bin.is_none() {
-            return AcadrustCodec::new().decode(bytes);
-        }
-        let ext = if bytes.get(..4) == Some(b"AC10".as_slice()) {
-            "dwg"
-        } else {
-            "dxf"
-        };
-        let dir = TempDir::create()?;
-        let in_path = dir.path().join(format!("input.{ext}"));
-        let dxf_path = dir.path().join("decoded.dxf");
-        fs::write(&in_path, bytes).map_err(|e| io_err("write input", e))?;
-        let _out = self.convert(&in_path, &dxf_path, Release::DXF)?;
-        let dxf_bytes = fs::read(&dxf_path).map_err(|e| io_err("read dxf", e))?;
-        AcadrustCodec::new().decode(&dxf_bytes)
+        let dxf_bytes = self.to_ascii_dxf(bytes)?;
+        read::decode_dxf_sheet(&dxf_bytes)
     }
 
     fn encode_svg(&self, sheet: &Sheet) -> String {

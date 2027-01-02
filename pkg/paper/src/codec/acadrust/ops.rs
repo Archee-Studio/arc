@@ -2,15 +2,35 @@ use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 
-use acadrust::{CadDocument, DwgReader, DwgWriter, DxfReader, DxfWriter};
+use acadrust::{CadDocument, DwgReader, DwgWriter, DxfReader, DxfVersion, DxfWriter};
 
 use crate::codec::acadrust::sig;
-use crate::codec::{DrawingAudit, DrawingDiff, Release, DrawingParity, werr};
+use crate::codec::{DrawingAudit, DrawingDiff, DrawingParity, Release, werr};
 use crate::error::PaperError;
+
+pub(crate) fn dxf_version(release: Release) -> DxfVersion {
+    match release.engine {
+        "dwg-ac27" => DxfVersion::AC1027,
+        "dwg-ac24" => DxfVersion::AC1024,
+        "dwg-ac21" => DxfVersion::AC1021,
+        "dwg-ac18" => DxfVersion::AC1018,
+        "dwg-ac15" => DxfVersion::AC1015,
+        "dxf-r12" => DxfVersion::AC1009,
+        _ => DxfVersion::AC1032,
+    }
+}
 
 pub(super) fn read_doc(path: &Path) -> Result<CadDocument, PaperError> {
     let bytes = fs::read(path).map_err(|e| werr(format!("read `{}`: {e}", path.display())))?;
     read_doc_bytes(&bytes)
+}
+
+pub(crate) fn fallback_to_ascii_dxf(bytes: &[u8]) -> Result<Vec<u8>, PaperError> {
+    let doc = read_doc_bytes(bytes)?;
+    DxfWriter::new(&doc)
+        .with_version(DxfVersion::AC1032)
+        .write_to_vec()
+        .map_err(|e| werr(format!("builtin DXF write: {e}")))
 }
 
 pub(crate) fn read_doc_bytes(bytes: &[u8]) -> Result<CadDocument, PaperError> {
@@ -30,7 +50,8 @@ pub(super) fn write_doc_bytes(
     doc: &mut CadDocument,
     format: Release,
 ) -> Result<Vec<u8>, PaperError> {
-    doc.version = format.version;
+    let version = dxf_version(format);
+    doc.version = version;
     let res = if format.is_dwg() {
         DwgWriter::write_to_vec(doc).map_err(|e| format!("DWG write: {e}"))
     } else if format.binary {
@@ -39,7 +60,7 @@ pub(super) fn write_doc_bytes(
             .map_err(|e| format!("binary DXF write: {e}"))
     } else {
         DxfWriter::new(doc)
-            .with_version(format.version)
+            .with_version(version)
             .write_to_vec()
             .map_err(|e| format!("DXF write: {e}"))
     };
