@@ -83,7 +83,7 @@ fn assert_svg_well_formed(svg: &str) {
 
 fn assert_dxf_sections_valid(dxf: &str) {
     let lines: Vec<&str> = dxf.lines().collect();
-    assert!(lines.len() % 2 == 0);
+    assert!(lines.len().is_multiple_of(2));
     assert_eq!(lines.last().copied(), Some("EOF"));
     assert!(dxf.contains("\nHEADER\n"));
     assert!(dxf.contains("\nTABLES\n"));

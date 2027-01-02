@@ -117,6 +117,9 @@ pub enum EvalError {
     #[error("require failed at '{path}': {message}")]
     InvariantFailed { path: String, message: String },
 
+    #[error("FEA not run: {reason}")]
+    FeaNotRun { reason: String },
+
     #[error("no match arm matched scrutinee")]
     NoMatchingArm,
 

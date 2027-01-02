@@ -473,6 +473,22 @@ pub(crate) fn papers(node: &mut Node) -> Result<(), PaperError> {
 
 fn apply(node: &mut Node, paper: &Value) -> Result<(), PaperError> {
     known(node, "Paper", paper, &PAPER)?;
+    if let Some(size) = text(paper, "size")
+        && crate::layout::plan::paper(size).is_none()
+    {
+        return Err(wrong(node, &format!("there is no sheet size `{size}`")));
+    }
+    if let Some(std_name) = text(paper, "standard")
+        && !std_name.contains('.')
+        && crate::layout::rules::standard::lookup_key(std_name).is_none()
+    {
+        return Err(wrong(node, &format!("there is no standard `{std_name}`")));
+    }
+    if let Some(lang) = text(paper, "language")
+        && !matches!(lang.split('-').next(), Some(s) if s.eq_ignore_ascii_case("en") || s.eq_ignore_ascii_case("vi"))
+    {
+        return Err(wrong(node, &format!("language is \"en\" or \"vi\", not `{lang}`")));
+    }
     let mut fields = copied(paper, &[("size", "sheet"), ("scale", "scale")]);
     let (standard, general) = crate::layout::rules::standard::told(paper.field("standard"));
     fields.extend(standard.map(|standard| ("standard".to_owned(), standard)));

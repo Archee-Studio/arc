@@ -249,10 +249,25 @@ impl Evaluator {
         };
         match lookup_value_field(&val, name)? {
             Some(field) => Ok(field),
-            None => Err(self.absent_or(scope, target, name).unwrap_or(EvalError::MissingField {
-                target: target_label,
-                field: name.to_owned(),
-            })),
+            None => {
+                if name == "fea"
+                    && let Value::PartInstance(part) = &val
+                    && part.fields.contains_key("sim")
+                {
+                    let key = part.part_name.to_ascii_lowercase();
+                    let reason = match self.fea.get(&key).or_else(|| self.fea.get(&part.part_name)) {
+                        Some(Err(why)) => format!("{}: {why}", part.part_name),
+                        Some(Ok(_)) => format!("{}: pass no inputs to read its `--fea` result", part.part_name),
+                        None if self.fea.is_empty() => "pass --fea to read FEA results".to_owned(),
+                        None => format!("no FEA result for `{}`", part.part_name),
+                    };
+                    return Err(EvalError::FeaNotRun { reason });
+                }
+                Err(self.absent_or(scope, target, name).unwrap_or(EvalError::MissingField {
+                    target: target_label,
+                    field: name.to_owned(),
+                }))
+            }
         }
     }
 

@@ -192,7 +192,7 @@ impl Interval {
         if exp == 1 {
             return self;
         }
-        if exp % 2 == 0 {
+        if exp.is_multiple_of(2) {
             let half = self.sqr();
             let mut res = Self { lo: 1.0, hi: 1.0 };
             let mut base = half;

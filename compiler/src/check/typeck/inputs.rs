@@ -8,6 +8,7 @@ use crate::check::typeck::{Checker, builtins, types};
 use crate::check::typeck::foreign::type_in;
 use crate::check::typeck::ops::check_dim_pair_exprs;
 use crate::syntax::{EnumDecl, Expr, Param, PartDecl, PartMember, Path, Pattern, Span, TypeExpr};
+use arc_kernel::units::Dims;
 
 pub(crate) struct Input {
     pub(crate) name: String,
@@ -286,6 +287,15 @@ impl Checker<'_> {
             Ty::Qty(_) | Ty::AffineQty(_) | Ty::U32 | Ty::F64 => none(&mut SIZE.into_iter(), say::kind(of)),
             Ty::List(_) | Ty::Str | Ty::Bool => none(&mut core::iter::empty(), say::kind(of)),
             Ty::Part(part) => {
+                const FEA: [&str; 4] = ["stress", "moved", "limit", "reserve"];
+                if part == "FeaResult" && self.part_named(part).is_none() {
+                    return match name {
+                        "stress" | "limit" => Ok(Ty::Qty(Dims::PRESSURE)),
+                        "moved" => Ok(Ty::Qty(Dims::LENGTH)),
+                        "reserve" => Ok(Ty::Qty(Dims::DIMENSIONLESS)),
+                        _ => none(&mut FEA.into_iter(), "FEA result".to_owned()),
+                    };
+                }
                 let (Some(decl), Some(program)) = (self.part_named(part), self.program) else {
                     return Ok(Ty::Unknown);
                 };
@@ -298,6 +308,9 @@ impl Checker<'_> {
                 member_names(&decl.members, &mut inside);
                 if inside.contains(name) {
                     return Ok(Ty::Unknown);
+                }
+                if name == "fea" && inside.contains("sim") {
+                    return Ok(Ty::Part("FeaResult".to_owned()));
                 }
                 let params = decl.params.iter().map(|param| param.name.as_str());
                 none(&mut params.chain(inside.iter().map(String::as_str)), format!("`{part}`"))

@@ -1,10 +1,12 @@
+use std::collections::BTreeMap;
+
 use arc_kernel::units::{Dims, Quantity};
 
 use crate::eval::engine::expr::Evaluator;
 use crate::eval::env::{EvalConfig, Scope};
 use crate::eval::error::EvalError;
 use crate::eval::program::Program;
-use crate::eval::value::Value;
+use crate::eval::value::{FeaAnswer, Value};
 use crate::syntax::{Expr, Stmt, TestDecl, TestParam, TypeExpr, format_expr};
 
 const CASES: u32 = 24;
@@ -133,6 +135,17 @@ pub fn run_test(
     seed: u64,
     config: EvalConfig,
 ) -> Result<(), String> {
+    run_test_with_fea(program, test, root, seed, config, &BTreeMap::new())
+}
+
+pub fn run_test_with_fea(
+    program: &Program,
+    test: &TestDecl,
+    root: &str,
+    seed: u64,
+    config: EvalConfig,
+    fea: &BTreeMap<String, Result<FeaAnswer, String>>,
+) -> Result<(), String> {
     let (stmts, tail) = match test.body.split_last() {
         Some((Stmt::Expr { expr, .. }, before)) => (before.to_vec(), Some(expr)),
         _ => (test.body.clone(), None),
@@ -147,6 +160,7 @@ pub fn run_test(
         ..config
     };
     let mut start = Evaluator::of(program.clone(), config);
+    start.fea.clone_from(fea);
     let mut pools = Vec::with_capacity(test.params.len());
     for param in &test.params {
         pools.push(pool(&mut start, &mut Scope::root(root.to_owned()), param)?);
@@ -166,6 +180,7 @@ pub fn run_test(
             let _ = scope.locals.insert(param.name.clone(), value);
         }
         let mut ev = Evaluator::of(program.clone(), config);
+        ev.fea.clone_from(fea);
         verdict(ev.eval_expr(&mut scope, &block), tail).map_err(|why| {
             if with.is_empty() {
                 why
