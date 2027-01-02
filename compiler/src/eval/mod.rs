@@ -27,13 +27,13 @@ pub use kinematics::lower::{
     JointKindLower, JointLimit, extract_kinematics, extract_kinematics_from_source,
     sample_motion_poses,
 };
-pub use sample::run_test;
+pub use sample::{run_test, run_test_with_fea};
 pub use program::{Home, Program, Reader};
 pub use solid_lower::{
     EvaluatedBody, EvaluatedSolidScene, SolidOpKind, extract_solid_scene,
     extract_solid_scene_from_source,
 };
-pub use value::{EVAL_TOPO_OP_ID, EvaluatedInvariant, EvaluatedJoin, EvaluatedPart, Value, derive_part_topo_id};
+pub use value::{EVAL_TOPO_OP_ID, EvaluatedInvariant, EvaluatedJoin, EvaluatedPart, FeaAnswer, Value, derive_part_topo_id};
 
 pub fn eval_part(
     file: &File,

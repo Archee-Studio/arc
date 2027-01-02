@@ -62,7 +62,7 @@ fn laid(under: &Value, over: &Value) -> Value {
     Value::Record(out)
 }
 
-fn lookup_key(name: &str) -> Option<&'static str> {
+pub(crate) fn lookup_key(name: &str) -> Option<&'static str> {
     lookup_spec(name).map(|spec| spec.name)
 }
 
@@ -263,13 +263,28 @@ impl Margins {
     #[must_use]
     pub(crate) fn read(root: &Node) -> Self {
         let none = Value::Record(Vec::new());
-        Self::of(root.fact("cad").unwrap_or(&none))
+        Self::of(root.fact("cad").unwrap_or(&none), &mut Vec::new())
     }
 
-    fn of(cad: &Value) -> Self {
+    fn of(cad: &Value, wrong: &mut Vec<String>) -> Self {
         let Some(given) = cad.field("margins") else {
             return Self::USUAL;
         };
+        if let Value::Record(fields) = given {
+            const MARGIN_KEYS: [&str; 4] = ["left", "top", "right", "bottom"];
+            for (name, _) in fields.iter().filter(|(k, _)| !MARGIN_KEYS.contains(&k.as_str())) {
+                let hint = MARGIN_KEYS
+                    .iter()
+                    .map(|k| (arc_machine::damerau_levenshtein(name, k), *k))
+                    .filter(|(d, _)| *d <= 2)
+                    .min_by_key(|(d, _)| *d)
+                    .map(|(_, k)| format!("; did you mean `{k}`?"))
+                    .unwrap_or_default();
+                wrong.push(format!(
+                    "`cad.margins.{name}` was ignored{hint}; margins take left, top, right, bottom"
+                ));
+            }
+        }
         let side = |name: &str, fallback: f64| {
             given
                 .field(name)
@@ -397,7 +412,7 @@ impl Look {
             font: font.unwrap_or("isocpeur.ttf").to_owned(),
             lean: lean.filter(|lean| lean.abs() < 1.0).unwrap_or(LEAN),
             comma: comma.and_then(Value::flag) == Some(true),
-            margins: Margins::of(cad),
+            margins: Margins::of(cad, wrong),
             projection,
             shade_tints: Vec::new(),
         }
@@ -449,5 +464,22 @@ pub(crate) fn commas(items: &mut [Item]) {
             Item::Words(words) => worded(words),
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn misspelled_margin_key_is_reported() {
+        let margins = Value::Record(vec![("lfet".to_owned(), Value::Flag(true))]);
+        let cad = Value::Record(vec![("margins".to_owned(), margins)]);
+        let mut wrong = Vec::new();
+        let _ = Margins::of(&cad, &mut wrong);
+        assert!(
+            wrong.iter().any(|m| m.contains("cad.margins.lfet") && m.contains("did you mean `left`")),
+            "{wrong:?}"
+        );
     }
 }

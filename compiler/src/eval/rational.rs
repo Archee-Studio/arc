@@ -319,7 +319,7 @@ pub(crate) fn eval_pow_qty_rational(q: Quantity, num: i64, den: u64) -> Result<V
         let exp = rational_to_f64(num, den)?;
         let out = if q.base < 0.0 && den % 2 == 1 {
             let mag = q.base.abs().powf(exp);
-            if num.unsigned_abs() % 2 == 0 { mag } else { -mag }
+            if num.unsigned_abs().is_multiple_of(2) { mag } else { -mag }
         } else {
             q.base.powf(exp)
         };
@@ -346,7 +346,7 @@ pub(crate) fn eval_pow_qty_rational(q: Quantity, num: i64, den: u64) -> Result<V
 fn signed_rat_pow(x: f64, num: i64, exp: f64) -> f64 {
     if x < 0.0 {
         let mag = x.abs().powf(exp);
-        if num.unsigned_abs() % 2 == 0 { mag } else { -mag }
+        if num.unsigned_abs().is_multiple_of(2) { mag } else { -mag }
     } else {
         x.powf(exp)
     }
@@ -373,7 +373,7 @@ pub(crate) fn eval_pow_interval_rational(
     if num < 0 && iv.contains(0.0) {
         return Err(EvalError::DivisionByZero);
     }
-    if iv.lo() < 0.0 && den % 2 == 0 {
+    if iv.lo() < 0.0 && den.is_multiple_of(2) {
         return Err(EvalError::Unit(UnitError::NonFiniteValue));
     }
     let exp = rational_to_f64(num, den)?;
@@ -381,7 +381,7 @@ pub(crate) fn eval_pow_interval_rational(
     if iv.lo() == iv.hi() {
         return Ok(Interval::point(a)?);
     }
-    let (raw_lo, raw_hi) = if iv.lo() < 0.0 && iv.hi() > 0.0 && num > 0 && num.unsigned_abs() % 2 == 0 {
+    let (raw_lo, raw_hi) = if iv.lo() < 0.0 && iv.hi() > 0.0 && num > 0 && num.unsigned_abs().is_multiple_of(2) {
         (0.0, a.max(b))
     } else if iv.lo() < 0.0 && iv.hi() > 0.0 && num < 0 {
         return Err(EvalError::DivisionByZero);

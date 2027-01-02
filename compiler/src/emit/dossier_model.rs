@@ -307,7 +307,7 @@ pub fn sanitize_typst_math(input: &str) -> String {
     let mut chars = input.chars().peekable();
     let mut backslashes = 0_usize;
     while let Some(ch) = chars.next() {
-        if backslashes % 2 == 0 && ch == '/' && chars.peek() == Some(&'/') {
+        if backslashes.is_multiple_of(2) && ch == '/' && chars.peek() == Some(&'/') {
             for next in chars.by_ref() {
                 if next == '\n' {
                     out.push(' ');
@@ -324,7 +324,7 @@ pub fn sanitize_typst_math(input: &str) -> String {
                 continue;
             }
             '$' => {
-                if backslashes % 2 == 0 {
+                if backslashes.is_multiple_of(2) {
                     out.push_str("\\$");
                 } else {
                     out.push('$');
@@ -352,7 +352,7 @@ pub fn sanitize_latex_math(input: &str) -> String {
                 backslashes = backslashes.saturating_add(1);
                 continue;
             }
-            '%' if backslashes % 2 == 0 => {
+            '%' if backslashes.is_multiple_of(2) => {
                 for next in chars.by_ref() {
                     if next == '\n' {
                         out.push(' ');

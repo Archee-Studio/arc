@@ -153,7 +153,7 @@ fn dash(grid: &mut [[f64; 3]], old: &Layer, now: &[bool]) {
     let lines = widen(&moved, old.size);
     for (at, slot) in grid.iter_mut().enumerate() {
         let (x, y) = (at % w, at / w);
-        if lines.get(at).copied().unwrap_or(false) && (x + y) / DASH % 2 == 0 {
+        if lines.get(at).copied().unwrap_or(false) && ((x + y) / DASH).is_multiple_of(2) {
             *slot = GONE_LINE.map(f64::from);
         }
     }

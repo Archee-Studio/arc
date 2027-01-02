@@ -178,7 +178,7 @@ pub fn f64_pow_rational(base: f64, exp: Rational) -> Result<f64, MathError> {
         return if exp.num() < 0 { Err(MathError::DivisionByZero) } else { Ok(0.0) };
     }
     if base < 0.0 {
-        if exp.den() % 2 == 0 {
+        if exp.den().is_multiple_of(2) {
             return Err(MathError::DomainError { op: "f64_pow_rational" });
         }
         let mag = pos_f64_pow(-base, exp)?;
@@ -190,7 +190,7 @@ pub fn f64_pow_rational(base: f64, exp: Rational) -> Result<f64, MathError> {
 fn pow_u64_iv(base: Interval, exp: u64) -> Result<Interval, MathError> {
     if exp == 0 { return Interval::new(1.0, 1.0); }
     if exp == 1 { return Ok(base); }
-    let even = exp % 2 == 0;
+    let even = exp.is_multiple_of(2);
     let mut res = Interval::new(1.0, 1.0)?;
     let mut b = if even { base.sqr() } else { base };
     let mut e = if even { exp / 2 } else { exp };

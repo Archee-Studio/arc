@@ -120,3 +120,53 @@ fn a_test_fails_when_a_part_in_it_breaks_a_rule() {
     let (code, told) = run(source, &["test", "pin.arcl"]);
     assert!(code == 1 && told.contains("too low"), "{told}");
 }
+
+#[test]
+fn misspelled_paper_and_cad_settings_are_refused() {
+    let cad = |fields: &str| {
+        format!(
+            "use std.mcad.shape.{{cylinder}}\nuse std.paper.sheet.{{Cad}}\npub part Pin() {{\n    body = cylinder(d: 20 mm, length: 40 mm)\n    cad = Cad {{ {fields} }}\n}}\n"
+        )
+    };
+    for (fields, want) in [
+        ("projection: \"frist\"", "did you mean `first`"),
+        ("half: \"upeer\"", "did you mean `upper`"),
+        ("units: \"metrc\"", "did you mean `metric`"),
+        ("numbers: \"circel\"", "did you mean `circle`"),
+        ("views: [\"frnt\"]", "did you mean `front`"),
+    ] {
+        let (code, told) = run(&cad(fields), &["check", "pin.arcl"]);
+        assert!(code != EXIT_OK && told.contains(want), "{fields}: {code} {told}");
+    }
+    let dyn_paper = |key: &str, val: &str| {
+        format!(
+            "use std.mcad.shape.{{cylinder}}\nuse std.paper.{{Paper}}\npub part Pin() {{\n    let bad = \"{val}\"\n    body = cylinder(d: 20 mm, length: 40 mm)\n    paper = Paper {{ {key}: bad }}\n}}\n"
+        )
+    };
+    for (key, val, want) in [
+        ("size", "A99", "no sheet size `A99`"),
+        ("standard", "ISOO", "no standard `ISOO`"),
+        ("language", "zz", "language is \"en\" or \"vi\""),
+    ] {
+        let (code, told) = run(&dyn_paper(key, val), &["build", "pin.arcl", "--emit", "svg"]);
+        assert!(code != EXIT_OK && told.contains(want), "{key}={val}: {code} {told}");
+    }
+}
+
+#[test]
+fn test_require_reads_fea_answers_and_reports_not_run_without_flag() {
+    let src = "use std.mcad.shape.{block}\nuse std.sim.{Sim, Load}\npub part Arm() {\n    material = \"C45\"\n    body = block(length: 60 mm, width: 20 mm, height: 20 mm)\n    sim = Sim { supports: [\"body.start\"], loads: [Load { on: \"body.end\", force: [0 N, 0 N, -1 kN] }] }\n}\ntest \"holds\" {\n    let arm = Arm()\n    require arm.fea.reserve >= 1.0 && arm.fea.stress < 400 MPa && arm.fea.moved > 0 mm && arm.fea.limit > 100 MPa\n}\n";
+    let (code, told) = run(src, &["check", "pin.arcl"]);
+    assert_eq!(code, EXIT_OK, "{told}");
+    let (_, skipped) = run(src, &["test", "pin.arcl"]);
+    assert!(skipped.contains("[not run] holds") && skipped.contains("pass --fea"), "{skipped}");
+    let (code, passed) = run(src, &["test", "pin.arcl", "--fea"]);
+    assert_eq!(code, EXIT_OK, "{passed}");
+    assert!(passed.contains("[ok] holds") && passed.contains("[ok] strength"), "{passed}");
+    let (code, failed) = run(&src.replace("1.0", "100.0"), &["test", "pin.arcl", "--fea"]);
+    assert_ne!(code, EXIT_OK);
+    assert!(failed.contains("[FAIL] holds"), "{failed}");
+    let (code, bad) = run(&src.replace("arm.fea.stress", "arm.fea.stres"), &["check", "pin.arcl"]);
+    assert_ne!(code, EXIT_OK);
+    assert!(bad.contains("did you mean `stress`"), "{bad}");
+}

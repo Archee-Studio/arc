@@ -70,6 +70,7 @@ fn load_bodies(fs: &dyn Fs, file: &str, source: &str, fea: bool) -> Result<Loade
 pub(crate) struct Geometry {
     pub output: CliOutput,
     pub checks: Vec<(&'static str, Tally)>,
+    pub fea: Vec<Strength>,
 }
 
 #[derive(Clone, Debug)]
@@ -109,10 +110,11 @@ pub(crate) fn check_geometry(
         return Ok(Geometry {
             output: CliOutput::fail(EXIT_FAIL, stdout, errs),
             checks: Vec::new(),
+            fea: Vec::new(),
         });
     }
 
-    let Loaded { solids, root, missing, wrong, strength, motion, kinematics } = load_bodies(fs, file, &source, opts.fea)?;
+    let Loaded { solids, root, missing, wrong, strength: strength_all, motion, kinematics } = load_bodies(fs, file, &source, opts.fea)?;
     let mut clash: Option<Clashes> = None;
     let mut order: Option<AssemblyOrderReport> = None;
     let mut failed = wrong;
@@ -126,7 +128,7 @@ pub(crate) fn check_geometry(
         order = Some(found);
     }
 
-    let strength = match strength.as_slice() {
+    let strength = match strength_all.as_slice() {
         [] if !opts.fea => Err("pass --fea"),
         [] if solids.bodies.is_empty() => Err(missing.as_str()),
         [] => Err(NO_CASE),
@@ -185,6 +187,7 @@ pub(crate) fn check_geometry(
     Ok(Geometry {
         output: CliOutput::fail(if failed { EXIT_FAIL } else { EXIT_OK }, text, String::new()),
         checks,
+        fea: strength_all,
     })
 }
 

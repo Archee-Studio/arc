@@ -159,7 +159,7 @@ struct Setting {
     exact: bool,
 }
 
-const SETTINGS: [Setting; 7] = [
+const SETTINGS: [Setting; 12] = [
     Setting {
         names: &[("Paper", "size"), ("View", "paper"), ("Cad", "sheet")],
         words: &["A4", "A3", "A2", "A1", "A0", "2A0", "ANSI A", "ANSI B", "ANSI C", "ANSI D", "ANSI E"],
@@ -180,8 +180,42 @@ const SETTINGS: [Setting; 7] = [
     },
     Setting {
         names: &[("View", "from")],
-        words: &["front", "top", "left", "right", "bottom", "iso"],
+        words: &["front", "back", "top", "left", "right", "bottom", "iso"],
         path: true,
+        exact: true,
+    },
+    Setting {
+        names: &[("Cad", "views")],
+        words: &[
+            "front", "back", "top", "left", "right", "bottom", "section", "section_top",
+            "section_front", "section_left", "section_right", "half", "half_left", "half_right",
+            "half_top", "iso",
+        ],
+        path: false,
+        exact: true,
+    },
+    Setting {
+        names: &[("Cad", "projection")],
+        words: &["first", "third"],
+        path: false,
+        exact: false,
+    },
+    Setting {
+        names: &[("Cad", "half")],
+        words: &["upper", "lower", "left", "right"],
+        path: false,
+        exact: true,
+    },
+    Setting {
+        names: &[("Cad", "units")],
+        words: &["mm", "metric", "in", "inch", "inches"],
+        path: false,
+        exact: false,
+    },
+    Setting {
+        names: &[("Cad", "numbers")],
+        words: &["shelf", "circle"],
+        path: false,
         exact: true,
     },
     Setting {
@@ -226,20 +260,31 @@ impl Checker<'_> {
     }
 
     pub(crate) fn setting(&self, part: &str, input: &str, expr: Option<&Expr>) -> Option<CheckError> {
-        let (word, span) = literal(expr?)?;
+        let expr = expr?;
         let setting = SETTINGS.iter().find(|one| one.names.contains(&(part, input)))?;
-        let known = setting.words.iter().any(|one| {
-            if setting.exact { *one == word } else { one.eq_ignore_ascii_case(word.trim()) }
-        });
-        let region = input == "language" && word.split_once('-').is_some_and(|(short, _)| setting.words.contains(&short));
-        if known || region || (setting.path && word.contains('.')) || !self.is_paper(part) {
+        if !self.is_paper(part) {
             return None;
         }
-        let near = meant(word, setting.words.iter().copied());
-        let end = if near.is_empty() { "; " } else { " " };
-        let words = listed(setting.words.iter().copied());
-        Some(taught(format!("`{input}` of `{part}` cannot be `{word}`{near}{end}it is one of {words}"), span))
+        if let Expr::List { items, .. } = expr {
+            return items.iter().find_map(|item| check_setting(setting, part, input, item));
+        }
+        check_setting(setting, part, input, expr)
     }
+}
+
+fn check_setting(setting: &Setting, part: &str, input: &str, expr: &Expr) -> Option<CheckError> {
+    let (word, span) = literal(expr)?;
+    let known = setting.words.iter().any(|one| {
+        if setting.exact { *one == word } else { one.eq_ignore_ascii_case(word.trim()) }
+    });
+    let region = input == "language" && word.split_once('-').is_some_and(|(short, _)| setting.words.contains(&short));
+    if known || region || (setting.path && word.contains('.')) {
+        return None;
+    }
+    let near = meant(word, setting.words.iter().copied());
+    let end = if near.is_empty() { "; " } else { " " };
+    let words = listed(setting.words.iter().copied());
+    Some(taught(format!("`{input}` of `{part}` cannot be `{word}`{near}{end}it is one of {words}"), span))
 }
 
 pub(crate) fn join_setting(option: &str, value: &Expr) -> Option<CheckError> {

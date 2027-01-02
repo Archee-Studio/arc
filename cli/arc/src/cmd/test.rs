@@ -1,6 +1,7 @@
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use arc_compiler::eval::{EvalConfig, Program, run_test};
+use arc_compiler::eval::{EvalConfig, FeaAnswer, Program, run_test_with_fea};
 use arc_compiler::syntax::{File, ItemKind, parse};
 use arc_sys::fs::Fs;
 
@@ -12,13 +13,14 @@ use crate::render::{CliOutput, OutputFormat, json_escape};
 
 mod solid;
 
-use solid::{Tally, SolidOpts, check_geometry};
+use solid::{Geometry, SolidOpts, Tally, check_geometry};
 
 
 struct TestRow {
     file: String,
     name: String,
     ok: bool,
+    not_run: bool,
     reason: String,
 }
 
@@ -36,7 +38,7 @@ struct Run {
 impl Run {
     fn failed_now(&self) -> bool {
         self.broken
-            || self.tests.iter().any(|t| !t.ok)
+            || self.tests.iter().any(|t| !t.ok && !t.not_run)
             || self.proofs.iter().any(|p| p.outcome == "counterexample")
     }
 
@@ -46,8 +48,8 @@ impl Run {
 
     fn counts(&self) -> (usize, usize, usize) {
         let mut passed = self.tests.iter().filter(|t| t.ok).count();
-        let mut failed = self.tests.len().saturating_sub(passed);
-        let mut not_run = 0_usize;
+        let mut failed = self.tests.iter().filter(|t| !t.ok && !t.not_run).count();
+        let mut not_run = self.tests.iter().filter(|t| t.not_run).count();
         for p in &self.proofs {
             match p.outcome {
                 "proved" => {}
@@ -75,7 +77,14 @@ impl Run {
         }
     }
 
-    fn run_tests(&mut self, fs: &dyn Fs, file: &str, ast: &File, args: &TestArgs) {
+    fn run_tests(
+        &mut self,
+        fs: &dyn Fs,
+        file: &str,
+        ast: &File,
+        args: &TestArgs,
+        fea: &BTreeMap<String, Result<FeaAnswer, String>>,
+    ) {
         let read = |p: &str| read_source_with_embedded(fs, p);
         let prog = match Program::load(file, &read) {
             Ok(p) => p,
@@ -90,18 +99,25 @@ impl Run {
             if args.filter.as_deref().is_some_and(|f| !t.name.contains(f)) {
                 continue;
             }
-            let (ok, reason) = match run_test(&prog, t, &format!("{file}::{}", t.name), args.seed, EvalConfig::default()) {
-                Ok(()) => (true, String::new()),
-                Err(why) => (false, why),
+            let (ok, not_run, reason) = match run_test_with_fea(&prog, t, &format!("{file}::{}", t.name), args.seed, EvalConfig::default(), fea) {
+                Ok(()) => (true, false, String::new()),
+                Err(why) if why.starts_with("FEA not run:") => (false, true, why),
+                Err(why) => (false, false, why),
             };
-            self.tests.push(TestRow { file: file.to_owned(), name: t.name.clone(), ok, reason });
-            if !ok && args.fail_fast {
+            self.tests.push(TestRow { file: file.to_owned(), name: t.name.clone(), ok, not_run, reason });
+            if !ok && !not_run && args.fail_fast {
                 return;
             }
         }
     }
 
-    fn run_file(&mut self, fs: &mut dyn Fs, file: &str, args: &TestArgs) -> Result<(), DriveError> {
+    fn run_file(
+        &mut self,
+        fs: &mut dyn Fs,
+        file: &str,
+        args: &TestArgs,
+        fea: &BTreeMap<String, Result<FeaAnswer, String>>,
+    ) -> Result<(), DriveError> {
         let source = read_utf8(fs, file)?;
         let parsed = parse(&source);
         if !parsed.errors.is_empty() {
@@ -112,7 +128,7 @@ impl Run {
             }
             return Ok(());
         }
-        self.run_tests(fs, file, &parsed.file, args);
+        self.run_tests(fs, file, &parsed.file, args, fea);
         for p in props(&parsed.file) {
             if args.fail_fast && self.failed_now() {
                 break;
@@ -126,6 +142,15 @@ impl Run {
         Ok(())
     }
 
+    fn record_geometry(&mut self, file: &str, found: Geometry) {
+        self.errs.push_str(&found.output.stderr);
+        self.broken |= found.output.exit_code != 0;
+        self.geometry.push(found.output.stdout);
+        for (check, tally) in found.checks {
+            self.checks.push((file.to_owned(), check, tally));
+        }
+    }
+
     fn run_geometry(&mut self, fs: &dyn Fs, file: &str, args: &TestArgs, global: &GlobalOpts) {
         let opts = SolidOpts {
             fea: args.fea,
@@ -133,14 +158,7 @@ impl Run {
             max_bodies: args.max_bodies,
         };
         match check_geometry(fs, file, opts, global) {
-            Ok(found) => {
-                self.errs.push_str(&found.output.stderr);
-                self.broken |= found.output.exit_code != 0;
-                self.geometry.push(found.output.stdout);
-                for (check, tally) in found.checks {
-                    self.checks.push((file.to_owned(), check, tally));
-                }
-            }
+            Ok(found) => self.record_geometry(file, found),
             Err(err) => {
                 self.checks.push((file.to_owned(), "assembly checks", Tally::Failed(err.to_string())));
             }
@@ -162,20 +180,56 @@ fn geometry_targets(
     })
 }
 
+fn fea_answers(geometry: &Geometry) -> BTreeMap<String, Result<FeaAnswer, String>> {
+    let mut map = BTreeMap::new();
+    for each in &geometry.fea {
+        let key = each.part.rsplit('.').next().unwrap_or(&each.part).to_ascii_lowercase();
+        let val = match &each.found {
+            Ok(found) => match found.doubt() {
+                Some(why) => Err(why),
+                None => Ok(FeaAnswer {
+                    stress_mpa: found.fine.stress_mpa,
+                    moved_mm: found.fine.moved_mm,
+                    limit_mpa: found.limit_mpa,
+                    reserve: found.reserve(),
+                }),
+            },
+            Err(why) => Err(why.clone()),
+        };
+        let _ = map.insert(key, val);
+    }
+    map
+}
+
 pub fn cmd_test(fs: &mut dyn Fs, args: &TestArgs, global: &GlobalOpts) -> Result<CliOutput, DriveError> {
     let files = collect_arcl_files(fs, &args.paths)?;
     if files.is_empty() {
         return Err(DriveError::MissingFile("no .arcl files to test".to_owned()));
     }
+    let targets = geometry_targets(fs, &files, args)?;
+    let mut precomputed: BTreeMap<String, Result<Geometry, DriveError>> = BTreeMap::new();
     let mut run = Run::default();
+    let empty_fea = BTreeMap::new();
     for file in &files {
-        run.run_file(fs, file, args)?;
+        let fea = if args.fea && args.filter.is_none() && targets.contains(file) {
+            let opts = SolidOpts {
+                fea: true,
+                clearance_mm: args.clearance_mm.unwrap_or(0.0),
+                max_bodies: args.max_bodies,
+            };
+            let res = check_geometry(fs, file, opts, global);
+            let map = res.as_ref().ok().map(fea_answers).unwrap_or_default();
+            let _ = precomputed.insert(file.clone(), res);
+            map
+        } else {
+            empty_fea.clone()
+        };
+        run.run_file(fs, file, args, &fea)?;
         if args.fail_fast && run.failed_now() {
             break;
         }
     }
 
-    let targets = geometry_targets(fs, &files, args)?;
     if args.fail_fast && run.failed_now() {
         run.skip_geometry("stopped at the first failure (-x)");
     } else if args.filter.is_some() {
@@ -184,7 +238,11 @@ pub fn cmd_test(fs: &mut dyn Fs, args: &TestArgs, global: &GlobalOpts) -> Result
         run.skip_geometry(&format!("{} files given; name one file to run it", files.len()));
     } else {
         for file in &targets {
-            run.run_geometry(fs, file, args, global);
+            match precomputed.remove(file) {
+                Some(Ok(found)) => run.record_geometry(file, found),
+                Some(Err(err)) => run.checks.push((file.to_owned(), "assembly checks", Tally::Failed(err.to_string()))),
+                None => run.run_geometry(fs, file, args, global),
+            }
         }
     }
     Ok(report(&run, &files, args, global))
@@ -222,7 +280,8 @@ fn report(run: &Run, files: &[String], args: &TestArgs, global: &GlobalOpts) -> 
     let mut out = format!("test {head} (replay {token}): {passed} passed, {failed} failed, {not_run} not run\n");
     let named = |file: &str, name: &str| if many { format!("{file}::{name}") } else { name.to_owned() };
     for t in &run.tests {
-        line(&mut out, if t.ok { "ok" } else { "FAIL" }, &named(&t.file, &t.name), &t.reason);
+        let label = if t.ok { "ok" } else if t.not_run { "not run" } else { "FAIL" };
+        line(&mut out, label, &named(&t.file, &t.name), &t.reason);
     }
     let mut unproved = 0_usize;
     for p in &run.proofs {
@@ -259,7 +318,8 @@ fn list(items: impl Iterator<Item = String>) -> String {
 fn report_json(run: &Run, files: usize, token: &str, any_fail: bool) -> String {
     let (passed, failed, not_run) = run.counts();
     let tests = list(run.tests.iter().map(|t| {
-        format!("{{\"file\":{},\"name\":{},\"ok\":{},\"reason\":{}}}", json_escape(&t.file), json_escape(&t.name), t.ok, json_escape(&t.reason))
+        let extra = if t.not_run { ",\"status\":\"not run\"" } else { "" };
+        format!("{{\"file\":{},\"name\":{},\"ok\":{}{extra},\"reason\":{}}}", json_escape(&t.file), json_escape(&t.name), t.ok, json_escape(&t.reason))
     }));
     let proofs = list(run.proofs.iter().map(|p| {
         let why = if p.reason.is_empty() { String::new() } else { format!(",\"reason\":{}", json_escape(&p.reason)) };

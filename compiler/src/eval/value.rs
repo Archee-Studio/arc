@@ -9,6 +9,14 @@ use crate::eval::error::EvalError;
 
 pub const EVAL_TOPO_OP_ID: &str = "arc.eval.part.0.1.0";
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FeaAnswer {
+    pub stress_mpa: f64,
+    pub moved_mm: f64,
+    pub limit_mpa: f64,
+    pub reserve: f64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Qty(Quantity),

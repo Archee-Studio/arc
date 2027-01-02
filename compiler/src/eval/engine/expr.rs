@@ -10,13 +10,15 @@ use crate::eval::ops::lit::{
 };
 use crate::eval::ops::math::builtin_const;
 use crate::eval::program::Program;
-use crate::eval::value::{EvaluatedInvariant, Value, indexed_path};
+use crate::eval::value::{EvaluatedInvariant, FeaAnswer, Value, indexed_path};
+use std::collections::BTreeMap;
 
 #[derive(Debug)]
 pub struct Evaluator {
     pub program: Program,
     pub config: EvalConfig,
     pub steps: usize,
+    pub fea: BTreeMap<String, Result<FeaAnswer, String>>,
     pub(crate) fault: Option<Fault>,
     pub(crate) trying: bool,
     pub(crate) broken: Vec<EvaluatedInvariant>,
@@ -41,6 +43,7 @@ impl Evaluator {
             program,
             config,
             steps: 0,
+            fea: BTreeMap::new(),
             fault: None,
             trying: false,
             broken: Vec::new(),

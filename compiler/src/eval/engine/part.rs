@@ -10,6 +10,7 @@ use crate::eval::engine::join::{eval_joins, spread};
 use crate::eval::engine::unknown::settle;
 use crate::eval::ops::lit::format_origin;
 use crate::eval::value::{EvaluatedInvariant, EvaluatedJoin, EvaluatedPart, Value, derive_part_topo_id};
+use arc_kernel::units::{Dims, Quantity};
 
 #[derive(Debug)]
 struct Port {
@@ -45,9 +46,10 @@ pub(crate) fn eval_part_instance(
     depth: usize,
     args: Vec<Option<Value>>,
 ) -> Result<EvaluatedPart, EvalError> {
+    let all_default = args.iter().all(Option::is_none);
     let (scope, per) = enter_part(evaluator, caller, home, decl, path, depth, args)?;
     let inputs = (!decl.contracts.is_empty()).then(|| scope.clone());
-    build_part(evaluator, decl, scope, per)
+    build_part(evaluator, decl, scope, per, all_default)
         .map_err(|error| inputs.and_then(|scope| evaluator.header_fault(&scope, &decl.contracts)).unwrap_or(error))
 }
 
@@ -99,6 +101,7 @@ fn build_part(
     decl: &PartDecl,
     mut scope: Scope,
     mut per: BTreeMap<String, String>,
+    all_default: bool,
 ) -> Result<EvaluatedPart, EvalError> {
     let (home, path) = (scope.home, scope.path.clone());
     let mut pending = Pending::default();
@@ -258,6 +261,33 @@ fn build_part(
         }
     }
     let topo_id = derive_part_topo_id(&path, &decl.name)?;
+    if all_default && fields.contains_key("sim") && !fields.contains_key("fea") {
+        let key = decl.name.to_ascii_lowercase();
+        if let Some(Ok(ans)) = evaluator.fea.get(&key).or_else(|| evaluator.fea.get(&decl.name)) {
+            let mut fea_fields = BTreeMap::new();
+            let _ = fea_fields.insert("stress".to_owned(), Value::Qty(Quantity::new(ans.stress_mpa * 1e6, Dims::PRESSURE, false)?));
+            let _ = fea_fields.insert("moved".to_owned(), Value::Qty(Quantity::new(ans.moved_mm * 1e-3, Dims::LENGTH, false)?));
+            let _ = fea_fields.insert("limit".to_owned(), Value::Qty(Quantity::new(ans.limit_mpa * 1e6, Dims::PRESSURE, false)?));
+            let _ = fea_fields.insert("reserve".to_owned(), Value::Qty(Quantity::dimensionless(ans.reserve)?));
+            let fea_path = format!("{path}.fea");
+            let fea_id = derive_part_topo_id(&fea_path, "FeaResult")?;
+            let fea_part = EvaluatedPart {
+                path: fea_path,
+                part_name: "FeaResult".to_owned(),
+                topo_id: fea_id,
+                fields: fea_fields,
+                children: BTreeMap::new(),
+                invariants: Vec::new(),
+                joins: Vec::new(),
+                inputs: Vec::new(),
+                order: Vec::new(),
+                absent: Vec::new(),
+                lets: Vec::new(),
+                per: BTreeMap::new(),
+            };
+            let _ = fields.insert("fea".to_owned(), Value::PartInstance(Box::new(fea_part)));
+        }
+    }
 
     Ok(EvaluatedPart {
         path,
