@@ -1,4 +1,4 @@
-use arc_kernel::mesh::TriMesh;
+use arc_kernel::mesh::{validate_watertight, TriMesh};
 use arc_machine::Machine;
 use arc_sys::format::{Carries, File, Format, Found, Made, Work, unmarked};
 
@@ -12,6 +12,7 @@ use crate::mcad::mesh_io::solids::{
 use crate::mcad::mesh_io::threemf::parse_3mf_model;
 use crate::mcad::num::parse_finite_f64;
 use crate::mcad::step::lift::{lift_step, look_step};
+use crate::mcad::step::read::read_step as read_step_brep;
 
 pub const FORMATS: [Format; 8] = [STEP, STL, OBJ, PLY, GLB, IGES, THREEMF, XYZ];
 
@@ -148,25 +149,71 @@ fn sized(mesh: &TriMesh) -> String {
 
 fn read_step(bytes: &[u8]) -> Result<Found, String> {
     let text = text(bytes)?;
-    let seen = look_step(text).map_err(|err| err.to_string())?;
-    let lifted = match lift_step(text) {
-        Err(StepError::EmptyGeometry) => {
-            let curved = seen.entity_counts.get("ADVANCED_FACE").copied().unwrap_or(0);
-            return Ok(Found {
-                skipped: seen.entity_count,
-                summary: format!("schema={}, no mesh: its {curved} faces have curved or shared edges", seen.schema),
-                lines: seen.solid_names,
-                ..Found::default()
-            });
+    match read_step_brep(text) {
+        Ok(read) => {
+            let mut tris = 0_usize;
+            let mut verts = 0_usize;
+            let mut all_watertight = true;
+            for part in &read.parts {
+                tris = tris.saturating_add(part.mesh.triangle_count());
+                verts = verts.saturating_add(part.mesh.vertex_count());
+                let wt = validate_watertight(&part.mesh).map_err(|err| err.to_string())?;
+                if !wt.is_watertight {
+                    all_watertight = false;
+                }
+            }
+            let lines: Vec<String> = read
+                .parts
+                .iter()
+                .enumerate()
+                .map(|(idx, part)| {
+                    if part.name.is_empty() {
+                        format!("solid_{idx}")
+                    } else {
+                        part.name.clone()
+                    }
+                })
+                .collect();
+            let skipped = read.surfaces.other;
+            let imported = read.entity_count.saturating_sub(skipped);
+            Ok(Found {
+                count: imported,
+                skipped,
+                summary: format!(
+                    "schema={}, solids={}, tris={tris}, verts={verts}, vol={:.3} mm^3, watertight={all_watertight}",
+                    read.schema,
+                    read.parts.len(),
+                    read.total_volume
+                ),
+                lines,
+            })
         }
-        lifted => lifted.map_err(|err| err.to_string())?,
-    };
-    Ok(Found {
-        count: lifted.report.lifted_entities,
-        skipped: lifted.report.skipped_entities.len(),
-        summary: format!("schema={}, {}", seen.schema, sized(&lifted.mesh)),
-        lines: seen.solid_names,
-    })
+        Err(StepError::EmptyGeometry) => {
+            let seen = look_step(text).map_err(|err| err.to_string())?;
+            let lifted = match lift_step(text) {
+                Err(StepError::EmptyGeometry) => {
+                    let curved = seen.entity_counts.get("ADVANCED_FACE").copied().unwrap_or(0);
+                    return Ok(Found {
+                        skipped: seen.entity_count,
+                        summary: format!(
+                            "schema={}, no mesh: its {curved} faces have unsupported surfaces",
+                            seen.schema
+                        ),
+                        lines: seen.solid_names,
+                        ..Found::default()
+                    });
+                }
+                lifted => lifted.map_err(|err| err.to_string())?,
+            };
+            Ok(Found {
+                count: lifted.report.lifted_entities,
+                skipped: lifted.report.skipped_entities.len(),
+                summary: format!("schema={}, {}", seen.schema, sized(&lifted.mesh)),
+                lines: seen.solid_names,
+            })
+        }
+        Err(err) => Err(err.to_string()),
+    }
 }
 
 fn read_iges(bytes: &[u8]) -> Result<Found, String> {

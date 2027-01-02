@@ -1,16 +1,15 @@
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 
-use arc_kernel::mesh::{Brep, Face, Shell, Surface};
+use arc_kernel::mesh::{earcut_polygon, Brep, Face, Shell, Surface};
 use arc_kernel::solid::V3;
 
 use crate::mcad::step::instance::pt_key;
+use crate::mcad::step::tess_refine::{refine_band_tris, refine_cyl_cone_single, refine_sphere_tris};
 
 const FACET_MIN_PLANES: usize = 2000;
 const FACET_PLANE_PCT: usize = 85;
 const EPS: f64 = 1e-9;
-
-type Poly2d = (Vec<usize>, Vec<(f64, f64)>);
 
 pub(crate) fn should_tessellate(brep: &Brep) -> bool {
     let mut total = 0_usize;
@@ -99,7 +98,7 @@ fn tessellate_shell(
                 continue;
             }
         }
-        out.extend(triangulate_face(face.surface, outward, &rings, &pool.points)?);
+        out.extend(triangulate_face(face.surface, outward, &rings, &mut pool.points)?);
     }
     Some(())
 }
@@ -183,29 +182,6 @@ fn signed_area_2d(poly: &[(f64, f64)]) -> f64 {
     s * 0.5
 }
 
-fn cross_2d(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
-    (b.0 - a.0).mul_add(c.1 - a.1, -((b.1 - a.1) * (c.0 - a.0)))
-}
-
-fn in_tri_2d(p: (f64, f64), a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> bool {
-    let c1 = cross_2d(a, b, p);
-    let c2 = cross_2d(b, c, p);
-    let c3 = cross_2d(c, a, p);
-    c1 >= -1e-10 && c2 >= -1e-10 && c3 >= -1e-10
-}
-
-fn same_pt_2d(a: (f64, f64), b: (f64, f64)) -> bool {
-    (a.0 - b.0).abs() <= 1e-10 && (a.1 - b.1).abs() <= 1e-10
-}
-
-fn in_tri_2d_any(p: (f64, f64), a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> bool {
-    if cross_2d(a, b, c) >= 0.0 {
-        in_tri_2d(p, a, b, c)
-    } else {
-        in_tri_2d(p, a, c, b)
-    }
-}
-
 fn project_plane(ring: &[usize], points: &[V3], origin: V3, u: V3, v: V3) -> Vec<(f64, f64)> {
     ring.iter()
         .map(|&idx| {
@@ -271,13 +247,41 @@ fn project_surface(ring: &[usize], points: &[V3], surface: Surface) -> (Vec<(f64
     (out, total_du)
 }
 
+fn project_sphere_tangent(rings: &[Vec<usize>], points: &[V3], at: V3) -> Option<Vec<Vec<(f64, f64)>>> {
+    let mut sum = V3::default();
+    let mut count = 0_usize;
+    for r in rings {
+        for &id in r {
+            let d = pt_at(points, id) - at;
+            if d.size() > EPS {
+                sum = sum + d.unit();
+                count = count.saturating_add(1);
+            }
+        }
+    }
+    if count == 0 || sum.size() < EPS {
+        return None;
+    }
+    let mean = sum.unit();
+    for r in rings {
+        for &id in r {
+            let d = pt_at(points, id) - at;
+            if d.size() <= EPS || d.unit().dot(mean) <= 0.05 {
+                return None;
+            }
+        }
+    }
+    let u = mean.normal();
+    let v = mean.cross(u).unit();
+    Some(rings.iter().map(|r| project_plane(r, points, at, u, v)).collect())
+}
+
 pub(crate) fn triangulate_face(
     surface: Surface,
     outward: bool,
     rings: &[Vec<usize>],
-    points: &[V3],
+    points: &mut Vec<V3>,
 ) -> Option<Vec<[usize; 3]>> {
-    let orient = |tris: Vec<[usize; 3]>| orient_face(tris, surface, outward, points);
     if let Surface::Plane { at, normal } = surface {
         let n = normal.unit();
         let u = n.normal();
@@ -286,12 +290,21 @@ pub(crate) fn triangulate_face(
             .iter()
             .map(|r| project_plane(r, points, at, u, v))
             .collect();
-        let (ids, pts) = merge_holes(rings, &proj)?;
-        return ear_clip(&ids, &pts).map(orient);
+        return triangulate_with_holes(rings, &proj)
+            .map(|tris| orient_face(tris, surface, outward, points));
+    }
+    if let Surface::Sphere { at, radius } = surface
+        && let Some(proj) = project_sphere_tangent(rings, points, at)
+    {
+        return triangulate_with_holes(rings, &proj)
+            .map(|tris| refine_sphere_tris(tris, at, radius, points))
+            .map(|tris| orient_face(tris, surface, outward, points));
     }
     if let [r0] = rings {
         let (p0, _) = project_surface(r0, points, surface);
-        return ear_clip(r0, &p0).map(orient);
+        return triangulate_with_holes(rings, &[p0])
+            .map(|tris| refine_cyl_cone_single(tris, surface, points))
+            .map(|tris| orient_face(tris, surface, outward, points));
     }
     let projected: Vec<_> = rings
         .iter()
@@ -312,13 +325,46 @@ pub(crate) fn triangulate_face(
         )
     {
         if rings.len() == 2 {
-            return zip_closed_band(r0, p0, r1, p1).map(orient);
+            return zip_closed_band(r0, p0, r1, p1)
+                .map(|tris| orient_face(tris, surface, outward, points));
         }
-        return triangulate_band_with_holes(rings, &projected, *w0, *w1).map(orient);
+        return triangulate_band_with_holes(rings, &projected, *w0, *w1, surface, points)
+            .map(|tris| orient_face(tris, surface, outward, points));
     }
     let proj: Vec<_> = projected.into_iter().map(|(p, _)| p).collect();
-    let (ids, pts) = merge_holes(rings, &proj)?;
-    ear_clip(&ids, &pts).map(orient)
+    triangulate_with_holes(rings, &proj)
+        .map(|tris| orient_face(tris, surface, outward, points))
+}
+
+fn subdivide_span(tris: Vec<[usize; 3]>, start: usize, end: usize) -> Vec<[usize; 3]> {
+    let mut out = Vec::with_capacity(tris.len());
+    let in_span = |i: usize| i >= start && i < end;
+    for [a, b, c] in tris {
+        let edges = [(a, b, c), (b, c, a), (c, a, b)];
+        let mut split = None;
+        for &(u, v, opp) in &edges {
+            if in_span(u) && in_span(v) && u.abs_diff(v) > 1 {
+                split = Some((u, v, opp));
+                break;
+            }
+        }
+        let Some((u, v, opp)) = split else {
+            out.push([a, b, c]);
+            continue;
+        };
+        if u < v {
+            for k in u..v {
+                out.push([k, k + 1, opp]);
+            }
+        } else {
+            let mut k = u;
+            while k > v {
+                out.push([k, k - 1, opp]);
+                k -= 1;
+            }
+        }
+    }
+    out
 }
 
 fn triangulate_band_with_holes(
@@ -326,6 +372,8 @@ fn triangulate_band_with_holes(
     projected: &[(Vec<(f64, f64)>, f64)],
     w0: usize,
     w1: usize,
+    surface: Surface,
+    points: &mut Vec<V3>,
 ) -> Option<Vec<[usize; 3]>> {
     let mut holes: Vec<(f64, f64, usize)> = Vec::new();
     for (idx, (pts, _)) in projected.iter().enumerate() {
@@ -366,30 +414,59 @@ fn triangulate_band_with_holes(
     let b = open_ring(w1)?;
     let (va, vb) = (a.first()?.1, b.first()?.1);
     let (lo, hi) = if va <= vb { (a, b) } else { (b, a) };
-    let mut outer_ids = Vec::with_capacity(lo.len() + hi.len());
-    let mut outer_pts = Vec::with_capacity(lo.len() + hi.len());
+    let n_lo = lo.len();
+    let n_hi = hi.len();
+    let mut ids = Vec::with_capacity(n_lo + n_hi);
+    let mut uvs: Vec<(f64, f64)> = Vec::with_capacity(n_lo + n_hi);
     for &(u, v, id) in &lo {
-        outer_ids.push(id);
-        outer_pts.push((u, v));
+        ids.push(id);
+        uvs.push((u + cut, v));
     }
     for &(u, v, id) in hi.iter().rev() {
-        outer_ids.push(id);
-        outer_pts.push((u, v));
+        ids.push(id);
+        uvs.push((u + cut, v));
     }
-    let mut all_rings = vec![outer_ids];
-    let mut all_proj = vec![outer_pts];
+    let mut coords: Vec<[f64; 2]> = uvs.iter().map(|&(u, v)| [u - cut, v]).collect();
+    let mut hole_indices = Vec::with_capacity(holes.len());
     for (_, _, idx) in holes {
-        let ids = rings.get(idx)?.clone();
+        let r = rings.get(idx)?;
+        if r.len() < 3 {
+            continue;
+        }
         let (pts, _) = projected.get(idx)?;
         let mean_u = pts.iter().map(|p| p.0).sum::<f64>()
             / u32::try_from(pts.len()).map_or(1.0, f64::from);
         let du = shift(mean_u) - mean_u;
-        let shifted = pts.iter().map(|&(u, v)| (u + du, v)).collect();
-        all_rings.push(ids);
-        all_proj.push(shifted);
+        let mut h_ids = r.clone();
+        let mut h_pts: Vec<(f64, f64)> = pts.iter().map(|&(u, v)| (u + du, v)).collect();
+        if signed_area_2d(&h_pts) > 0.0 {
+            h_ids.reverse();
+            h_pts.reverse();
+        }
+        hole_indices.push(coords.len());
+        ids.extend(h_ids);
+        uvs.extend(h_pts.iter().map(|&(u, v)| (u + cut, v)));
+        coords.extend(h_pts.into_iter().map(|(u, v)| [u, v]));
     }
-    let (ids, pts) = merge_holes(&all_rings, &all_proj)?;
-    ear_clip(&ids, &pts)
+    let flat = earcut_polygon(&coords, &hole_indices);
+    let mut raw_tris = Vec::with_capacity(flat.len() / 3);
+    for &[i0, i1, i2] in flat.as_chunks::<3>().0 {
+        raw_tris.push([i0, i1, i2]);
+    }
+    let split_lo = subdivide_span(raw_tris, 0, n_lo);
+    let split_both = subdivide_span(split_lo, n_lo, n_lo + n_hi);
+    let refined = refine_band_tris(split_both, &mut ids, &mut uvs, surface, points);
+    let mut out = Vec::with_capacity(refined.len());
+    for [i0, i1, i2] in refined {
+        if let (Some(&a), Some(&b), Some(&c)) = (ids.get(i0), ids.get(i1), ids.get(i2))
+            && a != b
+            && b != c
+            && c != a
+        {
+            out.push([a, b, c]);
+        }
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 fn zip_closed_band(r0: &[usize], p0: &[(f64, f64)], r1: &[usize], p1: &[(f64, f64)]) -> Option<Vec<[usize; 3]>> {
@@ -435,181 +512,42 @@ fn zip_closed_band(r0: &[usize], p0: &[(f64, f64)], r1: &[usize], p1: &[(f64, f6
     Some(out)
 }
 
-fn merge_holes(rings: &[Vec<usize>], proj: &[Vec<(f64, f64)>]) -> Option<Poly2d> {
+fn triangulate_with_holes(rings: &[Vec<usize>], proj: &[Vec<(f64, f64)>]) -> Option<Vec<[usize; 3]>> {
     let best = proj
         .iter()
         .enumerate()
         .max_by(|a, b| signed_area_2d(a.1).abs().total_cmp(&signed_area_2d(b.1).abs()))?
         .0;
-    let mut outer_ids = rings.get(best)?.clone();
-    let mut outer_pts = proj.get(best)?.clone();
-    if signed_area_2d(&outer_pts) < 0.0 {
-        outer_ids.reverse();
-        outer_pts.reverse();
+    let mut ids = rings.get(best)?.clone();
+    let mut coords: Vec<[f64; 2]> = proj.get(best)?.iter().map(|&(u, v)| [u, v]).collect();
+    if signed_area_2d(proj.get(best)?) < 0.0 {
+        ids.reverse();
+        coords.reverse();
     }
-    let mut holes: Vec<(f64, usize)> = proj
-        .iter()
-        .enumerate()
-        .filter(|(idx, _)| *idx != best)
-        .map(|(idx, p)| (p.iter().map(|pt| pt.0).fold(f64::NEG_INFINITY, f64::max), idx))
-        .collect();
-    holes.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, h_idx) in holes {
-        let mut h_ids = rings.get(h_idx)?.clone();
-        let mut h_pts = proj.get(h_idx)?.clone();
-        if signed_area_2d(&h_pts) > 0.0 {
+    let mut hole_indices = Vec::with_capacity(rings.len().saturating_sub(1));
+    for (idx, (r, p)) in rings.iter().zip(proj).enumerate() {
+        if idx == best || r.len() < 3 {
+            continue;
+        }
+        hole_indices.push(coords.len());
+        let mut h_ids = r.clone();
+        let mut h_coords: Vec<[f64; 2]> = p.iter().map(|&(u, v)| [u, v]).collect();
+        if signed_area_2d(p) > 0.0 {
             h_ids.reverse();
-            h_pts.reverse();
+            h_coords.reverse();
         }
-        let (hi, hp) = h_pts
-            .iter()
-            .copied()
-            .enumerate()
-            .max_by(|a, b| a.1.0.total_cmp(&b.1.0))?;
-        let oi = find_bridge_vertex(&outer_pts, hp)?;
-        let mut merged_ids = Vec::with_capacity(outer_ids.len() + h_ids.len() + 2);
-        let mut merged_pts = Vec::with_capacity(outer_pts.len() + h_pts.len() + 2);
-        merged_ids.extend_from_slice(outer_ids.get(..=oi)?);
-        merged_pts.extend_from_slice(outer_pts.get(..=oi)?);
-        for k in 0..=h_ids.len() {
-            let idx = (hi + k) % h_ids.len();
-            merged_ids.push(*h_ids.get(idx)?);
-            merged_pts.push(*h_pts.get(idx)?);
-        }
-        merged_ids.push(*outer_ids.get(oi)?);
-        merged_pts.push(*outer_pts.get(oi)?);
-        merged_ids.extend_from_slice(outer_ids.get(oi + 1..)?);
-        merged_pts.extend_from_slice(outer_pts.get(oi + 1..)?);
-        outer_ids = merged_ids;
-        outer_pts = merged_pts;
+        ids.extend(h_ids);
+        coords.extend(h_coords);
     }
-    Some((outer_ids, outer_pts))
-}
-
-fn find_bridge_vertex(outer: &[(f64, f64)], m: (f64, f64)) -> Option<usize> {
-    let n = outer.len();
-    let mut best_x = f64::INFINITY;
-    let mut candidate = None;
-    for i in 0..n {
-        let a = *outer.get(i)?;
-        let b = *outer.get((i + 1) % n)?;
-        if (a.1 <= m.1 && b.1 > m.1) || (b.1 <= m.1 && a.1 > m.1) {
-            let ix = a.0 + (m.1 - a.1) / (b.1 - a.1) * (b.0 - a.0);
-            if ix >= m.0 - 1e-10 && ix < best_x {
-                best_x = ix;
-                candidate = Some((ix, if a.0 >= b.0 { i } else { (i + 1) % n }));
-            }
+    let flat = earcut_polygon(&coords, &hole_indices);
+    let mut out = Vec::with_capacity(flat.len() / 3);
+    for &[i0, i1, i2] in flat.as_chunks::<3>().0 {
+        let (Some(&a), Some(&b), Some(&c)) = (ids.get(i0), ids.get(i1), ids.get(i2)) else {
+            continue;
+        };
+        if a != b && b != c && c != a {
+            out.push([a, b, c]);
         }
     }
-    if let Some((ix, p_idx)) = candidate {
-        let p = *outer.get(p_idx)?;
-        let mut chosen = p_idx;
-        let mut best_slope = f64::INFINITY;
-        for (i, &r) in outer.iter().enumerate() {
-            if r.0 >= m.0 - 1e-10 && in_tri_2d_any(r, m, (ix, m.1), p) && i != p_idx {
-                let slope = (r.1 - m.1).abs() / (r.0 - m.0).abs().max(1e-12);
-                if slope < best_slope {
-                    best_slope = slope;
-                    chosen = i;
-                }
-            }
-        }
-        return Some(chosen);
-    }
-    outer
-        .iter()
-        .enumerate()
-        .min_by(|a, b| (a.1.0 - m.0).hypot(a.1.1 - m.1).total_cmp(&(b.1.0 - m.0).hypot(b.1.1 - m.1)))
-        .map(|(i, _)| i)
-}
-
-fn ear_clip(ids: &[usize], pts: &[(f64, f64)]) -> Option<Vec<[usize; 3]>> {
-    let mut rem_ids = ids.to_vec();
-    let mut rem_pts = pts.to_vec();
-    if signed_area_2d(&rem_pts) < 0.0 {
-        rem_ids.reverse();
-        rem_pts.reverse();
-    }
-    let mut out = Vec::with_capacity(rem_ids.len().saturating_sub(2));
-    while rem_ids.len() > 3 {
-        let n = rem_ids.len();
-        let mut clipped = false;
-        for i in 0..n {
-            let (prev, next) = ((i + n - 1) % n, (i + 1) % n);
-            let (Some(&a), Some(&b), Some(&c)) =
-                (rem_pts.get(prev), rem_pts.get(i), rem_pts.get(next))
-            else {
-                continue;
-            };
-            let (Some(&ia), Some(&ib), Some(&ic)) =
-                (rem_ids.get(prev), rem_ids.get(i), rem_ids.get(next))
-            else {
-                continue;
-            };
-            if ia == ib || ib == ic || ic == ia {
-                rem_ids.remove(i);
-                rem_pts.remove(i);
-                clipped = true;
-                break;
-            }
-            if cross_2d(a, b, c) <= 1e-9 {
-                continue;
-            }
-            let blocked = (0..n).any(|k| {
-                if k == prev || k == i || k == next {
-                    return false;
-                }
-                if rem_ids
-                    .get(k)
-                    .is_some_and(|&id| id == ia || id == ib || id == ic)
-                {
-                    return false;
-                }
-                rem_pts.get(k).is_some_and(|&p| {
-                    !same_pt_2d(p, a)
-                        && !same_pt_2d(p, b)
-                        && !same_pt_2d(p, c)
-                        && in_tri_2d(p, a, b, c)
-                })
-            });
-            if !blocked {
-                out.push([ia, ib, ic]);
-                rem_ids.remove(i);
-                rem_pts.remove(i);
-                clipped = true;
-                break;
-            }
-        }
-        if !clipped {
-            let deg = (0..n)
-                .min_by(|&i, &j| {
-                    let area_at = |idx: usize| {
-                        let (prev, next) = ((idx + n - 1) % n, (idx + 1) % n);
-                        match (rem_pts.get(prev), rem_pts.get(idx), rem_pts.get(next)) {
-                            (Some(&a), Some(&b), Some(&c)) => cross_2d(a, b, c).abs(),
-                            _ => f64::INFINITY,
-                        }
-                    };
-                    area_at(i).total_cmp(&area_at(j))
-                })?;
-            let (prev, next) = ((deg + n - 1) % n, (deg + 1) % n);
-            let deg_area = match (rem_pts.get(prev), rem_pts.get(deg), rem_pts.get(next)) {
-                (Some(&a), Some(&b), Some(&c)) => cross_2d(a, b, c),
-                _ => f64::INFINITY,
-            };
-            if deg_area.abs() > 1e-6 {
-                return None;
-            }
-            rem_ids.remove(deg);
-            rem_pts.remove(deg);
-        }
-    }
-    if let [ia, ib, ic] = rem_ids.as_slice()
-        && ia != ib
-        && ib != ic
-        && ic != ia
-    {
-        out.push([*ia, *ib, *ic]);
-    }
-    Some(out)
+    (!out.is_empty()).then_some(out)
 }
