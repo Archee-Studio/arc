@@ -1,9 +1,10 @@
 use crate::air::{
-    Digest, EffectNeed, EffectProvide, ExportedSymbol, GrantSet, PackageInterface, PortSignature,
-    SectionCodec, SectionKind, SectionPayload, SemVer, encode_unit,
+    BodyInstance, Digest, EffectNeed, EffectProvide, ExportedSymbol, GrantSet, PackageInterface,
+    PortSignature, SectionCodec, SectionKind, SectionPayload, SemVer, encode_unit,
 };
+use crate::eval::{EvalConfig, extract_solid_scene};
 use crate::provenance::{PROVENANCE_SCHEMA_VERSION, encode_provenance};
-use crate::syntax::parse;
+use crate::syntax::{File, ItemKind, PartDecl, format_file, parse};
 
 use crate::check::error::CheckError;
 use crate::check::layers::check_layers;
@@ -12,6 +13,12 @@ use crate::check::resolve::resolve_files;
 use crate::check::typeck::check_resolved;
 
 const SPANS_SCHEMA_VERSION: u16 = 1;
+const IDENTITY_XFORM: [f64; 16] = [
+    1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0, 0.0,
+    0.0, 0.0, 0.0, 1.0,
+];
 
 fn layer_digest(package: &str, service: &str, layer: &str) -> Digest {
     let mut hasher = blake3::Hasher::new();
@@ -49,11 +56,7 @@ fn encode_spans_section(spans: &[SpanRecord]) -> Result<Vec<u8>, CheckError> {
     Ok(buf)
 }
 
-pub fn check_unit(
-    package_name: &str,
-    version: SemVer,
-    sources: &[(&str, &str)],
-) -> Result<CheckedUnit, CheckError> {
+fn parse_sources(sources: &[(&str, &str)]) -> Result<Vec<(String, File)>, CheckError> {
     let mut parsed_files = Vec::with_capacity(sources.len());
     for &(file_name, src) in sources {
         let output = parse(src);
@@ -67,6 +70,89 @@ pub fn check_unit(
         parsed_files.push((file_name.to_owned(), output.file));
     }
     check_layers(sources)?;
+    Ok(parsed_files)
+}
+
+fn canonical_part_digest(file: &File, decl: &PartDecl) -> Digest {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"arc.air.part.body.0.1.0");
+    let stripped: Vec<_> = file
+        .items
+        .iter()
+        .filter(|item| matches!(&item.kind, ItemKind::Part(p) if p.name == decl.name))
+        .map(|item| {
+            let mut clean = item.clone();
+            clean.docs.clear();
+            clean
+        })
+        .collect();
+    let single = File {
+        module_docs: Vec::new(),
+        items: stripped,
+        span: file.span,
+    };
+    let text = format_file(&single);
+    hasher.update(&(u64::try_from(text.len()).unwrap_or(u64::MAX)).to_le_bytes());
+    hasher.update(text.as_bytes());
+    Digest::from_hash(hasher.finalize())
+}
+
+fn collect_body_instances(parsed_files: &[(String, File)]) -> Vec<BodyInstance> {
+    let cfg = EvalConfig {
+        fail_on_invariant: false,
+        ..EvalConfig::default()
+    };
+    let mut out = Vec::new();
+    for (file_name, file) in parsed_files {
+        for item in &file.items {
+            let ItemKind::Part(decl) = &item.kind else {
+                continue;
+            };
+            let part_digest = canonical_part_digest(file, decl);
+            out.push(BodyInstance {
+                name: format!("{file_name}::{}::part", decl.name),
+                body_digest: part_digest,
+                transform: IDENTITY_XFORM,
+            });
+            if let Ok(scene) = extract_solid_scene(file, &decl.name, &[], &cfg) {
+                for body in scene.bodies {
+                    let mut hasher = blake3::Hasher::new();
+                    hasher.update(b"arc.air.solid.body.0.1.0");
+                    hasher.update(body.op_kind.as_str().as_bytes());
+                    if let Some(ref mat) = body.material {
+                        hasher.update(b"\x01");
+                        hasher.update(mat.as_bytes());
+                    }
+                    if let Some(ref fin) = body.finish {
+                        hasher.update(b"\x02");
+                        hasher.update(fin.as_bytes());
+                    }
+                    for (k, v) in &body.params {
+                        let dbg = format!("{v:?}");
+                        hasher.update(b"\x03");
+                        hasher.update(k.as_bytes());
+                        hasher.update(b"=");
+                        hasher.update(dbg.as_bytes());
+                    }
+                    out.push(BodyInstance {
+                        name: format!("{file_name}::{}::{}", decl.name, body.name),
+                        body_digest: Digest::from_hash(hasher.finalize()),
+                        transform: IDENTITY_XFORM,
+                    });
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.body_digest.cmp(&b.body_digest)));
+    out
+}
+
+pub fn check_unit(
+    package_name: &str,
+    version: SemVer,
+    sources: &[(&str, &str)],
+) -> Result<CheckedUnit, CheckError> {
+    let parsed_files = parse_sources(sources)?;
     let table = resolve_files(&parsed_files)?;
     check_resolved(package_name, version, &table)
 }
@@ -76,7 +162,10 @@ pub fn compile_unit(
     version: SemVer,
     sources: &[(&str, &str)],
 ) -> Result<CompiledUnit, CheckError> {
-    let checked = check_unit(package_name, version, sources)?;
+    let parsed_files = parse_sources(sources)?;
+    let table = resolve_files(&parsed_files)?;
+    let checked = check_resolved(package_name, version, &table)?;
+    let body_instances = collect_body_instances(&parsed_files);
 
     let exports: Vec<ExportedSymbol> = checked
         .symbols
@@ -135,7 +224,7 @@ pub fn compile_unit(
         needs,
         provides,
         grants: GrantSet::NONE,
-        body_instances: Vec::new(),
+        body_instances,
     };
 
     let prov_bytes = encode_provenance(&checked.provenance).map_err(|err| CheckError::Air {
