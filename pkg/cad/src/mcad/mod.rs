@@ -25,6 +25,7 @@ mod pmi {
 }
 pub mod serviceability;
 mod step;
+mod usd;
 
 pub const CODEC_VERSION: &str = "0.1.0";
 pub const GENERATOR: &str = "arc-mcad 0.1.0";
@@ -102,3 +103,8 @@ pub use step::model::{
 };
 pub use step::parse::parse_step;
 pub use step::read::{read_step, StepReadPart, StepReadResult, StepSurfaceCounts};
+pub use usd::{
+    encode_usda, encode_usda_scene, encode_usda_solids, looks_usda, looks_usdc, parse_usda,
+    parse_usdc_header, read_usd, read_usdc, UsdDocument, UsdError, UsdMesh, UsdMeshPart, UsdNode,
+    UsdStageMeta, UsdUpAxis, UsdcHeader, UsdcSection,
+};

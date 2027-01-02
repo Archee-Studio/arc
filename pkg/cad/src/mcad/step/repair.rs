@@ -1,21 +1,9 @@
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 
 use arc_kernel::solid::V3;
 
 use crate::mcad::step::read_env::FastMap;
-
-#[derive(Clone, Copy)]
-enum EdgeSlot {
-    One(usize),
-    Many,
-}
-
-#[derive(Clone, Copy)]
-enum EdgeAdj {
-    One((usize, bool)),
-    Two((usize, bool), (usize, bool)),
-    Many,
-}
+use crate::mcad::step::repair_csr::scan_edges;
 
 fn pt_at(points: &[V3], idx1: usize) -> V3 {
     points.get(idx1.saturating_sub(1)).copied().unwrap_or_default()
@@ -43,36 +31,32 @@ fn floor_cell_i64(x: f64, inv_cell: f64) -> i64 {
     if c < 0.0 { -i } else { i }
 }
 
-pub(crate) fn weld_open_vertices(tris: &mut Vec<[usize; 3]>, points: &[V3]) -> bool {
-    if tris.is_empty() {
+pub(crate) fn weld_open_vertices(
+    tris: &mut Vec<[usize; 3]>,
+    points: &[V3],
+    open_edges: &[(usize, usize, bool, usize)],
+) -> bool {
+    if tris.is_empty() || open_edges.is_empty() {
         return false;
     }
+    let mut open_set: BTreeSet<usize> = BTreeSet::new();
     let (mut bmin, mut bmax) = (
         V3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY),
         V3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
     );
-    let mut counts: FastMap<(usize, usize), u8> = FastMap::default();
-    counts.reserve(tris.len().saturating_mul(2));
+    for &(x, y, _, _) in open_edges {
+        let _ = open_set.insert(x);
+        let _ = open_set.insert(y);
+    }
     for &[a, b, c] in tris.iter() {
         for v in [a, b, c] {
             let p = pt_at(points, v);
             bmin = V3::new(bmin.x.min(p.x), bmin.y.min(p.y), bmin.z.min(p.z));
             bmax = V3::new(bmax.x.max(p.x), bmax.y.max(p.y), bmax.z.max(p.z));
         }
-        for (x, y) in [(a, b), (b, c), (c, a)] {
-            let entry = counts.entry((x.min(y), x.max(y))).or_insert(0);
-            *entry = entry.saturating_add(1);
-        }
     }
     let tol = ((bmax - bmin).size() * 1e-5).clamp(1e-5, 5e-3);
     let tol2 = tol * tol;
-    let mut open_set: BTreeSet<usize> = BTreeSet::new();
-    for (&(x, y), &c) in &counts {
-        if c == 1 {
-            let _ = open_set.insert(x);
-            let _ = open_set.insert(y);
-        }
-    }
     if open_set.len() < 2 {
         return false;
     }
@@ -130,27 +114,26 @@ pub(crate) fn weld_open_vertices(tris: &mut Vec<[usize; 3]>, points: &[V3]) -> b
     true
 }
 
-pub(crate) fn split_t_junctions(tris: &mut Vec<[usize; 3]>, points: &[V3]) -> bool {
+pub(crate) fn split_t_junctions(
+    tris: &mut Vec<[usize; 3]>,
+    points: &[V3],
+    initial_open: &[(usize, usize, bool, usize)],
+) -> bool {
     let mut changed = false;
-    for dist_tol in [1e-3_f64, 5e-3_f64] {
-        let mut counts: FastMap<(usize, usize), EdgeSlot> = FastMap::default();
-        counts.reserve(tris.len().saturating_mul(2));
-        for (ti, &[a, b, c]) in tris.iter().enumerate() {
-            for (x, y) in [(a, b), (b, c), (c, a)] {
-                counts
-                    .entry((x.min(y), x.max(y)))
-                    .and_modify(|s| *s = EdgeSlot::Many)
-                    .or_insert(EdgeSlot::One(ti));
-            }
-        }
-        let mut b_edges: Vec<(usize, usize, usize)> = Vec::new();
+    let mut refreshed_open: Vec<(usize, usize, bool, usize)>;
+    for (pass, dist_tol) in [1e-3_f64, 5e-3_f64].into_iter().enumerate() {
+        let open_slice = if pass == 0 {
+            initial_open
+        } else {
+            refreshed_open = scan_edges(tris, false).open_edges;
+            &refreshed_open
+        };
+        let mut b_edges: Vec<(usize, usize, usize)> = Vec::with_capacity(open_slice.len());
         let mut b_verts_set: BTreeSet<usize> = BTreeSet::new();
-        for (&(x, y), &slot) in &counts {
-            if let EdgeSlot::One(ti) = slot {
-                b_edges.push((x, y, ti));
-                let _ = b_verts_set.insert(x);
-                let _ = b_verts_set.insert(y);
-            }
+        for &(x, y, _, ti) in open_slice {
+            b_edges.push((x, y, ti));
+            let _ = b_verts_set.insert(x);
+            let _ = b_verts_set.insert(y);
         }
         if b_edges.is_empty() || b_verts_set.len() < 3 {
             break;
@@ -316,73 +299,3 @@ pub(crate) fn split_t_junctions(tris: &mut Vec<[usize; 3]>, points: &[V3]) -> bo
     changed
 }
 
-pub(crate) fn harmonize_winding(tris: &mut [[usize; 3]]) {
-    if tris.is_empty() {
-        return;
-    }
-    let mut edge_to_tris: FastMap<(usize, usize), EdgeAdj> = FastMap::default();
-    edge_to_tris.reserve(tris.len().saturating_mul(2));
-    for (ti, &[a, b, c]) in tris.iter().enumerate() {
-        for (u, v) in [(a, b), (b, c), (c, a)] {
-            let key = (u.min(v), u.max(v));
-            let pair = (ti, u < v);
-            edge_to_tris
-                .entry(key)
-                .and_modify(|slot| {
-                    *slot = match *slot {
-                        EdgeAdj::One(p0) => EdgeAdj::Two(p0, pair),
-                        EdgeAdj::Two(_, _) | EdgeAdj::Many => EdgeAdj::Many,
-                    };
-                })
-                .or_insert(EdgeAdj::One(pair));
-        }
-    }
-    let mut visited = vec![false; tris.len()];
-    let mut queue = VecDeque::new();
-    for start in 0..tris.len() {
-        if visited.get(start).copied().unwrap_or(true) {
-            continue;
-        }
-        if let Some(slot) = visited.get_mut(start) {
-            *slot = true;
-        }
-        queue.push_back((start, false));
-        let mut comp = vec![(start, false)];
-        let mut comp_open = false;
-        while let Some((ti, flip)) = queue.pop_front() {
-            let Some(&[a, b, c]) = tris.get(ti) else { continue };
-            let (ta, tb, tc) = if flip { (a, c, b) } else { (a, b, c) };
-            for (u, v) in [(ta, tb), (tb, tc), (tc, ta)] {
-                let key = (u.min(v), u.max(v));
-                let dir = u < v;
-                let Some(&adj) = edge_to_tris.get(&key) else { continue };
-                let EdgeAdj::Two(p0, p1) = adj else {
-                    comp_open = true;
-                    continue;
-                };
-                for (nb, nb_dir) in [p0, p1] {
-                    if nb == ti || visited.get(nb).copied().unwrap_or(true) {
-                        continue;
-                    }
-                    let nb_flip = nb_dir == dir;
-                    if let Some(slot) = visited.get_mut(nb) {
-                        *slot = true;
-                    }
-                    comp.push((nb, nb_flip));
-                    queue.push_back((nb, nb_flip));
-                }
-            }
-        }
-        if !comp_open {
-            let flipped_count = comp.iter().filter(|&&(_, flip)| flip).count();
-            let invert_all = flipped_count * 2 > comp.len();
-            for &(ti, flip) in &comp {
-                if (flip ^ invert_all)
-                    && let Some(t) = tris.get_mut(ti)
-                {
-                    t.swap(1, 2);
-                }
-            }
-        }
-    }
-}

@@ -4,86 +4,76 @@ use crate::mcad::error::StepError;
 use crate::mcad::step::model::{StepDocument, StepEntity, StepHeader};
 
 pub(crate) fn split_statements(section: &str) -> Result<Vec<String>, StepError> {
+    let bytes = section.as_bytes();
     let mut out = Vec::new();
-    let mut current = String::new();
+    let mut start = 0_usize;
     let mut in_string = false;
-    let mut chars = section.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\'' {
-            current.push(ch);
-            if in_string {
-                if chars.peek().copied() == Some('\'') {
-                    if let Some(esc) = chars.next() {
-                        current.push(esc);
-                    }
-                } else {
-                    in_string = false;
+    let mut i = 0_usize;
+    while let Some(&b) = bytes.get(i) {
+        if b == b'\'' {
+            if in_string && bytes.get(i + 1) == Some(&b'\'') {
+                i += 2;
+                continue;
+            }
+            in_string = !in_string;
+        } else if b == b';' && !in_string {
+            if let Some(seg) = section.get(start..i) {
+                let trimmed = seg.trim();
+                if !trimmed.is_empty() {
+                    out.push(trimmed.to_owned());
                 }
-            } else {
-                in_string = true;
             }
-        } else if ch == ';' && !in_string {
-            let trimmed = current.trim();
-            if !trimmed.is_empty() {
-                out.push(trimmed.to_owned());
-            }
-            current.clear();
-        } else {
-            current.push(ch);
+            start = i + 1;
         }
+        i += 1;
     }
     if in_string {
         return Err(StepError::MalformedStep { reason: "unterminated string literal".to_owned() });
     }
-    if !current.trim().is_empty() {
+    if let Some(tail) = section.get(start..)
+        && !tail.trim().is_empty()
+    {
         return Err(StepError::MalformedStep { reason: "missing trailing semicolon".to_owned() });
     }
     Ok(out)
 }
 
 pub(crate) fn split_top_level_csv(s: &str) -> Result<Vec<String>, StepError> {
+    let bytes = s.as_bytes();
     let mut parts = Vec::new();
-    let mut cur = String::new();
+    let mut start = 0_usize;
     let mut depth = 0_usize;
     let mut in_string = false;
-    let mut chars = s.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch == '\'' {
-            cur.push(ch);
-            if in_string {
-                if chars.peek().copied() == Some('\'') {
-                    if let Some(esc) = chars.next() {
-                        cur.push(esc);
-                    }
-                } else {
-                    in_string = false;
-                }
-            } else {
-                in_string = true;
+    let mut i = 0_usize;
+    while let Some(&b) = bytes.get(i) {
+        if b == b'\'' {
+            if in_string && bytes.get(i + 1) == Some(&b'\'') {
+                i += 2;
+                continue;
             }
+            in_string = !in_string;
         } else if !in_string {
-            match ch {
-                '(' => {
+            match b {
+                b'(' => {
                     depth = depth
                         .checked_add(1)
                         .ok_or(StepError::IntegerOverflow { context: "step.paren_depth" })?;
-                    cur.push(ch);
                 }
-                ')' => {
+                b')' => {
                     depth = depth
                         .checked_sub(1)
-                        .ok_or(StepError::MalformedStep { reason: "unmatched ')'".to_owned() })?;
-                    cur.push(ch);
+                        .ok_or_else(|| StepError::MalformedStep { reason: "unmatched ')'".to_owned() })?;
                 }
-                ',' if depth == 0 => {
-                    parts.push(cur.trim().to_owned());
-                    cur.clear();
+                b',' if depth == 0 => {
+                    if let Some(seg) = s.get(start..i) {
+                        parts.push(seg.trim().to_owned());
+                    }
+                    start = i + 1;
                 }
-                _ => cur.push(ch),
+                _ => {}
             }
-        } else {
-            cur.push(ch);
         }
+        i += 1;
     }
     if in_string {
         return Err(StepError::MalformedStep { reason: "unterminated string in args".to_owned() });
@@ -91,9 +81,11 @@ pub(crate) fn split_top_level_csv(s: &str) -> Result<Vec<String>, StepError> {
     if depth != 0 {
         return Err(StepError::MalformedStep { reason: "unclosed '(' in args".to_owned() });
     }
-    let trimmed = cur.trim();
-    if !trimmed.is_empty() {
-        parts.push(trimmed.to_owned());
+    if let Some(tail) = s.get(start..) {
+        let trimmed = tail.trim();
+        if !trimmed.is_empty() {
+            parts.push(trimmed.to_owned());
+        }
     }
     Ok(parts)
 }
