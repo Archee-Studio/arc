@@ -10,14 +10,13 @@ use crate::mcad::step::curves::stitch_open_fragments;
 use crate::mcad::step::parse::{parse_entity_ref, parse_step, split_top_level_csv, strip_parens, unquote_step_str};
 pub use crate::mcad::step::read_env::StepSurfaceCounts;
 use crate::mcad::step::read_env::{
-    parse_bool, parse_ref_list, parse_usize_list, strip_comments, Env, Pool,
+    parse_bool, parse_ref_list, parse_usize_list, strip_comments, Env, FastMap, Pool,
 };
 use crate::mcad::step::read_env_geom::StepSurface;
 use crate::mcad::step::surfaces_tess::{triangulate_freeform_face, triangulate_freeform_face_with_uvs};
-use crate::mcad::step::tess::triangulate_face;
-use crate::mcad::step::tess_refine::{
-    harmonize_winding, sphere_tris, split_t_junctions, torus_tris, weld_open_vertices,
-};
+use crate::mcad::step::tess::triangulate_face_with_hints;
+use crate::mcad::step::repair::{harmonize_winding, split_t_junctions, weld_open_vertices};
+use crate::mcad::step::tess_refine::{sphere_tris, torus_tris};
 use crate::mcad::step::units::UnitTable;
 
 #[derive(Debug, Clone)]
@@ -42,20 +41,26 @@ pub struct StepReadResult {
 }
 
 fn push_tris(mesh: &mut TriMesh, pool: &Pool, tris: &[[usize; 3]], tag: TopoId) -> Result<(), StepError> {
-    let mut remap: BTreeMap<usize, u32> = BTreeMap::new();
+    let mut remap: Vec<u32> = vec![u32::MAX; pool.points.len().saturating_add(1)];
     for &[a, b, c] in tris {
         if a == b || b == c || c == a {
             continue;
         }
         let mut idx = [0_u32; 3];
         for (slot, id1) in idx.iter_mut().zip([a, b, c]) {
-            let vi = match remap.get(&id1).copied() {
-                Some(v) => v,
-                None => {
+            let vi = match remap.get(id1).copied() {
+                Some(v) if v != u32::MAX => v,
+                Some(_) => {
                     let p = pool.get(id1);
                     let v = mesh.push_vertex(Vec3::new(p.x, p.y, p.z))?;
-                    let _ = remap.insert(id1, v);
+                    if let Some(cell) = remap.get_mut(id1) {
+                        *cell = v;
+                    }
                     v
+                }
+                None => {
+                    let p = pool.get(id1);
+                    mesh.push_vertex(Vec3::new(p.x, p.y, p.z))?
                 }
             };
             *slot = vi;
@@ -111,7 +116,7 @@ fn fan_fallback(ring: &[usize], surface: &StepSurface, outward: bool, pool: &Poo
     tris
 }
 
-fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> (Vec<Vec<usize>>, bool) {
+fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> (Vec<Vec<usize>>, bool, Vec<V3>) {
     let mut ec_counts: BTreeMap<u64, usize> = BTreeMap::new();
     let mut parsed = Vec::with_capacity(items.len());
     for &oe_id in items {
@@ -126,10 +131,12 @@ fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> (Vec<Vec
     let seam_only = !parsed.is_empty()
         && parsed.iter().all(|(ec_id, _)| ec_counts.get(ec_id).copied().unwrap_or(0) >= 2);
     if seam_only {
-        return (Vec::new(), true);
+        return (Vec::new(), true, Vec::new());
     }
     let mut frags = Vec::new();
     let mut cur = Vec::new();
+    let mut seam_hints = Vec::new();
+    let mut seen_seam: BTreeMap<u64, bool> = BTreeMap::new();
     let flush = |cur: &mut Vec<usize>, frags: &mut Vec<Vec<usize>>| {
         if cur.len() >= 2 {
             frags.push(std::mem::take(cur));
@@ -140,6 +147,23 @@ fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> (Vec<Vec
     for (ec_id, along) in parsed {
         if has_seam && ec_counts.get(&ec_id).copied().unwrap_or(0) >= 2 {
             flush(&mut cur, &mut frags);
+            if !seen_seam.contains_key(&ec_id)
+                && let Some(pts) = env.sample_edge(ec_id, along)
+            {
+                let _ = seen_seam.insert(ec_id, true);
+                if pts.len() >= 3 {
+                    let mid = pts.len() / 2;
+                    if let Some(&p) = pts.get(mid) {
+                        seam_hints.push(p);
+                    }
+                    if let Some(&p) = pts.get(pts.len() / 4) {
+                        seam_hints.push(p);
+                    }
+                    if let Some(&p) = pts.get(pts.len() * 3 / 4) {
+                        seam_hints.push(p);
+                    }
+                }
+            }
             continue;
         }
         if let Some(pts) = env.sample_edge(ec_id, along) {
@@ -152,7 +176,7 @@ fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> (Vec<Vec
         }
     }
     flush(&mut cur, &mut frags);
-    (stitch_open_fragments(frags), false)
+    (stitch_open_fragments(frags), false, seam_hints)
 }
 
 type UvLoop = (Vec<usize>, Vec<(f64, f64)>);
@@ -362,11 +386,13 @@ fn read_shell(
             tris.extend(ft);
             continue;
         }
+        let mut seam_hints: Vec<V3> = Vec::new();
         for items in edge_bounds {
-            let (loop_rings, seam_only) = read_edge_loop(env, &items, pool);
+            let (loop_rings, seam_only, hints) = read_edge_loop(env, &items, pool);
             if seam_only {
                 is_vloop = true;
             }
+            seam_hints.extend(hints);
             rings.extend(loop_rings);
         }
         if is_vloop && rings.is_empty() {
@@ -385,7 +411,7 @@ fn read_shell(
             continue;
         }
         let face_tris = match &surface {
-            StepSurface::Analytic(s) => triangulate_face(*s, outward, &rings, &mut pool.points),
+            StepSurface::Analytic(s) => triangulate_face_with_hints(*s, outward, &rings, &seam_hints, &mut pool.points),
             StepSurface::Freeform(ff) => triangulate_freeform_face(ff, outward, &rings, &mut pool.points),
         };
         if let Some(ft) = face_tris {
@@ -458,7 +484,7 @@ fn read_tessellated_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Resul
 }
 
 fn remove_opposite_twins(tris: &mut Vec<[usize; 3]>) {
-    let mut map: std::collections::HashMap<[usize; 3], Vec<usize>> = std::collections::HashMap::new();
+    let mut map: FastMap<[usize; 3], Vec<usize>> = FastMap::default();
     let mut drop = vec![false; tris.len()];
     for (ti, &[a, b, c]) in tris.iter().enumerate() {
         let (k0, k1, k2) = if a < b && a < c {
@@ -486,16 +512,19 @@ fn remove_opposite_twins(tris: &mut Vec<[usize; 3]>) {
     });
 }
 
-fn orient_closed_tris(tris: &mut [[usize; 3]], pool: &Pool, positive: bool) {
-    let mut e2t: std::collections::HashMap<(usize, usize), usize> = std::collections::HashMap::new();
-    for &[a, b, c] in tris.iter() {
+fn is_closed_two_manifold(tris: &[[usize; 3]]) -> bool {
+    let mut e2c: FastMap<(usize, usize), u8> = FastMap::default();
+    e2c.reserve(tris.len().saturating_mul(2));
+    for &[a, b, c] in tris {
         for (u, v) in [(a, b), (b, c), (c, a)] {
-            *e2t.entry((u.min(v), u.max(v))).or_insert(0) += 1;
+            let entry = e2c.entry((u.min(v), u.max(v))).or_insert(0);
+            *entry = entry.saturating_add(1);
         }
     }
-    if e2t.values().any(|&c| c != 2) {
-        return;
-    }
+    e2c.values().all(|&c| c == 2)
+}
+
+fn orient_closed_tris(tris: &mut [[usize; 3]], pool: &Pool, positive: bool) {
     let vol: f64 = tris
         .iter()
         .map(|&[a, b, c]| pool.get(a).dot(pool.get(b).cross(pool.get(c))))
@@ -507,6 +536,29 @@ fn orient_closed_tris(tris: &mut [[usize; 3]], pool: &Pool, positive: bool) {
     }
 }
 
+fn repair_shell_tris(tris: &mut Vec<[usize; 3]>, points: &[V3]) -> bool {
+    remove_opposite_twins(tris);
+    if is_closed_two_manifold(tris) {
+        harmonize_winding(tris);
+        return true;
+    }
+    let welded = weld_open_vertices(tris, points);
+    if welded {
+        remove_opposite_twins(tris);
+    }
+    if !is_closed_two_manifold(tris) {
+        let split = split_t_junctions(tris, points);
+        if split {
+            let welded2 = weld_open_vertices(tris, points);
+            if welded2 {
+                remove_opposite_twins(tris);
+            }
+        }
+    }
+    harmonize_winding(tris);
+    is_closed_two_manifold(tris)
+}
+
 fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Option<StepReadPart>, StepError> {
     let Some(ent) = env.entity(solid_id) else { return Ok(None) };
     let fields = split_top_level_csv(&ent.args)?;
@@ -514,14 +566,9 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
     let mut pool = Pool::new();
     let mut counts = StepSurfaceCounts::default();
     let mut tris = read_shell(env, outer_shell_id, false, &mut pool, &mut counts).unwrap_or_default();
-    remove_opposite_twins(&mut tris);
-    weld_open_vertices(&mut tris, &pool.points);
-    remove_opposite_twins(&mut tris);
-    split_t_junctions(&mut tris, &pool.points);
-    weld_open_vertices(&mut tris, &pool.points);
-    remove_opposite_twins(&mut tris);
-    harmonize_winding(&mut tris);
-    orient_closed_tris(&mut tris, &pool, true);
+    if repair_shell_tris(&mut tris, &pool.points) {
+        orient_closed_tris(&mut tris, &pool, true);
+    }
     if ent.name == "BREP_WITH_VOIDS"
         && let Some(voids_raw) = fields.get(2)
     {
@@ -532,11 +579,9 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
             {
                 let orient = of.get(3).and_then(|s| parse_bool(s)).unwrap_or(true);
                 let mut vtris = read_shell(env, vshell, !orient, &mut pool, &mut counts).unwrap_or_default();
-                weld_open_vertices(&mut vtris, &pool.points);
-                remove_opposite_twins(&mut vtris);
-                split_t_junctions(&mut vtris, &pool.points);
-                harmonize_winding(&mut vtris);
-                orient_closed_tris(&mut vtris, &pool, false);
+                if repair_shell_tris(&mut vtris, &pool.points) {
+                    orient_closed_tris(&mut vtris, &pool, false);
+                }
                 tris.extend(vtris);
             }
         }
@@ -556,11 +601,42 @@ fn read_brep_solid(env: &mut Env<'_>, solid_id: u64, name: &str) -> Result<Optio
     }))
 }
 
+fn read_shell_model(env: &mut Env<'_>, model_id: u64, name: &str) -> Result<Option<StepReadPart>, StepError> {
+    let Some(ent) = env.entity(model_id) else { return Ok(None) };
+    let fields = split_top_level_csv(&ent.args)?;
+    let Some(shell_ids) = fields.get(1).map(|s| parse_ref_list(s)).transpose()? else { return Ok(None) };
+    let mut pool = Pool::new();
+    let mut counts = StepSurfaceCounts::default();
+    let mut tris = Vec::new();
+    for sid in shell_ids {
+        if let Some(st) = read_shell(env, sid, false, &mut pool, &mut counts) {
+            tris.extend(st);
+        }
+    }
+    if tris.is_empty() {
+        return Ok(None);
+    }
+    if repair_shell_tris(&mut tris, &pool.points) {
+        orient_closed_tris(&mut tris, &pool, true);
+    }
+    let mut mesh = TriMesh::default();
+    push_tris(&mut mesh, &pool, &tris, TopoId::derive("arc.step.read.0.1.0", "shell", name)?)?;
+    Ok(Some(StepReadPart {
+        name: name.to_owned(),
+        volume: signed_volume(&mesh),
+        bounds: mesh_bounds(&mesh),
+        mesh,
+        surfaces: counts,
+        is_tessellated: false,
+    }))
+}
+
 pub fn read_step(input: &str) -> Result<StepReadResult, StepError> {
     let doc = parse_step(&strip_comments(input))?;
     let units = UnitTable::build(&doc);
     let mut env = Env::new(&doc);
     let mut solid_parts: BTreeMap<u64, StepReadPart> = BTreeMap::new();
+    let mut shell_model_ids: Vec<(u64, String)> = Vec::new();
     for ent in doc.entities.values() {
         let name = split_top_level_csv(&ent.args)
             .ok()
@@ -572,10 +648,22 @@ pub fn read_step(input: &str) -> Result<StepReadResult, StepError> {
                 read_brep_solid(&mut env, ent.id, &name)?
             }
             "TESSELLATED_SOLID" => read_tessellated_solid(&mut env, ent.id, &name)?,
+            "SHELL_BASED_SURFACE_MODEL" => {
+                shell_model_ids.push((ent.id, name));
+                None
+            }
             _ => None,
         };
         if let Some(p) = part {
             let _ = solid_parts.insert(ent.id, p);
+        }
+    }
+    if solid_parts.is_empty() {
+        for (sid, name) in shell_model_ids {
+            env.set_units(units.for_solid(sid));
+            if let Some(p) = read_shell_model(&mut env, sid, &name)? {
+                let _ = solid_parts.insert(sid, p);
+            }
         }
     }
     let parts = expand_assembly(&mut env, &solid_parts, &units)?;

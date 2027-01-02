@@ -1,4 +1,37 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasherDefault, Hasher};
+
+#[derive(Default)]
+pub(crate) struct FastHasher(u64);
+
+impl Hasher for FastHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = self.0;
+        for &b in bytes {
+            h = (h ^ u64::from(b)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+        self.0 = h;
+    }
+
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_usize(&mut self, i: usize) {
+        let v = u64::try_from(i).unwrap_or(0);
+        self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_i64(&mut self, i: i64) {
+        self.0 = (self.0.rotate_left(5) ^ u64::from_ne_bytes(i.to_ne_bytes())).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
 
 use arc_kernel::solid::V3;
 
@@ -134,17 +167,36 @@ pub(crate) fn parse_usize_list(raw: &str) -> Result<Vec<usize>, StepError> {
     Ok(out)
 }
 
+fn quant_coord(v: f64) -> i64 {
+    let s = (v * PT_MERGE_QUANT).round();
+    if !s.is_finite() {
+        return 0;
+    }
+    let clamped = s.clamp(-9.0e15, 9.0e15);
+    let abs = clamped.abs();
+    let mut hi = (abs / 65536.0).floor();
+    let rem = abs - hi * 65536.0;
+    let mut val = 0_i64;
+    if hi > 0.0 {
+        hi = hi.min(1.4e11);
+        let h_bits = hi.to_bits();
+        let exp = ((h_bits >> 52) & 0x7ff).saturating_sub(1023);
+        let mant = (h_bits & ((1_u64 << 52) - 1)) | (1_u64 << 52);
+        let int_hi = if exp >= 52 { mant.checked_shl(u32::try_from(exp - 52).unwrap_or(0)).unwrap_or(0) } else { mant >> u32::try_from(52 - exp).unwrap_or(0) };
+        val = i64::try_from(int_hi).unwrap_or(0).saturating_mul(65536);
+    }
+    if rem >= 1.0 {
+        let r_bits = rem.to_bits();
+        let exp = ((r_bits >> 52) & 0x7ff).saturating_sub(1023);
+        let mant = (r_bits & ((1_u64 << 52) - 1)) | (1_u64 << 52);
+        let int_lo = if exp >= 52 { mant.checked_shl(u32::try_from(exp - 52).unwrap_or(0)).unwrap_or(0) } else { mant >> u32::try_from(52 - exp).unwrap_or(0) };
+        val = val.saturating_add(i64::try_from(int_lo).unwrap_or(0));
+    }
+    if clamped < 0.0 { -val } else { val }
+}
+
 fn pt_quant(p: V3) -> (i64, i64, i64) {
-    let q = |v: f64| {
-        let s = (v * PT_MERGE_QUANT).round();
-        if !s.is_finite() {
-            return 0_i64;
-        }
-        format!("{:.0}", s.clamp(-9.0e15, 9.0e15))
-            .parse::<i64>()
-            .unwrap_or(0)
-    };
-    (q(p.x), q(p.y), q(p.z))
+    (quant_coord(p.x), quant_coord(p.y), quant_coord(p.z))
 }
 
 fn ortho_frame(origin: V3, axis: V3, ref_dir: Option<V3>) -> Frame3 {
@@ -162,14 +214,14 @@ fn ortho_frame(origin: V3, axis: V3, ref_dir: Option<V3>) -> Frame3 {
 
 pub(crate) struct Pool {
     pub(crate) points: Vec<V3>,
-    map: BTreeMap<(i64, i64, i64), usize>,
+    map: FastMap<(i64, i64, i64), usize>,
 }
 
 impl Pool {
     pub(crate) fn new() -> Self {
         Self {
             points: Vec::new(),
-            map: BTreeMap::new(),
+            map: FastMap::default(),
         }
     }
 
@@ -195,9 +247,11 @@ impl Pool {
 pub(crate) struct Env<'a> {
     pub(crate) doc: &'a StepDocument,
     units: StepUnits,
-    points: BTreeMap<u64, V3>,
-    dirs: BTreeMap<u64, V3>,
-    frames: BTreeMap<u64, Frame3>,
+    points: FastMap<u64, V3>,
+    points_2d: FastMap<u64, (f64, f64)>,
+    dirs: FastMap<u64, V3>,
+    dirs_2d: FastMap<u64, (f64, f64)>,
+    frames: FastMap<u64, Frame3>,
     coords: BTreeMap<u64, Vec<V3>>,
 }
 
@@ -206,9 +260,11 @@ impl<'a> Env<'a> {
         Self {
             doc,
             units: StepUnits::default(),
-            points: BTreeMap::new(),
-            dirs: BTreeMap::new(),
-            frames: BTreeMap::new(),
+            points: FastMap::default(),
+            points_2d: FastMap::default(),
+            dirs: FastMap::default(),
+            dirs_2d: FastMap::default(),
+            frames: FastMap::default(),
             coords: BTreeMap::new(),
         }
     }
@@ -230,6 +286,9 @@ impl<'a> Env<'a> {
     }
 
     pub(crate) fn point_2d(&mut self, id: u64) -> Option<(f64, f64)> {
+        if let Some(&p) = self.points_2d.get(&id) {
+            return Some(p);
+        }
         let ent = self.entity(id)?;
         if ent.name != "CARTESIAN_POINT" {
             return None;
@@ -242,10 +301,14 @@ impl<'a> Env<'a> {
         }
         let u = parse_finite_f64(parts.first()?, "step.read.pt2.u").ok()?;
         let v = parse_finite_f64(parts.get(1)?, "step.read.pt2.v").ok()?;
+        let _ = self.points_2d.insert(id, (u, v));
         Some((u, v))
     }
 
     pub(crate) fn dir_2d(&mut self, id: u64) -> Option<(f64, f64)> {
+        if let Some(&d) = self.dirs_2d.get(&id) {
+            return Some(d);
+        }
         let ent = self.entity(id)?;
         if ent.name != "DIRECTION" {
             return None;
@@ -259,7 +322,13 @@ impl<'a> Env<'a> {
         let u = parse_finite_f64(parts.first()?, "step.read.dir2.u").ok()?;
         let v = parse_finite_f64(parts.get(1)?, "step.read.dir2.v").ok()?;
         let len = u.hypot(v);
-        if len > 1e-12 { Some((u / len, v / len)) } else { None }
+        if len > 1e-12 {
+            let d = (u / len, v / len);
+            let _ = self.dirs_2d.insert(id, d);
+            Some(d)
+        } else {
+            None
+        }
     }
 
     pub(crate) fn point_raw(&mut self, id: u64) -> Option<V3> {

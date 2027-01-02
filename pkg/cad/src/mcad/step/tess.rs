@@ -6,7 +6,10 @@ use arc_kernel::solid::V3;
 
 use crate::mcad::step::instance::pt_key;
 use crate::mcad::step::surfaces_tess::{open_ordered_ring, zip_closed_band_ordered};
-use crate::mcad::step::tess_refine::{refine_band_tris, refine_sphere_tris, zip_open_band};
+use crate::mcad::step::tess_refine::{
+    refine_band_tris, refine_sphere_tris, restore_collinear, zip_open_band, BandWrap,
+};
+use crate::mcad::step::tess_torus::{torus_u_band_tris, torus_v_band_tris};
 
 const FACET_MIN_PLANES: usize = 2000;
 const FACET_PLANE_PCT: usize = 85;
@@ -194,7 +197,7 @@ fn project_surface(ring: &[usize], points: &[V3], surface: Surface) -> (Vec<(f64
 type SphereTangentProj = (Vec<Vec<(f64, f64)>>, (V3, V3, V3));
 
 fn project_sphere_tangent(
-    rings: &[Vec<usize>], points: &[V3], at: V3, outward: bool,
+    rings: &[Vec<usize>], points: &[V3], at: V3, outward: bool, seam_hints: &[V3],
 ) -> Option<SphereTangentProj> {
     let (mut sum, mut count) = (V3::default(), 0_usize);
     for r in rings {
@@ -214,7 +217,13 @@ fn project_sphere_tangent(
             }
         }
         if n.size() < EPS { return None; }
-        n.unit() * (if outward { 1.0 } else { -1.0 })
+        let unit_n = n.unit();
+        let hint_dot: f64 = seam_hints.iter().map(|&hp| (hp - at).dot(unit_n)).sum();
+        if hint_dot.abs() > 1e-6 {
+            if hint_dot >= 0.0 { unit_n } else { unit_n * -1.0 }
+        } else {
+            unit_n * (if outward { 1.0 } else { -1.0 })
+        }
     } else {
         return None;
     };
@@ -238,19 +247,25 @@ fn project_sphere_tangent(
 pub(crate) fn triangulate_face(
     surface: Surface, outward: bool, rings: &[Vec<usize>], points: &mut Vec<V3>,
 ) -> Option<Vec<[usize; 3]>> {
+    triangulate_face_with_hints(surface, outward, rings, &[], points)
+}
+
+pub(crate) fn triangulate_face_with_hints(
+    surface: Surface, outward: bool, rings: &[Vec<usize>], seam_hints: &[V3], points: &mut Vec<V3>,
+) -> Option<Vec<[usize; 3]>> {
     if let Surface::Plane { at, normal } = surface {
         let n = normal.unit(); let u = n.normal(); let v = n.cross(u).unit();
         let proj: Vec<_> = rings.iter().map(|r| project_plane(r, points, at, u, v)).collect();
-        return triangulate_with_holes(rings, &proj).map(|t| orient_face(t, surface, outward, points));
+        return triangulate_with_holes(rings, &proj, (1.0, 1.0), false).map(|t| orient_face(t, surface, outward, points));
     }
     if let Surface::Sphere { at, radius } = surface {
-        if let Some((proj, basis)) = project_sphere_tangent(rings, points, at, outward) {
-            return triangulate_with_holes(rings, &proj)
+        if let Some((proj, basis)) = project_sphere_tangent(rings, points, at, outward, seam_hints) {
+            return triangulate_with_holes(rings, &proj, (1.0, 1.0), false)
                 .map(|t| refine_sphere_tris(t, at, radius, points, Some(basis)))
                 .map(|t| orient_face(t, surface, outward, points));
         }
         let proj: Vec<_> = rings.iter().map(|r| project_surface(r, points, surface).0).collect();
-        return triangulate_with_holes(rings, &proj)
+        return triangulate_with_holes(rings, &proj, (1.0, 1.0), true)
             .map(|t| refine_sphere_tris(t, at, radius, points, None))
             .map(|t| orient_face(t, surface, outward, points));
     }
@@ -291,7 +306,7 @@ pub(crate) fn triangulate_face(
             }
             rt
         };
-        let refined = refine_band_tris(raw_tris, &mut ids, &mut uvs, surface, points);
+        let refined = refine_band_tris(raw_tris, &mut ids, &mut uvs, surface, points, BandWrap::None);
         let mut out = Vec::with_capacity(refined.len());
         for [i0, i1, i2] in refined {
             if let (Some(&a), Some(&b), Some(&c)) = (ids.get(i0), ids.get(i1), ids.get(i2))
@@ -318,6 +333,11 @@ pub(crate) fn triangulate_face(
         && let (Some(r0), Some(r1), Some((p0, _)), Some((p1, _))) = (rings.get(*w0), rings.get(*w1), projected.get(*w0), projected.get(*w1))
     {
         if rings.len() == 2 {
+            if matches!(surface, Surface::Torus { .. })
+                && let Some(out) = torus_u_band_tris(r0, p0, r1, p1, surface, seam_hints, points)
+            {
+                return Some(orient_face(out, surface, outward, points));
+            }
             return zip_closed_band(r0, p0, r1, p1).map(|t| orient_face(t, surface, outward, points));
         }
         return triangulate_band_with_holes(rings, &projected, *w0, *w1, surface, points).map(|t| orient_face(t, surface, outward, points));
@@ -331,22 +351,19 @@ pub(crate) fn triangulate_face(
             for &(_, v) in p.iter().skip(1) { let w = unwrap_angle(v, pr); s += w - pr; pr = w; }
             s + unwrap_angle(f.1, pr) - pr
         };
-        if dv_of(p0).abs() > PI && dv_of(p1).abs() > PI {
-            let s0: Vec<(f64, f64)> = p0.iter().map(|&(u, v)| (v, u)).collect();
-            let s1: Vec<(f64, f64)> = p1.iter().map(|&(u, v)| (v, u)).collect();
-            if let Some((tris, mut ids, suvs)) = zip_closed_band_ordered(r0, &s0, r1, &s1, TAU) {
-                let mut uvs: Vec<(f64, f64)> = suvs.into_iter().map(|(v, u)| (u, v)).collect();
-                let refined = refine_band_tris(tris, &mut ids, &mut uvs, surface, points);
-                let out: Vec<_> = refined.into_iter().filter_map(|[i0, i1, i2]| {
-                    let (a, b, c) = (*ids.get(i0)?, *ids.get(i1)?, *ids.get(i2)?);
-                    (a != b && b != c && c != a).then_some([a, b, c])
-                }).collect();
-                if !out.is_empty() { return Some(orient_face(out, surface, outward, points)); }
-            }
+        if dv_of(p0).abs() > PI && dv_of(p1).abs() > PI
+            && let Some(out) = torus_v_band_tris(r0, p0, r1, p1, surface, seam_hints, points)
+        {
+            return Some(orient_face(out, surface, outward, points));
         }
     }
+    let (su, sv) = match surface {
+        Surface::Cylinder { radius, .. } | Surface::Cone { radius, .. } => (radius.max(1.0), 1.0),
+        Surface::Torus { major, minor, .. } => (major.max(1.0), minor.max(1.0)),
+        _ => (1.0, 1.0),
+    };
     let proj: Vec<_> = projected.into_iter().map(|(p, _)| p).collect();
-    triangulate_with_holes(rings, &proj)
+    triangulate_with_holes(rings, &proj, (su, sv), true)
         .map(|tris| orient_face(tris, surface, outward, points))
 }
 
@@ -408,6 +425,7 @@ fn triangulate_band_with_holes(
     for &(u, v, id) in hi.iter().rev() { ids.push(id); uvs.push((u + cut, v)); }
     let mut coords: Vec<[f64; 2]> = uvs.iter().map(|&(u, v)| [u - cut, v]).collect();
     let mut hole_indices = Vec::with_capacity(holes.len());
+    let mut hole_spans: Vec<(usize, usize)> = Vec::with_capacity(holes.len());
     for (_, _, idx) in holes {
         let r = rings.get(idx)?;
         if r.len() < 3 { continue; }
@@ -416,12 +434,18 @@ fn triangulate_band_with_holes(
         let du = shift(mean_u) - mean_u;
         let (mut h_ids, mut h_pts): (Vec<_>, Vec<_>) = (r.clone(), pts.iter().map(|&(u, v)| (u + du, v)).collect());
         if signed_area_2d(&h_pts) > 0.0 { h_ids.reverse(); h_pts.reverse(); }
-        hole_indices.push(coords.len()); ids.extend(h_ids);
+        let start = coords.len();
+        hole_indices.push(start);
+        hole_spans.push((start, h_ids.len()));
+        ids.extend(h_ids);
         uvs.extend(h_pts.iter().map(|&(u, v)| (u + cut, v)));
         coords.extend(h_pts.into_iter().map(|(u, v)| [u, v]));
     }
-    let raw_tris = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
-    let refined = refine_band_tris(subdivide_span(subdivide_span(raw_tris, 0, n_lo), n_lo, n_lo + n_hi), &mut ids, &mut uvs, surface, points);
+    let mut raw_tris = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
+    if !hole_spans.is_empty() {
+        restore_collinear(&mut raw_tris, ids.len(), &hole_spans);
+    }
+    let refined = refine_band_tris(subdivide_span(subdivide_span(raw_tris, 0, n_lo), n_lo, n_lo + n_hi), &mut ids, &mut uvs, surface, points, BandWrap::None);
     let out: Vec<_> = refined.into_iter().filter_map(|[i0, i1, i2]| {
         let (a, b, c) = (*ids.get(i0)?, *ids.get(i1)?, *ids.get(i2)?);
         (a != b && b != c && c != a).then_some([a, b, c])
@@ -444,20 +468,39 @@ fn zip_closed_band(r0: &[usize], p0: &[(f64, f64)], r1: &[usize], p1: &[(f64, f6
     (!out.is_empty()).then_some(out)
 }
 
-fn triangulate_with_holes(rings: &[Vec<usize>], proj: &[Vec<(f64, f64)>]) -> Option<Vec<[usize; 3]>> {
+fn triangulate_with_holes(
+    rings: &[Vec<usize>],
+    proj: &[Vec<(f64, f64)>],
+    scale: (f64, f64),
+    periodic_u: bool,
+) -> Option<Vec<[usize; 3]>> {
     let best = proj.iter().enumerate().max_by(|a, b| signed_area_2d(a.1).abs().total_cmp(&signed_area_2d(b.1).abs()))?.0;
+    let best_p = proj.get(best)?;
+    let (su, sv) = scale;
     let mut ids = rings.get(best)?.clone();
-    let mut coords: Vec<[f64; 2]> = proj.get(best)?.iter().map(|&(u, v)| [u, v]).collect();
-    if signed_area_2d(proj.get(best)?) < 0.0 { ids.reverse(); coords.reverse(); }
+    let mut coords: Vec<[f64; 2]> = best_p.iter().map(|&(u, v)| [u * su, v * sv]).collect();
+    if signed_area_2d(best_p) < 0.0 { ids.reverse(); coords.reverse(); }
+    let outer_mid_u = best_p.iter().map(|p| p.0).sum::<f64>() / f64::from(u32::try_from(best_p.len().max(1)).unwrap_or(1));
+    let mut ring_spans = vec![(0_usize, ids.len())];
     let mut hole_indices = Vec::with_capacity(rings.len().saturating_sub(1));
     for (idx, (r, p)) in rings.iter().zip(proj).enumerate() {
         if idx == best || r.len() < 3 { continue; }
-        hole_indices.push(coords.len());
-        let (mut h_ids, mut h_coords): (Vec<_>, Vec<_>) = (r.clone(), p.iter().map(|&(u, v)| [u, v]).collect());
+        let du = if periodic_u && !p.is_empty() {
+            let hm = p.iter().map(|q| q.0).sum::<f64>() / f64::from(u32::try_from(p.len()).unwrap_or(1));
+            ((outer_mid_u - hm) / TAU).round() * TAU
+        } else {
+            0.0
+        };
+        let start = coords.len();
+        hole_indices.push(start);
+        ring_spans.push((start, r.len()));
+        let (mut h_ids, mut h_coords): (Vec<_>, Vec<_>) = (r.clone(), p.iter().map(|&(u, v)| [(u + du) * su, v * sv]).collect());
         if signed_area_2d(p) > 0.0 { h_ids.reverse(); h_coords.reverse(); }
         ids.extend(h_ids); coords.extend(h_coords);
     }
-    let out: Vec<_> = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.iter().filter_map(|&[i0, i1, i2]| {
+    let mut raw_tris: Vec<[usize; 3]> = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
+    restore_collinear(&mut raw_tris, ids.len(), &ring_spans);
+    let out: Vec<_> = raw_tris.into_iter().filter_map(|[i0, i1, i2]| {
         let (a, b, c) = (*ids.get(i0)?, *ids.get(i1)?, *ids.get(i2)?);
         (a != b && b != c && c != a).then_some([a, b, c])
     }).collect();

@@ -10,6 +10,7 @@ use crate::mcad::step::curves::{
     sample_parabola, ParsedBspline,
 };
 use crate::mcad::step::parse::{parse_entity_ref, split_top_level_csv};
+use crate::mcad::step::promote::{count_analytic, offset_analytic};
 use crate::mcad::step::read_env::{parse_bool, parse_ref_list, Env, StepSurfaceCounts};
 use crate::mcad::step::surfaces::{parse_bspline_surface, BsplineSurface, FreeformSurface};
 
@@ -36,7 +37,7 @@ impl Env<'_> {
         Some((origin, axis))
     }
 
-    fn curve_3d(&self, id: u64) -> Option<u64> {
+    pub(crate) fn curve_3d(&self, id: u64) -> Option<u64> {
         let mut cur = id;
         for _ in 0..8 {
             let ent = self.entity(cur)?;
@@ -204,33 +205,48 @@ impl Env<'_> {
                 Some(StepSurface::Freeform(FreeformSurface::Bspline(bs)))
             }
             "SURFACE_OF_REVOLUTION" => {
-                counts.other = counts.other.saturating_add(1);
                 let f = split_top_level_csv(&args).ok()?;
-                let profile = self.sample_curve_open(parse_entity_ref(f.get(1)?)?, 0)?;
+                let cid = parse_entity_ref(f.get(1)?)?;
                 let (origin, axis) = self.axis1_placement(parse_entity_ref(f.get(2)?)?)?;
+                if let Some(promoted) = self.try_promote_revolution(cid, origin, axis) {
+                    count_analytic(promoted, counts);
+                    return Some(StepSurface::Analytic(promoted));
+                }
+                counts.other = counts.other.saturating_add(1);
+                let profile = self.sample_curve_open(cid, 0)?;
                 Some(StepSurface::Freeform(FreeformSurface::Revolution { profile, origin, axis }))
             }
             "SURFACE_OF_LINEAR_EXTRUSION" => {
-                counts.other = counts.other.saturating_add(1);
                 let f = split_top_level_csv(&args).ok()?;
-                let profile = self.sample_curve_open(parse_entity_ref(f.get(1)?)?, 0)?;
+                let cid = parse_entity_ref(f.get(1)?)?;
                 let vid = parse_entity_ref(f.get(2)?)?;
                 let vent = self.entity(vid)?;
                 let vf = split_top_level_csv(&vent.args).ok()?;
                 let dir = self.dir(parse_entity_ref(vf.get(1)?)?)?;
+                if let Some(promoted) = self.try_promote_extrusion(cid, dir) {
+                    count_analytic(promoted, counts);
+                    return Some(StepSurface::Analytic(promoted));
+                }
+                counts.other = counts.other.saturating_add(1);
+                let profile = self.sample_curve_open(cid, 0)?;
                 Some(StepSurface::Freeform(FreeformSurface::Extrusion { profile, dir }))
             }
             "OFFSET_SURFACE" => {
-                counts.other = counts.other.saturating_add(1);
                 let f = split_top_level_csv(&args).ok()?;
                 let base_id = parse_entity_ref(f.get(1)?)?;
                 let dist = parse_finite_f64(f.get(2)?, "step.surf.off").ok()? * ls;
                 let mut dummy = StepSurfaceCounts::default();
-                let base = match self.surface_depth(base_id, &mut dummy, depth + 1)? {
-                    StepSurface::Freeform(ff) => ff,
-                    StepSurface::Analytic(_) => return None,
-                };
-                Some(StepSurface::Freeform(FreeformSurface::Offset { base: Box::new(base), distance: dist }))
+                match self.surface_depth(base_id, &mut dummy, depth + 1)? {
+                    StepSurface::Freeform(ff) => {
+                        counts.other = counts.other.saturating_add(1);
+                        Some(StepSurface::Freeform(FreeformSurface::Offset { base: Box::new(ff), distance: dist }))
+                    }
+                    StepSurface::Analytic(s) => {
+                        let off = offset_analytic(s, dist)?;
+                        count_analytic(off, counts);
+                        Some(StepSurface::Analytic(off))
+                    }
+                }
             }
             _ => {
                 counts.other = counts.other.saturating_add(1);
@@ -550,7 +566,7 @@ impl Env<'_> {
             }
             _ => return None,
         };
-        let n_samp = (pts_3d.len().saturating_mul(4)).clamp(96, 512);
+        let n_samp = (pts_3d.len().saturating_mul(3)).clamp(64, 256);
         let n_u = u32::try_from(n_samp).ok()?;
         let mut samples: Vec<(f64, (f64, f64), V3)> = Vec::with_capacity(n_samp + 1);
         for k in 0..=n_samp {

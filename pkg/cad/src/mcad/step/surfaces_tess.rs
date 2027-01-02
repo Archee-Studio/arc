@@ -1,6 +1,6 @@
-use std::collections::HashMap;
 use arc_kernel::mesh::earcut_polygon;
 use arc_kernel::solid::V3;
+use crate::mcad::step::read_env::FastMap;
 use crate::mcad::step::surfaces::FreeformSurface;
 use crate::mcad::step::tess_refine::{restore_collinear, zip_open_band};
 
@@ -178,12 +178,16 @@ fn refine_freeform_tris(
     let n_orig = ids.len();
     let max_edge = (diag * 0.25).max(0.25);
     for _ in 0..4 {
-        if tris.len() > 8192 { break; }
-        let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
+        if tris.len() > 4096 { break; }
+        let mut counts: FastMap<(usize, usize), u8> = FastMap::default();
+        counts.reserve(tris.len().saturating_mul(2));
         for &[a, b, c] in &tris {
-            for (x, y) in [(a, b), (b, c), (c, a)] { *counts.entry((x.min(y), x.max(y))).or_insert(0) += 1; }
+            for (x, y) in [(a, b), (b, c), (c, a)] {
+                let e = counts.entry((x.min(y), x.max(y))).or_insert(0);
+                *e = e.saturating_add(1);
+            }
         }
-        let mut mids: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut mids: FastMap<(usize, usize), usize> = FastMap::default();
         for (&(x, y), &cnt) in &counts {
             if cnt != 2 { continue; }
             let (Some(&ux), Some(&uy)) = (uvs.get(x), uvs.get(y)) else { continue };

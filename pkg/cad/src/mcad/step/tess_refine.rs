@@ -1,11 +1,9 @@
-use std::collections::HashMap;
-
 use std::f64::consts::{PI, TAU};
 
 use arc_kernel::mesh::Surface;
 use arc_kernel::solid::V3;
 
-use crate::mcad::step::read_env::Pool;
+use crate::mcad::step::read_env::{FastMap, Pool};
 
 const EPS: f64 = 1e-9;
 const SPHERE_LAT: usize = 32;
@@ -136,12 +134,26 @@ fn eval_cyl_cone_uv(surface: Surface, u: f64, v: f64) -> Option<V3> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum BandWrap {
+    None,
+    U,
+    V,
+}
+
+fn wrap_pi(mut r: f64) -> f64 {
+    while r > PI { r -= TAU; }
+    while r < -PI { r += TAU; }
+    r
+}
+
 pub(crate) fn refine_band_tris(
     mut tris: Vec<[usize; 3]>,
     ids: &mut Vec<usize>,
     uvs: &mut Vec<(f64, f64)>,
     surface: Surface,
     points: &mut Vec<V3>,
+    wrap: BandWrap,
 ) -> Vec<[usize; 3]> {
     let max_du = 0.125_f64;
     let max_dv = match surface {
@@ -149,27 +161,32 @@ pub(crate) fn refine_band_tris(
         _ => f64::INFINITY,
     };
     for _ in 0..5 {
-        if tris.len() > 16_384 {
+        if tris.len() > 8_192 {
             break;
         }
-        let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut counts: FastMap<(usize, usize), u8> = FastMap::default();
+        counts.reserve(tris.len().saturating_mul(2));
         for &[a, b, c] in &tris {
             for (x, y) in [(a, b), (b, c), (c, a)] {
-                *counts.entry((x.min(y), x.max(y))).or_insert(0) += 1;
+                let entry = counts.entry((x.min(y), x.max(y))).or_insert(0);
+                *entry = entry.saturating_add(1);
             }
         }
-        let mut mids: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut mids: FastMap<(usize, usize), usize> = FastMap::default();
         for (&(x, y), &cnt) in &counts {
             if cnt != 2 {
                 continue;
             }
             let (Some(&ux), Some(&uy)) = (uvs.get(x), uvs.get(y)) else { continue; };
-            let du = uy.0 - ux.0;
-            let dv = if matches!(surface, Surface::Torus { .. }) {
-                let mut r = uy.1 - ux.1;
-                while r > PI { r -= TAU; }
-                while r < -PI { r += TAU; }
-                r
+            let du = if matches!(wrap, BandWrap::U) {
+                wrap_pi(uy.0 - ux.0)
+            } else {
+                uy.0 - ux.0
+            };
+            let dv = if matches!(wrap, BandWrap::V)
+                || (matches!(wrap, BandWrap::None) && matches!(surface, Surface::Torus { .. }))
+            {
+                wrap_pi(uy.1 - ux.1)
             } else {
                 uy.1 - ux.1
             };
@@ -218,16 +235,18 @@ pub(crate) fn refine_sphere_tris(
         at + n.unit() * radius
     };
     for _ in 0..5 {
-        if tris.len() > 24_000 {
+        if tris.len() > 12_288 {
             break;
         }
-        let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut counts: FastMap<(usize, usize), u8> = FastMap::default();
+        counts.reserve(tris.len().saturating_mul(2));
         for &[a, b, c] in &tris {
             for (x, y) in [(a, b), (b, c), (c, a)] {
-                *counts.entry((x.min(y), x.max(y))).or_insert(0) += 1;
+                let entry = counts.entry((x.min(y), x.max(y))).or_insert(0);
+                *entry = entry.saturating_add(1);
             }
         }
-        let mut mids: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut mids: FastMap<(usize, usize), usize> = FastMap::default();
         for (&(x, y), &cnt) in &counts {
             if cnt != 2 {
                 continue;
@@ -260,199 +279,6 @@ pub(crate) fn refine_sphere_tris(
         tris = next;
     }
     tris
-}
-
-pub(crate) fn weld_open_vertices(tris: &mut Vec<[usize; 3]>, points: &[V3]) {
-    if tris.is_empty() {
-        return;
-    }
-    let (mut bmin, mut bmax) = (V3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), V3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
-    let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
-    for &[a, b, c] in tris.iter() {
-        for v in [a, b, c] {
-            let p = pt_at(points, v);
-            bmin = V3::new(bmin.x.min(p.x), bmin.y.min(p.y), bmin.z.min(p.z));
-            bmax = V3::new(bmax.x.max(p.x), bmax.y.max(p.y), bmax.z.max(p.z));
-        }
-        for (x, y) in [(a, b), (b, c), (c, a)] {
-            *counts.entry((x.min(y), x.max(y))).or_insert(0) += 1;
-        }
-    }
-    let diag = (bmax - bmin).size();
-    let tol = (diag * 1e-5).clamp(1e-5, 5e-3);
-    let tol2 = tol * tol;
-    let mut open_set: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
-    for (&(x, y), &c) in &counts {
-        if c == 1 {
-            let _ = open_set.insert(x);
-            let _ = open_set.insert(y);
-        }
-    }
-    if open_set.len() < 2 {
-        return;
-    }
-    let verts: Vec<usize> = open_set.into_iter().collect();
-    let mut remap: HashMap<usize, usize> = HashMap::new();
-    for i in 0..verts.len() {
-        let Some(&vi) = verts.get(i) else { continue };
-        if remap.contains_key(&vi) {
-            continue;
-        }
-        let pi = pt_at(points, vi);
-        for &vj in verts.iter().skip(i + 1) {
-            if remap.contains_key(&vj) {
-                continue;
-            }
-            let d = pt_at(points, vj) - pi;
-            if d.dot(d) <= tol2 {
-                let _ = remap.insert(vj, vi);
-            }
-        }
-    }
-    if remap.is_empty() {
-        return;
-    }
-    tris.retain_mut(|t| {
-        for slot in t.iter_mut() {
-            if let Some(&to) = remap.get(slot) {
-                *slot = to;
-            }
-        }
-        t[0] != t[1] && t[1] != t[2] && t[2] != t[0]
-    });
-}
-
-pub(crate) fn split_t_junctions(tris: &mut Vec<[usize; 3]>, points: &[V3]) {
-    for dist_tol in [1e-3_f64, 5e-3_f64] {
-        let mut counts: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
-        for (ti, &[a, b, c]) in tris.iter().enumerate() {
-            for (x, y) in [(a, b), (b, c), (c, a)] {
-                counts.entry((x.min(y), x.max(y))).or_default().push(ti);
-            }
-        }
-        let mut b_edges: Vec<(usize, usize, usize)> = Vec::new();
-        let mut b_verts_set: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
-        for (&(x, y), list) in &counts {
-            if let [ti] = list.as_slice() {
-                b_edges.push((x, y, *ti));
-                let _ = b_verts_set.insert(x);
-                let _ = b_verts_set.insert(y);
-            }
-        }
-        if b_edges.is_empty() || b_verts_set.len() < 3 {
-            break;
-        }
-        let b_verts: Vec<usize> = b_verts_set.into_iter().collect();
-        let mut tri_splits: HashMap<(usize, usize, usize), Vec<(f64, usize)>> = HashMap::new();
-        for (x, y, ti) in b_edges {
-            let (px, py) = (pt_at(points, x), pt_at(points, y));
-            let d = py - px;
-            let len = d.size();
-            if len <= 1e-6 {
-                continue;
-            }
-            let dir = d * (1.0 / len);
-            let min_x = px.x.min(py.x) - dist_tol;
-            let max_x = px.x.max(py.x) + dist_tol;
-            let min_y = px.y.min(py.y) - dist_tol;
-            let max_y = px.y.max(py.y) + dist_tol;
-            let min_z = px.z.min(py.z) - dist_tol;
-            let max_z = px.z.max(py.z) + dist_tol;
-            let mut hits: Vec<(f64, usize)> = Vec::new();
-            for &v in &b_verts {
-                if v == x || v == y {
-                    continue;
-                }
-                let pv = pt_at(points, v);
-                if pv.x < min_x || pv.x > max_x || pv.y < min_y || pv.y > max_y || pv.z < min_z || pv.z > max_z {
-                    continue;
-                }
-                let t = (pv - px).dot(dir);
-                if t <= 1e-5 || t >= len - 1e-5 {
-                    continue;
-                }
-                let proj = px + dir * t;
-                if (pv - proj).size() <= dist_tol {
-                    hits.push((t, v));
-                }
-            }
-            if !hits.is_empty() {
-                hits.sort_by(|a, b| a.0.total_cmp(&b.0));
-                hits.dedup_by_key(|h| h.1);
-                let _ = tri_splits.insert((ti, x, y), hits);
-            }
-        }
-        if tri_splits.is_empty() {
-            break;
-        }
-        let mut by_tri: HashMap<usize, Vec<(usize, usize, Vec<usize>)>> = HashMap::new();
-        for ((ti, x, y), hits) in tri_splits {
-            by_tri
-                .entry(ti)
-                .or_default()
-                .push((x, y, hits.into_iter().map(|(_, v)| v).collect()));
-        }
-        let mut replaced = std::collections::BTreeSet::new();
-        let mut added = Vec::new();
-        for (&ti, splits) in &by_tri {
-            let Some(&[a, b, c]) = tris.get(ti) else { continue };
-            let _ = replaced.insert(ti);
-            let edge_verts = |u: usize, v: usize| -> Vec<usize> {
-                let mut res = Vec::new();
-                for (sx, sy, mid) in splits {
-                    if *sx == u && *sy == v {
-                        res.extend(mid.iter().copied());
-                        break;
-                    }
-                    if *sx == v && *sy == u {
-                        res.extend(mid.iter().rev().copied());
-                        break;
-                    }
-                }
-                res
-            };
-            let m0 = edge_verts(a, b);
-            let m1 = edge_verts(b, c);
-            let m2 = edge_verts(c, a);
-            let m0_empty = m0.is_empty();
-            let m1_empty = m1.is_empty();
-            let mut ring = Vec::with_capacity(3 + m0.len() + m1.len() + m2.len());
-            ring.push(a);
-            ring.extend(m0);
-            ring.push(b);
-            ring.extend(m1);
-            ring.push(c);
-            ring.extend(m2);
-            if ring.len() >= 3 {
-                let pivot = if m0_empty {
-                    c
-                } else if m1_empty {
-                    a
-                } else {
-                    b
-                };
-                let start_idx = ring.iter().position(|&v| v == pivot).unwrap_or(0);
-                let n = ring.len();
-                for k in 1..n.saturating_sub(1) {
-                    if let (Some(&u), Some(&v)) = (ring.get((start_idx + k) % n), ring.get((start_idx + k + 1) % n))
-                        && pivot != u
-                        && u != v
-                        && v != pivot
-                    {
-                        added.push([pivot, u, v]);
-                    }
-                }
-            }
-        }
-        let mut next = Vec::with_capacity(tris.len().saturating_sub(replaced.len()) + added.len());
-        for (ti, &tri) in tris.iter().enumerate() {
-            if !replaced.contains(&ti) {
-                next.push(tri);
-            }
-        }
-        next.extend(added);
-        *tris = next;
-    }
 }
 
 pub(crate) fn zip_open_band(ids: &[usize], uvs: &[(f64, f64)]) -> Option<Vec<[usize; 3]>> {
@@ -556,66 +382,5 @@ pub(crate) fn restore_collinear(tris: &mut Vec<[usize; 3]>, n_verts: usize, span
             }
         }
         *tris = out;
-    }
-}
-
-pub(crate) fn harmonize_winding(tris: &mut [[usize; 3]]) {
-    if tris.is_empty() {
-        return;
-    }
-    let mut edge_to_tris: HashMap<(usize, usize), Vec<(usize, bool)>> = HashMap::new();
-    for (ti, &[a, b, c]) in tris.iter().enumerate() {
-        for (u, v) in [(a, b), (b, c), (c, a)] {
-            let key = (u.min(v), u.max(v));
-            edge_to_tris.entry(key).or_default().push((ti, u < v));
-        }
-    }
-    let mut visited = vec![false; tris.len()];
-    let mut queue = std::collections::VecDeque::new();
-    for start in 0..tris.len() {
-        if visited.get(start).copied().unwrap_or(true) {
-            continue;
-        }
-        if let Some(slot) = visited.get_mut(start) {
-            *slot = true;
-        }
-        queue.push_back((start, false));
-        let mut comp = vec![(start, false)];
-        let mut comp_open = false;
-        while let Some((ti, flip)) = queue.pop_front() {
-            let Some(&[a, b, c]) = tris.get(ti) else { continue };
-            let (ta, tb, tc) = if flip { (a, c, b) } else { (a, b, c) };
-            for (u, v) in [(ta, tb), (tb, tc), (tc, ta)] {
-                let key = (u.min(v), u.max(v));
-                let dir = u < v;
-                let Some(adj) = edge_to_tris.get(&key) else { continue };
-                if adj.len() != 2 {
-                    comp_open = true;
-                    continue;
-                }
-                for &(nb, nb_dir) in adj {
-                    if nb == ti || visited.get(nb).copied().unwrap_or(true) {
-                        continue;
-                    }
-                    let nb_flip = nb_dir == dir;
-                    if let Some(slot) = visited.get_mut(nb) {
-                        *slot = true;
-                    }
-                    comp.push((nb, nb_flip));
-                    queue.push_back((nb, nb_flip));
-                }
-            }
-        }
-        if !comp_open {
-            let flipped_count = comp.iter().filter(|&&(_, flip)| flip).count();
-            let invert_all = flipped_count * 2 > comp.len();
-            for &(ti, flip) in &comp {
-                if (flip ^ invert_all)
-                    && let Some(t) = tris.get_mut(ti)
-                {
-                    t.swap(1, 2);
-                }
-            }
-        }
     }
 }
