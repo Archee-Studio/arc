@@ -353,6 +353,31 @@ pub fn read_provenance_at_bytes(
     Ok(hits)
 }
 
+impl SheetProvenance {
+    #[must_use]
+    pub fn sources<'a>(
+        &self,
+        spans: &'a [arc_compiler::check::SpanRecord],
+    ) -> BTreeMap<u64, &'a arc_compiler::check::SpanRecord> {
+        let mut symbols = BTreeMap::new();
+        for span in spans {
+            symbols.entry(span.symbol.as_str()).and_modify(|v| *v = None).or_insert(Some(span));
+        }
+        let mut owners = BTreeMap::new();
+        for part in &self.parts {
+            let leaf = part.part.rsplit('.').next().unwrap_or_default();
+            let source = symbols.get(part.part.as_str()).or_else(|| symbols.get(leaf)).copied().flatten();
+            for &handle in &part.handles {
+                let current = owners.entry(handle).or_insert(source);
+                if *current != source {
+                    *current = None;
+                }
+            }
+        }
+        owners.into_iter().filter_map(|(h, s)| Some((h, s?))).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use acadrust::entities::Line;

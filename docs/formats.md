@@ -13,7 +13,9 @@
 
 `arc build FILE --into drawing.pdf` writes one file and takes the format from its name. `arc build -h` lists every format with what it does not carry. `dwg-r2013` or `dxf-r12` picks an older release.
 
-`dwg` and `dxf` come from [cadaver](https://github.com/Archee-Studio/cadaver) when it is installed, otherwise from the built-in writer. `--drawing-backend` or `ARC_DRAWING_BACKEND` picks one.
+`dwg` and `dxf` come from [cadaver](https://github.com/Archee-Studio/cadaver) when linked or installed, otherwise from the built-in writer. `--drawing-backend` or `ARC_DRAWING_BACKEND` picks one.
+
+Build with `cargo build -p arc-cli --features cadaver` for in-memory conversion. Install Blood 0.0.30 or set `CADAVER_LIB_DIR` to a matching static library. An explicit `CADAVER_BIN` selects the command-line adapter. Arc still constructs and decodes sheets with acadrust. Each operation opens its own drawing. Use `SheetProvenance::sources` with the compiler’s span records to look up unambiguous part declarations by drawing handle.
 
 `arc import FILE` reads STEP, IGES, 3MF, PLY, XYZ, DXF, DWG, Gmsh `.msh`, NASTRAN `.bdf`, ANSYS `.cdb` and VTK, and reports what it left out. It knows a file by its first bytes, then by its ending. It cannot mesh the curved faces of a STEP file yet, and says so.
 

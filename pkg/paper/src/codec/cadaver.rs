@@ -1,3 +1,5 @@
+#[cfg(feature = "cadaver")]
+mod link;
 mod parse;
 
 use std::ffi::{OsStr, OsString};
@@ -8,9 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::codec::acadrust::AcadrustCodec;
-use crate::codec::{
-    CadCodec, DrawingAudit, DrawingDiff, Release, DrawingParity, dxf, print, svg,
-};
+use crate::codec::{CadCodec, DrawingAudit, DrawingDiff, DrawingParity, Release, dxf, print, svg};
 use crate::error::PaperError;
 use crate::ink::paper::Sheet;
 
@@ -20,7 +20,7 @@ static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug)]
 pub struct CadaverCodec {
-    bin: PathBuf,
+    bin: Option<PathBuf>,
 }
 
 fn io_err(ctx: &str, err: std::io::Error) -> PaperError {
@@ -49,13 +49,22 @@ impl Drop for TempDir {
 }
 
 impl CadaverCodec {
+    #[cfg(feature = "cadaver")]
+    #[must_use]
+    pub const fn linked() -> Self {
+        Self { bin: None }
+    }
+
     #[must_use]
     pub fn detect() -> Option<Self> {
         if let Some(env_bin) = std::env::var_os("CADAVER_BIN")
             && !env_bin.is_empty()
         {
             let path = PathBuf::from(env_bin);
-            return path.is_file().then_some(Self { bin: path });
+            return path.is_file().then_some(Self { bin: Some(path) });
+        }
+        if cfg!(feature = "cadaver") {
+            return Some(Self { bin: None });
         }
         let exe = format!("cadaver{}", std::env::consts::EXE_SUFFIX);
         if let Some(path_var) = std::env::var_os("PATH")
@@ -63,15 +72,15 @@ impl CadaverCodec {
                 .map(|d| d.join(&exe))
                 .find(|p| p.is_file())
         {
-            return Some(Self { bin: found });
+            return Some(Self { bin: Some(found) });
         }
         let brew = PathBuf::from(DEFAULT_BREW_BIN);
-        brew.is_file().then_some(Self { bin: brew })
+        brew.is_file().then_some(Self { bin: Some(brew) })
     }
 
     #[must_use]
     pub fn with_bin(bin: PathBuf) -> Self {
-        Self { bin }
+        Self { bin: Some(bin) }
     }
 
     pub fn transcode_bytes(
@@ -79,6 +88,10 @@ impl CadaverCodec {
         dxf_bytes: &[u8],
         format: Release,
     ) -> Result<Vec<u8>, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::save(dxf_bytes, format);
+        }
         let dir = TempDir::create()?;
         let in_path = dir.path().join("input.dxf");
         let out_path = dir.path().join(format!("output.{}", format.ending));
@@ -98,6 +111,10 @@ impl CadaverCodec {
         kind: Option<&str>,
         layer: Option<&str>,
     ) -> Result<String, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::query(drawing, [min_x, min_y], [max_x, max_y], kind, layer);
+        }
         let coords = [min_x, min_y, max_x, max_y].map(|v| OsString::from(v.to_string()));
         let mut args: Vec<&OsStr> = vec![OsStr::new("query"), drawing.as_os_str()];
         args.extend(coords.iter().map(OsString::as_os_str));
@@ -116,6 +133,10 @@ impl CadaverCodec {
         output: &Path,
         format: Option<Release>,
     ) -> Result<String, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::recover(input, output, format);
+        }
         let mut args = vec![OsStr::new("recover"), input.as_os_str(), output.as_os_str()];
         if let Some(fmt) = format {
             args.push(OsStr::new(fmt.engine));
@@ -124,18 +145,22 @@ impl CadaverCodec {
     }
 
     fn run(&self, args: &[&OsStr]) -> Result<String, PaperError> {
-        let raw_bin = self.bin.as_os_str();
+        let bin = self
+            .bin
+            .as_ref()
+            .ok_or_else(|| PaperError::Write("missing CLI path".to_owned()))?;
+        let raw_bin = bin.as_os_str();
         if raw_bin.is_empty() || raw_bin.as_encoded_bytes().contains(&0) {
             return Err(PaperError::Write("invalid cadaver binary path".to_owned()));
         }
-        let output = Command::new(&self.bin)
+        let output = Command::new(bin)
             .args(args)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .output()
             .map_err(|e| {
                 if e.kind() == ErrorKind::NotFound {
-                    PaperError::Write(format!("cadaver `{}` not available", self.bin.display()))
+                    PaperError::Write(format!("cadaver `{}` not available", bin.display()))
                 } else {
                     io_err("run cadaver", e)
                 }
@@ -170,6 +195,10 @@ impl CadCodec for CadaverCodec {
     }
 
     fn version(&self) -> Result<String, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::version();
+        }
         Ok(self.run(&[OsStr::new("--version")])?.trim().to_owned())
     }
 
@@ -179,6 +208,10 @@ impl CadCodec for CadaverCodec {
     }
 
     fn decode(&self, bytes: &[u8]) -> Result<Sheet, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return AcadrustCodec::new().decode(bytes);
+        }
         let ext = if bytes.get(..4) == Some(b"AC10".as_slice()) {
             "dwg"
         } else {
@@ -205,12 +238,11 @@ impl CadCodec for CadaverCodec {
         print::png(sheet).map_err(PaperError::Write)
     }
 
-    fn convert(
-        &self,
-        input: &Path,
-        output: &Path,
-        format: Release,
-    ) -> Result<String, PaperError> {
+    fn convert(&self, input: &Path, output: &Path, format: Release) -> Result<String, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::convert(input, output, format);
+        }
         self.run(&[
             OsStr::new("convert"),
             input.as_os_str(),
@@ -228,21 +260,35 @@ impl CadCodec for CadaverCodec {
     }
 
     fn parity(&self, drawing: &Path) -> Result<DrawingParity, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::parity(drawing);
+        }
         Ok(parse::parse_parity(
             &self.run(&[OsStr::new("parity"), drawing.as_os_str()])?,
         ))
     }
 
     fn audit(&self, drawing: &Path) -> Result<DrawingAudit, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::audit(drawing);
+        }
         Ok(parse::parse_audit(
             &self.run(&[OsStr::new("audit"), drawing.as_os_str()])?,
         ))
     }
 
     fn diff(&self, a: &Path, b: &Path) -> Result<DrawingDiff, PaperError> {
-        Ok(parse::parse_diff(
-            &self.run(&[OsStr::new("diff"), a.as_os_str(), b.as_os_str()])?,
-        ))
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::diff(a, b);
+        }
+        Ok(parse::parse_diff(&self.run(&[
+            OsStr::new("diff"),
+            a.as_os_str(),
+            b.as_os_str(),
+        ])?))
     }
 
     fn render_png(
@@ -252,6 +298,10 @@ impl CadCodec for CadaverCodec {
         width: u32,
         height: u32,
     ) -> Result<String, PaperError> {
+        #[cfg(feature = "cadaver")]
+        if self.bin.is_none() {
+            return link::render(drawing, output, width, height);
+        }
         let (w, h) = (width.to_string(), height.to_string());
         self.run(&[
             OsStr::new("render-png"),
@@ -299,7 +349,9 @@ mod tests {
         fs::write(&dwg_path, &dwg_bytes).map_err(|e| io_err("write dwg", e))?;
         let audit = cli.audit(&dwg_path)?;
         if !audit.passed || audit.errors != 0 {
-            return Err(PaperError::Write(format!("cadaver audit failed: {audit:?}")));
+            return Err(PaperError::Write(format!(
+                "cadaver audit failed: {audit:?}"
+            )));
         }
         let parity = cli.parity(&dwg_path)?;
         if parity.version.as_deref() != Some("AC1032") || parity.entity_count.unwrap_or(0) < 1 {
