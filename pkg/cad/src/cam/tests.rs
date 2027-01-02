@@ -10,7 +10,9 @@ use crate::cam::gcode::{emit_gcode, write_program};
 use crate::cam::model::{
     Allowance, MaterialCuttingSpec, StockBox, Tool, ToolKind, solve_cutting_params,
 };
-use crate::cam::slice_pocket::{plan_rectangular_pocket, plan_z_level_contour};
+use crate::cam::slice_pocket::{
+    plan_rectangular_pocket, plan_z_level_contour, slice_mesh_contours_xy,
+};
 use crate::cam::toolpath::{
     BoltCircleSpec, ContourSliceSpec, FaceMillSpec, Move, Operation, PocketSpec, Toolpath,
     plan_bolt_circle_drilling, plan_face_milling,
@@ -424,4 +426,131 @@ fn rejects_rapid_collision_through_solid_part() {
 fn rejects_invalid_tools_params_and_flute_overdepth() {
     let res = check_invalid_cases();
     assert!(res.is_ok(), "{res:?}");
+}
+
+#[test]
+fn z_level_contour_follows_l_shape_and_circular_boss() {
+    let res = check_real_contours();
+    assert!(res.is_ok(), "{res:?}");
+}
+
+fn check_real_contours() -> Result<(), CamError> {
+    use arc_kernel::geom::{Profile2, ProfilePt, extrude_profile};
+
+    let l_prof = Profile2::new(
+        vec![
+            ProfilePt::sharp(0.0, 0.0),
+            ProfilePt::sharp(80.0, 0.0),
+            ProfilePt::sharp(80.0, 30.0),
+            ProfilePt::sharp(30.0, 30.0),
+            ProfilePt::sharp(30.0, 80.0),
+            ProfilePt::sharp(0.0, 80.0),
+        ],
+        true,
+    );
+    let l_solid = extrude_profile("cam.l_boss", &l_prof, &[], 20.0, 0.0, 4, Transform3::IDENTITY)?;
+    let l_mesh = TriMesh::of_surface(&l_solid, 1.0)?;
+    let loops = slice_mesh_contours_xy(&l_mesh, 10.0)?;
+    if loops.len() != 1 || loops.first().map(Vec::len) != Some(6) {
+        return Err(CamError::InvalidToolpath { reason: "expected 1 L-shape loop with 6 vertices" });
+    }
+
+    let mill = Tool::new(Tool {
+        number: 1,
+        kind: ToolKind::Endmill,
+        diameter_mm: 10.0,
+        flutes: 4,
+        flute_length_mm: 30.0,
+        max_rpm: 12_000.0,
+        surface_speed_m_min: 120.0,
+        chip_load_mm: 0.05,
+    })?;
+    let al = MaterialCuttingSpec::new("Al-7075-T6", 750.0, 18.0, 0.85)?;
+    let params = solve_cutting_params(&mill, 5.0, 1.0, &al)?;
+    let stock_off = 0.5;
+    let offset = mill.radius_mm() + stock_off;
+    let l_op = plan_z_level_contour(
+        "L_BOSS_CONTOUR",
+        &l_mesh,
+        ContourSliceSpec {
+            z_top: 20.0,
+            z_bottom: 10.0,
+            stepdown_mm: 10.0,
+            stock_offset_mm: stock_off,
+            corner_radius_mm: 5.0,
+            safe_z: 35.0,
+            tool: mill,
+            params,
+        },
+    )?;
+    let mut entered_notch = false;
+    for mv in &l_op.moves {
+        if let Move::Linear { to, .. } | Move::ArcCcw { to, .. } = *mv
+            && (to.z - 10.0).abs() < 1e-6
+        {
+            if (to.x - (30.0 + offset)).abs() < 0.05 && (to.y - (30.0 + offset)).abs() < 0.05 {
+                entered_notch = true;
+            }
+            if to.x < 30.0 + offset - 0.05 && to.y > 30.0 - 0.05 && to.y < 80.0 - 0.05 && to.x > 0.05 {
+                return Err(CamError::InvalidToolpath { reason: "L-shape contour gouged vertical leg" });
+            }
+            if to.y < 30.0 + offset - 0.05 && to.x > 30.0 - 0.05 && to.x < 80.0 - 0.05 && to.y > 0.05 {
+                return Err(CamError::InvalidToolpath { reason: "L-shape contour gouged horizontal leg" });
+            }
+        }
+    }
+    if !entered_notch {
+        return Err(CamError::InvalidToolpath { reason: "contour failed to enter concave L-shape notch" });
+    }
+
+    let segs = 48_usize;
+    let boss_r = 40.0;
+    let mut c_pts = Vec::with_capacity(segs);
+    let denom = f64::from(u32::try_from(segs).unwrap_or(1));
+    for i in 0..segs {
+        let th = 2.0 * PI * (f64::from(u32::try_from(i).unwrap_or(0)) / denom);
+        let (s, c) = th.sin_cos();
+        c_pts.push(ProfilePt::sharp(boss_r * c, boss_r * s));
+    }
+    let c_solid = extrude_profile(
+        "cam.circ_boss",
+        &Profile2::new(c_pts, true),
+        &[],
+        20.0,
+        0.0,
+        4,
+        Transform3::IDENTITY,
+    )?;
+    let c_mesh = TriMesh::of_surface(&c_solid, 1.0)?;
+    let c_op = plan_z_level_contour(
+        "CIRC_BOSS_CONTOUR",
+        &c_mesh,
+        ContourSliceSpec {
+            z_top: 20.0,
+            z_bottom: 10.0,
+            stepdown_mm: 10.0,
+            stock_offset_mm: stock_off,
+            corner_radius_mm: 5.0,
+            safe_z: 35.0,
+            tool: mill,
+            params,
+        },
+    )?;
+    let expected_r = boss_r + offset;
+    let mut count = 0_usize;
+    for mv in &c_op.moves {
+        if let Move::Linear { to, .. } | Move::ArcCcw { to, .. } = *mv
+            && (to.z - 10.0).abs() < 1e-6
+        {
+            let got_r = to.x.hypot(to.y);
+            if (got_r - expected_r).abs() > 0.2 {
+                return Err(CamError::InvalidToolpath { reason: "circular boss contour radius mismatch" });
+            }
+            count += 1;
+        }
+    }
+    if count < segs {
+        return Err(CamError::InvalidToolpath { reason: "too few circular contour moves" });
+    }
+    Ok(())
 }

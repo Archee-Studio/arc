@@ -30,7 +30,9 @@ pub use sheet_metal::{
     BendFlange, BendLine, FlangeLeg, FlatPattern, SheetMetalSpec, bend_allowance, bend_deduction,
     build_single_bend_mesh, extrude_profile_drafted, flat_flange_chain,
 };
-pub use slice_pocket::{plan_rectangular_pocket, plan_z_level_contour, slice_mesh_profile_xy};
+pub use slice_pocket::{
+    plan_rectangular_pocket, plan_z_level_contour, slice_mesh_contours_xy, slice_mesh_profile_xy,
+};
 pub use toolpath::{
     BoltCircleSpec, ContourSliceSpec, FaceMillSpec, Move, Operation, PocketSpec, Toolpath,
     build_z_levels, plan_bolt_circle_drilling, plan_face_milling,
