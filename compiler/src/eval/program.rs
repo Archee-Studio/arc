@@ -135,8 +135,8 @@ impl Program {
         let source = read(path).ok_or_else(|| EvalError::MissingFile {
             path: path.to_owned(),
         })?;
-        let root = root_folder(path).to_owned();
-        program.add(path, &root, &source, read, &mut known)?;
+        let local = path.replace('\\', "/");
+        program.add(&local, root_folder(&local), &source, read, &mut known)?;
         Ok(program)
     }
 
