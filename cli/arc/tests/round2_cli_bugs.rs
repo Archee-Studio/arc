@@ -1,6 +1,6 @@
 use arc_cli::args::{Command, parse_cli};
 use arc_cli::files::join_path;
-use arc_cli::{EXIT_FAIL, EXIT_OK, EXIT_USAGE, run_cli};
+use arc_cli::{EXIT_FAIL, EXIT_IO, EXIT_OK, EXIT_USAGE, run_cli};
 use arc_sys::fs::{Fs, MemFs};
 
 fn args(items: &[&str]) -> Vec<String> {
@@ -13,25 +13,26 @@ fn usage_errors_respect_json_and_format_json() {
 
     let bad_global = run_cli(&args(&["--json", "--nonexistent-flag"]), &mut fs);
     assert_eq!(bad_global.exit_code, EXIT_USAGE);
-    assert!(bad_global.stdout.contains("\"ok\":false"), "{}", bad_global.stdout);
-    assert!(bad_global.stdout.contains("\"exit_code\":2"), "{}", bad_global.stdout);
-    assert!(bad_global.stderr.is_empty(), "{}", bad_global.stderr);
+    assert!(bad_global.stdout.is_empty(), "{}", bad_global.stdout);
+    assert!(bad_global.stderr.contains("\"ok\":false"), "{}", bad_global.stderr);
+    assert!(bad_global.stderr.contains("\"exit_code\":2"), "{}", bad_global.stderr);
+    assert!(bad_global.stderr.contains("\"hint\":"), "{}", bad_global.stderr);
 
     let bad_verb = run_cli(&args(&["check", "--bogus", "--json"]), &mut fs);
     assert_eq!(bad_verb.exit_code, EXIT_USAGE);
-    assert!(bad_verb.stdout.contains("\"ok\":false"), "{}", bad_verb.stdout);
-    assert!(bad_verb.stdout.contains("\"exit_code\":2"), "{}", bad_verb.stdout);
+    assert!(bad_verb.stderr.contains("\"ok\":false"), "{}", bad_verb.stderr);
+    assert!(bad_verb.stderr.contains("\"exit_code\":2"), "{}", bad_verb.stderr);
 
     let fmt_json = run_cli(&args(&["diff", "only_one.arcl", "--format=json"]), &mut fs);
     assert_eq!(fmt_json.exit_code, EXIT_USAGE);
-    assert!(fmt_json.stdout.contains("\"ok\":false"), "{}", fmt_json.stdout);
+    assert!(fmt_json.stderr.contains("\"ok\":false"), "{}", fmt_json.stderr);
 
     let fmt_invalid = run_cli(&args(&["--json", "check", "--format=nope"]), &mut fs);
     assert_eq!(fmt_invalid.exit_code, EXIT_USAGE);
-    assert!(fmt_invalid.stdout.contains("\"ok\":false"), "{}", fmt_invalid.stdout);
+    assert!(fmt_invalid.stderr.contains("\"ok\":false"), "{}", fmt_invalid.stderr);
 
     let exp_fmt = run_cli(&args(&["build", "missing.arcl", "--into", "out.json"]), &mut fs);
-    assert_eq!(exp_fmt.exit_code, EXIT_USAGE);
+    assert_eq!(exp_fmt.exit_code, EXIT_IO);
     assert!(exp_fmt.stdout.is_empty(), "{}", exp_fmt.stdout);
     assert!(!exp_fmt.stderr.is_empty());
 
@@ -70,7 +71,7 @@ fn parse_cli_preserves_verb_flag_values_and_double_dash() {
     };
     assert!(matches!(
         pd.command,
-        Command::Diff { ref before, ref after, strict: true }
+        Command::Diff { ref before, ref after, strict: true, .. }
             if before == "-before.arcl" && after == "-after.arcl"
     ));
 

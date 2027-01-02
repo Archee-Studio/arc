@@ -74,13 +74,13 @@ def solid(file, expected_solids=None, expected_faces=None, expected_volume=None)
 
 
 def cadaver_check(file):
-    audit_raw = subprocess.check_output(["cadaver", "audit", file], timeout=60)
+    audit_raw = subprocess.check_output(["cadaver", "check", file], timeout=60)
     audit = json.loads(audit_raw)
-    require(audit.get("clean") and audit.get("errors", 1) == 0, f"cadaver audit failed: {audit}")
-    parity_raw = subprocess.check_output(["cadaver", "parity", file], timeout=60)
-    parity = json.loads(parity_raw)
-    require(parity.get("entity_count", 0) > 0, f"cadaver parity empty: {parity}")
-    return parity
+    require(audit.get("clean") and audit.get("errors", 1) == 0, f"cadaver check failed: {audit}")
+    info_raw = subprocess.check_output(["cadaver", "show", file], timeout=60)
+    info = json.loads(info_raw)
+    require(info.get("entity_count", 0) > 0, f"cadaver show empty: {info}")
+    return info
 
 
 def sheet(file, is_flange=False):
@@ -124,7 +124,7 @@ def console(folder, stem, executable, targets, is_flange=False):
         log = ""
         try:
             subprocess.run(
-                ["cadaver", "convert", folder / f"{stem}.dxf", source, target],
+                ["cadaver", "build", folder / f"{stem}.dxf", "--to", target, "-o", source],
                 check=True,
                 stdout=subprocess.PIPE,
                 timeout=60,
@@ -145,8 +145,8 @@ def console(folder, stem, executable, targets, is_flange=False):
             for marker in markers:
                 require(re.search(r"^" + marker + r"\b", log, re.M), f"missing {marker}")
             run.check_returncode()
-            audit = subprocess.check_output(["cadaver", "audit", sub / "saved.dwg"], timeout=60)
-            require(json.loads(audit)["clean"], "audit after SAVEAS failed")
+            audit = subprocess.check_output(["cadaver", "check", sub / "saved.dwg"], timeout=60)
+            require(json.loads(audit)["clean"], "check after SAVEAS failed")
             print(f"{stem} {target}: clean AutoCAD and cadaver audits")
         except (subprocess.SubprocessError, ValueError) as error:
             failures.append(f"{stem}/{target}")
@@ -161,7 +161,7 @@ def verify_part(root, source_rel, stem, targets, executable):
     is_flange = stem == "flange"
     print(f"=== {source_rel} ===")
     subprocess.run(
-        [os.getenv("ARC", "arc"), "build", source, "--release", "--emit", "step,dxf,dwg", "-o", folder],
+        [os.getenv("ARC", "arc"), "build", source, "--release", "--to", "step,dxf,dwg", "-o", folder],
         check=True,
     )
     expected_vol = (
@@ -187,7 +187,7 @@ def verify_part(root, source_rel, stem, targets, executable):
     cadaver_check(dxf_path)
     cadaver_check(dwg_path)
     result = folder / "returned.dxf"
-    subprocess.run(["cadaver", "convert", dwg_path, result, "dxf"], check=True)
+    subprocess.run(["cadaver", "build", dwg_path, "--to", "dxf", "-o", result], check=True)
     returned, after = sheet(result, is_flange=is_flange)
     require(original == returned, f"{stem}: model layers, circles or dimensions changed")
     require(before == after == 0, f"{stem}: drawing exchange needs repairs")

@@ -10,15 +10,17 @@ use crate::args::GlobalOpts;
 use crate::error::DriveError;
 use crate::files::{collect_arcl_files, read_source_with_embedded};
 use crate::lsp::fmt_param;
-use crate::render::{CliOutput, OutputFormat, json_escape};
+use crate::render::{CliOutput, OutputFormat, envelope_json, json_escape, revision_of, toon_kv};
 
 #[derive(Clone, Copy, Debug)]
-pub struct ShowOpts {
+pub struct ShowOpts<'a> {
     pub sig: bool,
     pub ports: bool,
     pub provenance: bool,
     pub callers: bool,
     pub docs: bool,
+    pub with: &'a [String],
+    pub fields: Option<&'a str>,
 }
 
 #[derive(Default)]
@@ -337,7 +339,7 @@ pub fn cmd_show(
     fs: &dyn Fs,
     symbol: &str,
     path: Option<&str>,
-    opts: ShowOpts,
+    opts: ShowOpts<'_>,
     global: &GlobalOpts,
 ) -> Result<CliOutput, DriveError> {
     if let Some(file) = path {
@@ -346,7 +348,7 @@ pub fn cmd_show(
             return show_cad_sheet(fs, symbol, file, global);
         }
     }
-    let ShowOpts { sig, ports, provenance, callers, docs } = opts;
+    let ShowOpts { sig, ports, provenance, callers, docs, with: _, fields: _ } = opts;
     let inputs = path.map_or_else(Vec::new, |p| vec![p.to_owned()]);
     let mut files = collect_arcl_files(fs, &inputs)?;
     if path.is_none() {
@@ -365,6 +367,7 @@ pub fn cmd_show(
                 let solid_state = info
                     .has_solid
                     .map(|has| has || is_shape_primitive(file));
+                let revision = revision_of(source.as_bytes());
                 if global.format == OutputFormat::Json {
                     let inputs_j: Vec<String> = info.params.iter().map(|s| json_escape(s)).collect();
                     let ports_j: Vec<String> = info.ports.iter().map(|s| json_escape(s)).collect();
@@ -379,8 +382,8 @@ pub fn cmd_show(
                     let import_j = import_hint
                         .as_deref()
                         .map_or_else(|| "null".to_owned(), json_escape);
-                    return Ok(CliOutput::ok(format!(
-                        "{{\"ok\":true,\"symbol\":{},\"kind\":{},\"file\":{},\"import\":{},\"geometry\":{geometry_j},\"inputs\":[{}],\"ports\":[{}],\"provenance\":[{}],\"docs\":[{}],\"norm_refs\":{}}}\n",
+                    let body = format!(
+                        "{{\"symbol\":{},\"kind\":{},\"file\":{},\"import\":{},\"geometry\":{geometry_j},\"inputs\":[{}],\"ports\":[{}],\"provenance\":[{}],\"docs\":[{}],\"norm_refs\":{}}}",
                         json_escape(&info.name),
                         json_escape(info.kind),
                         json_escape(file),
@@ -390,7 +393,38 @@ pub fn cmd_show(
                         prov_j.join(","),
                         docs_j.join(","),
                         info.norm_refs,
+                    );
+                    let extra = format!(
+                        "\"symbol\":{},\"kind\":{},\"file\":{},\"import\":{},\"geometry\":{geometry_j},\"inputs\":[{}],\"ports\":[{}],\"provenance\":[{}],\"docs\":[{}],\"norm_refs\":{}",
+                        json_escape(&info.name),
+                        json_escape(info.kind),
+                        json_escape(file),
+                        import_j,
+                        inputs_j.join(","),
+                        ports_j.join(","),
+                        prov_j.join(","),
+                        docs_j.join(","),
+                        info.norm_refs,
+                    );
+                    return Ok(CliOutput::ok(envelope_json(
+                        true,
+                        "show",
+                        Some(&revision),
+                        &body,
+                        &[],
+                        &[],
+                        &extra,
                     )));
+                }
+                if global.format == OutputFormat::Toon {
+                    return Ok(CliOutput::ok(toon_kv(&[
+                        ("verb", "show".to_owned()),
+                        ("symbol", info.name.clone()),
+                        ("kind", info.kind.to_owned()),
+                        ("file", file.clone()),
+                        ("revision", revision),
+                        ("norm_refs", info.norm_refs.to_string()),
+                    ])));
                 }
                 let mut out = format!("{} {} ({file})\n", info.kind, info.name);
                 if show_all

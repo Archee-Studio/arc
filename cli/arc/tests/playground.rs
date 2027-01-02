@@ -12,11 +12,11 @@ fn playground_help_and_guide() {
     let mut fs = MemFs::new();
     let h = run_cli(&args(&["run", "--help"]), &mut fs);
     assert_eq!(h.exit_code, EXIT_OK);
-    assert!(h.stdout.contains("arc run [FILE] [--port N] [--knobs DIR]"), "{}", h.stdout);
+    assert!(h.stdout.contains("arc run [FILE] [--with prove|fea|viewer|lsp|mcp]"), "{}", h.stdout);
 
     let top = run_cli(&args(&["--help"]), &mut fs);
     assert_eq!(top.exit_code, EXIT_OK);
-    assert!(top.stdout.contains("run        open"), "{}", top.stdout);
+    assert!(top.stdout.contains("run        execute"), "{}", top.stdout);
 
     let g = run_cli(&args(&["guide", "cli"]), &mut fs);
     assert_eq!(g.exit_code, EXIT_OK);
@@ -32,11 +32,10 @@ fn playground_arg_parsing() {
     };
     assert!(matches!(
         cli.command,
-        Command::Run {
-            file: Some(ref f),
-            port: 4174,
-            knobs: Some(ref k),
-        } if f == "foo.arcl" && k == "knobs"
+        Command::Run(ref r)
+            if r.file.as_deref() == Some("foo.arcl")
+                && r.port == 4174
+                && r.knobs.as_deref() == Some("knobs")
     ), "got {:?}", cli.command);
 
     let defaults = parse_cli(&args(&["run"]));
@@ -46,11 +45,10 @@ fn playground_arg_parsing() {
     };
     assert!(matches!(
         def_cli.command,
-        Command::Run {
-            file: None,
-            port,
-            knobs: None,
-        } if port == DEFAULT_PLAYGROUND_PORT
+        Command::Run(ref r)
+            if r.file.is_none()
+                && r.port == DEFAULT_PLAYGROUND_PORT
+                && r.knobs.is_none()
     ), "got {:?}", def_cli.command);
 
     let eq_form = parse_cli(&args(&["run", "--port=4180", "--knobs=cfg", "bar.glb"]));
@@ -60,11 +58,10 @@ fn playground_arg_parsing() {
     };
     assert!(matches!(
         eq_cli.command,
-        Command::Run {
-            file: Some(ref f),
-            port: 4180,
-            knobs: Some(ref k),
-        } if f == "bar.glb" && k == "cfg"
+        Command::Run(ref r)
+            if r.file.as_deref() == Some("bar.glb")
+                && r.port == 4180
+                && r.knobs.as_deref() == Some("cfg")
     ), "got {:?}", eq_cli.command);
 }
 

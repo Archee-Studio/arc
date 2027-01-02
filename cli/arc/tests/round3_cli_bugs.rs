@@ -1,6 +1,6 @@
 use arc_cli::args::{Command, parse_cli};
 use arc_cli::files::collect_arcl_files;
-use arc_cli::{EXIT_OK, EXIT_USAGE, run_cli};
+use arc_cli::{EXIT_IO, EXIT_OK, EXIT_USAGE, run_cli};
 use arc_sys::fs::{Fs, MemFs};
 
 fn args(items: &[&str]) -> Vec<String> {
@@ -47,7 +47,7 @@ fn pkg_info_and_lock_scope_to_positional_path_and_reject_extras() {
     assert!(!info.stdout.contains("\"name\":\"beta\""), "{}", info.stdout);
 
     let missing = run_cli(&args(&["pkg", "info", "no_such_dir"]), &mut fs);
-    assert_eq!(missing.exit_code, EXIT_USAGE);
+    assert_eq!(missing.exit_code, EXIT_IO);
 
     let locked = run_cli(&args(&["pkg", "lock", "ws1"]), &mut fs);
     assert_eq!(locked.exit_code, EXIT_OK, "stderr: {}", locked.stderr);
@@ -133,7 +133,7 @@ fn output_paths_outside_workspace_are_rejected_before_loading() {
         (&["build", "missing.arcl", "--emit", "air", "-o", "/tmp/out.air"][..], "/tmp/out.air"),
         (&["show", "missing.arcl", "--unfold", "-o", "../out"][..], "../out"),
         (&["show", "missing.arcl", "--unfold", "-o", "/tmp/out"][..], "/tmp/out"),
-        (&["import", "missing.step", "-o", "../out.arcl"][..], "../out.arcl"),
+        (&["build", "missing.step", "--to", "arcl", "-o", "../out.arcl"][..], "../out.arcl"),
     ] {
         let out = run_cli(&args(cmd), &mut fs);
         assert_eq!(out.exit_code, EXIT_USAGE, "{cmd:?}: stdout={} stderr={}", out.stdout, out.stderr);
@@ -144,9 +144,9 @@ fn output_paths_outside_workspace_are_rejected_before_loading() {
 
     let json_out = run_cli(&args(&["build", "missing.arcl", "-o", "../escape", "--json"]), &mut fs);
     assert_eq!(json_out.exit_code, EXIT_USAGE);
-    assert!(json_out.stdout.contains("path escape rejected: '../escape'"), "{}", json_out.stdout);
+    assert!(json_out.stderr.contains("path escape rejected: '../escape'"), "{}", json_out.stderr);
 
     let ok_rel = run_cli(&args(&["build", "missing.arcl", "-o", "out"]), &mut fs);
-    assert_eq!(ok_rel.exit_code, EXIT_USAGE);
+    assert_eq!(ok_rel.exit_code, EXIT_IO);
     assert!(ok_rel.stderr.contains("missing file"), "{}", ok_rel.stderr);
 }

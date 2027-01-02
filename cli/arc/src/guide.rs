@@ -22,7 +22,7 @@ Start with a complete part you can copy:
 
 Then:
   arc check part.arcl
-  arc build part.arcl --release --emit png,pdf,step -o out
+  arc build part.arcl --release --to png,pdf,step -o out
   arc test part.arcl
 
 More:

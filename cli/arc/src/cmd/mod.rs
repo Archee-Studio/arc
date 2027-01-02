@@ -5,6 +5,8 @@ pub mod check;
 pub mod core;
 pub mod diff;
 mod diff_geom;
+pub mod edit;
+pub mod find;
 mod findings;
 mod fixits;
 pub mod inspect;

@@ -4,7 +4,7 @@ Arc turns `.arcl` files into drawings, solids and checks for mechanical work. [F
 
 ## Work
 
-- An `.arcl` file: `arc check FILE`, then `arc build FILE --release --emit png -o out`, look at the picture, then `arc test FILE`. Before you finish: `arc fmt --check FILE` and `arc check --strict-release FILE`. Paths are relative.
+- An `.arcl` file: `arc check FILE`, then `arc build FILE --release --to png -o out`, look at the picture, then `arc test FILE`. Before you finish: `arc fmt --check FILE` and `arc check --strict-release FILE`. Paths are relative.
 - Rust: `cargo check -p CRATE` and the tests of that crate while you work, `just check` before you finish. GitHub runs it after the merge, and before that only for a pull request from a fork, once one of us starts it.
 - After a change to a public name in `std` or `pkg`: `just sig` writes the `.sig` lists again.
 
