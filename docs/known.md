@@ -26,4 +26,4 @@ What is wrong or incomplete in Arc. If you find something that is not here, plea
 
 ## Platforms
 
-- Arc is developed on macOS with Apple chips. CI covers macOS and Linux. Windows is not tested regularly.
+- Arc is developed on macOS with Apple chips. CI covers macOS, Linux, and Windows.
