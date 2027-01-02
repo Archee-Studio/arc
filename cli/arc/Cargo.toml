@@ -9,6 +9,9 @@ repository.workspace = true
 name = "arc"
 path = "src/main.rs"
 
+[features]
+cadaver = ["arc-paper/cadaver"]
+
 [dependencies]
 arc-cad.workspace = true
 arc-compiler.workspace = true
