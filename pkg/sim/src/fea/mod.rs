@@ -9,6 +9,7 @@ mod quality;
 mod solid_fea;
 mod surface_quality;
 mod tet_mesher;
+mod tet_snap;
 mod vtk;
 
 pub const CODEC_VERSION: &str = "0.1.0";

@@ -1,3 +1,5 @@
+pub(crate) mod block_coarse;
+pub(crate) mod block_solver;
 pub(crate) mod brittle;
 pub mod c3d10;
 pub(crate) mod c3d10_elem;
