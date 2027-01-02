@@ -139,9 +139,13 @@ impl CadaverCodec {
             let hits = link::load(drawing)?.query([min_x, min_y], [max_x, max_y], kind, layer)?;
             return Ok(serde_json::json!({"hits": hits.len()}).to_string());
         }
-        let coords = [min_x, min_y, max_x, max_y].map(|v| OsString::from(v.to_string()));
-        let mut args: Vec<&OsStr> = vec![OsStr::new("query"), drawing.as_os_str()];
-        args.extend(coords.iter().map(OsString::as_os_str));
+        let window = OsString::from(format!("{min_x},{min_y},{max_x},{max_y}"));
+        let mut args: Vec<&OsStr> = vec![
+            OsStr::new("find"),
+            drawing.as_os_str(),
+            OsStr::new("--window"),
+            window.as_os_str(),
+        ];
         if let Some(k) = kind {
             args.extend([OsStr::new("--kind"), OsStr::new(k)]);
         }
@@ -161,14 +165,25 @@ impl CadaverCodec {
         if self.bin.is_none() {
             return link::recover(input, output, format);
         }
-        let mut args = vec![OsStr::new("recover"), input.as_os_str(), output.as_os_str()];
+        let mut args = vec![
+            OsStr::new("build"),
+            input.as_os_str(),
+            OsStr::new("-o"),
+            output.as_os_str(),
+            OsStr::new("--with"),
+            OsStr::new("recover"),
+        ];
         if let Some(fmt) = format {
-            args.push(OsStr::new(fmt.engine));
+            args.extend([OsStr::new("--to"), OsStr::new(fmt.engine)]);
         }
         self.run(&args)
     }
 
     fn run(&self, args: &[&OsStr]) -> Result<String, PaperError> {
+        self.run_allowing(args, &[0])
+    }
+
+    fn run_allowing(&self, args: &[&OsStr], allowed_codes: &[i32]) -> Result<String, PaperError> {
         let bin = self
             .bin
             .as_ref()
@@ -190,7 +205,11 @@ impl CadaverCodec {
                 }
             })?;
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-        if !output.status.success() {
+        let allowed = output
+            .status
+            .code()
+            .is_some_and(|code| allowed_codes.contains(&code));
+        if !allowed {
             let stderr = String::from_utf8_lossy(&output.stderr);
             let detail = if stderr.trim().is_empty() {
                 stdout.trim()
@@ -254,9 +273,11 @@ impl CadCodec for CadaverCodec {
             return link::convert(input, output, format);
         }
         self.run(&[
-            OsStr::new("convert"),
+            OsStr::new("build"),
             input.as_os_str(),
+            OsStr::new("-o"),
             output.as_os_str(),
+            OsStr::new("--to"),
             OsStr::new(format.engine),
         ])
     }
@@ -275,7 +296,7 @@ impl CadCodec for CadaverCodec {
             return link::load(drawing)?.parity();
         }
         Ok(parse::parse_parity(
-            &self.run(&[OsStr::new("parity"), drawing.as_os_str()])?,
+            &self.run(&[OsStr::new("show"), drawing.as_os_str()])?,
         ))
     }
 
@@ -285,7 +306,7 @@ impl CadCodec for CadaverCodec {
             return link::load(drawing)?.audit();
         }
         Ok(parse::parse_audit(
-            &self.run(&[OsStr::new("audit"), drawing.as_os_str()])?,
+            &self.run_allowing(&[OsStr::new("check"), drawing.as_os_str()], &[0, 1])?,
         ))
     }
 
@@ -294,11 +315,10 @@ impl CadCodec for CadaverCodec {
         if self.bin.is_none() {
             return link::load(a)?.diff(&link::load(b)?);
         }
-        Ok(parse::parse_diff(&self.run(&[
-            OsStr::new("diff"),
-            a.as_os_str(),
-            b.as_os_str(),
-        ])?))
+        Ok(parse::parse_diff(&self.run_allowing(
+            &[OsStr::new("diff"), a.as_os_str(), b.as_os_str()],
+            &[0, 3],
+        )?))
     }
 
     fn render_png(
@@ -314,10 +334,15 @@ impl CadCodec for CadaverCodec {
         }
         let (w, h) = (width.to_string(), height.to_string());
         self.run(&[
-            OsStr::new("render-png"),
+            OsStr::new("build"),
             drawing.as_os_str(),
+            OsStr::new("-o"),
             output.as_os_str(),
+            OsStr::new("--to"),
+            OsStr::new("png"),
+            OsStr::new("--width"),
             OsStr::new(&w),
+            OsStr::new("--height"),
             OsStr::new(&h),
         ])
     }
