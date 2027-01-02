@@ -1,6 +1,9 @@
 use std::fmt::Write as _;
 
-use arc_cad::mcad::{GltfDocument, StepReadResult, read_gltf_with_resolver, read_step};
+use arc_cad::mcad::{
+    GltfDocument, StepReadResult, UsdDocument, looks_usda, looks_usdc, read_gltf_with_resolver,
+    read_step, read_usd,
+};
 use arc_kernel::geom::{Aabb3, Vec3};
 use arc_kernel::mesh::{TriMesh, validate_watertight};
 use arc_sys::format::ending;
@@ -17,13 +20,20 @@ const DEGEN_AREA2_EPS: f64 = 1e-18;
 pub fn is_asset_path(path: &str) -> bool {
     matches!(
         ending(path).to_ascii_lowercase().as_str(),
-        "glb" | "gltf" | "step" | "stp" | "p21"
+        "glb" | "gltf" | "step" | "stp" | "p21" | "usd" | "usda" | "usdc"
     )
 }
 
 #[must_use]
 pub fn is_gltf_path(path: &str) -> bool {
     matches!(ending(path).to_ascii_lowercase().as_str(), "glb" | "gltf")
+}
+
+pub(crate) fn is_usd_path(path: &str) -> bool {
+    matches!(
+        ending(path).to_ascii_lowercase().as_str(),
+        "usd" | "usda" | "usdc"
+    )
 }
 
 pub(crate) fn is_step_path(path: &str) -> bool {
@@ -74,6 +84,10 @@ pub(crate) fn load_step(file: &str, bytes: &[u8]) -> Result<StepReadResult, Driv
     let text = std::str::from_utf8(bytes)
         .map_err(|err| DriveError::Io(format!("invalid UTF-8 in `{file}`: {err}")))?;
     read_step(text).map_err(|err| DriveError::Refused(format!("{file}: {err}")))
+}
+
+pub(crate) fn load_usd(file: &str, bytes: &[u8]) -> Result<UsdDocument, DriveError> {
+    read_usd(bytes).map_err(|err| DriveError::Refused(format!("{file}: {err}")))
 }
 
 fn bbox_json(bounds: Option<Aabb3>) -> String {
@@ -239,6 +253,63 @@ pub fn cmd_show_asset(
             doc.total_volume,
         )));
     }
+    if is_usd_path(file) || looks_usda(&bytes) || looks_usdc(&bytes) {
+        let doc = load_usd(file, &bytes)?;
+        let bb = bbox_json(doc.bounds);
+        if global.format == OutputFormat::Json {
+            let body = format!(
+                "{{\"file\":{},\"format\":{},\"version\":{},\"up_axis\":{},\"meters_per_unit\":{},\"nodes\":{},\"meshes\":{},\"triangles\":{},\"vertices\":{},\"bbox\":{bb},\"volume\":{:.6}}}",
+                json_escape(file),
+                json_escape(doc.format),
+                json_escape(&doc.version),
+                json_escape(doc.meta.up_axis.as_str()),
+                doc.meta.meters_per_unit,
+                doc.nodes.len(),
+                doc.meshes.len(),
+                doc.total_triangles,
+                doc.total_vertices,
+                doc.total_volume,
+            );
+            let extra = format!(
+                "\"file\":{},\"format\":{},\"nodes\":{},\"meshes\":{},\"triangles\":{},\"vertices\":{},\"bbox\":{bb},\"volume\":{:.6}",
+                json_escape(file),
+                json_escape(doc.format),
+                doc.nodes.len(),
+                doc.meshes.len(),
+                doc.total_triangles,
+                doc.total_vertices,
+                doc.total_volume,
+            );
+            return Ok(CliOutput::ok(envelope_json(true, "show", Some(&revision), &body, &[], &[], &extra)));
+        }
+        if global.format == OutputFormat::Toon {
+            return Ok(CliOutput::ok(toon_kv(&[
+                ("verb", "show".to_owned()),
+                ("format", doc.format.to_owned()),
+                ("file", file.to_owned()),
+                ("revision", revision),
+                ("up_axis", doc.meta.up_axis.as_str().to_owned()),
+                ("meters_per_unit", doc.meta.meters_per_unit.to_string()),
+                ("nodes", doc.nodes.len().to_string()),
+                ("meshes", doc.meshes.len().to_string()),
+                ("triangles", doc.total_triangles.to_string()),
+                ("vertices", doc.total_vertices.to_string()),
+                ("volume", format!("{:.6}", doc.total_volume)),
+            ])));
+        }
+        return Ok(CliOutput::ok(format!(
+            "{file} ({}, {revision})\n  upAxis: {}, metersPerUnit: {}\n  nodes: {}, meshes: {}\n  triangles: {}, vertices: {}\n  bbox: {}\n  volume: {:.6}\n",
+            doc.format,
+            doc.meta.up_axis.as_str(),
+            doc.meta.meters_per_unit,
+            doc.nodes.len(),
+            doc.meshes.len(),
+            doc.total_triangles,
+            doc.total_vertices,
+            bbox_text(doc.bounds),
+            doc.total_volume,
+        )));
+    }
     let step = load_step(file, &bytes)?;
     let triangles: usize = step.parts.iter().map(|p| p.mesh.triangle_count()).sum();
     let vertices: usize = step.parts.iter().map(|p| p.mesh.vertex_count()).sum();
@@ -299,6 +370,10 @@ pub fn cmd_check_asset(
         let doc = load_gltf(fs, file, &bytes)?;
         let stats = check_meshes(doc.primitives.iter().map(|p| &p.mesh), doc.total_vertices);
         (fmt, stats)
+    } else if is_usd_path(file) || looks_usda(&bytes) || looks_usdc(&bytes) {
+        let doc = load_usd(file, &bytes)?;
+        let stats = check_meshes(doc.meshes.iter().map(|m| &m.mesh), doc.total_vertices);
+        (doc.format, stats)
     } else {
         let step = load_step(file, &bytes)?;
         let verts: usize = step.parts.iter().map(|p| p.mesh.vertex_count()).sum();
