@@ -17,6 +17,7 @@ pub(crate) struct ParsedBsplineSurface {
     pub(crate) knots_u: Vec<f64>,
     pub(crate) knots_v: Vec<f64>,
     pub(crate) u_closed: bool,
+    pub(crate) v_closed: bool,
 }
 
 fn parse_ref_grid(raw: &str) -> Option<Vec<Vec<u64>>> {
@@ -79,103 +80,58 @@ pub(crate) fn parse_bspline_surface(name: &str, args: &str) -> Option<ParsedBspl
     match name {
         "B_SPLINE_SURFACE_WITH_KNOTS" => {
             let f = split_top_level_csv(args).ok()?;
-            let deg_u = f.get(1)?.trim().parse::<usize>().ok()?;
-            let deg_v = f.get(2)?.trim().parse::<usize>().ok()?;
+            let (deg_u, deg_v) = (f.get(1)?.trim().parse().ok()?, f.get(2)?.trim().parse().ok()?);
             let cp_rows = parse_ref_grid(f.get(3)?)?;
             let u_closed = f.get(5).and_then(|s| parse_bool(s)).unwrap_or(false);
-            let um = parse_usize_list(f.get(8)?).ok()?;
-            let vm = parse_usize_list(f.get(9)?).ok()?;
-            let uk = parse_f64_list(f.get(10)?, "step.surf.uk")?;
-            let vk = parse_f64_list(f.get(11)?, "step.surf.vk")?;
-            let knots_u = expand_knots(&um, &uk)?;
-            let knots_v = expand_knots(&vm, &vk)?;
+            let v_closed = f.get(6).and_then(|s| parse_bool(s)).unwrap_or(false);
+            let (um, vm) = (parse_usize_list(f.get(8)?).ok()?, parse_usize_list(f.get(9)?).ok()?);
+            let (uk, vk) = (parse_f64_list(f.get(10)?, "step.surf.uk")?, parse_f64_list(f.get(11)?, "step.surf.vk")?);
             Some(ParsedBsplineSurface {
-                deg_u,
-                deg_v,
-                cp_rows,
-                weights: None,
-                knots_u,
-                knots_v,
-                u_closed,
+                deg_u, deg_v, cp_rows, weights: None,
+                knots_u: expand_knots(&um, &uk)?, knots_v: expand_knots(&vm, &vk)?,
+                u_closed, v_closed,
             })
         }
         "QUASI_UNIFORM_SURFACE" | "UNIFORM_SURFACE" | "BEZIER_SURFACE" => {
             let f = split_top_level_csv(args).ok()?;
-            let deg_u = f.get(1)?.trim().parse::<usize>().ok()?;
-            let deg_v = f.get(2)?.trim().parse::<usize>().ok()?;
+            let (deg_u, deg_v) = (f.get(1)?.trim().parse().ok()?, f.get(2)?.trim().parse().ok()?);
             let cp_rows = parse_ref_grid(f.get(3)?)?;
-            let nu = cp_rows.len();
-            let nv = cp_rows.first().map_or(0, Vec::len);
+            let (nu, nv) = (cp_rows.len(), cp_rows.first().map_or(0, Vec::len));
             let u_closed = f.get(5).and_then(|s| parse_bool(s)).unwrap_or(false);
+            let v_closed = f.get(6).and_then(|s| parse_bool(s)).unwrap_or(false);
             let (knots_u, knots_v) = match name {
                 "BEZIER_SURFACE" => (make_bezier_knots(nu, deg_u)?, make_bezier_knots(nv, deg_v)?),
-                "QUASI_UNIFORM_SURFACE" => (
-                    make_clamped_uniform_knots(nu, deg_u)?,
-                    make_clamped_uniform_knots(nv, deg_v)?,
+                "QUASI_UNIFORM_SURFACE" => (make_clamped_uniform_knots(nu, deg_u)?, make_clamped_uniform_knots(nv, deg_v)?),
+                _ => (
+                    if u_closed { make_uniform_knots(nu, deg_u)? } else { make_clamped_uniform_knots(nu, deg_u)? },
+                    if v_closed { make_uniform_knots(nv, deg_v)? } else { make_clamped_uniform_knots(nv, deg_v)? },
                 ),
-                _ => {
-                    let ku = if u_closed {
-                        make_uniform_knots(nu, deg_u)?
-                    } else {
-                        make_clamped_uniform_knots(nu, deg_u)?
-                    };
-                    let kv = make_clamped_uniform_knots(nv, deg_v)?;
-                    (ku, kv)
-                }
             };
-            Some(ParsedBsplineSurface {
-                deg_u,
-                deg_v,
-                cp_rows,
-                weights: None,
-                knots_u,
-                knots_v,
-                u_closed,
-            })
+            Some(ParsedBsplineSurface { deg_u, deg_v, cp_rows, weights: None, knots_u, knots_v, u_closed, v_closed })
         }
         "COMPLEX_INSTANCE" => {
-            let bs = extract_sub_entity(args, "B_SPLINE_SURFACE")?;
-            let bf = split_top_level_csv(bs).ok()?;
-            let deg_u = bf.first()?.trim().parse::<usize>().ok()?;
-            let deg_v = bf.get(1)?.trim().parse::<usize>().ok()?;
+            let bf = split_top_level_csv(extract_sub_entity(args, "B_SPLINE_SURFACE")?).ok()?;
+            let (deg_u, deg_v) = (bf.first()?.trim().parse().ok()?, bf.get(1)?.trim().parse().ok()?);
             let cp_rows = parse_ref_grid(bf.get(2)?)?;
-            let nu = cp_rows.len();
-            let nv = cp_rows.first().map_or(0, Vec::len);
+            let (nu, nv) = (cp_rows.len(), cp_rows.first().map_or(0, Vec::len));
             let u_closed = bf.get(4).and_then(|s| parse_bool(s)).unwrap_or(false);
-            let (knots_u, knots_v) =
-                if let Some(wk) = extract_sub_entity(args, "B_SPLINE_SURFACE_WITH_KNOTS") {
-                    let wf = split_top_level_csv(wk).ok()?;
-                    let um = parse_usize_list(wf.first()?).ok()?;
-                    let vm = parse_usize_list(wf.get(1)?).ok()?;
-                    let uk = parse_f64_list(wf.get(2)?, "step.surf.uk")?;
-                    let vk = parse_f64_list(wf.get(3)?, "step.surf.vk")?;
-                    (expand_knots(&um, &uk)?, expand_knots(&vm, &vk)?)
-                } else if extract_sub_entity(args, "BEZIER_SURFACE").is_some() {
-                    (make_bezier_knots(nu, deg_u)?, make_bezier_knots(nv, deg_v)?)
-                } else if extract_sub_entity(args, "QUASI_UNIFORM_SURFACE").is_some() {
-                    (
-                        make_clamped_uniform_knots(nu, deg_u)?,
-                        make_clamped_uniform_knots(nv, deg_v)?,
-                    )
-                } else if extract_sub_entity(args, "UNIFORM_SURFACE").is_some() {
-                    (
-                        make_uniform_knots(nu, deg_u)?,
-                        make_uniform_knots(nv, deg_v)?,
-                    )
-                } else {
-                    return None;
-                };
-            let weights = extract_sub_entity(args, "RATIONAL_B_SPLINE_SURFACE")
-                .and_then(|rs| parse_f64_grid(rs.trim(), "step.surf.w"));
-            Some(ParsedBsplineSurface {
-                deg_u,
-                deg_v,
-                cp_rows,
-                weights,
-                knots_u,
-                knots_v,
-                u_closed,
-            })
+            let v_closed = bf.get(5).and_then(|s| parse_bool(s)).unwrap_or(false);
+            let (knots_u, knots_v) = if let Some(wk) = extract_sub_entity(args, "B_SPLINE_SURFACE_WITH_KNOTS") {
+                let wf = split_top_level_csv(wk).ok()?;
+                let (um, vm) = (parse_usize_list(wf.first()?).ok()?, parse_usize_list(wf.get(1)?).ok()?);
+                let (uk, vk) = (parse_f64_list(wf.get(2)?, "step.surf.uk")?, parse_f64_list(wf.get(3)?, "step.surf.vk")?);
+                (expand_knots(&um, &uk)?, expand_knots(&vm, &vk)?)
+            } else if extract_sub_entity(args, "BEZIER_SURFACE").is_some() {
+                (make_bezier_knots(nu, deg_u)?, make_bezier_knots(nv, deg_v)?)
+            } else if extract_sub_entity(args, "QUASI_UNIFORM_SURFACE").is_some() {
+                (make_clamped_uniform_knots(nu, deg_u)?, make_clamped_uniform_knots(nv, deg_v)?)
+            } else if extract_sub_entity(args, "UNIFORM_SURFACE").is_some() {
+                (make_uniform_knots(nu, deg_u)?, make_uniform_knots(nv, deg_v)?)
+            } else {
+                return None;
+            };
+            let weights = extract_sub_entity(args, "RATIONAL_B_SPLINE_SURFACE").and_then(|rs| parse_f64_grid(rs.trim(), "step.surf.w"));
+            Some(ParsedBsplineSurface { deg_u, deg_v, cp_rows, weights, knots_u, knots_v, u_closed, v_closed })
         }
         _ => None,
     }
@@ -194,68 +150,57 @@ pub(crate) struct BsplineSurface {
     v_min: f64,
     v_max: f64,
     u_closed: bool,
+    v_closed: bool,
     grid: Vec<(f64, f64, V3)>,
 }
 
 impl BsplineSurface {
-    pub(crate) fn new(
-        deg_u: usize,
-        deg_v: usize,
-        cps: Vec<Vec<V3>>,
-        weights: Option<Vec<Vec<f64>>>,
-        knots_u: Vec<f64>,
-        knots_v: Vec<f64>,
-        u_closed: bool,
-    ) -> Option<Self> {
+    pub(crate) fn from_parsed(p: ParsedBsplineSurface, cps: Vec<Vec<V3>>) -> Option<Self> {
         let nu = cps.len();
         let nv = cps.first()?.len();
-        if nu < deg_u + 1 || nv < deg_v + 1 {
-            return None;
-        }
-        if knots_u.len() != nu + deg_u + 1 || knots_v.len() != nv + deg_v + 1 {
-            return None;
-        }
-        if cps.iter().any(|r| r.len() != nv) {
-            return None;
-        }
-        let u_min = knots_u.get(deg_u).copied()?;
-        let u_max = knots_u.get(nu).copied()?;
-        let v_min = knots_v.get(deg_v).copied()?;
-        let v_max = knots_v.get(nv).copied()?;
-        if u_max - u_min <= 1e-12 || v_max - v_min <= 1e-12 {
-            return None;
-        }
+        if nu < p.deg_u + 1 || nv < p.deg_v + 1 { return None; }
+        if p.knots_u.len() != nu + p.deg_u + 1 || p.knots_v.len() != nv + p.deg_v + 1 { return None; }
+        if cps.iter().any(|r| r.len() != nv) { return None; }
+        let (u_min, u_max) = (p.knots_u.get(p.deg_u).copied()?, p.knots_u.get(nu).copied()?);
+        let (v_min, v_max) = (p.knots_v.get(p.deg_v).copied()?, p.knots_v.get(nv).copied()?);
+        if u_max - u_min <= 1e-12 || v_max - v_min <= 1e-12 { return None; }
         let mut s = Self {
-            deg_u,
-            deg_v,
-            cps,
-            weights,
-            knots_u,
-            knots_v,
-            u_min,
-            u_max,
-            v_min,
-            v_max,
-            u_closed,
-            grid: Vec::new(),
+            deg_u: p.deg_u, deg_v: p.deg_v, cps, weights: p.weights,
+            knots_u: p.knots_u, knots_v: p.knots_v,
+            u_min, u_max, v_min, v_max, u_closed: p.u_closed, v_closed: p.v_closed, grid: Vec::new(),
         };
-        let gu = (nu * 2).clamp(8, 20);
-        let gv = (nv * 2).clamp(8, 20);
+        let (gu, gv) = ((nu * 2).clamp(8, 20), (nv * 2).clamp(8, 20));
         let mut grid = Vec::with_capacity((gu + 1) * (gv + 1));
         for iu in 0..=gu {
             let u = u_min + (u_max - u_min) * (f64::from(u32::try_from(iu).unwrap_or(0)) / f64::from(u32::try_from(gu).unwrap_or(1)));
             for iv in 0..=gv {
                 let v = v_min + (v_max - v_min) * (f64::from(u32::try_from(iv).unwrap_or(0)) / f64::from(u32::try_from(gv).unwrap_or(1)));
-                if let Some(p) = s.eval(u, v) {
-                    grid.push((u, v, p));
-                }
+                if let Some(pt) = s.eval(u, v) { grid.push((u, v, pt)); }
             }
         }
         s.grid = grid;
         Some(s)
     }
 
+    fn clamp_or_wrap_u(&self, u: f64) -> f64 {
+        if self.u_closed {
+            self.u_min + (u - self.u_min).rem_euclid(self.u_max - self.u_min)
+        } else {
+            u.clamp(self.u_min, self.u_max)
+        }
+    }
+
+    fn clamp_or_wrap_v(&self, v: f64) -> f64 {
+        if self.v_closed {
+            self.v_min + (v - self.v_min).rem_euclid(self.v_max - self.v_min)
+        } else {
+            v.clamp(self.v_min, self.v_max)
+        }
+    }
+
     pub(crate) fn eval(&self, u: f64, v: f64) -> Option<V3> {
+        let u = self.clamp_or_wrap_u(u);
+        let v = self.clamp_or_wrap_v(v);
         let nu = self.cps.len();
         let nv = self.cps.first()?.len();
         let su = find_span(nu, self.deg_u, u, &self.knots_u);
@@ -287,16 +232,26 @@ impl BsplineSurface {
     fn du_dv(&self, u: f64, v: f64) -> (V3, V3) {
         let hu = ((self.u_max - self.u_min) * 1e-4).max(1e-7);
         let hv = ((self.v_max - self.v_min) * 1e-4).max(1e-7);
-        let u0 = (u - hu).max(self.u_min);
-        let u1 = (u + hu).min(self.u_max);
-        let v0 = (v - hv).max(self.v_min);
-        let v1 = (v + hv).min(self.v_max);
+        let (u0, u1, du_len) = if self.u_closed {
+            (u - hu, u + hu, 2.0 * hu)
+        } else {
+            let a = (u - hu).max(self.u_min);
+            let b = (u + hu).min(self.u_max);
+            (a, b, b - a)
+        };
+        let (v0, v1, dv_len) = if self.v_closed {
+            (v - hv, v + hv, 2.0 * hv)
+        } else {
+            let a = (v - hv).max(self.v_min);
+            let b = (v + hv).min(self.v_max);
+            (a, b, b - a)
+        };
         let pu = match (self.eval(u1, v), self.eval(u0, v)) {
-            (Some(a), Some(b)) if u1 - u0 > 1e-12 => (a - b) * (1.0 / (u1 - u0)),
+            (Some(a), Some(b)) if du_len > 1e-12 => (a - b) * (1.0 / du_len),
             _ => V3::X,
         };
         let pv = match (self.eval(u, v1), self.eval(u, v0)) {
-            (Some(a), Some(b)) if v1 - v0 > 1e-12 => (a - b) * (1.0 / (v1 - v0)),
+            (Some(a), Some(b)) if dv_len > 1e-12 => (a - b) * (1.0 / dv_len),
             _ => V3::Y,
         };
         (pu, pv)
@@ -320,9 +275,13 @@ impl BsplineSurface {
             }
         }
         let (mut u, mut v) = best;
-        for _ in 0..5 {
+        for _ in 0..8 {
             let Some(q) = self.eval(u, v) else { break };
             let r = q - p;
+            let cur_d2 = r.dot(r);
+            if cur_d2 <= 1e-18 {
+                break;
+            }
             let (du, dv) = self.du_dv(u, v);
             let a = du.dot(du);
             let b = du.dot(dv);
@@ -335,15 +294,29 @@ impl BsplineSurface {
             let rhs1 = dv.dot(r);
             let step_u = (c * rhs0 - b * rhs1) / det;
             let step_v = (a * rhs1 - b * rhs0) / det;
-            let nu = (u - step_u).clamp(self.u_min, self.u_max);
-            let nv = (v - step_v).clamp(self.v_min, self.v_max);
-            if (nu - u).abs() + (nv - v).abs() < 1e-7 {
-                u = nu;
-                v = nv;
+            let mut accepted = false;
+            let mut alpha = 1.0_f64;
+            for _ in 0..4 {
+                let nu = self.clamp_or_wrap_u(u - step_u * alpha);
+                let nv = self.clamp_or_wrap_v(v - step_v * alpha);
+                if let Some(nq) = self.eval(nu, nv) {
+                    let nr = nq - p;
+                    if nr.dot(nr) <= cur_d2 {
+                        let moved = (nu - u).abs() + (nv - v).abs();
+                        u = nu;
+                        v = nv;
+                        accepted = true;
+                        if moved < 1e-9 {
+                            return (u, v);
+                        }
+                        break;
+                    }
+                }
+                alpha *= 0.5;
+            }
+            if !accepted {
                 break;
             }
-            u = nu;
-            v = nv;
         }
         (u, v)
     }
@@ -466,6 +439,14 @@ impl FreeformSurface {
             Self::Bspline(b) if b.u_closed => Some(b.u_max - b.u_min),
             Self::Revolution { .. } => Some(TAU),
             Self::Offset { base, .. } => base.u_period(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn v_period(&self) -> Option<f64> {
+        match self {
+            Self::Bspline(b) if b.v_closed => Some(b.v_max - b.v_min),
+            Self::Offset { base, .. } => base.v_period(),
             _ => None,
         }
     }

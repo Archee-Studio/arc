@@ -129,12 +129,13 @@ fn eval_at(
     (pt.x.is_finite() && pt.y.is_finite() && pt.z.is_finite()).then_some(pt)
 }
 
-pub(crate) fn eval_bspline_curve(
+pub(crate) fn eval_bspline_curve_trimmed(
     degree: usize,
     cps: &[V3],
     weights: Option<&[f64]>,
     mults: &[usize],
     knots_unique: &[f64],
+    trim: Option<(V3, V3)>,
 ) -> Option<Vec<V3>> {
     if cps.len() < 2 || degree == 0 || cps.len() < degree + 1 {
         return None;
@@ -145,20 +146,83 @@ pub(crate) fn eval_bspline_curve(
     }
     let t_start = knots.get(degree).copied()?;
     let t_end = knots.get(cps.len()).copied()?;
-    if t_end - t_start <= 1e-12 {
+    let t_len = t_end - t_start;
+    if t_len <= 1e-12 {
         return None;
     }
+    let c0 = eval_at(degree, cps, weights, &knots, t_start)?;
+    let c1 = eval_at(degree, cps, weights, &knots, t_end)?;
+    let needs_trim = trim.is_some_and(|(p0, p1)| (p0 - c0).size().max((p1 - c1).size()) > 1e-3);
+    let project_t = |target: V3| -> f64 {
+        let n = 128_u32;
+        let mut best_t = t_start;
+        let mut best_d2 = f64::INFINITY;
+        for k in 0..=n {
+            let t = t_start + t_len * (f64::from(k) / f64::from(n));
+            if let Some(q) = eval_at(degree, cps, weights, &knots, t) {
+                let d = q - target;
+                let d2 = d.dot(d);
+                if d2 < best_d2 {
+                    best_d2 = d2;
+                    best_t = t;
+                }
+            }
+        }
+        let mut step = t_len / f64::from(n);
+        for _ in 0..16 {
+            let mut improved = false;
+            for cand in [
+                (best_t - step).max(t_start),
+                (best_t + step).min(t_end),
+            ] {
+                if let Some(q) = eval_at(degree, cps, weights, &knots, cand) {
+                    let d = q - target;
+                    let d2 = d.dot(d);
+                    if d2 < best_d2 {
+                        best_d2 = d2;
+                        best_t = cand;
+                        improved = true;
+                    }
+                }
+            }
+            if !improved {
+                step *= 0.5;
+            }
+        }
+        best_t
+    };
+    let (mut ta, mut tb, rev_trim) = if let Some((p0, p1)) = trim
+        && needs_trim
+    {
+        let t0 = project_t(p0);
+        let t1 = project_t(p1);
+        if t0 <= t1 {
+            (t0, t1, false)
+        } else {
+            (t1, t0, true)
+        }
+    } else {
+        (t_start, t_end, false)
+    };
+    if let Some((p0, p1)) = trim
+        && needs_trim
+        && (tb - ta).abs() <= 1e-12
+    {
+        return Some(vec![p0, p1]);
+    }
+    ta = ta.clamp(t_start, t_end);
+    tb = tb.clamp(t_start, t_end);
     let mut spans = Vec::new();
-    let mut prev = t_start;
+    let mut prev = ta;
     for &k in knots_unique {
-        if k > prev + 1e-12 && k <= t_end + 1e-12 {
-            let clamped = k.min(t_end);
+        if k > prev + 1e-12 && k <= tb + 1e-12 {
+            let clamped = k.min(tb);
             spans.push((prev, clamped));
             prev = clamped;
         }
     }
-    if spans.is_empty() {
-        spans.push((t_start, t_end));
+    if prev < tb - 1e-12 || spans.is_empty() {
+        spans.push((prev, tb));
     }
     let per_span = (MAX_BSPLINE_SAMPLES / spans.len()).clamp(4, 16);
     let mut out = Vec::with_capacity(spans.len().saturating_mul(per_span).saturating_add(1));
@@ -173,7 +237,30 @@ pub(crate) fn eval_bspline_curve(
             }
         }
     }
+    if rev_trim {
+        out.reverse();
+    }
+    if let Some((p0, p1)) = trim
+        && out.len() >= 2
+    {
+        if let Some(first) = out.first_mut() {
+            *first = p0;
+        }
+        if let Some(last) = out.last_mut() {
+            *last = p1;
+        }
+    }
     (out.len() >= 2).then_some(out)
+}
+
+pub(crate) fn eval_bspline_curve(
+    degree: usize,
+    cps: &[V3],
+    weights: Option<&[f64]>,
+    mults: &[usize],
+    knots_unique: &[f64],
+) -> Option<Vec<V3>> {
+    eval_bspline_curve_trimmed(degree, cps, weights, mults, knots_unique, None)
 }
 
 pub(crate) fn extract_sub_entity<'a>(args: &'a str, target: &str) -> Option<&'a str> {

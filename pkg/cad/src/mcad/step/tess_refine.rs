@@ -98,46 +98,16 @@ fn pt_at(points: &[V3], idx1: usize) -> V3 {
         .unwrap_or_default()
 }
 
-fn split_tri_by_mids(
-    [a, b, c]: [usize; 3],
-    mids: [Option<usize>; 3],
-    out: &mut Vec<[usize; 3]>,
-) {
+fn split_tri_by_mids([a, b, c]: [usize; 3], mids: [Option<usize>; 3], out: &mut Vec<[usize; 3]>) {
     match mids {
         [None, None, None] => out.push([a, b, c]),
-        [Some(m0), None, None] => {
-            out.push([a, m0, c]);
-            out.push([m0, b, c]);
-        }
-        [None, Some(m1), None] => {
-            out.push([a, b, m1]);
-            out.push([a, m1, c]);
-        }
-        [None, None, Some(m2)] => {
-            out.push([a, b, m2]);
-            out.push([m2, b, c]);
-        }
-        [Some(m0), Some(m1), None] => {
-            out.push([a, m0, c]);
-            out.push([m0, b, m1]);
-            out.push([m0, m1, c]);
-        }
-        [None, Some(m1), Some(m2)] => {
-            out.push([a, b, m1]);
-            out.push([m2, m1, c]);
-            out.push([a, m1, m2]);
-        }
-        [Some(m0), None, Some(m2)] => {
-            out.push([a, m0, m2]);
-            out.push([m0, b, c]);
-            out.push([m2, m0, c]);
-        }
-        [Some(m0), Some(m1), Some(m2)] => {
-            out.push([a, m0, m2]);
-            out.push([m0, b, m1]);
-            out.push([m2, m1, c]);
-            out.push([m0, m1, m2]);
-        }
+        [Some(m0), None, None] => { out.push([a, m0, c]); out.push([m0, b, c]); }
+        [None, Some(m1), None] => { out.push([a, b, m1]); out.push([a, m1, c]); }
+        [None, None, Some(m2)] => { out.push([a, b, m2]); out.push([m2, b, c]); }
+        [Some(m0), Some(m1), None] => { out.push([a, m0, c]); out.push([m0, b, m1]); out.push([m0, m1, c]); }
+        [None, Some(m1), Some(m2)] => { out.push([a, b, m1]); out.push([m2, m1, c]); out.push([a, m1, m2]); }
+        [Some(m0), None, Some(m2)] => { out.push([a, m0, m2]); out.push([m0, b, c]); out.push([m2, m0, c]); }
+        [Some(m0), Some(m1), Some(m2)] => { out.push([a, m0, m2]); out.push([m0, b, m1]); out.push([m2, m1, c]); out.push([m0, m1, m2]); }
     }
 }
 
@@ -193,14 +163,18 @@ pub(crate) fn refine_band_tris(
             if cnt != 2 {
                 continue;
             }
-            let (Some(&ux), Some(&uy)) = (uvs.get(x), uvs.get(y)) else {
-                continue;
+            let (Some(&ux), Some(&uy)) = (uvs.get(x), uvs.get(y)) else { continue; };
+            let du = uy.0 - ux.0;
+            let dv = if matches!(surface, Surface::Torus { .. }) {
+                let mut r = uy.1 - ux.1;
+                while r > PI { r -= TAU; }
+                while r < -PI { r += TAU; }
+                r
+            } else {
+                uy.1 - ux.1
             };
-            if (ux.0 - uy.0).abs() <= max_du && (ux.1 - uy.1).abs() <= max_dv {
-                continue;
-            }
-            let mu = (ux.0 + uy.0) * 0.5;
-            let mv = (ux.1 + uy.1) * 0.5;
+            if du.abs() <= max_du && dv.abs() <= max_dv { continue; }
+            let (mu, mv) = (ux.0 + du * 0.5, ux.1 + dv * 0.5);
             let Some(p) = eval_cyl_cone_uv(surface, mu, mv) else {
                 continue;
             };
@@ -229,10 +203,22 @@ pub(crate) fn refine_sphere_tris(
     at: V3,
     radius: f64,
     points: &mut Vec<V3>,
+    stereo: Option<(V3, V3, V3)>,
 ) -> Vec<[usize; 3]> {
-    let max_len = radius * 0.14;
-    for _ in 0..4 {
-        if tris.len() > 12_000 {
+    let max_len = radius * 0.10;
+    let to_stereo = |p: V3, mean: V3, u: V3, v: V3| -> (f64, f64) {
+        let n = (p - at).unit();
+        let d = (1.0 + n.dot(mean)).max(1e-3);
+        (n.dot(u) / d, n.dot(v) / d)
+    };
+    let from_stereo = |sx: f64, sy: f64, mean: V3, u: V3, v: V3| -> V3 {
+        let r2 = sx * sx + sy * sy;
+        let inv = 1.0 / (1.0 + r2);
+        let n = (mean * (1.0 - r2) + u * (2.0 * sx) + v * (2.0 * sy)) * inv;
+        at + n.unit() * radius
+    };
+    for _ in 0..5 {
+        if tris.len() > 24_000 {
             break;
         }
         let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
@@ -250,12 +236,17 @@ pub(crate) fn refine_sphere_tris(
             if (py - px).size() <= max_len {
                 continue;
             }
-            let dir = ((px + py) * 0.5) - at;
-            if dir.size() <= EPS {
-                continue;
-            }
+            let np = if let Some((mean, u, v)) = stereo {
+                let (ax, ay) = to_stereo(px, mean, u, v);
+                let (bx, by) = to_stereo(py, mean, u, v);
+                from_stereo((ax + bx) * 0.5, (ay + by) * 0.5, mean, u, v)
+            } else {
+                let dir = ((px + py) * 0.5) - at;
+                if dir.size() <= EPS { continue; }
+                at + dir.unit() * radius
+            };
             let new_id = points.len() + 1;
-            points.push(at + dir.unit() * radius);
+            points.push(np);
             let _ = mids.insert((x, y), new_id);
         }
         if mids.is_empty() {
@@ -271,9 +262,68 @@ pub(crate) fn refine_sphere_tris(
     tris
 }
 
+pub(crate) fn weld_open_vertices(tris: &mut Vec<[usize; 3]>, points: &[V3]) {
+    if tris.is_empty() {
+        return;
+    }
+    let (mut bmin, mut bmax) = (V3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY), V3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY));
+    let mut counts: HashMap<(usize, usize), usize> = HashMap::new();
+    for &[a, b, c] in tris.iter() {
+        for v in [a, b, c] {
+            let p = pt_at(points, v);
+            bmin = V3::new(bmin.x.min(p.x), bmin.y.min(p.y), bmin.z.min(p.z));
+            bmax = V3::new(bmax.x.max(p.x), bmax.y.max(p.y), bmax.z.max(p.z));
+        }
+        for (x, y) in [(a, b), (b, c), (c, a)] {
+            *counts.entry((x.min(y), x.max(y))).or_insert(0) += 1;
+        }
+    }
+    let diag = (bmax - bmin).size();
+    let tol = (diag * 1e-5).clamp(1e-5, 5e-3);
+    let tol2 = tol * tol;
+    let mut open_set: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+    for (&(x, y), &c) in &counts {
+        if c == 1 {
+            let _ = open_set.insert(x);
+            let _ = open_set.insert(y);
+        }
+    }
+    if open_set.len() < 2 {
+        return;
+    }
+    let verts: Vec<usize> = open_set.into_iter().collect();
+    let mut remap: HashMap<usize, usize> = HashMap::new();
+    for i in 0..verts.len() {
+        let Some(&vi) = verts.get(i) else { continue };
+        if remap.contains_key(&vi) {
+            continue;
+        }
+        let pi = pt_at(points, vi);
+        for &vj in verts.iter().skip(i + 1) {
+            if remap.contains_key(&vj) {
+                continue;
+            }
+            let d = pt_at(points, vj) - pi;
+            if d.dot(d) <= tol2 {
+                let _ = remap.insert(vj, vi);
+            }
+        }
+    }
+    if remap.is_empty() {
+        return;
+    }
+    tris.retain_mut(|t| {
+        for slot in t.iter_mut() {
+            if let Some(&to) = remap.get(slot) {
+                *slot = to;
+            }
+        }
+        t[0] != t[1] && t[1] != t[2] && t[2] != t[0]
+    });
+}
+
 pub(crate) fn split_t_junctions(tris: &mut Vec<[usize; 3]>, points: &[V3]) {
-    let dist_tol = 1e-3_f64;
-    for _ in 0..2 {
+    for dist_tol in [1e-3_f64, 5e-3_f64] {
         let mut counts: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
         for (ti, &[a, b, c]) in tris.iter().enumerate() {
             for (x, y) in [(a, b), (b, c), (c, a)] {
