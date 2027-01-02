@@ -30,18 +30,51 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Check VERSION matches Cargo.toml
         run: test "$(tr -d '\r\n' < VERSION)" = "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cmass
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/code-mass.tar.gz" https://github.com/haolamnm/code-mass/releases/download/v0.2.0/code-mass-linux-x86_64.tar.gz
+          echo "0db97785bd844d16fe2edf4e931881dc92b7e3726faefa6097fdbbbccae92fe7  $RUNNER_TEMP/code-mass.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/code-mass.tar.gz" -C "$RUNNER_TEMP"
+          bin="$(find "$RUNNER_TEMP" -maxdepth 3 -type f -name code-mass | head -n 1)"
+          install -m 0755 "$bin" "$RUNNER_TEMP/bin/cmass"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Run cmass ratchet
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        env:
+          EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF"
+            base="origin/$GITHUB_BASE_REF"
+          elif [ -n "$EVENT_BEFORE" ] && [ "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$EVENT_BEFORE^{commit}" 2>/dev/null; then
+            base="$EVENT_BEFORE"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            base="HEAD~1"
+          else
+            base=""
+          fi
+          if [ -n "$base" ]; then
+            cmass diff "$base"
+          else
+            cmass scan .
+          fi
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
           components: clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -51,9 +84,6 @@ jobs:
 
       - name: Check docs
         run: cargo run -p arc-dev -- check-docs
-
-      - name: Audit file size
-        run: cargo run -p arc-dev -- audit-size
 
       - name: Check and test std, norms, and gearbox kit
         run: |
