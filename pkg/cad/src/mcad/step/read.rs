@@ -393,7 +393,9 @@ pub fn read_step(input: &str) -> Result<StepReadResult, StepError> {
             .and_then(|f| f.first().and_then(|s| unquote_step_str(s)))
             .unwrap_or_default();
         let part = match ent.name.as_str() {
-            "MANIFOLD_SOLID_BREP" | "BREP_WITH_VOIDS" => read_brep_solid(&mut env, ent.id, &name)?,
+            "MANIFOLD_SOLID_BREP" | "FACETED_BREP" | "BREP_WITH_VOIDS" => {
+                read_brep_solid(&mut env, ent.id, &name)?
+            }
             "TESSELLATED_SOLID" => read_tessellated_solid(&mut env, ent.id, &name)?,
             _ => None,
         };
@@ -403,7 +405,10 @@ pub fn read_step(input: &str) -> Result<StepReadResult, StepError> {
     }
     let mut repr_parts: BTreeMap<u64, Vec<StepReadPart>> = BTreeMap::new();
     for ent in doc.entities.values() {
-        if ent.name != "ADVANCED_BREP_SHAPE_REPRESENTATION" && ent.name != "TESSELLATED_SHAPE_REPRESENTATION" {
+        if ent.name != "ADVANCED_BREP_SHAPE_REPRESENTATION"
+            && ent.name != "FACETED_BREP_SHAPE_REPRESENTATION"
+            && ent.name != "TESSELLATED_SHAPE_REPRESENTATION"
+        {
             continue;
         }
         let Ok(fields) = split_top_level_csv(&ent.args) else { continue };

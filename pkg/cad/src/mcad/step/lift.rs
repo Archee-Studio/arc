@@ -47,7 +47,11 @@ fn inspect_doc(doc: &StepDocument) -> Result<StepInspection, StepError> {
             if let Some((_label, p)) = parse_cartesian_point(entity)? {
                 points.push(p);
             }
-        } else if entity.name == "MANIFOLD_SOLID_BREP" || entity.name == "TESSELLATED_SOLID" {
+        } else if entity.name == "MANIFOLD_SOLID_BREP"
+            || entity.name == "FACETED_BREP"
+            || entity.name == "BREP_WITH_VOIDS"
+            || entity.name == "TESSELLATED_SOLID"
+        {
             let fields = split_top_level_csv(&entity.args)?;
             if let Some(name) = fields.first().and_then(|s| unquote_step_str(s)) {
                 solid_names.push(name);
@@ -166,8 +170,33 @@ pub fn lift_step(input: &str) -> Result<StepLiftResult, StepError> {
             | "AXIS2_PLACEMENT_3D"
             | "PLANE"
             | "CLOSED_SHELL"
+            | "ORIENTED_CLOSED_SHELL"
             | "MANIFOLD_SOLID_BREP"
-            | "TESSELLATED_SOLID" => {
+            | "FACETED_BREP"
+            | "BREP_WITH_VOIDS"
+            | "TESSELLATED_SOLID"
+            | "APPLICATION_CONTEXT"
+            | "APPLICATION_PROTOCOL_DEFINITION"
+            | "PRODUCT_CONTEXT"
+            | "PRODUCT_DEFINITION_CONTEXT"
+            | "UNCERTAINTY_MEASURE_WITH_UNIT"
+            | "PRODUCT"
+            | "PRODUCT_RELATED_PRODUCT_CATEGORY"
+            | "PRODUCT_DEFINITION_FORMATION"
+            | "PRODUCT_DEFINITION"
+            | "PRODUCT_DEFINITION_SHAPE"
+            | "SHAPE_DEFINITION_REPRESENTATION"
+            | "FACETED_BREP_SHAPE_REPRESENTATION"
+            | "ADVANCED_BREP_SHAPE_REPRESENTATION"
+            | "TESSELLATED_SHAPE_REPRESENTATION" => {
+                let _ = lifted_ids.insert(entity.id);
+            }
+            "COMPLEX_INSTANCE"
+                if entity.args.contains("LENGTH_UNIT")
+                    || entity.args.contains("PLANE_ANGLE_UNIT")
+                    || entity.args.contains("SOLID_ANGLE_UNIT")
+                    || entity.args.contains("GEOMETRIC_REPRESENTATION_CONTEXT") =>
+            {
                 let _ = lifted_ids.insert(entity.id);
             }
             name if is_pmi_entity_name(name) => {
