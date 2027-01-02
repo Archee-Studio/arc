@@ -13,6 +13,7 @@ pub(crate) fn parse_check(args: &[String]) -> Result<Command, DriveError> {
     let mut paths = Vec::new();
     let mut strict_release = false;
     let mut package_check = false;
+    let mut fea = false;
     let mut explain = None;
     let mut ratchet = None;
     let mut fix = false;
@@ -32,6 +33,8 @@ pub(crate) fn parse_check(args: &[String]) -> Result<Command, DriveError> {
             strict_release = true;
         } else if arg == "--package-check" {
             package_check = true;
+        } else if arg == "--fea" {
+            fea = true;
         } else if arg == "--fix" {
             fix = true;
         } else if arg == "--dry-run" {
@@ -65,6 +68,7 @@ pub(crate) fn parse_check(args: &[String]) -> Result<Command, DriveError> {
         paths,
         strict_release,
         package_check,
+        fea,
         explain,
         ratchet,
         fix: fix.then_some(opts),

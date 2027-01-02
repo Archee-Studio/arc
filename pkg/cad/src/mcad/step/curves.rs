@@ -102,7 +102,7 @@ pub(crate) fn basis_funs(span: usize, t: f64, p: usize, knots: &[f64]) -> Vec<f6
     n
 }
 
-fn eval_at(
+pub(crate) fn eval_at(
     degree: usize,
     cps: &[V3],
     weights: Option<&[f64]>,

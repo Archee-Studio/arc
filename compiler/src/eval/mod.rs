@@ -13,6 +13,8 @@ mod solid_lower;
 mod text;
 mod value;
 
+use std::collections::BTreeMap;
+
 use crate::syntax::{Expr, File, Span, parse, parse_expr_str};
 
 pub use band::Band;
@@ -79,9 +81,20 @@ pub fn trace_program(
     read: Reader<'_>,
     config: &EvalConfig,
 ) -> Result<EvaluatedPart, Box<Traced>> {
+    trace_program_with_fea(path, part_name, read, config, &BTreeMap::new())
+}
+
+pub fn trace_program_with_fea(
+    path: &str,
+    part_name: &str,
+    read: Reader<'_>,
+    config: &EvalConfig,
+    fea: &BTreeMap<String, Result<FeaAnswer, String>>,
+) -> Result<EvaluatedPart, Box<Traced>> {
     let program = Program::load(path, read)
         .map_err(|error| Box::new(Traced { error, own: None, inner: None }))?;
     let mut evaluator = Evaluator::of(program, *config);
+    evaluator.fea.clone_from(fea);
     eval_root(&mut evaluator, &part_name.to_ascii_lowercase(), part_name, &[]).map_err(|error| {
         let kept = evaluator.fault.take().filter(|kept| kept.error == error);
         let inner = kept.as_ref().and_then(|kept| {

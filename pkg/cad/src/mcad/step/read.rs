@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use arc_kernel::geom::{Aabb3, TopoId, Vec3};
 use arc_kernel::mesh::{Surface, TriMesh};
+use arc_kernel::solid::V3;
 
 use crate::mcad::error::StepError;
 use crate::mcad::step::assembly::expand_assembly;
@@ -12,7 +13,7 @@ use crate::mcad::step::read_env::{
     parse_bool, parse_ref_list, parse_usize_list, strip_comments, Env, Pool,
 };
 use crate::mcad::step::read_env_geom::StepSurface;
-use crate::mcad::step::surfaces_tess::triangulate_freeform_face;
+use crate::mcad::step::surfaces_tess::{triangulate_freeform_face, triangulate_freeform_face_with_uvs};
 use crate::mcad::step::tess::triangulate_face;
 use crate::mcad::step::tess_refine::{
     harmonize_winding, sphere_tris, split_t_junctions, torus_tris, weld_open_vertices,
@@ -154,6 +155,137 @@ fn read_edge_loop(env: &mut Env<'_>, items: &[u64], pool: &mut Pool) -> (Vec<Vec
     (stitch_open_fragments(frags), false)
 }
 
+type UvLoop = (Vec<usize>, Vec<(f64, f64)>);
+type PcurveEdge = (u64, Vec<V3>, Vec<Vec<(f64, f64)>>);
+
+fn read_edge_loop_uvs(
+    env: &mut Env<'_>,
+    items: &[u64],
+    surf_id: u64,
+    surf: &crate::mcad::step::surfaces::FreeformSurface,
+    pool: &mut Pool,
+) -> Option<UvLoop> {
+    let mut edges: Vec<PcurveEdge> = Vec::with_capacity(items.len());
+    for &oe_id in items {
+        let oe = env.entity(oe_id)?;
+        let oef = split_top_level_csv(&oe.args).ok()?;
+        let ec_id = oef.get(3).and_then(|s| parse_entity_ref(s))?;
+        let along = oef.get(4).and_then(|s| parse_bool(s)).unwrap_or(true);
+        let pts = env.sample_edge(ec_id, along)?;
+        let cands = env.edge_pcurve_candidates(ec_id, surf_id, &pts, surf);
+        if cands.is_empty() {
+            return None;
+        }
+        edges.push((ec_id, pts, cands));
+    }
+    let n = edges.len();
+    if n == 0 {
+        return None;
+    }
+    let mut chosen: Vec<Option<usize>> = vec![None; n];
+    for (i, (_, _, cands)) in edges.iter().enumerate() {
+        if cands.len() == 1
+            && let Some(slot) = chosen.get_mut(i)
+        {
+            *slot = Some(0);
+        }
+    }
+    let uv_d2 = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).powi(2) + (a.1 - b.1).powi(2);
+    let mut used_seam: BTreeMap<u64, usize> = BTreeMap::new();
+    for i in 0..n {
+        if chosen.get(i).and_then(|x| *x).is_some() {
+            continue;
+        }
+        let (ec_id, _, cands) = edges.get(i)?;
+        let prev_end = chosen
+            .get((i + n - 1) % n)
+            .and_then(|x| *x)
+            .and_then(|ci| edges.get((i + n - 1) % n)?.2.get(ci)?.last().copied());
+        let next_start = chosen
+            .get((i + 1) % n)
+            .and_then(|x| *x)
+            .and_then(|ci| edges.get((i + 1) % n)?.2.get(ci)?.first().copied());
+        let skip = used_seam.get(ec_id).copied();
+        let best = (0..cands.len())
+            .filter(|&ci| Some(ci) != skip || cands.len() == 1)
+            .min_by(|&a, &b| {
+                let score = |ci: usize| {
+                    let Some(uvs) = cands.get(ci) else { return f64::INFINITY };
+                    let mut s = 0.0;
+                    if let (Some(pe), Some(&f)) = (prev_end, uvs.first()) { s += uv_d2(pe, f); }
+                    if let (Some(ns), Some(&l)) = (next_start, uvs.last()) { s += uv_d2(ns, l); }
+                    s
+                };
+                score(a).total_cmp(&score(b))
+            })?;
+        let _ = used_seam.insert(*ec_id, best);
+        if let Some(slot) = chosen.get_mut(i) {
+            *slot = Some(best);
+        }
+    }
+    let mut ring_ids = Vec::new();
+    let mut ring_uvs: Vec<(f64, f64)> = Vec::new();
+    let mut umin = f64::INFINITY;
+    let mut umax = f64::NEG_INFINITY;
+    let mut vmin = f64::INFINITY;
+    let mut vmax = f64::NEG_INFINITY;
+    for (_, _, cands) in &edges {
+        for cand in cands {
+            for &(u, v) in cand {
+                umin = umin.min(u); umax = umax.max(u); vmin = vmin.min(v); vmax = vmax.max(v);
+            }
+        }
+    }
+    let diag2 = ((umax - umin).powi(2) + (vmax - vmin).powi(2)).max(1e-6);
+    let join_tol2 = (diag2 * 1e-4).max(1e-4);
+    for (i, (_, pts, cands)) in edges.iter().enumerate() {
+        let ci = chosen.get(i).and_then(|x| *x)?;
+        let uvs = cands.get(ci)?;
+        if pts.len() != uvs.len() {
+            return None;
+        }
+        for (&p, &uv) in pts.iter().zip(uvs) {
+            let id = pool.intern(p);
+            if ring_ids.last().copied() == Some(id)
+                && ring_uvs.last().is_some_and(|&last| uv_d2(last, uv) < join_tol2)
+            {
+                continue;
+            }
+            ring_ids.push(id);
+            ring_uvs.push(uv);
+        }
+    }
+    if ring_ids.len() >= 2 && ring_ids.first() == ring_ids.last() {
+        let (Some(&f), Some(&l)) = (ring_uvs.first(), ring_uvs.last()) else { return None };
+        if uv_d2(f, l) >= join_tol2 {
+            return None;
+        }
+        ring_ids.pop();
+        ring_uvs.pop();
+    }
+    if ring_ids.len() < 3 {
+        return None;
+    }
+    if (umax - umin).abs() * (vmax - vmin).abs() <= 1e-9 {
+        return None;
+    }
+    for i in 0..edges.len() {
+        let ci = chosen.get(i).and_then(|x| *x)?;
+        let ni = (i + 1) % edges.len();
+        let nci = chosen.get(ni).and_then(|x| *x)?;
+        let (Some(&end_uv), Some(&start_uv)) = (
+            edges.get(i)?.2.get(ci)?.last(),
+            edges.get(ni)?.2.get(nci)?.first(),
+        ) else {
+            return None;
+        };
+        if uv_d2(end_uv, start_uv) > join_tol2 {
+            return None;
+        }
+    }
+    Some((ring_ids, ring_uvs))
+}
+
 fn read_shell(
     env: &mut Env<'_>,
     shell_id: u64,
@@ -175,8 +307,13 @@ fn read_shell(
         let outward = fields.get(3).and_then(|s| parse_bool(s)).unwrap_or(true) ^ flip_shell;
         let Some(surface) = env.surface(surf_id, counts) else { continue };
 
+        let use_pcurve = matches!(&surface, StepSurface::Freeform(ff) if ff.uv_bounds().is_some());
         let mut is_vloop = false;
         let mut rings: Vec<Vec<usize>> = Vec::new();
+        let mut pcurve_rings: Vec<Vec<usize>> = Vec::new();
+        let mut pcurve_uvs: Vec<Vec<(f64, f64)>> = Vec::new();
+        let mut pcurve_ok = use_pcurve;
+        let mut edge_bounds: Vec<Vec<u64>> = Vec::new();
         for bid in bounds {
             let Some(bent) = env.entity(bid) else { continue };
             let Ok(bf) = split_top_level_csv(&bent.args) else { continue };
@@ -188,6 +325,7 @@ fn read_shell(
             let Ok(lf) = split_top_level_csv(&lent.args) else { continue };
             let Some(Ok(items)) = lf.get(1).map(|s| parse_ref_list(s)) else { continue };
             if lent.name == "POLY_LOOP" {
+                pcurve_ok = false;
                 let mut ring_ids = Vec::new();
                 for pid in items {
                     if let Some(p) = env.point(pid) {
@@ -204,12 +342,32 @@ fn read_shell(
                     rings.push(ring_ids);
                 }
             } else {
-                let (loop_rings, seam_only) = read_edge_loop(env, &items, pool);
-                if seam_only {
-                    is_vloop = true;
+                if pcurve_ok
+                    && let StepSurface::Freeform(ff) = &surface
+                {
+                    if let Some((r_ids, r_uvs)) = read_edge_loop_uvs(env, &items, surf_id, ff, pool) {
+                        pcurve_rings.push(r_ids);
+                        pcurve_uvs.push(r_uvs);
+                    } else {
+                        pcurve_ok = false;
+                    }
                 }
-                rings.extend(loop_rings);
+                edge_bounds.push(items);
             }
+        }
+        if pcurve_ok && !pcurve_rings.is_empty()
+            && let StepSurface::Freeform(ff) = &surface
+            && let Some(ft) = triangulate_freeform_face_with_uvs(ff, outward, &pcurve_rings, &pcurve_uvs, &mut pool.points)
+        {
+            tris.extend(ft);
+            continue;
+        }
+        for items in edge_bounds {
+            let (loop_rings, seam_only) = read_edge_loop(env, &items, pool);
+            if seam_only {
+                is_vloop = true;
+            }
+            rings.extend(loop_rings);
         }
         if is_vloop && rings.is_empty() {
             if let StepSurface::Analytic(s) = &surface {

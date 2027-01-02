@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use arc_kernel::mesh::earcut_polygon;
 use arc_kernel::solid::V3;
 use crate::mcad::step::surfaces::FreeformSurface;
+use crate::mcad::step::tess_refine::{restore_collinear, zip_open_band};
 
 const EPS: f64 = 1e-9;
 
@@ -52,60 +53,6 @@ fn ordered_ring(ring: &[usize], uvs: &[(f64, f64)], period: f64) -> Option<Vec<(
         out.push((cur, v, id));
     }
     Some(out)
-}
-
-pub(crate) fn zip_open_band(ids: &[usize], uvs: &[(f64, f64)]) -> Option<Vec<[usize; 3]>> {
-    if ids.len() < 4 || ids.len() != uvs.len() { return None; }
-    let (mut umin, mut umax, mut vmin, mut vmax) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
-    for &(u, v) in uvs { umin = umin.min(u); umax = umax.max(u); vmin = vmin.min(v); vmax = vmax.max(v); }
-    let (du, dv) = (umax - umin, vmax - vmin);
-    if du <= 1e-6 || dv <= 1e-6 { return None; }
-    let (tu, tv) = (du * 2e-3, dv * 2e-3);
-    let (mut lo, mut hi, mut lf, mut rt) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (k, (&id, &(u, v))) in ids.iter().zip(uvs).enumerate() {
-        if (v - vmin).abs() <= tv { lo.push((u, v, k, id)); }
-        else if (v - vmax).abs() <= tv { hi.push((u, v, k, id)); }
-        else if (u - umin).abs() <= tu { lf.push((u, v, k, id)); }
-        else if (u - umax).abs() <= tu { rt.push((u, v, k, id)); }
-        else { return None; }
-    }
-    lo.sort_by(|a, b| a.0.total_cmp(&b.0)); lo.dedup_by_key(|x| x.3);
-    hi.sort_by(|a, b| a.0.total_cmp(&b.0)); hi.dedup_by_key(|x| x.3);
-    lf.sort_by(|a, b| a.1.total_cmp(&b.1)); lf.dedup_by_key(|x| x.3);
-    rt.sort_by(|a, b| a.1.total_cmp(&b.1)); rt.dedup_by_key(|x| x.3);
-    let (na, nb) = (lo.len(), hi.len());
-    if na < 2 || nb < 2 { return None; }
-    let (l0, h0, ll, hl) = (lo.first()?.2, hi.first()?.2, lo.last()?.2, hi.last()?.2);
-    let mut tris = Vec::with_capacity(na + nb + lf.len() + rt.len());
-    let (mut i, mut j) = (0_usize, 0_usize);
-    while i + 1 < na || j + 1 < nb {
-        let (va, vb) = (lo.get(i)?.2, hi.get(j)?.2);
-        let nx_a = lo.get(i + 1).map_or(f64::INFINITY, |x| x.0);
-        let nx_b = hi.get(j + 1).map_or(f64::INFINITY, |x| x.0);
-        if nx_a <= nx_b && i + 1 < na { tris.push([va, lo.get(i + 1)?.2, vb]); i += 1; }
-        else if j + 1 < nb { tris.push([va, hi.get(j + 1)?.2, vb]); j += 1; }
-        else { break; }
-    }
-    let mut split_edge = |p: usize, q: usize, mid: &[(f64, f64, usize, usize)]| {
-        if mid.is_empty() { return; }
-        let mut out = Vec::with_capacity(tris.len() + mid.len());
-        for &[a, b, c] in &tris {
-            let hit = if (a == p && b == q) || (a == q && b == p) { Some((a, b, c)) }
-            else if (b == p && c == q) || (b == q && c == p) { Some((b, c, a)) }
-            else if (c == p && a == q) || (c == q && a == p) { Some((c, a, b)) }
-            else { None };
-            let Some((e0, e1, opp)) = hit else { out.push([a, b, c]); continue; };
-            let mut chain = Vec::with_capacity(mid.len() + 2);
-            chain.push(e0);
-            if e0 == p { chain.extend(mid.iter().map(|x| x.2)); } else { chain.extend(mid.iter().rev().map(|x| x.2)); }
-            chain.push(e1);
-            for w in chain.windows(2) { if let [x, y] = *w { out.push([x, y, opp]); } }
-        }
-        tris = out;
-    };
-    split_edge(l0, h0, &lf); split_edge(ll, hl, &rt);
-    tris.retain(|&[a, b, c]| a != b && b != c && c != a);
-    (!tris.is_empty()).then_some(tris)
 }
 
 pub(crate) type ClosedBand = (Vec<[usize; 3]>, Vec<usize>, Vec<(f64, f64)>);
@@ -182,6 +129,26 @@ fn split_tri_mids([a, b, c]: [usize; 3], mids: [Option<usize>; 3], out: &mut Vec
     }
 }
 
+fn orient_freeform_indices(
+    mut tris: Vec<[usize; 3]>,
+    ids: &[usize],
+    uvs: &[(f64, f64)],
+    surf: &FreeformSurface,
+    outward: bool,
+    points: &[V3],
+) -> Vec<[usize; 3]> {
+    let sign = if outward { 1.0 } else { -1.0 };
+    let score: f64 = tris.iter().map(|&[i0, i1, i2]| {
+        let (Some(&a), Some(&b), Some(&c)) = (ids.get(i0), ids.get(i1), ids.get(i2)) else { return 0.0 };
+        let (Some(&u0), Some(&u1), Some(&u2)) = (uvs.get(i0), uvs.get(i1), uvs.get(i2)) else { return 0.0 };
+        let (pa, pb, pc) = (pt_at(points, a), pt_at(points, b), pt_at(points, c));
+        let (mu, mv) = ((u0.0 + u1.0 + u2.0) / 3.0, (u0.1 + u1.1 + u2.1) / 3.0);
+        (pb - pa).cross(pc - pa).dot(surf.normal(mu, mv) * sign)
+    }).sum();
+    if score < 0.0 { for tri in &mut tris { tri.swap(1, 2); } }
+    tris
+}
+
 fn orient_freeform(mut tris: Vec<[usize; 3]>, surf: &FreeformSurface, outward: bool, points: &[V3]) -> Vec<[usize; 3]> {
     let sign = if outward { 1.0 } else { -1.0 };
     let score: f64 = tris.iter().map(|&[a, b, c]| {
@@ -195,17 +162,20 @@ fn orient_freeform(mut tris: Vec<[usize; 3]>, surf: &FreeformSurface, outward: b
 
 fn refine_freeform_tris(
     mut tris: Vec<[usize; 3]>, ids: &mut Vec<usize>, uvs: &mut Vec<(f64, f64)>,
-    surf: &FreeformSurface, swap_uv: bool, points: &mut Vec<V3>,
+    surf: &FreeformSurface, swap_uv: bool, exact_uv: bool, points: &mut Vec<V3>,
 ) -> Vec<[usize; 3]> {
-    let per_opt = if swap_uv { surf.v_period() } else { surf.u_period() };
+    let per_opt = if exact_uv { None } else if swap_uv { surf.v_period() } else { surf.u_period() };
     let max_du = per_opt.map_or(f64::INFINITY, |p| p * 0.05);
     let du_of = |a: f64, b: f64| per_opt.map_or(b - a, |p| wrap_signed(b - a, p));
+    let seam_u = exact_uv.then(|| surf.u_period()).flatten().map(|p| p * 0.5);
+    let seam_v = exact_uv.then(|| surf.v_period()).flatten().map(|p| p * 0.5);
     let mut diag = 0.0_f64;
     for &[a, b, c] in &tris {
         let (Some(&ia), Some(&ib), Some(&ic)) = (ids.get(a), ids.get(b), ids.get(c)) else { continue };
         let (pa, pb, pc) = (pt_at(points, ia), pt_at(points, ib), pt_at(points, ic));
         diag = diag.max((pb - pa).size()).max((pc - pb).size()).max((pa - pc).size());
     }
+    let n_orig = ids.len();
     let max_edge = (diag * 0.25).max(0.25);
     for _ in 0..4 {
         if tris.len() > 8192 { break; }
@@ -221,10 +191,13 @@ fn refine_freeform_tris(
             let (px, py) = (pt_at(points, ix), pt_at(points, iy));
             let len = (py - px).size();
             let du = du_of(ux.0, uy.0);
-            if len <= max_edge && du.abs() <= max_du { continue; }
+            let dv = uy.1 - ux.1;
+            let bnd_chord = exact_uv && x < n_orig && y < n_orig && (x.abs_diff(y) > 1);
+            let crosses_seam = seam_u.is_some_and(|h| du.abs() >= h) || seam_v.is_some_and(|h| dv.abs() >= h);
+            if !crosses_seam && !bnd_chord && len <= max_edge && du.abs() <= max_du { continue; }
             let (mu, mv) = (ux.0 + du * 0.5, (ux.1 + uy.1) * 0.5);
             let Some(p) = (if swap_uv { surf.eval(mv, mu) } else { surf.eval(mu, mv) }) else { continue };
-            if (p - (px + py) * 0.5).size() <= len * 0.01 && du.abs() <= max_du { continue; }
+            if !crosses_seam && !bnd_chord && (p - (px + py) * 0.5).size() <= len * 0.01 && du.abs() <= max_du { continue; }
             let new_pool_id = points.len() + 1; points.push(p);
             let new_idx = ids.len(); ids.push(new_pool_id); uvs.push((mu, mv));
             let _ = mids.insert((x, y), new_idx);
@@ -309,7 +282,42 @@ fn band_with_holes(
     }
     let raw_tris: Vec<[usize; 3]> = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
     let split = subdivide_span(subdivide_span(raw_tris, 0, n_lo), n_lo, n_lo + n_hi);
-    let out = map_tris(refine_freeform_tris(split, &mut ids, &mut uvs, surf, swap_uv, points), &ids);
+    let out = map_tris(refine_freeform_tris(split, &mut ids, &mut uvs, surf, swap_uv, false, points), &ids);
+    (!out.is_empty()).then_some(out)
+}
+
+pub(crate) fn triangulate_freeform_face_with_uvs(
+    surf: &FreeformSurface,
+    outward: bool,
+    rings: &[Vec<usize>],
+    ring_uvs: &[Vec<(f64, f64)>],
+    points: &mut Vec<V3>,
+) -> Option<Vec<[usize; 3]>> {
+    if rings.is_empty() || rings.len() != ring_uvs.len() { return None; }
+    let best = ring_uvs.iter().enumerate().max_by(|a, b| signed_area_2d(a.1).abs().total_cmp(&signed_area_2d(b.1).abs()))?.0;
+    let best_area = signed_area_2d(ring_uvs.get(best)?).abs();
+    let (mut umin, mut umax, mut vmin, mut vmax) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+    for &(u, v) in ring_uvs.get(best)? { umin = umin.min(u); umax = umax.max(u); vmin = vmin.min(v); vmax = vmax.max(v); }
+    if best_area <= ((umax - umin) * (vmax - vmin)).max(1e-12) * 1e-4 { return None; }
+    let (mut ids, mut uvs) = (rings.get(best)?.clone(), ring_uvs.get(best)?.clone());
+    if signed_area_2d(&uvs) < 0.0 { ids.reverse(); uvs.reverse(); }
+    let mut ring_spans = vec![(0_usize, ids.len())];
+    let mut coords: Vec<[f64; 2]> = uvs.iter().map(|&(u, v)| [u, v]).collect();
+    let mut hole_indices = Vec::with_capacity(rings.len().saturating_sub(1));
+    for (idx, (r, p)) in rings.iter().zip(ring_uvs).enumerate() {
+        if idx == best || r.len() < 3 { continue; }
+        let start = coords.len();
+        hole_indices.push(start);
+        ring_spans.push((start, r.len()));
+        let (mut h_ids, mut h_uvs) = (r.clone(), p.clone());
+        if signed_area_2d(&h_uvs) > 0.0 { h_ids.reverse(); h_uvs.reverse(); }
+        ids.extend(h_ids); coords.extend(h_uvs.iter().map(|&(u, v)| [u, v])); uvs.extend(h_uvs);
+    }
+    let mut raw_tris: Vec<[usize; 3]> = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
+    restore_collinear(&mut raw_tris, ids.len(), &ring_spans);
+    let refined = refine_freeform_tris(raw_tris, &mut ids, &mut uvs, surf, false, true, points);
+    let oriented = orient_freeform_indices(refined, &ids, &uvs, surf, outward, points);
+    let out = map_tris(oriented, &ids);
     (!out.is_empty()).then_some(out)
 }
 
@@ -342,7 +350,7 @@ pub(crate) fn triangulate_freeform_face(
         if let [w0, w1] = wraps.as_slice() && let (Some(r0), Some(r1), Some((p0, _)), Some((p1, _))) = (rings.get(*w0), rings.get(*w1), projected.get(*w0), projected.get(*w1)) {
             if rings.len() == 2 {
                 if let Some((tris, mut ids, mut uvs)) = zip_closed_band_ordered(r0, p0, r1, p1, per) {
-                    let out = map_tris(refine_freeform_tris(tris, &mut ids, &mut uvs, surf, swap_uv, points), &ids);
+                    let out = map_tris(refine_freeform_tris(tris, &mut ids, &mut uvs, surf, swap_uv, false, points), &ids);
                     if !out.is_empty() { return Some(orient_freeform(out, surf, outward, points)); }
                 }
             } else if let Some(out) = band_with_holes(rings, &projected, (*w0, *w1), per, surf, swap_uv, points) {
@@ -354,17 +362,22 @@ pub(crate) fn triangulate_freeform_face(
     let (mut ids, mut uvs) = (rings.get(best)?.clone(), projected.get(best)?.0.clone());
     if signed_area_2d(&uvs) < 0.0 { ids.reverse(); uvs.reverse(); }
     let raw_tris = if rings.len() == 1 && let Some(zt) = zip_open_band(&ids, &uvs) { zt } else {
+        let mut ring_spans = vec![(0_usize, ids.len())];
         let mut coords: Vec<[f64; 2]> = uvs.iter().map(|&(u, v)| [u, v]).collect();
         let mut hole_indices = Vec::with_capacity(rings.len().saturating_sub(1));
         for (idx, (r, (p, _))) in rings.iter().zip(&projected).enumerate() {
             if idx == best || r.len() < 3 { continue; }
-            hole_indices.push(coords.len());
+            let start = coords.len();
+            hole_indices.push(start);
+            ring_spans.push((start, r.len()));
             let (mut h_ids, mut h_uvs) = (r.clone(), p.clone());
             if signed_area_2d(&h_uvs) > 0.0 { h_ids.reverse(); h_uvs.reverse(); }
             ids.extend(h_ids); coords.extend(h_uvs.iter().map(|&(u, v)| [u, v])); uvs.extend(h_uvs);
         }
-        earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec()
+        let mut rt: Vec<[usize; 3]> = earcut_polygon(&coords, &hole_indices).as_chunks::<3>().0.to_vec();
+        restore_collinear(&mut rt, ids.len(), &ring_spans);
+        rt
     };
-    let out = map_tris(refine_freeform_tris(raw_tris, &mut ids, &mut uvs, surf, swap_uv, points), &ids);
+    let out = map_tris(refine_freeform_tris(raw_tris, &mut ids, &mut uvs, surf, swap_uv, false, points), &ids);
     (!out.is_empty()).then(|| orient_freeform(out, surf, outward, points))
 }

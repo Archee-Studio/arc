@@ -170,3 +170,31 @@ fn test_require_reads_fea_answers_and_reports_not_run_without_flag() {
     assert_ne!(code, EXIT_OK);
     assert!(bad.contains("did you mean `stress`"), "{bad}");
 }
+
+#[test]
+fn part_body_require_reads_fea_under_check_and_test_fea() {
+    let src = "use std.mcad.shape.{block}\nuse std.sim.{Sim, Load}\npub part Arm() {\n    material = \"C45\"\n    body = block(length: 60 mm, width: 20 mm, height: 20 mm)\n    sim = Sim { supports: [\"body.start\"], loads: [Load { on: \"body.end\", force: [0 N, 0 N, -1 kN] }] }\n    require fea.reserve >= 1.5, \"reserve too low\"\n}\n";
+    let (code, no_flag) = run(src, &["check", "pin.arcl"]);
+    assert_eq!(code, EXIT_OK, "{no_flag}");
+    assert!(no_flag.contains("[not run]") && no_flag.contains("pass --fea"), "{no_flag}");
+    let (code, passed) = run(src, &["check", "pin.arcl", "--fea"]);
+    assert_eq!(code, EXIT_OK, "{passed}");
+    assert!(!passed.contains("[not run]"), "{passed}");
+    let (code, failed) = run(&src.replace("1.5", "100.0"), &["check", "pin.arcl", "--fea"]);
+    assert_ne!(code, EXIT_OK, "{failed}");
+    assert!(failed.contains("reserve too low"), "{failed}");
+    let (code, json_no_flag) = run(src, &["check", "--json", "pin.arcl"]);
+    assert_eq!(code, EXIT_OK, "{json_no_flag}");
+    assert!(json_no_flag.contains("\"status\":\"not run\""), "{json_no_flag}");
+    let (code, typo) = run(&src.replace("fea.reserve", "fea.resrve"), &["check", "pin.arcl"]);
+    assert_ne!(code, EXIT_OK, "{typo}");
+    assert!(typo.contains("did you mean `reserve`"), "{typo}");
+    let with_test = format!("{src}test \"arm_builds\" {{\n    let arm = Arm()\n    require arm.body.length == 60 mm\n}}\n");
+    let (code, t_no_flag) = run(&with_test, &["test", "pin.arcl"]);
+    assert_eq!(code, EXIT_OK, "{t_no_flag}");
+    let (code, t_pass) = run(&with_test, &["test", "pin.arcl", "--fea"]);
+    assert_eq!(code, EXIT_OK, "{t_pass}");
+    let (code, t_fail) = run(&with_test.replace("1.5", "100.0"), &["test", "pin.arcl", "--fea"]);
+    assert_ne!(code, EXIT_OK, "{t_fail}");
+    assert!(t_fail.contains("reserve too low"), "{t_fail}");
+}

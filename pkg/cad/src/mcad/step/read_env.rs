@@ -229,6 +229,39 @@ impl<'a> Env<'a> {
         self.doc.entities.get(&id)
     }
 
+    pub(crate) fn point_2d(&mut self, id: u64) -> Option<(f64, f64)> {
+        let ent = self.entity(id)?;
+        if ent.name != "CARTESIAN_POINT" {
+            return None;
+        }
+        let fields = split_top_level_csv(&ent.args).ok()?;
+        let inner = strip_parens(fields.get(1)?)?;
+        let parts = split_top_level_csv(inner).ok()?;
+        if parts.len() < 2 {
+            return None;
+        }
+        let u = parse_finite_f64(parts.first()?, "step.read.pt2.u").ok()?;
+        let v = parse_finite_f64(parts.get(1)?, "step.read.pt2.v").ok()?;
+        Some((u, v))
+    }
+
+    pub(crate) fn dir_2d(&mut self, id: u64) -> Option<(f64, f64)> {
+        let ent = self.entity(id)?;
+        if ent.name != "DIRECTION" {
+            return None;
+        }
+        let fields = split_top_level_csv(&ent.args).ok()?;
+        let inner = strip_parens(fields.get(1)?)?;
+        let parts = split_top_level_csv(inner).ok()?;
+        if parts.len() < 2 {
+            return None;
+        }
+        let u = parse_finite_f64(parts.first()?, "step.read.dir2.u").ok()?;
+        let v = parse_finite_f64(parts.get(1)?, "step.read.dir2.v").ok()?;
+        let len = u.hypot(v);
+        if len > 1e-12 { Some((u / len, v / len)) } else { None }
+    }
+
     pub(crate) fn point_raw(&mut self, id: u64) -> Option<V3> {
         if let Some(&p) = self.points.get(&id) {
             return Some(p);

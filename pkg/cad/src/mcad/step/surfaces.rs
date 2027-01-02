@@ -182,6 +182,10 @@ impl BsplineSurface {
         Some(s)
     }
 
+    pub(crate) fn uv_bounds(&self) -> (f64, f64, f64, f64) {
+        (self.u_min, self.u_max, self.v_min, self.v_max)
+    }
+
     fn clamp_or_wrap_u(&self, u: f64) -> f64 {
         if self.u_closed {
             self.u_min + (u - self.u_min).rem_euclid(self.u_max - self.u_min)
@@ -395,6 +399,14 @@ fn rotate_around(p: V3, origin: V3, axis: V3, angle: f64) -> V3 {
 }
 
 impl FreeformSurface {
+    pub(crate) fn uv_bounds(&self) -> Option<(f64, f64, f64, f64)> {
+        match self {
+            Self::Bspline(b) => Some(b.uv_bounds()),
+            Self::Offset { base, .. } => base.uv_bounds(),
+            _ => None,
+        }
+    }
+
     pub(crate) fn eval(&self, u: f64, v: f64) -> Option<V3> {
         match self {
             Self::Bspline(b) => b.eval(u, v),
@@ -482,7 +494,7 @@ impl FreeformSurface {
                     };
                     let (rr, zz) = (ra + dr * s, za + dz * s);
                     let d2 = (rr - r) * (rr - r) + (zz - z) * (zz - z);
-                    if d2 < best_d2 {
+                    if d2 + 1e-12 < best_d2 {
                         best_d2 = d2;
                         best_v = (f64::from(u32::try_from(i).unwrap_or(0)) + s)
                             / f64::from(u32::try_from(n).unwrap_or(1));

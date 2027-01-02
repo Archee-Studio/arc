@@ -11,7 +11,7 @@ use crate::error::{DriveError, EXIT_FAIL};
 use crate::files::{collect_arcl_files, read_source_with_embedded, read_utf8, resolve_primary_arcl};
 use crate::render::{CliOutput, OutputFormat, json_escape};
 
-mod solid;
+    pub(crate) mod solid;
 
 use solid::{Geometry, SolidOpts, Tally, check_geometry};
 
@@ -180,7 +180,7 @@ fn geometry_targets(
     })
 }
 
-fn fea_answers(geometry: &Geometry) -> BTreeMap<String, Result<FeaAnswer, String>> {
+pub(crate) fn fea_answers(geometry: &Geometry) -> BTreeMap<String, Result<FeaAnswer, String>> {
     let mut map = BTreeMap::new();
     for each in &geometry.fea {
         let key = each.part.rsplit('.').next().unwrap_or(&each.part).to_ascii_lowercase();

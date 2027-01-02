@@ -64,6 +64,7 @@ pub(crate) const TOOLS: [Tool; 5] = [
             input("path", "", Takes::Names, "files or folders"),
             input("strict-release", "--strict-release", Takes::Switch, "also refuse guesses and undated citations"),
             input("package-check", "--package-check", Takes::Switch, "check each folder as one package"),
+            input("fea", "--fea", Takes::Switch, "also evaluate part-body require rules that read fea.*"),
             input("explain", "--explain", Takes::Text, "explain one error code instead"),
             input("ratchet", "--ratchet", Takes::Text, "file with the number of findings allowed"),
             input("fix", "--fix", Takes::Switch, "rewrite the files: alone it formats them"),

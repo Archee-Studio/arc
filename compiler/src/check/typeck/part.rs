@@ -131,10 +131,18 @@ impl Checker<'_> {
             PartMember::Require {
                 expr, origin, span, ..
             } => {
+                let req_env = if !env.contains_key("fea") && self.later.contains("sim") {
+                    let mut with_fea = env.clone();
+                    with_fea.insert("fea".to_owned(), Ty::Part("FeaResult".to_owned()));
+                    Some(with_fea)
+                } else {
+                    None
+                };
+                let active = req_env.as_ref().unwrap_or(env);
                 if let Some(o) = origin {
-                    self.record_origin(file, part_name, o, env)?;
+                    self.record_origin(file, part_name, o, active)?;
                 }
-                let ity = self.check_expr(file, part_name, expr, env)?;
+                let ity = self.check_expr(file, part_name, expr, active)?;
                 check_bool_cond(&ity, "require", *span)?;
             }
             PartMember::Join {
