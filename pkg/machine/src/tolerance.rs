@@ -6,8 +6,8 @@ use crate::model::Node;
 use crate::value::Value;
 
 pub use drf::{
-    BearingMisalignment, ChainLink, DatumFeature, DatumGeom, DrfMask, StackupReport,
-    bearing_misalignment, build_drf_mask, evaluate_stackup,
+    BearingMisalignment, ChainLink, DatumFeature, DatumGeom, DrfFrame, DrfMask, StackupReport,
+    bearing_misalignment, build_drf_mask, evaluate_stackup, solve_drf,
 };
 pub use skin::{SkinSample, sample_skin_model, skin_radial_error, worst_skin_clearance_mm};
 

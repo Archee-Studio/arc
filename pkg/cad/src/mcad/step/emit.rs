@@ -31,12 +31,24 @@ impl StepWriter {
         }
     }
 
-    pub(crate) fn emit(&mut self, entity_name: &str, args: &str) -> Result<u64, StepError> {
+    fn alloc_id(&mut self) -> Result<u64, StepError> {
         let id = self.next_id;
         self.next_id = self
             .next_id
             .checked_add(1)
             .ok_or(StepError::IntegerOverflow { context: "step.entity_id" })?;
+        Ok(id)
+    }
+
+    fn emit_raw(&mut self, body: &str) -> Result<u64, StepError> {
+        let id = self.alloc_id()?;
+        writeln!(self.data, "#{id} = {body};")
+            .map_err(|err| StepError::MalformedStep { reason: err.to_string() })?;
+        Ok(id)
+    }
+
+    pub(crate) fn emit(&mut self, entity_name: &str, args: &str) -> Result<u64, StepError> {
+        let id = self.alloc_id()?;
         writeln!(self.data, "#{id} = {entity_name}({args});")
             .map_err(|err| StepError::MalformedStep { reason: err.to_string() })?;
         Ok(id)
@@ -162,12 +174,127 @@ pub(crate) fn wrap_step_document(file_name: &str, body: &str) -> Result<String, 
     Ok(out)
 }
 
-pub(crate) fn emit_mesh_entities(
+fn find_root(parent: &mut [usize], mut x: usize) -> usize {
+    while let Some(&p) = parent.get(x) {
+        if p == x {
+            break;
+        }
+        let Some(&gp) = parent.get(p) else { break };
+        if let Some(slot) = parent.get_mut(x) {
+            *slot = gp;
+        }
+        x = gp;
+    }
+    x
+}
+
+fn emit_shell_components(
+    mesh: &TriMesh,
+    point_ids: &[u64],
+) -> Vec<(Vec<usize>, f64, [f64; 6])> {
+    let t_count = mesh.triangle_count();
+    let mut parent: Vec<usize> = (0..t_count).collect();
+    let mut edge_owner: HashMap<(u64, u64), usize> = HashMap::new();
+    for ti in 0..t_count {
+        let Some(idx) = mesh.indices.get(ti).copied() else { continue };
+        let (Some(&p0), Some(&p1), Some(&p2)) = (
+            usize::try_from(idx[0]).ok().and_then(|i| point_ids.get(i)),
+            usize::try_from(idx[1]).ok().and_then(|i| point_ids.get(i)),
+            usize::try_from(idx[2]).ok().and_then(|i| point_ids.get(i)),
+        ) else {
+            continue;
+        };
+        for (a, b) in [(p0, p1), (p1, p2), (p2, p0)] {
+            let key = if a <= b { (a, b) } else { (b, a) };
+            match edge_owner.get(&key).copied() {
+                Some(other) => {
+                    let (ra, rb) = (find_root(&mut parent, ti), find_root(&mut parent, other));
+                    if ra != rb && let Some(slot) = parent.get_mut(rb) {
+                        *slot = ra;
+                    }
+                }
+                None => {
+                    let _ = edge_owner.insert(key, ti);
+                }
+            }
+        }
+    }
+    let mut groups: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut roots: Vec<usize> = Vec::new();
+    for ti in 0..t_count {
+        let r = find_root(&mut parent, ti);
+        groups.entry(r).or_insert_with(|| {
+            roots.push(r);
+            Vec::new()
+        }).push(ti);
+    }
+    roots.into_iter().filter_map(|r| {
+        let tris = groups.remove(&r)?;
+        let mut vol6 = 0.0_f64;
+        let mut b = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        for &ti in &tris {
+            if let Ok(([a, c, d], _)) = mesh.triangle(ti) {
+                vol6 += a.dot(c.cross(d));
+                for p in [a, c, d] {
+                    b = [b[0].min(p.x), b[1].min(p.y), b[2].min(p.z), b[3].max(p.x), b[4].max(p.y), b[5].max(p.z)];
+                }
+            }
+        }
+        Some((tris, vol6 / 6.0, b))
+    }).collect()
+}
+
+fn aabb_contains(outer: [f64; 6], inner: [f64; 6]) -> bool {
+    inner[0] >= outer[0]
+        && inner[1] >= outer[1]
+        && inner[2] >= outer[2]
+        && inner[3] <= outer[3]
+        && inner[4] <= outer[4]
+        && inner[5] <= outer[5]
+}
+
+fn emit_product_wrapper(
+    writer: &mut StepWriter,
+    part_name: &str,
+    rep_entity: &str,
+    solid_ids: &[u64],
+) -> Result<(), StepError> {
+    let esc = escape_step_str(part_name);
+    let app = writer.emit("APPLICATION_CONTEXT", "'managed model-based 3D engineering'")?;
+    let _ = writer.emit("APPLICATION_PROTOCOL_DEFINITION", &format!("'international standard','ap242_managed_model_based_3d_engineering',2020,#{app}"))?;
+    let pc = writer.emit("PRODUCT_CONTEXT", &format!("'',#{app},'mechanical'"))?;
+    let pdc = writer.emit("PRODUCT_DEFINITION_CONTEXT", &format!("'part definition',#{app},'design'"))?;
+    let len_id = writer.emit_raw("(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))")?;
+    let ang_id = writer.emit_raw("(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))")?;
+    let sol_id = writer.emit_raw("(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())")?;
+    let unc = writer.emit("UNCERTAINTY_MEASURE_WITH_UNIT", &format!("LENGTH_MEASURE(1.E-5),#{len_id},'distance_accuracy_value',''"))?;
+    let ctx_id = writer.emit_raw(&format!(
+        "(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#{unc}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#{len_id},#{ang_id},#{sol_id}))REPRESENTATION_CONTEXT('',''))"
+    ))?;
+    let origin = writer.emit_point_dedup("arc.origin", Vec3::ZERO)?;
+    let z_dir = writer.emit_dir_dedup("arc.z", Vec3::UNIT_Z)?;
+    let x_dir = writer.emit_dir_dedup("arc.x", Vec3::UNIT_X)?;
+    let pl = writer.emit("AXIS2_PLACEMENT_3D", &format!("'arc.world',#{origin},#{z_dir},#{x_dir}"))?;
+    let mut items = Vec::with_capacity(solid_ids.len().saturating_add(1));
+    items.push(pl);
+    items.extend_from_slice(solid_ids);
+    let rep = writer.emit(rep_entity, &format!("'{esc}',({}),#{ctx_id}", format_ref_list(&items)?))?;
+    let prod = writer.emit("PRODUCT", &format!("'{esc}','{esc}','',(#{pc})"))?;
+    let _ = writer.emit("PRODUCT_RELATED_PRODUCT_CATEGORY", &format!("'part','',(#{prod})"))?;
+    let pdf = writer.emit("PRODUCT_DEFINITION_FORMATION", &format!("'','',#{prod}"))?;
+    let pd = writer.emit("PRODUCT_DEFINITION", &format!("'design','',#{pdf},#{pdc}"))?;
+    let pds = writer.emit("PRODUCT_DEFINITION_SHAPE", &format!("'','',#{pd}"))?;
+    let _ = writer.emit("SHAPE_DEFINITION_REPRESENTATION", &format!("#{pds},#{rep}"))?;
+    Ok(())
+}
+
+pub(crate) fn emit_mesh_solids(
     writer: &mut StepWriter,
     solid_label: &str,
     mesh: &TriMesh,
-    use_manifold_solid: bool,
-) -> Result<u64, StepError> {
+    watertight: bool,
+    faceted_brep: bool,
+) -> Result<Vec<u64>, StepError> {
     mesh.validate_buffers()?;
     if mesh.triangle_count() == 0 {
         return Err(StepError::EmptyGeometry);
@@ -185,7 +312,20 @@ pub(crate) fn emit_mesh_entities(
         vertex_ids.push(vx_id);
     }
 
-    let mut face_ids = Vec::with_capacity(mesh.triangle_count());
+    let face_kind = if watertight && !faceted_brep {
+        "ADVANCED_FACE"
+    } else {
+        "FACE_SURFACE"
+    };
+    let solid_kind = if !watertight {
+        "TESSELLATED_SOLID"
+    } else if faceted_brep {
+        "FACETED_BREP"
+    } else {
+        "MANIFOLD_SOLID_BREP"
+    };
+
+    let mut face_ids = vec![0_u64; mesh.triangle_count()];
     for ti in 0..mesh.triangle_count() {
         let ([a, b, c], tag) = mesh.triangle(ti)?;
         let idx = mesh
@@ -221,28 +361,112 @@ pub(crate) fn emit_mesh_entities(
             &format!("'arc.bound.{tag_hex}',#{loop_id},.T."),
         )?;
         let plane_id = writer.emit_plane_dedup(&tag_hex, a, b, c)?;
-        let face_kind = if use_manifold_solid { "ADVANCED_FACE" } else { "FACE_SURFACE" };
         let face_id = writer.emit(
             face_kind,
             &format!("'arc.face.{tag_hex}',(#{bound_id}),#{plane_id},.T."),
         )?;
-        face_ids.push(face_id);
+        if let Some(slot) = face_ids.get_mut(ti) {
+            *slot = face_id;
+        }
     }
 
-    let ref_list = format_ref_list(&face_ids)?;
-    let shell_id = writer.emit(
-        "CLOSED_SHELL",
-        &format!("'{}',({ref_list})", escape_step_str(solid_label)),
-    )?;
-    let solid_kind = if use_manifold_solid {
-        "MANIFOLD_SOLID_BREP"
-    } else {
-        "TESSELLATED_SOLID"
-    };
-    writer.emit(
-        solid_kind,
-        &format!("'{}',#{shell_id}", escape_step_str(solid_label)),
-    )
+    let escaped_label = escape_step_str(solid_label);
+    if !watertight {
+        let ref_list = format_ref_list(&face_ids)?;
+        let shell_id = writer.emit("CLOSED_SHELL", &format!("'{escaped_label}',({ref_list})"))?;
+        let sid = writer.emit(solid_kind, &format!("'{escaped_label}',#{shell_id}"))?;
+        return Ok(vec![sid]);
+    }
+
+    let components = emit_shell_components(mesh, &point_ids);
+    if components.len() <= 1 {
+        let ref_list = format_ref_list(&face_ids)?;
+        let shell_id = writer.emit("CLOSED_SHELL", &format!("'{escaped_label}',({ref_list})"))?;
+        let sid = writer.emit(solid_kind, &format!("'{escaped_label}',#{shell_id}"))?;
+        return Ok(vec![sid]);
+    }
+
+    let mut shell_meta = Vec::with_capacity(components.len());
+    for (tris, vol, aabb) in components {
+        let mut s_faces = Vec::with_capacity(tris.len());
+        for ti in tris {
+            if let Some(&fid) = face_ids.get(ti) {
+                s_faces.push(fid);
+            }
+        }
+        let ref_list = format_ref_list(&s_faces)?;
+        let sh_id = writer.emit("CLOSED_SHELL", &format!("'{escaped_label}',({ref_list})"))?;
+        shell_meta.push((sh_id, vol, aabb));
+    }
+
+    let mut void_assign: Vec<Vec<u64>> = vec![Vec::new(); shell_meta.len()];
+    let mut is_outer: Vec<bool> = shell_meta.iter().map(|&(_, vol, _)| vol > 0.0).collect();
+    for (vi, &(_, v_vol, v_box)) in shell_meta.iter().enumerate() {
+        if v_vol >= 0.0 {
+            continue;
+        }
+        let mut best: Option<(usize, f64)> = None;
+        for (oi, &(_, o_vol, o_box)) in shell_meta.iter().enumerate() {
+            if o_vol <= 0.0 || oi == vi || !aabb_contains(o_box, v_box) {
+                continue;
+            }
+            if best.is_none_or(|(_, b_vol)| o_vol < b_vol) {
+                best = Some((oi, o_vol));
+            }
+        }
+        if let Some((oi, _)) = best {
+            let v_sh = shell_meta.get(vi).map(|m| m.0).unwrap_or(0);
+            if let Some(list) = void_assign.get_mut(oi) {
+                list.push(v_sh);
+            }
+        } else if let Some(flag) = is_outer.get_mut(vi) {
+            *flag = true;
+        }
+    }
+
+    let mut solid_ids = Vec::new();
+    for (idx, &(sh_id, _, _)) in shell_meta.iter().enumerate() {
+        if !is_outer.get(idx).copied().unwrap_or(false) {
+            continue;
+        }
+        let voids = void_assign.get(idx).map(Vec::as_slice).unwrap_or(&[]);
+        if voids.is_empty() {
+            let sid = writer.emit(solid_kind, &format!("'{escaped_label}',#{sh_id}"))?;
+            solid_ids.push(sid);
+        } else {
+            let mut ocs_ids = Vec::with_capacity(voids.len());
+            for &v_sh in voids {
+                let ocs = writer.emit(
+                    "ORIENTED_CLOSED_SHELL",
+                    &format!("'',*,#{v_sh},.T."),
+                )?;
+                ocs_ids.push(ocs);
+            }
+            let v_refs = format_ref_list(&ocs_ids)?;
+            let sid = writer.emit(
+                "BREP_WITH_VOIDS",
+                &format!("'{escaped_label}',#{sh_id},({v_refs})"),
+            )?;
+            solid_ids.push(sid);
+        }
+    }
+    if solid_ids.is_empty() {
+        let ref_list = format_ref_list(&face_ids)?;
+        let shell_id = writer.emit("CLOSED_SHELL", &format!("'{escaped_label}',({ref_list})"))?;
+        let sid = writer.emit(solid_kind, &format!("'{escaped_label}',#{shell_id}"))?;
+        solid_ids.push(sid);
+    }
+    Ok(solid_ids)
+}
+
+pub(crate) fn emit_mesh_entities(
+    writer: &mut StepWriter,
+    solid_label: &str,
+    mesh: &TriMesh,
+    use_manifold_solid: bool,
+) -> Result<u64, StepError> {
+    let ids = emit_mesh_solids(writer, solid_label, mesh, use_manifold_solid, false)?;
+    ids.first().copied().ok_or(StepError::EmptyGeometry)
 }
 
 pub fn emit_step_mesh(name: &str, mesh: &TriMesh) -> Result<String, StepError> {
@@ -251,7 +475,13 @@ pub fn emit_step_mesh(name: &str, mesh: &TriMesh) -> Result<String, StepError> {
     }
     let watertight = validate_watertight(mesh)?.is_watertight;
     let mut writer = StepWriter::new();
-    let _solid_id = emit_mesh_entities(&mut writer, &format!("arc.solid.{name}"), mesh, watertight)?;
+    let solid_ids = emit_mesh_solids(&mut writer, &format!("arc.solid.{name}"), mesh, watertight, watertight)?;
+    let rep_entity = if watertight {
+        "FACETED_BREP_SHAPE_REPRESENTATION"
+    } else {
+        "TESSELLATED_SHAPE_REPRESENTATION"
+    };
+    emit_product_wrapper(&mut writer, name, rep_entity, &solid_ids)?;
     wrap_step_document(name, &writer.data)
 }
 
@@ -268,6 +498,7 @@ pub fn emit_step_solid(
     let mesh = tessellate_solid(arena, solid_id, tess_opts)?;
     let label = format!("arc.solid.{}", solid.topo.id.to_hex());
     let mut writer = StepWriter::new();
-    let _entity_id = emit_mesh_entities(&mut writer, &label, &mesh, true)?;
+    let solid_ids = emit_mesh_solids(&mut writer, &label, &mesh, true, false)?;
+    emit_product_wrapper(&mut writer, name, "FACETED_BREP_SHAPE_REPRESENTATION", &solid_ids)?;
     wrap_step_document(name, &writer.data)
 }
